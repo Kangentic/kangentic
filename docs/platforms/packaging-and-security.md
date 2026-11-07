@@ -85,7 +85,7 @@ Neither package depends on a font. The interface in Chinese, Japanese or Korean 
 
 ## Auto-Update Platform Guard
 
-Auto-update via `electron-updater` runs on **all three platforms**. The guard in `src/main/updater.ts` checks `app.isPackaged`, so dev mode is excluded. `initUpdater` also skips a build with no `app-update.yml` in its resources (one packaged without `--publish`), and sends one `app_error` usage event with `message: missing_manifest`. Neither check names a platform.
+Auto-update via `electron-updater` runs on **all three platforms**. `initUpdater` in `src/main/updater.ts` stops in three cases: dev mode, a packaged build with no `app-update.yml` in its resources (one packaged without `--publish`), which sends one `app_error` usage event with `message: missing_manifest`, and an install pacman owns, whose updates come through pacman (see [Linux auto-update](../releases/deployment.md#linux-auto-update)). None of the three names a platform in the guard itself.
 
 Linux is included because `electron-updater` ships `DebUpdater` / `RpmUpdater` and selects one via the `package-type` marker `electron-builder` writes into `resourcesPath` for every fpm target in its `supportsAutoUpdate` list. `initUpdater` carries two `process.platform` branches. On Linux it forces `autoInstallOnAppQuit` to `false`, because the package manager always elevates and an auth prompt on the quit path is both confusing and race-prone. On macOS it sets `disableDifferentialDownload`, because the cached `update.zip` the differential path reads gets evicted under disk pressure and the resulting `ENOENT` was once our dominant updater failure. See [Linux auto-update](../releases/deployment.md#linux-auto-update).
 

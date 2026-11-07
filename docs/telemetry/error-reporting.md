@@ -3399,7 +3399,9 @@ this".
   so the message is all there is to test. `BaseUpdater.quitAndInstall` resets its own latch when
   the install fails, so every "Restart to update" click dispatches the error again. DESKTOP-R
   filed two events from two clicks 3 seconds apart on one Arch install. This is not
-  `isElevationDeniedError`, because no prompt was shown and nothing was declined.
+  `isElevationDeniedError`, because no prompt was shown and nothing was declined. An install pacman
+  owns no longer reaches this: `isOwnedByPacman` stops the updater at startup, so the branch now
+  covers a `.deb` unpacked by hand.
 
   It sets the status to `blocked` through `notifyUpdateBlocked`, as the macOS cases, the full disk and the
   sudo fallback below do, so two clicks leave one blocked state. The page header shows the error
