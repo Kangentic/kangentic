@@ -256,6 +256,64 @@ export function manifestExists(): boolean {
   return fs.existsSync(manifestPath());
 }
 
+/** One directory per installed package, each named `<name>-<version>-<release>`. */
+const PACMAN_LOCAL_DATABASE = '/var/lib/pacman/local';
+
+/**
+ * True for a pacman database entry that could be Kangentic. A cheap filter, not
+ * the decision: a third party chose the package's name, so only the entry's file
+ * list says what it owns. Exported for testing.
+ * @internal
+ */
+export function isKangenticPackageEntry(entryName: string): boolean {
+  return entryName.startsWith('kangentic-');
+}
+
+/**
+ * True when a pacman `files` list names `directory`. pacman stores each path
+ * relative to the root, with no leading slash, one per line, and a directory
+ * with a trailing slash. Exported for testing.
+ * @internal
+ */
+export function pacmanFilesListDirectory(filesList: string, directory: string): boolean {
+  const relativeDirectory = `${directory.replace(/^\/+|\/+$/g, '')}/`;
+  return filesList.split('\n').some((line) => line.trim() === relativeDirectory);
+}
+
+/**
+ * True when pacman owns the running install, so an update belongs to pacman and
+ * the app must not try one of its own.
+ *
+ * electron-updater cannot see this. An Arch package that repackages our `.deb`
+ * keeps its `package-type` marker, so it would run DebUpdater (DESKTOP-R):
+ * download the update, offer "Restart to update", and fail every click, because
+ * Arch has no dpkg. Writing `pacman` into the marker would not help either:
+ * PacmanUpdater looks for a `.pacman` asset we do not ship, then runs
+ * `pacman -Sy`, which is a partial upgrade. So this reads pacman's own database,
+ * which needs nothing from whoever built the package.
+ *
+ * It looks for pacman's claim rather than for dpkg's absence on purpose. A miss
+ * here keeps today's behavior, where a miss on a dpkg check would end updates on
+ * every Debian and Ubuntu install in silence. A read failure counts as a miss for
+ * the same reason.
+ *
+ * Reads two files on the main thread, once at startup, and only on Linux. The
+ * file list is read only on a host with a Kangentic package installed.
+ */
+export function isOwnedByPacman(): boolean {
+  if (process.platform !== 'linux') return false;
+  try {
+    return fs.readdirSync(PACMAN_LOCAL_DATABASE)
+      .filter(isKangenticPackageEntry)
+      .some((entryName) => {
+        const filesPath = path.posix.join(PACMAN_LOCAL_DATABASE, entryName, 'files');
+        return pacmanFilesListDirectory(fs.readFileSync(filesPath, 'utf8'), process.resourcesPath);
+      });
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The message builder-util-runtime's `doDownload` hands its callback for a status
  * of 400 or more. This pattern names the transient ones, the same statuses the
@@ -616,7 +674,8 @@ const PACKAGE_MANAGER_MISSING_PATTERN = /Neither dpkg nor apt command found/;
  * Arch) still runs DebUpdater. Its doInstall refuses before any elevation, on
  * every "Restart to update" click, and no build of ours gives that host a package
  * manager. Like the read-only volume it is permanent and silent, so the user hears
- * about it through `notifyUpdateBlocked`.
+ * about it through `notifyUpdateBlocked`. An install pacman owns stops at
+ * isOwnedByPacman and never gets here, so this now means a `.deb` unpacked by hand.
  *
  * Message-only for the reason isElevationDeniedError's docblock gives: the throw
  * site is third-party and dispatches a bare `new Error` with no `code`. This is a
@@ -1042,6 +1101,9 @@ function registerNoOpUpdaterHandlers(): void {
  * resourcesPath. Our fpm targets (deb, rpm) are both in electron-builder's
  * supportsAutoUpdate list, so each packaged Linux build already carries that
  * marker AND an app-update.yml, exactly like the NSIS and DMG builds.
+ *
+ * The one packaged install that stops here is a pacman-owned one, whose updates
+ * come through pacman (see isOwnedByPacman).
  */
 export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void {
   updaterDeps = deps ?? null;
@@ -1053,6 +1115,14 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     // drive its states in dev. Register no-ops so each invoke resolves instead
     // of rejecting with `No handler registered` (an unhandled rejection).
     // Dev only now - a packaged Linux build takes the real path below.
+    registerNoOpUpdaterHandlers();
+    return;
+  }
+
+  // A normal state, so unlike the missing manifest below it counts nothing.
+  // Before anything touches `autoUpdater`, whose first read picks an updater.
+  if (isOwnedByPacman()) {
+    console.log('[UPDATER] Skipping init: pacman owns this install.');
     registerNoOpUpdaterHandlers();
     return;
   }

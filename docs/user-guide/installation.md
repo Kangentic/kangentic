@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Installation
-description: Installing Kangentic with npx kangentic or a native installer (NSIS, DMG, deb, rpm), prerequisites, the Intel Mac Knowledge Graph gap, SmartScreen, the Windows install-folder icacls grant for a launch that closes at once, macOS Gatekeeper, uninstalling, and --data-dir or KANGENTIC_DATA_DIR.
+description: Installing Kangentic with npx kangentic, Homebrew, winget or a native installer (NSIS, DMG, deb, rpm), prerequisites, the Intel Mac Knowledge Graph gap, SmartScreen, the Windows install-folder icacls grant for a launch that closes at once, macOS Gatekeeper, uninstalling, and --data-dir or KANGENTIC_DATA_DIR.
 tags: [install, npx, packaging, uninstall]
 sources:
   - resource: packages/launcher/bin/kangentic.js
@@ -39,6 +39,20 @@ To install a specific version:
 ```bash
 npx kangentic@0.2.0
 ```
+
+## Package Managers
+
+```bash
+# macOS (Homebrew)
+brew install kangentic/tap/kangentic
+
+# Windows (winget)
+winget install Kangentic.Kangentic
+```
+
+The app still updates itself after either one, and neither package manager gets in its way. Neither needs Node.js.
+
+Pick one install route on a Mac. `npx kangentic` installs to `~/Applications`, so running it after a Homebrew install leaves a second copy beside the one in `/Applications`.
 
 ## Manual Download
 
@@ -107,7 +121,8 @@ instead of being installed.
 
 Linux has built-in auto-updates: the app downloads the new deb/rpm and installs it when you click
 "Restart to update", asking for your password once. Unlike Windows and macOS there is no
-install-on-quit. See [Linux auto-update](../releases/deployment.md#linux-auto-update).
+install-on-quit. See [Linux auto-update](../releases/deployment.md#linux-auto-update). On an
+install pacman owns, the app leaves updates to pacman.
 
 ### WSL Note
 
@@ -182,13 +197,13 @@ If `npm install` fails on native modules:
 
 1. Open **Settings > Apps > Installed apps**.
 2. Find "Kangentic" and click **Uninstall**.
-3. Or run the uninstaller directly: `"%LOCALAPPDATA%\Programs\Kangentic\Uninstall Kangentic.exe"`
+3. Or run the uninstaller directly: `"%LOCALAPPDATA%\Programs\Kangentic\Uninstall Kangentic.exe"`, or `winget uninstall Kangentic.Kangentic`.
 4. To remove all data: delete `%APPDATA%\kangentic\`
 
 ### macOS
 
-1. Drag Kangentic from Applications to the Trash.
-2. To remove all data: delete `~/Library/Application Support/kangentic/`
+1. Drag Kangentic from Applications to the Trash, or run `brew uninstall --cask kangentic`.
+2. To remove all data: delete `~/Library/Application Support/kangentic/`, or uninstall with `brew uninstall --cask --zap kangentic` to remove the app and its data together.
 
 ### Linux
 

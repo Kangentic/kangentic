@@ -125,6 +125,10 @@ PREVIOUS version. That is why Step 2 reads all three files back.
    will see. The release workflow makes the same check in its `preflight-symbols` job, but on the
    normal tag-push path the tag already exists by the time that job runs. This step is the only
    one that can stop the tag from being created at all.
+
+   In the same list, look for `KANGENTIC_HOMEBREW_TAP_DEPLOY_KEY` and `KANGENTIC_WINGET_TOKEN`. A
+   missing one does NOT stop the release: a channel must not be able to hold one back. Tell the
+   user that channel's job will go red after publishing, and carry on.
 7. **Verify the target version is unused.** A number freed by a cancelled run reads exactly like a
    fresh one, one of the four surfaces cannot be undone, and one of them CI will not catch for you.
    Check all four against the version Step 0 settled on:
@@ -688,6 +692,10 @@ https://github.com/Kangentic/kangentic/releases`:
 
 - `gh api repos/Kangentic/kangentic/releases/tags/vX.Y.Z --jq '{draft, asset_count: (.assets | length)}'` must report `draft: false` and 21 assets: the 20 build assets `scripts/release-assets.js` lists (18 from the desktop builds, 2 host program archives from `build-host`), plus `demo-posters-X.Y.Z.zip` from the `demo-posters` job, which runs after the release is published. 20 after a green `gh run watch` means that job did not attach the poster set; read its log.
 - `npm view kangentic version` must report the new version.
+- `gh api repos/Kangentic/homebrew-tap/contents/Casks/kangentic.rb --jq .content` decodes (base64) to a cask at the new version.
+- The `bump-winget` job log names the winget-pkgs PR for this version. Put its URL in the report. That PR merges on Microsoft's schedule, so an open PR is the expected end state.
+
+A red `bump-homebrew` or `bump-winget` does not mean a failed release: the release is live and stands. Fix the cause, then repeat only that job with `gh run rerun <runId> --repo Kangentic/kangentic --job <jobId>`. That is safe because the job is idempotent, and it does not contradict the "Not `--failed`" warning below, which covers a draft that failed to publish.
 
 Opening the releases page while the builds are still running is what caused the v0.39.0 failure
 below, so the order here is the guard, not a preference: it puts a draft and a Publish button in

@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 // implied success() gate, so a job listed in `needs:` and NOT also named in the `if:` still runs
 // when its dependency FAILED. release.yml carries always() on the three jobs that tolerate the
 // conditional create-tag, and `!cancelled()` on the jobs below them: the two publish jobs, the demo
-// deploy, the poster job and the poster gate. Every future `needs:` entry added to any of them has
+// deploy, the poster job, the poster gate and the two package manager channels. Every future `needs:` entry added to any of them has
 // to be repeated in the `if:` by hand. The comment above create-draft-release warns about this;
 // this test is what makes the warning binding.
 //
@@ -162,6 +162,8 @@ describe('release.yml job graph', () => {
   // a parse regression that stops recognizing one, fails rather than quietly reducing coverage.
   it('selects every job whose if: replaces the implied success() gate', () => {
     expect(selfGatedJobs.map((job) => job.name).sort()).toEqual([
+      'bump-homebrew',
+      'bump-winget',
       'build-host',
       'create-draft-release',
       'demo-posters',
@@ -612,6 +614,90 @@ describe('release.yml job graph', () => {
 // platform builds were still running. electron-builder uploads only into a DRAFT, so it skipped
 // all 11 artifacts with `existing type not compatible with publishing type` and every build still
 // exited 0. Two shapes in release.yml let that reach the end of the run, and both are pinned here.
+// A failing channel must not block the release, and it must fail visibly. Both halves rest on
+// the job's shape: nothing waits on it, and nothing hides it. Either one drifting reads as a
+// working channel. A job someone adds to `needs:` would hold the rest of the release on Homebrew,
+// and a `continue-on-error` would turn a broken channel green for every release after.
+describe('release.yml package manager channels', () => {
+  const CHANNEL_JOBS = [
+    { name: 'bump-homebrew', secret: 'KANGENTIC_HOMEBREW_TAP_DEPLOY_KEY', gateStep: 'Require the tap deploy key' },
+    { name: 'bump-winget', secret: 'KANGENTIC_WINGET_TOKEN', gateStep: 'Require the winget token' },
+  ];
+
+  function channelJob(name: string): WorkflowJob {
+    const job = jobs.find((candidate) => candidate.name === name);
+    if (!job) throw new Error(`release.yml has no job named ${name}`);
+    return job;
+  }
+
+  /** The job's YAML with its comments gone, so a comment naming a banned key cannot trip a check. */
+  function withoutComments(job: WorkflowJob): string {
+    return job.body.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
+  }
+
+  it.each(CHANNEL_JOBS)('$name runs only once the release is published', ({ name }) => {
+    const job = channelJob(name);
+    expect(job.needs).toEqual(['publish-release']);
+    expect(job.condition).toContain("needs.publish-release.result == 'success'");
+  });
+
+  it.each(CHANNEL_JOBS)('nothing waits on $name, so it cannot hold back the release', ({ name }) => {
+    expect(jobs.filter((job) => job.needs.includes(name)).map((job) => job.name)).toEqual([]);
+  });
+
+  it.each(CHANNEL_JOBS)('$name fails where it can be seen', ({ name }) => {
+    const body = withoutComments(channelJob(name));
+    expect(body).not.toMatch(/^\s*continue-on-error:/m);
+    // An approval gate would park the job with the run looking merely unfinished.
+    expect(body).not.toMatch(/^\s*environment:/m);
+  });
+
+  it.each(CHANNEL_JOBS)('$name fails naming its secret when the secret is missing', ({ name, secret, gateStep }) => {
+    const gate = stepBody(name, gateStep);
+    expect(gate).toContain(`The ${secret} secret is not set`);
+    expect(gate).toContain('exit 1');
+    expect(gate).toContain('The release stands');
+  });
+
+  it.each(CHANNEL_JOBS)('$name checks its secret before it does anything else', ({ name, gateStep }) => {
+    const firstStep = channelJob(name).body.match(/^ {6}- (?:name|uses): (.+)$/m)?.[1];
+    expect(firstStep).toBe(gateStep);
+  });
+
+  it.each(CHANNEL_JOBS)('$name keeps its secret out of the preflights', ({ secret }) => {
+    for (const preflight of ['preflight-symbols', 'preflight-signing']) {
+      expect(channelJob(preflight).body).not.toContain(secret);
+    }
+  });
+
+  // GITHUB_TOKEN holds the machine account's token only in the step that opens the PR. Anywhere
+  // wider, every other step in the job, and everything Komac's install ran, would hold it too.
+  it('gives Komac the winget token in one step, and runs nothing else beside it', () => {
+    const job = channelJob('bump-winget');
+    const uses = withoutComments(job).match(/secrets\.KANGENTIC_WINGET_TOKEN/g) ?? [];
+    expect(uses).toHaveLength(2);
+    expect(stepBody('bump-winget', 'Open the winget PR')).toContain('GITHUB_TOKEN: ${{ secrets.KANGENTIC_WINGET_TOKEN }}');
+    expect(withoutComments(job)).not.toMatch(/^ {4}env:/m);
+  });
+
+  // winget-releaser installs Komac through cargo-binstall@main, unpinned, beside a token that can
+  // open PRs. This keeps what runs there fixed and checked.
+  it('runs a pinned Komac, checked against its digest before it is unpacked', () => {
+    const install = stepBody('bump-winget', 'Install Komac');
+    expect(install).toMatch(/KOMAC_VERSION: '\d+\.\d+\.\d+'/);
+    expect(install).toMatch(/KOMAC_SHA256: [0-9a-f]{64}/);
+    expect(install.indexOf('sha256sum --check')).toBeGreaterThan(-1);
+    expect(install.indexOf('sha256sum --check')).toBeLessThan(install.indexOf('tar -xzf'));
+    expect(withoutComments(channelJob('bump-winget'))).not.toMatch(/winget-releaser|cargo-binstall/);
+  });
+
+  it('commits to the tap and opens the winget PR only when the script says to', () => {
+    expect(stepBody('bump-homebrew', 'Push the cask to the tap')).toContain("if: steps.cask.outputs.bump == 'true'");
+    expect(stepBody('bump-winget', 'Install Komac')).toContain("if: steps.decide.outputs.bump == 'true'");
+    expect(stepBody('bump-winget', 'Open the winget PR')).toContain("if: steps.decide.outputs.bump == 'true'");
+  });
+});
+
 describe('release.yml cannot build into a published release', () => {
   const draftStep = stepBody('create-draft-release', 'Create the draft release if absent');
 

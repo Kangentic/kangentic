@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   },
   trackEventMock: vi.fn(),
   existsSyncMock: vi.fn(),
+  // The pacman database as a test wants it, or null for a host with none.
+  pacmanDatabase: null as Record<string, string> | null,
 }));
 
 vi.mock('electron', () => mocks.electronMock);
@@ -34,7 +36,29 @@ vi.mock('../../src/main/analytics/analytics', () => ({
 }));
 vi.mock('fs', async () => {
   const actual = await vi.importActual<typeof import('fs')>('fs');
-  return { ...actual, existsSync: mocks.existsSyncMock };
+  const pacmanRoot = '/var/lib/pacman/local';
+  const missingDatabase = (): Error =>
+    Object.assign(new Error(`ENOENT: ${pacmanRoot}`), { code: 'ENOENT' });
+  return {
+    ...actual,
+    existsSync: mocks.existsSyncMock,
+    readdirSync: (target: string, ...rest: unknown[]) => {
+      if (target !== pacmanRoot) {
+        return (actual.readdirSync as (...args: unknown[]) => unknown)(target, ...rest);
+      }
+      if (mocks.pacmanDatabase === null) throw missingDatabase();
+      return Object.keys(mocks.pacmanDatabase);
+    },
+    readFileSync: (target: string, ...rest: unknown[]) => {
+      if (!String(target).startsWith(`${pacmanRoot}/`)) {
+        return (actual.readFileSync as (...args: unknown[]) => unknown)(target, ...rest);
+      }
+      const entryName = String(target).slice(pacmanRoot.length + 1).replace(/\/files$/, '');
+      const filesList = mocks.pacmanDatabase?.[entryName];
+      if (filesList === undefined) throw missingDatabase();
+      return filesList;
+    },
+  };
 });
 // Only the release history's reporter is swapped, so a test can see what it is
 // handed. Every other chokepoint keeps the real one.
@@ -52,7 +76,13 @@ vi.mock('../../src/main/analytics/handled-report', async () => {
 });
 
 import * as fs from 'fs';
-import { initUpdater, updaterLogger } from '../../src/main/updater';
+import {
+  initUpdater,
+  isKangenticPackageEntry,
+  isOwnedByPacman,
+  pacmanFilesListDirectory,
+  updaterLogger,
+} from '../../src/main/updater';
 import { AUTO_RESTART_IDLE_SECONDS, AUTO_RESTART_POLL_MS, RESTART_SETTLE_MS } from '../../src/main/updater-restart-waiter';
 import { IPC } from '../../src/shared/ipc-channels';
 import { filterBreadcrumb } from '../../src/shared/error-reporting/sentry-breadcrumbs';
@@ -1327,5 +1357,119 @@ describe('quitAndInstallIfUpdatePending', () => {
     expect(updater.quitAndInstallIfUpdatePending()).toBe(true);
 
     expect(notedWhenInstalling).toBe('update');
+  });
+});
+
+/**
+ * An Arch package that repackages our `.deb` keeps its `package-type` marker, so
+ * electron-updater runs DebUpdater on a host with no dpkg (DESKTOP-R): the update
+ * downloads, and every "Restart to update" click fails. These pin that the app
+ * stands down when pacman's database claims the running install, and only then.
+ */
+describe('a pacman-owned install', () => {
+  const originalResourcesPath = process.resourcesPath;
+  const originalPlatform = process.platform;
+  const installedFiles = '%FILES%\nopt/\nopt/Kangentic/\nopt/Kangentic/resources/\nusr/\n';
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.defineProperty(process, 'resourcesPath', {
+      value: '/opt/Kangentic/resources',
+      configurable: true,
+    });
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+    mocks.electronMock.app.isPackaged = true;
+    mocks.electronMock.ipcMain.handle.mockReset();
+    mocks.autoUpdaterMock.on.mockReset();
+    mocks.autoUpdaterMock.checkForUpdates.mockReset();
+    mocks.autoUpdaterMock.autoDownload = true;
+    mocks.trackEventMock.mockReset();
+    mocks.existsSyncMock.mockReset();
+    mocks.existsSyncMock.mockReturnValue(true);
+    mocks.pacmanDatabase = null;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    mocks.pacmanDatabase = null;
+    Object.defineProperty(process, 'resourcesPath', {
+      value: originalResourcesPath,
+      configurable: true,
+    });
+    Object.defineProperty(process, 'platform', {
+      value: originalPlatform,
+      configurable: true,
+    });
+  });
+
+  it('skips the updater without counting an error when pacman lists the running install', () => {
+    mocks.pacmanDatabase = { 'glibc-2.42-1': 'usr/\n', 'kangentic-bin-0.55.0-1': installedFiles };
+
+    initUpdater(fakeWindow);
+
+    expectNoOpHandlers();
+    expect(mocks.autoUpdaterMock.on).not.toHaveBeenCalled();
+    expect(mocks.autoUpdaterMock.autoDownload).toBe(true);
+    vi.advanceTimersByTime(60_000);
+    expect(mocks.autoUpdaterMock.checkForUpdates).not.toHaveBeenCalled();
+    expect(mocks.trackEventMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the updater when the running copy is not the one pacman installed', () => {
+    mocks.pacmanDatabase = { 'kangentic-bin-0.55.0-1': installedFiles };
+    Object.defineProperty(process, 'resourcesPath', {
+      value: '/home/dev/unpacked/resources',
+      configurable: true,
+    });
+
+    expect(isOwnedByPacman()).toBe(false);
+  });
+
+  it('keeps the updater when another package merely shares the prefix', () => {
+    mocks.pacmanDatabase = { 'kangentic-tools-1.0-1': 'usr/\nusr/bin/\n' };
+
+    expect(isOwnedByPacman()).toBe(false);
+  });
+
+  it('keeps the updater on a host with no pacman database', () => {
+    mocks.pacmanDatabase = null;
+
+    initUpdater(fakeWindow);
+
+    expect(mocks.autoUpdaterMock.on).toHaveBeenCalled();
+  });
+
+  it('keeps the updater when an entry cannot be read, because a miss must stay harmless', () => {
+    mocks.pacmanDatabase = new Proxy({ 'kangentic-bin-0.55.0-1': '' }, {
+      get: () => undefined,
+    });
+
+    expect(isOwnedByPacman()).toBe(false);
+  });
+
+  it('never reads the database on another platform', () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    mocks.pacmanDatabase = { 'kangentic-bin-0.55.0-1': installedFiles };
+
+    expect(isOwnedByPacman()).toBe(false);
+  });
+
+  it.each([
+    ['kangentic-bin-0.55.0-1', true],
+    ['kangentic-0.55.0-1', true],
+    ['kangentic-git-0.55.0.r12.gabc1234-1', true],
+    ['kangentics-1.0-1', false],
+    ['not-kangentic-1.0-1', false],
+    ['kangentic', false],
+  ])('filters the database entry %s to %s', (entryName, expected) => {
+    expect(isKangenticPackageEntry(entryName)).toBe(expected);
+  });
+
+  it('matches whole lines in the file list, so a longer path is not a hit', () => {
+    expect(pacmanFilesListDirectory(installedFiles, '/opt/Kangentic/resources')).toBe(true);
+    expect(pacmanFilesListDirectory(installedFiles, '/opt/Kangentic/resources/')).toBe(true);
+    expect(pacmanFilesListDirectory(installedFiles.replace(/\n/g, '\r\n'), '/opt/Kangentic/resources')).toBe(true);
+    expect(pacmanFilesListDirectory(installedFiles, '/opt/Kangentic')).toBe(true);
+    expect(pacmanFilesListDirectory('%FILES%\nopt/Kangentic/resources/app.asar\n', '/opt/Kangentic/resources')).toBe(false);
   });
 });

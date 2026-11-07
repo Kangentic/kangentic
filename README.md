@@ -100,6 +100,13 @@ npx kangentic
 
 This downloads the latest release for your platform from [GitHub Releases](https://github.com/Kangentic/kangentic/releases/latest), installs it, and opens it. The app updates itself after that. The installers are also on the releases page if you would rather run one yourself.
 
+Or use your package manager. The app still updates itself after either one.
+
+```bash
+brew install kangentic/tap/kangentic   # macOS
+winget install Kangentic.Kangentic     # Windows
+```
+
 **Requirements**
 
 - Windows x64, macOS 13 or later on Apple Silicon or Intel, or Linux x64 or arm64 (`.deb` or `.rpm`).
