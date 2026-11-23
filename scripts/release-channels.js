@@ -1,19 +1,15 @@
 #!/usr/bin/env node
 /**
- * Release step: work out what a package manager channel should do for one tag,
- * and write the Homebrew cask.
+ * Release step: work out what the Homebrew tap should do for one tag, and write
+ * the cask.
  *
- * Two channels run this, each from its own job after publish-release. Both jobs
- * run with the release already live, so nothing here can hold a release back, and
- * a failure here turns the run red and leaves the release standing:
+ * bump-homebrew runs this after publish-release, with the release already live, so
+ * nothing here can hold a release back, and a failure here turns the run red and
+ * leaves the release standing. It rewrites Casks/kangentic.rb in a checkout of
+ * Kangentic/homebrew-tap, and the job commits and pushes it when this says to.
  *
- *   homebrew  Rewrites Casks/kangentic.rb in a checkout of Kangentic/homebrew-tap.
- *             The job commits and pushes it when this says to.
- *   winget    Reads what microsoft/winget-pkgs already has for the package. The
- *             job runs Komac when this says to, since Komac reads the installer
- *             and writes the manifest itself.
- *
- * The AUR has no job on purpose. See docs/releases/deployment.md, "Install channels".
+ * winget and the AUR have no job on purpose. See docs/releases/deployment.md,
+ * "Install channels".
  *
  * Every run prints which way it went, and every way but a bump exits 0. A re-run
  * of an old tag after a newer release is the shape that matters most: dnf took one
@@ -24,9 +20,7 @@
  * carry sha512, and hashing the assets here would mean downloading both dmgs for
  * nothing else in the job to read.
  *
- * Usage:
- *   node scripts/release-channels.js homebrew <tag> --tap-dir <path> [--repo owner/name] [--dry-run]
- *   node scripts/release-channels.js winget <tag> [--repo owner/name] [--dry-run]
+ * Usage: node scripts/release-channels.js homebrew <tag> --tap-dir <path> [--repo owner/name] [--dry-run]
  */
 
 const { execFileSync } = require('node:child_process');
@@ -38,9 +32,6 @@ const { expectedReleaseAssets, MAC_ARCHES } = require('./release-assets');
 const CASK_ARCH_NAMES = { arm64: 'arm', x64: 'intel' };
 
 const CASK_RELATIVE_PATH = path.join('Casks', 'kangentic.rb');
-const WINGET_PACKAGE_ID = 'Kangentic.Kangentic';
-const WINGET_REPOSITORY = 'microsoft/winget-pkgs';
-const WINGET_MANIFEST_PATH = 'manifests/k/Kangentic/Kangentic';
 
 const PLAIN_VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 const SHA256_DIGEST_PATTERN = /^sha256:([0-9a-f]{64})$/;
@@ -276,107 +267,18 @@ function runHomebrew({ tag, repo, tapDirectory, dryRun }, { execFile = execFileS
   return { bump: true };
 }
 
-/**
- * The versions winget-pkgs holds for the package.
- *
- * A 404 means the package is not there at all, which is the state before the one
- * hand-submitted first manifest merges. `komac update` cannot start from nothing,
- * so that gets its own message rather than reading as a bad token.
- *
- * @param {typeof execFileSync} execFile
- * @returns {string[]}
- */
-function fetchWingetVersions(execFile) {
-  let output;
-  try {
-    output = execFile(
-      'gh',
-      ['api', `repos/${WINGET_REPOSITORY}/contents/${WINGET_MANIFEST_PATH}`, '--jq', '.[].name'],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    );
-  } catch (error) {
-    if (String(error.stderr ?? error.message).includes('HTTP 404')) {
-      throw new Error(
-        `${WINGET_PACKAGE_ID} is not in ${WINGET_REPOSITORY} yet, so first-time setup is incomplete. ` +
-          'Submit the first version by hand (docs/releases/deployment.md, "Install channels"). The token is not the problem.',
-      );
-    }
-    throw error;
-  }
-  return output.split('\n').map((line) => line.trim()).filter((line) => PLAIN_VERSION_PATTERN.test(line));
-}
-
-function fetchOpenWingetPull(version, execFile) {
-  const output = execFile(
-    'gh',
-    [
-      'pr', 'list',
-      '--repo', WINGET_REPOSITORY,
-      '--state', 'open',
-      '--search', `${WINGET_PACKAGE_ID} version ${version} in:title`,
-      '--json', 'url',
-      '--jq', '.[0].url // ""',
-    ],
-    { encoding: 'utf8' },
-  );
-  return output.trim();
-}
-
-/**
- * Decide the winget bump, and name the installer for Komac to read.
- *
- * @param {{ tag: string, repo: string, dryRun: boolean }} options
- * @param {{ execFile?: typeof execFileSync }} [dependencies]
- * @returns {{ bump: boolean, installerUrl?: string, version?: string }}
- */
-function runWinget({ tag, repo, dryRun }, { execFile = execFileSync } = {}) {
-  const versions = fetchWingetVersions(execFile);
-  const currentVersion = versions.reduce(
-    (newest, candidate) => (newest === null || compareVersions(candidate, newest) > 0 ? candidate : newest),
-    null,
-  );
-  const decision = decideChannelBump({ tag, currentVersion });
-  if (decision.action !== 'bump') {
-    console.log(describeNoOp('winget', decision, currentVersion));
-    return { bump: false };
-  }
-
-  const { version } = decision;
-  const openPull = fetchOpenWingetPull(version, execFile);
-  if (openPull) {
-    console.log(`winget: ${version} is already waiting for review at ${openPull} (idempotent re-run).`);
-    return { bump: false };
-  }
-
-  const installer = expectedReleaseAssets(version).find((name) => name.endsWith('.exe'));
-  if (!installer) throw new Error('scripts/release-assets.js lists no Windows installer.');
-  // Komac hashes the installer itself. This only proves the asset is on the
-  // release before the job spends a PR on a URL that would 404.
-  assetDigests(fetchReleaseAssets({ tag, repo }, execFile), [installer]);
-  const installerUrl = `https://github.com/${repo}/releases/download/${tag}/${installer}`;
-  if (dryRun) {
-    console.log(`Dry run: winget would move ${currentVersion ?? '(nothing)'} to ${version} from ${installerUrl}. Nothing submitted.`);
-    return { bump: false, installerUrl, version };
-  }
-  console.log(`winget: moving ${currentVersion ?? '(nothing)'} to ${version} from ${installerUrl}.`);
-  return { bump: true, installerUrl, version };
-}
-
 function describeError(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
 function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (!options.tag || (options.channel !== 'homebrew' && options.channel !== 'winget')) {
-    console.error('Usage: node scripts/release-channels.js <homebrew|winget> <tag> [--tap-dir path] [--repo owner/name] [--dry-run]');
+  if (!options.tag || options.channel !== 'homebrew') {
+    console.error('Usage: node scripts/release-channels.js homebrew <tag> --tap-dir <path> [--repo owner/name] [--dry-run]');
     process.exit(1);
   }
   try {
-    const result = options.channel === 'homebrew' ? runHomebrew(options) : runWinget(options);
-    writeJobOutput('bump', result.bump);
-    if (result.installerUrl) writeJobOutput('installer_url', result.installerUrl);
-    if (result.version) writeJobOutput('version', result.version);
+    writeJobOutput('bump', runHomebrew(options).bump);
   } catch (error) {
     console.error(`::error::${describeError(error)}`);
     console.error(`The release stands. ${options.channel} did not move; re-run this job once the cause is fixed.`);
@@ -398,5 +300,4 @@ module.exports = {
   renderCask,
   readCaskVersion,
   runHomebrew,
-  runWinget,
 };

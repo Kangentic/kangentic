@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
-// scripts/release-channels.js decides, on every release, what Homebrew and winget do for a tag.
-// What a user loses without these: a re-run of an old tag moving a channel backwards (the
+// scripts/release-channels.js decides, on every release, what the Homebrew tap does for a tag.
+// What a user loses without these: a re-run of an old tag moving the tap backwards (the
 // v0.39.1 shape, where dnf downgraded and stayed green), a cask published with no hash, and a
 // cask pointing at a filename the release does not carry, which breaks `brew install` with the
 // release itself perfectly healthy.
@@ -39,10 +39,6 @@ const channels = requireFromRepo('./scripts/release-channels.js') as {
     options: { tag: string; repo: string; tapDirectory: string | null; dryRun: boolean },
     dependencies: { execFile: FakeExecFile },
   ) => { bump: boolean };
-  runWinget: (
-    options: { tag: string; repo: string; dryRun: boolean },
-    dependencies: { execFile: FakeExecFile },
-  ) => { bump: boolean; installerUrl?: string; version?: string };
 };
 
 const { expectedReleaseAssets, MAC_ARCHES } = requireFromRepo('./scripts/release-assets.js') as {
@@ -234,61 +230,5 @@ describe('runHomebrew', () => {
     );
     expect(result.bump).toBe(false);
     expect(fs.existsSync(path.join(tapDirectory, channels.CASK_RELATIVE_PATH))).toBe(false);
-  });
-});
-
-describe('runWinget', () => {
-  /** Answers each `gh` call the way GitHub would. A throwing answer is a failed call. */
-  function fakeGh(answers: { versions: string[] | Error; openPull?: string }): FakeExecFile {
-    return (_command, args) => {
-      if (args[0] === 'pr') return answers.openPull ?? '';
-      if (args[1].includes('/releases/tags/')) return JSON.stringify(releaseAssets('0.56.0'));
-      if (answers.versions instanceof Error) throw answers.versions;
-      return answers.versions.join('\n');
-    };
-  }
-
-  const options = { tag: 'v0.56.0', repo: REPO, dryRun: false };
-
-  it('hands the job a URL for an installer the release carries', () => {
-    const result = channels.runWinget(options, { execFile: fakeGh({ versions: ['0.55.0'] }) });
-    expect(result.bump).toBe(true);
-    expect(result.version).toBe('0.56.0');
-    const fileName = result.installerUrl?.split('/').pop();
-    expect(expectedReleaseAssets('0.56.0')).toContain(fileName);
-    expect(result.installerUrl).toContain('/releases/download/v0.56.0/');
-  });
-
-  it('reads the newest version numerically, whatever order the listing comes in', () => {
-    const result = channels.runWinget(options, { execFile: fakeGh({ versions: ['0.100.0', '0.9.0'] }) });
-    expect(result.bump).toBe(false);
-  });
-
-  it('ignores listing entries that are not versions', () => {
-    const result = channels.runWinget(options, { execFile: fakeGh({ versions: ['.validation', '0.55.0'] }) });
-    expect(result.bump).toBe(true);
-  });
-
-  it('leaves the channel alone when this version is already merged', () => {
-    const result = channels.runWinget(options, { execFile: fakeGh({ versions: ['0.56.0'] }) });
-    expect(result.bump).toBe(false);
-  });
-
-  it('opens no second PR when one for this version is waiting for review', () => {
-    const result = channels.runWinget(options, {
-      execFile: fakeGh({ versions: ['0.55.0'], openPull: 'https://github.com/microsoft/winget-pkgs/pull/1' }),
-    });
-    expect(result.bump).toBe(false);
-  });
-
-  it('names incomplete setup when the package is not in winget-pkgs, not a bad token', () => {
-    const notFound = Object.assign(new Error('gh failed'), { stderr: 'gh: Not Found (HTTP 404)' });
-    expect(() => channels.runWinget(options, { execFile: fakeGh({ versions: notFound }) }))
-      .toThrow(/first-time setup is incomplete/);
-  });
-
-  it('passes any other failure through rather than calling it setup', () => {
-    const unavailable = Object.assign(new Error('gh failed'), { stderr: 'gh: Bad Gateway (HTTP 502)' });
-    expect(() => channels.runWinget(options, { execFile: fakeGh({ versions: unavailable }) })).toThrow('gh failed');
   });
 });
