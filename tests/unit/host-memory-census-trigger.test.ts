@@ -106,6 +106,55 @@ describe('the low-memory census trigger', () => {
     dispose();
   });
 
+  // The devtools census measures a dogfood instance without a low spell. It
+  // must log what a spell logs and send nothing, or measuring would file events.
+  it('measures on demand: logs the buckets and the detail, and reports nothing', async () => {
+    vi.useRealTimers();
+    const warn = vi.mocked(console.warn);
+    const reports: Array<Record<string, string>> = [];
+    const census = createHostMemoryCensus({
+      platform: 'win32',
+      requester: () => async () => ({
+        ...emptyCensus(true, false),
+        otherSameUser: { bytes: 2 * 1024 ** 3, count: 3 },
+        tagged: [{
+          taskId: 'aaaaaaaa-1111-4111-8111-111111111111',
+          hasLiveSession: true,
+          bytes: 1024 ** 3,
+          count: 1,
+          detail: [{ label: 'node vite', bytes: 1024 ** 3, predatesSession: true, linkBroken: false }],
+        }],
+      }),
+      electronPids: () => [],
+      classify: () => 'unknown',
+      report: (tags) => reports.push(tags),
+      failureReporter: { report: () => undefined },
+    });
+
+    const reading = await census.measure();
+
+    expect(reading?.tags).toMatchObject({ census: 'ok', other_same_user_gb: '2-4' });
+    const line = 'unknown_tag task aaaaaaaa (1024 MB in 1): node vite (1024 MB, earlier session)';
+    expect(reading?.detailLines).toEqual([line]);
+    expect(warn).toHaveBeenCalledWith(`[host-memory] census detail ${line}`);
+    expect(reports).toEqual([]);
+
+    await census.onSpellStart();
+    expect(reports).toHaveLength(1);
+  });
+
+  it('measures nothing off Windows', async () => {
+    const census = createHostMemoryCensus({
+      platform: 'linux',
+      requester: () => async () => emptyCensus(true, false),
+      electronPids: () => [],
+      classify: () => 'unknown',
+      report: () => undefined,
+      failureReporter: { report: () => undefined },
+    });
+    expect(await census.measure()).toBeNull();
+  });
+
   it('starts no second census while one is still running', async () => {
     vi.useRealTimers();
     let release: (result: HostMemoryCensusResult) => void = () => undefined;

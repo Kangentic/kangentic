@@ -578,6 +578,21 @@ export function registerDevtoolsPreviewTools(
   );
 
   server.registerTool(
+    'kangentic_devtools_memory_census',
+    {
+      description:
+        'Take one low-memory census now, without a low spell (Windows only): who holds the commit charge, in the buckets a Sentry census event carries (`tags`), plus each task tag\'s largest processes by label (`detailLines`: size, whether an earlier session of a live task started it, whether its parent is gone). Also written to the instance\'s log as `[host-memory] census` lines. Reports nothing to Sentry. The census classifies against the instance\'s own PTYs and database, so to measure the processes of the tasks you dogfood on, pass the main checkout as `instanceId`, not a /preview. Dev-only.',
+      inputSchema: z.object({
+        instanceId: z.string().optional().describe(INSTANCE_ARG_DESCRIPTION),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ instanceId }) =>
+      // The host's own budget is 20 s (HOST_MEMORY_CENSUS_TIMEOUT_MS); a scan of ~460 processes takes ~30 ms.
+      toolResult(await callBridge({ method: 'GET', path: '/memory-census', instanceId, timeoutMs: 25_000 })),
+  );
+
+  server.registerTool(
     'kangentic_devtools_scroll_latency',
     {
       description:

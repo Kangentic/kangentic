@@ -7,13 +7,14 @@
  * sent, it leaves the user's machine.
  */
 import { describe, expect, it } from 'vitest';
-import { sumCensus, type HostMemoryCensusResult } from '../../src/main/pty/process-tag/memory-census';
+import { censusDetailTargets, labelCensusDetail, sumCensus, type HostMemoryCensusResult } from '../../src/main/pty/process-tag/memory-census';
 import { censusHostMemory } from '../../src/main/pty/process-tag/tagged-reap';
 import {
   CENSUS_GROUPS,
   bucketCensus,
   bucketCensusBytes,
   bucketCensusCount,
+  censusDetailLines,
   censusLine,
 } from '../../src/main/diagnostics/host-memory-census';
 import type { ScannedProcess, TaggedProcessReader } from '../../src/main/pty/process-tag/process-scan';
@@ -94,7 +95,119 @@ describe('sumCensus', () => {
     );
 
     expect(result.livePty).toEqual({ bytes: GB, count: 1 });
-    expect(result.tagged).toEqual([{ taskId: MID_BOARD_TASK, hasLiveSession: false, bytes: 2 * GB, count: 1 }]);
+    expect(result.tagged).toMatchObject([{ taskId: MID_BOARD_TASK, hasLiveSession: false, bytes: 2 * GB, count: 1 }]);
+    // Its parent pid now names a younger process, so no walk can follow it up.
+    expect(result.tagged[0].detail).toMatchObject([{ bytes: 2 * GB, linkBroken: true, predatesSession: null }]);
+  });
+});
+
+// Sentry DESKTOP-62: 4-8 GB sat beside live sessions and the sums could not say
+// what it was. The detail is what tells a dev server an earlier session left
+// apart from live work whose launcher exited and from an earlier agent copy.
+// If it sorts a process into the wrong group, or misreads which session
+// started it, the measurement that decides whether to end those processes lies.
+describe('sumCensus detail', () => {
+  function census(processes: ScannedProcess[], liveRoots = [{ pid: 100, taskId: LIVE_TASK }]) {
+    return sumCensus(processes, { electronPids: new Set([10, 11]), liveRoots });
+  }
+  const pidsOf = (rows: ReadonlyArray<{ process: ScannedProcess }> | undefined) => (rows ?? []).map((detailRow) => detailRow.process.pid);
+
+  it('keeps each tag to its own processes, outside every live tree', () => {
+    const result = census(processTable());
+    const byTask = Object.fromEntries(result.tagged.map((tagged) => [tagged.taskId, tagged]));
+
+    // Not the live PTY's 100 to 102: those are live_pty, not beside the session.
+    expect(pidsOf(byTask[LIVE_TASK].detail)).toEqual([300]);
+    expect(pidsOf(byTask[MID_BOARD_TASK].detail)).toEqual([401, 400]);
+    expect(pidsOf(byTask[DONE_TASK].detail)).toEqual([500]);
+  });
+
+  it('keeps the five largest of a group, largest first', () => {
+    const sizes = [0.1, 0.9, 0.3, 0.7, 0.2, 0.8, 0.5];
+    const result = census([
+      ...processTable().slice(0, 3),
+      ...sizes.map((size, index) => row(1_000 + index, 1, 3_000, { tagValue: LIVE_TASK, commitBytes: size * GB })),
+    ]);
+
+    const detail = result.tagged.find((tagged) => tagged.taskId === LIVE_TASK)?.detail;
+    expect(detail?.map((detailRow) => detailRow.bytes / GB)).toEqual([0.9, 0.8, 0.7, 0.5, 0.3]);
+    expect(result.tagged.find((tagged) => tagged.taskId === LIVE_TASK)?.count).toBe(7);
+  });
+
+  it('marks what an earlier session of a live task started, against its newest root', () => {
+    const result = census(
+      [
+        row(10, 1, 1_000, { commitBytes: GB }),
+        row(11, 10, 1_100, { commitBytes: GB }),
+        // An earlier session's root, still held, and the current one.
+        row(100, 11, 2_000, { tagValue: LIVE_TASK, commitBytes: GB }),
+        row(110, 11, 5_000, { tagValue: LIVE_TASK, commitBytes: GB }),
+        // Started between the two roots: the earlier session's.
+        row(301, 1, 4_000, { tagValue: LIVE_TASK, commitBytes: 2 * GB }),
+        // Started after the newest root: the current session's.
+        row(302, 1, 6_000, { tagValue: LIVE_TASK, commitBytes: GB }),
+        // A parked task has no root to compare with.
+        row(400, 1, 3_000, { tagValue: MID_BOARD_TASK, commitBytes: GB }),
+      ],
+      [{ pid: 100, taskId: LIVE_TASK }, { pid: 110, taskId: LIVE_TASK }],
+    );
+    const byTask = Object.fromEntries(result.tagged.map((tagged) => [tagged.taskId, tagged]));
+
+    expect(byTask[LIVE_TASK].detail?.map((detailRow) => [detailRow.process.pid, detailRow.predatesSession])).toEqual([[301, true], [302, false]]);
+    expect(byTask[MID_BOARD_TASK].detail?.[0].predatesSession).toBeNull();
+  });
+
+  it('says when a parent link is broken: an unlisted parent, or a pid its younger owner took', () => {
+    const result = census([
+      row(10, 1, 1_000, { commitBytes: GB }),
+      row(20, 1, 9_000, { commitBytes: GB }),
+      // A launcher that exited.
+      row(500, 4_242, 2_000, { tagValue: MID_BOARD_TASK, commitBytes: 3 * GB }),
+      // Its parent pid now belongs to a process started after it.
+      row(501, 20, 2_100, { tagValue: MID_BOARD_TASK, commitBytes: 2 * GB }),
+      // A real child of the first.
+      row(502, 500, 2_200, { tagValue: MID_BOARD_TASK, commitBytes: GB }),
+    ], []);
+
+    expect(result.tagged[0].detail?.map((detailRow) => [detailRow.process.pid, detailRow.linkBroken])).toEqual([[500, true], [501, true], [502, false]]);
+  });
+});
+
+describe('labelCensusDetail', () => {
+  it('answers each detail row by its label and drops its pid and process', () => {
+    const summed = sumCensus(processTable(), { electronPids: new Set([10, 11]), liveRoots: [{ pid: 100, taskId: LIVE_TASK }] });
+    const labels = new Map([[401, 'node vite']]);
+
+    const answered = labelCensusDetail(summed, labels, 'process');
+
+    const midBoard = answered.tagged.find((tagged) => tagged.taskId === MID_BOARD_TASK);
+    expect(midBoard?.detail).toEqual([
+      { label: 'node vite', bytes: 2 * GB, predatesSession: null, linkBroken: false },
+      { label: 'process', bytes: 1.1 * GB, predatesSession: null, linkBroken: true },
+    ]);
+    expect(JSON.stringify(answered)).not.toMatch(/"(pid|ppid|startKey|process)":/);
+    // Tagged rows only: the Windows reader names no untagged process (Kangentic's children, the browser).
+    expect(censusDetailTargets(summed).map((target) => target.pid).sort((first, second) => first - second)).toEqual([300, 400, 401, 500, 600]);
+  });
+});
+
+describe('censusDetailLines', () => {
+  it('names each tag by its group and a short task id, in group order, never a pid or a full task id', () => {
+    const summed = sumCensus(processTable(), { electronPids: new Set([10, 11]), liveRoots: [{ pid: 100, taskId: LIVE_TASK }] });
+    const answered = labelCensusDetail(summed, new Map([[300, 'node server.js'], [401, 'node vite']]), 'process');
+
+    const lines = censusDetailLines(answered, standingOf);
+
+    expect(lines).toEqual([
+      `mid_board_beside_session task ${LIVE_TASK.slice(0, 8)} (410 MB in 1): node server.js (410 MB, this session, parent gone)`,
+      `mid_board_no_session task ${MID_BOARD_TASK.slice(0, 8)} (3174 MB in 2): node vite (2048 MB), process (1126 MB, parent gone)`,
+      `terminal_task task ${DONE_TASK.slice(0, 8)} (205 MB in 1): process (205 MB, parent gone)`,
+      `unknown_tag task ${UNKNOWN_TASK.slice(0, 8)} (102 MB in 1): process (102 MB, parent gone)`,
+    ]);
+    const text = lines.join('\n');
+    for (const forbidden of [MID_BOARD_TASK, LIVE_TASK, DONE_TASK, UNKNOWN_TASK, '401', '700']) {
+      expect(text).not.toContain(forbidden);
+    }
   });
 });
 
@@ -204,6 +317,33 @@ describe('censusHostMemory in the host', () => {
     expect(result.failed).toBe(false);
     expect(result.otherSameUser.bytes).toBe(6 * GB);
     expect(result.kangentic.count).toBe(2);
+  });
+
+  it('describes only the detail rows, and answers their labels with no pid', async () => {
+    const described: number[] = [];
+    const reader: TaggedProcessReader = {
+      ...readerOver(shiftedTable(), []),
+      describe: async (targets) => {
+        described.push(...targets.map((target) => target.pid - PID_SHIFT));
+        return new Map(targets.map((target) => [target.pid, `label-${target.pid - PID_SHIFT}`]));
+      },
+    };
+    const result = await censusHostMemory({ electronPids: [10 + PID_SHIFT, 11 + PID_SHIFT] }, {
+      reader,
+      liveRootPids: () => [100 + PID_SHIFT],
+      liveRoots: () => [{ pid: 100 + PID_SHIFT, taskId: LIVE_TASK }],
+      platform: 'win32',
+    });
+
+    // Never Kangentic's own processes or what runs under a live PTY.
+    expect(described.sort((first, second) => first - second)).toEqual([300, 400, 401, 500, 600]);
+    expect(result.tagged.find((tagged) => tagged.taskId === LIVE_TASK)?.detail).toEqual([
+      { label: 'label-300', bytes: 0.4 * GB, predatesSession: false, linkBroken: true },
+    ]);
+    const answered = JSON.stringify(result);
+    // Every shifted pid reads 1000000xx.
+    expect(answered).not.toContain('1000000');
+    expect(answered).not.toMatch(/"(pid|startKey|process)":/);
   });
 
   it('answers unsupported off Windows without scanning', async () => {

@@ -430,6 +430,9 @@ describe('PtyHostCore censusHostMemory', () => {
     expect(result.livePty).toEqual({ bytes: 2 * GB, count: 2 });
     expect(result.otherSameUser).toEqual({ bytes: GB, count: 1 });
     // The raw PTY carries no task, the session's does: the detached process sits beside a live session.
-    expect(result.tagged).toEqual([{ taskId: TASK, hasLiveSession: true, bytes: GB, count: 1 }]);
+    expect(result.tagged).toMatchObject([{ taskId: TASK, hasLiveSession: true, bytes: GB, count: 1 }]);
+    // Its row is answered by label, its parent (pid 1) unlisted, and no pid crosses back to main.
+    expect(result.tagged[0].detail).toEqual([expect.objectContaining({ bytes: GB, linkBroken: true })]);
+    expect(JSON.stringify(result)).not.toContain(String(DETACHED_PID));
   }, 10_000);
 });

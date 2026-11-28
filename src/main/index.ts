@@ -53,7 +53,7 @@ import { isBenignStreamWriteError } from './diagnostics/benign-stream-error';
 const windowConfigManager = new ConfigManager();
 import { initAnalytics, trackEvent, sanitizeErrorMessage, shouldEmitHeartbeat, setAnalyticsClientId, HEARTBEAT_INTERVAL_MS } from './analytics/analytics';
 import { initErrorReporting, isErrorReportingActive, reportDescriptorTableHigh, reportHandledError, reportHostMemoryCensus, setErrorReportingUser, setHostMemoryContext } from './analytics/error-reporting';
-import { classifyTaskAcrossOpenProjects, createHostMemoryCensus, registeredHostMemoryCensusRequester, reportHostMemoryCensusFailure } from './diagnostics/host-memory-census';
+import { classifyTaskAcrossOpenProjects, createHostMemoryCensus, registeredHostMemoryCensusRequester, reportHostMemoryCensusFailure, setOnDemandHostMemoryCensus } from './diagnostics/host-memory-census';
 import { crashNoticeHolder } from './analytics/crash-notice';
 import { initUsageAnalytics, trackUpdateOutcome } from './analytics/usage';
 import { initRunUptimeTracking, checkpointRunUptime, recordRunExit, previousRunLaunchProps, previousRunLastAliveAt, previousRunLogLine, peekPreviousRun, RUN_UPTIME_CHECKPOINT_INTERVAL_MS } from './analytics/run-uptime';
@@ -2226,6 +2226,9 @@ app.whenReady().then(async () => {
     report: reportHostMemoryCensus,
     failureReporter: { report: reportHostMemoryCensusFailure },
   });
+  // The devtools census (`kangentic_devtools_memory_census`) measures a dogfood
+  // instance without waiting for a low spell, and reports nothing.
+  if (__KANGENTIC_DEV__) setOnDemandHostMemoryCensus(hostMemoryCensus);
   stopHostMemorySampler = startHostMemorySampler({
     appMetrics: () => app.getAppMetrics(),
     liveSessionCount: () => getOptionalIpcContext()?.sessionManager.getSessionCounts().active ?? null,

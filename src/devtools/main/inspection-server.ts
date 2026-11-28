@@ -42,6 +42,7 @@ import {
 import type { IpcContext } from '../../main/ipc/ipc-context';
 import { getProcessMetrics } from '../../main/diagnostics/process-metrics';
 import { getEventLoopLagReport } from '../../main/diagnostics/event-loop-lag';
+import { measureHostMemoryCensus } from '../../main/diagnostics/host-memory-census';
 import { getWorkflowEngine } from '../../main/workflows/workflow-engine-host';
 import { retrievalClient } from '../../main/retrieval/retrieval-client';
 import { captureCpuProfile, getStallProfiles, isStallProfilerRunning, stallProfileDirectory } from './stall-profiler';
@@ -174,6 +175,10 @@ async function handleRequest(
 
   if (route === 'GET /pty-pipeline') {
     return respondPtyPipeline(options, response);
+  }
+
+  if (route === 'GET /memory-census') {
+    return respondMemoryCensus(response);
   }
 
   if (route === 'GET /terminal-state') {
@@ -797,6 +802,20 @@ async function respondPtyPipeline(
     ts: new Date().toISOString(),
     sessions: await sessionManager.getPipelineStats(),
   });
+}
+
+/**
+ * One low-memory census now (`host-memory-census.ts`), without a low spell:
+ * the buckets an event would carry and the local detail lines, also written
+ * to the log. Reported nowhere. A host that does not answer rejects into the
+ * server's 500.
+ */
+async function respondMemoryCensus(response: http.ServerResponse): Promise<void> {
+  const reading = await measureHostMemoryCensus();
+  if (!reading) {
+    return respondError(response, 503, 'census-unavailable', 'No census could start: not Windows, no pty host yet, or a census is already running.');
+  }
+  respondJson(response, 200, { ts: new Date().toISOString(), ...reading });
 }
 
 // ---------------------------------------------------------------------------

@@ -23,6 +23,16 @@
  *   4. Tagged with a task id, per tag, outside every live tree.
  *   5. Every other process of the caller's user in the caller's session.
  * A process whose commit could not be read is counted as unmeasured only.
+ *
+ * The sums say how much, not what (Sentry DESKTOP-62: 4-8 GB beside live
+ * sessions, and nothing to say whether it was dev servers, live work whose
+ * parent link broke, or an earlier agent copy). So the census also keeps the
+ * largest few processes of each task tag. The host labels them through the
+ * reader's `describe` (`labelProcess`, as a reap's `[TASK-REAP] kept` line
+ * does) and answers the labels without pids. Main writes them to the local log
+ * only; no detail reaches Sentry. Only tagged groups carry detail: the Windows
+ * reader reads a command line only for a tagged process, the one its scan
+ * cleared for `PROCESS_VM_READ`, so an untagged row would come back unnamed.
  */
 
 import { subtreeOf } from './reap-plan';
@@ -39,14 +49,43 @@ export interface CensusSum {
   count: number;
 }
 
+/** The most processes a group's detail keeps, largest commit first. */
+export const CENSUS_DETAIL_LIMIT = 5;
+
+/** One of a group's largest processes, as the host answers it: a label, never a pid. */
+export interface CensusDetail {
+  /** `labelProcess`'s name for it. */
+  label: string;
+  bytes: number;
+  /**
+   * For a tagged process of a task with a live session: it was created before
+   * that task's newest live PTY root, so an earlier session started it. Null
+   * where there is no live root to compare with, or no creation time.
+   */
+  predatesSession: boolean | null;
+  /**
+   * Its parent pid names no listed process, or one created after it (a reused
+   * pid), so no walk could follow it to whatever started it: a launcher that
+   * exited (`start`, a Git Bash stub, `nohup`).
+   */
+  linkBroken: boolean;
+}
+
+/** A detail row inside the host, before it is labeled. Never sent. */
+export interface CensusDetailCandidate extends Omit<CensusDetail, 'label'> {
+  process: ScannedProcess;
+}
+
 /** The processes carrying one task tag that are under no live PTY. */
-export interface CensusTaggedSum extends CensusSum {
+export interface CensusTaggedSum<Row = CensusDetail> extends CensusSum {
   taskId: string;
   /** A PTY this host holds belongs to the task: the processes are beside its live session, not under it. */
   hasLiveSession: boolean;
+  /** Its largest processes, at most `CENSUS_DETAIL_LIMIT`. Absent from a host that predates the detail. */
+  detail?: Row[];
 }
 
-export interface HostMemoryCensusResult {
+export interface HostMemoryCensusResult<Row = CensusDetail> {
   /** False off Windows, where no reader reads commit. */
   supported: boolean;
   /** The scan failed, so the sums say nothing. */
@@ -55,7 +94,7 @@ export interface HostMemoryCensusResult {
   livePty: CensusSum;
   /** Below Kangentic's Electron processes, under no live PTY. */
   kangenticChildren: CensusSum;
-  tagged: CensusTaggedSum[];
+  tagged: CensusTaggedSum<Row>[];
   otherSameUser: CensusSum;
   /** Same-user processes whose commit could not be read. */
   unmeasuredCount: number;
@@ -80,21 +119,51 @@ function add(sum: CensusSum, bytes: number): void {
   sum.count += 1;
 }
 
-/** Sums a scan taken with `readCommit` into the census groups. Pure. */
+/** Keeps `candidate` among the `CENSUS_DETAIL_LIMIT` largest of `rows`, largest first. */
+function keepLargest(rows: CensusDetailCandidate[], candidate: CensusDetailCandidate): void {
+  if (rows.length >= CENSUS_DETAIL_LIMIT && candidate.bytes <= rows[rows.length - 1].bytes) return;
+  const at = rows.findIndex((row) => candidate.bytes > row.bytes);
+  rows.splice(at === -1 ? rows.length : at, 0, candidate);
+  if (rows.length > CENSUS_DETAIL_LIMIT) rows.pop();
+}
+
+/** No walk can follow `scanned` to its parent: the pid is not listed, or its owner is younger. */
+function parentLinkBroken(scanned: ScannedProcess, byPid: ReadonlyMap<number, ScannedProcess>): boolean {
+  const parent = byPid.get(scanned.ppid);
+  if (!parent || parent.pid === scanned.pid) return true;
+  if (parent.startedAtMs === null || scanned.startedAtMs === null) return false;
+  return scanned.startedAtMs < parent.startedAtMs;
+}
+
+/** Sums a scan taken with `readCommit` into the census groups, with each task tag's largest processes. Pure. */
 export function sumCensus(
   processes: readonly ScannedProcess[],
   input: { electronPids: ReadonlySet<number>; liveRoots: readonly CensusLiveRoot[] },
-): HostMemoryCensusResult {
-  const result = emptyCensus(true, false);
+): HostMemoryCensusResult<CensusDetailCandidate> {
+  const result: HostMemoryCensusResult<CensusDetailCandidate> = { ...emptyCensus(true, false), tagged: [] };
   const byPid = new Map(processes.map((scanned) => [scanned.pid, scanned]));
   const underLivePty = new Set<number>();
   const liveTaskIds = new Set<string>();
+  // The newest live root per task: a process older than it was started by an earlier session.
+  const newestRootStartByTask = new Map<string, number>();
   for (const root of input.liveRoots) {
     if (root.taskId) liveTaskIds.add(root.taskId);
     const rootProcess = byPid.get(root.pid);
     if (!rootProcess) continue;
+    if (root.taskId && rootProcess.startedAtMs !== null) {
+      newestRootStartByTask.set(root.taskId, Math.max(newestRootStartByTask.get(root.taskId) ?? rootProcess.startedAtMs, rootProcess.startedAtMs));
+    }
     for (const scanned of subtreeOf(rootProcess, processes, input.electronPids)) underLivePty.add(scanned.pid);
   }
+  const candidateOf = (scanned: ScannedProcess, bytes: number, taskId: string): CensusDetailCandidate => {
+    const rootStart = newestRootStartByTask.get(taskId);
+    return {
+      process: scanned,
+      bytes,
+      predatesSession: rootStart === undefined || scanned.startedAtMs === null ? null : scanned.startedAtMs < rootStart,
+      linkBroken: parentLinkBroken(scanned, byPid),
+    };
+  };
   // What Kangentic's own processes started outside any live PTY. The walk
   // never enters a live root, so a PTY's tree stays its own group.
   const liveRootPids = new Set(input.liveRoots.map((root) => root.pid));
@@ -104,7 +173,7 @@ export function sumCensus(
     if (!electronProcess) continue;
     for (const scanned of subtreeOf(electronProcess, processes, liveRootPids)) belowKangentic.add(scanned.pid);
   }
-  const taggedSums = new Map<string, CensusTaggedSum>();
+  const taggedSums = new Map<string, CensusTaggedSum<CensusDetailCandidate>>();
   for (const scanned of processes) {
     // Never opened for its environment: another user's, another session's, or a system process.
     if (scanned.commitBytes === undefined) continue;
@@ -122,14 +191,35 @@ export function sumCensus(
     } else if (scanned.tagValue) {
       let sum = taggedSums.get(scanned.tagValue);
       if (!sum) {
-        sum = { taskId: scanned.tagValue, hasLiveSession: liveTaskIds.has(scanned.tagValue), bytes: 0, count: 0 };
+        sum = { taskId: scanned.tagValue, hasLiveSession: liveTaskIds.has(scanned.tagValue), bytes: 0, count: 0, detail: [] };
         taggedSums.set(scanned.tagValue, sum);
       }
       add(sum, bytes);
+      keepLargest(sum.detail!, candidateOf(scanned, bytes, scanned.tagValue));
     } else {
       add(result.otherSameUser, bytes);
     }
   }
   result.tagged = [...taggedSums.values()];
   return result;
+}
+
+/** Every detail row of a summed census, for one `describe` call. */
+export function censusDetailTargets(summed: HostMemoryCensusResult<CensusDetailCandidate>): ScannedProcess[] {
+  return summed.tagged.flatMap((tagged) => tagged.detail ?? []).map((row) => row.process);
+}
+
+/** The census as the host answers it: each detail row labeled, its pid and process dropped. Pure. */
+export function labelCensusDetail(
+  summed: HostMemoryCensusResult<CensusDetailCandidate>,
+  labels: ReadonlyMap<number, string>,
+  unnamedLabel: string,
+): HostMemoryCensusResult {
+  const labeled = (rows: readonly CensusDetailCandidate[]): CensusDetail[] => rows.map((row) => ({
+    label: labels.get(row.process.pid) ?? unnamedLabel,
+    bytes: row.bytes,
+    predatesSession: row.predatesSession,
+    linkBroken: row.linkBroken,
+  }));
+  return { ...summed, tagged: summed.tagged.map((sum) => ({ ...sum, detail: labeled(sum.detail ?? []) })) };
 }

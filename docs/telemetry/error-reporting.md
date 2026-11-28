@@ -1758,6 +1758,19 @@ in one Sentry org, one triage surface.
     It goes through the pty host transport `register-all.ts` hands over
     (`requestHostMemoryCensus`), not through the session manager's client, since a second client on
     the transport would take its events.
+  - The sums say how much, not what (Sentry DESKTOP-62: 4-8 GB beside live sessions on one install).
+    So the host also keeps the five largest processes of each task tag. It labels only those through
+    the reader's `describe` (`labelProcess`, as the reap's `[TASK-REAP] kept` line does) and answers
+    the labels without pids. The untagged groups get no detail: the Windows reader reads a command
+    line only for a tagged process, so their rows would all read unnamed. Each row says
+    whether a live task's earlier session started it (created before the task's newest live PTY
+    root) and whether its parent is gone (the parent pid names no listed process, or a younger
+    one). Main writes them as `[host-memory] census detail` lines, with an 8-character task prefix,
+    to this computer's log only. `[host-memory]` is no breadcrumb tag, and nothing of the detail
+    reaches Sentry or the event.
+  - A dev build can take a census on demand with `kangentic_devtools_memory_census`, which logs the
+    same lines and reports nothing. It classifies against its own instance's PTYs and database, so
+    it measures a dogfood machine only when pointed at the main checkout's instance.
 - **An EMFILE report says how full main's descriptor table was** (`src/main/diagnostics/descriptor-table.ts`,
   Sentry DESKTOP-59). DESKTOP-59 was a config write that failed with `EMFILE` on Windows: main held
   all 8192 slots of the C runtime's descriptor table, and nothing said whether the table had filled

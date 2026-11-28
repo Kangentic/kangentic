@@ -5138,7 +5138,12 @@ export class SessionManager extends EventEmitter {
     try {
       const agentExit = await this.host.awaitAgentExit(taskIds, AGENT_EXIT_REQUEST_TIMEOUT_MS);
       if (agentExit.stillRunning.length > 0) {
-        console.log(`${logPrefix} ${agentExit.stillRunning.length} process(es) an exited shell left were still running after ${agentExit.waitedMs} ms: ${agentExit.stillRunning.join(', ')}`);
+        // A warning, so the log keeps it with Persist Console Logs off. After a
+        // mid-board kill nothing ends an agent that outlived the wait, and this
+        // line is the only record that one did (Sentry DESKTOP-62). Image names
+        // and an 8-character task prefix, as `[TASK-REAP] kept` lines carry.
+        const tasks = taskIds.map((taskId) => taskId.slice(0, 8)).join(', ');
+        console.warn(`${logPrefix} ${agentExit.stillRunning.length} process(es) the exited shell of task ${tasks} left were still running after ${agentExit.waitedMs} ms: ${agentExit.stillRunning.join(', ')}`);
       }
     } catch (error) {
       // report-ok: the host could not answer the wait, down or past its timeout. The

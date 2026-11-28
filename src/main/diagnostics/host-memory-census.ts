@@ -13,11 +13,16 @@
  * (`reportHostMemoryCensus`) and the `host_memory_census` scope context, so
  * the next crash carries it too. Never a pid, a name or a task id.
  *
+ * The host also answers each task tag's largest processes by label. Those go to
+ * this computer's log alone, as `[host-memory] census detail` lines
+ * (`censusDetailLines`), so a dogfood machine can say what a group holds. A
+ * dev build can take a census on demand (`measure`), reported nowhere.
+ *
  * Reached through a requester `register-all.ts` sets over the pty host
  * transport (`requestHostMemoryCensus`), not through the session manager.
  */
 
-import type { CensusSum, HostMemoryCensusRequest, HostMemoryCensusResult } from '../pty/process-tag/memory-census';
+import type { CensusDetail, CensusSum, HostMemoryCensusRequest, HostMemoryCensusResult } from '../pty/process-tag/memory-census';
 import { getOpenProjectDb, openProjectDbIds } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
@@ -99,6 +104,13 @@ export type CensusGroup = (typeof CENSUS_GROUPS)[number];
 /** What a census event carries: buckets only. A type alias, so it fits a `Record<string, string>`. */
 export type HostMemoryCensusTags = Record<string, string>;
 
+/** The group a tagged sum falls in, by its task's standing. */
+function taggedGroupOf(standing: CensusTaskStanding, hasLiveSession: boolean): CensusGroup {
+  if (standing === 'terminal') return 'terminal_task';
+  if (standing === 'unknown') return 'unknown_tag';
+  return hasLiveSession ? 'mid_board_beside_session' : 'mid_board_no_session';
+}
+
 /** Pure: the host's sums, the tags classified and dropped, as buckets. */
 export function bucketCensus(result: HostMemoryCensusResult, classify: (taskId: string) => CensusTaskStanding): HostMemoryCensusTags {
   const sums: Record<CensusGroup, CensusSum> = {
@@ -112,12 +124,7 @@ export function bucketCensus(result: HostMemoryCensusResult, classify: (taskId: 
     other_same_user: result.otherSameUser,
   };
   for (const tagged of result.tagged) {
-    const standing = classify(tagged.taskId);
-    const group: CensusGroup = standing === 'terminal'
-      ? 'terminal_task'
-      : standing === 'unknown'
-        ? 'unknown_tag'
-        : tagged.hasLiveSession ? 'mid_board_beside_session' : 'mid_board_no_session';
+    const group = taggedGroupOf(classify(tagged.taskId), tagged.hasLiveSession);
     sums[group].bytes += tagged.bytes;
     sums[group].count += tagged.count;
   }
@@ -136,6 +143,41 @@ export function censusLine(tags: HostMemoryCensusTags): string {
   return [tags.census, ...groups, `unmeasured ${tags.unmeasured_count}`].join(', ');
 }
 
+const BYTES_PER_MB = 1024 * 1024;
+
+function detailRowText(row: CensusDetail): string {
+  const notes = [`${Math.round(row.bytes / BYTES_PER_MB)} MB`];
+  if (row.predatesSession === true) notes.push('earlier session');
+  if (row.predatesSession === false) notes.push('this session');
+  if (row.linkBroken) notes.push('parent gone');
+  return `${row.label} (${notes.join(', ')})`;
+}
+
+/**
+ * Each task tag's largest processes, as local log lines, one per tag: its
+ * group, its task by an 8-character prefix (as a reap's `[TASK-REAP] kept`
+ * line names it), and per process a label, a size, whether an earlier session
+ * of a live task started it, and whether its parent is gone. Never a pid,
+ * never sent: these lines exist so a dogfood machine can say what a tagged
+ * group holds (Sentry DESKTOP-62).
+ */
+export function censusDetailLines(result: HostMemoryCensusResult, classify: (taskId: string) => CensusTaskStanding): string[] {
+  return result.tagged
+    .filter((sum) => (sum.detail?.length ?? 0) > 0)
+    .map((sum) => ({ sum, group: taggedGroupOf(classify(sum.taskId), sum.hasLiveSession) }))
+    .sort((first, second) => CENSUS_GROUPS.indexOf(first.group) - CENSUS_GROUPS.indexOf(second.group) || second.sum.bytes - first.sum.bytes)
+    .map(({ sum, group }) => {
+      const heading = `${group} task ${sum.taskId.slice(0, 8)} (${Math.round(sum.bytes / BYTES_PER_MB)} MB in ${sum.count})`;
+      return `${heading}: ${(sum.detail ?? []).map(detailRowText).join(', ')}`;
+    });
+}
+
+/** One census as read on this computer: the buckets an event carries, and the local detail lines. */
+export interface HostMemoryCensusReading {
+  tags: HostMemoryCensusTags;
+  detailLines: string[];
+}
+
 export interface HostMemoryCensusDeps {
   platform: NodeJS.Platform;
   /** The registered requester, read at the spell's start. Null before the host exists. */
@@ -151,32 +193,61 @@ export interface HostMemoryCensusDeps {
 export interface HostMemoryCensus {
   /** Starts one census, unless one is already running. Resolves when it has reported. */
   onSpellStart(): Promise<void>;
+  /**
+   * Dev only (`kangentic_devtools_memory_census`): one census now, logged as a
+   * spell's is, and reported nowhere. Null off Windows, before the host
+   * exists, or while another census runs. Rejects when the host does not answer.
+   */
+  measure(): Promise<HostMemoryCensusReading | null>;
 }
 
 /** One census per low-memory spell, Windows only, at most one at a time. */
 export function createHostMemoryCensus(deps: HostMemoryCensusDeps): HostMemoryCensus {
   let running = false;
+  /** Null when no census could start. Rejects when the host did not answer. */
+  async function take(): Promise<HostMemoryCensusReading | null> {
+    if (deps.platform !== 'win32' || running) return null;
+    const send = deps.requester();
+    if (!send) return null;
+    running = true;
+    try {
+      const result = await send({ electronPids: deps.electronPids() }, HOST_MEMORY_CENSUS_TIMEOUT_MS);
+      if (!result.supported) return null;
+      // A failed scan still reports, as `census: failed`, so a spell is never silent.
+      const tags = bucketCensus(result, deps.classify);
+      // Buckets only, the same values the event carries, so a spell reads back from the log.
+      console.warn(`[host-memory] census ${censusLine(tags)}`);
+      // Labels, for this computer's log alone (`[host-memory]` is no breadcrumb tag).
+      const detailLines = censusDetailLines(result, deps.classify);
+      for (const line of detailLines) console.warn(`[host-memory] census detail ${line}`);
+      return { tags, detailLines };
+    } finally {
+      running = false;
+    }
+  }
   return {
     async onSpellStart() {
-      if (deps.platform !== 'win32' || running) return;
-      const send = deps.requester();
-      if (!send) return;
-      running = true;
       try {
-        const result = await send({ electronPids: deps.electronPids() }, HOST_MEMORY_CENSUS_TIMEOUT_MS);
-        if (!result.supported) return;
-        // A failed scan still reports, as `census: failed`, so a spell is never silent.
-        const tags = bucketCensus(result, deps.classify);
-        // Buckets only, the same values the event carries, so a spell reads back from the log.
-        console.warn(`[host-memory] census ${censusLine(tags)}`);
-        deps.report(tags);
+        const reading = await take();
+        if (reading) deps.report(reading.tags);
       } catch (error) {
         deps.failureReporter.report(error);
-      } finally {
-        running = false;
       }
     },
+    measure: take,
   };
+}
+
+let onDemandCensus: HostMemoryCensus | null = null;
+
+/** Dev only: the census `measure` reads. `index.ts` sets it under `__KANGENTIC_DEV__`. */
+export function setOnDemandHostMemoryCensus(census: HostMemoryCensus | null): void {
+  onDemandCensus = census;
+}
+
+/** Dev only: one census now, reported nowhere. Null when none could start. */
+export function measureHostMemoryCensus(): Promise<HostMemoryCensusReading | null> {
+  return onDemandCensus ? onDemandCensus.measure() : Promise.resolve(null);
 }
 
 const hostMemoryCensusReporter = createChokepointReporter('host_memory_census');
