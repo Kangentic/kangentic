@@ -82,6 +82,7 @@ import { attachDebugger } from '../../src/devtools/main/cdp';
 import { startLagJournal, stopLagJournal } from '../../src/devtools/main/lag-journal-host';
 import { flushAllForTest } from '../../src/main/diagnostics/async-file-queue';
 import { relayLagRecord } from '../../src/main/diagnostics/event-loop-lag';
+import { setOnDemandHostMemoryCensus, type HostMemoryCensusReading } from '../../src/main/diagnostics/host-memory-census';
 import { app, type BrowserWindow } from 'electron';
 
 // ---------------------------------------------------------------------------
@@ -1270,5 +1271,64 @@ describe('GET /event-loop-lag: the budget verdict and the journal', () => {
       expect(unlimited.spikes.map((spike) => spike.at)).toEqual(spikeTimes);
       expect(unlimited.truncated).toBe(false);
     }
+  });
+});
+
+/**
+ * `kangentic_devtools_memory_census` reads this route. A census is taken when
+ * memory runs low, often with the renderer wedged, so the server here has no
+ * main window: the route must answer without a debugger. What `measure` does
+ * is covered in `host-memory-census-trigger.test.ts`; this is the wiring from
+ * the route to the census `index.ts` registers.
+ */
+describe('GET /memory-census: one census on demand', () => {
+  let serverPort = 0;
+
+  beforeAll(async () => {
+    const port = await startInspectionServer({
+      getMainWindow: () => null,
+      getEvalEnabled: () => false,
+      getSessionManager: () => null,
+      getProjectRoot: () => null,
+      getIpcContext: () => null,
+      getProjectId: () => null,
+    });
+    expect(port).not.toBeNull();
+    serverPort = port!;
+  });
+
+  afterEach(() => {
+    setOnDemandHostMemoryCensus(null);
+  });
+
+  afterAll(() => {
+    stopInspectionServer();
+  });
+
+  it('answers 503 census-unavailable when no census can start, instead of an empty reading', async () => {
+    setOnDemandHostMemoryCensus(null);
+
+    const response = await httpRequest(serverPort, { path: '/memory-census' });
+
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({ error: { kind: 'census-unavailable' } });
+  });
+
+  it('answers the registered census\'s buckets and detail lines, with no debugger attached', async () => {
+    const reading: HostMemoryCensusReading = {
+      tags: { census: 'ok', terminal_task_mb: '512', unmeasured_count: '0' },
+      detailLines: ['terminal_task task abcdef12 (512 MB in 3): node (300 MB, earlier session, parent gone)'],
+    };
+    const measure = vi.fn(async () => reading);
+    setOnDemandHostMemoryCensus({ onSpellStart: async () => {}, measure });
+
+    const response = await httpRequest(serverPort, { path: '/memory-census' });
+
+    expect(response.status).toBe(200);
+    const body = response.body as { ts: string; tags: unknown; detailLines: unknown };
+    expect(body.tags).toEqual(reading.tags);
+    expect(body.detailLines).toEqual(reading.detailLines);
+    expect(Number.isNaN(Date.parse(body.ts))).toBe(false);
+    expect(measure).toHaveBeenCalledTimes(1);
   });
 });
