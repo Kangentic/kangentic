@@ -621,7 +621,10 @@ with no email since the login it held before cannot be known.
 
 A read with no answer, or a signed-in answer with no email, is never a change. Each change is
 logged and reported as `identity-changed` with how it was reconciled (`to-listed`, `to-new`,
-`merged`, `already-listed`, `duplicate`) and never the email.
+`merged`, `already-listed`, `duplicate`) and never the email. It also carries `previous_status`,
+the row's status before the read. An `already-listed` on a row that was `signed-out` is a home
+signed in later to a login another row holds, which is expected. One on a row that was `ok` is a
+list that kept the login twice.
 
 **Sessions follow the login, not the home.** A live session keeps two accounts: `homeAccountId`, the
 home it was spawned in, which never changes, and `accountId`, the login it runs as. When a home's
@@ -779,7 +782,10 @@ Add account runs the CLI's own sign-in (`claude auth login`) in a terminal of it
 agent session, so it has no registry row, no hooks and no task tag. Kangentic reads nothing from
 that screen. When the terminal ends, `identify` asks the CLI who signed in. A login already in the
 list (the same email and, when both report one, the same organization) adds nothing, and the dialog
-names the existing account. A sign-in that did not finish removes
+names the existing account. That includes the login the agent's own home holds while account #1
+names no email yet. The service finds it in the home's state file, then asks the CLI, and only a
+login the CLI confirms there removes the new row. Account #1 then takes the login. A CLI that gives
+no answer or finds the home signed out keeps the new row. A sign-in that did not finish removes
 the row it made, and so does one whose terminal could not start. The folder stays. The dialog opens
 on the click, with the terminal's box empty, because main may first have to find the CLI. Closing it
 before main answers cancels the sign-in that then starts.
@@ -889,7 +895,7 @@ run, tagged with the agent and the problem, and grouped as one issue per agent a
 | `usage-read-unreadable` | The CLI answered a usage read in a shape the adapter does not know, with the answer's field names (`keys`). For Claude, a fresh cache whose `utilization` names none of the known windows, or is missing or not a record. |
 | `usage-read-empty` | A usage read gave no windows, with the account's kind and a fixed reason (`run-failed`, `state-unreadable`, `state-not-record`, `no-cache`, `cache-stale`, `no-windows`, `no-answer`). `no-cache` is not sent for an account that never stored a reading. `run-failed` is sent from the second failed run in a row, with the tags `run_failure`, `run_exit` and `agent_cli_version`. `cache-stale` is sent from the second stale read in a row, with `cache_age` (`under_1h`, `1h_to_1d`, `over_1d` or `unknown`) and `agent_cli_version`. `no-windows` carries `agent_cli_version`. |
 | `identity-read-failed` | A sign-in read gave no answer, with the account's kind and a fixed reason (`run-failed`, `unreadable`). The account kept its status. `unreadable` is sent on the first read. `run-failed` is sent from the second failed run in a row, counted apart from usage reads, with the tags `run_failure`, `run_exit` and `agent_cli_version`. |
-| `identity-changed` | A home's login was replaced, with the account's kind, how it was reconciled (`to-listed`, `to-new`, `merged`, `already-listed`, `duplicate`) and `default_home`, or `stage: repoint` when its sessions could not be moved. |
+| `identity-changed` | A home's login was replaced, with the account's kind, how it was reconciled (`to-listed`, `to-new`, `merged`, `already-listed`, `duplicate`), `default_home` and `previous_status` (the row's status before the read), or `stage: repoint` and `reason: repoint` when its sessions could not be moved. |
 
 Only fixed facts are sent: the agent, the problem, an entry's name, a count. Never a folder path,
 an email or a key. `default_home` says where the agent's own home came from, never the home

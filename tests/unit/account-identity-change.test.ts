@@ -148,7 +148,7 @@ describe('a home whose login was replaced by a listed one', () => {
     expect(listedEmails().filter((email) => email === 'b@example.com')).toHaveLength(1);
     expect(repoints).toEqual([[own.id, folder.id]]);
     // `default_home` says whether the agent's own home was its built-in one (Sentry DESKTOP-4R).
-    expect(changeReports().map(([problem, agent, facts]) => [problem, agent, facts])).toEqual([['identity-changed', AGENT, { kind: 'default', change: 'to-listed', default_home: 'builtin' }]]);
+    expect(changeReports().map(([problem, agent, facts]) => [problem, agent, facts])).toEqual([['identity-changed', AGENT, { kind: 'default', change: 'to-listed', default_home: 'builtin', previous_status: 'ok' }]]);
     // No email or path leaves in the report.
     expect(JSON.stringify(changeReports())).not.toContain('example.com');
   });
@@ -359,6 +359,7 @@ describe('signing in a row again', () => {
     expect(result.account?.status).toBe('replaced');
     expect(result.duplicateOf?.id).toBe(own.id);
   });
+
 });
 
 describe('two reads of one home that overlap', () => {
@@ -417,7 +418,21 @@ describe('a row with no email whose home holds a listed login', () => {
     expect(after?.email).toBeNull();
     expect(repository.getById(folder.id)?.status).toBe('ok');
     expect(repoints).toEqual([[own.id, folder.id]]);
-    expect(changeReports().map(([, , facts]) => facts?.change)).toEqual(['already-listed']);
+    // A row that was running when its home turned out to hold a listed login: the shape an Add
+    // account that kept a duplicate leaves (Sentry DESKTOP-4R).
+    expect(changeReports().map(([, , facts]) => facts)).toEqual([{ kind: 'default', change: 'already-listed', default_home: 'builtin', previous_status: 'ok' }]);
+  });
+
+  it('says the row was signed out when its home was signed in to a listed login later', async () => {
+    const own = repository.insert({ agent: AGENT, kind: 'default', status: 'signed-out' });
+    const folderPath = path.join(root, 'config', 'accounts', AGENT, '2');
+    fs.mkdirSync(folderPath, { recursive: true });
+    const folder = repository.insert({ agent: AGENT, kind: 'folder', folderPath, email: 'b@example.com', plan: 'Ultra' });
+    homes.set('own', loginOf('b@example.com'));
+    const after = await service().refreshIdentity(own.id);
+    expect(after?.status).toBe('replaced');
+    expect(repoints).toEqual([[own.id, folder.id]]);
+    expect(changeReports().map(([, , facts]) => facts)).toEqual([{ kind: 'default', change: 'already-listed', default_home: 'builtin', previous_status: 'signed-out' }]);
   });
 });
 
@@ -497,6 +512,41 @@ describe('the sign-in of a row made for it', () => {
     expect(result.duplicateOf?.id).toBe(folder.id);
     expect(repository.getById(created!.id)).toBeNull();
     expect(listedEmails().filter((email) => email === 'b@example.com')).toHaveLength(1);
+  });
+
+  it('deletes the row and names the agent\'s own home when it holds that login before its row names it (Sentry DESKTOP-4R)', async () => {
+    // The default row as `ensureDefaultAccount` inserts it: running, with no email read yet.
+    const own = repository.insert({ agent: AGENT, kind: 'default' });
+    homes.set('own', loginOf('a@example.com'));
+    const accountService = service();
+    const created = await accountService.createFolderAccount(AGENT);
+    homes.set(created!.folderPath!, loginOf('a@example.com'));
+    const result = await accountService.completeLogin(created!.id);
+    expect(result.account).toBeNull();
+    expect(result.duplicateOf?.id).toBe(own.id);
+    expect(result.duplicateOf?.email).toBe('a@example.com');
+    expect(repository.getById(created!.id)).toBeNull();
+    expect(repository.getById(own.id)?.status).toBe('ok');
+    expect(repository.getById(own.id)?.email).toBe('a@example.com');
+    // The next read of the agent's own home finds its own login: nothing is set aside or reported.
+    await accountService.refreshIdentity(own.id);
+    expect(repository.getById(own.id)?.status).toBe('ok');
+    expect(changeReports()).toEqual([]);
+  });
+
+  it('keeps the row when the agent\'s own home records that login but its CLI says it is signed out', async () => {
+    const own = repository.insert({ agent: AGENT, kind: 'default' });
+    // A state file that still names the login, under credentials the CLI no longer accepts.
+    homes.set('own', { signedIn: false, email: 'a@example.com', orgId: null, plan: null, hasSubscription: null });
+    const accountService = service();
+    const created = await accountService.createFolderAccount(AGENT);
+    homes.set(created!.folderPath!, loginOf('a@example.com'));
+    const result = await accountService.completeLogin(created!.id);
+    expect(result.duplicateOf).toBeNull();
+    expect(result.account?.id).toBe(created!.id);
+    expect(result.account?.status).toBe('ok');
+    expect(result.account?.email).toBe('a@example.com');
+    expect(repository.getById(own.id)?.email).toBeNull();
   });
 
   it('keeps the row ok with its email on a clean first login', async () => {
