@@ -115,6 +115,13 @@ export interface WorkerContext {
    *  worker's resolves once its checkpoint thread has let go of the file too. */
   closeDb(projectId: string): void | Promise<void>;
   /**
+   * True once `project.close` closed this project for deletion. A long job that
+   * took its handle before the close reads it after every await, so it stops
+   * instead of running its next statement on the closed connection (Sentry
+   * DESKTOP-61). A context without it (the tests') never closes a project.
+   */
+  isClosed?(projectId: string): boolean;
+  /**
    * A PASSIVE checkpoint of a project's database off the worker's loop
    * (`checkpoint-runner.ts`), running `inLoop` instead when the checkpoint
    * thread cannot. A context without it (the tests') runs `inLoop` on the

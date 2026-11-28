@@ -54,7 +54,10 @@ function overCap(rows: number, bytes: number): boolean {
  *
  * A throw from a slice is its commit failing: that ends the run, and the next
  * sweep starts from what the index says. Returns true when every item was
- * written, false when `shouldContinue` stopped it or a slice failed.
+ * written and the job may go on, false when `shouldContinue` stopped it or a
+ * slice failed. The last slice ends on a write turn, so `shouldContinue` is
+ * asked once more after it: a caller's next statement on `db` must not run on
+ * a handle a project close shut during that turn (Sentry DESKTOP-61).
  */
 export async function writeInSlices<Item>(
   db: Database.Database,
@@ -103,7 +106,7 @@ export async function writeInSlices<Item>(
     // new records, and back to back they held main's own writes at launch.
     await awaitWriteTurn(db, { now: deps.clock, sleep: sleepFor, yieldTurn: deps.yieldToEventLoop });
   }
-  return true;
+  return shouldContinue();
 }
 
 function sleepFor(ms: number): Promise<void> {

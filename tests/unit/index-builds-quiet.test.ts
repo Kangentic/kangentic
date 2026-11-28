@@ -109,6 +109,23 @@ describe('index builds wait for a quiet database', () => {
     expect(await waitForQuietDatabase(worker, script.deps, TIMING)).toBe('stopped');
   });
 
+  it('stops after a sleep during which the job was cancelled, without reading the closed handle', async () => {
+    // Sentry DESKTOP-61: a project deleted while the gate slept closed this
+    // connection, and the read after the sleep threw better-sqlite3's TypeError.
+    // Red-green: drop the check after `deps.sleep` and this rejects with it.
+    const gated = openTestDatabase(path.join(directory, 'project.db'));
+    let open = true;
+    const deps = {
+      now: () => 0,
+      shouldContinue: () => open,
+      sleep: async () => {
+        open = false;
+        gated.close();
+      },
+    };
+    await expect(waitForQuietDatabase(gated, deps, TIMING)).resolves.toBe('stopped');
+  });
+
   it('builds every missing index, each after its own quiet wait, and none once they exist', async () => {
     const script = scripted([100, 300]);
     const built = await buildMissingIndexesWhenQuiet(worker, script.deps, TIMING);

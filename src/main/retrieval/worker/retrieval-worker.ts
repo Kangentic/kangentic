@@ -26,6 +26,7 @@ import { checkpointRunner } from './checkpoint-runner';
 import { startEventLoopWatchdog } from '../../utility-process/event-loop-watchdog';
 import { installWriteBudget } from '../write-budget';
 import { retrievalHandlers, type WorkerContext } from './methods';
+import { closedProjectFailure, projectClosedError } from './closed-projects';
 import type { KnowledgeGraphBuildProgress } from '../../../shared/types';
 import type {
   FromWorkerMessage,
@@ -131,8 +132,10 @@ function initialize(message: InitMessage): void {
  */
 const closedProjectIds = new Set<string>();
 
+const isClosed = (projectId: string): boolean => closedProjectIds.has(projectId);
+
 function assertNotClosed(projectId: string): void {
-  if (closedProjectIds.has(projectId)) throw new Error(`Project ${projectId} was closed for deletion`);
+  if (isClosed(projectId)) throw projectClosedError(projectId);
 }
 
 const context: WorkerContext = {
@@ -140,6 +143,7 @@ const context: WorkerContext = {
     assertNotClosed(projectId);
     return getProjectDb(projectId);
   },
+  isClosed,
   closeDb: async (projectId) => {
     closedProjectIds.add(projectId);
     closeProjectDb(projectId);
@@ -171,7 +175,9 @@ async function dispatch(message: RequestMessage): Promise<void> {
     // that await carries a span of its own, or it reads as outside any step.
     const result = await timeSyncWork(`method:${method}`, () => handler(message.params, context));
     post({ type: 'reply', id: message.id, ok: true, result });
-  } catch (error) {
+  } catch (caught) {
+    // A statement that failed on a handle `project.close` shut answers as the close.
+    const error = closedProjectFailure(caught, method, message.params, isClosed);
     post({ type: 'reply', id: message.id, ok: false, error: error instanceof Error ? error.message : String(error), ...errorShapeOf(error) });
   }
 }
