@@ -1759,6 +1759,8 @@ export class RetrievalStore {
    */
   async reconcileVecOrphans(awaitTurn: () => Promise<void>, shouldContinue: () => boolean = () => true): Promise<void> {
     for (const corpus of [...this.vecTables]) {
+      // The previous corpus ended on a write turn: a close during it shut this handle.
+      if (!shouldContinue()) return;
       const orphans = (this.db
         .prepare(`SELECT rowid AS id FROM ${this.tableOf(corpus)}
           WHERE rowid NOT IN (SELECT id FROM memory_chunks WHERE corpus = ? AND embedded_model IS NOT NULL)`)

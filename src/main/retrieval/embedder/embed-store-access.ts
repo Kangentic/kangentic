@@ -100,7 +100,9 @@ export function localEmbedStoreAccess(
       if (!hasVecSupport(db)) return null;
       const store = storeFor(db);
       if (!await syncVecTable(store, model, () => awaitTurnFor(db))) return null;
-      return store.chunksNeedingEmbedding(model.modelTag, limit);
+      // Asked again after the await: a project closed for deletion meanwhile
+      // throws its closed error here, not a TypeError from the shut handle.
+      return storeFor(getDb(projectId)).chunksNeedingEmbedding(model.modelTag, limit);
     },
     async write(projectId, rows, modelTag) {
       const store = storeFor(getDb(projectId));

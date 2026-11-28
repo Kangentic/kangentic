@@ -6,6 +6,7 @@ tags: [architecture, processes, overview]
 sources:
   - resource: src/main/pty/host/pty-host-entry.ts
   - resource: src/main/retrieval/worker/retrieval-worker.ts
+  - resource: src/main/retrieval/worker/closed-projects.ts
   - resource: src/main/retrieval/embedder/embed-worker.ts
   - resource: src/main/diagnostics/renderer-recovery.ts
   - resource: src/main/transition-engine/agent-resolver.ts
@@ -73,6 +74,10 @@ with a crash policy and stderr capture:
   the project database on its own connection, after main has migrated it, and runs the WAL's
   PASSIVE checkpoints on a checkpoint thread with a connection of its own, so a long one never
   holds the requests behind it. Main sends requests through `retrievalClient` and relays the JSON replies.
+  A project closed for deletion (`project.close`) stops every running job of that project before
+  its next statement on the shut connection. A request of that project that still fails on the
+  shut connection replies with the plain closed error (`worker/closed-projects.ts`), which main
+  does not report. Any other failure of that request reaches main as it was.
   See `.claude/rules/retrieval-out-of-process.md`.
 - **`kangentic-embeddings`** (`src/main/retrieval/embedder/embed-worker.ts`) runs ONNX inference,
   driven only by `embed-engine.ts` on main (`.claude/rules/central-embedding-engine.md`).

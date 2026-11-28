@@ -57,7 +57,7 @@ export const archiveHandlers: ArchiveHandlers = {
     return { outcome: await archiveFor(context).archiveSession(projectId, sessionId) };
   },
 
-  'archive.sweep': ({ projectId, jobId, remoteTargets }, context) => runJob(jobId, (shouldContinue) => {
+  'archive.sweep': ({ projectId, jobId, remoteTargets }, context) => runJob(context, projectId, jobId, (shouldContinue) => {
     adoptRemoteTargets(agentRegistry, remoteTargets);
     return archiveFor(context).sweep(projectId, shouldContinue);
   }),

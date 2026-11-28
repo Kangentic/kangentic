@@ -191,15 +191,29 @@ function indexerFor(context: WorkerContext): ConversationIndexer {
   return indexer;
 }
 
+/** Whether `project.close` closed this project. A context without `isClosed`
+ *  (the tests') never closes one. */
+function isProjectClosed(context: WorkerContext, projectId: string): boolean {
+  return context.isClosed?.(projectId) ?? false;
+}
+
 /**
  * Run a long job `job.cancel` can stop between its steps. Shared with the
- * archive sweep (`archive-methods.ts`), so one cancel reaches either.
+ * archive sweep (`archive-methods.ts`), so one cancel reaches either. A close of
+ * the job's project stops it too, with or without a `jobId`: the job holds the
+ * handle the close shut, and its next statement on it would throw.
  */
-export async function runJob<Result>(jobId: string | undefined, job: (shouldContinue: () => boolean) => Promise<Result>): Promise<Result> {
-  if (!jobId) return job(() => true);
+export async function runJob<Result>(
+  context: WorkerContext,
+  projectId: string,
+  jobId: string | undefined,
+  job: (shouldContinue: () => boolean) => Promise<Result>,
+): Promise<Result> {
+  const projectOpen = (): boolean => !isProjectClosed(context, projectId);
+  if (!jobId) return job(projectOpen);
   runningJobs.add(jobId);
   try {
-    return await job(() => !cancelledJobs.has(jobId));
+    return await job(() => projectOpen() && !cancelledJobs.has(jobId));
   } finally {
     runningJobs.delete(jobId);
     cancelledJobs.delete(jobId);
@@ -234,7 +248,7 @@ export const indexHandlers: IndexHandlers = {
     return { outcome: await indexerFor(context).indexCommandTerminalConversation(projectId, agentSessionId) };
   },
 
-  'index.sweep': ({ projectId, jobId, remoteTargets, ...steps }, context) => runJob(jobId, async (shouldContinue) => {
+  'index.sweep': ({ projectId, jobId, remoteTargets, ...steps }, context) => runJob(context, projectId, jobId, async (shouldContinue) => {
     const result: IndexSweepResult = { purged: 0, tasks: null, changes: null, commits: null, code: null };
     if (steps.conversations || steps.commandTerminals) adoptRemoteTargets(agentRegistry, remoteTargets);
     const indexer = indexerFor(context);
@@ -302,7 +316,7 @@ export const indexHandlers: IndexHandlers = {
     if (runningJobs.has(jobId)) cancelledJobs.add(jobId);
   },
 
-  'transcripts.convertLegacy': ({ projectId, otherProjectIds, jobId }, context) => runJob(jobId, async (shouldContinue) => {
+  'transcripts.convertLegacy': ({ projectId, otherProjectIds, jobId }, context) => runJob(context, projectId, jobId, async (shouldContinue) => {
     const result = { converted: 0, moved: 0, bytes: 0 };
     let source: Database.Database;
     try {
@@ -326,12 +340,14 @@ export const indexHandlers: IndexHandlers = {
       // The project the session is in: this one, else the other project
       // that has it, else this one (a transcript is never dropped).
       let target = source;
+      let targetProjectId = projectId;
       if (!hasSession(source, sessionId)) {
         for (const otherId of otherProjectIds) {
           try {
             const other = context.getDb(otherId);
             if (hasSession(other, sessionId) && canHoldPieces(other)) {
               target = other;
+              targetProjectId = otherId;
               break;
             }
           } catch {
@@ -374,7 +390,12 @@ export const indexHandlers: IndexHandlers = {
       const insert = target.prepare(
         'INSERT INTO session_transcript_chunks (session_id, seq, chars, bytes, created_at, text) VALUES (?, ?, ?, ?, ?, ?)',
       );
-      while (written < count && shouldContinue()) {
+      // Checked after every write turn, before the next statement on either
+      // handle: the source's own close is in `shouldContinue`, but the target
+      // can be another project, deleted while its piece was moving in. The row
+      // then stays in the source, which the next open converts in place.
+      const mayGoOn = (): boolean => shouldContinue() && !isProjectClosed(context, targetProjectId);
+      while (written < count && mayGoOn()) {
         const piece = text.slice(bounds[written][0], bounds[written][1]);
         const seq = base + written;
         // The last piece carries the row's last write, so the transcript's
@@ -388,7 +409,9 @@ export const indexHandlers: IndexHandlers = {
         written += 1;
         await awaitWriteTurn(target);
       }
-      if (written < count) break;
+      // The last piece's write turn is an await too, and the `while` above ends
+      // on `written < count` without asking again.
+      if (written < count || !mayGoOn()) break;
       // Freeing a 19 MB value's pages took 18 ms (measured); one at a time.
       writeTransaction(source, () => {
         source.prepare('DELETE FROM session_transcripts WHERE session_id = ?').run(sessionId);
@@ -404,7 +427,7 @@ export const indexHandlers: IndexHandlers = {
     return result;
   }),
 
-  'vec.migrateLayout': ({ projectId, jobId }, context) => runJob(jobId, async (shouldContinue) => {
+  'vec.migrateLayout': ({ projectId, jobId }, context) => runJob(context, projectId, jobId, async (shouldContinue) => {
     const result = { copied: 0, switched: false, freedBlocks: 0 };
     let db: Database.Database;
     try {
@@ -437,7 +460,7 @@ export const indexHandlers: IndexHandlers = {
     return result;
   }),
 
-  'index.buildWhenQuiet': ({ projectId, jobId }, context) => runJob(jobId, async (shouldContinue) => {
+  'index.buildWhenQuiet': ({ projectId, jobId }, context) => runJob(context, projectId, jobId, async (shouldContinue) => {
     let db: Database.Database;
     try {
       db = context.getDb(projectId);

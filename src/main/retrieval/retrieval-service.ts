@@ -231,6 +231,20 @@ function cancelActiveSweep(): void {
 let storageUpkeep: { projectId: string; jobId: string } | null = null;
 
 /**
+ * Stop the storage upkeep, when it is this project's (or any, with no id): its
+ * current step in the worker, and the steps after it, which its chain skips
+ * once `storageUpkeep` is no longer its own. A delete calls this before the
+ * worker closes the database, so no later step asks for a project being
+ * deleted (Sentry DESKTOP-61). The next open carries on where it stopped.
+ */
+function cancelStorageUpkeep(projectId?: string): void {
+  if (!storageUpkeep) return;
+  if (projectId != null && storageUpkeep.projectId !== projectId) return;
+  retrievalClient.notifyRunning('job.cancel', { jobId: storageUpkeep.jobId });
+  storageUpkeep = null;
+}
+
+/**
  * One-time storage work for databases older releases wrote, in the worker:
  * legacy raw transcripts into pieces, misfiled ones into their own project
  * (`transcripts.convertLegacy`), the conversation vectors into a vec0 table at
@@ -247,7 +261,7 @@ let storageUpkeep: { projectId: string; jobId: string } | null = null;
  */
 function upgradeProjectStorage(context: IpcContext, projectId: string): void {
   if (storageUpkeep?.projectId === projectId) return;
-  if (storageUpkeep) retrievalClient.notifyRunning('job.cancel', { jobId: storageUpkeep.jobId });
+  cancelStorageUpkeep();
   sweepJobCounter += 1;
   const upkeep = { projectId, jobId: `upkeep-${sweepJobCounter}` };
   storageUpkeep = upkeep;
@@ -1416,9 +1430,11 @@ export const retrievalService = {
     };
   },
 
-  /** Stop the active sweep for a project (or unconditionally with no arg).
-   *  The in-flight sweep observes the guard and returns promptly. */
+  /** Stop the active sweep and the storage upkeep for a project (or
+   *  unconditionally with no arg). The in-flight sweep observes the guard and
+   *  returns promptly. */
   stop(projectId?: string): void {
+    cancelStorageUpkeep(projectId);
     if (projectId != null && projectId !== activeSweepProjectId) return;
     activeSweepProjectId = null;
     cancelActiveSweep();

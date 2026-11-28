@@ -166,6 +166,9 @@ export class TranscriptArchive {
     const db = this.openArchiveDb(projectId);
     if (!db || db === 'error') return result;
     result.purged = await this.purgeOrphans(db, shouldContinue);
+    // The purge ends on a write turn: a project closed for deletion during it
+    // has shut this handle (Sentry DESKTOP-61).
+    if (!shouldContinue()) return result;
 
     const rows = db.prepare(
       'SELECT id, agent_session_id, session_type, cwd, cli_target, transcript_path FROM sessions WHERE agent_session_id IS NOT NULL ORDER BY started_at DESC',
@@ -207,6 +210,7 @@ export class TranscriptArchive {
       if (!sourcePath) continue;
       const stat = await fs.promises.stat(sourcePath).catch(() => null);
       if (!stat) continue;
+      if (!shouldContinue()) return result;
       const state = readState.get(target.agentSessionId) as Pick<ArchiveStateRow, 'source_path' | 'source_size' | 'source_mtime_ms'> | undefined;
       if (isUnchangedSince(state, sourcePath, stat)) continue;
       behind.push({ target, mtimeMs: stat.mtimeMs });
@@ -243,7 +247,8 @@ export class TranscriptArchive {
     let purged = 0;
     for (const { agent_session_id: agentSessionId } of orphans) {
       if (!shouldContinue()) return purged;
-      await deleteRows(db, agentSessionId, 0);
+      await deleteRows(db, agentSessionId, 0, shouldContinue);
+      if (!shouldContinue()) return purged;
       writeTransaction(db, () => {
         db.prepare('DELETE FROM transcript_archive_state WHERE agent_session_id = ?').run(agentSessionId);
       })();
@@ -637,8 +642,14 @@ async function writeRow(
   }
 }
 
-/** Delete a conversation's rows from `fromOffset` on, a capped batch per transaction. */
-async function deleteRows(db: Database.Database, agentSessionId: string, fromOffset: number): Promise<void> {
+/** Delete a conversation's rows from `fromOffset` on, a capped batch per
+ *  transaction, stopping between batches when `shouldContinue` says so. */
+async function deleteRows(
+  db: Database.Database,
+  agentSessionId: string,
+  fromOffset: number,
+  shouldContinue: () => boolean = () => true,
+): Promise<void> {
   const deleteBatch = db.prepare(`
     DELETE FROM transcript_archive_rows WHERE rowid IN (
       SELECT rowid FROM transcript_archive_rows WHERE agent_session_id = ? AND row_start >= ? LIMIT ${DELETES_PER_TRANSACTION}
@@ -648,6 +659,7 @@ async function deleteRows(db: Database.Database, agentSessionId: string, fromOff
     const deleted = writeTransaction(db, () => deleteBatch.run(agentSessionId, fromOffset).changes)();
     if (deleted < DELETES_PER_TRANSACTION) return;
     await awaitWriteTurn(db);
+    if (!shouldContinue()) return;
   }
 }
 
