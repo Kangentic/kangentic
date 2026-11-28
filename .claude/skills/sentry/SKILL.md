@@ -470,6 +470,9 @@ parallel worktrees and prefers fewer, larger ones, so:
   carries its own diagnosis, evidence, the fields listed under the next request, and a "Done
   when" naming the red-green test that proves the fix.
 - **Title a grouped task by its shared cause:** `Fix DESKTOP-A, DESKTOP-B: <what they share>`.
+- **File into Planning.** Pass `column: "Planning"` to `kangentic_create_task`, so each task
+  starts its plan without a drag. The user asked for this as the default, and it holds for the
+  single-issue task below too. Only a request that names another column overrides it.
 - **Priority follows impact.** Escalating, many installs, or user-visible first; one event on
   one install with no visible effect last.
 - **Do not file what has no fix in this repo.** Host resource exhaustion, an upstream Chromium or
@@ -514,7 +517,8 @@ REACT-NATIVE-* one - issues created before the 2026-08 slug rename keep their ol
 `kangentic-mobile`; a RELAY-* issue on `kangentic-relay`. First search for an existing task carrying the shortId so a re-report never
 duplicates. Title: `Fix DESKTOP-N: <issue title, trimmed>`. Description: the Sentry link,
 shortId, level, event/affected-install counts, environment + release, the diagnosis, and the
-few stack frames or tags that carry it. Default to To Do; the user decides when it spawns.
+few stack frames or tags that carry it. Create it in Planning (`column: "Planning"`), as a
+sweep does, unless the request names another column.
 
 Three fields belong in that description because leaving them out is what sends the next
 investigation down a wrong path:
