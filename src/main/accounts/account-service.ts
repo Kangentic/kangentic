@@ -968,8 +968,10 @@ export class AccountService {
     const account = await this.refreshIdentity(accountId);
     if (!account) return { account: null, duplicateOf: null };
     // A Sign in on a row that landed another login already listed (the browser held another
-    // account): the row stays set aside, and the dialog names the row that login belongs to.
-    if (account.status === 'replaced' && before.email) {
+    // account): the row stays set aside, and the dialog names the row that login belongs to. The
+    // agent's own home set aside with no email is the same case: without the name, the dialog
+    // read the finished sign-in as one that did not finish (#982).
+    if (account.status === 'replaced' && (before.email || before.kind === 'default')) {
       const homeLogin = await this.homeLoginOf(account);
       const duplicateOf = homeLogin
         ? repository.listForAgent(account.agent).find((other) => other.id !== account.id && other.status !== 'replaced' && sameLogin(loginOf(other), homeLogin)) ?? null
