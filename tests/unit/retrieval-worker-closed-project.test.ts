@@ -20,7 +20,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest
 import type DatabaseType from 'better-sqlite3';
 import type { FromWorkerMessage, ReplyMessage } from '../../src/main/retrieval/worker/protocol';
 import { indexHandlers, type IndexSweepResult, type IndexSweepSteps } from '../../src/main/retrieval/worker/index-methods';
-import type { WorkerContext } from '../../src/main/retrieval/worker/methods';
+import { retrievalHandlers, type WorkerContext } from '../../src/main/retrieval/worker/methods';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { openTestDatabase } from './helpers/test-database';
 
@@ -385,5 +385,40 @@ describe('retrieval worker: a job that holds its handle when the project is clos
     expect(reply.ok).toBe(true);
     // The one task's record was written before the close; the removal pass never ran.
     expect(reply.ok && (reply.result as IndexSweepResult).tasks).toEqual({ indexed: 1, removed: 0 });
+  });
+
+  it('a request still holding the shut handle replies with the plain closed error, not the TypeError', async () => {
+    // The backstop for a statement no job check stops: the entry's reply, not
+    // the handler, turns the shut-handle failure into the closed error main
+    // skips. A stand-in handler holds the handle across a gate the test opens
+    // after the close, so the failure is better-sqlite3's own.
+    // Red-green: make `dispatch` reply with `caught` instead of
+    // `closedProjectFailure(...)` and the reply carries `The database
+    // connection is not open` with `errorName: 'TypeError'`.
+    const projectId = 'project-deleted-under-a-held-request';
+    realProject(projectId);
+    let openGate: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    const heldRequest = vi.spyOn(retrievalHandlers, 'usage.read').mockImplementation(async ({ projectId: requestedId }, handlerContext) => {
+      const database = handlerContext.getDb(requestedId);
+      await gate;
+      return database.prepare('SELECT 1 AS value').get();
+    });
+    try {
+      const request = callWorker('usage.read', { projectId, read: 'getEarliestTurnMs', args: [] });
+      expect((await callWorker('project.close', { projectId })).ok).toBe(true);
+      openGate();
+
+      const reply = await request;
+
+      expect(reply.ok).toBe(false);
+      expect(!reply.ok && reply.error).toBe(`Project ${projectId} was closed for deletion`);
+      // Main reports a failed reply by its error name, and skips a plain Error.
+      expect(!reply.ok && reply.errorName).toBe('Error');
+    } finally {
+      heldRequest.mockRestore();
+    }
   });
 });
