@@ -1025,15 +1025,16 @@ export class AccountService {
       this.changed();
       return { account: null, duplicateOf };
     }
-    const ownHome = await this.ownHomeHolding(before.agent, found);
-    if (ownHome) {
+    const ownRow = await this.ownHomeHolding(before.agent, found);
+    if (ownRow) {
       // The agent's own home records this login but its row names no email yet (a list read before
       // its first sign-in read). Keeping the new row lists the login twice, and the next read of the
       // home sets the own row aside (Sentry DESKTOP-4R). The state file is only a hint, so the CLI
-      // confirms first: the own row's read is a first read, since the new row names no email yet.
-      // Only a confirmed login removes the new row. A read with no answer, or a home the CLI finds
-      // signed out, keeps it: a duplicate the next read settles costs less than a lost sign-in.
-      const confirmed = await this.refreshIdentity(ownHome.id);
+      // confirms first. The new row names no email yet, so this read finds the login listed nowhere
+      // else and the own row takes it. Only a confirmed login removes the new row. A read with no
+      // answer, or a home the CLI finds signed out, keeps it: a duplicate the next read settles
+      // costs less than a lost sign-in.
+      const confirmed = await this.refreshIdentity(ownRow.id);
       if (confirmed?.email && sameLogin(loginOf(confirmed), found)) {
         repository.delete(before.id);
         this.changed();

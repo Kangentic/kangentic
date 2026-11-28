@@ -782,15 +782,18 @@ Add account runs the CLI's own sign-in (`claude auth login`) in a terminal of it
 agent session, so it has no registry row, no hooks and no task tag. Kangentic reads nothing from
 that screen. When the terminal ends, `identify` asks the CLI who signed in. A login already in the
 list (the same email and, when both report one, the same organization) adds nothing, and the dialog
-names the existing account. That includes the login the agent's own home holds while account #1
-names no email yet. The service finds it in the home's state file, then asks the CLI, and only a
-login the CLI confirms there removes the new row. Account #1 then takes the login. A CLI that gives
-no answer or finds the home signed out keeps the new row. Account #1 can also be set aside, with a
-login another account holds in its home. A Sign in there that lands that login again names the
-other account. A sign-in that did not finish removes
-the row it made, and so does one whose terminal could not start. The folder stays. The dialog opens
-on the click, with the terminal's box empty, because main may first have to find the CLI. Closing it
-before main answers cancels the sign-in that then starts.
+names the existing account. A sign-in that did not finish removes the row it made, and so does one
+whose terminal could not start. The folder stays. The dialog opens on the click, with the
+terminal's box empty, because main may first have to find the CLI. Closing it before main answers
+cancels the sign-in that then starts.
+
+Add account also finds the login the agent's own home holds while account #1 names no email yet.
+The service finds it in the home's state file, then asks the CLI. Only a login the CLI confirms
+there removes the new row, and account #1 takes that login. A CLI that gives no answer, or finds
+the home signed out, keeps the new row.
+
+A Sign in on account #1 while it is set aside with no email can land a login another account
+already holds. The row then stays set aside, and the dialog names that account.
 
 ## Per agent
 

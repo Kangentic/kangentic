@@ -30,6 +30,8 @@ let reports: ReportArguments[];
 let repoints: Array<[string, string]>;
 /** What each home holds, keyed by folder path, `own` for the agent's own home. */
 let homes: Map<string, AccountIdentity | 'no-answer'>;
+/** What a home's state file records when it differs from what the CLI answers, keyed like `homes`. */
+let homeFiles: Map<string, { email: string; orgId: string | null }>;
 let identifyCalls: number;
 let idleWindows: RateLimitWindow[];
 /** True when the agent's CLI runs somewhere account folders do not reach (a WSL distro). */
@@ -68,6 +70,8 @@ function support(): FolderAccountSupport {
       return held ??{ signedIn: false, email: null, plan: null, hasSubscription: null };
     },
     readHomeIdentity: async (folder) => {
+      const recorded = homeFiles.get(folder ?? 'own');
+      if (recorded) return recorded;
       const held = homeOf(folder);
       return held && held !== 'no-answer' && held.email ? { email: held.email, orgId: held.orgId ?? null } : null;
     },
@@ -107,6 +111,14 @@ function ownAndFolder(email: string, folderEmail: string): { own: AgentAccount; 
   return { own, folder };
 }
 
+/** A folder account listing `email`, in a folder of its own. The test sets what its home holds. */
+function listedFolder(email: string): { folder: AgentAccount; folderPath: string } {
+  const folderPath = path.join(root, 'config', 'accounts', AGENT, '2');
+  fs.mkdirSync(folderPath, { recursive: true });
+  const folder = repository.insert({ agent: AGENT, kind: 'folder', folderPath, email, plan: 'Ultra' });
+  return { folder, folderPath };
+}
+
 function changeReports(): ReportArguments[] {
   return reports.filter(([problem]) => problem === 'identity-changed');
 }
@@ -123,6 +135,7 @@ beforeEach(() => {
   reports = [];
   repoints = [];
   homes = new Map();
+  homeFiles = new Map();
   identifyCalls = 0;
   idleWindows = [sevenDay(5)];
   remoteTarget = false;
@@ -362,9 +375,7 @@ describe('signing in a row again', () => {
 
   it('names the listed row when the agent\'s own home, set aside with no email, signs in to that login again', async () => {
     const own = repository.insert({ agent: AGENT, kind: 'default', status: 'replaced' });
-    const folderPath = path.join(root, 'config', 'accounts', AGENT, '2');
-    fs.mkdirSync(folderPath, { recursive: true });
-    const folder = repository.insert({ agent: AGENT, kind: 'folder', folderPath, email: 'b@example.com', plan: 'Ultra' });
+    const { folder, folderPath } = listedFolder('b@example.com');
     homes.set('own', loginOf('b@example.com'));
     homes.set(folderPath, loginOf('b@example.com'));
     const result = await service().completeLogin(own.id);
@@ -421,9 +432,7 @@ describe('a home whose login a set-aside row already names', () => {
 describe('a row with no email whose home holds a listed login', () => {
   it('is set aside with no email and its sessions move to the row that names the login', async () => {
     const own = repository.insert({ agent: AGENT, kind: 'default' });
-    const folderPath = path.join(root, 'config', 'accounts', AGENT, '2');
-    fs.mkdirSync(folderPath, { recursive: true });
-    const folder = repository.insert({ agent: AGENT, kind: 'folder', folderPath, email: 'b@example.com', plan: 'Ultra' });
+    const { folder } = listedFolder('b@example.com');
     homes.set('own', loginOf('b@example.com'));
     const after = await service().refreshIdentity(own.id);
     expect(after?.status).toBe('replaced');
@@ -437,9 +446,7 @@ describe('a row with no email whose home holds a listed login', () => {
 
   it('says the row was signed out when its home was signed in to a listed login later', async () => {
     const own = repository.insert({ agent: AGENT, kind: 'default', status: 'signed-out' });
-    const folderPath = path.join(root, 'config', 'accounts', AGENT, '2');
-    fs.mkdirSync(folderPath, { recursive: true });
-    const folder = repository.insert({ agent: AGENT, kind: 'folder', folderPath, email: 'b@example.com', plan: 'Ultra' });
+    const { folder } = listedFolder('b@example.com');
     homes.set('own', loginOf('b@example.com'));
     const after = await service().refreshIdentity(own.id);
     expect(after?.status).toBe('replaced');
@@ -559,6 +566,65 @@ describe('the sign-in of a row made for it', () => {
     expect(result.account?.status).toBe('ok');
     expect(result.account?.email).toBe('a@example.com');
     expect(repository.getById(own.id)?.email).toBeNull();
+  });
+
+  it('keeps the row when the agent\'s own row is set aside, even though its home records that login', async () => {
+    const own = repository.insert({ agent: AGENT, kind: 'default', status: 'replaced' });
+    homes.set('own', loginOf('a@example.com'));
+    const accountService = service();
+    const created = await accountService.createFolderAccount(AGENT);
+    homes.set(created!.folderPath!, loginOf('a@example.com'));
+    const result = await accountService.completeLogin(created!.id);
+    expect(result.duplicateOf).toBeNull();
+    expect(result.account?.id).toBe(created!.id);
+    expect(result.account?.status).toBe('ok');
+    expect(result.account?.email).toBe('a@example.com');
+    expect(repository.getById(own.id)?.status).toBe('replaced');
+    expect(repository.getById(own.id)?.email).toBeNull();
+  });
+
+  it('keeps the row and reads only its folder when the agent\'s own home holds another login', async () => {
+    const own = repository.insert({ agent: AGENT, kind: 'default' });
+    homes.set('own', loginOf('a@example.com'));
+    const accountService = service();
+    const created = await accountService.createFolderAccount(AGENT);
+    homes.set(created!.folderPath!, loginOf('b@example.com'));
+    identifyCalls = 0;
+    const result = await accountService.completeLogin(created!.id);
+    expect(result.duplicateOf).toBeNull();
+    expect(result.account?.id).toBe(created!.id);
+    expect(result.account?.status).toBe('ok');
+    expect(result.account?.email).toBe('b@example.com');
+    expect(repository.getById(own.id)?.email).toBeNull();
+    expect(identifyCalls).toBe(1);
+  });
+
+  it('keeps the row when the state file names the login but the CLI of the agent\'s own home gives no answer', async () => {
+    const own = repository.insert({ agent: AGENT, kind: 'default' });
+    homeFiles.set('own', { email: 'a@example.com', orgId: null });
+    homes.set('own', 'no-answer');
+    const accountService = service();
+    const created = await accountService.createFolderAccount(AGENT);
+    homes.set(created!.folderPath!, loginOf('a@example.com'));
+    const result = await accountService.completeLogin(created!.id);
+    expect(result.duplicateOf).toBeNull();
+    expect(result.account?.id).toBe(created!.id);
+    expect(result.account?.email).toBe('a@example.com');
+    expect(repository.getById(own.id)?.email).toBeNull();
+  });
+
+  it('keeps the row when the state file names the login but the CLI of the agent\'s own home says another', async () => {
+    const own = repository.insert({ agent: AGENT, kind: 'default' });
+    homeFiles.set('own', { email: 'a@example.com', orgId: null });
+    homes.set('own', loginOf('c@example.com'));
+    const accountService = service();
+    const created = await accountService.createFolderAccount(AGENT);
+    homes.set(created!.folderPath!, loginOf('a@example.com'));
+    const result = await accountService.completeLogin(created!.id);
+    expect(result.duplicateOf).toBeNull();
+    expect(result.account?.id).toBe(created!.id);
+    expect(result.account?.email).toBe('a@example.com');
+    expect(repository.getById(own.id)?.email).toBe('c@example.com');
   });
 
   it('keeps the row ok with its email on a clean first login', async () => {
