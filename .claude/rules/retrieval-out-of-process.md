@@ -43,7 +43,9 @@ connection.
   sums, and the corpus purges and width resets) share one lock budget per database
   (`write-budget.ts`): 20% of wall time while no other
   connection has committed for 2 s, 5% with commits at least 50 ms apart while one has. A new
-  background write loop awaits `awaitWriteTurn` between its writes.
+  background write loop awaits `awaitWriteTurn` between its writes, and asks `shouldContinue`
+  again after each await before its next statement on the handle: a project closed for deletion
+  shuts the connection during that turn (Sentry DESKTOP-61).
 - **The worker owns checkpoints.** It runs `PRAGMA wal_checkpoint(PASSIVE)` when main asks, every
   5 s (`checkpoint-driver.ts`), and after its own commits at most once a second per connection (`worker/checkpoint-pacing.ts`, through
   `setAfterCommitHook`), bulk upkeep jobs included. Main sets `wal_autocheckpoint = 0`
