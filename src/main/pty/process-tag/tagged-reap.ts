@@ -73,7 +73,7 @@ import {
   type TaskTreeProbeInput,
 } from './task-tree-probe';
 import type { HostHandledErrors } from '../host/host-handled-error';
-import { emptyCensus, sumCensus, type CensusLiveRoot, type HostMemoryCensusRequest, type HostMemoryCensusResult } from './memory-census';
+import { censusDetailTargets, emptyCensus, labelCensusDetail, sumCensus, type CensusLiveRoot, type HostMemoryCensusRequest, type HostMemoryCensusResult } from './memory-census';
 
 /** How long the first pass's targets get to exit before the second scan. */
 export const REAP_GRACE_MS = 1000;
@@ -481,7 +481,10 @@ export async function censusHostMemory(request: HostMemoryCensusRequest, deps: T
     await deps.reader.ready?.();
     const scan = requireProcesses(await deps.reader.scan({ readCommit: true }));
     const liveRoots = deps.liveRoots?.() ?? deps.liveRootPids().map((pid) => ({ pid, taskId: null }));
-    return sumCensus(scan.processes, { electronPids: new Set([...request.electronPids, process.pid]), liveRoots });
+    const summed = sumCensus(scan.processes, { electronPids: new Set([...request.electronPids, process.pid]), liveRoots });
+    // Only the detail rows are described, and only their labels leave the host.
+    const labels = await describeSafely(deps.reader, censusDetailTargets(summed));
+    return labelCensusDetail(summed, labels, UNNAMED_LABEL);
   } catch (error) {
     deps.handledErrors?.report('host_memory_census', error);
     console.warn('[host-memory] census failed:', messageOf(error));

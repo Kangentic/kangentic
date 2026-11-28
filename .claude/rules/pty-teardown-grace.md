@@ -155,7 +155,8 @@ grace and the close still matter for SessionEnd hooks and the transcript, and fo
   shared by kills that arrive together, the hangup held for it at most `KILL_SNAPSHOT_CAP_MS`) and
   polls those pids. For a Windows shell that exited on its own it waits for the orphan cleanup to
   finish instead. It asks nothing and terminates nothing; what outlives the bound is reaped as
-  before. Do not shorten the bound below Claude's SessionEnd budget. A WSL root and the in-process
+  before. What outlives it is logged as a `console.warn` (`awaitAgentExitOf`: image names and an
+  8-character task prefix), because after a mid-board kill nothing ends it. Do not shorten the bound below Claude's SessionEnd budget. A WSL root and the in-process
   core hold no ledger, so a Command Terminal's reap keeps a short fixed delay as their backstop
   ([[task-process-tag]]).
 - **A caller that touches the session's cwd or process tree after a kill waits for the process,

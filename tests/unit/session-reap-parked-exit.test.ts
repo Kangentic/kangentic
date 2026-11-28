@@ -162,8 +162,11 @@ describe('reapTaskProcesses waits for the agent a killed shell left running', ()
     expect(reapTaggedProcesses).toHaveBeenCalledTimes(1);
   });
 
-  it('still reaps, and says what was still running, when the host answers that the agent outlived its bound', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  // A warning, so the log mirror keeps it with Persist Console Logs off: after a
+  // mid-board respawn ([SUSPEND]) nothing ends an agent that outlived its bound,
+  // and this line is the only record that one did (Sentry DESKTOP-62).
+  it('still reaps, and warns with the task what was still running, when the host answers that the agent outlived its bound', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { manager, reapTaggedProcesses } = setup();
     const gate = gatedAgentExit(manager);
 
@@ -173,7 +176,9 @@ describe('reapTaskProcesses waits for the agent a killed shell left running', ()
 
     // What outlived the bound is the reap's, as before.
     expect(reapTaggedProcesses).toHaveBeenCalledTimes(1);
-    expect(logSpy.mock.calls.some((call) => typeof call[0] === 'string' && call[0].startsWith('[TASK-REAP]') && call[0].includes('claude'))).toBe(true);
+    const line = warnSpy.mock.calls.map((call) => call[0]).find((text) => typeof text === 'string' && text.startsWith('[TASK-REAP]') && text.includes('claude'));
+    expect(line).toContain(`task ${TASK.slice(0, 8)}`);
+    expect(line).not.toContain(TASK);
   });
 
   it('still reaps when the host fails to answer, and warns without throwing', async () => {
