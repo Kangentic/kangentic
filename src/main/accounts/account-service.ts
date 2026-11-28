@@ -679,10 +679,19 @@ export class AccountService {
     if (account.status === 'ok' && status !== 'ok') console.warn(`[ACCOUNTS] A ${account.kind} account of ${account.agent} is now ${status}`);
   }
 
-  /** Logs and reports a home whose login changed, with how it was reconciled and never the email. */
+  /**
+   * Logs and reports a home whose login changed, with how it was reconciled and never the email.
+   * `account` is the row as it was before the read wrote anything, so `previous_status` says
+   * whether it was running (`ok`: a duplicate the list kept) or signed out (a home signed in later).
+   */
   private noteIdentityChanged(account: AgentAccount, change: IdentityChangeKind): void {
     console.warn(`[ACCOUNTS] The login in a ${account.kind} account's home of ${account.agent} changed (${change})`);
-    this.reportProblem('identity-changed', account.agent, { kind: account.kind, change, default_home: this.defaultHomeOrigin(account.agent) });
+    this.reportProblem('identity-changed', account.agent, {
+      kind: account.kind,
+      change,
+      default_home: this.defaultHomeOrigin(account.agent),
+      previous_status: account.status,
+    });
   }
 
   /**
@@ -703,7 +712,9 @@ export class AccountService {
       // The list is already right; a session left on its old row only draws usage there.
       console.warn('[ACCOUNTS] Could not move sessions to the login their home holds:', error instanceof Error ? error.name : 'unknown');
       const agent = this.dependencies.repository.getById(homeAccountId)?.agent ?? 'unknown';
-      this.reportProblem('identity-changed', agent, { stage: 'repoint', default_home: this.defaultHomeOrigin(agent) }, error);
+      // `reason` keys the latch (`problem:agent:reason`), so a thrown re-point is not dropped behind
+      // an expected change reported earlier in the run, which carries no reason.
+      this.reportProblem('identity-changed', agent, { stage: 'repoint', reason: 'repoint', default_home: this.defaultHomeOrigin(agent) }, error);
     }
   }
 
@@ -1012,9 +1023,35 @@ export class AccountService {
       this.changed();
       return { account: null, duplicateOf };
     }
+    const ownHome = await this.ownHomeHolding(before.agent, found);
+    if (ownHome) {
+      // The agent's own home records this login but its row names no email yet (a list read before
+      // its first sign-in read). Keeping the new row lists the login twice, and the next read of the
+      // home sets the own row aside (Sentry DESKTOP-4R). The state file is only a hint, so the CLI
+      // confirms first: the own row's read is a first read, since the new row names no email yet.
+      // Only a confirmed login removes the new row. A read with no answer, or a home the CLI finds
+      // signed out, keeps it: a duplicate the next read settles costs less than a lost sign-in.
+      const confirmed = await this.refreshIdentity(ownHome.id);
+      if (confirmed?.email && sameLogin(loginOf(confirmed), found)) {
+        repository.delete(before.id);
+        this.changed();
+        return { account: null, duplicateOf: confirmed };
+      }
+    }
     await this.applyIdentity(before, read.identity, read.linked);
     this.changed();
     return { account: repository.getById(before.id), duplicateOf: null };
+  }
+
+  /**
+   * The agent's own row when it names no email yet, is not set aside, and its home's state file
+   * records `login` (read with no CLI run). Null otherwise. A stored-email check cannot see this row.
+   */
+  private async ownHomeHolding(agent: string, login: LoginIdentity): Promise<AgentAccount | null> {
+    const own = this.dependencies.repository.listForAgent(agent).find((account) => account.kind === 'default');
+    if (!own || own.email || own.status === 'replaced') return null;
+    const homeLogin = await this.homeLoginOf(own);
+    return homeLogin && sameLogin(homeLogin, login) ? own : null;
   }
 
   /**

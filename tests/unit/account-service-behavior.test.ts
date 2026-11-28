@@ -514,7 +514,7 @@ describe('what the service hands the folder as the homes a link may have come fr
     await accountService.refreshIdentity(own.id);
     const repointReports = reports.filter(([problem, , facts]) => problem === 'identity-changed' && facts?.stage === 'repoint');
     expect(repointReports).toHaveLength(1);
-    expect(repointReports[0][2]).toEqual({ stage: 'repoint', default_home: 'builtin' });
+    expect(repointReports[0][2]).toEqual({ stage: 'repoint', reason: 'repoint', default_home: 'builtin' });
   });
 });
 
