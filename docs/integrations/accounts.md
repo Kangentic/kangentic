@@ -785,7 +785,9 @@ list (the same email and, when both report one, the same organization) adds noth
 names the existing account. That includes the login the agent's own home holds while account #1
 names no email yet. The service finds it in the home's state file, then asks the CLI, and only a
 login the CLI confirms there removes the new row. Account #1 then takes the login. A CLI that gives
-no answer or finds the home signed out keeps the new row. A sign-in that did not finish removes
+no answer or finds the home signed out keeps the new row. Account #1 can also be set aside, with a
+login another account holds in its home. A Sign in there that lands that login again names the
+other account. A sign-in that did not finish removes
 the row it made, and so does one whose terminal could not start. The folder stays. The dialog opens
 on the click, with the terminal's box empty, because main may first have to find the CLI. Closing it
 before main answers cancels the sign-in that then starts.

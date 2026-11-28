@@ -360,6 +360,18 @@ describe('signing in a row again', () => {
     expect(result.duplicateOf?.id).toBe(own.id);
   });
 
+  it('names the listed row when the agent\'s own home, set aside with no email, signs in to that login again', async () => {
+    const own = repository.insert({ agent: AGENT, kind: 'default', status: 'replaced' });
+    const folderPath = path.join(root, 'config', 'accounts', AGENT, '2');
+    fs.mkdirSync(folderPath, { recursive: true });
+    const folder = repository.insert({ agent: AGENT, kind: 'folder', folderPath, email: 'b@example.com', plan: 'Ultra' });
+    homes.set('own', loginOf('b@example.com'));
+    homes.set(folderPath, loginOf('b@example.com'));
+    const result = await service().completeLogin(own.id);
+    expect(result.account?.id).toBe(own.id);
+    expect(result.account?.status).toBe('replaced');
+    expect(result.duplicateOf?.id).toBe(folder.id);
+  });
 });
 
 describe('two reads of one home that overlap', () => {
