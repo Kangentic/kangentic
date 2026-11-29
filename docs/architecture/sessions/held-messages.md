@@ -160,7 +160,9 @@ Every other start, and a message held while a start was already under way, gets 
 **`registerHeldMessageFlush`**: on a task session's first `running` status (a direct spawn, a
 queued session's promotion, startup recovery, the legacy Start agent row) it waits a beat, then
 pastes what is still held once the agent's turn has settled and the keystroke scheduler holds
-nothing for the task. A paste never cancels the opening message's keystrokes; a second fresh
+nothing for the task. Like every automated paste, it also waits on the
+[automated keys guard](../automations/command-injection.md), which holds it while an agent that
+reports its start has not shown it started. A paste never cancels the opening message's keystrokes; a second fresh
 keystroke burst would. Every agent reaches `idle` for that wait, through its hooks or the PTY
 silence timer of `ActivityDetection.pty`. The wait asks for 1.5 s of PTY quiet too, and gives that
 up after `PAINT_GIVE_UP_MS` (120 s) of idle: a resumed Claude repaints its status line while its
