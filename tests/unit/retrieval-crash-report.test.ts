@@ -74,6 +74,9 @@ describe('RetrievalClient crash reporting, end to end through the restart policy
       const neverReady = client.call('projects.summaries', { projectIds: [] });
       lastChild().stderr.emit('end');
       vi.advanceTimersByTime(READY_TIMEOUT_MS);
+      // The fired timer gives a queued ready one turn (setImmediate) before it
+      // counts the crash, and the fake clock runs that turn a millisecond later.
+      vi.advanceTimersByTime(1);
       await expect(neverReady).rejects.toBeInstanceOf(RetrievalUnavailableError);
 
       // Crash 2: a worker that says ready and then exits with a code.
@@ -114,7 +117,8 @@ describe('RetrievalClient crash reporting, end to end through the restart policy
         cause: 'request_timeout',
       });
       expect(contexts.utility_process.crashes).toEqual([
-        'ready_timeout',
+        // The fake child never emitted Electron's spawn event, and its timer fired on time.
+        'ready_timeout spawned=no ready_timer_late=on_time',
         'exit code=3',
         'request_timeout method=projects.summaries pending=summary.candidates(2) watchdog="event loop held 31 s in index.rebuild"',
       ]);
