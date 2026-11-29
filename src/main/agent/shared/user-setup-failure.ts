@@ -15,14 +15,18 @@
 import { readableTerminalText } from '../../../shared/ansi-strip';
 import type { UserSetupMatch } from '../../../shared/user-configuration-error';
 
-/** How much of the ring's tail to read: the failure is the CLI's last word. */
-const TAIL_CHARACTERS = 20_000;
+/**
+ * How much of the ring's tail to read: the failure is the CLI's last word, and a
+ * long session's ring can hold hundreds of kilobytes of TUI repaint before it.
+ * Shared by every reader of a launch's final output.
+ */
+export const FINAL_OUTPUT_TAIL_CHARACTERS = 20_000;
 /** The lines that count. A shell's prompt and a blank line can follow the failure. */
 const FINAL_LINES = 12;
 
 /** The last lines of the output, newest first, with escapes and blank lines gone. */
 export function finalLinesOf(finalOutput: string): string[] {
-  return readableTerminalText(finalOutput.slice(-TAIL_CHARACTERS))
+  return readableTerminalText(finalOutput.slice(-FINAL_OUTPUT_TAIL_CHARACTERS))
     .split(/\r?\n|\r/)
     .map((line) => line.trim())
     .filter((line) => line !== '')

@@ -25,6 +25,13 @@ export function rateLimitWindowKey(rateLimitWindow: Pick<RateLimitWindow, 'id' |
  */
 export type AgentAccountKind = 'default' | 'folder' | 'key-file';
 
+const AGENT_ACCOUNT_KINDS: Readonly<Record<AgentAccountKind, true>> = { default: true, folder: true, 'key-file': true };
+
+/** Whether a value is an account kind, for a value that arrives typed but unchecked. */
+export function isAgentAccountKind(value: unknown): value is AgentAccountKind {
+  return typeof value === 'string' && Object.hasOwn(AGENT_ACCOUNT_KINDS, value);
+}
+
 /**
  * What the last check found. Only `ok` accounts take new sessions.
  * - `signed-out`: the folder exists but its login is gone or expired.

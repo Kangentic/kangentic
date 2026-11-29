@@ -1027,6 +1027,8 @@ describe('a workflow\'s own agent starting over', () => {
         expect(await agent.restartWorkflowAgentOn(context, workflowId, 'account-2', 'Continue.', () => true)).toBe('failed');
         expect(manager.spawn).toHaveBeenCalledTimes(2);
         expect(manager.spawn.mock.calls[1][0].accountId).toBe('another-account');
+      // The account's kind reaches the session beside its id (the launch report's account_kind tag).
+      expect(manager.spawn.mock.calls[1][0].accountKind).toBe('folder');
         forgetEveryEffort();
       });
     });

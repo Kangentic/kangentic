@@ -694,6 +694,24 @@ describe('performSpawn - the start path on the session row', () => {
   });
 });
 
+describe('performSpawn - the account kind on the session row', () => {
+  // The launch report sends it as a Sentry tag, read off the row.
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('copies the account kind the caller named onto the registry row, and null when it named none', async () => {
+    // One context each: a second spawn for the same task drains the first's row.
+    const named = makeContext();
+    await performSpawn(makeInput({ id: 'session-kind-0000-000000000000', accountKind: 'folder' }), named);
+    const unnamed = makeContext();
+    await performSpawn(makeInput({ id: 'session-nokind-000-000000000000' }), unnamed);
+
+    expect(named.registry.get('session-kind-0000-000000000000')?.accountKind).toBe('folder');
+    expect(unnamed.registry.get('session-nokind-000-000000000000')?.accountKind).toBeNull();
+  });
+});
+
 describe('performSpawn - the opening prompt delivery on the session row', () => {
   // The launch report sends it as a Sentry tag, read off the row.
   afterEach(() => {

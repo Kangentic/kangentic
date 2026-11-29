@@ -57,6 +57,7 @@ import conptyCaptures from '../fixtures/conpty-cmd-failures.json';
 import launchCaptures from '../fixtures/launch-output-captures.json';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import { otherFromOf } from '../../src/main/pty/launch-output-class';
+import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
 import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';
 import { isSyntheticSessionEvent, type ManagedSession } from '../../src/main/pty/session-registry';
@@ -868,6 +869,105 @@ describe('reportSessionLaunchFailure', () => {
       expect(otherFromOf(holding)).toBe('agent_running');
     });
 
+    // What `otherFromOf` reads out of the captured launches, with one part swapped
+    // for another shape. Every variant keeps the bytes of a real capture around the
+    // part it changes, so only that part can move the answer.
+    describe('otherFromOf on a captured launch with one part changed', () => {
+      /** The text with its first `from` replaced. Fails when `from` is not there, so a variant cannot silently be the capture. */
+      function swapped(text: string, from: string, to: string): string {
+        expect(text).toContain(from);
+        return text.replace(from, () => to);
+      }
+
+      const BASH_PROMPT = 'dev@fedora:~/project$ ';
+      const BASH_REFUSAL = "bash: unexpected EOF while looking for matching `''";
+      const AGENT_LINE = 'Something the agent printed';
+      // The zsh captures (`wrappedZshRefusedLine`, `wrappedZshPrintedAndExited`) share the
+      // prompt, the typed `clear; ` line and the handoff clear, and differ in the line after it.
+      const ZSH_REFUSAL = "zsh: unmatched '";
+
+      // `(eval):N: ` is the line launch-output-class.ts says zsh 5.9 prints for an error
+      // inside the launcher's `eval`. No capture holds it, so the line is the one that
+      // file documents and the bytes around it are the captured zsh launch.
+      describe('the zsh (eval) diagnostic', () => {
+        const withDiagnostic = swapped(launchCaptures.wrappedZshRefusedLine, ZSH_REFUSAL, "(eval):1: unmatched '");
+
+        it('reads shell when the shell printed it ahead of its prompt', () => {
+          expect(otherFromOf(withDiagnostic)).toBe('shell');
+        });
+
+        it('reads agent_exited for the same input with an agent line in its place', () => {
+          expect(otherFromOf(swapped(withDiagnostic, "(eval):1: unmatched '", AGENT_LINE))).toBe('agent_exited');
+        });
+      });
+
+      // The nushell line is its documented error framing (`Error: nu::<kind>`), not a
+      // capture. fish's is its own wording for an unbalanced quote.
+      it.each([
+        ['nushell', 'Error: nu::parser::unclosed_delimiter'],
+        ['fish', 'fish: Unexpected end of string, quotes are not balanced'],
+      ])('reads %s\'s refusal ahead of the prompt as shell', (_shell, diagnostic) => {
+        expect(otherFromOf(swapped(launchCaptures.bashShellRefusedLine, BASH_REFUSAL, diagnostic))).toBe('shell');
+      });
+
+      // An agent's own line can end in `sh:` without being a shell's: the shapes are anchored.
+      it.each(['refresh: 3 files', 'push: rejected'])('reads agent_exited when the agent printed "%s" before the prompt came back', (agentLine) => {
+        expect(otherFromOf(swapped(launchCaptures.bashCommandPrintedAndExited, AGENT_LINE, agentLine))).toBe('agent_exited');
+      });
+
+      describe('a typed line it cannot read a prompt from', () => {
+        it('answers unknown when the typed line is echoed at column 0 with nothing before it', () => {
+          const output = swapped(launchCaptures.bashCommandPrintedAndExited, BASH_PROMPT, '');
+          expect(otherFromOf(output)).toBe('unknown');
+        });
+
+        it('answers unknown for a one-character prompt, which an agent\'s own lines can start with', () => {
+          const output = launchCaptures.bashCommandPrintedAndExited.replaceAll(BASH_PROMPT, '$ ');
+          expect(output).not.toBe(launchCaptures.bashCommandPrintedAndExited);
+          expect(otherFromOf(output)).toBe('unknown');
+        });
+      });
+
+      // readline wraps a long echo with a bare carriage return. A task prompt typed
+      // on the line can hold `clear; ` on a continuation row, which is not the prompt.
+      it('keeps the prompt row when a wrapped continuation row holds `clear; ` too', () => {
+        const output = [
+          "\x1b[?2004hbash-5.2$ clear; '/tmp/kcap/agent' --append-system-prompt 'be careful and",
+          "\rplease run clear; then retry the whole thing'\r\n\x1b[?2004l\r\x1b[H\x1b[2J\x1b[3J",
+          `${AGENT_LINE}\r\n\x1b[?2004hbash-5.2$ `,
+        ].join('');
+        expect(otherFromOf(output)).toBe('agent_exited');
+      });
+
+      // zsh echoes the first typed keys and steps back over them: `cl\b\b` is two keys and two steps.
+      it('removes a run of zsh steps back ahead of the typed line, so the prompt reads right', () => {
+        const output = swapped(launchCaptures.wrappedZshPrintedAndExited, 'c\bclear; ', 'cl\b\bclear; ');
+        expect(otherFromOf(output)).toBe('agent_exited');
+      });
+
+      // Only the tail after the clear is read: a long session's ring holds far more
+      // repaint than that, and an old line in it is not what the launch ended on.
+      describe('output past the tail bound after the handoff clear', () => {
+        const filler = Array.from({ length: Math.ceil((FINAL_OUTPUT_TAIL_CHARACTERS + 5_000) / 16) }, (_unused, index) => `repaint ${String(index).padStart(6, '0')}\r\n`).join('');
+
+        it('still reads a refused line as shell', () => {
+          const output = swapped(launchCaptures.bashShellRefusedLine, BASH_REFUSAL, `${filler}${BASH_REFUSAL}`);
+          expect(output.length).toBeGreaterThan(launchCaptures.bashShellRefusedLine.length + FINAL_OUTPUT_TAIL_CHARACTERS);
+          expect(otherFromOf(output)).toBe('shell');
+        });
+
+        it('still reads a command that printed and exited as agent_exited', () => {
+          const output = swapped(launchCaptures.bashCommandPrintedAndExited, AGENT_LINE, `${filler}${AGENT_LINE}`);
+          expect(otherFromOf(output)).toBe('agent_exited');
+        });
+
+        it('does not read a shell line from before the tail as what the launch ended on', () => {
+          const output = swapped(launchCaptures.bashCommandPrintedAndExited, AGENT_LINE, `bash: an old line\r\n${filler}${AGENT_LINE}`);
+          expect(otherFromOf(output)).toBe('agent_exited');
+        });
+      });
+    });
+
     // The line a folder account types (Sentry DESKTOP-2J): its CLAUDE_CONFIG_DIR export
     // follows the clear, and readline wraps the echo with a bare carriage return.
     it('takes the prompt from before the clear on a line that exports the account', () => {
@@ -893,6 +993,38 @@ describe('reportSessionLaunchFailure', () => {
       });
       expect(tags).not.toHaveProperty('other_from');
       expect(fingerprint).toEqual(['agent-launch', 'abandoned', 'startup_screen']);
+    });
+
+    // Both tags are checked against their known words, so a stored value outside them
+    // is a word of its own and its text never leaves.
+    describe('the permission mode and account kind tags', () => {
+      async function launchTags(overrides: Partial<ManagedSession>): Promise<Record<string, string>> {
+        reportSessionLaunchFailure({ session: session(overrides), stage: 'never_started', readOutput: async () => OUTPUT });
+        await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+        return reportHandledError.mock.calls[0][1];
+      }
+
+      it('sends other for a permission mode outside the known ones, and not its text', async () => {
+        const tags = await launchTags({ permissionMode: 'rm-rf-everything' as unknown as ManagedSession['permissionMode'] });
+        expect(tags.permission_mode).toBe('other');
+        expect(JSON.stringify(tags)).not.toContain('rm-rf-everything');
+      });
+
+      it('sends other for an account kind outside the known ones, and not its text', async () => {
+        const tags = await launchTags({ accountKind: 'acme-private-kind' as unknown as ManagedSession['accountKind'] });
+        expect(tags.account_kind).toBe('other');
+        expect(JSON.stringify(tags)).not.toContain('acme-private-kind');
+      });
+
+      it('sends a known value as itself', async () => {
+        const tags = await launchTags({ permissionMode: 'acceptEdits', accountKind: 'folder' });
+        expect(tags).toMatchObject({ permission_mode: 'acceptEdits', account_kind: 'folder' });
+      });
+
+      it('sends none for an absent value', async () => {
+        const tags = await launchTags({});
+        expect(tags).toMatchObject({ permission_mode: 'none', account_kind: 'none' });
+      });
     });
 
     it('does not judge a launch on a startup screen, which a person watching can still answer', () => {

@@ -1,5 +1,5 @@
 import { readableTerminalText } from '../../../../shared/ansi-strip';
-import { finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
+import { FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
 import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
 import type { AgentStartupScreen } from '../../../../shared/types';
 
@@ -13,13 +13,6 @@ import type { AgentStartupScreen } from '../../../../shared/types';
 const RESUME_NOT_FOUND = /No conversation found with session ID:?\s*([0-9a-fA-F-]{8,})?/;
 
 /**
- * Only the tail of the output is read. The failure is the CLI's last word,
- * and a long session's ring buffer can hold hundreds of kilobytes of TUI
- * repaint that has nothing to do with how it ended.
- */
-const TAIL_CHARS = 20_000;
-
-/**
  * Read a startup failure out of the CLI's final output. See
  * `AgentAdapter.describeStartupFailure` for the contract and for why this is
  * a notice after the fact rather than a guard before the spawn.
@@ -29,7 +22,7 @@ const TAIL_CHARS = 20_000;
  * seen to end the CLI with code 0 while a missing one ends it with code 1.
  */
 export function describeClaudeStartupFailure(finalOutput: string, _exitCode: number): string | null {
-  const text = readableTerminalText(finalOutput.slice(-TAIL_CHARS));
+  const text = readableTerminalText(finalOutput.slice(-FINAL_OUTPUT_TAIL_CHARACTERS));
   const resumeMiss = RESUME_NOT_FOUND.exec(text);
   if (resumeMiss) {
     const sessionId = resumeMiss[1];
@@ -129,20 +122,24 @@ function withoutSpaces(text: string): string {
  * ran and makes no launch report, so it is never asked about.
  */
 export function claudeNamesStartupScreen(finalOutput: string): AgentStartupScreen | null {
-  const text = withoutSpaces(readableTerminalText(finalOutput.slice(-TAIL_CHARS)));
-  let newest: { screen: AgentStartupScreen; at: number } | null = null;
+  const text = withoutSpaces(readableTerminalText(finalOutput.slice(-FINAL_OUTPUT_TAIL_CHARACTERS)));
+  let newest: { screen: AgentStartupScreen; titleIndex: number } | null = null;
   for (const { screen, words } of STARTUP_SCREENS) {
     const [title, ...rest] = words.map(withoutSpaces);
-    const at = text.lastIndexOf(title);
-    if (at === -1) continue;
-    let from = at + title.length;
-    const whole = rest.every((word) => {
-      const found = text.indexOf(word, from);
-      if (found === -1) return false;
-      from = found + word.length;
-      return true;
-    });
-    if (whole && (newest === null || at > newest.at)) newest = { screen, at };
+    const titleIndex = text.lastIndexOf(title);
+    if (titleIndex === -1 || !containsInOrder(text, rest, titleIndex + title.length)) continue;
+    if (newest === null || titleIndex > newest.titleIndex) newest = { screen, titleIndex };
   }
   return newest?.screen ?? null;
+}
+
+/** Whether every word appears in `text`, in order, at or after `startIndex`. */
+function containsInOrder(text: string, words: readonly string[], startIndex: number): boolean {
+  let searchFrom = startIndex;
+  for (const word of words) {
+    const foundIndex = text.indexOf(word, searchFrom);
+    if (foundIndex === -1) return false;
+    searchFrom = foundIndex + word.length;
+  }
+  return true;
 }

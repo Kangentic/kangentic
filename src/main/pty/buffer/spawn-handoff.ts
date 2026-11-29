@@ -26,7 +26,16 @@
  * redraws before the typed command runs were measured free of it, and a match
  * there would stamp this strip on the prompt for every user.
  */
-const SPAWN_HANDOFF_CLEAR =/\x1b\[[23]J/g;
+const SPAWN_HANDOFF_CLEAR = /\x1b\[[23]J/g;
+
+/**
+ * nF escapes such as the charset designation `\x1b(B` that `sgr0` emits, and that
+ * Claude writes as it leaves. `stripAnsiSequences` and `stripAnsiEscapes` cut them
+ * short (`\x1b(` alone), leaving a `B` as text, so the readers that need the text
+ * after one drop it first: `AgentOutputTracker`, and the launch classifier, where
+ * it would sit in front of the shell's next prompt. Global, for `replace`.
+ */
+export const DESIGNATION_ESCAPE = /\x1b[\x20-\x2f]+[\x30-\x7e]/g;
 
 /**
  * Best-effort removal of escape/control sequences so the pre-TUI strip can
@@ -69,8 +78,9 @@ export function hasPrintableOutput(text: string): boolean {
  * output before it (or anywhere, once `printableSeen` says an earlier chunk had
  * some), or null. Scans FORWARD past a clear with nothing printable before it,
  * so a chunk that holds ConPTY's escape-only startup clear and the real one
- * still finds the latter. The pre-TUI strip and `AgentOutputTracker` both call
- * this, so they cannot disagree on which clear ends the shell.
+ * still finds the latter. The pre-TUI strip, `AgentOutputTracker` and the
+ * launch classifier all call this, so they cannot disagree on which clear ends
+ * the shell.
  */
 export function findSpawnHandoffClear(
   text: string,

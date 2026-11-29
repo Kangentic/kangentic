@@ -101,7 +101,8 @@ the session and calls `requestAgentAbsenceCheck`, so the sweep looks within seco
 its 60s cadence. That also judges a failure such as DESKTOP-2H's `no_such_file`, which sat until
 the person paused it at 47s. At the ceiling the same timer asks the sweep to look once more. The
 read reports nothing; the sweep reports once, when it judges. A retry gets the same bound. Each read
-keeps the class it found on the session (`launchOutputSeen`, with who wrote it for `other`),
+keeps the class it found on the session (`launchOutputSeen`, with the tags that class adds from
+the same read: who wrote it for `other`, the screen for `startup_screen`),
 because a quit cannot read the host's ring and `abandonedLaunchTags` records that class in its place
 (Sentry DESKTOP-2N, whose quit events all said `not_read`).
 
