@@ -16,10 +16,12 @@ import {
   buildTypedLaunch,
   CMD_COMMAND_LINE_LIMIT,
   CMD_TYPED_LINE_BYTE_BUDGET,
+  cmdWouldActOn,
   commandFitsShell,
   commandLineLimit,
   launchRefusal,
   LINUX_ARGUMENT_BYTE_LIMIT,
+  shellArgumentValues,
   TYPED_LINE_BYTE_BUDGET,
   WINDOWS_COMMAND_LINE_LIMIT,
   type TypedLaunchInput,
@@ -819,9 +821,32 @@ describe('buildTypedLaunch', () => {
           expect(launch.launcher).toBeNull();
         });
 
-        it.each(['50% done', 'a ^ b', 'a | b', 'a & b', 'a > b'])('refuses %s through a shim it cannot get past, which cmd would read', (text) => {
+        it.each(['50% done', 'a^b', 'a|b', 'a&b', 'a>b'])('refuses %s through a shim it cannot get past, which cmd would read', (text) => {
           const launch = cmdLaunch(`"${shim}" ${quoteArg(text, POWERSHELL)}`, { shell: POWERSHELL });
           expect(launch.refusedShimPath).toBe(shim);
+          expect(launch.refusedFor).toBe('cmd_operator');
+        });
+
+        // Every prompt holds a `<`: `{{task_xml}}` wraps it in `<task>`. With a space the value
+        // reaches cmd in double quotes, where cmd reads `< > & | ^` as text, so the launch types as
+        // before instead of being refused (Code Review's finding on the first cut, which counted
+        // every operator in the line).
+        it.each([
+          ['PowerShell', POWERSHELL],
+          ['Git Bash', GIT_BASH],
+        ])('types a prompt whose operators sit in a quoted argument through a shim it cannot get past, under %s', (_label, shell) => {
+          const prompt = 'Fix the <task> & ship';
+          const head = shell === GIT_BASH ? `'${shim}'` : `"${shim}"`;
+          const command = `${head} ${quoteArg(prompt, shell)}`;
+          const launch = cmdLaunch(command, { shell });
+          expect(launch.refusedShimPath).toBeNull();
+          expect(launch.refusedFor).toBeNull();
+          expect(launch.route).toBe('typed');
+          expect(launchRefusal({ command, shell, platform: 'win32', typedLaunch: launch, shimGiveUpDetailOf: () => ({ gaveUp: 'node_path' }) })).toBeNull();
+        });
+
+        it('still refuses a quoted prompt holding a percent, which cmd expands inside quotes too', () => {
+          const launch = cmdLaunch(`"${shim}" ${quoteArg('Fix the <task> at 50% & ship', POWERSHELL)}`, { shell: POWERSHELL });
           expect(launch.refusedFor).toBe('cmd_operator');
         });
 
@@ -883,6 +908,36 @@ describe('buildTypedLaunch', () => {
             expect(launch.refusedFor).toBe('too_long');
           });
         });
+      });
+    });
+
+    describe('reading the arguments as the shell hands them on', () => {
+      const POWERSHELL = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe';
+      const GIT_BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
+
+      it.each([
+        ['a prompt with a space', 'Fix the <task> & ship'],
+        ['a bare hook value', 'hooks.state={"C:\\<session-flags>\\x"=1}'],
+        ['an apostrophe', "it's <here>"],
+        ['a dollar and a backtick', 'cost $5 `tick` <x>'],
+        ['a curly quote', 'say \u201Chi\u201D <now>'],
+      ])('reads back %s exactly under both shells', (_label, value) => {
+        for (const shell of [POWERSHELL, GIT_BASH]) {
+          expect(shellArgumentValues(`--flag ${quoteArg(value, shell)}`, shell.toLowerCase()), shell).toEqual(['--flag', value.replace(/"/g, shell === POWERSHELL ? "'" : '"')]);
+        }
+      });
+
+      it('says cmd acts on a bare value and on a percent anywhere, and not on a quoted operator', () => {
+        const shell = POWERSHELL.toLowerCase();
+        expect(cmdWouldActOn(` ${quoteArg('a<b', POWERSHELL)}`, shell)).toBe(true);
+        expect(cmdWouldActOn(` ${quoteArg('a < b', POWERSHELL)}`, shell)).toBe(false);
+        expect(cmdWouldActOn(` ${quoteArg('50% of it', POWERSHELL)}`, shell)).toBe(true);
+        expect(cmdWouldActOn(' --resume abc', shell)).toBe(false);
+      });
+
+      it('counts every operator in text it cannot split, so the launch steps around the shim', () => {
+        expect(shellArgumentValues(' "unclosed <x', POWERSHELL.toLowerCase())).toBeNull();
+        expect(cmdWouldActOn(' "unclosed a < b', POWERSHELL.toLowerCase())).toBe(true);
       });
     });
 

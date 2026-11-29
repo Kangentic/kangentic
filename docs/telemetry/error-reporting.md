@@ -1522,7 +1522,8 @@ in one Sentry org, one triage surface.
   space in it, without its `<` and `>`, or with node at the head. That `hooks.state` was on that
   event's line is inferred from its length. The PTY tracker's stand-in for cmd's one line is what
   read as an agent that ran (`agent_ran_by` now says `synthetic_event`). So a PowerShell or Git Bash
-  line with a `.cmd` head whose arguments hold any of `< > & | ^ %` now starts what the shim would
+  line with a `.cmd` head whose arguments cmd would act on (any of `< > & | ^ %` in a value with no
+  whitespace, or a `%` in a quoted one, `cmdWouldActOn`) now starts what the shim would
   have, node and its script (`typed_route` `shim_direct`), at any length, and one whose shim cannot be
   read is refused before its PTY (below). A preflight report
   adds `error_type` and `errno` when the error has them, and `start_refused_reason` for a start

@@ -927,6 +927,34 @@ describe.skipIf(process.platform !== 'win32')('Codex hook overrides through a Wi
       const run = runAsHookShell('git-bash', typedLineFor(bash));
       expect(configValuesOf(run.printed[0] ?? [])).toEqual(expected);
     }, 30_000);
+
+    // The premise of `cmdWouldActOn`: an argument with a space reaches the shim's cmd in double
+    // quotes, where `<` and `&` are text. A launch whose shim cannot be read types such a line through
+    // the shim, so the prompt must arrive whole. Every prompt holds a `<` (the `<task>` envelope).
+    describe('a prompt whose operators sit in a quoted argument, typed through the shim', () => {
+      const prompt = 'Fix the <task> & ship';
+
+      function lineThroughShim(shell: string): string {
+        const command = `${quoteArg(probe.shimPath, shell)} ${quoteArg(prompt, shell)}`;
+        const launch = buildTypedLaunch({ command, shell, sessionDirectory: null, platform: 'win32', batchShimLaunch: () => null });
+        expect(launch.refusedShimPath).toBeNull();
+        expect(launch.route).toBe('typed');
+        const prelude = buildSpawnClearPrelude(shell.toLowerCase());
+        return launch.typedLine.slice(prelude.length);
+      }
+
+      it('arrives whole from every PowerShell host', () => {
+        for (const host of installedPowerShellHosts()) {
+          const run = typeAtPowerShellPrompt(probe, host, [lineThroughShim(host)]);
+          expect(run.printed, host).toEqual([[prompt]]);
+        }
+      }, 60_000);
+
+      it.skipIf(!gitBashPath())('arrives whole from Git Bash', () => {
+        const run = runAsHookShell('git-bash', lineThroughShim(gitBashPath()!));
+        expect(run.printed).toEqual([[prompt]]);
+      }, 30_000);
+    });
   });
 });
 
