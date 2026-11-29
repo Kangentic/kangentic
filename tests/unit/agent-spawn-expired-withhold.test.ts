@@ -263,7 +263,9 @@ function makeContext() {
       })),
     },
     boardConfigManager: { getBoardProfiles: vi.fn(() => []), getDefaultBaseBranch: vi.fn(() => null) },
-    sessionManager: { findLiveSessionByTaskId: vi.fn(() => undefined) },
+    // `getSession` answers no session, so a message the spawn carried reads Sent
+    // (a queued spawn's reads Queued: `QUEUED_WITH_THE_AGENT`).
+    sessionManager: { findLiveSessionByTaskId: vi.fn(() => undefined), getSession: vi.fn(() => undefined) },
     mainWindow: { isDestroyed: vi.fn(() => false), webContents: { send: vi.fn() } },
     terminalSubmitScheduler: { scheduleKeystrokes: vi.fn() },
     configManager: {
