@@ -20,7 +20,8 @@ import type { ExecRunFailure } from '../utility-process/off-main-exec';
  * - `copy-file`: a copy, refreshed before each spawn. For files the CLI saves by replacing them,
  *   which would break a link.
  * - `derive-json`: a JSON file built from the default home's copy by `derive`, refreshed before each
- *   spawn. For a state file that mixes shared answers with this account's own login fields.
+ *   spawn. For a state file that mixes shared answers with this account's own login fields, or a
+ *   settings file whose parts the account may change for itself (`keepAccountParts`).
  * - `text`: a file whose content `text` builds from the default home's path (an import line). Text
  *   in the account's file that is neither that content nor what an earlier refresh wrote there is
  *   moved aside before it is written.
@@ -29,8 +30,9 @@ import type { ExecRunFailure } from '../utility-process/off-main-exec';
  *   empty folder; the link alone is removed, never what it points at.
  *
  * A copy or a derived file runs one way, home to account, so a change made from a session on the
- * account is replaced at its next spawn. An entry that says what a user configures in it
- * (`reportReplaced`, `userParts`) has such a replacement reported (`home-record.ts`).
+ * account is replaced at its next spawn, unless a derived entry keeps the account's own parts
+ * (`keepAccountParts`). An entry that says what a user configures in it (`reportReplaced`,
+ * `userParts`) has such a replacement reported (`home-record.ts`).
  */
 export type SharedEntry =
   | {
@@ -87,6 +89,21 @@ export type SharedEntry =
        * Absent: nothing in the file is judged.
        */
       userParts?: (state: Record<string, unknown>) => Record<string, unknown>;
+      /**
+       * A part the account changed while the home's stayed as recorded is the account's own, and
+       * `derive` keeps it (`DeriveContext.accountOwnParts`). Only a part both changed is replaced,
+       * and reported. A home file that gives no answer leaves the account's file as it is, and a
+       * missing one is recorded as holding nothing, as for a copy. An account file that is
+       * missing, empty, `{}` or unreadable has no parts of its own, and gets the home's file.
+       * Needs `userParts`; without it the flag does nothing.
+       */
+      keepAccountParts?: boolean;
+      /**
+       * The `safeWriteJson` source the account's file is written under, when not the state
+       * file's `agent_account_state`. A write that lands clears its source's failure latch, so
+       * two files must not share one.
+       */
+      writeSource?: string;
       /** Runs the read and write inside the CLI's own lock on `targetPath`, when it keeps one. */
       lock?: (targetPath: string, operation: () => void) => Promise<void>;
       /** Reads the file's text when the CLI accepts more than strict JSON (comments). Null: unreadable. */
@@ -110,6 +127,13 @@ export interface DeriveContext {
    * unreadable): no answer is never "the home removed everything".
    */
   removedFromHome: ReadonlySet<string>;
+  /**
+   * For a `keepAccountParts` entry: the parts the account holds differently from what the home
+   * held at its last refresh (a value, or a removal), where the home's file still holds what was
+   * recorded. `derive` keeps the account's side of each. Empty with nothing recorded, and for any
+   * other entry.
+   */
+  accountOwnParts?: ReadonlySet<string>;
   /**
    * Filled by `derive`: the account's parts it dropped by its own rule rather than by taking the
    * home's copy (Claude drops a removed worktree's entry). A refresh does not report them as a
