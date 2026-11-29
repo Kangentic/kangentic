@@ -27,6 +27,16 @@ name: App Nap probe
 # workflow only once its file is on the default branch, so the first runs come
 # after the change that adds it merges: `ref` set to the last commit before the
 # opt-out (the before run), then `ref: main` (the after run).
+#
+# `ref` is free text, and a run dispatched on main has main's cache scope: the
+# app's `npm ci` and build could write cache entries that ci.yml and
+# publish-protocol.yml restore. So the dispatch-ref job resolves it first
+# (scripts/verify-dispatch-ref.mjs) to a branch, a tag, or a commit one of them
+# reaches, and the probe checks out that commit. A fork's pull ref or commit is
+# refused before anything from it runs. What is left trusts write access, which
+# both pushing a branch here and dispatching this workflow need. CodeQL credits
+# no guard on a workflow_dispatch run, so its cache-poisoning alerts on the two
+# npm steps are dismissed with this guard as the reason.
 
 on:
   workflow_dispatch:
@@ -49,15 +59,40 @@ env:
   ONNXRUNTIME_NODE_INSTALL: skip
 
 jobs:
+  # On Linux, so a refused ref costs no macOS slot. The checkout is this
+  # workflow's own commit with every branch and tag (never refs/pull), and
+  # blobless, so it fetches only the two files the guard runs.
+  dispatch-ref:
+    name: Check the ref is this repository's
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            scripts/verify-dispatch-ref.mjs
+            scripts/lib/is-entrypoint.mjs
+          sparse-checkout-cone-mode: false
+      - name: Resolve the ref to a commit of this repository
+        id: verify
+        env:
+          REF: ${{ inputs.ref }}
+        run: node scripts/verify-dispatch-ref.mjs
+
   probe:
     name: App Nap probe (macOS 27, ${{ inputs.ref }})
+    needs: [dispatch-ref]
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - name: Check out the app to probe
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.dispatch-ref.outputs.sha }}
           path: app
       - name: Check out the probe
         uses: actions/checkout@v7

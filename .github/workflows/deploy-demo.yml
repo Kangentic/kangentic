@@ -31,10 +31,18 @@ on:
         required: true
         type: string
 
+# The OIDC token belongs to the deploy job alone, and Pages write to the jobs
+# that run only this workflow's own commit (dispatch-ref and deploy). The build
+# job runs the ref's own install scripts and build, so it holds nothing that
+# could publish a site. `ref` is free text, and a run dispatched on main has main's
+# cache scope, so the dispatch-ref job resolves it first
+# (scripts/verify-dispatch-ref.mjs) to a branch, a tag, or a commit one of them
+# reaches, and the build checks out that commit: a fork's pull ref or commit is
+# refused before anything from it runs. CodeQL credits no guard on a
+# workflow_dispatch run, so its cache-poisoning alerts on the build's npm steps
+# are dismissed with this guard as the reason.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One Pages deployment at a time. Not cancel-in-progress: a deployment that is
 # half-way through is left to finish and the next one queues behind it, so a
@@ -49,13 +57,50 @@ env:
   ONNXRUNTIME_NODE_INSTALL: skip
 
 jobs:
+  # The checkout is this workflow's own commit with every branch and tag (never
+  # refs/pull), and blobless, so it fetches only the two files the guard runs.
+  # release.yml hands over the full refs/tags/vX.Y.Z, which the guard accepts.
+  #
+  # configure-pages runs here, first, because it is the step that notices Pages
+  # is not enabled for the repository and fails the run, before the 20-minute
+  # build rather than after it. See the deploy job for why that failure is
+  # wanted. This job may hold Pages permission because it runs only this
+  # workflow's own commit, never the ref; the build reads none of its outputs
+  # (the base path is passed to the build on the CLI).
+  dispatch-ref:
+    name: Check the ref is this repository's
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+    steps:
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            scripts/verify-dispatch-ref.mjs
+            scripts/lib/is-entrypoint.mjs
+          sparse-checkout-cone-mode: false
+      - name: Resolve the ref to a commit of this repository
+        id: verify
+        env:
+          REF: ${{ inputs.ref }}
+        run: node scripts/verify-dispatch-ref.mjs
+
   build:
+    needs: [dispatch-ref]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.dispatch-ref.outputs.sha }}
 
       - uses: actions/setup-node@v7
         with:
@@ -172,16 +217,11 @@ jobs:
             echo "readme/$still: $(stat -c %s "$file") bytes from $source_tag."
           done
 
-      # configure-pages is the first step to notice that Pages is not enabled
-      # for the repository, and it fails the run there. See the deploy job
-      # below for why that is the wanted outcome.
-      - uses: actions/configure-pages@v6
-
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/demo
 
-  # deploy-pages (and configure-pages above) FAILS when GitHub Pages is not
+  # deploy-pages (and configure-pages in dispatch-ref) FAILS when GitHub Pages is not
   # enabled for the repository (Settings -> Pages -> Build and deployment ->
   # Source: GitHub Actions). That is the wanted, loud behaviour: the default
   # GITHUB_TOKEN cannot enable Pages itself, so a run that could not publish
@@ -196,6 +236,10 @@ jobs:
     needs: [build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
