@@ -54,7 +54,14 @@ export function programName(executablePath: string): string {
  * are both `vite`), else its file name.
  */
 export function scriptName(scriptPath: string): string {
-  const segments = scriptPath.split(/[\\/]/).filter((segment) => segment.length > 0);
+  // Resolve `.` and `..` first: an npm `.bin` shim on Windows starts its package
+  // through `node_modules\.bin\..\<package>`, which would otherwise read as `..`.
+  const segments: string[] = [];
+  for (const segment of scriptPath.split(/[\\/]/)) {
+    if (segment.length === 0 || segment === '.') continue;
+    if (segment === '..' && segments.length > 0 && segments[segments.length - 1] !== '..') segments.pop();
+    else segments.push(segment);
+  }
   const modulesIndex = segments.lastIndexOf('node_modules');
   if (modulesIndex >= 0 && modulesIndex + 1 < segments.length - 1) {
     const packageSegment = segments[modulesIndex + 1];
