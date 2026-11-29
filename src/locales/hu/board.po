@@ -328,6 +328,10 @@ msgid "If this task is resumed, the worktree will be recreated from the branch's
 msgstr "Ha a feladat folytatódik, a munkafa újra létrejön az ág utolsó commitjából."
 
 #: src/renderer/components/board/task-card-view.tsx
+msgid "Its launcher could not be read, so it could not start safely from this shell."
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
 msgid "Its prompt is too long for this agent to start with."
 msgstr ""
 

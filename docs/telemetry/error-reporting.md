@@ -1019,7 +1019,8 @@ in one Sentry org, one triage surface.
     to the capture, or `none` when no prompt was seen), `after_output_s` (the same buckets from the
     agent's first visible output, the first text after the shell's handoff, to the capture, or
     `none` when the agent showed none) and `captured_by` (the path that finally
-    delivered the id: `hook`, `status`, `output` for the live PTY stream, `scrollback` for the
+    delivered the id: `hook`, `status`, `status_first` for a status line's id taken only as the
+    first one (Antigravity's `conversation_id`), `output` for the live PTY stream, `scrollback` for the
     suspend-time scan, `filesystem`, `index` for a host's session index, or `unknown`). Sentry
     DESKTOP-4J, an Antigravity id minutes late, could not say whether the id came from a hook
     that fired late or only from the shutdown summary at a suspend. One late capture sends nothing: a session
@@ -1119,6 +1120,24 @@ in one Sentry org, one triage surface.
     unexplained: it ran Codex 0.170.0, which has not been measured. On 0.171.0 a Command Terminal
     with no prompt, closed 32 s in, wrote no rollout at all, at launch or on exit, and its report
     settled at the removal before its PTY exited.
+    DESKTOP-36 came back on 0.65.0 through exactly that residual: a Command Terminal Codex 0.169.0
+    on zsh, closed about 100 s in with no keystroke on its trail, `id_store` `absent` at the window
+    and `present` at the settle, from a rollout nobody in this run had claimed. So a Command
+    Terminal nobody typed into is now explained whatever its store says, for an agent that makes its
+    conversation at its first prompt (`sessionId.conversationStartsAtFirstPrompt`, which Codex
+    declares). The direct fact is the row's `hasUserInput`: any key or paste sets it, and a resumed
+    terminal starts with it. It is read for a Command Terminal only (`transient`), because a board
+    task's injected command is written as the system's and never sets it, and never for an agent
+    that makes its conversation at launch (Claude), whose `present` store is a real miss. A terminal
+    someone typed into still reports, now with `user_input` `yes`.
+    Filtering the rollouts by their `session_meta.source` was weighed and not shipped. Codex writes
+    `cli`, `vscode` (the serde default), `exec`, `mcp`, and object forms for custom, internal and
+    subagent sources (`SessionSource`, codex-rs `protocol.rs`). Measured on one machine's
+    `~/.codex/sessions`: the TUI wrote `cli`, `codex exec` wrote `exec`, and one TUI rollout
+    (`originator` `codex-tui`, 0.163.0) wrote `vscode`. A board column set to run non-interactively
+    starts `codex exec` as a real agent session, so `exec` can be the session's own rollout, and a
+    TUI can write `vscode`: skipping either could hide a session's own conversation and drop a real
+    miss. Kangentic's headless Codex runs pass `--ephemeral` and write no rollout.
     The DESKTOP-36 events after the signed-out drop were one install's Codex 0.163.0 that ran
     with a command-line prompt, exited seconds in and wrote no rollout, on three days. As a
     missed id it hid among the real misses, and dropping it would lose the only sign that a
@@ -1141,7 +1160,12 @@ in one Sentry org, one triage surface.
     arrived, read when the outcome is known, so a prompt typed after the window counts; with no
     opening prompt and none seen, the agent may never have made a conversation to resume; PTY
     output standing in for a prompt, which the tracker pushes for a session's first frame, does
-    not count, and used to),
+    not count, and used to), `user_input` (`yes`, `no`: whether anyone typed or pasted into the
+    session, the fact an untouched Command Terminal is judged on, DESKTOP-36), `agent_ran_by`
+    (which sign first said the agent ran: `alt_screen`, `hook`, `session_id`, `synthetic_event`
+    for an event Kangentic made with no hook behind it, the PTY tracker's stand-in for any shell
+    output among them, `unknown` for a run whose sign was not recorded, or `not_run`; a cmd error line
+    that ran nothing reads `synthetic_event`, which is how DESKTOP-4Z read as an agent that ran),
     `fs_scan` (what the filesystem pathway did: `none`, `pending`,
     `found`, `empty`, `dropped` for a match another session could own, `failed`), `id_store`
     (`present`, `absent`, `unknown`: whether the agent's own store holds this session, from the
@@ -1160,11 +1184,19 @@ in one Sentry org, one triage surface.
     session ran in, its account's folder or the agent's own. Codex reads `auth.json` there and
     runs `codex login status` only when there is none; every other agent, a CLI in a distro or on
     a host, a session whose account is no longer known, and a check that gave no answer within
-    25 s read `unknown`), and `hook_load` (`events`, `setup`, `none`, `unknown`: whether the
+    25 s read `unknown`), and `hook_load` (`events`, `setup`, `none`, `replaced`, `unknown`: whether the
     agent's hook layer loaded in this session, from the adapter's `sessionId.hookLoadEvidence`,
-    asked at the window and again when the outcome is known. The outcome's answer wins, so a layer
+    asked at the window and again when the outcome is known, each read told which it is (`phase`). The outcome's answer wins, so a layer
     that loaded after the window counts, and the window's answer stands in when the outcome's is
-    `unknown`, as for a removed session whose folder is already gone. OpenCode reads
+    `unknown`, as for a removed session whose folder is already gone. Antigravity reads its own
+    wiring (`readAgyHookLoadEvidence`): `events` for a line in the events file, `setup` for a
+    `.agents/hooks.json` whose Kangentic entry reaches this session's events file (through
+    `env:KANGENTIC_EVENTS_PATH`, as every local spawn now writes it, or by the session's own path)
+    and no line, `none` for a folder with no Kangentic entry, and `replaced` for an entry an earlier
+    build wrote that names another session's file by path. agy re-reads the file on every event
+    (measured on 1.5.19), so such an entry took over an earlier session's hooks. Its outcome read counts only a line, because teardown or a sibling can rewrite the
+    file by then, and a host, a WSL session, a gone session folder and a file that does not parse read
+    `unknown` (DESKTOP-4J on 0.65.0 read `unknown` for want of a check). OpenCode reads
     the marker its plugin writes beside the events file when it is set up (`opencode-plugin.json`,
     two timestamps): `setup` for a plugin that loaded and heard no event, `events` for one that
     heard one, `none` for no marker or one an earlier run of the folder left (1 s slack, 30 s for a
@@ -1424,13 +1456,16 @@ in one Sentry org, one triage surface.
   `wsl`, `ssh`: where the agent ran, which a host session's report once showed only by what it
   lacked), `start_path` (`board`,
   `resume`, `command_terminal`, `workflow`, `phone`, `startup_recovery`, `retry`, `open`, `phone_open`), `shell`, `attempt`,
-  `launcher` (`none`, `present`, `missing`), `command_head` (`present`, `missing`, or `unknown`
+  `launcher` (`none`, `present`, `missing`), `typed_route` (`typed`, `launcher`, `shim_direct`,
+  `none` with no typed line: how the typed line reached its program; `shim_direct` is a `.cmd` head
+  the line stepped around, so cmd never read the line), `command_head` (`present`, `missing`, or `unknown`
   for no recorded path, a bare command name or a WSL shell: whether the CLI path the command builder
   was handed exists at report time, never the path), `command_head_since_detection` (`same`,
   `changed`, `unknown`, below), `shell_printed` (`none`, `before_launch`,
   `after_launch`, around the spawn's clear), `first_output_s`, `session_age_s` (both buckets),
   `typed_line_bytes` and `overlay_ceiling`. A report on a session adds `output_class`
-  (`command_not_found`, `permission_denied`, `no_such_file` (the command's own path),
+  (`command_not_found`, `permission_denied`, `no_such_file` (the command's own path, or on
+  Windows a cmd redirect whose file is not there, which reads the same "cannot find the file"),
   `bad_interpreter` (the command exists and its shebang's interpreter does not),
   `launcher_unreadable` (the shell could not read the launcher file its typed line names, such as
   `cat: <dir>/launch.sh: No such file or directory`), `exec_format` (the command's file is not a
@@ -1476,11 +1511,27 @@ in one Sentry org, one triage surface.
   above. An `absolute_path` shim adds `shim_target`, `present` or `missing`, from one `existsSync`
   of the target it quotes (`batchShimTargetPresence`). `target_missing` then says an npm-shaped
   shim's own target is gone, and `absolute_path` with `missing` says a wrapper points at a file
-  that is gone. Fixed words only, never the shim's text or a path. A preflight report
+  that is gone. Fixed words only, never the shim's text or a path.
+  On 0.65.0 DESKTOP-4Z said `batch_shim=resolves`, so the shim was readable and its target was on
+  disk, and the line was 6629 bytes, under cmd's 7000-byte typed budget. The path was not missing.
+  Codex's `hooks.state` trust keys are spelled `C:\<session-flags>\config.toml:...` on Windows, and
+  PowerShell re-quotes a native argument only when it holds whitespace, so the value reached the
+  shim's cmd bare and cmd read `<session-flags...` as an input redirect: "The system cannot find the
+  file specified." and no agent. Measured with an npm-style shim that prints its argv, under Windows
+  PowerShell 5.1, pwsh 7 and Git Bash alike: the value failed every time, and arrived intact with a
+  space in it, without its `<` and `>`, or with node at the head. That `hooks.state` was on that
+  event's line is inferred from its length. The PTY tracker's stand-in for cmd's one line is what
+  read as an agent that ran (`agent_ran_by` now says `synthetic_event`). So a PowerShell or Git Bash
+  line with a `.cmd` head whose arguments hold any of `< > & | ^ %` now starts what the shim would
+  have, node and its script (`typed_route` `shim_direct`), at any length, and one whose shim cannot be
+  read is refused before its PTY (below). A preflight report
   adds `error_type` and `errno` when the error has them, and `start_refused_reason` for a start
   refused before it had a PTY (`AgentStartRefusedError`): `worktree-missing` or `folder-missing`
   for a gone folder. The folder's path is redacted, so this tag is what tells a gone worktree from
-  a gone project folder (Sentry DESKTOP-2P could not). A command too long for its shell
+  a gone project folder (Sentry DESKTOP-2P could not). A `.cmd` head a launch had to step around and
+  could not read (`AgentBatchShimUnresolvedError`) adds `batch_shim_refused_for`: `too_long` for a
+  line past cmd's budget (card reason `prompt-too-long`) or `cmd_operator` for arguments cmd would act
+  on (card reason `shim-unreadable`, DESKTOP-4Z). A command too long for its shell
   (`AgentCommandTooLongError`) is refused by design and its card says `prompt-too-long`, so
   `reportPreflightFailure` counts it as `spawn_failed` and sends nothing, on every path, and spends
   no key (Sentry DESKTOP-3Z spent the run's one OpenCode resume key on one). A remote start its

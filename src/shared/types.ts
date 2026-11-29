@@ -1838,7 +1838,7 @@ export type SuspendedBy = 'user' | 'system' | 'auto' | 'low_memory';
  *   - `worktree-missing`: the task's worktree is gone. Resume recreates it.
  *   - `spawn-failed`: the terminal itself could not start.
  */
-export type StartBlockedReason = 'never-started' | 'folder-missing' | 'worktree-missing' | 'spawn-failed' | 'prompt-too-long';
+export type StartBlockedReason = 'never-started' | 'folder-missing' | 'worktree-missing' | 'spawn-failed' | 'prompt-too-long' | 'shim-unreadable';
 
 export interface SessionRecord {
   id: string;
@@ -3097,6 +3097,15 @@ export interface SessionUsage {
   };
   /** Agent-reported session ID (from status.json). Used for stale ID recovery. */
   sessionId?: string;
+  /**
+   * A conversation id the status write names that main adopts only as a first
+   * capture: while the session holds no agent session id, never as a change to
+   * one it holds (capture source `status_first`). For a CLI whose status line
+   * names the ACTIVE conversation, which can move to another one later
+   * (Antigravity's `conversation_id`). An agent's status id that follows its
+   * conversation is `sessionId` instead.
+   */
+  firstCaptureSessionId?: string;
   /**
    * Absolute path to the agent's own cumulative transcript (Claude's session
    * JSONL, surfaced from status.json `transcript_path`). The authoritative
@@ -7984,6 +7993,15 @@ export interface AdapterRuntimeStrategy {
      * id too. Qwen declares it.
      */
     readonly followsSessionStartMoves?: boolean;
+    /**
+     * True when the CLI makes its conversation, and so its id, at the first
+     * prompt rather than at launch. A Command Terminal of such an agent that
+     * nobody typed into has no conversation to capture, whatever its store
+     * says: the store check can find another process's conversation in the same
+     * folder (Sentry DESKTOP-36 on 0.65.0). Read only by the session-id capture
+     * report, never by the capture itself. Codex declares it.
+     */
+    readonly conversationStartsAtFirstPrompt?: boolean;
   };
 
   /**
@@ -8708,8 +8726,15 @@ export interface SessionIdStoreEvidenceOptions {
 /** Whether an agent's CLI holds a login (`sessionId.loginEvidence`). */
 export type SessionIdLoginEvidence = 'signed_in' | 'signed_out' | 'unknown';
 
-/** Whether an agent's hook layer loaded in a session (`sessionId.hookLoadEvidence`). */
-export type SessionIdHookLoadEvidence = 'events' | 'setup' | 'none' | 'unknown';
+/**
+ * Whether an agent's hook layer loaded in a session (`sessionId.hookLoadEvidence`). `replaced` is a
+ * folder's hook file that names another session's events: Antigravity keeps one entry per folder,
+ * written by the latest spawn there.
+ */
+export type SessionIdHookLoadEvidence = 'events' | 'setup' | 'none' | 'replaced' | 'unknown';
+
+/** Which read of `sessionId.hookLoadEvidence` this is: at the capture window, or when the outcome settles. */
+export type SessionIdHookLoadPhase = 'window' | 'outcome';
 
 /** What `sessionId.hookLoadEvidence` is asked about: the session's cwd, events file and spawn. */
 export interface SessionIdHookLoadEvidenceOptions {
@@ -8717,6 +8742,8 @@ export interface SessionIdHookLoadEvidenceOptions {
   eventsOutputPath: string | null;
   cliTarget?: StoredCliTarget | null;
   spawnedAt?: Date;
+  /** Which read this is. An agent whose hook file a teardown rewrites answers the outcome's read from its events alone. */
+  phase?: SessionIdHookLoadPhase;
 }
 
 /**

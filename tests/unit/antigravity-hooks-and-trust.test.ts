@@ -49,6 +49,7 @@ import {
 import { migrateAntigravityProjectData } from '../../src/main/agent/adapters/antigravity/project-relocation';
 import { transformHookEvent, hookReplyFrom } from '../../src/main/agent/event-bridge';
 import { normalizeForCompare } from '../../src/main/agent/adapters/antigravity/trust-manager';
+import type { SessionIdHookLoadEvidence, SessionIdHookLoadEvidenceOptions, StoredCliTarget } from '../../src/shared/types';
 
 let tmpRoot: string;
 let workspace: string;
@@ -190,6 +191,17 @@ describe('buildHooks', () => {
     it('turns Stop into the turn end', () => {
       const [event] = runCommand(entry().Stop![0].command, fixture('agy-1.5.13-stop.json'));
       expect(event.type).toBe('idle');
+    });
+
+    // Measured on 1.5.19 (2026-11-28, a board start under PowerShell in a /preview, after Sentry
+    // DESKTOP-4J reported a 1.5.19 run with no hook line): every event fired, and the SessionStart
+    // payload kept 1.5.13's keys.
+    it('reads the id from 1.5.19\'s SessionStart, whose payload kept 1.5.13\'s keys', () => {
+      const payload = fixture('agy-1.5.19-session-start.json');
+      expect(Object.keys(JSON.parse(payload))).toEqual(Object.keys(JSON.parse(fixture('agy-1.5.13-session-start.json'))));
+      const [event] = runCommand(entry().SessionStart![0].command, payload);
+      expect(event.type).toBe('session_start');
+      expect(idFrom(event)).toBe(ZERO_ID);
     });
   });
 
@@ -567,14 +579,13 @@ describe('AntigravityCommandBuilder side effects', () => {
     expect(command).toContain(`"Say 'hello' now"`);
   });
 
-  it('skips hook wiring (never writes hooks.json) but still returns a usable command when the events path cannot be made space-free', () => {
+  it('wires hooks for an events path that cannot be made space-free, naming it through the environment', () => {
     // A space anywhere under the events path defeats BOTH the relative and
-    // the absolute space-free checks in spaceFreeAgentsToken (the relative
-    // diff's down-portion is a verbatim suffix of the absolute path, so a
-    // space in one is a space in the other), landing writeMergedHooks on the
-    // null-token branch it must tolerate without throwing or writing a
-    // broken, space-containing command into hooks.json.
+    // the absolute space-free checks in spaceFreeAgentsToken. Named by path,
+    // such a session used to get no hooks at all. The entry now names the
+    // file as `env:KANGENTIC_EVENTS_PATH`, so no command carries the path.
     const spacyEventsPath = path.join(workspace, 'space dir', 'events.jsonl');
+    expect(spaceFreeAgentsToken(workspace, spacyEventsPath)).toBeNull();
 
     const command = builder.buildAntigravityCommand({
       agyPath: '/usr/bin/agy',
@@ -585,7 +596,9 @@ describe('AntigravityCommandBuilder side effects', () => {
       eventsOutputPath: spacyEventsPath,
     });
 
-    expect(fs.existsSync(hooksPath())).toBe(false);
+    const hooksText = fs.readFileSync(hooksPath(), 'utf-8');
+    expect(hooksText).not.toContain('space dir');
+    expect(readHooks()[KANGENTIC_HOOK_NAME].Stop![0].command).toBe('node ../.kangentic/agy-event-bridge.cjs env:KANGENTIC_EVENTS_PATH idle');
     expect(command).toContain('/usr/bin/agy');
   });
 });
@@ -1028,5 +1041,106 @@ describe('migrateAntigravityProjectData', () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+});
+
+// Sentry DESKTOP-4J on 0.65.0: agy 1.5.19 sent no hook line for a whole run, with node on PATH, and
+// `hook_load` read `unknown` because the adapter had no check. The check reads the wiring the real
+// builder writes.
+describe('the Antigravity hook load evidence', () => {
+  const builder = new AntigravityCommandBuilder();
+  const hookLoadEvidence = new AntigravityAdapter().runtime.sessionId?.hookLoadEvidence;
+
+  function eventsPathFor(cwd: string, sessionId = 's1'): string {
+    return path.join(cwd, '.kangentic', 'sessions', sessionId, 'events.jsonl');
+  }
+
+  function wire(cwd: string, eventsOutputPath: string): void {
+    fs.mkdirSync(path.dirname(eventsOutputPath), { recursive: true });
+    builder.buildAntigravityCommand({ agyPath: '/usr/bin/agy', taskId: 't1', cwd, permissionMode: 'default', shell: 'bash', eventsOutputPath });
+  }
+
+  function ask(cwd: string, eventsOutputPath: string, extra: Partial<SessionIdHookLoadEvidenceOptions> = {}): Promise<SessionIdHookLoadEvidence> {
+    if (!hookLoadEvidence) throw new Error('Antigravity declares no hook load evidence');
+    return hookLoadEvidence({ cwd, eventsOutputPath, phase: 'window', ...extra });
+  }
+
+  it('reads setup for a wired session whose events file holds no line', async () => {
+    const eventsOutputPath = eventsPathFor(workspace);
+    wire(workspace, eventsOutputPath);
+    fs.writeFileSync(eventsOutputPath, '');
+    expect(await ask(workspace, eventsOutputPath)).toBe('setup');
+  });
+
+  it('reads events once a line arrived, at the window or the outcome', async () => {
+    const eventsOutputPath = eventsPathFor(workspace);
+    wire(workspace, eventsOutputPath);
+    fs.writeFileSync(eventsOutputPath, '{"ts":1,"type":"session_start"}\n');
+    expect(await ask(workspace, eventsOutputPath)).toBe('events');
+    expect(await ask(workspace, eventsOutputPath, { phase: 'outcome' })).toBe('events');
+  });
+
+  it('wires a session whose events path has no space-free token, through the environment, and reads setup', async () => {
+    // A cwd and an events folder that share no space-free relative path: the folder holds a space.
+    // Named by path, such a session got no hooks at all.
+    const spaced = path.join(tmpRoot, 'with space', 'sessions', 's1', 'events.jsonl');
+    expect(spaceFreeAgentsToken(workspace, spaced)).toBeNull();
+    wire(workspace, spaced);
+    expect(readHooks()[KANGENTIC_HOOK_NAME].SessionStart![0].command).toContain(' env:KANGENTIC_EVENTS_PATH ');
+    expect(await ask(workspace, spaced)).toBe('setup');
+  });
+
+  // agy re-reads .agents/hooks.json on every event (measured on 1.5.19), so an entry that named a
+  // session's events file by path sent an earlier session's hooks to the latest spawn's file.
+  it('keeps two sessions in one folder on their own events files: the entry names neither', async () => {
+    const earlier = eventsPathFor(workspace, 's1');
+    const later = eventsPathFor(workspace, 's2');
+    wire(workspace, earlier);
+    const firstEntry = JSON.stringify(readHooks()[KANGENTIC_HOOK_NAME]);
+    wire(workspace, later);
+    expect(JSON.stringify(readHooks()[KANGENTIC_HOOK_NAME])).toBe(firstEntry);
+    expect(firstEntry).not.toContain('sessions/s1');
+    expect(await ask(workspace, earlier)).toBe('setup');
+    expect(await ask(workspace, later)).toBe('setup');
+  });
+
+  it('reads replaced for an entry an earlier build wrote that names another session by path', async () => {
+    const mine = eventsPathFor(workspace, 's1');
+    fs.mkdirSync(path.dirname(mine), { recursive: true });
+    fs.mkdirSync(path.dirname(hooksPath()), { recursive: true });
+    const theirs = spaceFreeAgentsToken(workspace, eventsPathFor(workspace, 's2'));
+    fs.writeFileSync(hooksPath(), JSON.stringify({ [KANGENTIC_HOOK_NAME]: { Stop: [{ type: 'command', command: `node ../.kangentic/agy-event-bridge.cjs ${theirs} idle` }] } }));
+    expect(await ask(workspace, mine)).toBe('replaced');
+    const ownToken = spaceFreeAgentsToken(workspace, mine);
+    fs.writeFileSync(hooksPath(), JSON.stringify({ [KANGENTIC_HOOK_NAME]: { Stop: [{ type: 'command', command: `node ../.kangentic/agy-event-bridge.cjs ${ownToken} idle` }] } }));
+    expect(await ask(workspace, mine)).toBe('setup');
+  });
+
+  it('reads none at the window for a folder with no Kangentic entry', async () => {
+    const eventsOutputPath = eventsPathFor(workspace);
+    fs.mkdirSync(path.dirname(eventsOutputPath), { recursive: true });
+    expect(await ask(workspace, eventsOutputPath)).toBe('none');
+    fs.mkdirSync(path.dirname(hooksPath()), { recursive: true });
+    fs.writeFileSync(hooksPath(), JSON.stringify({ 'user-hook': { Stop: [{ type: 'command', command: 'echo hi' }] } }));
+    expect(await ask(workspace, eventsOutputPath)).toBe('none');
+  });
+
+  it('reads unknown at the outcome with no line, since teardown may have rewritten the file', async () => {
+    const eventsOutputPath = eventsPathFor(workspace);
+    wire(workspace, eventsOutputPath);
+    removeHooks(workspace);
+    expect(await ask(workspace, eventsOutputPath, { phase: 'outcome' })).toBe('unknown');
+  });
+
+  it('reads unknown for a session folder that is gone, a hooks file that does not parse, a host and a distro', async () => {
+    const eventsOutputPath = eventsPathFor(workspace);
+    expect(await ask(workspace, eventsOutputPath)).toBe('unknown');
+    wire(workspace, eventsOutputPath);
+    fs.writeFileSync(hooksPath(), '{ not json');
+    expect(await ask(workspace, eventsOutputPath)).toBe('unknown');
+    const host: StoredCliTarget = { kind: 'ssh', hostId: 'host-1', linuxCliPath: '/usr/bin/agy' } as StoredCliTarget;
+    expect(await ask(workspace, eventsOutputPath, { cliTarget: host })).toBe('unknown');
+    const distro: StoredCliTarget = { kind: 'wsl', distro: 'Ubuntu', linuxCliPath: '/usr/bin/agy' } as StoredCliTarget;
+    expect(await ask(workspace, eventsOutputPath, { cliTarget: distro })).toBe('unknown');
   });
 });

@@ -94,7 +94,11 @@ export class AntigravityStatusParser {
    * of a reported id (and the next resume follows it), with no SessionStart
    * guard for agy, and the doc defines the field as the ACTIVE conversation:
    * whether that follows a subagent view or a `/btw` side question is not
-   * documented. The hook and shutdown captures already find the id.
+   * documented. It is reported as `firstCaptureSessionId` instead, which main
+   * takes only while the session holds no id: before a side view can exist,
+   * the active conversation is the one the session launched. With no hook line
+   * a session otherwise got its id only from the shutdown summary (Sentry
+   * DESKTOP-4J on 0.65.0, agy 1.5.19, `captured_by=output` minutes late).
    */
   static parseStatus(raw: string): SessionUsage | null {
     const data = parseObject(raw);
@@ -126,8 +130,10 @@ export class AntigravityStatusParser {
     const cost = isPlainObject(data.cost) ? data.cost : null;
     const effort = nonEmptyString(model?.effort);
     const rateLimits = quotaWindows(data.quota);
+    const conversationId = nonEmptyString(data.conversation_id);
 
     return {
+      ...(conversationId ? { firstCaptureSessionId: conversationId } : {}),
       contextWindow: {
         usedPercentage,
         usedTokens,

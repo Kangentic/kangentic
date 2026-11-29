@@ -1423,6 +1423,38 @@ describe('discoverAntigravityCapabilities', () => {
     expect(capabilities.modelDisplayNames).toEqual({ 'gemini-3.1-pro-high': 'Gemini 3.1 Pro (High)' });
   });
 
+  // Measured on agy 1.5.19 (Windows, while measuring Sentry DESKTOP-4J): `--help` prints 3,506 bytes
+  // to stderr and nothing to stdout, exit 0. Read from stdout alone, every session lost its status
+  // line, `--mode auto` and the model list.
+  it('reads a help printed to stderr, as agy 1.5.19 prints it', async () => {
+    let callIndex = 0;
+    const respond = (...invocationArguments: unknown[]): void => {
+      const isHelp = callIndex === 0;
+      callIndex += 1;
+      callbackArgument(invocationArguments)(null, isHelp
+        ? { stdout: '', stderr: AGY_1_4_12_HELP }
+        : { stdout: 'Fetching available models...\ngemini-3.1-pro-high\tGemini 3.1 Pro (High)\n', stderr: '' });
+    };
+    execMock.mockImplementation(respond);
+    execFileMock.mockImplementation(respond);
+
+    const capabilities = await discoverAntigravityCapabilities('/usr/bin/agy');
+
+    expect(capabilities.supportsModelOverride).toBe(true);
+    expect(capabilities.effortLevels).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+    expect(antigravityHelpFeatures('/usr/bin/agy')).toEqual(AGY_1_4_12_FEATURES);
+  });
+
+  it('reads the help a run that exits non-zero still carried', async () => {
+    const failed = Object.assign(new Error('exit status 2'), { stdout: '', stderr: AGY_1_4_12_HELP });
+    execMock.mockImplementation((...invocationArguments: unknown[]) => callbackArgument(invocationArguments)(failed));
+    execFileMock.mockImplementation((...invocationArguments: unknown[]) => callbackArgument(invocationArguments)(failed));
+
+    await discoverAntigravityCapabilities('/usr/bin/agy');
+
+    expect(antigravityHelpFeatures('/usr/bin/agy')).toEqual(AGY_1_4_12_FEATURES);
+  });
+
   it('yields no override support and never throws when the help probe fails', async () => {
     respondWithFailure(new Error('ENOENT: agy not found'));
 
@@ -1668,6 +1700,7 @@ describe('AntigravityStatusParser', () => {
     const usage = AntigravityStatusParser.parseStatus(JSON.stringify(docPayload));
     expect({ ...usage, rateLimits: undefined }).toEqual({
       rateLimits: undefined,
+      firstCaptureSessionId: docPayload.conversation_id,
       contextWindow: {
         usedPercentage: 14.24,
         usedTokens: 63382 + 346 + 20857,
@@ -1683,6 +1716,27 @@ describe('AntigravityStatusParser', () => {
 
   it('never reports conversation_id as the session id (main would adopt every change of it)', () => {
     expect(AntigravityStatusParser.parseStatus(JSON.stringify(docPayload))?.sessionId).toBeUndefined();
+  });
+
+  // A real 1.5.19 status write (2026-11-28, a board start in a /preview), with its paths, ids and
+  // account fields made generic: `conversation_id` names the session's conversation, the same id
+  // its SessionStart hook named.
+  it('reads 1.5.19\'s status payload, and offers its conversation_id as the first capture', () => {
+    const payload = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'antigravity-statusline-1.5.19.json'), 'utf-8');
+    const usage = AntigravityStatusParser.parseStatus(payload);
+    expect(usage?.model).toEqual({ id: 'Gemini 4 Hydrogen (High)', displayName: 'Gemini 4 Hydrogen (High)', effort: 'high', reportedByAgent: true });
+    expect(usage?.firstCaptureSessionId).toBe('00000000-0000-0000-0000-000000000000');
+    expect(usage?.sessionId).toBeUndefined();
+  });
+
+  // Sentry DESKTOP-4J: with no hook line the id came only from the shutdown summary. The status
+  // line's id is offered as a first capture, which main takes only while the session holds none.
+  it('offers conversation_id as a first capture only, and none for a payload without one', () => {
+    expect(typeof docPayload.conversation_id).toBe('string');
+    expect(AntigravityStatusParser.parseStatus(JSON.stringify(docPayload))?.firstCaptureSessionId).toBe(docPayload.conversation_id);
+    const withoutId = { ...docPayload };
+    delete withoutId.conversation_id;
+    expect(AntigravityStatusParser.parseStatus(JSON.stringify(withoutId))).not.toHaveProperty('firstCaptureSessionId');
   });
 
   it('reads the effort and the estimated cost when the payload carries them', () => {

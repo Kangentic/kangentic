@@ -270,6 +270,10 @@ msgid "If this task is resumed, the worktree will be recreated from the branch's
 msgstr "If this task is resumed, the worktree will be recreated from the branch's last commit."
 
 #: src/renderer/components/board/task-card-view.tsx
+msgid "Its launcher could not be read, so it could not start safely from this shell."
+msgstr "Its launcher could not be read, so it could not start safely from this shell."
+
+#: src/renderer/components/board/task-card-view.tsx
 msgid "Its prompt is too long for this agent to start with."
 msgstr "Its prompt is too long for this agent to start with."
 

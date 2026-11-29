@@ -37,6 +37,7 @@ import type {
   OpeningPromptDelivery,
   SessionIdCreationOutcome,
   SessionIdHookLoadEvidence,
+  SessionIdHookLoadPhase,
   SessionIdLoginEvidence,
   SessionIdStoreEvidence,
 } from '../../shared/types';
@@ -256,6 +257,8 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     shell: shellLabelOf(session.shell),
     attempt: attemptOf(session.startPath),
     launcher: launcherTag(session),
+    // `shim_direct`: a `.cmd` head the line stepped around, so cmd never read it (DESKTOP-4Z).
+    typed_route: session.typedRoute ?? 'none',
     command_head: commandHeadTag(session),
     command_head_since_detection: commandHeadSinceDetectionTag(session),
     shell_printed: shellPrintedTag(session),
@@ -463,6 +466,9 @@ function errorShapeTags(error: unknown): Record<string, string> {
   // with `target_ps1`, `batch_shim_ps1` says which refusal it was.
   if (error instanceof AgentBatchShimUnresolvedError) {
     Object.assign(tags, batchShimDetailTags({ gaveUp: error.shimGaveUp, shape: error.shimShape, ps1: error.shimPs1 }));
+    // A fixed word: whether the shim had to be stepped around for length or for an
+    // operator cmd would act on in its arguments (DESKTOP-4Z).
+    tags.batch_shim_refused_for = error.refusedFor;
   }
   if (error instanceof WorktreeSetupScriptError) Object.assign(tags, setupScriptTags(error));
   return tags;
@@ -853,7 +859,7 @@ const HOOK_LOAD_EVIDENCE_WAIT_MS = 2_000;
 
 const STORE_EVIDENCE_ANSWERS: ReadonlySet<SessionIdStoreEvidence> = new Set<SessionIdStoreEvidence>(['present', 'absent']);
 const LOGIN_EVIDENCE_ANSWERS: ReadonlySet<SessionIdLoginEvidence> = new Set<SessionIdLoginEvidence>(['signed_in', 'signed_out']);
-const HOOK_LOAD_EVIDENCE_ANSWERS: ReadonlySet<SessionIdHookLoadEvidence> = new Set<SessionIdHookLoadEvidence>(['events', 'setup', 'none']);
+const HOOK_LOAD_EVIDENCE_ANSWERS: ReadonlySet<SessionIdHookLoadEvidence> = new Set<SessionIdHookLoadEvidence>(['events', 'setup', 'none', 'replaced']);
 
 /**
  * A session past the capture window: its facts at the window, the store and
@@ -872,13 +878,15 @@ interface PendingSessionIdReport {
    * Asked again at the outcome, whose answer wins: a hook layer that loaded after
    * the window still loaded.
    */
-  hookLoadCheck: (() => Promise<SessionIdHookLoadEvidence>) | null;
+  hookLoadCheck: ((phase: SessionIdHookLoadPhase) => Promise<SessionIdHookLoadEvidence>) | null;
   /**
    * The same check at the window, while the session's folder surely exists. The
    * outcome falls back to it when its own read says `unknown`: a removal deletes
    * the folder in the same tick that settles the outcome, before that read runs.
    */
   hookLoadAtWindow: Promise<SessionIdHookLoadEvidence | 'unknown'>;
+  /** The agent makes its conversation at the first prompt (`sessionId.conversationStartsAtFirstPrompt`). */
+  conversationStartsAtFirstPrompt: boolean;
   /** Kept past a removal from the registry: the prompt, run and exit times are read off it at the outcome. */
   session: ManagedSession;
 }
@@ -986,7 +994,8 @@ export function noteSessionIdCaptureWindowPassed(
   session: ManagedSession,
   storeCheck: (() => Promise<SessionIdStoreEvidence>) | null,
   loginCheck: (() => Promise<SessionIdLoginEvidence>) | null = null,
-  hookLoadCheck: (() => Promise<SessionIdHookLoadEvidence>) | null = null,
+  hookLoadCheck: ((phase: SessionIdHookLoadPhase) => Promise<SessionIdHookLoadEvidence>) | null = null,
+  options: { conversationStartsAtFirstPrompt?: boolean } = {},
 ): void {
   const agent = agentTag(session.agentName);
   if (neverCapturedSessionIdAgents.has(agent) && lateSessionIdAgents.has(agent)) return;
@@ -1008,7 +1017,8 @@ export function noteSessionIdCaptureWindowPassed(
     loginEvidence: boundedEvidence(loginCheck, LOGIN_EVIDENCE_ANSWERS, LOGIN_EVIDENCE_WAIT_MS),
     nodeEvidence: nodeOnPathEvidence(session),
     hookLoadCheck,
-    hookLoadAtWindow: boundedEvidence(hookLoadCheck, HOOK_LOAD_EVIDENCE_ANSWERS, HOOK_LOAD_EVIDENCE_WAIT_MS),
+    hookLoadAtWindow: boundedEvidence(hookLoadCheck ? () => hookLoadCheck('window') : null, HOOK_LOAD_EVIDENCE_ANSWERS, HOOK_LOAD_EVIDENCE_WAIT_MS),
+    conversationStartsAtFirstPrompt: options.conversationStartsAtFirstPrompt === true,
     session,
   });
 }
@@ -1065,19 +1075,38 @@ async function settleTimeStoreEvidence(pending: PendingSessionIdReport): Promise
 
 /**
  * True for a never-captured session that was never used: no opening prompt, none
- * typed, and the agent's store holds no conversation made since its spawn. An
- * agent that makes its conversation at its first turn has none and so no id until
- * someone types, which no capture path could fix (Sentry DESKTOP-36 on 0.62.0: a
- * Command Terminal Codex, signed in, that no one typed into for five minutes). A
- * session where someone typed and the hook was lost has a conversation on disk
- * and reads `present`, so it still reports. The caller has already sent a death
- * at start to the launch report, which asks the same question of the same facts.
+ * seen, and either of two facts.
+ *
+ * - **The store holds no conversation made since its spawn.** An agent that
+ *   makes its conversation at its first turn has none and so no id until someone
+ *   types, which no capture path could fix (Sentry DESKTOP-36 on 0.62.0: a
+ *   Command Terminal Codex, signed in, that no one typed into for five minutes).
+ *   A session where someone typed and the hook was lost has a conversation on
+ *   disk and reads `present`, so it still reports.
+ * - **A Command Terminal nobody typed into, for such an agent.** The store can
+ *   read `present` for someone else's conversation: Codex counts any rollout in
+ *   the same folder made since the spawn that no session of this run claimed, so
+ *   a Codex outside Kangentic in that folder makes an untouched terminal look
+ *   used (DESKTOP-36 on 0.65.0: a Command Terminal Codex 0.169.0 closed 100 s in
+ *   with no keystroke on its trail, and `id_store=present`). `hasUserInput` is the
+ *   direct fact: any key or paste sets it, and a resumed terminal starts with it.
+ *   Only for a Command Terminal (`transient`), because a board task's injected
+ *   command is written as the system's and never sets it, and only for an agent
+ *   that declares `conversationStartsAtFirstPrompt`: one that makes its
+ *   conversation at launch (Claude) has a real miss when its store reads `present`.
+ *
+ * The caller has already sent a death at start to the launch report, which asks
+ * the same question of the same facts.
  */
-function explainedByUntouchedTerminal(session: ManagedSession, outcomeKind: SessionIdCaptureOutcome['kind'], idStore: SessionIdStoreEvidence): boolean {
-  return outcomeKind === 'never'
-    && session.openingPrompt === 'none'
-    && typeof session.promptObservedAt !== 'number'
-    && idStore === 'absent';
+function explainedByUntouchedTerminal(
+  pending: Pick<PendingSessionIdReport, 'session' | 'conversationStartsAtFirstPrompt'>,
+  outcomeKind: SessionIdCaptureOutcome['kind'],
+  idStore: SessionIdStoreEvidence | 'unknown',
+): boolean {
+  const session = pending.session;
+  if (outcomeKind !== 'never' || session.openingPrompt !== 'none' || typeof session.promptObservedAt === 'number') return false;
+  if (idStore === 'absent') return true;
+  return session.transient === true && session.hasUserInput !== true && pending.conversationStartsAtFirstPrompt;
 }
 
 /**
@@ -1333,6 +1362,7 @@ export function reportSessionIdCaptureOutcome(
   if (!pending || isShuttingDown()) return;
   const outcomeReport = SESSION_ID_OUTCOME_REPORTS[outcome.kind];
   const session = pending.session;
+  const untouchedFacts = { session, conversationStartsAtFirstPrompt: pending.conversationStartsAtFirstPrompt };
   // Asked here too, so an agent that already sent this kind waits on nothing,
   // unless the session may still be a death at start, which is not that kind.
   const mayBeDeathAtStart = mayHaveDiedAtStart(session, outcome, sessionStatus);
@@ -1352,9 +1382,9 @@ export function reportSessionIdCaptureOutcome(
       console.warn(`[AGENT-LAUNCH] session=${sessionId.slice(0, 8)} stage=agent_exited cause=no_conversation agent=${agent} already_reported=yes`);
       return;
     }
-    if (explainedByUntouchedTerminal(session, outcome.kind, idStore)) {
+    if (explainedByUntouchedTerminal(untouchedFacts, outcome.kind, idStore)) {
       // The local log still says so: nobody used it, and no event will.
-      console.warn(`[session-manager] ${agent} gave no session ID for session ${sessionId.slice(0, 8)}: no prompt reached it and it wrote no session, so nothing is reported.`);
+      console.warn(`[session-manager] ${agent} gave no session ID for session ${sessionId.slice(0, 8)}: no prompt reached it and nobody used it, so nothing is reported.`);
       return;
     }
     if (outcomeReport.latch.has(agent)) return;
@@ -1374,8 +1404,9 @@ export function reportSessionIdCaptureOutcome(
   // The outcome's answer counts a hook layer that loaded after the window. A removal deletes the
   // session's folder before this read runs, so its `unknown` falls back to the window's answer.
   // What that misses is a hook layer that loaded after the window in a session then removed.
+  const outcomeHookLoadCheck = pending.hookLoadCheck;
   const hookLoadEvidence = Promise.all([
-    boundedEvidence(pending.hookLoadCheck, HOOK_LOAD_EVIDENCE_ANSWERS, HOOK_LOAD_EVIDENCE_WAIT_MS),
+    boundedEvidence(outcomeHookLoadCheck ? () => outcomeHookLoadCheck('outcome') : null, HOOK_LOAD_EVIDENCE_ANSWERS, HOOK_LOAD_EVIDENCE_WAIT_MS),
     pending.hookLoadAtWindow,
   ]).then(([atOutcome, atWindow]) => (atOutcome === 'unknown' ? atWindow : atOutcome));
   void Promise.all([storeEvidence, pending.loginEvidence, pending.nodeEvidence, hookLoadEvidence, lateEvidence]).then(([idStore, login, nodeOnPath, hookLoad]) => {
@@ -1414,6 +1445,11 @@ export function reportSessionIdCaptureOutcome(
       // tells a conversation that never existed from one the capture missed.
       // And after the wait above, so the prompt of the id's own turn counts.
       prompt_seen: observedTag(session.promptObservedAt),
+      // Whether anyone typed or pasted into it, the fact an untouched Command Terminal is judged on (DESKTOP-36).
+      user_input: session.hasUserInput === true ? 'yes' : 'no',
+      // Which sign said the agent ran: `synthetic_event` is a stand-in for any shell output,
+      // which a cmd error line that ran nothing also feeds (DESKTOP-4Z).
+      agent_ran_by: session.agentRanBy ?? (typeof session.agentRanAt === 'number' ? 'unknown' : 'not_run'),
       ...outcomeTags,
       fs_scan: outcome.filesystemScan,
       id_store: idStore,

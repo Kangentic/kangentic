@@ -268,6 +268,25 @@ it cannot read past gets the same refusal as under cmd, from the same budget: be
 agent, typed for a raw command. Its text is unknown, so a line of 7,000 to 8,000 bytes that might
 have run is refused rather than left to fail with no error.
 
+**Such a shim also reads its arguments with cmd's own operators, at any length.** PowerShell
+removes its quotes and quotes a native argument again only when it holds whitespace, so an argument
+with no space reaches the shim's cmd bare, and cmd acts on any `< > & | ^ %` in it. Codex's
+`hooks.state` trust keys are spelled `C:\<session-flags>\config.toml:...` on Windows, and cmd read
+`<session-flags...` as an input redirect: "The system cannot find the file specified." and no agent
+(Sentry DESKTOP-4Z, a 6,629-byte line under the budget). Measured with an npm-style shim that prints
+its argv, under Windows PowerShell 5.1, pwsh 7 and Git Bash: such a value failed every time, and
+arrived intact with a space in it, without its `<` and `>`, or with node at the head. So
+`typedPastBatchShim` now takes every line with a `.cmd` head under these shells, before the
+900-byte tty budget, which is a POSIX limit. When the arguments hold any of those characters, the
+line starts what the shim would have started, as past the budget. A `%NAME%` in a prompt is no
+longer expanded on this route either, since `quoteArg` leaves `%` alone for PowerShell. A shim it
+cannot read past is refused before the PTY with its own card reason, `shim-unreadable` ("Its
+launcher could not be read, so it could not start safely from this shell."), whatever the
+operator, and the report says `batch_shim_refused_for: cmd_operator`. A line with no operator still
+goes through the shim. `codex-hook-overrides.test.ts` types the real Codex command, built with
+an npm shim at its head, at both PowerShell hosts and Git Bash, and reads the hook values back
+byte for byte.
+
 A Windows console has no line limit, but the process the line starts does: 32,766 characters, and
 8,191 through cmd.exe. `commandLineLimit` holds both. Linux limits one argument to 131,072 bytes,
 in a WSL distro too. `commandFitsShell` measures a built command against these, and `performSpawn`

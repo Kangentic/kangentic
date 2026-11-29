@@ -271,15 +271,19 @@ describe('a session whose id the capture window did not see', () => {
     // Asked at the window, while the session's folder surely exists, and again at the outcome,
     // whose answer wins: a hook layer that loads after the window still counts.
     expect(hookLoadEvidence).toHaveBeenCalledTimes(1);
+    expect(hookLoadEvidence.mock.calls[0][0].phase).toBe('window');
     manager.remove(session.id);
     await vi.advanceTimersByTimeAsync(10);
 
     expect(hookLoadEvidence).toHaveBeenCalledTimes(2);
+    // Each read says which it is: an agent whose hook file a teardown rewrites (Antigravity)
+    // answers the outcome's from its events alone.
     expect(hookLoadEvidence).toHaveBeenLastCalledWith({
       cwd: tmpDir,
       eventsOutputPath,
       cliTarget: null,
       spawnedAt: new Date(session.startedAt),
+      phase: 'outcome',
     });
     expect(reportsNamed('AgentSessionIdNotCapturedError')[0].tags.hook_load).toBe('setup');
   });
@@ -506,6 +510,71 @@ describe('a session started with no opening prompt', () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  // Sentry DESKTOP-36 on 0.65.0: an untouched Command Terminal Codex read `present` at the settle,
+  // from a rollout another Codex wrote in the folder. The adapter's flag reaches the report through
+  // SessionManager, and the row's own `hasUserInput` decides.
+  describe('a Command Terminal whose store reads present at the settle', () => {
+    async function spawnCommandTerminal(manager: SessionManager, conversationStartsAtFirstPrompt: boolean): Promise<string> {
+      const agentParser = makeAgentParser();
+      const runtime = agentParser.runtime as { sessionId: Record<string, unknown> };
+      if (conversationStartsAtFirstPrompt) runtime.sessionId.conversationStartsAtFirstPrompt = true;
+      const session = await manager.spawn({
+        taskId: 'task-1',
+        projectId: 'project-1',
+        command: 'agent',
+        cwd: tmpDir,
+        agentParser,
+        agentName: 'codex',
+        openingPrompt: 'none',
+        transient: true,
+        startPath: 'command_terminal',
+      });
+      return session.id;
+    }
+
+    beforeEach(() => {
+      storeEvidence.mockResolvedValueOnce('absent').mockResolvedValue('present');
+    });
+
+    it('reports nothing for one nobody typed into, for an agent that declares it makes its conversation at the first prompt', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnCommandTerminal(manager, true);
+      await passTheWindow();
+      manager.remove(sessionId);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(storeEvidence).toHaveBeenCalledTimes(2);
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    it('reports one somebody typed into, with user_input yes', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnCommandTerminal(manager, true);
+      manager.markUserInput(sessionId);
+      await passTheWindow();
+      manager.remove(sessionId);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(reportsNamed('AgentSessionIdNotCapturedError')[0]?.tags).toMatchObject({ user_input: 'yes', id_store: 'present' });
+    });
+
+    it('reports it for an agent that does not declare the flag', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnCommandTerminal(manager, false);
+      await passTheWindow();
+      manager.remove(sessionId);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(reportsNamed('AgentSessionIdNotCapturedError')[0]?.tags).toMatchObject({ user_input: 'no', id_store: 'present' });
+    });
+  });
+
+  // Sentry DESKTOP-4Z: the PTY tracker's stand-in for shell output marked a cmd error line as an agent that ran.
+  it('names the stand-in prompt as the sign the agent ran', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager, 'none');
+    ingestAgentEvent(manager, sessionId, EventType.Prompt, PromptReason.PtyActivity);
+    ingestAgentEvent(manager, sessionId, EventType.Prompt);
+    expect(registryRowOf(manager, sessionId).agentRanBy).toBe('synthetic_event');
   });
 
   it('reports the capture late when the only prompt before it was PTY output standing in for one', async () => {

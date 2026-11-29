@@ -128,6 +128,8 @@ function useStartBlockedCopy(reason: StartBlockedReason): { label: string; tip: 
       return { label: t`Didn't start`, tip: t`The terminal could not start. Its window shows why.` };
     case 'prompt-too-long':
       return { label: t`Didn't start`, tip: t`Its prompt is too long for this agent to start with.` };
+    case 'shim-unreadable':
+      return { label: t`Didn't start`, tip: t`Its launcher could not be read, so it could not start safely from this shell.` };
   }
 }
 

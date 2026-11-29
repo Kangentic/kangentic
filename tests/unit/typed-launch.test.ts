@@ -699,6 +699,7 @@ describe('buildTypedLaunch', () => {
       it('starts what the shim would have under PowerShell, with no launcher', () => {
         const launch = cmdLaunch(`"${shim}" ${longArguments}`, { shell: POWERSHELL, batchShimLaunch: direct });
         expect(launch.launcher).toBeNull();
+        expect(launch.route).toBe('shim_direct');
         expect(launch.typedLine).toBe(`Clear-Host; & "C:\\tools\\npm\\node.exe" "C:\\tools\\npm\\cli.js" ${longArguments}`);
       });
 
@@ -775,6 +776,79 @@ describe('buildTypedLaunch', () => {
       it('leaves a WSL shell alone, which cannot start a .cmd at all', () => {
         const launch = cmdLaunch(`'${shim}' ${longArguments}`, { shell: 'wsl -d Ubuntu', batchShimLaunch: direct });
         expect(launch.launcher?.filePath.endsWith('launch.sh')).toBe(true);
+      });
+
+      // Sentry DESKTOP-4Z on 0.65.0: Codex's `hooks.state` trust keys read `C:\<session-flags>\config.toml`,
+      // and PowerShell hands them to the shim's cmd bare. cmd reads `<session-flags...` as a redirect,
+      // prints "The system cannot find the file specified." and never runs the shim.
+      describe('a line under the budget whose arguments hold a cmd operator', () => {
+        const hookState = 'hooks.state={"C:\\<session-flags>\\config.toml:pre_tool_use:0:0"={enabled=true},x=1}';
+
+        it('starts what the shim would have under PowerShell, however short the line', () => {
+          const command = `"${shim}" -c ${quoteArg(hookState, POWERSHELL)}`;
+          const launch = cmdLaunch(command, { shell: POWERSHELL, batchShimLaunch: direct });
+          expect(launch.typedLineBytes).toBeLessThan(TYPED_LINE_BYTE_BUDGET);
+          expect(launch.launcher).toBeNull();
+          expect(launch.refusedShimPath).toBeNull();
+          expect(launch.route).toBe('shim_direct');
+          expect(launch.typedLine).toBe(`Clear-Host; & "C:\\tools\\npm\\node.exe" "C:\\tools\\npm\\cli.js" -c ${quoteArg(hookState, POWERSHELL)}`);
+        });
+
+        it('starts it under Git Bash too', () => {
+          const launch = cmdLaunch(`'${shim}' -c ${quoteArg(hookState, GIT_BASH)}`, { shell: GIT_BASH, batchShimLaunch: direct });
+          expect(launch.typedLine).toBe(`clear; '/c/tools/npm/node.exe' 'C:\\tools\\npm\\cli.js' -c ${quoteArg(hookState, GIT_BASH)}`);
+        });
+
+        it('starts it for a prompt holding a percent, which cmd would expand', () => {
+          const prompt = quoteArg('Reach 50% of %PATH% coverage', POWERSHELL);
+          const launch = cmdLaunch(`"${shim}" ${prompt}`, { shell: POWERSHELL, batchShimLaunch: direct });
+          expect(launch.typedLine).toBe(`Clear-Host; & "C:\\tools\\npm\\node.exe" "C:\\tools\\npm\\cli.js" ${prompt}`);
+        });
+
+        it('types a line with no operator through the shim, as before', () => {
+          const short = `"${shim}" --resume abc`;
+          const launch = cmdLaunch(short, { shell: POWERSHELL, batchShimLaunch: direct });
+          expect(launch.typedLine).toBe(`Clear-Host; & ${short}`);
+          expect(launch.route).toBe('typed');
+        });
+
+        it('names a shim it cannot get past when the operator is one cmd acts on', () => {
+          const launch = cmdLaunch(`"${shim}" -c ${quoteArg(hookState, POWERSHELL)}`, { shell: POWERSHELL });
+          expect(launch.refusedShimPath).toBe(shim);
+          expect(launch.refusedFor).toBe('cmd_operator');
+          expect(launch.launcher).toBeNull();
+        });
+
+        it.each(['50% done', 'a ^ b', 'a | b', 'a & b', 'a > b'])('refuses %s through a shim it cannot get past, which cmd would read', (text) => {
+          const launch = cmdLaunch(`"${shim}" ${quoteArg(text, POWERSHELL)}`, { shell: POWERSHELL });
+          expect(launch.refusedShimPath).toBe(shim);
+          expect(launch.refusedFor).toBe('cmd_operator');
+        });
+
+        it('types a line with no operator through a shim it cannot get past, as before', () => {
+          const short = `"${shim}" --resume abc`;
+          const launch = cmdLaunch(short, { shell: POWERSHELL });
+          expect(launch.refusedShimPath).toBeNull();
+          expect(launch.typedLine).toBe(`Clear-Host; & ${short}`);
+        });
+
+        it('refuses the start through launchRefusal with its own card reason', () => {
+          const command = `"${shim}" -c ${quoteArg(hookState, POWERSHELL)}`;
+          const typedLaunch = cmdLaunch(command, { shell: POWERSHELL });
+          const refusal = launchRefusal({ command, shell: POWERSHELL, platform: 'win32', typedLaunch, shimGiveUpDetailOf: () => ({ gaveUp: 'node_path' }) });
+          expect(refusal).toBeInstanceOf(AgentBatchShimUnresolvedError);
+          expect(refusal?.reason).toBe('shim-unreadable');
+          expect((refusal as AgentBatchShimUnresolvedError).refusedFor).toBe('cmd_operator');
+          expect((refusal as AgentBatchShimUnresolvedError).shimGaveUp).toBe('node_path');
+        });
+
+        it('keeps the too-long refusal past the budget', () => {
+          const command = `"${shim}" ${longArguments}`;
+          const typedLaunch = cmdLaunch(command, { shell: POWERSHELL });
+          const refusal = launchRefusal({ command, shell: POWERSHELL, platform: 'win32', typedLaunch, shimGiveUpDetailOf: () => ({ gaveUp: 'node_path' }) });
+          expect(refusal?.reason).toBe('prompt-too-long');
+          expect((refusal as AgentBatchShimUnresolvedError).refusedFor).toBe('too_long');
+        });
       });
     });
 
