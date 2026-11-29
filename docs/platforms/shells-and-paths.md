@@ -133,7 +133,8 @@ another distro. WSL cannot read those, so that shell types the whole command: a 
 does not resolve fails every launch, where a typed line fails only while the shell is slow.
 PowerShell and Git Bash on Windows type the whole command: a console has no canonical mode, each
 carried 15,769 bytes whole, and a sourced `.ps1` would meet the execution policy. The one exception
-is a `.cmd` shim head past `CMD_TYPED_LINE_BYTE_BUDGET` (below). A session with no
+is a `.cmd` shim head that cmd would read wrong: past `CMD_TYPED_LINE_BYTE_BUDGET`, or with an
+argument holding something cmd acts on at any length (both below). A session with no
 output paths (a raw `SESSION_SPAWN`) has no folder to use and types the whole command, as does a
 spawn whose launcher write failed, which still works once the shell has reached its prompt.
 
