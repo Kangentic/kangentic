@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PtyHostHandledErrorCode } from '../../src/main/pty/host/protocol';
 
 const reportHandledError = vi.fn();
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));
@@ -16,6 +17,7 @@ vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: vi.fn() }));
 
 const { HostHandledErrors } = await import('../../src/main/pty/host/host-handled-error');
 const { fromPtyHostError, toPtyHostError } = await import('../../src/main/pty/host/protocol');
+const { runStateTags, setAppNapActivitySource } = await import('../../src/main/analytics/run-state-tags');
 const {
   recordPtyHostStallAtQuit,
   reportPtyHostHandledError,
@@ -105,6 +107,39 @@ describe('main reports what the host relayed', () => {
     const sentTail = String(contexts.utility_process.stderrTail);
     expect(sentTail).toContain('fix-acme-billing');
     expect(sentTail).not.toContain(os.homedir());
+  });
+});
+
+describe('the App Nap host-failure latch (reportPtyHostHandledError)', () => {
+  beforeEach(() => {
+    reportHandledError.mockReset();
+    resetPtyHostReports();
+    setAppNapActivitySource(null);
+    setAppNapActivitySource(() => 'held');
+  });
+
+  afterEach(() => {
+    setAppNapActivitySource(null);
+  });
+
+  function relay(code: PtyHostHandledErrorCode): void {
+    reportPtyHostHandledError({ type: 'handledError', code, error: { message: 'x', name: 'Error' } });
+  }
+
+  it.each(['app_nap_load', 'app_nap_begin', 'app_nap_end', 'app_nap_check'] as const)(
+    'reads failed in the run-state tag once the host relays %s',
+    (code) => {
+      expect(runStateTags().app_nap_activity).toBe('held');
+      relay(code);
+      expect(runStateTags().app_nap_activity).toBe('failed');
+    },
+  );
+
+  it.each(['app_nap_holder', 'pty_kill'] as const)('leaves the tag at held when the host relays %s', (code) => {
+    relay(code);
+    expect(runStateTags().app_nap_activity).toBe('held');
+    // Still reported, only the latch is skipped.
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
   });
 });
 
