@@ -835,7 +835,7 @@ describe('store report sites', () => {
         refuse: async (rejection) => {
           vi.stubGlobal('window', {
             electronAPI: {
-              accounts: { remove: async () => { throw rejection; }, list: async () => ({ cards: [], checked: true }) },
+              accounts: { remove: async () => { throw rejection; }, list: async () => ({ cards: [], checked: true, removedNames: {} }) },
             },
           });
           await useAccountsStore.getState().remove('account-a');
