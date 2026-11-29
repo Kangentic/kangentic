@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import type { StartBlockedReason } from '../../../shared/types';
-import type { BatchShimGiveUp, BatchShimGiveUpDetail, BatchShimPs1Refusal, BatchShimShape } from '../../agent/shared/npm-shim-target';
+import type {
+  BatchShimGiveUp,
+  BatchShimGiveUpDetail,
+  BatchShimPs1Refusal,
+  BatchShimShape,
+  BatchShimTargetKind,
+} from '../../agent/shared/npm-shim-target';
 
 // The refusals of an agent's start that come before it has a PTY. A module of
 // its own, importing nothing that reports, so the launch report can read a
@@ -106,7 +112,10 @@ const BATCH_SHIM_REFUSALS: Readonly<Record<BatchShimRefusedFor, { reason: StartB
  * not parse, `shimShape` (the `batch_shim_shape` tag) says what its program line
  * looked like, read from its text and never the text itself (Sentry DESKTOP-3Y).
  * For a `.ps1` target, `shimPs1` (the `batch_shim_ps1` tag) says which of its
- * refusals it was (DESKTOP-3Y again, on 0.64.0).
+ * refusals it was (DESKTOP-3Y again, on 0.64.0). For a wrapper that quotes its
+ * target in full, `shimTarget` and `shimTargetKind` (the `shim_target` and
+ * `shim_target_kind` tags) say whether that target is on disk and what kind of
+ * file it is (DESKTOP-3Y again, on 0.65.0).
  */
 export class AgentBatchShimUnresolvedError extends AgentStartRefusedError {
   readonly reason: StartBlockedReason;
@@ -114,14 +123,25 @@ export class AgentBatchShimUnresolvedError extends AgentStartRefusedError {
   readonly shimGaveUp: BatchShimGiveUp;
   readonly shimShape?: BatchShimShape;
   readonly shimPs1?: BatchShimPs1Refusal;
+  readonly shimTarget?: 'present' | 'missing';
+  readonly shimTargetKind?: BatchShimTargetKind;
+  readonly #detail: BatchShimGiveUpDetail;
 
   constructor(detail: BatchShimGiveUpDetail, refusedFor: BatchShimRefusedFor = 'too_long') {
     super(BATCH_SHIM_REFUSALS[refusedFor].message);
     this.name = 'AgentBatchShimUnresolvedError';
     this.refusedFor = refusedFor;
     this.reason = BATCH_SHIM_REFUSALS[refusedFor].reason;
+    this.#detail = { ...detail };
     this.shimGaveUp = detail.gaveUp;
     if (detail.shape) this.shimShape = detail.shape;
     if (detail.ps1) this.shimPs1 = detail.ps1;
+    if (detail.target) this.shimTarget = detail.target;
+    if (detail.targetKind) this.shimTargetKind = detail.targetKind;
+  }
+
+  /** Why the shim gave up, as the detail it was built from. */
+  shimDetail(): BatchShimGiveUpDetail {
+    return { ...this.#detail };
   }
 }

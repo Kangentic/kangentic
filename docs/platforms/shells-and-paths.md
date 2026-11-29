@@ -183,13 +183,35 @@ a batch file does not read a line the way a prompt does:
   `.bat` shim is read through in turn, up to `MAX_SHIM_HOPS` shims, and the launch starts what the
   last one starts, with `node.exe` looked for beside that one (Sentry DESKTOP-3Y). A `.ps1` target
   starts the PowerShell the shim hands it to, with the shim's own flags, when the shim's text names
-  one such start (below). A shim it cannot read past is never run past the budget: one it cannot
+  one such start (below).
+
+  **A wrapper that quotes its target in full** (`absolute_path`: scoop's, or a hand-written
+  `"C:\tools\claude\claude.exe" %*`) has no target under its own folder, so it is read from its
+  program line instead (`absoluteWrapperOutcome`). The DESKTOP-3Y recurrence on 0.65.0 was a
+  Claude wrapper of this shape, refused on every long prompt. The launch starts:
+  - an `.exe` that is the line's program, with nothing else on the line;
+  - a `.js`, `.mjs` or `.cjs` behind a bare `node`, or behind a `node.exe` the wrapper quotes in
+    full or beside the shim, which has to be on disk;
+  - a `.ps1` through the PowerShell the wrapper hands it to, by the rules below.
+
+  It is read past only where the wrapper says exactly what it starts. A runner or a flag in front of
+  the program, anything after `%*`, two different starts and a `%NAME%` in the target each give up.
+  So does a variable the wrapper sets, its own `PATHEXT` or `_prog` included, a variable a shim
+  before it sets other than the ones npm's and pnpm's shims set for themselves, and any other
+  command beside its start: a `call`, a `cd`, an `if`, another program, or a `setlocal` with
+  delayed expansion, which would eat a `!` in the arguments (`own_setup`). Its other lines may only
+  be `echo`, comments, labels, `title`, `set` and a plain `setlocal` before the start, and `echo`,
+  comments, labels, `endlocal`, `exit` or `goto :eof` after it. Unlike an npm shim, a wrapper is
+  checked for variables whatever it starts.
+
+  A shim it cannot read past is never run past the budget: one it cannot
   read or parse, a target that is gone, a target that is not a program, a Node script or a `.ps1`,
-  a `.ps1` the shim does not hand to one PowerShell this can start, a chain past the bound, or a
-  Node script or `.ps1` whose chain sets `NODE_PATH`. An agent's start is refused before its PTY (`launchRefusal`, `AgentBatchShimUnresolvedError`) with the card reason a command too
+  a `.ps1` the shim does not hand to one PowerShell this can start, a chain past the bound, a
+  Node script or `.ps1` whose chain sets `NODE_PATH`, or a wrapper refused above. An agent's start is refused before its PTY (`launchRefusal`, `AgentBatchShimUnresolvedError`) with the card reason a command too
   long for its shell gets, and the report names why the shim gave up (`batch_shim`, for one
-  that did not parse `batch_shim_shape`, what its program line looked like, and for a `.ps1`
-  target `batch_shim_ps1`, which refusal it was). Sentry
+  that did not parse `batch_shim_shape`, what its program line looked like, for a `.ps1`
+  target `batch_shim_ps1`, which refusal it was, and for a wrapper `shim_target` and
+  `shim_target_kind`, whether its target is on disk and what kind of file it is). Sentry
   DESKTOP-3Q and DESKTOP-3R were such starts, which used to type the refusal below and show a
   working agent for 30 to 60 s. A raw command still types `echo The command line is too long.`,
   which reports like cmd's own refusal.
@@ -227,8 +249,7 @@ a batch file does not read a line the way a prompt does:
   - one that calls the script with no program, as npm's does for a `.ps1` with no shebang (cmd
     hands that to the `.ps1` file association, which is not a PowerShell this can name),
   - one that hands it to another program, or whose lines name two starts (Scoop's picks `pwsh` or
-    `powershell` when it runs, and quotes an absolute path, so it reads as `unparsed` first, with
-    the shape `absolute_path`),
+    `powershell` when it runs, so it gives up as `two_starts`, with the shape `absolute_path`),
   - a flag that would need quoting or that holds a `/` (Git Bash rewrites a word that starts with
     one, such as `/NoProfile`, into a path), an argument or a second command of the shim's own
     after the script, a script inside a longer quoted string (`-Command "& ... %*"`), or a program
@@ -237,8 +258,9 @@ a batch file does not read a line the way a prompt does:
     `set` (an endpoint, a config folder, pnpm's `PATH` prepend) is meant for what it starts, and a
     direct start would run without it.
 
-  **Known gap.** That last check covers a `.ps1` target only. A Node script or binary behind a shim
-  that sets a variable other than `NODE_PATH` still starts without it.
+  **Known gap.** For an npm-shaped shim that last check covers a `.ps1` target only. A Node script
+  or binary behind such a shim that sets a variable other than `NODE_PATH` still starts without
+  it. A wrapper that quotes its target in full is checked for every target (above).
 - `call` parses its line twice and doubles each caret, so it cannot find a folder holding `^`.
   That one path is typed bare, which runs the same file in the same cmd.
 
@@ -306,11 +328,12 @@ refuses an agent's command that does not fit
 ([A prompt too long for its command line](../architecture/sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)).
 It asks `launchRefusal`, which also refuses a launch past the typed budget whose `.cmd` shim cannot
 be read past (`AgentBatchShimUnresolvedError`, with the `batch_shim` tag, `batch_shim_shape` for
-one that did not parse, and `batch_shim_ps1` for a `.ps1` target), under any Windows shell.
+one that did not parse or a wrapper that quotes its target in full, `batch_shim_ps1` for a `.ps1`
+target, and `shim_target` and `shim_target_kind` for that wrapper), under any Windows shell.
 A raw command has no such refusal and types the named one instead. A launch within the budget
 reads no shim, so one whose `.cmd` head printed cmd's "cannot find the path" reads it when its
-`agent_exited` or `never_started` report is made, and adds `shim_target` (`present` or `missing`)
-for a wrapper that quotes an absolute target ([Error reporting](../telemetry/error-reporting.md)).
+`agent_exited` or `never_started` report is made, with the same tags
+([Error reporting](../telemetry/error-reporting.md)).
 
 `tests/unit/typed-launch-round-trip.test.ts` runs both lines through real shells with a controlled
 startup delay and asserts what a stub agent received, never the scrollback, since a shell's echo of
