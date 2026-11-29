@@ -928,9 +928,9 @@ describe.skipIf(process.platform !== 'win32')('Codex hook overrides through a Wi
       expect(configValuesOf(run.printed[0] ?? [])).toEqual(expected);
     }, 30_000);
 
-    // The premise of `cmdWouldActOn`: an argument with a space reaches the shim's cmd in double
-    // quotes, where `<` and `&` are text. A launch whose shim cannot be read types such a line through
-    // the shim, so the prompt must arrive whole. Every prompt holds a `<` (the `<task>` envelope).
+    // The premise of `cmdWouldActOn`: an argument with a space and no `"` reaches the shim's cmd in
+    // double quotes, where `<` and `&` are text. A launch whose shim cannot be read types such a line
+    // through the shim, so the prompt must arrive whole. Every prompt holds a `<` (the `<task>` envelope).
     describe('a prompt whose operators sit in a quoted argument, typed through the shim', () => {
       const prompt = 'Fix the <task> & ship';
 
@@ -952,6 +952,33 @@ describe.skipIf(process.platform !== 'win32')('Codex hook overrides through a Wi
 
       it.skipIf(!gitBashPath())('arrives whole from Git Bash', () => {
         const run = runAsHookShell('git-bash', lineThroughShim(gitBashPath()!));
+        expect(run.printed).toEqual([[prompt]]);
+      }, 30_000);
+    });
+
+    // Git Bash passes a `"` as `\"`, which cmd does not read as an escape, so each one flips cmd's
+    // quote state and the text after it is bare even in a value with a space. Typed through the
+    // shim this prints "& was unexpected at this time." and runs nothing, so the spawn steps around it.
+    describe.skipIf(!gitBashPath())('a prompt holding a double quote, under Git Bash', () => {
+      const prompt = 'Fix "a <b> & c" now';
+
+      function commandThroughShim(): string {
+        const bash = gitBashPath()!;
+        return `${quoteArg(probe.shimPath, bash)} ${quoteArg(prompt, bash)}`;
+      }
+
+      it('fails typed straight through the shim, which is the premise', () => {
+        const run = runAsHookShell('git-bash', commandThroughShim());
+        expect(run.printed).toEqual([]);
+      }, 30_000);
+
+      it('arrives whole once the launch steps around the shim', () => {
+        const bash = gitBashPath()!;
+        const launch = buildTypedLaunch({ command: commandThroughShim(), shell: bash, sessionDirectory: null, platform: 'win32', batchShimLaunch: directLaunchOfBatchShim });
+        expect(launch.route).toBe('shim_direct');
+        const prelude = buildSpawnClearPrelude(bash.toLowerCase());
+        expect(launch.typedLine.startsWith(prelude)).toBe(true);
+        const run = runAsHookShell('git-bash', launch.typedLine.slice(prelude.length));
         expect(run.printed).toEqual([[prompt]]);
       }, 30_000);
     });

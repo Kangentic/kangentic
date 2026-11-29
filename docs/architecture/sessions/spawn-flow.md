@@ -226,8 +226,9 @@ blocks its `.ps1` or the sibling is missing. So:
    its terminal and show a working agent until the absence sweep found it (Sentry DESKTOP-3R). The
    same error, with its own card reason `shim-unreadable`, refuses a PowerShell or Git Bash launch
    under that budget whose `.cmd` shim cannot be read past and whose arguments hold something the
-   shim's cmd would act on: any of `< > & | ^ %` in a value with no whitespace, which reaches cmd
-   bare, or a `%` in a quoted one (`cmdWouldActOn`, Sentry DESKTOP-4Z). A
+   shim's cmd would act on: any of `< > & | ^ %` in a value with no space, which reaches cmd
+   bare, or a `%` in a quoted one, and every value counts as bare once one holds a `"`
+   (`cmdWouldActOn`, Sentry DESKTOP-4Z). A
    shim whose target is itself a `.cmd` or `.bat` shim (a global bin calling the package's
    `node_modules\.bin\<name>.cmd`) is read through, up to `MAX_SHIM_HOPS` shims, and the launch
    starts what the last one starts (Sentry DESKTOP-3Y). A shim whose target is a `.ps1` starts the

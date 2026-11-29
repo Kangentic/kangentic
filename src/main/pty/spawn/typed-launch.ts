@@ -346,18 +346,29 @@ export function shellArgumentValues(text: string, shellName: string): string[] |
 
 /**
  * Whether the shim's cmd would act on a character in these arguments. PowerShell and
- * Git Bash hand a native program an argument with whitespace in double quotes and one
- * without bare, so cmd reads a `< > & | ^` only in a value with no whitespace, and a
- * `%` in any value. Measured with an npm-style shim that prints its argv, under Windows
+ * Git Bash hand a native program an argument with a space in double quotes and one
+ * without bare, so cmd reads a `< > & | ^` only in a value with no space, and a `%` in
+ * any value. Measured with an npm-style shim that prints its argv, under Windows
  * PowerShell 5.1, pwsh 7 and Git Bash: a value holding `<` and `>` and no space failed,
  * and the same value with a space arrived intact (`codex-hook-overrides.test.ts`). Every
- * prompt has one: `{{task_xml}}` wraps it in `<task>`. Text the reader cannot split
- * counts as acted on, so the launch steps around the shim.
+ * prompt has one: `{{task_xml}}` wraps it in `<task>`.
+ *
+ * That holds only while no value holds a `"`. Git Bash passes one as `\"`, which cmd
+ * does not read as an escape: each `"` flips its quote state, so the text after it is
+ * bare, in that value and in every one after it. Measured under Git Bash, where `quoteArg`
+ * keeps a prompt's `"`: `Fix "a <b> & c" now` through the shim printed "& was unexpected
+ * at this time." and ran nothing. So a `"` in any value makes every value count as bare.
+ * Only a space or a tab counts as quoted. JavaScript's `\s` also matches a no-break
+ * space, which a shell may not quote an argument for, and reading such a value as bare
+ * can only step around the shim more often. Text the reader cannot split counts as acted
+ * on. Either way the launch steps around the shim.
  */
 export function cmdWouldActOn(text: string, shellName: string): boolean {
   const values = shellArgumentValues(text, shellName);
   if (values === null) return CMD_OPERATOR_CHARACTERS.test(text);
-  return values.some((value) => (/\s/.test(value) ? CMD_QUOTED_OPERATOR_CHARACTERS : CMD_OPERATOR_CHARACTERS).test(value));
+  const quoteStateKnown = !values.some((value) => value.includes('"'));
+  const reachesCmdQuoted = (value: string): boolean => quoteStateKnown && /[ \t]/.test(value);
+  return values.some((value) => (reachesCmdQuoted(value) ? CMD_QUOTED_OPERATOR_CHARACTERS : CMD_OPERATOR_CHARACTERS).test(value));
 }
 
 /**
@@ -608,7 +619,8 @@ function cmdLaunch(sessionDirectory: string, input: TypedLaunchInput, prelude: s
  * operator in the arguments (`cmd_operator`). A `^` or `%` alone may start the agent
  * with its argument changed, and Kangentic cannot start it safely from this shell
  * either way, so it is refused too (the owner's decision on DESKTOP-4Z). A `<` or `&`
- * inside a quoted prompt is literal to cmd, so that launch is typed as before.
+ * inside a quoted prompt is literal to cmd, so that launch is typed as before, unless
+ * a `"` in the arguments leaves cmd outside the quotes (`cmdWouldActOn`).
  *
  * A raw command (`TypedLaunchInput.rawCommand`) is moved off its head only past
  * the budget, as before: its operators are the user's, for the shell it runs in.
