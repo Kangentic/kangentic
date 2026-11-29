@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentAccount } from '../../src/shared/agent-accounts';
+import type { RateLimitWindow } from '../../src/shared/types';
 import {
   createTaskAccountSwitcher,
   type SwitchableSession,
@@ -8,6 +9,12 @@ import {
 } from '../../src/main/accounts/account-task-switch';
 
 const BOUND_MS = 60_000;
+const NOW_SECONDS = 1_800_000_000;
+
+/** A weekly window at `used` percent that resets `resetsInSeconds` from now. */
+function weekly(used: number, resetsInSeconds: number): RateLimitWindow {
+  return { id: 'seven-day', label: '7d weekly', iconKind: 'period', usedPercentage: used, resetsAt: NOW_SECONDS + resetsInSeconds, windowDurationSeconds: 604_800 };
+}
 
 function makeAccount(overrides: Partial<AgentAccount> & Pick<AgentAccount, 'id' | 'email'>): AgentAccount {
   return {
@@ -63,6 +70,7 @@ function build(accounts: AgentAccount[], liveAccountId: string | null): Harness 
     restartOn,
     reportFailure,
     turnEndBoundMs: BOUND_MS,
+    nowSeconds: () => NOW_SECONDS,
   };
   return {
     handle: createTaskAccountSwitcher(dependencies),
@@ -123,6 +131,21 @@ describe('createTaskAccountSwitcher', () => {
       expect(harness.restartOn).not.toHaveBeenCalled();
     });
 
+    it('refuses an account at its limit, names when it frees, and lists only accounts with room', async () => {
+      // Task #1247: a session moved onto a full login would hit the limit on its next turn.
+      const fullBob = { ...bob, lastUsage: [weekly(100, 3_600)] };
+      const harness = build([alice, fullBob, carol], 'a');
+      const result = await harness.handle.switchAccount('task-1', 'bob@example.com');
+      expect(result).toEqual({
+        ok: false,
+        reason: 'full',
+        runnable: ['carol@example.com'],
+        current: 'alice@example.com',
+        freesAt: NOW_SECONDS + 3_600,
+      });
+      expect(harness.restartOn).not.toHaveBeenCalled();
+    });
+
     it('refuses an account that is not signed in', async () => {
       const harness = build([alice, bob, dave], 'a');
       const result = await harness.handle.switchAccount('task-1', 'dave@example.com');
@@ -173,6 +196,53 @@ describe('createTaskAccountSwitcher', () => {
       harness.fireTurnEnded('session-1');
       expect(harness.restartOn).toHaveBeenCalledTimes(1);
       expect(harness.restartOn.mock.calls[0][1]).toBe('org-b-row');
+    });
+  });
+
+  describe('one email in two organizations at different usage', () => {
+    const fullTwin = makeAccount({ id: 'twin-full', email: 'twin@example.com', orgId: 'org-a', position: 2, lastUsage: [weekly(100, 3_600)] });
+    const roomyTwin = makeAccount({ id: 'twin-room', email: 'twin@example.com', orgId: 'org-b', position: 3, lastUsage: [weekly(10, 3_600)] });
+
+    it('switches to the twin with room even when the full one is listed first', async () => {
+      const harness = build([alice, fullTwin, roomyTwin], 'a');
+      const result = await harness.handle.switchAccount('task-1', 'twin@example.com');
+      expect(result).toMatchObject({ ok: true });
+      harness.fireTurnEnded('session-1');
+      expect(harness.restartOn).toHaveBeenCalledTimes(1);
+      expect(harness.restartOn.mock.calls[0][1]).toBe('twin-room');
+    });
+
+    it('refuses as full when both twins are at their limit', async () => {
+      const otherFullTwin = { ...roomyTwin, lastUsage: [weekly(100, 7_200)] };
+      const harness = build([alice, fullTwin, otherFullTwin], 'a');
+      const result = await harness.handle.switchAccount('task-1', 'twin@example.com');
+      expect(result).toMatchObject({ ok: false, reason: 'full' });
+      expect(harness.restartOn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a full window that has no live reading', () => {
+    it('does not refuse a target whose full window already reset', async () => {
+      const wasFullBob = { ...bob, lastUsage: [weekly(100, -60)] };
+      const harness = build([alice, wasFullBob], 'a');
+      const result = await harness.handle.switchAccount('task-1', 'bob@example.com');
+      expect(result).toEqual({ ok: true, accountName: 'bob@example.com', agent: 'claude' });
+      harness.fireTurnEnded('session-1');
+      expect(harness.restartOn.mock.calls[0][1]).toBe('b');
+    });
+
+    it('refuses a target full with no reset time, and says it cannot name when it frees', async () => {
+      const undatedBob = { ...bob, lastUsage: [{ ...weekly(100, 0), resetsAt: 0 }] };
+      const harness = build([alice, undatedBob, carol], 'a');
+      const result = await harness.handle.switchAccount('task-1', 'bob@example.com');
+      expect(result).toEqual({
+        ok: false,
+        reason: 'full',
+        runnable: ['carol@example.com'],
+        current: 'alice@example.com',
+        freesAt: null,
+      });
+      expect(harness.restartOn).not.toHaveBeenCalled();
     });
   });
 

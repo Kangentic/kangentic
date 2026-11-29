@@ -4288,7 +4288,9 @@
       function hasRoom(entry) {
         if (entry.status !== 'ok') return false;
         return !(entry.lastUsage || []).some(function (limitWindow) {
-          return limitWindow.resetsAt > nowSeconds() && limitWindow.usedPercentage >= 100;
+          // Live as main reads it: a window with no reset time never expires by the clock.
+          var live = limitWindow.resetsAt <= 0 || limitWindow.resetsAt > nowSeconds();
+          return live && limitWindow.usedPercentage >= 100;
         });
       }
       function snapshot() {
@@ -4416,6 +4418,8 @@
           var card = cardOf(accountId);
           if (!card) return { ok: false, agent: null, accountName: null, moved: 0, pending: 0, failed: 0 };
           var moved = card.accounts.filter(function (entry) { return entry.id === accountId; })[0];
+          // Main refuses an account that cannot run or is at its limit (task #1247).
+          if (!hasRoom(moved)) return { ok: false, agent: null, accountName: null, moved: 0, pending: 0, failed: 0 };
           card.accounts = [moved].concat(card.accounts.filter(function (entry) { return entry.id !== accountId; }));
           fire('changed');
           // Main answers once each running session was looked at once. A test names how that

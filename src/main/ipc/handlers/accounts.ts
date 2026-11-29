@@ -316,6 +316,7 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     restartOn: restartTaskOn,
     reportFailure: (error) => { accountsReporter.report(error, { tags: { stage: 'switch_tool' } }); },
     turnEndBoundMs: SWITCH_TOOL_TURN_END_BOUND_MS,
+    nowSeconds: () => Math.floor(Date.now() / 1000),
   });
   taskSwitcher = switcher;
   setTaskAccountSwitcher(switcher.switchAccount);

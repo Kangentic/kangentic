@@ -86,7 +86,7 @@ The context bar below each terminal displays session metadata: shell, CLI versio
 
 ### Multiple Accounts per Agent
 
-Sign in to more than one Claude Code subscription once, in Settings > Accounts, and Kangentic picks an account for each session: the one whose limit resets soonest, or your own order. A session that reaches its usage limit continues on the next account, and every conversation stays in one place whichever account wrote it. Aider, Cursor, Droid and Oz take an API key file per account.
+Sign in to more than one Claude Code subscription once, in Settings > Accounts, and Kangentic picks an account with usage left for each session: the one whose limit resets soonest, or the first in your own order. A session that reaches its usage limit continues on the next account, and every conversation stays in one place whichever account wrote it. Aider, Cursor, Droid and Oz take an API key file per account.
 
 ### Settings Search
 

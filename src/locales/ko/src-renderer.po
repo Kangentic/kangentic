@@ -1797,7 +1797,7 @@ msgid "Terminals restarted"
 msgstr "터미널 다시 시작됨"
 
 #: src/renderer/lib/account-toasts.ts
-msgid "The account is no longer in the list."
+msgid "That account can't take a session now."
 msgstr ""
 
 #: src/renderer/utils/worktree-placement.tsx

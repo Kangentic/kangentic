@@ -58,8 +58,10 @@ accounts are sign-ins. Aider, Cursor, Droid and Oz accounts are API key files. O
 card yet.
 
 The **Account switching** card holds two settings and names the agents they apply to. Both work
-from the usage an agent reports. Order is Automatic (the account whose longest usage limit resets
-soonest goes first) or Manual (your order). In Manual, drag a row by its grip to reorder. An agent
+from the usage an agent reports. Order is Automatic or Manual (your order). Automatic puts accounts
+with room first, the one whose longest usage limit resets soonest on top, and accounts at their
+limit after them. A full account shows **Limit reached** in place of **Switch to**, and its row is
+muted until it frees. In Manual, drag a row by its grip to reorder. An agent
 that reports no usage has no reset to sort by, so its list is always in your order and takes a drag
 once it has two accounts. A drag or Switch to on an agent that reports usage sets Manual.
 **Automatically switch accounts at the usage limit** (on by default) lets a task's session that

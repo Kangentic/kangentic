@@ -595,11 +595,6 @@ msgstr "自動"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Automatic puts the soonest reset first."
-msgstr "自動では、リセットが最も早いものが先頭になります。"
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "使用量の上限に達したらアカウントを自動で切り替える"
 
@@ -2003,6 +1998,11 @@ msgstr "ライト (システムがライトの場合)"
 msgid "Limit how many agents can run at the same time"
 msgstr "同時に実行できるエージェントの数を制限します"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Link folders"
@@ -2268,6 +2268,10 @@ msgstr "ショートカットが設定されていません。下で追加する
 #, fuzzy
 msgid "No subscription"
 msgstr "サブスクリプションなし"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -3210,9 +3214,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "差分を横スクロールする代わりに、長い行を次の行に折り返します。"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Soonest reset first"
-msgstr "リセットが早い順"
+msgid "Soonest reset first, full accounts last"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

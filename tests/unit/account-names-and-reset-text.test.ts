@@ -235,6 +235,14 @@ describe('describeAccountSwitchResult', () => {
     expect(toast.message).toBe('1 running session could not move.');
     expect(toast.message).not.toContain('next pause');
   });
+
+  it('says a refused switch did not happen, in words that fit an account at its limit (task #1247)', () => {
+    // Main refuses a full account; a usage read can mark it full after the row drew Switch to.
+    const toast = describeAccountSwitchResult({ ...base, ok: false, agent: null, accountName: null });
+    expect(toast.variant).toBe('error');
+    expect(toast.title).toBe("Couldn't switch account");
+    expect(toast.message).toBe("That account can't take a session now.");
+  });
 });
 
 describe('describeAccountsFollowing', () => {

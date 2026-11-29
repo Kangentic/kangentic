@@ -1,4 +1,4 @@
-import type { AgentAccount } from '../../shared/agent-accounts';
+import { accountFreesAt, isLiveRateLimitWindow, type AgentAccount } from '../../shared/agent-accounts';
 import type { RateLimitWindow } from '../../shared/types';
 import { loginOf, oneRowPerLogin, sameLogin } from './account-identity';
 
@@ -17,14 +17,8 @@ export function multiAccountAgents(accounts: readonly AgentAccount[]): Set<strin
  * against fixed clocks.
  */
 
-/**
- * A window still counts until its reset passes; after that the CLI has not reported it again. A
- * window with no reset time (`resetsAt` 0, a CLI that reports none) never expires by the clock:
- * it counts until a later report replaces it.
- */
-function isLive(limitWindow: RateLimitWindow, nowSeconds: number): boolean {
-  return limitWindow.resetsAt <= 0 || limitWindow.resetsAt > nowSeconds;
-}
+/** See `isLiveRateLimitWindow`: shared, so the Accounts tab reads a window as main does. */
+const isLive = isLiveRateLimitWindow;
 
 function liveWindows(account: AgentAccount, nowSeconds: number): RateLimitWindow[] {
   return (account.lastUsage ?? []).filter((limitWindow) => isLive(limitWindow, nowSeconds));
@@ -103,10 +97,29 @@ export function orderingReset(account: AgentAccount, nowSeconds: number): number
   return liveLongest?.resetsAt ?? null;
 }
 
+/** Sorts by a time, soonest first; a null time after every known one; ties by position. */
+function bySoonest(entries: Array<{ account: AgentAccount; time: number | null }>): AgentAccount[] {
+  return entries
+    .sort((left, right) => {
+      if (left.time === null && right.time === null) return left.account.position - right.account.position;
+      if (left.time === null) return 1;
+      if (right.time === null) return -1;
+      return left.time - right.time || left.account.position - right.account.position;
+    })
+    .map((entry) => entry.account);
+}
+
+/** When a full account has usage again (see `accountFreesAt`). */
+export function freesAt(account: AgentAccount, nowSeconds: number): number | null {
+  return accountFreesAt(account.lastUsage ?? [], nowSeconds);
+}
+
 /**
- * Automatic order: the account whose longest window resets soonest is #1, so an allowance is used
- * before it resets. Accounts with no reading keep their place after those with one; accounts that
- * cannot run go last, in their current order.
+ * Automatic order (task #1247): accounts with room first, the one whose longest window resets
+ * soonest at #1, so an allowance is used before it resets; accounts with no reading keep their
+ * place after those with one. Then accounts at their limit, the one that frees first on top, so the
+ * top of the list is always an account that can run while any can. Accounts that cannot run go
+ * last, in their current order.
  */
 export function automaticOrder(accounts: readonly AgentAccount[], nowSeconds: number): AgentAccount[] {
   const byPosition = [...accounts].sort((left, right) => left.position - right.position);
@@ -115,16 +128,13 @@ export function automaticOrder(accounts: readonly AgentAccount[], nowSeconds: nu
   const firstOfLogin = new Set(oneRowPerLogin(byPosition.filter((account) => account.status === 'ok')).map((account) => account.id));
   const runnable = byPosition.filter((account) => firstOfLogin.has(account.id));
   const skipped = byPosition.filter((account) => !firstOfLogin.has(account.id));
-  const withReset = runnable
-    .map((account) => ({ account, reset: orderingReset(account, nowSeconds) }))
-    .sort((left, right) => {
-      if (left.reset === null && right.reset === null) return left.account.position - right.account.position;
-      if (left.reset === null) return 1;
-      if (right.reset === null) return -1;
-      return left.reset - right.reset || left.account.position - right.account.position;
-    })
-    .map((entry) => entry.account);
-  return [...withReset, ...skipped];
+  const withRoom = bySoonest(runnable
+    .filter((account) => hasRoom(account, nowSeconds))
+    .map((account) => ({ account, time: orderingReset(account, nowSeconds) })));
+  const full = bySoonest(runnable
+    .filter((account) => !hasRoom(account, nowSeconds))
+    .map((account) => ({ account, time: freesAt(account, nowSeconds) })));
+  return [...withRoom, ...full, ...skipped];
 }
 
 /** The account new sessions start on: the first in list order with room. */
@@ -157,11 +167,9 @@ export function firstReset(
   let best: { account: AgentAccount; resetsAt: number } | null = null;
   for (const account of ordered) {
     if (account.status !== 'ok') continue;
-    const full = liveWindows(account, nowSeconds).filter((window) => window.usedPercentage >= 100);
-    // A full window with no reset time frees at a moment nobody knows: the account names none.
-    if (full.length === 0 || full.some((window) => window.resetsAt <= 0)) continue;
-    // The account has room again only once every full window has reset.
-    const freedAt = Math.max(...full.map((window) => window.resetsAt));
+    // Null when nothing is full, or a full window has no reset time (nobody knows when it frees).
+    const freedAt = freesAt(account, nowSeconds);
+    if (freedAt === null) continue;
     if (!best || freedAt < best.resetsAt) best = { account, resetsAt: freedAt };
   }
   return best;

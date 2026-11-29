@@ -80,7 +80,7 @@ export function AccountsTab({ globalConfig }: { globalConfig: AppConfig }) {
     ? t`Applies to agents that report usage: ${agentNames}.`
     : t`Applies to agents that report usage.`;
   const orderOptions = useMemo(() => [
-    { value: 'automatic' as const, label: t`Automatic`, tip: t`Soonest reset first` },
+    { value: 'automatic' as const, label: t`Automatic`, tip: t`Soonest reset first, full accounts last` },
     { value: 'manual' as const, label: t`Manual`, tip: t`Your order` },
   ], [t]);
 

@@ -63,6 +63,32 @@ describe('automaticOrder', () => {
     expect(automaticOrder(accounts, NOW).map((entry) => entry.id)).toEqual(['read', 'fresh', 'gone']);
   });
 
+  it('puts accounts at their limit after every account with room, even with the soonest reset', () => {
+    // Task #1247: the full account's 10h reset was the soonest, so it topped the list.
+    const accounts = [
+      account('full', 1, [window('seven-day', 100, 10 * 3_600)]),
+      account('room', 2, [window('seven-day', 0, 45 * 3_600)]),
+      account('later', 3, [window('five-hour', 0, 3_600), window('seven-day', 0, 3 * 86_400)]),
+    ];
+    const ordered = automaticOrder(accounts, NOW);
+    expect(ordered.map((entry) => entry.id)).toEqual(['room', 'later', 'full']);
+    expect(topAccountWithRoom(ordered, NOW)?.id).toBe('room');
+  });
+
+  it('orders full accounts by when they free: the later reset when both windows are full, unknown last', () => {
+    const accounts = [
+      // Both full: frees when the week resets in 2 days, not when the 5h resets in 1 hour.
+      account('both', 1, [window('five-hour', 100, 3_600), window('seven-day', 100, 2 * 86_400)]),
+      // A full window with no reset time frees at a moment nobody knows.
+      account('unknown', 2, [{ ...window('seven-day', 100, 0), resetsAt: 0 }]),
+      account('week', 3, [window('five-hour', 30, 3_600), window('seven-day', 100, 86_400)]),
+      account('session', 4, [window('five-hour', 100, 2 * 3_600), window('seven-day', 46, 4 * 86_400)]),
+      account('gone', 5, [window('seven-day', 10, 86_400)], 'signed-out'),
+    ];
+    expect(automaticOrder(accounts, NOW).map((entry) => entry.id)).toEqual(['session', 'week', 'both', 'unknown', 'gone']);
+    expect(firstReset(automaticOrder(accounts, NOW), NOW)).toMatchObject({ resetsAt: NOW + 2 * 3_600 });
+  });
+
   it('never lets a shorter window stand in for a longest window that has reset since the reading', () => {
     // B's week rolled over after its last reading: its next weekly reset is about 7 days out, so it
     // must not sort first on its 5h reset. It orders with the accounts that have no reading.

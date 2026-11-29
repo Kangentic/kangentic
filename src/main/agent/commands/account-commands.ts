@@ -22,6 +22,10 @@ function refusalMessage(result: Extract<TaskAccountSwitchResult, { ok: false }>,
       return `No listed account is named "${requested}".${current}${runnableLine(result.runnable)}`;
     case 'not-signed-in':
       return `"${requested}" is listed but cannot run now (signed out, or replaced in its folder). Ask the user to choose Sign in on its row in Settings > Accounts.${runnableLine(result.runnable)}`;
+    case 'full': {
+      const until = result.freesAt !== null ? ` until ${new Date(result.freesAt * 1000).toISOString()}` : ' until its full usage window resets';
+      return `"${requested}" has no usage left${until}, so this session would hit its limit again at once.${runnableLine(result.runnable)}`;
+    }
     case 'already-on-account':
       return `This session already runs as "${requested}". Nothing to switch.`;
   }

@@ -595,11 +595,6 @@ msgstr "자동"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Automatic puts the soonest reset first."
-msgstr "자동은 사용량 초기화가 가장 빠른 계정을 먼저 둡니다."
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "사용량 한도에 도달하면 자동으로 계정 전환"
 
@@ -2003,6 +1998,11 @@ msgstr "라이트, 시스템이 라이트 모드일 때"
 msgid "Limit how many agents can run at the same time"
 msgstr "동시에 실행할 수 있는 에이전트 수를 제한합니다"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Link folders"
@@ -2268,6 +2268,10 @@ msgstr "구성된 바로 가기가 없습니다. 아래에서 추가하거나 �
 #, fuzzy
 msgid "No subscription"
 msgstr "구독 없음"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -3210,9 +3214,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "diff를 가로로 스크롤하는 대신 긴 줄을 다음 행으로 줄 바꿈합니다."
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Soonest reset first"
-msgstr "재설정이 가장 빠른 순"
+msgid "Soonest reset first, full accounts last"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

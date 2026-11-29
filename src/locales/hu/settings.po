@@ -595,11 +595,6 @@ msgstr "Automatikus"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Automatic puts the soonest reset first."
-msgstr "Automatikus módban a legkorábbi visszaállítás kerül előre."
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "Automatikus fiókváltás a használati korlát elérésekor"
 
@@ -2003,6 +1998,11 @@ msgstr "Világos, ha a rendszer világos"
 msgid "Limit how many agents can run at the same time"
 msgstr "Az egyszerre futó ágensek számának korlátozása"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Link folders"
@@ -2268,6 +2268,10 @@ msgstr "Nincs beállított parancsikon. Adjon hozzá egyet lent, vagy válasszon
 #, fuzzy
 msgid "No subscription"
 msgstr "Nincs előfizetés"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -3210,9 +3214,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "A hosszú sorok tördelése a következő sorba a diff vízszintes görgetése helyett."
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Soonest reset first"
-msgstr "Legkorábbi visszaállás elöl"
+msgid "Soonest reset first, full accounts last"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
