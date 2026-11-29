@@ -999,7 +999,8 @@ in one Sentry org, one triage surface.
     when none was: main's own loop was held, or the watchdog never ran. Its
     `utility_process.stderrTail` is the host's stderr, redacted as a crash report's is. A stall
     in which the OS did not run the host at all shows there as the watchdog's
-    `[pty-host] process not scheduled for N s` line (see the watchdog bullet below). That line is
+    `[pty-host] process not scheduled for N s` line (see the watchdog paragraph in the retrieval
+    worker bullet below). That line is
     never a held line, so it neither sets `heldStep` nor keeps a late beat from being voided.
   - `pty_host` also reports the first host crash of a run, fingerprinted
     `['utility-process-first-crash', service, cause]`, apart from the five-crash latch.
@@ -1319,8 +1320,8 @@ in one Sentry org, one triage surface.
   here that another system keeps too: the relay logs it for about a week, so for that long an
   event can be matched to the relay's record of that connection. It carries no slot, key or
   content. And it names the run-state tags, in their own line: how long the app had been
-  running, how recently the computer woke, whether its window was showing and focused, and whether
-  the processor was being slowed, each as a fixed range. Those rode one reporter's events before
+  running, how recently the computer woke, whether its window was showing and focused, how long
+  since it was last focused, and whether the processor was being slowed, each as a fixed range. Those rode one reporter's events before
   (`browser_driver`); on every event they are a class of their own, so they are listed. The same
   line names `window_kind`, which window an event came from: it describes the app and not the
   failure, as the run-state tags do. What a failed step adds about itself (`exit_code`,
@@ -1343,7 +1344,8 @@ in one Sentry org, one triage surface.
   (`source: history_view`, tags `agent`, `agent_cli_version` (the vetted `cliVersionTag`) and
   `place` (`local`, `wsl`, `ssh`), fingerprinted `['history-view', agent]`), a failed read of
   the global database (`source: global_db_read`, tag `operation`), a Kangentic utility worker that has crashed past its restart cap
-  (`source: utility_process`, with `service`, `exitCode`, `crashCount`, and `cause`, fingerprinted
+  (`source: utility_process`, with `service`, `exitCode`, `crashCount`, and `cause`, and for a
+  retrieval ready timeout `spawned` and `ready_timer_late`, fingerprinted
   `['utility-process-latched', service, cause]`, its stderr tail run through `redactEventText`; an embed
   worker that could not load a native module, `ERR_DLOPEN_FAILED`, is reported once a run in its place with
   `code: ERR_DLOPEN_FAILED`, fingerprinted `['handled-env', 'utility-process-load-failed', service, 'ERR_DLOPEN_FAILED']`,
@@ -1453,8 +1455,8 @@ in one Sentry org, one triage surface.
   newest watchdog line, written since the worker's last message, names one of them is failed without
   a kill or a counted crash, for up to a minute (`CHECKPOINT_HOLD_MAX_MS`), so it reaches no
   latch report. The watchdog also times its own once-a-second check. When one fires 3 s or more
-  late (`WATCHDOG_NOT_SCHEDULED_MS`) it writes `[pty-host] process not scheduled for 12 s`, in
-  the same way. Its thread runs beside the loop, so a held loop never delays it: only the OS not
+  late (`WATCHDOG_NOT_SCHEDULED_MS`) it writes `[retrieval-worker] process not scheduled for 12 s`
+  (`[pty-host]` in the host), in the same way. Its thread runs beside the loop, so a held loop never delays it: only the OS not
   running the process does, which is what a background app under a throttle such as macOS App Nap
   would show (the 0.65.0 DESKTOP-43 event answered 16 s late with no held line). It reads a
   monotonic clock, which on macOS and Linux does not count a sleep. On Windows it may, so a wake
