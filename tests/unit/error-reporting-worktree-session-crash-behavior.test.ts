@@ -568,6 +568,7 @@ describe('session id not captured', () => {
       agent_life_s: 'not_run',
       agent_ran_by: 'not_run',
       user_input: 'no',
+      system_submit: 'no',
       fs_scan: 'none',
       id_store: 'present',
       login: 'unknown',

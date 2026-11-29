@@ -1156,13 +1156,28 @@ in one Sentry org, one triage surface.
     DESKTOP-36 came back on 0.65.0 through exactly that residual: a Command Terminal Codex 0.169.0
     on zsh, closed about 100 s in with no keystroke on its trail, `id_store` `absent` at the window
     and `present` at the settle, from a rollout nobody in this run had claimed. So a Command
-    Terminal nobody typed into is now explained whatever its store says, for an agent that makes its
+    Terminal nobody typed into, with no opening prompt and no prompt seen, is now explained whatever
+    its store says, for an agent that makes its
     conversation at its first prompt (`sessionId.conversationStartsAtFirstPrompt`, which Codex
     declares). The direct fact is the row's `hasUserInput`: any key or paste sets it, and a resumed
-    terminal starts with it. It is read for a Command Terminal only (`transient`), because a board
-    task's injected command is written as the system's and never sets it, and never for an agent
-    that makes its conversation at launch (Claude), whose `present` store is a real miss. A terminal
-    someone typed into still reports, now with `user_input` `yes`.
+    terminal starts with it. It is never read for an agent that makes its conversation at launch
+    (Claude), whose `present` store is a real miss. A terminal someone typed into still reports,
+    now with `user_input` `yes`.
+    The second 0.65.0 event was a board task, not a terminal: a Codex 0.172.0 on zsh that startup
+    recovery started with no prompt, still running at the ceiling, `absent` at the window and
+    `present` at the settle, with no keystroke in a terminal on its trail. A board task's injected
+    command is typed as the system's and never sets `hasUserInput`, so for a board session the rule
+    also needs `hasSystemSubmit` unset. `TerminalSubmit.submitKeystrokes` sets it as it types a
+    command (a column's auto_command, a typed opening, a recap), and a paste sets `hasUserInput`
+    instead. So a board session nothing was submitted to is explained, and one its column typed
+    into still reports, with `system_submit` `yes`. A Command Terminal is still judged on
+    `hasUserInput` alone. The `present` read most likely came from a sibling. That start was one
+    of five Codex launches in one 0.4 s burst, and the report came exactly at their ceiling. A rollout in
+    the same folder made after the spawn whose id no session had captured reads as this session's,
+    so a sibling from the burst that missed its id too, whose own report the once-per-agent latch
+    hid, or a Codex outside Kangentic, would do it. The scan's ambiguity drop played no part:
+    `fs_scan` read `empty`, not `dropped`. The tags carry no folder, so this fits the evidence and is
+    not proven.
     Filtering the rollouts by their `session_meta.source` was weighed and not shipped. Codex writes
     `cli`, `vscode` (the serde default), `exec`, `mcp`, and object forms for custom, internal and
     subagent sources (`SessionSource`, codex-rs `protocol.rs`). Measured on one machine's
@@ -1194,7 +1209,9 @@ in one Sentry org, one triage surface.
     opening prompt and none seen, the agent may never have made a conversation to resume; PTY
     output standing in for a prompt, which the tracker pushes for a session's first frame, does
     not count, and used to), `user_input` (`yes`, `no`: whether anyone typed or pasted into the
-    session, the fact an untouched Command Terminal is judged on, DESKTOP-36), `agent_ran_by`
+    session, the fact an untouched session is judged on, DESKTOP-36), `system_submit`
+    (`yes`, `no`: whether Kangentic typed a command into it as keystrokes, the fact an untouched
+    board session is judged on beside `user_input`), `agent_ran_by`
     (which sign first said the agent ran: `alt_screen`, `hook`, `session_id`, `synthetic_event`
     for an event Kangentic made with no hook behind it, the PTY tracker's stand-in for any shell
     output among them, `unknown` for a run whose sign was not recorded, or `not_run`; a cmd error line

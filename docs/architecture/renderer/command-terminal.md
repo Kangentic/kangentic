@@ -408,7 +408,8 @@ SessionManager's own events, in main:
   port or from main) and reports it as a `userInput` event (the first at once, later ones
   throttled, see [Output streaming](../sessions/output-streaming.md)), which main turns into
   `markUserInput`; a `TerminalSubmit.submitContent` paste calls `markUserInput` directly: a keystroke, a
-  paste or a submit counts; xterm's DA and DSR replies,
+  paste or a submit counts; a command Kangentic types as keystrokes (`TerminalSubmit.submitKeystrokes`,
+  the model or effort picker's) does not, and sets `hasSystemSubmit` instead; xterm's DA and DSR replies,
   focus reports, mouse motion, the repaint nudge and the system's own pill writes do not. A
   resumed terminal is touched from birth. An untouched row is deleted when it ends, so a terminal
   nobody used leaves nothing behind.

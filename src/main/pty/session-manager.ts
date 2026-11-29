@@ -3596,6 +3596,17 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Record that Kangentic typed a command into this session as keystrokes
+   * (`ManagedSession.hasSystemSubmit`), once. Nothing is announced: the
+   * renderer's replica does not carry it.
+   */
+  markSystemSubmit(sessionId: string): void {
+    const session = this.registry.get(sessionId);
+    if (!session || session.hasSystemSubmit) return;
+    session.hasSystemSubmit = true;
+  }
+
+  /**
    * The live sessions spawned in `homeAccountId`'s home now run as `toAccountId` (task #1113): a
    * `/login` replaced the login there. Each one that changes is announced, so its context bar
    * draws the new account's limits. Their records keep the home they started in. Returns how many

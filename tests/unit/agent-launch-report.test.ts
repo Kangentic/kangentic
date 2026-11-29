@@ -1004,6 +1004,7 @@ describe('the session id capture reports', () => {
       agent_life_s: 'not_run',
       agent_ran_by: 'not_run',
       user_input: 'no',
+      system_submit: 'no',
       fs_scan: 'empty',
       id_store: 'present',
       login: 'unknown',
@@ -1591,6 +1592,7 @@ describe('the session id capture reports', () => {
         // The DESKTOP-4Z shape: the PTY's stand-in for shell output is what said it ran.
         agent_ran_by: 'synthetic_event',
         user_input: 'no',
+        system_submit: 'no',
         fs_scan: 'empty',
         id_store: 'absent',
         login: 'signed_in',
@@ -2107,6 +2109,10 @@ describe('the session id capture reports', () => {
     } as const satisfies Partial<ManagedSession>;
     /** What `SessionManager` passes for Codex, which declares `conversationStartsAtFirstPrompt`. */
     const codexCapability = { conversationStartsAtFirstPrompt: true } as const;
+    /** The DESKTOP-36 0.65.0 store: `absent` at the window, `present` at the settle. */
+    const presentAtSettle = (): (() => Promise<SessionIdStoreEvidence>) => vi.fn<() => Promise<SessionIdStoreEvidence>>()
+      .mockResolvedValueOnce('absent')
+      .mockResolvedValueOnce('present');
 
     // Sentry DESKTOP-36 on 0.65.0: a Command Terminal Codex 0.169.0 on zsh, closed about 100 s in with
     // no keystroke on its trail. The store read `absent` at the window and `present` at the settle, from
@@ -2119,12 +2125,17 @@ describe('the session id capture reports', () => {
         agentRanBy: 'alt_screen',
       } as const satisfies Partial<ManagedSession>;
       const removedAt100s = { kind: 'never', settledBy: 'removed', settledAt: STARTED_AT_MS + 100_000, filesystemScan: 'empty' } as const;
-      const presentAtSettle = (): (() => Promise<SessionIdStoreEvidence>) => vi.fn<() => Promise<SessionIdStoreEvidence>>()
-        .mockResolvedValueOnce('absent')
-        .mockResolvedValueOnce('present');
 
       it('sends nothing for a Command Terminal nobody typed into', async () => {
         const closed = session({ resuming: false, ...event065 });
+        noteSessionIdCaptureWindowPassed(closed, presentAtSettle(), null, null, codexCapability);
+        reportSessionIdCaptureOutcome(closed.id, removedAt100s, null);
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('sends nothing for a Command Terminal that was system-submitted but nobody typed into', async () => {
+        const closed = session({ resuming: false, ...event065, hasSystemSubmit: true });
         noteSessionIdCaptureWindowPassed(closed, presentAtSettle(), null, null, codexCapability);
         reportSessionIdCaptureOutcome(closed.id, removedAt100s, null);
         await flushReportChain();
@@ -2143,10 +2154,53 @@ describe('the session id capture reports', () => {
         expect(reportHandledError.mock.calls[0][1]).toMatchObject({ user_input: 'no', id_store: 'present' });
       });
 
-      it('still reports a board session, whose injected command never marks input', async () => {
-        await settle({ ...event065, transient: false, startPath: 'board' }, removedAt100s, presentAtSettle(), codexCapability);
+      it('still reports a board session its column typed a command into, and says so', async () => {
+        await settle({ ...event065, transient: false, startPath: 'board', hasSystemSubmit: true }, removedAt100s, presentAtSettle(), codexCapability);
         expect(reportHandledError).toHaveBeenCalledTimes(1);
-        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ start_path: 'board', id_store: 'present' });
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ start_path: 'board', id_store: 'present', system_submit: 'yes' });
+      });
+    });
+
+    // Sentry DESKTOP-36 on 0.65.0, its second event: a board task Codex 0.172.0 on zsh that startup
+    // recovery started with no prompt, one of five Codex launches in one burst, still running at the
+    // ceiling. The store read `absent` at the window and `present` at the settle. Nothing was typed
+    // or pasted into it, and no column typed a command into it either.
+    describe('a board task startup recovery started, that nothing was submitted to', () => {
+      const recovered = {
+        ...untouched,
+        agentCliVersion: '0.172.0 (Codex CLI)',
+        transient: false,
+        startPath: 'startup_recovery',
+        agentRanAt: STARTED_AT_MS + 1_000,
+        agentRanBy: 'alt_screen',
+      } as const satisfies Partial<ManagedSession>;
+
+      it('sends nothing', async () => {
+        const pastWindow = session({ resuming: false, ...recovered });
+        noteSessionIdCaptureWindowPassed(pastWindow, presentAtSettle(), null, null, codexCapability);
+        reportSessionIdCaptureOutcome(pastWindow.id, atCeiling, 'running');
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('still reports one whose column typed a command into it, and says so', async () => {
+        await settle({ ...recovered, hasSystemSubmit: true }, atCeiling, presentAtSettle(), codexCapability);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+          start_path: 'startup_recovery', system_submit: 'yes', user_input: 'no', id_store: 'present', settled_by: 'ceiling',
+        });
+      });
+
+      it('still reports one somebody typed into', async () => {
+        await settle({ ...recovered, hasUserInput: true }, atCeiling, presentAtSettle(), codexCapability);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ user_input: 'yes', system_submit: 'no', id_store: 'present' });
+      });
+
+      it('still reports it for an agent that makes its conversation at launch', async () => {
+        await settle(recovered, atCeiling, presentAtSettle());
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ start_path: 'startup_recovery', id_store: 'present' });
       });
     });
 
