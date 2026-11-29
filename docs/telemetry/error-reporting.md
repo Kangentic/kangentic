@@ -1537,9 +1537,10 @@ in one Sentry org, one triage surface.
   `changed`, `unknown`, below), `shell_printed` (`none`, `before_launch`,
   `after_launch`, around the spawn's clear), `first_output_s`, `session_age_s` (both buckets),
   `typed_line_bytes`, `overlay_ceiling`, `permission_mode` (the session's resolved mode, or `none`)
-  and `account_kind` (`default`, `folder`, `key-file`, or `none` with no account). The last two
-  came with Sentry DESKTOP-2J, whose launches could not say they ran in bypass mode on a folder
-  account. A report on a session adds `output_class`
+  and `account_kind` (`default`, `folder`, `key-file`, or `none` with no account). Either of the
+  last two reads `other` for a value that is not one of its known words, so no free text is sent.
+  They came with Sentry DESKTOP-2J, whose launches could not say they ran in bypass mode on a
+  folder account. A report on a session adds `output_class`
   (`command_not_found`, `permission_denied`, `no_such_file` (the command's own path, or on
   Windows a cmd redirect whose file is not there, which reads the same "cannot find the file"),
   `bad_interpreter` (the command exists and its shebang's interpreter does not),
