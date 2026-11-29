@@ -4701,12 +4701,26 @@ test.describe('Command Terminal', () => {
       }).__mockSpawnTransientCalls ?? []);
     }
 
+    /**
+     * One terminal, open and done taking the keyboard. A new terminal takes focus when it
+     * initializes and again when its mount replay ends, even out of a field in the rail.
+     * `fill` and `press` focus the field and send the keys as two steps, so a grab between
+     * them sends the keys to the terminal. The mount replay's focus decision is the last one,
+     * and the focus move lands in the same task as its trace entry, so wait for that entry.
+     * A test that fires first output lifts the launch overlay, which grabs focus once more:
+     * it must also wait for the `reload` decision.
+     */
     async function openWithOneTerminal(page: Page): Promise<string> {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
       await page.keyboard.press('Control+Shift+P');
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
       await expect.poll(async () => (await transientEntriesFor(page, EARLIER_PROJECT_ID)).length, { timeout: 5000 }).toBe(1);
-      return (await transientEntriesFor(page, EARLIER_PROJECT_ID))[0].sessionId;
+      const sessionId = (await transientEntriesFor(page, EARLIER_PROJECT_ID))[0].sessionId;
+      // A replay that stalls or fails answers the same decision under its own name.
+      const lastArrivalSites = ['mount-replay', 'replay-watchdog', 'replay-error'];
+      await expect.poll(async () => (await readTerminalTrace(page, 0, ['arrival-focus']))
+        .some((entry) => entry.sessionId === sessionId && lastArrivalSites.includes(String(entry.detail?.site))), { timeout: 10_000 }).toBe(true);
+      return sessionId;
     }
 
     test('shows no heading and no hint while nothing has ended, and the first end brings the heading back', async () => {
@@ -4914,19 +4928,9 @@ test.describe('Command Terminal', () => {
       }
     });
 
-    /**
-     * Type a query into the Earlier search and make sure it landed there. `fill` focuses the
-     * field and then inserts text into whatever holds focus, and the terminal beside the rail
-     * takes its own arrival focus a frame or more after it mounts (deferred init, scrollback
-     * replay). When that lands between the two, the query is typed into the terminal and the
-     * field stays empty. The query is retried until the field holds it.
-     */
+    /** Type a query into the Earlier search. Every caller has been through `openWithOneTerminal`. */
     async function typeEarlierQuery(page: Page, query: string): Promise<void> {
-      const field = page.getByTestId('command-terminal-earlier-search');
-      await expect(async () => {
-        await field.fill(query);
-        await expect(field).toHaveValue(query, { timeout: 1000 });
-      }).toPass({ timeout: 10_000 });
+      await page.getByTestId('command-terminal-earlier-search').fill(query);
     }
 
     test('a different query drops the last answer\'s text rows and searches again; typing on keeps them', async () => {
@@ -4936,9 +4940,6 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(earlierPreConfig(entries));
       try {
         await openWithOneTerminal(page);
-        // The terminal's xterm is built in the init that also focuses it, so once it is
-        // there the focus grab is done or one frame away.
-        await expect(page.getByTestId('command-terminal-window').locator('.xterm')).toBeVisible();
         await seedSearch(page, { __mockCommandTerminalHistoryText: { 'by-text': 'goes out in the next release' } });
         await typeEarlierQuery(page, 'rele');
         await expect(page.locator('[data-agent-session-id="by-text"] mark')).toHaveText('rele');
