@@ -1137,8 +1137,10 @@ in one Sentry org, one triage surface.
     still reports. A death at start goes to the launch report first. That a Codex makes no
     conversation file until its first turn is Codex's source (a new session's file is created at
     its first persist), not yet a measurement on a signed-in run. Were it written at launch, an
-    untouched terminal would read `present` and still report: the rule then does nothing, and
-    never drops a real miss. A rollout that is someone else's never counts. That covers a
+    untouched terminal would read `present`, so this store rule would do nothing there and never
+    drop a real miss. The unused-session rule below (`explainedByUnusedSession`) is what drops an
+    untouched session whose store reads `present`, and only for an agent that declares it makes its
+    conversation at its first prompt. A rollout that is someone else's never counts. That covers a
     rollout whose id another session of this run captured, kept after that session's row is
     gone, and a subagent's rollout, whose parent keeps its own. DESKTOP-36 came back on 0.63.0 as
     the same terminal, removed about 30 s in, reading `present` from the rollout of a Codex
