@@ -513,11 +513,6 @@ msgstr "自动"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Automatic puts the soonest reset first."
-msgstr "自动模式会将最早重置的账户排在最前。"
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "达到用量上限时自动切换账户"
 
@@ -1704,6 +1699,11 @@ msgstr "浅色，系统为浅色时"
 msgid "Limit how many agents can run at the same time"
 msgstr "限制同时运行的智能体数量"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Link folders"
@@ -1933,6 +1933,10 @@ msgstr "尚未配置快捷命令。在下方添加一个，或选择预设。"
 #, fuzzy
 msgid "No subscription"
 msgstr "无订阅"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgid "No WSL support"
@@ -2736,9 +2740,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "长行软换行到下一行，而不是水平滚动差异视图。"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Soonest reset first"
-msgstr "最早重置优先"
+msgid "Soonest reset first, full accounts last"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

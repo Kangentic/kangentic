@@ -379,13 +379,21 @@ Each candidate account is tried once, in order. One whose folder cannot be prepa
 over, and a refresh that throws does not stop the rest. When an agent has accounts and none can be
 prepared, the spawn runs on the agent's own login and `spawn-account-unresolved` is reported. The
 same holds for an account a continuation or a Switch to named: it is taken only while its status
-is `ok`, and Switch to refuses an account that is not.
+is `ok`. Switch to refuses an account that is not, and one at its usage limit (task #1247), since
+each moved session's next turn would hit the limit and move away again. `kangentic_switch_account`
+refuses a full account the same way.
 
-Automatic order sorts by the longest window each account reports, soonest reset first, so an
-allowance is used before it resets. When an account's longest window has reset since its last
-reading, a shorter window does not stand in. For a Claude account, the 5h reset is hours away, but
-a week that just rolled over resets in about 7 days. That account orders with the accounts that
-have no reading until the next read. A drag or Switch to sets Manual, which keeps the saved order.
+Automatic order (`automaticOrder`) puts accounts with room first. Among them it sorts by the longest
+window each account reports, soonest reset first, so an allowance is used before it resets. When an
+account's longest window has reset since its last reading, a shorter window does not stand in. For a
+Claude account, the 5h reset is hours away, but a week that just rolled over resets in about 7 days.
+That account orders with the accounts that have no reading until the next read. Accounts at their
+limit come next, the one that frees first on top. An account frees when its last full window resets
+(`accountFreesAt`, `src/shared/agent-accounts.ts`), so one with both windows full frees at the later
+reset. Accounts that cannot run go last. While any account has room, the top row is the Active one.
+The Order row says it in one line: "Soonest reset first, full accounts last."
+
+A drag or Switch to sets Manual, which keeps the saved order.
 Saving the accounts settings (Order or the auto-switch switch) pushes `accounts:changed` from
 `CONFIG_SET` (`accounts-config-changed.ts`), so the tab lists again once the write has landed. Lists overlap, because each one detects every
 agent's CLI, so the store applies only the answer to its latest request.
@@ -401,8 +409,9 @@ session has been looked at once, and the renderer raises one toast from it
 their next pause, that new sessions start on the account when none was running, or that some could
 not move. A task session that could not move stays on its account; a Command Terminal or workflow
 agent whose start failed after its stop is ended or paused, with its conversation kept.
-An account that is signed out or `replaced`, has no plan, or has a window at 100% is skipped. A
-window at 100% stays there until its reset, whatever a later report says (see "Usage").
+A spawn or a continuation skips an account that is signed out or `replaced`, has no plan, or has a
+window at 100%. A window at 100% stays there until its reset, whatever a later report says (see
+"Usage").
 
 No spawn chooses from a reading that has run out, in either order mode. Manual skips a full
 account, so the read below runs in both modes and an old reading is refreshed before it ranks.
@@ -806,6 +815,12 @@ then any other window the CLI reported. A declared window the account does not h
 so two rows of one agent can differ in height. A reset reads as a countdown (`41m`, `3h 14m`, `1d 4h`) and its tip gives
 the moment. The percent beside the bar is what is used. The bar's tip says how much of the window
 has passed, which is what the tick on the bar marks.
+
+An account at its limit (signed in, a window at 100%) has no Switch to (task #1247). A "Limit
+reached" label takes that slot, drawn like Active in the row's neutral tone with a warning icon,
+since the red bar already says why. Its tip names when the account frees, and it has no tip when no reset time is known. It is the one slot that
+grows to fit its words, ending on the same right edge as Active and Switch to. The rest of the row
+mutes, whichever window is full, while the label and the menu stay at full strength.
 
 While it waits, the tab never goes blank (task #1202). An empty, unchecked list draws one skeleton
 card: its icon and name are still bars (`SettingsCard`'s `placeholder`), the header has an empty

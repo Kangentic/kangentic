@@ -485,10 +485,6 @@ msgid "Automatic"
 msgstr "Automatic"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Automatic puts the soonest reset first."
-msgstr "Automatic puts the soonest reset first."
-
-#: src/renderer/components/settings/settings-registry.ts
 msgid "Automatically switch accounts at the usage limit"
 msgstr "Automatically switch accounts at the usage limit"
 
@@ -1636,6 +1632,11 @@ msgstr "Light, when the system is light"
 msgid "Limit how many agents can run at the same time"
 msgstr "Limit how many agents can run at the same time"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr "Limit reached"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Link folders"
 msgstr "Link folders"
@@ -1852,6 +1853,10 @@ msgstr "No shortcuts configured. Add one below or choose a preset."
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 msgid "No subscription"
 msgstr "No subscription"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr "No usage left until {freesAtMoment}"
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgid "No WSL support"
@@ -2625,8 +2630,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "Soft-wrap long lines onto the next row instead of scrolling the diff horizontally."
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-msgid "Soonest reset first"
-msgstr "Soonest reset first"
+msgid "Soonest reset first, full accounts last"
+msgstr "Soonest reset first, full accounts last"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr "Soonest reset first, full accounts last."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"

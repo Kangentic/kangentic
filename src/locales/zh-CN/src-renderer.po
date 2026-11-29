@@ -1497,8 +1497,8 @@ msgid "Terminals restarted"
 msgstr "终端已重启"
 
 #: src/renderer/lib/account-toasts.ts
-msgid "The account is no longer in the list."
-msgstr "该账户已不在列表中。"
+msgid "That account can't take a session now."
+msgstr ""
 
 #: src/renderer/utils/worktree-placement.tsx
 msgid "The agent runs on a remote server"

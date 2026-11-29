@@ -595,11 +595,6 @@ msgstr "Automatisch"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Automatic puts the soonest reset first."
-msgstr "Automatisch setzt den frühesten Reset an den Anfang."
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "Beim Nutzungslimit automatisch das Konto wechseln"
 
@@ -2003,6 +1998,11 @@ msgstr "Hell, wenn das System hell ist"
 msgid "Limit how many agents can run at the same time"
 msgstr "Begrenzen, wie viele Agenten gleichzeitig laufen können"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Link folders"
@@ -2268,6 +2268,10 @@ msgstr "Keine Verknüpfungen konfiguriert. Unten hinzufügen oder eine Vorlage w
 #, fuzzy
 msgid "No subscription"
 msgstr "Kein Abonnement"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -3210,9 +3214,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "Lange Zeilen in die nächste Zeile umbrechen, statt den Diff horizontal zu scrollen."
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Soonest reset first"
-msgstr "Früheste Zurücksetzung zuerst"
+msgid "Soonest reset first, full accounts last"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

@@ -84,6 +84,28 @@ test.describe('Settings > Accounts', () => {
         await expect(signedOut.getByTestId('account-switch-to')).toHaveCount(0);
       });
 
+      await test.step('a full account shows Limit reached in place of Switch to, muted, with when it frees', async () => {
+        // Task #1247: Switch to there would move sessions onto a login with no usage left.
+        const full = page.getByTestId('account-row-account-1');
+        await expect(full.locator('[data-full]')).toHaveCount(1);
+        await expect(full.getByTestId('account-switch-to')).toHaveCount(0);
+        const label = full.getByTestId('account-limit-reached');
+        await expect(label).toHaveText('Limit reached');
+        await expect(label).toHaveAccessibleDescription(/^No usage left until /);
+        // The label stands at full strength while the account's name steps back.
+        const opacityOf = (locator: typeof label) => locator.evaluate((element) => Number(getComputedStyle(element).opacity));
+        expect(await opacityOf(label)).toBe(1);
+        expect(await opacityOf(full.getByTestId('account-name'))).toBeLessThan(1);
+        // An account with room keeps its name at full strength.
+        const withRoom = page.getByTestId('account-row-account-2');
+        await expect(withRoom.locator('[data-full]')).toHaveCount(0);
+        expect(await opacityOf(withRoom.getByTestId('account-name'))).toBe(1);
+        // The usage grid steps back with the name; an account with room keeps its grid at full strength.
+        const usageGridOf = (row: typeof full) => row.getByTestId('account-usage-line').first().locator('xpath=..');
+        expect(await opacityOf(usageGridOf(full))).toBeLessThan(1);
+        expect(await opacityOf(usageGridOf(withRoom))).toBe(1);
+      });
+
       await test.step('an account whose plan has no 5h window draws only its weekly line', async () => {
         const noFiveHour = page.getByTestId('account-row-account-4');
         await expect(noFiveHour.getByTestId('account-usage-line')).toHaveCount(1);
@@ -97,8 +119,41 @@ test.describe('Settings > Accounts', () => {
 
       await test.step('the Order row shows its description inline, with no info tip', async () => {
         const row = page.getByTestId('setting-row-accounts.orderMode');
-        await expect(row).toContainText('Automatic puts the soonest reset first.');
+        await expect(row).toContainText('Soonest reset first, full accounts last.');
         await expect(row.getByRole('button', { name: /^About / })).toHaveCount(0);
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // Task #1247: the full branch sits before the `reorderable` one, so a one-account agent shows
+  // Limit reached too, and a full window with no known reset has a label with no tip.
+  test('a full account on a one-account agent shows Limit reached, with a tip only when its reset is known', async () => {
+    const { browser, page } = await launchPage({ beforeLoad: seedAccounts([
+      { agent: 'claude', accounts: [{ id: 'account-1', email: 'one@example.com', plan: 'Max', lastUsage: [sevenDay(100, 3 * DAY)] }] },
+      { agent: 'codex', accounts: [{ id: 'account-c1', email: 'codex@example.com', plan: 'Pro', lastUsage: [{ ...sevenDay(100, 0), resetsAt: 0 }] }] },
+    ]) });
+    try {
+      await openAccounts(page);
+      await test.step('one account, full, reset known: Limit reached with its tip, and no Switch to', async () => {
+        const row = page.getByTestId('account-row-account-1');
+        await expect(row.locator('[data-full]')).toHaveCount(1);
+        await expect(row.getByTestId('account-limit-reached')).toHaveText('Limit reached');
+        await expect(row.getByTestId('account-switch-to')).toHaveCount(0);
+        await expect(row.getByTestId('account-active')).toHaveCount(0);
+        await expect(row.getByTestId('account-limit-reached')).toHaveAccessibleDescription(/^No usage left until /);
+      });
+
+      await test.step('a full window with no reset time: Limit reached stays, and it has no tip', async () => {
+        const row = page.getByTestId('account-row-account-c1');
+        await expect(row.locator('[data-full]')).toHaveCount(1);
+        const label = row.getByTestId('account-limit-reached');
+        await expect(label).toHaveText('Limit reached');
+        await expect(row.getByTestId('account-switch-to')).toHaveCount(0);
+        await label.hover();
+        await expect(label).toHaveAccessibleDescription('');
+        await expect(page.getByRole('tooltip')).toHaveCount(0);
       });
     } finally {
       await browser.close();

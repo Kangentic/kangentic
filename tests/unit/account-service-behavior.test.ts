@@ -675,6 +675,32 @@ describe('AccountService.remove, reorder and switchTo', () => {
     });
   });
 
+  it('refuses to switch to an account at its limit, and leaves the order and the mode alone', () => {
+    // Task #1247: the moved sessions would hit the limit on their next turn and move away again.
+    config = { orderMode: 'automatic', autoSwitchAtLimit: true };
+    const withRoom = insertFolderAccount();
+    const full = insertFolderAccount();
+    repository.updateUsage(withRoom.id, [sevenDay(10, NOW + 5 * 86_400)]);
+    repository.updateUsage(full.id, [sevenDay(100, NOW + 3_600)]);
+    changeCount = 0;
+    const accountService = usageFolderService();
+    expect(accountService.switchTo(full.id)).toBe(false);
+    expect(repository.listForAgent(AGENT).map((account) => account.id)).toEqual([withRoom.id, full.id]);
+    expect(configWrites).toEqual([]);
+    expect(changeCount).toBe(0);
+  });
+
+  it('switches to an account whose only full window has already reset, and puts it first', () => {
+    // A full reading whose reset has passed no longer counts, so the account has room again.
+    const first = insertFolderAccount();
+    const wasFull = insertFolderAccount();
+    repository.updateUsage(first.id, [sevenDay(10, NOW + 5 * 86_400)]);
+    repository.updateUsage(wasFull.id, [sevenDay(100, NOW - 60)]);
+    const accountService = usageFolderService();
+    expect(accountService.switchTo(wasFull.id)).toBe(true);
+    expect(repository.listForAgent(AGENT).map((account) => account.id)).toEqual([wasFull.id, first.id]);
+  });
+
   it('refuses to switch to an account whose status is not ok', () => {
     const first = insertFolderAccount();
     const signedOut = insertFolderAccount('signed-out');

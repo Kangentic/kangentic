@@ -595,11 +595,6 @@ msgstr "Automaticky"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Automatic puts the soonest reset first."
-msgstr "Automatické řazení dá nejbližší reset na první místo."
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "Automaticky přepínat účty při dosažení limitu využití"
 
@@ -2003,6 +1998,11 @@ msgstr "Světlý, když je systém ve světlém režimu"
 msgid "Limit how many agents can run at the same time"
 msgstr "Omezit, kolik agentů může běžet současně"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Link folders"
@@ -2268,6 +2268,10 @@ msgstr "Nejsou nastaveny žádné zkratky. Přidejte ji níže nebo zvolte před
 #, fuzzy
 msgid "No subscription"
 msgstr "Bez předplatného"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -3210,9 +3214,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "Zalamovat dlouhé řádky na další řádek místo vodorovného posouvání rozdílu."
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Soonest reset first"
-msgstr "Nejdříve nejbližší reset"
+msgid "Soonest reset first, full accounts last"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

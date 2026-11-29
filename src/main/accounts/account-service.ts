@@ -5,7 +5,7 @@ import type { AgentAccount, AgentAccountStatus, AgentAccountsCard, AgentAccounts
 import type { RateLimitWindow, ResumeAccountMatch } from '../../shared/types';
 import type { AgentAccountRepository } from '../db/repositories/agent-account-repository';
 import { accountsRootOf, provisionAccountFolder, type AccountFolderProblemCode } from './account-folder';
-import { automaticOrder, keepFullWindows, topAccountWithRoom } from './account-order';
+import { automaticOrder, hasRoom, keepFullWindows, topAccountWithRoom } from './account-order';
 import { decideIdentity, duplicateLoginRows, loginFromRead, loginOf, NO_LOGIN, sameLogin, type IdentityDecision, type LoginIdentity } from './account-identity';
 import { readKeyFile } from './key-file';
 import { defaultHomeOrigin, type DefaultHomeOrigin } from './inherited-home-env';
@@ -1121,11 +1121,12 @@ export class AccountService {
    * Switch to: the account moves to the top and the list stays in that order (Manual, for an agent
    * whose list follows the order mode). Refused for an
    * account that cannot run (signed out, no plan, links missing): running sessions would be moved
-   * onto a login the CLI will not accept.
+   * onto a login the CLI will not accept. Refused too for an account at its limit (task #1247),
+   * since each moved session's next turn would hit the limit and move away again.
    */
   switchTo(accountId: string): boolean {
     const account = this.dependencies.repository.getById(accountId);
-    if (!account || account.status !== 'ok') return false;
+    if (!account || !hasRoom(account, this.nowSeconds())) return false;
     // From the order on screen, so the rest of the list keeps the places the user sees.
     const ids = this.ordered(account.agent).map((other) => other.id).filter((id) => id !== accountId);
     this.dependencies.repository.reorder(account.agent, [accountId, ...ids]);
