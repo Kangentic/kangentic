@@ -41,6 +41,7 @@ import { detachProjectFromWorkflows } from '../../workflows/workflow-project-del
 import { searchProjectEntries } from '../helpers/project-entry-search';
 import { discardProjectSpares, sweepSpareWorktreesAtOpen } from '../helpers/spare-worktrees';
 import { notifyConversationExpired } from '../helpers/task-git';
+import { rideHeldCarriedByReplay } from '../../held-messages/held-messages';
 import { clearConversationExpired } from '../helpers/pending-conversation-expired';
 import { trackEvent } from '../../analytics/analytics';
 import { trackMilestone, bucketTaskCount } from '../../analytics/usage';
@@ -799,7 +800,8 @@ async function snapshotWhenConnected(context: IpcContext, hostId: string): Promi
 
 /**
  * What every recovery pass passes `resumeSuspendedSessions` beyond its
- * positional inputs: the expired-conversation notice, and the project's own
+ * positional inputs: the expired-conversation notice, the held messages an owed
+ * column message already carries, and the project's own
  * team-shared default base branch for the recap (read by path, since a pass
  * also runs for projects not on screen).
  */
@@ -811,6 +813,8 @@ function recoveryOptions(
   return {
     onlySessionIds,
     onConversationExpired: (notice) => notifyConversationExpired(context, notice),
+    // The owed message holds any held messages that rode the queued command.
+    onOwedPromptReplayed: (replay) => rideHeldCarriedByReplay(context, replay),
     boardDefaultBaseBranch: context.boardConfigManager.getDefaultBaseBranchForPath(projectPath) ?? null,
     ...(context.remoteHosting ? { rejoinRemote: { snapshot: (hostId: string) => snapshotWhenConnected(context, hostId) } } : {}),
   };

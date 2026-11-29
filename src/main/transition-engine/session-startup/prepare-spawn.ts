@@ -28,6 +28,7 @@ import {
 import { resolveExecutionTarget } from '../../agent/shared/execution-target';
 import { resolveLaunchOptions } from '../../agent/shared/launch-options';
 import { resolveShimLaunch } from '../../agent/shared/shim-launch';
+import { resumePromptRidesCommandLine } from '../resume-prompt-delivery';
 import { resolveFreshAgentSessionId } from '../../agent/shared/fresh-agent-session-id';
 import { shellForTarget, toStoredCliTarget } from '../../agent/shared/cli-target';
 import { releaseCommandHold } from '../../pty/lifecycle/adapter-lifecycle';
@@ -96,11 +97,14 @@ export interface PreparedSpawn {
    */
   rematchedRecordId: string | null;
   /**
-   * The command's opening prompt. Null on every startup spawn but two: a
-   * resume whose conversation the agent deleted starts fresh with a recap, and
-   * a launch that never started starts fresh with the prompt it never ran.
+   * The command's opening prompt. Null on every startup spawn but three: a
+   * resume whose conversation the agent deleted starts fresh with a recap, a
+   * launch that never started starts fresh with the prompt it never ran, and a
+   * queued resume that never ran resumes with the column message it owes.
    */
   prompt: string | null;
+  /** The prompt is a queued resume's owed column message (`StartupResume.owedPrompt`). */
+  owedPromptReplayed: boolean;
   /** Why a requested resume became a fresh spawn; null when it did not. */
   startOver: StartOverReason | null;
   /** When the deleted conversation last ran (UTC ISO), for an `expired` start-over's notice. */
@@ -121,7 +125,14 @@ export interface PreparedSpawn {
 
 export type PrepareResult =
   | { ok: true; data: PreparedSpawn }
-  | { ok: false; reason: 'unknown-agent' | 'cli-not-found' };
+  | { ok: false; reason: 'unknown-agent' | 'cli-not-found' }
+  /**
+   * The resume owes its column's message (`StartupResume.owedPrompt`) and its
+   * command line cannot carry it. This path types nothing, and a quiet resume
+   * would retire the record that holds the message, so the caller keeps the
+   * record for Resume, whose engine types it in.
+   */
+  | { ok: false; reason: 'owed-prompt-typed' };
 
 /**
  * Shared pre-flight for both session recovery and reconciliation. This is
@@ -336,8 +347,9 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
         `[SESSION_RECOVERY] Resume replaced by a fresh session for task ${task.id.slice(0, 8)}:`
         + ` agent session ${resumedAgentSessionId.slice(0, 8)} was deleted by ${adapter.displayName}`,
       );
-      // Startup carries no column message and no task template on any
-      // session, main or isolated, so the recap is the whole prompt for both:
+      // Startup carries no task template on any session, main or isolated, and
+      // a column message it owes is withheld behind a recap, as the board path
+      // withholds one on a recap-only start. So the recap is the whole prompt:
       // there is nothing else for the agent to act on. A CLI that takes no
       // starting prompt gets none: this path types nothing, and a prompt here
       // would seed a turn that never starts. It opens idle for the user.
@@ -355,6 +367,19 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
     }
   }
 
+  // A queued resume that a quit, a crash or a pause ended before its command
+  // ran still owes the column's message that command carried. The conversation
+  // resumes, so it opens on that message rather than at a quiet prompt.
+  const owedColumnPrompt = canResume && startOver === null ? (resume?.owedPrompt ?? null) : null;
+  if (owedColumnPrompt) prompt = owedColumnPrompt;
+  // A start-over follows its own prompt rules and drops the message; say so,
+  // since nothing else marks the card as having owed one.
+  if (resume?.owedPrompt && startOver !== null) {
+    console.log(
+      `[SESSION_RECOVERY] Task ${task.id.slice(0, 8)} owed its column's message, dropped by a ${startOver} start-over`,
+    );
+  }
+
   // Same shim resolution as the board path (shim-launch.ts): a `.cmd` head
   // under a PowerShell or Git Bash host is swapped for the sibling shim that
   // shell can run, or the prompt is flattened. After the check, since an
@@ -364,6 +389,12 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
     shell,
     prompt: prompt ?? undefined,
   });
+  if (owedColumnPrompt && !resumePromptRidesCommandLine({ delivery: adapter.resumePromptDelivery, prompt: owedColumnPrompt, launchStrategy: launch.strategy, shell })) {
+    console.log(
+      `[SESSION_RECOVERY] Task ${task.id.slice(0, 8)} owes its column's message, which its ${adapter.displayName} resume command cannot carry; left for Resume`,
+    );
+    return { ok: false, reason: 'owed-prompt-typed' };
+  }
 
   // Same id rule as the board spawn. This path's command carries no
   // nonInteractive flag, so the decision follows the permission mode and the
@@ -502,6 +533,7 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
       resumed: canResume,
       rematchedRecordId,
       prompt,
+      owedPromptReplayed: owedColumnPrompt !== null,
       startOver,
       expiredLastActiveAt,
       inputInAlternateScreen: adapter.firstPromptMayBeTyped?.(commandOptions) === true,
@@ -540,6 +572,13 @@ export interface StartupResume {
    */
   sessionType?: string;
   isolatedSwimlaneId?: string | null;
+  /**
+   * The column message a queued resume still owes (`owedQueuedPromptOf`): its
+   * command carried it and never ran, because a quit, a crash or a pause came
+   * before its promotion. A resume that goes ahead opens on it. Omitted or null,
+   * the resume carries no prompt.
+   */
+  owedPrompt?: string | null;
 }
 
 type StartupSessionRepo = Pick<SessionRepository, 'updateAgentSessionId'>
@@ -589,5 +628,7 @@ function resumeForAgent(
   );
   const outcome = ownAgentResume ? `resuming ${adapter.name}'s own conversation on that track` : 'starting fresh';
   console.log(`[SESSION_RECOVERY] Task ${taskId.slice(0, 8)} runs ${adapter.name}, but its record is ${resume.sessionType}: ${outcome}`);
-  return { resume: ownAgentResume, rematchedRecordId: ownAgentResume?.recordId ?? null };
+  // The column's message is owed whichever of the task's conversations resumes.
+  const rematched = ownAgentResume && resume.owedPrompt ? { ...ownAgentResume, owedPrompt: resume.owedPrompt } : ownAgentResume;
+  return { resume: rematched, rematchedRecordId: ownAgentResume?.recordId ?? null };
 }

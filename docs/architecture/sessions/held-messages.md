@@ -120,8 +120,8 @@ cmd.exe shell, or no known shell flattens one), it does not open with `-`, and i
 `RESUME_PROMPT_COMMAND_LINE_CAP`. Everything else is reported back in `SpawnOutcome.unsentPrompt`
 and typed.
 
-Two places build an opening message, and only they claim held messages (pinned by
-`tests/unit/spawn-entry-point-parity.test.ts`):
+Two places build an opening message, and only they claim held messages, with the one exception
+below for a replayed queued resume (pinned by `tests/unit/spawn-entry-point-parity.test.ts`):
 
 - **`spawnAgent`** claims them in `startAgent`, or in the handoff branch before its engine call.
   With a prompt slot open (a resume, or a spawn with no task template) they go into the resume
@@ -147,6 +147,14 @@ Two places build an opening message, and only they claim held messages (pinned b
   a week-old Stop script note through a whole session and pasted it into the user's reply slot. The
   turn wait reads the hold again on every check, so a turn a finishing shell wakes moves the work
   serial and the paste waits for that turn's end.
+- **A startup recovery that replays a queued resume's owed column message** (see
+  [Resume](resume.md#a-queued-resume-owes-its-columns-message)) builds no opening of its own. It
+  reuses the queued record's prompt, which already carries the held messages that rode the queued
+  command, while their rows are still `held` because a quit forgets a ride. The project-open
+  callback (`src/main/ipc/handlers/projects.ts`) calls `rideHeldCarriedByReplay` inside the task
+  lock, right after the spawn: held messages whose text is in that prompt ride the new session and
+  commit when it runs, so the flush below does not paste them again. A message held since the
+  queued command was built is in no prompt, and stays held for the flush.
 
 Every other start, and a message held while a start was already under way, gets them from
 **`registerHeldMessageFlush`**: on a task session's first `running` status (a direct spawn, a

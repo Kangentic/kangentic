@@ -2271,6 +2271,14 @@ export function runProjectMigrations(db: Database.Database): void {
     db.exec('ALTER TABLE sessions ADD COLUMN agent_never_ran_at TEXT DEFAULT NULL');
   }
 
+  // Migration: the column a queued resume still owes its prompt in. Its command
+  // carries the column's message and has not run, so a quit, a crash or a pause
+  // before its promotion would otherwise resume it with nothing to do. NULL on
+  // every existing row, which resumes as before.
+  if (!sessionTurnColumns.has('prompt_owed_swimlane_id')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN prompt_owed_swimlane_id TEXT DEFAULT NULL');
+  }
+
   stripLegacyTextMatchNot(db);
 }
 

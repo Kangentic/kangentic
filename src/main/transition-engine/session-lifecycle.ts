@@ -16,7 +16,9 @@ import { releaseViewportOverridesForSession } from '../browser/viewport-override
 //   queued     → running    (slot opened)
 //   queued     → exited     (cancelled before start)
 //   queued     → suspended  (a queued resume keeping its conversation through a
-//                            quit, a pause or a move)
+//                            quit, a pause or a move; it keeps the column it owes
+//                            its prompt in, `prompt_owed_swimlane_id`, written
+//                            when it queued and cleared only by its promotion)
 //   running    → suspended  (user pause, move to Done, auto_spawn=false, or a
 //                            PTY exit during app shutdown via onExit hardening)
 //   running    → exited     (Claude exits naturally, crash, killed)
@@ -178,7 +180,11 @@ export function promoteRecord(
   recordId: string,
 ): boolean {
   const promoted = sessionRepo.compareAndUpdateStatus(recordId, 'queued', 'running');
-  if (promoted) sessionRepo.clearAgentNeverRan(recordId);
+  if (promoted) {
+    sessionRepo.clearAgentNeverRan(recordId);
+    // Its command, which carries the column's message, runs now.
+    sessionRepo.clearPromptOwed(recordId);
+  }
   return promoted;
 }
 

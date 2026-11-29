@@ -608,6 +608,20 @@ describe('spawn entry-point parity: held messages are claimed where an opening m
     ).toEqual([]);
   });
 
+  it('rideHeldCarriedByReplay is called only by the project-open recovery callback', () => {
+    const outsideCalls = collectSinkCalls(/\brideHeldCarriedByReplay\(/)
+      .filter((reference) => reference.relativePath !== 'src/main/ipc/handlers/projects.ts'
+        && reference.relativePath !== 'src/main/held-messages/held-messages.ts')
+      .map((reference) => reference.location);
+    expect(
+      outsideCalls,
+      'rideHeldCarriedByReplay called outside the recovery callback:\n'
+        + `${outsideCalls.join('\n')}\n\n`
+        + `It claims held messages, which only an owed prompt replay may do. See ${RULE_FILE}.`,
+    ).toEqual([]);
+    expect(fileHasNonCommentCall('src/main/ipc/handlers/projects.ts', 'rideHeldCarriedByReplay')).toBe(true);
+  });
+
   it('both opening-message builders still claim, so the scan is not vacuous', () => {
     expect(fileHasNonCommentCall('src/main/ipc/helpers/agent-spawn.ts', 'claimHeldMessages')).toBe(true);
     expect(fileHasNonCommentCall('src/main/ipc/handlers/session-resume.ts', 'claimHeldMessages')).toBe(true);

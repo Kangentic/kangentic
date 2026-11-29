@@ -1891,6 +1891,15 @@ export interface SessionRecord {
    * agent booted sets it too, so it blocks no idle-pause lift.
    */
   agent_never_ran_at: string | null;
+  /**
+   * The column a queued RESUME was written for, while its command has not run.
+   * Its `prompt` is that column's message, which lives nowhere else, so a quit, a
+   * crash or a pause before the promotion leaves it owed. Startup recovery and the
+   * Resume button replay `prompt` while the task is still in this column
+   * (`owedQueuedPromptOf`). Set when the record is written queued, cleared when it
+   * is promoted (`promoteRecord`). Null on every other record.
+   */
+  prompt_owed_swimlane_id: string | null;
   /** Why this record's start never reached an agent, so a restart can still show it. */
   start_blocked_reason: StartBlockedReason | null;
   total_cost_usd: number | null;

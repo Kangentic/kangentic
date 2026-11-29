@@ -161,7 +161,11 @@ contract was kept in sync across three files by prose comments alone.
   after the column's own. `spawnAgent` and `resumeTaskSession` call `claimHeldMessages` and fold
   the text in. Every other start (`prepareAgentSpawn`, the legacy Start agent row, a queued
   session's promotion) gets them from `registerHeldMessageFlush`, pasted once the first turn
-  settles. A new start never claims on its own; it would race those two for the same rows.
+  settles. A new start never claims on its own; it would race those two for the same rows. The
+  one exception is a recovery that replays a queued resume's owed column message: that prompt
+  already holds the held messages that rode the queued command, so the project-open callback hands
+  them to `rideHeldCarriedByReplay` (in the held-messages module), which claims them inside the
+  task lock and lets them ride the new session instead of pasting them a second time.
 - **Taking back an agent a host kept running is not a spawn entry point** (#913).
   `SessionManager.adoptRemoteSession` starts nothing: it rebinds an agent a quit left running and
   registers it under its own session id, reusing `performSpawn` in its rejoin mode (no command typed, the
@@ -192,7 +196,9 @@ contract was kept in sync across three files by prose comments alone.
   `browserAutomationEnabled` property in the same span whose value is
   `resolveBrowserAutomationConfig(...)` or the engine's `appConfig.browserAutomationEnabled`, and (j) any
   `claimHeldMessages(` call outside `agent-spawn.ts`, `session-resume.ts` and the held-messages
-  module, with a companion assertion that both builders still claim, and (k) any `liftsIdlePause`
+  module, with a companion assertion that both builders still claim, and any
+  `rideHeldCarriedByReplay(` call outside `handlers/projects.ts` and the held-messages module
+  that defines it, with a companion assertion that `projects.ts` still calls it, and (k) any `liftsIdlePause`
   reference outside `helpers/agent-spawn.ts` and `handlers/task-move.ts`, with a companion
   assertion that the move path still passes it. That
   scan proves line order, not control flow; the runtime ordering

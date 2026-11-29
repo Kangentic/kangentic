@@ -65,6 +65,29 @@ A transient session emits none. Turn ends themselves arrive as `'turn-ended'`, o
 `'turn-ended-held'` when the agent's Stop is held by background work (a running workflow task's step
 and a plain idle resume's held messages both act on it), both separate events from `'activity'`; see [Activity event types](../activity/event-types.md#turn-ends-onturnended).
 
+## A queued resume owes its column's message
+
+A task that arrives in a column at its agent limit suspends its agent, and the move queues a resume
+whose command carries the column's message. That command is the only place the message lives, so the
+engine stamps the queued record with the column (`prompt_owed_swimlane_id`) and the promotion takes
+the stamp off once the command runs. A quit, a Pause or a move settles the record suspended with the
+stamp kept, and a crash leaves it orphaned with the stamp kept. While the task is still in that column
+(`owedQueuedPromptOf`, `src/main/transition-engine/owed-queued-prompt.ts`), the next start opens on
+the record's own `prompt`, never the lineage's (`owedPromptOf`):
+
+- Startup recovery resumes the conversation with it on the command line, or keeps the record for
+  Resume when the resume command cannot carry it ([Crash recovery](crash-recovery.md)).
+- The Resume button leads with it, with no template, as it does for a `launch_failed_at` record. A
+  command the person chose from the Commands menu leads instead, and the owed message is dropped.
+- Opening the task (`plainResume`) declines, so the card keeps its Resume button and the record
+  keeps the message.
+
+A task in another column owes nothing: the message was for the column it left. Before #1235 a quit
+while the resume waited brought the agent back at a quiet prompt with no turn, and no turn-end row
+moved the card. The enter row that put the message on the queued command reads "Queued. It goes with
+the agent, which starts when the column has room." in the run log (`QUEUED_WITH_THE_AGENT`), not
+`Sent`.
+
 ## Resume on open
 
 A person opening a task the idle timeout paused resumes it at once, with no click and no settle
