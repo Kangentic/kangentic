@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Five pins on .github/workflows/*.yml that nothing else watches.
+// Six pins on .github/workflows/*.yml that nothing else watches.
 //
 // 1. Every Linux runner is pinned to Ubuntu 24.04. The node_modules and Playwright cache keys start
 //    with `runner.os`, which reads `Linux` on every Ubuntu release, so a job that drifts to a
@@ -35,6 +35,14 @@ import path from 'node:path';
 //    runs. Nothing in the repository parses the workflows, so the first to notice was a pushed run
 //    of signing-credentials.yml. A workflow that only runs on a schedule would have failed nightly
 //    with nothing in a pull request to show it.
+//
+// 6. No `actions/checkout` reads a `workflow_dispatch` input as its `ref:`. It reads the commit the
+//    workflow's `dispatch-ref` job resolved with scripts/verify-dispatch-ref.mjs instead. A dispatch
+//    run has main's cache scope, and a free-text ref can name a fork's pull ref or commit, whose
+//    install scripts could then write cache entries ci.yml and publish-protocol.yml restore. CodeQL's
+//    cache-poisoning query cannot hold this: it skips any job with a write permission (deploy-demo's
+//    build held Pages write and went unflagged), it credits no guard on a dispatch run, and codeql.yml
+//    has no pull_request trigger, so it sees a new workflow only after it merges.
 //
 // The collectors read the YAML with line-anchored regexes, like release-workflow-gates.test.ts,
 // because js-yaml is only a transitive dependency. A collector that quietly matches nothing would
@@ -1010,5 +1018,184 @@ describe('every one-line run: is one YAML string', () => {
       '      - run: echo trailing:',
     ].join('\n');
     expect(findUnreadableOneLineRuns([{ name: 'example.yml', source }]).map((entry) => entry.line)).toEqual([14, 15]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Pin 6: a checkout never reads a workflow_dispatch input as its ref
+// ---------------------------------------------------------------------------------------------
+
+/** What the guarded checkout reads, and the command the job that produces it must run. */
+const GUARDED_REF = '${{ needs.dispatch-ref.outputs.sha }}';
+const GUARD_COMMAND = 'run: node scripts/verify-dispatch-ref.mjs';
+
+/**
+ * Dispatch-input refs allowed through, each with why it cannot name a fork's code. Keyed by file
+ * and the exact `ref:` value.
+ */
+const ALLOWED_DISPATCH_REFS: { file: string; ref: string; reason: string }[] = [
+  {
+    file: 'release.yml',
+    ref: "${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref }}",
+    reason: 'a leading v makes it a branch or tag name, never a hex SHA or a refs/pull ref, and create-tag makes that tag',
+  },
+];
+
+interface CheckoutRef {
+  file: string;
+  line: number;
+  ref: string;
+}
+
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length;
+}
+
+/** The input names declared under `on: workflow_dispatch: inputs:`, or [] when it declares none. */
+function collectDispatchInputs(file: string, source: string): string[] {
+  const lines = normalizeLineEndings(source).split('\n');
+  const dispatchIndex = lines.findIndex((line) => /^\s+workflow_dispatch:\s*(#.*)?$/.test(line));
+  if (dispatchIndex === -1) return [];
+  const dispatchIndent = indentOf(lines[dispatchIndex]);
+  const names: string[] = [];
+  let inputsIndent = -1;
+  let nameIndent = -1;
+  for (let index = dispatchIndex + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (isBlankOrComment(line)) continue;
+    const indent = indentOf(line);
+    if (indent <= dispatchIndent) break;
+    if (inputsIndent === -1) {
+      if (/^\s+inputs:\s*(#.*)?$/.test(line)) inputsIndent = indent;
+      continue;
+    }
+    if (indent <= inputsIndent) break;
+    if (nameIndent === -1) nameIndent = indent;
+    if (indent !== nameIndent) continue;
+    const key = /^\s+([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(line);
+    if (!key) throw new Error(`${file}:${index + 1}: a workflow_dispatch input line this collector cannot read: ${line.trim()}`);
+    names.push(key[1]);
+  }
+  return names;
+}
+
+/** Every `ref:` on an actions/checkout step, with its line. */
+function collectCheckoutRefs(file: string, source: string): CheckoutRef[] {
+  const lines = normalizeLineEndings(source).split('\n');
+  const refs: CheckoutRef[] = [];
+  lines.forEach((line, usesIndex) => {
+    if (!/^\s*(-\s+)?uses:\s*actions\/checkout@/.test(line)) return;
+    // The step starts at the nearest `- ` at or above this line whose dash sits left of the key.
+    let stepStart = usesIndex;
+    while (stepStart >= 0 && !/^\s*-\s/.test(lines[stepStart])) stepStart -= 1;
+    if (stepStart < 0) throw new Error(`${file}:${usesIndex + 1}: an actions/checkout step with no list item above it`);
+    const dashIndent = indentOf(lines[stepStart]);
+    for (let index = stepStart + 1; index < lines.length; index += 1) {
+      const stepLine = lines[index];
+      if (isBlankOrComment(stepLine)) continue;
+      if (indentOf(stepLine) <= dashIndent) break;
+      const ref = /^\s+ref:\s*(.+)$/.exec(stepLine);
+      if (ref) refs.push({ file, line: index + 1, ref: cleanScalar(ref[1]) });
+    }
+  });
+  return refs;
+}
+
+function findUnguardedDispatchRefs(workflow: WorkflowFile): CheckoutRef[] {
+  const inputs = collectDispatchInputs(workflow.name, workflow.source);
+  if (inputs.length === 0) return [];
+  return collectCheckoutRefs(workflow.name, workflow.source).filter((checkout) => {
+    const readsDispatchInput = inputs.some((input) => new RegExp(`\\binputs\\.${input.replace(/-/g, '\\-')}\\b`).test(checkout.ref));
+    if (!readsDispatchInput) return false;
+    return !ALLOWED_DISPATCH_REFS.some((allowed) => allowed.file === workflow.name && allowed.ref === checkout.ref);
+  });
+}
+
+/** A workflow that checks out the guarded ref must define the job that produces it, running the guard. */
+function findMissingGuardJobs(workflow: WorkflowFile): string[] {
+  const checkouts = collectCheckoutRefs(workflow.name, workflow.source).filter((checkout) => checkout.ref === GUARDED_REF);
+  if (checkouts.length === 0) return [];
+  const problems: string[] = [];
+  if (!/^ {2}dispatch-ref:\s*$/m.test(workflow.source)) problems.push(`${workflow.name}: no dispatch-ref job`);
+  if (!workflow.source.includes(GUARD_COMMAND)) problems.push(`${workflow.name}: nothing runs ${GUARD_COMMAND}`);
+  if (!workflow.source.includes('sha: ${{ steps.verify.outputs.sha }}')) problems.push(`${workflow.name}: dispatch-ref does not output steps.verify.outputs.sha`);
+  if (!workflow.source.includes('REF: ${{ inputs.ref }}')) problems.push(`${workflow.name}: the guard step does not read inputs.ref as REF`);
+  return problems;
+}
+
+function formatUnguarded(unguarded: CheckoutRef[]): string {
+  return [
+    'An actions/checkout ref: reads a workflow_dispatch input. A dispatch run has main\'s cache scope, and a',
+    'free-text ref can name a fork\'s pull ref or commit. Add a dispatch-ref job that runs',
+    `scripts/verify-dispatch-ref.mjs and check out ${GUARDED_REF} (see app-nap-probe.yml):`,
+    ...unguarded.map((checkout) => `  ${checkout.file}:${checkout.line} ref: ${checkout.ref}`),
+  ].join('\n');
+}
+
+describe('a checkout never reads a workflow_dispatch input as its ref', () => {
+  it('reads the dispatch inputs and checkout refs it is meant to check (proves the collectors still match)', () => {
+    expect(collectDispatchInputs('app-nap-probe.yml', readWorkflowSource('app-nap-probe.yml'))).toEqual(['ref']);
+    expect(collectDispatchInputs('deploy-demo.yml', readWorkflowSource('deploy-demo.yml'))).toEqual(['ref']);
+    expect(collectDispatchInputs('release.yml', readWorkflowSource('release.yml'))).toEqual(['version']);
+    // Its ref input is declared under workflow_call only, and its dispatch declares none.
+    expect(collectDispatchInputs('demo-poster-gate.yml', readWorkflowSource('demo-poster-gate.yml'))).toEqual([]);
+
+    const guarded = readWorkflows().flatMap((workflow) => collectCheckoutRefs(workflow.name, workflow.source))
+      .filter((checkout) => checkout.ref === GUARDED_REF)
+      .map((checkout) => checkout.file);
+    expect(guarded.sort()).toEqual(['app-nap-probe.yml', 'deploy-demo.yml']);
+  });
+
+  it('finds none unguarded in the real workflows', () => {
+    const unguarded = readWorkflows().flatMap(findUnguardedDispatchRefs);
+    expect(unguarded, formatUnguarded(unguarded)).toEqual([]);
+  });
+
+  it('finds the guard job beside every guarded checkout', () => {
+    expect(readWorkflows().flatMap(findMissingGuardJobs)).toEqual([]);
+  });
+
+  it('still matches every allowlisted ref, so a stale entry cannot linger', () => {
+    for (const allowed of ALLOWED_DISPATCH_REFS) {
+      const refs = collectCheckoutRefs(allowed.file, readWorkflowSource(allowed.file)).map((checkout) => checkout.ref);
+      expect(refs, `${allowed.file} no longer checks out ${allowed.ref}`).toContain(allowed.ref);
+    }
+  });
+
+  it.each(['app-nap-probe.yml', 'deploy-demo.yml'])('catches inputs.ref put back into the real %s checkout', (workflowName) => {
+    const regressed = replaceExactly(readWorkflowSource(workflowName), `ref: ${GUARDED_REF}`, 'ref: ${{ inputs.ref }}');
+    const unguarded = findUnguardedDispatchRefs({ name: workflowName, source: regressed });
+    expect(unguarded.map((checkout) => checkout.ref)).toEqual(['${{ inputs.ref }}']);
+  });
+
+  it('catches the guard step dropped from the real app-nap-probe.yml', () => {
+    const regressed = replaceExactly(readWorkflowSource('app-nap-probe.yml'), GUARD_COMMAND, 'run: echo "sha=$REF" >> "$GITHUB_OUTPUT"');
+    expect(findMissingGuardJobs({ name: 'app-nap-probe.yml', source: regressed })).toEqual([
+      `app-nap-probe.yml: nothing runs ${GUARD_COMMAND}`,
+    ]);
+  });
+
+  it('reads a ref that names an input inside a larger expression, and a step whose uses is not its first key', () => {
+    const source = [
+      'on:',
+      '  workflow_dispatch:',
+      '    inputs:',
+      '      target:',
+      '        description: What to build',
+      '        required: true',
+      'jobs:',
+      '  build:',
+      '    steps:',
+      '      - name: Check out',
+      '        uses: actions/checkout@v7',
+      '        with:',
+      "          ref: ${{ inputs.target || 'main' }}",
+      '      - uses: actions/checkout@v7',
+      '        with:',
+      '          path: other',
+      '      - run: echo ref: ${{ inputs.target }}',
+    ].join('\n');
+    const unguarded = findUnguardedDispatchRefs({ name: 'example.yml', source });
+    expect(unguarded).toEqual([{ file: 'example.yml', line: 13, ref: "${{ inputs.target || 'main' }}" }]);
   });
 });
