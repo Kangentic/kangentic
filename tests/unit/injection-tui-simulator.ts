@@ -428,6 +428,13 @@ export class SimulatedSessionManager extends EventEmitter {
     this.userInputMarks.push(sessionId);
   }
 
+  /** Sessions `TerminalSubmit.submitKeystrokes` typed a command into (`SessionManager.markSystemSubmit`). */
+  readonly systemSubmitMarks: string[] = [];
+
+  markSystemSubmit(sessionId: string): void {
+    this.systemSubmitMarks.push(sessionId);
+  }
+
   /**
    * What `SessionManager.automatedKeysBlocker` answers: null (keys may go in)
    * unless a test sets it. Clearing it emits an `'activity'`, as the real

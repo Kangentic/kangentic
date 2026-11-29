@@ -1077,22 +1077,26 @@ async function settleTimeStoreEvidence(pending: PendingSessionIdReport): Promise
  *   Command Terminal Codex, signed in, that no one typed into for five minutes).
  *   A session where someone typed and the hook was lost has a conversation on
  *   disk and reads `present`, so it still reports.
- * - **A Command Terminal nobody typed into, for such an agent.** The store can
- *   read `present` for someone else's conversation: Codex counts any rollout in
- *   the same folder made since the spawn that no session of this run claimed, so
- *   a Codex outside Kangentic in that folder makes an untouched terminal look
- *   used (DESKTOP-36 on 0.65.0: a Command Terminal Codex 0.169.0 closed 100 s in
- *   with no keystroke on its trail, and `id_store=present`). `hasUserInput` is the
- *   direct fact: any key or paste sets it, and a resumed terminal starts with it.
- *   Only for a Command Terminal (`transient`), because a board task's injected
- *   command is written as the system's and never sets it, and only for an agent
- *   that declares `conversationStartsAtFirstPrompt`: one that makes its
- *   conversation at launch (Claude) has a real miss when its store reads `present`.
+ * - **A session nobody typed into, for such an agent.** The store can read
+ *   `present` for someone else's conversation: Codex counts any rollout in the
+ *   same folder made since the spawn that no session of this run claimed, so a
+ *   Codex outside Kangentic in that folder, or a sibling that missed its id too,
+ *   makes an untouched session look used (DESKTOP-36 on 0.65.0: a Command
+ *   Terminal Codex 0.169.0 closed 100 s in with no keystroke on its trail, and a
+ *   board task Codex 0.172.0 that startup recovery started with no prompt, among
+ *   five Codex launches in one burst, both `id_store=present`). `hasUserInput` is
+ *   the direct fact: any key or paste sets it, and a resumed terminal starts with
+ *   it. A board session also needs `hasSystemSubmit` unset, because a column's
+ *   injected command is typed as the system's and never sets `hasUserInput`. A
+ *   Command Terminal (`transient`) is judged on `hasUserInput` alone.
+ *   Only for an agent that declares `conversationStartsAtFirstPrompt`: one that
+ *   makes its conversation at launch (Claude) has a real miss when its store
+ *   reads `present`.
  *
  * The caller has already sent a death at start to the launch report, which asks
  * the same question of the same facts.
  */
-function explainedByUntouchedTerminal(
+function explainedByUnusedSession(
   pending: Pick<PendingSessionIdReport, 'session' | 'conversationStartsAtFirstPrompt'>,
   outcomeKind: SessionIdCaptureOutcome['kind'],
   idStore: SessionIdStoreEvidence | 'unknown',
@@ -1100,7 +1104,12 @@ function explainedByUntouchedTerminal(
   const session = pending.session;
   if (outcomeKind !== 'never' || session.openingPrompt !== 'none' || typeof session.promptObservedAt === 'number') return false;
   if (idStore === 'absent') return true;
-  return session.transient === true && session.hasUserInput !== true && pending.conversationStartsAtFirstPrompt;
+  if (session.hasUserInput === true || !pending.conversationStartsAtFirstPrompt) return false;
+  // A Command Terminal is judged on `hasUserInput` alone.
+  if (session.transient === true) return true;
+  // A board session also needs no system submit, because a column's auto_command is typed as
+  // the system's and never sets `hasUserInput`.
+  return session.hasSystemSubmit !== true;
 }
 
 /**
@@ -1376,7 +1385,7 @@ export function reportSessionIdCaptureOutcome(
       console.warn(`[AGENT-LAUNCH] session=${sessionId.slice(0, 8)} stage=agent_exited cause=no_conversation agent=${agent} already_reported=yes`);
       return;
     }
-    if (explainedByUntouchedTerminal(untouchedFacts, outcome.kind, idStore)) {
+    if (explainedByUnusedSession(untouchedFacts, outcome.kind, idStore)) {
       // The local log still says so: nobody used it, and no event will.
       console.warn(`[session-manager] ${agent} gave no session ID for session ${sessionId.slice(0, 8)}: no prompt reached it and nobody used it, so nothing is reported.`);
       return;
@@ -1439,8 +1448,11 @@ export function reportSessionIdCaptureOutcome(
       // tells a conversation that never existed from one the capture missed.
       // And after the wait above, so the prompt of the id's own turn counts.
       prompt_seen: observedTag(session.promptObservedAt),
-      // Whether anyone typed or pasted into it, the fact an untouched Command Terminal is judged on (DESKTOP-36).
+      // Whether anyone typed or pasted into it, the fact an untouched session is judged on (DESKTOP-36).
       user_input: session.hasUserInput === true ? 'yes' : 'no',
+      // Whether Kangentic typed a command into it (an auto_command, a typed opening), the fact an
+      // untouched board session is judged on beside `user_input` (DESKTOP-36).
+      system_submit: session.hasSystemSubmit === true ? 'yes' : 'no',
       // Which sign said the agent ran: `synthetic_event` is a stand-in for any shell output,
       // which a cmd error line that ran nothing also feeds (DESKTOP-4Z).
       agent_ran_by: session.agentRanBy ?? (typeof session.agentRanAt === 'number' ? 'unknown' : 'not_run'),

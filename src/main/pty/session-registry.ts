@@ -137,6 +137,14 @@ export interface ManagedSession {
    */
   hasUserInput?: boolean;
   /**
+   * Kangentic typed a command into this session as keystrokes
+   * (`TerminalSubmit.submitKeystrokes`: a column's auto_command, a typed opening, a recap), which
+   * writes with the `system` origin and never sets `hasUserInput`. Set once by
+   * `SessionManager.markSystemSubmit`. Main-only: the session-id capture report reads it to tell
+   * a board session nothing was submitted to from one whose column typed into it (DESKTOP-36).
+   */
+  hasSystemSubmit?: boolean;
+  /**
    * For a transient session, epoch ms of the agent's own SessionEnd hook (a
    * `/exit`), cleared by a later SessionStart (a `/clear` ends and starts in
    * one go). While it is set the agent-absence sweep may judge the session

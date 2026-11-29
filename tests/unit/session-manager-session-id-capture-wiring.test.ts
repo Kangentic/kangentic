@@ -570,6 +570,59 @@ describe('a session started with no opening prompt', () => {
     });
   });
 
+  // Sentry DESKTOP-36 on 0.65.0, its second event: a board task Codex that startup recovery started
+  // with no prompt, still running at the ceiling, `present` at the settle. The row's own
+  // `hasSystemSubmit`, set by `markSystemSubmit` (which `TerminalSubmit.submitKeystrokes` calls for a
+  // column's command), decides beside `hasUserInput`.
+  describe('markSystemSubmit', () => {
+    it('does nothing for a session the registry does not hold', () => {
+      const manager = makeManager();
+      expect(() => manager.markSystemSubmit('no-such-session')).not.toThrow();
+      manager.dispose();
+    });
+  });
+
+  describe('a board task startup recovery started, whose store reads present at the settle', () => {
+    async function spawnRecoveredTask(manager: SessionManager): Promise<string> {
+      const agentParser = makeAgentParser();
+      const runtime = agentParser.runtime as { sessionId: Record<string, unknown> };
+      runtime.sessionId.conversationStartsAtFirstPrompt = true;
+      const session = await manager.spawn({
+        taskId: 'task-1',
+        projectId: 'project-1',
+        command: 'agent',
+        cwd: tmpDir,
+        agentParser,
+        agentName: 'codex',
+        openingPrompt: 'none',
+        startPath: 'startup_recovery',
+      });
+      return session.id;
+    }
+
+    beforeEach(() => {
+      storeEvidence.mockResolvedValueOnce('absent').mockResolvedValue('present');
+    });
+
+    it('reports nothing for one nothing was submitted to', async () => {
+      const manager = makeManager();
+      await spawnRecoveredTask(manager);
+      await vi.advanceTimersByTimeAsync(SessionIdManager.CAPTURE_CEILING_MS + 10);
+      expect(storeEvidence).toHaveBeenCalledTimes(2);
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    it('reports one its column typed a command into, with system_submit yes', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnRecoveredTask(manager);
+      manager.markSystemSubmit(sessionId);
+      await vi.advanceTimersByTimeAsync(SessionIdManager.CAPTURE_CEILING_MS + 10);
+      expect(reportsNamed('AgentSessionIdNotCapturedError')[0]?.tags).toMatchObject({
+        start_path: 'startup_recovery', settled_by: 'ceiling', system_submit: 'yes', user_input: 'no', id_store: 'present',
+      });
+    });
+  });
+
   // Sentry DESKTOP-4Z: the PTY tracker's stand-in for shell output marked a cmd error line as an agent that ran.
   it('names the stand-in prompt as the sign the agent ran', async () => {
     const manager = makeManager();
