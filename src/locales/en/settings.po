@@ -3250,6 +3250,10 @@ msgid "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth cac
 msgstr "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth caches for the Kangentic browser. Saved URLs are kept."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "With an error on a Mac, whether App Nap was held off"
+msgstr "With an error on a Mac, whether App Nap was held off"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
 msgstr "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
 

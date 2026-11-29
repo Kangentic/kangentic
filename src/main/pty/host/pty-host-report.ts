@@ -16,13 +16,16 @@ import fs from 'node:fs';
 import { createChokepointReporter, sendHandledFailure } from '../../analytics/handled-report';
 import { atomicWriteJson } from '../../config/board-config/atomic-write';
 import { redactEventText } from '../../analytics/redact-event-paths';
+import { noteAppNapHostFailure } from '../../analytics/run-state-tags';
 import { DEFAULT_STDERR_TAIL_BYTES, watchdogLine, watchdogLineCount } from '../../utility-process/stderr-tail';
-import { fromPtyHostError, type PtyHostEvent } from './protocol';
+import { APP_NAP_HOST_FAILURE_CODES, fromPtyHostError, type PtyHostEvent } from './protocol';
 
 const hostFailureReporter = createChokepointReporter('pty_host');
 
 /** Report one `handledError` the host relayed. The host sends each code once per run already. */
 export function reportPtyHostHandledError(event: Extract<PtyHostEvent, { type: 'handledError' }>): void {
+  // The host's App Nap opt-out failed: every event says so, whatever main holds.
+  if (APP_NAP_HOST_FAILURE_CODES.has(event.code)) noteAppNapHostFailure();
   hostFailureReporter.report(fromPtyHostError(event.error), { tags: { code: event.code } });
 }
 

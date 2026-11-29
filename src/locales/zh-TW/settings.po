@@ -3395,6 +3395,10 @@ msgid "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth cac
 msgstr "清除 Kangentic 瀏覽器的 Cookie、localStorage、IndexedDB、Service Worker 及 HTTP/驗證快取。已儲存的 URL 會保留。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "With an error on a Mac, whether App Nap was held off"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
 msgstr ""
 

@@ -1457,9 +1457,9 @@ describe('tagTruncatedStack', () => {
  * own values `run-state-tags.test.ts` pins).
  */
 describe('beforeSendEvent: the run-state tags', () => {
-  const RUN_STATE_TAGS = ['since_wake', 'cpu_speed_limit', 'run_uptime', 'main_window', 'app_focused', 'background_for'];
+  const RUN_STATE_TAGS = ['since_wake', 'cpu_speed_limit', 'run_uptime', 'main_window', 'app_focused', 'background_for', 'app_nap_activity'];
 
-  it('puts all six on an ordinary event, handled or not', () => {
+  it('puts all seven on an ordinary event, handled or not', () => {
     const returned = beforeSendEvent({ message: 'Handled ipc_handler failure: TypeError', tags: { source: 'ipc_handler' } }, {});
     for (const tag of RUN_STATE_TAGS) expect(returned?.tags, tag).toHaveProperty(tag);
     expect(returned?.tags?.source).toBe('ipc_handler');

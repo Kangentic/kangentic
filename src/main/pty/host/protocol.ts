@@ -32,6 +32,7 @@ import type { WriteOrigin } from '../prompt-draft-ledger';
 import type { FromPtyHostPortMessage, ScrollbackInvokeResult } from '../../../shared/pty-port-protocol';
 import type { AgentExitWaitResult } from './exited-root-wait';
 import type { HelperSessionRecord, RemoteHostRequest } from '../../remote/protocol/messages';
+import type { AppNapCheckResult } from '../../platform/app-nap-activity';
 
 /** Where and how to spawn one PTY, plus the session state the host keeps. */
 export interface PtyHostSpawnParams {
@@ -124,7 +125,27 @@ export type PtyHostHandledErrorCode =
   | 'remote_frame'
   /** The helper's listening-ports read failed, so every forward for the host stays waiting. */
   | 'port_forward_poll'
+  /** macOS: koffi, libobjc or a class would not load, so the host takes no App Nap opt-out this run. */
+  | 'app_nap_load'
+  /** macOS: the host's App Nap activity would not begin, end or pass its self-check (`app-nap-activity.ts`). */
+  | 'app_nap_begin'
+  | 'app_nap_end'
+  | 'app_nap_check'
+  /** The host's App Nap holder threw on a session change. */
+  | 'app_nap_holder'
   | 'uncaught';
+
+/**
+ * The host codes that mean its App Nap activity no longer runs this run, so main's
+ * `app_nap_activity` tag reads `failed` (`pty-host-report.ts`). The holder's code is
+ * not one: the holder keeps running after a listener throws.
+ */
+export const APP_NAP_HOST_FAILURE_CODES: ReadonlySet<PtyHostHandledErrorCode> = new Set<PtyHostHandledErrorCode>([
+  'app_nap_load',
+  'app_nap_begin',
+  'app_nap_end',
+  'app_nap_check',
+]);
 
 /** A short-lived PTY with no session behind it (the Claude model picker
  *  probe, the Antigravity print runner): its output goes back to main raw,
@@ -459,6 +480,10 @@ export interface PtyHostRequestMap {
   /** Spawn a raw PTY (no session). `write`, `resizePty` and `kill` reach it
    *  by its ptyId like any other; its output arrives as `rawData`. */
   spawnRaw: { params: PtyHostRawSpawnParams; result: PtyHostRawSpawnResult };
+  /** macOS: begin and end one App Nap activity in this host, after the launch
+   *  settles (`app-nap-activity.ts`). A core with no activity, such as the
+   *  in-process fallback, answers `unsupported`. */
+  appNapSelfCheck: { params: Record<string, never>; result: AppNapCheckResult };
   /** Dev builds only (a production host refuses every `dev*` method):
    *  open the round-trip probe's window (`pty-round-trip-probe.ts`). */
   devArmRoundTripProbe: { params: { durationMs: number }; result: { armedAt: number; armedUntil: number } };

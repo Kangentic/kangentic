@@ -1,0 +1,97 @@
+name: App Nap probe
+
+# Hides a running Kangentic with one mock agent working, on GitHub's xcode-27
+# image (macOS 27, arm64), and records each process's thread priorities, its
+# `taskinfo` role and App Nap suppression, and main's timer lateness every 5 s
+# for 3 minutes (scripts/app-nap-probe.mjs). The job summary has the table and
+# the artifact has every raw reading.
+#
+# What only this catches: App Nap and the macOS 27 background clamp on real
+# macOS 27. Sentry DESKTOP-63 and DESKTOP-43 came from a Mac on 27.0.1, nobody
+# on the team has a Mac, and the packaged smoke (package-smoke.yml) only proves
+# the koffi calls run, not what App Nap does to a hidden app. Run it on `main`
+# first: if the runner never clamps a hidden Kangentic, the field tags
+# (`app_nap_activity`) are the only evidence. If it does, run it on the branch
+# that holds the opt-out and compare. Intel cannot be probed: xcode-27 is arm64
+# only.
+#
+# Cost: one of the account's 5 macOS slots for about 15 minutes, only while a
+# person runs it. Manual only (workflow_dispatch, no PR or push trigger), so it
+# costs no pull request a slot or a fix round, and it is not a required check.
+# It fails only when it cannot read the processes or get an agent working,
+# never on what it measures.
+#
+# The probe and the app can be two commits: `ref` is checked out and built as
+# the app, and this workflow's own commit supplies the probe script and the
+# mock agent, since the commit probed may predate them. GitHub dispatches a
+# workflow only once its file is on the default branch, so the first runs come
+# after the change that adds it merges: `ref` set to the last commit before the
+# opt-out (the before run), then `ref: main` (the after run).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build and probe
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-nap-probe-${{ inputs.ref }}
+  cancel-in-progress: true
+
+# Builds what release.yml ships, so it skips onnxruntime-node's CUDA download
+# the same way. The note at the top of ci.yml has the details.
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
+jobs:
+  probe:
+    name: App Nap probe (macOS 27, ${{ inputs.ref }})
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - name: Check out the app to probe
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          path: app
+      - name: Check out the probe
+        uses: actions/checkout@v7
+        with:
+          path: probe
+          sparse-checkout: |
+            scripts/app-nap-probe.mjs
+            tests/fixtures/mock-claude-perf.js
+          sparse-checkout-cone-mode: false
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install dependencies (npm ci)
+        working-directory: app
+        run: npm ci
+      # Sentry tokens empty on purpose: a local-shaped build, and build.js
+      # prints that it skipped the symbol upload.
+      - name: Build (npm run build)
+        working-directory: app
+        run: npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          KANGENTIC_SENTRY_TOKEN: ''
+          SENTRY_AUTH_TOKEN: ''
+      - name: Say which macOS this is
+        run: sw_vers
+      - name: Run the probe
+        run: node probe/scripts/app-nap-probe.mjs --app-root app --out "$RUNNER_TEMP/app-nap-probe" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Upload the readings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-nap-probe
+          path: ${{ runner.temp }}/app-nap-probe
+          if-no-files-found: ignore
+          retention-days: 14

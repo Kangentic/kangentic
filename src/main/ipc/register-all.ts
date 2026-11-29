@@ -17,7 +17,8 @@ import { UtilityPtyHostTransport } from '../pty/host/utility-pty-host-transport'
 import { setSqliteBusyContextSource } from '../analytics/error-reporting';
 import { buildSqliteBusyContext, SQLITE_BUSY_LOOKBACK_MS } from '../diagnostics/sqlite-busy-holders';
 import { setHostMemoryCensusRequester } from '../diagnostics/host-memory-census';
-import { requestHostMemoryCensus } from '../pty/host/pty-host-client';
+import { requestHostMemoryCensus, requestPtyHostAppNapCheck } from '../pty/host/pty-host-client';
+import { setPtyHostAppNapCheckRequester } from '../platform/app-nap-main';
 import { PTY_HOST_STALL_AT_QUIT_FILE_NAME } from '../pty/host/pty-host-report';
 import { setOffMainExecutor } from '../utility-process/off-main-exec';
 import { setOffMainPtySpawner } from '../utility-process/off-main-pty';
@@ -177,6 +178,8 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   // transport: the session manager's client is its own, and a second client
   // on the transport would take its events.
   setHostMemoryCensusRequester((request, timeoutMs) => requestHostMemoryCensus(ptyHostTransport, request, timeoutMs));
+  // macOS: main's App Nap self-check asks the host to begin and end one of its own.
+  setPtyHostAppNapCheckRequester((timeoutMs) => requestPtyHostAppNapCheck(ptyHostTransport, timeoutMs));
   // What each agent CLI answered on an earlier launch, so listing the agents
   // starts no CLI nobody is using (agent-probe-store.ts). Main is the only
   // process that turns it on.

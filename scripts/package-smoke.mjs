@@ -31,7 +31,10 @@
  *      (src/main/pty/process-tag/), which loads koffi on Windows and macOS. The
  *      afterPack probe loads koffi the same way and calls into it once; this
  *      step proves the readers built on it find and stop a real process;
- *   6. quits with the first terminal still running, and requires exit code 0 inside
+ *   6. on macOS, waits for the App Nap self-check to say main and the pty host
+ *      each began and ended one `NSProcessInfo` activity through koffi
+ *      (`requiredLinesFor`);
+ *   7. quits with the first terminal still running, and requires exit code 0 inside
  *      the bound. On Windows and Linux that is a user's quit (the window
  *      closes); on macOS it is SIGTERM (see `quitRouteFor`). Both run the PTY
  *      exit drain, which prints how long the quit waited for the pty host.
@@ -131,7 +134,46 @@ export const FAILURE_MARKERS = [
     sourceText: '[PTY-HOST] Toolhelp process listing failed',
     reason: "the background-shell watcher's Toolhelp listing failed and fell back to PowerShell",
   },
+  {
+    pattern: /\[APP-NAP\] main activity check failed/,
+    sourceText: '[APP-NAP] main activity check failed',
+    reason: 'main could not begin and end the macOS App Nap activity through koffi',
+  },
+  {
+    pattern: /\[APP-NAP\] pty host activity check failed/,
+    sourceText: '[APP-NAP] pty host activity check failed',
+    reason: 'the pty host could not begin and end the macOS App Nap activity through koffi, or did not answer',
+  },
 ];
+
+/**
+ * Lines a platform's run must print, each with the source text it matches
+ * (pinned against `src/main` like the failure markers). On macOS, once the
+ * boot settles, main begins and ends one App Nap activity and asks the pty host
+ * to do the same (`src/main/platform/app-nap-main.ts`). No step here starts an
+ * agent, so those checks are the only proof the packaged app can make the
+ * native call in each process. A skipped check prints no pass, so it fails too.
+ */
+export function requiredLinesFor(platform) {
+  if (platform !== 'darwin') return [];
+  return [
+    {
+      text: '[APP-NAP] main activity check passed',
+      sourceText: '[APP-NAP] main activity check passed',
+      reason: 'main never reported that it could begin and end the macOS App Nap activity',
+    },
+    {
+      text: '[APP-NAP] pty host activity check passed',
+      sourceText: '[APP-NAP] pty host activity check passed',
+      reason: 'the pty host never reported that it could begin and end the macOS App Nap activity',
+    },
+  ];
+}
+
+/** The required lines none of `lines` carries. */
+export function missingRequiredLines(required, lines) {
+  return required.filter((entry) => !lines.some((line) => line.includes(entry.text)));
+}
 
 const PHASE_TIMEOUTS_MS = {
   bridge: 120_000,
@@ -140,6 +182,8 @@ const PHASE_TIMEOUTS_MS = {
   graph: 60_000,
   dictation: 60_000,
   reap: 45_000,
+  // Past boot-settle.ts's 90 s cap, after which main runs the App Nap self-check.
+  requiredLines: 120_000,
   quit: 30_000,
 };
 const OVERALL_TIMEOUT_MS = 6 * 60_000;
@@ -527,6 +571,24 @@ async function main() {
     leftoverStopped = true;
     say(`deleting the task stopped process ${leftoverPid} (the task reap in the pty host)`);
 
+    const required = requiredLinesFor(process.platform);
+    if (required.length === 0) say(`no lines to wait for on ${process.platform}`);
+    else {
+      const logDirectories = [path.join(dataDir, 'logs'), path.join(repository, '.kangentic', 'logs')];
+      const readRunLines = () => [
+        ...readLogLines(logDirectories),
+        ...(fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8').split(/\r?\n/) : []),
+      ];
+      try {
+        await pollUntil('Waiting for the lines this platform must print', PHASE_TIMEOUTS_MS.requiredLines, async () => (
+          missingRequiredLines(required, readRunLines()).length === 0 ? true : undefined
+        ));
+        say(`printed ${required.map((entry) => entry.text).join(', ')}`);
+      } catch {
+        for (const entry of missingRequiredLines(required, readRunLines())) failures.push(`${entry.reason} (no "${entry.text}" line)`);
+      }
+    }
+
     const route = quitRouteFor(process.platform);
     if (route === 'close-window') page.fire('window.electronAPI.window.close()');
     else process.kill(child.pid, 'SIGTERM');
@@ -585,6 +647,8 @@ export const __testing = {
   LEFTOVER_COMMAND,
   DICTATION_SMOKE_OPTIONS,
   FAILURE_MARKERS,
+  requiredLinesFor,
+  missingRequiredLines,
   resolveAppExecutable,
   quitRouteFor,
   launchArguments,
