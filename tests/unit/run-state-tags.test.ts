@@ -1,7 +1,8 @@
 /**
- * The five run-state tags every Sentry event carries (`run-state-tags.ts`): how
+ * The six run-state tags every Sentry event carries (`run-state-tags.ts`): how
  * long ago the machine woke, the CPU speed limit, this run's uptime, the main
- * window's state and whether the app is focused. They exist so a timeout, a
+ * window's state, whether the app is focused and for how long it has not been.
+ * They exist so a timeout, a
  * stall or a missing frame says what the machine was doing on its first event
  * (Sentry DESKTOP-46 needed three releases to collect three of them). A wrong
  * value here misleads every investigation that reads it, and a throw would cost
@@ -15,6 +16,7 @@ import { runStateTags, setRunStateSource, type WindowStateReadable } from '../..
 import { initRunUptimeTracking, resetRunUptimeForTests } from '../../src/main/analytics/run-uptime';
 import { noteCpuSpeedLimit, resetCpuSpeedLimitForTests } from '../../src/main/browser/cpu-speed-limit';
 import { noteWake, resetWakeClockForTests } from '../../src/main/browser/wake-clock';
+import { noteAppBlur, resetFocusClockForTests } from '../../src/main/analytics/focus-clock';
 
 const NOW = Date.UTC(2026, 10, 25, 12, 0, 0);
 
@@ -33,6 +35,7 @@ beforeEach(() => {
   resetWakeClockForTests();
   resetCpuSpeedLimitForTests();
   resetRunUptimeForTests();
+  resetFocusClockForTests();
   setRunStateSource(null);
 });
 
@@ -50,6 +53,7 @@ describe('runStateTags', () => {
       run_uptime: 'unknown',
       main_window: 'unknown',
       app_focused: 'unknown',
+      background_for: 'unknown',
     });
   });
 
@@ -65,6 +69,7 @@ describe('runStateTags', () => {
       run_uptime: '5-30m',
       main_window: 'minimized',
       app_focused: 'yes',
+      background_for: 'focused',
     });
   });
 
@@ -90,6 +95,52 @@ describe('runStateTags', () => {
       appFocused: () => { throw new Error('Object has been destroyed'); },
     });
     expect(runStateTags(NOW)).toMatchObject({ main_window: 'unknown', app_focused: 'unknown' });
+  });
+
+  // Sentry DESKTOP-63 and DESKTOP-43 fired with the app in the background and could not say
+  // for how long, which is what decides whether the OS was throttling it.
+  describe('background_for', () => {
+    it('reads focused while a window holds the focus, whatever the last blur', () => {
+      noteAppBlur(NOW - 45 * 60_000);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => true });
+      expect(runStateTags(NOW).background_for).toBe('focused');
+    });
+
+    it.each([
+      [10_000, '<1m'],
+      [59_999, '<1m'],
+      [60_000, '1-5m'],
+      [4 * 60_000, '1-5m'],
+      [5 * 60_000, '5-30m'],
+      [29 * 60_000, '5-30m'],
+      [30 * 60_000, '30m+'],
+      [8 * 3_600_000, '30m+'],
+    ] as const)('buckets a blur %i ms ago as %s', (sinceBlurMs, expected) => {
+      noteAppBlur(NOW - sinceBlurMs);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => false });
+      expect(runStateTags(NOW).background_for).toBe(expected);
+    });
+
+    it('counts from the newest blur', () => {
+      noteAppBlur(NOW - 40 * 60_000);
+      noteAppBlur(NOW - 20_000);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => false });
+      expect(runStateTags(NOW).background_for).toBe('<1m');
+    });
+
+    it('reads never for an app that has not held the focus this run, as after a launch at login', () => {
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => false });
+      expect(runStateTags(NOW).background_for).toBe('never');
+    });
+
+    it('reads unknown when the focus cannot be read, never a bucket from a stale stamp', () => {
+      noteAppBlur(NOW - 10_000);
+      setRunStateSource({
+        mainWindow: () => windowIn('visible'),
+        appFocused: () => { throw new Error('Object has been destroyed'); },
+      });
+      expect(runStateTags(NOW)).toMatchObject({ app_focused: 'unknown', background_for: 'unknown' });
+    });
   });
 
   it('holds only fixed words, so nothing a user wrote can ride a tag', () => {

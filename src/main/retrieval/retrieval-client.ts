@@ -33,6 +33,7 @@ import { app, utilityProcess, type UtilityProcess } from 'electron';
 import { PATHS } from '../config/paths';
 import { recordRelayedSyncSpan } from '../diagnostics/event-loop-lag';
 import { recordRetrievalWriteHold } from '../diagnostics/sqlite-busy-holders';
+import { MAIN_TIMER_LATE_MS, lateTimerBucket } from '../utility-process/late-timer';
 import { unpacked } from '../utility-process/paths';
 import { UtilityRestartPolicy } from '../utility-process/restart-policy';
 import { StderrTail, UTILITY_PROCESS_STDIO, captureWorkerStderr, watchdogLine } from '../utility-process/stderr-tail';
@@ -201,29 +202,73 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       return null;
     }
     this.child = child;
+    // Whether the child launched at all, for a ready timeout's report: a worker
+    // that never spawned is not one that spawned and stayed silent.
+    let spawned = false;
+    child.once('spawn', () => {
+      spawned = true;
+    });
     const stderrTail = new StderrTail();
     this.childStderr = stderrTail;
     this.watchdogLinesAtLastMessage = 0;
     this.checkpointHoldSince = null;
     captureWorkerStderr(child, stderrTail, !app.isPackaged);
-    let markReady: () => void = () => undefined;
+    let resolveReady: () => void = () => undefined;
     let failReady: (error: Error) => void = () => undefined;
     this.ready = new Promise<void>((resolve, reject) => {
-      markReady = resolve;
+      resolveReady = resolve;
       failReady = reject;
     });
     this.failReady = failReady;
+    // Set the moment `ready` is handled, before any promise callback runs, so
+    // a ready timer that fired just ahead of it can tell.
+    let readySeen = false;
+    const markReady = (): void => {
+      readySeen = true;
+      resolveReady();
+    };
     // A caller awaiting readiness gets the rejection; nobody else must see it
     // as unhandled.
     this.ready.catch(() => undefined);
-    const readyTimer = setTimeout(() => {
-      if (child !== this.child) return;
+    // The ready timer runs on main. When main itself did not run for most of
+    // the window (a held loop, or a background app the OS was not scheduling:
+    // Sentry DESKTOP-63, 12 timeouts with no stderr), it measured main, not the
+    // worker. So a timer that fired over MAIN_TIMER_LATE_MS late is re-armed
+    // once, and every firing first gives a `ready` queued behind it one turn.
+    let readyTimer: ReturnType<typeof setTimeout> | null = null;
+    let rearmed = false;
+    const armReadyTimer = (): void => {
+      const armedAt = Date.now();
+      readyTimer = setTimeout(() => {
+        const lateMs = Math.max(0, Date.now() - armedAt - READY_TIMEOUT_MS);
+        // An Electron utility-process message is its own task on main's loop,
+        // and one that arrived while main was held can still be queued behind
+        // this timer. One turn lets it run first.
+        setImmediate(() => onReadyTimer(lateMs));
+      }, READY_TIMEOUT_MS);
+      readyTimer.unref();
+    };
+    const onReadyTimer = (lateMs: number): void => {
+      if (readySeen || child !== this.child) return;
+      if (lateMs > MAIN_TIMER_LATE_MS && !rearmed) {
+        rearmed = true;
+        console.info(`[retrieval] the retrieval worker's ready timer fired ${Math.round(lateMs / 1000)} s late; main's loop did not run, waiting again`);
+        armReadyTimer();
+        return;
+      }
       console.warn('[retrieval] the retrieval worker did not start in time; restarting it');
-      this.restartPolicy.recordCrash(null, stderrTail, { cause: 'ready_timeout' });
+      this.restartPolicy.recordCrash(null, stderrTail, {
+        cause: 'ready_timeout',
+        spawned,
+        readyTimerLate: lateTimerBucket(lateMs),
+      });
       this.drop(new RetrievalUnavailableError('The retrieval worker did not start in time'));
-    }, READY_TIMEOUT_MS);
-    readyTimer.unref();
-    const clearReadyTimer = (): void => clearTimeout(readyTimer);
+    };
+    armReadyTimer();
+    const clearReadyTimer = (): void => {
+      if (readyTimer) clearTimeout(readyTimer);
+      readyTimer = null;
+    };
     // report-ok: the timer goes however readiness ended. A rejection is a
     // RetrievalUnavailableError that a waiting call gets. A crash or a late start behind it
     // goes to restartPolicy.recordCrash, and a drop on purpose is no failure.

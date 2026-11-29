@@ -58,6 +58,7 @@ import { crashNoticeHolder } from './analytics/crash-notice';
 import { initUsageAnalytics, trackUpdateOutcome } from './analytics/usage';
 import { initRunUptimeTracking, checkpointRunUptime, recordRunExit, previousRunLaunchProps, previousRunLastAliveAt, previousRunLogLine, peekPreviousRun, RUN_UPTIME_CHECKPOINT_INTERVAL_MS } from './analytics/run-uptime';
 import { setRunStateSource } from './analytics/run-state-tags';
+import { noteAppBlur } from './analytics/focus-clock';
 import { readPendingGpuEscalation, clearGpuEscalation, isEscalationFromCurrentRun, gpuEndedPreviousRun, summarizeGpuFaults, shouldReportEscalation, buildGpuProcessContext, createWebglAvailabilityGate, readGpuGraphicsStatus } from './diagnostics/gpu-health';
 import { trackSettingsSnapshot } from './analytics/settings-snapshot';
 import { resolveClientId } from './analytics/client-id';
@@ -1119,12 +1120,14 @@ if (!isEphemeral && !isE2ETest) {
 skipConsoleListHelper();
 
 let mainWindow: BrowserWindow | null = null;
-// The window reads behind the `main_window` and `app_focused` tags every Sentry
-// event carries (`analytics/run-state-tags.ts`). Read when an event is sent.
+// The window reads behind the `main_window`, `app_focused` and `background_for`
+// tags every Sentry event carries (`analytics/run-state-tags.ts`). Read when an
+// event is sent. The blur stamp is what `background_for` counts from.
 setRunStateSource({
   mainWindow: () => mainWindow,
   appFocused: () => BrowserWindow.getFocusedWindow() !== null,
 });
+app.on('browser-window-blur', () => noteAppBlur(Date.now()));
 let activateAllProjectsTimer: ReturnType<typeof setTimeout> | null = null;
 let mcpServerHandle: McpHttpServerHandle | null = null;
 // Whether the whenReady body has finished DECIDING mcpServerHandle. The handle

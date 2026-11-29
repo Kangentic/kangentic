@@ -1,6 +1,6 @@
 /**
  * What the machine and the app's window were doing when an event was sent, as
- * five fixed-enum tags `beforeSendEvent` puts on every event that is not a
+ * six fixed-enum tags `beforeSendEvent` puts on every event that is not a
  * native crash (`error-reporting.ts`).
  *
  * Sentry DESKTOP-46 took three releases to learn three of these for one report:
@@ -15,13 +15,18 @@
  * - `main_window`: `visible`, `minimized`, `hidden`, `none` (no window yet, or
  *   it was destroyed), or `unknown` (nothing registered a window to read).
  * - `app_focused`: whether any Kangentic window holds the OS focus.
+ * - `background_for`: `focused`, or how long since a Kangentic window last
+ *   held the focus (`focus-clock.ts`), or `never` this run. Sentry DESKTOP-63
+ *   and DESKTOP-43 fired in the background and could not say for how long.
  *
  * No electron import: `src/main/index.ts` registers the window reads, as it
- * stamps the wake clock. Every value is a fixed word, never a title or a path.
+ * stamps the wake and focus clocks. Every value is a fixed word, never a title
+ * or a path.
  */
 
 import { cpuSpeedLimitBucket } from '../browser/cpu-speed-limit';
 import { sinceWakeBucket } from '../browser/wake-clock';
+import { backgroundForBucket } from './focus-clock';
 import { currentRunUptimeBucket } from './run-uptime';
 
 export type MainWindowState = 'visible' | 'minimized' | 'hidden' | 'none' | 'unknown';
@@ -60,23 +65,26 @@ function readMainWindowState(): MainWindowState {
   }
 }
 
-function readAppFocused(): 'yes' | 'no' | 'unknown' {
-  if (!source) return 'unknown';
+/** Whether a Kangentic window holds the OS focus, or null when it cannot be read. */
+function readFocusedNow(): boolean | null {
+  if (!source) return null;
   try {
-    return source.appFocused() ? 'yes' : 'no';
+    return source.appFocused();
   } catch {
-    // report-ok: a window torn down mid-read; the tag reads unknown and the event still goes.
-    return 'unknown';
+    // report-ok: a window torn down mid-read; the tags read unknown and the event still goes.
+    return null;
   }
 }
 
-/** The five tags, read now. Never throws. */
+/** The six tags, read now. Never throws. */
 export function runStateTags(now: number = Date.now()): Record<string, string> {
+  const focusedNow = readFocusedNow();
   return {
     since_wake: sinceWakeBucket(now),
     cpu_speed_limit: cpuSpeedLimitBucket(),
     run_uptime: currentRunUptimeBucket(now),
     main_window: readMainWindowState(),
-    app_focused: readAppFocused(),
+    app_focused: focusedNow === null ? 'unknown' : focusedNow ? 'yes' : 'no',
+    background_for: backgroundForBucket(now, focusedNow),
   };
 }

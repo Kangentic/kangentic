@@ -3971,9 +3971,8 @@ msgid "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth cac
 msgstr "Usuwa pliki cookie, localStorage, IndexedDB, service workery oraz pamięć podręczną HTTP/uwierzytelniania przeglądarki Kangentic. Zapisane URL-e zostają zachowane."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, and whether the processor was slowed"
-msgstr "Wraz z błędem stan aplikacji w stałych przedziałach: czas działania, czas od wybudzenia komputera, z którego okna pochodzi błąd, czy okno było widoczne lub aktywne oraz czy procesor był spowolniony"
+msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

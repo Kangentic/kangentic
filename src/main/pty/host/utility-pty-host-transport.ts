@@ -33,6 +33,7 @@ import path from 'node:path';
 import { app, utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron';
 import { recordRelayedSyncSpan, relayLagRecord } from '../../diagnostics/event-loop-lag';
 import { markPtyHostRunningInMain } from '../../diagnostics/descriptor-table';
+import { MAIN_TIMER_LATE_MS } from '../../utility-process/late-timer';
 import { unpacked } from '../../utility-process/paths';
 import { STDERR_DRAIN_BOUND_MS, UtilityRestartPolicy } from '../../utility-process/restart-policy';
 import { killChildTreeByPid } from '../../shared/child-tree-stop';
@@ -77,13 +78,11 @@ const HEARTBEAT_UNRESPONSIVE_MS = 11_000;
  *  15.7 h late). Four budgets is far above any hold of main the stall report exists to name,
  *  and a host that stays frozen is still caught by the next beat, whose timer fires on time. */
 const HEARTBEAT_UNMEASURED_LATE_MS = 4 * REQUEST_TIMEOUT_MS;
-/** A threshold timer this late says main's own loop did not run for 5 s. A timer on a free loop
- *  fires within milliseconds, so 5 s is far past jitter. It is the host's watchdog threshold
- *  (`WATCHDOG_CHECK_INTERVAL_MS` times `WATCHDOG_HELD_CHECKS`, pinned equal by a test, since main
- *  must not import the watchdog's thread module): a late beat with no new watchdog line measured
+/** A threshold timer this late says main's own loop did not run for 5 s (`MAIN_TIMER_LATE_MS`,
+ *  shared with the retrieval worker's ready timer). A late beat with no new watchdog line measured
  *  main, not the host, and is voided (Sentry DESKTOP-43 on 0.62.0 fired 18.7 s late with no
  *  line). A late beat with a line still reports, since the host was held too. */
-export const HEARTBEAT_LATE_TIMER_MS = 5_000;
+export const HEARTBEAT_LATE_TIMER_MS = MAIN_TIMER_LATE_MS;
 /** How long a late beat's end waits before it reads the host's stderr. Main resumes with its
  *  overdue timers, the threshold and the ping's timeout, before it reads the pipe, so the line
  *  the watchdog wrote during the hold lands after them. */
