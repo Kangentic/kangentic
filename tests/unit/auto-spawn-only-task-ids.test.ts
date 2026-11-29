@@ -425,6 +425,26 @@ describe('autoSpawnTasks: the spawn re-checks its task under the task lock', () 
     expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ resumeEvidence }));
   });
 
+  // The launch report's account_kind tag reads it off the session row (Sentry
+  // DESKTOP-2J), so a startup respawn that drops it reports a folder account as none.
+  //
+  // Red-green: drop `accountKind: input.accountKind` from the spawn call in
+  // auto-spawn.ts and this fails.
+  it('hands spawn the kind of the account preparation resolved', async () => {
+    mockPrepareAgentSpawn.mockImplementationOnce(async () => {
+      const prepared = preparedSpawn('task-lost');
+      return { ...prepared, data: { ...prepared.data, accountId: 'account-2', accountKind: 'folder' } } as never;
+    });
+
+    const sessionManager = await runScopedAutoSpawn(
+      [{ id: 'session-lost', taskId: 'task-lost', status: 'exited' }],
+      new Set(['task-lost']),
+      new Set(['session-lost']),
+    );
+
+    expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'account-2', accountKind: 'folder' }));
+  });
+
   it('does not spawn over a session the user started while the agent was being prepared', async () => {
     const registry: RegistryRow[] = [{ id: 'session-lost', taskId: 'task-lost', status: 'exited' }];
     mockPrepareAgentSpawn.mockImplementationOnce(async () => {
