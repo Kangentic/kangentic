@@ -64,7 +64,6 @@ on:
       - 'src/main/retrieval/vec-support.ts'
       - 'src/main/retrieval/vec-extension.ts'
       - 'src/main/utility-process/**'
-      # The App Nap activity and Stay awake load koffi in main; the smoke reads both from the OS.
       - 'src/main/platform/**'
       - 'src/main/shared/**'
       - 'src/main/db/database.ts'
