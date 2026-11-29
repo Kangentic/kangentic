@@ -406,18 +406,21 @@ in one Sentry org, one triage surface.
   the handled report's `call_site` context (see the monaco bullet above). The tag makes "no app
   frames survived" distinguishable from "no app frames" without counting by hand. Tagging is
   annotation, not filtering: it never drops an event.
-- **Run state rides every event.** `tagRunState` runs in the same hook and puts six fixed-enum
+- **Run state rides every event.** `tagRunState` runs in the same hook and puts seven fixed-enum
   tags on every event that is not a native crash (`src/main/analytics/run-state-tags.ts`):
   `since_wake` (`none`, `under_30s`, `under_2m`, `under_10m`, `over_10m`, the time since the last
   `unlock-screen` or `resume`), `cpu_speed_limit` (`100`, `75-99`, `50-74`, `<50`, `unknown`),
   `run_uptime` (`<1m`, `1-5m`, `5-30m`, `30m-2h`, `2-8h`, `8h+`, or `unknown` before the app is
   ready), `main_window` (`visible`, `minimized`, `hidden`, `none` when there is no window, `unknown`
-  when it could not be read), `app_focused` (`yes`, `no`, `unknown`) and `background_for`
+  when it could not be read), `app_focused` (`yes`, `no`, `unknown`), `background_for`
   (`focused`, then `<1m`, `1-5m`, `5-30m` or `30m+` since a Kangentic window last lost the focus,
-  `never` when none has held it this run, `unknown` when the focus could not be read). `index.ts`
+  `never` when none has held it this run, `unknown` when the focus could not be read) and
+  `app_nap_activity` (`held`, `none`, `unsupported` off macOS, `failed` when the native call could
+  not run in main or in the pty host, which holds its own): whether the App Nap opt-out was held
+  ([macOS](../platforms/macos.md#app-nap-while-an-agent-works)). `index.ts`
   stamps the blur from `browser-window-blur` (`src/main/analytics/focus-clock.ts`), and the live
   focus read decides `focused`, so a blur from one Kangentic window to another reads focused. A
-  window behind other apps still reads `visible`, so before this tag Sentry DESKTOP-63 and
+  window behind other apps still reads `visible`, so before `background_for` Sentry DESKTOP-63 and
   DESKTOP-43 could say only that the app was in the background, not for how long, which is what
   decides whether the OS was throttling it. Sentry DESKTOP-46 took
   three releases to collect three of these for one reporter, one tag at a time, because its first
@@ -943,7 +946,11 @@ in one Sentry org, one triage surface.
     position on its session row; the turn end then reads only its own turn, as before),
     `idle_pause_lift` (a workflow that could not be read while deciding whether an open or an
     owner's move lifts an idle pause, and the pause stays held; or the enter rows that run with the
-    agent paused after `spawnAgent` declined that lift, which could not run at all).
+    agent paused after `spawnAgent` declined that lift, which could not run at all),
+    `app_nap` (macOS only: the App Nap activity could not be held; tag `stage`: `load` when koffi,
+    libobjc or a class did not load, `begin`, `end`, `check` for the self-check after the boot
+    settles, `holder` for a session listener that threw; any stage but `holder` turns the opt-out
+    off for the rest of the run, `src/main/platform/app-nap-activity.ts`).
   - `session_manager` (tag `stage`, `src/main/pty/session-manager-report.ts`): main's side of a
     session, for what used to fail to a log line. The queue: `queue_gate` (a column's agent
     limit is off), `queue_loop`, `queued_spawn` (a queued agent never starts and its card can
@@ -971,7 +978,9 @@ in one Sentry org, one triage surface.
     sessions is dropped), `root_exit_read`, `orphan_api_load`, `task_tree_probe`,
     `host_memory_census` (a low spell's census scan failed), `process_table_fallback`, `drain_listener` (a phone's stream misses bytes), and for an SSH
     link, which runs in the host too, `remote_rebind`, `remote_reconcile`, `remote_handler`,
-    `remote_frame` and `port_forward_poll`). The link's codes skip a drop
+    `remote_frame` and `port_forward_poll`, and on macOS the host's own App Nap activity,
+    `app_nap_load`, `app_nap_begin`, `app_nap_end`, `app_nap_check` and `app_nap_holder`, every one
+    but the holder's also turning `app_nap_activity` to `failed`). The link's codes skip a drop
     (`isLinkDrop`), and `remote_frame` is relayed only for a frame that passed its checksums and
     still broke the protocol, since a damaged frame is the designed drop path. Also a
     heartbeat stall, once per run, fingerprinted `['pty-host', 'heartbeat-stall']`. The stall is
@@ -1321,7 +1330,9 @@ in one Sentry org, one triage surface.
   event can be matched to the relay's record of that connection. It carries no slot, key or
   content. And it names the run-state tags, in their own line: how long the app had been
   running, how recently the computer woke, whether its window was showing and focused, how long
-  since it was last focused, and whether the processor was being slowed, each as a fixed range. Those rode one reporter's events before
+  since it was last focused, whether the processor was being slowed, and on a Mac whether the App
+  Nap opt-out was held (`held`, `none`, `unsupported` or `failed`), each as a fixed range or word.
+  Those rode one reporter's events before
   (`browser_driver`); on every event they are a class of their own, so they are listed. The same
   line names `window_kind`, which window an event came from: it describes the app and not the
   failure, as the run-state tags do. What a failed step adds about itself (`exit_code`,

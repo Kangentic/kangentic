@@ -1,9 +1,9 @@
 /**
- * The six run-state tags every Sentry event carries (`run-state-tags.ts`): how
+ * The seven run-state tags every Sentry event carries (`run-state-tags.ts`): how
  * long ago the machine woke, the CPU speed limit, this run's uptime, the main
- * window's state, whether the app is focused and for how long it has not been.
- * They exist so a timeout, a stall or a missing frame says what the machine
- * was doing on its first event
+ * window's state, whether the app is focused and for how long it has not been,
+ * and whether the App Nap opt-out was held. They exist so a timeout, a stall
+ * or a missing frame says what the machine was doing on its first event
  * (Sentry DESKTOP-46 needed three releases to collect three of them). A wrong
  * value here misleads every investigation that reads it, and a throw would cost
  * the event, since they are read inside `beforeSend`.
@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { runStateTags, setRunStateSource, type WindowStateReadable } from '../../src/main/analytics/run-state-tags';
+import { noteAppNapHostFailure, runStateTags, setAppNapActivitySource, setRunStateSource, type WindowStateReadable } from '../../src/main/analytics/run-state-tags';
 import { initRunUptimeTracking, resetRunUptimeForTests } from '../../src/main/analytics/run-uptime';
 import { noteCpuSpeedLimit, resetCpuSpeedLimitForTests } from '../../src/main/browser/cpu-speed-limit';
 import { noteWake, resetWakeClockForTests } from '../../src/main/browser/wake-clock';
@@ -37,6 +37,7 @@ beforeEach(() => {
   resetRunUptimeForTests();
   resetFocusClockForTests();
   setRunStateSource(null);
+  setAppNapActivitySource(null);
 });
 
 afterEach(() => {
@@ -54,6 +55,7 @@ describe('runStateTags', () => {
       main_window: 'unknown',
       app_focused: 'unknown',
       background_for: 'unknown',
+      app_nap_activity: 'unsupported',
     });
   });
 
@@ -62,6 +64,7 @@ describe('runStateTags', () => {
     noteCpuSpeedLimit(60);
     initRunUptimeTracking(path.join(temporaryDirectory, 'run.json'), NOW - 10 * 60_000);
     setRunStateSource({ mainWindow: () => windowIn('minimized'), appFocused: () => true });
+    setAppNapActivitySource(() => 'held');
 
     expect(runStateTags(NOW)).toEqual({
       since_wake: 'under_30s',
@@ -70,6 +73,7 @@ describe('runStateTags', () => {
       main_window: 'minimized',
       app_focused: 'yes',
       background_for: 'focused',
+      app_nap_activity: 'held',
     });
   });
 
@@ -141,6 +145,29 @@ describe('runStateTags', () => {
       });
       expect(runStateTags(NOW)).toMatchObject({ app_focused: 'unknown', background_for: 'unknown' });
     });
+  });
+
+  it.each(['held', 'none', 'failed'] as const)('reads a registered App Nap state of %s as is', (state) => {
+    setAppNapActivitySource(() => state);
+    expect(runStateTags(NOW).app_nap_activity).toBe(state);
+  });
+
+  it('reads failed once the pty host relayed an App Nap failure, whatever main holds', () => {
+    setAppNapActivitySource(() => 'held');
+    noteAppNapHostFailure();
+    expect(runStateTags(NOW).app_nap_activity).toBe('failed');
+  });
+
+  it('forgets a relayed host failure when the source is cleared, so a new source reads its own state', () => {
+    noteAppNapHostFailure();
+    setAppNapActivitySource(null);
+    setAppNapActivitySource(() => 'held');
+    expect(runStateTags(NOW).app_nap_activity).toBe('held');
+  });
+
+  it('reads failed, and never throws, when the App Nap read does', () => {
+    setAppNapActivitySource(() => { throw new Error('native call failed'); });
+    expect(runStateTags(NOW).app_nap_activity).toBe('failed');
   });
 
   it('holds only fixed words, so nothing a user wrote can ride a tag', () => {

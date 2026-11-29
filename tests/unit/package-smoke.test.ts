@@ -22,6 +22,8 @@ const {
   LEFTOVER_COMMAND,
   DICTATION_SMOKE_OPTIONS,
   FAILURE_MARKERS,
+  requiredLinesFor,
+  missingRequiredLines,
   resolveAppExecutable,
   quitRouteFor,
   launchArguments,
@@ -193,6 +195,8 @@ describe('package smoke: the log check', () => {
       '{"level":"warn","args":["[TASK-REAP] reap failed (non-fatal): Cannot find module koffi"]}',
       '{"level":"warn","args":["[TASK-REAP] host reap failed (non-fatal):","PtyHostTimeoutError: The pty host did not answer reapTaggedProcesses in time"]}',
       '{"level":"warn","args":["[PTY-HOST] Toolhelp process listing failed; the watcher falls back to the PowerShell probe:","Error"]}',
+      '{"level":"log","args":["[APP-NAP] main activity check failed: Error"]}',
+      '{"level":"log","args":["[APP-NAP] pty host activity check failed: PtyHostTimeoutError"]}',
     ];
     const found = findFailureMarkers(lines);
     expect(found).toHaveLength(FAILURE_MARKERS.length);
@@ -249,5 +253,31 @@ describe('package smoke: the log check', () => {
     for (const marker of FAILURE_MARKERS) {
       expect(source, `"${marker.sourceText}" is no longer in src/main; update FAILURE_MARKERS in scripts/package-smoke.mjs`).toContain(marker.sourceText);
     }
+    for (const platform of ['darwin', 'win32', 'linux']) {
+      for (const entry of requiredLinesFor(platform)) {
+        expect(source, `"${entry.sourceText}" is no longer in src/main; update requiredLinesFor in scripts/package-smoke.mjs`).toContain(entry.sourceText);
+      }
+    }
+  });
+});
+
+describe('package smoke: the lines a platform must print', () => {
+  // No smoke step starts an agent, so the self-check is the only proof the
+  // packaged Mac app can begin and end the App Nap activity in each process.
+  it('requires a pass from main and from the pty host on macOS only', () => {
+    expect(requiredLinesFor('darwin').map((entry: { text: string }) => entry.text)).toEqual([
+      '[APP-NAP] main activity check passed',
+      '[APP-NAP] pty host activity check passed',
+    ]);
+    expect(requiredLinesFor('win32')).toEqual([]);
+    expect(requiredLinesFor('linux')).toEqual([]);
+  });
+
+  it('finds each line in a JSON log record or the plain output, and names the one neither has', () => {
+    const [mainLine, hostLine] = requiredLinesFor('darwin');
+    const record = '{"ts":"2026-01-01T00:00:00.000Z","level":"log","source":"main","args":["[APP-NAP] main activity check passed"]}';
+    expect(missingRequiredLines([mainLine, hostLine], [record, '[10:38:16] [APP-NAP] pty host activity check passed'])).toEqual([]);
+    // A host that was skipped printed no pass.
+    expect(missingRequiredLines([mainLine, hostLine], [record, '[APP-NAP] pty host activity check skipped: unsupported'])).toEqual([hostLine]);
   });
 });

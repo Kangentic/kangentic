@@ -90,6 +90,7 @@ export const REQUEST_ROUTES = {
   censusHostMemory: 'core',
   awaitAgentExit: 'core',
   spawnRaw: 'core',
+  appNapSelfCheck: 'core',
   devArmRoundTripProbe: 'core',
   devReadRoundTripProbe: 'core',
   devLagReport: 'core',

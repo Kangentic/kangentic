@@ -39,6 +39,7 @@ import type { ScrollbackInvokeResult } from '../../../shared/pty-port-protocol';
 import type { StopProcessRequest, StopProcessResult, TaggedReapRequest, TaggedReapResult, TaskProbeRequest, TaskProbeResult } from '../process-tag/tagged-reap';
 import type { HostMemoryCensusRequest, HostMemoryCensusResult } from '../process-tag/memory-census';
 import type { AgentExitWaitResult } from './exited-root-wait';
+import type { AppNapCheckResult } from '../../platform/app-nap-activity';
 import { SPAWN_REQUEST_TIMEOUT_MS } from './root-pid-gate';
 import { sessionManagerReporter } from '../session-manager-report';
 
@@ -397,6 +398,14 @@ export function requestHostMemoryCensus(
   timeoutMs: number,
 ): Promise<HostMemoryCensusResult> {
   return transport.request('censusHostMemory', request, { timeoutMs });
+}
+
+/** The pty host's App Nap self-check over a transport, for the same reason as the census above. */
+export function requestPtyHostAppNapCheck(
+  transport: Pick<PtyHostTransport, 'request'>,
+  timeoutMs: number,
+): Promise<AppNapCheckResult> {
+  return transport.request('appNapSelfCheck', {}, { timeoutMs });
 }
 
 /** Typed access to the host, and the exit routing for each PTY. */

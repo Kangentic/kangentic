@@ -48,7 +48,7 @@ import { IPC, PROJECT_PATH_MISSING_PREFIX } from '../shared/ipc-channels';
 import { ConfigManager } from './config/config-manager';
 import { isShuttingDown, setShuttingDown } from './shutdown-state';
 import { decideSecondInstanceAction, isStartupComplete, markStartupComplete, shouldCreateWindowOnActivate } from './startup-gate';
-import { beginBoot, disposeBootSettle, noteWindowLoaded, trackBootWork } from './boot-settle';
+import { beginBoot, disposeBootSettle, noteWindowLoaded, trackBootWork, whenBootSettled } from './boot-settle';
 import { isBenignStreamWriteError } from './diagnostics/benign-stream-error';
 const windowConfigManager = new ConfigManager();
 import { initAnalytics, trackEvent, sanitizeErrorMessage, shouldEmitHeartbeat, setAnalyticsClientId, HEARTBEAT_INTERVAL_MS } from './analytics/analytics';
@@ -57,8 +57,11 @@ import { classifyTaskAcrossOpenProjects, createHostMemoryCensus, registeredHostM
 import { crashNoticeHolder } from './analytics/crash-notice';
 import { initUsageAnalytics, trackUpdateOutcome } from './analytics/usage';
 import { initRunUptimeTracking, checkpointRunUptime, recordRunExit, previousRunLaunchProps, previousRunLastAliveAt, previousRunLogLine, peekPreviousRun, RUN_UPTIME_CHECKPOINT_INTERVAL_MS } from './analytics/run-uptime';
-import { setRunStateSource } from './analytics/run-state-tags';
+import { setAppNapActivitySource, setRunStateSource } from './analytics/run-state-tags';
 import { noteAppBlur } from './analytics/focus-clock';
+import { createAppNapActivity, importKoffiForAppNap } from './platform/app-nap-activity';
+import { AppNapHolder, attachToSessionManager } from './platform/app-nap-holder';
+import { appNapReporter, runAppNapSelfChecks } from './platform/app-nap-main';
 import { readPendingGpuEscalation, clearGpuEscalation, isEscalationFromCurrentRun, gpuEndedPreviousRun, summarizeGpuFaults, shouldReportEscalation, buildGpuProcessContext, createWebglAvailabilityGate, readGpuGraphicsStatus } from './diagnostics/gpu-health';
 import { trackSettingsSnapshot } from './analytics/settings-snapshot';
 import { resolveClientId } from './analytics/client-id';
@@ -1128,6 +1131,17 @@ setRunStateSource({
   appFocused: () => BrowserWindow.getFocusedWindow() !== null,
 });
 app.on('browser-window-blur', () => noteAppBlur());
+// macOS: the App Nap opt-out held while an agent works (Sentry DESKTOP-63,
+// DESKTOP-43). The pty host holds its own on the same activity changes
+// (`pty-host-core.ts`). koffi loads on darwin only, at the first begin or the
+// self-check after the boot settles. Every event says whether it was held.
+const appNapActivity = createAppNapActivity({
+  platform: process.platform,
+  loadKoffi: importKoffiForAppNap,
+  reporter: appNapReporter,
+});
+setAppNapActivitySource(() => appNapActivity.state());
+let appNapHolder: AppNapHolder | null = null;
 let activateAllProjectsTimer: ReturnType<typeof setTimeout> | null = null;
 let mcpServerHandle: McpHttpServerHandle | null = null;
 // Whether the whenReady body has finished DECIDING mcpServerHandle. The handle
@@ -1549,6 +1563,18 @@ const createWindow = () => {
   // later in the run does not start the wait over.
   beginBoot();
   registerAllIpc(mainWindow, mcpServerHandle);
+  // Once per run: a dock re-activation runs createWindow again. Before the
+  // speculative project open below, so no session's first activity is missed.
+  if (!appNapHolder) {
+    appNapHolder = new AppNapHolder({ activity: appNapActivity, reporter: appNapReporter });
+    attachToSessionManager(appNapHolder, getSessionManager());
+    // One begin and end in main and in the pty host, which the packaged smoke reads.
+    if (process.platform === 'darwin') {
+      void whenBootSettled()
+        .then(() => runAppNapSelfChecks(appNapActivity))
+        .catch((error: unknown) => appNapReporter.report(error, { tags: { stage: 'check' } }));
+    }
+  }
 
   // Native right-click context menu (Copy / Paste / Select All).
   // xterm.js renders to canvas/WebGL -- standard DOM copy/selectAll don't
