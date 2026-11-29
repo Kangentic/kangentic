@@ -17,6 +17,7 @@ sources:
   - resource: src/renderer/components/artifacts/ArtifactsMenu.tsx
   - resource: src/renderer/components/artifacts/ArtifactsField.tsx
   - resource: src/renderer/components/artifacts/artifact-draft.ts
+  - resource: src/renderer/components/artifacts/useArtifactAccountNames.ts
   - resource: src/renderer/components/artifact-platform-marks.ts
   - resource: src/renderer/hooks/useLinkOpener.ts
   - resource: src/renderer/utils/task-link-browser.ts
@@ -29,10 +30,15 @@ card, in its window's header and on a completed task's strip, and every agent th
 receives it in its opening message.
 
 An artifact is a link and nothing more. Kangentic stores the URL, an optional name, who added it
-and when, plus `name_from` when the name is a publish title or borrowed from another task
-(`TaskArtifact`, in the `tasks.artifacts` JSON column). The platform, its logo and its
-display name are read from the URL each time, so a platform added in a later release lights up
-links saved before it.
+and when, plus `name_from` when the name is a publish title or borrowed from another task, and
+`account_id` on a publish (`TaskArtifact`, in the `tasks.artifacts` JSON column). The platform, its
+logo and its display name are read from the URL each time, so a platform added in a later release
+lights up links saved before it.
+
+`account_id` is the agent account the publishing session ran on (task #1248), set by
+`linkArtifacts` from the session's `accountId`. It is an id, never an email, since task data can
+leave this computer. A re-publish fills a missing one and never moves it, a task moved to another
+project carries it, and the task window's handlers strip it from what a person sends.
 
 ## How a link gets onto a task
 
@@ -227,6 +233,29 @@ Compact card density hides the chip, as it hides the PR pill. A task with no art
 nothing in any of these places. The menu lists the artifacts in the order added and ends in
 **Edit artifacts**, which opens the edit form at its Artifacts field. It portals to the body, so a
 card at the board's edge does not clip it, and Escape closes the menu and not the window behind it.
+A menu row is the tool's mark and the name; the tool's name is in the row's tip, not on the row.
+
+### Links from two accounts
+
+A session moved to another agent account can publish a page again under the same title, and only
+one account can open each copy (task #1248). When a task's links carry two or more different
+`account_id`s (`artifactsSpanAccounts`), `listArtifacts` changes three things:
+
+- A row with an account gets a second line under its name: the account as Settings > Accounts names
+  it, and the publish's clock time ("5:12 PM" today, "Nov 28, 5:08 PM" before, `formatPublishTime`).
+  A time ago would read the same for two publishes minutes apart once an hour has passed.
+- Publishes of one title from two accounts sort newest first, at the place the group's first row
+  held. There is no Replaced mark. A renamed row keeps its place.
+- A row that names its account gets no place suffix: the account tells it apart.
+
+The name comes from the accounts store (`artifactAccountNameFor`), and for an account removed since,
+from `AgentAccountsList.removedNames` ([accounts](accounts.md)). An id neither knows shows no line.
+A link with no account (added by hand, detected, published before this) shows no line and does not
+count toward two. The board card's menu, the header button's menu, the actions menu's flyout and the
+edit form all list through `useArtifactAccountNames`, so they agree.
+
+The edit form shows every row on two lines: the name over a line with the account and time, when
+they show, then the link. A link with no name of its own shows once, as the name, over its account and time when they show.
 
 The edit form holds changes, not a copy of the list (`artifact-draft.ts`): an artifact an agent
 adds while the form is open stays when the form saves.

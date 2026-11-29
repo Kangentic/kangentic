@@ -597,6 +597,19 @@ describe('AccountService.remove, reorder and switchTo', () => {
     expect(fs.existsSync(created!.folderPath!)).toBe(true);
   });
 
+  // Task #1248: a task's artifact links name the account they were published from, and the login
+  // can still open them after the row is gone, so the list keeps the name by the account's id.
+  it('keeps a removed account\'s name by its id, for the artifact links it published', async () => {
+    const accountService = folderService();
+    const named = repository.insert({ agent: AGENT, kind: 'folder', folderPath: path.join(root, 'named'), email: 'dev.second@example.com' });
+    const unnamed = repository.insert({ agent: AGENT, kind: 'folder', folderPath: path.join(root, 'unnamed') });
+
+    expect(accountService.remove(named.id)).toBe(true);
+    expect(accountService.remove(unnamed.id)).toBe(true);
+
+    expect((await accountService.listForTab()).removedNames).toEqual({ [named.id]: 'dev.second@example.com' });
+  });
+
   it('sets the config to Manual on a drag, writing once, and keeps the other setting', () => {
     config = { orderMode: 'automatic', autoSwitchAtLimit: false };
     const first = insertFolderAccount();
@@ -854,7 +867,7 @@ describe('AccountService.listForTab', () => {
     });
 
     const first = await accountService.listForTab();
-    expect(first).toEqual({ cards: [], checked: false });
+    expect(first).toEqual({ cards: [], checked: false, removedNames: {} });
     expect(changeCount).toBe(0);
 
     lookup.land();

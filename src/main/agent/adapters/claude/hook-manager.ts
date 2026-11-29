@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { EventType } from '../../../../shared/types';
 import { filterKangenticHooks, buildBridgeCommand, safelyUpdateSettingsFile, type HookShell } from '../../shared/hook-utils';
-import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, extractDetail, extractHolderTimeout, extractPlanMode, extractToolUrls, markSubagentLaunch, type ToolUrlsSpec, setDetail, setTypeWhen, setTypeWhenDetailContains, setTypeWhenDetailMatches, setWaitKind, setWaitKindWhen } from '../../shared/directive-builders';
+import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, extractDetail, extractHolderTimeout, extractPlanMode, extractToolUrls, markSubagentLaunch, replyJson, type ToolUrlsSpec, setDetail, setTypeWhen, setTypeWhenDetailContains, setTypeWhenDetailMatches, setWaitKind, setWaitKindWhen } from '../../shared/directive-builders';
 import { PLAN_APPROVAL_MODE, PLAN_APPROVAL_TOOL_INPUT, type PlanApprovalHookSpec } from '../../shared/plan-approval-hook';
 import { BACKGROUND_SHELL_HINT_TEXT, type BackgroundShellHintSpec } from '../../shared/background-shell-hint-hook';
 import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec } from '../../shared/browser-policy-hook';
@@ -127,6 +127,19 @@ export interface BuildHooksOptions {
    */
   browserPolicy?: { matcher: string; command: string };
   /**
+   * Text the model is told as the session starts (`CommandOptions.sessionStartContext`, task
+   * #1248): the SessionStart hook's command also prints it as `additionalContext`, which Claude
+   * adds to the conversation with no turn. Probed headless (`-p --resume`) on 2.1.332: a resumed conversation
+   * (`source: "resume"`) reads it. It reaches a compaction or a `/clear` again, where it still holds.
+   */
+  sessionStartContext?: string;
+  /**
+   * For a Claude in WSL or on an SSH host, whose events go through the transport and print
+   * nothing: the transport's reply command (`wslHookReplyCommand`, kind `session-start-context`)
+   * that prints the same context, registered as a second SessionStart entry beside the event one.
+   */
+  sessionStartContextCommand?: string;
+  /**
    * Builds each event hook's command in place of `node <event-bridge>`: for a
    * Claude installed in a WSL distro, the transport's `wslHookEventCommand`,
    * with the same event types and directives. Absent: the node bridge, as before.
@@ -224,6 +237,11 @@ export function claudeBrowserPolicySpec(servers: string[], configPath: string): 
       },
     },
   });
+}
+
+/** The SessionStart reply that adds `text` to the model's context (code.claude.com/docs/en/hooks). */
+export function claudeSessionStartContextReply(text: string): Record<string, unknown> {
+  return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } };
 }
 
 export function buildHooks(
@@ -513,7 +531,18 @@ export function buildHooks(
     ],
     [H.SessionStart]: [
       ...(existingHooks[H.SessionStart] || []),
-      { matcher: '', hooks: [{ type: 'command', command: bridge(E.SessionStart) }] },
+      {
+        matcher: '',
+        hooks: [{
+          type: 'command',
+          command: options.sessionStartContext
+            ? bridge(E.SessionStart, replyJson(claudeSessionStartContextReply(options.sessionStartContext)))
+            : bridge(E.SessionStart),
+        }],
+      },
+      ...(options.sessionStartContextCommand
+        ? [{ matcher: '', hooks: [{ type: 'command', command: options.sessionStartContextCommand }] }]
+        : []),
     ],
     [H.SessionEnd]: [
       ...(existingHooks[H.SessionEnd] || []),

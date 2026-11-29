@@ -182,4 +182,16 @@ export function runGlobalMigrations(db: Database.Database): void {
   if (!accountColumns.some((column) => column.name === 'absent_windows_json')) {
     db.exec('ALTER TABLE agent_accounts ADD COLUMN absent_windows_json TEXT DEFAULT NULL');
   }
+
+  // Migration: the name of each account removed from Settings > Accounts (task #1248). A task's
+  // artifact links record the account id they were published from, and that id keeps naming the
+  // login that can open them after the account's row is gone. Local only, like the accounts.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS removed_agent_accounts (
+      id TEXT PRIMARY KEY,
+      agent TEXT NOT NULL,
+      name TEXT NOT NULL,
+      removed_at TEXT NOT NULL
+    );
+  `);
 }

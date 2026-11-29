@@ -130,6 +130,11 @@ export async function restartSessionForSettingsChange(
      * limit names the next account with room. Omitted, the list picks as for any spawn.
      */
     accountId?: string;
+    /**
+     * What the agent is told as it starts, with no turn of its own (task #1248): a move to
+     * another account names the account here.
+     */
+    sessionStartContext?: string;
   },
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   try {
@@ -197,6 +202,7 @@ export async function restartSessionForSettingsChange(
             // conversation was last in unless the column's own mode changed.
             keepSessionMode: true,
             ...(options.accountId ? { accountId: options.accountId } : {}),
+            ...(options.sessionStartContext ? { sessionStartContext: options.sessionStartContext } : {}),
           },
         );
         // This restart resumes IDLE by contract (no prompt, no auto_command), but

@@ -354,6 +354,10 @@ export class ClaudeAdapter implements AgentAdapter {
   // approver never ran for AskUserQuestion, whose dialog still showed. A second
   // entry matched to MCP tools answers an allowed one (plan-tool-approval.ts).
   readonly supportsPlanAutoApproval = true;
+  // The SessionStart hook prints `sessionStartContext` as `additionalContext` (hook-manager.ts; a WSL
+  // or SSH launch through the transport's `session-start-context` reply),
+  // which a resumed conversation reads with no turn: probed headless (`-p --resume`) on 2.1.332 (task #1248).
+  readonly deliversSessionStartContext = true;
   // Claude Code's docs ("What a resumed session restores"): `--resume` without
   // `--permission-mode` starts in the mode the session was in. Bypass is the
   // exception and is never restored, which `keepsSessionPermissionMode` covers.

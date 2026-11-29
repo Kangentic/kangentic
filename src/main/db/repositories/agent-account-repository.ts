@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
 import { getGlobalDb } from '../database';
 import { writeTransaction } from '../transaction';
-import type { AgentAccount, AgentAccountKind, AgentAccountStatus } from '../../../shared/agent-accounts';
+import { accountDisplayName, type AgentAccount, type AgentAccountKind, type AgentAccountStatus } from '../../../shared/agent-accounts';
 import type { RateLimitWindow } from '../../../shared/types';
 
 interface AgentAccountRow {
@@ -193,16 +193,32 @@ export class AgentAccountRepository {
 
   /**
    * Removes the row only, and closes the gap it leaves, in one transaction. The folder and its
-   * login stay on disk, so removing an account never signs anyone out.
+   * login stay on disk, so removing an account never signs anyone out. The account's name is kept
+   * by its id (`removed_agent_accounts`, task #1248): a task's artifact links name the account
+   * they were published from, and that login can still open them.
    */
   delete(id: string): void {
     const database = this.database();
     const account = this.getById(id);
     if (!account) return;
+    const name = accountDisplayName(account);
     // The reorder inside is a transaction of its own, which nests as a savepoint.
     writeTransaction(database, () => {
+      if (name) {
+        database
+          .prepare('INSERT OR REPLACE INTO removed_agent_accounts (id, agent, name, removed_at) VALUES (?, ?, ?, ?)')
+          .run(id, account.agent, name, new Date().toISOString());
+      }
       database.prepare('DELETE FROM agent_accounts WHERE id = ?').run(id);
       this.reorder(account.agent, this.listForAgent(account.agent).map((remaining) => remaining.id));
     })();
+  }
+
+  /** The name each removed account had, by its id. */
+  removedNames(): Record<string, string> {
+    const rows = this.database()
+      .prepare('SELECT id, name FROM removed_agent_accounts')
+      .all() as Array<{ id: string; name: string }>;
+    return Object.fromEntries(rows.map((row) => [row.id, row.name]));
   }
 }

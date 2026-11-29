@@ -51,6 +51,7 @@ const PROJECT_ID = 'project-1';
 
 interface FakeSession {
   transient?: boolean;
+  accountId?: string;
 }
 
 describe('linkArtifacts', () => {
@@ -119,6 +120,22 @@ describe('linkArtifacts', () => {
       [FIGMA, 'Checkout', 'agent'],
       [MIRO, null, 'agent'],
     ]);
+  });
+
+  // Task #1248: a session moved to another account published again, and the task could not say
+  // which account held each link. The publish stores its session's account id, and only a publish.
+  it('stores the publishing session\'s account id on a publish, through the real repository', () => {
+    sessions.set('session-1', { accountId: 'account-2' });
+    sessionTasks.set('session-1', taskId);
+    linkArtifacts(context, { sessionId: 'session-1', artifacts: [{ url: FIGMA, name: 'Canvas' }], source: 'publish' });
+    expect(tasks.getById(taskId)?.artifacts[0]).toMatchObject({ url: FIGMA, source: 'publish', account_id: 'account-2' });
+  });
+
+  it('stores no account for a link the session only mentioned', () => {
+    sessions.set('session-1', { accountId: 'account-2' });
+    sessionTasks.set('session-1', taskId);
+    linkArtifacts(context, { sessionId: 'session-1', artifacts: [{ url: MIRO }], source: 'detected' });
+    expect(tasks.getById(taskId)?.artifacts[0].account_id).toBeUndefined();
   });
 
   it('falls back to the task the repository finds by session id', () => {

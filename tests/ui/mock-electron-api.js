@@ -4361,8 +4361,10 @@
       return {
         list: async function () {
           var checked = checkFinished || !window.__mockAccountsUnchecked;
-          if (checked) return { cards: snapshot(), checked: true };
-          return { cards: window.__mockAccountsUncheckedCards ? snapshot() : [], checked: false };
+          // The names removed accounts had, by id (task #1248): a test seeds them as window.__mockRemovedAccountNames.
+          var removedNames = Object.assign({}, window.__mockRemovedAccountNames || {});
+          if (checked) return { cards: snapshot(), checked: true, removedNames: removedNames };
+          return { cards: window.__mockAccountsUncheckedCards ? snapshot() : [], checked: false, removedNames: removedNames };
         },
         startLogin: async function (request) {
           record('startLogin', [request]);

@@ -6,6 +6,7 @@ import { usePopoverPosition } from '../../hooks/usePopoverPosition';
 import { KebabMenuItem } from '../KebabMenu';
 import { ArtifactPlatformLogo } from '../VendorMark';
 import { ARTIFACT_ROW_LAYOUT_CLASS, ArtifactRowContent } from './ArtifactsMenu';
+import { useArtifactAccountNames } from './useArtifactAccountNames';
 import { listArtifacts } from '../../../shared/task-artifacts';
 import type { Task } from '../../../shared/types';
 
@@ -20,7 +21,8 @@ import type { Task } from '../../../shared/types';
  */
 export function ArtifactsKebabItems({ task, close }: { task: Pick<Task, 'id' | 'artifacts'>; close: () => void }) {
   const { t } = useLingui();
-  const items = useMemo(() => listArtifacts(task.artifacts ?? []), [task.artifacts]);
+  const accountNameOf = useArtifactAccountNames(task.artifacts);
+  const items = useMemo(() => listArtifacts(task.artifacts ?? [], accountNameOf), [task.artifacts, accountNameOf]);
   const opener = useLinkOpener(task.id);
   const [flyoutOpen, setFlyoutOpen] = useState(false);
   const triggerRef = useRef<HTMLDivElement>(null);

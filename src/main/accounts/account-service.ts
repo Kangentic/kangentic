@@ -427,7 +427,9 @@ export class AccountService {
    * agent's CLI took 12 s after a restart, and the tab was blank all that time.
    */
   async listForTab(): Promise<AgentAccountsList> {
-    if (this.tabChecked) return { cards: await this.cards(), checked: true };
+    // Removed accounts by name (task #1248): a task's artifact links still name the login they were published from.
+    const removedNames = this.dependencies.repository.removedNames();
+    if (this.tabChecked) return { cards: await this.cards(), checked: true, removedNames };
     this.tabCheck ??= this.cards().then(
       () => {
         this.tabChecked = true;
@@ -440,7 +442,7 @@ export class AccountService {
         accountsReporter.report(error, { tags: { stage: 'tab_list_check' } });
       },
     );
-    return { cards: this.savedCards(), checked: false };
+    return { cards: this.savedCards(), checked: false, removedNames };
   }
 
   /** The cards the last checked list held, from their saved rows. Writes nothing and starts no CLI. */

@@ -480,6 +480,16 @@ restart there would lose it. So after a tool end that leaves nothing open, the m
 window cuts the reply the model is writing, which `Continue.` asks for again. An agent without the
 capability, or one tracked from its PTY output alone, moves only when idle.
 
+A between-tools point holds only for `BETWEEN_TOOLS_SAFE_FOR_MS` (3 s) after the call ended (task
+#1248). Claude sends its next model request as soon as a result is written, so a session still
+"between tools" much later is generating. On 2026-11-29 a session whose last call ended 12.8 s
+earlier was restarted with its next request still running, and the resumed conversation opened on
+Claude's "No response requested." The handler stamps each tool end with the time
+(`lastToolEnd`), and `safePoint` and `stillAt` refuse a point past the bound, the results-written
+answer it already cached included. The bound sits a margin past the last recheck at 2.5 s, which
+fires late and queues behind the mover's other looks. A session past it waits for its next tool end
+or its turn end.
+
 A session at its turn's end, or idle at its prompt, moves at once and resumes idle with nothing sent
 to it. One caught between two tools resumes with `Continue.`. One that never reaches an in-turn safe
 point moves at its turn end, which fires only once background work has drained. There is no forced
@@ -508,6 +518,42 @@ conversation id recorded yet waits too, since a restart would begin a new conver
 A switch to Manual cancels the moves Automatic order asked for that still wait, and keeps the ones
 Switch to asked for, since Switch to itself sets the order to Manual. A newer target that lands
 while a session's restart runs moves the replacement session there too.
+
+### A moved session is told its account
+
+Every move tells the agent which account it now runs on (task #1248): the mover's, the usage-limit
+continuation's and the per-task switch's, idle moves included. Before this, a session heard only
+`Continue.`, or nothing when idle, and one found out from failed Artifact publishes against a canvas
+its old account held. `accountMoveNotice` (`account-move-notice.ts`) names the account as Settings >
+Accounts does, says that artifacts and connectors made under the previous account cannot be reached,
+and names `kangentic_switch_account` as the way back.
+
+The notice must not spend a turn, and Claude keeps a resumed conversation's original system prompt,
+so `--append-system-prompt` cannot carry it. It rides `CommandOptions.sessionStartContext` instead.
+An adapter that declares `deliversSessionStartContext` hands it to the model as the session starts:
+Claude's SessionStart hook prints it as `hookSpecificOutput.additionalContext` through the event
+bridge's `replyJson` directive. Probed headless (`-p --resume`) on Claude Code 2.1.332: the hook runs with
+`source: "resume"` and the resumed conversation reads the text. It lives only in the session's
+settings file. The task restart (`restartTaskInLock`), `restartCommandTerminalOn` and
+`restartWorkflowAgentOn` each pass it.
+
+A Claude in WSL or on an SSH host runs its hooks through the transport (`wsl-hook-transport.ts`),
+whose event command prints nothing. Its SessionStart gets a second entry instead, a reply request of
+kind `session-start-context` that carries the reply in its spec, and Kangentic's half of the
+transport (`WslHookInbox`) answers it with that reply.
+
+One gap stays. An agent without the capability gets the notice in front of the prompt the move
+sends anyway (between tools), and nothing on an idle move, since a prompt of its own would spend a
+turn and no other agent's start channel was measured. That copy says "another agent account" and
+names none (`ACCOUNT_MOVE_PROMPT_NOTICE`), so no email reaches a prompt a session row stores.
+
+### A removed account keeps its name
+
+`AgentAccountRepository.delete` records the removed account's name by its id in
+`removed_agent_accounts` (global database) in the same transaction. A task's artifact links store
+the account id they were published from (`TaskArtifact.account_id`, [artifacts](artifacts.md)), and
+the login can still open them after its row is gone, so the artifacts menu keeps naming it. The
+list Settings > Accounts receives carries the names as `AgentAccountsList.removedNames`.
 
 ## Usage
 

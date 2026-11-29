@@ -254,6 +254,7 @@ export async function restartWorkflowAgentOn(
   accountId: string,
   message: string | undefined,
   stillSafe: () => boolean,
+  sessionStartContext?: string,
 ): Promise<RestartOutcome> {
   const session = findWorkflowAgentSession(context, workflowId);
   if (!session || session.status !== 'running' || userPaused.has(workflowId)) return 'failed';
@@ -273,6 +274,7 @@ export async function restartWorkflowAgentOn(
     lastGrid.get(workflowId) ?? {},
     message ?? owedAccess?.message,
     accountId,
+    sessionStartContext,
   );
   if (restarted.unavailable || restarted.setupNeeded) {
     const reason = restarted.unavailable ?? 'the Workflow agent setting is not complete';
@@ -618,10 +620,11 @@ function startOnce(
   grid: WorkflowAgentGrid,
   continuation?: string,
   accountId?: string,
+  sessionStartContext?: string,
 ): Promise<WorkflowAgentStatus> {
   const pending = opening.get(workflowId);
   if (pending) return pending;
-  const started = startWorkflowAgent(context, homeProjectId, workflowId, grid, continuation, accountId)
+  const started = startWorkflowAgent(context, homeProjectId, workflowId, grid, continuation, accountId, sessionStartContext)
     .catch((error: unknown) => {
       // A refusal comes back as a status, so what lands here is a real failure.
       reportPreflightFailure({ cause: 'workflow_agent', error, startPath: 'workflow' });
@@ -648,8 +651,9 @@ function startWorkflowAgent(
   grid: WorkflowAgentGrid,
   continuation?: string,
   accountId?: string,
+  sessionStartContext?: string,
 ): Promise<WorkflowAgentStatus> {
-  return withHostFilePull((hostFilePull) => startWorkflowAgentWithPull(hostFilePull, context, homeProjectId, workflowId, grid, continuation, accountId));
+  return withHostFilePull((hostFilePull) => startWorkflowAgentWithPull(hostFilePull, context, homeProjectId, workflowId, grid, continuation, accountId, sessionStartContext));
 }
 
 async function startWorkflowAgentWithPull(
@@ -660,6 +664,7 @@ async function startWorkflowAgentWithPull(
   grid: WorkflowAgentGrid,
   continuation?: string,
   accountId?: string,
+  sessionStartContext?: string,
 ): Promise<WorkflowAgentStatus> {
   // The home is the id a pane or a resume named, which can outlive its project.
   const homeDb = getExistingProjectDb(homeProjectId);
@@ -820,6 +825,8 @@ async function startWorkflowAgentWithPull(
       undefined,
       resume && agentSessionId ? { agentSessionId, cwd: projectRoot } : undefined,
     ),
+    // An agent moved to another account is told so as it starts, with no turn (task #1248).
+    ...(sessionStartContext ? { sessionStartContext } : {}),
   };
   // A message rides its command line only where it arrives whole, as the task
   // spawns decide (resume-prompt-delivery.ts). Otherwise the start carries none,

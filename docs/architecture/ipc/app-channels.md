@@ -252,7 +252,7 @@ Detach a registered UI surface (`stats` for usage stats, `changes` for git chang
 Machine-global (like Config), never project-scoped. Backs Settings > Accounts and the toasts of the continuation at a usage limit, through `ElectronAPI.accounts`. Handlers live in `src/main/ipc/handlers/accounts.ts`. See [Agent accounts](../../integrations/accounts.md) for the account model, the sign-in and the continuation.
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
-| `accounts:list` | invoke | Resolves `AgentAccountsList`: one card (`AgentAccountsCard`) per installed agent that declares accounts, its accounts in run order, and `checked`. Until this run's CLI check lands the cards are the saved ones and `checked` is false |
+| `accounts:list` | invoke | Resolves `AgentAccountsList`: one card (`AgentAccountsCard`) per installed agent that declares accounts, its accounts in run order, `checked`, and `removedNames` (each removed account's name by id, for artifact links). Until this run's CLI check lands the cards are the saved ones and `checked` is false |
 | `accounts:startLogin` | invoke | Run the CLI's own sign-in in a terminal of its own, for a new folder account of an agent or again for a signed-out or `replaced` account. Resolves `AgentAccountLoginStart`: the `loginId` and `accountId`, or a refusal (`unsupported`, `no-cli`, `failed`) |
 | `accounts:loginBacklog` | invoke | What a sign-in printed before its terminal mounted, by `loginId` |
 | `accounts:loginInput` | send | Keys typed into a sign-in's terminal (a pasted code, Enter) |

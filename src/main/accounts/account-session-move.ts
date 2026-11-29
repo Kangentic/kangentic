@@ -78,6 +78,15 @@ export interface MoveRequestOutcome {
  */
 export const RECHECK_AFTER_TOOL_END_MS: readonly number[] = [150, 300, 600, 1200, 2500];
 
+/**
+ * How long after a tool call ends a session still counts as between two tools (task #1248). The
+ * agent sends its next model request as soon as the call's result is written, so a restart much
+ * later cuts that request off: one 12.8 s after the call threw away a reply in flight. Past this
+ * bound the session waits for its next tool end or its turn end. It sits a margin past the last
+ * recheck, which fires at 2.5 s or later and queues behind the mover's other looks.
+ */
+export const BETWEEN_TOOLS_SAFE_FOR_MS = 3000;
+
 /** A session waiting to move: where to, for which agent, and who asked. */
 interface PendingMove {
   target: string;

@@ -829,6 +829,12 @@ export interface TaskArtifact {
   source: TaskArtifactSource;
   /** When it was added (UTC ISO 8601). The list stays in this order. */
   added_at: string;
+  /**
+   * The agent account the publishing session ran on (task #1248), set only on a `publish` row.
+   * An id, never an email: a task's data can leave this computer. Absent on a row added by hand,
+   * found in text, or published before the field existed.
+   */
+  account_id?: string;
 }
 
 /** One artifact to add: its link, and optionally a name. */
@@ -841,6 +847,11 @@ export interface TaskArtifactInput {
    * IPC handlers strip it, so a name a person sends is always a chosen one.
    */
   nameFrom?: TaskArtifactNameFrom;
+  /**
+   * The account the link was published from (`TaskArtifact.account_id`). Main sets it only for a
+   * publish and a task moved to another project; the task window's IPC handlers strip it.
+   */
+  accountId?: string;
 }
 
 /** A change to a task's artifacts, applied in one write. */

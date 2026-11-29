@@ -110,11 +110,27 @@ export function formatClockTime(value: DateLike, now: Date = new Date()): string
   const date = toDate(value);
   if (!date) return '';
   const time = getDateTimeFormatter({ timeStyle: 'short' }).format(date);
-  const startOfDay = (moment: Date) => new Date(moment.getFullYear(), moment.getMonth(), moment.getDate()).getTime();
-  const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / (24 * 60 * 60 * 1000));
+  const daysAgo = localDaysBetween(date, now);
   if (daysAgo === 0) return time;
   if (daysAgo === 1) return `${getRelativeFormatter().format(-1, 'day')} ${time}`;
   return formatShortDateTime(date);
+}
+
+/**
+ * When an artifact was published: "5:12 PM" today, "Nov 28, 5:08 PM" on an earlier day (task
+ * #1248). A clock time, not a time ago: two publishes minutes apart read the same as "2 hours ago"
+ * once an hour has passed, and the time is what tells them apart.
+ */
+export function formatPublishTime(value: DateLike, now: Date = new Date()): string {
+  const date = toDate(value);
+  if (!date) return '';
+  return localDaysBetween(date, now) === 0 ? getDateTimeFormatter({ timeStyle: 'short' }).format(date) : formatMonthDayTime(date, now);
+}
+
+/** Whole local calendar days from `earlier` to `later`, by the user's own day boundaries. */
+function localDaysBetween(earlier: Date, later: Date): number {
+  const startOfDay = (moment: Date) => new Date(moment.getFullYear(), moment.getMonth(), moment.getDate()).getTime();
+  return Math.round((startOfDay(later) - startOfDay(earlier)) / (24 * 60 * 60 * 1000));
 }
 
 const RELATIVE_UNITS: Array<{ unit: Intl.RelativeTimeFormatUnit; unitMs: number }> = [

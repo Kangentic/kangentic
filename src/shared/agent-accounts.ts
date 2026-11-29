@@ -247,6 +247,11 @@ export interface AgentAccountsList {
   cards: AgentAccountsCard[];
   /** The cards come from this run's CLI check, so an empty list means no agent has accounts. */
   checked: boolean;
+  /**
+   * The name each account removed from the list had, by its id (task #1248). A task's artifact
+   * links name the account they were published from, and that login can still open them.
+   */
+  removedNames: Record<string, string>;
 }
 
 /** One agent the last checked list held, saved between launches for the next launch's first answer. */
