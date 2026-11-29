@@ -377,6 +377,8 @@ describe('performSpawn - a command too long to type', () => {
     expect(line).not.toContain('--append-system-prompt');
     const session = context.registry.get('input-session-id-0000-000000000000');
     expect(session?.launcherUsed).toBe(true);
+    // The launch report's `typed_route` reads this off the row (DESKTOP-4Z).
+    expect(session?.typedRoute).toBe('launcher');
     expect(session?.typedLineBytes).toBe(Buffer.byteLength(line));
   });
 
@@ -501,6 +503,7 @@ describe('performSpawn - a command too long to type', () => {
     const session = context.registry.get('input-session-id-0000-000000000000');
     expect(session?.typedLineBytes).toBeNull();
     expect(session?.launcherUsed).toBe(false);
+    expect(session?.typedRoute).toBeNull();
   });
 
   it('records whether the adapter reports its agent starting', async () => {

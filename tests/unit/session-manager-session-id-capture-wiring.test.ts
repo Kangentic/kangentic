@@ -58,10 +58,12 @@ import { headlessCliPath } from '../../src/main/agent/shared/shim-launch';
 import { InProcessPtyHostTransport } from '../../src/main/pty/host/pty-host-client';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
 import type { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
+import { AntigravityStatusParser } from '../../src/main/agent/adapters/antigravity/status-parser';
 import { EventType, PromptReason } from '../../src/shared/types';
 import type {
   AgentParser,
   OpeningPromptDelivery,
+  SessionUsage,
   SessionIdHookLoadEvidence,
   SessionIdHookLoadEvidenceOptions,
   SessionIdLoginEvidence,
@@ -926,5 +928,51 @@ describe('an id a host reports that is no plain name', () => {
     await vi.advanceTimersByTimeAsync(OUTPUT_SETTLE_MS + 10);
 
     expect(reportsNamed('AgentSessionIdCapturedLateError')).toHaveLength(1);
+  });
+});
+
+// Sentry DESKTOP-4J: an agy session whose hooks were silent got its id only from the shutdown summary.
+// Its status line's `conversation_id` is taken as a first capture, and only while the row holds no id.
+// SessionTelemetry asks the host which id the row holds (`agentSessionIdOf`) and takes none without
+// the answer, so these run the real SessionManager's answer through the real Antigravity parser.
+describe('a status line id taken only as the first capture', () => {
+  function statusNaming(conversationId: string): SessionUsage {
+    const usage = AntigravityStatusParser.parseStatus(JSON.stringify({
+      model: { id: 'gemini-3.5-flash', display_name: 'Gemini 3.5 Flash' },
+      conversation_id: conversationId,
+    }));
+    if (!usage) throw new Error('the parser read no usage');
+    return usage;
+  }
+
+  function deliverStatus(manager: SessionManager, sessionId: string, usage: SessionUsage): void {
+    const { telemetry } = manager as unknown as { telemetry: SessionTelemetry };
+    telemetry.processStatusUpdate(sessionId, usage);
+  }
+
+  it('gives a fresh session the id its status line names', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager);
+
+    deliverStatus(manager, sessionId, statusNaming('11111111-1111-4111-8111-111111111111'));
+
+    expect(registryRowOf(manager, sessionId).agentSessionId).toBe('11111111-1111-4111-8111-111111111111');
+  });
+
+  it('keeps the id a resumed session was spawned with', async () => {
+    const manager = makeManager();
+    const session = await manager.spawn({
+      taskId: 'task-1',
+      projectId: 'project-1',
+      command: 'agent',
+      cwd: tmpDir,
+      agentParser: makeAgentParser(),
+      agentName: 'codex',
+      agentSessionId: '22222222-2222-4222-8222-222222222222',
+    });
+
+    deliverStatus(manager, session.id, statusNaming('33333333-3333-4333-8333-333333333333'));
+
+    expect(registryRowOf(manager, session.id).agentSessionId).toBe('22222222-2222-4222-8222-222222222222');
   });
 });
