@@ -1,10 +1,11 @@
 ---
 type: Reference
 title: Claude Code
-description: Claude Code detection that skips dead npm shims, the merged --settings file with 18 event-bridge hooks and mcp__kangentic allow rules, how every CLI's hook command paths are quoted per shell, the locked single write to ~/.claude.json for trust and diffSidebarOpen, the removal of a deleted worktree's entry from it, and the one retry of a headless run on the stored login when Claude refuses an inherited API key.
+description: Claude Code detection that skips dead npm shims, the merged --settings file with 18 event-bridge hooks and mcp__kangentic allow rules, how every CLI's hook command paths are quoted per shell, the locked single write to ~/.claude.json for trust and diffSidebarOpen, the removal of a deleted worktree's entry from it, and the one retry of a headless run on the stored login when Claude refuses an inherited API key, and the bypass warning and trust prompt a launch can stop at.
 tags: [agents, adapter, claude]
 sources:
   - resource: src/main/agent/adapters/claude/claude-adapter.ts
+  - resource: src/main/agent/adapters/claude/startup-failure.ts
   - resource: src/main/agent/adapters/claude/detector.ts
   - resource: src/main/agent/adapters/claude/command-builder.ts
   - resource: src/main/agent/adapters/claude/hook-manager.ts
@@ -115,6 +116,23 @@ Capability discovery reads `--help` through `wsl.exe` (`execCliForTarget`) for t
 Every mode also passes `--settings <path>`, the merged settings file in the session directory, whenever the spawn has a status output path.
 
 A `plan` spawn whose approved plan would continue in `bypassPermissions` (`planApprovalModeForSpawn`) also passes `--allow-dangerously-skip-permissions` (`CommandOptions.bypassAvailable`), so the approval can switch the session to bypass. The flag is a launch option, so bypass stays reachable from that session's own mode cycle for its whole life, even after its column is switched back to Manual. See [`plan-approval-bridge.js`](bridge-scripts.md#plan-approval-bridgejs).
+
+### The bypass warning
+
+Both bypass flags show Claude's "WARNING: Claude Code running in Bypass Permissions mode" screen
+unless a user, local, flag or policy settings file holds `skipDangerousModePermissionPrompt: true`.
+Accepting the screen writes that key to the user settings file, the `settings.json` in the
+account's `CLAUDE_CONFIG_DIR`. 2.1.332 moves an older `.claude.json`
+`bypassPermissionsModeAccepted` into that file at start, and drops it from `.claude.json`. The
+screen draws on the normal screen before SessionStart, the status line and the alt screen, and its
+focus starts on "No, exit", so a bare Enter ends Claude with exit code 1.
+
+An account folder whose `settings.json` a refresh replaced with the home's therefore stops every
+bypass launch at the screen, waiting, with no sign Claude ran (Sentry DESKTOP-2J and DESKTOP-65,
+Fedora, 2.1.332). Kangentic does not answer the screen for the user. The launch report names it
+(`namesStartupScreen`, `startup_screen: bypass_warning`), and the trust prompt the same way
+(`trust_prompt`). Measured with `scripts/probe-claude-startup-screens.js` on 2.1.332 (Windows) and
+by the same cells under bash on 2.1.328 (Linux).
 
 ### Permission Mode Resolution (Priority Order)
 

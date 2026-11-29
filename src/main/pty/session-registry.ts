@@ -14,7 +14,8 @@ import type {
 import { isLiveSessionStatus } from '../../shared/session-liveness';
 import { EventType, IdleReason, PromptReason } from '../../shared/types';
 import type { LaunchStartPath, OpeningPromptDelivery, ResumeEvidenceSummary, SessionEvent, SessionIdCreationOutcome, StartBlockedReason, SuspendedBy } from '../../shared/types';
-import type { LaunchOutputClass, OtherFrom } from './launch-output-class';
+import type { LaunchOutputClass } from './launch-output-class';
+import type { AgentAccountKind } from '../../shared/agent-accounts';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import type { TypedLaunchRoute } from './spawn/typed-launch';
 
@@ -198,9 +199,10 @@ export interface ManagedSession {
   /**
    * The class the start bound's read last found in this launch's output
    * (`checkPendingLaunchOutput`), kept for a quit, whose record cannot read the
-   * host's ring. `otherFrom` says who wrote it, set only when the class is `other`.
+   * host's ring. `detailTags` are the tags that class adds from the same read
+   * (`launchOutputDetailTags`): `other_from` for `other`, `startup_screen` for a screen.
    */
-  launchOutputSeen?: { outputClass: LaunchOutputClass; otherFrom?: OtherFrom };
+  launchOutputSeen?: { outputClass: LaunchOutputClass; detailTags: Readonly<Record<string, string>> };
   /** Bytes the spawn typed into the shell, its Enter included; null with no command. */
   typedLineBytes?: number | null;
   /** The typed line sourced a launcher file instead of carrying the command. */
@@ -359,6 +361,9 @@ export interface ManagedSession {
    * this, never `accountId`.
    */
   homeAccountId?: string | null;
+  /** The kind of the account the session was spawned on (`SpawnSessionInput.accountKind`), for the
+   *  launch report's `account_kind` tag. */
+  accountKind?: AgentAccountKind | null;
   /** Where the agent's CLI runs when it is not this machine (a WSL distro),
    *  from `SpawnSessionInput.cliTarget`. Main-side only: its readers and its
    *  reap look here, and the renderer reads the shell. */

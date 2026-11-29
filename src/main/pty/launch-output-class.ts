@@ -10,7 +10,9 @@
 
 import type { UserSetupFailure } from '../../shared/user-configuration-error';
 import type { AgentParser } from '../../shared/types';
+import { readableTerminalText } from '../../shared/ansi-strip';
 import { finalLinesOf } from '../agent/shared/user-setup-failure';
+import { findSpawnHandoffClear } from './buffer/spawn-handoff';
 
 /** What the last output said, as a fixed value. */
 export type LaunchOutputClass =
@@ -39,6 +41,11 @@ export type LaunchOutputClass =
   | 'line_too_long'
   /** The CLI said the conversation this launch resumes does not exist. */
   | 'conversation_missing'
+  /**
+   * The CLI drew a screen before it started and waited on it, which its adapter
+   * named (`AgentParser.namesStartupScreen`). The screen is the `startup_screen` tag.
+   */
+  | 'startup_screen'
   /** The adapter identified the user's own setup. These two never reach Sentry. */
   | UserSetupFailure
   | 'other'
@@ -61,6 +68,7 @@ const LAUNCH_OUTPUT_CLASSES: Readonly<Record<LaunchOutputClass, true>> = {
   unknown_option: true,
   line_too_long: true,
   conversation_missing: true,
+  startup_screen: true,
   login_required: true,
   bad_configuration: true,
   other: true,
@@ -240,8 +248,18 @@ export function lineTooLongSentence(rawScrollback: string): string | null {
   return finalLinesOf(rawScrollback).find((line) => LINE_TOO_LONG_SENTENCES.some((sentence) => sentence.test(line))) ?? null;
 }
 
-/** Who wrote the output a launch ended on when its class is `other`. */
-export type OtherFrom = 'shell' | 'unknown';
+/**
+ * Who wrote the output a launch ended on when its class is `other`.
+ *
+ * - `shell`: the shell refused the typed line, by a PowerShell error record, or a
+ *   POSIX shell's own `bash:` line followed by its prompt.
+ * - `agent_exited`: on a POSIX shell, the typed line's command printed and ended,
+ *   and the shell's prompt came back.
+ * - `agent_running`: on a POSIX shell, the prompt did not come back, so the
+ *   command still holds the terminal.
+ * - `unknown`: nothing says (no handoff clear, or no prompt to compare against).
+ */
+export type OtherFrom = 'shell' | 'agent_exited' | 'agent_running' | 'unknown';
 
 /**
  * The two field names a PowerShell error record prints on a line of its own,
@@ -252,13 +270,105 @@ export type OtherFrom = 'shell' | 'unknown';
 const POWERSHELL_ERROR_RECORD_FIELD = /^\+?\s*(?:CategoryInfo|FullyQualifiedErrorId)\s*:/;
 
 /**
- * For output that matched no class (`other`): whether the shell refused the
- * typed line, which a PowerShell error record shows, or nothing says. A shell
- * refusing the line and the agent starting then exiting need different fixes
- * (Sentry DESKTOP-2J could not tell them apart). Only the word leaves.
+ * A POSIX shell's own diagnostic, in the shell's own framing. By the shell's name
+ * at its start, as the shapes above read it: bash's `bash: unexpected EOF while
+ * looking for matching`, dash's `sh: 1: eval: Syntax error: ...`. zsh names an
+ * error inside the launcher's `eval` by that context instead: `(eval):1: unmatched '`.
+ * Measured on bash 5.2, dash and zsh 5.9 on Ubuntu 24.04.
+ */
+const POSIX_SHELL_DIAGNOSTICS: readonly RegExp[] = [
+  /^(?:[\w./-]*\/)?[a-z]*sh:\s/,
+  /^\(eval\):\d+:\s/,
+];
+
+/**
+ * What a POSIX shell's typed line puts in front of the command (`buildSpawnClearPrelude`).
+ * The prompt is what the shell drew before it, on the row that echoed the line.
+ */
+const POSIX_TYPED_LINE_START = 'clear; ';
+
+/** How much of the output after the handoff clear is read for the newest lines. */
+const PRINTED_TAIL_CHARACTERS = 20_000;
+
+/**
+ * nF escapes such as the charset designation `\x1b(B`, which Claude writes as it
+ * leaves and `stripAnsiEscapes` cuts short (`\x1b(` alone), leaving a `B` in front
+ * of the shell's next prompt. `AgentOutputTracker` drops them the same way.
+ */
+const DESIGNATION_ESCAPE = /\x1b[\x20-\x2f]+[\x30-\x7e]/g;
+
+/** Non-blank lines of terminal text, trimmed, oldest first. */
+function readableLines(text: string): string[] {
+  return readableTerminalText(text.replace(DESIGNATION_ESCAPE, ''))
+    .split(/\r?\n|\r/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+/**
+ * The prompt a POSIX shell drew before the typed line, and the lines printed after
+ * the shell ran it. Null when the output holds no handoff clear, or no row before
+ * it echoes a typed line, as on PowerShell and cmd, whose lines start otherwise, or
+ * once the ring has trimmed the start of the session away. The newest such row:
+ * a line wider than the terminal wraps, and a shell that redraws it (zsh) leaves
+ * its tail on rows of their own after the one that starts with the prompt.
+ */
+function posixLaunchOf(rawScrollback: string): { prompt: string; printed: string[] } | null {
+  const handoff = findSpawnHandoffClear(rawScrollback, false);
+  if (!handoff) return null;
+  // zsh echoes the first typed key, steps back over it and draws the line from it
+  // (`c\bclear; ...`), which stripped would read `cclear; `.
+  const shellText = rawScrollback.slice(0, handoff.index).replace(/[^\x08]\x08/g, '');
+  const echo = readableLines(shellText).findLast((line) => line.includes(POSIX_TYPED_LINE_START));
+  // The first occurrence: the clear prelude opens the line, and an exported account
+  // variable after it (`buildEnvReassertPrelude`) may hold the same text.
+  const typedAt = echo?.indexOf(POSIX_TYPED_LINE_START) ?? -1;
+  if (echo === undefined || typedAt <= 0) return null;
+  const prompt = echo.slice(0, typedAt).trim();
+  if (prompt === '') return null;
+  // Only the tail after the clear, as `finalLinesOf` reads: the newest line decides,
+  // and a long session's ring holds hundreds of kilobytes of repaint before it.
+  const printedFrom = Math.max(handoff.index + handoff.length, rawScrollback.length - PRINTED_TAIL_CHARACTERS);
+  return { prompt, printed: readableLines(rawScrollback.slice(printedFrom)) };
+}
+
+/**
+ * For output that matched no class (`other`): who wrote what the launch ended on.
+ * A shell refusing the line, the agent starting then exiting, and the agent
+ * waiting at a screen need different fixes, and every bash launch of Sentry
+ * DESKTOP-2J read `unknown` here. Only the word leaves.
+ *
+ * On a POSIX shell the answer is whether the prompt the typed line was echoed
+ * after is the newest line again: a command that ended gives the terminal back
+ * to the shell, which draws it. Every shape here was printed by a real bash or
+ * zsh (`tests/fixtures/launch-output-captures.json`).
  */
 export function otherFromOf(rawScrollback: string): OtherFrom {
-  return finalLinesOf(rawScrollback).some((line) => POWERSHELL_ERROR_RECORD_FIELD.test(line)) ? 'shell' : 'unknown';
+  if (finalLinesOf(rawScrollback).some((line) => POWERSHELL_ERROR_RECORD_FIELD.test(line))) return 'shell';
+  const launch = posixLaunchOf(rawScrollback);
+  if (!launch) return 'unknown';
+  const newest = launch.printed.at(-1);
+  if (newest === undefined || !newest.startsWith(launch.prompt)) return 'agent_running';
+  const shellRefused = launch.printed.slice(0, -1).some((line) => POSIX_SHELL_DIAGNOSTICS.some((shape) => shape.test(line)));
+  return shellRefused ? 'shell' : 'agent_exited';
+}
+
+/**
+ * The tags a launch's class adds, read from the same output: `other_from` for
+ * output that named no cause, and `startup_screen` for the screen a launch
+ * stopped at. Fixed words only.
+ */
+export function launchOutputDetailTags(
+  rawScrollback: string,
+  outputClass: LaunchOutputClass,
+  agentParser?: AgentParser,
+): Record<string, string> {
+  if (outputClass === 'other') return { other_from: otherFromOf(rawScrollback) };
+  if (outputClass === 'startup_screen') {
+    const screen = agentParser?.namesStartupScreen?.(rawScrollback);
+    return screen ? { startup_screen: screen } : {};
+  }
+  return {};
 }
 
 /**
@@ -280,6 +390,7 @@ export function classifyLaunchOutput(
   if (resumedAgentSessionId && agentParser?.namesMissingConversation?.(rawScrollback, resumedAgentSessionId)) {
     return 'conversation_missing';
   }
+  if (agentParser?.namesStartupScreen?.(rawScrollback)) return 'startup_screen';
   for (const line of finalLinesOf(rawScrollback)) {
     for (const { outputClass, shapes } of OUTPUT_SHAPES) {
       if (shapes.some((shape) => shape.test(line))) return outputClass;

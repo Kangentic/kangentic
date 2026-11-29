@@ -5,6 +5,7 @@ description: "How PTY output reaches xterm and a phone (each renderer's own port
 tags: [terminal, output, scrollback, replay, geometry]
 sources:
   - resource: src/main/pty/buffer/pty-buffer-manager.ts
+  - resource: src/main/pty/buffer/spawn-handoff.ts
   - resource: src/main/pty/buffer/backpressure-controller.ts
   - resource: src/main/pty/host/pty-host-core.ts
   - resource: src/main/pty/host/history-view.ts

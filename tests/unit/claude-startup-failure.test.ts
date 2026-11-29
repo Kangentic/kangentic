@@ -26,10 +26,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   claudeNamesMissingConversation,
+  claudeNamesStartupScreen,
   describeClaudeStartupFailure,
   identifyClaudeUserSetupFailure,
 } from '../../src/main/agent/adapters/claude/startup-failure';
 import conptyCaptures from '../fixtures/conpty-cmd-failures.json';
+import launchCaptures from '../fixtures/launch-output-captures.json';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 
 const MISSING_ID = '2451ea6b-0035-47a3-bf0c-d2371074312c';
@@ -87,6 +89,42 @@ describe('claudeNamesMissingConversation', () => {
 
   it('is what the adapter exposes through the generic capability', () => {
     expect(new ClaudeAdapter().namesMissingConversation(claudeResumeMiss, resumedId)).toBe(true);
+  });
+});
+
+// Real pty bytes of the screens Claude draws before it starts and waits on
+// (`tests/fixtures/launch-output-captures.json`): bash on Linux, where each word is
+// placed with a column move, and ConPTY, where each row is a move to its third
+// column. A launch stopped at one shows no sign Claude ran (Sentry DESKTOP-2J).
+describe('claudeNamesStartupScreen', () => {
+  it('names the bypass warning Claude waits on under bash', () => {
+    expect(claudeNamesStartupScreen(launchCaptures.bashBypassWarningWaiting)).toBe('bypass_warning');
+  });
+
+  it('names the bypass warning after its default No, exit ended Claude and bash drew its prompt', () => {
+    expect(claudeNamesStartupScreen(launchCaptures.bashBypassWarningExited)).toBe('bypass_warning');
+  });
+
+  it('names the bypass warning under ConPTY', () => {
+    expect(claudeNamesStartupScreen(launchCaptures.conptyBypassWarningExited)).toBe('bypass_warning');
+  });
+
+  it('names the trust prompt, which Claude leaves with its own sentence', () => {
+    expect(claudeNamesStartupScreen(launchCaptures.bashTrustPromptExited)).toBe('trust_prompt');
+  });
+
+  it('names nothing in a launch that drew neither', () => {
+    expect(claudeNamesStartupScreen(launchCaptures.bashCommandPrintedAndExited)).toBeNull();
+    expect(claudeNamesStartupScreen(launchCaptures.bashShellRefusedLine)).toBeNull();
+  });
+
+  it('names nothing in a typed line that quotes the title alone', () => {
+    const echoed = '$ claude "why does it say WARNING: Claude Code running in Bypass Permissions mode"\r\n$ ';
+    expect(claudeNamesStartupScreen(echoed)).toBeNull();
+  });
+
+  it('is what the adapter exposes through the generic capability', () => {
+    expect(new ClaudeAdapter().namesStartupScreen(launchCaptures.bashBypassWarningWaiting)).toBe('bypass_warning');
   });
 });
 

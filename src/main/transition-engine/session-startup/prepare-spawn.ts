@@ -10,6 +10,7 @@ import type { McpHttpServerHandle } from '../../agent/mcp-http-server';
 import { appendCallerSession } from '../../agent/mcp-http/caller-url';
 import { resolveBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import type { AppConfig, BoardProfile, PermissionMode, ResumeEvidenceSummary, SessionIdCreationOutcome, SessionRecord, SpawnRemote, StoredCliTarget, Swimlane, Task } from '../../../shared/types';
+import type { AgentAccountKind } from '../../../shared/agent-accounts';
 import { pullHostFilesFor, pushHostFilesForSpawn, withHostFilePull, type HostFilePull } from '../../remote/host-file-sync';
 import { resolveSpawnCli } from '../../remote/remote-launch';
 import type { TaskRepository } from '../../db/repositories/task-repository';
@@ -71,6 +72,8 @@ export interface PreparedSpawn {
    * CLI in WSL).
    */
   accountId: string | null;
+  /** That account's kind (`default`, `folder`, `key-file`), for the launch report. Null with no account. */
+  accountKind: AgentAccountKind | null;
   /**
    * The model/effort this command actually applies via `--model` / `--effort`
    * (null = agent default, no flag). The caller persists these to the session
@@ -543,6 +546,7 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
         ? { ...resumeEvidence, account: resumeAccountMatch(conversationAccountId, commandOptions.account) }
         : null,
       accountId: commandOptions.account?.id ?? null,
+      accountKind: commandOptions.account?.kind ?? null,
     },
   };
 }
