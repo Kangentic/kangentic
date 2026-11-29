@@ -235,6 +235,10 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     // Sentry DESKTOP-63, 12 timeouts with no stderr), it measured main, not the
     // worker. So a timer that fired over MAIN_TIMER_LATE_MS late is re-armed
     // once, and every firing first gives a `ready` queued behind it one turn.
+    // It reads the wall clock on purpose. The timer runs on a monotonic clock
+    // that skips a sleep on macOS and Linux, so a sleep inside the window
+    // reads as late too and waits again: the worker slept as well. The
+    // event's `since_wake` tag tells a sleep from a held main.
     let readyTimer: ReturnType<typeof setTimeout> | null = null;
     let rearmed = false;
     const armReadyTimer = (): void => {

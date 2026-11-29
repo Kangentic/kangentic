@@ -76,6 +76,11 @@ function readFocusedNow(): boolean | null {
   }
 }
 
+function appFocusedWord(focusedNow: boolean | null): 'yes' | 'no' | 'unknown' {
+  if (focusedNow === null) return 'unknown';
+  return focusedNow ? 'yes' : 'no';
+}
+
 /** The six tags, read now. Never throws. */
 export function runStateTags(now: number = Date.now()): Record<string, string> {
   const focusedNow = readFocusedNow();
@@ -84,7 +89,7 @@ export function runStateTags(now: number = Date.now()): Record<string, string> {
     cpu_speed_limit: cpuSpeedLimitBucket(),
     run_uptime: currentRunUptimeBucket(now),
     main_window: readMainWindowState(),
-    app_focused: focusedNow === null ? 'unknown' : focusedNow ? 'yes' : 'no',
+    app_focused: appFocusedWord(focusedNow),
     background_for: backgroundForBucket(now, focusedNow),
   };
 }

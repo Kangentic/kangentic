@@ -9,7 +9,7 @@
  * whether the OS was throttling it.
  *
  * `src/main/index.ts` stamps it from `browser-window-blur`. Focus needs no
- * stamp: the tag reads the live focus first, so a blur from one Kangentic
+ * stamp. The tag reads the live focus first, so a blur from one Kangentic
  * window to another reads `focused`. No electron import, so a unit test can
  * load it as is, as `browser/wake-clock.ts` does.
  */

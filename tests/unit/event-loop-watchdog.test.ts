@@ -139,7 +139,27 @@ describe('event-loop watchdog', () => {
     const file = await start();
     const sizeBeforeHold = fs.statSync(file).size;
     holdEventLoop(HOLD_MS);
-    expect(readFrom(file, sizeBeforeHold)).toMatch(/event loop held \d+ s outside any labelled step\n/);
+    const written = readFrom(file, sizeBeforeHold);
+    expect(written).toMatch(/event loop held \d+ s outside any labelled step\n/);
+    // A held loop never delays the watchdog's own thread, so it must not read as a process
+    // the OS did not schedule: the two lines mean different things in a report.
+    expect(written).not.toContain('process not scheduled for');
+  });
+
+  // The not-scheduled line is the thread's own check running late, which no busy wait on this
+  // thread can cause, so a negative threshold stands in for a starved process. This runs on
+  // every platform, unlike the SIGSTOP test below.
+  it('writes the not-scheduled line once, in its format, however many checks run late', { timeout: 15_000 }, async () => {
+    const file = await start({ checkIntervalMs: 20, heldChecks: 100_000, notScheduledMs: -1_000 });
+    await expect.poll(() => fs.readFileSync(file, 'utf8').length, { timeout: 5_000 }).toBeGreaterThan(0);
+    // Many more checks, each of them late by the threshold's measure, all inside the repeat limit.
+    await delay(20 * 15);
+
+    const written = fs.readFileSync(file, 'utf8');
+    const lines = written.split('\n').filter((line) => line.length > 0);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[test-watchdog\] process not scheduled for \d+ s$/);
+    expect(written).not.toContain('event loop held');
   });
 
   it('names the enclosing step once an inner one has finished', async () => {

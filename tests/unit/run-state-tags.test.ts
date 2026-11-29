@@ -2,8 +2,8 @@
  * The six run-state tags every Sentry event carries (`run-state-tags.ts`): how
  * long ago the machine woke, the CPU speed limit, this run's uptime, the main
  * window's state, whether the app is focused and for how long it has not been.
- * They exist so a timeout, a
- * stall or a missing frame says what the machine was doing on its first event
+ * They exist so a timeout, a stall or a missing frame says what the machine
+ * was doing on its first event
  * (Sentry DESKTOP-46 needed three releases to collect three of them). A wrong
  * value here misleads every investigation that reads it, and a throw would cost
  * the event, since they are read inside `beforeSend`.
@@ -151,5 +151,13 @@ describe('runStateTags', () => {
     for (const value of Object.values(runStateTags(NOW))) {
       expect(value).toMatch(/^[a-z0-9_<+-]{1,12}$/);
     }
+  });
+
+  // src/main/index.ts cannot be imported in a test, so the registration is read as text.
+  // Without it nothing ever calls noteAppBlur, and every backgrounded report reads
+  // `background_for: never`, which hides the Sentry DESKTOP-63 signal (a Mac app in the background).
+  it('registers noteAppBlur on browser-window-blur in main, or background_for reads never on every report', () => {
+    const indexSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+    expect(indexSource).toMatch(/app\.on\(\s*'browser-window-blur'\s*,\s*\(\)\s*=>\s*noteAppBlur\(\)\s*\)/);
   });
 });

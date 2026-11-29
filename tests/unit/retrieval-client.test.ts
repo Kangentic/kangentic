@@ -1031,6 +1031,76 @@ describe('RetrievalClient', () => {
       }
     });
 
+    // The re-arm guard is strictly greater than MAIN_TIMER_LATE_MS, and the report's
+    // '1-5s' bucket ends on the same value.
+    it('counts the crash for a timer exactly MAIN_TIMER_LATE_MS late, and reports it as 1-5s', async () => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { client, recordCrash, call, child } = startWorker();
+      try {
+        holdMain(MAIN_TIMER_LATE_MS);
+        expireReadyTimer();
+
+        expect(recordCrash).toHaveBeenCalledTimes(1);
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '1-5s' });
+        expect(child.kill).toHaveBeenCalledTimes(1);
+        await expect(call).rejects.toThrow('did not start in time');
+      } finally {
+        client.dispose();
+        warn.mockRestore();
+      }
+    });
+
+    it('waits again, counting no crash, for a timer MAIN_TIMER_LATE_MS + 1 late', () => {
+      vi.useFakeTimers();
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const { client, recordCrash, child } = startWorker();
+      try {
+        holdMain(MAIN_TIMER_LATE_MS + 1);
+        expireReadyTimer();
+
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledTimes(1);
+      } finally {
+        client.dispose();
+        info.mockRestore();
+      }
+    });
+
+    // The re-armed timer is the current one, so a ready in the second window has to clear it
+    // or the worker is killed after it came up.
+    it('clears the re-armed timer when ready arrives in the second window', async () => {
+      vi.useFakeTimers();
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const { client, recordCrash, call, child } = startWorker();
+      try {
+        holdMain(READY_TIMEOUT_MS + MAIN_TIMER_LATE_MS + 1_000);
+        expireReadyTimer();
+        expect(recordCrash).not.toHaveBeenCalled();
+
+        const timersBeforeReady = vi.getTimerCount();
+        child.emit('message', { type: 'ready' });
+        await flush();
+        // The readySeen check alone would make a surviving timer a no-op, so count the timer:
+        // the re-armed one must be cleared, not left to fire.
+        expect(vi.getTimerCount()).toBe(timersBeforeReady - 1);
+
+        // Past the whole second window and its turn: a live re-armed timer would crash here.
+        expireReadyTimer();
+        expireReadyTimer();
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+
+        const [request] = sent(child, 'request');
+        child.emit('message', { type: 'reply', id: request.id, ok: true, result: [] });
+        await expect(call).resolves.toEqual([]);
+      } finally {
+        client.dispose();
+        info.mockRestore();
+      }
+    });
+
     it('still crashes a worker that launched and stayed silent while main ran on time, and says it launched', async () => {
       vi.useFakeTimers();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
