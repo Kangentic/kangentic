@@ -415,9 +415,10 @@ in one Sentry org, one triage surface.
   when it could not be read), `app_focused` (`yes`, `no`, `unknown`), `background_for`
   (`focused`, then `<1m`, `1-5m`, `5-30m` or `30m+` since a Kangentic window last lost the focus,
   `never` when none has held it this run, `unknown` when the focus could not be read) and
-  `app_nap_activity` (`held`, `none`, `unsupported` off macOS, `failed` when the native call could
-  not run in main or in the pty host, which holds its own): whether the App Nap opt-out was held
-  ([macOS](../platforms/macos.md#app-nap-while-an-agent-works)). `index.ts`
+  `app_nap_activity` (`held`, `none`, `unsupported` off macOS, `failed` when main's native call
+  could not run, or once the pty host, which holds its own, relayed an App Nap failure or failed its
+  self-check), which says whether the App Nap opt-out was held (see
+  [macOS](../platforms/macos.md#app-nap-while-an-agent-works)). For `background_for`, `index.ts`
   stamps the blur from `browser-window-blur` (`src/main/analytics/focus-clock.ts`), and the live
   focus read decides `focused`, so a blur from one Kangentic window to another reads focused. A
   window behind other apps still reads `visible`, so before `background_for` Sentry DESKTOP-63 and
@@ -949,7 +950,7 @@ in one Sentry org, one triage surface.
     agent paused after `spawnAgent` declined that lift, which could not run at all),
     `app_nap` (macOS only: the App Nap activity could not be held; tag `stage`: `load` when koffi,
     libobjc or a class did not load, `begin`, `end`, `check` for the self-check after the boot
-    settles, `holder` for a session listener that threw; any stage but `holder` turns the opt-out
+    settles or a host self-check request that threw, `holder` for a session listener that threw; any stage but `holder` turns the opt-out
     off for the rest of the run, `src/main/platform/app-nap-activity.ts`).
   - `session_manager` (tag `stage`, `src/main/pty/session-manager-report.ts`): main's side of a
     session, for what used to fail to a log line. The queue: `queue_gate` (a column's agent
