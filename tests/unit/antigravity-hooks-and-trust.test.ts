@@ -1049,7 +1049,6 @@ describe('migrateAntigravityProjectData', () => {
 // builder writes.
 describe('the Antigravity hook load evidence', () => {
   const builder = new AntigravityCommandBuilder();
-  const hookLoadEvidence = new AntigravityAdapter().runtime.sessionId?.hookLoadEvidence;
 
   function eventsPathFor(cwd: string, sessionId = 's1'): string {
     return path.join(cwd, '.kangentic', 'sessions', sessionId, 'events.jsonl');
@@ -1061,6 +1060,10 @@ describe('the Antigravity hook load evidence', () => {
   }
 
   function ask(cwd: string, eventsOutputPath: string, extra: Partial<SessionIdHookLoadEvidenceOptions> = {}): Promise<SessionIdHookLoadEvidence> {
+    // Built per call, inside the test: the detector the adapter constructs reads os.homedir(), which
+    // this file mocks to `tmpHome`, set only in beforeEach. Built at collection it is undefined, and on
+    // Linux the Unix fallback paths join it and throw.
+    const hookLoadEvidence = new AntigravityAdapter().runtime.sessionId?.hookLoadEvidence;
     if (!hookLoadEvidence) throw new Error('Antigravity declares no hook load evidence');
     return hookLoadEvidence({ cwd, eventsOutputPath, phase: 'window', ...extra });
   }
@@ -1145,6 +1148,7 @@ describe('the Antigravity hook load evidence', () => {
   });
 
   it('reads unknown when no events path was given', async () => {
+    const hookLoadEvidence = new AntigravityAdapter().runtime.sessionId?.hookLoadEvidence;
     if (!hookLoadEvidence) throw new Error('Antigravity declares no hook load evidence');
     expect(await hookLoadEvidence({ cwd: workspace, eventsOutputPath: null, phase: 'window' })).toBe('unknown');
   });
