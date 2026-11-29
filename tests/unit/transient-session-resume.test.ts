@@ -283,6 +283,32 @@ describe('startCommandTerminal: resuming an earlier conversation', () => {
       }));
     });
 
+    // Task #1248: the account notice rides restartCommandTerminalOn -> startAgain -> startCommandTerminal
+    // -> buildCommand. Red: dropping it at any hop fails the first case; spreading an undefined one
+    // unconditionally fails the second (the key must be absent).
+    it('hands the account notice to the resumed agent as sessionStartContext', async () => {
+      const { restartCommandTerminalOn } = await import('../../src/main/ipc/handlers/transient-sessions');
+      const { context } = movingContext();
+      const restarting = restartCommandTerminalOn(context as never, 'old-session', 'account-2', 'Continue.', () => true, 'moved to account Work');
+      exitAgent();
+      expect(await restarting).toBe('moved');
+
+      const claude = adapters.get('claude')!;
+      expect(claude.buildCommand).toHaveBeenCalledWith(expect.objectContaining({ sessionStartContext: 'moved to account Work' }));
+    });
+
+    it('leaves sessionStartContext off the options when the move gives none', async () => {
+      const { restartCommandTerminalOn } = await import('../../src/main/ipc/handlers/transient-sessions');
+      const { context } = movingContext();
+      const restarting = restartCommandTerminalOn(context as never, 'old-session', 'account-2', 'Continue.', () => true);
+      exitAgent();
+      expect(await restarting).toBe('moved');
+
+      const claude = adapters.get('claude')!;
+      const options = (claude.buildCommand as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0] as Record<string, unknown>;
+      expect('sessionStartContext' in options).toBe(false);
+    });
+
     it('stops nothing when the terminal left its safe point', async () => {
       const { restartCommandTerminalOn } = await import('../../src/main/ipc/handlers/transient-sessions');
       const { context, order } = movingContext();

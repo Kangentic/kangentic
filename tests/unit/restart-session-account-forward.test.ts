@@ -95,7 +95,7 @@ function makeContext() {
   };
 }
 
-async function restartWith(options: { accountId?: string }) {
+async function restartWith(options: { accountId?: string; sessionStartContext?: string }) {
   const engine = { resumeSuspendedSession: vi.fn(async () => {}) };
   mockCreateTransitionEngine.mockReturnValue(engine);
   mockGetProjectRepos.mockReturnValue({
@@ -134,5 +134,27 @@ describe('restartSessionForSettingsChange: the account the session comes back on
     const spawnOverrides = await restartWith({});
 
     expect('accountId' in spawnOverrides).toBe(false);
+  });
+});
+
+// Task #1248: a move to another account tells the replacement agent so through
+// `options.sessionStartContext`. Red-green: dropping the spread at session-reconcile.ts fails the
+// first case, spreading it unconditionally fails the second. The engine hop is pinned in
+// transition-engine-session-start-context.test.ts.
+describe('restartSessionForSettingsChange: the session start context', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('forwards options.sessionStartContext as spawnOverrides.sessionStartContext', async () => {
+    const spawnOverrides = await restartWith({ sessionStartContext: 'moved to account Work' });
+
+    expect(spawnOverrides.sessionStartContext).toBe('moved to account Work');
+  });
+
+  it('leaves the key out when no context is given', async () => {
+    const spawnOverrides = await restartWith({});
+
+    expect('sessionStartContext' in spawnOverrides).toBe(false);
   });
 });
