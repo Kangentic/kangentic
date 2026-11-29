@@ -863,7 +863,7 @@ what was measured and what was not.
 
 | Agent | An account is | Shared with the user's home | Sign-in | Usage | Not proven |
 |---|---|---|---|---|---|
-| Claude Code | A `CLAUDE_CONFIG_DIR` folder | Conversation and setup folders linked, prompt history hard linked, settings copied, state file derived | `claude auth login` | Live and idle | Nothing: measured with three accounts |
+| Claude Code | A `CLAUDE_CONFIG_DIR` folder | Conversation and setup folders linked, prompt history hard linked, settings built part by part, key bindings copied, state file derived | `claude auth login` | Live and idle | Nothing: measured with three accounts |
 | Codex | A `CODEX_HOME` folder | `sessions`, `archived_sessions`, `generated_images`, `attachments` and `thread-writer-locks` linked; `history.jsonl` and `session_index.jsonl` hard linked; `config.toml` copied | `codex login` | Live only, from the rollout | A signed-in run, and a resume under another account |
 | Gemini CLI | A `GEMINI_CLI_HOME` folder, data in its `.gemini` | `tmp` and `history` linked, the project registry copied, settings derived | Gemini's own screen | None | The sign-in screen, and a resume under another account |
 | Grok Build | A login file, `GROK_AUTH_PATH` | Everything: `GROK_HOME` does not move | `grok login` | Idle, from Grok's billing answer | `grok login` writing the file, two accounts at once, and a resume under another account |
