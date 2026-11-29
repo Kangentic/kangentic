@@ -678,6 +678,21 @@ describe('provisionAccountFolder keeps the parts an account changed in a derived
     expect(readSettings()).toEqual({ model: 'opus' });
   });
 
+  it('does not forget what the home held while its file is missing, so the account\'s change stays when it returns', async () => {
+    writeSettings(settingsInHome(), { model: 'opus' });
+    await provision(KEPT);
+    writeSettings(settingsInAccount(), { model: 'sonnet' });
+    fs.rmSync(settingsInHome());
+
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'sonnet' });
+
+    writeSettings(settingsInHome(), { model: 'opus' });
+
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'sonnet' });
+  });
+
   it('keeps a file the account made while the home had none, and reports a key the home then sets too', async () => {
     await provision(KEPT);
     writeSettings(settingsInAccount(), { model: 'sonnet', theme: 'dark' });
