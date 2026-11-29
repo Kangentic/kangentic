@@ -845,6 +845,50 @@ describe('buildTypedLaunch', () => {
           expect(launchRefusal({ command, shell, platform: 'win32', typedLaunch: launch, shimGiveUpDetailOf: () => ({ gaveUp: 'node_path' }) })).toBeNull();
         });
 
+        it('refuses a bare percent under the budget, which cmd expands', () => {
+          const launch = cmdLaunch(`"${shim}" ${quoteArg('a%b', POWERSHELL)}`, { shell: POWERSHELL });
+          expect(launch.typedLineBytes).toBeLessThan(TYPED_LINE_BYTE_BUDGET);
+          expect(launch.refusedShimPath).toBe(shim);
+          expect(launch.refusedFor).toBe('cmd_operator');
+        });
+
+        it.each(['a>b', 'a<b', 'a&b', 'a|b', 'a^b', 'a%b', hookState])('refuses the bare value %s under Git Bash through a shim it cannot get past', (text) => {
+          const launch = cmdLaunch(`'${shim}' ${quoteArg(text, GIT_BASH)}`, { shell: GIT_BASH });
+          expect(launch.refusedShimPath).toBe(shim);
+          expect(launch.refusedFor).toBe('cmd_operator');
+        });
+
+        // Git Bash passes a `"` as `\"`, which cmd does not read as an escape: each one flips cmd's quote
+        // state, so the text after it is bare. Measured: `'<shim>.cmd' 'Fix "a <b> & c" now'` printed
+        // "& was unexpected at this time." and ran nothing.
+        describe('a prompt holding a double quote, under Git Bash', () => {
+          const quotedPrompt = 'Fix "a <b> & c" now';
+          const command = `'${shim}' ${quoteArg(quotedPrompt, GIT_BASH)}`;
+
+          it('is refused through a shim it cannot get past, though its value has a space', () => {
+            const launch = cmdLaunch(command, { shell: GIT_BASH, batchShimLaunch: () => null });
+            expect(launch.refusedShimPath).toBe(shim);
+            expect(launch.refusedFor).toBe('cmd_operator');
+          });
+
+          it('starts what the shim would have when its target can be read', () => {
+            const launch = cmdLaunch(command, { shell: GIT_BASH, batchShimLaunch: direct });
+            expect(launch.refusedShimPath).toBeNull();
+            expect(launch.route).toBe('shim_direct');
+          });
+
+          it('counts an operator in a later spaced value when an earlier value holds the quote', () => {
+            const rest = ` ${quoteArg('a"b', GIT_BASH)} ${quoteArg('x <y> z', GIT_BASH)}`;
+            expect(cmdWouldActOn(rest, GIT_BASH.toLowerCase())).toBe(true);
+          });
+
+          it('keeps a spaced prompt with no double quote typed, as before', () => {
+            const launch = cmdLaunch(`'${shim}' ${quoteArg('Fix a <b> & c now', GIT_BASH)}`, { shell: GIT_BASH, batchShimLaunch: () => null });
+            expect(launch.refusedShimPath).toBeNull();
+            expect(launch.route).toBe('typed');
+          });
+        });
+
         it('still refuses a quoted prompt holding a percent, which cmd expands inside quotes too', () => {
           const launch = cmdLaunch(`"${shim}" ${quoteArg('Fix the <task> at 50% & ship', POWERSHELL)}`, { shell: POWERSHELL });
           expect(launch.refusedFor).toBe('cmd_operator');
@@ -933,6 +977,17 @@ describe('buildTypedLaunch', () => {
         expect(cmdWouldActOn(` ${quoteArg('a < b', POWERSHELL)}`, shell)).toBe(false);
         expect(cmdWouldActOn(` ${quoteArg('50% of it', POWERSHELL)}`, shell)).toBe(true);
         expect(cmdWouldActOn(' --resume abc', shell)).toBe(false);
+      });
+
+      it('says cmd acts on a percent in a value with no space', () => {
+        expect(cmdWouldActOn(` ${quoteArg('a%b', POWERSHELL)}`, POWERSHELL.toLowerCase())).toBe(true);
+      });
+
+      it('counts only a space or a tab as quoting whitespace, not a no-break space', () => {
+        const value = 'a<b c';
+        expect(cmdWouldActOn(` ${quoteArg(value, POWERSHELL)}`, POWERSHELL.toLowerCase())).toBe(true);
+        expect(cmdWouldActOn(` ${quoteArg(value, GIT_BASH)}`, GIT_BASH.toLowerCase())).toBe(true);
+        expect(cmdWouldActOn(` ${quoteArg('a<b\tc', POWERSHELL)}`, POWERSHELL.toLowerCase())).toBe(false);
       });
 
       it('counts every operator in text it cannot split, so the launch steps around the shim', () => {

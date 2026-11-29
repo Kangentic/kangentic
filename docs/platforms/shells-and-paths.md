@@ -280,11 +280,15 @@ arrived intact with a space in it, without its `<` and `>`, or with node at the 
 `typedPastBatchShim` now takes every line with a `.cmd` head under these shells, before the
 900-byte tty budget, which is a POSIX limit. `cmdWouldActOn` reads each argument's value back out of
 the text `quoteArg` wrote for the shell (`shellArgumentValues`). A value with no whitespace reaches
-cmd bare, so any `< > & | ^ %` in it counts. A value with whitespace reaches cmd in double quotes,
-where only a `%` counts, since cmd expands `%NAME%` inside quotes too. Every prompt holds a `<`
-(`{{task_xml}}` wraps it in `<task>`), and with its spaces it arrives whole: measured through the
+cmd bare, so any `< > & | ^ %` in it counts. A value with a space or a tab reaches cmd in double
+quotes, where only a `%` counts, since cmd expands `%NAME%` inside quotes too. Every prompt holds a
+`<` (`{{task_xml}}` wraps it in `<task>`), and with its spaces it arrives whole: measured through the
 same shim at Windows PowerShell 5.1, pwsh 7 and Git Bash, `Fix the <task> & ship` printed exactly.
-Text the reader cannot split counts as acted on. When cmd would act on something, the line starts
+That stops holding once a value holds a `"`. Git Bash keeps a prompt's `"` and passes it as `\"`,
+which cmd does not read as an escape, so every `"` flips its quote state and the text after it is
+bare: through the same shim, `Fix "a <b> & c" now` printed "& was unexpected at this time." and ran
+nothing. So a `"` in any value makes every value count as bare. Text the reader cannot split counts
+as acted on. When cmd would act on something, the line starts
 what the shim would have started, as past the budget, so a `%NAME%` in a prompt is no longer
 expanded on this route either. A shim it cannot read past is refused before the PTY with its own
 card reason, `shim-unreadable` ("Its launcher could not be read, so it could not start safely from
