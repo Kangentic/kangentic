@@ -504,11 +504,34 @@ with no visible effect, and everything left unfiled above get none.
   that break or expand inside double quotes, and an apostrophe ("didn't") is safe there.
 - **Record the number in the task** as `GitHub issue: #<n>`, with the instruction that the fix PR's
   body says `Fixes #<n>`, so merging closes the issue and `/release` links it. One issue per
-  symptom: a grouped task with two symptoms gets two issues.
+  symptom: a grouped task with two symptoms gets two issues. `/pull-request` Step 5 says when a PR
+  may write `Refs` instead, and an unreproduced cause is not one of those cases.
+- **A recurrence reopens the issue it already has.** When a fixed symptom comes back on a release
+  that carries its fix, find the earlier task by the shortId, reopen its issue with
+  `gh issue reopen <n> --repo Kangentic/kangentic --comment "This came back in <version>."`, and
+  record the same `GitHub issue: #<n>` in the new task rather than opening a second issue.
+
+Before the report, check both directions of the GitHub loop:
+
+- **Recurring assigned issues.** Run the triage list twice more with its query swapped, once for
+  `is:regressed environment:production` and once for
+  `is:unresolved is:assigned release:Kangentic@<newest> environment:production`. The first finds a
+  resolved issue that came back, the second an assigned issue a release left unresolved. A regressed issue keeps
+  its assignee, so the unassigned triage set shows neither. For each, find its task by the
+  shortId. When that task names a closed `GitHub issue: #<n>` and the release breakdown shows
+  events on a release that carries the fix, apply the reopen rule above.
+- **Open issues a Done task left behind.** Run
+  `gh issue list --repo Kangentic/kangentic --label bug --state open --json number,title` and look
+  up each one's task with `kangentic_search_tasks` on `GitHub issue: #<n>`. The search matches a
+  substring, so `#95` also finds the task for `#953`. Keep only a task whose line names exactly
+  `#<n>`. An open issue whose task is Done was left behind by a `Refs` PR. Report it with the
+  release its PR shipped in and whether its shortIds have an event on that release or a later
+  one, and offer to close it.
 
 Close the sweep with the filed tasks (number, title, priority, and the files each touches, which
 is what shows the set is safe to run at once), the GitHub issues opened (number and title), the
-issues not filed and why, and any recurrence of an assigned issue on the newest release.
+issues not filed and why, any recurrence of an assigned issue on the newest release, and the open
+issues left behind by a Done task.
 
 **"Investigate this issue / create a follow-up task."** Retrieve the issue and latest event,
 diagnose (below), then - when asked for a task - create ONE task via the kangentic MCP tools,
