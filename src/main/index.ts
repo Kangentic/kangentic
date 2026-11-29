@@ -1,6 +1,6 @@
 const PROCESS_START = performance.now();
 
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, session, shell } from 'electron';
 import type { Event as ElectronEvent } from 'electron';
 import type { GpuGraphicsStatus, LanguageInfo } from '../shared/types';
 import { msg, plural } from '@lingui/core/runtime-macro';
@@ -62,6 +62,8 @@ import { noteAppBlur } from './analytics/focus-clock';
 import { createAppNapActivity, importKoffiForAppNap } from './platform/app-nap-activity';
 import { AppNapHolder, attachToSessionManager } from './platform/app-nap-holder';
 import { appNapReporter, runAppNapSelfChecks } from './platform/app-nap-main';
+import { createStayAwakeBlocker } from './platform/stay-awake-blocker';
+import { startStayAwakeOnce, stayAwakeReporter } from './platform/stay-awake-main';
 import { readPendingGpuEscalation, clearGpuEscalation, isEscalationFromCurrentRun, gpuEndedPreviousRun, summarizeGpuFaults, shouldReportEscalation, buildGpuProcessContext, createWebglAvailabilityGate, readGpuGraphicsStatus } from './diagnostics/gpu-health';
 import { trackSettingsSnapshot } from './analytics/settings-snapshot';
 import { resolveClientId } from './analytics/client-id';
@@ -1575,6 +1577,14 @@ const createWindow = () => {
         .catch((error: unknown) => appNapReporter.report(error, { tags: { stage: 'check' } }));
     }
   }
+  // Stay awake (task #1241): once per run, since a dock re-activation runs
+  // createWindow again. Before the speculative project open, so no session that
+  // starts there is missed; the attach also reads the sessions already listed.
+  startStayAwakeOnce({
+    sessionManager: getSessionManager(),
+    isEnabled: () => (getOptionalIpcContext()?.configManager ?? windowConfigManager).load().stayAwake !== false,
+    createBlocker: () => createStayAwakeBlocker({ platform: process.platform, powerSaveBlocker, reporter: stayAwakeReporter }),
+  });
 
   // Native right-click context menu (Copy / Paste / Select All).
   // xterm.js renders to canvas/WebGL -- standard DOM copy/selectAll don't

@@ -204,6 +204,11 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'agent.idleTimeoutEnabled', tabId: 'performance', label: msg`When idle`, description: msg`Pause an agent waiting on you this long, unless its task is open.`, scope: 'global', section: msg`Pausing agents`, keywords: ['idle', 'timeout', 'pause', 'suspend', 'agents', 'minutes', 'inactive'] },
   { id: 'agent.idleTimeoutMinutes', tabId: 'performance', label: msg`Minutes idle`, description: msg`How long an agent waits on you before the idle timer pauses it.`, scope: 'global', section: msg`Pausing agents`, keywords: ['idle timeout', 'minutes', 'pause', 'suspend', 'timeout'] },
 
+  // ── Performance > Stay awake ──
+  // The card shows its own one-line description; this longer one is what search
+  // and the docs show, and the only place the switch's limits are said.
+  { id: 'stayAwake', tabId: 'performance', label: msg`Stay awake`, description: msg`Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps.`, scope: 'global', keywords: ['sleep', 'awake', 'idle', 'suspend', 'power', 'battery', 'lid', 'caffeinate', 'insomnia', 'keep awake'] },
+
   // ── Behavior > Windows ──
   { id: 'windowLightDismiss', tabId: 'behavior', label: msg`Close on outside click`, description: msg`Click empty space outside a task window to close it. Controls, task cards, and running terminals still act on the first click. The agent keeps running and reattaches when you reopen the task.`, scope: 'global', section: msg`Windows`, keywords: ['dismiss', 'click outside', 'window', 'peek', 'close', 'light dismiss', 'task window'] },
   { id: 'restoreWindowPosition', tabId: 'behavior', label: msg`Restore window position`, description: msg`Remember window size and position between launches`, scope: 'global', section: msg`Windows`, keywords: ['size', 'bounds', 'remember'] },

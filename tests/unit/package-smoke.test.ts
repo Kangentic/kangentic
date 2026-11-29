@@ -13,6 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { __testing } from '../../scripts/package-smoke.mjs';
 import { selectEngine } from '../../src/main/transcription/engines/engine-selection';
+import { STAY_AWAKE_LOG_LINES } from '../../src/main/platform/stay-awake-holder';
+import { STAY_AWAKE_REASON as BLOCKER_STAY_AWAKE_REASON } from '../../src/main/platform/stay-awake-blocker';
 import type { DictationConfig, DictationHardwareProfile } from '../../src/shared/types';
 
 const {
@@ -31,6 +33,10 @@ const {
   stripTerminalControls,
   findFailureMarkers,
   scanRunLines,
+  STAY_AWAKE_STARTED_LINE,
+  STAY_AWAKE_REASON,
+  powercfgSection,
+  stayAwakeOsCheck,
 } = __testing;
 
 const PACKAGE = { name: 'kangentic', productName: 'Kangentic' };
@@ -279,5 +285,43 @@ describe('package smoke: the lines a platform must print', () => {
     expect(missingRequiredLines([mainLine, hostLine], [record, '[10:38:16] [APP-NAP] pty host activity check passed'])).toEqual([]);
     // A host that was skipped printed no pass.
     expect(missingRequiredLines([mainLine, hostLine], [record, '[APP-NAP] pty host activity check skipped: unsupported'])).toEqual([hostLine]);
+  });
+});
+
+describe('the Stay awake check', () => {
+  // Shaped like `powercfg /requests` on a Windows runner.
+  const powercfgOutput = (section: string) => [
+    'DISPLAY:', 'None.', '',
+    'SYSTEM:', ...(section === 'SYSTEM' ? ['[PROCESS] \\Device\\HarddiskVolume3\\a\\out\\win-unpacked\\Kangentic.exe', STAY_AWAKE_REASON] : ['None.']), '',
+    'AWAYMODE:', 'None.', '',
+    'EXECUTION:', ...(section === 'EXECUTION' ? ['[PROCESS] \\Device\\HarddiskVolume3\\a\\out\\win-unpacked\\Kangentic.exe', 'Electron'] : ['None.']), '',
+    'PERFBOOST:', 'None.', '',
+  ].join('\r\n');
+
+  it('passes Windows only when the request is a system one with our reason', () => {
+    const check = stayAwakeOsCheck('win32', PACKAGE.productName);
+    expect(check?.command).toBe('powercfg');
+    expect(check?.holds(powercfgOutput('SYSTEM'))).toBe(true);
+    // An execution request (Electron's powerSaveBlocker) does not keep a Modern Standby laptop awake.
+    expect(check?.holds(powercfgOutput('EXECUTION'))).toBe(false);
+    expect(powercfgSection(powercfgOutput('SYSTEM'), 'SYSTEM')).toContain(STAY_AWAKE_REASON);
+  });
+
+  it("passes macOS only on the app's own no-idle-sleep assertion", () => {
+    const check = stayAwakeOsCheck('darwin', PACKAGE.productName);
+    expect(check?.command).toBe('pmset');
+    const held = 'Listed by owning process:\n   pid 4242(Kangentic): [0x0000a1b2000189d3] 00:00:04 NoIdleSleepAssertion named: "Electron"';
+    expect(check?.holds(held)).toBe(true);
+    expect(check?.holds('Listed by owning process:\n   pid 99(coreaudiod): [0x0000a1b2000189d4] 00:01:00 PreventUserIdleSystemSleep named: "audio"')).toBe(false);
+  });
+
+  it('asks nothing of a Linux runner', () => {
+    expect(stayAwakeOsCheck('linux', PACKAGE.productName)).toBeNull();
+  });
+
+  it('looks for the exact hold line the holder logs and the exact reason the blocker sends', () => {
+    // The script cannot import TypeScript, so it keeps copies; these must stay equal.
+    expect(STAY_AWAKE_STARTED_LINE).toBe(STAY_AWAKE_LOG_LINES.started);
+    expect(STAY_AWAKE_REASON).toBe(BLOCKER_STAY_AWAKE_REASON);
   });
 });

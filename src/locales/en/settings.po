@@ -1548,6 +1548,10 @@ msgstr "Keep editing"
 msgid "Keep signing in the way the host does now"
 msgstr "Keep signing in the way the host does now"
 
+#: src/renderer/components/settings/tabs/PerformanceTab.tsx
+msgid "Keeps your computer awake while any agent is running."
+msgstr "Keeps your computer awake while any agent is running."
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Key file"
 msgstr "Key file"
@@ -2676,6 +2680,10 @@ msgid "Status bar"
 msgstr "Status bar"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Stay awake"
+msgstr "Stay awake"
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Stop leftover processes"
 msgstr "Stop leftover processes"
 
@@ -2691,6 +2699,10 @@ msgstr "Stop what an agent left running in its folder when its task is done, bac
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Stopped"
 msgstr "Stopped"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
+msgstr "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Stops what a task left running after an idle pause or before it finishes, saved in kangentic.json."

@@ -1,5 +1,16 @@
 # Log
 
+## 2026-11-29
+
+**New concept:** `platforms/stay-awake.md`, how Stay awake keeps the computer from idle-sleeping
+while any agent session runs: the rule, the system-required power request Windows makes through
+koffi, Electron's `powerSaveBlocker` on macOS and Linux, what each OS lists, which Linux desktops
+honor it, what still sleeps the computer, and how the package smoke checks the hold.
+
+**Changed:** `settings/app-config.md` (`stayAwake`), `settings/cascade.md`,
+`settings/settings-panel.md`, `user-guide/settings.md` (the Performance tab's Stay awake card) and
+`telemetry/error-reporting.md` (the `stay_awake` source).
+
 ## 2026-11-17
 
 **New concept:** `releases/scheduled-checks.md`, the workflows that run on a schedule to catch what

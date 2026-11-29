@@ -38,7 +38,7 @@ After the boot settles, main begins and ends one activity of its own and asks th
 Two options were rejected:
 
 - `NSAppSleepDisabled` in `Info.plist`. It opts out for the whole run, agent or not, and on current macOS other projects report it does not reliably work. In OmacVM the key did not reach the process it was for and a default registered after launch was ignored, and [setuptts#10](https://github.com/VijaysinghPuwar/setuptts/pull/10) moved to the activity.
-- `powerSaveBlocker.start('prevent-app-suspension')`. Third-party sources say Chromium maps it on macOS to an assertion that blocks idle sleep, so a Mac with an agent running would never idle-sleep. Keeping the Mac awake is a separate decision.
+- `powerSaveBlocker.start('prevent-app-suspension')`. Chromium maps it on macOS to a `kIOPMAssertionTypeNoIdleSleep` assertion, so a Mac with an agent running would never idle-sleep. Keeping the computer awake is its own setting, [Stay awake](stay-awake.md), which uses exactly that and runs beside this activity.
 
 ### Probing it on a GitHub macOS 27 runner
 

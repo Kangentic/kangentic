@@ -16,6 +16,9 @@
  *   1. opens a one-commit git repository as a project;
  *   2. spawns a terminal that runs `echo`, and reads the echoed marker back
  *      from its scrollback (the PTY lives in the pty host);
+ *   2b. requires main's Stay awake hold for that running terminal, and on Windows
+ *      and macOS that the OS lists it (`powercfg /requests`, `pmset -g assertions`).
+ *      `powercfg /requests` needs an elevated shell, which the Windows runner is;
  *   3. reads the Knowledge Graph snapshot, which only the retrieval worker can
  *      answer (the call rejects, with no fallback to main, when it cannot);
  *   4. starts a dictation session on the empty selection in
@@ -175,10 +178,59 @@ export function missingRequiredLines(required, lines) {
   return required.filter((entry) => !lines.some((line) => line.includes(entry.text)));
 }
 
+/**
+ * What main logs when Stay awake takes its hold (`src/main/platform/stay-awake-holder.ts`),
+ * and the reason the Windows power request carries (`stay-awake-blocker.ts`).
+ * `tests/unit/package-smoke.test.ts` fails when either stops matching its source constant.
+ */
+export const STAY_AWAKE_STARTED_LINE = '[STAY-AWAKE] hold started';
+export const STAY_AWAKE_REASON = 'Kangentic: an agent is running';
+
+/** The lines of one section of `powercfg /requests` (`SYSTEM:`, `EXECUTION:`, ...). */
+export function powercfgSection(output, name) {
+  const lines = output.split(/\r?\n/).map((line) => line.trim());
+  const start = lines.indexOf(`${name}:`);
+  if (start === -1) return [];
+  const section = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^[A-Z]+:$/.test(line)) break;
+    section.push(line);
+  }
+  return section;
+}
+
+/**
+ * How the runner's OS is asked whether it sees the Stay awake hold, and how its
+ * answer is read. Windows lists the power request under `SYSTEM:` with our
+ * reason; macOS lists Electron's no-idle-sleep assertion on the app's process.
+ * Null on Linux: Chromium holds through the desktop's inhibit service, and the
+ * xvfb runner runs no desktop, so there is nothing to ask.
+ */
+export function stayAwakeOsCheck(platform, productName) {
+  if (platform === 'win32') {
+    return {
+      command: 'powercfg',
+      args: ['/requests'],
+      holds: (output) => powercfgSection(output, 'SYSTEM').some((line) => line.includes(STAY_AWAKE_REASON)),
+    };
+  }
+  if (platform === 'darwin') {
+    return {
+      command: 'pmset',
+      args: ['-g', 'assertions'],
+      // The assertion's name is Electron's build-time product name, not ours, so
+      // the check keys on the type and the owning process only.
+      holds: (output) => output.split(/\r?\n/).some((line) => line.includes(`(${productName})`) && line.includes('NoIdleSleepAssertion')),
+    };
+  }
+  return null;
+}
+
 const PHASE_TIMEOUTS_MS = {
   bridge: 120_000,
   project: 30_000,
   terminal: 45_000,
+  stayAwake: 30_000,
   graph: 60_000,
   dictation: 60_000,
   reap: 45_000,
@@ -521,6 +573,37 @@ async function main() {
     });
     say('terminal ran in the pty host and printed the marker');
 
+    // Stay awake (task #1241): that terminal is a running session, so main must
+    // hold the computer awake now, and the OS must see it.
+    const appLinesNow = () => [
+      ...readLogLines([path.join(dataDir, 'logs'), path.join(repository, '.kangentic', 'logs')]),
+      ...(fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8').split(/\r?\n/) : []),
+    ];
+    await pollUntil('Waiting for the Stay awake hold', PHASE_TIMEOUTS_MS.stayAwake, async () => (
+      appLinesNow().some((line) => line.includes(STAY_AWAKE_STARTED_LINE)) ? true : undefined
+    ));
+    say('main took the Stay awake hold for the running terminal');
+    const osCheck = stayAwakeOsCheck(process.platform, packageJson.productName);
+    if (!osCheck) {
+      say('Stay awake: no OS check on Linux (the runner runs no desktop inhibit service)');
+    } else {
+      let lastOutput = '';
+      const seen = await pollUntil(`Reading the Stay awake hold from ${osCheck.command}`, PHASE_TIMEOUTS_MS.stayAwake, async () => {
+        try {
+          lastOutput = execFileSync(osCheck.command, osCheck.args, { encoding: 'utf8' });
+        } catch (error) {
+          lastOutput = `${error instanceof Error ? error.message : String(error)}\n${error?.stdout ?? ''}`;
+          return undefined;
+        }
+        return osCheck.holds(lastOutput) ? true : undefined;
+      }).catch((error) => {
+        say(`--- ${osCheck.command} ${osCheck.args.join(' ')} said ---`);
+        for (const line of lastOutput.split(/\r?\n/)) say(line);
+        throw error;
+      });
+      if (seen) say(`${osCheck.command} lists the Stay awake hold`);
+    }
+
     const snapshot = await pollUntil('Reading the Knowledge Graph snapshot', PHASE_TIMEOUTS_MS.graph, async () => {
       const read = await page.evaluate(
         `window.electronAPI.knowledgeGraph.graphSnapshot(${JSON.stringify(project.id)}).then((wire) => wire && { projectId: wire.projectId })`,
@@ -656,6 +739,10 @@ export const __testing = {
   stripTerminalControls,
   findFailureMarkers,
   scanRunLines,
+  STAY_AWAKE_STARTED_LINE,
+  STAY_AWAKE_REASON,
+  powercfgSection,
+  stayAwakeOsCheck,
 };
 
 /** Whether this module is the script node was asked to run. Compared by real

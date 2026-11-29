@@ -259,6 +259,7 @@ Global-only, like Behavior.
 | Graphics Acceleration | Hardware rendering for the app window and terminals. A change restarts Kangentic. See [Graphics failures](troubleshooting.md#graphics-failures). |
 | Animations | Transition and motion effects across the app. |
 | Pausing agents: When idle | On by default. Pause an agent that has waited on you for the minutes on its second line, Minutes idle (30 by default), until you open its task or move it into a column that starts agents. An agent whose task is open is never paused. Command Terminals, agents that cannot resume, and agents with a background job open are not paused either. See [Pausing agents](sessions-and-worktrees.md#pausing-agents). |
+| Stay awake | On by default. Keeps your computer from going to sleep on its own while any agent is running, a task's, a Command Terminal's or a workflow's, on this computer or an SSH host, and lets it sleep as usual once none is. A paused agent does not count, and a Command Terminal is never paused, so an open one keeps the computer awake until you close it. Closing the lid, choosing Sleep and a critically low battery still put the computer to sleep. The screen still turns off. |
 
 ## Hotkeys
 

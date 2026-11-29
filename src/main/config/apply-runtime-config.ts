@@ -1,6 +1,7 @@
 import type { SessionManager } from '../pty/session-manager';
 import type { ConfigManager } from './config-manager';
 import { notifyDevtoolsRefresh } from '../../devtools/install';
+import { applyStayAwakeSetting } from '../platform/stay-awake-main';
 
 /**
  * Push the effective config for `projectPath` into all in-memory services
@@ -25,8 +26,11 @@ export function applyRuntimeConfig(
   // project file can still hold an `agent.idleTimeoutMinutes` from before the
   // switch existed, and through the merge a saved 0 there would turn the timer
   // off for that project. The sweep reads 0 as off, so the switch reaches it as 0.
-  const globalAgent = configManager.load().agent;
+  const globalConfig = configManager.load();
+  const globalAgent = globalConfig.agent;
   sessionManager.setIdleTimeout(globalAgent.idleTimeoutEnabled ? globalAgent.idleTimeoutMinutes : 0);
+  // Global-only too, so read from the global file.
+  applyStayAwakeSetting(globalConfig.stayAwake !== false);
 
   // Hydrate the accumulator's known context windows from persisted metrics so
   // a parked/background card shows a correct percentage on the board without
