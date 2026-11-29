@@ -595,11 +595,6 @@ msgstr "자동"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Automatic puts the soonest reset first."
-msgstr "자동은 사용량 초기화가 가장 빠른 계정을 먼저 둡니다."
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "사용량 한도에 도달하면 자동으로 계정 전환"
 
@@ -1896,6 +1891,10 @@ msgstr "계속 편집"
 msgid "Keep signing in the way the host does now"
 msgstr ""
 
+#: src/renderer/components/settings/tabs/PerformanceTab.tsx
+msgid "Keeps your computer awake while any agent is running."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Key file"
@@ -1998,6 +1997,11 @@ msgstr "라이트, 시스템이 라이트 모드일 때"
 #, fuzzy
 msgid "Limit how many agents can run at the same time"
 msgstr "동시에 실행할 수 있는 에이전트 수를 제한합니다"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2264,6 +2268,10 @@ msgstr "구성된 바로 가기가 없습니다. 아래에서 추가하거나 �
 #, fuzzy
 msgid "No subscription"
 msgstr "구독 없음"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -3206,9 +3214,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "diff를 가로로 스크롤하는 대신 긴 줄을 다음 행으로 줄 바꿈합니다."
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Soonest reset first"
-msgstr "재설정이 가장 빠른 순"
+msgid "Soonest reset first, full accounts last"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -3274,6 +3285,10 @@ msgid "Status bar"
 msgstr "상태 표시줄"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Stay awake"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Stop leftover processes"
 msgstr "남은 프로세스 중지"
@@ -3293,6 +3308,10 @@ msgstr "작업이 완료되거나, To Do로 돌아가거나, 삭제되거나, Co
 #, fuzzy
 msgid "Stopped"
 msgstr "중지됨"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3825,6 +3844,11 @@ msgstr "수집하는 항목"
 msgid "What we don't collect"
 msgstr "수집하지 않는 항목"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When a database write had to wait, a range for how long a background write held the database"
+msgstr "데이터베이스 쓰기가 기다려야 했을 때, 백그라운드 쓰기가 데이터베이스를 붙잡고 있던 시간의 범위"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When a plan finishes and the task auto-moves"
@@ -3867,8 +3891,13 @@ msgstr "Kangentic이 응답 대기 중인 에이전트를 일시 중지하는 �
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When the app holds many file handles, a range for how many it held and how long it had been running"
-msgstr "앱이 파일 핸들을 많이 보유할 때, 보유하던 핸들 수의 범위와 실행 시간"
+msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
+msgstr "앱이 파일 핸들을 많이 보유할 때, 보유하던 핸들 수와 종류의 범위 및 실행 시간"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When the computer runs low on memory, ranges for how much the app, its agents and other programs were using"
+msgstr "컴퓨터의 메모리가 부족할 때, 앱과 그 에이전트, 다른 프로그램이 사용하던 양의 범위"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
@@ -3961,9 +3990,12 @@ msgid "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth cac
 msgstr "Kangentic 브라우저의 쿠키, localStorage, IndexedDB, 서비스 워커, HTTP/인증 캐시를 지웁니다. 저장된 URL은 유지됩니다."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, and whether the processor was slowed"
-msgstr "오류와 함께 고정된 범위로 나타낸 앱 상태: 실행 시간, 컴퓨터가 절전 모드에서 깨어난 후 경과 시간, 오류가 발생한 창, 창이 표시되어 있었는지 또는 포커스 상태였는지, 프로세서 속도가 제한되었는지 여부"
+msgid "With an error on a Mac, whether App Nap was held off"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

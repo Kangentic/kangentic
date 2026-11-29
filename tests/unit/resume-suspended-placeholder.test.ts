@@ -974,6 +974,24 @@ describe('resumeSuspendedSessions: a skipped resume releases its command\'s hold
     expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ resumeEvidence }));
   });
 
+  // The launch report's account_kind tag reads it off the session row (Sentry
+  // DESKTOP-2J), so a recovery spawn that drops it reports a folder account as none.
+  //
+  // Red-green: drop `accountKind: input.accountKind` from the spawn call in
+  // resume-suspended.ts and this fails.
+  it('hands spawn the kind of the account preparation resolved', async () => {
+    prepareAgentSpawnMock.mockResolvedValue({
+      ...preparedResume(),
+      data: { ...preparedResume().data, accountId: 'account-2', accountKind: 'folder' },
+    });
+    const sessionManager = makeSessionManager();
+    sessionManager.spawn.mockResolvedValue({ id: 'prepared-session', status: 'running' });
+
+    await runResume(sessionManager);
+
+    expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'account-2', accountKind: 'folder' }));
+  });
+
   it('reports a spawn that failed as a startup recovery, naming the agent', async () => {
     const sessionManager = makeSessionManager();
     sessionManager.spawn.mockRejectedValue(new Error('pty host down'));
@@ -1070,6 +1088,48 @@ describe('resumeSuspendedSessions: a limited column\'s tasks resume in the order
     const spawnedTaskIds = await runResumeOfBothTasks();
 
     expect(spawnedTaskIds).toEqual(['task-late', 'task-early']);
+  });
+});
+
+/**
+ * An update of an SSH host's program suspends running agents to bring them straight back (task #1227). Left
+ * to the settings, an agent in a column with auto-spawn off, or with "resume sessions on restart" off, would
+ * stay paused when nobody asked to stop it.
+ *
+ * Red-green: drop `resumeRegardless` from either gate in resume-suspended.ts and the first case goes red.
+ */
+describe('resumeSuspendedSessions: the agents a host program update stopped come back', () => {
+  const runScoped = async (sessionManager: ReturnType<typeof makeSessionManager>, options: { onlySessionIds?: ReadonlySet<string>; resumeRegardless?: boolean }) => {
+    await resumeSuspendedSessions('proj-1', '/project', sessionManager as never, makeConfigManager(false) as never, null, null, null, null, [], options);
+  };
+
+  it('resumes them with auto-resume off and in a column whose auto-spawn is off', async () => {
+    sessionRepoGetResumable.mockReturnValue([makeRecord()]);
+    const sessionManager = makeSessionManager();
+
+    await runScoped(sessionManager, { onlySessionIds: new Set(['record-1']), resumeRegardless: true });
+
+    expect(prepareAgentSpawnMock).toHaveBeenCalledTimes(1);
+    expectNoPlaceholderBeforePreparation(sessionManager);
+  });
+
+  it('still starts no agent in Done', async () => {
+    sessionRepoGetResumable.mockReturnValue([makeRecord()]);
+    swimlaneRepoList.mockReturnValue([makeLane({ role: 'done', name: 'Done' })]);
+
+    await runScoped(makeSessionManager(), { onlySessionIds: new Set(['record-1']), resumeRegardless: true });
+
+    expect(prepareAgentSpawnMock).not.toHaveBeenCalled();
+  });
+
+  it('control: without a scope the settings still hold, so no other pass can borrow it', async () => {
+    sessionRepoGetResumable.mockReturnValue([makeRecord()]);
+    const sessionManager = makeSessionManager();
+
+    await runScoped(sessionManager, { resumeRegardless: true });
+
+    expect(prepareAgentSpawnMock).not.toHaveBeenCalled();
+    expect(sessionManager.registerSuspendedPlaceholder).toHaveBeenCalledTimes(1);
   });
 });
 

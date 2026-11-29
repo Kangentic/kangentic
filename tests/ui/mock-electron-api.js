@@ -236,6 +236,10 @@
   // the UI tier drives them through the emit/seed helpers below.
   let browserOffscreenSubscribers = [];
   let browserOffscreenSeed = [];
+  // Main's stopped-page map (task #1226), keyed by owner key with why. Main is
+  // its one writer, so the UI tier drives it through emitCrashedSurfaces below.
+  let browserCrashedSubscribers = [];
+  let browserCrashedSeed = {};
   // Each Command Terminal slot's saved Browser layout, keyed `<projectId>::<slot>`.
   let commandTerminalBrowserStates = {};
   let browserDownloadSubscribers = [];
@@ -500,6 +504,7 @@
     skipBoardConfigConfirm: true,
     autoFocusIdleSession: false,
     stopLeftoverProcesses: true,
+    stayAwake: true,
     // Mirrors DEFAULT_CONFIG.windowLightDismiss in src/shared/types.ts. This is an
     // independent literal, so a change there does not turn this red on its own - keep
     // them in step or every UI test silently runs under the wrong policy.
@@ -4283,7 +4288,9 @@
       function hasRoom(entry) {
         if (entry.status !== 'ok') return false;
         return !(entry.lastUsage || []).some(function (limitWindow) {
-          return limitWindow.resetsAt > nowSeconds() && limitWindow.usedPercentage >= 100;
+          // Live as main reads it: a window with no reset time never expires by the clock.
+          var live = limitWindow.resetsAt <= 0 || limitWindow.resetsAt > nowSeconds();
+          return live && limitWindow.usedPercentage >= 100;
         });
       }
       function snapshot() {
@@ -4354,8 +4361,10 @@
       return {
         list: async function () {
           var checked = checkFinished || !window.__mockAccountsUnchecked;
-          if (checked) return { cards: snapshot(), checked: true };
-          return { cards: window.__mockAccountsUncheckedCards ? snapshot() : [], checked: false };
+          // The names removed accounts had, by id (task #1248): a test seeds them as window.__mockRemovedAccountNames.
+          var removedNames = Object.assign({}, window.__mockRemovedAccountNames || {});
+          if (checked) return { cards: snapshot(), checked: true, removedNames: removedNames };
+          return { cards: window.__mockAccountsUncheckedCards ? snapshot() : [], checked: false, removedNames: removedNames };
         },
         startLogin: async function (request) {
           record('startLogin', [request]);
@@ -4411,6 +4420,8 @@
           var card = cardOf(accountId);
           if (!card) return { ok: false, agent: null, accountName: null, moved: 0, pending: 0, failed: 0 };
           var moved = card.accounts.filter(function (entry) { return entry.id === accountId; })[0];
+          // Main refuses an account that cannot run or is at its limit (task #1247).
+          if (!hasRoom(moved)) return { ok: false, agent: null, accountName: null, moved: 0, pending: 0, failed: 0 };
           card.accounts = [moved].concat(card.accounts.filter(function (entry) { return entry.id !== accountId; }));
           fire('changed');
           // Main answers once each running session was looked at once. A test names how that
@@ -8826,6 +8837,18 @@
       getOffscreenSurfaces: function () {
         return Promise.resolve(browserOffscreenSeed.slice());
       },
+      // Main -> renderer "these owners' pages have stopped" push. Driven via
+      // window.__mockBrowser.emitCrashedSurfaces({ [ownerKey]: 'out-of-memory' | 'crashed' }).
+      onCrashedSurfaces: function (callback) {
+        browserCrashedSubscribers.push(callback);
+        return function () {
+          const index = browserCrashedSubscribers.indexOf(callback);
+          if (index >= 0) browserCrashedSubscribers.splice(index, 1);
+        };
+      },
+      getCrashedSurfaces: function () {
+        return Promise.resolve(Object.assign({}, browserCrashedSeed));
+      },
       closeOffscreenSurface: function (taskId, projectId) {
         browserPaneCalls.push({ type: 'offscreen-close', taskId: taskId, projectId: projectId ?? null });
         const index = browserOffscreenSeed.indexOf(taskId);
@@ -9088,6 +9111,14 @@
      *  offscreen before this renderer existed (a reload, or an HMR update). */
     seedOffscreenSurfaces: function (taskIds) {
       browserOffscreenSeed = taskIds.slice();
+    },
+    /** Fire main's "these owners' pages have stopped" push. Pass the WHOLE map,
+     *  as main does: an empty object means none. */
+    emitCrashedSurfaces: function (surfaces) {
+      browserCrashedSeed = Object.assign({}, surfaces);
+      browserCrashedSubscribers.slice().forEach(function (callback) {
+        callback(Object.assign({}, surfaces));
+      });
     },
     /** Seed a Command Terminal slot's saved Browser layout, as a restart finds it. */
     seedCommandTerminalState: function (projectId, slot, state) {

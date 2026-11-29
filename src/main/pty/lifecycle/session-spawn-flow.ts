@@ -234,6 +234,8 @@ function typedLaunchInput(input: SpawnSessionInput, command: string, shell: stri
     batchShimLaunch: directLaunchOfBatchShim,
     // An account's home variable, set again after the shell's startup files (Sentry DESKTOP-4R).
     reassertEnv: accountHomeEnvOf(input),
+    // Only an agent's line moves off a `.cmd` head for an operator cmd would act on (DESKTOP-4Z).
+    rawCommand: !input.agentParser,
   };
 }
 
@@ -663,6 +665,8 @@ export async function performSpawn(
       shellExe,
       effectiveCwd,
       previousScrollback: spawnOutcome.previousScrollback,
+      // Names the host call that failed, so the report says which (DESKTOP-5T).
+      ...(remotePlan ? { remoteStep: registrationError ? 'register' as const : 'spawn' as const } : {}),
     }, {
       registry: context.registry,
       host: context.host,
@@ -714,6 +718,7 @@ export async function performSpawn(
     agentName: input.agentName ?? 'agent',
     accountId: input.accountId ?? null,
     homeAccountId: input.accountId ?? null,
+    accountKind: input.accountKind ?? null,
     permissionMode: input.permissionMode ?? null,
     // Known before launch (a caller-owned id, or a chat created for this
     // start). Capture still overwrites it when the agent reports another.
@@ -722,6 +727,7 @@ export async function performSpawn(
     lastPtyGrid: { cols: spawnCols, rows: spawnRows },
     typedLineBytes: typedLaunch?.typedLineBytes ?? null,
     launcherUsed: typedLaunch !== null && typedLaunch.launcher !== null,
+    typedRoute: typedLaunch?.route ?? null,
     launcherPath: typedLaunch?.launcher?.filePath ?? null,
     startPath: input.startPath,
     ...(input.openingPrompt ? { openingPrompt: input.openingPrompt } : {}),

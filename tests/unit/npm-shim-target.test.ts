@@ -1,7 +1,10 @@
 /**
  * Unit tests for src/main/agent/shared/npm-shim-target.ts: the parser that
  * reads the launched script out of an npm cmd-shim, so AgentDetector can skip
- * a shim whose target is gone without spending a version probe on it.
+ * a shim whose target is gone without spending a version probe on it, and the
+ * resolver that says what a `.cmd` shim or wrapper starts, so a launch too long
+ * for cmd can start it directly, or why it cannot (`directLaunchOfBatchShim`,
+ * `batchShimGiveUpDetailOf`).
  *
  * Pure: nothing here touches the disk. The fake shim directory is derived
  * from os.tmpdir() only so path.dirname / path.join behave the same on the
@@ -18,6 +21,7 @@ import {
   directLaunchOfBatchShim,
   batchShimGiveUpOf,
   batchShimGiveUpDetailOf,
+  batchShimShapeOf,
   MAX_SHIM_HOPS,
 } from '../../src/main/agent/shared/npm-shim-target';
 import {
@@ -106,7 +110,7 @@ describe('directLaunchOfBatchShim', () => {
       return ['@echo off', 'rem forwards every argument: %*', programLine, ''].join('\r\n');
     }
 
-    it.each([
+    const shapeRows: Array<[string, string, string]> = [
       ['a quoted program path with a drive', '"C:\\tools\\claude\\claude.exe" %*', 'absolute_path'],
       ['a quoted program path on a share', '"\\\\server\\share\\claude.exe" %*', 'absolute_path'],
       ['a quoted script path with a drive behind a bare node', 'node "D:\\apps\\claude\\cli.js" %*', 'absolute_path'],
@@ -128,7 +132,14 @@ describe('directLaunchOfBatchShim', () => {
       ['a path with spaces and parentheses behind an echo-off at sign', '@"C:\\Program Files (x86)\\claude\\claude.exe" %*', 'absolute_path'],
       ['a caret continuation that joins the arguments to the program', '"C:\\tools\\claude.exe" ^\r\n  %*', 'absolute_path'],
       ['arguments kept in a variable for a later line', 'set "CLAUDE_ARGS=%*"\r\n"C:\\tools\\claude.exe" %CLAUDE_ARGS%', 'other'],
-    ])('%s', (_label, programLine, shape) => {
+    ];
+
+    it.each(shapeRows)('%s', (_label, programLine, shape) => {
+      expect(batchShimShapeOf(wrapper(programLine))).toBe(shape);
+    });
+
+    // An `absolute_path` wrapper is read further (`absolute_path wrappers` below).
+    it.each(shapeRows.filter(([, , shape]) => shape !== 'absolute_path'))('gives up unparsed for %s', (_label, programLine, shape) => {
       const dependencies = { readFile: () => wrapper(programLine), fileExists: () => true };
       expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape });
       expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('unparsed');
@@ -145,10 +156,16 @@ describe('directLaunchOfBatchShim', () => {
       expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape: 'unquoted_shim_folder' });
     });
 
-    it('names scoop\'s shim for a PowerShell script as an absolute path and starts nothing', () => {
+    it('refuses scoop\'s shim for a PowerShell script as two starts, keeping its absolute shape', () => {
       const scoopShim = scoopPs1CmdShim('C:\\Users\\dev\\scoop\\apps\\scoop\\current\\bin\\scoop.ps1');
       const dependencies = { readFile: () => scoopShim, fileExists: () => true };
-      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape: 'absolute_path' });
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+        gaveUp: 'target_ps1',
+        ps1: 'two_starts',
+        shape: 'absolute_path',
+        target: 'present',
+        targetKind: 'ps1',
+      });
       expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
     });
 
@@ -161,17 +178,274 @@ describe('directLaunchOfBatchShim', () => {
     });
   });
 
+  // Sentry DESKTOP-3Y recurred on 0.65.0 as a Claude wrapper that quotes its
+  // target in full (`absolute_path`): every launch past cmd's typed budget was
+  // refused. Such a wrapper starts its target directly when its line says
+  // exactly what it starts, and otherwise names the target's presence and kind.
+  describe('absolute_path wrappers', () => {
+    const exeTarget = 'C:\\tools\\claude\\claude.exe';
+    const scriptTarget = 'D:\\apps\\claude\\cli.js';
+    const namedNode = 'C:\\node\\node.exe';
+
+    function wrapperOf(...lines: string[]): string {
+      return ['@echo off', ...lines, ''].join('\r\n');
+    }
+
+    describe('starts the target directly', () => {
+      it.each([
+        ['a program quoted in full', `"${exeTarget}" %*`, exeTarget],
+        ['one behind an echo-off at sign, with spaces and parentheses', '@"C:\\Program Files (x86)\\claude\\claude.exe" %*', 'C:\\Program Files (x86)\\claude\\claude.exe'],
+        ['one whose arguments a caret joins to it', `"${exeTarget}" ^\r\n  %*`, exeTarget],
+        ['one after an echo-off and an ampersand', `@echo off & "${exeTarget}" %*`, exeTarget],
+        ['one on a share', '"\\\\server\\share\\claude.exe" %*', '\\\\server\\share\\claude.exe'],
+      ])('runs %s as it is', (_label, programLine, program) => {
+        const disk = fakeDisk({ [shimPath]: wrapperOf(programLine) }, [program]);
+        expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program, script: null });
+      });
+
+      it('reads a wrapper whose rem line also names the target, and checks only the called one', () => {
+        const checked: string[] = [];
+        const dependencies = {
+          readFile: () => `@rem ${exeTarget}\r\n@"${exeTarget}"  %*\r\n`,
+          fileExists: (candidate: string): boolean => {
+            checked.push(candidate);
+            return true;
+          },
+        };
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program: exeTarget, script: null });
+        expect(checked).toEqual([exeTarget]);
+      });
+
+      it('runs a Node script with the node.exe the wrapper quotes in full', () => {
+        const disk = fakeDisk({ [shimPath]: wrapperOf(`"${namedNode}" "${scriptTarget}" %*`) }, [namedNode, scriptTarget]);
+        expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program: namedNode, script: scriptTarget });
+      });
+
+      it.each([
+        ['a bare node', `node "${scriptTarget}" %*`],
+        ['a bare node.exe', `node.exe "${scriptTarget}" %*`],
+      ])('runs a Node script behind %s with node', (_label, programLine) => {
+        const disk = fakeDisk({ [shimPath]: wrapperOf(programLine) }, [scriptTarget]);
+        expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program: 'node', script: scriptTarget });
+      });
+
+      it('runs a Node script with the node.exe beside the shim when the wrapper names that one', () => {
+        const disk = fakeDisk({ [shimPath]: wrapperOf(`"%~dp0node.exe" "${scriptTarget}" %*`) }, [siblingNode, scriptTarget]);
+        expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program: siblingNode, script: scriptTarget });
+      });
+
+      it('starts a .ps1 through the PowerShell the wrapper hands it to, with its flags', () => {
+        const ps1Target = 'C:\\tools\\claude\\claude.ps1';
+        const disk = fakeDisk({ [shimPath]: wrapperOf(`powershell -NoProfile -File "${ps1Target}" %*`) }, [ps1Target]);
+        expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({
+          program: 'powershell',
+          programArguments: ['-NoProfile', '-File'],
+          script: ps1Target,
+        });
+      });
+
+      it('reads a wrapper reached as the inner shim of a chain', () => {
+        const innerShim = path.join(directory, 'inner.cmd');
+        const disk = fakeDisk({ [shimPath]: npmDirectCmdShim('inner.cmd'), [innerShim]: wrapperOf(`"${exeTarget}" %*`) }, [exeTarget]);
+        expect(directLaunchOfBatchShim(shimPath, disk)).toEqual({ program: exeTarget, script: null });
+      });
+    });
+
+    describe('gives up, keeping its shape and naming its target', () => {
+      it('says a wrapper whose target is gone is missing, checking only that path', () => {
+        const checked: string[] = [];
+        const dependencies = {
+          readFile: () => wrapperOf(`"${exeTarget}" %*`),
+          fileExists: (candidate: string): boolean => {
+            checked.push(candidate);
+            return false;
+          },
+        };
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'target_missing',
+          shape: 'absolute_path',
+          target: 'missing',
+          targetKind: 'exe',
+        });
+        expect(checked).toEqual([exeTarget]);
+      });
+
+      it.each([
+        ['a .cmd it hands to another program', '"C:\\Windows\\System32\\cmd.exe" /c "C:\\tools\\claude.cmd" %*', 'target_batch', 'batch'],
+        ['a program behind a runner', `"C:\\tools\\runner.exe" "${exeTarget}" %*`, 'unparsed', 'exe'],
+        ['a flag between the program and the arguments', `"${exeTarget}" --verbose %*`, 'unparsed', 'exe'],
+        ['a second command after the arguments', `"${exeTarget}" %* & exit /b`, 'unparsed', 'exe'],
+        ['two different starts', `"${exeTarget}" %*\r\n"C:\\other\\claude.exe" %*`, 'unparsed', 'exe'],
+        ['a Node script behind a named node.exe that is gone', `"${namedNode}" "${scriptTarget}" %*`, 'unparsed', 'script_js'],
+        ['a Node script behind another program', `"C:\\tools\\bun.exe" "${scriptTarget}" %*`, 'unparsed', 'script_js'],
+        ['a variable of its own before the program', `set "ANTHROPIC_BASE_URL=http://localhost:8080"\r\n"${exeTarget}" %*`, 'own_setup', 'exe'],
+        ['a folder change before the program', `cd /d "C:\\work"\r\n"${exeTarget}" %*`, 'own_setup', 'exe'],
+        ['a Node script whose wrapper sets NODE_PATH', `set "NODE_PATH=C:\\lib"\r\nnode "${scriptTarget}" %*`, 'node_path', 'script_js'],
+        ['a Python script', 'python "C:\\tools\\claude.py" %*', 'target_other', 'other'],
+        ['a file with no extension', 'sh "C:\\tools\\claude" %*', 'target_extensionless', 'extensionless'],
+      ])('for %s', (_label, programLine, gaveUp, targetKind) => {
+        const dependencies = { readFile: () => wrapperOf(programLine), fileExists: (candidate: string) => candidate !== namedNode };
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp, shape: 'absolute_path', target: 'present', targetKind });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+      });
+
+      it('reads no further a target with a %NAME% in it, which cmd would expand to another path', () => {
+        const dependencies = { readFile: () => wrapperOf('"C:\\%TOOLS%\\claude.exe" %*'), fileExists: () => true };
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape: 'absolute_path' });
+      });
+    });
+
+    // A direct start drops every other command of the wrapper, so a wrapper
+    // that runs one beside its start is refused (`nothingElseRuns`).
+    describe('reads what else the wrapper runs beside its start', () => {
+      const ps1Target = 'C:\\tools\\claude\\claude.ps1';
+      const ps1Line = `powershell -NoProfile -File "${ps1Target}" %*`;
+
+      /** The wrapper on a fake disk holding its target, so only the wrapper's own lines decide the outcome. */
+      function diskOf(content: string, target: string): ReturnType<typeof fakeDisk> {
+        return fakeDisk({ [shimPath]: content }, [target]);
+      }
+
+      it.each([
+        ['a call on a line before', [ 'call "C:\\tools\\env.cmd"', `"${exeTarget}" %*`]],
+        ['a guarded folder change on a line before', ['if exist "C:\\work" cd /d "C:\\work"', `"${exeTarget}" %*`]],
+        ['a pushd on a line before', ['pushd "C:\\work"', `"${exeTarget}" %*`]],
+        ['a chdir on a line before', ['chdir C:\\work', `"${exeTarget}" %*`]],
+        ['a folder change behind an echo-off at sign on a line before', ['@cd /d C:\\work', `"${exeTarget}" %*`]],
+        ['a folder change before the program on its own line', [`cd /d "C:\\work" & "${exeTarget}" %*`]],
+        ['a setlocal with delayed expansion on a line before', ['setlocal EnableDelayedExpansion', `"${exeTarget}" %*`]],
+        ['another program on a line before, which passes no arguments on', ['"C:\\tools\\prepare.exe"', `"${exeTarget}" %*`]],
+        ['an if on a line after the start', [`"${exeTarget}" %*`, 'if errorlevel 1 pause']],
+        // A line is as inert as every command on it: an inert first command does not hide the rest.
+        ['a folder change behind an echo-off and an ampersand on a line before', ['@echo off & cd /d "C:\\work"', `"${exeTarget}" %*`]],
+        ['a call behind a title and an ampersand on a line before', ['title Claude & call "C:\\tools\\env.cmd"', `"${exeTarget}" %*`]],
+        ['a folder change behind a dp0 set and an ampersand on a line before', ['set "dp0=%~dp0" & cd /d C:\\work', `"${exeTarget}" %*`]],
+        ['a call behind an echo and an ampersand on a line after the start', [`"${exeTarget}" %*`, 'echo done & call "C:\\tools\\cleanup.cmd"']],
+        // A piped program reads what the wrapper hands it; a direct start would read the console.
+        ['a program fed by a pipe', [`echo y | "${exeTarget}" %*`]],
+        ['a program run only when the command before it fails', [`echo off || "${exeTarget}" %*`]],
+      ])('gives up own_setup for %s', (_label, lines) => {
+        const dependencies = diskOf(wrapperOf(...lines), exeTarget);
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'own_setup',
+          shape: 'absolute_path',
+          target: 'present',
+          targetKind: 'exe',
+        });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+      });
+
+      it.each([
+        ['a setlocal before and an exit after', ['setlocal', `"${exeTarget}" %*`, 'exit /b %ERRORLEVEL%'], exeTarget],
+        ['a title and a comment before and an endlocal after', ['title Claude', ':: a comment', `"${exeTarget}" %*`, 'endlocal'], exeTarget],
+        ['a target whose path starts with cd, which is the program and not a folder change', ['"C:\\cdtools\\claude.exe" %*'], 'C:\\cdtools\\claude.exe'],
+        ['a dp0 variable set before it, which is the wrapper\'s own folder', ['set "dp0=%~dp0"', `"${exeTarget}" %*`], exeTarget],
+        ['a setlocal that turns delayed expansion off before it', ['setlocal EnableExtensions DisableDelayedExpansion', `"${exeTarget}" %*`], exeTarget],
+        ['a comment line whose text holds an ampersand, which cmd reads no further', ['rem setup & cd /d C:\\work', `"${exeTarget}" %*`], exeTarget],
+      ])('still starts the program directly with %s', (_label, lines, program) => {
+        const dependencies = diskOf(wrapperOf(...lines), program);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program, script: null });
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toBeNull();
+      });
+
+      it.each([
+        ['PATHEXT', 'set "PATHEXT=.EXE"'],
+        ['_prog', 'set "_prog=x"'],
+      ])('counts a hand-written wrapper\'s own %s as a variable of its own', (_name, setLine) => {
+        const dependencies = diskOf(wrapperOf(setLine, `"${exeTarget}" %*`), exeTarget);
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'own_setup',
+          shape: 'absolute_path',
+          target: 'present',
+          targetKind: 'exe',
+        });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+      });
+
+      it('gives up own_setup for a Node script whose wrapper sets a variable of its own', () => {
+        const dependencies = diskOf(wrapperOf('set "FOO=1"', `node "${scriptTarget}" %*`), scriptTarget);
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'own_setup',
+          shape: 'absolute_path',
+          target: 'present',
+          targetKind: 'script_js',
+        });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+      });
+
+      it('gives up unparsed, never falling back to a bare node, when the node.exe beside the shim is not on disk', () => {
+        const dependencies = diskOf(wrapperOf(`"%~dp0node.exe" "${scriptTarget}" %*`), scriptTarget);
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'unparsed',
+          shape: 'absolute_path',
+          target: 'present',
+          targetKind: 'script_js',
+        });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+      });
+
+      it('reads a script extension and a batch extension without regard to case', () => {
+        const mjsTarget = 'D:\\apps\\claude\\cli.MJS';
+        const mjsDependencies = diskOf(wrapperOf(`node "${mjsTarget}" %*`), mjsTarget);
+        expect(directLaunchOfBatchShim(shimPath, mjsDependencies)).toEqual({ program: 'node', script: mjsTarget });
+
+        const batTarget = 'C:\\tools\\claude.BAT';
+        const batDependencies = diskOf(wrapperOf(`"C:\\Windows\\System32\\cmd.exe" /c "${batTarget}" %*`), batTarget);
+        expect(batchShimGiveUpDetailOf(shimPath, batDependencies)).toEqual({
+          gaveUp: 'target_batch',
+          shape: 'absolute_path',
+          target: 'present',
+          targetKind: 'batch',
+        });
+        expect(directLaunchOfBatchShim(shimPath, batDependencies)).toBeNull();
+      });
+
+      describe('for a .ps1 target', () => {
+        const ps1Detail = { shape: 'absolute_path', target: 'present', targetKind: 'ps1' } as const;
+
+        it('gives up target_ps1 as own_variable when the wrapper sets a variable of its own', () => {
+          const dependencies = diskOf(wrapperOf('set "X=1"', ps1Line), ps1Target);
+          expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'own_variable', ...ps1Detail });
+          expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+        });
+
+        it('gives up node_path when the wrapper sets NODE_PATH, which the script may read', () => {
+          const dependencies = diskOf(wrapperOf('set "NODE_PATH=C:\\lib"', ps1Line), ps1Target);
+          expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'node_path', ...ps1Detail });
+          expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+        });
+
+        it('gives up own_setup when the wrapper runs a call before the start', () => {
+          const dependencies = diskOf(wrapperOf('call "C:\\tools\\env.cmd"', ps1Line), ps1Target);
+          expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'own_setup', ...ps1Detail });
+          expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+        });
+
+        it('starts a script under a path with spaces and parentheses, which the line is matched against literally', () => {
+          const spacedTarget = 'C:\\Program Files (x86)\\claude\\claude.ps1';
+          const dependencies = diskOf(wrapperOf(`powershell -NoProfile -File "${spacedTarget}" %*`), spacedTarget);
+          expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({
+            program: 'powershell',
+            programArguments: ['-NoProfile', '-File'],
+            script: spacedTarget,
+          });
+        });
+      });
+    });
+  });
+
   // Sentry DESKTOP-3Y gave up with one word for every such target, so the
   // report could not say which layout its user had. Each shape has its own.
   it.each([
-    ['a PowerShell script the shim hands to node', 'bin\\tool.ps1', 'target_ps1'],
-    ['the extensionless sh script cmd-shim hands to sh', 'node_modules\\.bin\\claude', 'target_extensionless'],
-    ['a shell script', 'bin\\tool.sh', 'target_other'],
-    ['a Python script', 'bin\\tool.py', 'target_other'],
+    ['a PowerShell script the shim hands to node', 'bin\\tool.ps1', { gaveUp: 'target_ps1', ps1: 'other_program' }],
+    ['the extensionless sh script cmd-shim hands to sh', 'node_modules\\.bin\\claude', { gaveUp: 'target_extensionless' }],
+    ['a shell script', 'bin\\tool.sh', { gaveUp: 'target_other' }],
+    ['a Python script', 'bin\\tool.py', { gaveUp: 'target_other' }],
   ])('refuses %s target and names its shape', (_label, relativeTarget, expected) => {
     const dependencies = { readFile: () => npmCmdShim(relativeTarget), fileExists: () => true };
     expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
-    expect(batchShimGiveUpOf(shimPath, dependencies)).toBe(expected);
+    expect(batchShimGiveUpOf(shimPath, dependencies)).toBe(expected.gaveUp);
+    expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual(expected);
   });
 
   // Sentry DESKTOP-3Y again, on 0.60.0: `target_ps1` refused every launch past
@@ -242,6 +516,7 @@ describe('directLaunchOfBatchShim', () => {
         const unset = { readFile: () => systemRootShim, fileExists: () => true, environment: {} };
         expect(directLaunchOfBatchShim(shimPath, unset)).toBeNull();
         expect(batchShimGiveUpOf(shimPath, unset)).toBe('target_ps1');
+        expect(batchShimGiveUpDetailOf(shimPath, unset)).toEqual({ gaveUp: 'target_ps1', ps1: 'program_not_full_path' });
 
         const missing = {
           readFile: () => systemRootShim,
@@ -249,11 +524,14 @@ describe('directLaunchOfBatchShim', () => {
           environment: { SystemRoot: 'C:\\Windows' },
         };
         expect(batchShimGiveUpOf(shimPath, missing)).toBe('target_ps1');
+        expect(batchShimGiveUpDetailOf(shimPath, missing)).toEqual({ gaveUp: 'target_ps1', ps1: 'program_missing' });
       });
 
       it('refuses a path relative to wherever the shim is run from', () => {
         const shim = powerShellTrampolineCmdShim('"tools\\pwsh.exe" -File', 'claude.ps1');
-        expect(batchShimGiveUpOf(shimPath, { readFile: () => shim, fileExists: () => true })).toBe('target_ps1');
+        const dependencies = { readFile: () => shim, fileExists: () => true };
+        expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('target_ps1');
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'program_not_full_path' });
       });
 
       describe('with no environment passed', () => {
@@ -278,6 +556,7 @@ describe('directLaunchOfBatchShim', () => {
           const dependencies = { readFile: () => shim, fileExists: () => true, environment: { SystemRoot: '' } };
           expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
           expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('target_ps1');
+          expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'program_not_full_path' });
         }
       });
 
@@ -327,12 +606,15 @@ describe('directLaunchOfBatchShim', () => {
         });
         expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
         expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('target_ps1');
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'own_variable' });
       });
     });
 
     it('names the shape of a script called with no program before it names NODE_PATH', () => {
       const shim = '@SET "NODE_PATH=C:\\mock\\node_modules"\r\n' + npmDirectCmdShim(ps1Target);
-      expect(batchShimGiveUpOf(shimPath, { readFile: () => shim, fileExists: () => true })).toBe('target_ps1');
+      const dependencies = { readFile: () => shim, fileExists: () => true };
+      expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('target_ps1');
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'no_program' });
     });
 
     it('starts a target whose extension is upper case as any other', () => {
@@ -395,12 +677,13 @@ describe('directLaunchOfBatchShim', () => {
         const dependencies = { readFile: () => shim, fileExists: everythingBut(siblingPwsh) };
         expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
         expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('target_ps1');
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'program_missing' });
       });
     });
 
     const trampolineLine = '@powershell -NoProfile -File "%~dp0claude.ps1"';
     it.each([
-      ['calls the script with no program, as npm does for one with no shebang', npmDirectCmdShim(ps1Target)],
+      ['calls the script with no program, as npm does for one with no shebang', npmDirectCmdShim(ps1Target), 'no_program'],
       // Scoop's shim picks this way too, but around an absolute path, so it reads
       // as `unparsed` before it gets here (the `parseNpmShimTarget` case below).
       [
@@ -415,14 +698,16 @@ describe('directLaunchOfBatchShim', () => {
           ')',
           '',
         ].join('\r\n'),
+        'two_starts',
       ],
-      ['gives its PowerShell a flag that is not a plain word', powerShellTrampolineCmdShim('@powershell -WindowStyle "Hidden" -File', 'claude.ps1')],
-      ['adds an argument of its own after the script', ['@echo off', `${trampolineLine} --verbose %*`, ''].join('\r\n')],
+      ['gives its PowerShell a flag that is not a plain word', powerShellTrampolineCmdShim('@powershell -WindowStyle "Hidden" -File', 'claude.ps1'), 'unquotable_flag'],
+      ['adds an argument of its own after the script', ['@echo off', `${trampolineLine} --verbose %*`, ''].join('\r\n'), 'after_script'],
       [
         'sets a variable of its own, which a direct start would lose',
         ['@echo off', 'set ANTHROPIC_BASE_URL=https://proxy.invalid', `${trampolineLine} %*`, ''].join('\r\n'),
+        'own_variable',
       ],
-      ['gives its PowerShell a flag that starts with a slash, which Git Bash would rewrite into a path', powerShellTrampolineCmdShim('@powershell /NoProfile -File', 'claude.ps1')],
+      ['gives its PowerShell a flag that starts with a slash, which Git Bash would rewrite into a path', powerShellTrampolineCmdShim('@powershell /NoProfile -File', 'claude.ps1'), 'unquotable_flag'],
       [
         'starts the same program with different flags on two lines',
         [
@@ -434,6 +719,7 @@ describe('directLaunchOfBatchShim', () => {
           ')',
           '',
         ].join('\r\n'),
+        'two_starts',
       ],
       [
         'names different program paths on two lines',
@@ -446,8 +732,9 @@ describe('directLaunchOfBatchShim', () => {
           ')',
           '',
         ].join('\r\n'),
+        'two_starts',
       ],
-      ['names the script only where it never passes the arguments on', ['@echo off', trampolineLine, ''].join('\r\n')],
+      ['names the script only where it never passes the arguments on', ['@echo off', trampolineLine, ''].join('\r\n'), 'no_start_line'],
       [
         'runs a second command after the arguments on one start line, beside a clean one',
         [
@@ -459,8 +746,9 @@ describe('directLaunchOfBatchShim', () => {
           ')',
           '',
         ].join('\r\n'),
+        'after_script',
       ],
-      ['puts the script inside an open quote', powerShellTrampolineCmdShim('@powershell -Command "echo', 'claude.ps1')],
+      ['puts the script inside an open quote', powerShellTrampolineCmdShim('@powershell -Command "echo', 'claude.ps1'), 'inside_quotes'],
       [
         'holds its program in a variable it never sets, beside a clean start line',
         [
@@ -472,11 +760,13 @@ describe('directLaunchOfBatchShim', () => {
           ')',
           '',
         ].join('\r\n'),
+        'unset_variable',
       ],
-    ])('still refuses a shim that %s', (_label, shim) => {
+    ])('still refuses a shim that %s, and names which refusal it was', (_label, shim, refusal) => {
       const dependencies = { readFile: () => shim, fileExists: () => true };
       expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
       expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('target_ps1');
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: refusal });
     });
 
     it.each([
@@ -492,7 +782,7 @@ describe('directLaunchOfBatchShim', () => {
       const shim = ['@echo off', setLine, `${trampolineLine} %*`, ''].join('\r\n');
       const dependencies = { readFile: () => shim, fileExists: () => true };
       expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
-      expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('target_ps1');
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'own_variable' });
     });
 
     it('refuses one behind a shim that sets NODE_PATH, since the script may start node', () => {
@@ -575,11 +865,39 @@ describe('directLaunchOfBatchShim', () => {
     it('passes on why an inner shim gave up', () => {
       const dependencies = filesOf({
         [shimPath]: npmDirectCmdShim('node_modules\\.bin\\claude.cmd'),
-        [innerShimPath]: '@echo off\r\n"C:\\tools\\claude.exe" %*\r\n',
+        [innerShimPath]: '@echo off\r\n"%LOCALAPPDATA%\\Programs\\claude\\claude.exe" %*\r\n',
       });
       expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('unparsed');
       // The shape is the inner shim's, the one that could not be read past.
-      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape: 'absolute_path' });
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape: 'env_var_path' });
+    });
+
+    it('passes on an inner wrapper\'s target, which is gone', () => {
+      const dependencies = filesOf({
+        [shimPath]: npmDirectCmdShim('node_modules\\.bin\\claude.cmd'),
+        [innerShimPath]: '@echo off\r\n"C:\\tools\\claude.exe" %*\r\n',
+      });
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+        gaveUp: 'target_missing',
+        shape: 'absolute_path',
+        target: 'missing',
+        targetKind: 'exe',
+      });
+    });
+
+    it('drops an inner wrapper\'s direct start when an outer shim sets a variable of its own', () => {
+      const exeTarget = 'C:\\tools\\claude.exe';
+      const dependencies = filesOf({
+        [shimPath]: `@echo off\r\nset "CLAUDE_CONFIG_DIR=C:\\cfg"\r\n"%~dp0node_modules\\.bin\\claude.cmd" %*\r\n`,
+        [innerShimPath]: `@echo off\r\n"${exeTarget}" %*\r\n`,
+        [exeTarget]: '',
+      });
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+        gaveUp: 'own_setup',
+        shape: 'absolute_path',
+        target: 'present',
+        targetKind: 'exe',
+      });
     });
 
     it(`gives up on a chain longer than ${MAX_SHIM_HOPS} shims`, () => {

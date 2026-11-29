@@ -421,6 +421,88 @@ describe('listArtifacts', () => {
   });
 });
 
+// Task #1248: a session moved to another account published its canvas again under the same title,
+// and the card listed two identical rows with no hint which account could open each.
+describe('the account a link was published from', () => {
+  const OLD_CANVAS = 'https://claude.ai/artifact/Old0canvasAaaaaaaaaaaa';
+  const NEW_CANVAS = 'https://claude.ai/artifact/New0canvasBbbbbbbbbbbb';
+  const TITLE = 'PR #965 review';
+  const EARLIER = '2026-11-29T17:08:20.000Z';
+  const LATER = '2026-11-29T17:12:16.000Z';
+  const NAMES: Record<string, string> = { 'account-a': 'dev@example.com', 'account-b': 'dev.second@example.com' };
+  const nameOf = (accountId: string): string | null => NAMES[accountId] ?? null;
+
+  function publish(url: string, accountId: string, addedAt: string): TaskArtifact {
+    return row(url, { name: TITLE, name_from: 'publish', source: 'publish', added_at: addedAt, account_id: accountId });
+  }
+
+  it('stores the account a publish names, and never moves it on a re-add', () => {
+    const first = applyArtifactChanges(EMPTY, { add: [{ url: NEW_CANVAS, name: TITLE, accountId: 'account-b' }], source: 'publish' }, NOW);
+    expect(first.artifacts[0].account_id).toBe('account-b');
+
+    const again = applyArtifactChanges(first, { add: [{ url: NEW_CANVAS, name: TITLE, accountId: 'account-a' }], source: 'publish' }, NOW);
+    expect(again.artifacts[0].account_id).toBe('account-b');
+  });
+
+  it('fills the account of a link added before it was known', () => {
+    const detected = applyArtifactChanges(EMPTY, { add: [{ url: NEW_CANVAS }], source: 'detected' }, NOW);
+    expect(detected.artifacts[0].account_id).toBeUndefined();
+
+    const published = applyArtifactChanges(detected, { add: [{ url: NEW_CANVAS, name: TITLE, accountId: 'account-b' }], source: 'publish' }, NOW);
+    expect(published.changed).toBe(true);
+    expect(published.artifacts[0].account_id).toBe('account-b');
+  });
+
+  it('keeps the account when the stored list is read back', () => {
+    const raw = JSON.stringify([publish(NEW_CANVAS, 'account-b', LATER), { url: FIGMA, name: null, source: 'user', added_at: NOW, account_id: '' }]);
+    const parsed = parseStoredArtifacts(raw);
+    expect(parsed[0].account_id).toBe('account-b');
+    expect(parsed[1].account_id).toBeUndefined();
+  });
+
+  it('names accounts only when the links span two, newer publish of a title first, with no place suffix', () => {
+    const items = listArtifacts([publish(OLD_CANVAS, 'account-a', EARLIER), row(FIGMA), publish(NEW_CANVAS, 'account-b', LATER)], nameOf);
+
+    expect(items.map((item) => item.artifact.url)).toEqual([NEW_CANVAS, OLD_CANVAS, FIGMA]);
+    expect(items.map((item) => item.name)).toEqual([TITLE, TITLE, 'My File']);
+    expect(items.map((item) => item.account)).toEqual([
+      { name: 'dev.second@example.com', publishedAt: LATER },
+      { name: 'dev@example.com', publishedAt: EARLIER },
+      null,
+    ]);
+  });
+
+  it('shows no account, and keeps the order added, when every link came from one account', () => {
+    const items = listArtifacts([publish(OLD_CANVAS, 'account-a', EARLIER), publish(NEW_CANVAS, 'account-a', LATER)], nameOf);
+    expect(items.map((item) => item.artifact.url)).toEqual([OLD_CANVAS, NEW_CANVAS]);
+    expect(items.every((item) => item.account === null)).toBe(true);
+    expect(items[1].name).toBe(`${TITLE} (2)`);
+  });
+
+  it('keeps the order added for a title only one account published, in a task that spans two', () => {
+    const otherAccountPage = row(FIGMA, { name: 'Wireframes', name_from: 'publish', source: 'publish', added_at: LATER, account_id: 'account-b' });
+    const items = listArtifacts([publish(OLD_CANVAS, 'account-a', EARLIER), publish(NEW_CANVAS, 'account-a', LATER), otherAccountPage], nameOf);
+    expect(items.map((item) => item.artifact.url)).toEqual([OLD_CANVAS, NEW_CANVAS, FIGMA]);
+  });
+
+  it('keeps a renamed row in its place: its name was chosen, not published', () => {
+    const renamed = row(OLD_CANVAS, { name: TITLE, source: 'publish', added_at: EARLIER, account_id: 'account-a' });
+    const items = listArtifacts([renamed, publish(NEW_CANVAS, 'account-b', LATER)], nameOf);
+    expect(items.map((item) => item.artifact.url)).toEqual([OLD_CANVAS, NEW_CANVAS]);
+  });
+
+  it('shows no line for an account nobody can name, while the other rows keep theirs', () => {
+    const items = listArtifacts([publish(OLD_CANVAS, 'account-gone', EARLIER), publish(NEW_CANVAS, 'account-b', LATER)], nameOf);
+    expect(items.find((item) => item.artifact.url === OLD_CANVAS)?.account).toBeNull();
+    expect(items.find((item) => item.artifact.url === NEW_CANVAS)?.account?.name).toBe('dev.second@example.com');
+  });
+
+  it('shows no account without a way to name one', () => {
+    const items = listArtifacts([publish(OLD_CANVAS, 'account-a', EARLIER), publish(NEW_CANVAS, 'account-b', LATER)]);
+    expect(items.every((item) => item.account === null)).toBe(true);
+  });
+});
+
 describe('hasArtifactChanges', () => {
   it('is false for nothing, an empty object and empty lists', () => {
     expect(hasArtifactChanges(null)).toBe(false);

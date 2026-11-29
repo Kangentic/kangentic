@@ -98,6 +98,9 @@ export async function waitForQuietDatabase(
     if (current - quietSince >= timing.quietMs) return 'quiet';
     if (current - startedAt >= timing.capMs) return 'cap';
     await deps.sleep(timing.pollMs);
+    // Before the read: a project closed for deletion during the sleep has
+    // closed this handle, and the read would throw (Sentry DESKTOP-61).
+    if (!deps.shouldContinue()) return 'stopped';
     const next = dataVersion();
     if (next !== version) {
       version = next;

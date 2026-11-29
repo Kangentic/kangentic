@@ -43,7 +43,7 @@ import { AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS } from './lifecycle/agen
 import { disposeAdapterAttachment, releaseCommandHold, removeAdapterHooks } from './lifecycle/adapter-lifecycle';
 import { safeKillPty } from './lifecycle/pty-kill';
 import { DEFAULT_PTY_COLS, DEFAULT_PTY_ROWS, performSpawn, type RejoinSpawn } from './lifecycle/session-spawn-flow';
-import { SessionRegistry, toSession, filterCacheByProject, type ManagedSession, type ManagedSessionSummary, type SuspendedPlaceholderInput } from './session-registry';
+import { SessionRegistry, toSession, filterCacheByProject, isSyntheticSessionEvent, type AgentRanSignal, type ManagedSession, type ManagedSessionSummary, type SuspendedPlaceholderInput } from './session-registry';
 import { AgentBatchShimUnresolvedError, AgentStartRefusedError } from './spawn/pty-spawn';
 import type { RemoteHostRequest, RemoteSessionRoute } from '../remote/protocol/messages';
 import type { RemoteSessionRelay } from '../remote/remote-session-relay';
@@ -121,6 +121,7 @@ import {
   type LaunchTags,
   type SessionLaunchFailure,
 } from './agent-launch-report';
+import { launchOutputDetailTags } from './launch-output-class';
 import { agentProcessPresenceOf, type AgentProcessPresence } from './host/agent-process-presence';
 import { leftoverLogLine, type LeftoverProcessEntry, type StopProcessOutcome, type StopProcessRequest, type StopProcessResult, type TaggedReapResult, type TaskProbeEntry } from './process-tag/tagged-reap';
 
@@ -883,8 +884,9 @@ export class SessionManager extends EventEmitter {
             : null,
           loginEvidence ? () => loginEvidence({ cliPath, cliTarget, accountHome: accountHome ?? null }) : null,
           hookLoadEvidence
-            ? () => hookLoadEvidence({ cwd: session.commandCwd ?? session.cwd, eventsOutputPath: session.eventsOutputPath ?? null, cliTarget, spawnedAt })
+            ? (phase) => hookLoadEvidence({ cwd: session.commandCwd ?? session.cwd, eventsOutputPath: session.eventsOutputPath ?? null, cliTarget, spawnedAt, phase })
             : null,
+          { conversationStartsAtFirstPrompt: session.agentParser?.runtime?.sessionId?.conversationStartsAtFirstPrompt === true },
         );
       },
       onCaptureOutcome: (id, outcome) => {
@@ -981,7 +983,7 @@ export class SessionManager extends EventEmitter {
         const hookSession = event.type === EventType.SessionEnd ? undefined : this.registry.get(sessionId);
         if (hookSession) {
           hookSession.agentHookObservedAt ??= Date.now();
-          this.noteAgentRan(hookSession);
+          this.noteAgentRan(hookSession, isSyntheticSessionEvent(event) ? 'synthetic_event' : 'hook');
         }
         if (event.type === EventType.Prompt) {
           this.tookPrompt.add(sessionId);
@@ -1022,6 +1024,7 @@ export class SessionManager extends EventEmitter {
         // recognised ones on the task as the agent's publish, named by its title.
         this.emit('artifact-links', sessionId, { urls, title, source: 'publish' });
       },
+      agentSessionIdOf: (sessionId) => this.registry.get(sessionId)?.agentSessionId ?? null,
       onAgentSessionId: (sessionId, agentReportedId, options) => {
         // Agent session ID capture covers four cases (the fourth is below):
         // 1. Fresh capture: agent_session_id was null (Codex/Gemini), now captured from hooks/PTY output.
@@ -1038,7 +1041,7 @@ export class SessionManager extends EventEmitter {
         // Every caller here heard the id from the agent or found it in a file the
         // agent wrote. A caller-owned id set at spawn never comes this way.
         session.agentIdReportedAt ??= Date.now();
-        this.noteAgentRan(session);
+        this.noteAgentRan(session, 'session_id');
         // On a host the id comes from the host, and the readers here build paths from it (#913). This is
         // where every such id enters, so none that could climb out of a folder reaches a row or a reader.
         // Below the lines above: the agent did run, and a launch read as never started gets a second turn.
@@ -1451,7 +1454,7 @@ export class SessionManager extends EventEmitter {
         const session = this.registry.get(event.sessionId);
         if (session) {
           session.altScreenEnteredAt ??= Date.now();
-          this.noteAgentRan(session);
+          this.noteAgentRan(session, 'alt_screen');
         }
         // No shell enters the alt buffer, so this is the agent's first frame.
         this.markAgentReady(event.sessionId);
@@ -1986,9 +1989,18 @@ export class SessionManager extends EventEmitter {
     for (const session of this.registry.values()) {
       if (session.status !== 'running' || !this.mayReportAbandoned(session, now)) continue;
       const endedBy: LaunchEndedBy = 'quit';
-      // Nothing can read the process table inside a quit.
+      // Nothing can read the process table or the host's ring inside a quit. The
+      // class is the start bound's last read before it (`checkPendingLaunchOutput`).
       const agentProcess: AgentProcessPresence = 'unknown';
-      launches.push({ ...launchTagsOf(session, now), ended_by: endedBy, quit_by: quitBy, agent_process: agentProcess, output_class: 'not_read' });
+      const seen = session.launchOutputSeen;
+      launches.push({
+        ...launchTagsOf(session, now),
+        ended_by: endedBy,
+        quit_by: quitBy,
+        agent_process: agentProcess,
+        output_class: seen?.outputClass ?? 'not_read',
+        ...seen?.detailTags,
+      });
     }
     return launches;
   }
@@ -2014,9 +2026,22 @@ export class SessionManager extends EventEmitter {
    * listing still out (`PtyHostCore`), so the read sees the shell's children
    * before the hangup re-parents them. A WSL shell's agent lives in the distro,
    * where no host listing reaches, so it reads `unknown`.
+   *
+   * The read of what the launch printed is posted here too, for the same
+   * report. At the exit the row may already be gone (a kill, then a remove,
+   * then the exit), and every abandoned report read nothing (Sentry
+   * DESKTOP-2N). A launch that printed nothing posts none.
    */
   private noteAgentProcessBeforeEnd(session: ManagedSession, shellPid: number | null): void {
     if (isShuttingDown() || !this.mayReportAbandoned(session)) return;
+    const readOutput = this.launchOutputReaderOf(session);
+    if (readOutput) {
+      const launchOutput = readOutput();
+      // report-ok: only keeps a rejection that lands before the exit from going unhandled.
+      // The abandoned report reads this same promise and sends `unreadable` for it.
+      launchOutput.catch(() => undefined);
+      session.launchOutputAtEnd = launchOutput;
+    }
     // A host's PTY has no pid here, so no local listing can name its agent: it reads `unknown`.
     if (parseWslShellSpec(session.shell) !== null || shellPid === null || !(shellPid > 0)) {
       session.agentProcessAtEnd = Promise.resolve('unknown');
@@ -2031,9 +2056,10 @@ export class SessionManager extends EventEmitter {
   }
 
   /** The agent showed it ran, once. On a retry, that makes this launch a recovery. */
-  private noteAgentRan(session: ManagedSession): void {
+  private noteAgentRan(session: ManagedSession, by: AgentRanSignal): void {
     if (typeof session.agentRanAt === 'number') return;
     session.agentRanAt = Date.now();
+    session.agentRanBy = by;
     logLaunchStep(session, 'agent_ran');
     if (session.startPath === 'retry') reportLaunchRecovered(session);
     this.emit('agent-ran', session.id);
@@ -2052,12 +2078,13 @@ export class SessionManager extends EventEmitter {
 
   /**
    * Report this session's launch failure. The ring's read is posted now, so a
-   * kill that follows cannot lose it.
+   * kill that follows cannot lose it. A report made after the kill (`abandoned`)
+   * passes the read its ending already posted (`noteAgentProcessBeforeEnd`).
    */
   private reportLaunchOf(
     session: ManagedSession,
     stage: LaunchStage,
-    options: Pick<SessionLaunchFailure, 'extraTags' | 'onlyWhenIdentified' | 'agentProcess'> = {},
+    options: Partial<Pick<SessionLaunchFailure, 'extraTags' | 'onlyWhenIdentified' | 'agentProcess' | 'readOutput'>> = {},
   ): void {
     reportSessionLaunchFailure({
       session,
@@ -2089,6 +2116,9 @@ export class SessionManager extends EventEmitter {
     exit: { exitCode: number; signal: number | null; intentional: boolean },
   ): void {
     if (session.agentParser) logLaunchStep(session, 'exited');
+    // Taken once, here, so a paused row keeps no copy of the ring past its exit.
+    const launchOutputAtEnd = session.launchOutputAtEnd;
+    session.launchOutputAtEnd = undefined;
     if (!session.agentParser) return;
     if (isShuttingDown() || exit.exitCode === PTY_HOST_LOST_EXIT_CODE) return;
     if (this.isHiddenUntilAdopted(session.id) || hasAgentRunEvidence(session)) return;
@@ -2119,6 +2149,8 @@ export class SessionManager extends EventEmitter {
       // Read when the launch was ended (`noteAgentProcessBeforeEnd`). An ending
       // that posted none, a kill from another path, still carries the tag.
       agentProcess: session.agentProcessAtEnd ?? Promise.resolve('unknown'),
+      // Posted at the same decision, before the kill. Without one, read now.
+      ...(launchOutputAtEnd ? { readOutput: () => launchOutputAtEnd } : {}),
     });
   }
 
@@ -3564,6 +3596,17 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Record that Kangentic typed a command into this session as keystrokes
+   * (`ManagedSession.hasSystemSubmit`), once. Nothing is announced: the
+   * renderer's replica does not carry it.
+   */
+  markSystemSubmit(sessionId: string): void {
+    const session = this.registry.get(sessionId);
+    if (!session || session.hasSystemSubmit) return;
+    session.hasSystemSubmit = true;
+  }
+
+  /**
    * The live sessions spawned in `homeAccountId`'s home now run as `toAccountId` (task #1113): a
    * `/login` replaced the login there. Each one that changes is announced, so its context bar
    * draws the new account's limits. Their records keep the home they started in. Returns how many
@@ -4726,7 +4769,10 @@ export class SessionManager extends EventEmitter {
     this.getLaunchOutput(sessionId)
       .then((rawScrollback) => {
         if (this.registry.get(sessionId) !== session || !this.awaitsLaunchStart(session)) return;
-        if (!isIdentifiedFailureClass(classifySessionOutput(session, rawScrollback))) return;
+        const outputClass = classifySessionOutput(session, rawScrollback);
+        // Kept for a quit, which cannot read the ring (`abandonedLaunchTags`, Sentry DESKTOP-2N).
+        session.launchOutputSeen = { outputClass, detailTags: launchOutputDetailTags(rawScrollback, outputClass, session.agentParser) };
+        if (!isIdentifiedFailureClass(outputClass)) return;
         session.launchFailureIdentifiedAt = Date.now();
         if (this.judgesByIdentifiedOutput(session)) {
           // Its report carries `judge: sweep` though no sweep ran: the path is
@@ -5106,7 +5152,12 @@ export class SessionManager extends EventEmitter {
     try {
       const agentExit = await this.host.awaitAgentExit(taskIds, AGENT_EXIT_REQUEST_TIMEOUT_MS);
       if (agentExit.stillRunning.length > 0) {
-        console.log(`${logPrefix} ${agentExit.stillRunning.length} process(es) an exited shell left were still running after ${agentExit.waitedMs} ms: ${agentExit.stillRunning.join(', ')}`);
+        // A warning, so the log keeps it with Persist Console Logs off. After a
+        // mid-board kill nothing ends an agent that outlived the wait, and this
+        // line is the only record that one did (Sentry DESKTOP-62). Image names
+        // and an 8-character task prefix, as `[TASK-REAP] kept` lines carry.
+        const tasks = taskIds.map((taskId) => taskId.slice(0, 8)).join(', ');
+        console.warn(`${logPrefix} ${agentExit.stillRunning.length} process(es) the exited shell of task ${tasks} left were still running after ${agentExit.waitedMs} ms: ${agentExit.stillRunning.join(', ')}`);
       }
     } catch (error) {
       // report-ok: the host could not answer the wait, down or past its timeout. The
@@ -5408,9 +5459,16 @@ export class SessionManager extends EventEmitter {
   openHistoryView(sessionId: string): Promise<HistoryViewOpenResult> {
     const session = this.registry.get(sessionId);
     if (!session || session.status !== 'running' || session.pty === null) return Promise.resolve('not-running');
-    const agentName = session.agentName ?? null;
+    // Read now: the row can be replaced while the host waits on the agent.
+    const reportFacts = {
+      agentName: session.agentName,
+      agentCliVersion: session.agentCliVersion,
+      hostId: session.hostId,
+      cliTarget: session.cliTarget,
+      shell: session.shell,
+    };
     return this.host.openHistoryView(sessionId).then((result) => {
-      if (result === 'unrecognized-view') reportUnrecognizedHistoryView(agentName);
+      if (result === 'unrecognized-view') reportUnrecognizedHistoryView(reportFacts);
       return result;
     });
   }
@@ -5917,6 +5975,13 @@ export class SessionManager extends EventEmitter {
     // activity-state-ok: granular, a permission prompt is the one state that
     // must never take keys.
     if (this.telemetry.getSessionActivity(sessionId) === 'permission') return 'a permission prompt is open';
+    // An agent that reports its start and has not may be at a screen its CLI draws
+    // before it runs: Claude's bypass warning or trust prompt, whose focused choice
+    // is "No, exit", so an automated Enter there ends Claude. The submit scheduler's
+    // 30 s fallback could type a column message into one (read from the code, beside
+    // Sentry DESKTOP-2E). The keys wait for the start.
+    const session = this.registry.get(sessionId);
+    if (session && launchNeverStarted(session)) return 'the agent has not shown it started';
     const openCall = this.telemetry.getOpenWork(sessionId).toolCalls[0];
     if (openCall) return `the ${openCall.tool} tool call has not ended`;
     return null;

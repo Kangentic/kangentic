@@ -49,6 +49,55 @@ describe('the automated keys guard', () => {
 
   const asManager = (): SessionManager => sessionManager as unknown as SessionManager;
 
+  // A launch's first frame shows the agent started with no hook event, so the
+  // wait listens for the start itself too.
+  it('clears the moment the agent shows it started', async () => {
+    sessionManager.blocker = 'the agent has not shown it started';
+    const clearance = waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, source: 'test' });
+
+    sessionManager.blocker = null;
+    sessionManager.emit('agent-ran', SESSION_ID);
+
+    await expect(clearance).resolves.toBe('clear');
+  });
+
+  // A wait that left its agent-ran listener on the manager would leak one per held message.
+  describe('removing its listeners', () => {
+    it('removes the agent-ran listener when it clears', async () => {
+      sessionManager.blocker = 'the agent has not shown it started';
+      const clearance = waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, source: 'test' });
+      expect(sessionManager.listenerCount('agent-ran')).toBe(1);
+
+      sessionManager.blocker = null;
+      sessionManager.emit('agent-ran', SESSION_ID);
+
+      await expect(clearance).resolves.toBe('clear');
+      expect(sessionManager.listenerCount('agent-ran')).toBe(0);
+    });
+
+    it('removes the agent-ran listener when it times out', async () => {
+      sessionManager.blocker = 'a permission prompt is open';
+      const clearance = waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 5_000, source: 'test' });
+      expect(sessionManager.listenerCount('agent-ran')).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      await expect(clearance).resolves.toBe('timeout');
+      expect(sessionManager.listenerCount('agent-ran')).toBe(0);
+    });
+
+    it('removes the agent-ran listener when the session exits', async () => {
+      sessionManager.blocker = 'a permission prompt is open';
+      const clearance = waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, source: 'test' });
+      expect(sessionManager.listenerCount('agent-ran')).toBe(1);
+
+      sessionManager.emit('exit', SESSION_ID, 0);
+
+      await expect(clearance).resolves.toBe('exited');
+      expect(sessionManager.listenerCount('agent-ran')).toBe(0);
+    });
+  });
+
   it('logs a refusal once per reason, not once per check', () => {
     sessionManager.blocker = 'the Bash tool call has not ended';
     expect(automatedKeysRefusal(asManager(), SESSION_ID, 'test')).toBe('the Bash tool call has not ended');

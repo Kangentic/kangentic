@@ -185,6 +185,8 @@ function sameArtifacts(previous: Task['artifacts'], next: Task['artifacts']): bo
     const before = previous[index];
     const after = next[index];
     if (before.url !== after.url || before.name !== after.name || before.source !== after.source || before.added_at !== after.added_at) return false;
+    // A re-publish fills a missing account (task #1248), which changes what the menu shows.
+    if (before.account_id !== after.account_id) return false;
   }
   return true;
 }

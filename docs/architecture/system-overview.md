@@ -6,6 +6,7 @@ tags: [architecture, processes, overview]
 sources:
   - resource: src/main/pty/host/pty-host-entry.ts
   - resource: src/main/retrieval/worker/retrieval-worker.ts
+  - resource: src/main/retrieval/worker/closed-projects.ts
   - resource: src/main/retrieval/embedder/embed-worker.ts
   - resource: src/main/diagnostics/renderer-recovery.ts
   - resource: src/main/transition-engine/agent-resolver.ts
@@ -54,7 +55,7 @@ with a crash policy and stderr capture:
   on Windows each spawn's CreateProcess is synchronous on the calling thread. Main starts no
   process on its own thread while the host is up (`.claude/rules/main-starts-no-process.md`). It also scans for
   and stops what a task left running (`reapTaggedProcesses`, `src/main/pty/process-tag/`, loading
-  koffi on Windows and macOS), stops one reported process when the user asks, stops a removal's worktree holder by pid and creation time (`SessionManager.stopProcessByCreationTime`, 5 s), and answers which reported processes have ended (`checkReportedProcesses`, by pid and start key, never a scan). It also answers, bounded, once the agent a task's killed or exited shell left running has exited (`awaitAgentExit`, `src/main/pty/host/exited-root-wait.ts`), which a reap, a suspend and `awaitExit` wait on. Forked once at startup, restarted on
+  koffi on Windows and macOS), stops one reported process when the user asks, stops a removal's worktree holder by pid and creation time (`SessionManager.stopProcessByCreationTime`, 5 s), and answers which reported processes have ended (`checkReportedProcesses`, by pid and start key, never a scan). It also answers, bounded, once the agent a task's killed or exited shell left running has exited (`awaitAgentExit`, `src/main/pty/host/exited-root-wait.ts`), which a reap, a suspend and `awaitExit` wait on. On macOS it holds its own App Nap opt-out while an agent works, on the `setActivity` commands main posts, and answers main's one self-check after the launch settles (`appNapSelfCheck`, see [macOS](../platforms/macos.md#app-nap-while-an-agent-works)). Forked once at startup, restarted on
   a crash (the lost agent sessions resume), and replaced by the same core running in main after
   five crashes. Measured under a 15 s terminal flood: main 40.6% busy before, 0.6 to 0.7% after.
   See `.claude/rules/pty-host-out-of-process.md`.
@@ -73,6 +74,10 @@ with a crash policy and stderr capture:
   the project database on its own connection, after main has migrated it, and runs the WAL's
   PASSIVE checkpoints on a checkpoint thread with a connection of its own, so a long one never
   holds the requests behind it. Main sends requests through `retrievalClient` and relays the JSON replies.
+  A project closed for deletion (`project.close`) stops every running job of that project before
+  its next statement on the shut connection. A request of that project that still fails on the
+  shut connection replies with the plain closed error (`worker/closed-projects.ts`), which main
+  does not report. Any other failure of that request reaches main as it was.
   See `.claude/rules/retrieval-out-of-process.md`.
 - **`kangentic-embeddings`** (`src/main/retrieval/embedder/embed-worker.ts`) runs ONNX inference,
   driven only by `embed-engine.ts` on main (`.claude/rules/central-embedding-engine.md`).

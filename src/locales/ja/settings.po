@@ -595,11 +595,6 @@ msgstr "自動"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Automatic puts the soonest reset first."
-msgstr "自動では、リセットが最も早いものが先頭になります。"
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "使用量の上限に達したらアカウントを自動で切り替える"
 
@@ -1896,6 +1891,10 @@ msgstr "編集を続ける"
 msgid "Keep signing in the way the host does now"
 msgstr ""
 
+#: src/renderer/components/settings/tabs/PerformanceTab.tsx
+msgid "Keeps your computer awake while any agent is running."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Key file"
@@ -1998,6 +1997,11 @@ msgstr "ライト (システムがライトの場合)"
 #, fuzzy
 msgid "Limit how many agents can run at the same time"
 msgstr "同時に実行できるエージェントの数を制限します"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2264,6 +2268,10 @@ msgstr "ショートカットが設定されていません。下で追加する
 #, fuzzy
 msgid "No subscription"
 msgstr "サブスクリプションなし"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -3206,9 +3214,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "差分を横スクロールする代わりに、長い行を次の行に折り返します。"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Soonest reset first"
-msgstr "リセットが早い順"
+msgid "Soonest reset first, full accounts last"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -3274,6 +3285,10 @@ msgid "Status bar"
 msgstr "ステータスバー"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Stay awake"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Stop leftover processes"
 msgstr "残存プロセスを停止"
@@ -3293,6 +3308,10 @@ msgstr "タスクの完了時、To Do への戻し時、削除時、またはコ
 #, fuzzy
 msgid "Stopped"
 msgstr "停止中"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3825,6 +3844,11 @@ msgstr "収集する情報"
 msgid "What we don't collect"
 msgstr "収集しない情報"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When a database write had to wait, a range for how long a background write held the database"
+msgstr "データベースへの書き込みが待たされたとき、バックグラウンドの書き込みがデータベースを占有していた時間の範囲"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When a plan finishes and the task auto-moves"
@@ -3867,8 +3891,13 @@ msgstr "Kangentic が入力待ちのエージェントを一時停止するタ�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When the app holds many file handles, a range for how many it held and how long it had been running"
-msgstr "アプリが多数のファイルハンドルを保持しているとき、保持していた数の範囲と、それまでの稼働時間"
+msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
+msgstr "アプリが多数のファイルハンドルを保持しているとき、保持していた数と種類の範囲と、それまでの稼働時間"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When the computer runs low on memory, ranges for how much the app, its agents and other programs were using"
+msgstr "コンピューターのメモリが不足したとき、アプリ、そのエージェント、ほかのプログラムが使っていた量の範囲"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
@@ -3961,9 +3990,12 @@ msgid "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth cac
 msgstr "Kangentic ブラウザーの Cookie、localStorage、IndexedDB、Service Worker、HTTP/認証キャッシュを消去します。保存済みの URL は保持されます。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, and whether the processor was slowed"
-msgstr "エラーとともに、アプリの状態を固定の範囲として：実行時間、コンピューターのスリープ解除からの経過時間、どのウィンドウで発生したか、ウィンドウが表示中またはフォーカス中だったか、プロセッサが低速化されていたか"
+msgid "With an error on a Mac, whether App Nap was held off"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

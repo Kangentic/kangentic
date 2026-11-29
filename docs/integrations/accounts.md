@@ -65,7 +65,8 @@ a copy there (see below).
 | Auto memory (`projects/<project>/memory/`) | The home's own folder, by its real path. An account session's `--settings` sets `autoMemoryDirectory` to it, so its Writes do not go through the `projects` link. |
 | Setup folders (`skills`, `agents`, `commands`, `plugins`, `rules`, `themes`, `workflows`, `output-styles`) | A folder link. One the home lacks is made empty there first. |
 | `history.jsonl` | A hard link, on the same drive only. |
-| `settings.json`, `keybindings.json` | A copy, refreshed before each spawn, since the CLI saves them by replacing the file. A change made on the account is replaced, and reported. |
+| `settings.json` | Rebuilt from the home's file part by part before each spawn (each top-level key, environment variable, enabled plugin, permission rule and other permission key). A part the account changed or removed stays that way on that account until the home changes the same part. Then the home's replaces it, and that is reported. |
+| `keybindings.json` | A copy, refreshed before each spawn, since the CLI saves it by replacing the file. A change made on the account stays while the home has no such file. Once it has one, the change is replaced, and reported. |
 | `CLAUDE.md` | One line importing the home's file. Text the account's own file held is moved aside first. |
 | `.claude.json` | Rebuilt from the home's file with the login, the install ids and the caches left out, and each folder's trust merged. A server or approval changed on the account is replaced, and reported. A folder Kangentic made (a task worktree, a dev preview project) that the home no longer holds is dropped from the account too. Kangentic trusts such a folder in the home before any account spawns there, so its absence means its removal dropped it ([Claude Code](agents/claude-code.md#removed-worktree-entries)). Before this, every account kept its own copy of thousands of them, and a sweep of one file was refilled from the other. |
 | The login, `sessions/`, caches and logs | The account's own. Never shared. |
@@ -98,19 +99,22 @@ account. The rules it holds:
 ### What a session on an account writes
 
 A link writes into the home, so a conversation, a skill or a plugin made from an account session
-is everyone's. A copy and the rebuilt state file run one way, home to account, so a change made
-there lasts until that account's next spawn. Kangentic does not copy it back: the home's files are
+is everyone's. A copy and a rebuilt file run one way, home to account, so a change made there
+lasts until that account's next spawn. `settings.json` is the exception: a part the account
+changed lasts until the home changes the same part. Kangentic does not copy a change back: the home's files are
 the user's, and a write into them from another account's session is not Kangentic's to make. What
-it does instead is keep a person's text, and say when a change was replaced.
+it does instead is keep a person's text, keep a setting the account changed until the home changes
+it too, and say when a change was replaced.
 
 | A session on an account | Lands in | At that account's next spawn |
 |---|---|---|
 | Makes an agent, command, rule, output style, theme or workflow | The home, through the link | Stays. Before task #1118 a folder the home lacked was not linked, so it stayed in that account alone. |
 | Edits user memory while the home has no `CLAUDE.md` | The account's own `CLAUDE.md` | Stays. Once the home has one, the account's file is moved aside as `CLAUDE.md.kangentic-kept-<time>` and the import line is written. |
-| Changes a `/config` option kept in user settings, `/model`, the effort or the theme | The account's `settings.json` | Replaced by the home's, and reported. |
-| Enables or disables a plugin at user scope (`enabledPlugins`) | The account's `settings.json` | Replaced, and reported. The plugin's files are in the linked `plugins` folder and stay. |
-| Saves a permission rule to user settings | The account's `settings.json` | Replaced, and reported. |
-| Runs `/statusline` | The setting in the account's `settings.json`. A longer command's script in `~/.claude`, the home. | The setting is replaced, and reported. The script stays. |
+| Changes a `/config` option kept in user settings, `/model`, the effort or the theme | The account's `settings.json` | Stays on that account. Replaced by the home's, and reported, once the home changes the same key. |
+| Enables or disables a plugin at user scope (`enabledPlugins`) | The account's `settings.json` | Stays, until the home changes that plugin. The plugin's files are in the linked `plugins` folder and stay. |
+| Saves a permission rule to user settings | The account's `settings.json` | Stays. Each rule is its own part, so a rule added in the home and one added on the account are both kept. |
+| Runs `/statusline` | The setting in the account's `settings.json`. A longer command's script in `~/.claude`, the home. | The setting stays, until the home changes its own. The script stays. |
+| Starts, on a Claude Code release that migrates a setting (no person involved) | The account's `settings.json` | Stays. Before task #1243 it was replaced, reported, and written again at the next start. |
 | Edits key bindings | The account's `keybindings.json` | Stays while the home has none. Replaced, and reported, once it does. |
 | Runs `claude mcp add` at the default local scope | The folder's entry in the account's `.claude.json` | Replaced, and reported, when the home's file has that folder. Stays when only the account has it. |
 | Runs `claude mcp add --scope user` | `mcpServers` in the account's `.claude.json` | Stays, on that account only. Replaced, and reported, when the home has a server of that name. |
@@ -120,7 +124,18 @@ Where each lands is from Claude's docs (Settings, MCP, Plugins, Status line) and
 own `settings.json` on Claude Code 2.1.328, which holds the theme, the model, the effort and the
 permission rules. The `/statusline` row is from the instructions 2.1.328 gives its setup agent:
 update `settings.json` in the config folder the session runs on, and save a longer command as a
-script under `~/.claude`. None of the rows was run on a second account.
+script under `~/.claude`. None of the person rows was run on a second account.
+
+The migration row is measured. On Claude Code 2.1.332, one signed-out start with
+`CLAUDE_CONFIG_DIR` on a temp folder rewrote that folder's `settings.json` by itself. It changed
+a legacy `model` id (`claude-opus-4-1`) to `opus`, and added `skipDangerousModePermissionPrompt`,
+moved out of `.claude.json`. The binary holds more such migrations: other `model` rewrites, an
+auto mode opt-in reset, and a `fastMode` clear when the organization turns it off. Some run once
+per folder. Others run whenever the folder still holds the old value, and the home migrates only
+when a session runs on it. Sentry DESKTOP-65, the first `folder-change-replaced` from a user, is
+consistent with either a migration or the overlapping refreshes described below. Nothing in it
+shows a person's setting lost. A report latches once per run, so one event does not say how
+often it happened.
 
 A user-scope MCP server the home held and then removed goes from each account at its next spawn.
 One removed before the first spawn after task #1118 stays, since nothing recorded that the home
@@ -136,6 +151,25 @@ in `.kangentic-home-record.json` in the account folder (`home-record.ts`):
   refresh.
 - **Replaced**: the account's own, and the refresh writes something else over it. Only this is
   reported, as `folder-change-replaced`, once the write has landed.
+
+`settings.json` keeps the account's own parts instead of replacing them (`keepAccountParts`).
+A part the account changed, or removed, while the home's stayed as recorded is written back as
+the account has it. Only a part the home changed too is replaced, and reported. The record keeps
+the home's side, so a kept part stays kept at every later refresh. A part is a top-level key, or
+one environment variable (`env/<name>`), one enabled plugin (`enabledPlugins/<id>`), one
+permission rule (`permissions/allow/<rule>`, and the same for `deny` and `ask`) or another
+permission key (`permissions/<key>`) (`claudeSettingsParts`). While the home's `settings.json` is
+missing, empty or caught half written, the account's file is left as it is. A leading byte order
+mark is read past. A link at the account's `settings.json` is the user's: it is left in place and
+reported as `folder-entry-user-owned`, as for a copy. The first refresh
+after task #1243 reads the whole-file record the copy left: when the home's file is still the
+one recorded, every part the account holds differently is its own.
+
+Refreshes of one account folder run one at a time (`provisionAccountFolder`). A refresh reads
+the record at its start and saves it at its end, and waits on the `.claude.json` lock in
+between. Two that overlapped, while the home's `settings.json` changed between them, judged the
+copy the first one wrote against a record it had not saved yet, and reported a change nobody
+made. Several resumes after a restart refresh one folder at once. Other folders do not wait.
 
 A copied file is one part, compared as parsed JSON, so a file the CLI wrote again in another
 layout is unchanged. The state file's parts are what a user configures in it
@@ -156,7 +190,9 @@ A copied or rebuilt file with nothing recorded is recorded and not judged, which
 on the first refresh of a folder made before the record existed. `CLAUDE.md` is the exception:
 nothing is recorded for it while the home has none, so with nothing recorded the home is taken to
 have held nothing, and text that is not the import line is moved aside. A home file that is
-missing, empty or unreadable is no answer: it removes nothing and leaves the record as it was. An
+missing, empty or unreadable is no answer: it removes nothing from the account. A missing
+`settings.json` or `keybindings.json` is recorded as holding nothing, once, when nothing was
+recorded for it. Otherwise the record stays as it was. An
 account's state file that is missing or empty holds no change to replace, so nothing is reported
 for it. The record is written only when it changed, and never into the home.
 
@@ -300,8 +336,14 @@ nothing gets no card.
   which parts the home dropped (`removedFromHome`). A `derive` that drops an account's parts by
   its own rule names them in `discardedParts`, and the refresh does not report them as replaced:
   no copy of the home's wrote over them. Claude's derive names a removed worktree's parts there.
-  Claude's `settings.json`, `keybindings.json`
-  and `.claude.json` do. The copies Codex and Gemini declare do not: nobody has watched those CLIs
+  A derived entry with `keepAccountParts` is told the parts the account changed while the home's
+  stayed as recorded (`accountOwnParts`) and keeps them. Claude's `settings.json` does. A derived
+  entry's `writeSource` names the `safeWriteJson` source its account file is written under, since
+  a write that lands clears its source's failure latch: `agent_account_state` by default, and
+  `agent_account_settings` for Claude's `settings.json`. An
+  account file that is missing, empty, `{}` or unreadable has no parts of its own and gets the
+  home's file. Claude's `settings.json`, `keybindings.json` and `.claude.json` declare what a user
+  configures in them. The copies Codex and Gemini declare do not: nobody has watched those CLIs
   write them, and a file a CLI rewrites by itself would be reported at every spawn.
 - **Key file** (`KeyFileAccountSupport`): the variable names a key file may set (a name ending
   in `*` is a prefix). Aider, Cursor, Droid and Warp declare it. Their own login is one per
@@ -337,13 +379,21 @@ Each candidate account is tried once, in order. One whose folder cannot be prepa
 over, and a refresh that throws does not stop the rest. When an agent has accounts and none can be
 prepared, the spawn runs on the agent's own login and `spawn-account-unresolved` is reported. The
 same holds for an account a continuation or a Switch to named: it is taken only while its status
-is `ok`, and Switch to refuses an account that is not.
+is `ok`. Switch to refuses an account that is not, and one at its usage limit (task #1247), since
+each moved session's next turn would hit the limit and move away again. `kangentic_switch_account`
+refuses a full account the same way.
 
-Automatic order sorts by the longest window each account reports, soonest reset first, so an
-allowance is used before it resets. When an account's longest window has reset since its last
-reading, a shorter window does not stand in. For a Claude account, the 5h reset is hours away, but
-a week that just rolled over resets in about 7 days. That account orders with the accounts that
-have no reading until the next read. A drag or Switch to sets Manual, which keeps the saved order.
+Automatic order (`automaticOrder`) puts accounts with room first. Among them it sorts by the longest
+window each account reports, soonest reset first, so an allowance is used before it resets. When an
+account's longest window has reset since its last reading, a shorter window does not stand in. For a
+Claude account, the 5h reset is hours away, but a week that just rolled over resets in about 7 days.
+That account orders with the accounts that have no reading until the next read. Accounts at their
+limit come next, the one that frees first on top. An account frees when its last full window resets
+(`accountFreesAt`, `src/shared/agent-accounts.ts`), so one with both windows full frees at the later
+reset. Accounts that cannot run go last. While any account has room, the top row is the Active one.
+The Order row says it in one line: "Soonest reset first, full accounts last."
+
+A drag or Switch to sets Manual, which keeps the saved order.
 Saving the accounts settings (Order or the auto-switch switch) pushes `accounts:changed` from
 `CONFIG_SET` (`accounts-config-changed.ts`), so the tab lists again once the write has landed. Lists overlap, because each one detects every
 agent's CLI, so the store applies only the answer to its latest request.
@@ -359,8 +409,9 @@ session has been looked at once, and the renderer raises one toast from it
 their next pause, that new sessions start on the account when none was running, or that some could
 not move. A task session that could not move stays on its account; a Command Terminal or workflow
 agent whose start failed after its stop is ended or paused, with its conversation kept.
-An account that is signed out or `replaced`, has no plan, or has a window at 100% is skipped. A
-window at 100% stays there until its reset, whatever a later report says (see "Usage").
+A spawn or a continuation skips an account that is signed out or `replaced`, has no plan, or has a
+window at 100%. A window at 100% stays there until its reset, whatever a later report says (see
+"Usage").
 
 No spawn chooses from a reading that has run out, in either order mode. Manual skips a full
 account, so the read below runs in both modes and an old reading is refreshed before it ranks.
@@ -429,6 +480,16 @@ restart there would lose it. So after a tool end that leaves nothing open, the m
 window cuts the reply the model is writing, which `Continue.` asks for again. An agent without the
 capability, or one tracked from its PTY output alone, moves only when idle.
 
+A between-tools point holds only for `BETWEEN_TOOLS_SAFE_FOR_MS` (3 s) after the call ended (task
+#1248). Claude sends its next model request as soon as a result is written, so a session still
+"between tools" much later is generating. On 2026-11-29 a session whose last call ended 12.8 s
+earlier was restarted with its next request still running, and the resumed conversation opened on
+Claude's "No response requested." The handler stamps each tool end with the time
+(`lastToolEnd`), and `safePoint` and `stillAt` refuse a point past the bound, the results-written
+answer it already cached included. The bound sits a margin past the last recheck at 2.5 s, which
+fires late and queues behind the mover's other looks. A session past it waits for its next tool end
+or its turn end.
+
 A session at its turn's end, or idle at its prompt, moves at once and resumes idle with nothing sent
 to it. One caught between two tools resumes with `Continue.`. One that never reaches an in-turn safe
 point moves at its turn end, which fires only once background work has drained. There is no forced
@@ -457,6 +518,44 @@ conversation id recorded yet waits too, since a restart would begin a new conver
 A switch to Manual cancels the moves Automatic order asked for that still wait, and keeps the ones
 Switch to asked for, since Switch to itself sets the order to Manual. A newer target that lands
 while a session's restart runs moves the replacement session there too.
+
+### A moved session is told its account
+
+Every move tells the agent which account it now runs on (task #1248): the mover's, the usage-limit
+continuation's and the per-task switch's, idle moves included for an agent that can be told as it
+starts (the one gap is below). Before this, a session heard only
+`Continue.`, or nothing when idle, and one found out from failed Artifact publishes against a canvas
+its old account held. `accountMoveNotice` (`account-move-notice.ts`) names the account as Settings >
+Accounts does, says that artifacts and connectors made under the previous account cannot be reached,
+and names `kangentic_switch_account` as the way back.
+
+The notice must not spend a turn, and Claude keeps a resumed conversation's original system prompt,
+so `--append-system-prompt` cannot carry it. It rides `CommandOptions.sessionStartContext` instead.
+An adapter that declares `deliversSessionStartContext` hands it to the model as the session starts:
+Claude's SessionStart hook prints it as `hookSpecificOutput.additionalContext` through the event
+bridge's `replyJson` directive. Probed headless (`-p --resume`) on Claude Code 2.1.332: the hook runs with
+`source: "resume"` and the resumed conversation reads the text. It lives only in the session's
+settings file. The task restart (`restartTaskInLock`), `restartCommandTerminalOn` and
+`restartWorkflowAgentOn` each pass it.
+
+A Claude in WSL or on an SSH host runs its hooks through the transport (`wsl-hook-transport.ts`),
+whose event command prints nothing. Its SessionStart gets a second entry instead, a reply request of
+kind `session-start-context` that carries the reply in its spec, and Kangentic's half of the
+transport (`WslHookInbox`) answers it with that reply.
+
+One gap stays. An agent without the capability gets the notice in front of the prompt the move
+sends anyway (between tools), and nothing on an idle move, since a prompt of its own would spend a
+turn and no other agent's start channel was measured. That copy says "another agent account" and
+names none (`ACCOUNT_MOVE_PROMPT_NOTICE`), so the notice puts no email into a prompt a session row
+stores. The per-task switch's own message still names the account it was asked for.
+
+### A removed account keeps its name
+
+`AgentAccountRepository.delete` records the removed account's name by its id in
+`removed_agent_accounts` (global database) in the same transaction. A task's artifact links store
+the account id they were published from (`TaskArtifact.account_id`, [artifacts](artifacts.md)), and
+the login can still open them after its row is gone, so the artifacts menu keeps naming it. The
+list Settings > Accounts receives carries the names as `AgentAccountsList.removedNames`.
 
 ## Usage
 
@@ -560,12 +659,25 @@ every account's sign-in, and each scheduled pass reads the sign-in of any accoun
 before its usage. `refreshUsage` skips an account that is signed out, so without those passes
 nothing but the tab set one back. A sign-in read that gives no answer (a timeout, a CLI
 mid-update, JSON with no `loggedIn`) throws `IdentityReadError` from the adapter: the account keeps
-the status it had, and `identity-read-failed` is reported. Only the CLI's own signed-out answer
-marks an account signed out. The one other writer of a set-aside status is the reconcile in "A
-login replaced inside a session", which sets `replaced`. Before this, a failed or unreadable sign-in read marked a working
-account signed out, its usage was never read again, and Automatic put it last until the Accounts
-tab was opened. Any other failure of a sign-in or usage read is a defect, reported through the
-`accounts` reporter (stage `sign_in_read` or `usage_read`).
+the status it had. An answer the adapter cannot read (`unreadable`) is reported as
+`identity-read-failed` on the first read, since it means the CLI changed what it prints. A failed
+run (`run-failed`) is reported from the second in a row for the account, as a usage read's failed
+run is, because one timeout on a host out of memory is not a defect (Sentry DESKTOP-60). Two reads
+of one account that run at once count as one: the tab reads outside the scheduler's queue, and
+both fail at the same moment. The count is in memory and starts again at each launch.
+
+An `ok` account's sign-in runs the CLI when the tab opens, on the startup pass for an agent with
+two or more accounts, after a sign-in, and when its home's own files name another login. So a
+failed `auth status` that runs once per launch is never reported. For Claude with two or more
+accounts, a CLI that cannot run at all also fails the idle usage read on each scheduled pass, and
+that read reports it. Codex has no idle usage read.
+
+Only the CLI's own signed-out answer marks an account signed out. The one other writer of a
+set-aside status is the reconcile in "A login replaced inside a session", which sets `replaced`.
+Before this, a failed or unreadable sign-in read marked a working account signed out, its usage
+was never read again, and Automatic put it last until the Accounts tab was opened. Any other
+failure of a sign-in or usage read is a defect, reported through the `accounts` reporter (stage
+`sign_in_read` or `usage_read`).
 
 Codex reports its plan's windows in its own session files: each rollout `token_count` record
 carries a `rate_limits` snapshot (`primary` and `secondary`, each `used_percent`,
@@ -608,7 +720,10 @@ with no email since the login it held before cannot be known.
 
 A read with no answer, or a signed-in answer with no email, is never a change. Each change is
 logged and reported as `identity-changed` with how it was reconciled (`to-listed`, `to-new`,
-`merged`, `already-listed`, `duplicate`) and never the email.
+`merged`, `already-listed`, `duplicate`) and never the email. It also carries `previous_status`,
+the row's status before the read. An `already-listed` on a row that was `signed-out` is a home
+signed in later to a login another row holds, which is expected. One on a row that was `ok` is a
+list that kept the login twice.
 
 **Sessions follow the login, not the home.** A live session keeps two accounts: `homeAccountId`, the
 home it was spawned in, which never changes, and `accountId`, the login it runs as. When a home's
@@ -749,6 +864,12 @@ so two rows of one agent can differ in height. A reset reads as a countdown (`41
 the moment. The percent beside the bar is what is used. The bar's tip says how much of the window
 has passed, which is what the tick on the bar marks.
 
+An account at its limit (signed in, a window at 100%) has no Switch to (task #1247). A "Limit
+reached" label takes that slot, drawn like Active in the row's neutral tone with a warning icon,
+since the red bar already says why. Its tip names when the account frees, and it has no tip when no reset time is known. It is the one slot that
+grows to fit its words, ending on the same right edge as Active and Switch to. The rest of the row
+mutes, whichever window is full, while the label and the menu stay at full strength.
+
 While it waits, the tab never goes blank (task #1202). An empty, unchecked list draws one skeleton
 card: its icon and name are still bars (`SettingsCard`'s `placeholder`), the header has an empty
 outline the size of Add account, and one `AccountRowSkeleton` row is built on `AccountRow`'s own
@@ -766,10 +887,18 @@ Add account runs the CLI's own sign-in (`claude auth login`) in a terminal of it
 agent session, so it has no registry row, no hooks and no task tag. Kangentic reads nothing from
 that screen. When the terminal ends, `identify` asks the CLI who signed in. A login already in the
 list (the same email and, when both report one, the same organization) adds nothing, and the dialog
-names the existing account. A sign-in that did not finish removes
-the row it made, and so does one whose terminal could not start. The folder stays. The dialog opens
-on the click, with the terminal's box empty, because main may first have to find the CLI. Closing it
-before main answers cancels the sign-in that then starts.
+names the existing account. A sign-in that did not finish removes the row it made, and so does one
+whose terminal could not start. The folder stays. The dialog opens on the click, with the
+terminal's box empty, because main may first have to find the CLI. Closing it before main answers
+cancels the sign-in that then starts.
+
+Add account also finds the login the agent's own home holds while account #1 names no email yet.
+The service finds it in the home's state file, then asks the CLI. Only a login the CLI confirms
+there removes the new row, and account #1 takes that login. A CLI that gives no answer, or finds
+the home signed out, keeps the new row.
+
+A Sign in on account #1 while it is set aside with no email can land a login another account
+already holds. The row then stays set aside, and the dialog names that account.
 
 ## Per agent
 
@@ -797,7 +926,7 @@ what was measured and what was not.
 
 | Agent | An account is | Shared with the user's home | Sign-in | Usage | Not proven |
 |---|---|---|---|---|---|
-| Claude Code | A `CLAUDE_CONFIG_DIR` folder | Conversation and setup folders linked, prompt history hard linked, settings copied, state file derived | `claude auth login` | Live and idle | Nothing: measured with three accounts |
+| Claude Code | A `CLAUDE_CONFIG_DIR` folder | Conversation and setup folders linked, prompt history hard linked, settings built part by part, key bindings copied, state file derived | `claude auth login` | Live and idle | Nothing: measured with three accounts |
 | Codex | A `CODEX_HOME` folder | `sessions`, `archived_sessions`, `generated_images`, `attachments` and `thread-writer-locks` linked; `history.jsonl` and `session_index.jsonl` hard linked; `config.toml` copied | `codex login` | Live only, from the rollout | A signed-in run, and a resume under another account |
 | Gemini CLI | A `GEMINI_CLI_HOME` folder, data in its `.gemini` | `tmp` and `history` linked, the project registry copied, settings derived | Gemini's own screen | None | The sign-in screen, and a resume under another account |
 | Grok Build | A login file, `GROK_AUTH_PATH` | Everything: `GROK_HOME` does not move | `grok login` | Idle, from Grok's billing answer | `grok login` writing the file, two accounts at once, and a resume under another account |
@@ -867,7 +996,7 @@ run, tagged with the agent and the problem, and grouped as one issue per agent a
 | Problem | When |
 |---|---|
 | `folder-link-failed`, `folder-entry-user-owned`, `folder-entries-kept-aside` | An account folder's link or copy could not be made, an entry there was not Kangentic's to replace, or what the folder held was the account's own and was kept aside (a clashing entry, a `CLAUDE.md` a person wrote). With the entry's name, `blocksAccount` and `default_home`. A `folder-entry-user-owned` also carries `shape` (`link-elsewhere`, `file`, `link` or `not-a-file`, sent as its `reason` too) and, for a link, `link_target`: where the link points by the path it names, as `builtin-home`, `kangentic-account`, `recorded-home` or `other`. |
-| `folder-change-replaced` | A setting, server or approval changed from a session on an account was replaced by the home's at that account's next spawn. With the entry's name (`settings.json`, `.claude.json`), never what changed. |
+| `folder-change-replaced` | A setting, server or approval changed from a session on an account was replaced by the home's at that account's next spawn. For `settings.json`, only a part the home changed too. With the entry's name (`settings.json`, `keybindings.json`, `.claude.json`), never what changed. |
 | `spawn-account-unresolved` | An agent had accounts and none could be prepared, so the spawn ran on the agent's own login. |
 | `sign-in-not-recognized` | A sign-in's terminal ended by itself and no login read back. Unproven agents only. |
 | `session-not-signed-in` | A session on an account read as signed in started signed out. Unproven agents only. |
@@ -875,8 +1004,8 @@ run, tagged with the agent and the problem, and grouped as one issue per agent a
 | `conversation-refused` | A turn failed with the adapter's words for a conversation tied to another account (`isConversationRefusal`). |
 | `usage-read-unreadable` | The CLI answered a usage read in a shape the adapter does not know, with the answer's field names (`keys`). For Claude, a fresh cache whose `utilization` names none of the known windows, or is missing or not a record. |
 | `usage-read-empty` | A usage read gave no windows, with the account's kind and a fixed reason (`run-failed`, `state-unreadable`, `state-not-record`, `no-cache`, `cache-stale`, `no-windows`, `no-answer`). `no-cache` is not sent for an account that never stored a reading. `run-failed` is sent from the second failed run in a row, with the tags `run_failure`, `run_exit` and `agent_cli_version`. `cache-stale` is sent from the second stale read in a row, with `cache_age` (`under_1h`, `1h_to_1d`, `over_1d` or `unknown`) and `agent_cli_version`. `no-windows` carries `agent_cli_version`. |
-| `identity-read-failed` | A sign-in read gave no answer, with the account's kind and a fixed reason (`run-failed`, `unreadable`). The account kept its status. |
-| `identity-changed` | A home's login was replaced, with the account's kind, how it was reconciled (`to-listed`, `to-new`, `merged`, `already-listed`, `duplicate`) and `default_home`, or `stage: repoint` when its sessions could not be moved. |
+| `identity-read-failed` | A sign-in read gave no answer, with the account's kind and a fixed reason (`run-failed`, `unreadable`). The account kept its status. `unreadable` is sent on the first read. `run-failed` is sent from the second failed run in a row, counted apart from usage reads, with the tags `run_failure`, `run_exit` and `agent_cli_version`. |
+| `identity-changed` | A home's login was replaced, with the account's kind, how it was reconciled (`to-listed`, `to-new`, `merged`, `already-listed`, `duplicate`), `default_home` and `previous_status` (the row's status before the read), or `stage: repoint` and `reason: repoint` when its sessions could not be moved. |
 
 Only fixed facts are sent: the agent, the problem, an entry's name, a count. Never a folder path,
 an email or a key. `default_home` says where the agent's own home came from, never the home
@@ -916,9 +1045,12 @@ agent, so the next spawn passes over it and its row offers Sign in.
   spent plan has not been taken, so the read of the account's usage is what tells it from a
   momentary limit.
 - Non-task sessions are not continued at a limit.
-- A change made from a session on an account to a copied or rebuilt file is reported, not kept:
-  the home's copy replaces it at that account's next spawn. Copying it back into the home is not
-  built.
+- A change made from a session on an account to `keybindings.json`, once the home has one, or to
+  a part of `.claude.json` a user configures (its servers, approvals and global config keys), is
+  reported, not kept: the home's copy replaces it at that account's next spawn. A change to any
+  other `.claude.json` key is replaced without a report. A change to `settings.json` is kept on
+  that account until the home changes the same part, and then it is replaced and reported.
+  Copying a change back into the home is not built.
 - A folder an account filled before it was linked moves into the home by rename. With the account
   folder on another drive, or a file in it held open on Windows, what cannot move is kept aside
   under `.kangentic-kept-<time>` and reported, and the account reads the home's folder from then

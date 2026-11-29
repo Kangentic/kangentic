@@ -431,6 +431,53 @@ describe('UtilityRestartPolicy', () => {
       ]);
     });
 
+    // Sentry DESKTOP-63: twelve ready timeouts could not say whether the worker ever launched,
+    // or whether main's own timer was late. The latching crash's answers are tags, and each
+    // crash's are on its line, while the issue still groups by service and cause.
+    it('carries whether a ready timeout launched and how late its timer fired, on the line and as tags', () => {
+      const { policy, clock } = makePolicy();
+      policy.recordCrash(null, undefined, { cause: 'ready_timeout', spawned: false, readyTimerLate: 'on_time' });
+      clock.advance(4_000);
+      policy.recordCrash(1);
+      clock.advance(4_000);
+      policy.recordCrash(null, undefined, { cause: 'ready_timeout', spawned: true, readyTimerLate: '1-5s' });
+
+      const [error, tags, contexts, fingerprint] = mockReportHandledError.mock.calls[0];
+      expect(contexts.utility_process.crashes).toEqual([
+        'ready_timeout spawned=no ready_timer_late=on_time',
+        'exit code=1',
+        'ready_timeout spawned=yes ready_timer_late=1-5s',
+      ]);
+      expect(tags).toMatchObject({ cause: 'ready_timeout', spawned: 'yes', ready_timer_late: '1-5s' });
+      expect(fingerprint).toEqual(['utility-process-latched', 'kangentic-test-worker', 'ready_timeout']);
+      expect((error as Error).message).toBe('kangentic-test-worker worker exited repeatedly (exit code unknown)');
+    });
+
+    it('tags a latching ready timeout that never launched as spawned no', () => {
+      const { policy, clock } = makePolicy();
+      policy.recordCrash(1);
+      clock.advance(4_000);
+      policy.recordCrash(1);
+      clock.advance(4_000);
+      policy.recordCrash(null, undefined, { cause: 'ready_timeout', spawned: false, readyTimerLate: 'on_time' });
+
+      const [, tags] = mockReportHandledError.mock.calls[0];
+      expect(tags).toMatchObject({ cause: 'ready_timeout', spawned: 'no', ready_timer_late: 'on_time' });
+    });
+
+    it('adds neither tag for a crash whose client did not say', () => {
+      const { policy, clock } = makePolicy();
+      policy.recordCrash(1);
+      clock.advance(4_000);
+      policy.recordCrash(1);
+      clock.advance(4_000);
+      policy.recordCrash(null, undefined, { cause: 'ready_timeout' });
+
+      const [, tags] = mockReportHandledError.mock.calls[0];
+      expect(tags).not.toHaveProperty('spawned');
+      expect(tags).not.toHaveProperty('ready_timer_late');
+    });
+
     it('reads a crash with no cause as an exit, with or without a code, so an exit never passes for a fork that threw', () => {
       const { policy, clock } = makePolicy();
       policy.recordCrash(137);

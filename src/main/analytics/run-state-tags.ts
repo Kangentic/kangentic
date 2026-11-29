@@ -1,6 +1,6 @@
 /**
  * What the machine and the app's window were doing when an event was sent, as
- * five fixed-enum tags `beforeSendEvent` puts on every event that is not a
+ * seven fixed-enum tags `beforeSendEvent` puts on every event that is not a
  * native crash (`error-reporting.ts`).
  *
  * Sentry DESKTOP-46 took three releases to learn three of these for one report:
@@ -15,14 +15,24 @@
  * - `main_window`: `visible`, `minimized`, `hidden`, `none` (no window yet, or
  *   it was destroyed), or `unknown` (nothing registered a window to read).
  * - `app_focused`: whether any Kangentic window holds the OS focus.
+ * - `background_for`: `focused`, or how long since a Kangentic window last
+ *   held the focus (`focus-clock.ts`), or `never` this run. Sentry DESKTOP-63
+ *   and DESKTOP-43 fired in the background and could not say for how long.
+ * - `app_nap_activity`: whether the App Nap opt-out was held: main's `held` or
+ *   `none`, `unsupported` (not macOS, or nothing registered), or `failed` (the
+ *   native call could not run in main or in the pty host, which holds its own).
+ *   See `src/main/platform/app-nap-activity.ts`.
  *
- * No electron import: `src/main/index.ts` registers the window reads, as it
- * stamps the wake clock. Every value is a fixed word, never a title or a path.
+ * No electron import: `src/main/index.ts` registers the window and App Nap
+ * reads, as it stamps the wake and focus clocks. Every value is a fixed word,
+ * never a title or a path.
  */
 
 import { cpuSpeedLimitBucket } from '../browser/cpu-speed-limit';
 import { sinceWakeBucket } from '../browser/wake-clock';
+import { backgroundForBucket } from './focus-clock';
 import { currentRunUptimeBucket } from './run-uptime';
+import type { AppNapActivityState } from '../platform/app-nap-activity';
 
 export type MainWindowState = 'visible' | 'minimized' | 'hidden' | 'none' | 'unknown';
 
@@ -60,23 +70,61 @@ function readMainWindowState(): MainWindowState {
   }
 }
 
-function readAppFocused(): 'yes' | 'no' | 'unknown' {
-  if (!source) return 'unknown';
+/** Whether a Kangentic window holds the OS focus, or null when it cannot be read. */
+function readFocusedNow(): boolean | null {
+  if (!source) return null;
   try {
-    return source.appFocused() ? 'yes' : 'no';
+    return source.appFocused();
   } catch {
-    // report-ok: a window torn down mid-read; the tag reads unknown and the event still goes.
-    return 'unknown';
+    // report-ok: a window torn down mid-read; the tags read unknown and the event still goes.
+    return null;
   }
 }
 
-/** The five tags, read now. Never throws. */
+function appFocusedWord(focusedNow: boolean | null): 'yes' | 'no' | 'unknown' {
+  if (focusedNow === null) return 'unknown';
+  return focusedNow ? 'yes' : 'no';
+}
+
+let appNapActivitySource: (() => AppNapActivityState) | null = null;
+/**
+ * Set when the pty host's activity failed: its terminals are not covered, whatever main holds.
+ * It stays set for the rest of the run, a host restart included, as the failed activity does.
+ */
+let appNapHostFailed = false;
+
+/** Register the App Nap read. Called once from `src/main/index.ts`. */
+export function setAppNapActivitySource(next: (() => AppNapActivityState) | null): void {
+  appNapActivitySource = next;
+  if (next === null) appNapHostFailed = false;
+}
+
+/** The pty host relayed an App Nap failure (`pty-host-report.ts`) or failed its self-check. */
+export function noteAppNapHostFailure(): void {
+  appNapHostFailed = true;
+}
+
+function readAppNapActivity(): AppNapActivityState {
+  if (!appNapActivitySource) return 'unsupported';
+  if (appNapHostFailed) return 'failed';
+  try {
+    return appNapActivitySource();
+  } catch {
+    // report-ok: read inside beforeSend, where a throw drops the event; the tag says failed instead.
+    return 'failed';
+  }
+}
+
+/** The seven tags, read now. Never throws. */
 export function runStateTags(now: number = Date.now()): Record<string, string> {
+  const focusedNow = readFocusedNow();
   return {
     since_wake: sinceWakeBucket(now),
     cpu_speed_limit: cpuSpeedLimitBucket(),
     run_uptime: currentRunUptimeBucket(now),
     main_window: readMainWindowState(),
-    app_focused: readAppFocused(),
+    app_focused: appFocusedWord(focusedNow),
+    background_for: backgroundForBucket(now, focusedNow),
+    app_nap_activity: readAppNapActivity(),
   };
 }

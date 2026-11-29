@@ -168,6 +168,10 @@ msgid "Branch <0>{displayBranch}</0> will be kept"
 msgstr "將保留分支 <0>{displayBranch}</0>"
 
 #: src/renderer/components/board/task-card-view.tsx
+msgid "Browser page stopped"
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
 msgid "Browser running"
 msgstr "瀏覽器執行中"
 
@@ -267,6 +271,10 @@ msgstr "已閒置 {duration}"
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "If this task is resumed, the worktree will be recreated from the branch's last commit."
 msgstr "若恢復此任務，將從分支的最新提交重新建立工作樹。"
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Its launcher could not be read, so it could not start safely from this shell."
+msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Its prompt is too long for this agent to start with."
@@ -477,6 +485,22 @@ msgstr "代理從未回報已啟動。"
 #: src/renderer/components/board/task-card-view.tsx
 msgid "The folder this agent starts in is gone."
 msgstr "該代理的啟動資料夾已不在。"
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "The page in this task's browser crashed. Open the task to reload it."
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "The page in this task's browser ran out of memory. Open the task to reload it."
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "The page in this terminal's browser crashed. Open the terminal to reload it."
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "The page in this terminal's browser ran out of memory. Open the terminal to reload it."
+msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "The terminal could not start. Its window shows why."

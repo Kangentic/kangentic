@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { CirclePause, Gauge, RotateCw, TriangleExclamationPoint } from 'lucide-react';
+import { CirclePause, Gauge, Laptop, RotateCw, TriangleExclamationPoint } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AppConfig } from '../../../../shared/types';
 import { useScopedUpdate } from '../shared';
@@ -11,9 +11,9 @@ import { useToastStore } from '../../../stores/toast-store';
 import { useConfigStore } from '../../../stores/config-store';
 
 /**
- * Chromium rendering and app-wide motion, and when Kangentic pauses agents
- * that are waiting on the user (the idle timer): both are about what the app
- * costs the machine.
+ * Chromium rendering and app-wide motion, when Kangentic pauses agents that
+ * are waiting on the user (the idle timer), and whether the computer stays
+ * awake while agents run: all about what the app costs the machine.
  *
  * Both rows arrived here rather than being invented here. Animations toggles
  * `.no-motion` on <html> but sat under Board > Window; graphics acceleration
@@ -138,6 +138,18 @@ export function PerformanceTab({ globalConfig }: { globalConfig: AppConfig }) {
           } : undefined}
         />
       </SettingsCard>
+
+      {/* Beside Pausing agents on purpose: the When idle timer is what ends the
+          hold for a task agent left at its prompt. */}
+      <SettingsCard
+        icon={<Laptop size={16} />}
+        label={settingProps('stayAwake').label}
+        description={t`Keeps your computer awake while any agent is running.`}
+        searchId="stayAwake"
+        checked={globalConfig.stayAwake !== false}
+        onChange={(value) => updateGlobal({ stayAwake: value })}
+        testId="settings-card-stay-awake"
+      />
 
       {pendingGraphicsAcceleration !== null && (
         <ConfirmDialog

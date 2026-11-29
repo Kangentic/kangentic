@@ -10,7 +10,9 @@ import type { SessionManager } from './session-manager';
  * after a prompt opened, the stale-thinking watchdog then committed idle, and
  * a recovery nudge typed into the still-open prompt and approved it. So the
  * guard also refuses while a tool call has no end in the session's hook events
- * (`SessionManager.automatedKeysBlocker`, `open-work-ledger.ts`).
+ * (`SessionManager.automatedKeysBlocker`, `open-work-ledger.ts`), and while an
+ * agent that reports its start has not, since a screen its CLI draws before it
+ * runs takes an Enter as "No, exit" (beside Sentry DESKTOP-2E).
  *
  * The cost is deliberate: a message meant for a running agent waits while a
  * foreground tool runs, and goes in between tool calls instead.
@@ -72,6 +74,7 @@ export function waitForAutomatedKeysClearance(
       clearTimeout(timer);
       sessionManager.off('event', onEvent);
       sessionManager.off('activity', onActivity);
+      sessionManager.off('agent-ran', onEvent);
       sessionManager.off('exit', onExit);
       options.signal?.removeEventListener('abort', onAbort);
       resolve(result);
@@ -93,6 +96,8 @@ export function waitForAutomatedKeysClearance(
     timer.unref?.();
     sessionManager.on('event', onEvent);
     sessionManager.on('activity', onActivity);
+    // A launch's first frame shows the agent started without an event (`noteAgentRan`).
+    sessionManager.on('agent-ran', onEvent);
     sessionManager.on('exit', onExit);
     options.signal?.addEventListener('abort', onAbort, { once: true });
   });

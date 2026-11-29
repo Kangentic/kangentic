@@ -25,7 +25,9 @@ export function describeAccountSwitched(switched: AgentAccountSwitched, taskTitl
  */
 export function describeAccountSwitchResult(result: AgentAccountSwitchResult): { title: string; message: string; variant: 'success' | 'error' } {
   if (!result.ok) {
-    return { title: i18n._(msg`Couldn't switch account`), message: i18n._(msg`The account is no longer in the list.`), variant: 'error' };
+    // Main refuses an account that is gone, signed out, or at its limit (task #1247). A usage read
+    // can mark it full between the row drawing Switch to and the click.
+    return { title: i18n._(msg`Couldn't switch account`), message: i18n._(msg`That account can't take a session now.`), variant: 'error' };
   }
   const agentName = result.agent ? agentDisplayName(result.agent) : '';
   const accountName = result.accountName ?? agentName;

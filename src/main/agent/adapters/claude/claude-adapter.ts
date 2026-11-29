@@ -30,7 +30,7 @@ import { reportRejectedPromptTools } from './permission-rejection-transcript';
 import { CLAUDE_HISTORY_VIEW } from './history-view';
 import { declineExternalClaudeMdImports, ensureClaudeSpawnConfig, removeWorktreeEntry, sweepRemovedFolderEntries } from './trust-manager';
 import { ensureRemoteClaudeSpawnConfig } from './remote-trust';
-import { cliPathForTarget, parseWslCliPath, peekCliTarget, placeFromStored, resolveCliTarget, type CliPlace, type CliTarget } from '../../shared/cli-target';
+import { cliPathForTarget, parseWslCliPath, peekCliTarget, placeFromStored, resolveCliTarget, type CliPlace, type CliTarget, type SshCliPlace } from '../../shared/cli-target';
 import { resolveRunTranscriptPath, type RunTranscriptInput } from '../../shared/run-transcript-path';
 import { migrateClaudeProjectData } from './project-relocation';
 import { removeHooks as removeClaudeHooks } from './hook-manager';
@@ -50,9 +50,9 @@ import {
 import { openStdinJsonSession } from '../../shared/answer-session/stdin-json-session';
 import { discoverClaudeStaticCapabilities, rescanClaudeModels } from './capability-discovery';
 import { createSlashCommandVerifier } from './slash-command-verifier';
-import { claudeNamesMissingConversation, describeClaudeStartupFailure, identifyClaudeUserSetupFailure } from './startup-failure';
+import { claudeNamesMissingConversation, claudeNamesStartupScreen, describeClaudeStartupFailure, identifyClaudeUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
-import { proveClaudeConversationGone } from './conversation-gone';
+import { proveClaudeConversationGone, proveClaudeConversationGoneOnHost } from './conversation-gone';
 import { claudeBackgroundSessionOf, claudeConfirmsBackgroundMove, resolveClaudeResumableSessionId, stopClaudeBackgroundSession } from './background-sessions';
 import { configuredModelFromClaudeCommand, buildModelCapabilityFields, humanizeClaudeModelId, toClaudeModelArgument } from './model-display-name';
 import { ClaudeSessionHistoryParser } from './session-history-parser';
@@ -85,6 +85,7 @@ import type {
   TranscriptToolCounts,
   ExitSequenceStep,
   StoredCliTarget,
+  AgentStartupScreen,
 } from '../../../../shared/types';
 import { ActivityDetection } from '../../../../shared/types';
 import { peekModelPickerAliasIds, setLateModelScanListener } from './model-picker-probe';
@@ -353,6 +354,10 @@ export class ClaudeAdapter implements AgentAdapter {
   // approver never ran for AskUserQuestion, whose dialog still showed. A second
   // entry matched to MCP tools answers an allowed one (plan-tool-approval.ts).
   readonly supportsPlanAutoApproval = true;
+  // The SessionStart hook prints `sessionStartContext` as `additionalContext` (hook-manager.ts; a WSL
+  // or SSH launch through the transport's `session-start-context` reply),
+  // which a resumed conversation reads with no turn: probed headless (`-p --resume`) on 2.1.332 (task #1248).
+  readonly deliversSessionStartContext = true;
   // Claude Code's docs ("What a resumed session restores"): `--resume` without
   // `--permission-mode` starts in the mode the session was in. Bypass is the
   // exception and is never restored, which `keepsSessionPermissionMode` covers.
@@ -686,6 +691,14 @@ export class ClaudeAdapter implements AgentAdapter {
     place?: CliPlace | null;
   }): Promise<boolean> {
     return proveClaudeConversationGone(params);
+  }
+
+  proveConversationGoneOnHost(params: {
+    agentSessionId: string;
+    reportedHostPaths: ReadonlyArray<string>;
+    place: SshCliPlace;
+  }): Promise<boolean> {
+    return proveClaudeConversationGoneOnHost(params);
   }
 
   /** `/bg` moves a task's conversation into a background session its terminal does not own: background-sessions.ts. */
@@ -1148,6 +1161,11 @@ export class ClaudeAdapter implements AgentAdapter {
   /** See `startup-failure.ts`. */
   namesMissingConversation(finalOutput: string, agentSessionId: string): boolean {
     return claudeNamesMissingConversation(finalOutput, agentSessionId);
+  }
+
+  /** See `startup-failure.ts`. */
+  namesStartupScreen(finalOutput: string): AgentStartupScreen | null {
+    return claudeNamesStartupScreen(finalOutput);
   }
 
   /**

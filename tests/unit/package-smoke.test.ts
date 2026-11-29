@@ -13,6 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { __testing } from '../../scripts/package-smoke.mjs';
 import { selectEngine } from '../../src/main/transcription/engines/engine-selection';
+import { STAY_AWAKE_LOG_LINES } from '../../src/main/platform/stay-awake-holder';
+import { STAY_AWAKE_REASON as BLOCKER_STAY_AWAKE_REASON } from '../../src/main/platform/stay-awake-blocker';
 import type { DictationConfig, DictationHardwareProfile } from '../../src/shared/types';
 
 const {
@@ -22,6 +24,8 @@ const {
   LEFTOVER_COMMAND,
   DICTATION_SMOKE_OPTIONS,
   FAILURE_MARKERS,
+  requiredLinesFor,
+  missingRequiredLines,
   resolveAppExecutable,
   quitRouteFor,
   launchArguments,
@@ -29,6 +33,10 @@ const {
   stripTerminalControls,
   findFailureMarkers,
   scanRunLines,
+  STAY_AWAKE_STARTED_LINE,
+  STAY_AWAKE_REASON,
+  powercfgSection,
+  stayAwakeOsCheck,
 } = __testing;
 
 const PACKAGE = { name: 'kangentic', productName: 'Kangentic' };
@@ -193,6 +201,8 @@ describe('package smoke: the log check', () => {
       '{"level":"warn","args":["[TASK-REAP] reap failed (non-fatal): Cannot find module koffi"]}',
       '{"level":"warn","args":["[TASK-REAP] host reap failed (non-fatal):","PtyHostTimeoutError: The pty host did not answer reapTaggedProcesses in time"]}',
       '{"level":"warn","args":["[PTY-HOST] Toolhelp process listing failed; the watcher falls back to the PowerShell probe:","Error"]}',
+      '{"level":"log","args":["[APP-NAP] main activity check failed: Error"]}',
+      '{"level":"log","args":["[APP-NAP] pty host activity check failed: PtyHostTimeoutError"]}',
     ];
     const found = findFailureMarkers(lines);
     expect(found).toHaveLength(FAILURE_MARKERS.length);
@@ -249,5 +259,69 @@ describe('package smoke: the log check', () => {
     for (const marker of FAILURE_MARKERS) {
       expect(source, `"${marker.sourceText}" is no longer in src/main; update FAILURE_MARKERS in scripts/package-smoke.mjs`).toContain(marker.sourceText);
     }
+    for (const platform of ['darwin', 'win32', 'linux']) {
+      for (const entry of requiredLinesFor(platform)) {
+        expect(source, `"${entry.sourceText}" is no longer in src/main; update requiredLinesFor in scripts/package-smoke.mjs`).toContain(entry.sourceText);
+      }
+    }
+  });
+});
+
+describe('package smoke: the lines a platform must print', () => {
+  // No smoke step starts an agent, so the self-check is the only proof the
+  // packaged Mac app can begin and end the App Nap activity in each process.
+  it('requires a pass from main and from the pty host on macOS only', () => {
+    expect(requiredLinesFor('darwin').map((entry: { text: string }) => entry.text)).toEqual([
+      '[APP-NAP] main activity check passed',
+      '[APP-NAP] pty host activity check passed',
+    ]);
+    expect(requiredLinesFor('win32')).toEqual([]);
+    expect(requiredLinesFor('linux')).toEqual([]);
+  });
+
+  it('finds each line in a JSON log record or the plain output, and names the one neither has', () => {
+    const [mainLine, hostLine] = requiredLinesFor('darwin');
+    const record = '{"ts":"2026-01-01T00:00:00.000Z","level":"log","source":"main","args":["[APP-NAP] main activity check passed"]}';
+    expect(missingRequiredLines([mainLine, hostLine], [record, '[10:38:16] [APP-NAP] pty host activity check passed'])).toEqual([]);
+    // A host that was skipped printed no pass.
+    expect(missingRequiredLines([mainLine, hostLine], [record, '[APP-NAP] pty host activity check skipped: unsupported'])).toEqual([hostLine]);
+  });
+});
+
+describe('the Stay awake check', () => {
+  // Shaped like `powercfg /requests` on a Windows runner.
+  const powercfgOutput = (section: string) => [
+    'DISPLAY:', 'None.', '',
+    'SYSTEM:', ...(section === 'SYSTEM' ? ['[PROCESS] \\Device\\HarddiskVolume3\\a\\out\\win-unpacked\\Kangentic.exe', STAY_AWAKE_REASON] : ['None.']), '',
+    'AWAYMODE:', 'None.', '',
+    'EXECUTION:', ...(section === 'EXECUTION' ? ['[PROCESS] \\Device\\HarddiskVolume3\\a\\out\\win-unpacked\\Kangentic.exe', 'Electron'] : ['None.']), '',
+    'PERFBOOST:', 'None.', '',
+  ].join('\r\n');
+
+  it('passes Windows only when the request is a system one with our reason', () => {
+    const check = stayAwakeOsCheck('win32', PACKAGE.productName);
+    expect(check?.command).toBe('powercfg');
+    expect(check?.holds(powercfgOutput('SYSTEM'))).toBe(true);
+    // An execution request (Electron's powerSaveBlocker) does not keep a Modern Standby laptop awake.
+    expect(check?.holds(powercfgOutput('EXECUTION'))).toBe(false);
+    expect(powercfgSection(powercfgOutput('SYSTEM'), 'SYSTEM')).toContain(STAY_AWAKE_REASON);
+  });
+
+  it("passes macOS only on the app's own no-idle-sleep assertion", () => {
+    const check = stayAwakeOsCheck('darwin', PACKAGE.productName);
+    expect(check?.command).toBe('pmset');
+    const held = 'Listed by owning process:\n   pid 4242(Kangentic): [0x0000a1b2000189d3] 00:00:04 NoIdleSleepAssertion named: "Electron"';
+    expect(check?.holds(held)).toBe(true);
+    expect(check?.holds('Listed by owning process:\n   pid 99(coreaudiod): [0x0000a1b2000189d4] 00:01:00 PreventUserIdleSystemSleep named: "audio"')).toBe(false);
+  });
+
+  it('asks nothing of a Linux runner', () => {
+    expect(stayAwakeOsCheck('linux', PACKAGE.productName)).toBeNull();
+  });
+
+  it('looks for the exact hold line the holder logs and the exact reason the blocker sends', () => {
+    // The script cannot import TypeScript, so it keeps copies; these must stay equal.
+    expect(STAY_AWAKE_STARTED_LINE).toBe(STAY_AWAKE_LOG_LINES.started);
+    expect(STAY_AWAKE_REASON).toBe(BLOCKER_STAY_AWAKE_REASON);
   });
 });

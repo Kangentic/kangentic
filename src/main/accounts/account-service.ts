@@ -5,7 +5,7 @@ import type { AgentAccount, AgentAccountStatus, AgentAccountsCard, AgentAccounts
 import type { RateLimitWindow, ResumeAccountMatch } from '../../shared/types';
 import type { AgentAccountRepository } from '../db/repositories/agent-account-repository';
 import { accountsRootOf, provisionAccountFolder, type AccountFolderProblemCode } from './account-folder';
-import { automaticOrder, keepFullWindows, topAccountWithRoom } from './account-order';
+import { automaticOrder, hasRoom, keepFullWindows, topAccountWithRoom } from './account-order';
 import { decideIdentity, duplicateLoginRows, loginFromRead, loginOf, NO_LOGIN, sameLogin, type IdentityDecision, type LoginIdentity } from './account-identity';
 import { readKeyFile } from './key-file';
 import { defaultHomeOrigin, type DefaultHomeOrigin } from './inherited-home-env';
@@ -20,12 +20,14 @@ import {
 } from './account-support';
 import { accountsReporter, type AccountProblem, type AccountProblemFacts, type AccountProblemTags } from './account-report';
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
+import type { ExecRunFailure } from '../utility-process/off-main-exec';
 
 /**
- * How many usage reads in a row must give a `REPORTED_WHEN_REPEATED` reason before it is reported.
- * One failed run during a network drop is not a defect, and neither is a run that worked while its
- * own usage fetch did not. A flag the CLI does not know, or a cache that never refreshes, gives it
- * every time, so it still reports, one read later.
+ * How many usage reads in a row must give a `REPORTED_WHEN_REPEATED` reason before it is reported,
+ * and how many sign-in reads in a row must fail their CLI run. One failed run during a network drop
+ * or on a host out of memory is not a defect (Sentry DESKTOP-60), and neither is a run that worked
+ * while its own usage fetch did not. A flag the CLI does not know, or a cache that never refreshes,
+ * gives it every time, so it still reports, one read later.
  */
 const REPORTED_REPEATS = 2;
 
@@ -36,6 +38,16 @@ const REPORTED_WHEN_REPEATED: ReadonlySet<EmptyUsageReadReason> = new Set(['run-
 interface EmptyUsageStreak {
   reason: EmptyUsageReadReason;
   reads: number;
+}
+
+/** How many sign-in reads in a row failed their CLI run, and which reads that count has seen. */
+interface IdentityRunFailureStreak {
+  reads: number;
+  /**
+   * The number of the last sign-in read started when this count was last raised. A failed read
+   * numbered at or below it ran beside the one counted, so both fell to the same moment.
+   */
+  countedThrough: number;
 }
 
 /** A child's exit code as a tag: the code itself in the range a shell reports, else `other`. */
@@ -178,6 +190,19 @@ export class AccountService {
    * again, and some reasons are reported only once they repeat (`REPORTED_WHEN_REPEATED`).
    */
   private readonly emptyUsageStreaks = new Map<string, EmptyUsageStreak>();
+
+  /**
+   * Each account's run of sign-in reads whose CLI run failed (`run-failed`), counted apart from
+   * usage reads. Any answer, and any other reason, starts it again.
+   */
+  private readonly identityRunFailures = new Map<string, IdentityRunFailureStreak>();
+
+  /**
+   * How many sign-in reads have started, as a number for each one. The Accounts tab reads outside
+   * the scheduler's queue, so two reads of one account can run at once. Both fail on one host out
+   * of memory, and the number keeps them from counting as two in a row.
+   */
+  private identityReadsStarted = 0;
 
   /** The agents the last checked list held, as saved. Undefined until read; null when nothing is saved. */
   private listedAgents: ListedAgent[] | null | undefined;
@@ -402,7 +427,9 @@ export class AccountService {
    * agent's CLI took 12 s after a restart, and the tab was blank all that time.
    */
   async listForTab(): Promise<AgentAccountsList> {
-    if (this.tabChecked) return { cards: await this.cards(), checked: true };
+    // Removed accounts by name (task #1248): a task's artifact links still name the login they were published from.
+    const removedNames = this.dependencies.repository.removedNames();
+    if (this.tabChecked) return { cards: await this.cards(), checked: true, removedNames };
     this.tabCheck ??= this.cards().then(
       () => {
         this.tabChecked = true;
@@ -415,7 +442,7 @@ export class AccountService {
         accountsReporter.report(error, { tags: { stage: 'tab_list_check' } });
       },
     );
-    return { cards: this.savedCards(), checked: false };
+    return { cards: this.savedCards(), checked: false, removedNames };
   }
 
   /** The cards the last checked list held, from their saved rows. Writes nothing and starts no CLI. */
@@ -474,7 +501,9 @@ export class AccountService {
   /**
    * Asks the CLI who is signed in to an account's home. `skipped` where nothing can be read (no
    * folder support, no CLI, a CLI in WSL for a folder account); `no-answer` when the CLI gave none,
-   * which is logged and reported and changes nothing. A folder account's links are refreshed
+   * which is logged and changes nothing. An answer the adapter cannot read (`unreadable`) is
+   * reported at once. A failed run is reported from the second in a row for the account, with how
+   * it ended, as a usage read's is (Sentry DESKTOP-60). A folder account's links are refreshed
    * first, so `link-failed` is never overwritten by a good sign-in.
    */
   private async readIdentity(account: AgentAccount): Promise<{ identity: AccountIdentity; linked: boolean } | 'skipped' | 'no-answer'> {
@@ -486,17 +515,43 @@ export class AccountService {
     // for this folder, so a folder account is left as it was.
     if (account.kind === 'folder' && (await this.usesRemoteTarget(account.agent))) return 'skipped';
     const linked = account.kind === 'default' || (await this.refreshFolder(account));
+    this.identityReadsStarted += 1;
+    const readNumber = this.identityReadsStarted;
     try {
-      return { identity: await support.identify(cliPath, account.folderPath), linked };
+      const identity = await support.identify(cliPath, account.folderPath);
+      this.identityRunFailures.delete(account.id);
+      return { identity, linked };
     } catch (error) {
       if (!(error instanceof IdentityReadError)) throw error;
       // No answer is not a signed-out answer: the account keeps the status it had. Marking it
       // signed out here parked a working account at the bottom of Automatic for days, since only
       // a sign-in read sets it back.
       console.warn(`[ACCOUNTS] Could not read who is signed in to a ${account.kind} account (${error.reason}); it keeps its status`);
-      this.reportProblem('identity-read-failed', account.agent, { kind: account.kind, reason: error.reason });
+      await this.noteIdentityReadFailed(account, error, readNumber);
       return 'no-answer';
     }
+  }
+
+  /**
+   * Reports a sign-in read that gave no answer. An answer the adapter cannot read is a CLI format
+   * change, reported on the first read. A failed run waits for the second in a row, as a usage
+   * read's does, and carries the same tags saying how it ended. A failed read that started before
+   * the last counted one ended is not counted again: both failed at the same moment.
+   */
+  private async noteIdentityReadFailed(account: AgentAccount, error: IdentityReadError, readNumber: number): Promise<void> {
+    const facts = { kind: account.kind, reason: error.reason };
+    if (error.reason !== 'run-failed') {
+      this.identityRunFailures.delete(account.id);
+      this.reportProblem('identity-read-failed', account.agent, facts);
+      return;
+    }
+    const previous = this.identityRunFailures.get(account.id);
+    if (previous && readNumber <= previous.countedThrough) return;
+    const reads = (previous?.reads ?? 0) + 1;
+    this.identityRunFailures.set(account.id, { reads, countedThrough: this.identityReadsStarted });
+    if (reads < REPORTED_REPEATS) return;
+    const tags = await this.runFailedTags(account.agent, error.runFailure);
+    this.reportProblem('identity-read-failed', account.agent, facts, error.cause, tags);
   }
 
   /**
@@ -626,10 +681,19 @@ export class AccountService {
     if (account.status === 'ok' && status !== 'ok') console.warn(`[ACCOUNTS] A ${account.kind} account of ${account.agent} is now ${status}`);
   }
 
-  /** Logs and reports a home whose login changed, with how it was reconciled and never the email. */
+  /**
+   * Logs and reports a home whose login changed, with how it was reconciled and never the email.
+   * `account` is the row as it was before the read wrote anything, so `previous_status` says
+   * whether it was running (`ok`: a duplicate the list kept) or signed out (a home signed in later).
+   */
   private noteIdentityChanged(account: AgentAccount, change: IdentityChangeKind): void {
     console.warn(`[ACCOUNTS] The login in a ${account.kind} account's home of ${account.agent} changed (${change})`);
-    this.reportProblem('identity-changed', account.agent, { kind: account.kind, change, default_home: this.defaultHomeOrigin(account.agent) });
+    this.reportProblem('identity-changed', account.agent, {
+      kind: account.kind,
+      change,
+      default_home: this.defaultHomeOrigin(account.agent),
+      previous_status: account.status,
+    });
   }
 
   /**
@@ -650,7 +714,9 @@ export class AccountService {
       // The list is already right; a session left on its old row only draws usage there.
       console.warn('[ACCOUNTS] Could not move sessions to the login their home holds:', error instanceof Error ? error.name : 'unknown');
       const agent = this.dependencies.repository.getById(homeAccountId)?.agent ?? 'unknown';
-      this.reportProblem('identity-changed', agent, { stage: 'repoint', default_home: this.defaultHomeOrigin(agent) }, error);
+      // `reason` keys the latch (`problem:agent:reason`), so a thrown re-point is not dropped behind
+      // an expected change reported earlier in the run, which carries no reason.
+      this.reportProblem('identity-changed', agent, { stage: 'repoint', reason: 'repoint', default_home: this.defaultHomeOrigin(agent) }, error);
     }
   }
 
@@ -726,14 +792,9 @@ export class AccountService {
    * cause has no tags, and looks up no version.
    */
   private async emptyUsageTags(account: AgentAccount, reason: EmptyUsageReadReason, failure: EmptyUsageReadError | null): Promise<AccountProblemTags> {
-    const runFailure = failure?.runFailure ?? null;
     switch (reason) {
       case 'run-failed':
-        return {
-          run_failure: runFailure?.kind ?? 'unknown',
-          ...(runFailure?.kind === 'exit_code' ? { run_exit: exitCodeTag(runFailure.exitCode) } : {}),
-          agent_cli_version: await this.cliVersionTagOf(account.agent),
-        };
+        return this.runFailedTags(account.agent, failure?.runFailure ?? null);
       case 'cache-stale':
         return { cache_age: failure?.cacheAge ?? 'unknown', agent_cli_version: await this.cliVersionTagOf(account.agent) };
       case 'no-windows':
@@ -741,6 +802,19 @@ export class AccountService {
       default:
         return {};
     }
+  }
+
+  /**
+   * What a failed CLI run's report says, for a usage read and a sign-in read alike: how the run
+   * ended (`unknown` when the adapter did not say), its exit code for an `exit_code`, and the CLI's
+   * version, since a CLI too old for a flag fails every run.
+   */
+  private async runFailedTags(agent: string, runFailure: ExecRunFailure | null): Promise<AccountProblemTags> {
+    return {
+      run_failure: runFailure?.kind ?? 'unknown',
+      ...(runFailure?.kind === 'exit_code' ? { run_exit: exitCodeTag(runFailure.exitCode) } : {}),
+      agent_cli_version: await this.cliVersionTagOf(agent),
+    };
   }
 
   /** The agent CLI's version as detection read it, as a tag: `unknown` when nothing can say. */
@@ -896,8 +970,10 @@ export class AccountService {
     const account = await this.refreshIdentity(accountId);
     if (!account) return { account: null, duplicateOf: null };
     // A Sign in on a row that landed another login already listed (the browser held another
-    // account): the row stays set aside, and the dialog names the row that login belongs to.
-    if (account.status === 'replaced' && before.email) {
+    // account): the row stays set aside, and the dialog names the row that login belongs to. The
+    // agent's own home set aside with no email is the same case: without the name, the dialog
+    // read the finished sign-in as one that did not finish (#982).
+    if (account.status === 'replaced' && (before.email || before.kind === 'default')) {
       const homeLogin = await this.homeLoginOf(account);
       const duplicateOf = homeLogin
         ? repository.listForAgent(account.agent).find((other) => other.id !== account.id && other.status !== 'replaced' && sameLogin(loginOf(other), homeLogin)) ?? null
@@ -951,9 +1027,36 @@ export class AccountService {
       this.changed();
       return { account: null, duplicateOf };
     }
+    const ownRow = await this.ownHomeHolding(before.agent, found);
+    if (ownRow) {
+      // The agent's own home records this login but its row names no email yet (a list read before
+      // its first sign-in read). Keeping the new row lists the login twice, and the next read of the
+      // home sets the own row aside (Sentry DESKTOP-4R). The state file is only a hint, so the CLI
+      // confirms first. The new row names no email yet, so this read finds the login listed nowhere
+      // else and the own row takes it. Only a confirmed login removes the new row. A read with no
+      // answer, or a home the CLI finds signed out, keeps it: a duplicate the next read settles
+      // costs less than a lost sign-in.
+      const confirmed = await this.refreshIdentity(ownRow.id);
+      if (confirmed?.email && sameLogin(loginOf(confirmed), found)) {
+        repository.delete(before.id);
+        this.changed();
+        return { account: null, duplicateOf: confirmed };
+      }
+    }
     await this.applyIdentity(before, read.identity, read.linked);
     this.changed();
     return { account: repository.getById(before.id), duplicateOf: null };
+  }
+
+  /**
+   * The agent's own row when it names no email yet, is not set aside, and its home's state file
+   * records `login` (read with no CLI run). Null otherwise. A stored-email check cannot see this row.
+   */
+  private async ownHomeHolding(agent: string, login: LoginIdentity): Promise<AgentAccount | null> {
+    const own = this.dependencies.repository.listForAgent(agent).find((account) => account.kind === 'default');
+    if (!own || own.email || own.status === 'replaced') return null;
+    const homeLogin = await this.homeLoginOf(own);
+    return homeLogin && sameLogin(homeLogin, login) ? own : null;
   }
 
   /**
@@ -995,6 +1098,8 @@ export class AccountService {
     const account = this.dependencies.repository.getById(accountId);
     if (!account || account.kind === 'default') return false;
     this.dependencies.repository.delete(accountId);
+    this.emptyUsageStreaks.delete(accountId);
+    this.identityRunFailures.delete(accountId);
     this.changed();
     return true;
   }
@@ -1018,11 +1123,12 @@ export class AccountService {
    * Switch to: the account moves to the top and the list stays in that order (Manual, for an agent
    * whose list follows the order mode). Refused for an
    * account that cannot run (signed out, no plan, links missing): running sessions would be moved
-   * onto a login the CLI will not accept.
+   * onto a login the CLI will not accept. Refused too for an account at its limit (task #1247),
+   * since each moved session's next turn would hit the limit and move away again.
    */
   switchTo(accountId: string): boolean {
     const account = this.dependencies.repository.getById(accountId);
-    if (!account || account.status !== 'ok') return false;
+    if (!account || !hasRoom(account, this.nowSeconds())) return false;
     // From the order on screen, so the rest of the list keeps the places the user sees.
     const ids = this.ordered(account.agent).map((other) => other.id).filter((id) => id !== accountId);
     this.dependencies.repository.reorder(account.agent, [accountId, ...ids]);

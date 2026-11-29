@@ -1,6 +1,6 @@
 const PROCESS_START = performance.now();
 
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, session, shell } from 'electron';
 import type { Event as ElectronEvent } from 'electron';
 import type { GpuGraphicsStatus, LanguageInfo } from '../shared/types';
 import { msg, plural } from '@lingui/core/runtime-macro';
@@ -48,15 +48,22 @@ import { IPC, PROJECT_PATH_MISSING_PREFIX } from '../shared/ipc-channels';
 import { ConfigManager } from './config/config-manager';
 import { isShuttingDown, setShuttingDown } from './shutdown-state';
 import { decideSecondInstanceAction, isStartupComplete, markStartupComplete, shouldCreateWindowOnActivate } from './startup-gate';
-import { beginBoot, disposeBootSettle, noteWindowLoaded, trackBootWork } from './boot-settle';
+import { beginBoot, disposeBootSettle, noteWindowLoaded, trackBootWork, whenBootSettled } from './boot-settle';
 import { isBenignStreamWriteError } from './diagnostics/benign-stream-error';
 const windowConfigManager = new ConfigManager();
 import { initAnalytics, trackEvent, sanitizeErrorMessage, shouldEmitHeartbeat, setAnalyticsClientId, HEARTBEAT_INTERVAL_MS } from './analytics/analytics';
-import { initErrorReporting, isErrorReportingActive, reportDescriptorTableHigh, reportHandledError, setErrorReportingUser, setHostMemoryContext } from './analytics/error-reporting';
+import { initErrorReporting, isErrorReportingActive, reportDescriptorTableHigh, reportHandledError, reportHostMemoryCensus, setErrorReportingUser, setHostMemoryContext } from './analytics/error-reporting';
+import { classifyTaskAcrossOpenProjects, createHostMemoryCensus, registeredHostMemoryCensusRequester, reportHostMemoryCensusFailure, setOnDemandHostMemoryCensus } from './diagnostics/host-memory-census';
 import { crashNoticeHolder } from './analytics/crash-notice';
 import { initUsageAnalytics, trackUpdateOutcome } from './analytics/usage';
 import { initRunUptimeTracking, checkpointRunUptime, recordRunExit, previousRunLaunchProps, previousRunLastAliveAt, previousRunLogLine, peekPreviousRun, RUN_UPTIME_CHECKPOINT_INTERVAL_MS } from './analytics/run-uptime';
-import { setRunStateSource } from './analytics/run-state-tags';
+import { setAppNapActivitySource, setRunStateSource } from './analytics/run-state-tags';
+import { noteAppBlur } from './analytics/focus-clock';
+import { createAppNapActivity, importKoffiForAppNap } from './platform/app-nap-activity';
+import { AppNapHolder, attachToSessionManager } from './platform/app-nap-holder';
+import { appNapReporter, runAppNapSelfChecks } from './platform/app-nap-main';
+import { createStayAwakeBlocker } from './platform/stay-awake-blocker';
+import { startStayAwakeOnce, stayAwakeReporter } from './platform/stay-awake-main';
 import { readPendingGpuEscalation, clearGpuEscalation, isEscalationFromCurrentRun, gpuEndedPreviousRun, summarizeGpuFaults, shouldReportEscalation, buildGpuProcessContext, createWebglAvailabilityGate, readGpuGraphicsStatus } from './diagnostics/gpu-health';
 import { trackSettingsSnapshot } from './analytics/settings-snapshot';
 import { resolveClientId } from './analytics/client-id';
@@ -91,6 +98,7 @@ import { noteWake } from './browser/wake-clock';
 import { noteCpuSpeedLimit } from './browser/cpu-speed-limit';
 import { destroyAllLanes } from './browser/browser-lane-manager';
 import { markBrowserGuestWebContents } from './analytics/renderer-classification';
+import { trackGuestCrash } from './browser/guest-crash-state';
 import { sweepOrphanedBrowserPartitions } from './browser/browser-partition-cleanup';
 import { loadReactDevTools } from './devtools';
 import { syncShutdownCleanup, startHardShutdownFailsafe } from './shutdown';
@@ -701,6 +709,8 @@ app.on('web-contents-created', (_event, contents) => {
   // A crash in this guest is the user's page, not our UI, even if the guest is
   // destroyed by the time the SDK asks (renderer-classification.ts).
   markBrowserGuestWebContents(contents.id);
+  // Why the page stopped, for the `page-crashed` refusal a drive gets (guest-crash-state.ts).
+  trackGuestCrash(contents);
 
   // Drop the `Electron/` token from the guest's user agent, which some web
   // application firewalls reject as a bot (decision 41). This runs at guest
@@ -1115,12 +1125,25 @@ if (!isEphemeral && !isE2ETest) {
 skipConsoleListHelper();
 
 let mainWindow: BrowserWindow | null = null;
-// The window reads behind the `main_window` and `app_focused` tags every Sentry
-// event carries (`analytics/run-state-tags.ts`). Read when an event is sent.
+// The window reads behind the `main_window`, `app_focused` and `background_for`
+// tags every Sentry event carries (`analytics/run-state-tags.ts`). Read when an
+// event is sent. The blur stamp is what `background_for` counts from.
 setRunStateSource({
   mainWindow: () => mainWindow,
   appFocused: () => BrowserWindow.getFocusedWindow() !== null,
 });
+app.on('browser-window-blur', () => noteAppBlur());
+// macOS: the App Nap opt-out held while an agent works (Sentry DESKTOP-63,
+// DESKTOP-43). The pty host holds its own on the same activity changes
+// (`pty-host-core.ts`). koffi loads on darwin only, at the first begin or the
+// self-check after the boot settles. Every event says whether it was held.
+const appNapActivity = createAppNapActivity({
+  platform: process.platform,
+  loadKoffi: importKoffiForAppNap,
+  reporter: appNapReporter,
+});
+setAppNapActivitySource(() => appNapActivity.state());
+let appNapHolder: AppNapHolder | null = null;
 let activateAllProjectsTimer: ReturnType<typeof setTimeout> | null = null;
 let mcpServerHandle: McpHttpServerHandle | null = null;
 // Whether the whenReady body has finished DECIDING mcpServerHandle. The handle
@@ -1542,6 +1565,26 @@ const createWindow = () => {
   // later in the run does not start the wait over.
   beginBoot();
   registerAllIpc(mainWindow, mcpServerHandle);
+  // Once per run: a dock re-activation runs createWindow again. Before the
+  // speculative project open below, so no session's first activity is missed.
+  if (!appNapHolder) {
+    appNapHolder = new AppNapHolder({ activity: appNapActivity, reporter: appNapReporter });
+    attachToSessionManager(appNapHolder, getSessionManager());
+    // One begin and end in main and in the pty host, which the packaged smoke reads.
+    if (process.platform === 'darwin') {
+      void whenBootSettled()
+        .then(() => runAppNapSelfChecks(appNapActivity))
+        .catch((error: unknown) => appNapReporter.report(error, { tags: { stage: 'check' } }));
+    }
+  }
+  // Stay awake (task #1241): once per run, since a dock re-activation runs
+  // createWindow again. Before the speculative project open, so no session that
+  // starts there is missed; the attach also reads the sessions already listed.
+  startStayAwakeOnce({
+    sessionManager: getSessionManager(),
+    isEnabled: () => (getOptionalIpcContext()?.configManager ?? windowConfigManager).load().stayAwake !== false,
+    createBlocker: () => createStayAwakeBlocker({ platform: process.platform, powerSaveBlocker, reporter: stayAwakeReporter }),
+  });
 
   // Native right-click context menu (Copy / Paste / Select All).
   // xterm.js renders to canvas/WebGL -- standard DOM copy/selectAll don't
@@ -2210,7 +2253,25 @@ app.whenReady().then(async () => {
   // run-uptime timers already rely on. The sampler itself is synchronous and
   // side-effect-free (`process.getSystemMemoryInfo()`), so arming it this early
   // is harmless even though nothing reads a sample until the first tick.
+  // At the start of each low spell on Windows, one census of who holds the
+  // commit charge, sent once as buckets (`host-memory-census.ts`, Sentry
+  // DESKTOP-5C/5P). Through the pty host transport `register-all.ts` hands over,
+  // not the session manager.
+  const hostMemoryCensus = createHostMemoryCensus({
+    platform: process.platform,
+    requester: registeredHostMemoryCensusRequester,
+    electronPids: () => app.getAppMetrics().map((entry) => entry.pid),
+    classify: classifyTaskAcrossOpenProjects,
+    report: reportHostMemoryCensus,
+    failureReporter: { report: reportHostMemoryCensusFailure },
+  });
+  // The devtools census (`kangentic_devtools_memory_census`) measures a dogfood
+  // instance without waiting for a low spell, and reports nothing.
+  if (__KANGENTIC_DEV__) setOnDemandHostMemoryCensus(hostMemoryCensus);
   stopHostMemorySampler = startHostMemorySampler({
+    appMetrics: () => app.getAppMetrics(),
+    liveSessionCount: () => getOptionalIpcContext()?.sessionManager.getSessionCounts().active ?? null,
+    onSpellStart: () => { void hostMemoryCensus.onSpellStart(); },
     onSample: (sample) => {
       setHostMemoryContext(sample);
       // Stops a connected client held off. Nothing to do, and no work, unless

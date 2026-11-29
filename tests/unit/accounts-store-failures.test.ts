@@ -51,7 +51,7 @@ function makeCard(ids: string[]): AgentAccountsCard {
 
 /** Main's answer once this run's CLI check has landed. */
 function checkedList(cards: AgentAccountsCard[]): AgentAccountsList {
-  return { cards, checked: true };
+  return { cards, checked: true, removedNames: {} };
 }
 
 const accountsBridge = {
@@ -169,7 +169,7 @@ describe('useAccountsStore when the bridge rejects', () => {
 describe('useAccountsStore checked', () => {
   it('loadAccounts takes checked from main answer: unchecked first, then checked', async () => {
     useAccountsStore.setState({ cards: [], loaded: false, checked: true });
-    accountsBridge.list.mockResolvedValueOnce({ cards: [makeCard(['a'])], checked: false });
+    accountsBridge.list.mockResolvedValueOnce({ cards: [makeCard(['a'])], checked: false, removedNames: {} });
     await useAccountsStore.getState().loadAccounts();
     expect(useAccountsStore.getState().checked).toBe(false);
     expect(useAccountsStore.getState().loaded).toBe(true);

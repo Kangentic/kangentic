@@ -80,6 +80,8 @@ describe('TerminalSubmit', () => {
       // Pasted content (a phone's message, dictation, Browser Send) is use of
       // the terminal, so an unused Command Terminal stops being replaceable.
       expect(sessionManager.userInputMarks).toEqual([SESSION_ID]);
+      // A paste is user input, not a system submit.
+      expect(sessionManager.systemSubmitMarks).toEqual([]);
       sessionManager.dispose();
     });
   });
@@ -90,6 +92,10 @@ describe('TerminalSubmit', () => {
       await submit.submitKeystrokes(SESSION_ID, [{ text: '/test', verify: 'none' }]);
 
       expect(sessionManager.writes).toEqual(['\x15', '/test', '\x1b', '\r']);
+      // A column's command is typed as the system's keys, so it marks a system
+      // submit, which DESKTOP-36 judges an untouched board session on.
+      expect(sessionManager.systemSubmitMarks).toContain(SESSION_ID);
+      expect(sessionManager.userInputMarks).toEqual([]);
       sessionManager.dispose();
     });
 
@@ -844,6 +850,45 @@ describe('TerminalSubmit', () => {
       });
       expect(sessionManager.writes).toEqual([]);
       expect(verifier).not.toHaveBeenCalled();
+    });
+
+    it('marks no system submit for a burst held before typing, and marks it once the keys go in', async () => {
+      const { submit, sessionManager } = makeClockedSubmit();
+      sessionManager.keysBlocker = 'a tool call has not ended';
+      const delivery = submit.submitKeystrokes(
+        SESSION_ID,
+        [{ text: 'carry on', verify: 'none' }],
+        { source: 'test' },
+      );
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      // Held: nothing typed, so the session was not submitted to.
+      expect(sessionManager.writes).toEqual([]);
+      expect(sessionManager.systemSubmitMarks).toEqual([]);
+
+      sessionManager.setKeysBlocker(null);
+      await runToCompletion(delivery);
+
+      expect(sessionManager.writes).toContain('carry on');
+      expect(sessionManager.systemSubmitMarks).toContain(SESSION_ID);
+    });
+
+    it('marks no system submit when the session exits while the burst is held', async () => {
+      const { submit, sessionManager } = makeClockedSubmit();
+      sessionManager.keysBlocker = 'a tool call has not ended';
+      const delivery = submit.submitKeystrokes(
+        SESSION_ID,
+        [{ text: 'carry on', verify: 'none' }],
+        { source: 'test' },
+      );
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      sessionManager.emit('exit', SESSION_ID);
+      const result = await runToCompletion(delivery);
+
+      expect(result.heldBy).toBe('the session exited');
+      expect(sessionManager.writes).toEqual([]);
+      expect(sessionManager.systemSubmitMarks).toEqual([]);
     });
 
     describe('the prompt hook as evidence of a submission', () => {

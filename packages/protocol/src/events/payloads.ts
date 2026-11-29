@@ -639,6 +639,8 @@ export interface BoardTaskWire {
    *   window shows why."
    * - `prompt-too-long`: "Didn't start", tip "Its prompt is too long for this
    *   agent to start with."
+   * - `shim-unreadable`: "Didn't start", tip "Its launcher could not be read,
+   *   so it could not start safely from this shell."
    *
    * A value a client does not know draws as plain "Paused". Null when the last
    * start reached its agent, or the task has no paused or ended session. Null

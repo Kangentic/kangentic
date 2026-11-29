@@ -133,7 +133,8 @@ another distro. WSL cannot read those, so that shell types the whole command: a 
 does not resolve fails every launch, where a typed line fails only while the shell is slow.
 PowerShell and Git Bash on Windows type the whole command: a console has no canonical mode, each
 carried 15,769 bytes whole, and a sourced `.ps1` would meet the execution policy. The one exception
-is a `.cmd` shim head past `CMD_TYPED_LINE_BYTE_BUDGET` (below). A session with no
+is a `.cmd` shim head that cmd would read wrong: past `CMD_TYPED_LINE_BYTE_BUDGET`, or with an
+argument holding something cmd acts on at any length (both below). A session with no
 output paths (a raw `SESSION_SPAWN`) has no folder to use and types the whole command, as does a
 spawn whose launcher write failed, which still works once the shell has reached its prompt.
 
@@ -182,12 +183,36 @@ a batch file does not read a line the way a prompt does:
   `.bat` shim is read through in turn, up to `MAX_SHIM_HOPS` shims, and the launch starts what the
   last one starts, with `node.exe` looked for beside that one (Sentry DESKTOP-3Y). A `.ps1` target
   starts the PowerShell the shim hands it to, with the shim's own flags, when the shim's text names
-  one such start (below). A shim it cannot read past is never run past the budget: one it cannot
+  one such start (below).
+
+  **A wrapper that quotes its target in full** (`absolute_path`: scoop's, or a hand-written
+  `"C:\tools\claude\claude.exe" %*`) has no target under its own folder, so it is read from its
+  program line instead (`absoluteWrapperOutcome`). The DESKTOP-3Y recurrence on 0.65.0 was a
+  Claude wrapper of this shape, refused on every long prompt. The launch starts:
+  - an `.exe` that is the line's program, with nothing else on the line;
+  - a `.js`, `.mjs` or `.cjs` behind a bare `node`, or behind a `node.exe` the wrapper quotes in
+    full or beside the shim, which has to be on disk;
+  - a `.ps1` through the PowerShell the wrapper hands it to, by the rules below.
+
+  It is read past only where the wrapper says exactly what it starts. A runner or a flag in front of
+  the program, anything after `%*`, two different starts and a `%NAME%` in the target each give up.
+  So does a variable the wrapper sets, its own `PATHEXT` or `_prog` included, a variable a shim
+  before it sets other than the ones npm's and pnpm's shims set for themselves, and any other
+  command beside its start: a `call`, a `cd`, an `if`, another program, a pipe or `||` into the program, or
+  a `setlocal` with delayed expansion, which would eat a `!` in the arguments (`own_setup`). Its
+  other lines may only be `echo`, comments, labels, `title`, `set` and a plain `setlocal` before the
+  start, and `echo`, comments, labels, `endlocal`, `exit` or `goto :eof` after it, and a line is
+  read command by command, so `@echo off & cd /d C:\work` counts as a `cd`. Unlike an npm shim, a
+  wrapper is checked for variables whatever it starts.
+
+  A shim it cannot read past is never run past the budget: one it cannot
   read or parse, a target that is gone, a target that is not a program, a Node script or a `.ps1`,
-  a `.ps1` the shim does not hand to one PowerShell this can start, a chain past the bound, or a
-  Node script or `.ps1` whose chain sets `NODE_PATH`. An agent's start is refused before its PTY (`launchRefusal`, `AgentBatchShimUnresolvedError`) with the card reason a command too
-  long for its shell gets, and the report names why the shim gave up (`batch_shim`, and for one
-  that did not parse, `batch_shim_shape`, what its program line looked like). Sentry
+  a `.ps1` the shim does not hand to one PowerShell this can start, a chain past the bound, a
+  Node script or `.ps1` whose chain sets `NODE_PATH`, or a wrapper refused above. An agent's start is refused before its PTY (`launchRefusal`, `AgentBatchShimUnresolvedError`) with the card reason a command too
+  long for its shell gets, and the report names why the shim gave up (`batch_shim`, for one
+  that did not parse `batch_shim_shape`, what its program line looked like, for a `.ps1`
+  target `batch_shim_ps1`, which refusal it was, and for a wrapper `shim_target` and
+  `shim_target_kind`, whether its target is on disk and what kind of file it is). Sentry
   DESKTOP-3Q and DESKTOP-3R were such starts, which used to type the refusal below and show a
   working agent for 30 to 60 s. A raw command still types `echo The command line is too long.`,
   which reports like cmd's own refusal.
@@ -201,7 +226,9 @@ a batch file does not read a line the way a prompt does:
   **A shim whose own target is a `.ps1`** is a different case from that sibling. The DESKTOP-3Y
   recurrence on 0.60.0 was a `claude.cmd` that runs a `.ps1`, and every launch past the budget was
   refused with `batch_shim=target_ps1`, again on each restart. The report carries that word and
-  never the shim's text, so which of the shapes below the install had is not known.
+  never the shim's text, so which of the shapes below the install had is not known. It came back
+  on 0.64.0 as `target_ps1` alone, so a refusal now also sends `batch_shim_ps1`, one fixed word per
+  refusal below (`BatchShimPs1Refusal`).
   `powerShellLaunchOf` now reads the shim's own invocation line and the launch starts that: the
   program the shim names (`pwsh` or `powershell`), every flag the shim writes between it and the
   script, then the script and the agent's arguments. Nothing is added, so an execution policy is
@@ -223,8 +250,7 @@ a batch file does not read a line the way a prompt does:
   - one that calls the script with no program, as npm's does for a `.ps1` with no shebang (cmd
     hands that to the `.ps1` file association, which is not a PowerShell this can name),
   - one that hands it to another program, or whose lines name two starts (Scoop's picks `pwsh` or
-    `powershell` when it runs, and quotes an absolute path, so it reads as `unparsed` first, with
-    the shape `absolute_path`),
+    `powershell` when it runs, so it gives up as `two_starts`, with the shape `absolute_path`),
   - a flag that would need quoting or that holds a `/` (Git Bash rewrites a word that starts with
     one, such as `/NoProfile`, into a path), an argument or a second command of the shim's own
     after the script, a script inside a longer quoted string (`-Command "& ... %*"`), or a program
@@ -233,8 +259,9 @@ a batch file does not read a line the way a prompt does:
     `set` (an endpoint, a config folder, pnpm's `PATH` prepend) is meant for what it starts, and a
     direct start would run without it.
 
-  **Known gap.** That last check covers a `.ps1` target only. A Node script or binary behind a shim
-  that sets a variable other than `NODE_PATH` still starts without it.
+  **Known gap.** For an npm-shaped shim that last check covers a `.ps1` target only. A Node script
+  or binary behind such a shim that sets a variable other than `NODE_PATH` still starts without
+  it. A wrapper that quotes its target in full is checked for every target (above).
 - `call` parses its line twice and doubles each caret, so it cannot find a folder holding `^`.
   That one path is typed bare, which runs the same file in the same cmd.
 
@@ -265,15 +292,49 @@ it cannot read past gets the same refusal as under cmd, from the same budget: be
 agent, typed for a raw command. Its text is unknown, so a line of 7,000 to 8,000 bytes that might
 have run is refused rather than left to fail with no error.
 
+**Such a shim also reads its arguments with cmd's own operators, at any length.** PowerShell
+removes its quotes and quotes a native argument again only when it holds whitespace, so an argument
+with no space reaches the shim's cmd bare, and cmd acts on any `< > & | ^ %` in it. One with a space
+reaches it in double quotes, where cmd acts only on a `%`. Codex's
+`hooks.state` trust keys are spelled `C:\<session-flags>\config.toml:...` on Windows, and cmd read
+`<session-flags...` as an input redirect: "The system cannot find the file specified." and no agent
+(Sentry DESKTOP-4Z, a 6,629-byte line under the budget). Measured with an npm-style shim that prints
+its argv, under Windows PowerShell 5.1, pwsh 7 and Git Bash: such a value failed every time, and
+arrived intact with a space in it, without its `<` and `>`, or with node at the head. So
+`typedPastBatchShim` now takes every line with a `.cmd` head under these shells, before the
+900-byte tty budget, which is a POSIX limit. `cmdWouldActOn` reads each argument's value back out of
+the text `quoteArg` wrote for the shell (`shellArgumentValues`). A value with no whitespace reaches
+cmd bare, so any `< > & | ^ %` in it counts. A value with a space or a tab reaches cmd in double
+quotes, where only a `%` counts, since cmd expands `%NAME%` inside quotes too. Every prompt holds a
+`<` (`{{task_xml}}` wraps it in `<task>`), and with its spaces it arrives whole: measured through the
+same shim at Windows PowerShell 5.1, pwsh 7 and Git Bash, `Fix the <task> & ship` printed exactly.
+That stops holding once a value holds a `"`. Git Bash keeps a prompt's `"` and passes it as `\"`,
+which cmd does not read as an escape, so every `"` flips its quote state and the text after it is
+bare: through the same shim, `Fix "a <b> & c" now` printed "& was unexpected at this time." and ran
+nothing. So a `"` in any value makes every value count as bare. Text the reader cannot split counts
+as acted on. When cmd would act on something, the line starts
+what the shim would have started, as past the budget, so a `%NAME%` in a prompt is no longer
+expanded on this route either. A shim it cannot read past is refused before the PTY with its own
+card reason, `shim-unreadable` ("Its launcher could not be read, so it could not start safely from
+this shell."), and the report says `batch_shim_refused_for: cmd_operator`. Any other line still goes
+through the shim, and so does a raw command under the budget, whose operators are the user's.
+`codex-hook-overrides.test.ts` types the real Codex command, built with an npm shim at its head, at
+both PowerShell hosts and Git Bash and reads the hook values back byte for byte, and types the
+quoted prompt above through the shim the same way.
+
 A Windows console has no line limit, but the process the line starts does: 32,766 characters, and
 8,191 through cmd.exe. `commandLineLimit` holds both. Linux limits one argument to 131,072 bytes,
 in a WSL distro too. `commandFitsShell` measures a built command against these, and `performSpawn`
 refuses an agent's command that does not fit
 ([A prompt too long for its command line](../architecture/sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)).
 It asks `launchRefusal`, which also refuses a launch past the typed budget whose `.cmd` shim cannot
-be read past (`AgentBatchShimUnresolvedError`, with the `batch_shim` tag, and `batch_shim_shape` for
-one that did not parse), under any Windows shell.
-A raw command has no such refusal and types the named one instead.
+be read past (`AgentBatchShimUnresolvedError`, with the `batch_shim` tag, `batch_shim_shape` for
+one that did not parse or a wrapper that quotes its target in full, `batch_shim_ps1` for a `.ps1`
+target, and `shim_target` and `shim_target_kind` for that wrapper), under any Windows shell.
+A raw command has no such refusal and types the named one instead. A launch within the budget
+reads no shim, so one whose `.cmd` head printed cmd's "cannot find the path" reads it when its
+`agent_exited` or `never_started` report is made, with the same tags
+([Error reporting](../telemetry/error-reporting.md)).
 
 `tests/unit/typed-launch-round-trip.test.ts` runs both lines through real shells with a controlled
 startup delay and asserts what a stub agent received, never the scrollback, since a shell's echo of
@@ -457,7 +518,7 @@ adapter that declares `supportsWslCli`; for any other the row shows "No WSL supp
 - **The target** is resolved once per spawn at each build site (`resolveCliTarget`) and carried on `CommandOptions.cliTarget`. The session's shell is `wsl -d <distro>` whatever shell is configured (`shellForTarget`). The session row keeps it as `cli_target`: the distro's homes, its agent home overrides and the CLI's own path, so a reader after the session finds the CLI's files with no call into the distro (`placeOfRecord`, see the [`sessions` table](../database/session-tables.md#sessions-table)). A null target is this machine, and every helper then returns what the code did before targets existed.
 - **Paths:** every path handed to the CLI goes through `cliPathForTarget` (`/mnt/c/...`), and every file Kangentic reads or writes in the distro through the home's share path or `hostPathForTarget`. Reading a stopped distro's share starts it, so a reader nobody asked for skips a stopped distro (`mayReadPlaceUnattended`) and reads it on a later pass.
 - **Environment:** a distro sees a Windows variable only when `WSLENV` names it. `performSpawn` lists every variable the adapter's `buildEnv` set (`/u`), and `KANGENTIC_EVENTS_PATH` and `KANGENTIC_WSL_HOOK_DIR` with `/up`, so those two arrive as distro paths. A run outside a terminal (`--help`, a model list, a title summary, a Knowledge Graph answer) starts `wsl.exe -d <distro> -e env PATH=<interactive PATH> <linux cli> <args>` (`cliInvocationForTarget`, `execCliForTarget`), with its variables in `WSLENV` and never in argv, so a token never shows in the distro's process list. A variable the run unsets is passed as `env -u <name>` instead, because `WSLENV` cannot carry an absence and a `WSLENV` the user already exports still forwards the Windows value (a Claude run on the stored login unsets `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, see [Claude Code](../integrations/agents/claude-code.md#headless-runs-on-the-stored-login)).
-- **Hooks:** a distro may have no node, and Kangentic's bridges are node scripts, so a distro CLI's hooks run one POSIX `sh` script that only publishes files (the WSL hook transport, `wsl-hook-transport.ts`), written into the session's `wsl-hooks/` folder at spawn. Its `event` mode writes one file per call into `inbox/` under a temporary name and renames it; `reply` publishes a request and prints the answer (plan approval, the background shell hint), or nothing when none comes in time, so the CLI asks the user, and then removes its request so Kangentic never answers it late; `status` renames the status line's JSON over `status.json`; `mcp` is the stdio bridge to the MCP server. Kangentic ingests the files with the bridges' own logic (`WslHookInbox`) and is the only writer of `events.jsonl` for a CLI whose hooks go through the transport (OpenCode's plugin appends its own). Measured over the Windows drive from Ubuntu: sixteen parallel hooks appending to one shared file kept 158 of 640 records whole, where a file per call kept 640 of 640 at about 13 ms a hook. The script is a constant, not a shipped file: a CRLF checkout would break `sh`, and the distro cannot read into the asar. A CLI whose hook command every session in a folder shares names a per-folder copy (`copyWslHookScriptInto`), which finds its session through `KANGENTIC_WSL_HOOK_DIR`.
+- **Hooks:** a distro may have no node, and Kangentic's bridges are node scripts, so a distro CLI's hooks run one POSIX `sh` script that only publishes files (the WSL hook transport, `wsl-hook-transport.ts`), written into the session's `wsl-hooks/` folder at spawn. Its `event` mode writes one file per call into `inbox/` under a temporary name and renames it; `reply` publishes a request and prints the answer (plan approval, the background shell hint, the browser policy, and `session-start-context`, the fixed reply that tells a moved Claude its account), or nothing when none comes in time, so the CLI asks the user, and then removes its request so Kangentic never answers it late; `status` renames the status line's JSON over `status.json`; `mcp` is the stdio bridge to the MCP server. Kangentic ingests the files with the bridges' own logic (`WslHookInbox`) and is the only writer of `events.jsonl` for a CLI whose hooks go through the transport (OpenCode's plugin appends its own). Measured over the Windows drive from Ubuntu: sixteen parallel hooks appending to one shared file kept 158 of 640 records whole, where a file per call kept 640 of 640 at about 13 ms a hook. The script is a constant, not a shipped file: a CRLF checkout would break `sh`, and the distro cannot read into the asar. A CLI whose hook command every session in a folder shares names a per-folder copy (`copyWslHookScriptInto`), which finds its session through `KANGENTIC_WSL_HOOK_DIR`.
 - **MCP:** on mirrored networking a distro reaches the server's loopback URL. On WSL's default NAT network it cannot, so the session gets the script's `mcp` bridge, which Kangentic relays to the loopback server. See [How the MCP server works](../integrations/mcp-server/how-it-works.md).
 - **Leftover processes:** the in-distro reap runs in each distro a task's CLI ran in, read from `cli_target` (see [Process reaping](../architecture/worktrees/process-reaping.md)).
 - **Not covered:** a project stored inside the distro. Kangentic's git, worktrees and session files run on Windows against the project path, and Windows change notifications over the share are unreliable, so projects stay on a Windows drive.

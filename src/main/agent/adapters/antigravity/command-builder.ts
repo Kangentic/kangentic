@@ -15,7 +15,7 @@ import { cliPathForTarget, type CliPlace, type CliTarget } from '../../shared/cl
 import { kangenticMcpServer, type KangenticMcpServer } from '../../shared/kangentic-mcp-server';
 import { prepareWslHookTransport, wslStatusLineCommand, type WslHookPaths } from '../../shared/wsl-hook-transport';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
-import { quoteBridgePath, type HookShell } from '../../shared/hook-utils';
+import { EVENTS_PATH_FROM_ENVIRONMENT, quoteBridgePath, type HookShell } from '../../shared/hook-utils';
 import { antigravityHelpFeatures } from './capability-discovery';
 import { antigravitySettingsPath } from './data-paths';
 import { readSettings } from './trust-manager';
@@ -181,13 +181,15 @@ export class AntigravityCommandBuilder {
    * preserving user hooks and self-healing stale Kangentic entries from a
    * crashed session (filterOurHooks inside buildHooks).
    *
-   * Both the bridge script and the events file are referenced by
-   * `.agents`-relative, space-free tokens because agy's hook runner
-   * tokenizes on whitespace with literal quotes (see hook-manager.ts). When
-   * either token cannot be made space-free (cross-drive events path), hook
-   * wiring is skipped: the session still works, activity falls back to the
-   * PTY silence timer (`hooks_and_pty`), and session-id capture falls back
-   * to the shutdown-summary PTY scrape.
+   * The bridge script is referenced by an `.agents`-relative, space-free
+   * token because agy's hook runner tokenizes on whitespace with literal
+   * quotes (see hook-manager.ts), and the events file by
+   * `env:KANGENTIC_EVENTS_PATH`, which the bridge reads from the hook's own
+   * environment, so every session's entry is the same. When the bridge token
+   * cannot be made space-free, hook wiring is skipped: the session still
+   * works, activity falls back to the PTY silence timer (`hooks_and_pty`),
+   * and session-id capture falls back to the status line and the
+   * shutdown-summary PTY scrape.
    *
    * `wslHooks` is the session's prepared WSL hook transport for an agy in a
    * WSL distro, else null.
@@ -207,7 +209,12 @@ export class AntigravityCommandBuilder {
       if (scriptToken) eventCommand = (eventType, ...directives) => wslAgentsHookCommand(scriptToken, eventType, ...directives);
     } else {
       bridgeToken = deployWorkspaceBridgeCopy(cwd);
-      eventsToken = spaceFreeAgentsToken(cwd, eventsOutputPath);
+      // The events file is named through the session's own environment, never by path:
+      // agy re-reads `.agents/hooks.json` on every event (measured on 1.5.19), and the folder
+      // holds one Kangentic entry, so a path in it would send an earlier session's hooks to the
+      // events file of whichever agy spawned there last. Every spawn sets the variable, and a
+      // hook process inherits it (measured on 1.5.19: a probe hook saw its own session's path).
+      eventsToken = EVENTS_PATH_FROM_ENVIRONMENT;
     }
     if (!bridgeToken || !eventsToken) {
       console.warn(

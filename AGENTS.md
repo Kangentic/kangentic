@@ -44,6 +44,7 @@ src/
     git/          # Worktree manager
     held-messages/  # Messages held for a task with no running agent, sent in its next agent's opening message
     ipc/          # IPC handler registration
+    platform/     # OS power holds while agents run: the macOS App Nap activity, Stay awake
     mobile-bridge/  # Mobile companion app bridge: identity, signed roster, QR pairing,
                     #   capability router, relay transport client (consumes @kangentic/protocol)
     project-ownership/  # Whether this instance owns a project's folder (token + marker), and the set-aside the sweep moves to

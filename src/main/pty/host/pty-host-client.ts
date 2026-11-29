@@ -37,7 +37,9 @@ import {
 import type { RemoteHostRequest, RemoteSessionRoute } from '../../remote/protocol/messages';
 import type { ScrollbackInvokeResult } from '../../../shared/pty-port-protocol';
 import type { StopProcessRequest, StopProcessResult, TaggedReapRequest, TaggedReapResult, TaskProbeRequest, TaskProbeResult } from '../process-tag/tagged-reap';
+import type { HostMemoryCensusRequest, HostMemoryCensusResult } from '../process-tag/memory-census';
 import type { AgentExitWaitResult } from './exited-root-wait';
+import type { AppNapCheckResult } from '../../platform/app-nap-activity';
 import { SPAWN_REQUEST_TIMEOUT_MS } from './root-pid-gate';
 import { sessionManagerReporter } from '../session-manager-report';
 
@@ -383,6 +385,27 @@ export class RemoteCliProcess extends EventEmitter implements CliChildProcess {
     if (this.exitCode === null && this.signalCode === null) this.deliverExit(null, 'SIGKILL');
     this.deliverClose(null, 'SIGKILL');
   }
+}
+
+/**
+ * The low-memory census request over a transport, so main can send it from the
+ * sampler without a handle on the session manager's own client: a second
+ * `PtyHostClient` on the same transport would take its event listener.
+ */
+export function requestHostMemoryCensus(
+  transport: Pick<PtyHostTransport, 'request'>,
+  request: HostMemoryCensusRequest,
+  timeoutMs: number,
+): Promise<HostMemoryCensusResult> {
+  return transport.request('censusHostMemory', request, { timeoutMs });
+}
+
+/** The pty host's App Nap self-check over a transport, for the same reason as the census above. */
+export function requestPtyHostAppNapCheck(
+  transport: Pick<PtyHostTransport, 'request'>,
+  timeoutMs: number,
+): Promise<AppNapCheckResult> {
+  return transport.request('appNapSelfCheck', {}, { timeoutMs });
 }
 
 /** Typed access to the host, and the exit routing for each PTY. */

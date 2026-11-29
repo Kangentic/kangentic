@@ -39,8 +39,10 @@ import {
   READY_TIMEOUT_MS,
 } from '../../src/main/retrieval/retrieval-client';
 import { errorShapeOf } from '../../src/main/retrieval/worker/protocol';
+import { longestRetrievalWriteHoldWithin, resetRetrievalWriteHolds, SQLITE_BUSY_LOOKBACK_MS } from '../../src/main/diagnostics/sqlite-busy-holders';
 import { vecLoadCause } from '../../src/main/retrieval/vec-load-cause';
 import { UtilityRestartPolicy } from '../../src/main/utility-process/restart-policy';
+import { MAIN_TIMER_LATE_MS } from '../../src/main/utility-process/late-timer';
 import {
   HEARTBEAT_INTERVAL_MS,
   WATCHDOG_CHECK_INTERVAL_MS,
@@ -68,6 +70,12 @@ function sent(child: FakeChild, type: string): Array<Record<string, unknown>> {
 async function flush(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
+}
+
+/** The turn a fired ready timer gives a queued `ready` (`setImmediate`) before it counts a
+ *  crash. The fake clock runs an immediate scheduled during a tick 1 ms later. */
+function runReadyTimerTurn(): void {
+  vi.advanceTimersByTime(1);
 }
 
 /** Enough microtask turns for a chain of awaits to run to its end, with no timer advanced. */
@@ -746,6 +754,7 @@ describe('RetrievalClient', () => {
         const waiting = client.call('projects.summaries', { projectIds: [] });
         const stuckChild = lastChild();
         vi.advanceTimersByTime(READY_TIMEOUT_MS);
+        runReadyTimerTurn();
         await expect(waiting).rejects.toBeInstanceOf(RetrievalUnavailableError);
         expect(respawned).not.toHaveBeenCalled();
 
@@ -849,6 +858,17 @@ describe('RetrievalClient', () => {
     client.dispose();
   });
 
+  it('keeps a long write hold the worker posts, for a SQLITE_BUSY report to name (Sentry DESKTOP-5V)', () => {
+    resetRetrievalWriteHolds();
+    const client = new RetrievalClient();
+    void client.call('projects.summaries', { projectIds: [] }).catch(() => undefined);
+    lastChild().emit('message', { type: 'write-hold', heldMs: 9_400 });
+
+    expect(longestRetrievalWriteHoldWithin(SQLITE_BUSY_LOOKBACK_MS)).toBe(9_400);
+    resetRetrievalWriteHolds();
+    client.dispose();
+  });
+
   it('closes a project in a running worker, and forks none to do it', async () => {
     const idle = new RetrievalClient();
     await idle.closeProject('project-1');
@@ -903,13 +923,15 @@ describe('RetrievalClient', () => {
       vi.advanceTimersByTime(READY_TIMEOUT_MS - 1);
       expect(stuckChild.kill).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
+      runReadyTimerTurn();
 
       await expect(waiting).rejects.toBeInstanceOf(RetrievalUnavailableError);
       await expect(waiting).rejects.toThrow('did not start in time');
       expect(stuckChild.kill).toHaveBeenCalledTimes(1);
       expect(sent(stuckChild, 'shutdown')).toHaveLength(1);
       expect(recordCrash).toHaveBeenCalledTimes(1);
-      expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout' });
+      // The fake child never emitted `spawn`, and the fake clock fired the timer on time.
+      expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: false, readyTimerLate: 'on_time' });
 
       // The next call forks a new worker and gets its answer.
       const next = client.call('projects.summaries', { projectIds: [] });
@@ -929,6 +951,194 @@ describe('RetrievalClient', () => {
       client.dispose();
       warn.mockRestore();
     }
+  });
+
+  // Sentry DESKTOP-63: twelve ready timeouts with no stderr, on a Mac in the background, in a
+  // run where main's own timers fired up to 24 s late. The ready timer runs on main, so a timer
+  // that late measured main, not the worker.
+  describe('a ready timer that did not measure the worker', () => {
+    function startWorker(): { client: RetrievalClient; recordCrash: ReturnType<typeof vi.spyOn>; call: Promise<unknown>; child: FakeChild } {
+      const policy = new UtilityRestartPolicy({ service: 'test-retrieval', maxCrashes: 5, backoffMs: [0] });
+      const recordCrash = vi.spyOn(policy, 'recordCrash');
+      const client = new RetrievalClient(policy);
+      // No call budget of its own, so only the ready timer could fail the call.
+      const call = client.call('projects.summaries', { projectIds: [] }, { timeoutMs: null });
+      // A failed case still disposes the client, which rejects a call it never awaited.
+      call.catch(() => undefined);
+      const child = lastChild();
+      child.emit('spawn');
+      return { client, recordCrash, call, child };
+    }
+
+    /** Main's loop does not run for `heldMs`: the clock moves and no timer fires. The fake
+     *  clock moves its timers with it, so the next one fires `heldMs` late. */
+    function holdMain(heldMs: number): void {
+      vi.setSystemTime(Date.now() + heldMs);
+    }
+
+    function expireReadyTimer(): void {
+      vi.advanceTimersByTime(READY_TIMEOUT_MS);
+      runReadyTimerTurn();
+    }
+
+    // Red-green: before the late-timer guard this counted a crash and killed a worker
+    // that then said ready.
+    it('waits again, and counts no crash, when main was held past the whole budget', async () => {
+      vi.useFakeTimers();
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const { client, recordCrash, call, child } = startWorker();
+      try {
+        holdMain(READY_TIMEOUT_MS + MAIN_TIMER_LATE_MS + 1_000);
+        expireReadyTimer();
+
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledWith(expect.stringContaining('fired 36 s late'));
+
+        child.emit('message', { type: 'ready' });
+        await flush();
+        const [request] = sent(child, 'request');
+        child.emit('message', { type: 'reply', id: request.id, ok: true, result: [] });
+        await expect(call).resolves.toEqual([]);
+        expect(recordCrash).not.toHaveBeenCalled();
+      } finally {
+        client.dispose();
+        info.mockRestore();
+      }
+    });
+
+    it('waits again only once, so a worker that stays silent through two late timers still crashes', async () => {
+      vi.useFakeTimers();
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { client, recordCrash, call, child } = startWorker();
+      try {
+        holdMain(READY_TIMEOUT_MS);
+        expireReadyTimer();
+        expect(recordCrash).not.toHaveBeenCalled();
+
+        holdMain(10_000);
+        expireReadyTimer();
+
+        expect(recordCrash).toHaveBeenCalledTimes(1);
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '5-30s' });
+        expect(child.kill).toHaveBeenCalledTimes(1);
+        await expect(call).rejects.toThrow('did not start in time');
+      } finally {
+        client.dispose();
+        info.mockRestore();
+        warn.mockRestore();
+      }
+    });
+
+    // The re-arm guard is strictly greater than MAIN_TIMER_LATE_MS, and the report's
+    // '1-5s' bucket ends on the same value.
+    it('counts the crash for a timer exactly MAIN_TIMER_LATE_MS late, and reports it as 1-5s', async () => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { client, recordCrash, call, child } = startWorker();
+      try {
+        holdMain(MAIN_TIMER_LATE_MS);
+        expireReadyTimer();
+
+        expect(recordCrash).toHaveBeenCalledTimes(1);
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '1-5s' });
+        expect(child.kill).toHaveBeenCalledTimes(1);
+        await expect(call).rejects.toThrow('did not start in time');
+      } finally {
+        client.dispose();
+        warn.mockRestore();
+      }
+    });
+
+    it('waits again, counting no crash, for a timer MAIN_TIMER_LATE_MS + 1 late', () => {
+      vi.useFakeTimers();
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const { client, recordCrash, child } = startWorker();
+      try {
+        holdMain(MAIN_TIMER_LATE_MS + 1);
+        expireReadyTimer();
+
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledTimes(1);
+      } finally {
+        client.dispose();
+        info.mockRestore();
+      }
+    });
+
+    // The re-armed timer is the current one, so a ready in the second window has to clear it
+    // or the worker is killed after it came up.
+    it('clears the re-armed timer when ready arrives in the second window', async () => {
+      vi.useFakeTimers();
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const { client, recordCrash, call, child } = startWorker();
+      try {
+        holdMain(READY_TIMEOUT_MS + MAIN_TIMER_LATE_MS + 1_000);
+        expireReadyTimer();
+        expect(recordCrash).not.toHaveBeenCalled();
+
+        const timersBeforeReady = vi.getTimerCount();
+        child.emit('message', { type: 'ready' });
+        await flush();
+        // The readySeen check alone would make a surviving timer a no-op, so count the timer:
+        // the re-armed one must be cleared, not left to fire.
+        expect(vi.getTimerCount()).toBe(timersBeforeReady - 1);
+
+        // Past the whole second window and its turn: a live re-armed timer would crash here.
+        expireReadyTimer();
+        expireReadyTimer();
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+
+        const [request] = sent(child, 'request');
+        child.emit('message', { type: 'reply', id: request.id, ok: true, result: [] });
+        await expect(call).resolves.toEqual([]);
+      } finally {
+        client.dispose();
+        info.mockRestore();
+      }
+    });
+
+    it('still crashes a worker that launched and stayed silent while main ran on time, and says it launched', async () => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { client, recordCrash, call } = startWorker();
+      try {
+        // Late, but inside the bound: 4 s is not a held main.
+        holdMain(4_000);
+        expireReadyTimer();
+
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '1-5s' });
+        await expect(call).rejects.toThrow('did not start in time');
+      } finally {
+        client.dispose();
+        warn.mockRestore();
+      }
+    });
+
+    // Red-green: before the yield, the timer counted a crash with the ready already queued.
+    // `setImmediate` stays real here, so the ready below is a message that arrived after the
+    // timer was due and before its one turn ran, as one queued behind a held main does.
+    it('lets a ready queued behind an on-time timer win, with one turn of the loop', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      const { client, recordCrash, call, child } = startWorker();
+      try {
+        vi.advanceTimersByTime(READY_TIMEOUT_MS);
+        child.emit('message', { type: 'ready' });
+        await new Promise<void>((resolve) => setImmediate(resolve));
+
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+        await flush();
+        const [request] = sent(child, 'request');
+        child.emit('message', { type: 'reply', id: request.id, ok: true, result: [] });
+        await expect(call).resolves.toEqual([]);
+      } finally {
+        client.dispose();
+      }
+    });
   });
 
   it('leaves a worker that says ready inside its budget running, however long it then lives', async () => {

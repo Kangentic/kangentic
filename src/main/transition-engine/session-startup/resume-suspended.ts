@@ -22,10 +22,12 @@ import { isResumeEligible } from '../spawn-intent';
 import { applyProfileToLane, findTaskProfile } from '../column-strategy';
 import { resolveIsolatedSwimlaneId } from '../session-isolation';
 import { retireRecord, markRecordSuspended } from '../session-lifecycle';
+import { owedQueuedPromptOf } from '../owed-queued-prompt';
+import { recordKangenticTypedInProject } from '../../automations/turn-end/typed-message-ledger';
 import { isShuttingDown } from '../../shutdown-state';
 import { withTaskLock } from '../../ipc/task-lifecycle-lock';
 import { orderByColumnEntry } from '../column-capacity';
-import { prepareAgentSpawn, type PreparedSpawn, type StartupResume } from './prepare-spawn';
+import { prepareAgentSpawn, type PreparedSpawn, type PrepareResult, type StartupResume } from './prepare-spawn';
 import { canRecreateWorktree, demoteMissingWorktree, isWorktreeMissing } from './missing-worktree';
 import { startStartupTimer } from './timing';
 import { sweepIntervalsOncePerLaunch } from '../../activity-engine/activity-interval-store';
@@ -78,7 +80,37 @@ export interface ResumeSuspendedOptions {
    * which is only right where no host exists to ask.
    */
   rejoinRemote?: { snapshot: RejoinDeps['snapshot'] };
+  /**
+   * Resume the `onlySessionIds` records even with "resume sessions on restart" off and in a column whose
+   * `auto_spawn` is off. Only for agents Kangentic itself stopped to bring straight back: an update of an
+   * SSH host's program (`remote/program-update.ts`) suspends running agents, and leaving one paused would
+   * stop work nobody asked to stop. To Do and Done still get no agent. Ignored without `onlySessionIds`.
+   */
+  resumeRegardless?: boolean;
+  /**
+   * Told, inside the task lock and right after the spawn, when a resume opens on
+   * the column message a queued resume still owed (`owedQueuedPromptOf`). That
+   * prompt holds the text of any messages held for the task that rode the
+   * queued command, whose rows are still `held`: the caller settles them against
+   * it (`rideHeldCarriedByReplay`), so they are not pasted a second time.
+   */
+  onOwedPromptReplayed?: (replay: { projectId: string; taskId: string; sessionId: string; prompt: string }) => void;
 }
+
+/**
+ * The resume's owed column message, as a field only when one is owed, so a
+ * resume that owes nothing is the same object it was before the field existed.
+ */
+function owedPromptFieldOf(owedPrompt: string | null): { owedPrompt?: string } {
+  return owedPrompt ? { owedPrompt } : {};
+}
+
+/** The recovery log's cause for each reason a preparation refuses. */
+const PREPARATION_REFUSAL_CAUSE: Record<Extract<PrepareResult, { ok: false }>['reason'], string> = {
+  'unknown-agent': 'Unknown agent',
+  'cli-not-found': 'CLI not found',
+  'owed-prompt-typed': 'Owed column message cannot ride the resume command',
+};
 
 /**
  * Recover suspended and orphaned agent sessions on project open.
@@ -117,7 +149,8 @@ export async function resumeSuspendedSessions(
   boardProfiles?: ReadonlyArray<BoardProfile>,
   options: ResumeSuspendedOptions = {},
 ): Promise<void> {
-  const { onlySessionIds, onConversationExpired, boardDefaultBaseBranch, rejoinRemote } = options;
+  const { onlySessionIds, onConversationExpired, boardDefaultBaseBranch, rejoinRemote, onOwedPromptReplayed } = options;
+  const resumeRegardless = options.resumeRegardless === true && onlySessionIds !== undefined;
   if (isShuttingDown()) return;
 
   const done = startStartupTimer('resumeSuspendedSessions', projectId, 'resumed');
@@ -381,7 +414,7 @@ export async function resumeSuspendedSessions(
     // and reach the spawn preamble as if it were a real column.
     const neverSpawnRole = resolvedLane != null && resolvedLane.role !== null
       && NEVER_AUTO_SPAWN_ROLES.has(resolvedLane.role);
-    if (resolvedLane && (!resolvedLane.auto_spawn || neverSpawnRole)) {
+    if (resolvedLane && ((!resolvedLane.auto_spawn && !resumeRegardless) || neverSpawnRole)) {
       if (record.status === 'exited') {
         // OS-killed session whose task sits in a non-auto-spawn column (To Do /
         // Done): preserve it as 'suspended' for future resume, mirroring the
@@ -440,7 +473,7 @@ export async function resumeSuspendedSessions(
     // For crashed (orphaned) or OS-killed (interrupted-exited) records we
     // atomically transition to 'suspended' so we don't re-process them on next
     // startup. If the CAS fails (concurrent retire), skip quietly.
-    if (!autoResumeSessionsOnRestart) {
+    if (!autoResumeSessionsOnRestart && !resumeRegardless) {
       keepResumable(record, task);
       skipped++;
       continue;
@@ -558,6 +591,9 @@ export async function resumeSuspendedSessions(
             // resumes that agent's own conversation when this one is another's.
             sessionType: typeMatch!.session_type,
             isolatedSwimlaneId: typeMatch!.isolated_swimlane_id,
+            // A queued resume that a quit, a crash or a pause ended before its
+            // command ran still owes the column's message that command carried.
+            ...owedPromptFieldOf(owedQueuedPromptOf(typeMatch, task)),
           }
         : null;
 
@@ -589,7 +625,7 @@ export async function resumeSuspendedSessions(
       });
 
       if (!prep.ok) {
-        const cause = prep.reason === 'unknown-agent' ? 'Unknown agent' : 'CLI not found';
+        const cause = PREPARATION_REFUSAL_CAUSE[prep.reason];
         console.warn(`[SESSION_RECOVERY] ${cause} for task ${task.id.slice(0, 8)}; ${giveUpOutcome()}`);
         if (prep.reason === 'unknown-agent') {
           reportPreflightFailure({ cause: 'unknown_agent', error: null, startPath: 'startup_recovery' });
@@ -698,17 +734,20 @@ export async function resumeSuspendedSessions(
           agentParser: input.adapter,
           agentName: input.adapter.name,
           accountId: input.accountId ?? null,
+          accountKind: input.accountKind ?? null,
           agentSessionId: input.agentSessionId,
           isolatedSwimlaneId: input.record.isolated_swimlane_id,
           permissionMode: input.permissionMode,
           // Recovery spawns carry no initial prompt, so the agent comes up
           // waiting for the user: a resume sits at a quiet prompt, a fresh spawn
           // at a blank one. Mark resuming so the activity engine seeds idle, not
-          // 'thinking' (the documented orphan-recovery contract). The one
-          // exception is a conversation the agent deleted: that spawn opens on
-          // the recap and works on it, so it seeds as a prompted spawn. The
-          // command is already built, so this flag does not alter it - it only
-          // drives the seed and the resume overlay.
+          // 'thinking' (the documented orphan-recovery contract). The exceptions
+          // open on a prompt and work on it, so they seed as a prompted spawn: a
+          // conversation the agent deleted opens on the recap, a launch that
+          // never ran on its own prompt, and a queued resume that never ran on
+          // the column message it owes. The command is already built, so this
+          // flag does not alter it - it only drives the seed and the resume
+          // overlay.
           resuming: !input.prompt,
           // Kangentic brought this agent back after a quit, a crash or a pty
           // host loss: its background commands died with the old process,
@@ -755,6 +794,14 @@ export async function resumeSuspendedSessions(
         // A fresh start whose CLI has not run yet (queued, or its terminal
         // failed to start) names no conversation (Sentry DESKTOP-2M).
         if (input.mintedAgentSessionId && newSession.status !== 'running') sessionRepo.markAgentNeverRan(newSession.id);
+        // Every prompt this path carries (a recap, a never-run launch's prompt,
+        // an owed column message) is Kangentic's own text, as the engine records
+        // it (`commitSessionRecord`, #1078). Read back as the owner's, it would
+        // make the first turn's move count as one the owner asked for.
+        if (input.prompt) recordKangenticTypedInProject(projectId, newSession.id, input.prompt);
+        // Queued again behind the column's limit: its command carries the
+        // message, and a second quit before its promotion must not lose it.
+        if (input.owedPromptReplayed && newSession.status === 'queued') sessionRepo.markPromptOwed(newSession.id, input.task.swimlane_id);
         // A turn the restart cut off before its Stop still has the owner's
         // message in it: the new record's first turn end reads from where it
         // began (`carried-owner-turn.ts`). Never moves anything here.
@@ -767,6 +814,12 @@ export async function resumeSuspendedSessions(
         });
 
         taskRepo.update({ id: input.task.id, session_id: newSession.id });
+        // After the task names its new session: settling the held messages the
+        // owed prompt carries touches the database, and a throw here must not
+        // leave a running agent its task does not point at.
+        if (input.owedPromptReplayed && input.prompt) {
+          onOwedPromptReplayed?.({ projectId, taskId: input.task.id, sessionId: newSession.id, prompt: input.prompt });
+        }
         if (input.startOver === 'expired') {
           // The recap is this session's whole prompt, main or isolated, so its
           // first turn is a summary for the user and runs no turn-end rows.
@@ -814,11 +867,12 @@ export async function resumeSuspendedSessions(
         });
       }
       try {
-        if (input.remote && !isAbortError(result.reason)) {
+        if ((input.remote || input.owedPromptReplayed) && !isAbortError(result.reason)) {
           // A spawn onto a host that threw is the host or its link, not the conversation: that lives on
           // the host, and a retry after the link is back resumes it. Retiring would turn a paused card
           // into an ended one for a fault that mends itself. (A PTY spawn that reaches the host and
-          // fails resolves as an exited session instead and does not come through here.)
+          // fails resolves as an exited session instead and does not come through here.) A replay of
+          // an owed column message is kept too: its record is the only place that message lives.
           await withTaskLock(input.task.id, async () => keepResumableIfUnchanged(input.record, input.task));
         } else {
           retireRecord(sessionRepo, input.record.id);

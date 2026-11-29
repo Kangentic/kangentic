@@ -145,6 +145,8 @@ const { beginBoot, noteWindowLoaded, resetBootSettleForTests, isBootSettled, BOO
 const { AccountUsageRefresher: ActualAccountUsageRefresher } = await vi.importActual<typeof import('../../src/main/accounts/account-usage')>('../../src/main/accounts/account-usage');
 const { EventType } = await import('../../src/shared/types');
 const { CONTINUE_PROMPT } = await import('../../src/main/accounts/account-continuation');
+const { BETWEEN_TOOLS_SAFE_FOR_MS } = await import('../../src/main/accounts/account-session-move');
+const { ACCOUNT_MOVE_PROMPT_NOTICE } = await import('../../src/main/accounts/account-move-notice');
 const { withTaskLock } = await import('../../src/main/ipc/task-lifecycle-lock');
 const { forgetRecapSession, markRecapSession, recapKindOf, resetRecapSessionsForTests, whenRecapTurnEnds } = await import('../../src/main/automations/turn-end/recap-turns');
 
@@ -163,6 +165,9 @@ function adapterFor(name: string, accountOverrides: Record<string, unknown> = {}
   return {
     name,
     detect: async () => ({ found: true, path: '/usr/bin/test-cli' }),
+    // Told a move's account as it starts, as Claude is, so a move's prompt is the move's own.
+    // The fallback for an agent without it is pinned on its own (task #1248).
+    deliversSessionStartContext: true,
     accounts: {
       kind: 'folder',
       accountEnv: (accountFolder: string) => ({ TEST_AGENT_HOME: accountFolder }),
@@ -567,6 +572,112 @@ describe('ACCOUNTS_SWITCH_TO restarting sessions', () => {
     expect(hoisted.restart).not.toHaveBeenCalled();
     // The list still changed: the account is #1.
     expect(repository.listForAgent('stay-agent')[0].id).toBe(second.id);
+  });
+});
+
+// Task #1248: a moved session was never told it changed accounts, and found out from failed
+// publishes against an artifact the old account held. Every move now tells it, with no turn
+// where the adapter can take text as the session starts, and no email in a prompt.
+describe('telling a moved session which account it now runs on', () => {
+  const SECOND_EMAIL = 'dev.second@example.com';
+
+  /** The agent's own login plus a second account with an email, the move's target. */
+  function seedNamedAccounts(deliversSessionStartContext: boolean, withTranscriptRead = false): { own: AgentAccount; second: AgentAccount } {
+    hoisted.adapters = {
+      'move-agent': {
+        ...(adapterFor('move-agent', { isUsageLimitFailure: () => true }) as Record<string, unknown>),
+        deliversSessionStartContext,
+        ...(withTranscriptRead ? { transcriptToolResultsWritten: async () => true } : {}),
+      },
+    };
+    const own = repository.insert({ agent: 'move-agent', kind: 'default' });
+    const second = repository.insert({ agent: 'move-agent', kind: 'folder', folderPath: path.join(root, 'accounts', 'move-agent', '2'), email: SECOND_EMAIL });
+    return { own, second };
+  }
+
+  /** The options the task restart received. */
+  function taskRestartOptions(): { resumePrompt?: string; sessionStartContext?: string } {
+    return hoisted.restart.mock.calls[0][4] as { resumePrompt?: string; sessionStartContext?: string };
+  }
+
+  it('names the account as the session starts when the mover moves an idle task session, and sends no prompt', async () => {
+    const { own, second } = seedNamedAccounts(true);
+    register();
+    addSession({ id: 's1', taskId: 't1', agentName: 'move-agent', accountId: own.id });
+
+    expect(await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id)).toMatchObject({ moved: 1 });
+
+    expect(taskRestartOptions().resumePrompt).toBeUndefined();
+    expect(taskRestartOptions().sessionStartContext).toContain(SECOND_EMAIL);
+    expect(taskRestartOptions().sessionStartContext).toContain('kangentic_switch_account');
+  });
+
+  it('names the account as the session starts when the mover moves a session between two tools, and its prompt holds no email', async () => {
+    const { own, second } = seedNamedAccounts(true, true);
+    register();
+    addSession({ id: 's1', taskId: 't1', agentName: 'move-agent', accountId: own.id, agentSessionId: 'conversation-1', cwd: 'work-directory' });
+    hoisted.activity.s1 = 'thinking';
+    sessionManager.emit('event', 's1', { type: EventType.ToolEnd, toolId: 'toolu_a' });
+
+    expect(await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id)).toMatchObject({ moved: 1 });
+
+    expect(taskRestartOptions().resumePrompt).toBe(CONTINUE_PROMPT);
+    expect(taskRestartOptions().sessionStartContext).toContain(SECOND_EMAIL);
+  });
+
+  it('names the account to a Command Terminal and a workflow agent the mover moves', async () => {
+    const { own, second } = seedNamedAccounts(true);
+    register();
+    addSession({ id: 'terminal', taskId: 'tag-1', agentName: 'move-agent', accountId: own.id, transient: true });
+    addSession({ id: 'planner', taskId: 'workflow-1', agentName: 'move-agent', accountId: own.id, transient: true, workflowId: 'workflow-1' });
+
+    expect(await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id)).toMatchObject({ moved: 2 });
+
+    for (const restart of [hoisted.restartTerminal, hoisted.restartWorkflow]) {
+      const [, , , prompt, , sessionStartContext] = restart.mock.calls[0] as unknown[];
+      expect(prompt).toBeUndefined();
+      expect(sessionStartContext).toEqual(expect.stringContaining(SECOND_EMAIL));
+    }
+  });
+
+  it('names the account to a session the continuation moves off a full account', async () => {
+    const { own, second } = seedNamedAccounts(true);
+    const resetsAt = Math.floor(Date.now() / 1000) + 86_400;
+    repository.updateUsage(own.id, [{ id: 'seven-day', label: '7d weekly', iconKind: 'period', usedPercentage: 100, resetsAt }]);
+    addSession({ id: 's-full', taskId: 't-full', agentName: 'move-agent', accountId: own.id, resuming: true });
+    register();
+    hoisted.projectDb = { prepare: () => ({ get: () => ({ prompt: 'Read the handoff.' }) }) };
+
+    sessionManager.emit('event', 's-full', { type: EventType.SessionStart });
+    await expect.poll(() => hoisted.restart.mock.calls.length).toBeGreaterThan(0);
+
+    expect(hoisted.restart.mock.calls[0][4]).toMatchObject({ accountId: second.id, resumePrompt: 'Read the handoff.' });
+    expect(taskRestartOptions().sessionStartContext).toContain(SECOND_EMAIL);
+  });
+
+  it('puts a notice with no email in front of the prompt for an agent that cannot be told as it starts', async () => {
+    const { own, second } = seedNamedAccounts(false, true);
+    register();
+    addSession({ id: 's1', taskId: 't1', agentName: 'move-agent', accountId: own.id, agentSessionId: 'conversation-1', cwd: 'work-directory' });
+    hoisted.activity.s1 = 'thinking';
+    sessionManager.emit('event', 's1', { type: EventType.ToolEnd, toolId: 'toolu_a' });
+
+    expect(await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id)).toMatchObject({ moved: 1 });
+
+    expect(taskRestartOptions().resumePrompt).toBe(`${ACCOUNT_MOVE_PROMPT_NOTICE} ${CONTINUE_PROMPT}`);
+    expect(taskRestartOptions().resumePrompt).not.toContain('@');
+    expect(taskRestartOptions().sessionStartContext).toBeUndefined();
+  });
+
+  it('sends an idle session of such an agent nothing: a prompt would spend a turn', async () => {
+    const { own, second } = seedNamedAccounts(false);
+    register();
+    addSession({ id: 's1', taskId: 't1', agentName: 'move-agent', accountId: own.id });
+
+    expect(await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id)).toMatchObject({ moved: 1 });
+
+    expect(taskRestartOptions().resumePrompt).toBeUndefined();
+    expect(taskRestartOptions().sessionStartContext).toBeUndefined();
   });
 });
 
@@ -1188,6 +1299,88 @@ describe('moving running sessions: the handler wiring', () => {
       expect(hoisted.restart.mock.calls[0][4]).toMatchObject({ accountId: second.id, resumePrompt: CONTINUE_PROMPT });
     });
 
+    // Task #1248: a between-tools point is safe only just after the call ended. Past
+    // BETWEEN_TOOLS_SAFE_FOR_MS the next model request may already be on the wire, and a restart
+    // then throws it away. The mover's own suite fakes `safePoint`, so the age is pinned here.
+    describe('only while the call ended within BETWEEN_TOOLS_SAFE_FOR_MS', () => {
+      const ENDED_AT = new Date('2026-11-29T17:09:30.600Z').getTime();
+      afterEach(() => { vi.useRealTimers(); });
+
+      it('waits, with no restart, when the call ended longer ago, and moves at its next tool end', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(ENDED_AT);
+        const { own, second } = seedMidTurnAgent();
+        register();
+        addWorkingSession(own.id);
+        toolEnded('s1', 'toolu_a');
+        vi.setSystemTime(ENDED_AT + BETWEEN_TOOLS_SAFE_FOR_MS + 100);
+
+        const result = await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id);
+
+        expect(result).toMatchObject({ ok: true, moved: 0, pending: 1, failed: 0 });
+        expect(hoisted.restart).not.toHaveBeenCalled();
+
+        toolEnded('s1', 'toolu_b');
+        await vi.waitFor(() => expect(hoisted.restart).toHaveBeenCalledTimes(1));
+        expect(hoisted.restart.mock.calls[0][4]).toMatchObject({ accountId: second.id, resumePrompt: CONTINUE_PROMPT });
+      });
+
+      it('does not trust a results-written answer read earlier once the bound has passed', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(ENDED_AT);
+        const { own, second } = seedMidTurnAgent();
+        register();
+        addWorkingSession(own.id);
+        toolEnded('s1', 'toolu_a');
+        // The first restart fails after the read filled the results-written cache, so the session
+        // is still on its own account, between the same two calls.
+        hoisted.restart.mockResolvedValueOnce({ ok: false, reason: 'probe' });
+        expect(await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id)).toMatchObject({ moved: 0, failed: 1 });
+        expect(hoisted.retrievalCall).toHaveBeenCalledTimes(1);
+
+        vi.setSystemTime(ENDED_AT + BETWEEN_TOOLS_SAFE_FOR_MS + 100);
+        expect(await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id)).toMatchObject({ moved: 0, pending: 1 });
+
+        expect(hoisted.restart).toHaveBeenCalledTimes(1);
+      });
+
+      // The age is asked again under the task lock: a move that waited there behind another
+      // lifecycle operation would otherwise restart into the request the agent has since sent.
+      it('does not restart when the call aged past the bound while the move waited for the task lock', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(ENDED_AT);
+        const { own, second } = seedMidTurnAgent();
+        register();
+        addWorkingSession(own.id);
+        toolEnded('s1', 'toolu_a');
+        let releaseLock: () => void = () => undefined;
+        const held = withTaskLock('t1', () => new Promise<void>((resolve) => { releaseLock = resolve; }));
+
+        const switching = invoke(IPC.ACCOUNTS_SWITCH_TO, second.id);
+        // Three reads: the first look, its check after the transcript read, and the second look.
+        // The restart now waits behind the held lock.
+        await expect.poll(() => hoisted.activityReads).toBeGreaterThanOrEqual(3);
+        vi.setSystemTime(ENDED_AT + BETWEEN_TOOLS_SAFE_FOR_MS + 100);
+        releaseLock();
+        await held;
+
+        expect(await switching).toMatchObject({ ok: true, moved: 0, pending: 1, failed: 0 });
+        expect(hoisted.restart).not.toHaveBeenCalled();
+      });
+
+      it('still moves at once when the call ended within the bound', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(ENDED_AT);
+        const { own, second } = seedMidTurnAgent();
+        register();
+        addWorkingSession(own.id);
+        toolEnded('s1', 'toolu_a');
+        vi.setSystemTime(ENDED_AT + 1000);
+
+        expect(await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id)).toMatchObject({ ok: true, moved: 1, pending: 0, failed: 0 });
+      });
+    });
+
     it('reads the transcript once for a call, across the mover\'s two looks of one attempt', async () => {
       const { own, second } = seedMidTurnAgent();
       register();
@@ -1280,8 +1473,8 @@ describe('moving running sessions: the handler wiring', () => {
       await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id);
 
       const checks = [
-        { sessionId: 'terminal', stillSafe: hoisted.restartTerminal.mock.calls[0].at(-1) as () => boolean },
-        { sessionId: 'planner', stillSafe: hoisted.restartWorkflow.mock.calls[0].at(-1) as () => boolean },
+        { sessionId: 'terminal', stillSafe: hoisted.restartTerminal.mock.calls[0][4] as () => boolean },
+        { sessionId: 'planner', stillSafe: hoisted.restartWorkflow.mock.calls[0][4] as () => boolean },
       ];
       for (const { sessionId, stillSafe } of checks) {
         expect(stillSafe(), `${sessionId} idle`).toBe(true);

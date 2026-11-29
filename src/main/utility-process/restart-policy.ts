@@ -1,6 +1,7 @@
 import { trackEvent } from '../analytics/analytics';
 import { reportHandledError } from '../analytics/error-reporting';
 import { redactEventText } from '../analytics/redact-event-paths';
+import type { LateTimerBucket } from './late-timer';
 import { summarizeStderrTail, watchdogLine, type StderrSource } from './stderr-tail';
 
 /**
@@ -128,6 +129,13 @@ export interface UtilityCrashDetail {
   /** The other requests pending at that moment, fixed method names, repeats
    *  kept so the report can count them. */
   pendingMethods?: readonly string[];
+  /** For a `ready_timeout`: whether the child emitted Electron's `spawn` event,
+   *  so a worker that never launched reads apart from one that launched and
+   *  stayed silent (Sentry DESKTOP-63). */
+  spawned?: boolean;
+  /** For a `ready_timeout`: how late main's ready timer fired. A late timer
+   *  measured main, not the worker. */
+  readyTimerLate?: LateTimerBucket;
 }
 
 /** The `utility_process` context every crash report carries. A type alias, not
@@ -266,6 +274,8 @@ export class UtilityRestartPolicy {
       exitCode: exitCode ?? null,
       method: detail?.method,
       pendingMethods: detail?.pendingMethods,
+      spawned: detail?.spawned,
+      readyTimerLate: detail?.readyTimerLate,
       stderr,
     };
     this.crashRecords.push(record);
@@ -365,14 +375,18 @@ export class UtilityRestartPolicy {
 
   /** The tags every utility-process report carries. Each is a fixed
    *  vocabulary or a number, never content, so it is safe as a tag. */
-  private reportTags({ exitCode, cause }: UtilityCrashRecord, crashNumber: number): Record<string, string> {
-    return {
+  private reportTags({ exitCode, cause, spawned, readyTimerLate }: UtilityCrashRecord, crashNumber: number): Record<string, string> {
+    const tags: Record<string, string> = {
       source: 'utility_process',
       service: this.service,
       exitCode: String(exitCode ?? 'unknown'),
       crashCount: String(crashNumber),
       cause,
     };
+    // Only a client that knows them passes them (the retrieval worker's ready timer).
+    if (spawned !== undefined) tags.spawned = yesOrNo(spawned);
+    if (readyTimerLate !== undefined) tags.ready_timer_late = readyTimerLate;
+    return tags;
   }
 
   /** The `utility_process` context every report carries. The stderr is
@@ -499,8 +513,13 @@ function describeCrashWithStderr(record: UtilityCrashRecord, stderr: string): st
   return summary ? `${whatHappened}: ${summary}` : whatHappened;
 }
 
+/** A flag as the word both the tag and the crash line carry. */
+function yesOrNo(value: boolean): 'yes' | 'no' {
+  return value ? 'yes' : 'no';
+}
+
 /** One crash as a fixed-format line for the latch report:
- *  `exit code=1`, `ready_timeout`, or
+ *  `exit code=1`, `ready_timeout spawned=no ready_timer_late=on_time`, or
  *  `request_timeout method=projects.summaries pending=transcript.usage(12),index.rebuild`.
  *  Pending names keep their first-seen order, with a count once one repeats.
  *  A crash whose worker wrote a watchdog line ends with it, as
@@ -517,6 +536,8 @@ function describeCrashRecord(record: UtilityCrashRecord): string {
     const pending = [...counts].map(([method, count]) => (count > 1 ? `${method}(${count})` : method));
     parts.push(`pending=${pending.join(',')}`);
   }
+  if (record.spawned !== undefined) parts.push(`spawned=${yesOrNo(record.spawned)}`);
+  if (record.readyTimerLate !== undefined) parts.push(`ready_timer_late=${record.readyTimerLate}`);
   const held = record.stderr ? watchdogLine(record.stderr.snapshot()) : null;
   if (held) parts.push(`watchdog="${held}"`);
   return parts.join(' ');

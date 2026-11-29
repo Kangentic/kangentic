@@ -56,7 +56,11 @@ export function linkArtifacts(context: IpcContext, options: LinkArtifactsOptions
     ?? (options.sessionId ? tasks.getBySessionId(options.sessionId)?.id : undefined);
   if (!taskId) return null;
 
-  const result = tasks.applyArtifactChanges(taskId, { add: [...options.artifacts], source: options.source });
+  // A publish records the account its session ran on (task #1248), so the task can say which
+  // account holds each link once a move has spread them over two. The id only, never an email.
+  const accountId = options.source === 'publish' ? session?.accountId ?? undefined : undefined;
+  const artifacts = accountId ? options.artifacts.map((artifact) => ({ ...artifact, accountId })) : [...options.artifacts];
+  const result = tasks.applyArtifactChanges(taskId, { add: artifacts, source: options.source });
   if (!result?.changed) return null;
 
   reportUnrecognisedArtifactDomains(result.added.map((artifact) => artifact.url), options.source);

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isPlainRecord } from '../agent/shared/plain-record';
 import { safeWriteJson } from '../safe-write';
+import { withoutByteOrderMark } from './byte-order-mark';
 
 /**
  * What the default home held when an account folder was last refreshed (task #1118).
@@ -30,9 +31,6 @@ const RECORD_VERSION = 1;
 
 /** The one part of an entry that is a whole file. */
 const WHOLE_FILE_PART = 'file';
-
-/** U+FEFF, which some Windows editors write at the start of a UTF-8 file. */
-const BYTE_ORDER_MARK = 0xfeff;
 
 /**
  * The record's own `safeWriteJson` source, apart from the state file's `agent_account_state`.
@@ -91,13 +89,26 @@ export function hashParts(parts: EntryParts): Record<string, string> {
  * `JSON.parse` refuses it, so a file saved with one and saved again without would read as changed.
  */
 export function fileParts(text: string): EntryParts {
-  const content = text.charCodeAt(0) === BYTE_ORDER_MARK ? text.slice(1) : text;
+  const content = withoutByteOrderMark(text);
   try {
     return { [WHOLE_FILE_PART]: { json: JSON.parse(content) as unknown } };
   } catch {
     // report-ok: text that is not JSON is an answer, not a failure: the text is the content.
     return { [WHOLE_FILE_PART]: { text: content.replace(/\r\n/g, '\n') } };
   }
+}
+
+/**
+ * True when `recorded` is what a whole-file copy recorded (one `fileParts` part): an entry that
+ * was copied whole and is now judged by its parts reads it once on the way.
+ */
+export function isWholeFileRecord(recorded: EntryRecord | undefined): recorded is Record<string, string> {
+  return isPlainRecord(recorded) && Object.keys(recorded).length === 1 && typeof recorded[WHOLE_FILE_PART] === 'string';
+}
+
+/** The whole-file hash a copy recorded for a JSON file that parses to `value`. */
+export function wholeFileJsonHash(value: unknown): string {
+  return hashOf({ json: value });
 }
 
 /**
@@ -117,6 +128,23 @@ export function countReplaced(recorded: EntryRecord | undefined, current: EntryP
     if (held !== homeHeld.get(part) && held !== refreshWrites.get(part)) replaced += 1;
   }
   return replaced;
+}
+
+/**
+ * The parts the account holds differently from what the home held at the last refresh (another
+ * value, or none), where the home still holds what was recorded: changes of the account's own
+ * that the home has not touched since. Null `recorded` means the home held nothing.
+ */
+export function accountOwnParts(recorded: EntryRecord, current: EntryParts, home: EntryParts): Set<string> {
+  const homeHeld = new Map(Object.entries(recorded ?? {}));
+  const accountHolds = new Map(Object.entries(hashParts(current)));
+  const homeHolds = new Map(Object.entries(hashParts(home)));
+  const own = new Set<string>();
+  for (const part of new Set([...homeHeld.keys(), ...accountHolds.keys()])) {
+    const held = homeHeld.get(part);
+    if (accountHolds.get(part) !== held && homeHolds.get(part) === held) own.add(part);
+  }
+  return own;
 }
 
 function readRecord(filePath: string): { entries: Map<string, EntryRecord>; linkedHome: string | null } {

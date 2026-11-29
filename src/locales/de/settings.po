@@ -595,11 +595,6 @@ msgstr "Automatisch"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Automatic puts the soonest reset first."
-msgstr "Automatisch setzt den frühesten Reset an den Anfang."
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "Beim Nutzungslimit automatisch das Konto wechseln"
 
@@ -1896,6 +1891,10 @@ msgstr "Weiter bearbeiten"
 msgid "Keep signing in the way the host does now"
 msgstr ""
 
+#: src/renderer/components/settings/tabs/PerformanceTab.tsx
+msgid "Keeps your computer awake while any agent is running."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Key file"
@@ -1998,6 +1997,11 @@ msgstr "Hell, wenn das System hell ist"
 #, fuzzy
 msgid "Limit how many agents can run at the same time"
 msgstr "Begrenzen, wie viele Agenten gleichzeitig laufen können"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2264,6 +2268,10 @@ msgstr "Keine Verknüpfungen konfiguriert. Unten hinzufügen oder eine Vorlage w
 #, fuzzy
 msgid "No subscription"
 msgstr "Kein Abonnement"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -3206,9 +3214,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "Lange Zeilen in die nächste Zeile umbrechen, statt den Diff horizontal zu scrollen."
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Soonest reset first"
-msgstr "Früheste Zurücksetzung zuerst"
+msgid "Soonest reset first, full accounts last"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -3274,6 +3285,10 @@ msgid "Status bar"
 msgstr "Statusleiste"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Stay awake"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Stop leftover processes"
 msgstr "Übrige Prozesse beenden"
@@ -3293,6 +3308,10 @@ msgstr "Beendet, was ein Agent in seinem Ordner laufen ließ, wenn seine Aufgabe
 #, fuzzy
 msgid "Stopped"
 msgstr "Gestoppt"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3825,6 +3844,11 @@ msgstr "Was wir erfassen"
 msgid "What we don't collect"
 msgstr "Was wir nicht erfassen"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When a database write had to wait, a range for how long a background write held the database"
+msgstr "Wenn ein Datenbank-Schreibvorgang warten musste, ein Bereich dafür, wie lange ein Schreibvorgang im Hintergrund die Datenbank belegte"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When a plan finishes and the task auto-moves"
@@ -3867,8 +3891,13 @@ msgstr "Wann Kangentic Agents pausiert, die auf Sie warten."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When the app holds many file handles, a range for how many it held and how long it had been running"
-msgstr "Wenn die App viele Datei-Handles hält, ein Bereich dafür, wie viele sie hielt und wie lange sie schon lief"
+msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
+msgstr "Wenn die App viele Datei-Handles hält, Bereiche dafür, wie viele sie hielt, welcher Art sie waren und wie lange sie schon lief"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When the computer runs low on memory, ranges for how much the app, its agents and other programs were using"
+msgstr "Wenn dem Computer der Arbeitsspeicher ausgeht, Bereiche dafür, wie viel davon die App, ihre Agents und andere Programme nutzten"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
@@ -3961,9 +3990,12 @@ msgid "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth cac
 msgstr "Löscht Cookies, localStorage, IndexedDB, Service Worker und HTTP-/Auth-Caches des Kangentic-Browsers. Gespeicherte URLs bleiben erhalten."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, and whether the processor was slowed"
-msgstr "Bei einem Fehler der Zustand der App als feste Bereiche: Laufzeit, Zeit seit dem Aufwachen des Computers, aus welchem Fenster er stammt, ob das Fenster sichtbar oder fokussiert war und ob der Prozessor gedrosselt war"
+msgid "With an error on a Mac, whether App Nap was held off"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

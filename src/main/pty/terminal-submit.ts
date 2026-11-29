@@ -447,6 +447,10 @@ export class TerminalSubmit {
         const canVerify = verifier !== null && command.verify !== 'none';
         if (canVerify) sawVerifiable = true;
 
+        // Something goes into the conversation, though as the system's keys,
+        // which never mark user input. Marked only once typing starts, because
+        // a burst held before typing submitted nothing.
+        this.sessionManager.markSystemSubmit(sessionId);
         this.sessionManager.write(sessionId, command.text);
         // A slash command gets a longer idle window, because the thing we are
         // waiting for is the PICKER, and it mounts a beat after the keystrokes

@@ -4,6 +4,7 @@ import { retrievalClient } from '../../retrieval/retrieval-client';
 import { parseToolBreakdown, type EarlierRunRecord, type SessionRepository } from '../../db/repositories/session-repository';
 import { sumToolResultTokens } from '../../../shared/tool-call-totals';
 import type { UsageHistoryRepository } from '../../db/repositories/usage-history-repository';
+import { isClosedConnectionError } from '../../db/sqlite-error';
 import type { SessionManager } from '../../pty/session-manager';
 import type { SessionRecord, Session, StoredCliTarget } from '../../../shared/types';
 import { parseStoredCliTarget } from '../../agent/shared/cli-target';
@@ -333,8 +334,9 @@ export function refineTranscriptTokens(
       .catch((error: unknown) => {
         // The snapshot tokens stay in place, so the record's token totals count only the
         // context it ended on. The retrieval client reports a defect or a SQLite failure
-        // of the read itself, and the reporter skips a worker that is down.
-        handlerStepReporter.report(error, { tags: { area: 'session_metrics', step: 'transcript_tokens' } });
+        // of the read itself, and the reporter skips a worker that is down. A project
+        // delete closes the database under a read still running, and that record is gone.
+        if (!isClosedConnectionError(error)) handlerStepReporter.report(error, { tags: { area: 'session_metrics', step: 'transcript_tokens' } });
       });
   } catch (error) {
     // Never break the calling suspend/move/reconcile flow. The refinement never started.
@@ -456,7 +458,9 @@ async function readEarlierRunToolResultTokens(
     return estimates.length > 0 ? Object.fromEntries(estimates) : null;
   } catch (error) {
     // The popover keeps the stored estimates it already shows, without the earlier runs.
-    handlerStepReporter.report(error, { tags: { area: 'session_metrics', step: 'earlier_result_tokens' } });
+    // A project delete closes the database during the fill's await, and the read after it
+    // meets the closed handle. The project and its popover are gone, so that is not reported.
+    if (!isClosedConnectionError(error)) handlerStepReporter.report(error, { tags: { area: 'session_metrics', step: 'earlier_result_tokens' } });
     return null;
   }
 }
@@ -705,8 +709,9 @@ async function readEarlierRunWindow(
     return changed;
   } catch (error) {
     // The estimates were read and not kept, so the transcript is parsed again after the
-    // wait. A project deleted during the read closes its database under this write.
-    handlerStepReporter.report(error, { tags: { area: 'session_metrics', step: 'earlier_run_write' } });
+    // wait. A project deleted during the read closes its database under this write, and
+    // its records are gone, so that one is not reported.
+    if (!isClosedConnectionError(error)) handlerStepReporter.report(error, { tags: { area: 'session_metrics', step: 'earlier_run_write' } });
     return failFill();
   }
 }
@@ -793,8 +798,9 @@ export function refineTranscriptToolCounts(
       })
       .catch((error: unknown) => {
         // The live count stays in place, so a session whose tool events never arrived
-        // keeps reading zero tool calls.
-        handlerStepReporter.report(error, { tags: { area: 'session_metrics', step: 'transcript_tool_counts' } });
+        // keeps reading zero tool calls. A project delete closes the database under a read
+        // still running, and that record is gone.
+        if (!isClosedConnectionError(error)) handlerStepReporter.report(error, { tags: { area: 'session_metrics', step: 'transcript_tool_counts' } });
       });
   } catch (error) {
     // Never break the calling suspend/move/reconcile flow. The backfill never started.

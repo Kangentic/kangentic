@@ -16,6 +16,9 @@
  *   1. opens a one-commit git repository as a project;
  *   2. spawns a terminal that runs `echo`, and reads the echoed marker back
  *      from its scrollback (the PTY lives in the pty host);
+ *   2b. requires main's Stay awake hold for that running terminal, and on Windows
+ *      and macOS that the OS lists it (`powercfg /requests`, `pmset -g assertions`).
+ *      `powercfg /requests` needs an elevated shell, which the Windows runner is;
  *   3. reads the Knowledge Graph snapshot, which only the retrieval worker can
  *      answer (the call rejects, with no fallback to main, when it cannot);
  *   4. starts a dictation session on the empty selection in
@@ -31,7 +34,10 @@
  *      (src/main/pty/process-tag/), which loads koffi on Windows and macOS. The
  *      afterPack probe loads koffi the same way and calls into it once; this
  *      step proves the readers built on it find and stop a real process;
- *   6. quits with the first terminal still running, and requires exit code 0 inside
+ *   6. on macOS, waits for the App Nap self-check to say main and the pty host
+ *      each began and ended one `NSProcessInfo` activity through koffi
+ *      (`requiredLinesFor`);
+ *   7. quits with the first terminal still running, and requires exit code 0 inside
  *      the bound. On Windows and Linux that is a user's quit (the window
  *      closes); on macOS it is SIGTERM (see `quitRouteFor`). Both run the PTY
  *      exit drain, which prints how long the quit waited for the pty host.
@@ -131,15 +137,105 @@ export const FAILURE_MARKERS = [
     sourceText: '[PTY-HOST] Toolhelp process listing failed',
     reason: "the background-shell watcher's Toolhelp listing failed and fell back to PowerShell",
   },
+  {
+    pattern: /\[APP-NAP\] main activity check failed/,
+    sourceText: '[APP-NAP] main activity check failed',
+    reason: 'main could not begin and end the macOS App Nap activity through koffi',
+  },
+  {
+    pattern: /\[APP-NAP\] pty host activity check failed/,
+    sourceText: '[APP-NAP] pty host activity check failed',
+    reason: 'the pty host could not begin and end the macOS App Nap activity through koffi, or did not answer',
+  },
 ];
+
+/**
+ * Lines a platform's run must print, each with the source text it matches
+ * (pinned against `src/main` like the failure markers). On macOS, once the
+ * boot settles, main begins and ends one App Nap activity and asks the pty host
+ * to do the same (`src/main/platform/app-nap-main.ts`). No step here starts an
+ * agent, so those checks are the only proof the packaged app can make the
+ * native call in each process. A skipped check prints no pass, so it fails too.
+ */
+export function requiredLinesFor(platform) {
+  if (platform !== 'darwin') return [];
+  return [
+    {
+      text: '[APP-NAP] main activity check passed',
+      sourceText: '[APP-NAP] main activity check passed',
+      reason: 'main never reported that it could begin and end the macOS App Nap activity',
+    },
+    {
+      text: '[APP-NAP] pty host activity check passed',
+      sourceText: '[APP-NAP] pty host activity check passed',
+      reason: 'the pty host never reported that it could begin and end the macOS App Nap activity',
+    },
+  ];
+}
+
+/** The required lines none of `lines` carries. */
+export function missingRequiredLines(required, lines) {
+  return required.filter((entry) => !lines.some((line) => line.includes(entry.text)));
+}
+
+/**
+ * What main logs when Stay awake takes its hold (`src/main/platform/stay-awake-holder.ts`),
+ * and the reason the Windows power request carries (`stay-awake-blocker.ts`).
+ * `tests/unit/package-smoke.test.ts` fails when either stops matching its source constant.
+ */
+export const STAY_AWAKE_STARTED_LINE = '[STAY-AWAKE] hold started';
+export const STAY_AWAKE_REASON = 'Kangentic: an agent is running';
+
+/** The lines of one section of `powercfg /requests` (`SYSTEM:`, `EXECUTION:`, ...). */
+export function powercfgSection(output, name) {
+  const lines = output.split(/\r?\n/).map((line) => line.trim());
+  const start = lines.indexOf(`${name}:`);
+  if (start === -1) return [];
+  const section = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^[A-Z]+:$/.test(line)) break;
+    section.push(line);
+  }
+  return section;
+}
+
+/**
+ * How the runner's OS is asked whether it sees the Stay awake hold, and how its
+ * answer is read. Windows lists the power request under `SYSTEM:` with our
+ * reason; macOS lists Electron's no-idle-sleep assertion on the app's process.
+ * Null on Linux: Chromium holds through the desktop's inhibit service, and the
+ * xvfb runner runs no desktop, so there is nothing to ask.
+ */
+export function stayAwakeOsCheck(platform, productName) {
+  if (platform === 'win32') {
+    return {
+      command: 'powercfg',
+      args: ['/requests'],
+      holds: (output) => powercfgSection(output, 'SYSTEM').some((line) => line.includes(STAY_AWAKE_REASON)),
+    };
+  }
+  if (platform === 'darwin') {
+    return {
+      command: 'pmset',
+      args: ['-g', 'assertions'],
+      // The assertion's name is Electron's build-time product name, not ours, so
+      // the check keys on the type and the owning process only.
+      holds: (output) => output.split(/\r?\n/).some((line) => line.includes(`(${productName})`) && line.includes('NoIdleSleepAssertion')),
+    };
+  }
+  return null;
+}
 
 const PHASE_TIMEOUTS_MS = {
   bridge: 120_000,
   project: 30_000,
   terminal: 45_000,
+  stayAwake: 30_000,
   graph: 60_000,
   dictation: 60_000,
   reap: 45_000,
+  // Past boot-settle.ts's 90 s cap, after which main runs the App Nap self-check.
+  requiredLines: 120_000,
   quit: 30_000,
 };
 const OVERALL_TIMEOUT_MS = 6 * 60_000;
@@ -477,6 +573,37 @@ async function main() {
     });
     say('terminal ran in the pty host and printed the marker');
 
+    // Stay awake (task #1241): that terminal is a running session, so main must
+    // hold the computer awake now, and the OS must see it.
+    const appLinesNow = () => [
+      ...readLogLines([path.join(dataDir, 'logs'), path.join(repository, '.kangentic', 'logs')]),
+      ...(fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8').split(/\r?\n/) : []),
+    ];
+    await pollUntil('Waiting for the Stay awake hold', PHASE_TIMEOUTS_MS.stayAwake, async () => (
+      appLinesNow().some((line) => line.includes(STAY_AWAKE_STARTED_LINE)) ? true : undefined
+    ));
+    say('main took the Stay awake hold for the running terminal');
+    const osCheck = stayAwakeOsCheck(process.platform, packageJson.productName);
+    if (!osCheck) {
+      say('Stay awake: no OS check on Linux (the runner runs no desktop inhibit service)');
+    } else {
+      let lastOutput = '';
+      const seen = await pollUntil(`Reading the Stay awake hold from ${osCheck.command}`, PHASE_TIMEOUTS_MS.stayAwake, async () => {
+        try {
+          lastOutput = execFileSync(osCheck.command, osCheck.args, { encoding: 'utf8' });
+        } catch (error) {
+          lastOutput = `${error instanceof Error ? error.message : String(error)}\n${error?.stdout ?? ''}`;
+          return undefined;
+        }
+        return osCheck.holds(lastOutput) ? true : undefined;
+      }).catch((error) => {
+        say(`--- ${osCheck.command} ${osCheck.args.join(' ')} said ---`);
+        for (const line of lastOutput.split(/\r?\n/)) say(line);
+        throw error;
+      });
+      if (seen) say(`${osCheck.command} lists the Stay awake hold`);
+    }
+
     const snapshot = await pollUntil('Reading the Knowledge Graph snapshot', PHASE_TIMEOUTS_MS.graph, async () => {
       const read = await page.evaluate(
         `window.electronAPI.knowledgeGraph.graphSnapshot(${JSON.stringify(project.id)}).then((wire) => wire && { projectId: wire.projectId })`,
@@ -526,6 +653,24 @@ async function main() {
     ));
     leftoverStopped = true;
     say(`deleting the task stopped process ${leftoverPid} (the task reap in the pty host)`);
+
+    const required = requiredLinesFor(process.platform);
+    if (required.length === 0) say(`no lines to wait for on ${process.platform}`);
+    else {
+      const logDirectories = [path.join(dataDir, 'logs'), path.join(repository, '.kangentic', 'logs')];
+      const readRunLines = () => [
+        ...readLogLines(logDirectories),
+        ...(fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8').split(/\r?\n/) : []),
+      ];
+      try {
+        await pollUntil('Waiting for the lines this platform must print', PHASE_TIMEOUTS_MS.requiredLines, async () => (
+          missingRequiredLines(required, readRunLines()).length === 0 ? true : undefined
+        ));
+        say(`printed ${required.map((entry) => entry.text).join(', ')}`);
+      } catch {
+        for (const entry of missingRequiredLines(required, readRunLines())) failures.push(`${entry.reason} (no "${entry.text}" line)`);
+      }
+    }
 
     const route = quitRouteFor(process.platform);
     if (route === 'close-window') page.fire('window.electronAPI.window.close()');
@@ -585,6 +730,8 @@ export const __testing = {
   LEFTOVER_COMMAND,
   DICTATION_SMOKE_OPTIONS,
   FAILURE_MARKERS,
+  requiredLinesFor,
+  missingRequiredLines,
   resolveAppExecutable,
   quitRouteFor,
   launchArguments,
@@ -592,6 +739,10 @@ export const __testing = {
   stripTerminalControls,
   findFailureMarkers,
   scanRunLines,
+  STAY_AWAKE_STARTED_LINE,
+  STAY_AWAKE_REASON,
+  powercfgSection,
+  stayAwakeOsCheck,
 };
 
 /** Whether this module is the script node was asked to run. Compared by real

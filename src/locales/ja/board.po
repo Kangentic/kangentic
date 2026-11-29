@@ -203,6 +203,10 @@ msgid "Branch <0>{displayBranch}</0> will be kept"
 msgstr "ブランチ <0>{displayBranch}</0> は保持されます"
 
 #: src/renderer/components/board/task-card-view.tsx
+msgid "Browser page stopped"
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Browser running"
 msgstr "ブラウザー実行中"
@@ -322,6 +326,10 @@ msgstr "アイドル ({duration})"
 #, fuzzy
 msgid "If this task is resumed, the worktree will be recreated from the branch's last commit."
 msgstr "このタスクを再開すると、ブランチの最新のコミットからワークツリーが再作成されます。"
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "Its launcher could not be read, so it could not start safely from this shell."
+msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Its prompt is too long for this agent to start with."
@@ -570,6 +578,22 @@ msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "The folder this agent starts in is gone."
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "The page in this task's browser crashed. Open the task to reload it."
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "The page in this task's browser ran out of memory. Open the task to reload it."
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "The page in this terminal's browser crashed. Open the terminal to reload it."
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
+msgid "The page in this terminal's browser ran out of memory. Open the terminal to reload it."
 msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx

@@ -485,10 +485,6 @@ msgid "Automatic"
 msgstr "Automatic"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Automatic puts the soonest reset first."
-msgstr "Automatic puts the soonest reset first."
-
-#: src/renderer/components/settings/settings-registry.ts
 msgid "Automatically switch accounts at the usage limit"
 msgstr "Automatically switch accounts at the usage limit"
 
@@ -1548,6 +1544,10 @@ msgstr "Keep editing"
 msgid "Keep signing in the way the host does now"
 msgstr "Keep signing in the way the host does now"
 
+#: src/renderer/components/settings/tabs/PerformanceTab.tsx
+msgid "Keeps your computer awake while any agent is running."
+msgstr "Keeps your computer awake while any agent is running."
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Key file"
 msgstr "Key file"
@@ -1631,6 +1631,11 @@ msgstr "Light, when the system is light"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Limit how many agents can run at the same time"
 msgstr "Limit how many agents can run at the same time"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr "Limit reached"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Link folders"
@@ -1848,6 +1853,10 @@ msgstr "No shortcuts configured. Add one below or choose a preset."
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 msgid "No subscription"
 msgstr "No subscription"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr "No usage left until {freesAtMoment}"
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgid "No WSL support"
@@ -2621,8 +2630,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "Soft-wrap long lines onto the next row instead of scrolling the diff horizontally."
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-msgid "Soonest reset first"
-msgstr "Soonest reset first"
+msgid "Soonest reset first, full accounts last"
+msgstr "Soonest reset first, full accounts last"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr "Soonest reset first, full accounts last."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
@@ -2676,6 +2689,10 @@ msgid "Status bar"
 msgstr "Status bar"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Stay awake"
+msgstr "Stay awake"
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Stop leftover processes"
 msgstr "Stop leftover processes"
 
@@ -2691,6 +2708,10 @@ msgstr "Stop what an agent left running in its folder when its task is done, bac
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Stopped"
 msgstr "Stopped"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
+msgstr "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Stops what a task left running after an idle pause or before it finishes, saved in kangentic.json."
@@ -3130,6 +3151,10 @@ msgstr "What we collect"
 msgid "What we don't collect"
 msgstr "What we don't collect"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When a database write had to wait, a range for how long a background write held the database"
+msgstr "When a database write had to wait, a range for how long a background write held the database"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When a plan finishes and the task auto-moves"
 msgstr "When a plan finishes and the task auto-moves"
@@ -3163,8 +3188,12 @@ msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "When Kangentic pauses agents that are waiting on you."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "When the app holds many file handles, a range for how many it held and how long it had been running"
-msgstr "When the app holds many file handles, a range for how many it held and how long it had been running"
+msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
+msgstr "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When the computer runs low on memory, ranges for how much the app, its agents and other programs were using"
+msgstr "When the computer runs low on memory, ranges for how much the app, its agents and other programs were using"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Where new work starts, and how current it stays."
@@ -3242,8 +3271,12 @@ msgid "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth cac
 msgstr "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth caches for the Kangentic browser. Saved URLs are kept."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, and whether the processor was slowed"
-msgstr "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, and whether the processor was slowed"
+msgid "With an error on a Mac, whether App Nap was held off"
+msgstr "With an error on a Mac, whether App Nap was held off"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
+msgstr "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Workflow agent"

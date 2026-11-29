@@ -497,6 +497,7 @@ export async function autoSpawnTasks(
           agentParser: input.adapter,
           agentName: input.adapter.name,
           accountId: input.accountId ?? null,
+          accountKind: input.accountKind ?? null,
           agentSessionId: input.agentSessionId,
           isolatedSwimlaneId: input.isolatedSwimlaneId,
           permissionMode: input.permissionMode,

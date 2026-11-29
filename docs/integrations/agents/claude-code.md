@@ -1,10 +1,11 @@
 ---
 type: Reference
 title: Claude Code
-description: Claude Code detection that skips dead npm shims, the merged --settings file with 18 event-bridge hooks and mcp__kangentic allow rules, how every CLI's hook command paths are quoted per shell, the locked single write to ~/.claude.json for trust and diffSidebarOpen, the removal of a deleted worktree's entry from it, and the one retry of a headless run on the stored login when Claude refuses an inherited API key.
+description: Claude Code detection that skips dead npm shims, the merged --settings file with 18 event-bridge hooks and mcp__kangentic allow rules, how every CLI's hook command paths are quoted per shell, the locked single write to ~/.claude.json for trust and diffSidebarOpen, the removal of a deleted worktree's entry from it, the bypass warning and trust prompt a launch can stop at, and the one retry of a headless run on the stored login when Claude refuses an inherited API key.
 tags: [agents, adapter, claude]
 sources:
   - resource: src/main/agent/adapters/claude/claude-adapter.ts
+  - resource: src/main/agent/adapters/claude/startup-failure.ts
   - resource: src/main/agent/adapters/claude/detector.ts
   - resource: src/main/agent/adapters/claude/command-builder.ts
   - resource: src/main/agent/adapters/claude/hook-manager.ts
@@ -116,6 +117,28 @@ Every mode also passes `--settings <path>`, the merged settings file in the sess
 
 A `plan` spawn whose approved plan would continue in `bypassPermissions` (`planApprovalModeForSpawn`) also passes `--allow-dangerously-skip-permissions` (`CommandOptions.bypassAvailable`), so the approval can switch the session to bypass. The flag is a launch option, so bypass stays reachable from that session's own mode cycle for its whole life, even after its column is switched back to Manual. See [`plan-approval-bridge.js`](bridge-scripts.md#plan-approval-bridgejs).
 
+### The bypass warning
+
+Both bypass flags show Claude's "WARNING: Claude Code running in Bypass Permissions mode" screen
+unless a user, local, flag or policy settings file holds `skipDangerousModePermissionPrompt: true`.
+Accepting the screen writes that key to the user settings file, the `settings.json` in the
+account's `CLAUDE_CONFIG_DIR`. 2.1.332 moves an older `.claude.json`
+`bypassPermissionsModeAccepted` into that file at start, and drops it from `.claude.json`. The
+screen draws on the normal screen before SessionStart, the status line and the alt screen, and its
+focus starts on "No, exit", so a bare Enter ends Claude with exit code 1.
+
+An account folder with no such key therefore stops every bypass launch at the screen, waiting,
+with no sign Claude ran. A refresh used to copy the home's `settings.json` over the account's,
+which dropped the key Claude had moved there. The launches of Sentry DESKTOP-2J (Fedora, 2.1.332)
+fit that, and DESKTOP-65 reported such a copy 13 s before them. A refresh now keeps what the
+account holds ([Agent accounts](../accounts.md)). An account that had already lost the key still
+stops until the user accepts the screen there.
+
+Kangentic does not answer the screen for the user. The launch report names it
+(`namesStartupScreen`, `startup_screen: bypass_warning`), and the trust prompt the same way
+(`trust_prompt`). Measured with `scripts/probe-claude-startup-screens.js` on 2.1.332 (Windows) and
+by the same cells under bash on 2.1.328 (Linux).
+
 ### Permission Mode Resolution (Priority Order)
 
 See [Permission Mode Resolution](../../settings/cascade.md#permission-mode-resolution-priority-order).
@@ -171,7 +194,7 @@ Kangentic subscribes to 18 Claude Code hook points via the event bridge:
 | `Stop` | `idle` | Agent stopped naturally. Carries `planMode`, as `UserPromptSubmit` does, except on a subagent's Stop, which arrives through the same hook with an `agent_id` (`unlessField`). The tool and subagent hooks carry none: a subagent can run in its own mode while the session plans |
 | `StopFailure` | `turn_failed` or `turn_retrying` | Fires instead of `Stop` on a service/API error; carries the error type in `detail`. A TERMINAL error stays `turn_failed` (routed through the Interrupted bypass to reset stale counters and idle at once); a TRANSIENT, auto-retried error (overloaded/server_error/rate_limit/api_error) is reclassified to `turn_retrying`, which holds the session thinking through a live retry instead of force-idling it - see [Activity event types](../../architecture/activity/event-types.md#aborted-turn-recovery-service-errors) |
 | `PermissionRequest` | `idle` | Agent waits on the user. The payload's `tool_name` goes to `tool`, which is how the plan approval gate tells the plan prompt, and a tool the plan approval hook may answer, from every other one (see [Activity event types](../../architecture/activity/event-types.md#plan-approval-gate)). It also names the wait's kind (`waitKind`): `AskUserQuestion` is a question, and the plan exit (`ExitPlanMode`) and every other tool are approvals, so the card draws the bubble or the shield ([The kind of a wait](../../architecture/activity/activity-engine.md#the-kind-of-a-wait)) |
-| `SessionStart` | `session_start` | Session began |
+| `SessionStart` | `session_start` | Session began. A session moved to another account carries `CommandOptions.sessionStartContext` here: a `replyJson` directive makes the bridge print it as `hookSpecificOutput.additionalContext`, which Claude adds to the conversation with no turn, a `--resume` included (probed headless, `-p --resume`, on 2.1.332). A WSL or SSH launch, whose event hook prints nothing, gets a second SessionStart entry: a transport reply request of kind `session-start-context`. See [Agent accounts](../accounts.md#a-moved-session-is-told-its-account) |
 | `SessionEnd` | `session_end` | Session ended |
 | `SubagentStart` | `subagent_start` | Main agent launched a subagent; `agent_type` goes to `detail` and `agent_id` to `subagentId`. A start for a `subagentId` that is still live takes no second slot - see [Activity predicate](../../architecture/activity/predicate.md#subagent-depth) |
 | `SubagentStop` | `subagent_stop` | Subagent finished; same fields. A second stop for a `subagentId` that already stopped is a duplicate the engine ignores - see [Activity predicate](../../architecture/activity/predicate.md#subagent-depth) |
@@ -331,11 +354,13 @@ The bar types Claude's own documented keys and adds no layer over them. Claude's
 
 Measured on 2.1.319 on Windows through ConPTY: the keys worked idle, with a draft typed (the draft was kept), with a permission prompt open (the prompt was still there after), and mid-turn (the turn carried on). The footer in transcript mode reads "Showing detailed transcript" at 160 columns and at 60, and the prompt view's never does. `isShowing` reads only the screen's last row with text, since a conversation can quote the footer. Claude clears only its screen before a write-out, not the scrollback.
 
-The footer is the one part Claude does not document, so it is the part an update can break. If Ctrl+O moves the screen and the footer never shows, the host presses Ctrl+O again so Claude is not left in a view nothing recognizes, answers `unrecognized-view`, and main reports it to Sentry once per agent per launch (`src/main/pty/history-view-report.ts`). The bar then keeps the on-screen search. A Ctrl+O that moves nothing (a dialog that ignores it) is `did-not-open` and is not reported.
+Measured on 2.1.328 on Linux (WSL2, tmux, 120 by 40, fullscreen renderer): idle, the footer row starts `Showing detailed transcript · ctrl+o to toggle`, as on Windows. With a turn streaming, and in the pause before a stream starts, the same row reads `working · Showing detailed transcript · ctrl+o to toggle`. With a permission prompt open it starts with the footer, as idle. A footer read only at the row's start passed a view opened mid-turn for an unrecognized one, so the host pressed Ctrl+O again and main filed Sentry DESKTOP-5K. `[` wrote the conversation out and Ctrl+O brought Claude back in all four. The footer check now accepts a short status and ` · ` ahead of the footer.
+
+The footer is the one part Claude does not document, so it is the part an update can break. If Ctrl+O moves the screen and the footer never shows, the host presses Ctrl+O again so Claude is not left in a view nothing recognizes, answers `unrecognized-view`, and main reports it to Sentry once per agent per launch (`src/main/pty/history-view-report.ts`), with `agent_cli_version` and `place` (`local`, `wsl`, `ssh`). The bar then keeps the on-screen search. A Ctrl+O that moves nothing (a dialog that ignores it) is `did-not-open` and is not reported. A spinner or a status row repaints on its own, so the host takes a second look one poll before the toggle and leaves out the rows that changed between the two looks. At least 3 other rows must change for the screen to count as moved. Measured in a 40-row terminal, a one-turn conversation's view changed 8 rows and one opened mid-turn 37, while a spinner or status row is one or two. A screen whose height changed counts as moved.
 
 Known limits:
 
-- Measured on Windows only. The keys and the footer are Claude's own on every platform, but macOS and Linux have not been run.
+- Measured on Windows and Linux. The keys and the footer are Claude's own on every platform, but macOS has not been run.
 - The pane shows a snapshot while the bar is open. A permission prompt that opens meanwhile shows only as "dialog waiting" in Claude's footer; the card shows the waiting state as usual.
 - A resize or a window change while the bar is open reloads the terminal from what the pty host kept (its 512 KB ring, or the parsed grid and 500 lines), so part of the written-out conversation can drop out until the bar is opened again. The no-matches line reports the real line count.
 - The bar asks for the view when it opens over the alternate screen. One opened before the agent enters it (a shell that starts Claude while the bar is up) searches the screen until the bar is closed and opened again.

@@ -1,5 +1,5 @@
 import type { AnswerStreamEvent } from './shared/cli-answer';
-import type { CliPlace, CliTarget } from './shared/cli-target';
+import type { CliPlace, CliTarget, SshCliPlace } from './shared/cli-target';
 import type { RemoteFileDeclaration } from './shared/remote-files';
 import type { BackgroundCommandSupport } from '../../shared/background-command-spec';
 import type { AgentAccountSupport } from '../accounts/account-support';
@@ -33,6 +33,7 @@ import type {
   TranscriptPageUnavailableReason,
   StoredCliTarget,
   SessionIdCreation,
+  AgentStartupScreen,
 } from '../../shared/types';
 import type { UserSetupMatch } from '../../shared/user-configuration-error';
 
@@ -366,6 +367,12 @@ export interface CommandOptions {
    * through `buildSessionEnv`. Null or absent: the agent's own login, as before accounts.
    */
   account?: ResolvedAccount | null;
+  /**
+   * Text the agent is told as its session starts, with no turn of its own (task #1248): the
+   * account a moved session now runs on. Only an adapter that says `deliversSessionStartContext`
+   * reads it; any other leaves it unread, and its caller falls back to the prompt.
+   */
+  sessionStartContext?: string;
 }
 
 /** Agent-agnostic spawn options - renames `cliPath` to `agentPath`. */
@@ -1126,6 +1133,26 @@ export interface AgentAdapter {
   }): Promise<boolean>;
 
   /**
+   * Optional: `proveConversationGone` for a conversation on an SSH host, asked of
+   * the host itself through `place.files` (only the host proves a path absent,
+   * `.claude/rules/ssh-remote.md`). Its own method, not a branch of the one above,
+   * because an adapter that implements that one against this computer would read
+   * the mirror's missing copy as gone.
+   *
+   * `reportedHostPaths` are the transcript paths the agent reported, as the host
+   * wrote them (newest first). The guard never asks with none, so no adapter judges
+   * by a default location. Return true only on the host's own
+   * answer that the conversation's file is nowhere it could be, through existing
+   * helper calls only (a relay rejoins an older helper daemon with no version
+   * check). Anything else, a dropped link or a timeout included, is false.
+   */
+  proveConversationGoneOnHost?(params: {
+    agentSessionId: string;
+    reportedHostPaths: ReadonlyArray<string>;
+    place: SshCliPlace;
+  }): Promise<boolean>;
+
+  /**
    * Optional: parse the agent's native session history into agent-agnostic
    * `TranscriptEntry[]` for the MCP `get_transcript` structured format. The
    * adapter owns ALL format and location knowledge (which JSONL/JSON/SQLite
@@ -1409,6 +1436,15 @@ export interface AgentAdapter {
   }): Promise<Record<string, number> | null>;
 
   /**
+   * Optional: the adapter hands `CommandOptions.sessionStartContext` to the model as the session
+   * starts, a resumed one included, with no turn of its own (task #1248). A session moved to
+   * another account is told the account this way; for an agent without it, the move puts the
+   * notice, with no account named, in front of the prompt it sends anyway, and an idle move tells
+   * it nothing.
+   */
+  readonly deliversSessionStartContext?: boolean;
+
+  /**
    * Optional: whether the agent's transcript already holds the result of every tool call in the
    * message that made `toolUseId`, so a restart there loses none of them. A session moved to
    * another account mid-turn restarts only once this answers true (`account-session-move.ts`);
@@ -1533,6 +1569,23 @@ export interface AgentAdapter {
    * per `agent-adapters-boundary`.
    */
   namesMissingConversation?(finalOutput: string, agentSessionId: string): boolean;
+
+  /**
+   * Optional: the screen this CLI drew before it started and then waited on, read
+   * from its final output. That makes the launch class `startup_screen`, with the
+   * screen as its `startup_screen` tag. Such a screen holds the agent before its
+   * hooks run, so the launch otherwise reads as `other` with no sign the agent ran
+   * (Sentry DESKTOP-2J). A launch that showed one is not judged on it: a person
+   * watching the terminal can answer it.
+   *
+   * Match the CLI's own measured words, and enough of the screen's frame that a
+   * typed prompt quoting one sentence cannot match. Leave this out with no
+   * measured wording.
+   *
+   * An agent-specific string in an adapter, surfaced through this generic shape,
+   * per `agent-adapters-boundary`.
+   */
+  namesStartupScreen?(finalOutput: string): AgentStartupScreen | null;
 
   /**
    * Optional: whether a SLASH-prefixed `auto_command` can be verified in this

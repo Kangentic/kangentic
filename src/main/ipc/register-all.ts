@@ -15,6 +15,11 @@ import { ProjectGroupRepository } from '../db/repositories/project-group-reposit
 import { SessionManager } from '../pty/session-manager';
 import { setImportScriptShellLookup } from '../boards';
 import { UtilityPtyHostTransport } from '../pty/host/utility-pty-host-transport';
+import { setSqliteBusyContextSource } from '../analytics/error-reporting';
+import { buildSqliteBusyContext, SQLITE_BUSY_LOOKBACK_MS } from '../diagnostics/sqlite-busy-holders';
+import { setHostMemoryCensusRequester } from '../diagnostics/host-memory-census';
+import { requestHostMemoryCensus, requestPtyHostAppNapCheck } from '../pty/host/pty-host-client';
+import { setPtyHostAppNapCheckRequester } from '../platform/app-nap-main';
 import { PTY_HOST_STALL_AT_QUIT_FILE_NAME } from '../pty/host/pty-host-report';
 import { setOffMainExecutor } from '../utility-process/off-main-exec';
 import { setOffMainPtySpawner } from '../utility-process/off-main-pty';
@@ -122,6 +127,7 @@ import { getProjectRepos } from './helpers';
 import { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } from '../../shared/relay';
 import type { IpcContext } from './ipc-context';
 import { createRemoteHosting } from '../remote/remote-hosting';
+import { programUpdateSessionDeps } from './helpers/program-update-sessions';
 import type { McpHttpServerHandle } from '../agent/mcp-http-server';
 
 let context: IpcContext | null = null;
@@ -166,6 +172,16 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   const sessionManager = new SessionManager({ ptyHostTransport });
   setImportScriptShellLookup(() => sessionManager.getShell());
   ptyHostTransport.start();
+  // A `SQLITE_BUSY` report names who else may have held the lock: the
+  // retrieval worker's longest recent write hold, and whether the pty host's
+  // own watchdog saw its loop held (Sentry DESKTOP-5V).
+  setSqliteBusyContextSource(() => buildSqliteBusyContext(ptyHostTransport.hostHeldWithin(SQLITE_BUSY_LOOKBACK_MS)));
+  // The low-memory census (Sentry DESKTOP-5C/5P) goes to the host over this
+  // transport: the session manager's client is its own, and a second client
+  // on the transport would take its events.
+  setHostMemoryCensusRequester((request, timeoutMs) => requestHostMemoryCensus(ptyHostTransport, request, timeoutMs));
+  // macOS: main's App Nap self-check asks the host to begin and end one of its own.
+  setPtyHostAppNapCheckRequester((timeoutMs) => requestPtyHostAppNapCheck(ptyHostTransport, timeoutMs));
   // What each agent CLI answered on an earlier launch, so listing the agents
   // starts no CLI nobody is using (agent-probe-store.ts). Main is the only
   // process that turns it on.
@@ -206,7 +222,9 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
     },
     // A project opened before its host connected kept its paused tasks resumable; resume them now.
     // It catches and reports its own failure (remote_projects), so it never rejects.
-    onHostFirstConnected: (hostId) => { void recoverRemoteProjectsOnHost(requireContext(), hostId); },
+    onHostFirstConnected: (hostId) => recoverRemoteProjectsOnHost(requireContext(), hostId),
+    // After an update of the app, a host's older program is replaced once its agents are between turns.
+    programUpdateSessions: programUpdateSessionDeps(requireContext),
   });
   // After startup, not before the window: a host that is down must never delay it.
   setImmediate(() => void remoteHosting.connectAll().catch((error: unknown) => {

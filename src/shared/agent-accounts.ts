@@ -25,6 +25,13 @@ export function rateLimitWindowKey(rateLimitWindow: Pick<RateLimitWindow, 'id' |
  */
 export type AgentAccountKind = 'default' | 'folder' | 'key-file';
 
+const AGENT_ACCOUNT_KINDS: Readonly<Record<AgentAccountKind, true>> = { default: true, folder: true, 'key-file': true };
+
+/** Whether a value is an account kind, for a value that arrives typed but unchecked. */
+export function isAgentAccountKind(value: unknown): value is AgentAccountKind {
+  return typeof value === 'string' && Object.hasOwn(AGENT_ACCOUNT_KINDS, value);
+}
+
 /**
  * What the last check found. Only `ok` accounts take new sessions.
  * - `signed-out`: the folder exists but its login is gone or expired.
@@ -88,6 +95,29 @@ export function accountDisplayName(account: Pick<AgentAccount, 'email' | 'keyFil
   return account.email ?? account.keyFilePath?.split(/[\\/]/).pop() ?? null;
 }
 
+/**
+ * A window still counts until its reset passes; after that the CLI has not reported it again. A
+ * window with no reset time (`resetsAt` 0, a CLI that reports none) never expires by the clock:
+ * it counts until a later report replaces it. Main's `hasRoom` and `accountFreesAt` both read
+ * windows through this, so a refusal and the time it names never disagree.
+ */
+export function isLiveRateLimitWindow(rateLimitWindow: RateLimitWindow, nowSeconds: number): boolean {
+  return rateLimitWindow.resetsAt <= 0 || rateLimitWindow.resetsAt > nowSeconds;
+}
+
+/**
+ * When an account at its limit has usage again: the latest reset among its live windows at 100%,
+ * since it takes a session only once every full window has reset. Null when no window is full, or
+ * when a full window reports no reset time, so nobody knows when it frees. Main orders full
+ * accounts by this and names it when it refuses one, and the Accounts tab's tip names it too.
+ */
+export function accountFreesAt(rateLimitWindows: readonly RateLimitWindow[], nowSeconds: number): number | null {
+  const full = rateLimitWindows.filter((rateLimitWindow) =>
+    rateLimitWindow.usedPercentage >= 100 && isLiveRateLimitWindow(rateLimitWindow, nowSeconds));
+  if (full.length === 0 || full.some((rateLimitWindow) => rateLimitWindow.resetsAt <= 0)) return null;
+  return Math.max(...full.map((rateLimitWindow) => rateLimitWindow.resetsAt));
+}
+
 export type AgentAccountOrderMode = 'automatic' | 'manual';
 
 /** Global (System) settings for accounts: `AppConfig.agent.accounts`. */
@@ -139,7 +169,7 @@ export type AgentAccountKeyFileResult =
 
 /** How a Switch to ended, once the agent's running sessions have each been looked at once. */
 export interface AgentAccountSwitchResult {
-  /** The account is now #1. False when it is no longer in the list. */
+  /** The account is now #1. False when it is no longer in the list, cannot run, or is at its limit. */
   ok: boolean;
   agent: string | null;
   /** The account as its row names it (its email, or its key file), when it has a name. */
@@ -217,6 +247,11 @@ export interface AgentAccountsList {
   cards: AgentAccountsCard[];
   /** The cards come from this run's CLI check, so an empty list means no agent has accounts. */
   checked: boolean;
+  /**
+   * The name each account removed from the list had, by its id (task #1248). A task's artifact
+   * links name the account they were published from, and that login can still open them.
+   */
+  removedNames: Record<string, string>;
 }
 
 /** One agent the last checked list held, saved between launches for the next launch's first answer. */

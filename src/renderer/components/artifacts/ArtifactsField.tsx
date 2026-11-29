@@ -10,6 +10,8 @@ import { listArtifacts, MAX_TASK_ARTIFACTS } from '../../../shared/task-artifact
 import type { TaskArtifact, TaskArtifactChanges } from '../../../shared/types';
 import { draftAddArtifact, draftNameOf, draftRemoveArtifact, draftRenameArtifact, linksToAdd, previewArtifacts } from './artifact-draft';
 import { hasArtifactsFocusRequest, takeArtifactsFocus } from './artifacts-focus';
+import { useArtifactAccountNames } from './useArtifactAccountNames';
+import { formatPublishTime } from '../../lib/datetime';
 
 interface ArtifactsFieldProps {
   taskId: string;
@@ -26,8 +28,10 @@ const ROW_BUTTON_CLASS = 'rounded p-1.5 text-fg-faint transition-colors hover:bg
  * A task's artifacts in its edit form (#1056): one row per link, then a
  * dashed Add artifact row.
  *
- * A row is the tool's mark, the artifact's name, its link, a pencil and
- * remove. It is a row, not a field: the first build drew every name as a
+ * A row is the tool's mark, the artifact's name over its link, a pencil and
+ * remove. Under the name, beside the link, a task whose links came from two
+ * accounts names the account and when it was published (task #1248). It is a
+ * row, not a field: the first build drew every name as a
  * full-width input, the same shape as the Pull request field above and the add
  * field below, so the section read as a stack of link fields. The pencil turns
  * the name into a field in place (Enter keeps it, Escape puts it back). An
@@ -54,7 +58,8 @@ export function ArtifactsField({ taskId, artifacts, changes, onChange }: Artifac
   const [renaming, setRenaming] = useState<{ url: string; nameBefore: string } | null>(null);
 
   const shown = useMemo(() => previewArtifacts(artifacts, changes), [artifacts, changes]);
-  const items = useMemo(() => listArtifacts(shown), [shown]);
+  const accountNameOf = useArtifactAccountNames(shown);
+  const items = useMemo(() => listArtifacts(shown, accountNameOf), [shown, accountNameOf]);
   const full = shown.length >= MAX_TASK_ARTIFACTS;
 
   // "Edit artifacts" opened the form to get here: bring the section into view
@@ -168,47 +173,69 @@ export function ArtifactsField({ taskId, artifacts, changes, onChange }: Artifac
             const isRenaming = renamingUrl === url;
             // No name of its own: the name the card shows is the link, so the row shows the link once.
             const linkOnly = !isRenaming && item.name === shortLink;
+            // The link opens the artifact, the way its chip does. Its tip names
+            // the tool, which the row itself only draws as a mark.
+            const link = (
+              <Tooltip label={item.tool} destination={url} rows={opener.rows}>
+                <button
+                  type="button"
+                  onClick={(event) => opener.open(url, event)}
+                  className={`min-w-0 truncate text-left text-fg-muted hover:text-fg-tertiary hover:underline focus:outline-none focus-visible:underline ${
+                    linkOnly ? 'self-start text-sm' : 'text-xs'
+                  }`}
+                  style={{ maxWidth: '100%' }}
+                  data-testid="artifact-link"
+                >
+                  {shortLink}
+                </button>
+              </Tooltip>
+            );
+            const accountLine = item.account && (
+              <>
+                <span className="min-w-0 shrink truncate text-fg-faint" data-testid="artifact-row-account">{item.account.name}</span>
+                <span className="shrink-0 whitespace-nowrap text-fg-faint">{formatPublishTime(item.account.publishedAt)}</span>
+              </>
+            );
             return (
+              // Two lines (task #1248): the name over the account and time, when
+              // the task's links span accounts, and the link. The name gets the
+              // row's whole width.
               <div
                 key={url}
-                className="grid h-9 grid-cols-[16px_minmax(0,340px)_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 rounded-md bg-surface-hover/40 pl-3 pr-1"
+                className="grid grid-cols-[16px_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 rounded-md bg-surface-hover/40 py-2 pl-3 pr-1"
                 data-testid="artifact-row"
                 data-artifact-url={url}
               >
                 <span className="flex text-fg-muted"><ArtifactPlatformLogo platformId={item.platformId} size={16} /></span>
-                {isRenaming && (
-                  <input
-                    ref={renameInputRef}
-                    type="text"
-                    value={draftNameOf(changes, item.artifact)}
-                    // The name it shows when none is typed: the one in the link, else the link cut short.
-                    placeholder={artifactNameFromUrl(url) ?? shortLink}
-                    onChange={(event) => onChange(draftRenameArtifact(changes, artifacts, url, event.target.value))}
-                    onKeyDown={handleRenameKeyDown}
-                    onBlur={() => setRenaming(null)}
-                    aria-label={t`Artifact name`}
-                    className="h-7 min-w-0 rounded border border-accent bg-surface-control px-2 text-sm font-medium text-fg placeholder-fg-faint focus:outline-none"
-                    data-testid="artifact-name-input"
-                  />
-                )}
-                {!isRenaming && !linkOnly && (
-                  <span className="truncate text-sm font-medium text-fg" data-testid="artifact-name">{item.name}</span>
-                )}
-                {/* The link opens the artifact, the way its chip does. Its tip
-                    names the tool, which the row itself only draws as a mark. */}
-                <Tooltip label={item.tool} destination={url} rows={opener.rows}>
-                  <button
-                    type="button"
-                    onClick={(event) => opener.open(url, event)}
-                    className={`min-w-0 justify-self-start truncate text-left text-fg-muted hover:text-fg-tertiary hover:underline focus:outline-none focus-visible:underline ${
-                      linkOnly ? 'col-span-2 text-sm' : 'text-xs'
-                    }`}
-                    style={{ maxWidth: '100%' }}
-                    data-testid="artifact-link"
-                  >
-                    {shortLink}
-                  </button>
-                </Tooltip>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  {isRenaming && (
+                    <input
+                      ref={renameInputRef}
+                      type="text"
+                      value={draftNameOf(changes, item.artifact)}
+                      // The name it shows when none is typed: the one in the link, else the link cut short.
+                      placeholder={artifactNameFromUrl(url) ?? shortLink}
+                      onChange={(event) => onChange(draftRenameArtifact(changes, artifacts, url, event.target.value))}
+                      onKeyDown={handleRenameKeyDown}
+                      onBlur={() => setRenaming(null)}
+                      aria-label={t`Artifact name`}
+                      className="h-7 min-w-0 rounded border border-accent bg-surface-control px-2 text-sm font-medium text-fg placeholder-fg-faint focus:outline-none"
+                      data-testid="artifact-name-input"
+                    />
+                  )}
+                  {!isRenaming && !linkOnly && (
+                    <span className="truncate text-sm font-medium text-fg" data-testid="artifact-name">{item.name}</span>
+                  )}
+                  {/* A link with no name of its own is the row's first line, so its account line
+                      still follows it, as the menu shows one. */}
+                  {linkOnly && link}
+                  {(!linkOnly || accountLine) && (
+                    <div className="flex min-w-0 items-baseline gap-3 text-xs leading-4">
+                      {accountLine}
+                      {!linkOnly && link}
+                    </div>
+                  )}
+                </div>
                 <Tooltip label={isRenaming ? '' : t`Rename artifact`}>
                   <button
                     type="button"

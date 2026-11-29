@@ -160,6 +160,8 @@ vi.mock('../../src/main/workflows/workflow-agent', async (importOriginal) => ({
 }));
 
 import { cleanupProject } from '../../src/main/ipc/handlers/projects';
+import { retrievalService } from '../../src/main/retrieval/retrieval-service';
+import { retrievalClient } from '../../src/main/retrieval/retrieval-client';
 import {
   __resetPendingConversationExpiredForTest,
   queueConversationExpired,
@@ -247,5 +249,30 @@ describe('cleanupProject and the expired-conversation queue', () => {
 
     expect(takeConversationExpired(PROJECT_ID)).toEqual([]);
     expect(takeConversationExpired(OTHER_PROJECT_ID)).toEqual([otherNotice]);
+  });
+});
+
+describe('cleanupProject stops the project\'s retrieval work before the worker closes its database', () => {
+  // Sentry DESKTOP-61: the storage upkeep went on to its next step for a project
+  // being deleted. `retrievalService.stop(projectId)` cancels that project's
+  // upkeep and open sweep (`retrieval-service-storage-upkeep-stop.test.ts`);
+  // this pins that the delete calls it, and before `retrievalClient.closeProject`,
+  // on both branches. Red-green: drop `retrievalService.stop(projectId)` from
+  // `cleanupProject` and both cases fail.
+  it.each([
+    { branch: 'the folder is gone', folderExists: false },
+    { branch: 'the folder exists', folderExists: true },
+  ])('when $branch', async ({ folderExists }) => {
+    vi.mocked(retrievalService.stop).mockClear();
+    vi.mocked(retrievalClient.closeProject).mockClear();
+    if (folderExists) state.existingPaths.add(PROJECT_PATH);
+
+    await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
+
+    expect(retrievalService.stop).toHaveBeenCalledWith(PROJECT_ID);
+    expect(retrievalClient.closeProject).toHaveBeenCalledWith(PROJECT_ID);
+    const stoppedAt = vi.mocked(retrievalService.stop).mock.invocationCallOrder[0];
+    const closedAt = vi.mocked(retrievalClient.closeProject).mock.invocationCallOrder[0];
+    expect(stoppedAt).toBeLessThan(closedAt);
   });
 });

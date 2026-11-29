@@ -28,6 +28,7 @@ import { skipConsoleListHelper } from '../spawn/conpty-console-list';
 import { loadWin32OrphanApi } from '../process-tag/win32-reader';
 import { createTaggedProcessReader } from '../process-tag/reader-factory';
 import { PtyHostCore } from './pty-host-core';
+import { createAppNapActivity, importKoffiForAppNap } from '../../platform/app-nap-activity';
 import { HostHandledErrors } from './host-handled-error';
 import { createTranscriptSinkFor } from './host-transcript-sink';
 import { HostRouter } from '../../remote/host-router';
@@ -158,6 +159,9 @@ function initialize(message: PtyHostInitMessage): void {
     // macOS runs `lsappinfo` during a reap; it starts on the spawn worker too.
     createTaggedProcessReader: () => createTaggedProcessReader(process.platform, { runTool: runToolThrough(spawnServiceOf()) }),
     loadOrphanApi: () => loadWin32OrphanApi(),
+    // macOS: this host's own App Nap opt-out while an agent works. koffi loads
+    // here on darwin only, at the first begin or main's self-check.
+    createAppNapActivity: (reporter) => createAppNapActivity({ platform: process.platform, loadKoffi: importKoffiForAppNap, reporter }),
     // POSIX only (the core ignores it on Windows): the shell's descendants
     // before a kill, for a reap's agent-exit wait (`exited-root-wait.ts`).
     listProcessesBeforeKill: () => preKillProcessTable.list(),

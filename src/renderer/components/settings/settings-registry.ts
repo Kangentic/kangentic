@@ -63,7 +63,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'theme', tabId: 'theme', label: msg`Theme`, description: msg`Hover a tile to try it on the whole app, click to keep it.`, scope: 'project', keywords: ['color', 'scheme', 'appearance', 'swatch', 'dark', 'light', 'kangentic', ...NAMED_THEMES.map((theme) => theme.label.toLowerCase())] },
 
   // ── Accounts ──
-  { id: 'accounts.orderMode', tabId: 'accounts', label: msg`Order`, description: msg`Automatic puts the soonest reset first.`, scope: 'global', section: msg`Account switching`, keywords: ['account', 'accounts', 'order', 'run order', 'automatic', 'manual', 'reset', 'subscription', 'priority', 'first'] },
+  { id: 'accounts.orderMode', tabId: 'accounts', label: msg`Order`, description: msg`Soonest reset first, full accounts last.`, scope: 'global', section: msg`Account switching`, keywords: ['account', 'accounts', 'order', 'run order', 'automatic', 'manual', 'reset', 'subscription', 'priority', 'first', 'full', 'limit'] },
   { id: 'accounts.autoSwitchAtLimit', tabId: 'accounts', label: msg`Automatically switch accounts at the usage limit`, description: msg`Sessions at 100% continue on the next account in the list.`, scope: 'global', section: msg`Account switching`, keywords: ['account', 'accounts', 'switch', 'limit', 'usage', 'rate limit', 'run order', '100%', 'continue', 'subscription', 'automatic'] },
   { id: 'accounts.list', tabId: 'accounts', label: msg`Accounts`, description: msg`Sign in to more than one account per agent and choose the order they run in.`, scope: 'global', keywords: ['account', 'accounts', 'login', 'log in', 'sign in', 'subscription', 'plan', 'usage', 'limit', 'api key', 'claude', 'codex', 'switch', 'add account'] },
 
@@ -203,6 +203,11 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   // that are waiting on you."
   { id: 'agent.idleTimeoutEnabled', tabId: 'performance', label: msg`When idle`, description: msg`Pause an agent waiting on you this long, unless its task is open.`, scope: 'global', section: msg`Pausing agents`, keywords: ['idle', 'timeout', 'pause', 'suspend', 'agents', 'minutes', 'inactive'] },
   { id: 'agent.idleTimeoutMinutes', tabId: 'performance', label: msg`Minutes idle`, description: msg`How long an agent waits on you before the idle timer pauses it.`, scope: 'global', section: msg`Pausing agents`, keywords: ['idle timeout', 'minutes', 'pause', 'suspend', 'timeout'] },
+
+  // ── Performance > Stay awake ──
+  // The card shows its own one-line description; this longer one is what search
+  // and the docs show, and the only place the switch's limits are said.
+  { id: 'stayAwake', tabId: 'performance', label: msg`Stay awake`, description: msg`Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps.`, scope: 'global', keywords: ['sleep', 'awake', 'idle', 'suspend', 'power', 'battery', 'lid', 'caffeinate', 'insomnia', 'keep awake'] },
 
   // ── Behavior > Windows ──
   { id: 'windowLightDismiss', tabId: 'behavior', label: msg`Close on outside click`, description: msg`Click empty space outside a task window to close it. Controls, task cards, and running terminals still act on the first click. The agent keeps running and reattaches when you reopen the task.`, scope: 'global', section: msg`Windows`, keywords: ['dismiss', 'click outside', 'window', 'peek', 'close', 'light dismiss', 'task window'] },

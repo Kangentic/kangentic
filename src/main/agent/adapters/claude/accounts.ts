@@ -14,6 +14,7 @@ import {
   type SharedEntry,
   type UsageCacheAge,
 } from '../../../accounts/account-support';
+import { withoutByteOrderMark } from '../../../accounts/byte-order-mark';
 import type { RateLimitWindow } from '../../../../shared/types';
 import { execRunFailureOf } from '../../../utility-process/off-main-exec';
 import { isKangenticMadeFolder } from '../../shared/kangentic-made-folder';
@@ -176,6 +177,133 @@ export function claudeUserConfigParts(state: Record<string, unknown>): Record<st
 
 const NOTHING_REMOVED: DeriveContext = { removedFromHome: new Set() };
 
+/** Settings maps whose entries are each a part: an environment variable, an enabled plugin. */
+const SETTINGS_MAPS_BY_ENTRY = new Set(['env', 'enabledPlugins']);
+
+/** Permission lists whose rules are each a part, so a rule added in the home and one added on the account both stay. */
+const PERMISSION_RULE_LISTS = new Set(['allow', 'deny', 'ask']);
+
+/**
+ * What a user sets in Claude's `settings.json`, as the parts a refresh keeps or replaces one by
+ * one: each top-level key, except each environment variable (`env/<name>`), each plugin
+ * (`enabledPlugins/<id>`), each permission rule (`permissions/allow/<rule>`) and each other
+ * permission key (`permissions/<key>`). An empty map or list, or one that is not the shape Claude
+ * documents, is one part under its own name. A rule listed twice is one part, and is written back
+ * once. `settingsFromParts` reads these names back, so the two change together.
+ *
+ * Claude also writes this file by itself. Measured on 2.1.332 with a temp `CLAUDE_CONFIG_DIR`
+ * and no login: one start rewrote a legacy `model` id to `opus` and moved an accepted bypass
+ * prompt out of `.claude.json` as `skipDangerousModePermissionPrompt`. A part the account changed
+ * stays, so such a write is kept rather than replaced and reported at every spawn.
+ */
+export function claudeSettingsParts(settings: Record<string, unknown>): Record<string, unknown> {
+  const parts: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(settings)) {
+    if (value === undefined) continue;
+    if (SETTINGS_MAPS_BY_ENTRY.has(key) && isPlainRecord(value) && Object.keys(value).length > 0) {
+      for (const [name, entryValue] of Object.entries(value)) parts[`${key}/${name}`] = entryValue;
+    } else if (key === 'permissions' && isPlainRecord(value) && Object.keys(value).length > 0) {
+      for (const [permissionKey, permissionValue] of Object.entries(value)) {
+        const rules = Array.isArray(permissionValue) && PERMISSION_RULE_LISTS.has(permissionKey) ? permissionValue : null;
+        if (rules && rules.length > 0 && rules.every((rule) => typeof rule === 'string')) {
+          for (const rule of rules) parts[`permissions/${permissionKey}/${rule}`] = true;
+        } else {
+          parts[`permissions/${permissionKey}`] = permissionValue;
+        }
+      }
+    } else {
+      parts[key] = value;
+    }
+  }
+  return parts;
+}
+
+/**
+ * A settings file's text as an object, or null. A leading byte order mark, which some Windows
+ * editors save, is no content: `JSON.parse` refuses it, and the home's file would read as
+ * unreadable at every refresh, so no change of the home's would reach an account.
+ */
+export function parseSettingsText(text: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(withoutByteOrderMark(text));
+    return isPlainRecord(parsed) ? parsed : null;
+  } catch {
+    // report-ok: text that is not JSON is an answer the refresh judges (unreadable), not a failure.
+    return null;
+  }
+}
+
+/**
+ * Settings built from `claudeSettingsParts` parts, in their order: a part's map or list is made
+ * where it first appears. Each map and rule list is copied once and then filled in place, so a
+ * value a part carried from the home's or the account's file is never changed, and a list of N
+ * rules costs N steps.
+ */
+function settingsFromParts(parts: Record<string, unknown>): Record<string, unknown> {
+  const settings: Record<string, unknown> = {};
+  const builtMaps = new Map<string, Record<string, unknown>>();
+  const builtRuleLists = new Map<string, { rules: unknown[]; written: Set<unknown> }>();
+  // A whole-map part placed after the map was built replaces it, so the next entry copies again.
+  const builtMap = (key: string): Record<string, unknown> => {
+    const built = builtMaps.get(key);
+    if (built && settings[key] === built) return built;
+    const existing = settings[key];
+    const made: Record<string, unknown> = isPlainRecord(existing) ? { ...existing } : {};
+    builtMaps.set(key, made);
+    settings[key] = made;
+    return made;
+  };
+  for (const [part, value] of Object.entries(parts)) {
+    const [head, ...rest] = part.split('/');
+    if (rest.length === 0 || (!SETTINGS_MAPS_BY_ENTRY.has(head) && head !== 'permissions')) {
+      settings[part] = value;
+    } else if (head !== 'permissions' || rest.length === 1) {
+      builtMap(head)[rest.join('/')] = value;
+    } else {
+      const permissions = builtMap(head);
+      const [permissionKey, ...ruleWords] = rest;
+      const rule = ruleWords.join('/');
+      let list = builtRuleLists.get(permissionKey);
+      if (!list || permissions[permissionKey] !== list.rules) {
+        const existing = permissions[permissionKey];
+        const rules: unknown[] = Array.isArray(existing) ? [...existing] : [];
+        list = { rules, written: new Set(rules) };
+        builtRuleLists.set(permissionKey, list);
+        permissions[permissionKey] = rules;
+      }
+      if (!list.written.has(rule)) {
+        list.rules.push(rule);
+        list.written.add(rule);
+      }
+    }
+  }
+  return settings;
+}
+
+/**
+ * The account's `settings.json`: the default home's, with each part the account changed by itself
+ * since the last refresh (`accountOwnParts`) kept as the account has it, or kept removed. A part
+ * the home changed too is the home's. Rules keep the home's order, with the account's own after.
+ */
+export function deriveClaudeSettings(
+  source: Record<string, unknown>,
+  current: Record<string, unknown>,
+  context: DeriveContext = NOTHING_REMOVED,
+): Record<string, unknown> {
+  const ownParts = context.accountOwnParts ?? new Set<string>();
+  if (ownParts.size === 0) return { ...source };
+  const accountParts = claudeSettingsParts(current);
+  const parts = claudeSettingsParts(source);
+  for (const part of ownParts) {
+    if (Object.hasOwn(accountParts, part)) {
+      parts[part] = accountParts[part];
+    } else {
+      delete parts[part];
+    }
+  }
+  return settingsFromParts(parts);
+}
+
 /**
  * The account's `.claude.json`: every shared answer from the default home (onboarding, trusted
  * folders, MCP servers), and its own login fields and caches untouched. A folder trusted only in
@@ -238,10 +366,21 @@ const SHARED_ENTRIES: readonly SharedEntry[] = [
   // one is never a link. A resume carries the conversation's plan file in (`carryConversation`).
   { name: 'plans', how: 'own-dir' },
   { name: 'history.jsonl', how: 'hardlink-file', conversationBearing: false },
-  // Claude saves these by replacing the file, which would break a link. Both hold what a user
-  // sets (`/config` options, the model, enabled plugins, permission rules, a status line, key
-  // bindings), so a copy that replaces a change made from a session on the account is reported.
-  { name: 'settings.json', how: 'copy-file', reportReplaced: true },
+  // Claude saves these two by replacing the file, which would break a link, so neither is linked.
+  // `settings.json` (`/config` options, the model, enabled plugins, permission rules, a status
+  // line) is built part by part, so what the account changed stays on that account until the
+  // home changes the same part (Sentry DESKTOP-65). It has no `lock`, because Claude takes none on
+  // this file. `keybindings.json` is a whole copy, and a copy that replaces a change made from a
+  // session on the account is reported.
+  {
+    name: 'settings.json',
+    how: 'derive-json',
+    derive: deriveClaudeSettings,
+    userParts: claudeSettingsParts,
+    keepAccountParts: true,
+    parse: parseSettingsText,
+    writeSource: 'agent_account_settings',
+  },
   { name: 'keybindings.json', how: 'copy-file', reportReplaced: true },
   {
     // An import, not a copy: Claude already loads ~/.claude/CLAUDE.md as a parent folder's memory
@@ -508,18 +647,26 @@ async function readClaudePlanDisplayName(home: string | null): Promise<string | 
  */
 async function identifyClaudeAccount(cliPath: string, home: string | null): Promise<AccountIdentity> {
   let output: string;
+  let runError: unknown;
   let runFailed = false;
   try {
     output = await runClaudeCli(cliPath, ['auth', 'status'], 30_000, homeEnv(home));
   } catch (error) {
     // report-ok: a signed-out home exits non-zero, so its printed answer is read below, and a run
-    // with no answer throws `IdentityReadError`, which the account service reports.
+    // with no answer throws `IdentityReadError` carrying this error. The account service reports
+    // it from the second failed run in a row for the account.
     const failure = error as { stdout?: unknown; killed?: unknown };
     output = failure.killed !== true && typeof failure.stdout === 'string' ? failure.stdout : '';
+    runError = error;
     runFailed = true;
   }
   const identity = parseClaudeAuthStatus(output);
-  if (!identity) throw new IdentityReadError(runFailed ? 'run-failed' : 'unreadable');
+  if (!identity && runFailed) {
+    // The error and how the run ended go on with it: a timeout on a busy machine, an exit and a
+    // CLI that would not start all read `run-failed`, and the report could not tell them apart.
+    throw new IdentityReadError('run-failed', { cause: runError, runFailure: execRunFailureOf(runError) });
+  }
+  if (!identity) throw new IdentityReadError('unreadable');
   if (!identity.signedIn) return identity;
   // The name the user knows their plan by, when Claude has recorded one; the tier otherwise.
   const displayName = await readClaudePlanDisplayName(home);

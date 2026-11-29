@@ -256,9 +256,17 @@ msgid "Open project folder"
 msgstr "Otwórz folder projektu"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+msgid "Page crashed"
+msgstr ""
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Page kept"
 msgstr "Strona zachowana"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+msgid "Page ran out of memory"
+msgstr ""
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

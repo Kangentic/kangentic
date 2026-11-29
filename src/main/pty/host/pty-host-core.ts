@@ -74,6 +74,7 @@ import {
   type TaskProbeResult,
 } from '../process-tag/tagged-reap';
 import type { TaggedProcessReader } from '../process-tag/process-scan';
+import { emptyCensus, type CensusLiveRoot, type HostMemoryCensusRequest, type HostMemoryCensusResult } from '../process-tag/memory-census';
 import {
   toPtyHostError,
   type HostExecRequest,
@@ -82,6 +83,7 @@ import {
   type PtyHostRawSpawnResult,
   type PtyHostDiagnostics,
   type PtyHostEvent,
+  type PtyHostHandledErrorCode,
   type PtyHostRequestMap,
   type PtyHostSpawnParams,
   type PtyHostSpawnResult,
@@ -90,6 +92,17 @@ import {
   type SeedFrameResult,
 } from './protocol';
 import { HostHandledErrors } from './host-handled-error';
+import type { AppNapActivity, AppNapCheckResult, AppNapFailureReporter, AppNapFailureStage } from '../../platform/app-nap-activity';
+import { AppNapHolder } from '../../platform/app-nap-holder';
+
+/** The fixed code each App Nap failure stage relays as. */
+const APP_NAP_HANDLED_ERROR_CODES: Record<AppNapFailureStage, PtyHostHandledErrorCode> = {
+  load: 'app_nap_load',
+  begin: 'app_nap_begin',
+  end: 'app_nap_end',
+  check: 'app_nap_check',
+  holder: 'app_nap_holder',
+};
 
 /** A renderer's port message, checked before it is trusted: the renderer is
  *  another process, and a malformed message is dropped, never thrown on. */
@@ -169,6 +182,14 @@ export interface PtyHostCoreDeps {
    * utility host passes it; the in-process core's fake PTYs kill at once.
    */
   listProcessesBeforeKill?: () => Promise<ProcessInfo[]>;
+  /**
+   * The App Nap opt-out this host holds while an agent works, on its own
+   * activities (`platform/app-nap-holder.ts`): DESKTOP-43 showed the host's
+   * thread clamped too, and a hold in main is not known to cover it. Only the
+   * utility host passes it, as with `loadOrphanApi`: the in-process core runs in
+   * main, which holds its own.
+   */
+  createAppNapActivity?: (reporter: AppNapFailureReporter) => AppNapActivity;
   /** Whether a pid names a live process; `process.kill(pid, 0)` unless a test swaps it. */
   isProcessAlive?: (pid: number) => boolean;
   /** Defaults to `process.platform`; the orphan cleanup runs only on win32. */
@@ -357,9 +378,17 @@ export class PtyHostCore {
   private orphanApiLoadFailureLogged = false;
   /** Failures main should hear of, relayed by a fixed code (`host-handled-error.ts`). */
   private readonly handledErrors: HostHandledErrors;
+  /** This host's App Nap opt-out and what holds it, when the utility host gave one. */
+  private readonly appNapActivity: AppNapActivity | null;
+  private readonly appNapHolder: AppNapHolder | null;
 
   constructor(private readonly deps: PtyHostCoreDeps) {
     this.handledErrors = new HostHandledErrors((event) => this.deps.emit(event));
+    const appNapRelayReporter: AppNapFailureReporter = {
+      report: (error, options) => this.handledErrors.report(APP_NAP_HANDLED_ERROR_CODES[options.tags.stage], error),
+    };
+    this.appNapActivity = deps.createAppNapActivity ? deps.createAppNapActivity(appNapRelayReporter) : null;
+    this.appNapHolder = this.appNapActivity ? new AppNapHolder({ activity: this.appNapActivity, reporter: appNapRelayReporter }) : null;
     this.spawnPty = deps.spawnPty ?? nodePty.spawn;
     this.now = deps.now ?? Date.now;
     // Loaded ahead, so the first PTY is pinned in the turn its pid is known.
@@ -914,10 +943,14 @@ export class PtyHostCore {
         return this.checkReportedProcesses((params as PtyHostRequestMap['checkReportedProcesses']['params']).identities) as Promise<PtyHostRequestMap[M]['result']>;
       case 'probeTaskProcesses':
         return this.probeTaskProcesses(params as TaskProbeRequest) as Promise<PtyHostRequestMap[M]['result']>;
+      case 'censusHostMemory':
+        return this.censusHostMemory(params as HostMemoryCensusRequest) as Promise<PtyHostRequestMap[M]['result']>;
       case 'awaitAgentExit':
         return this.awaitAgentExit((params as PtyHostRequestMap['awaitAgentExit']['params']).taskIds) as Promise<PtyHostRequestMap[M]['result']>;
       case 'spawnRaw':
         return this.spawnRaw(params as PtyHostRawSpawnParams) as PtyHostRequestMap[M]['result'] | Promise<PtyHostRequestMap[M]['result']>;
+      case 'appNapSelfCheck':
+        return this.appNapSelfCheck() as Promise<PtyHostRequestMap[M]['result']>;
       case 'devArmRoundTripProbe':
         if (!__KANGENTIC_DEV__) throw new Error(`${method} is dev-only`);
         return armRoundTripProbe((params as PtyHostRequestMap['devArmRoundTripProbe']['params']).durationMs) as PtyHostRequestMap[M]['result'];
@@ -1032,7 +1065,11 @@ export class PtyHostCore {
         return;
       case 'setActivity': {
         const session = this.sessions.get(command.sessionId);
-        if (session) session.activity = command.activity;
+        if (!session) return;
+        session.activity = command.activity;
+        // Every change main sees, so this host's App Nap hold follows main's. Only for a
+        // session this host holds: an id it never had, or dropped, would hold it for good.
+        this.appNapHolder?.noteActivity(command.sessionId, command.activity);
         return;
       }
       case 'setAgentSessionIdKnown': {
@@ -1078,6 +1115,7 @@ export class PtyHostCore {
         // after its exit-sequence grace (pty-teardown-grace), so killing here
         // would cut that grace short. Nothing writes the transcripts after this.
         this.shuttingDown = true;
+        this.appNapHolder?.dispose();
         this.stopStalePauseCheck();
         this.transcriptWriter.finalizeAll();
         this.disposeProcessTable();
@@ -1138,6 +1176,23 @@ export class PtyHostCore {
     const reaper = this.ensureTaggedReaper();
     if (!reaper) return Promise.resolve({ entries: [], failed: true });
     return reaper.probe(request);
+  }
+
+  /** Begin and end one App Nap activity here, for main's check after the launch settles. */
+  appNapSelfCheck(): Promise<AppNapCheckResult> {
+    if (!this.appNapActivity) return Promise.resolve({ outcome: 'unsupported', errorName: null });
+    return this.appNapActivity.selfCheck();
+  }
+
+  /**
+   * One read-only census of who holds the commit charge, at the start of a
+   * low-memory spell (`process-tag/memory-census.ts`). A host with no reader
+   * answers `failed`.
+   */
+  censusHostMemory(request: HostMemoryCensusRequest): Promise<HostMemoryCensusResult> {
+    const reaper = this.ensureTaggedReaper();
+    if (!reaper) return Promise.resolve(emptyCensus(process.platform === 'win32', true));
+    return reaper.census(request);
   }
 
   /**
@@ -1282,6 +1337,7 @@ export class PtyHostCore {
       this.taggedReaper = new TaggedReaper({
         reader,
         liveRootPids: () => this.liveRootPids(),
+        liveRoots: () => this.liveRoots(),
         onBatchStart: (kind) => this.deps.onBatchStarted?.(QUEUED_METHOD_OF[kind]),
         handledErrors: this.handledErrors,
       });
@@ -1291,14 +1347,19 @@ export class PtyHostCore {
 
   /** Every PTY this host still holds, session and raw, by root pid. */
   private liveRootPids(): number[] {
-    const pids: number[] = [];
+    return this.liveRoots().map((root) => root.pid);
+  }
+
+  /** Every PTY this host still holds, each with its session's task (null for a raw PTY). */
+  private liveRoots(): CensusLiveRoot[] {
+    const roots: CensusLiveRoot[] = [];
     for (const entry of this.ptys.values()) {
-      if (!entry.exited && entry.pty.pid > 0) pids.push(entry.pty.pid);
+      if (!entry.exited && entry.pty.pid > 0) roots.push({ pid: entry.pty.pid, taskId: entry.taskId });
     }
     for (const raw of this.rawPtys.values()) {
-      if (raw.pty.pid > 0) pids.push(raw.pty.pid);
+      if (raw.pty.pid > 0) roots.push({ pid: raw.pty.pid, taskId: null });
     }
-    return pids;
+    return roots;
   }
 
   /** End the process table's fallback PowerShell child, if one runs. */
@@ -1538,6 +1599,7 @@ export class PtyHostCore {
 
   private dropSession(sessionId: string): void {
     this.sessions.delete(sessionId);
+    this.appNapHolder?.noteSessionGone(sessionId);
     this.historyViews.remove(sessionId);
     this.clearDraft(sessionId);
     this.bufferManager.removeSession(sessionId);
@@ -1663,6 +1725,8 @@ export class PtyHostCore {
       this.clearDraft(entry.sessionId);
       // So did a history view: the next PTY's output is new output.
       this.historyViews.remove(entry.sessionId);
+      // A crash mid-turn sends no idle, so the exit ends this host's App Nap hold for it.
+      this.appNapHolder?.noteSessionGone(entry.sessionId);
     }
     this.backpressure.release(entry.sessionId);
     this.flushCoalesced(entry.sessionId);

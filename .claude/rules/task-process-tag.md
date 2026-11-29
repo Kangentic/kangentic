@@ -180,8 +180,10 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   and returns only the tag's value. Never return, log, or retain environment text, including a
   record or line that fails to parse.
 - **A command line never leaves a reader either.** It can carry a token. `describe` reads it only
-  for the processes a report names, and for the one process behind each `shared` verdict, whose
-  label goes to the local log line alone. It parses it in place, and returns only `labelProcess`'s result:
+  for the processes a report names, for the one process behind each `shared` verdict, whose
+  label goes to the local log line alone, and for the low-memory census's detail rows (each task
+  tag's five largest, tagged only), whose labels go to the `[host-memory] census detail` log line
+  alone and never to Sentry. It parses it in place, and returns only `labelProcess`'s result:
   the program's name and at most one more short name (an existing script's file or package name,
   the module after `-m`, or the first word of a title the process set). Do not widen the label to
   any other argument.

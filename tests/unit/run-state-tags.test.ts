@@ -1,8 +1,9 @@
 /**
- * The five run-state tags every Sentry event carries (`run-state-tags.ts`): how
+ * The seven run-state tags every Sentry event carries (`run-state-tags.ts`): how
  * long ago the machine woke, the CPU speed limit, this run's uptime, the main
- * window's state and whether the app is focused. They exist so a timeout, a
- * stall or a missing frame says what the machine was doing on its first event
+ * window's state, whether the app is focused and for how long it has not been,
+ * and whether the App Nap opt-out was held. They exist so a timeout, a stall
+ * or a missing frame says what the machine was doing on its first event
  * (Sentry DESKTOP-46 needed three releases to collect three of them). A wrong
  * value here misleads every investigation that reads it, and a throw would cost
  * the event, since they are read inside `beforeSend`.
@@ -11,10 +12,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { runStateTags, setRunStateSource, type WindowStateReadable } from '../../src/main/analytics/run-state-tags';
+import { noteAppNapHostFailure, runStateTags, setAppNapActivitySource, setRunStateSource, type WindowStateReadable } from '../../src/main/analytics/run-state-tags';
 import { initRunUptimeTracking, resetRunUptimeForTests } from '../../src/main/analytics/run-uptime';
 import { noteCpuSpeedLimit, resetCpuSpeedLimitForTests } from '../../src/main/browser/cpu-speed-limit';
 import { noteWake, resetWakeClockForTests } from '../../src/main/browser/wake-clock';
+import { noteAppBlur, resetFocusClockForTests } from '../../src/main/analytics/focus-clock';
 
 const NOW = Date.UTC(2026, 10, 25, 12, 0, 0);
 
@@ -33,7 +35,9 @@ beforeEach(() => {
   resetWakeClockForTests();
   resetCpuSpeedLimitForTests();
   resetRunUptimeForTests();
+  resetFocusClockForTests();
   setRunStateSource(null);
+  setAppNapActivitySource(null);
 });
 
 afterEach(() => {
@@ -50,6 +54,8 @@ describe('runStateTags', () => {
       run_uptime: 'unknown',
       main_window: 'unknown',
       app_focused: 'unknown',
+      background_for: 'unknown',
+      app_nap_activity: 'unsupported',
     });
   });
 
@@ -58,6 +64,7 @@ describe('runStateTags', () => {
     noteCpuSpeedLimit(60);
     initRunUptimeTracking(path.join(temporaryDirectory, 'run.json'), NOW - 10 * 60_000);
     setRunStateSource({ mainWindow: () => windowIn('minimized'), appFocused: () => true });
+    setAppNapActivitySource(() => 'held');
 
     expect(runStateTags(NOW)).toEqual({
       since_wake: 'under_30s',
@@ -65,6 +72,8 @@ describe('runStateTags', () => {
       run_uptime: '5-30m',
       main_window: 'minimized',
       app_focused: 'yes',
+      background_for: 'focused',
+      app_nap_activity: 'held',
     });
   });
 
@@ -92,6 +101,75 @@ describe('runStateTags', () => {
     expect(runStateTags(NOW)).toMatchObject({ main_window: 'unknown', app_focused: 'unknown' });
   });
 
+  // Sentry DESKTOP-63 and DESKTOP-43 fired with the app in the background and could not say
+  // for how long, which is what decides whether the OS was throttling it.
+  describe('background_for', () => {
+    it('reads focused while a window holds the focus, whatever the last blur', () => {
+      noteAppBlur(NOW - 45 * 60_000);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => true });
+      expect(runStateTags(NOW).background_for).toBe('focused');
+    });
+
+    it.each([
+      [10_000, '<1m'],
+      [59_999, '<1m'],
+      [60_000, '1-5m'],
+      [4 * 60_000, '1-5m'],
+      [5 * 60_000, '5-30m'],
+      [29 * 60_000, '5-30m'],
+      [30 * 60_000, '30m+'],
+      [8 * 3_600_000, '30m+'],
+    ] as const)('buckets a blur %i ms ago as %s', (sinceBlurMs, expected) => {
+      noteAppBlur(NOW - sinceBlurMs);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => false });
+      expect(runStateTags(NOW).background_for).toBe(expected);
+    });
+
+    it('counts from the newest blur', () => {
+      noteAppBlur(NOW - 40 * 60_000);
+      noteAppBlur(NOW - 20_000);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => false });
+      expect(runStateTags(NOW).background_for).toBe('<1m');
+    });
+
+    it('reads never for an app that has not held the focus this run, as after a launch at login', () => {
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => false });
+      expect(runStateTags(NOW).background_for).toBe('never');
+    });
+
+    it('reads unknown when the focus cannot be read, never a bucket from a stale stamp', () => {
+      noteAppBlur(NOW - 10_000);
+      setRunStateSource({
+        mainWindow: () => windowIn('visible'),
+        appFocused: () => { throw new Error('Object has been destroyed'); },
+      });
+      expect(runStateTags(NOW)).toMatchObject({ app_focused: 'unknown', background_for: 'unknown' });
+    });
+  });
+
+  it.each(['held', 'none', 'failed'] as const)('reads a registered App Nap state of %s as is', (state) => {
+    setAppNapActivitySource(() => state);
+    expect(runStateTags(NOW).app_nap_activity).toBe(state);
+  });
+
+  it('reads failed once the pty host relayed an App Nap failure, whatever main holds', () => {
+    setAppNapActivitySource(() => 'held');
+    noteAppNapHostFailure();
+    expect(runStateTags(NOW).app_nap_activity).toBe('failed');
+  });
+
+  it('forgets a relayed host failure when the source is cleared, so a new source reads its own state', () => {
+    noteAppNapHostFailure();
+    setAppNapActivitySource(null);
+    setAppNapActivitySource(() => 'held');
+    expect(runStateTags(NOW).app_nap_activity).toBe('held');
+  });
+
+  it('reads failed, and never throws, when the App Nap read does', () => {
+    setAppNapActivitySource(() => { throw new Error('native call failed'); });
+    expect(runStateTags(NOW).app_nap_activity).toBe('failed');
+  });
+
   it('holds only fixed words, so nothing a user wrote can ride a tag', () => {
     noteWake(NOW - 5 * 60_000);
     noteCpuSpeedLimit(100);
@@ -100,5 +178,13 @@ describe('runStateTags', () => {
     for (const value of Object.values(runStateTags(NOW))) {
       expect(value).toMatch(/^[a-z0-9_<+-]{1,12}$/);
     }
+  });
+
+  // src/main/index.ts cannot be imported in a test, so the registration is read as text.
+  // Without it nothing ever calls noteAppBlur, and every backgrounded report reads
+  // `background_for: never`, which hides the Sentry DESKTOP-63 signal (a Mac app in the background).
+  it('registers noteAppBlur on browser-window-blur in main, or background_for reads never on every report', () => {
+    const indexSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+    expect(indexSource).toMatch(/app\.on\(\s*'browser-window-blur'\s*,\s*\(\)\s*=>\s*noteAppBlur\(\)\s*\)/);
   });
 });

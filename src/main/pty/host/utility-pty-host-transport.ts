@@ -33,6 +33,7 @@ import path from 'node:path';
 import { app, utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron';
 import { recordRelayedSyncSpan, relayLagRecord } from '../../diagnostics/event-loop-lag';
 import { markPtyHostRunningInMain } from '../../diagnostics/descriptor-table';
+import { MAIN_TIMER_LATE_MS } from '../../utility-process/late-timer';
 import { unpacked } from '../../utility-process/paths';
 import { STDERR_DRAIN_BOUND_MS, UtilityRestartPolicy } from '../../utility-process/restart-policy';
 import { killChildTreeByPid } from '../../shared/child-tree-stop';
@@ -77,13 +78,11 @@ const HEARTBEAT_UNRESPONSIVE_MS = 11_000;
  *  15.7 h late). Four budgets is far above any hold of main the stall report exists to name,
  *  and a host that stays frozen is still caught by the next beat, whose timer fires on time. */
 const HEARTBEAT_UNMEASURED_LATE_MS = 4 * REQUEST_TIMEOUT_MS;
-/** A threshold timer this late says main's own loop did not run for 5 s. A timer on a free loop
- *  fires within milliseconds, so 5 s is far past jitter. It is the host's watchdog threshold
- *  (`WATCHDOG_CHECK_INTERVAL_MS` times `WATCHDOG_HELD_CHECKS`, pinned equal by a test, since main
- *  must not import the watchdog's thread module): a late beat with no new watchdog line measured
+/** A threshold timer this late says main's own loop did not run for 5 s (`MAIN_TIMER_LATE_MS`,
+ *  shared with the retrieval worker's ready timer). A late beat with no new watchdog line measured
  *  main, not the host, and is voided (Sentry DESKTOP-43 on 0.62.0 fired 18.7 s late with no
  *  line). A late beat with a line still reports, since the host was held too. */
-export const HEARTBEAT_LATE_TIMER_MS = 5_000;
+export const HEARTBEAT_LATE_TIMER_MS = MAIN_TIMER_LATE_MS;
 /** How long a late beat's end waits before it reads the host's stderr. Main resumes with its
  *  overdue timers, the threshold and the ping's timeout, before it reads the pipe, so the line
  *  the watchdog wrote during the hold lands after them. */
@@ -197,6 +196,9 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
   private heartbeatInFlight = false;
   /** The beat whose ping has not settled yet, for a quit that ends its stall. */
   private currentBeat: HeartbeatBeat | null = null;
+  /** `watchdogLinesSeen` when last read, and when a new line was last noticed (`hostHeldWithin`). */
+  private watchdogLinesNoted = 0;
+  private hostHoldNotedAt: number | null = null;
   /** The late beat waiting out its settle, for a quit that lands inside it. */
   private settlingStall: SettlingStall | null = null;
   private shuttingDown = false;
@@ -542,6 +544,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
   private startHeartbeat(): void {
     this.stopHeartbeat();
     this.heartbeatTimer = setInterval(() => {
+      this.noteHostHolds(Date.now());
       if (this.heartbeatInFlight) return;
       this.heartbeatInFlight = true;
       const beat: HeartbeatBeat = {
@@ -688,6 +691,29 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
   private mainHeldNotHost(beat: HeartbeatBeat): boolean {
     if (beat.timerLateMs <= HEARTBEAT_LATE_TIMER_MS) return false;
     return (beat.stderrTail?.watchdogLinesSeen() ?? 0) <= beat.watchdogLinesSeenBefore;
+  }
+
+  /**
+   * Whether the host's own event-loop watchdog wrote a line within `windowMs`:
+   * its loop was held, by its own evidence. A `SQLITE_BUSY` report names it
+   * (`sqlite-busy-holders.ts`), since the host's transcript writer is one of the
+   * connections that can hold a project database's lock. Not the ping: main is
+   * the thread blocked in the busy wait, so its pings read late either way.
+   * Noticed on each heartbeat tick and on each call, so the time is when main
+   * saw the line, at most one tick after the host wrote it. `unknown` with no
+   * host stderr to read, the in-process fallback's included.
+   */
+  hostHeldWithin(windowMs: number, now: number = Date.now()): 'yes' | 'no' | 'unknown' {
+    if (this.fallback || !this.childStderr) return 'unknown';
+    this.noteHostHolds(now);
+    return this.hostHoldNotedAt !== null && now - this.hostHoldNotedAt <= windowMs ? 'yes' : 'no';
+  }
+
+  private noteHostHolds(now: number): void {
+    const seen = this.childStderr?.watchdogLinesSeen() ?? 0;
+    if (seen > this.watchdogLinesNoted) this.hostHoldNotedAt = now;
+    // A restarted host starts a new tail, whose count starts again from zero.
+    this.watchdogLinesNoted = seen;
   }
 
   /** The methods of the requests waiting on the host, the heartbeat's own ping left out. */

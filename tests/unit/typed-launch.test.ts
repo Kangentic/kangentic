@@ -16,10 +16,12 @@ import {
   buildTypedLaunch,
   CMD_COMMAND_LINE_LIMIT,
   CMD_TYPED_LINE_BYTE_BUDGET,
+  cmdWouldActOn,
   commandFitsShell,
   commandLineLimit,
   launchRefusal,
   LINUX_ARGUMENT_BYTE_LIMIT,
+  shellArgumentValues,
   TYPED_LINE_BYTE_BUDGET,
   WINDOWS_COMMAND_LINE_LIMIT,
   type TypedLaunchInput,
@@ -652,6 +654,13 @@ describe('buildTypedLaunch', () => {
           expect((refusalOf(command) as AgentBatchShimUnresolvedError).shimShape).toBeUndefined();
         });
 
+        it('carries which refusal a .ps1 target was onto the refusal', () => {
+          const refusal = refusalOf(command, { gaveUp: 'target_ps1', ps1: 'no_program' }) as AgentBatchShimUnresolvedError;
+          expect(refusal.shimGaveUp).toBe('target_ps1');
+          expect(refusal.shimPs1).toBe('no_program');
+          expect((refusalOf(command) as AgentBatchShimUnresolvedError).shimPs1).toBeUndefined();
+        });
+
         it('names a shim that changed into one it can read as unreadable, never as nothing', () => {
           expect((refusalOf(command, null) as AgentBatchShimUnresolvedError).shimGaveUp).toBe('unreadable');
         });
@@ -692,6 +701,7 @@ describe('buildTypedLaunch', () => {
       it('starts what the shim would have under PowerShell, with no launcher', () => {
         const launch = cmdLaunch(`"${shim}" ${longArguments}`, { shell: POWERSHELL, batchShimLaunch: direct });
         expect(launch.launcher).toBeNull();
+        expect(launch.route).toBe('shim_direct');
         expect(launch.typedLine).toBe(`Clear-Host; & "C:\\tools\\npm\\node.exe" "C:\\tools\\npm\\cli.js" ${longArguments}`);
       });
 
@@ -768,6 +778,252 @@ describe('buildTypedLaunch', () => {
       it('leaves a WSL shell alone, which cannot start a .cmd at all', () => {
         const launch = cmdLaunch(`'${shim}' ${longArguments}`, { shell: 'wsl -d Ubuntu', batchShimLaunch: direct });
         expect(launch.launcher?.filePath.endsWith('launch.sh')).toBe(true);
+      });
+
+      // Sentry DESKTOP-4Z on 0.65.0: Codex's `hooks.state` trust keys read `C:\<session-flags>\config.toml`,
+      // and PowerShell hands them to the shim's cmd bare. cmd reads `<session-flags...` as a redirect,
+      // prints "The system cannot find the file specified." and never runs the shim.
+      describe('a line under the budget whose arguments hold a cmd operator', () => {
+        const hookState = 'hooks.state={"C:\\<session-flags>\\config.toml:pre_tool_use:0:0"={enabled=true},x=1}';
+
+        it('starts what the shim would have under PowerShell, however short the line', () => {
+          const command = `"${shim}" -c ${quoteArg(hookState, POWERSHELL)}`;
+          const launch = cmdLaunch(command, { shell: POWERSHELL, batchShimLaunch: direct });
+          expect(launch.typedLineBytes).toBeLessThan(TYPED_LINE_BYTE_BUDGET);
+          expect(launch.launcher).toBeNull();
+          expect(launch.refusedShimPath).toBeNull();
+          expect(launch.route).toBe('shim_direct');
+          expect(launch.typedLine).toBe(`Clear-Host; & "C:\\tools\\npm\\node.exe" "C:\\tools\\npm\\cli.js" -c ${quoteArg(hookState, POWERSHELL)}`);
+        });
+
+        it('starts it under Git Bash too', () => {
+          const launch = cmdLaunch(`'${shim}' -c ${quoteArg(hookState, GIT_BASH)}`, { shell: GIT_BASH, batchShimLaunch: direct });
+          expect(launch.typedLine).toBe(`clear; '/c/tools/npm/node.exe' 'C:\\tools\\npm\\cli.js' -c ${quoteArg(hookState, GIT_BASH)}`);
+        });
+
+        it('starts it for a prompt holding a percent, which cmd would expand', () => {
+          const prompt = quoteArg('Reach 50% of %PATH% coverage', POWERSHELL);
+          const launch = cmdLaunch(`"${shim}" ${prompt}`, { shell: POWERSHELL, batchShimLaunch: direct });
+          expect(launch.typedLine).toBe(`Clear-Host; & "C:\\tools\\npm\\node.exe" "C:\\tools\\npm\\cli.js" ${prompt}`);
+        });
+
+        it('types a line with no operator through the shim, as before', () => {
+          const short = `"${shim}" --resume abc`;
+          const launch = cmdLaunch(short, { shell: POWERSHELL, batchShimLaunch: direct });
+          expect(launch.typedLine).toBe(`Clear-Host; & ${short}`);
+          expect(launch.route).toBe('typed');
+        });
+
+        it('names a shim it cannot get past when the operator is one cmd acts on', () => {
+          const launch = cmdLaunch(`"${shim}" -c ${quoteArg(hookState, POWERSHELL)}`, { shell: POWERSHELL });
+          expect(launch.refusedShimPath).toBe(shim);
+          expect(launch.refusedFor).toBe('cmd_operator');
+          expect(launch.launcher).toBeNull();
+        });
+
+        it.each(['50% done', 'a^b', 'a|b', 'a&b', 'a>b'])('refuses %s through a shim it cannot get past, which cmd would read', (text) => {
+          const launch = cmdLaunch(`"${shim}" ${quoteArg(text, POWERSHELL)}`, { shell: POWERSHELL });
+          expect(launch.refusedShimPath).toBe(shim);
+          expect(launch.refusedFor).toBe('cmd_operator');
+        });
+
+        // Every prompt holds a `<`: `{{task_xml}}` wraps it in `<task>`. With a space the value
+        // reaches cmd in double quotes, where cmd reads `< > & | ^` as text, so the launch types as
+        // before instead of being refused (Code Review's finding on the first cut, which counted
+        // every operator in the line).
+        it.each([
+          ['PowerShell', POWERSHELL],
+          ['Git Bash', GIT_BASH],
+        ])('types a prompt whose operators sit in a quoted argument through a shim it cannot get past, under %s', (_label, shell) => {
+          const prompt = 'Fix the <task> & ship';
+          const head = shell === GIT_BASH ? `'${shim}'` : `"${shim}"`;
+          const command = `${head} ${quoteArg(prompt, shell)}`;
+          const launch = cmdLaunch(command, { shell });
+          expect(launch.refusedShimPath).toBeNull();
+          expect(launch.refusedFor).toBeNull();
+          expect(launch.route).toBe('typed');
+          expect(launchRefusal({ command, shell, platform: 'win32', typedLaunch: launch, shimGiveUpDetailOf: () => ({ gaveUp: 'node_path' }) })).toBeNull();
+        });
+
+        it('refuses a bare percent under the budget, which cmd expands', () => {
+          const launch = cmdLaunch(`"${shim}" ${quoteArg('a%b', POWERSHELL)}`, { shell: POWERSHELL });
+          expect(launch.typedLineBytes).toBeLessThan(TYPED_LINE_BYTE_BUDGET);
+          expect(launch.refusedShimPath).toBe(shim);
+          expect(launch.refusedFor).toBe('cmd_operator');
+        });
+
+        it.each(['a>b', 'a<b', 'a&b', 'a|b', 'a^b', 'a%b', hookState])('refuses the bare value %s under Git Bash through a shim it cannot get past', (text) => {
+          const launch = cmdLaunch(`'${shim}' ${quoteArg(text, GIT_BASH)}`, { shell: GIT_BASH });
+          expect(launch.refusedShimPath).toBe(shim);
+          expect(launch.refusedFor).toBe('cmd_operator');
+        });
+
+        // Git Bash passes a `"` as `\"`, which cmd does not read as an escape: each one flips cmd's quote
+        // state, so the text after it is bare. Measured: `'<shim>.cmd' 'Fix "a <b> & c" now'` printed
+        // "& was unexpected at this time." and ran nothing.
+        describe('a prompt holding a double quote, under Git Bash', () => {
+          const quotedPrompt = 'Fix "a <b> & c" now';
+          const command = `'${shim}' ${quoteArg(quotedPrompt, GIT_BASH)}`;
+
+          it('is refused through a shim it cannot get past, though its value has a space', () => {
+            const launch = cmdLaunch(command, { shell: GIT_BASH, batchShimLaunch: () => null });
+            expect(launch.refusedShimPath).toBe(shim);
+            expect(launch.refusedFor).toBe('cmd_operator');
+          });
+
+          it('starts what the shim would have when its target can be read', () => {
+            const launch = cmdLaunch(command, { shell: GIT_BASH, batchShimLaunch: direct });
+            expect(launch.refusedShimPath).toBeNull();
+            expect(launch.route).toBe('shim_direct');
+          });
+
+          it('counts an operator in a later spaced value when an earlier value holds the quote', () => {
+            const rest = ` ${quoteArg('a"b', GIT_BASH)} ${quoteArg('x <y> z', GIT_BASH)}`;
+            expect(cmdWouldActOn(rest, GIT_BASH.toLowerCase())).toBe(true);
+          });
+
+          it('keeps a spaced prompt with no double quote typed, as before', () => {
+            const launch = cmdLaunch(`'${shim}' ${quoteArg('Fix a <b> & c now', GIT_BASH)}`, { shell: GIT_BASH, batchShimLaunch: () => null });
+            expect(launch.refusedShimPath).toBeNull();
+            expect(launch.route).toBe('typed');
+          });
+        });
+
+        it('still refuses a quoted prompt holding a percent, which cmd expands inside quotes too', () => {
+          const launch = cmdLaunch(`"${shim}" ${quoteArg('Fix the <task> at 50% & ship', POWERSHELL)}`, { shell: POWERSHELL });
+          expect(launch.refusedFor).toBe('cmd_operator');
+        });
+
+        it('types a line with no operator through a shim it cannot get past, as before', () => {
+          const short = `"${shim}" --resume abc`;
+          const launch = cmdLaunch(short, { shell: POWERSHELL });
+          expect(launch.refusedShimPath).toBeNull();
+          expect(launch.typedLine).toBe(`Clear-Host; & ${short}`);
+        });
+
+        it('refuses the start through launchRefusal with its own card reason', () => {
+          const command = `"${shim}" -c ${quoteArg(hookState, POWERSHELL)}`;
+          const typedLaunch = cmdLaunch(command, { shell: POWERSHELL });
+          const refusal = launchRefusal({ command, shell: POWERSHELL, platform: 'win32', typedLaunch, shimGiveUpDetailOf: () => ({ gaveUp: 'node_path' }) });
+          expect(refusal).toBeInstanceOf(AgentBatchShimUnresolvedError);
+          expect(refusal?.reason).toBe('shim-unreadable');
+          expect((refusal as AgentBatchShimUnresolvedError).refusedFor).toBe('cmd_operator');
+          expect((refusal as AgentBatchShimUnresolvedError).shimGaveUp).toBe('node_path');
+        });
+
+        it('keeps the too-long refusal past the budget', () => {
+          const command = `"${shim}" ${longArguments}`;
+          const typedLaunch = cmdLaunch(command, { shell: POWERSHELL });
+          const refusal = launchRefusal({ command, shell: POWERSHELL, platform: 'win32', typedLaunch, shimGiveUpDetailOf: () => ({ gaveUp: 'node_path' }) });
+          expect(refusal?.reason).toBe('prompt-too-long');
+          expect((refusal as AgentBatchShimUnresolvedError).refusedFor).toBe('too_long');
+        });
+
+        it('names the line too long when it is past the budget and also holds an operator', () => {
+          for (const operatorText of ['%PATH%', '<in.txt']) {
+            const command = `"${shim}" ${'x'.repeat(CMD_TYPED_LINE_BYTE_BUDGET)} ${operatorText}`;
+            const typedLaunch = cmdLaunch(command, { shell: POWERSHELL });
+            expect(typedLaunch.refusedShimPath, operatorText).toBe(shim);
+            expect(typedLaunch.refusedFor, operatorText).toBe('too_long');
+            const refusal = launchRefusal({ command, shell: POWERSHELL, platform: 'win32', typedLaunch, shimGiveUpDetailOf: () => ({ gaveUp: 'node_path' }) });
+            expect(refusal?.reason, operatorText).toBe('prompt-too-long');
+            expect((refusal as AgentBatchShimUnresolvedError).refusedFor, operatorText).toBe('too_long');
+          }
+        });
+
+        describe('a raw command, whose operators are the user\'s own', () => {
+          const rawLine = `"${shim}" --in < input.txt > out.txt`;
+
+          it('is typed unchanged where the same line from an agent is refused', () => {
+            const raw = cmdLaunch(rawLine, { shell: POWERSHELL, rawCommand: true });
+            expect(raw.route).toBe('typed');
+            expect(raw.refusedShimPath).toBeNull();
+            expect(raw.refusedFor).toBeNull();
+            expect(raw.typedLine).toContain(rawLine);
+
+            const agent = cmdLaunch(rawLine, { shell: POWERSHELL });
+            expect(agent.refusedShimPath).toBe(shim);
+            expect(agent.refusedFor).toBe('cmd_operator');
+          });
+
+          it('is still refused as too long past the budget when its shim cannot be read', () => {
+            const launch = cmdLaunch(`"${shim}" ${longArguments} < input.txt`, { shell: POWERSHELL, rawCommand: true });
+            expect(launch.refusedShimPath).toBe(shim);
+            expect(launch.refusedFor).toBe('too_long');
+          });
+        });
+      });
+    });
+
+    describe('reading the arguments as the shell hands them on', () => {
+      const POWERSHELL = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe';
+      const GIT_BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
+
+      it.each([
+        ['a prompt with a space', 'Fix the <task> & ship'],
+        ['a bare hook value', 'hooks.state={"C:\\<session-flags>\\x"=1}'],
+        ['an apostrophe', "it's <here>"],
+        ['a dollar and a backtick', 'cost $5 `tick` <x>'],
+        ['a curly quote', 'say \u201Chi\u201D <now>'],
+      ])('reads back %s exactly under both shells', (_label, value) => {
+        for (const shell of [POWERSHELL, GIT_BASH]) {
+          expect(shellArgumentValues(`--flag ${quoteArg(value, shell)}`, shell.toLowerCase()), shell).toEqual(['--flag', value.replace(/"/g, shell === POWERSHELL ? "'" : '"')]);
+        }
+      });
+
+      it('says cmd acts on a bare value and on a percent anywhere, and not on a quoted operator', () => {
+        const shell = POWERSHELL.toLowerCase();
+        expect(cmdWouldActOn(` ${quoteArg('a<b', POWERSHELL)}`, shell)).toBe(true);
+        expect(cmdWouldActOn(` ${quoteArg('a < b', POWERSHELL)}`, shell)).toBe(false);
+        expect(cmdWouldActOn(` ${quoteArg('50% of it', POWERSHELL)}`, shell)).toBe(true);
+        expect(cmdWouldActOn(' --resume abc', shell)).toBe(false);
+      });
+
+      it('says cmd acts on a percent in a value with no space', () => {
+        expect(cmdWouldActOn(` ${quoteArg('a%b', POWERSHELL)}`, POWERSHELL.toLowerCase())).toBe(true);
+      });
+
+      it('counts only a space or a tab as quoting whitespace, not a no-break space', () => {
+        const value = 'a<b c';
+        expect(cmdWouldActOn(` ${quoteArg(value, POWERSHELL)}`, POWERSHELL.toLowerCase())).toBe(true);
+        expect(cmdWouldActOn(` ${quoteArg(value, GIT_BASH)}`, GIT_BASH.toLowerCase())).toBe(true);
+        expect(cmdWouldActOn(` ${quoteArg('a<b\tc', POWERSHELL)}`, POWERSHELL.toLowerCase())).toBe(false);
+      });
+
+      it('counts every operator in text it cannot split, so the launch steps around the shim', () => {
+        expect(shellArgumentValues(' "unclosed <x', POWERSHELL.toLowerCase())).toBeNull();
+        expect(cmdWouldActOn(' "unclosed a < b', POWERSHELL.toLowerCase())).toBe(true);
+      });
+    });
+
+    describe('the route a launch reports', () => {
+      it('is typed for a short line', () => {
+        expect(cmdLaunch('agent --resume abc').route).toBe('typed');
+        expect(buildTypedLaunch({
+          command: 'agent --resume abc',
+          shell: '/bin/bash',
+          sessionDirectory: SESSION_DIRECTORY,
+          platform: 'linux',
+          batchShimLaunch: NO_SHIM,
+        }).route).toBe('typed');
+      });
+
+      it('is launcher for a POSIX line past the typed budget', () => {
+        const launch = buildTypedLaunch({
+          command: commandOfBytes(TYPED_LINE_BYTE_BUDGET + 100),
+          shell: '/bin/bash',
+          sessionDirectory: SESSION_DIRECTORY,
+          platform: 'linux',
+          batchShimLaunch: NO_SHIM,
+        });
+        expect(launch.launcher).not.toBeNull();
+        expect(launch.route).toBe('launcher');
+      });
+
+      it('is launcher for a cmd.exe line past its budget whose head is not a .cmd shim', () => {
+        const launch = cmdLaunch(commandOfBytes(CMD_TYPED_LINE_BYTE_BUDGET + 100));
+        expect(launch.launcher?.filePath.endsWith('launch.cmd')).toBe(true);
+        expect(launch.route).toBe('launcher');
       });
     });
 

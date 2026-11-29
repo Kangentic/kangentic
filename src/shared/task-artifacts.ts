@@ -126,11 +126,16 @@ export function applyArtifactChanges(state: ArtifactState, changes: TaskArtifact
         artifacts = artifacts.map((artifact, position) => (position === index ? withName(artifact, name, nameFrom) : artifact));
         changed = true;
       }
+      // A link's account is the one it was made on: a re-add fills a missing one and never moves it.
+      if (entry.accountId && !artifacts[index].account_id) {
+        artifacts = artifacts.map((artifact, position) => (position === index ? { ...artifact, account_id: entry.accountId } : artifact));
+        changed = true;
+      }
       continue;
     }
     if (source === 'detected' && dismissedKeys().has(key)) continue;
     if (artifacts.length >= MAX_TASK_ARTIFACTS) continue;
-    const artifact = withName({ url, name, source, added_at: now }, name, nameFrom);
+    const artifact = withName({ url, name, source, added_at: now, ...(entry.accountId ? { account_id: entry.accountId } : {}) }, name, nameFrom);
     artifacts = [...artifacts, artifact];
     added.push(artifact);
     // Put back by hand: no longer dismissed.
@@ -243,7 +248,8 @@ export function parseStoredArtifacts(raw: string | null | undefined): TaskArtifa
       ? candidate.name_from
       : undefined;
     const addedAt = typeof candidate.added_at === 'string' ? candidate.added_at : '';
-    artifacts.push(withName({ url: candidate.url, name, source, added_at: addedAt }, name, nameFrom));
+    const accountId = typeof candidate.account_id === 'string' && candidate.account_id !== '' ? candidate.account_id : null;
+    artifacts.push(withName({ url: candidate.url, name, source, added_at: addedAt, ...(accountId ? { account_id: accountId } : {}) }, name, nameFrom));
   }
   return artifacts;
 }
@@ -272,6 +278,64 @@ export interface ArtifactListItem {
   platformId: string | null;
   /** The tool it lives in: the platform's name, or the link's host. */
   tool: string;
+  /**
+   * The account it was published from, shown only when the task's links span accounts (task
+   * #1248): the account's name and when it was published (UTC ISO 8601). Null otherwise.
+   */
+  account: { name: string; publishedAt: string } | null;
+}
+
+/**
+ * Whether a task's links came from two or more accounts, which is when the
+ * lists say which account holds each. A link with no account (added by hand,
+ * found in text, published before accounts were recorded) does not count.
+ */
+export function artifactsSpanAccounts(artifacts: readonly TaskArtifact[]): boolean {
+  return new Set(artifacts.flatMap((artifact) => (artifact.account_id ? [artifact.account_id] : []))).size >= 2;
+}
+
+/**
+ * `artifacts` with each group of same-titled publishes from two or more
+ * accounts put newest first, at the place the group's first row held: a
+ * session moved to another account published its page again, and the newer
+ * copy is the one this account can open. Every other row keeps its place,
+ * a renamed row included (its name is chosen, not a publish title).
+ */
+function newerPublishesFirst(artifacts: readonly TaskArtifact[]): readonly TaskArtifact[] {
+  const groups = new Map<string, TaskArtifact[]>();
+  for (const artifact of artifacts) {
+    const title = publishTitleOf(artifact);
+    if (title === null) continue;
+    const group = groups.get(title) ?? [];
+    group.push(artifact);
+    groups.set(title, group);
+  }
+  const reordered = new Map<string, TaskArtifact[]>();
+  for (const [title, group] of groups) {
+    if (new Set(group.map((artifact) => artifact.account_id)).size < 2) continue;
+    reordered.set(title, [...group].sort((first, second) => second.added_at.localeCompare(first.added_at)));
+  }
+  if (reordered.size === 0) return artifacts;
+  const result: TaskArtifact[] = [];
+  const placed = new Set<string>();
+  for (const artifact of artifacts) {
+    const title = publishTitleOf(artifact);
+    const group = title === null ? undefined : reordered.get(title);
+    if (title === null || !group) {
+      result.push(artifact);
+      continue;
+    }
+    // The group goes in once, where its first row stood.
+    if (placed.has(title)) continue;
+    placed.add(title);
+    result.push(...group);
+  }
+  return result;
+}
+
+/** The title a row was published under from a known account, or null for any other row. */
+function publishTitleOf(artifact: TaskArtifact): string | null {
+  return artifact.name_from === 'publish' && artifact.name !== null && artifact.account_id ? artifact.name : null;
 }
 
 /**
@@ -279,27 +343,43 @@ export interface ArtifactListItem {
  * order added. Two frames of one Figma file are two links that share the
  * file's name, so a namesake after the first adds what tells it apart: its
  * frame (`node-id`), else its place in the list.
+ *
+ * With `accountNameOf` and links that span accounts (task #1248), a row
+ * published from an account names it, newer publishes of one title come
+ * first, and a row that names its account needs no place suffix: the account
+ * tells it apart. An account `accountNameOf` cannot name shows no line.
  */
-export function listArtifacts(artifacts: readonly TaskArtifact[]): ArtifactListItem[] {
+export function listArtifacts(
+  artifacts: readonly TaskArtifact[],
+  accountNameOf?: (accountId: string) => string | null,
+): ArtifactListItem[] {
+  const spans = accountNameOf !== undefined && artifactsSpanAccounts(artifacts);
+  const ordered = spans ? newerPublishesFirst(artifacts) : artifacts;
   const seen = new Map<string, number>();
-  return artifacts.map((artifact) => {
+  return ordered.map((artifact) => {
     const platform = artifactPlatformOf(artifact.url);
     const url = parseArtifactUrl(artifact.url);
     const baseName = artifactDisplayName(artifact);
-    const count = (seen.get(baseName) ?? 0) + 1;
-    seen.set(baseName, count);
+    const accountName = spans && artifact.account_id ? accountNameOf(artifact.account_id) : null;
+    const account = accountName ? { name: accountName, publishedAt: artifact.added_at } : null;
     let name = baseName;
-    if (count > 1) {
-      const frame = url?.searchParams.get('node-id');
-      // Drawn in the chip's menu and the edit form, so the one word in it is
-      // translated here, where a render calls this (`i18n.md`).
-      name = frame ? i18n._(msg`${{ baseName }}, frame ${{ frame }}`) : `${baseName} (${count})`;
+    // A row that names its account takes no place in the namesake count: the account tells it apart.
+    if (!account) {
+      const count = (seen.get(baseName) ?? 0) + 1;
+      seen.set(baseName, count);
+      if (count > 1) {
+        const frame = url?.searchParams.get('node-id');
+        // Drawn in the chip's menu and the edit form, so the one word in it is
+        // translated here, where a render calls this (`i18n.md`).
+        name = frame ? i18n._(msg`${{ baseName }}, frame ${{ frame }}`) : `${baseName} (${count})`;
+      }
     }
     return {
       artifact,
       name,
       platformId: platform?.id ?? null,
       tool: platform?.name ?? (url ? url.hostname.replace(/^www\./, '') : ''),
+      account,
     };
   });
 }

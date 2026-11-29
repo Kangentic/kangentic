@@ -23,7 +23,12 @@ const HELD_TEXT = 'Lower the cap to 3 and rethrow the last error.';
 let storedTask: Task;
 let outcome: SpawnOutcome;
 /** What the paused record holds beyond its pause. */
-let latestRecordFields: { launch_failed_at?: string; prompt?: string | null; agent_session_id?: string | null } = {};
+let latestRecordFields: {
+  launch_failed_at?: string;
+  prompt?: string | null;
+  agent_session_id?: string | null;
+  prompt_owed_swimlane_id?: string | null;
+} = {};
 /** Records older than the paused one, newest first. */
 let olderRecords: Array<{ id: string; agent_session_id: string | null; prompt: string | null }> = [];
 
@@ -108,6 +113,8 @@ vi.mock('../../src/main/held-messages/held-messages', async (importOriginal) => 
     composeOpeningMessage: original.composeOpeningMessage,
     claimHeldMessages: mockClaimHeldMessages,
     deliverOpeningRemainder: mockDeliverOpeningRemainder,
+    // Reached only by an open-the-task resume that goes ahead.
+    deferHeldUntilTurnEnd: vi.fn(),
   };
 });
 
@@ -342,6 +349,68 @@ describe('resumeTaskSession: what the resume could not carry, and held messages'
     const call = engine.resumeSuspendedSession.mock.calls[0] as unknown[];
     expect(call[2]).toBeUndefined();
     expect(call[3]).toBeUndefined();
+  });
+
+  describe('a queued resume the app ended before its command ran (prompt_owed_swimlane_id)', () => {
+    // The column's message rode that queued command and exists nowhere else.
+    // Without these, a quit, crash or Pause there resumes the conversation
+    // with no `/merge-pull-request`, and the user's column does nothing.
+    const COLUMN_MESSAGE = '/merge-pull-request';
+
+    it('opens the Resume on the owed message with no template, while the task is still in the owing column', async () => {
+      latestRecordFields = { prompt: COLUMN_MESSAGE, prompt_owed_swimlane_id: LANE.id };
+
+      await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID });
+
+      const call = engine.resumeSuspendedSession.mock.calls[0] as unknown[];
+      expect(call[2]).toBe(true);
+      expect(call[3]).toBe(COLUMN_MESSAGE);
+    });
+
+    it('owes nothing once the task has moved to another column: the mark names a different lane', async () => {
+      latestRecordFields = { prompt: COLUMN_MESSAGE, prompt_owed_swimlane_id: 'lane-elsewhere' };
+
+      await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID });
+
+      const call = engine.resumeSuspendedSession.mock.calls[0] as unknown[];
+      expect(call[2]).toBeUndefined();
+      expect(call[3]).toBeUndefined();
+    });
+
+    it('declines an open-the-task resume without starting the engine, so the Resume button keeps the message', async () => {
+      latestRecordFields = { prompt: COLUMN_MESSAGE, prompt_owed_swimlane_id: LANE.id };
+      const onDeclined = vi.fn();
+
+      const result = await resumeTaskSession(fakeContext(), TASK_ID, {
+        projectId: PROJECT_ID,
+        plainResume: { stillEligible: () => true, onDeclined },
+      });
+
+      expect(result).toBeNull();
+      expect(onDeclined).toHaveBeenCalledTimes(1);
+      expect(engine.resumeSuspendedSession).not.toHaveBeenCalled();
+    });
+
+    it('lets a command the person chose from the Commands menu win over the owed message', async () => {
+      latestRecordFields = { prompt: COLUMN_MESSAGE, prompt_owed_swimlane_id: LANE.id };
+
+      await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID, resumePrompt: '/plan' });
+
+      expect(resumedWith()).toBe('/plan');
+    });
+
+    it('does not decline an open-the-task resume whose owed mark names another column', async () => {
+      latestRecordFields = { prompt: COLUMN_MESSAGE, prompt_owed_swimlane_id: 'lane-elsewhere' };
+      const onDeclined = vi.fn();
+
+      await resumeTaskSession(fakeContext(), TASK_ID, {
+        projectId: PROJECT_ID,
+        plainResume: { stillEligible: () => true, onDeclined },
+      });
+
+      expect(onDeclined).not.toHaveBeenCalled();
+      expect(engine.resumeSuspendedSession).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('types a Commands-menu command the resume could not carry on its command line', async () => {

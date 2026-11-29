@@ -2,8 +2,9 @@ import { ArrowLeftRight, Check, EllipsisVertical, GripVertical, KeyRound, LogIn,
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { isSignedOutStatus, type AgentAccount, type AgentAccountStatus, type AgentUsageWindowShape } from '../../../../shared/agent-accounts';
+import { accountFreesAt, isSignedOutStatus, type AgentAccount, type AgentAccountStatus, type AgentUsageWindowShape } from '../../../../shared/agent-accounts';
 import type { RateLimitWindow } from '../../../../shared/types';
+import { formatMonthDayTime } from '../../../lib/datetime';
 import { accountUsageLines, liveRateLimitWindows, windowElapsedPercentage, type AccountUsageLine } from '../../../utils/rate-limit-window';
 import { KebabMenu, KebabMenuItem } from '../../KebabMenu';
 import { Tooltip } from '../../Tooltip';
@@ -25,6 +26,16 @@ function tint(percent: number): string {
 const ACTION_SLOT_CLASS = 'inline-flex h-6 w-[88px] flex-shrink-0 items-center justify-center gap-[5px] rounded-md border text-xs';
 
 const SWITCH_BUTTON_CLASS = `${ACTION_SLOT_CLASS} border-edge-input text-fg hover:bg-surface-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-accent`;
+
+/**
+ * Limit reached, in the slot (task #1247). It has Active's shape in the row's neutral tone, since
+ * the red bar already says why. It is the one slot that grows. At least 88px, wider when its words
+ * need it, never wrapped, ending on the same right edge as the rest.
+ */
+const LIMIT_SLOT_CLASS = 'inline-flex h-6 min-w-[88px] flex-shrink-0 items-center justify-center gap-[5px] whitespace-nowrap rounded-md border px-2 text-xs text-fg-muted';
+
+/** The parts of a full account's row that step back, leaving its label and menu at full strength. */
+const MUTED_CLASS = 'opacity-45';
 
 export interface AccountRowProps {
   account: AgentAccount;
@@ -133,6 +144,13 @@ function AccountRowContent({
 }: AccountRowProps & { grip: React.ReactNode }) {
   const { t } = useLingui();
   const skipped = isAccountSkipped(account, now);
+  // Signed in with a plan, and a window at 100%: it takes no session until that window resets.
+  const full = account.status === 'ok' && skipped;
+  const muted = full ? MUTED_CLASS : '';
+  const freesAt = full ? accountFreesAt(account.lastUsage ?? [], now / 1000) : null;
+  const freesAtMoment = freesAt === null ? null : formatMonthDayTime(freesAt * 1000);
+  // With no known reset the label already says it all, so the tip stays shut.
+  const limitTip = freesAtMoment === null ? '' : t`No usage left until ${freesAtMoment}`;
   const statusLabels: Record<Exclude<AgentAccountStatus, 'ok'>, string> = {
     'signed-out': t`Not signed in`,
     'no-subscription': t`No subscription`,
@@ -160,19 +178,19 @@ function AccountRowContent({
 
   return (
     <>
-      <div className={ACCOUNT_ROW_TOP_LINE_CLASS} data-skipped={skipped ? '' : undefined}>
+      <div className={ACCOUNT_ROW_TOP_LINE_CLASS} data-skipped={skipped ? '' : undefined} data-full={full ? '' : undefined}>
         {grip}
         <Tooltip label={name}>
-          <span className="min-w-0 truncate text-xs font-medium text-fg" data-testid="account-name">{name}</span>
+          <span className={`min-w-0 truncate text-xs font-medium text-fg ${muted}`} data-testid="account-name">{name}</span>
         </Tooltip>
         {account.plan ? (
-          <span className="flex-shrink-0 whitespace-nowrap rounded border border-edge px-1.5 text-[11px] leading-4 text-fg-muted">
+          <span className={`flex-shrink-0 whitespace-nowrap rounded border border-edge px-1.5 text-[11px] leading-4 text-fg-muted ${muted}`}>
             {account.plan}
           </span>
         ) : null}
         {account.kind === 'key-file' && account.keyNames.length > 0 ? (
           <Tooltip label={account.keyNames.join(', ')}>
-            <span className="flex flex-shrink-0 items-center gap-1 text-[11px] text-fg-faint">
+            <span className={`flex flex-shrink-0 items-center gap-1 text-[11px] text-fg-faint ${muted}`}>
               <KeyRound size={11} aria-hidden="true" />
               {account.keyNames.length}
             </span>
@@ -189,7 +207,7 @@ function AccountRowContent({
         ) : null}
         {account.historyPrivate ? (
           <Tooltip label={t`This account's folder is on another drive, so its prompt history stays its own.`}>
-            <span className="flex-shrink-0 whitespace-nowrap rounded border border-edge px-1.5 text-[11px] leading-4 text-fg-muted">
+            <span className={`flex-shrink-0 whitespace-nowrap rounded border border-edge px-1.5 text-[11px] leading-4 text-fg-muted ${muted}`}>
               <Trans>Own prompt history</Trans>
             </span>
           </Tooltip>
@@ -204,6 +222,19 @@ function AccountRowContent({
             <Check size={13} strokeWidth={2.5} aria-hidden="true" />
             <Trans context="the account new sessions start on">Active</Trans>
           </span>
+        ) : full ? (
+          // A state, not an action (task #1247). No Switch to onto a login with no usage left, on
+          // a one-account agent too. Main refuses the switch as well.
+          <Tooltip label={limitTip}>
+            <span
+              className={LIMIT_SLOT_CLASS}
+              style={{ borderColor: tint(55), backgroundColor: tint(10) }}
+              data-testid="account-limit-reached"
+            >
+              <TriangleExclamationPoint size={12} className="flex-shrink-0" aria-hidden="true" />
+              <Trans context="an account with no usage left">Limit reached</Trans>
+            </span>
+          </Tooltip>
         ) : reorderable && account.status === 'ok' ? (
           // A deliberate switch: the account goes to the top, and running sessions move to it now
           // unless the agent's conversations stay on their account.
@@ -247,7 +278,7 @@ function AccountRowContent({
         // The full width of the tile, set off by space alone: the card's border and the tile's
         // fill are the only layers (settings-card-design.md). One grid for every line, so the name
         // column is as wide as the longest name and the bars start together.
-        <div className={ACCOUNT_USAGE_GRID_CLASS}>
+        <div className={`${ACCOUNT_USAGE_GRID_CLASS} ${muted}`}>
           {lines.map((line, index) => (
             <UsageLine key={usageLineKey(line, index)} line={line} now={now} />
           ))}

@@ -12,9 +12,29 @@ import type {
   StreamOutputParser,
 } from '../../shared/types';
 import { isLiveSessionStatus } from '../../shared/session-liveness';
-import type { LaunchStartPath, OpeningPromptDelivery, ResumeEvidenceSummary, SessionIdCreationOutcome, StartBlockedReason, SuspendedBy } from '../../shared/types';
+import { EventType, IdleReason, PromptReason } from '../../shared/types';
+import type { LaunchStartPath, OpeningPromptDelivery, ResumeEvidenceSummary, SessionEvent, SessionIdCreationOutcome, StartBlockedReason, SuspendedBy } from '../../shared/types';
 import type { LaunchOutputClass } from './launch-output-class';
+import type { AgentAccountKind } from '../../shared/agent-accounts';
 import type { AgentProcessPresence } from './host/agent-process-presence';
+import type { TypedLaunchRoute } from './spawn/typed-launch';
+
+/** The first sign that an agent ran (`ManagedSession.agentRanBy`). */
+export type AgentRanSignal = 'alt_screen' | 'hook' | 'synthetic_event' | 'session_id';
+
+/** The idle reasons only Kangentic writes: the PTY tracker's prompt match and silence, and the stale-thinking watchdog. */
+const SYNTHETIC_IDLE_REASONS: ReadonlySet<string> = new Set<string>([IdleReason.Prompt, IdleReason.Silence, IdleReason.Timeout]);
+
+/**
+ * Whether Kangentic made this event with no hook behind it: the PTY tracker's
+ * stand-in Prompt (`PromptReason.PtyActivity`) or one of its idles. A hook's own
+ * Prompt carries no detail.
+ */
+export function isSyntheticSessionEvent(event: Pick<SessionEvent, 'type' | 'detail'>): boolean {
+  if (event.type === EventType.Prompt) return event.detail === PromptReason.PtyActivity;
+  if (event.type === EventType.Idle) return typeof event.detail === 'string' && SYNTHETIC_IDLE_REASONS.has(event.detail);
+  return false;
+}
 
 /** A suspended row for a task with no live session, so its Resume stays reachable. */
 export interface SuspendedPlaceholderInput {
@@ -118,6 +138,14 @@ export interface ManagedSession {
    */
   hasUserInput?: boolean;
   /**
+   * Kangentic typed a command into this session as keystrokes
+   * (`TerminalSubmit.submitKeystrokes`: a column's auto_command, a typed opening, a recap), which
+   * writes with the `system` origin and never sets `hasUserInput`. Set once by
+   * `SessionManager.markSystemSubmit`. Main-only: the session-id capture report reads it to tell
+   * a board session nothing was submitted to from one whose column typed into it (DESKTOP-36).
+   */
+  hasSystemSubmit?: boolean;
+  /**
    * For a transient session, epoch ms of the agent's own SessionEnd hook (a
    * `/exit`), cleared by a later SessionStart (a `/clear` ends and starts in
    * one go). While it is set the agent-absence sweep may judge the session
@@ -159,10 +187,32 @@ export interface ManagedSession {
    * exit makes. Never rejects. Unset when no such read was posted.
    */
   agentProcessAtEnd?: Promise<AgentProcessPresence>;
+  /**
+   * The read of this launch's output, posted beside `agentProcessAtEnd` at the
+   * same decision, for the `abandoned` report. Read at the exit instead, the
+   * row may already be gone (a kill, then a remove, then the exit), and the
+   * report read nothing (Sentry DESKTOP-2N). May reject; a handler is attached
+   * when it is posted. Unset when the launch had printed nothing, and again
+   * once the exit has taken it, so a paused row keeps no copy of the ring.
+   */
+  launchOutputAtEnd?: Promise<string>;
+  /**
+   * The class the start bound's read last found in this launch's output
+   * (`checkPendingLaunchOutput`), kept for a quit, whose record cannot read the
+   * host's ring. `detailTags` are the tags that class adds from the same read
+   * (`launchOutputDetailTags`): `other_from` for `other`, `startup_screen` for a screen.
+   */
+  launchOutputSeen?: { outputClass: LaunchOutputClass; detailTags: Readonly<Record<string, string>> };
   /** Bytes the spawn typed into the shell, its Enter included; null with no command. */
   typedLineBytes?: number | null;
   /** The typed line sourced a launcher file instead of carrying the command. */
   launcherUsed?: boolean;
+  /**
+   * How the typed line reached the program (`TypedLaunch.route`), sent as `typed_route`:
+   * `shim_direct` is a `.cmd` head stepped around (Sentry DESKTOP-4Z), so a report can say
+   * whether the launch went through cmd at all.
+   */
+  typedRoute?: TypedLaunchRoute | null;
   /**
    * The launcher file that typed line sources. Main-side only: a report sends
    * whether it still exists, never the path, and the file holds the task's prompt.
@@ -251,6 +301,14 @@ export interface ManagedSession {
    * agent ran, which the session-id report sends for a session that never gave an id.
    */
   agentRanAt?: number | null;
+  /**
+   * Which sign set `agentRanAt`, sent as `agent_ran_by`. `synthetic_event` is an
+   * event Kangentic made with no hook behind it: the PTY tracker's stand-in for
+   * any shell output, or a history parser's hint. A cmd line that printed one
+   * error and ran nothing reads that way (Sentry DESKTOP-4Z), where `alt_screen`,
+   * `hook` and `session_id` each come from the agent itself.
+   */
+  agentRanBy?: AgentRanSignal | null;
   /** Epoch ms this session's PTY exited, however it ended. Unset while it runs, and for a row that never had one. */
   exitedAt?: number | null;
   /** A retry that worked has been reported, once. */
@@ -303,6 +361,9 @@ export interface ManagedSession {
    * this, never `accountId`.
    */
   homeAccountId?: string | null;
+  /** The kind of the account the session was spawned on (`SpawnSessionInput.accountKind`), for the
+   *  launch report's `account_kind` tag. */
+  accountKind?: AgentAccountKind | null;
   /** Where the agent's CLI runs when it is not this machine (a WSL distro),
    *  from `SpawnSessionInput.cliTarget`. Main-side only: its readers and its
    *  reap look here, and the renderer reads the shell. */

@@ -38,6 +38,17 @@ describe('scriptName', () => {
     expect(scriptName('/repo/server.js')).toBe('server.js');
     expect(scriptName('manage.py')).toBe('manage.py');
   });
+
+  // An npm `.bin` shim on Windows starts its package through `.bin\..\<package>`.
+  // Measured: the Expo dev server ran as
+  // `node node_modules\.bin\\..\expo\bin\cli start`, and its census and
+  // `[TASK-REAP] kept` label read `node (..)`.
+  it('names a package reached through a relative segment by the package, never by the segment', () => {
+    expect(scriptName('C:\\repo\\node_modules\\.bin\\\\..\\expo\\bin\\cli')).toBe('expo');
+    expect(scriptName('/repo/node_modules/.bin/../@expo/cli/build/bin/cli')).toBe('@expo/cli');
+    expect(scriptName('/repo/node_modules/./vite/bin/vite.js')).toBe('vite');
+    expect(scriptName('/repo/tools/../server.js')).toBe('server.js');
+  });
 });
 
 describe('labelProcess', () => {

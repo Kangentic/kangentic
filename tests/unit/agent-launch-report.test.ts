@@ -24,6 +24,7 @@ vi.mock('node:fs', async (importOriginal) => {
 
 import {
   classifyLaunchOutput,
+  isIdentifiedFailureClass,
   isLaunchRetryPointless,
   hasAgentRunEvidence,
   launchNeverStarted,
@@ -32,6 +33,7 @@ import {
   logLaunchStep,
   preflightTagsOf,
   noteSessionIdCaptureWindowPassed,
+  placeTagOf,
   reportLaunchFailure,
   reportLaunchRecovered,
   reportPreflightFailure,
@@ -52,7 +54,16 @@ import realFs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import conptyCaptures from '../fixtures/conpty-cmd-failures.json';
-import type { ManagedSession } from '../../src/main/pty/session-registry';
+import launchCaptures from '../fixtures/launch-output-captures.json';
+import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
+import { otherFromOf } from '../../src/main/pty/launch-output-class';
+import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
+import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
+import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';
+import { isSyntheticSessionEvent, type ManagedSession } from '../../src/main/pty/session-registry';
+import { EventType, IdleReason, PromptReason, type SessionEvent } from '../../src/shared/types';
+import { HostRequestUnansweredError, noteHostRequestWait } from '../../src/main/remote/link/host-request-unanswered-error';
+import { fromPtyHostError, toPtyHostError } from '../../src/main/pty/host/protocol';
 import { SESSION_ID_CAPTURE_SOURCES } from '../../src/main/pty/lifecycle/session-id-manager';
 import type { AgentParser, SessionIdHookLoadEvidence, SessionIdLoginEvidence, SessionIdStoreEvidence, StoredCliTarget } from '../../src/shared/types';
 
@@ -149,6 +160,25 @@ describe('cliVersionTag', () => {
   });
 });
 
+describe('placeTagOf', () => {
+  const sshTarget = { kind: 'ssh', hostId: 'host-1', home: '/home/dev', shellName: 'bash', localHome: '' } as StoredCliTarget;
+  const wslTarget = { kind: 'wsl', distro: 'Ubuntu' } as StoredCliTarget;
+
+  it.each<[string, Partial<ManagedSession>, string]>([
+    ['a host id alone', { hostId: 'host-1' }, 'ssh'],
+    ['an ssh CLI target with no host id', { hostId: null, cliTarget: sshTarget }, 'ssh'],
+    ['a wsl CLI target under a native shell', { cliTarget: wslTarget, shell: 'pwsh' }, 'wsl'],
+    ['a wsl shell spec with no CLI target', { shell: 'wsl -d Ubuntu' }, 'wsl'],
+    ['none of them', { shell: '/bin/zsh' }, 'local'],
+  ])('reads %s as %s', (_label, overrides, place) => {
+    expect(placeTagOf(session(overrides))).toBe(place);
+  });
+
+  it('puts the place on an ssh session\'s launch tags', () => {
+    expect(launchTagsOf(session({ hostId: 'host-1' }), NOW)).toMatchObject({ place: 'ssh' });
+  });
+});
+
 describe('launchTagsOf', () => {
   it('names the agent, its version, the start path and the shell', () => {
     expect(launchTagsOf(session(), NOW)).toMatchObject({
@@ -187,6 +217,11 @@ describe('launchTagsOf', () => {
     existsSync.mockReturnValue(false);
     expect(launchTagsOf(session({ launcherPath }), NOW).launcher).toBe('missing');
     expect(launchTagsOf(session(), NOW).launcher).toBe('none');
+  });
+
+  it('reports the route the typed line took', () => {
+    expect(launchTagsOf(session({ typedRoute: 'shim_direct' }), NOW).typed_route).toBe('shim_direct');
+    expect(launchTagsOf(session({ typedRoute: 'launcher' }), NOW).typed_route).toBe('launcher');
   });
 
   it('says whether the command\'s head path exists, never what it is', () => {
@@ -577,6 +612,42 @@ describe('reportLaunchFailure', () => {
   });
 });
 
+/** What cmd prints for a quoted program path that is not on disk, under a PowerShell that handed it a `.cmd` head. */
+const CMD_PATH_NOT_FOUND = 'PS C:\\project> codex\r\nThe system cannot find the path specified.\r\nPS C:\\project> ';
+
+/** The wrapper's quoted target, which is never on disk. */
+const GONE_WRAPPER_TARGET = 'C:\\tools\\codex\\codex.exe';
+
+/**
+ * Sentry DESKTOP-4Z's shape: a `.cmd` wrapper on disk whose quoted absolute
+ * target is gone, on a platform that reads as Windows. The wrapper is a real
+ * file, so the shim reader runs as it does in production, and the head is
+ * checked as a Windows path on any host. Registers its own hooks.
+ */
+function useGoneWrapperShim(): { shimPath: () => string; setPlatform: (platform: NodeJS.Platform) => void } {
+  const originalPlatform = process.platform;
+  let root = '';
+  let shimPath = '';
+  beforeEach(() => {
+    root = realFs.mkdtempSync(path.join(os.tmpdir(), 'launch-shim-'));
+    shimPath = path.join(root, 'codex.cmd');
+    realFs.writeFileSync(shimPath, `@echo off\r\n"${GONE_WRAPPER_TARGET}" %*\r\n`);
+    existsSync.mockImplementation((candidate: unknown) => candidate !== GONE_WRAPPER_TARGET);
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+  });
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+    existsSync.mockReturnValue(true);
+    realFs.rmSync(root, { recursive: true, force: true });
+  });
+  return {
+    shimPath: () => shimPath,
+    setPlatform: (platform) => Object.defineProperty(process, 'platform', { value: platform, configurable: true }),
+  };
+}
+
+const SHIM_TAG_NAMES = ['batch_shim', 'batch_shim_shape', 'batch_shim_ps1', 'shim_target', 'shim_target_kind'] as const;
+
 describe('reportSessionLaunchFailure', () => {
   const COMMAND = "claude --session-id abc 'ship the Acme secret migration'";
   const OUTPUT = `$ ${COMMAND}\r\nzsh: command not found: claude\r\n$ `;
@@ -613,6 +684,109 @@ describe('reportSessionLaunchFailure', () => {
       reportSessionLaunchFailure({ session: target, stage: 'never_started', readOutput: async () => conptyCaptures.claudeResumeMiss });
       await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
       expect(reportHandledError.mock.calls[0][1].output_class).not.toBe('conversation_missing');
+    });
+  });
+
+  describe('a launch that never started, whose .cmd head printed cmd\'s cannot-find-the-path', () => {
+    const wrapper = useGoneWrapperShim();
+
+    it('reads the head shim and names the target it quotes as gone', async () => {
+      const target = session({ shell: 'pwsh', agentCliPath: wrapper.shimPath() });
+      reportSessionLaunchFailure({ session: target, stage: 'never_started', readOutput: async () => CMD_PATH_NOT_FOUND });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      const tags = reportHandledError.mock.calls[0][1];
+      expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'target_missing', batch_shim_shape: 'absolute_path', shim_target: 'missing', shim_target_kind: 'exe' });
+      expect(JSON.stringify(tags)).not.toContain('codex.exe');
+    });
+
+    it('reads no shim for a shell_exit, a stage whose no_such_file is not the chain\'s', async () => {
+      const target = session({ shell: 'pwsh', agentCliPath: wrapper.shimPath() });
+      reportSessionLaunchFailure({ session: target, stage: 'shell_exit', readOutput: async () => CMD_PATH_NOT_FOUND });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      for (const name of SHIM_TAG_NAMES) expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty(name);
+    });
+
+    async function sentShimTags(overrides: Partial<ManagedSession>, stage: 'never_started' | 'abandoned' = 'never_started'): Promise<Record<string, string>> {
+      reportSessionLaunchFailure({ session: session({ shell: 'pwsh', ...overrides }), stage, readOutput: async () => CMD_PATH_NOT_FOUND });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      return reportHandledError.mock.calls[0][1];
+    }
+
+    it('says a wrapper whose quoted target is on disk resolves, with no target tags', async () => {
+      existsSync.mockReturnValue(true);
+      const tags = await sentShimTags({ agentCliPath: wrapper.shimPath() });
+      expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'resolves' });
+      expect(tags).not.toHaveProperty('shim_target');
+    });
+
+    it('names whether a present wrapper target is on disk, and its kind, when the wrapper is still refused', async () => {
+      existsSync.mockReturnValue(true);
+      realFs.writeFileSync(wrapper.shimPath(), `@echo off\r\n"C:\\tools\\runner.exe" "${GONE_WRAPPER_TARGET}" %*\r\n`);
+      const tags = await sentShimTags({ agentCliPath: wrapper.shimPath() });
+      expect(tags).toMatchObject({
+        batch_shim: 'unparsed',
+        batch_shim_shape: 'absolute_path',
+        shim_target: 'present',
+        shim_target_kind: 'exe',
+      });
+    });
+
+    // DESKTOP-3Y on 0.65.0: a refused `absolute_path` Claude wrapper said
+    // nothing of its target. The detail comes from the real resolver over the
+    // wrapper on disk, as `launchRefusal` builds it.
+    it('sends the target\'s presence and kind on a start refused before its PTY', () => {
+      const detail = batchShimGiveUpDetailOf(wrapper.shimPath());
+      expect(detail).not.toBeNull();
+      reportPreflightFailure({
+        cause: 'agent_start',
+        agent: 'codex',
+        startPath: 'board',
+        error: new AgentBatchShimUnresolvedError(detail ?? { gaveUp: 'unreadable' }),
+      });
+      const tags = reportHandledError.mock.calls[0][1];
+      expect(tags).toMatchObject({
+        cause: 'batch_shim_unresolved',
+        batch_shim: 'target_missing',
+        batch_shim_shape: 'absolute_path',
+        shim_target: 'missing',
+        shim_target_kind: 'exe',
+        start_refused_reason: 'prompt-too-long',
+      });
+      expect(JSON.stringify(tags)).not.toContain('codex.exe');
+    });
+
+    it('names a .ps1 target the shim calls with no program, and sends no shim_target for it', async () => {
+      realFs.writeFileSync(wrapper.shimPath(), npmDirectCmdShim('claude.ps1'));
+      const tags = await sentShimTags({ agentCliPath: wrapper.shimPath() });
+      expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'target_ps1', batch_shim_ps1: 'no_program' });
+      expect(tags).not.toHaveProperty('shim_target');
+    });
+
+    // The shim is read inside the send, so a head gone by then must cost the
+    // report its shim tags at most, never the report itself.
+    it('still sends the report when the head shim cannot be read, and names it unreadable', async () => {
+      realFs.rmSync(wrapper.shimPath(), { force: true });
+      const tags = await sentShimTags({ agentCliPath: wrapper.shimPath() });
+      expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'unreadable' });
+      expect(tags).not.toHaveProperty('shim_target');
+    });
+
+    it.each([
+      ['a WSL shell', { shell: 'wsl.exe -d Ubuntu' }],
+      ['a session on an SSH host', { hostId: 'host-1' }],
+      ['a CLI that runs in a WSL distro', { cliTarget: { kind: 'wsl', distro: 'Ubuntu' } as StoredCliTarget }],
+      ['a relative head', { agentCliPath: 'codex.cmd' }],
+      ['no head at all', { agentCliPath: undefined }],
+    ])('reads no shim for %s, whose head is not this disk\'s Windows shim', async (_label, overrides) => {
+      const tags = await sentShimTags({ agentCliPath: wrapper.shimPath(), ...overrides });
+      expect(tags.output_class).toBe('no_such_file');
+      for (const name of SHIM_TAG_NAMES) expect(tags).not.toHaveProperty(name);
+    });
+
+    it('reads no shim for an abandoned launch, whose no_such_file is not the chain\'s', async () => {
+      const tags = await sentShimTags({ agentCliPath: wrapper.shimPath() }, 'abandoned');
+      expect(tags.output_class).toBe('no_such_file');
+      for (const name of SHIM_TAG_NAMES) expect(tags).not.toHaveProperty(name);
     });
   });
 
@@ -663,6 +837,199 @@ describe('reportSessionLaunchFailure', () => {
     it('adds nothing when the ring could not be read', () => {
       reportSessionLaunchFailure({ session: session(), stage: 'abandoned', readOutput: null });
       expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('other_from');
+    });
+
+    // Real bash, typed the launcher's line (`tests/fixtures/launch-output-captures.json`).
+    // Every bash launch of Sentry DESKTOP-2J read `unknown` here.
+    it('says the shell wrote it when bash refused the typed line and drew its prompt again', async () => {
+      const tags = await sentTags(launchCaptures.bashShellRefusedLine);
+      expect(tags).toMatchObject({ output_class: 'other', other_from: 'shell' });
+      expect(JSON.stringify(tags)).not.toContain('unexpected EOF');
+    });
+
+    it('says the agent exited when the command printed and bash drew its prompt again', async () => {
+      const tags = await sentTags(launchCaptures.bashCommandPrintedAndExited);
+      expect(tags).toMatchObject({ output_class: 'other', other_from: 'agent_exited' });
+      expect(JSON.stringify(tags)).not.toContain('Something the agent printed');
+    });
+
+    it('says the agent is running when the prompt never came back', async () => {
+      const tags = await sentTags(launchCaptures.bashBypassWarningWaiting);
+      expect(tags).toMatchObject({ output_class: 'other', other_from: 'agent_running' });
+    });
+
+    // A line wider than the terminal: zsh redraws it on rows of its own, echoes the
+    // first key and steps back over it, and draws a `%` mark ahead of its prompt.
+    it.each([
+      ['bash', launchCaptures.wrappedBashPrintedAndExited, launchCaptures.wrappedBashRefusedLine, launchCaptures.wrappedBashHolding],
+      ['zsh', launchCaptures.wrappedZshPrintedAndExited, launchCaptures.wrappedZshRefusedLine, launchCaptures.wrappedZshHolding],
+    ])('reads a wrapped typed line under %s', (_shell, printedAndExited, refusedLine, holding) => {
+      expect(otherFromOf(printedAndExited)).toBe('agent_exited');
+      expect(otherFromOf(refusedLine)).toBe('shell');
+      expect(otherFromOf(holding)).toBe('agent_running');
+    });
+
+    // What `otherFromOf` reads out of the captured launches, with one part swapped
+    // for another shape. Every variant keeps the bytes of a real capture around the
+    // part it changes, so only that part can move the answer.
+    describe('otherFromOf on a captured launch with one part changed', () => {
+      /** The text with its first `from` replaced. Fails when `from` is not there, so a variant cannot silently be the capture. */
+      function swapped(text: string, from: string, to: string): string {
+        expect(text).toContain(from);
+        return text.replace(from, () => to);
+      }
+
+      const BASH_PROMPT = 'dev@fedora:~/project$ ';
+      const BASH_REFUSAL = "bash: unexpected EOF while looking for matching `''";
+      const AGENT_LINE = 'Something the agent printed';
+      // The zsh captures (`wrappedZshRefusedLine`, `wrappedZshPrintedAndExited`) share the
+      // prompt, the typed `clear; ` line and the handoff clear, and differ in the line after it.
+      const ZSH_REFUSAL = "zsh: unmatched '";
+
+      // `(eval):N: ` is the line launch-output-class.ts says zsh 5.9 prints for an error
+      // inside the launcher's `eval`. No capture holds it, so the line is the one that
+      // file documents and the bytes around it are the captured zsh launch.
+      describe('the zsh (eval) diagnostic', () => {
+        const withDiagnostic = swapped(launchCaptures.wrappedZshRefusedLine, ZSH_REFUSAL, "(eval):1: unmatched '");
+
+        it('reads shell when the shell printed it ahead of its prompt', () => {
+          expect(otherFromOf(withDiagnostic)).toBe('shell');
+        });
+
+        it('reads agent_exited for the same input with an agent line in its place', () => {
+          expect(otherFromOf(swapped(withDiagnostic, "(eval):1: unmatched '", AGENT_LINE))).toBe('agent_exited');
+        });
+      });
+
+      // The nushell line is its documented error framing (`Error: nu::<kind>`), not a
+      // capture. fish's is its own wording for an unbalanced quote.
+      it.each([
+        ['nushell', 'Error: nu::parser::unclosed_delimiter'],
+        ['fish', 'fish: Unexpected end of string, quotes are not balanced'],
+      ])('reads %s\'s refusal ahead of the prompt as shell', (_shell, diagnostic) => {
+        expect(otherFromOf(swapped(launchCaptures.bashShellRefusedLine, BASH_REFUSAL, diagnostic))).toBe('shell');
+      });
+
+      // An agent's own line can end in `sh:` without being a shell's: the shapes are anchored.
+      it.each(['refresh: 3 files', 'push: rejected'])('reads agent_exited when the agent printed "%s" before the prompt came back', (agentLine) => {
+        expect(otherFromOf(swapped(launchCaptures.bashCommandPrintedAndExited, AGENT_LINE, agentLine))).toBe('agent_exited');
+      });
+
+      describe('a typed line it cannot read a prompt from', () => {
+        it('answers unknown when the typed line is echoed at column 0 with nothing before it', () => {
+          const output = swapped(launchCaptures.bashCommandPrintedAndExited, BASH_PROMPT, '');
+          expect(otherFromOf(output)).toBe('unknown');
+        });
+
+        it('answers unknown for a one-character prompt, which an agent\'s own lines can start with', () => {
+          const output = launchCaptures.bashCommandPrintedAndExited.replaceAll(BASH_PROMPT, '$ ');
+          expect(output).not.toBe(launchCaptures.bashCommandPrintedAndExited);
+          expect(otherFromOf(output)).toBe('unknown');
+        });
+      });
+
+      // readline wraps a long echo with a bare carriage return. A task prompt typed
+      // on the line can hold `clear; ` on a continuation row, which is not the prompt.
+      it('keeps the prompt row when a wrapped continuation row holds `clear; ` too', () => {
+        const output = [
+          "\x1b[?2004hbash-5.2$ clear; '/tmp/kcap/agent' --append-system-prompt 'be careful and",
+          "\rplease run clear; then retry the whole thing'\r\n\x1b[?2004l\r\x1b[H\x1b[2J\x1b[3J",
+          `${AGENT_LINE}\r\n\x1b[?2004hbash-5.2$ `,
+        ].join('');
+        expect(otherFromOf(output)).toBe('agent_exited');
+      });
+
+      // zsh echoes the first typed keys and steps back over them: `cl\b\b` is two keys and two steps.
+      it('removes a run of zsh steps back ahead of the typed line, so the prompt reads right', () => {
+        const output = swapped(launchCaptures.wrappedZshPrintedAndExited, 'c\bclear; ', 'cl\b\bclear; ');
+        expect(otherFromOf(output)).toBe('agent_exited');
+      });
+
+      // Only the tail after the clear is read: a long session's ring holds far more
+      // repaint than that, and an old line in it is not what the launch ended on.
+      describe('output past the tail bound after the handoff clear', () => {
+        const filler = Array.from({ length: Math.ceil((FINAL_OUTPUT_TAIL_CHARACTERS + 5_000) / 16) }, (_unused, index) => `repaint ${String(index).padStart(6, '0')}\r\n`).join('');
+
+        it('still reads a refused line as shell', () => {
+          const output = swapped(launchCaptures.bashShellRefusedLine, BASH_REFUSAL, `${filler}${BASH_REFUSAL}`);
+          expect(output.length).toBeGreaterThan(launchCaptures.bashShellRefusedLine.length + FINAL_OUTPUT_TAIL_CHARACTERS);
+          expect(otherFromOf(output)).toBe('shell');
+        });
+
+        it('still reads a command that printed and exited as agent_exited', () => {
+          const output = swapped(launchCaptures.bashCommandPrintedAndExited, AGENT_LINE, `${filler}${AGENT_LINE}`);
+          expect(otherFromOf(output)).toBe('agent_exited');
+        });
+
+        it('does not read a shell line from before the tail as what the launch ended on', () => {
+          const output = swapped(launchCaptures.bashCommandPrintedAndExited, AGENT_LINE, `bash: an old line\r\n${filler}${AGENT_LINE}`);
+          expect(otherFromOf(output)).toBe('agent_exited');
+        });
+      });
+    });
+
+    // The line a folder account types (Sentry DESKTOP-2J): its CLAUDE_CONFIG_DIR export
+    // follows the clear, and readline wraps the echo with a bare carriage return.
+    it('takes the prompt from before the clear on a line that exports the account', () => {
+      const output = launchCaptures.bashBypassWarningExitedWithAccountExport;
+      expect(otherFromOf(output)).toBe('agent_exited');
+      expect(classifyLaunchOutput(output, new ClaudeAdapter())).toBe('startup_screen');
+    });
+
+    it('names the screen a Claude launch stopped at, with the mode and account kind it ran on', async () => {
+      reportSessionLaunchFailure({
+        session: session({ agentParser: new ClaudeAdapter(), permissionMode: 'bypassPermissions', accountKind: 'folder' }),
+        stage: 'abandoned',
+        readOutput: async () => launchCaptures.bashBypassWarningWaiting,
+      });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      const [, tags, , fingerprint] = reportHandledError.mock.calls[0];
+      expect(tags).toMatchObject({
+        cause: 'startup_screen',
+        output_class: 'startup_screen',
+        startup_screen: 'bypass_warning',
+        permission_mode: 'bypassPermissions',
+        account_kind: 'folder',
+      });
+      expect(tags).not.toHaveProperty('other_from');
+      expect(fingerprint).toEqual(['agent-launch', 'abandoned', 'startup_screen']);
+    });
+
+    // Both tags are checked against their known words, so a stored value outside them
+    // is a word of its own and its text never leaves.
+    describe('the permission mode and account kind tags', () => {
+      async function launchTags(overrides: Partial<ManagedSession>): Promise<Record<string, string>> {
+        reportSessionLaunchFailure({ session: session(overrides), stage: 'never_started', readOutput: async () => OUTPUT });
+        await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+        return reportHandledError.mock.calls[0][1];
+      }
+
+      it('sends other for a permission mode outside the known ones, and not its text', async () => {
+        const tags = await launchTags({ permissionMode: 'rm-rf-everything' as unknown as ManagedSession['permissionMode'] });
+        expect(tags.permission_mode).toBe('other');
+        expect(JSON.stringify(tags)).not.toContain('rm-rf-everything');
+      });
+
+      it('sends other for an account kind outside the known ones, and not its text', async () => {
+        const tags = await launchTags({ accountKind: 'acme-private-kind' as unknown as ManagedSession['accountKind'] });
+        expect(tags.account_kind).toBe('other');
+        expect(JSON.stringify(tags)).not.toContain('acme-private-kind');
+      });
+
+      it('sends a known value as itself', async () => {
+        const tags = await launchTags({ permissionMode: 'acceptEdits', accountKind: 'folder' });
+        expect(tags).toMatchObject({ permission_mode: 'acceptEdits', account_kind: 'folder' });
+      });
+
+      it('sends none for an absent value', async () => {
+        const tags = await launchTags({});
+        expect(tags).toMatchObject({ permission_mode: 'none', account_kind: 'none' });
+      });
+    });
+
+    it('does not judge a launch on a startup screen, which a person watching can still answer', () => {
+      expect(isIdentifiedFailureClass('startup_screen')).toBe(false);
+      expect(classifyLaunchOutput(launchCaptures.bashBypassWarningWaiting, new ClaudeAdapter())).toBe('startup_screen');
     });
 
     it('sits beside agent_process when the sweep asked for it', async () => {
@@ -784,9 +1151,10 @@ describe('the session id capture reports', () => {
     sessionOverrides: Partial<ManagedSession>,
     outcome: Parameters<typeof reportSessionIdCaptureOutcome>[1],
     storeCheck: (() => Promise<SessionIdStoreEvidence>) | null = null,
+    options: { conversationStartsAtFirstPrompt?: boolean } = {},
   ): Promise<void> {
     const pastWindow = session({ resuming: false, ...sessionOverrides });
-    noteSessionIdCaptureWindowPassed(pastWindow, storeCheck);
+    noteSessionIdCaptureWindowPassed(pastWindow, storeCheck, null, null, options);
     reportSessionIdCaptureOutcome(pastWindow.id, outcome, 'running');
     await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalled());
   }
@@ -831,6 +1199,10 @@ describe('the session id capture reports', () => {
       settled_by: 'removed',
       session_status: 'running',
       agent_ran_for_s: 'not_run',
+      agent_life_s: 'not_run',
+      agent_ran_by: 'not_run',
+      user_input: 'no',
+      system_submit: 'no',
       fs_scan: 'empty',
       id_store: 'present',
       login: 'unknown',
@@ -855,7 +1227,7 @@ describe('the session id capture reports', () => {
       await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalled());
     }
 
-    it.each<SessionIdHookLoadEvidence>(['events', 'setup', 'none'])('sends the check\'s answer %s as hook_load', async (answer) => {
+    it.each<SessionIdHookLoadEvidence>(['events', 'setup', 'none', 'replaced'])('sends the check\'s answer %s as hook_load', async (answer) => {
       await settleWithHookLoad(async () => answer);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent: 'opencode', hook_load: answer });
     });
@@ -1369,6 +1741,7 @@ describe('the session id capture reports', () => {
         sessionIdCreation: 'not_asked',
         firstOutputAt: STARTED_AT_MS + 900,
         agentRanAt: STARTED_AT_MS + 5_000,
+        agentRanBy: 'synthetic_event',
         exitedAt: STARTED_AT_MS + 34_000,
         ...overrides,
       });
@@ -1413,6 +1786,11 @@ describe('the session id capture reports', () => {
         settled_by: 'ceiling',
         session_status: 'exited',
         agent_ran_for_s: '15-30',
+        agent_life_s: '15-30',
+        // The DESKTOP-4Z shape: the PTY's stand-in for shell output is what said it ran.
+        agent_ran_by: 'synthetic_event',
+        user_input: 'no',
+        system_submit: 'no',
         fs_scan: 'empty',
         id_store: 'absent',
         login: 'signed_in',
@@ -1422,7 +1800,9 @@ describe('the session id capture reports', () => {
         exit_by: 'pty',
         output_class: 'other',
         other_from: 'unknown',
+        place: 'local',
         launcher: 'none',
+        typed_route: 'none',
         command_head: 'unknown',
         command_head_since_detection: 'unknown',
         shell_printed: 'before_launch',
@@ -1430,6 +1810,8 @@ describe('the session id capture reports', () => {
         session_age_s: '>300',
         typed_line_bytes: '1024',
         overlay_ceiling: 'no',
+        permission_mode: 'none',
+        account_kind: 'none',
       });
       expect(contexts).toEqual({});
       expect(fingerprint).toEqual(['agent-launch', 'agent_exited', 'no_conversation']);
@@ -1455,6 +1837,51 @@ describe('the session id capture reports', () => {
       it('says the shell wrote output that matched no class', async () => {
         await settleAtCeiling({}, { readOutput: async () => '    + CategoryInfo          : ParserError: (:) []\r\nPS C:\\project> ' });
         expect(sentTags()).toMatchObject({ output_class: 'other', other_from: 'shell' });
+      });
+
+      // DESKTOP-4Z on 0.64.0: `command_head=present` and cmd's cannot-find-the-path,
+      // so a path the head's `.cmd` chain names was gone, and nothing read the shim.
+      describe('a .cmd head whose wrapper quotes a target that is gone', () => {
+        const wrapper = useGoneWrapperShim();
+
+        it('names the shim\'s shape and that its target is missing, never the path', async () => {
+          await settleAtCeiling({ agentCliPath: wrapper.shimPath() }, { readOutput: async () => CMD_PATH_NOT_FOUND });
+          const tags = sentTags();
+          expect(tags).toMatchObject({
+            cause: 'no_conversation',
+            output_class: 'no_such_file',
+            batch_shim: 'target_missing',
+            batch_shim_shape: 'absolute_path',
+            shim_target: 'missing',
+            shim_target_kind: 'exe',
+          });
+          expect(JSON.stringify(tags)).not.toContain('codex.exe');
+        });
+
+        it('says a shim this would start resolves, with no shape', async () => {
+          realFs.writeFileSync(wrapper.shimPath(), '@echo off\r\n"%~dp0codex.exe" %*\r\n');
+          await settleAtCeiling({ agentCliPath: wrapper.shimPath() }, { readOutput: async () => CMD_PATH_NOT_FOUND });
+          const tags = sentTags();
+          expect(tags).toMatchObject({ batch_shim: 'resolves' });
+          expect(tags).not.toHaveProperty('batch_shim_shape');
+          expect(tags).not.toHaveProperty('shim_target');
+        });
+
+        it('reads nothing for a head that is not a batch shim', async () => {
+          await settleAtCeiling({ agentCliPath: path.join(os.tmpdir(), 'codex.exe') }, { readOutput: async () => CMD_PATH_NOT_FOUND });
+          for (const name of SHIM_TAG_NAMES) expect(sentTags()).not.toHaveProperty(name);
+        });
+
+        it('reads nothing off Windows', async () => {
+          wrapper.setPlatform('linux');
+          await settleAtCeiling({ agentCliPath: wrapper.shimPath() }, { readOutput: async () => CMD_PATH_NOT_FOUND });
+          for (const name of SHIM_TAG_NAMES) expect(sentTags()).not.toHaveProperty(name);
+        });
+
+        it('reads nothing for output that is not no_such_file', async () => {
+          await settleAtCeiling({ agentCliPath: wrapper.shimPath() }, { readOutput: async () => 'Segmentation fault\r\n' });
+          for (const name of SHIM_TAG_NAMES) expect(sentTags()).not.toHaveProperty(name);
+        });
       });
 
       // The sweep's retirement masks the code to 0, so the code alone would read as a clean end.
@@ -1646,6 +2073,96 @@ describe('the session id capture reports', () => {
       expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
     });
 
+    // Sentry DESKTOP-36 on 0.64.0: a Codex dead at start whose shell the sweep retired
+    // measured past the minute, because the shell's repaints kept its last output moving.
+    describe('a death at start the minute missed (Sentry DESKTOP-36)', () => {
+      const sweptLate = {
+        agentRanAt: STARTED_AT_MS + 5_000,
+        lastOutputAt: STARTED_AT_MS + 95_000,
+        exitedAt: STARTED_AT_MS + 125_000,
+        intentionalExit: true,
+        overrideExitCode: 0,
+      } satisfies Partial<ManagedSession>;
+      const cmdCannotFindThePath = 'Microsoft Windows [Version 10.0.26200]\r\nThe system cannot find the path specified.\r\n';
+
+      it('sends output that names a failure to the launch report, and no capture report', async () => {
+        await settleAtCeiling(sweptLate, { readOutput: async () => cmdCannotFindThePath });
+
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ cause: 'no_conversation', output_class: 'no_such_file', exit_by: 'sweep', agent_life_s: '60-300' });
+      });
+
+      it('keeps the capture report for output that names nothing, now with what it printed and how it ended', async () => {
+        await settleAtCeiling(sweptLate, { readOutput: async () => 'something Codex printed before it left\r\n' });
+
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+          source: 'agent_session_id',
+          output_class: 'other',
+          other_from: 'unknown',
+          exit_by: 'sweep',
+          exit_code: expect.any(String),
+          agent_life_s: '60-300',
+          agent_ran_for_s: '60-300',
+        });
+      });
+
+      it('still reads the output of an agent whose capture report is spent', async () => {
+        await settleAtCeiling({ id: 'session-2-long-id' }, { store: 'present' });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        const readOutput = vi.fn(async () => cmdCannotFindThePath);
+
+        await settleAtCeiling(sweptLate, { readOutput });
+
+        expect(readOutput).toHaveBeenCalledTimes(1);
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError', 'AgentLaunchAgentExitedError']);
+      });
+
+      // A store that holds a conversation means the agent did make one, so even output that
+      // names a failure is no death at start with nothing to capture.
+      it('keeps the capture report, with the identified class, when the agent\'s store holds a conversation', async () => {
+        await settleAtCeiling(sweptLate, { store: 'present', readOutput: async () => cmdCannotFindThePath });
+
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+          source: 'agent_session_id',
+          id_store: 'present',
+          output_class: 'no_such_file',
+          exit_by: 'sweep',
+        });
+      });
+
+      it('files the capture report as unreadable when the read of its output fails', async () => {
+        await settleAtCeiling(sweptLate, { readOutput: async () => { throw new Error('host gone'); } });
+
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'unreadable' });
+        expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('other_from');
+      });
+
+      it('files the capture report as not_read when there is no reader for its output', async () => {
+        await settleAtCeiling(sweptLate, { readOutput: null });
+
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'not_read' });
+        expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('other_from');
+      });
+    });
+
+    // The agent ran and no end was recorded: the tag says whether its session is still up.
+    it.each<[string, Partial<ManagedSession>, string]>([
+      ['running', { status: 'running' }, 'running'],
+      ['not running', { status: 'exited' }, 'unknown'],
+    ])('reads agent_life_s as %s when the agent ran and no exit was recorded', async (_label, overrides, expected) => {
+      await settleAtCeiling(
+        { agentRanAt: STARTED_AT_MS + 5_000, exitedAt: undefined, ...overrides },
+        { sessionStatus: overrides.status },
+      );
+
+      expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent_life_s: expected });
+    });
+
     // Measured on Codex 0.171.0 (task #1182): a project config it refused ended it
     // 6 s in under PowerShell, and the sweep retired the shell at its 120 s start
     // ceiling, so the PTY's exit landed 116 s after the agent ran, past the
@@ -1740,6 +2257,32 @@ describe('the session id capture reports', () => {
     });
   });
 
+  // Sentry DESKTOP-4Z: a cmd line that printed one error and ran nothing read as an agent that ran,
+  // because the PTY tracker's stand-in for any shell output counts. `agent_ran_by` says which sign it was.
+  describe('which sign said the agent ran', () => {
+    it.each<[string, Partial<ManagedSession>, string]>([
+      ['the stand-in for shell output', { agentRanAt: STARTED_AT_MS + 1_000, agentRanBy: 'synthetic_event' }, 'synthetic_event'],
+      ['the agent\'s first frame', { agentRanAt: STARTED_AT_MS + 1_000, agentRanBy: 'alt_screen' }, 'alt_screen'],
+      ['a run whose sign was not recorded', { agentRanAt: STARTED_AT_MS + 1_000 }, 'unknown'],
+      ['an agent that never showed it ran', {}, 'not_run'],
+    ])('reads %s', async (_label, overrides, expected) => {
+      await settle({ agentName: 'codex', ...overrides }, never);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent_ran_by: expected });
+    });
+
+    it.each<[string, Pick<SessionEvent, 'type' | 'detail'>, boolean]>([
+      ['the PTY tracker\'s stand-in prompt', { type: EventType.Prompt, detail: PromptReason.PtyActivity }, true],
+      ['its prompt-match idle', { type: EventType.Idle, detail: IdleReason.Prompt }, true],
+      ['its silence idle', { type: EventType.Idle, detail: IdleReason.Silence }, true],
+      ['the watchdog idle', { type: EventType.Idle, detail: IdleReason.Timeout }, true],
+      ['a hook\'s prompt', { type: EventType.Prompt }, false],
+      ['a hook\'s permission idle', { type: EventType.Idle, detail: IdleReason.Permission }, false],
+      ['a hook\'s tool start', { type: EventType.ToolStart }, false],
+    ])('counts %s as synthetic: %s', (_label, event, expected) => {
+      expect(isSyntheticSessionEvent(event)).toBe(expected);
+    });
+  });
+
   it('keeps a path or an unrecognized name out of the tags', async () => {
     await settle({ agentName: '/Users/dev/agent', agentCliVersion: '/Users/dev/bin/agent', shell: '/Users/dev/bin/myshell' }, never);
 
@@ -1759,10 +2302,107 @@ describe('the session id capture reports', () => {
       agentName: 'codex',
       agentCliVersion: '0.171.0 (Codex CLI)',
       startPath: 'command_terminal',
+      transient: true,
       openingPrompt: 'none',
       sessionIdCreation: 'not_asked',
       firstOutputAt: STARTED_AT_MS + 900,
     } as const satisfies Partial<ManagedSession>;
+    /** What `SessionManager` passes for Codex, which declares `conversationStartsAtFirstPrompt`. */
+    const codexCapability = { conversationStartsAtFirstPrompt: true } as const;
+    /** The DESKTOP-36 0.65.0 store: `absent` at the window, `present` at the settle. */
+    const presentAtSettle = (): (() => Promise<SessionIdStoreEvidence>) => vi.fn<() => Promise<SessionIdStoreEvidence>>()
+      .mockResolvedValueOnce('absent')
+      .mockResolvedValueOnce('present');
+
+    // Sentry DESKTOP-36 on 0.65.0: a Command Terminal Codex 0.169.0 on zsh, closed about 100 s in with
+    // no keystroke on its trail. The store read `absent` at the window and `present` at the settle, from
+    // a rollout another Codex wrote in the folder. Nobody typed, so it had no conversation of its own.
+    describe('that the store reads present for anyway', () => {
+      const event065 = {
+        ...untouched,
+        agentCliVersion: '0.169.0 (Codex CLI)',
+        agentRanAt: STARTED_AT_MS + 1_000,
+        agentRanBy: 'alt_screen',
+      } as const satisfies Partial<ManagedSession>;
+      const removedAt100s = { kind: 'never', settledBy: 'removed', settledAt: STARTED_AT_MS + 100_000, filesystemScan: 'empty' } as const;
+
+      it('sends nothing for a Command Terminal nobody typed into', async () => {
+        const closed = session({ resuming: false, ...event065 });
+        noteSessionIdCaptureWindowPassed(closed, presentAtSettle(), null, null, codexCapability);
+        reportSessionIdCaptureOutcome(closed.id, removedAt100s, null);
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('sends nothing for a Command Terminal that was system-submitted but nobody typed into', async () => {
+        const closed = session({ resuming: false, ...event065, hasSystemSubmit: true });
+        noteSessionIdCaptureWindowPassed(closed, presentAtSettle(), null, null, codexCapability);
+        reportSessionIdCaptureOutcome(closed.id, removedAt100s, null);
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('still reports one somebody typed into, and says so', async () => {
+        await settle({ ...event065, hasUserInput: true }, removedAt100s, presentAtSettle(), codexCapability);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ user_input: 'yes', id_store: 'present', agent_ran_by: 'alt_screen' });
+      });
+
+      it('still reports it for an agent that makes its conversation at launch', async () => {
+        await settle(event065, removedAt100s, presentAtSettle());
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ user_input: 'no', id_store: 'present' });
+      });
+
+      it('still reports a board session its column typed a command into, and says so', async () => {
+        await settle({ ...event065, transient: false, startPath: 'board', hasSystemSubmit: true }, removedAt100s, presentAtSettle(), codexCapability);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ start_path: 'board', id_store: 'present', system_submit: 'yes' });
+      });
+    });
+
+    // Sentry DESKTOP-36 on 0.65.0, its second event: a board task Codex 0.172.0 on zsh that startup
+    // recovery started with no prompt, one of five Codex launches in one burst, still running at the
+    // ceiling. The store read `absent` at the window and `present` at the settle. Nothing was typed
+    // or pasted into it, and no column typed a command into it either.
+    describe('a board task startup recovery started, that nothing was submitted to', () => {
+      const recovered = {
+        ...untouched,
+        agentCliVersion: '0.172.0 (Codex CLI)',
+        transient: false,
+        startPath: 'startup_recovery',
+        agentRanAt: STARTED_AT_MS + 1_000,
+        agentRanBy: 'alt_screen',
+      } as const satisfies Partial<ManagedSession>;
+
+      it('sends nothing', async () => {
+        const pastWindow = session({ resuming: false, ...recovered });
+        noteSessionIdCaptureWindowPassed(pastWindow, presentAtSettle(), null, null, codexCapability);
+        reportSessionIdCaptureOutcome(pastWindow.id, atCeiling, 'running');
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('still reports one whose column typed a command into it, and says so', async () => {
+        await settle({ ...recovered, hasSystemSubmit: true }, atCeiling, presentAtSettle(), codexCapability);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+          start_path: 'startup_recovery', system_submit: 'yes', user_input: 'no', id_store: 'present', settled_by: 'ceiling',
+        });
+      });
+
+      it('still reports one somebody typed into', async () => {
+        await settle({ ...recovered, hasUserInput: true }, atCeiling, presentAtSettle(), codexCapability);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ user_input: 'yes', system_submit: 'no', id_store: 'present' });
+      });
+
+      it('still reports it for an agent that makes its conversation at launch', async () => {
+        await settle(recovered, atCeiling, presentAtSettle());
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ start_path: 'startup_recovery', id_store: 'present' });
+      });
+    });
 
     it('sends nothing, says so locally, and keeps the agent\'s one report', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -1795,21 +2435,23 @@ describe('the session id capture reports', () => {
       expect(reportHandledError).not.toHaveBeenCalled();
     });
 
+    // These three model a terminal someone typed into whose prompt event was lost, so each
+    // carries `hasUserInput`: without it the untouched rule now explains the terminal.
     it('still reports one whose conversation was made after the window, read again at the settle', async () => {
       const madeLater = vi.fn<() => Promise<SessionIdStoreEvidence>>()
         .mockResolvedValueOnce('absent')
         .mockResolvedValueOnce('present');
-      await settle(untouched, atCeiling, madeLater);
+      await settle({ ...untouched, hasUserInput: true }, atCeiling, madeLater, codexCapability);
 
       expect(reportHandledError).toHaveBeenCalledTimes(1);
-      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ opening_prompt: 'none', prompt_seen: 'no', id_store: 'present' });
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ opening_prompt: 'none', prompt_seen: 'no', user_input: 'yes', id_store: 'present' });
     });
 
     it('still reports one that the window saw a conversation for, when the settle read fails', async () => {
       const failsLater = vi.fn<() => Promise<SessionIdStoreEvidence>>()
         .mockResolvedValueOnce('present')
         .mockRejectedValueOnce(new Error('EACCES'));
-      await settle(untouched, atCeiling, failsLater);
+      await settle({ ...untouched, hasUserInput: true }, atCeiling, failsLater, codexCapability);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ id_store: 'present' });
     });
 
@@ -1817,7 +2459,7 @@ describe('the session id capture reports', () => {
       const failsLater = vi.fn<() => Promise<SessionIdStoreEvidence>>()
         .mockResolvedValueOnce('absent')
         .mockRejectedValueOnce(new Error('EACCES'));
-      await settle(untouched, atCeiling, failsLater);
+      await settle({ ...untouched, hasUserInput: true }, atCeiling, failsLater, codexCapability);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ id_store: 'unknown' });
     });
 
@@ -1885,6 +2527,29 @@ describe('the session id capture reports', () => {
         noteSessionIdCaptureWindowPassed(removed, watchedStoreCheck, async () => 'signed_in');
         reportSessionIdCaptureOutcome(removed.id, removedAt30s, 'running');
         // Both the window's check and the settle's start on a microtask: wait until each has begun.
+        await vi.waitFor(() => expect(storeChecks.length).toBeGreaterThanOrEqual(2));
+        await Promise.all(storeChecks);
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      // DESKTOP-36 on 0.65.0: the rollout in the folder was nobody's this run, so the real check
+      // reads `present` for it. An untouched Command Terminal still had no conversation of its own.
+      it('sends nothing for the untouched terminal when the rollout is nobody\'s, which the real check reads as present', async () => {
+        const { CodexAdapter } = await import('../../src/main/agent/adapters/codex/codex-adapter');
+        const check = new CodexAdapter().runtime.sessionId?.storeEvidence;
+        if (!check) throw new Error('Codex declares no store evidence');
+        const unclaimed = (): Promise<SessionIdStoreEvidence> => check({ cwd: projectFolder, spawnedAt: new Date(Date.now() - 32_000), claimedSessionIds: new Set() });
+        expect(await unclaimed()).toBe('present');
+
+        const removed = session({ resuming: false, ...event063 });
+        const storeChecks: Array<Promise<SessionIdStoreEvidence>> = [];
+        noteSessionIdCaptureWindowPassed(removed, () => {
+          const answer = unclaimed();
+          storeChecks.push(answer);
+          return answer;
+        }, async () => 'signed_in', null, codexCapability);
+        reportSessionIdCaptureOutcome(removed.id, removedAt30s, null);
         await vi.waitFor(() => expect(storeChecks.length).toBeGreaterThanOrEqual(2));
         await Promise.all(storeChecks);
         await flushReportChain();
@@ -2089,7 +2754,7 @@ describe('reportPreflightFailure', () => {
   });
 
   it('files a start refused for a .cmd shim under a cause of its own, with why the shim gave up', () => {
-    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError('node_path') });
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'node_path' }) });
 
     const [sent, eventTags, , fingerprint] = reportHandledError.mock.calls[0];
     expect(eventTags).toMatchObject({
@@ -2101,12 +2766,29 @@ describe('reportPreflightFailure', () => {
     expect((sent as Error).message).toBe('Agent launch failed: preflight (batch_shim_unresolved)');
     expect(fingerprint).toEqual(['agent-launch', 'preflight', 'batch_shim_unresolved']);
     expect(eventTags).not.toHaveProperty('batch_shim_shape');
+    expect(eventTags).not.toHaveProperty('batch_shim_ps1');
+  });
+
+  it('names why a .cmd shim was refused, too_long by default and cmd_operator when given', () => {
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'node_path' }, 'cmd_operator') });
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ batch_shim_refused_for: 'cmd_operator' });
+
+    resetLaunchReports();
+    reportHandledError.mockClear();
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'node_path' }) });
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ batch_shim_refused_for: 'too_long' });
   });
 
   // Sentry DESKTOP-3Y recurred as `unparsed`, which named no shape to support next.
   it('names the shape of a shim it could not parse', () => {
-    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError('unparsed', 'absolute_path') });
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'unparsed', shape: 'absolute_path' }) });
     expect(reportHandledError.mock.calls[0][1]).toMatchObject({ batch_shim: 'unparsed', batch_shim_shape: 'absolute_path' });
+  });
+
+  // DESKTOP-3Y again, on 0.64.0: `target_ps1` named none of the refusals behind it.
+  it('names which refusal a .ps1 target was', () => {
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'target_ps1', ps1: 'program_missing' }) });
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ batch_shim: 'target_ps1', batch_shim_ps1: 'program_missing' });
   });
 
   it('sends a fixed message, never the text git wrote', () => {
@@ -2141,6 +2823,57 @@ describe('reportPreflightFailure', () => {
     reportHandledError.mockImplementationOnce(() => { throw new Error('sentry is down'); });
 
     expect(() => reportPreflightFailure({ ...base, error: new Error('git failed') })).not.toThrow();
+  });
+
+  describe('a host request nobody answered (Sentry DESKTOP-4N)', () => {
+    // What main holds: the link's rejection, flattened by the pty host's transport and rebuilt.
+    const overTheWire = (error: Error): Error => fromPtyHostError(toPtyHostError(error));
+
+    it('files nothing for a request the link was stopped under, bare or wrapped, and still counts it', () => {
+      const stopped = overTheWire(new HostRequestUnansweredError('the link stopped', 'link_stopped'));
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: stopped });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: new Error('could not make the worktree', { cause: overTheWire(new HostRequestUnansweredError('the link stopped', 'link_stopped')) }) });
+
+      expect(reportHandledError).not.toHaveBeenCalled();
+      expect(trackEvent).toHaveBeenCalledWith('spawn_failed', { agent: 'claude', reason: 'worktree_other' });
+    });
+
+    it('still files a request whose wait ran out, with the helper call and how long main waited', () => {
+      const unanswered = overTheWire(new HostRequestUnansweredError('the host did not answer runCommand within 250 s', 'no_answer'));
+      noteHostRequestWait(unanswered, { method: 'runCommand', waitedMs: 250_000 });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: unanswered });
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+        cause: 'worktree_other',
+        error_type: 'HostRequestUnansweredError',
+        errno: 'HOST_NO_ANSWER',
+        host_method: 'runCommand',
+        ran_for: '60-300',
+      });
+    });
+
+    it('sends how long main waited but no host_method for a method name that is not a plain word', () => {
+      const unanswered = overTheWire(new HostRequestUnansweredError('the host did not answer', 'no_answer'));
+      noteHostRequestWait(unanswered, { method: 'bad method;1', waitedMs: 1_000 });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: unanswered });
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      const eventTags = reportHandledError.mock.calls[0][1];
+      expect(eventTags).toMatchObject({ errno: 'HOST_NO_ANSWER', ran_for: '1-5' });
+      expect(eventTags).not.toHaveProperty('host_method');
+      expect(JSON.stringify(eventTags)).not.toContain('bad method');
+    });
+
+    it('reads the call and the wait off a wrapper\'s cause, and sends no host text', () => {
+      const unanswered = overTheWire(new HostRequestUnansweredError('the host did not answer runCommand within 250 s', 'no_answer'));
+      noteHostRequestWait(unanswered, { method: 'runCommand', waitedMs: 400_000 });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: new Error('lab-box: could not make the worktree', { cause: unanswered }) });
+
+      const eventTags = reportHandledError.mock.calls[0][1];
+      expect(eventTags).toMatchObject({ host_method: 'runCommand', ran_for: '>300' });
+      expect(JSON.stringify(eventTags)).not.toContain('lab-box');
+    });
   });
 });
 

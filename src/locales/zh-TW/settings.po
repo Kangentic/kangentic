@@ -513,11 +513,6 @@ msgstr "自動"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Automatic puts the soonest reset first."
-msgstr "「自動」會將最早重設的帳戶排在最前。"
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "達到用量上限時自動切換帳戶"
 
@@ -1611,6 +1606,10 @@ msgstr "繼續編輯"
 msgid "Keep signing in the way the host does now"
 msgstr "繼續用主機現在的方式登入"
 
+#: src/renderer/components/settings/tabs/PerformanceTab.tsx
+msgid "Keeps your computer awake while any agent is running."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Key file"
@@ -1699,6 +1698,11 @@ msgstr "系統為淺色時使用淺色"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Limit how many agents can run at the same time"
 msgstr "限制同時執行的代理數量"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "an account with no usage left"
+msgid "Limit reached"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1929,6 +1933,10 @@ msgstr "尚未設定捷徑。請在下方新增，或選擇預設集。"
 #, fuzzy
 msgid "No subscription"
 msgstr "無訂閱"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "No usage left until {freesAtMoment}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgid "No WSL support"
@@ -2732,9 +2740,12 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "將長行自動換到下一列，而非水平捲動差異。"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Soonest reset first"
-msgstr "最早重設者優先"
+msgid "Soonest reset first, full accounts last"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Soonest reset first, full accounts last."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -2793,6 +2804,10 @@ msgid "Status bar"
 msgstr "狀態列"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Stay awake"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Stop leftover processes"
 msgstr "停止殘留處理程序"
 
@@ -2810,6 +2825,10 @@ msgstr "任務完成、退回待辦或刪除，或命令終端機結束時，停
 #, fuzzy
 msgid "Stopped"
 msgstr "已停止"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3270,6 +3289,11 @@ msgstr "我們收集的內容"
 msgid "What we don't collect"
 msgstr "我們不收集的內容"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When a database write had to wait, a range for how long a background write held the database"
+msgstr "資料庫寫入需要等待時，背景寫入佔用資料庫時間的範圍"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When a plan finishes and the task auto-moves"
 msgstr "計畫完成且任務自動移動時"
@@ -3305,8 +3329,13 @@ msgstr "Kangentic 何時暫停正在等候你的代理。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "When the app holds many file handles, a range for how many it held and how long it had been running"
-msgstr "應用程式持有大量檔案控制代碼時，其持有數量的範圍及已執行時間"
+msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
+msgstr "應用程式持有大量檔案控制代碼時，其持有數量與種類的範圍及已執行時間"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When the computer runs low on memory, ranges for how much the app, its agents and other programs were using"
+msgstr "電腦記憶體不足時，應用程式、其代理程式與其他程式各自使用記憶體的範圍"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Where new work starts, and how current it stays."
@@ -3385,9 +3414,12 @@ msgid "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth cac
 msgstr "清除 Kangentic 瀏覽器的 Cookie、localStorage、IndexedDB、Service Worker 及 HTTP/驗證快取。已儲存的 URL 會保留。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, and whether the processor was slowed"
-msgstr "隨錯誤一併收集的應用程式狀態（以固定範圍表示）：執行時間長度、電腦喚醒後經過的時間、錯誤來自哪個視窗、視窗當時是否顯示或處於焦點，以及處理器是否被降速"
+msgid "With an error on a Mac, whether App Nap was held off"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Workflow agent"

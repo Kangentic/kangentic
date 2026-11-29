@@ -331,6 +331,18 @@ describe('the inbox answers requests', { timeout: 15_000 }, () => {
     expect(fs.readdirSync(session.paths.requests)).toEqual([]);
   });
 
+  // Task #1248: a Claude in WSL or on an SSH host is told the account it was moved to through a
+  // reply request of its own, since its event hooks print nothing.
+  it('answers a session-start-context request with the reply its spec carries', async () => {
+    const session = prepareSession();
+    const reply = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'Kangentic moved this session.' } };
+
+    const response = await answerOneRequest(session, hookRecord('session-start-context', encodeHookSpec({ reply }), '{"source":"resume"}'));
+
+    expect(JSON.parse(response)).toEqual(reply);
+    expect(readEventLines(session.eventsPath)).toEqual([]);
+  });
+
   it('answers a request of an unknown kind with an empty response and removes it', async () => {
     const session = prepareSession();
 

@@ -886,6 +886,27 @@ describe('a workflow\'s own agent starting over', () => {
       setAccountService(null);
     });
 
+    // Task #1248: the account notice rides restartWorkflowAgentOn -> openWorkflowAgent -> startWorkflowAgent
+    // -> startWorkflowAgentWithPull -> buildCommand. Red: dropping it at any hop fails the first case;
+    // spreading an undefined one unconditionally fails the second (the key must be absent).
+    it('hands the account notice to the resumed agent as sessionStartContext', async () => {
+      await agent.openWorkflowAgent(context, 'home', workflowId, {});
+
+      expect(await agent.restartWorkflowAgentOn(context, workflowId, 'account-2', 'Continue.', () => true, 'moved to account Work')).toBe('moved');
+      const buildCommand = (harness.adapter as { buildCommand: ReturnType<typeof vi.fn> }).buildCommand;
+      expect(buildCommand.mock.calls.at(-1)?.[0]).toMatchObject({ resume: true, sessionStartContext: 'moved to account Work' });
+      for (const session of manager.sessions) agentEffort.forgetWorkflowAgentEffort(session.id);
+    });
+
+    it('leaves sessionStartContext off the options when the move gives none', async () => {
+      await agent.openWorkflowAgent(context, 'home', workflowId, {});
+
+      expect(await agent.restartWorkflowAgentOn(context, workflowId, 'account-2', 'Continue.', () => true)).toBe('moved');
+      const buildCommand = (harness.adapter as { buildCommand: ReturnType<typeof vi.fn> }).buildCommand;
+      expect('sessionStartContext' in (buildCommand.mock.calls.at(-1)?.[0] as object)).toBe(false);
+      for (const session of manager.sessions) agentEffort.forgetWorkflowAgentEffort(session.id);
+    });
+
     it('suspends the agent and resumes its conversation on the account, told to continue', async () => {
       const first = await agent.openWorkflowAgent(context, 'home', workflowId, {});
       expect(first.session?.resuming).toBe(true);
@@ -1027,6 +1048,8 @@ describe('a workflow\'s own agent starting over', () => {
         expect(await agent.restartWorkflowAgentOn(context, workflowId, 'account-2', 'Continue.', () => true)).toBe('failed');
         expect(manager.spawn).toHaveBeenCalledTimes(2);
         expect(manager.spawn.mock.calls[1][0].accountId).toBe('another-account');
+      // The account's kind reaches the session beside its id (the launch report's account_kind tag).
+      expect(manager.spawn.mock.calls[1][0].accountKind).toBe('folder');
         forgetEveryEffort();
       });
     });

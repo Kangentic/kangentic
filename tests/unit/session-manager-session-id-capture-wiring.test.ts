@@ -58,10 +58,12 @@ import { headlessCliPath } from '../../src/main/agent/shared/shim-launch';
 import { InProcessPtyHostTransport } from '../../src/main/pty/host/pty-host-client';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
 import type { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
+import { AntigravityStatusParser } from '../../src/main/agent/adapters/antigravity/status-parser';
 import { EventType, PromptReason } from '../../src/shared/types';
 import type {
   AgentParser,
   OpeningPromptDelivery,
+  SessionUsage,
   SessionIdHookLoadEvidence,
   SessionIdHookLoadEvidenceOptions,
   SessionIdLoginEvidence,
@@ -271,15 +273,19 @@ describe('a session whose id the capture window did not see', () => {
     // Asked at the window, while the session's folder surely exists, and again at the outcome,
     // whose answer wins: a hook layer that loads after the window still counts.
     expect(hookLoadEvidence).toHaveBeenCalledTimes(1);
+    expect(hookLoadEvidence.mock.calls[0][0].phase).toBe('window');
     manager.remove(session.id);
     await vi.advanceTimersByTimeAsync(10);
 
     expect(hookLoadEvidence).toHaveBeenCalledTimes(2);
+    // Each read says which it is: an agent whose hook file a teardown rewrites (Antigravity)
+    // answers the outcome's from its events alone.
     expect(hookLoadEvidence).toHaveBeenLastCalledWith({
       cwd: tmpDir,
       eventsOutputPath,
       cliTarget: null,
       spawnedAt: new Date(session.startedAt),
+      phase: 'outcome',
     });
     expect(reportsNamed('AgentSessionIdNotCapturedError')[0].tags.hook_load).toBe('setup');
   });
@@ -506,6 +512,161 @@ describe('a session started with no opening prompt', () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  // Sentry DESKTOP-36 on 0.65.0: an untouched Command Terminal Codex read `present` at the settle,
+  // from a rollout another Codex wrote in the folder. The adapter's flag reaches the report through
+  // SessionManager, and the row's own `hasUserInput` decides.
+  describe('a Command Terminal whose store reads present at the settle', () => {
+    async function spawnCommandTerminal(manager: SessionManager, conversationStartsAtFirstPrompt: boolean): Promise<string> {
+      const agentParser = makeAgentParser();
+      const runtime = agentParser.runtime as { sessionId: Record<string, unknown> };
+      if (conversationStartsAtFirstPrompt) runtime.sessionId.conversationStartsAtFirstPrompt = true;
+      const session = await manager.spawn({
+        taskId: 'task-1',
+        projectId: 'project-1',
+        command: 'agent',
+        cwd: tmpDir,
+        agentParser,
+        agentName: 'codex',
+        openingPrompt: 'none',
+        transient: true,
+        startPath: 'command_terminal',
+      });
+      return session.id;
+    }
+
+    beforeEach(() => {
+      storeEvidence.mockResolvedValueOnce('absent').mockResolvedValue('present');
+    });
+
+    it('reports nothing for one nobody typed into, for an agent that declares it makes its conversation at the first prompt', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnCommandTerminal(manager, true);
+      await passTheWindow();
+      manager.remove(sessionId);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(storeEvidence).toHaveBeenCalledTimes(2);
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    it('reports one somebody typed into, with user_input yes', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnCommandTerminal(manager, true);
+      manager.markUserInput(sessionId);
+      await passTheWindow();
+      manager.remove(sessionId);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(reportsNamed('AgentSessionIdNotCapturedError')[0]?.tags).toMatchObject({ user_input: 'yes', id_store: 'present' });
+    });
+
+    it('reports it for an agent that does not declare the flag', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnCommandTerminal(manager, false);
+      await passTheWindow();
+      manager.remove(sessionId);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(reportsNamed('AgentSessionIdNotCapturedError')[0]?.tags).toMatchObject({ user_input: 'no', id_store: 'present' });
+    });
+  });
+
+  // Sentry DESKTOP-36 on 0.65.0, its second event: a board task Codex that startup recovery started
+  // with no prompt, still running at the ceiling, `present` at the settle. The row's own
+  // `hasSystemSubmit`, set by `markSystemSubmit` (which `TerminalSubmit.submitKeystrokes` calls for a
+  // column's command), decides beside `hasUserInput`.
+  describe('markSystemSubmit', () => {
+    it('does nothing for a session the registry does not hold', () => {
+      const manager = makeManager();
+      expect(() => manager.markSystemSubmit('no-such-session')).not.toThrow();
+      manager.dispose();
+    });
+  });
+
+  describe('a board task startup recovery started, whose store reads present at the settle', () => {
+    async function spawnRecoveredTask(manager: SessionManager): Promise<string> {
+      const agentParser = makeAgentParser();
+      const runtime = agentParser.runtime as { sessionId: Record<string, unknown> };
+      runtime.sessionId.conversationStartsAtFirstPrompt = true;
+      const session = await manager.spawn({
+        taskId: 'task-1',
+        projectId: 'project-1',
+        command: 'agent',
+        cwd: tmpDir,
+        agentParser,
+        agentName: 'codex',
+        openingPrompt: 'none',
+        startPath: 'startup_recovery',
+      });
+      return session.id;
+    }
+
+    beforeEach(() => {
+      storeEvidence.mockResolvedValueOnce('absent').mockResolvedValue('present');
+    });
+
+    it('reports nothing for one nothing was submitted to', async () => {
+      const manager = makeManager();
+      await spawnRecoveredTask(manager);
+      await vi.advanceTimersByTimeAsync(SessionIdManager.CAPTURE_CEILING_MS + 10);
+      expect(storeEvidence).toHaveBeenCalledTimes(2);
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    it('reports one its column typed a command into, with system_submit yes', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnRecoveredTask(manager);
+      manager.markSystemSubmit(sessionId);
+      await vi.advanceTimersByTimeAsync(SessionIdManager.CAPTURE_CEILING_MS + 10);
+      expect(reportsNamed('AgentSessionIdNotCapturedError')[0]?.tags).toMatchObject({
+        start_path: 'startup_recovery', settled_by: 'ceiling', system_submit: 'yes', user_input: 'no', id_store: 'present',
+      });
+    });
+  });
+
+  // Sentry DESKTOP-4Z: the PTY tracker's stand-in for shell output marked a cmd error line as an agent that ran.
+  it('names the stand-in prompt as the sign the agent ran', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager, 'none');
+    ingestAgentEvent(manager, sessionId, EventType.Prompt, PromptReason.PtyActivity);
+    ingestAgentEvent(manager, sessionId, EventType.Prompt);
+    expect(registryRowOf(manager, sessionId).agentRanBy).toBe('synthetic_event');
+  });
+
+  describe('the first sign that the agent ran', () => {
+    function enterAltScreen(manager: SessionManager, sessionId: string): void {
+      const handler = manager as unknown as { handleHostEvent(event: { type: 'altScreen'; sessionId: string; inAltScreen: boolean }): void };
+      handler.handleHostEvent({ type: 'altScreen', sessionId, inAltScreen: true });
+    }
+
+    it('is hook for a hook Prompt event with no detail', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, 'none');
+      ingestAgentEvent(manager, sessionId, EventType.Prompt);
+      expect(registryRowOf(manager, sessionId).agentRanBy).toBe('hook');
+    });
+
+    it('is alt_screen when the alt screen is the first sign', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, 'none');
+      enterAltScreen(manager, sessionId);
+      expect(registryRowOf(manager, sessionId).agentRanBy).toBe('alt_screen');
+    });
+
+    it('is session_id when an agent session id capture is the first sign', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, 'none');
+      reportAgentSessionId(manager, sessionId, 'agent-session-0100');
+      expect(registryRowOf(manager, sessionId).agentRanBy).toBe('session_id');
+    });
+
+    it('keeps the first sign when a different one comes later', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, 'none');
+      enterAltScreen(manager, sessionId);
+      ingestAgentEvent(manager, sessionId, EventType.Prompt);
+      reportAgentSessionId(manager, sessionId, 'agent-session-0101');
+      expect(registryRowOf(manager, sessionId).agentRanBy).toBe('alt_screen');
+    });
   });
 
   it('reports the capture late when the only prompt before it was PTY output standing in for one', async () => {
@@ -820,5 +981,51 @@ describe('an id a host reports that is no plain name', () => {
     await vi.advanceTimersByTimeAsync(OUTPUT_SETTLE_MS + 10);
 
     expect(reportsNamed('AgentSessionIdCapturedLateError')).toHaveLength(1);
+  });
+});
+
+// Sentry DESKTOP-4J: an agy session whose hooks were silent got its id only from the shutdown summary.
+// Its status line's `conversation_id` is taken as a first capture, and only while the row holds no id.
+// SessionTelemetry asks the host which id the row holds (`agentSessionIdOf`) and takes none without
+// the answer, so these run the real SessionManager's answer through the real Antigravity parser.
+describe('a status line id taken only as the first capture', () => {
+  function statusNaming(conversationId: string): SessionUsage {
+    const usage = AntigravityStatusParser.parseStatus(JSON.stringify({
+      model: { id: 'gemini-3.5-flash', display_name: 'Gemini 3.5 Flash' },
+      conversation_id: conversationId,
+    }));
+    if (!usage) throw new Error('the parser read no usage');
+    return usage;
+  }
+
+  function deliverStatus(manager: SessionManager, sessionId: string, usage: SessionUsage): void {
+    const { telemetry } = manager as unknown as { telemetry: SessionTelemetry };
+    telemetry.processStatusUpdate(sessionId, usage);
+  }
+
+  it('gives a fresh session the id its status line names', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager);
+
+    deliverStatus(manager, sessionId, statusNaming('11111111-1111-4111-8111-111111111111'));
+
+    expect(registryRowOf(manager, sessionId).agentSessionId).toBe('11111111-1111-4111-8111-111111111111');
+  });
+
+  it('keeps the id a resumed session was spawned with', async () => {
+    const manager = makeManager();
+    const session = await manager.spawn({
+      taskId: 'task-1',
+      projectId: 'project-1',
+      command: 'agent',
+      cwd: tmpDir,
+      agentParser: makeAgentParser(),
+      agentName: 'codex',
+      agentSessionId: '22222222-2222-4222-8222-222222222222',
+    });
+
+    deliverStatus(manager, session.id, statusNaming('33333333-3333-4333-8333-333333333333'));
+
+    expect(registryRowOf(manager, session.id).agentSessionId).toBe('22222222-2222-4222-8222-222222222222');
   });
 });

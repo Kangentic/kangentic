@@ -52,7 +52,7 @@ module's `resolveEffectivePermissionMode` (a lane forcing `plan` always wins, el
 | Phone Start (`start-session` verb) | "Start again" from the phone's ended state, via `startTaskSession` (`handlers/session-start.ts`), for a task with no session or an exited one | `autoSpawnForTask` -> `spawnAgent`, `explicitStart` (lifts the column's `auto_spawn` default and a user pause, as the desktop Resume button does; the role gate stays) |
 | Phone Resume (`start-session` verb) | the same verb for a PAUSED task (a `suspended` registry row), via `startTaskSession` | `resumeTaskSession` (`handlers/session-resume.ts`), the Resume button's own path: no enter automations, no column message, unless the task entered its column after the pause (the next row) |
 | Resume after an entry while paused | any Resume (desktop, phone, workflow) of a task that entered its auto_spawn column after its pause | `resumeTaskSession` -> `spawnAgent`, `resumesEntry` (lifts only the held-pause check; the column's own strategy and its enter rows that need the agent). An entry out of Done, a drag back or an unarchive, adds `suppressAutoCommand`, because a recovery move sends the agent nothing |
-| Startup crash recovery | project open, `resumeSuspendedSessions` | `prepareAgentSpawn` (`session-startup/prepare-spawn.ts`) |
+| Startup crash recovery | project open, `resumeSuspendedSessions`; the same pass scoped to its records after a pty host crash (`recoverSessionsAfterPtyHostLoss`) and after an SSH host program update (`resumeSessionsAfterProgramUpdate`, with `resumeRegardless`, which skips the auto-resume and `auto_spawn` gates, never To Do or Done) | `prepareAgentSpawn` (`session-startup/prepare-spawn.ts`) |
 | Startup reconcile | project open, `autoSpawnTasks` | `prepareAgentSpawn` for a task with session history; a task with none goes to `autoSpawnForTask` -> `spawnAgent` (worktree, then the column's prompt and enter automations), unless those automations already ran this visit. A task a move or a resume is working on is left to it, and so is a task in a paused workflow, except in a pty-host-loss pass (`isTaskWorkflowPaused`). See [Crash recovery](crash-recovery.md) step 8 |
 
 In-place restarts of an existing session (`resumeTaskSession`, which `SESSION_RESUME` and a phone
@@ -224,14 +224,21 @@ blocks its `.ps1` or the sibling is missing. So:
    Both refusals come from `launchRefusal` (`src/main/pty/spawn/typed-launch.ts`). The second is a
    launch past cmd's typed budget, in any shell, whose `.cmd` shim cannot be read past
    (`AgentBatchShimUnresolvedError`, the same card reason), which used to type a named refusal into
-   its terminal and show a working agent until the absence sweep found it (Sentry DESKTOP-3R). A
+   its terminal and show a working agent until the absence sweep found it (Sentry DESKTOP-3R). The
+   same error, with its own card reason `shim-unreadable`, refuses a PowerShell or Git Bash launch
+   under that budget whose `.cmd` shim cannot be read past and whose arguments hold something the
+   shim's cmd would act on: any of `< > & | ^ %` in a value with no space, which reaches cmd
+   bare, or a `%` in a quoted one, and every value counts as bare once one holds a `"`
+   (`cmdWouldActOn`, Sentry DESKTOP-4Z). A
    shim whose target is itself a `.cmd` or `.bat` shim (a global bin calling the package's
    `node_modules\.bin\<name>.cmd`) is read through, up to `MAX_SHIM_HOPS` shims, and the launch
    starts what the last one starts (Sentry DESKTOP-3Y). A shim whose target is a `.ps1` starts the
    PowerShell the shim names, with the shim's own flags, when its text names one such start and no
    shim of the chain sets `NODE_PATH` or a variable of its own. Any other `.ps1` shim is still
-   refused (the same issue again, on 0.60.0; see
-   [Shells and paths](../../platforms/shells-and-paths.md)). The shim refusal is reported, unlike a
+   refused (the same issue again, on 0.60.0). A wrapper that quotes its target in full (scoop's, or
+   a hand-written `"C:\tools\claude\claude.exe" %*`) starts that `.exe`, Node script or `.ps1`
+   when its line says exactly what it starts, and is refused otherwise (the same issue again, on
+   0.65.0; see [Shells and paths](../../platforms/shells-and-paths.md)). The shim refusal is reported, unlike a
    prompt too long, because a shim the launcher cannot resolve is the launcher's gap; a queued
    promotion reports it too, since no caller does. A prompt too long is never reported, on any path:
    `reportPreflightFailure` counts it (and counts nothing once a quit has begun) and returns before it spends a key (Sentry DESKTOP-3Z).
@@ -267,7 +274,7 @@ command, and then "Didn't start" with the tip "The agent never reported that it 
 - **Holders** come from the registry, not the database, whose status is unreliable after startup (`listColumnHolders`): running rows, spawns in flight, and a restart in place keeping its slot (`holdColumnSlot`). A paused or queued session holds nothing. An agent waiting on the user holds its slot.
 - **`countBlocked`** keeps `getFreeAgentSlots` honest: an entry waiting on its column claims no global slot. The workflow planner also reads `columnRoom`, so a full column leaves tasks in To Do rather than the in-memory queue.
 - **A running agent arriving in a full column** pauses in `handleTaskMove` (`'system'`, phase `queuing-for-column`) and Phase 3's `spawnAgent` queues its resume. It holds only the mover's own task lock, and nothing ever pauses another task.
-- **A queued resume keeps its conversation.** The record it resumed was retired when it queued, so `settleQueuedRecord` suspends it rather than exiting it on a quit, a pause or a move. A queued fresh start still exits, and gives up its minted `agent_session_id`: no CLI wrote that conversation, and the resume guard needs an agent's own report to tell, so keeping the id would `--resume` into "No conversation found".
+- **A queued resume keeps its conversation.** The record it resumed was retired when it queued, so `settleQueuedRecord` suspends it rather than exiting it on a quit, a pause or a move. A queued fresh start still exits, and gives up its minted `agent_session_id`: no CLI wrote that conversation, and the resume guard needs an agent's own report to tell, so keeping the id would `--resume` into "No conversation found". A queued resume also keeps its column's message, which only its command carried: the record names the column it owes it in (`prompt_owed_swimlane_id`) until its promotion, and a quit, a crash or a pause keeps that, so the next start opens on it (see [Resume](resume.md#a-queued-resume-owes-its-columns-message)).
 - **Drains:** a move's Phase 1 `.finally` (a task that kept its agent frees its old column with no process ending), a rollback, `propagateStrategyToLiveSessions`, an MCP column update, and an applied `kangentic.json`.
 - **Startup** spawns a project's tasks in column-entry order (`orderByColumnEntry`), and a closed project's tasks are admitted, since a limit nothing can read must not strand them.
 - **Known order gaps:** a task still building its worktree can be overtaken on an idle column, and a pty host loss can reorder a column. The limit and the conversations hold in both.

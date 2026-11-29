@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ErrorEvent } from '@sentry/electron/main';
 import type { PreviousRun } from '../../src/main/analytics/run-uptime';
-import { DESCRIPTOR_BUCKETS, UPTIME_BUCKET_LABELS } from '../../src/main/diagnostics/descriptor-table';
+import { DESCRIPTOR_BUCKETS, DESCRIPTOR_KINDS, UPTIME_BUCKET_LABELS } from '../../src/main/diagnostics/descriptor-table';
 import { createRequire } from 'node:module';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -133,6 +133,26 @@ describe('resolveErrorReportingEnabled', () => {
   });
 });
 
+/** Runs `body` with process.platform reading `platform`, for the one call whose behavior is per platform. */
+function onPlatform<T>(platform: NodeJS.Platform, body: () => T): T {
+  const original = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+  try {
+    return body();
+  } finally {
+    if (original) Object.defineProperty(process, 'platform', original);
+  }
+}
+
+/** A descriptor_kinds context holds one bucket per kind and nothing else. The
+ *  real listing runs here, so on Windows it reads unavailable and on CI fresh. */
+function expectDescriptorKindsContext(context: Record<string, string>): void {
+  expect(Object.keys(context).sort()).toEqual([...DESCRIPTOR_KINDS.map((kind) => 'kind_' + kind), 'kinds_at', 'source'].sort());
+  for (const kind of DESCRIPTOR_KINDS) expect(DESCRIPTOR_BUCKETS).toContain(context['kind_' + kind]);
+  expect(UPTIME_BUCKET_LABELS).toContain(context.kinds_at);
+  expect(['fresh', 'cached', 'unavailable']).toContain(context.source);
+}
+
 /**
  * `active` (the opt-out promise gate) is module-scoped with no exported
  * reset helper, unlike usage.ts's resetUsageAnalyticsForTests(). Isolating
@@ -239,12 +259,12 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       const errorReporting = await importFreshErrorReporting();
       errorReporting.initErrorReporting();
 
-      errorReporting.reportDescriptorTableHigh({
+      onPlatform('win32', () => errorReporting.reportDescriptorTableHigh({
         descriptor_latest: '2048-4095',
         descriptor_peak: '2048-4095',
         uptime: '4-12h',
         pty_host_in_main: 'true',
-      });
+      }));
 
       expect(mocks.sentryMock.captureMessage).toHaveBeenCalledTimes(1);
       expect(mocks.sentryMock.captureMessage).toHaveBeenCalledWith('Main process descriptor table high');
@@ -256,7 +276,41 @@ describe('error reporting runtime behavior (module-state gated)', () => {
         ['uptime', '4-12h'],
         ['pty_host_in_main', 'true'],
       ]);
+      // Windows has no listing to break down, so it carries no context.
       expect(mocks.setContextSpy).not.toHaveBeenCalled();
+    });
+
+    // Sentry DESKTOP-5W: on Linux and macOS the table holds sockets, pipes and
+    // kernel objects too, so the high report says which kind filled it.
+    it('adds a descriptor_kinds context of fixed buckets to the high report on Linux and macOS', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+
+      onPlatform('linux', () => errorReporting.reportDescriptorTableHigh({
+        descriptor_latest: '2048-4095',
+        descriptor_peak: '2048-4095',
+        uptime: '1-3d',
+        pty_host_in_main: 'false',
+      }));
+
+      expect(mocks.setContextSpy.mock.calls.map(([name]) => name)).toEqual(['descriptor_kinds']);
+      expectDescriptorKindsContext(mocks.setContextSpy.mock.calls[0][1] as Record<string, string>);
+    });
+
+    // Sentry DESKTOP-5P: one event per low spell, and the same buckets on the
+    // ambient scope so the crash that follows carries them.
+    it('sends the low-memory census as one fixed info message with bucket tags, and keeps it on the scope', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+      const tags = { census: 'ok', other_same_user_gb: '16-32', mid_board_no_session_gb: '4-8' };
+
+      errorReporting.reportHostMemoryCensus(tags);
+
+      expect(mocks.sentryMock.captureMessage).toHaveBeenCalledWith('Host memory census at low commit');
+      expect(mocks.setLevelSpy).toHaveBeenCalledWith('info');
+      expect(mocks.setFingerprintSpy).toHaveBeenCalledWith(['host-memory-census']);
+      expect(mocks.setTagSpy.mock.calls).toEqual(Object.entries(tags));
+      expect(mocks.sentryMock.setContext).toHaveBeenCalledWith('host_memory_census', tags);
     });
 
     it('adds no descriptor_table context to a report with another errno', async () => {
@@ -266,6 +320,53 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       errorReporting.reportHandledError(new Error('ENOSPC: write failed'), { source: 'config', errno: 'ENOSPC' });
 
       expect(mocks.setContextSpy).not.toHaveBeenCalled();
+    });
+
+    it('adds a sqlite_busy context of the holder buckets to a SQLITE_BUSY report (Sentry DESKTOP-5V)', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      const holders = await import('../../src/main/diagnostics/sqlite-busy-holders');
+      holders.resetRetrievalWriteHolds();
+      errorReporting.initErrorReporting();
+      holders.recordRetrievalWriteHold(9_800);
+      errorReporting.setSqliteBusyContextSource(() => holders.buildSqliteBusyContext('no'));
+
+      errorReporting.reportHandledError(new Error('database is locked'), { source: 'session_handlers', errno: 'SQLITE_BUSY' });
+
+      expect(mocks.setContextSpy.mock.calls).toEqual([
+        ['sqlite_busy', { retrieval_longest_hold: '5-10s', pty_host_held: 'no' }],
+      ]);
+    });
+
+    it('sends a SQLITE_BUSY report without the context when the holder source throws or is unset', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+
+      errorReporting.reportHandledError(new Error('database is locked'), { source: 'session_handlers', errno: 'SQLITE_BUSY' });
+      errorReporting.setSqliteBusyContextSource(() => { throw new Error('transport gone'); });
+      errorReporting.reportHandledError(new Error('database is locked'), { source: 'session_handlers', errno: 'SQLITE_BUSY' });
+
+      expect(mocks.sentryMock.captureException).toHaveBeenCalledTimes(2);
+      expect(mocks.setContextSpy).not.toHaveBeenCalled();
+    });
+
+    it('adds no sqlite_busy context to an EMFILE report', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+      errorReporting.setSqliteBusyContextSource(() => ({ retrieval_longest_hold: 'none', pty_host_held: 'no' }));
+
+      onPlatform('win32', () => errorReporting.reportHandledError(new Error('EMFILE: open failed'), { source: 'config', errno: 'EMFILE' }));
+
+      expect(mocks.setContextSpy.mock.calls.map(([name]) => name)).toEqual(['descriptor_table']);
+    });
+
+    it('adds the descriptor_kinds context beside descriptor_table to an EMFILE report on Linux and macOS', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+
+      onPlatform('darwin', () => errorReporting.reportHandledError(new Error('EMFILE: open failed'), { source: 'config', errno: 'EMFILE' }));
+
+      expect(mocks.setContextSpy.mock.calls.map(([name]) => name)).toEqual(['descriptor_table', 'descriptor_kinds']);
+      expectDescriptorKindsContext(mocks.setContextSpy.mock.calls[1][1] as Record<string, string>);
     });
 
     it('makes ZERO Sentry calls when the module was never initialized (the opt-out promise gate)', async () => {
@@ -1356,9 +1457,9 @@ describe('tagTruncatedStack', () => {
  * own values `run-state-tags.test.ts` pins).
  */
 describe('beforeSendEvent: the run-state tags', () => {
-  const RUN_STATE_TAGS = ['since_wake', 'cpu_speed_limit', 'run_uptime', 'main_window', 'app_focused'];
+  const RUN_STATE_TAGS = ['since_wake', 'cpu_speed_limit', 'run_uptime', 'main_window', 'app_focused', 'background_for', 'app_nap_activity'];
 
-  it('puts all five on an ordinary event, handled or not', () => {
+  it('puts all seven on an ordinary event, handled or not', () => {
     const returned = beforeSendEvent({ message: 'Handled ipc_handler failure: TypeError', tags: { source: 'ipc_handler' } }, {});
     for (const tag of RUN_STATE_TAGS) expect(returned?.tags, tag).toHaveProperty(tag);
     expect(returned?.tags?.source).toBe('ipc_handler');

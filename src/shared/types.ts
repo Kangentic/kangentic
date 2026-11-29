@@ -21,6 +21,7 @@ import type {
   GitWorkStateInput,
 } from './git-work-state';
 import type { GuestBrowserShortcut } from './browser-pane-guest-shortcuts';
+import type { BrowserCrashKind } from './browser-crash';
 import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal-native-defaults';
 import {
   DEFAULT_AGENT_ACCOUNTS_CONFIG,
@@ -34,6 +35,7 @@ import {
   type AgentAccountsConfig,
   type AgentAccountsFollowing,
   type AgentAccountsList,
+  type AgentAccountKind,
 } from './agent-accounts';
 import { COMMAND_RAIL_DEFAULT_WIDTH_PX, type CommandTerminalRailState } from './command-terminal-rail';
 
@@ -827,6 +829,12 @@ export interface TaskArtifact {
   source: TaskArtifactSource;
   /** When it was added (UTC ISO 8601). The list stays in this order. */
   added_at: string;
+  /**
+   * The agent account the publishing session ran on (task #1248), set only on a `publish` row.
+   * An id, never an email: a task's data can leave this computer. Absent on a row added by hand,
+   * found in text, or published before the field existed.
+   */
+  account_id?: string;
 }
 
 /** One artifact to add: its link, and optionally a name. */
@@ -839,6 +847,11 @@ export interface TaskArtifactInput {
    * IPC handlers strip it, so a name a person sends is always a chosen one.
    */
   nameFrom?: TaskArtifactNameFrom;
+  /**
+   * The account the link was published from (`TaskArtifact.account_id`). Main sets it only for a
+   * publish and a task moved to another project; the task window's IPC handlers strip it.
+   */
+  accountId?: string;
 }
 
 /** A change to a task's artifacts, applied in one write. */
@@ -1836,8 +1849,12 @@ export type SuspendedBy = 'user' | 'system' | 'auto' | 'low_memory';
  *   - `folder-missing`: the folder the agent starts in is gone.
  *   - `worktree-missing`: the task's worktree is gone. Resume recreates it.
  *   - `spawn-failed`: the terminal itself could not start.
+ *   - `prompt-too-long`: the command is too long for its shell, or for a `.cmd`
+ *     shim the launch could not read past.
+ *   - `shim-unreadable`: a `.cmd` shim the launch could not read past, whose
+ *     arguments hold an operator cmd would act on (Sentry DESKTOP-4Z).
  */
-export type StartBlockedReason = 'never-started' | 'folder-missing' | 'worktree-missing' | 'spawn-failed' | 'prompt-too-long';
+export type StartBlockedReason = 'never-started' | 'folder-missing' | 'worktree-missing' | 'spawn-failed' | 'prompt-too-long' | 'shim-unreadable';
 
 export interface SessionRecord {
   id: string;
@@ -1886,6 +1903,15 @@ export interface SessionRecord {
    * agent booted sets it too, so it blocks no idle-pause lift.
    */
   agent_never_ran_at: string | null;
+  /**
+   * The column a queued RESUME was written for, while its command has not run.
+   * Its `prompt` is that column's message, which lives nowhere else, so a quit, a
+   * crash or a pause before the promotion leaves it owed. Startup recovery and the
+   * Resume button replay `prompt` while the task is still in this column
+   * (`owedQueuedPromptOf`). Set when the record is written queued, cleared when it
+   * is promoted (`promoteRecord`). Null on every other record.
+   */
+  prompt_owed_swimlane_id: string | null;
   /** Why this record's start never reached an agent, so a restart can still show it. */
   start_blocked_reason: StartBlockedReason | null;
   total_cost_usd: number | null;
@@ -3096,6 +3122,15 @@ export interface SessionUsage {
   };
   /** Agent-reported session ID (from status.json). Used for stale ID recovery. */
   sessionId?: string;
+  /**
+   * A conversation id the status write names that main adopts only as a first
+   * capture: while the session holds no agent session id, never as a change to
+   * one it holds (capture source `status_first`). For a CLI whose status line
+   * names the ACTIVE conversation, which can move to another one later
+   * (Antigravity's `conversation_id`). An agent's status id that follows its
+   * conversation is `sessionId` instead.
+   */
+  firstCaptureSessionId?: string;
   /**
    * Absolute path to the agent's own cumulative transcript (Claude's session
    * JSONL, surfaced from status.json `transcript_path`). The authoritative
@@ -5426,6 +5461,11 @@ export interface AppConfig {
    *  agent left running in its folder when the terminal ends. Off: nothing is
    *  stopped, and a toast still lists what kept running. Default true. */
   stopLeftoverProcesses: boolean;
+  /** Keep the computer from idle-sleeping while any agent session is running (task,
+   *  Command Terminal or workflow agent, local or SSH). A paused, queued or exited
+   *  session does not count. A closed lid, the Sleep command and critical battery
+   *  still sleep the computer. Settings > Performance. Default true. Global-only. */
+  stayAwake: boolean;
   /** Click-outside dismiss policy for modeless task-detail windows. Default `focused`. */
   windowLightDismiss: WindowLightDismiss;
   /**
@@ -5850,6 +5890,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   skipBoardConfigConfirm: true,
   autoFocusIdleSession: false,
   stopLeftoverProcesses: true,
+  stayAwake: true,
   windowLightDismiss: 'focused',
   linkClickTarget: 'default',
   hasMigratedWindowLightDismissDefault: false,
@@ -5961,6 +6002,13 @@ export interface HostMemorySample {
   /** macOS kernel free memory percentage (`kern.memorystatus_level`), read the
    *  same way. It judges the warn level. Null when unknown and off macOS. */
   memoryFreePercent?: number | null;
+  /** Windows: Kangentic's own commit, the sum of every Electron process's
+   *  `privateBytes` (`app.getAppMetrics()`), so a reading tells Kangentic's
+   *  share from everyone else's (Sentry DESKTOP-5P). Null off Windows and
+   *  when unread; absent from samples recorded before it existed. */
+  appCommitBytes?: number | null;
+  /** How many agent sessions were running. Null when unread. */
+  liveSessionCount?: number | null;
 }
 
 /**
@@ -7652,6 +7700,17 @@ export type HistoryViewOpenResult =
    */
   | 'unrecognized-view';
 
+/**
+ * A screen an agent CLI draws before it starts and then waits on, named by its
+ * adapter from the CLI's own measured words (`AgentParser.namesStartupScreen`).
+ * Sent as the launch report's `startup_screen` tag, so a launch that showed one
+ * says which instead of `other`.
+ *
+ *  - `bypass_warning`: Claude Code's "running in Bypass Permissions mode" warning.
+ *  - `trust_prompt`: Claude Code's "Is this a project you created or one you trust?".
+ */
+export type AgentStartupScreen = 'bypass_warning' | 'trust_prompt';
+
 /** Minimal parsing interface for agent-specific runtime behavior. */
 export interface AgentParser {
   /**
@@ -7763,6 +7822,11 @@ export interface AgentParser {
    * not exist. See `AgentAdapter.namesMissingConversation`.
    */
   namesMissingConversation?(finalOutput: string, agentSessionId: string): boolean;
+  /**
+   * Optional: the screen this CLI drew before it started, and waited on, that its
+   * output names. See `AgentAdapter.namesStartupScreen`.
+   */
+  namesStartupScreen?(finalOutput: string): AgentStartupScreen | null;
   /**
    * Optional: whether the agent's plan tool approval hook may answer a
    * permission prompt for this tool. The activity gate waits for the hook's
@@ -7982,6 +8046,15 @@ export interface AdapterRuntimeStrategy {
      * id too. Qwen declares it.
      */
     readonly followsSessionStartMoves?: boolean;
+    /**
+     * True when the CLI makes its conversation, and so its id, at the first
+     * prompt rather than at launch. A Command Terminal of such an agent that
+     * nobody typed into has no conversation to capture, whatever its store
+     * says: the store check can find another process's conversation in the same
+     * folder (Sentry DESKTOP-36 on 0.65.0). Read only by the session-id capture
+     * report, never by the capture itself. Codex declares it.
+     */
+    readonly conversationStartsAtFirstPrompt?: boolean;
   };
 
   /**
@@ -8706,8 +8779,15 @@ export interface SessionIdStoreEvidenceOptions {
 /** Whether an agent's CLI holds a login (`sessionId.loginEvidence`). */
 export type SessionIdLoginEvidence = 'signed_in' | 'signed_out' | 'unknown';
 
-/** Whether an agent's hook layer loaded in a session (`sessionId.hookLoadEvidence`). */
-export type SessionIdHookLoadEvidence = 'events' | 'setup' | 'none' | 'unknown';
+/**
+ * Whether an agent's hook layer loaded in a session (`sessionId.hookLoadEvidence`). `replaced` is a
+ * folder's hook file that names another session's events: Antigravity keeps one entry per folder,
+ * written by the latest spawn there.
+ */
+export type SessionIdHookLoadEvidence = 'events' | 'setup' | 'none' | 'replaced' | 'unknown';
+
+/** Which read of `sessionId.hookLoadEvidence` this is: at the capture window, or when the outcome settles. */
+export type SessionIdHookLoadPhase = 'window' | 'outcome';
 
 /** What `sessionId.hookLoadEvidence` is asked about: the session's cwd, events file and spawn. */
 export interface SessionIdHookLoadEvidenceOptions {
@@ -8715,6 +8795,8 @@ export interface SessionIdHookLoadEvidenceOptions {
   eventsOutputPath: string | null;
   cliTarget?: StoredCliTarget | null;
   spawnedAt?: Date;
+  /** Which read this is. An agent whose hook file a teardown rewrites answers the outcome's read from its events alone. */
+  phase?: SessionIdHookLoadPhase;
 }
 
 /**
@@ -8815,6 +8897,8 @@ export interface SpawnSessionInput {
   /** The agent account the session runs on (task #1057), so its usage is read as that
    *  account's. Absent for an agent without accounts. */
   accountId?: string | null;
+  /** That account's kind, sent as the launch report's `account_kind` tag. Absent with no account. */
+  accountKind?: AgentAccountKind | null;
   /**
    * The resolved permission mode the session spawns under, the value its
    * record's `permission_mode` gets. Carried on the session because the spawn
@@ -10973,6 +11057,15 @@ export interface ElectronAPI {
      *  offscreen surface can sit unchanged for a whole session and a
      *  push-only channel would leave a reloaded renderer blank. */
     getOffscreenSurfaces: () => Promise<string[]>;
+    /**
+     * Which browser owners' pages have stopped (out of memory, or a crash), keyed
+     * by owner key (a task id, or a Command Terminal owner key) with why. The
+     * whole map on every change, never a delta. The Browser pill's badge and the
+     * card globes turn red from it, wherever the page runs.
+     */
+    onCrashedSurfaces: (callback: (surfaces: Record<string, BrowserCrashKind>) => void) => () => void;
+    /** The same map, asked for on mount and after an HMR update. */
+    getCrashedSurfaces: () => Promise<Record<string, BrowserCrashKind>>;
     /** The user's Close, for a task whose surface is offscreen: there is no
      *  guest to retire and no pane to unmount, so main destroys the offscreen
      *  window directly. True when something was closed. */
@@ -12331,6 +12424,25 @@ export interface CrashRecord {
 export type DescriptorReading = number | 'full' | null;
 
 /**
+ * What one of main's descriptors is, on macOS and Linux, where the table holds
+ * sockets, pipes and kernel objects as well as files (Sentry DESKTOP-5W,
+ * `readDescriptorKinds` in `src/main/diagnostics/descriptor-table.ts`).
+ * `eventfd`, `epoll`, `inotify` and `anon_other` are Linux anonymous inodes;
+ * `memfd_shm` is a memfd or a `/dev/shm` file. Windows has no listing.
+ */
+export type DescriptorKind =
+  | 'socket'
+  | 'pipe'
+  | 'eventfd'
+  | 'epoll'
+  | 'inotify'
+  | 'anon_other'
+  | 'memfd_shm'
+  | 'file'
+  | 'char_device'
+  | 'other';
+
+/**
  * Per-process resource usage snapshot. Returned by
  * `kangentic_get_process_metrics`. Wraps `app.getMetrics()` and adds platform
  * + uptime context.
@@ -12356,11 +12468,14 @@ export interface ProcessMetrics {
      *  many it holds (`src/main/diagnostics/descriptor-table.ts`, Sentry
      *  DESKTOP-59): `now`, read for this snapshot, and the probe's latest
      *  reading and the run's peak, which are null before its first reading.
-     *  `'full'` means the open found no free slot; null is unknown. */
+     *  `'full'` means the open found no free slot; null is unknown. `kinds`
+     *  counts the descriptors main holds now by kind, on macOS and Linux; it
+     *  is null on Windows and when the listing could not be read. */
     descriptorTable: {
       now: DescriptorReading;
       latest: DescriptorReading;
       peak: DescriptorReading;
+      kinds: Record<DescriptorKind, number> | null;
     };
   };
   processes: {

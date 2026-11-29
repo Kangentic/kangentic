@@ -146,6 +146,7 @@ import { AgentCommandTooLongError, AgentCwdMissingError } from '../../src/main/p
 import { AgentBatchShimUnresolvedError } from '../../src/main/pty/spawn/agent-start-refused';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { SpawnTransientSessionInput } from '../../src/shared/types';
+import { setAccountService, type AccountService } from '../../src/main/accounts/account-service';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -654,6 +655,22 @@ describe('startCommandTerminal: main owns the cap and the slots', () => {
     expect(context.sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ exitSequence: ['/exit\r'] }));
   });
 
+  it('hands the spawn the kind of the account the terminal starts on, and null when none resolves', async () => {
+    const context = createMockContext();
+    setAccountService({
+      resolveForSpawn: vi.fn(async () => ({ id: 'account-2', agent: 'claude', kind: 'folder', env: {} })),
+    } as unknown as AccountService);
+    try {
+      await startCommandTerminal(context as never, { projectId: 'proj-1' });
+    } finally {
+      setAccountService(null);
+    }
+    expect(context.sessionManager.spawn).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'account-2', accountKind: 'folder' }));
+
+    await startCommandTerminal(context as never, { projectId: 'proj-1' });
+    expect(context.sessionManager.spawn).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: null, accountKind: null }));
+  });
+
   it('falls back to Ctrl+C as the exit sequence when the adapter has none', async () => {
     const context = createMockContext();
 
@@ -712,7 +729,7 @@ describe('startCommandTerminal: main owns the cap and the slots', () => {
   it('reports a shim the launcher cannot resolve: a gap in the launcher, unlike the refusals beside it', async () => {
     mockReportPreflightFailure.mockClear();
     const context = createMockContext();
-    const gap = new AgentBatchShimUnresolvedError('unparsed');
+    const gap = new AgentBatchShimUnresolvedError({ gaveUp: 'unparsed' });
     context.sessionManager.spawn.mockRejectedValueOnce(gap);
 
     await expect(startCommandTerminal(context as never, { projectId: 'proj-1' })).rejects.toBe(gap);

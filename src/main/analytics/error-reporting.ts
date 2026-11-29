@@ -27,7 +27,7 @@ import { rendererNameForReporting } from './renderer-classification';
 import type { PreviousRun } from './run-uptime';
 import { runStateTags } from './run-state-tags';
 import { isShuttingDown } from '../shutdown-state';
-import { getDescriptorTableContext, type DescriptorTableTags } from '../diagnostics/descriptor-table';
+import { getDescriptorKindsContext, getDescriptorTableContext, type DescriptorTableTags } from '../diagnostics/descriptor-table';
 
 /**
  * Sentry DSN for the Kangentic desktop project (kangentic.sentry.io, project
@@ -130,9 +130,41 @@ export type ErrorReportContexts = Record<string, Record<string, unknown>>;
  * so every handled route gets it. Only these reports: on every event it would
  * also need pruning from a crash a later run uploads.
  */
-function withDescriptorTableContext(tags: Record<string, string>, contexts: ErrorReportContexts): ErrorReportContexts {
-  if (tags.errno !== 'EMFILE') return contexts;
-  return { ...contexts, descriptor_table: getDescriptorTableContext() };
+function withEnvironmentContexts(tags: Record<string, string>, contexts: ErrorReportContexts): ErrorReportContexts {
+  if (tags.errno === 'EMFILE') {
+    const kinds = getDescriptorKindsContext();
+    return {
+      ...contexts,
+      descriptor_table: getDescriptorTableContext(),
+      ...(kinds ? { descriptor_kinds: kinds } : {}),
+    };
+  }
+  if (tags.errno === 'SQLITE_BUSY') {
+    const holders = readSqliteBusyContext();
+    return holders ? { ...contexts, sqlite_busy: holders } : contexts;
+  }
+  return contexts;
+}
+
+/**
+ * A `SQLITE_BUSY` report also says who else may have held the lock (Sentry
+ * DESKTOP-5V): buckets and yes/no only, from `sqlite-busy-holders.ts`. The
+ * source is set where the pty host transport exists (`register-all.ts`), so
+ * this module imports neither the retrieval client nor the pty host.
+ */
+let sqliteBusyContextSource: (() => Record<string, string>) | null = null;
+
+export function setSqliteBusyContextSource(source: (() => Record<string, string>) | null): void {
+  sqliteBusyContextSource = source;
+}
+
+function readSqliteBusyContext(): Record<string, string> | null {
+  try {
+    return sqliteBusyContextSource?.() ?? null;
+  } catch {
+    // report-ok: the context is an extra on a report already going out; the report still sends without it
+    return null;
+  }
 }
 
 /**
@@ -150,7 +182,7 @@ export function reportHandledError(
   if (!active) return false;
   if (isUserConfigurationError(error)) return false;
   try {
-    const allContexts = withDescriptorTableContext(tags, contexts);
+    const allContexts = withEnvironmentContexts(tags, contexts);
     Sentry.withScope((scope) => {
       for (const [tagKey, tagValue] of Object.entries(tags)) scope.setTag(tagKey, tagValue);
       for (const [contextName, contextValue] of Object.entries(allContexts)) {
@@ -178,12 +210,14 @@ export function reportHandledMessage(
   message: string,
   tags: Record<string, string> = {},
   fingerprint?: string[],
+  contexts: ErrorReportContexts = {},
 ): void {
   if (!active) return;
   try {
     Sentry.withScope((scope) => {
       scope.setLevel('info');
       for (const [tagKey, tagValue] of Object.entries(tags)) scope.setTag(tagKey, tagValue);
+      for (const [contextName, contextValue] of Object.entries(contexts)) scope.setContext(contextName, contextValue);
       if (fingerprint) scope.setFingerprint(fingerprint);
       Sentry.captureMessage(message);
     });
@@ -196,10 +230,32 @@ export function reportHandledMessage(
  * The one report a run sends when main's descriptor table crosses the probe's
  * high mark (Sentry DESKTOP-59, `src/main/diagnostics/descriptor-table.ts`): a
  * fixed `info` message grouped by its own fingerprint, tagged with the probe's
- * buckets only. The probe calls it at most once per run.
+ * buckets only. The probe calls it at most once per run. On macOS and Linux it
+ * also carries the `descriptor_kinds` context (Sentry DESKTOP-5W), so the
+ * report says whether sockets, pipes or files filled the table.
  */
 export function reportDescriptorTableHigh(tags: DescriptorTableTags): void {
-  reportHandledMessage('Main process descriptor table high', tags, ['descriptor-table-high']);
+  if (!active) return;
+  const kinds = getDescriptorKindsContext();
+  reportHandledMessage('Main process descriptor table high', tags, ['descriptor-table-high'], kinds ? { descriptor_kinds: kinds } : {});
+}
+
+/**
+ * The one report a low-memory spell sends on Windows: who held the commit
+ * charge as it started (Sentry DESKTOP-5C, 5D, 5E, 5F, 5P;
+ * `src/main/diagnostics/host-memory-census.ts`). A fixed `info` message grouped
+ * by its own fingerprint, tagged with buckets only, never a pid, a name or a
+ * task id. The same buckets go on the ambient scope as `host_memory_census`,
+ * so the next crash carries them too.
+ */
+export function reportHostMemoryCensus(tags: Record<string, string>): void {
+  if (!active) return;
+  reportHandledMessage('Host memory census at low commit', tags, ['host-memory-census']);
+  try {
+    Sentry.setContext('host_memory_census', { ...tags });
+  } catch {
+    // report-ok: the context rides later events only; the census event above already went out
+  }
 }
 
 /**

@@ -377,6 +377,8 @@ describe('performSpawn - a command too long to type', () => {
     expect(line).not.toContain('--append-system-prompt');
     const session = context.registry.get('input-session-id-0000-000000000000');
     expect(session?.launcherUsed).toBe(true);
+    // The launch report's `typed_route` reads this off the row (DESKTOP-4Z).
+    expect(session?.typedRoute).toBe('launcher');
     expect(session?.typedLineBytes).toBe(Buffer.byteLength(line));
   });
 
@@ -385,6 +387,17 @@ describe('performSpawn - a command too long to type', () => {
 
     expect(buildTypedLaunchSpy).toHaveBeenCalledTimes(1);
     expect(buildTypedLaunchSpy.mock.calls[0][0].batchShimLaunch).toBe(directLaunchOfBatchShim);
+  });
+
+  // Sentry DESKTOP-4Z: only an agent's line is moved off a `.cmd` head for an operator cmd would
+  // act on. A raw command's operators are the user's, for the shell it is typed into.
+  it('marks a raw command as raw and an agent\'s command as not, for the typed launch', async () => {
+    await performSpawn(makeInput({ command: 'echo hello > out.txt' }), makeContext());
+    expect(buildTypedLaunchSpy.mock.calls[0][0].rawCommand).toBe(true);
+
+    buildTypedLaunchSpy.mockClear();
+    await performSpawn(makeInput({ id: 'agent-session-id-0000-000000000000', command: 'agent --resume abc', agentParser: makeAdapter({}) }), makeContext());
+    expect(buildTypedLaunchSpy.mock.calls[0][0].rawCommand).toBe(false);
   });
 
   // Sentry DESKTOP-4R: a shell's startup file can export the account's home variable over the
@@ -430,14 +443,17 @@ describe('performSpawn - a command too long to type', () => {
     expect(fs.existsSync(path.join(root, 'sessions', 'session-cmd', 'launch.cmd'))).toBe(false);
   });
 
-  it('carries the shape of a .cmd shim that does not parse onto the refusal, read from the shim on disk', async () => {
+  it('carries the shape and target of a .cmd wrapper it cannot start onto the refusal, read from the shim on disk', async () => {
     // The link no other test pins: performSpawn hands launchRefusal the real
-    // batchShimGiveUpDetailOf, so a shim's shape reaches the batch_shim_shape tag.
+    // batchShimGiveUpDetailOf, so a shim's shape reaches the batch_shim_shape tag,
+    // and a wrapper's target the shim_target and shim_target_kind tags.
     Object.defineProperty(process, 'platform', { value: 'win32' });
     const shimPath = path.join(root, 'npm', 'claude.cmd');
     fs.mkdirSync(path.dirname(shimPath), { recursive: true });
-    // A wrapper that is not npm's: a quoted program path with a drive, no shim-relative target.
-    fs.writeFileSync(shimPath, ['@echo off', '"C:\\tools\\claude\\claude.exe" %*', ''].join('\r\n'));
+    // A wrapper that is not npm's: a quoted program path with a drive, no
+    // shim-relative target, and a target no machine has, so the real existence
+    // check reads it as gone on any host.
+    fs.writeFileSync(shimPath, ['@echo off', '"C:\\kangentic-test-absent\\claude\\claude.exe" %*', ''].join('\r\n'));
     const command = `"${shimPath}" --session-id abc "${'x'.repeat(7500)}"`;
 
     const refusal = performSpawn(makeInput({
@@ -449,7 +465,12 @@ describe('performSpawn - a command too long to type', () => {
     }), makeContext());
 
     await expect(refusal).rejects.toBeInstanceOf(AgentBatchShimUnresolvedError);
-    await expect(refusal).rejects.toMatchObject({ shimGaveUp: 'unparsed', shimShape: 'absolute_path' });
+    await expect(refusal).rejects.toMatchObject({
+      shimGaveUp: 'target_missing',
+      shimShape: 'absolute_path',
+      shimTarget: 'missing',
+      shimTargetKind: 'exe',
+    });
   });
 
   it.skipIf(process.platform === 'win32')('writes the launcher readable by its owner alone', async () => {
@@ -490,6 +511,7 @@ describe('performSpawn - a command too long to type', () => {
     const session = context.registry.get('input-session-id-0000-000000000000');
     expect(session?.typedLineBytes).toBeNull();
     expect(session?.launcherUsed).toBe(false);
+    expect(session?.typedRoute).toBeNull();
   });
 
   it('records whether the adapter reports its agent starting', async () => {
@@ -669,6 +691,24 @@ describe('performSpawn - the start path on the session row', () => {
     await performSpawn(makeInput({ id: 'session-retry-0000-000000000000', startPath: 'retry' }), context);
 
     expect(context.registry.get('session-retry-0000-000000000000')?.startPath).toBe('retry');
+  });
+});
+
+describe('performSpawn - the account kind on the session row', () => {
+  // The launch report sends it as a Sentry tag, read off the row.
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('copies the account kind the caller named onto the registry row, and null when it named none', async () => {
+    // One context each: a second spawn for the same task drains the first's row.
+    const named = makeContext();
+    await performSpawn(makeInput({ id: 'session-kind-0000-000000000000', accountKind: 'folder' }), named);
+    const unnamed = makeContext();
+    await performSpawn(makeInput({ id: 'session-nokind-000-000000000000' }), unnamed);
+
+    expect(named.registry.get('session-kind-0000-000000000000')?.accountKind).toBe('folder');
+    expect(unnamed.registry.get('session-nokind-000-000000000000')?.accountKind).toBeNull();
   });
 });
 
@@ -2755,7 +2795,19 @@ describe('performSpawn - a session on a remote host (#913)', () => {
       expect(context.host.spawn).not.toHaveBeenCalled();
       expect(handleSpawnFailure).toHaveBeenCalledTimes(1);
       expect(vi.mocked(handleSpawnFailure).mock.calls[0][0].message).toBe('Connection refused');
+      // The report names the host call that failed (DESKTOP-5T).
+      expect(vi.mocked(handleSpawnFailure).mock.calls[0][1].remoteStep).toBe('register');
       expect(context.remoteSessions!.release).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the host\'s PTY spawn as the failed call when the registration went through', async () => {
+      const context = makeContext();
+      vi.mocked(context.host.spawn).mockResolvedValue({ ok: false, error: new Error('no shell'), previousScrollback: '' });
+      vi.mocked(handleSpawnFailure).mockClear();
+
+      await performSpawn(remoteInput(), context);
+
+      expect(vi.mocked(handleSpawnFailure).mock.calls[0][1].remoteStep).toBe('spawn');
     });
 
     it('throws the host\'s error for a rejoin whose registration failed, leaving no running row and the rejoined PTY alive', async () => {

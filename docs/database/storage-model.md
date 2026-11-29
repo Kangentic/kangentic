@@ -291,6 +291,21 @@ Each project database's `sessions.account_id` names the row of the home a sessio
 written at insert. A live session whose home changes login follows the new login in memory only, so
 the column keeps the spawn-time row.
 
+### removed_agent_accounts table
+
+The name each account removed from the list had, by its id (task #1248). A task's artifact links
+store the account id they were published from (`TaskArtifact.account_id`), and the login can still
+open them after the account's row is gone, so the artifacts menu keeps naming it.
+`AgentAccountRepository.delete` writes the row in the same transaction as the delete, for an account
+that has a name (`accountDisplayName`). Local only, like the accounts.
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| id | TEXT | PRIMARY KEY | |
+| agent | TEXT | NOT NULL | |
+| name | TEXT | NOT NULL | |
+| removed_at | TEXT | NOT NULL | |
+
 ## Connection Management
 
 - `getGlobalDb()` -- singleton, created on first access.

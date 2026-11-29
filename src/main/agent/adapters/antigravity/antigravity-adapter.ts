@@ -3,7 +3,7 @@ import type { UserSetupMatch } from '../../../../shared/user-configuration-error
 import fs from 'node:fs';
 import { AntigravityDetector } from './detector';
 import { AGY_SESSION_SETTINGS_FILE, AntigravityCommandBuilder, antigravityMcpWiringEnabled } from './command-builder';
-import { removeHooks as removeAntigravityHooks } from './hook-manager';
+import { readAgyHookLoadEvidence, removeHooks as removeAntigravityHooks } from './hook-manager';
 import { ensureWorkspaceTrust, removeWorkspaceTrust } from './trust-manager';
 import { migrateAntigravityProjectData } from './project-relocation';
 import { AntigravityStatusParser } from './status-parser';
@@ -662,6 +662,14 @@ export class AntigravityAdapter implements AgentAdapter {
         const printMatch = data.match(PRINT_CONVERSATION_RE);
         return printMatch ? printMatch[1] : null;
       },
+      // Whether `.agents/hooks.json` carried this session's wiring, for a report whose hooks
+      // were silent (Sentry DESKTOP-4J: agy 1.5.19, node on PATH, no hook line all run).
+      hookLoadEvidence: (options) => readAgyHookLoadEvidence({
+        cwd: options.cwd,
+        eventsOutputPath: options.eventsOutputPath,
+        cliTargetKind: options.cliTarget?.kind ?? null,
+        phase: options.phase ?? 'window',
+      }),
     },
   };
 }

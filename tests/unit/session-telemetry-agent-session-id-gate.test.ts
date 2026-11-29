@@ -31,6 +31,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
 import { ActivityDetection } from '../../src/shared/types';
 import type { AgentParser, SessionUsage } from '../../src/shared/types';
+import { AntigravityStatusParser } from '../../src/main/agent/adapters/antigravity/status-parser';
 
 interface CapturedId {
   sessionId: string;
@@ -100,6 +101,124 @@ function sessionStartLine(agentSessionId: string): string {
     hookContext: JSON.stringify({ session_id: agentSessionId }),
   });
 }
+
+// Sentry DESKTOP-4J: an agy session whose hooks were silent got its id only from the shutdown
+// summary, minutes late. Its status line names the ACTIVE conversation, which may move to a
+// subagent view or a side question, so it is taken only as the first capture, through the real
+// Antigravity parser.
+describe('SessionTelemetry: a first-capture-only status id (Antigravity)', () => {
+  const firstId = '11111111-1111-4111-8111-111111111111';
+  const laterId = '22222222-2222-4222-8222-222222222222';
+  let captured: Array<CapturedId & { source: string }>;
+  let rowId: string | null;
+  let telemetry: SessionTelemetry;
+
+  function agyStatus(conversationId: string): SessionUsage {
+    const usage = AntigravityStatusParser.parseStatus(JSON.stringify({
+      model: { id: 'gemini-3.5-flash', display_name: 'Gemini 3.5 Flash' },
+      conversation_id: conversationId,
+    }));
+    if (!usage) throw new Error('the parser read no usage');
+    return usage;
+  }
+
+  beforeEach(() => {
+    captured = [];
+    rowId = null;
+    telemetry = new SessionTelemetry(
+      {
+        onUsageChange: () => {},
+        onActivityChange: () => {},
+        onEvent: () => {},
+        onIdleTimeout: () => {},
+        onPlanExit: () => {},
+        onPRCandidate: () => {},
+        onAgentSessionId: (sessionId, agentReportedId, options) => {
+          captured.push({ sessionId, agentReportedId, source: options.source });
+          rowId = agentReportedId;
+        },
+        agentSessionIdOf: () => rowId,
+        requestSuspend: () => {},
+        isSessionRunning: () => true,
+      },
+      { disableBgShellWatcher: true },
+    );
+    telemetry.initSession('s1');
+  });
+
+  afterEach(() => {
+    telemetry.dispose();
+  });
+
+  it('adopts the first id, under its own source, and ignores a later different one', () => {
+    telemetry.processStatusUpdate('s1', agyStatus(firstId));
+    telemetry.processStatusUpdate('s1', agyStatus(firstId));
+    telemetry.processStatusUpdate('s1', agyStatus(laterId));
+    expect(captured).toEqual([{ sessionId: 's1', agentReportedId: firstId, source: 'status_first' }]);
+    expect(telemetry.hasAgentSessionId('s1')).toBe(true);
+  });
+
+  it('never replaces an id the row holds from its spawn (a resume)', () => {
+    rowId = firstId;
+    telemetry.processStatusUpdate('s1', agyStatus(laterId));
+    expect(captured).toEqual([]);
+  });
+
+  it('never replaces an id a hook captured first', () => {
+    telemetry.initSession('s2', makeHookCaptureParser());
+    telemetry.captureHookSessionIds('s2', [sessionStartLine(firstId)]);
+    telemetry.processStatusUpdate('s2', agyStatus(laterId));
+    expect(captured.map((entry) => [entry.agentReportedId, entry.source])).toEqual([[firstId, 'hook']]);
+  });
+
+  function telemetryWith(
+    agentSessionIdOf: ((sessionId: string) => string | null) | undefined,
+    sink: Array<CapturedId & { source: string }>,
+  ): SessionTelemetry {
+    return new SessionTelemetry(
+      {
+        onUsageChange: () => {},
+        onActivityChange: () => {},
+        onEvent: () => {},
+        onIdleTimeout: () => {},
+        onPlanExit: () => {},
+        onPRCandidate: () => {},
+        onAgentSessionId: (sessionId, agentReportedId, options) => {
+          sink.push({ sessionId, agentReportedId, source: options.source });
+        },
+        ...(agentSessionIdOf ? { agentSessionIdOf } : {}),
+        requestSuspend: () => {},
+        isSessionRunning: () => true,
+      },
+      { disableBgShellWatcher: true },
+    );
+  }
+
+  it('never adopts over an id already reported, even when the row lookup answers none', () => {
+    const sink: Array<CapturedId & { source: string }> = [];
+    const alwaysNull = telemetryWith(() => null, sink);
+    alwaysNull.initSession('s3', makeHookCaptureParser());
+    alwaysNull.captureHookSessionIds('s3', [sessionStartLine(firstId)]);
+    alwaysNull.processStatusUpdate('s3', agyStatus(laterId));
+    expect(sink.map((entry) => [entry.agentReportedId, entry.source])).toEqual([[firstId, 'hook']]);
+    alwaysNull.dispose();
+  });
+
+  it('adopts nothing when the host has no agentSessionIdOf callback (fails closed)', () => {
+    const sink: Array<CapturedId & { source: string }> = [];
+    const noLookup = telemetryWith(undefined, sink);
+    noLookup.initSession('s4');
+    noLookup.processStatusUpdate('s4', agyStatus(firstId));
+    expect(sink).toEqual([]);
+    noLookup.dispose();
+  });
+
+  it('does not adopt an empty first-capture id', () => {
+    const usage: SessionUsage = { ...agyStatus(firstId), firstCaptureSessionId: '' };
+    telemetry.processStatusUpdate('s1', usage);
+    expect(captured).toEqual([]);
+  });
+});
 
 describe('SessionTelemetry: status-file channel id capture is change-sensitive', () => {
   let captured: CapturedId[];

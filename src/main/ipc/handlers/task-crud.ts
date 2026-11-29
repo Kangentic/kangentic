@@ -109,7 +109,8 @@ function withDeadline<T>(
 /**
  * Artifacts a person sends from a task window, with only a link and a name: a
  * name they send is a chosen one, so no mark the payload carries (`nameFrom`)
- * lets a later publish replace it.
+ * lets a later publish replace it, and no `accountId` claims a publish's account
+ * (task #1248).
  */
 function chosenArtifactInputs(inputs: readonly TaskArtifactInput[]): TaskArtifactInput[] {
   return inputs.map((entry) => ({ url: entry.url, name: entry.name }));

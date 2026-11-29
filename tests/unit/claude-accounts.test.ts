@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CLAUDE_ACCOUNT_SUPPORT,
   claudePlanDisplayName,
+  claudeSettingsParts,
   claudeUserConfigParts,
   deriveClaudeAccountState,
+  deriveClaudeSettings,
   parseClaudeAuthStatus,
+  parseSettingsText,
 } from '../../src/main/agent/adapters/claude/accounts';
 import { provisionAccountFolder } from '../../src/main/accounts/account-folder';
 import { parseKeyFileText } from '../../src/main/accounts/key-file';
@@ -20,6 +23,13 @@ type ClaudeState = Record<string, unknown> & {
 /** A state file in the shape Claude writes, every personal value replaced. */
 function realisticState(): ClaudeState {
   return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'claude-json-realistic.json'), 'utf8')) as ClaudeState;
+}
+
+const FIXTURE_PATH = path.join(__dirname, '..', 'fixtures', 'claude-settings-realistic.json');
+
+/** A settings file in the shape Claude writes, every personal value replaced. */
+function realisticSettingsText(): Record<string, unknown> {
+  return JSON.parse(fs.readFileSync(FIXTURE_PATH, 'utf8')) as Record<string, unknown>;
 }
 
 const SITE = 'C:/Users/dev/Documents/GitHub/site';
@@ -162,6 +172,123 @@ describe('claudeUserConfigParts', () => {
   });
 });
 
+describe('claudeSettingsParts and deriveClaudeSettings', () => {
+  it('makes each variable, plugin and permission rule its own part, and an empty map one part', () => {
+    expect(claudeSettingsParts({
+      model: 'opus',
+      env: { FIRST: '1' },
+      enabledPlugins: {},
+      permissions: { allow: ['Bash(ls)', 'Read(//c/x/**)'], deny: [], defaultMode: 'auto' },
+    })).toEqual({
+      model: 'opus',
+      'env/FIRST': '1',
+      enabledPlugins: {},
+      'permissions/allow/Bash(ls)': true,
+      'permissions/allow/Read(//c/x/**)': true,
+      'permissions/deny': [],
+      'permissions/defaultMode': 'auto',
+    });
+  });
+
+  it('keeps a rule list that holds something other than a rule whole, so nothing in it is rewritten as text', () => {
+    expect(claudeSettingsParts({ permissions: { allow: ['Bash(ls)', 3] } })).toEqual({
+      'permissions/allow': ['Bash(ls)', 3],
+    });
+  });
+
+  it('builds the home\'s settings when nothing is the account\'s own', () => {
+    const source = { model: 'opus', permissions: { allow: ['Bash(ls)'] } };
+    expect(deriveClaudeSettings(source, { model: 'sonnet' }, { removedFromHome: new Set() })).toEqual(source);
+  });
+
+  it('keeps the account\'s own parts over the home\'s, rules after the home\'s', () => {
+    const source = { model: 'opus', permissions: { allow: ['Bash(ls)'], defaultMode: 'default' }, theme: 'dark' };
+    const current = { model: 'sonnet', permissions: { allow: ['Bash(ls)', 'Read(//c/x/**)'], defaultMode: 'default' } };
+    const accountOwnParts = new Set(['model', 'permissions/allow/Read(//c/x/**)', 'theme']);
+
+    expect(deriveClaudeSettings(source, current, { removedFromHome: new Set(), accountOwnParts })).toEqual({
+      model: 'sonnet',
+      permissions: { allow: ['Bash(ls)', 'Read(//c/x/**)'], defaultMode: 'default' },
+    });
+  });
+
+  it('keeps an account-changed defaultMode beside the rules the home added', () => {
+    const source = { permissions: { allow: ['Bash(ls)', 'Bash(git status)'], defaultMode: 'default' } };
+    const current = { permissions: { allow: ['Bash(ls)'], defaultMode: 'auto' } };
+    const accountOwnParts = new Set(['permissions/defaultMode']);
+
+    expect(deriveClaudeSettings(source, current, { removedFromHome: new Set(), accountOwnParts })).toEqual({
+      permissions: { allow: ['Bash(ls)', 'Bash(git status)'], defaultMode: 'auto' },
+    });
+  });
+
+  it('drops a rule the account removed, even the only one of its list', () => {
+    const source = { permissions: { allow: ['Bash(ls)'], defaultMode: 'default' } };
+    const current = { permissions: { defaultMode: 'default' } };
+    const accountOwnParts = new Set(['permissions/allow/Bash(ls)']);
+
+    expect(deriveClaudeSettings(source, current, { removedFromHome: new Set(), accountOwnParts })).toEqual({
+      permissions: { defaultMode: 'default' },
+    });
+  });
+
+  it('round trips a plugin whose id holds a slash as one key', () => {
+    const source = { enabledPlugins: { 'docs@market': true } };
+    const current = { enabledPlugins: { 'docs@market': true, 'tool@market/sub': true } };
+    const accountOwnParts = new Set(['enabledPlugins/tool@market/sub']);
+
+    expect(deriveClaudeSettings(source, current, { removedFromHome: new Set(), accountOwnParts })).toEqual({
+      enabledPlugins: { 'docs@market': true, 'tool@market/sub': true },
+    });
+  });
+
+  it('writes a rule the source lists twice once when the account has parts of its own', () => {
+    const source = { permissions: { allow: ['Bash(ls)', 'Bash(ls)', 'Bash(git status)'] } };
+    const current = { model: 'sonnet' };
+    const accountOwnParts = new Set(['model']);
+
+    expect(deriveClaudeSettings(source, current, { removedFromHome: new Set(), accountOwnParts })).toEqual({
+      permissions: { allow: ['Bash(ls)', 'Bash(git status)'] },
+      model: 'sonnet',
+    });
+  });
+
+  it('reads a settings file of a realistic shape into parts, whole where a value is not a list of rules or a map of entries', () => {
+    const parts = claudeSettingsParts(realisticSettingsText());
+    const names = Object.keys(parts);
+
+    expect(parts['permissions/additionalDirectories']).toEqual(['../shared-docs/']);
+    expect(parts['permissions/defaultMode']).toBe('auto');
+    expect(parts).toHaveProperty('hooks');
+    expect(parts).toHaveProperty('modelSettings');
+    expect(parts).toHaveProperty('statusLine');
+    expect(parts).toHaveProperty('autoMode');
+    expect(names.filter((name) => name.startsWith('permissions/allow/'))).toHaveLength(6);
+    expect(parts).toHaveProperty(['permissions/deny/Read(./.env)'], true);
+    expect(parts).toHaveProperty(['permissions/ask/Bash(git push:*)'], true);
+    expect(parts['env/EXAMPLE_FLAG']).toBe('1');
+    expect(parts['env/EXAMPLE_PATH']).toBe('/opt/example/bin');
+    expect(parts['enabledPlugins/docs-helper@example-market']).toBe(true);
+    expect(parts['enabledPlugins/lint-helper@example-market']).toBe(false);
+    for (const whole of ['permissions', 'env', 'enabledPlugins', 'permissions/allow', 'hooks/Stop', 'modelSettings/claude-haiku-4-5']) {
+      expect(names).not.toContain(whole);
+    }
+  });
+});
+
+describe('parseSettingsText', () => {
+  it.each(['[]', '3', '"x"', 'null', '{"model": "op', 'not json'])('gives nothing for %s', (text) => {
+    expect(parseSettingsText(text)).toBeNull();
+  });
+
+  it('reads an empty object, and one saved with a byte order mark', () => {
+    // Built from its code: an invisible character typed into the source is one an editor can drop.
+    const byteOrderMark = String.fromCharCode(0xfeff);
+    expect(parseSettingsText('{}')).toEqual({});
+    expect(parseSettingsText(`${byteOrderMark}{"theme":"dark"}`)).toEqual({ theme: 'dark' });
+  });
+});
+
 // The same rules through the real entries Claude declares, in a temp home.
 describe('a Claude account folder refreshed from the home', () => {
   let root: string;
@@ -289,14 +416,125 @@ describe('a Claude account folder refreshed from the home', () => {
     expect(Object.keys(readAccountState().projects)).toContain(worktree);
   });
 
-  it('reports a setting changed on the account that the next copy replaces', async () => {
-    fs.writeFileSync(path.join(home, 'settings.json'), '{"theme":"dark"}\n');
+  const readAccountSettings = (): Record<string, unknown> => JSON.parse(fs.readFileSync(path.join(account, 'settings.json'), 'utf8')) as Record<string, unknown>;
+  const writeSettings = (folder: string, settings: Record<string, unknown>): void => {
+    fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify(settings, null, 2));
+  };
+
+  it('keeps a setting changed on the account until the home changes it too, then reports it', async () => {
+    writeSettings(home, { theme: 'dark' });
     await provision();
     // A status line saved from a session on the account.
-    fs.writeFileSync(path.join(account, 'settings.json'), '{"theme":"dark","statusLine":{"type":"command","command":"status.sh"}}\n');
+    writeSettings(account, { theme: 'dark', statusLine: { type: 'command', command: 'status.sh' } });
+
+    expect(await problemsOf()).toEqual([]);
+    expect(readAccountSettings().statusLine).toEqual({ type: 'command', command: 'status.sh' });
+
+    writeSettings(home, { theme: 'dark', statusLine: { type: 'command', command: 'home-status.sh' } });
 
     expect(await problemsOf()).toEqual([{ entry: 'settings.json', code: 'change-replaced' }]);
-    expect(fs.readFileSync(path.join(account, 'settings.json'), 'utf8')).toBe('{"theme":"dark"}\n');
+    expect(readAccountSettings().statusLine).toEqual({ type: 'command', command: 'home-status.sh' });
+  });
+
+  // Measured on Claude Code 2.1.332: a start on a config folder rewrote these two by itself.
+  it('keeps what Claude migrates in the account\'s settings at start, and reports nothing', async () => {
+    writeSettings(home, { model: 'claude-opus-4-1', theme: 'dark' });
+    await provision();
+    writeSettings(account, { model: 'opus', skipDangerousModePermissionPrompt: true, theme: 'dark' });
+
+    expect(await problemsOf()).toEqual([]);
+    expect(await problemsOf()).toEqual([]);
+    expect(readAccountSettings()).toEqual({ model: 'opus', skipDangerousModePermissionPrompt: true, theme: 'dark' });
+  });
+
+  it('keeps a permission rule, a plugin and a variable added on each side', async () => {
+    writeSettings(home, { permissions: { allow: ['Bash(npm test)'] }, enabledPlugins: { 'docs@market': true }, env: { HOME_VAR: '1' } });
+    await provision();
+    writeSettings(account, {
+      permissions: { allow: ['Bash(npm test)', 'Read(//c/notes/**)'] },
+      enabledPlugins: { 'docs@market': true, 'lint@market': true },
+      env: { HOME_VAR: '1', ACCOUNT_VAR: '2' },
+    });
+    writeSettings(home, {
+      permissions: { allow: ['Bash(npm test)', 'Bash(git status)'] },
+      enabledPlugins: { 'docs@market': true, 'deploy@market': false },
+      env: { HOME_VAR: '1', SHARED: '3' },
+    });
+
+    expect(await problemsOf()).toEqual([]);
+    expect(readAccountSettings()).toEqual({
+      permissions: { allow: ['Bash(npm test)', 'Bash(git status)', 'Read(//c/notes/**)'] },
+      enabledPlugins: { 'docs@market': true, 'deploy@market': false, 'lint@market': true },
+      env: { HOME_VAR: '1', SHARED: '3', ACCOUNT_VAR: '2' },
+    });
+  });
+
+  it('reads a home settings file saved with a byte order mark', async () => {
+    // Built from its code: an invisible character typed into the source is one an editor can drop.
+    const byteOrderMark = String.fromCharCode(0xfeff);
+    fs.writeFileSync(path.join(home, 'settings.json'), `${byteOrderMark}{"theme":"dark"}`);
+    await provision();
+    fs.writeFileSync(path.join(home, 'settings.json'), `${byteOrderMark}{"theme":"light"}`);
+
+    expect(await problemsOf()).toEqual([]);
+    expect(readAccountSettings()).toEqual({ theme: 'light' });
+  });
+
+  it('leaves a link at the account\'s settings file in place and says so', async (context) => {
+    writeSettings(home, { theme: 'dark' });
+    const elsewhere = path.join(root, 'elsewhere-settings.json');
+    fs.writeFileSync(elsewhere, '{"theme":"mine"}');
+    fs.mkdirSync(account, { recursive: true });
+    try {
+      fs.symlinkSync(elsewhere, path.join(account, 'settings.json'), 'file');
+    } catch (error) {
+      // A Windows run without the symlink right cannot make a file link; Linux CI covers this.
+      if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+      context.skip('no symlink right on this run');
+    }
+
+    expect(await problemsOf()).toContainEqual({ entry: 'settings.json', code: 'user-owned' });
+    expect(fs.lstatSync(path.join(account, 'settings.json')).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(elsewhere, 'utf8')).toBe('{"theme":"mine"}');
+  });
+
+  it('round trips a settings file of a realistic shape, and keeps a theme the account changed', async () => {
+    const fixtureText = fs.readFileSync(FIXTURE_PATH, 'utf8');
+    fs.writeFileSync(path.join(home, 'settings.json'), fixtureText);
+    expect(await problemsOf()).toEqual([]);
+    expect(await problemsOf()).toEqual([]);
+    expect(readAccountSettings()).toEqual(realisticSettingsText());
+
+    writeSettings(account, { ...realisticSettingsText(), theme: 'light' });
+
+    expect(await problemsOf()).toEqual([]);
+    expect(readAccountSettings()).toEqual({ ...realisticSettingsText(), theme: 'light' });
+    expect(await problemsOf()).toEqual([]);
+    expect(readAccountSettings()).toEqual({ ...realisticSettingsText(), theme: 'light' });
+  });
+
+  it.each([
+    ['gone', (): void => fs.rmSync(path.join(account, 'settings.json'))],
+    ['emptied to an empty object', (): void => fs.writeFileSync(path.join(account, 'settings.json'), '{}')],
+    ['corrupted', (): void => fs.writeFileSync(path.join(account, 'settings.json'), '{"theme": "li')],
+  ])('writes the home\'s settings back, reporting nothing, when the account\'s file is %s', async (_name, damage) => {
+    writeSettings(home, { theme: 'dark', model: 'opus' });
+    await provision();
+    writeSettings(account, { theme: 'light', model: 'opus' });
+    expect(await problemsOf()).toEqual([]);
+    damage();
+
+    expect(await problemsOf()).toEqual([]);
+    expect(readAccountSettings()).toEqual({ theme: 'dark', model: 'opus' });
+  });
+
+  it('keeps key bindings a whole copy, replaced and reported', async () => {
+    fs.writeFileSync(path.join(home, 'keybindings.json'), '{"bindings":[]}');
+    await provision();
+    fs.writeFileSync(path.join(account, 'keybindings.json'), '{"bindings":[{"key":"ctrl+k"}]}');
+
+    expect(await problemsOf()).toEqual([{ entry: 'keybindings.json', code: 'change-replaced' }]);
+    expect(fs.readFileSync(path.join(account, 'keybindings.json'), 'utf8')).toBe('{"bindings":[]}');
   });
 
   it('keeps a CLAUDE.md the account wrote aside when the home gains one', async () => {

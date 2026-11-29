@@ -290,9 +290,10 @@ test('backlog table columns', async () => {
     await addPriority.hover({ force: true });
     await expect(page.locator('[data-tooltip]')).toHaveText('Up to 7 levels');
     await page.mouse.move(0, 0);
-    // An open tip takes the first Escape (one press undoes one thing), and whether it is still open
-    // by now depends on its hide delay. A second Escape closes the popover either way.
-    await page.keyboard.press('Escape');
+    // A tip still on screen takes any Escape (one press undoes one thing), and it keeps its
+    // listener until it is gone, so two quick presses could both land on it and leave the
+    // popover open. Wait for the tip to leave, then one Escape is the popover's.
+    await expect(page.locator('[data-tooltip]')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(colorButtons).toHaveCount(0);
   });

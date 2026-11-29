@@ -12,6 +12,7 @@ import {
   formatDurationBetween,
   formatMonthDay,
   formatMonthDayTime,
+  formatPublishTime,
 } from '../../src/renderer/lib/datetime';
 
 describe('formatMonthDayTime and formatMonthDay', () => {
@@ -68,6 +69,23 @@ describe('formatDateTime', () => {
     const date = new Date(SAMPLE_ISO);
     expect(formatDateTime(date)).toEqual(formatDateTime(SAMPLE_ISO));
     expect(formatDateTime(date.getTime())).toEqual(formatDateTime(SAMPLE_ISO));
+  });
+});
+
+// Task #1248: an artifact row's time tells two publishes minutes apart from each other, which a
+// time ago stops doing once an hour has passed.
+describe('formatPublishTime', () => {
+  const now = new Date(2026, 10, 29, 19, 30);
+
+  it('reads the time alone today and the month, day and time on an earlier day', () => {
+    __setLocaleForTests('en-US');
+    expect(formatPublishTime(new Date(2026, 10, 29, 17, 12), now)).toBe('5:12 PM');
+    expect(formatPublishTime(new Date(2026, 10, 29, 17, 8), now)).toBe('5:08 PM');
+    expect(formatPublishTime(new Date(2026, 10, 28, 17, 8), now)).toBe('Nov 28, 5:08 PM');
+  });
+
+  it('returns empty string for invalid input', () => {
+    expect(formatPublishTime('', now)).toBe('');
   });
 });
 

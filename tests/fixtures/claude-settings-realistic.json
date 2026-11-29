@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npm test)",
+      "Bash(npm run typecheck)",
+      "Bash(git status)",
+      "Read(//c/dev/project/**)",
+      "WebFetch(domain:docs.example.com)",
+      "mcp__example__list_items"
+    ],
+    "deny": [
+      "Read(./.env)"
+    ],
+    "ask": [
+      "Bash(git push:*)"
+    ],
+    "additionalDirectories": [
+      "../shared-docs/"
+    ],
+    "defaultMode": "auto"
+  },
+  "env": {
+    "EXAMPLE_FLAG": "1",
+    "EXAMPLE_PATH": "/opt/example/bin"
+  },
+  "enabledPlugins": {
+    "docs-helper@example-market": true,
+    "lint-helper@example-market": false
+  },
+  "model": "opus",
+  "effortLevel": "medium",
+  "modelSettings": {
+    "claude-haiku-4-5": {
+      "effortLevel": "low"
+    },
+    "claude-opus-4-1": {
+      "effortLevel": "high"
+    }
+  },
+  "advisorModel": "opus",
+  "autoUpdatesChannel": "latest",
+  "tui": "fullscreen",
+  "skipDangerousModePermissionPrompt": true,
+  "theme": "dark",
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/statusline.sh"
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo done"
+          }
+        ]
+      }
+    ]
+  },
+  "autoMode": {
+    "soft_deny": [
+      "Never force-push to a shared branch"
+    ],
+    "environment": [
+      "Trusted repo: the project under /c/dev/project"
+    ]
+  }
+}

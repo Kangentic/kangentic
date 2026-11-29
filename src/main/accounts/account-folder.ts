@@ -4,7 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { safeWriteJson } from '../safe-write';
 import type { DeriveContext, SharedEntry } from './account-support';
-import { countReplaced, fileParts, hashParts, loadHomeRecord, type HomeRecord } from './home-record';
+import {
+  accountOwnParts,
+  countReplaced,
+  fileParts,
+  hashParts,
+  isWholeFileRecord,
+  loadHomeRecord,
+  wholeFileJsonHash,
+  type EntryRecord,
+  type HomeRecord,
+} from './home-record';
 
 /**
  * An account folder holds one account's login and, for an `own-dir` entry, a folder the CLI will
@@ -25,6 +35,8 @@ import { countReplaced, fileParts, hashParts, loadHomeRecord, type HomeRecord } 
  *   under another default home (`KnownHomes`, the recorded home), which is made again to this one.
  * - Nothing made from an account session is copied back into the default home. A copy or a
  *   derived file still replaces a change made on the account, and says so (`change-replaced`).
+ *   A derived entry that keeps the account's parts (`keepAccountParts`) replaces one only where
+ *   the home changed the same part.
  *   Text a person wrote in the account's own file is moved aside first, never written over.
  */
 
@@ -653,23 +665,39 @@ function parseStrictJsonObject(text: string): Record<string, unknown> | null {
  * A JSON file as an object. `unreadable` is a file that exists, holds text, and is not an object
  * the reader understands; a missing or empty file is an empty object. `answered` is a file that
  * was read and holds something. A missing file, an empty one and `{}` all come back as the same
- * empty object, and only an answer says what the file's home holds.
+ * empty object, and only an answer says what the file's home holds. `missing` is a file that is
+ * not there at all.
  */
 function readJsonObject(
   filePath: string,
   parse: (text: string) => Record<string, unknown> | null = parseStrictJsonObject,
-): { value: Record<string, unknown>; unreadable: boolean; answered: boolean } {
+): { value: Record<string, unknown>; unreadable: boolean; answered: boolean; missing: boolean } {
   let text: string;
   try {
     text = fs.readFileSync(filePath, 'utf8');
   } catch (error) {
-    return { value: {}, unreadable: (error as NodeJS.ErrnoException).code !== 'ENOENT', answered: false };
+    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
+    return { value: {}, unreadable: !missing, answered: false, missing };
   }
-  if (text.trim() === '') return { value: {}, unreadable: false, answered: false };
+  if (text.trim() === '') return { value: {}, unreadable: false, answered: false, missing: false };
   const parsed = parse(text);
   return parsed
-    ? { value: parsed, unreadable: false, answered: Object.keys(parsed).length > 0 }
-    : { value: {}, unreadable: true, answered: false };
+    ? { value: parsed, unreadable: false, answered: Object.keys(parsed).length > 0, missing: false }
+    : { value: {}, unreadable: true, answered: false, missing: false };
+}
+
+/**
+ * What a `keepAccountParts` entry judges against. A record a whole-file copy left counts as the
+ * home's parts when the home still holds that file, so a change the account made before this
+ * entry was judged by parts is still its own. Otherwise it is nothing recorded.
+ */
+function recordedForParts(
+  recorded: EntryRecord | undefined,
+  homeValue: Record<string, unknown>,
+  homeParts: Record<string, unknown>,
+): EntryRecord | undefined {
+  if (!isWholeFileRecord(recorded)) return recorded;
+  return Object.values(recorded)[0] === wholeFileJsonHash(homeValue) ? hashParts(homeParts) : undefined;
 }
 
 /**
@@ -696,30 +724,50 @@ async function deriveJson(
       report.problems.push({ entry: entry.name, code: 'link-failed', detail: `Could not read ${source}` });
       return;
     }
+    const userParts = entry.userParts;
+    const keepsAccountParts = entry.keepAccountParts === true && userParts !== undefined;
+    if (keepsAccountParts && lstatIfPresent(target)?.isSymbolicLink()) {
+      // A link is the user's, as for a copy: writing the file would replace the link itself.
+      report.problems.push({ entry: entry.name, code: 'user-owned', detail: `${target} is a link`, shape: 'link' });
+      return;
+    }
+    if (keepsAccountParts && !sourceState.answered) {
+      // The account's file is its own while the home's gives no answer. Said once for a home
+      // with no such file, so a file the account made is known as its own on the day the home
+      // gains one. What the home once held is never forgotten here.
+      if (sourceState.missing && record.get(entry.name) === undefined) record.set(entry.name, null);
+      return;
+    }
     const accountState = readJsonObject(target, entry.parse);
     const current = accountState.value;
-    const userParts = entry.userParts;
-    const recorded = userParts ? record.get(entry.name) : undefined;
     // A home file caught missing, empty or half written says nothing about what the home holds:
     // it removes nothing from the account, and the record stays as it was.
     const homeParts = userParts && sourceState.answered ? userParts(sourceState.value) : null;
+    const storedRecord = userParts ? record.get(entry.name) : undefined;
+    const recorded = keepsAccountParts && homeParts ? recordedForParts(storedRecord, sourceState.value, homeParts) : storedRecord;
     const removedFromHome = recorded && homeParts ? Object.keys(recorded).filter((part) => !Object.hasOwn(homeParts, part)) : [];
     const discardedParts = new Set<string>();
-    const context: DeriveContext = { removedFromHome: new Set(removedFromHome), discardedParts };
+    // Only an account file that held something has parts of its own. One emptied to `{}` gives no
+    // answer either, so it gets the home's file back, as a missing one does.
+    const currentParts = userParts && accountState.answered ? userParts(current) : null;
+    const ownParts = keepsAccountParts && homeParts && recorded !== undefined && currentParts
+      ? accountOwnParts(recorded, currentParts, homeParts)
+      : new Set<string>();
+    const context: DeriveContext = { removedFromHome: new Set(removedFromHome), discardedParts, accountOwnParts: ownParts };
     const next = entry.derive(sourceState.value, current, context);
     let replaced = 0;
     if (JSON.stringify(next) !== JSON.stringify(current)) {
       // Judged only for a write, which is the only thing that replaces anything, and only against
       // an account file that held something. One that is missing, empty or unreadable holds no
       // change of the account's, and every part the home held would read as one it removed.
-      if (userParts && accountState.answered) {
-        const accountParts = { ...userParts(current) };
+      if (userParts && currentParts) {
+        const accountParts = { ...currentParts };
         for (const part of discardedParts) delete accountParts[part];
         replaced = countReplaced(recorded, accountParts, userParts(next));
       }
       ensureParent(target);
       // A write that did not land replaced nothing, and the record must not say it did.
-      if (!safeWriteJson(target, next, 'agent_account_state', { mode: 0o600 })) return;
+      if (!safeWriteJson(target, next, entry.writeSource ?? 'agent_account_state', { mode: 0o600 })) return;
     }
     if (replaced > 0) {
       report.problems.push({ entry: entry.name, code: 'change-replaced', detail: `${replaced} parts changed in ${target} were replaced by the default home's` });
@@ -733,9 +781,36 @@ async function deriveJson(
   }
 }
 
+/** The refresh last queued for each account folder, by `comparable` path. */
+const refreshesByFolder = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs `refresh` after every refresh of the same account folder queued before it. A refresh
+ * reads the folder's record at its start and saves it at its end, and waits on the state file's
+ * lock in between. Two that overlapped judged a copy the first one wrote against the record it
+ * had not saved yet, and reported a change nobody made (Sentry DESKTOP-65). Several resumes after
+ * a restart refresh one folder at once. Other folders' refreshes do not wait.
+ */
+function oneRefreshAtATime<T>(accountFolder: string, platform: NodeJS.Platform, refresh: () => Promise<T>): Promise<T> {
+  const key = comparable(accountFolder, platform);
+  // Never rejects: the map holds only settled copies.
+  const previous = refreshesByFolder.get(key) ?? Promise.resolve();
+  const result = previous.then(refresh);
+  const settled = result.catch(() => {
+    // report-ok: the chain holds settled copies, so a refresh runs after the last one however
+    // that ended. A refresh that fails rejects `result`, which its own caller gets.
+  });
+  refreshesByFolder.set(key, settled);
+  void settled.then(() => {
+    if (refreshesByFolder.get(key) === settled) refreshesByFolder.delete(key);
+  });
+  return result;
+}
+
 /**
  * Makes (or re-makes) an account folder's links and copies. Safe to run before every spawn: a
- * link already in place is left alone, a copy is rewritten only when it changed.
+ * link already in place is left alone, a copy is rewritten only when it changed. Refreshes of one
+ * folder run one at a time.
  */
 export async function provisionAccountFolder(input: ProvisionAccountFolderInput): Promise<AccountFolderReport> {
   const platform = input.platform ?? process.platform;
@@ -743,6 +818,10 @@ export async function provisionAccountFolder(input: ProvisionAccountFolderInput)
   if (isInsideOrSame(input.accountFolder, input.defaultHome, platform) || isInsideOrSame(input.defaultHome, input.accountFolder, platform)) {
     throw new Error(`An account folder cannot overlap the default home: ${input.accountFolder}`);
   }
+  return oneRefreshAtATime(input.accountFolder, platform, () => refreshAccountFolder(input, platform));
+}
+
+async function refreshAccountFolder(input: ProvisionAccountFolderInput, platform: NodeJS.Platform): Promise<AccountFolderReport> {
   const homeRoot = input.defaultHome;
   const accountRoot = input.accountDataSubfolder ? path.join(input.accountFolder, input.accountDataSubfolder) : input.accountFolder;
   const report: AccountFolderReport = { problems: [], conversationLinkFailed: false, historyPrivate: false };

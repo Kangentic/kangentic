@@ -2,6 +2,7 @@ import { type StateCreator } from 'zustand';
 import { useProjectStore } from '../project-store';
 import type { ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
 import type { SessionStore } from './types';
+import type { BrowserCrashKind } from '../../../shared/browser-crash';
 import { sharedModuleState } from '../hmr-store-pin';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 
@@ -89,6 +90,17 @@ export interface TaskChangesPanelSlice {
    * Never persisted.
    */
   browserGuestTasks: Map<string, number>;
+  /**
+   * Browser owners whose page has stopped (its renderer process is gone), keyed
+   * like `browserGuestTasks`, with why, pushed from main
+   * (`BROWSER_CRASHED_SURFACES`, the whole map per change). The pane shows its
+   * crashed cover from its own state; this is for the surfaces OUTSIDE the pane,
+   * which turn red while the page is stopped: the Browser pill's badge and the
+   * card globes (task #1226, browser decision 48). Main is the one writer because a page
+   * can stop where no renderer of this window runs: an offscreen lane, or a pane
+   * in a Browser pop-out. Never persisted.
+   */
+  browserCrashedTasks: Map<string, BrowserCrashKind>;
   /**
    * Tasks whose one browser surface is currently OFFSCREEN, pushed from main.
    *
@@ -222,6 +234,13 @@ export interface TaskChangesPanelSlice {
    * guest for the same task cannot erase the newer one.
    */
   clearBrowserGuest: (taskId: string, webContentsId: number) => void;
+  /**
+   * Replace the stopped-page map from main's push (or the mount-time read).
+   * Takes the WHOLE map, never a delta, as `setBrowserOffscreenTasks` does.
+   */
+  setBrowserCrashedTasks: (surfaces: Record<string, BrowserCrashKind>) => void;
+  /** Read the stopped-page map from main, on mount and from the HMR resync (Pattern B). */
+  loadBrowserCrashedTasks: () => Promise<void>;
   /**
    * Replace the offscreen-surface set from main's push (or the mount-time
    * read). Takes the WHOLE set, never a delta: main is the only authority, and
@@ -405,6 +424,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   browserOpenTasks: new Set<string>(),
   browserHeldTasks: new Set<string>(),
   browserGuestTasks: new Map<string, number>(),
+  browserCrashedTasks: new Map<string, BrowserCrashKind>(),
   browserOffscreenTasks: new Set<string>(),
   browserUrlRefreshTokens: {},
   browserNavigateRequests: {},
@@ -491,6 +511,25 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     const next = new Map(current);
     next.delete(taskId);
     set({ browserGuestTasks: next });
+  },
+
+  setBrowserCrashedTasks: (surfaces) => {
+    // Replace only on a real change: every card on the board subscribes to this
+    // map, as to the offscreen set.
+    const current = get().browserCrashedTasks;
+    const entries = Object.entries(surfaces);
+    if (current.size === entries.length && entries.every(([ownerKey, kind]) => current.get(ownerKey) === kind)) return;
+    set({ browserCrashedTasks: new Map(entries) });
+  },
+
+  loadBrowserCrashedTasks: async () => {
+    // Optional-chained, as `loadBrowserOffscreenTasks` is: a Vite full reload can
+    // run this before the preload bridge is re-injected.
+    // report-ok: main's IPC wrap reports a handler's rejection, and the map stays as the
+    // last push left it.
+    const surfaces = await window.electronAPI.browser?.getCrashedSurfaces?.().catch(() => null);
+    if (!surfaces) return;
+    get().setBrowserCrashedTasks(surfaces);
   },
 
   setBrowserOffscreenTasks: (taskIds) => {

@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import type { StartBlockedReason } from '../../../shared/types';
-import type { BatchShimGiveUp, BatchShimShape } from '../../agent/shared/npm-shim-target';
+import type {
+  BatchShimGiveUp,
+  BatchShimGiveUpDetail,
+  BatchShimPs1Refusal,
+  BatchShimShape,
+  BatchShimTargetKind,
+} from '../../agent/shared/npm-shim-target';
 
 // The refusals of an agent's start that come before it has a PTY. A module of
 // its own, importing nothing that reports, so the launch report can read a
@@ -63,28 +69,79 @@ export class AgentCommandTooLongError extends AgentStartRefusedError {
 }
 
 /**
- * A launch past cmd's typed budget whose head is a `.cmd` shim this cannot
- * read past, so it was not started. Any shell: PowerShell and Git Bash hand a
- * `.cmd` head to cmd too.
+ * Why a launch had to get past its `.cmd` head: a line past cmd's typed budget,
+ * or arguments holding an operator cmd would act on (`cmdWouldActOn`: a `< > & | ^ %`
+ * in a value that reaches cmd bare, or a `%` in a quoted one, with every value bare
+ * once one holds a `"`).
+ */
+export type BatchShimRefusedFor = 'too_long' | 'cmd_operator';
+
+/** The card reason and the message of a `.cmd` shim refusal, by why the launch had to get past it. */
+const BATCH_SHIM_REFUSALS: Readonly<Record<BatchShimRefusedFor, { reason: StartBlockedReason; message: string }>> = {
+  too_long: { reason: 'prompt-too-long', message: PROMPT_TOO_LONG_MESSAGE },
+  cmd_operator: {
+    reason: 'shim-unreadable',
+    message: 'This agent\'s launcher could not be read, so Kangentic could not start it safely from this shell.',
+  },
+};
+
+/**
+ * A launch whose head is a `.cmd` shim this cannot read past, and that cannot go
+ * through the shim, so it was not started. Any shell: PowerShell and Git Bash
+ * hand a `.cmd` head to cmd too.
  *
- * Past that budget the launch has to start what the shim starts (through
- * `launch.cmd` under cmd, directly under the other shells), since the shim's
- * own `%*` line fails past its limit with no error. A shim that cannot be
- * resolved is refused here, before the PTY, with the same card reason as a
- * command too long for its shell, so the card never shows a working agent
- * (Sentry DESKTOP-3Q, DESKTOP-3R).
+ * Such a launch has to start what the shim starts (through `launch.cmd` under
+ * cmd, directly under the other shells) in two cases, named by `refusedFor`:
+ *
+ * - `too_long`: past cmd's typed budget the shim's own `%*` line fails past its
+ *   limit with no error. Its card reason is the one a command too long for its
+ *   shell has (Sentry DESKTOP-3Q, DESKTOP-3R).
+ * - `cmd_operator`: under PowerShell or Git Bash an argument reaches the shim's
+ *   cmd with no quotes when it holds no space, and cmd acts on a `< > & | ^ %` in
+ *   it (in a quoted one, only on a `%`, unless a `"` in the arguments leaves cmd
+ *   outside the quotes). Codex's hook trust keys hold `C:\<session-flags>\...`, which cmd read as
+ *   a redirect: "The system cannot find the file specified." and no agent
+ *   (Sentry DESKTOP-4Z). Its card reason is `shim-unreadable`: the launcher could
+ *   not be read, so Kangentic could not start the agent safely from this shell.
+ *
+ * Refused here, before the PTY, so the card never shows a working agent.
  *
  * Reportable on purpose, unlike `AgentCommandTooLongError`: a shim this cannot
  * resolve is a gap in the launcher, not the user's prompt, and `shimGaveUp`
  * (the `batch_shim` tag) says which shape to support next. For a shim that did
  * not parse, `shimShape` (the `batch_shim_shape` tag) says what its program line
  * looked like, read from its text and never the text itself (Sentry DESKTOP-3Y).
+ * For a `.ps1` target, `shimPs1` (the `batch_shim_ps1` tag) says which of its
+ * refusals it was (DESKTOP-3Y again, on 0.64.0). For a wrapper that quotes its
+ * target in full, `shimTarget` and `shimTargetKind` (the `shim_target` and
+ * `shim_target_kind` tags) say whether that target is on disk and what kind of
+ * file it is (DESKTOP-3Y again, on 0.65.0).
  */
 export class AgentBatchShimUnresolvedError extends AgentStartRefusedError {
-  readonly reason: StartBlockedReason = 'prompt-too-long';
+  readonly reason: StartBlockedReason;
+  readonly refusedFor: BatchShimRefusedFor;
+  readonly shimGaveUp: BatchShimGiveUp;
+  readonly shimShape?: BatchShimShape;
+  readonly shimPs1?: BatchShimPs1Refusal;
+  readonly shimTarget?: 'present' | 'missing';
+  readonly shimTargetKind?: BatchShimTargetKind;
+  readonly #detail: BatchShimGiveUpDetail;
 
-  constructor(readonly shimGaveUp: BatchShimGiveUp, readonly shimShape?: BatchShimShape) {
-    super(PROMPT_TOO_LONG_MESSAGE);
+  constructor(detail: BatchShimGiveUpDetail, refusedFor: BatchShimRefusedFor = 'too_long') {
+    super(BATCH_SHIM_REFUSALS[refusedFor].message);
     this.name = 'AgentBatchShimUnresolvedError';
+    this.refusedFor = refusedFor;
+    this.reason = BATCH_SHIM_REFUSALS[refusedFor].reason;
+    this.#detail = { ...detail };
+    this.shimGaveUp = detail.gaveUp;
+    if (detail.shape) this.shimShape = detail.shape;
+    if (detail.ps1) this.shimPs1 = detail.ps1;
+    if (detail.target) this.shimTarget = detail.target;
+    if (detail.targetKind) this.shimTargetKind = detail.targetKind;
+  }
+
+  /** Why the shim gave up, as the detail it was built from. */
+  shimDetail(): BatchShimGiveUpDetail {
+    return { ...this.#detail };
   }
 }

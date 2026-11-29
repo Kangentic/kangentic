@@ -124,6 +124,11 @@ export interface SpawnOverrides {
    * continuation at a usage limit, which moves a session to the next account.
    */
   accountId?: string | null;
+  /**
+   * What the agent is told as it starts, with no turn (`CommandOptions.sessionStartContext`): set
+   * only by a move to another account, to name the account (task #1248).
+   */
+  sessionStartContext?: string;
   /** Isolated swimlane to resume/persist. Defaults to null (main session). */
   isolatedSwimlaneId?: string | null;
   /**
@@ -866,6 +871,7 @@ export class TransitionEngine {
       }),
       cliTarget,
       account,
+      ...(input.spawnOverrides?.sessionStartContext ? { sessionStartContext: input.spawnOverrides.sessionStartContext } : {}),
     };
     const inputInAlternateScreen = adapter.firstPromptMayBeTyped?.(commandOptions) === true;
     // Kept off the line, the prompt is handed back, and the caller types it in.
@@ -1298,6 +1304,7 @@ export class TransitionEngine {
       agentParser: adapter,
       agentName: adapter.name,
       accountId: launch.commandOptions.account?.id ?? null,
+      accountKind: launch.commandOptions.account?.kind ?? null,
       agentSessionId,
       isolatedSwimlaneId,
       permissionMode,
@@ -1339,6 +1346,9 @@ export class TransitionEngine {
       spawnOverrides,
       startHeadSha,
       accountId: launch.commandOptions.account?.id ?? null,
+      // A queued resume whose command carries the column's message: until it is
+      // promoted, that message exists nowhere else (`prompt_owed_swimlane_id`).
+      promptOwedSwimlaneId: canResume && session.status === 'queued' && !promptKeptOff && prompt ? task.swimlane_id : null,
     });
 
     // Told only once the new session exists: a spawn that failed or was
@@ -1445,6 +1455,11 @@ export class TransitionEngine {
      * accounts, a CLI in WSL).
      */
     accountId?: string | null;
+    /**
+     * The column a queued resume owes its command-line prompt in
+     * (`SessionRecord.prompt_owed_swimlane_id`), or null. Absent for an adoption.
+     */
+    promptOwedSwimlaneId?: string | null;
   }): void {
     this.taskRepo.update({
       id: record.task.id,
@@ -1485,6 +1500,9 @@ export class TransitionEngine {
     // A quit or a crash can end it before its CLI starts, and a resume of the
     // minted id would print "No conversation found" (Sentry DESKTOP-2M).
     if (record.agentNotRunYet) this.sessionRepo.markAgentNeverRan(record.sessionId);
+    // A quit, a crash or a pause before its promotion would otherwise resume it
+    // with nothing to do, its column's message lost with the command line.
+    if (record.promptOwedSwimlaneId) this.sessionRepo.markPromptOwed(record.sessionId, record.promptOwedSwimlaneId);
     // The prompt is Kangentic's own text, whether it rides the command line or
     // is typed in later (#1078). A resume's first turn is anchored, so without
     // this its prompt (a column message naming "signed off") would read as the
@@ -1719,6 +1737,7 @@ export class TransitionEngine {
       agentParser: adapter,
       agentName: adapter.name,
       accountId: launch.commandOptions.account?.id ?? null,
+      accountKind: launch.commandOptions.account?.kind ?? null,
       agentSessionId,
       isolatedSwimlaneId: input.spawnOverrides?.isolatedSwimlaneId ?? null,
       permissionMode,

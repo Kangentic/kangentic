@@ -200,6 +200,12 @@ too for a session whose console close is graceful, since that close ends the she
 settings or model respawn would otherwise resume the agent while the old one still writes its
 transcript, and a relocate would move the folder from under it.
 
+An agent still running when the wait gives up is logged as a `console.warn` from
+`awaitAgentExitOf`, with the caller's prefix (`[TASK-REAP]`, `[SUSPEND]`, `[SessionManager]`), an
+8-character task prefix, the image names and the time waited. The wait terminates nothing, so after
+a mid-board respawn that `[SUSPEND]` line is the only record that an earlier agent copy kept
+running. It is a warning so the log keeps it with Persist Console Logs off (Sentry DESKTOP-62).
+
 ## SessionManager.suspend() flow
 
 1. Remove the adapter's hooks from the project settings file (idempotent with `onExit`)

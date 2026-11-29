@@ -11,6 +11,7 @@ import { listArtifacts } from '../../../shared/task-artifacts';
 import type { Task } from '../../../shared/types';
 import { ArtifactsMenu } from './ArtifactsMenu';
 import { countStepShowsWord, useArtifactCountStep } from './useArtifactCountStep';
+import { useArtifactAccountNames } from './useArtifactAccountNames';
 
 /**
  * Where a task's artifacts show (#1056):
@@ -47,7 +48,8 @@ const METRIC_CLASS = 'inline-flex items-center gap-[5px] rounded text-fg hover:u
  */
 export function ArtifactsChip({ task, variant, onEdit, testId }: ArtifactsChipProps) {
   const { t } = useLingui();
-  const items = useMemo(() => listArtifacts(task.artifacts ?? []), [task.artifacts]);
+  const accountNameOf = useArtifactAccountNames(task.artifacts);
+  const items = useMemo(() => listArtifacts(task.artifacts ?? [], accountNameOf), [task.artifacts, accountNameOf]);
   const opener = useLinkOpener(task.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const anchorRef = useRef<HTMLSpanElement>(null);

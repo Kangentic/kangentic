@@ -7,6 +7,7 @@ import { OverlayPopover } from '../OverlayPopover';
 import { Tooltip } from '../Tooltip';
 import { ArtifactPlatformLogo } from '../VendorMark';
 import type { ArtifactListItem } from '../../../shared/task-artifacts';
+import { formatPublishTime } from '../../lib/datetime';
 
 interface ArtifactsMenuProps {
   open: boolean;
@@ -21,21 +22,35 @@ interface ArtifactsMenuProps {
 }
 
 /**
- * One artifact row's grid: the tool's mark, the name, the tool. Shared with the
- * task window's actions menu, whose Artifacts flyout draws the same row
- * (`ArtifactsKebabItems`).
+ * One artifact row's grid: the tool's mark, then the name. Shared with the task
+ * window's actions menu, whose Artifacts flyout draws the same row
+ * (`ArtifactsKebabItems`). The mark names the tool, so the row spells it out
+ * only in its tip (task #1248).
  */
-export const ARTIFACT_ROW_LAYOUT_CLASS = 'grid w-full grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 px-3 py-1.5 text-left text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg';
+export const ARTIFACT_ROW_LAYOUT_CLASS = 'grid w-full grid-cols-[14px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5 text-left text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg';
 
 const ROW_CLASS = `${ARTIFACT_ROW_LAYOUT_CLASS} focus:outline-none focus-visible:bg-surface-hover focus-visible:text-fg focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent`;
 
-/** What an artifact row holds, in the menu and in the actions menu's flyout. */
+/**
+ * What an artifact row holds, in the menu and in the actions menu's flyout: the
+ * mark and the name, and under the name, for links published from two or more
+ * accounts, the account and when it was published (task #1248).
+ */
 export function ArtifactRowContent({ item }: { item: ArtifactListItem }) {
   return (
     <>
       <span className="flex text-fg-muted"><ArtifactPlatformLogo platformId={item.platformId} size={14} /></span>
-      <span className="truncate">{item.name}</span>
-      <span className="whitespace-nowrap text-[11px] text-fg-faint">{item.tool}</span>
+      {item.account ? (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{item.name}</span>
+          <span className="flex min-w-0 items-baseline gap-2 text-[11px] leading-[14px] text-fg-faint" data-testid="artifact-row-account">
+            <span className="min-w-0 flex-1 truncate">{item.account.name}</span>
+            <span className="whitespace-nowrap">{formatPublishTime(item.account.publishedAt)}</span>
+          </span>
+        </span>
+      ) : (
+        <span className="truncate">{item.name}</span>
+      )}
     </>
   );
 }

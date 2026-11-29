@@ -158,10 +158,11 @@ pick is stored as given and following the columns is stored as their value. A co
 is kept as it was, so each task keeps the pick it had. Leaving the workflow clears it with the
 other workflow columns, and a value this build does not know reads as NULL.
 
-`artifacts` is the task's artifact list, a JSON array of `{ url, name, source, name_from?, added_at }`
+`artifacts` is the task's artifact list, a JSON array of `{ url, name, source, name_from?, added_at, account_id? }`
 in the order added (`TaskArtifact`; see [Artifacts](../integrations/artifacts.md)). `source` is
 `user`, `agent`, `publish` or `detected`. `name_from` is `publish` or `borrowed` for a name nobody
-chose, and absent for a chosen one. `dismissed_artifacts` is a JSON array of the links a person or an agent took
+chose, and absent for a chosen one. `account_id` is the agent account a publish came from, an id in
+the global `agent_accounts` table (never an email), and absent on any other row. `dismissed_artifacts` is a JSON array of the links a person or an agent took
 off the task, as `artifactKey` strings, so detection never adds one back. Neither is in `update()`'s
 column list: both are written by `writeArtifactChanges`, one read-merge-write inside the caller's
 transaction. `TaskRepository.applyArtifactChanges` (detection) leaves `updated_at` alone, so a link
@@ -307,6 +308,9 @@ one column.
 | final_line | TEXT | | NULL |
 | text_match_source | TEXT | | NULL |
 | filter_json | TEXT | | NULL |
+
+`config_json` and `filter_json` hold the `ColumnAutomation` interface's `config` and `filter`
+fields (`src/shared/types.ts`) as JSON.
 
 Valid types: `send_message`, `run_script`, `webhook`, `notify`, `move_to_column`, plus legacy
 `spawn_agent` on boards that already had one. `trigger` is `enter`, `turn_end` (each time the

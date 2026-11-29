@@ -7,8 +7,10 @@ name: Package smoke
 # packaged app isolated, runs a terminal (the pty host), reads the Knowledge
 # Graph snapshot (the retrieval worker), deletes a task whose terminal left a
 # detached process and requires the task reap to stop it (koffi in the
-# packaged pty host on Windows and macOS), quits the way a user does, and fails
-# on any log line saying a forked process crashed or fell back.
+# packaged pty host on Windows and macOS), on macOS waits for main to say it
+# began and ended one App Nap activity (koffi in packaged main), quits the way
+# a user does, and fails on any log line saying a forked process crashed or fell
+# back.
 #
 # Every other tier starts the app from the repo, so before this workflow a
 # packaged build first ran on macOS and Linux on the release matrix, after the
@@ -51,6 +53,7 @@ on:
       - 'scripts/build.js'
       - 'scripts/copy-external-scripts.js'
       - 'scripts/package-smoke.mjs'
+      - 'scripts/check-ns-activity-options.mjs'
       - 'src/main/pty/host/**'
       - 'src/main/pty/process-tag/**'
       - 'src/main/pty/spawn/**'
@@ -61,6 +64,7 @@ on:
       - 'src/main/retrieval/vec-support.ts'
       - 'src/main/retrieval/vec-extension.ts'
       - 'src/main/utility-process/**'
+      - 'src/main/platform/**'
       - 'src/main/shared/**'
       - 'src/main/db/database.ts'
       - 'src/main/config/paths.ts'
@@ -109,6 +113,12 @@ jobs:
           node-version: 24
       - name: Install dependencies (npm ci)
         run: npm ci
+      # The App Nap activity passes its options as a bare number (koffi reads no
+      # header); this compiles against the SDK's NSProcessInfo.h and fails when
+      # the number differs.
+      - name: Check the App Nap options value against the SDK (macOS)
+        if: runner.os == 'macOS'
+        run: node scripts/check-ns-activity-options.mjs
       # Sentry tokens empty on purpose: a local-shaped build, and build.js
       # prints that it skipped the symbol upload.
       - name: Package (electron-builder --dir)

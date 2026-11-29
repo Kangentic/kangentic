@@ -2339,7 +2339,11 @@ describe('Transcript-fallback handoff', () => {
       );
       fs.writeFileSync(statusPath, statusPayload(agentSessionId, totalCostUsd));
       managerInternals.statusFileReader.handleStatusChange(session.id);
-      await vi.waitFor(() => expect(dispatchSpy).toHaveBeenCalledTimes(1));
+      // At least once, not exactly once: the reader's own file watch can see this
+      // write too and read it again (a slow CI runner did, failing an exact count).
+      // Reads are sequenced, so a read started before this handleStatusChange never
+      // dispatches, and every call counted here read this write's content.
+      await vi.waitFor(() => expect(dispatchSpy).toHaveBeenCalled());
       dispatchSpy.mockRestore();
       return usageCosts.length > before;
     };

@@ -256,9 +256,17 @@ msgid "Open project folder"
 msgstr "프로젝트 폴더 열기"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+msgid "Page crashed"
+msgstr ""
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Page kept"
 msgstr "페이지 유지됨"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+msgid "Page ran out of memory"
+msgstr ""
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

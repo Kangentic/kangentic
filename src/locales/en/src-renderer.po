@@ -1476,8 +1476,8 @@ msgid "Terminals restarted"
 msgstr "Terminals restarted"
 
 #: src/renderer/lib/account-toasts.ts
-msgid "The account is no longer in the list."
-msgstr "The account is no longer in the list."
+msgid "That account can't take a session now."
+msgstr "That account can't take a session now."
 
 #: src/renderer/utils/worktree-placement.tsx
 msgid "The agent runs on a remote server"

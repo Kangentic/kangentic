@@ -11,11 +11,15 @@
 ## Per-OS behavior
 
 * [Windows](windows.md) - Windows-only behavior: the AUMID that ties the taskbar icon to the installer shortcut, the MSVC runtime shipped beside onnxruntime, core.longpaths for worktrees, why MAX_PATH rarely binds and where it does (ninja, CMake), and how CHROME_CRASHPAD_PIPE_NAME is kept from terminal children.
-* [macOS](macos.md) - macOS-only behavior: the hidden title bar and traffic lights, hardened runtime entitlements and notarization, the custom node-pty spawn-helper that clears mach exception ports so terminal children do not report crashes to Kangentic's Crashpad, and the 1024-byte limit on a line typed into a shell that is still starting.
+* [macOS](macos.md) - macOS-only behavior: the hidden title bar and traffic lights, the App Nap opt-out held while an agent works, hardened runtime entitlements and notarization, the custom node-pty spawn-helper that clears mach exception ports so terminal children do not report crashes to Kangentic's Crashpad, and the 1024-byte limit on a line typed into a shell that is still starting.
+
+## Power
+
+* [Stay awake](stay-awake.md) - How Stay awake keeps the computer from idle-sleeping while any agent session runs - the rule (task, Command Terminal and workflow agents, local or SSH, battery or not), the per-OS mechanism (a system-required power request through koffi on Windows, Electron's powerSaveBlocker on macOS and Linux), what each OS lists, which Linux desktops honor it, what still sleeps the computer, and how it relates to macOS App Nap.
 
 ## Remote machines
 
-* [SSH remote hosts](ssh-remote.md) - Running agents on a Linux host over SSH: the trust model, adding a host without a terminal (fingerprint, password once, key file, SSH config), the program Kangentic installs on the host and how npm run build:host makes it, how a drop, a quit and a restart behave, how a remote project differs from a local one, how a dev server's port reaches this computer, which agents run there, and the known limits.
+* [SSH remote hosts](ssh-remote.md) - Running agents on a Linux host over SSH: the trust model, adding a host without a terminal (fingerprint, password once, key file, SSH config), the program Kangentic installs on the host, how npm run build:host makes it and how an app update replaces it once the host's agents are between turns, how a drop, a quit and a restart behave, how a remote project differs from a local one, how a dev server's port reaches this computer, which agents run there, and the known limits.
 
 ## Failure recovery
 

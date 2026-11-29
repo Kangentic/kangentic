@@ -35,9 +35,11 @@ const {
   deliverOpeningRemainder,
   flushHeldIfLive,
   formatHeldMessages,
+  hasHeldDeliveryPending,
   holdTaskMessage,
   registerHeldMessageFlush,
   resetHeldMessagesForTests,
+  rideHeldCarriedByReplay,
   settleClaimFromReport,
 } = await import('../../src/main/held-messages/held-messages');
 const { SentSessionMessageRepository } = await import('../../src/main/db/repositories/sent-session-message-repository');
@@ -326,6 +328,51 @@ describe('command-line rides', () => {
     expect(statuses()).toEqual(['held']);
     expect(claimHeldMessages(context, PROJECT_ID, TASK_ID)?.text).toBe('first');
     unsubscribe();
+  });
+});
+
+// #1235: a queued resume's command carried the column's message and the held
+// messages after it. A quit forgot the ride, so their rows are still held, and
+// the recovery that replays the owed message must not paste them a second time.
+describe('held messages an owed column message replays', () => {
+  const OWED = '/merge-pull-request\n\nfirst';
+
+  beforeEach(() => {
+    seedTask();
+    seedSession('session-next');
+    holdTaskMessage(makeContext().context, { projectId: PROJECT_ID, taskId: TASK_ID, message: 'first' });
+  });
+
+  it('rides the replayed session and commits when it runs, so the flush pastes nothing', () => {
+    const { context } = makeContext({ id: 'session-next', status: 'running', writable: true });
+
+    rideHeldCarriedByReplay(context, { projectId: PROJECT_ID, taskId: TASK_ID, sessionId: 'session-next', prompt: OWED });
+
+    expect(statuses()).toEqual(['delivered_from_hold']);
+    flushHeldIfLive(context, PROJECT_ID, TASK_ID);
+    expect(mockPaste).not.toHaveBeenCalled();
+  });
+
+  it('waits for a replay queued behind the column\'s limit, as any queued ride does', () => {
+    const { context, sessionManager } = makeContext({ id: 'session-next', status: 'queued', writable: false });
+    const unsubscribe = registerHeldMessageFlush(context);
+
+    rideHeldCarriedByReplay(context, { projectId: PROJECT_ID, taskId: TASK_ID, sessionId: 'session-next', prompt: OWED });
+    expect(statuses()).toEqual(['held']);
+
+    sessionManager.emit('session-changed', 'session-next', { status: 'running', taskId: TASK_ID, projectId: PROJECT_ID });
+    expect(statuses()).toEqual(['delivered_from_hold']);
+    unsubscribe();
+  });
+
+  // A message held since the queued command was built is in no prompt.
+  it('leaves them held for the flush when the prompt does not carry them', () => {
+    const { context } = makeContext({ id: 'session-next', status: 'running', writable: true });
+
+    rideHeldCarriedByReplay(context, { projectId: PROJECT_ID, taskId: TASK_ID, sessionId: 'session-next', prompt: '/merge-pull-request' });
+
+    expect(statuses()).toEqual(['held']);
+    expect(claimHeldMessages(context, PROJECT_ID, TASK_ID)?.text).toBe('first');
   });
 });
 
@@ -1055,5 +1102,73 @@ describe('holdTaskMessage checks before it writes', () => {
     } finally {
       consoleError.mockRestore();
     }
+  });
+});
+
+describe('hasHeldDeliveryPending (what the host program update waits on)', () => {
+  beforeEach(() => {
+    seedTask();
+    seedSession('session-next');
+    holdTaskMessage(makeContext().context, { projectId: PROJECT_ID, taskId: TASK_ID, message: 'first' });
+  });
+
+  it('is false when nothing is on its way, even though a message is still held', () => {
+    expect(hasHeldDeliveryPending('session-next', TASK_ID)).toBe(false);
+    expect(hasHeldDeliveryPending('session-next', null)).toBe(false);
+  });
+
+  it('is true for the task while a delivery has claimed its rows, and false once it settles', () => {
+    const { context } = makeContext();
+    const claim = claimHeldMessages(context, PROJECT_ID, TASK_ID);
+    if (!claim) throw new Error('nothing claimed');
+
+    expect(hasHeldDeliveryPending('any-session', TASK_ID)).toBe(true);
+    // The claim belongs to the task: another task, or no task, is not held up by it.
+    expect(hasHeldDeliveryPending('any-session', 'another-task')).toBe(false);
+    expect(hasHeldDeliveryPending('any-session', null)).toBe(false);
+
+    claim.commit('session-next');
+    expect(hasHeldDeliveryPending('any-session', TASK_ID)).toBe(false);
+  });
+
+  it('is true for a session whose queued start carries a message, with no task given', () => {
+    const { context, sessionManager } = makeContext({ id: 'session-next', status: 'queued', writable: false });
+    const unsubscribe = registerHeldMessageFlush(context);
+    const claim = claimHeldMessages(context, PROJECT_ID, TASK_ID);
+    if (!claim) throw new Error('nothing claimed');
+
+    commitWhenSessionRuns(context, claim, 'session-next');
+    expect(hasHeldDeliveryPending('session-next', null)).toBe(true);
+    expect(hasHeldDeliveryPending('another-session', null)).toBe(false);
+
+    sessionManager.emit('session-changed', 'session-next', { status: 'running', taskId: TASK_ID, projectId: PROJECT_ID });
+    expect(hasHeldDeliveryPending('session-next', null)).toBe(false);
+    unsubscribe();
+  });
+
+  it('is true for a session whose message rides a launch the agent has not shown started, with no task given', () => {
+    const stub = makeContext({ id: 'session-next', status: 'running', writable: false });
+    stub.setStartPending(true);
+    const unsubscribe = registerHeldMessageFlush(stub.context);
+    const claim = claimHeldMessages(stub.context, PROJECT_ID, TASK_ID);
+    if (!claim) throw new Error('nothing claimed');
+
+    commitWhenSessionRuns(stub.context, claim, 'session-next');
+    expect(hasHeldDeliveryPending('session-next', null)).toBe(true);
+    expect(hasHeldDeliveryPending('another-session', null)).toBe(false);
+
+    stub.setStartPending(false);
+    stub.sessionManager.emit('agent-ran', 'session-next');
+    expect(hasHeldDeliveryPending('session-next', null)).toBe(false);
+    unsubscribe();
+  });
+
+  it('is true for a session holding its task\'s messages until the agent ends a turn, with no task given', () => {
+    deferHeldUntilTurnEnd('session-next');
+    expect(hasHeldDeliveryPending('session-next', null)).toBe(true);
+    expect(hasHeldDeliveryPending('another-session', null)).toBe(false);
+
+    resetHeldMessagesForTests();
+    expect(hasHeldDeliveryPending('session-next', null)).toBe(false);
   });
 });
