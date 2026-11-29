@@ -87,8 +87,9 @@ export function identifyClaudeUserSetupFailure(finalOutput: string): UserSetupMa
  *   settings hold `skipDangerousModePermissionPrompt` (2.1.332's bundle, and the
  *   probe's `bypass-reverted` and `allow-reverted` cells). 2.1.332 moves the old
  *   `.claude.json` `bypassPermissionsModeAccepted` into the user settings file at
- *   start, so on an account folder whose `settings.json` a refresh replaced, the
- *   acceptance is gone (Sentry DESKTOP-2J, DESKTOP-65).
+ *   start. An account folder whose `settings.json` an earlier refresh copied over
+ *   lost it there, and stops here until the user accepts again (the launches of
+ *   Sentry DESKTOP-2J fit that).
  * - The trust prompt shows for a folder whose trust entry is missing from the
  *   `.claude.json` Claude reads (`trust-missing`).
  */

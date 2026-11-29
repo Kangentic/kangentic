@@ -127,9 +127,14 @@ account's `CLAUDE_CONFIG_DIR`. 2.1.332 moves an older `.claude.json`
 screen draws on the normal screen before SessionStart, the status line and the alt screen, and its
 focus starts on "No, exit", so a bare Enter ends Claude with exit code 1.
 
-An account folder whose `settings.json` a refresh replaced with the home's therefore stops every
-bypass launch at the screen, waiting, with no sign Claude ran (Sentry DESKTOP-2J and DESKTOP-65,
-Fedora, 2.1.332). Kangentic does not answer the screen for the user. The launch report names it
+An account folder with no such key therefore stops every bypass launch at the screen, waiting,
+with no sign Claude ran. A refresh used to copy the home's `settings.json` over the account's,
+which dropped the key Claude had moved there. The launches of Sentry DESKTOP-2J (Fedora, 2.1.332)
+fit that, and DESKTOP-65 reported such a copy 13 s before them. A refresh now keeps what the
+account holds ([Agent accounts](../accounts.md)). An account that had already lost the key still
+stops until the user accepts the screen there.
+
+Kangentic does not answer the screen for the user. The launch report names it
 (`namesStartupScreen`, `startup_screen: bypass_warning`), and the trust prompt the same way
 (`trust_prompt`). Measured with `scripts/probe-claude-startup-screens.js` on 2.1.332 (Windows) and
 by the same cells under bash on 2.1.328 (Linux).
