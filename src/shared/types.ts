@@ -5449,6 +5449,11 @@ export interface AppConfig {
    *  agent left running in its folder when the terminal ends. Off: nothing is
    *  stopped, and a toast still lists what kept running. Default true. */
   stopLeftoverProcesses: boolean;
+  /** Keep the computer from idle-sleeping while any agent session is running (task,
+   *  Command Terminal or workflow agent, local or SSH). A paused, queued or exited
+   *  session does not count. A closed lid, the Sleep command and critical battery
+   *  still sleep the computer. Settings > Performance. Default true. Global-only. */
+  stayAwake: boolean;
   /** Click-outside dismiss policy for modeless task-detail windows. Default `focused`. */
   windowLightDismiss: WindowLightDismiss;
   /**
@@ -5873,6 +5878,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   skipBoardConfigConfirm: true,
   autoFocusIdleSession: false,
   stopLeftoverProcesses: true,
+  stayAwake: true,
   windowLightDismiss: 'focused',
   linkClickTarget: 'default',
   hasMigratedWindowLightDismissDefault: false,

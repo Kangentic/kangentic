@@ -1896,6 +1896,10 @@ msgstr "Kontynuuj edycję"
 msgid "Keep signing in the way the host does now"
 msgstr ""
 
+#: src/renderer/components/settings/tabs/PerformanceTab.tsx
+msgid "Keeps your computer awake while any agent is running."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Key file"
@@ -3274,6 +3278,10 @@ msgid "Status bar"
 msgstr "Pasek stanu"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Stay awake"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Stop leftover processes"
 msgstr "Zatrzymuj pozostałe procesy"
@@ -3293,6 +3301,10 @@ msgstr "Zatrzymuj to, co agent zostawił uruchomione w swoim folderze, gdy jego 
 #, fuzzy
 msgid "Stopped"
 msgstr "Zatrzymany"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

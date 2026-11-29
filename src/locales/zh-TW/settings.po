@@ -1611,6 +1611,10 @@ msgstr "繼續編輯"
 msgid "Keep signing in the way the host does now"
 msgstr "繼續用主機現在的方式登入"
 
+#: src/renderer/components/settings/tabs/PerformanceTab.tsx
+msgid "Keeps your computer awake while any agent is running."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Key file"
@@ -2793,6 +2797,10 @@ msgid "Status bar"
 msgstr "狀態列"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Stay awake"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Stop leftover processes"
 msgstr "停止殘留處理程序"
 
@@ -2810,6 +2818,10 @@ msgstr "任務完成、退回待辦或刪除，或命令終端機結束時，停
 #, fuzzy
 msgid "Stopped"
 msgstr "已停止"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

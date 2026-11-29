@@ -951,7 +951,10 @@ in one Sentry org, one triage surface.
     `app_nap` (macOS only: the App Nap activity could not be held; tag `stage`: `load` when koffi,
     libobjc or a class did not load, `begin`, `end`, `check` for the self-check after the boot
     settles or a host self-check request that threw, `holder` for a session listener that threw; any stage but `holder` turns the opt-out
-    off for the rest of the run, `src/main/platform/app-nap-activity.ts`).
+    off for the rest of the run, `src/main/platform/app-nap-activity.ts`),
+    `stay_awake` (the Stay awake hold, `src/main/platform/stay-awake-main.ts`; tag `stage`:
+    `load` (koffi or kernel32's power request calls would not bind on Windows), `start`, `stop`,
+    `holder`; after a Windows failure the hold falls back to Electron's `powerSaveBlocker`).
   - `session_manager` (tag `stage`, `src/main/pty/session-manager-report.ts`): main's side of a
     session, for what used to fail to a log line. The queue: `queue_gate` (a column's agent
     limit is off), `queue_loop`, `queued_spawn` (a queued agent never starts and its card can
