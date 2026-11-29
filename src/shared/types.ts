@@ -1837,6 +1837,10 @@ export type SuspendedBy = 'user' | 'system' | 'auto' | 'low_memory';
  *   - `folder-missing`: the folder the agent starts in is gone.
  *   - `worktree-missing`: the task's worktree is gone. Resume recreates it.
  *   - `spawn-failed`: the terminal itself could not start.
+ *   - `prompt-too-long`: the command is too long for its shell, or for a `.cmd`
+ *     shim the launch could not read past.
+ *   - `shim-unreadable`: a `.cmd` shim the launch could not read past, whose
+ *     arguments hold an operator cmd would act on (Sentry DESKTOP-4Z).
  */
 export type StartBlockedReason = 'never-started' | 'folder-missing' | 'worktree-missing' | 'spawn-failed' | 'prompt-too-long' | 'shim-unreadable';
 

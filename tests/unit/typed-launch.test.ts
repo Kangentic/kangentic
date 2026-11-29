@@ -849,6 +849,71 @@ describe('buildTypedLaunch', () => {
           expect(refusal?.reason).toBe('prompt-too-long');
           expect((refusal as AgentBatchShimUnresolvedError).refusedFor).toBe('too_long');
         });
+
+        it('names the line too long when it is past the budget and also holds an operator', () => {
+          for (const operatorText of ['%PATH%', '<in.txt']) {
+            const command = `"${shim}" ${'x'.repeat(CMD_TYPED_LINE_BYTE_BUDGET)} ${operatorText}`;
+            const typedLaunch = cmdLaunch(command, { shell: POWERSHELL });
+            expect(typedLaunch.refusedShimPath, operatorText).toBe(shim);
+            expect(typedLaunch.refusedFor, operatorText).toBe('too_long');
+            const refusal = launchRefusal({ command, shell: POWERSHELL, platform: 'win32', typedLaunch, shimGiveUpDetailOf: () => ({ gaveUp: 'node_path' }) });
+            expect(refusal?.reason, operatorText).toBe('prompt-too-long');
+            expect((refusal as AgentBatchShimUnresolvedError).refusedFor, operatorText).toBe('too_long');
+          }
+        });
+
+        describe('a raw command, whose operators are the user\'s own', () => {
+          const rawLine = `"${shim}" --in < input.txt > out.txt`;
+
+          it('is typed unchanged where the same line from an agent is refused', () => {
+            const raw = cmdLaunch(rawLine, { shell: POWERSHELL, rawCommand: true });
+            expect(raw.route).toBe('typed');
+            expect(raw.refusedShimPath).toBeNull();
+            expect(raw.refusedFor).toBeNull();
+            expect(raw.typedLine).toContain(rawLine);
+
+            const agent = cmdLaunch(rawLine, { shell: POWERSHELL });
+            expect(agent.refusedShimPath).toBe(shim);
+            expect(agent.refusedFor).toBe('cmd_operator');
+          });
+
+          it('is still refused as too long past the budget when its shim cannot be read', () => {
+            const launch = cmdLaunch(`"${shim}" ${longArguments} < input.txt`, { shell: POWERSHELL, rawCommand: true });
+            expect(launch.refusedShimPath).toBe(shim);
+            expect(launch.refusedFor).toBe('too_long');
+          });
+        });
+      });
+    });
+
+    describe('the route a launch reports', () => {
+      it('is typed for a short line', () => {
+        expect(cmdLaunch('agent --resume abc').route).toBe('typed');
+        expect(buildTypedLaunch({
+          command: 'agent --resume abc',
+          shell: '/bin/bash',
+          sessionDirectory: SESSION_DIRECTORY,
+          platform: 'linux',
+          batchShimLaunch: NO_SHIM,
+        }).route).toBe('typed');
+      });
+
+      it('is launcher for a POSIX line past the typed budget', () => {
+        const launch = buildTypedLaunch({
+          command: commandOfBytes(TYPED_LINE_BYTE_BUDGET + 100),
+          shell: '/bin/bash',
+          sessionDirectory: SESSION_DIRECTORY,
+          platform: 'linux',
+          batchShimLaunch: NO_SHIM,
+        });
+        expect(launch.launcher).not.toBeNull();
+        expect(launch.route).toBe('launcher');
+      });
+
+      it('is launcher for a cmd.exe line past its budget whose head is not a .cmd shim', () => {
+        const launch = cmdLaunch(commandOfBytes(CMD_TYPED_LINE_BYTE_BUDGET + 100));
+        expect(launch.launcher?.filePath.endsWith('launch.cmd')).toBe(true);
+        expect(launch.route).toBe('launcher');
       });
     });
 

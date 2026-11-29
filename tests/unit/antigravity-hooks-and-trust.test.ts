@@ -1143,4 +1143,36 @@ describe('the Antigravity hook load evidence', () => {
     const distro: StoredCliTarget = { kind: 'wsl', distro: 'Ubuntu', linuxCliPath: '/usr/bin/agy' } as StoredCliTarget;
     expect(await ask(workspace, eventsOutputPath, { cliTarget: distro })).toBe('unknown');
   });
+
+  it('reads unknown when no events path was given', async () => {
+    if (!hookLoadEvidence) throw new Error('Antigravity declares no hook load evidence');
+    expect(await hookLoadEvidence({ cwd: workspace, eventsOutputPath: null, phase: 'window' })).toBe('unknown');
+  });
+
+  it('reads unknown at the window for a hooks file whose JSON root is an array', async () => {
+    const eventsOutputPath = eventsPathFor(workspace);
+    fs.mkdirSync(path.dirname(eventsOutputPath), { recursive: true });
+    fs.mkdirSync(path.dirname(hooksPath()), { recursive: true });
+    fs.writeFileSync(hooksPath(), '[]');
+    expect(await ask(workspace, eventsOutputPath)).toBe('unknown');
+  });
+
+  it('reads unknown when the hooks file cannot be read for a reason other than being absent', async () => {
+    const eventsOutputPath = eventsPathFor(workspace);
+    fs.mkdirSync(path.dirname(eventsOutputPath), { recursive: true });
+    fs.mkdirSync(hooksPath(), { recursive: true });
+    expect(await ask(workspace, eventsOutputPath)).toBe('unknown');
+  });
+
+  it('reads setup when only a grouped PreToolUse handler carries the environment events path', async () => {
+    const eventsOutputPath = eventsPathFor(workspace);
+    fs.mkdirSync(path.dirname(eventsOutputPath), { recursive: true });
+    fs.mkdirSync(path.dirname(hooksPath()), { recursive: true });
+    fs.writeFileSync(hooksPath(), JSON.stringify({
+      [KANGENTIC_HOOK_NAME]: {
+        PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'node ../.kangentic/agy-event-bridge.cjs env:KANGENTIC_EVENTS_PATH tool_start' }] }],
+      },
+    }));
+    expect(await ask(workspace, eventsOutputPath)).toBe('setup');
+  });
 });

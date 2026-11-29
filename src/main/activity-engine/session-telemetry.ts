@@ -783,14 +783,17 @@ export class SessionTelemetry {
     // the heartbeat baseline.
     // A first-capture-only id (Antigravity's active `conversation_id`): taken while
     // the session holds no id from any channel or from its spawn, never as a change.
-    // It is a capture like a hook's, so it closes the one-shot channels.
+    // It is a capture like a hook's, so it closes the one-shot channels. A host that
+    // cannot say which id the row holds (no `agentSessionIdOf`) takes none this way,
+    // since a resumed id set at spawn would read as none.
     const firstCaptureId = usage.firstCaptureSessionId;
     if (
       this.callbacks.onAgentSessionId
+      && this.callbacks.agentSessionIdOf
       && typeof firstCaptureId === 'string'
       && firstCaptureId.length > 0
       && !this.lastReportedAgentSessionIds.has(sessionId)
-      && !this.callbacks.agentSessionIdOf?.(sessionId)
+      && !this.callbacks.agentSessionIdOf(sessionId)
     ) {
       this.agentSessionIdChecked.add(sessionId);
       this.recordReportedId(sessionId, firstCaptureId);

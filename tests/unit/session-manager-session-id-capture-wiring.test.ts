@@ -577,6 +577,43 @@ describe('a session started with no opening prompt', () => {
     expect(registryRowOf(manager, sessionId).agentRanBy).toBe('synthetic_event');
   });
 
+  describe('the first sign that the agent ran', () => {
+    function enterAltScreen(manager: SessionManager, sessionId: string): void {
+      const handler = manager as unknown as { handleHostEvent(event: { type: 'altScreen'; sessionId: string; inAltScreen: boolean }): void };
+      handler.handleHostEvent({ type: 'altScreen', sessionId, inAltScreen: true });
+    }
+
+    it('is hook for a hook Prompt event with no detail', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, 'none');
+      ingestAgentEvent(manager, sessionId, EventType.Prompt);
+      expect(registryRowOf(manager, sessionId).agentRanBy).toBe('hook');
+    });
+
+    it('is alt_screen when the alt screen is the first sign', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, 'none');
+      enterAltScreen(manager, sessionId);
+      expect(registryRowOf(manager, sessionId).agentRanBy).toBe('alt_screen');
+    });
+
+    it('is session_id when an agent session id capture is the first sign', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, 'none');
+      reportAgentSessionId(manager, sessionId, 'agent-session-0100');
+      expect(registryRowOf(manager, sessionId).agentRanBy).toBe('session_id');
+    });
+
+    it('keeps the first sign when a different one comes later', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, 'none');
+      enterAltScreen(manager, sessionId);
+      ingestAgentEvent(manager, sessionId, EventType.Prompt);
+      reportAgentSessionId(manager, sessionId, 'agent-session-0101');
+      expect(registryRowOf(manager, sessionId).agentRanBy).toBe('alt_screen');
+    });
+  });
+
   it('reports the capture late when the only prompt before it was PTY output standing in for one', async () => {
     const manager = makeManager();
     const sessionId = await spawnAgentSession(manager, 'none');

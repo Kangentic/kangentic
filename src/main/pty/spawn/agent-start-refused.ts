@@ -45,9 +45,6 @@ export function assertAgentCwdExists(cwd: string): void {
 /** What both `prompt-too-long` refusals say, since the card reason is the same. */
 const PROMPT_TOO_LONG_MESSAGE = 'This task\'s prompt is too long for this agent to start with.';
 
-/** What a `shim-unreadable` refusal says. */
-const SHIM_UNREADABLE_MESSAGE = 'This agent\'s launcher could not be read, so Kangentic could not start it safely from this shell.';
-
 /**
  * An agent's command is too long for its shell, so it was not started.
  *
@@ -67,9 +64,18 @@ export class AgentCommandTooLongError extends AgentStartRefusedError {
 
 /**
  * Why a launch had to get past its `.cmd` head: a line past cmd's typed budget,
- * or arguments holding an operator cmd would act on (`< > & |`).
+ * or arguments holding an operator cmd would act on (`< > & | ^ %`).
  */
 export type BatchShimRefusedFor = 'too_long' | 'cmd_operator';
+
+/** The card reason and the message of a `.cmd` shim refusal, by why the launch had to get past it. */
+const BATCH_SHIM_REFUSALS: Readonly<Record<BatchShimRefusedFor, { reason: StartBlockedReason; message: string }>> = {
+  too_long: { reason: 'prompt-too-long', message: PROMPT_TOO_LONG_MESSAGE },
+  cmd_operator: {
+    reason: 'shim-unreadable',
+    message: 'This agent\'s launcher could not be read, so Kangentic could not start it safely from this shell.',
+  },
+};
 
 /**
  * A launch whose head is a `.cmd` shim this cannot read past, and that cannot go
@@ -107,10 +113,10 @@ export class AgentBatchShimUnresolvedError extends AgentStartRefusedError {
   readonly shimPs1?: BatchShimPs1Refusal;
 
   constructor(detail: BatchShimGiveUpDetail, refusedFor: BatchShimRefusedFor = 'too_long') {
-    super(refusedFor === 'cmd_operator' ? SHIM_UNREADABLE_MESSAGE : PROMPT_TOO_LONG_MESSAGE);
+    super(BATCH_SHIM_REFUSALS[refusedFor].message);
     this.name = 'AgentBatchShimUnresolvedError';
     this.refusedFor = refusedFor;
-    this.reason = refusedFor === 'cmd_operator' ? 'shim-unreadable' : 'prompt-too-long';
+    this.reason = BATCH_SHIM_REFUSALS[refusedFor].reason;
     this.shimGaveUp = detail.gaveUp;
     if (detail.shape) this.shimShape = detail.shape;
     if (detail.ps1) this.shimPs1 = detail.ps1;

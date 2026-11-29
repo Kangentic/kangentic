@@ -387,6 +387,17 @@ describe('performSpawn - a command too long to type', () => {
     expect(buildTypedLaunchSpy.mock.calls[0][0].batchShimLaunch).toBe(directLaunchOfBatchShim);
   });
 
+  // Sentry DESKTOP-4Z: only an agent's line is moved off a `.cmd` head for an operator cmd would
+  // act on. A raw command's operators are the user's, for the shell it is typed into.
+  it('marks a raw command as raw and an agent\'s command as not, for the typed launch', async () => {
+    await performSpawn(makeInput({ command: 'echo hello > out.txt' }), makeContext());
+    expect(buildTypedLaunchSpy.mock.calls[0][0].rawCommand).toBe(true);
+
+    buildTypedLaunchSpy.mockClear();
+    await performSpawn(makeInput({ id: 'agent-session-id-0000-000000000000', command: 'agent --resume abc', agentParser: makeAdapter({}) }), makeContext());
+    expect(buildTypedLaunchSpy.mock.calls[0][0].rawCommand).toBe(false);
+  });
+
   // Sentry DESKTOP-4R: a shell's startup file can export the account's home variable over the
   // one on the PTY, so the typed line sets it again.
   it('sets an account\'s home variable again on the typed line, after the clear', async () => {
