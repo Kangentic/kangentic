@@ -522,7 +522,8 @@ while a session's restart runs moves the replacement session there too.
 ### A moved session is told its account
 
 Every move tells the agent which account it now runs on (task #1248): the mover's, the usage-limit
-continuation's and the per-task switch's, idle moves included. Before this, a session heard only
+continuation's and the per-task switch's, idle moves included for an agent that can be told as it
+starts (the one gap is below). Before this, a session heard only
 `Continue.`, or nothing when idle, and one found out from failed Artifact publishes against a canvas
 its old account held. `accountMoveNotice` (`account-move-notice.ts`) names the account as Settings >
 Accounts does, says that artifacts and connectors made under the previous account cannot be reached,
@@ -545,7 +546,8 @@ transport (`WslHookInbox`) answers it with that reply.
 One gap stays. An agent without the capability gets the notice in front of the prompt the move
 sends anyway (between tools), and nothing on an idle move, since a prompt of its own would spend a
 turn and no other agent's start channel was measured. That copy says "another agent account" and
-names none (`ACCOUNT_MOVE_PROMPT_NOTICE`), so no email reaches a prompt a session row stores.
+names none (`ACCOUNT_MOVE_PROMPT_NOTICE`), so the notice puts no email into a prompt a session row
+stores. The per-task switch's own message still names the account it was asked for.
 
 ### A removed account keeps its name
 
