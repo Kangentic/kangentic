@@ -127,6 +127,11 @@ const SWIMLANE_FIELD_SHARING: Record<keyof Swimlane, FieldSharing> = {
   session_spawn_strategy: 'team',
   plan_approval: 'team',
   max_agents: 'team',
+  // The built-in "Send first message" row. Team-shared, but written under the
+  // column's `automations` (`firstMessage`) rather than as a flat key, so it is
+  // structural; pinned by the 'first message' block below.
+  first_message_enabled: 'team',
+  first_message: 'team',
   // DB-only: identity / ordering / runtime state / timestamp - never team config.
   id: 'db-only',
   position: 'db-only',
@@ -163,7 +168,7 @@ const ROUNDTRIP_CASES: Array<{ field: keyof Swimlane; configKey: keyof BoardColu
  *   plan_exit_target_id - emitted as `planExitTarget` resolved BY NAME.
  * Listed so the coverage test below stays exhaustive.
  */
-const STRUCTURAL_TEAM_FIELDS: Array<keyof Swimlane> = ['name', 'role', 'plan_exit_target_id'];
+const STRUCTURAL_TEAM_FIELDS: Array<keyof Swimlane> = ['name', 'role', 'plan_exit_target_id', 'first_message_enabled', 'first_message'];
 
 function makeSwimlane(overrides: Partial<Swimlane> = {}): Swimlane {
   return {
@@ -189,6 +194,8 @@ function makeSwimlane(overrides: Partial<Swimlane> = {}): Swimlane {
     session_spawn_strategy: 'create_or_resume',
     plan_approval: 'manual',
     max_agents: null,
+    first_message_enabled: true,
+    first_message: null,
     created_at: '2025-01-01T00:00:00.000Z',
     ...overrides,
   };
@@ -260,6 +267,74 @@ describe('board-config parity: coverage', () => {
       `SWIMLANE_FIELD_SHARING classifies fields the Swimlane interface no longer declares - `
       + `remove them:\n${stale.map((field) => `  ${field}`).join('\n')}`,
     ).toEqual([]);
+  });
+});
+
+describe('board-config parity: the first message (automations.firstMessage)', () => {
+  const firstMessageOf = (config: BoardConfig, laneId: string): unknown => (
+    (config.columns.find((candidate) => candidate.id === laneId)?.automations as Record<string, unknown> | undefined)?.firstMessage
+  );
+
+  // Red trigger: write the key for every column and an untouched board grows a
+  // block per column, a diff on every team's file the day the build ships.
+  it('writes nothing for a column left at the default', () => {
+    hoisted.lanes = [makeSwimlane({ id: 'lane-review', auto_spawn: true })];
+    const config = buildBoardConfigFromDb({ projectId: 'p', existingTeamConfig: null, fingerprint: 'fp' });
+    expect(firstMessageOf(config, 'lane-review')).toBeUndefined();
+  });
+
+  it('writes only what differs: enabled only as false, the message only when reworded', () => {
+    hoisted.lanes = [
+      makeSwimlane({ id: 'lane-off', name: 'Off', first_message_enabled: false }),
+      makeSwimlane({ id: 'lane-reworded', name: 'Reworded', first_message: '/opsx-apply {{title}}' }),
+    ];
+    const config = buildBoardConfigFromDb({ projectId: 'p', existingTeamConfig: null, fingerprint: 'fp' });
+    expect(firstMessageOf(config, 'lane-off')).toEqual({ enabled: false });
+    expect(firstMessageOf(config, 'lane-reworded')).toEqual({ message: '/opsx-apply {{title}}' });
+  });
+
+  it('applies the key back, and an absent key resets the column to the default', () => {
+    hoisted.lanes = [
+      makeSwimlane({ id: 'lane-reworded', name: 'Reworded', first_message: '/old' }),
+      makeSwimlane({ id: 'lane-plain', name: 'Plain', first_message_enabled: false, first_message: '/old' }),
+    ];
+    applyBoardConfigToDb('p', {
+      version: 3,
+      columns: [
+        { id: 'lane-reworded', name: 'Reworded', automations: { firstMessage: { message: '/opsx-apply {{title}}' } } },
+        { id: 'lane-plain', name: 'Plain' },
+      ],
+    } as BoardConfig);
+    const reworded = hoisted.updateCalls.find((call) => call.id === 'lane-reworded');
+    const plain = hoisted.updateCalls.find((call) => call.id === 'lane-plain');
+    expect(reworded).toMatchObject({ first_message_enabled: true, first_message: '/opsx-apply {{title}}' });
+    expect(plain).toMatchObject({ first_message_enabled: true, first_message: null });
+  });
+
+  // A hand edit: only `enabled` and `message` are read, a wrong type is the
+  // default, and the default spelled out is stored as no message.
+  it.each([
+    [{ enabled: 'no', message: 42 }, { first_message_enabled: true, first_message: null }],
+    [{ enabled: false, message: '   ' }, { first_message_enabled: false, first_message: null }],
+    [{ message: '{{task_xml}}{{workflow_xml}}{{attachments}}', extra: 'dropped' }, { first_message_enabled: true, first_message: null }],
+  ])('reads a hand-edited firstMessage %j as %j', (firstMessage, expected) => {
+    hoisted.lanes = [makeSwimlane({ id: 'lane-review', name: 'Review' })];
+    applyBoardConfigToDb('p', {
+      version: 3,
+      columns: [{ id: 'lane-review', name: 'Review', automations: { firstMessage } }],
+    } as unknown as BoardConfig);
+    expect(hoisted.updateCalls.find((call) => call.id === 'lane-review')).toMatchObject(expected);
+  });
+
+  it('never writes or applies one for To Do or Done, which start no agent', () => {
+    hoisted.lanes = [makeSwimlane({ id: 'lane-todo', name: 'To Do', role: 'todo', first_message_enabled: false })];
+    const config = buildBoardConfigFromDb({ projectId: 'p', existingTeamConfig: null, fingerprint: 'fp' });
+    expect(firstMessageOf(config, 'lane-todo')).toBeUndefined();
+    applyBoardConfigToDb('p', {
+      version: 3,
+      columns: [{ id: 'lane-todo', name: 'To Do', role: 'todo', automations: { firstMessage: { enabled: false } } }],
+    } as BoardConfig);
+    expect(hoisted.updateCalls.find((call) => call.id === 'lane-todo')).toMatchObject({ first_message_enabled: true, first_message: null });
   });
 });
 

@@ -138,11 +138,6 @@ msgctxt "import source type"
 msgid "Board"
 msgstr "看板"
 
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgctxt "button"
-msgid "Browse"
-msgstr "浏览"
-
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/ImportDialog.tsx
 #: src/renderer/components/backlog/ImportPopover.tsx
@@ -238,10 +233,6 @@ msgstr ""
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgid "Couldn't delete backlog task"
 msgstr "无法删除待办任务"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Couldn't list the folders"
-msgstr "无法列出文件夹"
 
 #. placeholder {0}: result.detail
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
@@ -355,16 +346,6 @@ msgid "Each - [ ] line becomes a task"
 msgstr "每个 - [ ] 行成为一个任务"
 
 #: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source type"
-msgid "Each file or folder inside becomes a task"
-msgstr "其中每个文件或文件夹都会变成一个任务"
-
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source type"
-msgid "Each file or folder inside becomes a task."
-msgstr "其中每个文件或文件夹都会变成一个任务。"
-
-#: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
 msgctxt "import source type"
 msgid "Each note becomes a task"
@@ -405,19 +386,6 @@ msgstr "文件过大"
 msgid "Filter by ID, title, label, or assignee..."
 msgstr "按 ID、标题、标签或经办人筛选..."
 
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source field"
-msgid "Folder"
-msgstr "文件夹"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Folders"
-msgstr "文件夹"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Folders on {branchName}"
-msgstr "{branchName} 上的文件夹"
-
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgid "From the folder name. Put on every task it imports."
 msgstr "取自文件夹名，加到它导入的每个任务上。"
@@ -425,10 +393,6 @@ msgstr "取自文件夹名，加到它导入的每个任务上。"
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgid "From the link. Put on every task it imports."
 msgstr "取自链接，加到它导入的每个任务上。"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "From the script. Put on every task it imports."
-msgstr "取自脚本，加到它导入的每个任务上。"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
@@ -610,13 +574,14 @@ msgstr "移动到"
 msgid "Move to Board"
 msgstr "移至看板"
 
+#: src/renderer/components/backlog/ImportSourceForm.tsx
+msgctxt "import source field"
+msgid "Name"
+msgstr ""
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgid "New Backlog Task"
 msgstr "新建待办任务"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "No folders match"
-msgstr "没有匹配的文件夹"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "No items found"
@@ -776,6 +741,10 @@ msgctxt "import source type"
 msgid "Projects"
 msgstr "项目"
 
+#: src/renderer/components/backlog/ImportSourceForm.tsx
+msgid "Put on every task it imports."
+msgstr ""
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Refresh to check for new items"
 msgstr "刷新以检查是否有新条目"
@@ -791,19 +760,14 @@ msgctxt "button"
 msgid "Rename"
 msgstr "重命名"
 
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import provider"
-msgid "Repository folder"
-msgstr "仓库文件夹"
-
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Retry"
 msgstr "重试"
 
 #: src/renderer/components/backlog/import-providers.tsx
 msgctxt "import source type"
-msgid "Runs in the project folder. Print a JSON array of items with id, title and body."
-msgstr "在项目文件夹中运行。打印含 id、title、body 的 JSON 数组。"
+msgid "Runs in the project folder with your terminal's shell and prints a JSON array of items with id and title."
+msgstr ""
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -905,10 +869,6 @@ msgstr "标题"
 msgctxt "import filter"
 msgid "Type"
 msgstr "类型"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Type a folder or browse"
-msgstr "输入文件夹或浏览"
 
 #: src/renderer/components/backlog/view/useBacklogColumns.tsx
 #, fuzzy

@@ -100,7 +100,7 @@ chokepoint: the sign-in terminal (`src/main/accounts/account-login.ts`), a raw P
      that builds an agent command calls this first, including the Command Terminal.
    - Check for previous suspended session (can resume?)
    - If resuming: reconcile the stored `agent_session_id` against the record's own `status.json` (see [Resume](resume.md#resume)), then use it with `--resume`. The opening message (the column's message, held messages) rides the resume command when the adapter's `resumePromptDelivery` is `command-line`, and is typed in once the agent is ready otherwise ([How the resume prompt arrives](resume.md#how-the-resume-prompt-arrives))
-   - If fresh: resolve the opening prompt first (the handoff pointer and a joined follow-up are in it, one typed in after launch is not), then the `agent_session_id` from `resolveFreshAgentSessionId`, which depends on that prompt: a new UUID with `--session-id` for a CLI that takes an id of Kangentic's, a chat the CLI creates before launch and the command opens (Cursor's `create-chat`) when the launch will not report its own id, or none, which the agent reports after launch. The prompt rides the command only where it fits ([How the resume prompt arrives](resume.md#how-the-resume-prompt-arrives) for a resume, the typed paths below for a fresh start)
+   - If fresh: resolve the opening prompt first (a task's first agent in the column opens on the column's first message, `SpawnOverrides.firstMessage`; the handoff pointer and a joined follow-up are in it, one typed in after launch is not), then the `agent_session_id` from `resolveFreshAgentSessionId`, which depends on that prompt: a new UUID with `--session-id` for a CLI that takes an id of Kangentic's, a chat the CLI creates before launch and the command opens (Cursor's `create-chat`) when the launch will not report its own id, or none, which the agent reports after launch. The prompt rides the command only where it fits ([How the resume prompt arrives](resume.md#how-the-resume-prompt-arrives) for a resume, the typed paths below for a fresh start)
    - Create session directory at `.kangentic/sessions/<agentSessionId>/`
    - Build agent CLI command via `CommandBuilder`
    - For an isolated column's session, read the checkout's HEAD (`TransitionEngineServices.readStartHead`) before the spawn, since the agent may commit in its first seconds, and record it as `sessions.start_head_sha`. A failed read records NULL and never fails the spawn. The main conversation's return recap counts commits from it ([Resume](resume.md#a-return-to-the-main-conversation-opens-on-a-recap)); startup recovery copies it onto the record it writes
@@ -163,11 +163,11 @@ modes and their failure handling: [Worktree creation](../worktrees/worktree-crea
    prompt the command line would have carried.
 4. **Type the opening.** `deliverOpeningPromptAndWait` waits for the agent to be on screen, at its
    input box (`awaitInputReady`) and its screen to be quiet, then sends the prompt the way every
-   delivery decides (`shouldPaste`): a bracketed paste for the task template, keystrokes for one
-   line or a slash command. It is awaited, so the column's later messages and held messages go
-   after it. An `immediate` column message that is not a slash command is already in it, after the
-   task template (`carriedMessageJoinsTemplate`, #1138). An immediate slash command on a cold spawn
-   is the opening itself: the spawn skips the task template so the command is the first word. A CLI whose interactive session takes no starting prompt (`freshPromptDelivery:
+   delivery decides (`shouldPaste`): a bracketed paste for the column's first message (the task
+   template by default), keystrokes for one line or a slash command. It is awaited, so the column's
+   later messages and held messages go after it. An `immediate` column message that is not a slash
+   command is already in it, after the first message (`carriedMessageJoinsTemplate`, #1138), unless
+   the first message is itself a slash command ([The column's first message](../automations/transition-engine.md#the-columns-first-message)). A CLI whose interactive session takes no starting prompt (`freshPromptDelivery:
    'typed'`) takes this step on every fresh spawn, with no early agent: the engine hands its prompt
    back as `typedOpening` too. So does a [prompt too long for its command line](#a-prompt-too-long-for-its-command-line).
 5. **Discard.** Every path that does not adopt it discards it: a spawn whose launch changed, an
@@ -243,10 +243,10 @@ blocks its `.ps1` or the sibling is missing. So:
    promotion reports it too, since no caller does. A prompt too long is never reported, on any path:
    `reportPreflightFailure` counts it (and counts nothing once a quit has begun) and returns before it spends a key (Sentry DESKTOP-3Z).
 
-A column message that follows the task template (`carriedMessageJoinsTemplate`, #1138) is measured
-with the template, and it never decides the third path. `resolveLaunch` joins it only when the
+A column message that follows the column's first message (`carriedMessageJoinsTemplate`, #1138) is
+measured with it, and it never decides the third path. `resolveLaunch` joins it only when the
 whole opening still reaches the agent, on the command line or typed (the second path). Otherwise
-the launch starts on the template alone, as it would have without the message, and the message
+the launch starts on the first message alone, as it would have without the message, and the message
 comes back in `SpawnOutcome.unsentPrompt` to go out after the spawn. A message too long for the
 line therefore costs the early delivery, never the start.
 

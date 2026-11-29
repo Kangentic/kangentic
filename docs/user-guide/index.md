@@ -10,11 +10,11 @@
 
 * [Tasks](tasks.md) - The task lifecycle: the New Task dialog (Column Settings or Agent Override, Board Profiles, model and effort pins, pasted images), what spawning, moving between active columns, Done and Return to To Do each do to the session and worktree, the card context menu, and the completed task view.
 * [Task detail and terminal panel](task-detail.md) - The bottom terminal panel (session tabs and indicators, Activity tab, image paste, file drop), the task detail dialog's header pills, kebab menu and Close on Outside Click, the Changes panel (the Pull request section and Send to agent, History graph, scopes, image diffs, per-file windows), the Browser pane, and a completed task's Summary, Changes, Conversation and Usage tabs.
-* [Backlog](backlog.md) - The backlog staging view: creating and editing items, labels and the priority scale, filtering, bulk Move to Board, drag reorder, and Import, which pulls GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello and GitLab items, Obsidian notes and checklist items, a repository folder, and a project script, with incremental sync and duplicate detection.
+* [Backlog](backlog.md) - The backlog staging view: creating and editing items, labels and the priority scale, filtering, bulk Move to Board, drag reorder, and Import, which pulls GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello and GitLab items, Obsidian notes and checklist items, and a project script, with incremental sync and duplicate detection.
 
 ## Automating the board
 
-* [Columns and automations](columns-and-automations.md) - Editing a column in the Column Manager (agent, model, effort and permission overrides, Plan approval, After Plan Mode, Isolated session) and its automations: the five types, the enter, turn end and exit triggers, Condition and Frequency, Run again, and Pause automations per task.
+* [Columns and automations](columns-and-automations.md) - Editing a column in the Column Manager (agent, model, effort and permission overrides, Plan approval, After Plan Mode, Isolated session) and its automations: the five types, the enter, turn end and exit triggers, Condition and Frequency, Run again, Pause automations per task, and the built-in Send first message row.
 * [Workflows](workflows.md) - How linked tasks run on their own: the Workflows view (Mod+Shift+L) with its canvas and inspector, the workflow agent pane, planning and Start, blockers and per-task routes, Plan approval, how a task moves on, working one task by hand, card strips and links, why running workflow cards are locked, and what Pause and Resume do.
 
 ## Agents and sessions

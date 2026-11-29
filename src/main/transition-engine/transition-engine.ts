@@ -33,6 +33,7 @@ import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../shared/task-template-vars';
 import { readWorkflowPromptFacts } from '../workflows/workflow-prompt-facts';
 import { SessionManager } from '../pty/session-manager';
 import { releaseCommandHold } from '../pty/lifecycle/adapter-lifecycle';
+import { isSlashCommand } from '../pty/slash-command';
 import { conversationAccountOf, resolveSpawnAccount, resumeAccountMatch } from '../accounts/account-service';
 import { buildSessionEnv } from '../accounts/account-env';
 import type { TerminalSubmit } from '../pty/terminal-submit';
@@ -193,6 +194,11 @@ export interface SpawnOverrides {
    * reach the agent, the message is handed back unsent as before.
    */
   carriedMessageJoinsTemplate?: boolean;
+  /**
+   * The column's first message (`firstMessageTemplateFor`), which a fresh start
+   * opens on in place of the default task template. Unset is the default.
+   */
+  firstMessage?: string;
 }
 
 /** What an agent spawn takes: the same list on the wrapper that holds its host file pull and on the spawn. */
@@ -422,8 +428,10 @@ export class TransitionEngine {
   ) {}
 
   /**
-   * Resume a suspended session for a task. Used when moving out of
-   * Backlog/Done into a non-agent column (no spawn_agent transition fires).
+   * Resume a suspended session for a task, or start one. A fresh start opens on
+   * the column's first message (`SpawnOverrides.firstMessage`, the default
+   * task template when the caller names none), unless `skipPromptTemplate`: the
+   * start is not the task's first agent here, or the column's first message is off.
    */
   async resumeSuspendedSession(task: Task, permissionOverride?: PermissionMode | null, skipPromptTemplate?: boolean, resumePrompt?: string, signal?: AbortSignal, agentOverride?: string, handoffPromptPrefix?: string, spawnOverrides?: SpawnOverrides): Promise<SpawnOutcome> {
     signal?.throwIfAborted();
@@ -448,7 +456,7 @@ export class TransitionEngine {
       workflow: readWorkflowPromptFacts(task, this.getConfig().projectId),
     });
     return this.executeSpawnAgent({
-      promptTemplate: skipPromptTemplate ? undefined : DEFAULT_SPAWN_PROMPT_TEMPLATE,
+      promptTemplate: skipPromptTemplate ? undefined : (spawnOverrides?.firstMessage ?? DEFAULT_SPAWN_PROMPT_TEMPLATE),
     }, task, templateVars, permissionOverride, resumePrompt, signal, agentOverride, handoffPromptPrefix, spawnOverrides);
   }
 
@@ -1160,6 +1168,15 @@ export class TransitionEngine {
     const carriedFollowUp = templateTookSlot && spawnOverrides?.carriedMessageJoinsTemplate === true
       ? resumePrompt
       : undefined;
+    // The handoff pointer or setup note that leads the prompt. A prompt that is
+    // a slash command (a column's first message can be one) runs only as the
+    // prompt's first word, so it gets none, and a setup note left off it does
+    // not cost the early agent its adoption below.
+    const opensOnSlashCommand = Boolean(intent.prompt && isSlashCommand(intent.prompt));
+    const promptPrefix = opensOnSlashCommand ? undefined : handoffPromptPrefix;
+    if (handoffPromptPrefix && opensOnSlashCommand) {
+      console.log(`[spawnAgent] Task ${task.id.slice(0, 8)} opens on a slash command, so its prompt prefix is not sent.`);
+    }
     // What every launch this spawn resolves shares; an adoption's and the
     // fresh one's differ only in their ids, prompt and resume.
     const launchBase = {
@@ -1180,7 +1197,7 @@ export class TransitionEngine {
     // two agents.
     const earlyAgent = spawnOverrides?.earlyAgent;
     if (earlyAgent && !earlyAgent.isSettled()) {
-      const adopted = canResume || startOver !== null || recapOnly || handoffPromptPrefix
+      const adopted = canResume || startOver !== null || recapOnly || promptPrefix
         ? null
         : await this.adoptEarlyAgent(earlyAgent, {
           ...launchBase,
@@ -1206,10 +1223,10 @@ export class TransitionEngine {
 
     // Session history reference overlay (separate from the resume/fresh decision).
     // Prepends a pointer to the source agent's native session file.
-    if (handoffPromptPrefix) {
+    if (promptPrefix) {
       prompt = prompt
-        ? handoffPromptPrefix + '\n\n' + prompt
-        : handoffPromptPrefix;
+        ? promptPrefix + '\n\n' + prompt
+        : promptPrefix;
     }
 
     // Generate PTY session ID upfront (used for directory naming, DB primary key).

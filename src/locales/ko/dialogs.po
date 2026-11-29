@@ -533,6 +533,10 @@ msgstr "이미 최신 상태임"
 msgid "Already used on this column."
 msgstr "이 열에서 이미 사용 중입니다."
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Always first and never deleted; turn it off to let the column's own message go first."
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
 msgstr ""
@@ -721,6 +725,11 @@ msgstr ""
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 msgid "Browse"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Built-in"
 msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
@@ -1994,6 +2003,10 @@ msgstr "대화 상자 최대화"
 msgid "Maximum runs"
 msgstr "최대 실행 횟수"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Message"
+msgstr ""
+
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 msgctxt "commit message"
 msgid "Message"
@@ -2351,6 +2364,10 @@ msgstr "나갈 때"
 #, fuzzy
 msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one {# second} other {# seconds}} in total. Put longer work on enter."
 msgstr "{exitBudgetSeconds, plural, other {나갈 때 이 열의 자동화는 총 #초를 함께 사용합니다. 오래 걸리는 작업은 들어올 때 실행하세요.}}"
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "On task enter, a task's first agent only"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -2830,6 +2847,15 @@ msgstr "세션 초기화"
 msgid "Reset to agent default"
 msgstr "에이전트 기본값으로 재설정"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
+msgid "Reset to default"
+msgstr "기본값으로 재설정"
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Reset to default message"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Reset to project default"
@@ -3018,6 +3044,11 @@ msgstr "변경 사항을 보려면 커밋을 선택하세요"
 msgid "Select a file to view changes"
 msgstr "변경 사항을 보려면 파일을 선택하세요"
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Send first message"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
 msgid "Send to agent"
@@ -3037,6 +3068,10 @@ msgstr "대신 원본을 보냅니다."
 #, fuzzy
 msgid "Sending..."
 msgstr "전송 중..."
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Sends the task's title, description and attachments"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -3761,6 +3796,10 @@ msgstr "보기 옵션"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View pull request #{prNumber}"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
 msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx

@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Board config files
-description: How kangentic.json and kangentic.local.json define the shared board, which way each sync runs, how a hand edit ghosts or deletes a column, the file schema with its onEnter, onTurnEnd and onExit arrays, the file format version and what an older build does with a newer file, which bad rows are skipped or keep their column, and where Shortcuts and Board Profiles are stored.
+description: How kangentic.json and kangentic.local.json define the shared board, which way each sync runs, how a hand edit ghosts or deletes a column, the file schema with its onEnter, onTurnEnd and onExit arrays and a column's firstMessage, the file format version and what an older build does with a newer file, which bad rows are skipped or keep their column, and where Shortcuts and Board Profiles are stored.
 tags: [board, kangentic-json, sync, profiles, shortcuts]
 sources:
   - resource: src/main/config/board-config/
@@ -379,6 +379,26 @@ without one, so a Move to column row on the user's message moves the card at eve
 The database has the same split: an older build reads a stored `text_match_source` of `user` as the
 agent's line, and its next save of the column clears it.
 
+#### First message
+
+A column's built-in Send first message row sits under its `automations` as `firstMessage`, which
+the export writes ahead of the three trigger arrays. It is not a trigger group and holds no rows:
+
+```json
+"automations": {
+  "firstMessage": { "enabled": false, "message": "/opsx-apply {{title}}" }
+}
+```
+
+The export writes only what differs from the default (`serializeFirstMessage`): `enabled` only as
+`false`, `message` only when reworded. An absent key is the default, on with
+`{{task_xml}}{{workflow_xml}}{{attachments}}`, not "keep what is here", so a teammate who resets
+the row reaches every machine. A message equal to the default is stored as no message. The reader
+(`readFirstMessageConfig`) takes only `enabled` and `message`: anything but `false` is on, and a
+message that is not non-blank text is the default. To Do and Done never carry it, and the apply resets theirs to the default.
+The database holds the value, so the export never carries the file's own `firstMessage` across as
+an unknown key. See [The column's first message](../architecture/automations/transition-engine.md#the-columns-first-message).
+
 #### File format version
 
 `version` is the file's format, `CURRENT_VERSION` in `config-helpers.ts`. It is bumped on any change
@@ -389,7 +409,9 @@ compares it to the signature recorded for each version.
 The export stamps the oldest version that holds what the file uses (`fileFormatVersionFor`).
 Version 2 (#872) added a row's `filter` and a `condition` holding both `text` and `agent`, so a
 board that uses neither stays version 1 and a teammate on an older build keeps saving it. The
-first row with a `filter` or both kinds moves the file to 2.
+first row with a `filter` or both kinds moves the file to 2. Version 3 (#965) added a column's
+`automations.firstMessage`, and the export stamps it only when some column changed its first
+message from the default, so a board that never touched the row keeps its older version.
 
 A build that opens a file of a newer version than it reads:
 

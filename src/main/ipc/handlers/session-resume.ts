@@ -41,6 +41,7 @@ import { claimHeldMessages, composeOpeningMessage, deferHeldUntilTurnEnd, delive
 import type { SpawnOverrides } from '../../transition-engine/transition-engine';
 import { TaskMoveRepository } from '../../db/repositories/task-move-repository';
 import { doneColumn } from '../../../shared/workflow-route';
+import { firstMessageTemplateFor } from '../../../shared/first-message';
 import { resolveProjectContext } from '../helpers/project-repos';
 import { wrapWorktreeSetupError } from '../helpers/worktree-setup-error';
 import { handlerStepReporter } from '../helpers/handler-step-report';
@@ -448,7 +449,12 @@ export function resumeTaskSession(
                 };
                 let heldHandedOff = false;
                 try {
-                  const outcome = await engine.resumeSuspendedSession(current, currentLane?.permission_mode, (failedLaunch?.launch_failed_at || owedColumnPrompt) ? true : undefined, opening.prompt, signal, undefined, undefined, engineOverrides);
+                  // A conversation that starts over opens on the column's first
+                  // message, unless a failed launch or an owed prompt already
+                  // decided what this one opens on, or the column's row is off.
+                  const firstMessage = firstMessageTemplateFor(currentLane);
+                  const skipFirstMessage = failedLaunch?.launch_failed_at || owedColumnPrompt || firstMessage === undefined ? true : undefined;
+                  const outcome = await engine.resumeSuspendedSession(current, currentLane?.permission_mode, skipFirstMessage, opening.prompt, signal, undefined, undefined, { ...engineOverrides, firstMessage });
                   if (outcome?.declined) {
                     options.plainResume?.onDeclined();
                     return null;

@@ -26,9 +26,7 @@ Effective config = deep-merge(global defaults, user config, project overrides).
 Main reads the global file once (`load()`) and a project's `.kangentic/config.json` once per
 project: `getEffectiveConfig` serves a copy of the cached overrides after its first read, and
 starts at most one background re-read a second (`PROJECT_OVERRIDES_REFRESH_MS`) to pick up a
-hand edit or `ImportSourceStore`'s write to the same file. `saveProjectOverrides` and
-`ImportSourceStore` abort that re-read before they rename onto the file, so Windows does not
-report it in use. A change Kangentic saves is served at
+hand edit or `ImportSourceStore`'s write to the same file. A change Kangentic saves is served at
 once. The reason is main's thread: spawns, moves and PR sweeps read the file 14 times for one task
 start and 9 times for a Done move (measured 2026-10-25), and under a disk load one synchronous read took
 176 ms. A re-read that finds the file mid-edit (not JSON) keeps the last good overrides, and one
@@ -166,6 +164,8 @@ Each swimlane has its own overrides (stored in the per-project DB):
 | `effort_override` | string \| null | null | Adapter-specific effort/reasoning level passed at spawn time (e.g. Claude `--effort xhigh`). A column transition into a different concrete effort restarts a live session with the new flag. |
 | `handoff_context` | boolean | false | When enabled, cross-agent transitions package prior session context for the target agent |
 | `max_agents` | number or null | null | How many agents run in the column at once. Other tasks wait and start in the order they entered the column. Not a Board Profile field |
+| `first_message_enabled` | boolean | true | Whether the built-in Send first message row is on. Off, the column's own first On task enter message opens a task's first agent. Round-trips as `automations.firstMessage.enabled`. Not a Board Profile field. See [The column's first message](../architecture/automations/transition-engine.md#the-columns-first-message) |
+| `first_message` | string or null | null | That row's message, with template variables. NULL is the default, `{{task_xml}}{{workflow_xml}}{{attachments}}`. Round-trips as `automations.firstMessage.message`. Not a Board Profile field |
 | `session_target` | `'main'` \| `'isolated'` | `'main'` | Which session track a task runs on in this column. `main` = the task's shared main conversation; `isolated` = this column's own context-isolated session (keyed by the swimlane id). See `SessionTarget` in `src/shared/types.ts`. |
 | `session_spawn_strategy` | `'create_or_resume'` \| `'always_spawn_new'` | `'create_or_resume'` | What to do with that session track on column entry. `create_or_resume` resumes the track's session if one exists, else spawns; `always_spawn_new` always spawns fresh, retiring the prior session. The isolated-means-fresh pairing is applied by the WRITERS, not by `resolveForceFresh`: this column is NOT NULL with a literal default, so the resolver's context-aware fallback never fires for a stored column. In the Column Manager and over MCP, setting `sessionTarget` to `isolated` carries this to `always_spawn_new` (and back), via `snapSpawnStrategyToTarget`. **Editing this file by hand does not**: `apply-config.ts` applies each key as written, so name both keys or an isolated column resumes one long session instead of running a fresh pass per entry. See `SessionSpawnStrategy`. |
 

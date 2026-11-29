@@ -39,7 +39,6 @@ vi.mock('../../src/main/ipc/helpers', () => ({
 vi.mock('../../src/main/ipc/handlers/task-move', () => ({}));
 vi.mock('../../src/main/boards', () => ({
   boardRegistry: { requireStable: vi.fn(), get: vi.fn(() => null) },
-  repoFolderAdapter: {},
   ImportSourceStore: class {},
 }));
 vi.mock('../../src/main/boards/adapters/asana', () => ({ registerAsanaIpcHandlers: vi.fn() }));

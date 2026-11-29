@@ -1,5 +1,5 @@
 import React from 'react';
-import { SquareKanban, CircleDot, Cloud, FolderGit2, Terminal } from 'lucide-react';
+import { SquareKanban, CircleDot, Cloud, Terminal } from 'lucide-react';
 import { msg } from '@lingui/core/runtime-macro';
 import { GitHubIcon } from '../icons/GitHubIcon';
 import { ArtifactPlatformLogo } from '../VendorMark';
@@ -87,11 +87,6 @@ export interface SourceTypeOption {
    * the folder has gone.
    */
   folder?: { dialogTitle: LocalizedText };
-  /**
-   * A source that names a folder of the project's own repository: its form has
-   * a Browse list of the default branch's folders, read through main.
-   */
-  repoFolder?: boolean;
   /** The source field's label in the add form. Absent: "URL". */
   fieldLabel?: LocalizedText;
   /**
@@ -100,15 +95,15 @@ export interface SourceTypeOption {
    */
   itemsHaveNoState?: boolean;
   /**
-   * An item's description is a list of paths, one `- path` per line, and the
-   * Import dialog shows their names under the title.
-   */
-  bodyListsPaths?: boolean;
-  /**
    * The source field is a script, shown as a textarea. Enter inserts a newline;
    * Connect submits.
    */
   multiline?: boolean;
+  /**
+   * The source has no name of its own (no tracker names a script), so its form
+   * asks for one, required and first. The saved row and the Import dialog show it.
+   */
+  named?: boolean;
 }
 
 export interface Provider {
@@ -123,7 +118,6 @@ export interface Provider {
 }
 
 const OBSIDIAN_FOLDER_DIALOG_TITLE = msg({ message: 'Choose a folder in your Obsidian vault', context: 'import folder dialog' });
-const REPO_FOLDER_LABEL = msg({ message: 'Repository folder', context: 'import provider' });
 const SCRIPT_LABEL = msg({ message: 'Script', context: 'import provider' });
 
 export const PROVIDERS: Provider[] = [
@@ -292,26 +286,6 @@ export const PROVIDERS: Provider[] = [
     ],
   },
   {
-    id: 'repo-folder',
-    label: REPO_FOLDER_LABEL,
-    icon: <FolderGit2 size={16} />,
-    available: true,
-    sourceTypes: [
-      {
-        value: 'repo_folder',
-        // The provider's own name again, so its saved rows read "Repository folder" once.
-        label: REPO_FOLDER_LABEL,
-        description: msg({ message: 'Each file or folder inside becomes a task', context: 'import source type' }),
-        fieldLabel: msg({ message: 'Folder', context: 'import source field' }),
-        hint: msg({ message: 'Each file or folder inside becomes a task.', context: 'import source type' }),
-        icon: <FolderGit2 size={16} />,
-        repoFolder: true,
-        itemsHaveNoState: true,
-        bodyListsPaths: true,
-      },
-    ],
-  },
-  {
     id: 'script',
     label: SCRIPT_LABEL,
     icon: <Terminal size={16} />,
@@ -323,10 +297,11 @@ export const PROVIDERS: Provider[] = [
         description: msg({ message: 'A command that prints JSON tasks', context: 'import source type' }),
         fieldLabel: msg({ message: 'Script', context: 'import source field' }),
         placeholder: 'node scripts/list-changes.js', // i18n-ok: an example command
-        hint: msg({ message: 'Runs in the project folder. Print a JSON array of items with id, title and body.', context: 'import source type' }),
+        hint: msg({ message: 'Runs in the project folder with your terminal\'s shell and prints a JSON array of items with id and title.', context: 'import source type' }),
         icon: <Terminal size={16} />,
         multiline: true,
         itemsHaveNoState: true,
+        named: true,
       },
     ],
   },
@@ -356,7 +331,7 @@ export function getSourceLabel(source: ExternalSource): string {
   if (!provider || !sourceType) return source;
   const providerLabel = translateText(provider.label);
   const sourceTypeLabel = translateText(sourceType.label);
-  // A source type named after its provider (Repository folder) reads once.
+  // A source type named after its provider (Script) reads once.
   if (providerLabel === sourceTypeLabel) return providerLabel;
   return translateText(SOURCE_LABEL_MESSAGE, { provider: providerLabel, sourceType: sourceTypeLabel });
 }

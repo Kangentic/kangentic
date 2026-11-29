@@ -112,7 +112,7 @@ sources:
 | `backlog:changedByAgent` | on | Event: backlog was modified by an agent via MCP tool call |
 | `backlog:labelColorsChanged` | on | Event: label color mappings changed by agent via MCP tool call |
 
-## Backlog Import (9 channels)
+## Backlog Import (8 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `backlog:importCheckCli` | invoke | Check that a source can be read: its CLI and sign-in, or for a folder source (Obsidian) that the folder exists and is inside a vault. An optional saved `repository` scopes the check for a per-site provider (Jira) and lets a folder source report a folder that moved; `authenticated: false` from a provider whose sign-in Kangentic holds makes the Import dialog's banner offer that provider's Connect |
@@ -120,10 +120,9 @@ sources:
 | `backlog:importReconcile` | invoke | Fetch items changed since the cache high-water mark, merge and prune, and return the merged set |
 | `backlog:importExecute` | invoke | Import selected items into the backlog, hydrating deferred per-item detail (e.g. Azure DevOps comments) and downloading attachments. The Label the dialog held (`taskLabel`) is added to every item, once; `sourceId` is the fallback when the dialog did not send one |
 | `backlog:importSourcesList` | invoke | List saved import sources for the current project |
-| `backlog:importSourcesAdd` | invoke | Add a new import source (persisted in project config). A provider with a `prepareSource` hook (Jira, GitLab) checks the source against the remote first and refuses it with the popover's error line; others with an optional `resolveLabel` hook (e.g. Asana) enrich the stored label with a human-readable name. |
+| `backlog:importSourcesAdd` | invoke | Add a new import source (persisted in project config). A provider with a `prepareSource` hook (Jira, GitLab) checks the source against the remote first and refuses it with the popover's error line; others with an optional `resolveLabel` hook (e.g. Asana) enrich the stored label with a human-readable name. An optional `name` (a Script source, which no tracker names) is the source's name, at most 100 characters, and no `resolveLabel` replaces it. |
 | `backlog:importSourcesRemove` | invoke | Remove a saved import source |
-| `backlog:importSourcesUpdate` | invoke | Set or clear a saved source's Label (`{ id, taskLabel }`), from Edit source in the row's menu |
-| `backlog:repoFoldersList` | invoke | Browse for a Repository folder source: the folders on the project's default branch that would import a task, with their counts, read through git on the project's host |
+| `backlog:importSourcesUpdate` | invoke | Set or clear a saved source's Label (`{ id, taskLabel, name? }`), from Edit source in the row's menu. A non-blank `name` renames a source whose name was typed (a Script source); its imported items are matched by its command, so a rename imports nothing again |
 
 ## Board Auth - Asana (3 channels)
 | Channel | Pattern | Purpose |

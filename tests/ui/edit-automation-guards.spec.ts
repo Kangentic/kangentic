@@ -411,7 +411,7 @@ test.describe('Edit automation: guards, turn end and Move to column', () => {
 
   // 1a - Order, hover and the open/close tween (#1151) ───────────────────────
 
-  test('sections read Trigger, Condition, Action, Frequency; a closed card tints whole, the open one does not; the Column Manager lifts its fill', async () => {
+  test('sections read Trigger, Condition, Action, Frequency; a closed card tints whole, the open one closes from its header; the Column Manager lifts its fill', async () => {
     const TRANSPARENT = 'rgba(0, 0, 0, 0)';
     const styleOf = (locator: Locator, cssProperty: string): Promise<string> =>
       locator.evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), cssProperty);
@@ -465,12 +465,29 @@ test.describe('Edit automation: guards, turn end and Move to column', () => {
       expect(await styleOf(headerRow, 'background-color')).toBe(TRANSPARENT);
     });
 
-    await test.step('the open header neither tints nor shows a hand', async () => {
+    // Red trigger: an open section that ignores its header (the behavior before
+    // #965's follow-up), which left no way to close the last open section.
+    await test.step('the open header row tints and shows a hand, and a click on it closes the section', async () => {
       const header = card('action').locator('[data-testid="edit-automation-card-action-header"]');
+      const headerRow = card('action').locator('[data-testid="edit-automation-card-action-header-row"]');
+      await parkPointer();
+      await expect.poll(() => runningTransitions(headerRow)).toBe(0);
+      const restFill = await styleOf(headerRow, 'background-color');
       await hoverOver(header);
-      await expect.poll(() => runningTransitions(card('action'))).toBe(0);
+      await expect.poll(() => styleOf(headerRow, 'background-color')).not.toBe(restFill);
+      expect(await styleOf(header, 'cursor')).toBe('pointer');
+      // The card itself does not tint whole while open: only its header row does.
       expect(await styleOf(card('action'), 'background-color')).toBe(TRANSPARENT);
-      expect(await styleOf(header, 'cursor')).toBe('default');
+
+      // A click in the body never closes it.
+      await card('action').locator('[data-testid="edit-automation-card-action-body"]').click({ position: { x: 6, y: 6 } });
+      await expect(card('action')).toHaveAttribute('data-open', 'true');
+
+      await header.click();
+      await expect(card('action')).toHaveAttribute('data-open', 'false');
+      await expect(editDialog().locator('section[data-testid^="edit-automation-card-"][data-open="true"]')).toHaveCount(0);
+      await openCard('action');
+      await expect(card('action')).toHaveAttribute('data-open', 'true');
     });
 
     await test.step('opening a section shuts the other; both bodies stay mounted', async () => {

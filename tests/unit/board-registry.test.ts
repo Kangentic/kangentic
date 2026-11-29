@@ -44,7 +44,6 @@ const EXPECTED_PROVIDERS: ExternalSource[] = [
   'obsidian_notes',
   'obsidian_checklist',
   'gitlab',
-  'repo_folder',
   'script',
 ];
 
@@ -92,7 +91,6 @@ describe('boardRegistry', () => {
     expect(boardRegistry.getOrThrow('obsidian_checklist').status).toBe('stable');
     expect(boardRegistry.getOrThrow('trello').status).toBe('stable');
     expect(boardRegistry.getOrThrow('gitlab').status).toBe('stable');
-    expect(boardRegistry.getOrThrow('repo_folder').status).toBe('stable');
     expect(boardRegistry.getOrThrow('script').status).toBe('stable');
   });
 

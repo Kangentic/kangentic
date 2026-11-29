@@ -30,6 +30,8 @@ import { ColumnPicker, type ColumnPickerChoice } from '../../ColumnPicker';
 import { AutomationIcon } from './automation-icons';
 import { ConditionList, linesFromDraft, type AutomationTemplatePickerProps, type ConditionLines } from './ConditionList';
 import { TemplateTextField, type TemplateTextFieldInsert } from '../../TemplateTextField';
+import { TemplateVariablePicker } from '../../TemplateVariablePicker';
+import { DEFAULT_FIRST_MESSAGE, isFirstMessageReworded, normalizeFirstMessage } from '../../../../shared/first-message';
 import {
   draftConditionKinds,
   findNameConflict,
@@ -227,7 +229,9 @@ export function EditAutomationDialog(props: EditAutomationDialogProps) {
   // Read off the lines' first state, so the draft is read once.
   const [conditionOn, setConditionOnState] = useState<boolean>(() => conditionLines.kinds.length > 0);
   const [maxRunsDraft, setMaxRunsDraft] = useState<number>(props.draft.max_runs ?? 1);
-  const [openSection, setOpenSection] = useState<SectionId>('action');
+  // Null once the open section is closed: a click on its header closes it, and
+  // every section may be closed at once.
+  const [openSection, setOpenSection] = useState<SectionId | null>('action');
   const nameRef = useRef<HTMLInputElement | null>(null);
 
   const entry = AUTOMATION_MANIFEST[local.type];
@@ -310,6 +314,7 @@ export function EditAutomationDialog(props: EditAutomationDialogProps) {
   const sectionProps = (id: SectionId) => ({
     open: openSection === id,
     onOpen: () => setOpenSection(id),
+    onClose: () => setOpenSection(null),
   });
 
   return (
@@ -529,8 +534,10 @@ export function EditAutomationDialog(props: EditAutomationDialogProps) {
  * Closed, the WHOLE card is the click target and its hover tints it border to
  * border (#1151): the tint used to fill an inset box, which left a gap to the
  * border and matched the open body's fill, so a hovered card looked half open.
- * Open, the header neither tints nor shows a hand, because a click on it would
- * open what is already open. The switch's own click is the switch's.
+ * Open, the header row is the click target and closes the section, so every
+ * section can be closed at once; it tints and shows a hand like a closed card,
+ * and a click in the body never closes it. The switch's own click is the
+ * switch's. A `locked` card has one fixed state: no chevron and no click.
  *
  * The body stays mounted and tweens through a 0fr/1fr grid row, the chevron
  * turning on the same clock: `CardGroupTile`'s mechanism and classes
@@ -546,7 +553,7 @@ export function EditAutomationDialog(props: EditAutomationDialogProps) {
  * as one design.
  */
 function RuleCard({
-  testId, icon, title, description, checked, onToggle, switchLabel, open, onOpen, children,
+  testId, icon, title, description, checked, onToggle, switchLabel, open, onOpen, onClose, locked = false, children,
 }: {
   testId: string;
   icon: React.ReactNode;
@@ -559,7 +566,11 @@ function RuleCard({
   switchLabel?: string;
   open: boolean;
   onOpen: () => void;
-  children: React.ReactNode;
+  /** Closes the open section, from a click on its header. */
+  onClose: () => void;
+  /** Fixed open or shut: a section the row cannot change (the built-in first message's Trigger and Action). */
+  locked?: boolean;
+  children?: React.ReactNode;
 }) {
   const hasSwitch = checked !== undefined;
   const bodyId = `${testId}-body`;
@@ -569,21 +580,25 @@ function RuleCard({
       data-testid={testId}
       data-open={open ? 'true' : 'false'}
       aria-label={title}
-      onClick={open ? undefined : (event) => {
+      onClick={locked ? undefined : (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
         // A click in a portaled menu bubbles here through React, though the
-        // DOM puts it outside the card, and a click in a body still sliding
-        // shut belongs to that body. Neither opens the section again.
+        // DOM puts it outside the card, and a click in a body (open, or still
+        // sliding shut) belongs to that body. None of them opens or closes it.
         if (!event.currentTarget.contains(target) || bodyRef.current?.contains(target)) return;
         if (target.closest('[role="switch"], a')) return;
-        onOpen();
+        if (open) onClose();
+        else onOpen();
       }}
       className={`rounded-lg border border-edge transition-colors ${
-        open ? '' : 'cursor-pointer select-none hover:bg-surface-hover/70'
+        open || locked ? '' : 'cursor-pointer select-none hover:bg-surface-hover/70'
       }`}
     >
-      <div className="px-3 py-1.5">
+      <div
+        data-testid={`${testId}-header-row`}
+        className={`px-3 py-1.5 ${open && !locked ? 'cursor-pointer select-none rounded-t-lg transition-colors hover:bg-surface-hover/70' : ''}`}
+      >
         <div className="flex items-center gap-3 px-4 py-2">
           <span className="flex w-4 flex-shrink-0 justify-center text-fg-muted" aria-hidden="true">
             {icon}
@@ -593,7 +608,7 @@ function RuleCard({
             aria-expanded={open}
             aria-controls={bodyId}
             data-testid={`${testId}-header`}
-            className={`min-w-0 flex-1 text-left focus:outline-none focus-visible:underline ${open ? 'cursor-default' : 'cursor-pointer'}`}
+            className={`min-w-0 flex-1 text-left focus:outline-none focus-visible:underline ${locked ? 'cursor-default' : 'cursor-pointer'}`}
           >
             <span className="block text-sm font-semibold text-fg">{title}</span>
             <span data-testid={`${testId}-description`} className="mt-0.5 block truncate text-xs text-fg-tertiary">{description}</span>
@@ -608,11 +623,13 @@ function RuleCard({
               />
             </span>
           )}
-          <ChevronDown
-            size={16}
-            aria-hidden="true"
-            className={`card-group-chevron flex-shrink-0 text-fg-faint ${open ? 'rotate-180' : ''}`}
-          />
+          {!locked && (
+            <ChevronDown
+              size={16}
+              aria-hidden="true"
+              className={`card-group-chevron flex-shrink-0 text-fg-faint ${open ? 'rotate-180' : ''}`}
+            />
+          )}
         </div>
       </div>
       <div
@@ -849,5 +866,128 @@ function ManifestField({ field, value, onChange, templatePicker: TemplatePicker,
 
       {field.hint && <span className="text-[11px] text-fg-faint">{translateText(field.hint)}</span>}
     </div>
+  );
+}
+
+/** A locked section's open and close, which do nothing. */
+const NO_SECTION_CHANGE = (): void => {};
+
+/**
+ * The built-in "Send first message" row, opened: the Edit automation dialog
+ * trimmed to the one thing the row lets a person change. Its Name and Trigger
+ * read as fixed, and its Action is a Send message whose only field is the
+ * Message, offered the spawn variables. Type, Condition, Delivery and Frequency
+ * are not shown: a first message is a Send message, runs for every task's
+ * first agent, at once, and once. Reset to default puts the default message back.
+ */
+export function FirstMessageDialog({ message, onDone, onCancel }: {
+  /** The column's message, null for the default. */
+  message: string | null;
+  /** The message to store, null for the default. */
+  onDone: (message: string | null) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useLingui();
+  const [draft, setDraft] = useState<string>(message ?? DEFAULT_FIRST_MESSAGE);
+  const insertRef = useRef<TemplateTextFieldInsert | null>(null);
+  const reworded = isFirstMessageReworded(draft);
+  const handleDone = (): void => onDone(normalizeFirstMessage(draft));
+  const sendMessage = AUTOMATION_MANIFEST.send_message;
+  return (
+    <BaseDialog
+      onClose={onCancel}
+      testId="first-message-dialog"
+      title={
+        <span className="flex items-center gap-2">
+          <Trans>Edit automation</Trans>
+          <span className="rounded-full bg-fg/10 px-2 py-px text-[11px] font-medium text-fg-tertiary"><Trans>Built-in</Trans></span>
+        </span>
+      }
+      className="w-[640px] max-h-[calc(100vh-2rem)]"
+      bodyClassName="flex-1 min-h-0 overflow-y-auto"
+      save={{ onSave: handleDone }}
+      footer={
+        <DialogFooterActions
+          onCancel={onCancel}
+          onConfirm={handleDone}
+          confirmLabel={t({ message: 'Done', context: 'button' })}
+          cancelTestId="first-message-cancel"
+          confirmTestId="first-message-done"
+        />
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <label className="flex flex-col gap-1">
+          <span className={SETTING_LABEL_CLASS}><Trans>Name</Trans></span>
+          <input
+            readOnly
+            data-testid="first-message-name"
+            value={t`Send first message`}
+            className={`${FIELD_CONTROL_CLASS} text-fg-muted`}
+          />
+        </label>
+
+        <RuleCard
+          testId="first-message-card-trigger"
+          icon={<Zap size={16} />}
+          title={t`Trigger`}
+          description={t`On task enter, a task's first agent only`}
+          open={false}
+          onOpen={NO_SECTION_CHANGE}
+          onClose={NO_SECTION_CHANGE}
+          locked
+        />
+
+        <RuleCard
+          testId="first-message-card-action"
+          icon={<AutomationIcon name={sendMessage.icon} size={16} />}
+          title={t`Action`}
+          description={translateText(sendMessage.label)}
+          open
+          onOpen={NO_SECTION_CHANGE}
+          onClose={NO_SECTION_CHANGE}
+          locked
+        >
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="flex items-center gap-1.5">
+              <span className={SETTING_LABEL_CLASS}><Trans>Message</Trans></span>
+              <InfoTip
+                label={t`Message`}
+                text={t`What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own.`}
+              />
+              {reworded && (
+                <button
+                  type="button"
+                  data-testid="first-message-reset"
+                  onClick={() => setDraft(DEFAULT_FIRST_MESSAGE)}
+                  className="ml-auto cursor-pointer text-xs text-accent hover:underline"
+                >
+                  <Trans>Reset to default</Trans>
+                </button>
+              )}
+            </span>
+            <div className="flex items-stretch">
+              <div className="min-w-0 flex-1">
+                <TemplateTextField
+                  value={draft}
+                  onChange={setDraft}
+                  context="spawn"
+                  testId="first-message-message"
+                  grow={{ maxRows: PROSE_MAX_ROWS }}
+                  ariaLabel={t`Message`}
+                  insertRef={insertRef}
+                  joinedRight
+                />
+              </div>
+              <TemplateVariablePicker
+                context="spawn"
+                onInsert={(chip) => insertRef.current?.(chip)}
+                testId="first-message-message-variable"
+              />
+            </div>
+          </div>
+        </RuleCard>
+      </div>
+    </BaseDialog>
   );
 }

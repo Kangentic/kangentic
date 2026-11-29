@@ -1,31 +1,26 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { ArrowLeft, FolderSearch, Info, LoaderCircle } from 'lucide-react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import React from 'react';
+import { ArrowLeft, Info, LoaderCircle } from 'lucide-react';
+import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../Tooltip';
 import { OptionalTag } from '../OptionalTag';
-import { CountBadge } from '../CountBadge';
 import { translateText } from '../../i18n/translate';
-import { describeIpcError } from '../../lib/ipc-error';
-import { reportRendererFailure } from '../../utils/renderer-failure';
-import { useProjectStore } from '../../stores/project-store';
 import { getSourceFormTitle } from './import-providers';
 import type { Provider, SourceTypeOption } from './import-providers';
-import type { RepoFolderListing } from '../../../shared/types';
-
-/** How many Browse rows render at once; typing narrows the rest. */
-const BROWSE_ROW_LIMIT = 100;
 
 const FIELD_CLASS = 'w-full bg-surface/50 border border-edge/50 rounded text-sm text-fg placeholder-fg-muted px-2.5 py-1.5 outline-none focus:border-edge-input';
 
 interface ImportSourceFormProps {
   provider: Provider;
   sourceType: SourceTypeOption;
-  /** `add` saves a new source with Connect; `edit` changes a saved one's Label with Save. */
+  /** `add` saves a new source with Connect; `edit` changes a saved one's Name and Label with Save. */
   mode: 'add' | 'edit';
-  /** The typed link or folder, or the saved source's. */
+  /** The typed link or command, or the saved source's. */
   value: string;
   /** Absent: the value is shown read-only (a saved source, or a folder the system dialog picked). */
   onValueChange?: (value: string) => void;
+  /** The source's name, for a source type that asks for one (`SourceTypeOption.named`). */
+  sourceName?: string;
+  onSourceNameChange?: (value: string) => void;
   taskLabel: string;
   onTaskLabelChange: (value: string) => void;
   busy: boolean;
@@ -53,9 +48,10 @@ function FieldInfo({ about, tip, testId }: { about: string; tip: string; testId:
 }
 
 /**
- * The form a source is added or edited with: a header with the back arrow, the
- * link or folder, an optional Label every imported task gets, and one full-width
- * button. A Repository folder source adds Browse, the default branch's folders.
+ * The form a source is added or edited with: a header with the back arrow, a
+ * Name where the source type asks for one (a Script source, which no tracker
+ * names), the link or command, an optional Label every imported task gets, and
+ * one full-width button.
  */
 export function ImportSourceForm({
   provider,
@@ -63,6 +59,8 @@ export function ImportSourceForm({
   mode,
   value,
   onValueChange,
+  sourceName = '',
+  onSourceNameChange,
   taskLabel,
   onTaskLabelChange,
   busy,
@@ -75,59 +73,17 @@ export function ImportSourceForm({
   const fieldLabel = sourceType.fieldLabel ? translateText(sourceType.fieldLabel) : t({ message: 'URL', context: 'import source field' });
   const fieldTip = sourceType.hint ? translateText(sourceType.hint) : '';
   const labelFieldName = t({ message: 'Label', context: 'import source field' });
-  const namesFolder = Boolean(sourceType.repoFolder || sourceType.folder);
-  const labelTip = namesFolder
+  const nameFieldName = t({ message: 'Name', context: 'import source field' });
+  const labelTip = sourceType.folder
     ? t`From the folder name. Put on every task it imports.`
-    : sourceType.multiline
-      ? t`From the script. Put on every task it imports.`
+    : sourceType.named
+      ? t`Put on every task it imports.`
       : t`From the link. Put on every task it imports.`;
   const editable = mode === 'add' && Boolean(onValueChange);
-  // A folder source shows its Label once a folder is named; a link source always does.
-  const showLabel = mode === 'edit' || !sourceType.repoFolder || value.trim() !== '';
   const submitLabel = mode === 'edit' ? t({ message: 'Save', context: 'button' }) : t`Connect`;
-
-  const [browseOpen, setBrowseOpen] = useState(false);
-  const [listing, setListing] = useState<RepoFolderListing | null>(null);
-  const [browseLoading, setBrowseLoading] = useState(false);
-  const [browseError, setBrowseError] = useState<string | null>(null);
-  const browseSequenceRef = useRef(0);
-
-  const handleBrowse = async () => {
-    if (browseOpen) {
-      setBrowseOpen(false);
-      return;
-    }
-    setBrowseOpen(true);
-    const token = ++browseSequenceRef.current;
-    setBrowseLoading(true);
-    setBrowseError(null);
-    try {
-      const projectId = useProjectStore.getState().currentProject?.id;
-      const answer = await window.electronAPI.backlog.repoFoldersList(projectId ? { projectId } : undefined);
-      if (browseSequenceRef.current === token) setListing(answer);
-    } catch (listError: unknown) {
-      // A refusal (no default branch) is a rejection main saw, which the reporter skips.
-      reportRendererFailure('backlog', 'import-repo-folders', listError);
-      if (browseSequenceRef.current === token) setBrowseError(describeIpcError(listError, t`Couldn't list the folders`));
-    } finally {
-      if (browseSequenceRef.current === token) setBrowseLoading(false);
-    }
-  };
-
-  const filterText = value.trim().toLowerCase();
-  const shownFolders = useMemo(() => {
-    const folders = listing?.folders ?? [];
-    const matching = filterText ? folders.filter((folder) => folder.path.toLowerCase().includes(filterText)) : folders;
-    return matching.slice(0, BROWSE_ROW_LIMIT);
-  }, [listing, filterText]);
-  const branchName = listing?.baseBranch ?? '';
-
-  const handlePickFolder = (folderPath: string) => {
-    onValueChange?.(folderPath);
-    setBrowseOpen(false);
-  };
-
-  const submitDisabled = busy || (mode === 'add' && !value.trim());
+  const submitDisabled = busy
+    || (mode === 'add' && !value.trim())
+    || (Boolean(sourceType.named) && !sourceName.trim());
 
   return (
     <div className="px-3 py-2.5" data-testid="import-source-form">
@@ -144,6 +100,29 @@ export function ImportSourceForm({
         <span className="w-5 flex justify-center text-fg-muted shrink-0">{provider.icon}</span>
         <span className="text-xs font-medium text-fg truncate">{getSourceFormTitle(provider, sourceType)}</span>
       </div>
+
+      {sourceType.named && (
+        <>
+          {/* Required, and first: it is what the saved row and the Import
+              dialog show, so two scripts never read alike. */}
+          <div className="flex items-center gap-1.5 mb-1">
+            <span className="text-xs text-fg-muted">{nameFieldName}</span>
+          </div>
+          <input
+            type="text"
+            autoFocus={mode === 'add'}
+            value={sourceName}
+            onChange={(event) => onSourceNameChange?.(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !submitDisabled) onSubmit();
+            }}
+            maxLength={100}
+            aria-label={nameFieldName}
+            className={`${FIELD_CLASS} mb-2`}
+            data-testid="import-source-name-input"
+          />
+        </>
+      )}
 
       <div className="flex items-center gap-1.5 mb-1">
         <span className="text-xs text-fg-muted">{fieldLabel}</span>
@@ -170,7 +149,7 @@ export function ImportSourceForm({
             onKeyDown={(event) => {
               if (event.key === 'Enter') onSubmit();
             }}
-            placeholder={sourceType.repoFolder ? t`Type a folder or browse` : sourceType.placeholder}
+            placeholder={sourceType.placeholder}
             className={FIELD_CLASS}
             data-testid="import-source-url-input"
           />
@@ -191,70 +170,23 @@ export function ImportSourceForm({
             </span>
           </Tooltip>
         )}
-        {editable && sourceType.repoFolder && (
-          <button
-            type="button"
-            onClick={() => void handleBrowse()}
-            aria-expanded={browseOpen}
-            className="flex items-center gap-1 px-2 py-1.5 text-xs text-fg-muted hover:text-fg border border-edge/50 rounded hover:bg-surface-hover/40 transition-colors shrink-0"
-            data-testid="import-source-browse-btn"
-          >
-            <FolderSearch size={13} />
-            <Trans context="button">Browse</Trans>
-          </button>
-        )}
       </div>
 
-      {browseOpen && (
-        <div className="mb-2 border border-edge/50 rounded" data-testid="import-source-browse-list">
-          <div className="px-2.5 py-1.5 border-b border-edge/40 text-[11px] font-medium text-fg-faint uppercase tracking-wider">
-            {branchName ? <Trans>Folders on {branchName}</Trans> : <Trans>Folders</Trans>}
-          </div>
-          <div className="max-h-40 overflow-y-auto">
-            {browseLoading && (
-              <div className="flex justify-center py-3 text-fg-faint"><LoaderCircle size={14} className="animate-spin" /></div>
-            )}
-            {!browseLoading && browseError && (
-              <p className="px-2.5 py-2 text-xs text-danger break-words" data-testid="import-source-browse-error">{browseError}</p>
-            )}
-            {!browseLoading && !browseError && shownFolders.length === 0 && (
-              <p className="px-2.5 py-2 text-xs text-fg-faint"><Trans>No folders match</Trans></p>
-            )}
-            {!browseLoading && !browseError && shownFolders.map((folder) => (
-              <button
-                key={folder.path}
-                type="button"
-                onClick={() => handlePickFolder(folder.path)}
-                className="flex items-center gap-2 w-full px-2.5 py-1.5 text-left hover:bg-surface-hover/40 transition-colors"
-                data-testid={`import-source-browse-folder-${folder.path}`}
-              >
-                <span className="flex-1 min-w-0 truncate text-xs text-fg">{folder.path}</span>
-                <CountBadge count={folder.itemCount} variant="tinted" size="pill" className="text-fg-muted" />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {showLabel && (
-        <>
-          <div className="flex items-center gap-1.5 mb-1">
-            <span className="text-xs text-fg-muted">{labelFieldName}</span>
-            <OptionalTag />
-            <FieldInfo about={labelFieldName} tip={labelTip} testId="import-source-label-info" />
-          </div>
-          <input
-            type="text"
-            value={taskLabel}
-            onChange={(event) => onTaskLabelChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') onSubmit();
-            }}
-            className={`${FIELD_CLASS} mb-2`}
-            data-testid="import-source-label-input"
-          />
-        </>
-      )}
+      <div className="flex items-center gap-1.5 mb-1">
+        <span className="text-xs text-fg-muted">{labelFieldName}</span>
+        <OptionalTag />
+        <FieldInfo about={labelFieldName} tip={labelTip} testId="import-source-label-info" />
+      </div>
+      <input
+        type="text"
+        value={taskLabel}
+        onChange={(event) => onTaskLabelChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !submitDisabled) onSubmit();
+        }}
+        className={`${FIELD_CLASS} mb-2`}
+        data-testid="import-source-label-input"
+      />
 
       {error && (
         <p className="text-xs text-danger mb-2 break-words" data-testid="import-source-error">{error}</p>

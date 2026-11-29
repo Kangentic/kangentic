@@ -230,7 +230,7 @@ A column's message reaches the agent by more than one mechanism, and they do not
 
 | Rung | Mechanism | When | Guarantee |
 |---|---|---|---|
-| 1 | **argv prompt** | The session is being spawned or resumed anyway (fresh spawn; a move that already needs a restart for a model or effort change) | Guaranteed by the spawn. On a fresh spawn the task template has the slot, and an `immediate` message that is not a slash command follows it in the same opening (`carriedMessageJoinsTemplate`). A resume whose prompt cannot ride its command line, or an opening the message would push past it on an agent that cannot type it, hands the message back (`unsentPrompt`), and it is typed in once the agent is ready, with no rung 3 behind it |
+| 1 | **argv prompt** | The session is being spawned or resumed anyway (fresh spawn; a move that already needs a restart for a model or effort change) | Guaranteed by the spawn. On a fresh spawn the column's first message has the slot, and an `immediate` message that is not a slash command follows it in the same opening (`carriedMessageJoinsTemplate`), unless the first message is a slash command itself. A resume whose prompt cannot ride its command line, or an opening the message would push past it on an agent that cannot type it, hands the message back (`unsentPrompt`), and it is typed in once the agent is ready, with no rung 3 behind it |
 | 2 | **keystrokes** | A live warm session | Verified in the transcript, or falls to rung 3 |
 | 3 | **restart + argv prompt** | Rung 2 exhausted its retries on a *verifiable* command, on an adapter whose resume carries a prompt (`resumePromptDelivery: 'command-line'`) | Guaranteed by the spawn |
 | 4 | **recorded failure + notice** | Rung 3 unavailable or itself failed | Observable |

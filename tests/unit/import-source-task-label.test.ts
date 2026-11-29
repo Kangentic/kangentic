@@ -66,7 +66,6 @@ vi.mock('../../src/main/boards', async () => {
   const actual = await vi.importActual<typeof import('../../src/main/boards/shared/source-store')>('../../src/main/boards/shared/source-store');
   return {
     boardRegistry: { requireStable: vi.fn(() => adapter), get: vi.fn(() => null) },
-    repoFolderAdapter: {},
     // The real store for the store cases below; the execute cases read `savedSources`.
     ImportSourceStore: class extends actual.ImportSourceStore {
       list(): ImportSource[] {
@@ -97,7 +96,7 @@ function makeIssue(overrides: Partial<ImportExecuteInput['issues'][number]> = {}
 
 const SAVED_SOURCE: ImportSource = {
   id: 'source-1',
-  source: 'repo_folder',
+  source: 'script',
   label: 'openspec/changes',
   repository: 'openspec/changes',
   url: 'openspec/changes',
@@ -133,7 +132,7 @@ afterEach(() => {
 
 describe('BACKLOG_IMPORT_EXECUTE with a saved source', () => {
   async function importedLabels(issues: ImportExecuteInput['issues'], sourceId: string | undefined): Promise<unknown[]> {
-    await handlerFor(IPC.BACKLOG_IMPORT_EXECUTE)(null, { source: 'repo_folder', repository: 'openspec/changes', sourceId, issues });
+    await handlerFor(IPC.BACKLOG_IMPORT_EXECUTE)(null, { source: 'script', repository: 'openspec/changes', sourceId, issues });
     return backlogRepoMock.create.mock.calls.map((call) => call[0].labels);
   }
 

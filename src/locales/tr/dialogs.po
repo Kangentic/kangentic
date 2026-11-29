@@ -533,6 +533,10 @@ msgstr "Zaten güncel"
 msgid "Already used on this column."
 msgstr "Bu sütunda zaten kullanılıyor."
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Always first and never deleted; turn it off to let the column's own message go first."
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
 msgstr ""
@@ -721,6 +725,11 @@ msgstr ""
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 msgid "Browse"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Built-in"
 msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
@@ -1994,6 +2003,10 @@ msgstr "İletişim kutusunu büyüt"
 msgid "Maximum runs"
 msgstr "Maksimum çalışma"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Message"
+msgstr ""
+
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 msgctxt "commit message"
 msgid "Message"
@@ -2351,6 +2364,10 @@ msgstr "Çıkışta"
 #, fuzzy
 msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one {# second} other {# seconds}} in total. Put longer work on enter."
 msgstr "{exitBudgetSeconds, plural, one {Çıkışta bu sütunun otomasyonları toplam # saniyeyi paylaşır. Uzun işleri girişe koyun.} other {Çıkışta bu sütunun otomasyonları toplam # saniyeyi paylaşır. Uzun işleri girişe koyun.}}"
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "On task enter, a task's first agent only"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -2830,6 +2847,15 @@ msgstr "Oturumu sıfırla"
 msgid "Reset to agent default"
 msgstr "Ajan varsayılanına sıfırla"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
+msgid "Reset to default"
+msgstr "Varsayılana sıfırla"
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Reset to default message"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Reset to project default"
@@ -3018,6 +3044,11 @@ msgstr "Değişikliklerini görmek için bir commit seçin"
 msgid "Select a file to view changes"
 msgstr "Değişiklikleri görüntülemek için bir dosya seçin"
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Send first message"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
 msgid "Send to agent"
@@ -3037,6 +3068,10 @@ msgstr "Bunun yerine orijinali gönderiliyor."
 #, fuzzy
 msgid "Sending..."
 msgstr "Gönderiliyor..."
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Sends the task's title, description and attachments"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -3761,6 +3796,10 @@ msgstr "Görünüm seçenekleri"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View pull request #{prNumber}"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
 msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx

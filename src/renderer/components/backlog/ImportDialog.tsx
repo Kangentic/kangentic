@@ -43,10 +43,15 @@ function compareStatesByBoardOrder(
   return stateA < stateB ? -1 : 1;
 }
 
+/** An item's date for ordering; one with none (a script that prints no `updatedAt`) sorts as oldest. */
+function createdTimeOf(issue: ExternalIssue): number {
+  const time = Date.parse(issue.createdAt);
+  return Number.isNaN(time) ? 0 : time;
+}
+
+/** Newest first. Items with no date keep the order their source gave them, since the sort is stable. */
 function sortByCreatedDesc(list: ExternalIssue[]): ExternalIssue[] {
-  return list.slice().sort(
-    (itemA, itemB) => new Date(itemB.createdAt).getTime() - new Date(itemA.createdAt).getTime(),
-  );
+  return list.slice().sort((itemA, itemB) => createdTimeOf(itemB) - createdTimeOf(itemA));
 }
 
 /**
@@ -133,9 +138,8 @@ export function ImportDialog({ source, onClose, onSourceReplaced }: ImportDialog
   const sourceTypeOption = getSourceTypeOption(source.source);
   // A source added by folder (an Obsidian vault) whose folder can move away.
   const folderSource = sourceTypeOption?.folder;
-  // Items with no open or closed state (a repository folder's) need no Open/Closed toggle.
+  // Items with no open or closed state (a script's) need no Open/Closed toggle.
   const itemsHaveNoState = Boolean(sourceTypeOption?.itemsHaveNoState);
-  const bodyListsPaths = Boolean(sourceTypeOption?.bodyListsPaths);
   const sourceTaskLabel = source.taskLabel?.trim() || undefined;
   const [choosingFolder, setChoosingFolder] = useState(false);
 
@@ -789,7 +793,6 @@ export function ImportDialog({ source, onClose, onSourceReplaced }: ImportDialog
                     selected={selectedIds.has(issue.externalId)}
                     onToggle={handleToggleSelect}
                     sourceTaskLabel={sourceTaskLabel}
-                    showsBodyPaths={bodyListsPaths}
                   />
                 </div>
               );
@@ -876,47 +879,26 @@ export function ImportDialog({ source, onClose, onSourceReplaced }: ImportDialog
 
 // --- Individual issue row ---
 
-/**
- * The names a path-list body lists (`- a/b/proposal.md`, `- a/b/specs/`), as
- * `proposal.md, specs/`: what a repository folder item holds.
- */
-function pathNamesOf(body: string): string {
-  const names: string[] = [];
-  for (const line of body.split('\n')) {
-    const match = /^- (.+)$/.exec(line.trim());
-    if (!match) continue;
-    const isFolder = match[1].endsWith('/');
-    const segments = match[1].split('/').filter((segment) => segment !== '');
-    const name = segments[segments.length - 1];
-    if (name) names.push(isFolder ? `${name}/` : name);
-  }
-  return names.join(', ');
-}
-
 const ImportIssueRow = React.memo(function ImportIssueRow({
   issue,
   selected,
   onToggle,
   sourceTaskLabel,
-  showsBodyPaths,
 }: {
   issue: ExternalIssue;
   selected: boolean;
   onToggle: (externalId: string) => void;
   /** The saved source's Label, which the import adds to every item. */
   sourceTaskLabel?: string;
-  /** The body is a path list, shown as names under the title. */
-  showsBodyPaths: boolean;
 }) {
   const isImported = issue.alreadyImported;
   const isProject = issue.externalSource === 'github_projects';
   const rowDisplayId = displayId(issue);
-  // An id that only repeats the title (a repository folder item's name) is not printed twice.
+  // An id that only repeats the title is not printed twice.
   const issueDisplayId = rowDisplayId === issue.title ? '' : rowDisplayId;
   const labels = sourceTaskLabel && !issue.labels.some((label) => label.toLowerCase() === sourceTaskLabel.toLowerCase())
     ? [sourceTaskLabel, ...issue.labels]
     : issue.labels;
-  const pathNames = showsBodyPaths ? pathNamesOf(issue.body) : '';
 
   return (
     <div
@@ -971,9 +953,6 @@ const ImportIssueRow = React.memo(function ImportIssueRow({
           ))}
           {labels.length > 4 && (
             <span className="text-[11px] text-fg-faint">+{labels.length - 4}</span>
-          )}
-          {pathNames && (
-            <span className="text-[11px] text-fg-faint truncate min-w-0" data-testid="import-issue-paths">{pathNames}</span>
           )}
           {issue.assignee && (
             <span className="text-[11px] text-fg-faint shrink-0">@{issue.assignee}</span>

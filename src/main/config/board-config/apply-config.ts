@@ -18,6 +18,7 @@ import { configDeclaresAutomations, configIsAutomationAware, planColumnAutomatio
 import { boardPriorityLevels } from './priority-levels';
 import { writeTransaction } from '../../db/transaction';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
+import { readFirstMessageConfig } from '../../../shared/first-message';
 
 /**
  * Column keys, by column id, whose value must be reset to the default rather
@@ -209,6 +210,11 @@ export function applyBoardConfigToDb(
       const maxAgents = !isTodo && !isDone && typeof columnConfig.maxAgents === 'number' && columnConfig.maxAgents >= 1
         ? Math.floor(columnConfig.maxAgents)
         : null;
+      // An absent key is the default, not "keep what is here", for the reason
+      // above: the export omits the default. To Do and Done start no agent.
+      const firstMessage = isTodo || isDone
+        ? { first_message_enabled: true, first_message: null }
+        : readFirstMessageConfig(columnConfig.automations);
 
       if (existing) {
         // The database's value, or the default for a key the local file just
@@ -246,6 +252,7 @@ export function applyBoardConfigToDb(
           session_spawn_strategy: (isTodo || isDone) ? 'create_or_resume' : (columnConfig.sessionSpawnStrategy ?? kept('sessionSpawnStrategy', existing.session_spawn_strategy)),
           plan_approval: planApproval,
           max_agents: maxAgents,
+          ...firstMessage,
         });
       } else {
         swimlaneRepo.create({
@@ -269,6 +276,7 @@ export function applyBoardConfigToDb(
           session_spawn_strategy: (isTodo || isDone) ? 'create_or_resume' : (columnConfig.sessionSpawnStrategy ?? COLUMN_FIELD_DEFAULTS.sessionSpawnStrategy),
           plan_approval: planApproval,
           max_agents: maxAgents,
+          ...firstMessage,
           position: index,
         });
       }

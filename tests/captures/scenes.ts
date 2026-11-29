@@ -2316,8 +2316,8 @@ export const SCENES: Record<string, SceneDefinition> = {
   'edit-columns': {
     name: 'edit-columns',
     reach: 'boot',
-    description: 'The Column Manager (the docs call it Edit Columns) on the Code Review column of the configured board the four Column Manager scenes share, where Codex CLI reviews on its own model. No automation is configured here, so every slot, On agent turn end included, reads Add automation. The column-automation scene is the configured counterpart.',
-    alt: 'The Column Manager dialog with the Code Review column selected: its name, icon, and color, Codex CLI on gpt-5.5 as the agent that starts when a task enters it, and empty automation slots for entering and leaving the column.',
+    description: 'The Column Manager (the docs call it Edit Columns) on the Code Review column of the configured board the four Column Manager scenes share, where Codex CLI reviews on its own model. No automation of its own is configured here, so On task enter holds only the built-in Send first message row, and every other slot, On agent turn end included, reads Add automation. The column-automation scene is the configured counterpart.',
+    alt: 'The Column Manager dialog with the Code Review column selected: its name, icon, and color, Codex CLI on gpt-5.5 as the agent that starts when a task enters it, the built-in Send first message row on entering, and empty automation slots for the rest.',
     seeds: { __mockSwimlanePatches: COLUMN_LADDER },
     ready: '[data-testid="board-manager-dialog"]',
     focus: '[data-testid="board-manager-dialog"]',
@@ -2345,7 +2345,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     name: 'column-automation',
     reach: 'boot',
     description: 'The Column Manager on Code Review with a Send message automation configured on enter, for the Workflows page and the Workflow Automation showcase. The sample install configures none, so this is a scene seed, on the same configured board as edit-columns and column-handoff.',
-    alt: 'The Column Manager on the Code Review column: Codex CLI on gpt-5.5 as the agent that starts there, and an Automations pane holding one Send message row on enter with the message it sends, edit and delete controls, and its switch on.',
+    alt: 'The Column Manager on the Code Review column: Codex CLI on gpt-5.5 as the agent that starts there, and on enter the built-in Send first message row, then one Send message row with its message, edit and delete controls, and its switch on.',
     seeds: {
       __mockSwimlanePatches: COLUMN_LADDER,
       __mockAutomations: [REVIEW_PASS_AUTOMATION],

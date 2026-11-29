@@ -533,6 +533,10 @@ msgstr "Bereits auf dem neuesten Stand"
 msgid "Already used on this column."
 msgstr "In dieser Spalte bereits verwendet."
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Always first and never deleted; turn it off to let the column's own message go first."
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
 msgstr ""
@@ -721,6 +725,11 @@ msgstr ""
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 msgid "Browse"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Built-in"
 msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
@@ -1994,6 +2003,10 @@ msgstr "Dialog maximieren"
 msgid "Maximum runs"
 msgstr "Maximale Ausführungen"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Message"
+msgstr ""
+
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 msgctxt "commit message"
 msgid "Message"
@@ -2351,6 +2364,10 @@ msgstr "Beim Verlassen"
 #, fuzzy
 msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one {# second} other {# seconds}} in total. Put longer work on enter."
 msgstr "{exitBudgetSeconds, plural, one {Beim Verlassen teilen sich die Automatisierungen dieser Spalte insgesamt # Sekunde. Längere Vorgänge beim Betreten ausführen.} other {Beim Verlassen teilen sich die Automatisierungen dieser Spalte insgesamt # Sekunden. Längere Vorgänge beim Betreten ausführen.}}"
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "On task enter, a task's first agent only"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -2830,6 +2847,15 @@ msgstr "Sitzung zurücksetzen"
 msgid "Reset to agent default"
 msgstr "Auf Agent-Standard zurücksetzen"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
+msgid "Reset to default"
+msgstr "Auf Standard zurücksetzen"
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Reset to default message"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Reset to project default"
@@ -3018,6 +3044,11 @@ msgstr "Commit auswählen, um seine Änderungen anzuzeigen"
 msgid "Select a file to view changes"
 msgstr "Datei auswählen, um Änderungen anzuzeigen"
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Send first message"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
 msgid "Send to agent"
@@ -3037,6 +3068,10 @@ msgstr "Stattdessen wird das Original gesendet."
 #, fuzzy
 msgid "Sending..."
 msgstr "Wird gesendet..."
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Sends the task's title, description and attachments"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -3761,6 +3796,10 @@ msgstr "Ansichtsoptionen"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View pull request #{prNumber}"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
 msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx

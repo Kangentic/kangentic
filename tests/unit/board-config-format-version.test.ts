@@ -133,6 +133,9 @@ describe('kangentic.json file format version', () => {
       session_target: 'isolated',
       session_spawn_strategy: 'always_spawn_new',
       max_agents: 2,
+      // Format 3 (#965): the built-in first message, off and reworded.
+      first_message_enabled: false,
+      first_message: '/opsx-apply {{title}}',
     });
 
     const rows: AutomationWriteInput[] = [];
@@ -229,6 +232,13 @@ describe('kangentic.json file format version', () => {
       }
     });
 
+    it('every key of a column\'s automations container', () => {
+      const lines = signature();
+      for (const key of readInterfaceFieldNames('BoardColumnAutomations')) {
+        expect(lines.some((line) => line.startsWith(`columns[].automations.${key}`)), `columns[].automations.${key}`).toBe(true);
+      }
+    });
+
     it('every top-level key', () => {
       const lines = signature();
       for (const key of readInterfaceFieldNames('BoardConfig')) {
@@ -276,10 +286,15 @@ describe('kangentic.json file format version', () => {
       expect(row('.filter.labels[]:string')).toBe(true);
     });
 
-    // The file says 2 only when a row needs it, so a build that predates the
-    // new keys keeps reading and writing every board that does not use them.
-    it('stamps the format a board needs: 2 for a Task filter or both kinds, otherwise 1', () => {
-      expect(buildMaximalBoard().version).toBe(2);
+    // The file says 2 or 3 only when a column needs it, so a build that predates
+    // the new keys keeps reading and writing every board that does not use them.
+    it('stamps the format a board needs: 3 for a first message, 2 for a Task filter or both kinds, otherwise 1', () => {
+      expect(buildMaximalBoard().version).toBe(3);
+      expect(fileFormatVersionFor([{ id: 'a', name: 'A', automations: { firstMessage: { enabled: false } } }])).toBe(3);
+      expect(fileFormatVersionFor([
+        { id: 'a', name: 'A', automations: { onEnter: [{ name: 'Filtered', type: 'notify', filter: { priorities: ['High'] } }] } },
+        { id: 'b', name: 'B', automations: { firstMessage: { message: '/opsx-apply {{title}}' } } },
+      ])).toBe(3);
       expect(fileFormatVersionFor([{ id: 'a', name: 'A', automations: { onTurnEnd: [{ name: 'Judged', type: 'notify', condition: { agent: 'Clean' } }] } }])).toBe(1);
       expect(fileFormatVersionFor([{ id: 'a', name: 'A', automations: { onTurnEnd: [{ name: 'Texted', type: 'notify', condition: { text: 'Ready' } }] } }])).toBe(1);
       expect(fileFormatVersionFor([{ id: 'a', name: 'A', automations: { onTurnEnd: [{ name: 'Both', type: 'notify', condition: { text: 'Ready', agent: 'Clean' } }] } }])).toBe(2);

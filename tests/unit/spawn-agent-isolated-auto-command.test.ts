@@ -18,8 +18,8 @@
  *     waits out its full 30s fallback before the auto_command appears - reading
  *     as "the command never ran". Fixed by delivering the auto_command as the
  *     session's INITIAL PROMPT when there is no task prompt to run (resume, or
- *     fresh + skipPromptTemplate). An immediate slash command on a cold spawn
- *     takes that slot too, so the task template does not sit ahead of it.
+ *     fresh + skipPromptTemplate), keeping the keystroke only for a fresh spawn
+ *     whose prompt slot is taken by the task description.
  *
  * resumePrompt is the 4th arg of resumeSuspendedSession; asserting it carries
  * the command (vs. a scheduleKeystrokes call) tells us which delivery path ran.
@@ -384,11 +384,6 @@ function resumePromptArg(engine: ReturnType<typeof makeDeps>['engine']): unknown
   return engine.resumeSuspendedSession.mock.calls[0]?.[3];
 }
 
-/** Whether the spawn skipped the task template: 3rd arg of resumeSuspendedSession. */
-function skipPromptTemplateArg(engine: ReturnType<typeof makeDeps>['engine']): unknown {
-  return engine.resumeSuspendedSession.mock.calls[0]?.[2];
-}
-
 describe('spawnAgent auto_command injection (isolation-scoped resume check)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -514,20 +509,25 @@ describe('spawnAgent auto_command injection (isolation-scoped resume check)', ()
     expect(deps.scheduleKeystrokes).not.toHaveBeenCalled();
   });
 
-  it('ISOLATED + fresh from To Do: an immediate slash command takes the opening slot', async () => {
+  it('ISOLATED + fresh from To Do (task prompt present): auto_command follows the task prompt as a keystroke', async () => {
     const isolatedLane = makeSwimlane(ISOLATED_LANE_ID, {
       session_target: 'isolated',
       auto_command: '/code-review',
     });
     const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined });
 
-    // skipPromptTemplate=false would otherwise leave the task template in the
-    // slot; an immediate slash takes it instead so the command is the first word.
+    // skipPromptTemplate=false: the task description owns the prompt slot, so the
+    // auto_command must be injected afterward as a keystroke.
     await runSpawn(isolatedLane, deps, false);
 
-    expect(skipPromptTemplateArg(deps.engine)).toBe(true);
-    expect(resumePromptArg(deps.engine)).toBe('/code-review');
-    expect(deps.scheduleKeystrokes).not.toHaveBeenCalled();
+    expect(resumePromptArg(deps.engine)).toBeUndefined();
+    expect(deps.scheduleKeystrokes).toHaveBeenCalledTimes(1);
+    expect(deps.scheduleKeystrokes).toHaveBeenCalledWith(
+      TASK_ID,
+      FRESH_PTY_SESSION_ID,
+      [{ text: '/code-review', verify: 'submitted' }],
+      expect.objectContaining({ freshlySpawned: true }),
+    );
   });
 
   it('ISOLATED + resume: re-entering the isolated column resumes with the auto_command as the resume prompt, no keystroke', async () => {
@@ -558,15 +558,20 @@ describe('spawnAgent auto_command injection (isolation-scoped resume check)', ()
     expect(deps.scheduleKeystrokes).not.toHaveBeenCalled();
   });
 
-  it('MAIN + fresh from To Do: an immediate slash command is the opening prompt', async () => {
+  it('MAIN + fresh from To Do: auto_command injected as a keystroke after the task prompt (unchanged)', async () => {
     const normalLane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', auto_command: '/standup' });
     const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined });
 
     await runSpawn(normalLane, deps, false);
 
-    expect(skipPromptTemplateArg(deps.engine)).toBe(true);
-    expect(resumePromptArg(deps.engine)).toBe('/standup');
-    expect(deps.scheduleKeystrokes).not.toHaveBeenCalled();
+    expect(resumePromptArg(deps.engine)).toBeUndefined();
+    expect(deps.scheduleKeystrokes).toHaveBeenCalledTimes(1);
+    expect(deps.scheduleKeystrokes).toHaveBeenCalledWith(
+      TASK_ID,
+      FRESH_PTY_SESSION_ID,
+      [{ text: '/standup', verify: 'submitted' }],
+      expect.objectContaining({ freshlySpawned: true }),
+    );
   });
 });
 
@@ -726,8 +731,6 @@ function spawnOverridesArg(engine: ReturnType<typeof makeDeps>['engine']): { car
  * without it. An `immediate` message that is not a slash command now joins the
  * opening after the template: `spawnAgent` hands it to the engine as the carried
  * message with `carriedMessageJoinsTemplate`, and sends nothing after the spawn.
- * An immediate slash command takes the opening slot and the spawn skips the
- * task template, so the command stays the prompt's first word.
  */
 describe('spawnAgent: an immediate column message follows the task template in the opening', () => {
   const CONTRACT = `Design phase. ${'Draw the design canvas and end each turn with the sign-off line. '.repeat(18)}`;
@@ -775,58 +778,30 @@ describe('spawnAgent: an immediate column message follows the task template in t
     expect(deps.scheduleKeystrokes).not.toHaveBeenCalled();
   });
 
-  it('a slash command never follows the template: on a cold spawn it takes the opening slot', async () => {
+  it('a slash command never follows the template: it runs only as a prompt\'s first word', async () => {
     const normalLane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', auto_command: '/standup' });
     const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined });
 
     await runSpawn(normalLane, deps, false);
 
-    expect(skipPromptTemplateArg(deps.engine)).toBe(true);
-    expect(resumePromptArg(deps.engine)).toBe('/standup');
+    expect(resumePromptArg(deps.engine)).toBeUndefined();
     expect(spawnOverridesArg(deps.engine)?.carriedMessageJoinsTemplate).toBe(false);
-    expect(deps.scheduleKeystrokes).not.toHaveBeenCalled();
+    expect(deps.scheduleKeystrokes).toHaveBeenCalledTimes(1);
   });
 
-  it('a task command that is a slash command takes the opening slot too', async () => {
+  it('a task command that is a slash command keeps the row out of the opening too', async () => {
     const normalLane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', auto_command: SHORT_PROSE });
     const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined, taskFields: { auto_command: '/task-command' } });
 
     await runSpawn(normalLane, deps, false);
 
     // The task's command replaces the row's message, and that is what is judged.
-    expect(skipPromptTemplateArg(deps.engine)).toBe(true);
-    expect(resumePromptArg(deps.engine)).toBe('/task-command');
-    expect(deps.scheduleKeystrokes).not.toHaveBeenCalled();
-  });
-
-  it('the opening is only the slash command; the card description stays on the task', async () => {
-    const normalLane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', auto_command: '/standup' });
-    const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined });
-
-    await runSpawn(normalLane, deps, false);
-
-    expect(skipPromptTemplateArg(deps.engine)).toBe(true);
-    expect(resumePromptArg(deps.engine)).toBe('/standup');
-    expect(String(resumePromptArg(deps.engine))).not.toContain('Do the thing');
-    expect(deps.tasks.getById().description).toBe('Do the thing');
-  });
-
-  it('a deferred slash command waits for the template\'s turn, as before', async () => {
-    const normalLane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', auto_command: '/standup' });
-    columnMessageModes.set(EXEC_LANE_ID, 'deferred');
-    const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined });
-
-    await runSpawn(normalLane, deps, false);
-    await settle();
-
-    expect(skipPromptTemplateArg(deps.engine)).toBe(false);
     expect(resumePromptArg(deps.engine)).toBeUndefined();
-    expect(deps.scheduleKeystrokes).toHaveBeenCalledTimes(1);
     expect(deps.scheduleKeystrokes).toHaveBeenCalledWith(
       TASK_ID,
       FRESH_PTY_SESSION_ID,
-      [{ text: '/standup', verify: 'submitted' }],
-      expect.objectContaining({ freshlySpawned: true, mode: 'deferred' }),
+      [{ text: '/task-command', verify: 'submitted' }],
+      expect.objectContaining({ freshlySpawned: true }),
     );
   });
 
@@ -1236,5 +1211,90 @@ describe('spawnAgent handoff branch: telling the new agent it can read the prior
 
     // Red: dropping the row's path leaves the fourth argument undefined.
     expect(locateSessionHistoryFile).toHaveBeenCalledWith('claude-session-1', '/mock/project', null, reportedPath);
+  });
+});
+
+/**
+ * The column's built-in "Send first message" row (#965): what a task's first
+ * agent in the column opens on. Off, the column's own first message takes the
+ * opening, a slash command included, which is how a board makes `/opsx-apply`
+ * the first word an agent reads. Reworded, it replaces the task template, and
+ * nothing joins a first message that is a slash command.
+ */
+describe('spawnAgent: the column\'s first message', () => {
+  async function settle(): Promise<void> {
+    for (let tick = 0; tick < 10; tick++) await Promise.resolve();
+  }
+
+  const skipArg = (engine: ReturnType<typeof makeDeps>['engine']): unknown => engine.resumeSuspendedSession.mock.calls[0]?.[2];
+  const firstMessageArg = (engine: ReturnType<typeof makeDeps>['engine']): unknown => (
+    (engine.resumeSuspendedSession.mock.calls[0]?.[7] as { firstMessage?: string } | undefined)?.firstMessage
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    turnWaits.length = 0;
+    vi.mocked(claimHeldMessages).mockReturnValue(null);
+  });
+
+  it('an untouched column opens a first agent on the default task template', async () => {
+    const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main' });
+    const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined });
+
+    await runSpawn(lane, deps, false);
+
+    expect(skipArg(deps.engine)).toBe(false);
+    expect(firstMessageArg(deps.engine)).toBe('{{task_xml}}{{workflow_xml}}{{attachments}}');
+  });
+
+  // Red trigger: keep skipPromptTemplate as the only gate and the slash row
+  // arrives after a turn spent on the task template.
+  it('off, the column\'s immediate slash command is the whole opening', async () => {
+    const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', auto_command: '/opsx-apply {{title}}', first_message_enabled: false });
+    const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined });
+
+    await runSpawn(lane, deps, false);
+    await settle();
+
+    expect(skipArg(deps.engine)).toBe(true);
+    expect(String(resumePromptArg(deps.engine))).toMatch(/^\/opsx-apply /);
+    expect(deps.scheduleKeystrokes).not.toHaveBeenCalled();
+  });
+
+  it('reworded, the column\'s message replaces the task template', async () => {
+    const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', first_message: '/opsx-apply {{title}}' });
+    const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined });
+
+    await runSpawn(lane, deps, false);
+
+    expect(skipArg(deps.engine)).toBe(false);
+    expect(firstMessageArg(deps.engine)).toBe('/opsx-apply {{title}}');
+  });
+
+  // Red trigger: let an immediate message follow a slash first message and it
+  // becomes the command's arguments.
+  it('nothing joins a reworded first message that is a slash command', async () => {
+    const lane = makeSwimlane(EXEC_LANE_ID, {
+      session_target: 'main',
+      first_message: '/opsx-apply {{title}}',
+      auto_command: 'Run the tests before you finish.',
+    });
+    const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined });
+
+    await runSpawn(lane, deps, false);
+    await settle();
+
+    expect(resumePromptArg(deps.engine)).toBeUndefined();
+    expect(spawnOverridesArg(deps.engine)?.carriedMessageJoinsTemplate).toBe(false);
+  });
+
+  it('a start that is not a first agent sends no first message, reworded or not', async () => {
+    const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', first_message: '/opsx-apply {{title}}' });
+    const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined });
+
+    await runSpawn(lane, deps, true);
+
+    expect(skipArg(deps.engine)).toBe(true);
+    expect(firstMessageArg(deps.engine)).toBeUndefined();
   });
 });

@@ -714,3 +714,41 @@ describe('handleUpdateColumn - session track pairing', () => {
     expect((result.data as Record<string, unknown>).sessionSpawnStrategy).toBe('create_or_resume');
   });
 });
+
+// The column's built-in first message over MCP (#965). Checked in the handler,
+// because the mobile bridge reaches it with no zod schema in front.
+describe('handleUpdateColumn - the first message', () => {
+  const agentColumn = () => makeSwimlaneRow({ id: 'swimlane-planning', name: 'Planning', role: null, position: 1 });
+
+  it('sets the message and the switch, and echoes both', () => {
+    const db = createMockDb([makeSwimlaneRow(), agentColumn()]);
+    const result = handleUpdateColumn({ column: 'Planning', firstMessage: '/opsx-explore {{title}}', firstMessageEnabled: false }, createMockContext(db));
+    expect(result.success).toBe(true);
+    expect(result.data).toMatchObject({ firstMessage: '/opsx-explore {{title}}', firstMessageEnabled: false });
+  });
+
+  it('reads null as the default message', () => {
+    const db = createMockDb([makeSwimlaneRow(), agentColumn()]);
+    const result = handleUpdateColumn({ column: 'Planning', firstMessage: null }, createMockContext(db));
+    expect(result.success).toBe(true);
+    expect(result.data).toMatchObject({ firstMessage: '{{task_xml}}{{workflow_xml}}{{attachments}}' });
+  });
+
+  it.each([
+    [{ firstMessageEnabled: 'no' }, /true or false/],
+    [{ firstMessage: 42 }, /text, or null/],
+  ])('refuses %j', (params, message) => {
+    const db = createMockDb([makeSwimlaneRow(), agentColumn()]);
+    const result = handleUpdateColumn({ column: 'Planning', ...params }, createMockContext(db));
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(message);
+  });
+
+  // Red trigger: drop the role check and To Do stores a first message nothing reads.
+  it('refuses both on To Do, which starts no agent', () => {
+    const db = createMockDb([makeSwimlaneRow()]);
+    const result = handleUpdateColumn({ column: 'To Do', firstMessageEnabled: false }, createMockContext(db));
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/no first message/);
+  });
+});

@@ -7,12 +7,14 @@ import type {
   BoardColumnConfig,
   BoardAutomationConfig,
   BoardColumnAutomations,
+  BoardFirstMessageConfig,
   ColumnAutomation,
   Swimlane,
 } from '../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../shared/types';
-import { fileFormatVersionFor, isJsonObject } from './config-helpers';
+import { FIRST_MESSAGE_FILE_KEY, fileFormatVersionFor, isJsonObject } from './config-helpers';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
+import { serializeFirstMessage } from '../../../shared/first-message';
 import { boardConditionOf } from '../../../shared/final-line-match';
 import { taskFilterToBoard } from '../../../shared/automation-filter';
 import { boardPriorityLevels, type PriorityLevelName } from './priority-levels';
@@ -142,7 +144,7 @@ export function serializeColumn(
   // A To Do or Done column runs no agent, so it has no limit to share.
   if (lane.max_agents !== null && lane.role !== 'todo' && lane.role !== 'done') column.maxAgents = lane.max_agents;
 
-  const automations = serializeAutomations(options.automations, readExistingAutomations(options.existingColumn), options.priorityLevels);
+  const automations = serializeAutomations(options.automations, readExistingAutomations(options.existingColumn), options.priorityLevels, serializeFirstMessage(lane));
   if (automations) column.automations = automations;
 
   // Resolve plan_exit_target_id to target column name
@@ -294,8 +296,12 @@ export function serializeAutomations(
   automations: ColumnAutomation[],
   existing: Record<string, unknown> | null,
   priorityLevels: readonly PriorityLevelName[] = DEFAULT_PRIORITY_CONFIG,
+  firstMessage?: BoardFirstMessageConfig,
 ): BoardColumnAutomations | undefined {
   const result: Record<string, unknown> = {};
+  // First, where the Column Manager shows it. The database holds it, so the
+  // file's own value is never carried across (it is a known key below).
+  if (firstMessage) result.firstMessage = firstMessage;
   for (const trigger of AUTOMATION_TRIGGERS) {
     const fileKey = AUTOMATION_TRIGGER_FILE_KEYS[trigger];
     const existingGroup = Array.isArray(existing?.[fileKey]) ? (existing?.[fileKey] as unknown[]) : [];
@@ -303,7 +309,7 @@ export function serializeAutomations(
     if (group.length > 0) result[fileKey] = group;
   }
   if (existing) {
-    const knownKeys = new Set<string>(Object.values(AUTOMATION_TRIGGER_FILE_KEYS));
+    const knownKeys = new Set<string>([...Object.values(AUTOMATION_TRIGGER_FILE_KEYS), FIRST_MESSAGE_FILE_KEY]);
     for (const [key, value] of Object.entries(existing)) {
       if (!knownKeys.has(key) && value !== undefined) result[key] = value;
     }

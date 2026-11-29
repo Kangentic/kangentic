@@ -81,16 +81,21 @@ When an agent is already running, the same Model / Effort pills appear in the li
 Drag a task from To Do to any active column (Planning, Executing, etc.). Kangentic will:
 
 1. Create a git worktree for the task (if worktrees are enabled). Otherwise the agent runs in the project folder, and the task detail says so - see [Worktrees](sessions-and-worktrees.md#worktrees)
-2. Spawn an agent CLI session with the task title and description as the prompt
+2. Spawn an agent CLI session that opens on the column's first message, by default the task title and description
 3. The task card shows a spinner while the agent is thinking
 
-A move out of To Do is the only kind of move that sends the task itself to the agent: the title,
-description, and any attachment paths become the opening prompt (the seeded template
-`{{task_xml}}{{workflow_xml}}{{attachments}}`, where `{{workflow_xml}}` is empty outside a workflow). A move between two active columns resumes the same
-conversation - the description is not sent again, and the destination column's **Send message to
-agent** automation, if it has one, is the only new instruction the agent receives.
-Moving a task back to To Do kills its session, so moving it out again starts a fresh
-conversation and sends the task once more.
+A move out of To Do is the only kind of move that sends the column's first message. So does
+creating or promoting a task straight into the column. It is the built-in **Send first message**
+row at the top of the column's On task enter automations (see
+[Columns and automations](columns-and-automations.md#the-first-message)). By default it sends the
+task itself: the title, description, and any attachment paths become the opening prompt
+(`{{task_xml}}{{workflow_xml}}{{attachments}}`, where `{{workflow_xml}}` is empty outside a
+workflow). Reword it and the reworded text opens the agent instead, such as
+`/opsx-apply {{title}}`. A move between two active columns resumes the same conversation - the
+first message is not sent again, and the destination column's **Send message to agent**
+automation, if it has one, is the only new instruction the agent receives. Moving a task back to
+To Do kills its session, so moving it out again starts a fresh conversation and sends the first
+message once more.
 
 ## Monitor Progress
 
@@ -155,7 +160,7 @@ While you drag a card into another column, the cards there part at the slot it w
 
 The agent keeps its conversation across these moves; the message is the only new input it sees. A new project has no messages configured, so by default these moves simply carry the session along.
 
-Each column chooses WHEN its message arrives via **Message timing**: `immediate` sends it on arrival (the agent queues it if mid-turn), while `deferred` holds it until the current turn genuinely finishes. On a cold spawn, an `immediate` slash command is the opening message and the task template is skipped, so the command stays the first word. The card description stays on the card. A warm move still types the slash into the running session.
+Each column chooses WHEN its message arrives via **Message timing**: `immediate` sends it on arrival (the agent queues it if mid-turn), while `deferred` holds it until the current turn genuinely finishes.
 
 A message for a column that runs no agent is held until the task's next agent starts, and it is dropped if the task moves to Done. A move to To Do clears what is held.
 
