@@ -996,6 +996,101 @@ describe('TransitionEngine - a resume in the same column keeps the session permi
   });
 });
 
+describe('TransitionEngine - a queued resume records the column message it still owes', () => {
+  // A task that arrives at a full column queues its resume with the column's
+  // message on the command line. A quit or a Pause before the promotion lost
+  // that message; the row now names the lane that owes it
+  // (`sessions.prompt_owed_swimlane_id`). Without the stamp a user's recovery
+  // resumes the conversation with no `/merge-pull-request`.
+  const OWING_LANE = 'lane-merge';
+  const COLUMN_MESSAGE = '/merge-pull-request';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAdapter.buildCommand.mockImplementation((options: { prompt?: string }) => `claude ${options.prompt ?? ''}`);
+  });
+
+  function suspendedRepo() {
+    const sessionRepo = Object.assign(makeSessionRepo(), { markPromptOwed: vi.fn() });
+    sessionRepo.getLatestForTaskByTypeAndIsolation.mockReturnValue({
+      id: 'session-record-suspended',
+      agent_session_id: 'agent-sess-uuid',
+      session_type: 'claude_agent',
+      status: 'suspended',
+      cwd: '/some/project',
+    } as never);
+    return sessionRepo;
+  }
+
+  function managerSpawning(status: 'queued' | 'running') {
+    const sessionManager = makeSessionManager();
+    sessionManager.spawn.mockImplementation(async (options: { command: string }) => {
+      sessionManager.spawnedSessions.push({ command: options.command });
+      return { id: 'pty-session-1', status };
+    });
+    return sessionManager;
+  }
+
+  it('stamps the new record with the task lane when the resume is queued with a message', async () => {
+    const sessionRepo = suspendedRepo();
+    const { engine } = makeEngine({ sessionRepo, sessionManager: managerSpawning('queued') });
+
+    await engine.resumeSuspendedSession(makeTask({ swimlane_id: OWING_LANE }) as never, undefined, true, COLUMN_MESSAGE);
+
+    const insertedId = (sessionRepo.insert.mock.calls[0][0] as { id: string }).id;
+    expect(sessionRepo.markPromptOwed).toHaveBeenCalledWith(insertedId, OWING_LANE);
+  });
+
+  it('does not stamp a resume that started running, whose command already delivered the message', async () => {
+    const sessionRepo = suspendedRepo();
+    const { engine } = makeEngine({ sessionRepo, sessionManager: managerSpawning('running') });
+
+    await engine.resumeSuspendedSession(makeTask({ swimlane_id: OWING_LANE }) as never, undefined, true, COLUMN_MESSAGE);
+
+    expect(sessionRepo.markPromptOwed).not.toHaveBeenCalled();
+  });
+
+  it('does not stamp a queued fresh spawn, which a crash leaves for the never-ran path instead', async () => {
+    const sessionRepo = Object.assign(makeSessionRepo(), { markPromptOwed: vi.fn(), markAgentNeverRan: vi.fn(() => true) });
+    const { runSpawn } = makeEngine({ sessionRepo, sessionManager: managerSpawning('queued') });
+
+    await runSpawn(makeTask({ swimlane_id: OWING_LANE }));
+
+    expect(sessionRepo.insert).toHaveBeenCalledTimes(1);
+    expect(sessionRepo.markPromptOwed).not.toHaveBeenCalled();
+  });
+
+  // An adapter whose resume prompt is typed keeps the message off the command
+  // line, so the queued command carries nothing a quit could lose.
+  it('does not stamp a queued resume whose prompt was kept off the command line', async () => {
+    const sessionRepo = suspendedRepo();
+    const { engine } = makeEngine({ sessionRepo, sessionManager: managerSpawning('queued') });
+    mockAdapter.resumePromptDelivery = 'typed';
+    try {
+      const outcome = await engine.resumeSuspendedSession(makeTask({ swimlane_id: OWING_LANE }) as never, undefined, true, COLUMN_MESSAGE);
+
+      // The message is handed back to be typed, so it did not ride the command.
+      expect(outcome.unsentPrompt).toBe(COLUMN_MESSAGE);
+    } finally {
+      mockAdapter.resumePromptDelivery = 'command-line';
+    }
+
+    expect(sessionRepo.insert).toHaveBeenCalledTimes(1);
+    expect(sessionRepo.markPromptOwed).not.toHaveBeenCalled();
+  });
+
+  it('does not stamp a queued resume that carries no message, since nothing is owed', async () => {
+    const sessionRepo = suspendedRepo();
+    const { engine } = makeEngine({ sessionRepo, sessionManager: managerSpawning('queued') });
+
+    await engine.resumeSuspendedSession(makeTask({ swimlane_id: OWING_LANE }) as never, undefined, true);
+
+    expect(sessionRepo.insert).toHaveBeenCalledTimes(1);
+    expect((sessionRepo.insert.mock.calls[0][0] as { prompt?: string | null }).prompt ?? null).toBeNull();
+    expect(sessionRepo.markPromptOwed).not.toHaveBeenCalled();
+  });
+});
+
 describe('TransitionEngine - the spawn carries the start path (executeSpawnAgent chokepoint)', () => {
   // mayRetryLaunch reads the session row's startPath ('retry') as its only guard
   // against retrying a retry, so the override must reach sessionManager.spawn.

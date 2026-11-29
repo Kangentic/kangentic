@@ -45,7 +45,7 @@ vi.mock('../../src/main/held-messages/held-messages', async (importOriginal) => 
   return { ...actual, claimHeldMessages: vi.fn(() => null) };
 });
 
-import { spawnAgent } from '../../src/main/ipc/helpers/agent-spawn';
+import { spawnAgent, QUEUED_WITH_THE_AGENT } from '../../src/main/ipc/helpers/agent-spawn';
 import { hasPendingMessageDelivery, supersedeMessageDeliveries } from '../../src/main/automations/turn-end/turn-end-passes';
 import { OPENING_BOOT_SCREEN_WAIT_MS, OPENING_INPUT_WAIT_MS } from '../../src/main/automations/turn-end/agent-message-delivery';
 import { claimHeldMessages } from '../../src/main/held-messages/held-messages';
@@ -98,6 +98,8 @@ function makeHandle(): EarlyAgentHandle & { discard: ReturnType<typeof vi.fn> } 
 function makeDeps(args: { columnMessage: string | null; columnMode?: 'immediate' | 'deferred'; typedOpening: string | null; legacyStartRow?: boolean }) {
   const columnMode = args.columnMode ?? 'immediate';
   const events: string[] = [];
+  // What `deliverToAgent` answered the runner with, which becomes the run log's detail.
+  const deliveryDetails: Array<string | void> = [];
   // The session manager's push events, which a queued session's promotion rides.
   const sessionEvents = new EventEmitter();
   let sessionStarted = false;
@@ -117,7 +119,7 @@ function makeDeps(args: { columnMessage: string | null; columnMode?: 'immediate'
       _trigger: string,
       runOptions: {
         startAgent: (pendingPrompt?: PendingPrompt) => Promise<void>;
-        deliverToAgent: (message: string, mode: 'immediate' | 'deferred') => Promise<void>;
+        deliverToAgent: (message: string, mode: 'immediate' | 'deferred') => Promise<string | void>;
         legacySpawnAgent: (legacyConfig: Record<string, never>) => Promise<void>;
       },
     ) => {
@@ -128,7 +130,7 @@ function makeDeps(args: { columnMessage: string | null; columnMode?: 'immediate'
       }
       if (!args.columnMessage) return { outcomes: [], failures: [], startedAgent: false };
       await runOptions.startAgent({ message: args.columnMessage, mode: columnMode });
-      await runOptions.deliverToAgent(args.columnMessage, columnMode);
+      deliveryDetails.push(await runOptions.deliverToAgent(args.columnMessage, columnMode));
       return { outcomes: [], failures: [], startedAgent: true };
     }),
     resumeSuspendedSession: vi.fn(async () => {
@@ -171,7 +173,7 @@ function makeDeps(args: { columnMessage: string | null; columnMode?: 'immediate'
   const autoCommandNotices = (): unknown[] => sendToRenderer.mock.calls
     .filter(([channel]) => channel === IPC.TASK_AUTO_COMMAND_RESULT)
     .map(([, notice]) => notice);
-  return { tasks, sessionRepo, engine, context, events, scheduleKeystrokes, submitContent, autoCommandNotices, sessionEvents };
+  return { tasks, sessionRepo, engine, context, events, scheduleKeystrokes, submitContent, autoCommandNotices, sessionEvents, deliveryDetails };
 }
 
 async function runSpawn(
@@ -371,6 +373,25 @@ describe('spawnAgent when the concurrency cap queued the session', () => {
 
     await vi.waitFor(() => expect(deps.submitContent).toHaveBeenCalledWith(ADOPTED_SESSION_ID, TEMPLATE_PROMPT, expect.anything()));
     expect(deps.autoCommandNotices()).toEqual([]);
+  });
+
+  // The run log said "Sent" for a message that only rides a queued command and
+  // has not reached the agent, so a user read an unrun column as done.
+  it('answers the column message with the queued detail, not Sent, when its spawn queued', async () => {
+    const deps = makeDeps({ columnMessage: '/merge-pull-request', typedOpening: null });
+    deps.context.sessionManager.getSession.mockReturnValue({ id: ADOPTED_SESSION_ID, status: 'queued' });
+
+    await runSpawn(deps, makeHandle(), true);
+
+    expect(deps.deliveryDetails).toEqual([QUEUED_WITH_THE_AGENT]);
+  });
+
+  it('answers the column message with no detail, which logs Sent, when its spawn is running', async () => {
+    const deps = makeDeps({ columnMessage: '/merge-pull-request', typedOpening: null });
+
+    await runSpawn(deps, makeHandle(), true);
+
+    expect(deps.deliveryDetails).toEqual([undefined]);
   });
 
   it('never types, and reports nothing, when the queued session ends instead', async () => {

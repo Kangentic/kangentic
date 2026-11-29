@@ -441,7 +441,9 @@ export function lineageHadTurns(params: {
  * launch. `lineage` is newest first, as `resolveResumeLineage` builds it. A later
  * record is a resume, which carries none of its own, or only the messages it was
  * holding. Those stay out: a failed resume puts its held messages back on hold
- * (`settleLaunchRide`), and the next start claims them again.
+ * (`settleLaunchRide`), and the next start claims them again. A queued resume
+ * that never ran is the exception: its prompt is the column's message, and it is
+ * replayed from that record alone (`owedQueuedPromptOf`), never through here.
  *
  * Every record here shares one agent session id. A fresh retry gets a new id, so it
  * heads a lineage of its own, and what it carried is not read past.

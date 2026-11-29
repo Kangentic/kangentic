@@ -1,5 +1,6 @@
 /**
- * Startup recovery of a session whose conversation the agent deleted
+ * Startup recovery of a session that opens on a prompt: one whose conversation
+ * the agent deleted, and a queued resume that still owes its column message
  * (`resumeSuspendedSessions`, src/main/transition-engine/session-startup/resume-suspended.ts).
  * `prepareAgentSpawn` decides the start-over and builds the recap
  * (`startOver: 'expired'`, a `prompt`, `expiredLastActiveAt`); this file pins
@@ -18,6 +19,12 @@
  *   startup builds the recap as the whole prompt for both.
  * - The project's team-shared default base branch reaches `prepareAgentSpawn`,
  *   where it picks the recap's base ref.
+ * - A queued resume that a quit, a crash or a pause ended before its command
+ *   ran owes the column message that command carried (#1235). Its owed prompt
+ *   reaches the preparation only in the column it was written for, a spawn that
+ *   replays it seeds as prompted and records it, a requeued one is stamped
+ *   again, the caller is told so it can settle held messages, and one whose
+ *   command cannot carry it is kept for Resume rather than resumed quiet.
  * - The recap's sources are the project's own (`createExpiredRecapSources(projectId)`),
  *   built once per pass and handed to every record's preparation, so a recap
  *   reads the old conversation's tail and the branch state for real. A
@@ -34,7 +41,9 @@
  * the insert, delete `boardDefaultBaseBranch,` from the `prepareAgentSpawn`
  * input, delete `recapSources,` from it, change `createExpiredRecapSources(projectId)`
  * to another id, or move it inside the per-record loop, and the matching test
- * below fails.
+ * below fails. For an owed column message: drop the `owedPrompt` field from the
+ * startup resume, the `markPromptOwed` re-stamp, the `onOwedPromptReplayed` call
+ * or the `recordKangenticTypedInProject` call, and the matching test fails.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -45,6 +54,7 @@ const sessionRepoGetOrphaned = vi.fn(() => [] as SessionRecord[]);
 const sessionRepoGetInterruptedExited = vi.fn(() => [] as SessionRecord[]);
 const sessionRepoInsertMock = vi.fn();
 const sessionRepoMarkAgentNeverRanMock = vi.fn(() => true);
+const sessionRepoMarkPromptOwedMock = vi.fn(() => true);
 const taskRepoList = vi.fn(() => [] as Task[]);
 const taskRepoUpdateMock = vi.fn();
 const swimlaneRepoList = vi.fn(() => [] as Swimlane[]);
@@ -58,6 +68,13 @@ vi.mock('node:fs', () => ({
 }));
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn(() => ({}) as never) }));
 vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: vi.fn(() => false) }));
+
+// What Kangentic typed into a session, which the turn-end read leaves out of
+// the owner's messages (#1078). Observed, so the replayed prompt's entry is seen.
+const recordKangenticTypedMock = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/automations/turn-end/typed-message-ledger', () => ({
+  recordKangenticTypedInProject: (...args: unknown[]) => recordKangenticTypedMock(...args),
+}));
 
 const retireRecordMock = vi.fn(() => true);
 vi.mock('../../src/main/transition-engine/session-lifecycle', () => ({
@@ -82,6 +99,7 @@ vi.mock('../../src/main/db/repositories/session-repository', () => {
     );
     insert = (...args: unknown[]) => sessionRepoInsertMock(...args);
     markAgentNeverRan = (...args: unknown[]) => sessionRepoMarkAgentNeverRanMock(...args);
+    markPromptOwed = (...args: unknown[]) => sessionRepoMarkPromptOwedMock(...args);
     updateAppliedSettings = vi.fn();
   }
   return { SessionRepository: FakeSessionRepository };
@@ -325,6 +343,9 @@ describe('resumeSuspendedSessions: a recovered session whose conversation expire
 
     await runRecovery(makeSessionManager());
 
+    // Kangentic's own text, so the first turn's move is not counted as the owner's.
+    expect(recordKangenticTypedMock).toHaveBeenCalledWith('proj-1', 'prepared-session', RECAP);
+
     expect(sessionRepoInsertMock).toHaveBeenCalledTimes(1);
     expect(sessionRepoInsertMock).toHaveBeenCalledWith(expect.objectContaining({
       id: 'prepared-session',
@@ -401,6 +422,7 @@ describe('resumeSuspendedSessions: a recovered session that did not expire', () 
 
     expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', resuming: true }));
     expect(sessionRepoInsertMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', prompt: null }));
+    expect(recordKangenticTypedMock).not.toHaveBeenCalled();
     expect(onConversationExpired).not.toHaveBeenCalled();
     expect(isRecapTurn('prepared-session', 1)).toBe(false);
   });
@@ -528,5 +550,137 @@ describe('resumeSuspendedSessions: the recap sources handed to the spawn prepara
     expect(recapSourcesFactory.built).toHaveLength(1);
     expect(preparationInputOf(0).recapSources).toBe(recapSourcesFactory.built[0]);
     expect(preparationInputOf(1).recapSources).toBe(recapSourcesFactory.built[0]);
+  });
+});
+
+describe('resumeSuspendedSessions: a queued resume that still owes its column message (#1235)', () => {
+  const OWED = '/merge-pull-request';
+  const stampedRecord = (laneId: string) => makeRecord({ prompt: OWED, prompt_owed_swimlane_id: laneId });
+  const preparationResumeOf = () => (
+    prepareAgentSpawnMock.mock.calls[0][0] as { resume: { owedPrompt?: string | null } | null }
+  ).resume;
+
+  it('hands the owed message to the preparation while the task is in the column it was queued for', async () => {
+    sessionRepoGetResumable.mockReturnValue([stampedRecord('lane-1')]);
+    latestForTaskByTypeAndIsolation.mockReturnValue(stampedRecord('lane-1'));
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true }));
+
+    await runRecovery(makeSessionManager());
+
+    expect(preparationResumeOf()?.owedPrompt).toBe(OWED);
+  });
+
+  // The message was for the column the task left: Merge's command must never
+  // reach the column the card sits in now.
+  it('hands none once the task is in another column', async () => {
+    sessionRepoGetResumable.mockReturnValue([stampedRecord('lane-merge')]);
+    latestForTaskByTypeAndIsolation.mockReturnValue(stampedRecord('lane-merge'));
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true }));
+
+    await runRecovery(makeSessionManager());
+
+    // The record still resumes, so a null here is the lane check, not an ineligible record.
+    expect(preparationResumeOf()).not.toBeNull();
+    expect(preparationResumeOf()?.owedPrompt ?? null).toBeNull();
+  });
+
+  it('seeds the resume as prompted, records the message, and tells the caller', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true, prompt: OWED, owedPromptReplayed: true }));
+    const sessionManager = makeSessionManager();
+    const onOwedPromptReplayed = vi.fn();
+
+    await runRecovery(sessionManager, { onOwedPromptReplayed });
+
+    expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', resuming: false }));
+    expect(sessionRepoInsertMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', prompt: OWED, status: 'running' }));
+    expect(onOwedPromptReplayed).toHaveBeenCalledWith({ projectId: 'proj-1', taskId: 'task-1', sessionId: 'prepared-session', prompt: OWED });
+    // Read back as the owner's message, the replayed turn's move would count
+    // as one the owner asked for.
+    expect(recordKangenticTypedMock).toHaveBeenCalledWith('proj-1', 'prepared-session', OWED);
+    // Running, so its command ran: nothing is owed any more.
+    expect(sessionRepoMarkPromptOwedMock).not.toHaveBeenCalled();
+  });
+
+  // The incident's recovery queued behind the column's other task a second
+  // time; a second quit before its promotion must not lose the message.
+  it('stamps the new record again when the replay queues behind the column\'s limit', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true, prompt: OWED, owedPromptReplayed: true }));
+    const sessionManager = makeSessionManager();
+    sessionManager.spawn.mockResolvedValue({ id: 'prepared-session', status: 'queued' });
+
+    await runRecovery(sessionManager);
+
+    expect(sessionRepoInsertMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', status: 'queued' }));
+    expect(sessionRepoMarkPromptOwedMock).toHaveBeenCalledWith('prepared-session', 'lane-1');
+  });
+
+  it('tells the caller nothing for a recap, which also carries a prompt', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ startOver: 'expired', prompt: RECAP, expiredLastActiveAt: EXPIRED_LAST_ACTIVE_AT }));
+    const onOwedPromptReplayed = vi.fn();
+
+    await runRecovery(makeSessionManager(), { onOwedPromptReplayed });
+
+    expect(onOwedPromptReplayed).not.toHaveBeenCalled();
+    expect(sessionRepoMarkPromptOwedMock).not.toHaveBeenCalled();
+  });
+
+  // A quiet resume would retire the record that holds the message.
+  it('keeps the record for Resume when its resume command cannot carry the message', async () => {
+    sessionRepoGetResumable.mockReturnValue([stampedRecord('lane-1')]);
+    latestForTaskByTypeAndIsolation.mockReturnValue(stampedRecord('lane-1'));
+    prepareAgentSpawnMock.mockResolvedValue({ ok: false, reason: 'owed-prompt-typed' });
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const sessionManager = makeSessionManager();
+
+    await runRecovery(sessionManager);
+
+    expect(sessionManager.spawn).not.toHaveBeenCalled();
+    expect(retireRecordMock).not.toHaveBeenCalled();
+    expect(sessionManager.registerSuspendedPlaceholder).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-1' }));
+    // The log names why the record was kept, not just that it was.
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Owed column message cannot ride the resume command'));
+  });
+
+  // The replayed message lives only on the record, so a failed spawn must not
+  // retire it. A spawn that fails for any other reason is retired (the control).
+  it('keeps the record for Resume when the replay\'s spawn is rejected', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true, prompt: OWED, owedPromptReplayed: true }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const sessionManager = makeSessionManager();
+    sessionManager.spawn.mockRejectedValue(new Error('pty host gone'));
+
+    await runRecovery(sessionManager);
+
+    expect(retireRecordMock).not.toHaveBeenCalled();
+    expect(sessionManager.registerSuspendedPlaceholder).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-1' }));
+  });
+
+  it('retires the record when a spawn that owed no message is rejected (the control)', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const sessionManager = makeSessionManager();
+    sessionManager.spawn.mockRejectedValue(new Error('pty host gone'));
+
+    await runRecovery(sessionManager);
+
+    expect(retireRecordMock).toHaveBeenCalledWith(expect.anything(), 'record-1');
+    expect(sessionManager.registerSuspendedPlaceholder).not.toHaveBeenCalled();
+  });
+
+  // Settling the held messages the prompt carries touches the database, and a
+  // throw there must not leave a running agent its task does not point at.
+  it('tells the caller only after the task names the new session', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true, prompt: OWED, owedPromptReplayed: true }));
+    let taskUpdatesSeenByCallback: unknown[][] = [];
+    const onOwedPromptReplayed = vi.fn(() => {
+      taskUpdatesSeenByCallback = [...taskRepoUpdateMock.mock.calls];
+    });
+
+    await runRecovery(makeSessionManager(), { onOwedPromptReplayed });
+
+    expect(onOwedPromptReplayed).toHaveBeenCalledTimes(1);
+    expect(taskUpdatesSeenByCallback).toContainEqual([{ id: 'task-1', session_id: 'prepared-session' }]);
   });
 });

@@ -19,7 +19,7 @@ import { writeTransaction } from '../transaction';
  * fillTranscriptPath the SessionStart hook's.
  */
 type SessionInsertInput = Omit<SessionRecord,
-  'total_cost_usd' | 'total_input_tokens' | 'total_output_tokens' | 'model_id' | 'model_display_name' | 'used_percentage' | 'applied_model' | 'applied_effort' | 'total_duration_ms' | 'tool_call_count' | 'lines_added' | 'lines_removed' | 'files_changed' | 'tool_breakdown' | 'compaction_count' | 'last_pty_cols' | 'last_pty_rows' | 'result_tokens_read_at' | 'transcript_path' | 'cli_target' | 'start_head_sha' | 'launch_failed_at' | 'agent_never_ran_at' | 'start_blocked_reason' | 'open_turn' | 'carried_owner_turn'
+  'total_cost_usd' | 'total_input_tokens' | 'total_output_tokens' | 'model_id' | 'model_display_name' | 'used_percentage' | 'applied_model' | 'applied_effort' | 'total_duration_ms' | 'tool_call_count' | 'lines_added' | 'lines_removed' | 'files_changed' | 'tool_breakdown' | 'compaction_count' | 'last_pty_cols' | 'last_pty_rows' | 'result_tokens_read_at' | 'transcript_path' | 'cli_target' | 'start_head_sha' | 'launch_failed_at' | 'agent_never_ran_at' | 'prompt_owed_swimlane_id' | 'start_blocked_reason' | 'open_turn' | 'carried_owner_turn'
 > & { cli_target?: string | null; start_head_sha?: string | null; transcript_path?: string | null };
 
 /**
@@ -290,6 +290,7 @@ export class SessionRepository {
       compaction_count: 0,
       launch_failed_at: null,
       agent_never_ran_at: null,
+      prompt_owed_swimlane_id: null,
       start_blocked_reason: null,
       last_pty_cols: null,
       last_pty_rows: null,
@@ -499,6 +500,25 @@ export class SessionRepository {
    */
   clearAgentNeverRan(id: string): void {
     this.db.prepare('UPDATE sessions SET agent_never_ran_at = NULL WHERE id = ?').run(id);
+  }
+
+  /**
+   * Mark a queued resume as owing its prompt in `swimlaneId`, the column it was
+   * written for (`SessionRecord.prompt_owed_swimlane_id`). Only a queued row with
+   * a prompt is marked: a running one has had its command run. A blank prompt
+   * owes nothing, as `owedQueuedPromptOf` reads it.
+   */
+  markPromptOwed(id: string, swimlaneId: string): boolean {
+    const result = this.db.prepare(
+      `UPDATE sessions SET prompt_owed_swimlane_id = ?
+        WHERE id = ? AND status = 'queued' AND prompt IS NOT NULL AND TRIM(prompt) <> ''`
+    ).run(swimlaneId, id);
+    return result.changes > 0;
+  }
+
+  /** Take the owed-prompt mark off a queued record whose command is running now (its promotion). */
+  clearPromptOwed(id: string): void {
+    this.db.prepare('UPDATE sessions SET prompt_owed_swimlane_id = NULL WHERE id = ?').run(id);
   }
 
   /**

@@ -153,6 +153,13 @@ export function resolveSpawnOverrides(
  */
 const OPENING_PROMPT_LABEL = 'its first prompt';
 
+/**
+ * The run log's detail for a column message that rode a spawn queued behind the
+ * column's agent limit: its command, and the message with it, runs at the
+ * promotion. Read by agents (`kangentic_get_automation_runs`), so English.
+ */
+export const QUEUED_WITH_THE_AGENT = 'Queued. It goes with the agent, which starts when the column has room.';
+
 /** The run log's reason for a column message not sent because the task's conversation expired. */
 const EXPIRED_CONVERSATION_SKIP_REASON = 'Not sent. The agent\'s conversation had expired, so it started a new one from a recap and is waiting for you.';
 
@@ -1294,12 +1301,17 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     }
   };
 
-  const deliverToAgent = async (message: string, mode: AutoCommandMode): Promise<void> => {
+  const deliverToAgent = async (message: string, mode: AutoCommandMode): Promise<string | void> => {
     // A recovery move (out of Done) suppresses the column's messages, so
     // everything downstream degrades naturally rather than re-running work.
     if (options.suppressAutoCommand) return;
     if (promptTakenFromRow !== null && promptTakenFromRow === message) {
       promptTakenFromRow = null;
+      // It rode the spawn's command line. A spawn that queued behind the
+      // column's limit has not run that command, so the run log says so rather
+      // than "Sent".
+      const startedSessionId = tasks.getById(task.id)?.session_id;
+      if (startedSessionId && context.sessionManager.getSession(startedSessionId)?.status === 'queued') return QUEUED_WITH_THE_AGENT;
       return;
     }
 

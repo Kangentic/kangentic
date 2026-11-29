@@ -46,6 +46,7 @@ import { wrapWorktreeSetupError } from '../helpers/worktree-setup-error';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import { applyProfileToLane } from '../../transition-engine/column-strategy';
 import { owedPromptOf, resolveResumeLineage } from '../../transition-engine/resume-conversation-guard';
+import { owedQueuedPromptOf } from '../../transition-engine/owed-queued-prompt';
 import { textLeftToType } from '../../transition-engine/resume-prompt-delivery';
 import { forgetRecapSession } from '../../automations/turn-end/recap-turns';
 import { loadTaskProfile } from '../helpers/task-profile';
@@ -404,13 +405,23 @@ export function resumeTaskSession(
                 // A marked resume carries none of its own: the prompt is on the
                 // fresh launch at the far end of its lineage.
                 const failedLaunch = sessionRepo.getLatestForTask(taskId);
+                // A queued resume a Pause, a quit or a crash ended before its
+                // command ran owes the column message that command carried, while
+                // the task is still in that column. A Resume opens on it.
+                const owedColumnPrompt = owedQueuedPromptOf(failedLaunch, current);
+                // Opening a task sends nothing, and a quiet resume would retire
+                // the record that holds the message. It keeps its Resume button.
+                if (owedColumnPrompt && options.plainResume) {
+                  options.plainResume.onDeclined();
+                  return null;
+                }
                 const owedPrompt = failedLaunch?.launch_failed_at
                   ? owedPromptOf(resolveResumeLineage({
                       taskRecords: sessionRepo.listForTaskNewestFirst(taskId),
                       retiringRecordId: failedLaunch.id,
                       resumedAgentSessionId: failedLaunch.agent_session_id ?? failedLaunch.id,
                     }).lineage)
-                  : null;
+                  : owedColumnPrompt;
                 // A launch stopped before its agent ran put its messages back on hold,
                 // and the prompt it owes still holds them, so they are not added again.
                 // A message held since makes the texts differ, and both go out.
@@ -437,7 +448,7 @@ export function resumeTaskSession(
                 };
                 let heldHandedOff = false;
                 try {
-                  const outcome = await engine.resumeSuspendedSession(current, currentLane?.permission_mode, failedLaunch?.launch_failed_at ? true : undefined, opening.prompt, signal, undefined, undefined, engineOverrides);
+                  const outcome = await engine.resumeSuspendedSession(current, currentLane?.permission_mode, (failedLaunch?.launch_failed_at || owedColumnPrompt) ? true : undefined, opening.prompt, signal, undefined, undefined, engineOverrides);
                   if (outcome?.declined) {
                     options.plainResume?.onDeclined();
                     return null;

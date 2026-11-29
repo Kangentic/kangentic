@@ -41,9 +41,11 @@ import { isExpiredRecapSession } from '../automations/turn-end/recap-turns';
  * (`composeOpeningMessage`). Every other start (startup recovery, the legacy
  * Start agent row, a queued session's promotion) and a message held while a
  * start was already under way go out through `flushHeldIfLive`, pasted once
- * the agent's first turn settles. The resume a task's opening makes claims none
- * and waits for the agent to end a turn (`deferHeldUntilTurnEnd`), so opening a
- * task never spends a turn on them. A turn end held by background shells counts.
+ * the agent's first turn settles. A recovery that replays a queued resume's
+ * owed column message settles the held rows that message already carries
+ * (`rideHeldCarriedByReplay`), so they are not pasted after it. The resume a
+ * task's opening makes claims none and waits for the agent to end a turn
+ * (`deferHeldUntilTurnEnd`), so opening a task never spends a turn on them. A turn end held by background shells counts.
  * The agent's Stop landed and it sits at its prompt. A drain can be hours and
  * many turns away.
  *
@@ -366,6 +368,32 @@ function failedLaunchReplaysItsPrompt(ride: HeldClaim): boolean {
     console.error(`[held-messages] Could not read the launch of task ${ride.taskId.slice(0, 8)}:`, error);
     return false;
   }
+}
+
+/**
+ * Startup recovery resumed a queued resume on the column message it still owed
+ * (`owedQueuedPromptOf`), word for word as its queued command carried it. Held
+ * messages that rode that command are in it too, but their rows are still
+ * `held`: the ride lived in memory and a quit forgot it. Claimed here, the ones
+ * the prompt holds ride the new session as they rode the old one and commit
+ * when it runs, so the first-running flush does not paste them a second time.
+ * A message held since makes the texts differ, and then they all stay held and
+ * go out on their own, as `resumeTaskSession` does for an owed prompt.
+ *
+ * Called inside the task lock right after the spawn, before the flush's beat.
+ */
+export function rideHeldCarriedByReplay(
+  context: IpcContext,
+  replay: { projectId: string; taskId: string; sessionId: string; prompt: string },
+): void {
+  const claim = claimHeldMessages(context, replay.projectId, replay.taskId);
+  if (!claim) return;
+  if (replay.prompt.includes(claim.text)) {
+    console.log(`[held-messages] ${claim.ids.length} held message(s) of task ${replay.taskId.slice(0, 8)} ride its owed column message`);
+    commitWhenSessionRuns(context, claim, replay.sessionId);
+    return;
+  }
+  claim.release({ flush: false });
 }
 
 /**

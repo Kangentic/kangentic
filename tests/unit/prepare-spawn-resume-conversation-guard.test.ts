@@ -240,12 +240,20 @@ describe('prepareAgentSpawn downgrades a resume to fresh when the conversation w
     recordCwd?: string;
     /** The permission mode on the record being resumed (`resume.recordPermissionMode`). */
     recordPermissionMode?: string | null;
+    /** The column message a queued resume still owes (`resume.owedPrompt`). */
+    owedPrompt?: string | null;
+    /** The `session_type` of the record being resumed (`resume.sessionType`). */
+    resumeSessionType?: string;
+    /** The agent's own latest conversation on the track, as `getLatestForTaskByTypeAndIsolation` answers. */
+    ownAgentRecord?: SessionRecord;
   } = {}) {
     const taskRecords = options.taskRecords;
     const listForTaskNewestFirst = vi.fn((_taskId: string) => taskRecords ?? []);
+    const getLatestForTaskByTypeAndIsolation = vi.fn((_taskId: string, _sessionType: string, _isolatedSwimlaneId: string | null) => options.ownAgentRecord);
     const sessionRepo = {
       updateAgentSessionId: vi.fn(),
       ...(taskRecords ? { listForTaskNewestFirst } : {}),
+      ...(options.ownAgentRecord ? { getLatestForTaskByTypeAndIsolation } : {}),
     };
     const tasksUpdate = vi.fn();
     const result = await prepareAgentSpawn({
@@ -265,6 +273,8 @@ describe('prepareAgentSpawn downgrades a resume to fresh when the conversation w
         recordId: RECORD_ID,
         recordCwd: options.recordCwd,
         ...(options.recordPermissionMode !== undefined ? { recordPermissionMode: options.recordPermissionMode } : {}),
+        ...(options.owedPrompt !== undefined ? { owedPrompt: options.owedPrompt } : {}),
+        ...(options.resumeSessionType !== undefined ? { sessionType: options.resumeSessionType } : {}),
       },
       sessionRepo,
       recapSources: options.recapSources,
@@ -610,6 +620,99 @@ describe('prepareAgentSpawn downgrades a resume to fresh when the conversation w
       writeEmptyStatusFile(RECORD_ID);
       expect(await builtKeepFlag({ recordPermissionMode: 'acceptEdits' })).toBe(false);
       expect((buildCommandMock.mock.calls[0][0] as CommandOptionsSeen).resume).toBe(false);
+    });
+  });
+
+  // #1235: a resume queued behind a full column carried the column's message on
+  // its command line, and a quit before its promotion left the agent resumed at
+  // a quiet prompt with no turn, so no turn-end row ever moved the card.
+  describe('a queued resume that still owes its column message', () => {
+    const OWED = '/merge-pull-request';
+    const deliveryAdapter = adapter as typeof adapter & { resumePromptDelivery?: 'command-line' | 'typed' | 'no-resume' };
+
+    beforeEach(() => {
+      deliveryAdapter.resumePromptDelivery = 'command-line';
+    });
+
+    afterEach(() => {
+      delete deliveryAdapter.resumePromptDelivery;
+    });
+
+    it('resumes the conversation with the owed message on its command line', async () => {
+      writeRealConversationStatusFile(RECORD_ID);
+
+      const { result } = await runPrepare({ owedPrompt: OWED });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.resumed).toBe(true);
+      expect(result.data.agentSessionId).toBe(STORED_ID);
+      expect(result.data.prompt).toBe(OWED);
+      expect(result.data.owedPromptReplayed).toBe(true);
+      expect(buildCommandMock.mock.calls[0][0]).toMatchObject({ resume: true, sessionId: STORED_ID, prompt: OWED });
+    });
+
+    it('resumes quiet when nothing is owed (the control)', async () => {
+      writeRealConversationStatusFile(RECORD_ID);
+
+      const { result } = await runPrepare({ owedPrompt: null });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.prompt).toBeNull();
+      expect(result.data.owedPromptReplayed).toBe(false);
+    });
+
+    // A quiet resume would retire the record that holds the message, so the
+    // caller keeps it for Resume, whose engine types the message in.
+    it('refuses, building no command, when the agent\'s resume command cannot carry a prompt', async () => {
+      writeRealConversationStatusFile(RECORD_ID);
+      deliveryAdapter.resumePromptDelivery = 'typed';
+
+      const { result } = await runPrepare({ owedPrompt: OWED });
+
+      expect(result).toEqual({ ok: false, reason: 'owed-prompt-typed' });
+      expect(buildCommandMock).not.toHaveBeenCalled();
+    });
+
+    it('refuses when the owed message is too long for the resume command line', async () => {
+      writeRealConversationStatusFile(RECORD_ID);
+
+      const { result } = await runPrepare({ owedPrompt: 'Review this. '.repeat(600) });
+
+      expect(result).toEqual({ ok: false, reason: 'owed-prompt-typed' });
+      expect(buildCommandMock).not.toHaveBeenCalled();
+    });
+
+    // The column's message is owed whichever of the task's conversations resumes
+    // (resumeForAgent): the record of another agent is swapped for this agent's own.
+    it('keeps the owed message when the resume is rematched to the agent\'s own conversation', async () => {
+      writeRealConversationStatusFile(RECORD_ID);
+      const ownAgentRecord = makeSessionRecord({ id: 'own-agent-record', session_type: 'claude_agent' });
+
+      const { result } = await runPrepare({
+        owedPrompt: OWED,
+        resumeSessionType: 'codex_agent',
+        ownAgentRecord,
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.rematchedRecordId).toBe('own-agent-record');
+      expect(result.data.prompt).toBe(OWED);
+      expect(result.data.owedPromptReplayed).toBe(true);
+    });
+
+    it('leaves a start-over to its own prompt rules', async () => {
+      writeEmptyStatusFile(RECORD_ID);
+
+      const { result } = await runPrepare({ owedPrompt: OWED });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.startOver).toBe('never-started');
+      expect(result.data.owedPromptReplayed).toBe(false);
+      expect(result.data.prompt).toBeNull();
     });
   });
 
