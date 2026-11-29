@@ -50,6 +50,8 @@ sources:
   - resource: src/main/agent/shared/cli-identity.ts
   - resource: scripts/sentry-upload-gate.js
   - resource: src/main/analytics/handled-report.ts
+  - resource: src/main/platform/app-nap-main.ts
+  - resource: src/main/platform/stay-awake-main.ts
   - resource: src/main/browser/wake-clock.ts
   - resource: src/main/browser/display-server.ts
   - resource: src/main/browser/cpu-speed-limit.ts
