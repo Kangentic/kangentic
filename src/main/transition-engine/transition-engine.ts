@@ -124,6 +124,11 @@ export interface SpawnOverrides {
    * continuation at a usage limit, which moves a session to the next account.
    */
   accountId?: string | null;
+  /**
+   * What the agent is told as it starts, with no turn (`CommandOptions.sessionStartContext`): set
+   * only by a move to another account, to name the account (task #1248).
+   */
+  sessionStartContext?: string;
   /** Isolated swimlane to resume/persist. Defaults to null (main session). */
   isolatedSwimlaneId?: string | null;
   /**
@@ -866,6 +871,7 @@ export class TransitionEngine {
       }),
       cliTarget,
       account,
+      ...(input.spawnOverrides?.sessionStartContext ? { sessionStartContext: input.spawnOverrides.sessionStartContext } : {}),
     };
     const inputInAlternateScreen = adapter.firstPromptMayBeTyped?.(commandOptions) === true;
     // Kept off the line, the prompt is handed back, and the caller types it in.

@@ -17,7 +17,9 @@ const sameLink = (left: string, right: string): boolean => artifactKey(left) ===
 
 /** The list as the form shows it: the saved artifacts with the unsaved edits applied. */
 export function previewArtifacts(saved: readonly TaskArtifact[], draft: TaskArtifactChanges): TaskArtifact[] {
-  // `added_at` is never shown, so the preview needs no clock.
+  // A saved row keeps its own `added_at` and `account_id`, which a row naming its account shows
+  // (task #1248). A link added in this edit has no account, so its empty time is never shown, and
+  // the preview needs no clock.
   return applyArtifactChanges({ artifacts: [...saved], dismissed: [] }, { ...draft, source: 'user' }, '').artifacts;
 }
 

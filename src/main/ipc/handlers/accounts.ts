@@ -24,7 +24,8 @@ import { carryRecapAcross, forgetRecapSession, pauseRecapTurnWait } from '../../
 import { AccountLoginRunner } from '../../accounts/account-login';
 import { AccountLoginWatch } from '../../accounts/account-login-watch';
 import { createTaskAccountSwitcher, setTaskAccountSwitcher, type TaskAccountSwitcherHandle } from '../../accounts/account-task-switch';
-import { SessionAccountMover, type RunningSession, type SafePoint } from '../../accounts/account-session-move';
+import { BETWEEN_TOOLS_SAFE_FOR_MS, SessionAccountMover, type RunningSession, type SafePoint } from '../../accounts/account-session-move';
+import { accountMoveDelivery } from '../../accounts/account-move-notice';
 import { AutomaticOrderFollower } from '../../accounts/account-order-follow';
 import { sessionsCanMove } from '../../accounts/account-support';
 import { AccountService, setAccountService } from '../../accounts/account-service';
@@ -243,6 +244,21 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
   /** The account a task's live session runs on, or null when it has none. */
   const liveAccountOf = (taskId: string): string | null => liveSessionOf(taskId)?.accountId ?? null;
 
+  /**
+   * How a session moved to `accountId` is told it changed accounts (task #1248), for every move:
+   * the account named as it starts where its agent can take that, else the notice, with no account
+   * named, in front of the prompt the move sends anyway.
+   */
+  const moveDelivery = (sessionId: string, accountId: string, prompt: string | undefined): { prompt: string | undefined; sessionStartContext?: string } => {
+    const agentName = context.sessionManager.getSessionAgentName(sessionId);
+    const account = repository.getById(accountId);
+    return accountMoveDelivery({
+      deliversSessionStartContext: agentName ? agentRegistry.get(agentName)?.deliversSessionStartContext === true : false,
+      accountName: account ? accountDisplayName(account) : null,
+      prompt,
+    });
+  };
+
   /** Restarts a task's session in place on `accountId`, resuming its conversation. */
   const restartTaskOn = (
     session: { sessionId: string; taskId: string; projectId: string },
@@ -268,12 +284,15 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     // the task row, the same source the waiting delivery reads, so a replacement that is queued
     // rather than running still takes the mark.
     const taskSessionId = (): string | null => getProjectRepos(context, session.projectId).tasks.getById(session.taskId)?.session_id ?? null;
+    // Every move says so: the mover's, the continuation's and the per-task switch's (task #1248).
+    const delivery = moveDelivery(session.sessionId, accountId, prompt);
     const restart = await carryRecapAcross(
       session.sessionId,
       () => restartSessionForSettingsChange(context, session.projectId, projectPath, session.taskId, {
         phase: 'switching-account',
-        resumePrompt: prompt,
+        resumePrompt: delivery.prompt,
         accountId,
+        ...(delivery.sessionStartContext ? { sessionStartContext: delivery.sessionStartContext } : {}),
       }),
       taskSessionId,
     );
@@ -414,8 +433,18 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
   // Running sessions follow the account order (task #1200): Automatic's new top account, or the
   // account Switch to named. Each session moves at its first safe point, never mid-tool.
   const sessionManager = context.sessionManager;
-  /** Each session's last tool call that ended, while nothing of its own has started since. */
-  const lastToolEnd = new Map<string, string>();
+  /** Each session's last tool call that ended, and when, while nothing of its own has started since. */
+  const lastToolEnd = new Map<string, { toolUseId: string; endedAt: number }>();
+  /**
+   * The call a session is between, while that call ended within `BETWEEN_TOOLS_SAFE_FOR_MS`
+   * (task #1248). Later than that, the agent's next model request may already be running, and a
+   * restart throws it away, so the session waits for its next tool end or its turn end.
+   */
+  const freshToolEnd = (sessionId: string): string | undefined => {
+    const ended = lastToolEnd.get(sessionId);
+    if (!ended || Date.now() - ended.endedAt > BETWEEN_TOOLS_SAFE_FOR_MS) return undefined;
+    return ended.toolUseId;
+  };
   /**
    * The last tool call whose results the transcript was read to hold, per session. Written results
    * stay written, so a second look at the same call needs no second read.
@@ -431,18 +460,20 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
   const stillAt = (sessionId: string, point: Exclude<SafePoint, null>, toolUseId: string | undefined): boolean => {
     const quick = quickSafePointOf(sessionId);
     if (point === 'idle') return quick === 'idle';
-    return quick === 'mid-turn' && toolUseId !== undefined && lastToolEnd.get(sessionId) === toolUseId;
+    return quick === 'mid-turn' && toolUseId !== undefined && freshToolEnd(sessionId) === toolUseId;
   };
   const isMainAgentEvent = (event: SessionEvent): boolean => !event.subagentId;
   /**
    * Mid-turn, a session is safe only once its transcript holds every result of the message whose
    * call just ended: Claude writes a result 130 ms to 2.4 s after the call's PostToolUse (measured
-   * for task #1200). An agent that cannot say moves at its turn end.
+   * for task #1200). An agent that cannot say moves at its turn end. A call that ended longer ago
+   * than `BETWEEN_TOOLS_SAFE_FOR_MS` is no safe point, whatever the transcript holds; `stillAt`
+   * asks the age again after the read.
    */
   const safePoint = async (sessionId: string): Promise<SafePoint> => {
     const quick = quickSafePointOf(sessionId);
     if (quick !== 'mid-turn') return quick;
-    const toolUseId = lastToolEnd.get(sessionId);
+    const toolUseId = freshToolEnd(sessionId);
     if (toolUseId !== undefined && resultsWrittenFor.get(sessionId) === toolUseId) return 'between-tools';
     const session = sessionManager.getSession(sessionId);
     const agentName = sessionManager.getSessionAgentName(sessionId);
@@ -494,10 +525,15 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
       // A session cut between two tools is told to continue; one whose turn was over hears nothing.
       const prompt = point === 'between-tools' ? CONTINUE_PROMPT : undefined;
       // Asked again just before the stop, under any lock.
-      const toolUseId = lastToolEnd.get(running.sessionId);
+      const toolUseId = lastToolEnd.get(running.sessionId)?.toolUseId;
       const stillSafe = (): boolean => stillAt(running.sessionId, point, toolUseId);
-      if (running.kind === 'command-terminal') return restartCommandTerminalOn(context, running.sessionId, accountId, prompt, stillSafe);
-      if (running.kind === 'workflow') return restartWorkflowAgentOn(context, running.ownerId, accountId, prompt, stillSafe);
+      if (running.kind !== 'task') {
+        // A task session is told inside `restartTaskInLock`, which the continuation and the switch share.
+        const delivery = moveDelivery(running.sessionId, accountId, prompt);
+        return running.kind === 'command-terminal'
+          ? restartCommandTerminalOn(context, running.sessionId, accountId, delivery.prompt, stillSafe, delivery.sessionStartContext)
+          : restartWorkflowAgentOn(context, running.ownerId, accountId, delivery.prompt, stillSafe, delivery.sessionStartContext);
+      }
       return withTaskLock(running.ownerId, async () => {
         if (!stillSafe()) return 'deferred';
         const moved = await restartTaskInLock({ sessionId: running.sessionId, taskId: running.ownerId, projectId: running.projectId }, accountId, prompt);
@@ -510,7 +546,7 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
   sessionManager.on('event', (sessionId: string, event: SessionEvent) => {
     if (isMainAgentEvent(event)) {
       if (event.type === EventType.ToolEnd && event.toolId) {
-        lastToolEnd.set(sessionId, event.toolId);
+        lastToolEnd.set(sessionId, { toolUseId: event.toolId, endedAt: Date.now() });
         mover.noteToolEnded(sessionId);
       } else if (event.type === EventType.ToolEnd) {
         // A call that ended with no id cannot be checked in the transcript: wait for the turn end.

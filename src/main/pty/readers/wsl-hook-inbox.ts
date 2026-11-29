@@ -51,6 +51,24 @@ export interface WslHookInboxOptions {
 
 const POLL_INTERVAL_MS = 250;
 
+/**
+ * The reply a `session-start-context` request's spec carries (`{ reply }`, base64 JSON, as
+ * `encodeHookSpec` writes it), printed as one JSON line, as the node bridge's `replyJson` does.
+ * Nothing for a spec it cannot read.
+ */
+export function fixedReplyOf(encodedSpec: string): string {
+  let spec: unknown;
+  try {
+    spec = JSON.parse(Buffer.from(encodedSpec, 'base64').toString('utf8'));
+  } catch {
+    // report-ok: a spec Kangentic wrote itself; one it cannot read answers nothing, as the node bridge does.
+    return '';
+  }
+  if (typeof spec !== 'object' || spec === null || !('reply' in spec)) return '';
+  const reply = (spec as { reply: unknown }).reply;
+  return typeof reply === 'object' && reply !== null ? JSON.stringify(reply) : '';
+}
+
 /** The bridge's error log for this session, as the node bridge names it. */
 function bridgeErrorLogPath(eventsOutputPath: string): string {
   return path.join(path.dirname(eventsOutputPath), 'events-bridge.error.log');
@@ -342,6 +360,9 @@ export class WslHookInbox {
     const kind = record.head as WslHookReplyKind;
     if (kind === 'background-shell-hint') {
       return backgroundShellHintReply(record.argument, record.stdin) ?? '';
+    }
+    if (kind === 'session-start-context') {
+      return fixedReplyOf(record.argument);
     }
     if (kind === 'browser-policy') {
       // The spec names Kangentic's config file by this machine's path, which

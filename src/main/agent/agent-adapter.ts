@@ -367,6 +367,12 @@ export interface CommandOptions {
    * through `buildSessionEnv`. Null or absent: the agent's own login, as before accounts.
    */
   account?: ResolvedAccount | null;
+  /**
+   * Text the agent is told as its session starts, with no turn of its own (task #1248): the
+   * account a moved session now runs on. Only an adapter that says `deliversSessionStartContext`
+   * reads it; any other leaves it unread, and its caller falls back to the prompt.
+   */
+  sessionStartContext?: string;
 }
 
 /** Agent-agnostic spawn options - renames `cliPath` to `agentPath`. */
@@ -1428,6 +1434,15 @@ export interface AgentAdapter {
     untilMs?: number | null;
     place?: CliPlace | null;
   }): Promise<Record<string, number> | null>;
+
+  /**
+   * Optional: the adapter hands `CommandOptions.sessionStartContext` to the model as the session
+   * starts, a resumed one included, with no turn of its own (task #1248). A session moved to
+   * another account is told the account this way; for an agent without it, the move puts the
+   * notice, with no account named, in front of the prompt it sends anyway, and an idle move tells
+   * it nothing.
+   */
+  readonly deliversSessionStartContext?: boolean;
 
   /**
    * Optional: whether the agent's transcript already holds the result of every tool call in the

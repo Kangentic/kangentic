@@ -6,7 +6,7 @@ import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { interpolateTemplate } from '../../shared/template-utils';
 import { toClaudeModelArgument } from './model-display-name';
 import { peekModelPickerAliasIds } from './model-picker-probe';
-import { buildHooks, CLAUDE_BACKGROUND_SHELL_HINT_SPEC, CLAUDE_BRIDGE_SHELL, CLAUDE_PLAN_APPROVAL_SPEC, claudeBrowserPolicySpec } from './hook-manager';
+import { buildHooks, CLAUDE_BACKGROUND_SHELL_HINT_SPEC, CLAUDE_BRIDGE_SHELL, CLAUDE_PLAN_APPROVAL_SPEC, claudeBrowserPolicySpec, claudeSessionStartContextReply } from './hook-manager';
 import {
   BROWSER_POLICY_PROMPT,
   browserPolicyMatcher,
@@ -691,12 +691,30 @@ export class CommandBuilder {
           ? wslHookReplyCommand(wslHooks, place, 'browser-policy', encodeHookSpec(browserPolicySpec))
           : buildBrowserPolicyCommand(CLAUDE_BRIDGE_SHELL, toForwardSlash(resolveBridgeScript('browser-policy-bridge')), browserPolicySpec),
       };
+      // The account notice (task #1248). A local CLI's SessionStart event hook prints it. A WSL or
+      // SSH CLI's events go through the transport, which prints nothing, so it gets the notice
+      // from a reply request of its own instead.
+      const sessionStartContext = options.sessionStartContext;
+      let sessionStartHooks: { sessionStartContext?: string; sessionStartContextCommand?: string } = {};
+      if (sessionStartContext) {
+        sessionStartHooks = wslHooks && place
+          ? {
+            sessionStartContextCommand: wslHookReplyCommand(
+              wslHooks,
+              place,
+              'session-start-context',
+              encodeHookSpec({ reply: claudeSessionStartContextReply(sessionStartContext) }),
+            ),
+          }
+          : { sessionStartContext };
+      }
       merged.hooks = buildHooks(eventBridge, eventsPath, baseSettings.hooks || {}, {
         capturePromptText: options.capturePromptText === true,
         planApprovalCommand,
         planToolApprovalCommand,
         backgroundShellHintCommand,
         browserPolicy,
+        ...sessionStartHooks,
         ...(wslHooks && place
           ? { eventCommand: (eventType: string, ...directives: string[]) => wslHookEventCommand(wslHooks, place, eventType, ...directives) }
           : {}),

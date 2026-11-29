@@ -34,6 +34,8 @@ interface AccountsState {
    * so an empty list means nothing is saved yet, not that no agent has accounts.
    */
   checked: boolean;
+  /** The name each removed account had, by its id, for the artifact links it published (task #1248). */
+  removedNames: Record<string, string>;
   /** Usage reads the tab started that have not landed yet. The usage cards show a spinner meanwhile. */
   usageReads: number;
   /** The sign-in running in the dialog; null when none is open. */
@@ -74,6 +76,23 @@ export function accountNameFor(cards: readonly AgentAccountsCard[], accountId: s
     return accountDisplayName(account);
   }
   return null;
+}
+
+/**
+ * The name an artifact link's account goes by, for the artifacts menu and edit form (task #1248):
+ * the account as Settings > Accounts names it, whatever its agent's account count, else the name a
+ * removed account had. Null when neither knows the id (another computer, a database reset).
+ */
+export function artifactAccountNameFor(
+  cards: readonly AgentAccountsCard[],
+  removedNames: Readonly<Record<string, string>>,
+  accountId: string,
+): string | null {
+  for (const card of cards) {
+    const account = card.accounts.find((candidate) => candidate.id === accountId);
+    if (account) return accountDisplayName(account);
+  }
+  return removedNames[accountId] ?? null;
 }
 
 /**
@@ -134,6 +153,7 @@ const accountsStoreInitializer: StateCreator<AccountsState> = (set, get) => {
   cards: [],
   loaded: false,
   checked: false,
+  removedNames: {},
   usageReads: 0,
   login: null,
   loginEnded: null,
@@ -152,7 +172,7 @@ const accountsStoreInitializer: StateCreator<AccountsState> = (set, get) => {
       const answer = await window.electronAPI.accounts?.list();
       if (answer && ordinal > accountsModuleState.appliedOrdinal) {
         accountsModuleState.appliedOrdinal = ordinal;
-        set({ cards: answer.cards, checked: answer.checked, loaded: true });
+        set({ cards: answer.cards, checked: answer.checked, removedNames: answer.removedNames ?? {}, loaded: true });
       }
     } catch (error) {
       // report-ok: main's IPC wrap reports a handler's rejection, and the cards on screen stay.

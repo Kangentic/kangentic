@@ -43,10 +43,16 @@ interface SeedTask {
   branchName?: string;
   /** A completed task: it sits in the Done column's archive, with a report to open. */
   archived?: boolean;
+  /** Stored rows in place of `artifacts`, for a row with a name, a source, a time or an account. */
+  artifactRows?: Array<{ url: string; name: string | null; source: string; added_at: string; name_from?: string; account_id?: string }>;
 }
 
 interface Seed {
   tasks: SeedTask[];
+  /** The Settings > Accounts cards the mock lists (`window.__mockAccountCards`). */
+  accountCards?: Array<{ agent: string; accounts: Array<{ id: string; email: string }> }>;
+  /** The names removed accounts had, by id (`window.__mockRemovedAccountNames`). */
+  removedAccountNames?: Record<string, string>;
   config?: Record<string, unknown>;
   /** The window size; the default is wide enough that nothing folds. */
   viewport?: { width: number; height: number };
@@ -54,8 +60,10 @@ interface Seed {
 
 function preConfigScript(seed: Seed): string {
   return `
+    if (${JSON.stringify(seed.accountCards ?? null)}) window.__mockAccountCards = ${JSON.stringify(seed.accountCards ?? null)};
+    if (${JSON.stringify(seed.removedAccountNames ?? null)}) window.__mockRemovedAccountNames = ${JSON.stringify(seed.removedAccountNames ?? null)};
     window.__mockPreConfigure(function (state) {
-      var seed = ${JSON.stringify(seed)};
+      var seed =${JSON.stringify(seed)};
       var timestamp = new Date().toISOString();
       state.projects.push({
         id: '${PROJECT_ID}', name: 'Artifacts Test', path: '/mock/artifacts-test', github_url: null,
@@ -84,7 +92,7 @@ function preConfigScript(seed: Seed): string {
           created_at: timestamp, updated_at: timestamp,
           pr_number: entry.prNumber || null,
           pr_url: entry.prNumber ? 'https://github.com/owner/repo/pull/' + entry.prNumber : null,
-          artifacts: entry.artifacts.map(function (url) {
+          artifacts: entry.artifactRows || entry.artifacts.map(function (url) {
             return { url: url, name: null, source: 'user', added_at: timestamp };
           }),
         };
@@ -741,6 +749,177 @@ test.describe('Artifacts on the other surfaces', () => {
     const flyout = page.getByTestId('kebab-artifacts-flyout');
     await expect(flyout).toBeVisible();
     await expect(flyout.locator('[data-artifact-url]')).toHaveCount(3);
+  });
+});
+
+// Task #1248: a session moved to another account published its canvas again under the same title.
+// The menu listed two identical rows, the old one first, and the owner opened the one their
+// account could not reach. What a user loses if this goes: rows that say nothing about which
+// account opens each, or the newer copy listed second.
+test.describe('Artifacts published from two accounts', () => {
+  const OLD_CANVAS = 'https://claude.ai/artifact/Old0canvasAaaaaaaaaaaa';
+  const NEW_CANVAS = 'https://claude.ai/artifact/New0canvasBbbbbbbbbbbb';
+  const TITLE = 'PR #965 review: slash opening slot and Script import source';
+  const ACCOUNT_CARDS = [{ agent: 'claude', accounts: [{ id: 'account-a', email: 'dev@example.com' }, { id: 'account-b', email: 'dev.second@example.com' }] }];
+  const publishRow = (url: string, accountId: string, addedAt: string) => (
+    { url, name: TITLE, name_from: 'publish', source: 'publish', added_at: addedAt, account_id: accountId }
+  );
+
+  test('the menu names each account under its link, newer publish first, and the edit form puts the link on the second line', async () => {
+    test.setTimeout(45_000);
+    const page = await openBoard({
+      accountCards: ACCOUNT_CARDS,
+      tasks: [
+        {
+          id: 'task-moved',
+          title: 'Moved mid-work',
+          lane: 'To Do',
+          artifacts: [],
+          artifactRows: [
+            publishRow(OLD_CANVAS, 'account-a', '2026-11-29T17:08:20.000Z'),
+            { url: FIGMA, name: null, source: 'user', added_at: '2026-11-29T17:10:00.000Z' },
+            publishRow(NEW_CANVAS, 'account-b', '2026-11-29T17:12:16.000Z'),
+          ],
+        },
+        {
+          id: 'task-one-account',
+          title: 'One account',
+          lane: 'To Do',
+          artifacts: [],
+          artifactRows: [
+            publishRow(OLD_CANVAS, 'account-a', '2026-11-29T17:08:20.000Z'),
+            publishRow(NEW_CANVAS, 'account-a', '2026-11-29T17:12:16.000Z'),
+          ],
+        },
+      ],
+    });
+
+    await test.step('the menu lists the newer publish first, each with its account, and no tool column', async () => {
+      await chip(page, 'task-moved').click();
+      await expect(menu(page)).toBeVisible();
+      const rows = menuRows(page);
+      await expect(rows).toHaveCount(3);
+      await expect(rows.nth(0)).toHaveAttribute('data-artifact-url', NEW_CANVAS);
+      await expect(rows.nth(1)).toHaveAttribute('data-artifact-url', OLD_CANVAS);
+      await expect(rows.nth(0).getByTestId('artifact-row-account')).toContainText('dev.second@example.com');
+      await expect(rows.nth(1).getByTestId('artifact-row-account')).toContainText('dev@example.com');
+      // The link nobody published names no account, and no row spells its tool out or a place suffix.
+      await expect(rows.nth(2).getByTestId('artifact-row-account')).toHaveCount(0);
+      for (let index = 0; index < 3; index += 1) {
+        await expect(rows.nth(index)).not.toContainText('Claude');
+        await expect(rows.nth(index)).not.toContainText('(2)');
+      }
+      await page.keyboard.press('Escape');
+      await expect(menu(page)).toBeHidden();
+    });
+
+    await test.step('a task whose links came from one account names none', async () => {
+      await chip(page, 'task-one-account').click();
+      await expect(menuRows(page)).toHaveCount(2);
+      await expect(menu(page).getByTestId('artifact-row-account')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(menu(page)).toBeHidden();
+    });
+
+    await test.step('the edit form shows the account, and the link under the name', async () => {
+      await openEditor(page, 'task-moved');
+      const rows = page.getByTestId('artifact-row');
+      await expect(rows).toHaveCount(3);
+      const first = rows.nth(0);
+      await expect(first).toHaveAttribute('data-artifact-url', NEW_CANVAS);
+      await expect(first.getByTestId('artifact-row-account')).toContainText('dev.second@example.com');
+      const nameBox = await first.getByTestId('artifact-name').boundingBox();
+      const linkBox = await first.getByTestId('artifact-link').boundingBox();
+      expect(nameBox && linkBox && linkBox.y > nameBox.y + nameBox.height / 2).toBe(true);
+    });
+  });
+
+  // One boot for three reads: the removed-name fallback, a link-only row's account line in the edit
+  // form, and the actions menu's flyout. Each step leaves nothing open for the next.
+  test('a removed account keeps its name, a link-only row keeps its account line, and the actions menu names the accounts', async () => {
+    test.setTimeout(45_000);
+    const longTitle = 'A task whose title is long enough to claim the header at the narrowest window the app allows';
+    const page = await openBoard({
+      accountCards: ACCOUNT_CARDS,
+      removedAccountNames: { 'account-gone': 'former@example.com' },
+      tasks: [
+        {
+          id: 'task-removed',
+          title: 'Account removed',
+          lane: 'To Do',
+          artifacts: [],
+          artifactRows: [
+            publishRow(OLD_CANVAS, 'account-gone', '2026-11-29T17:08:20.000Z'),
+            publishRow(NEW_CANVAS, 'account-b', '2026-11-29T17:12:16.000Z'),
+          ],
+        },
+        {
+          id: 'task-link-only',
+          title: 'Link only',
+          lane: 'To Do',
+          artifacts: [],
+          artifactRows: [
+            publishRow(OLD_CANVAS, 'account-a', '2026-11-29T17:08:20.000Z'),
+            // A publish row with no name of its own: the row is its link, and the account line still follows it.
+            { url: NEW_CANVAS, name: null, source: 'publish', added_at: '2026-11-29T17:12:16.000Z', account_id: 'account-b' },
+          ],
+        },
+        {
+          id: 'task-flyout',
+          title: longTitle,
+          lane: 'Code Review',
+          artifacts: [],
+          running: true,
+          artifactRows: [
+            publishRow(OLD_CANVAS, 'account-a', '2026-11-29T17:08:20.000Z'),
+            publishRow(NEW_CANVAS, 'account-b', '2026-11-29T17:12:16.000Z'),
+          ],
+        },
+      ],
+    });
+
+    await test.step('the menu names an account that was removed from Settings by the name it had', async () => {
+      await chip(page, 'task-removed').click();
+      await expect(menu(page)).toBeVisible();
+      const rows = menuRows(page);
+      await expect(rows).toHaveCount(2);
+      await expect(rows.nth(0)).toHaveAttribute('data-artifact-url', NEW_CANVAS);
+      await expect(rows.nth(0).getByTestId('artifact-row-account')).toContainText('dev.second@example.com');
+      await expect(rows.nth(1).getByTestId('artifact-row-account')).toContainText('former@example.com');
+      await page.keyboard.press('Escape');
+      await expect(menu(page)).toBeHidden();
+    });
+
+    await test.step('the edit form draws the account under a publish row that has no name', async () => {
+      await openEditor(page, 'task-link-only');
+      const rows = page.getByTestId('artifact-row');
+      await expect(rows).toHaveCount(2);
+      const linkOnlyRow = page.locator(`[data-testid="artifact-row"][data-artifact-url="${NEW_CANVAS}"]`);
+      await expect(linkOnlyRow.getByTestId('artifact-name')).toHaveCount(0);
+      await expect(linkOnlyRow.getByTestId('artifact-link')).toBeVisible();
+      await expect(linkOnlyRow.getByTestId('artifact-row-account')).toContainText('dev.second@example.com');
+      // xterm-free edit form, but the dialog dismisses on a document-level Escape either way.
+      await page.evaluate(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      await dialog(page).waitFor({ state: 'hidden', timeout: 3000 });
+    });
+
+    await test.step('the actions menu flyout names the account of each row', async () => {
+      await page.setViewportSize({ width: 900, height: 700 });
+      await card(page, 'task-flyout').getByText(longTitle).first().click();
+      await dialog(page).waitFor({ state: 'visible', timeout: 5000 });
+      await expect(dialog(page).getByTestId('artifacts-button')).toHaveCount(0);
+      await dialog(page).getByRole('button', { name: 'Actions', exact: true }).click();
+      // Hover opens the flyout; a click races the pointer's own enter (see the fold test above).
+      await page.getByTestId('kebab-artifacts-button').hover();
+      const flyout = page.getByTestId('kebab-artifacts-flyout');
+      await expect(flyout).toBeVisible();
+      const rows = flyout.locator('[data-artifact-url]');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.nth(0).getByTestId('artifact-row-account')).toContainText('dev.second@example.com');
+      await expect(rows.nth(1).getByTestId('artifact-row-account')).toContainText('dev@example.com');
+    });
   });
 });
 

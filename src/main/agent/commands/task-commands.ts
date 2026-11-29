@@ -1424,10 +1424,18 @@ export function handleMoveTaskToProject(
     // The task's links go with it. Who added each is not carried: the new row
     // records them as the user's, which is who asked for the move. Where a name
     // came from is, so a publish title or a borrowed name still gives way to the
-    // next publish there. The links taken off it go too, or the description's
-    // own would be detected back.
+    // next publish there. So is the account a link was published from (task
+    // #1248), which still names who can open it. The links taken off it go too,
+    // or the description's own would be detected back.
     ...(task.artifacts.length > 0
-      ? { artifacts: task.artifacts.map((artifact) => ({ url: artifact.url, name: artifact.name, ...(artifact.name_from ? { nameFrom: artifact.name_from } : {}) })) }
+      ? {
+        artifacts: task.artifacts.map((artifact) => ({
+          url: artifact.url,
+          name: artifact.name,
+          ...(artifact.name_from ? { nameFrom: artifact.name_from } : {}),
+          ...(artifact.account_id ? { accountId: artifact.account_id } : {}),
+        })),
+      }
       : {}),
     dismissedArtifacts: sourceTaskRepo.getDismissedArtifacts(task.id),
     createdAt: task.created_at,

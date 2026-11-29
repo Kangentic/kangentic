@@ -130,9 +130,11 @@ the task's terminal while its agent is running. Settings > Behavior > Links swap
 Links get onto a task three ways:
 
 - **You add them.** Open the task's edit form, click **Add artifact** under the Branch and Pull
-  request row, and paste a link. Each artifact is a row there: its name, its link, a pencil that
+  request row, and paste a link. Each artifact is a row there: its name over its link, a pencil that
   renames it in place and a remove button. The menu's **Edit artifacts** opens the form with the
-  add field ready.
+  add field ready. When a task's links were published from two agent accounts, the menu and this
+  form also name each link's account and when it was published, and the newer copy of a page comes
+  first.
 - **An agent adds them**, with the `kangentic_update_task` tool, when you ask it to or when it has
   one to share.
 - **Kangentic finds them.** A recognised link in the task's description, a page the agent

@@ -120,6 +120,8 @@ export interface CommandTerminalRestoreStart {
   accountId?: string;
   /** What the resumed agent is told, for a terminal moved mid-turn: it picks the turn up. */
   prompt?: string;
+  /** What the agent is told as it starts, with no turn: the account it was moved to (task #1248). */
+  sessionStartContext?: string;
   /**
    * The slot the caller already holds: a move holds it across the old agent's exit, so no other
    * start takes it meanwhile. The start uses it and releases it, whichever way it ends.
@@ -463,6 +465,8 @@ export async function startCommandTerminal(
         undefined,
         resumeAgentSessionId ? { agentSessionId: resumeAgentSessionId, cwd: projectRoot } : undefined,
       ),
+      // A terminal moved to another account is told so as it starts, with no turn (task #1248).
+      ...(restore?.sessionStartContext ? { sessionStartContext: restore.sessionStartContext } : {}),
     };
     const command = adapter.buildCommand(commandOptions);
 
@@ -584,10 +588,11 @@ export async function restartCommandTerminalOn(
   accountId: string,
   prompt: string | undefined,
   stillSafe: () => boolean,
+  sessionStartContext?: string,
 ): Promise<RestartOutcome> {
   const ended = endCommandTerminalForRestart(context, sessionId, stillSafe);
   if (typeof ended === 'string') return ended;
-  const started = await ended.startAgain({ accountId, prompt });
+  const started = await ended.startAgain({ accountId, prompt, sessionStartContext });
   return started !== null && started.accountId === accountId ? 'moved' : 'failed';
 }
 
@@ -601,7 +606,7 @@ export interface EndedCommandTerminalRestart {
   /** The account it ran on, for a restart that keeps it. */
   readonly accountId: string | null;
   /** Wait for the old agent, then start in the same slot, resuming the conversation. Null when it did not come back. */
-  startAgain(options: { accountId?: string; prompt?: string }): Promise<{ sessionId: string; accountId: string | null } | null>;
+  startAgain(options: { accountId?: string; prompt?: string; sessionStartContext?: string }): Promise<{ sessionId: string; accountId: string | null } | null>;
   giveUp(): void;
 }
 
@@ -697,7 +702,7 @@ export function endCommandTerminalForRestart(
   };
   const move = { stopped: false };
   movingCommandTerminals.set(sessionId, move);
-  const startAgain = async (options: { accountId?: string; prompt?: string }): Promise<{ sessionId: string; accountId: string | null } | null> => {
+  const startAgain = async (options: { accountId?: string; prompt?: string; sessionStartContext?: string }): Promise<{ sessionId: string; accountId: string | null } | null> => {
     if (settled) return null;
     try {
       await exited;
@@ -712,7 +717,14 @@ export function endCommandTerminalForRestart(
       const result = await startCommandTerminal(
         context,
         { projectId: session.projectId, slot, resumeAgentSessionId: agentSessionId },
-        { processTag: session.taskId, grid, reservation, ...(options.accountId ? { accountId: options.accountId } : {}), ...(options.prompt ? { prompt: options.prompt } : {}) },
+        {
+          processTag: session.taskId,
+          grid,
+          reservation,
+          ...(options.accountId ? { accountId: options.accountId } : {}),
+          ...(options.prompt ? { prompt: options.prompt } : {}),
+          ...(options.sessionStartContext ? { sessionStartContext: options.sessionStartContext } : {}),
+        },
       );
       if (move.stopped) {
         context.sessionManager.endCommandTerminal(result.session.id);

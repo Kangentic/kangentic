@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  BETWEEN_TOOLS_SAFE_FOR_MS,
   RECHECK_AFTER_TOOL_END_MS,
   SessionAccountMover,
   type RestartOutcome,
@@ -74,6 +75,13 @@ afterEach(() => {
 });
 
 describe('SessionAccountMover', () => {
+  // Task #1248: the handler's between-tools bound must outlast the last recheck, which fires at
+  // its delay or later and queues behind other looks; a bound at or under it refuses the late
+  // result the recheck exists for. The bound itself is pinned in account-handlers.test.ts.
+  it('keeps a between-tools point safe past the last recheck after a tool end', () => {
+    expect(BETWEEN_TOOLS_SAFE_FOR_MS).toBeGreaterThan(RECHECK_AFTER_TOOL_END_MS[RECHECK_AFTER_TOOL_END_MS.length - 1]);
+  });
+
   it('moves an idle session at once, with nothing sent to it', async () => {
     const target = harness();
     const session = addSession(target, 'idle', 'one');

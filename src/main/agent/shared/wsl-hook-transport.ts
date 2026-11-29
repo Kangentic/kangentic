@@ -58,8 +58,12 @@ export const WSL_HOOK_DIRECTORY_ENV = 'KANGENTIC_WSL_HOOK_DIR';
 /** The header line every published file starts with: the format's version. */
 export const WSL_HOOK_RECORD_VERSION = 'K1';
 
-/** What a `reply` request asks for. Kangentic answers each with the matching bridge's logic. */
-export type WslHookReplyKind = 'plan-approval' | 'background-shell-hint' | 'browser-policy';
+/**
+ * What a `reply` request asks for. Kangentic answers each with the matching bridge's logic.
+ * `session-start-context` prints a fixed reply its spec carries: the account a moved session now
+ * runs on (task #1248), which the node bridge prints through a `replyJson` directive.
+ */
+export type WslHookReplyKind = 'plan-approval' | 'background-shell-hint' | 'browser-policy' | 'session-start-context';
 
 /** The head of an `mcp` request, whose argument line is `<token> <url>` and whose body is one JSON-RPC message. */
 export const WSL_MCP_REQUEST_HEAD = 'mcp';
