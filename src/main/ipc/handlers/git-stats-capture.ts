@@ -5,6 +5,7 @@ import { viaGitRead, GitReadPriority } from '../../git/git-read-queue';
 import { isInsideGitCheckout } from '../../git/git-checks';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import type { SessionRepository } from '../../db/repositories/session-repository';
+import { isClosedConnectionError } from '../../db/sqlite-error';
 import type { UsageHistoryRepository } from '../../db/repositories/usage-history-repository';
 import type { Task } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
@@ -184,7 +185,8 @@ function churnFailureLine(error: unknown): string {
  *   main checkout (`worktreeLostItsGitFile`).
  *
  * No failure reaches the calling finalization flow. A read whose folder was
- * removed under it is logged and skipped; every other failure is reported.
+ * removed under it, or whose write met a database a project delete closed, is
+ * logged and skipped; every other failure is reported.
  */
 export function captureGitChurn(
   task: Task,
@@ -224,9 +226,13 @@ export function captureGitChurn(
       .catch((error: unknown) => {
         // The churn since the last capture never reaches Stats. The read throws on git's
         // failures, and the common one is a worktree removed under it, which is skipped.
-        // The rest (a fatal line the classifier does not know, a failed write) report.
+        // A project delete ends the sessions and then closes the database, so a read that
+        // settles after that writes on a closed handle (Sentry DESKTOP-64). The project is
+        // gone with its Stats, so that is skipped too. The rest (a fatal line the classifier
+        // does not know, any other failed write) report.
         console.warn(`[GIT_STATS] Churn read failed for task ${task.id.slice(0, 8)}: ${churnFailureLine(error)}`);
         if (churnFolderGone(error, gitDir)) return;
+        if (isClosedConnectionError(error)) return;
         handlerStepReporter.report(error, { tags: { area: 'git_stats', step: 'churn_write' } });
       });
   } catch (error) {

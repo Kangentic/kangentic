@@ -870,9 +870,11 @@ in one Sentry org, one triage surface.
     - `git_diff`: `local_only_count`, `linked_commits_read`
     - `git_stats`: `churn_write`, `churn_capture`. `churn_write` skips a read whose folder was
       removed under it or holds no repository (`not_a_repository`, `GitDirectoryMissingError`,
-      `ENOENT` on a folder that is gone). Every failed read, skipped or reported, writes git's
-      first fatal line (or the error's name and code) to the local log under `[GIT_STATS]`, which
-      is not a Sentry breadcrumb.
+      `ENOENT` on a folder that is gone). It also does not report a write that failed on a
+      connection a project delete closed under the read (`isClosedConnectionError`, Sentry
+      DESKTOP-64). Every failed read,
+      skipped or reported, writes git's first fatal line (or the error's name and code) to the
+      local log under `[GIT_STATS]`, which is not a Sentry breadcrumb.
     - `handoff`: `handoff_record`, `handoff_prepare`, `handoff_start`, `handoff_finalize`
     - `mcp_watch`: `connection_check`, `session_start_check`
     - `monitor`: `snapshot_fetch`, `snapshot_push`
@@ -885,7 +887,10 @@ in one Sentry org, one triage surface.
     - `session_metrics`: `metrics_capture`, `workflow_usage_capture`, `pty_grid_write`,
       `transcript_tokens`, `transcript_tool_counts`, `live_result_tokens`,
       `earlier_result_tokens`, `earlier_runs_fill`, `earlier_run_read`, `earlier_run_write`,
-      `tool_breakdown_batch`, `tool_breakdown_flag`
+      `tool_breakdown_batch`, `tool_breakdown_flag`. `transcript_tokens`,
+      `transcript_tool_counts`, `earlier_run_write` and `earlier_result_tokens` do not report a
+      database call that failed on a connection a project delete closed under the read
+      (`isClosedConnectionError`).
     - `session_reconcile`: `settings_suspend`, `settings_respawn`, `reconcile_read`
     - `session_resume`: `resume_on_open`, `on_decided_hook`, `caller_hook`, `resume_miss_mark`
     - `spares`: `sweep_inputs_read`, `startup_sweep`, `referenced_folders_read`
