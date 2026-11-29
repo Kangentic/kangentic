@@ -54,14 +54,16 @@ export class SessionIdScanner {
 
 /**
  * Which capture path delivered an agent session id. `hook` is the agent's own
- * hook payload (`sessionId.fromHook`), `status` its status line, `output` the
+ * hook payload (`sessionId.fromHook`), `status` its status line,
+ * `status_first` a status line's id taken only as the first one
+ * (`SessionUsage.firstCaptureSessionId`, Antigravity), `output` the
  * live PTY stream scan, `scrollback` the suspend-time scan of the whole
  * scrollback, `filesystem` a file the agent wrote, `index` an id worked out
  * from a CLI's session index on a host. `unknown` is an id the row holds that
  * reached no `noteCaptured`. The late report sends it, so a report says which
  * path the id finally came through (Sentry DESKTOP-4J could not).
  */
-export const SESSION_ID_CAPTURE_SOURCES = ['hook', 'status', 'output', 'scrollback', 'filesystem', 'index', 'unknown'] as const;
+export const SESSION_ID_CAPTURE_SOURCES = ['hook', 'status', 'status_first', 'output', 'scrollback', 'filesystem', 'index', 'unknown'] as const;
 export type SessionIdCaptureSource = typeof SESSION_ID_CAPTURE_SOURCES[number];
 
 export interface SessionIdManagerCallbacks {

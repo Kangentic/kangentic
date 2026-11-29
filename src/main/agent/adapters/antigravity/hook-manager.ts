@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import which from 'which';
-import { EventType } from '../../../../shared/types';
+import { EventType, type SessionIdHookLoadEvidence, type SessionIdHookLoadPhase } from '../../../../shared/types';
 import { toForwardSlash } from '../../../../shared/paths';
-import { isKangenticHookCommand, safelyUpdateSettingsFile } from '../../shared/hook-utils';
+import { EVENTS_PATH_FROM_ENVIRONMENT, isKangenticHookCommand, safelyUpdateSettingsFile } from '../../shared/hook-utils';
 import { copyEventBridgeInto } from '../../shared/workspace-bridge-copy';
 import {
   appendPermissionWaitForTool,
@@ -205,8 +205,12 @@ const TOOL_DETAIL_ARGS = ['TargetFile', 'CommandLine', 'DirectoryPath', 'Absolut
 
 /**
  * Build the merged hooks.json content: user hooks preserved, one fresh
- * Kangentic named hook injected. `bridgeToken` and `eventsToken` are the
- * `.agents`-relative space-free tokens produced by the command builder.
+ * Kangentic named hook injected. `bridgeToken` is the `.agents`-relative
+ * space-free token the command builder produced, and `eventsToken` is
+ * `env:KANGENTIC_EVENTS_PATH` on this computer, so the entry is the same for
+ * every session in the folder: agy re-reads the file on every event (measured
+ * on 1.5.19), and an entry naming one session's file took over the hooks of
+ * any other agy running there.
  *
  * Event mapping (agy's six hook events, https://antigravity.google/docs/hooks).
  * Measured on 1.5.13 from a board start with a 2.4k-character opening prompt
@@ -361,6 +365,94 @@ function isNodeOnPath(): boolean {
 /** Path to a workspace's Antigravity hooks file. */
 export function antigravityHooksPath(directory: string): string {
   return path.join(directory, '.agents', 'hooks.json');
+}
+
+/** What `readAgyHookLoadEvidence` is asked about. */
+export interface AgyHookLoadQuestion {
+  cwd: string;
+  eventsOutputPath: string | null;
+  /** `wsl` names the session's WSL hook script in place of the events file; `ssh` keeps its files on the host. */
+  cliTargetKind: 'wsl' | 'ssh' | null;
+  /** `outcome` once the session may have ended: its teardown, or a later spawn in the folder, can rewrite the file by then. */
+  phase: SessionIdHookLoadPhase;
+}
+
+/**
+ * Whether Kangentic's hooks reached agy in this session (`hook_load`), for a session whose id the
+ * capture window did not see (Sentry DESKTOP-4J: agy 1.5.19 sent no hook line for a whole run, with
+ * node on PATH, so the report could not tell a hook agy never ran from one Kangentic never wrote).
+ *
+ * - `events`: the session's events file holds a line.
+ * - `setup`: `<cwd>/.agents/hooks.json` holds a Kangentic entry that reaches this session's events
+ *   file, through `env:KANGENTIC_EVENTS_PATH` or by its own path, and no line came. agy had what it
+ *   needed and ran nothing, or ran it and nothing reached the bridge.
+ * - `none`: the folder holds no Kangentic entry at the window, so no wiring was written (a bridge
+ *   copy with no space-free token skips it).
+ * - `replaced`: the Kangentic entry names another session's events file by path. An earlier build
+ *   wrote the folder's one entry per spawn that way, so a later agy in the same folder took the hooks
+ *   of an earlier one, and agy re-reads the file on every event (measured on 1.5.19).
+ * - `unknown`: a host's files, a WSL session (its entry names a script this cannot derive), a session
+ *   folder that is gone, a file that does not parse, or the outcome's read: by then teardown
+ *   (`removeHooks`) or a sibling may have rewritten the file, so only a line in the events file counts,
+ *   and the window's answer stands.
+ */
+export async function readAgyHookLoadEvidence(question: AgyHookLoadQuestion): Promise<SessionIdHookLoadEvidence> {
+  if (question.cliTargetKind === 'ssh' || !question.eventsOutputPath) return 'unknown';
+  const eventsPath = question.eventsOutputPath;
+  let eventsText: string | null;
+  try {
+    eventsText = await fs.promises.readFile(eventsPath, 'utf-8');
+  } catch (error) {
+    // report-ok: a missing events file is the fixed answer that no line came; any other read failure is `unknown`.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return 'unknown';
+    eventsText = null;
+  }
+  if (eventsText !== null && eventsText.trim().length > 0) return 'events';
+  if (!(await folderExists(path.dirname(eventsPath)))) return 'unknown';
+  if (question.cliTargetKind === 'wsl' || question.phase === 'outcome') return 'unknown';
+  let hooksText: string;
+  try {
+    hooksText = await fs.promises.readFile(antigravityHooksPath(question.cwd), 'utf-8');
+  } catch (error) {
+    // report-ok: no hooks file at the window means Kangentic wrote none; any other read failure is `unknown`.
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'none' : 'unknown';
+  }
+  let root: unknown;
+  try {
+    root = JSON.parse(hooksText);
+  } catch {
+    // report-ok: a hooks file that does not parse says nothing about which session it serves.
+    return 'unknown';
+  }
+  if (!root || typeof root !== 'object' || Array.isArray(root)) return 'unknown';
+  const entry = (root as AntigravityHooksFile)[KANGENTIC_HOOK_NAME];
+  if (!entry) return 'none';
+  const commandTokens = kangenticHandlerCommands(entry).map((command) => command.split(/\s+/));
+  // The entry every local spawn writes names the events file through the hook's environment,
+  // so it is this session's wiring whichever session wrote it.
+  if (commandTokens.some((tokens) => tokens.includes(EVENTS_PATH_FROM_ENVIRONMENT))) return 'setup';
+  // An entry from a build that named the file by path: this session's, or another's.
+  const eventsToken = spaceFreeAgentsToken(question.cwd, eventsPath);
+  return eventsToken !== null && commandTokens.some((tokens) => tokens.includes(eventsToken)) ? 'setup' : 'replaced';
+}
+
+/** Every handler command in a named hook, grouped or flat. */
+function kangenticHandlerCommands(entry: AntigravityNamedHook): string[] {
+  const flat = [entry.SessionStart, entry.PreInvocation, entry.PostInvocation, entry.Stop]
+    .flatMap((handlers) => handlers ?? []);
+  const grouped = [entry.PreToolUse, entry.PostToolUse]
+    .flatMap((groups) => groups ?? [])
+    .flatMap((group) => group.hooks ?? []);
+  return [...flat, ...grouped].map((handler) => handler.command).filter((command): command is string => typeof command === 'string');
+}
+
+async function folderExists(folder: string): Promise<boolean> {
+  try {
+    return (await fs.promises.stat(folder)).isDirectory();
+  } catch {
+    // report-ok: a folder that cannot be read is answered as gone, which the caller reads as `unknown`.
+    return false;
+  }
 }
 
 /**

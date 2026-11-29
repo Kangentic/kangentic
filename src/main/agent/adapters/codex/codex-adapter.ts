@@ -373,6 +373,10 @@ export class CodexAdapter implements AgentAdapter {
       // A signed-out Codex opens on its sign-in screen: a frame, and no
       // conversation to give an id for (Sentry DESKTOP-36's recurrence).
       loginEvidence: codexLoginEvidence,
+      // Codex writes its rollout, and so has an id, only once a prompt starts the first
+      // turn: an untouched terminal wrote none on 0.171.0 (Windows). So an untouched Command
+      // Terminal's `present` store is another Codex's rollout in the folder (DESKTOP-36).
+      conversationStartsAtFirstPrompt: true,
     },
     sessionHistory: {
       locate: CodexSessionHistoryParser.locate,

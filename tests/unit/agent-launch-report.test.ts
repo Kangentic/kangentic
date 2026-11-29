@@ -54,7 +54,8 @@ import os from 'node:os';
 import path from 'node:path';
 import conptyCaptures from '../fixtures/conpty-cmd-failures.json';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
-import type { ManagedSession } from '../../src/main/pty/session-registry';
+import { isSyntheticSessionEvent, type ManagedSession } from '../../src/main/pty/session-registry';
+import { EventType, IdleReason, PromptReason, type SessionEvent } from '../../src/shared/types';
 import { HostRequestUnansweredError, noteHostRequestWait } from '../../src/main/remote/link/host-request-unanswered-error';
 import { fromPtyHostError, toPtyHostError } from '../../src/main/pty/host/protocol';
 import { SESSION_ID_CAPTURE_SOURCES } from '../../src/main/pty/lifecycle/session-id-manager';
@@ -909,9 +910,10 @@ describe('the session id capture reports', () => {
     sessionOverrides: Partial<ManagedSession>,
     outcome: Parameters<typeof reportSessionIdCaptureOutcome>[1],
     storeCheck: (() => Promise<SessionIdStoreEvidence>) | null = null,
+    options: { conversationStartsAtFirstPrompt?: boolean } = {},
   ): Promise<void> {
     const pastWindow = session({ resuming: false, ...sessionOverrides });
-    noteSessionIdCaptureWindowPassed(pastWindow, storeCheck);
+    noteSessionIdCaptureWindowPassed(pastWindow, storeCheck, null, null, options);
     reportSessionIdCaptureOutcome(pastWindow.id, outcome, 'running');
     await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalled());
   }
@@ -957,6 +959,8 @@ describe('the session id capture reports', () => {
       session_status: 'running',
       agent_ran_for_s: 'not_run',
       agent_life_s: 'not_run',
+      agent_ran_by: 'not_run',
+      user_input: 'no',
       fs_scan: 'empty',
       id_store: 'present',
       login: 'unknown',
@@ -1495,6 +1499,7 @@ describe('the session id capture reports', () => {
         sessionIdCreation: 'not_asked',
         firstOutputAt: STARTED_AT_MS + 900,
         agentRanAt: STARTED_AT_MS + 5_000,
+        agentRanBy: 'synthetic_event',
         exitedAt: STARTED_AT_MS + 34_000,
         ...overrides,
       });
@@ -1540,6 +1545,9 @@ describe('the session id capture reports', () => {
         session_status: 'exited',
         agent_ran_for_s: '15-30',
         agent_life_s: '15-30',
+        // The DESKTOP-4Z shape: the PTY's stand-in for shell output is what said it ran.
+        agent_ran_by: 'synthetic_event',
+        user_input: 'no',
         fs_scan: 'empty',
         id_store: 'absent',
         login: 'signed_in',
@@ -1551,6 +1559,7 @@ describe('the session id capture reports', () => {
         other_from: 'unknown',
         place: 'local',
         launcher: 'none',
+        typed_route: 'none',
         command_head: 'unknown',
         command_head_since_detection: 'unknown',
         shell_printed: 'before_launch',
@@ -2002,6 +2011,32 @@ describe('the session id capture reports', () => {
     });
   });
 
+  // Sentry DESKTOP-4Z: a cmd line that printed one error and ran nothing read as an agent that ran,
+  // because the PTY tracker's stand-in for any shell output counts. `agent_ran_by` says which sign it was.
+  describe('which sign said the agent ran', () => {
+    it.each<[string, Partial<ManagedSession>, string]>([
+      ['the stand-in for shell output', { agentRanAt: STARTED_AT_MS + 1_000, agentRanBy: 'synthetic_event' }, 'synthetic_event'],
+      ['the agent\'s first frame', { agentRanAt: STARTED_AT_MS + 1_000, agentRanBy: 'alt_screen' }, 'alt_screen'],
+      ['a run whose sign was not recorded', { agentRanAt: STARTED_AT_MS + 1_000 }, 'unknown'],
+      ['an agent that never showed it ran', {}, 'not_run'],
+    ])('reads %s', async (_label, overrides, expected) => {
+      await settle({ agentName: 'codex', ...overrides }, never);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent_ran_by: expected });
+    });
+
+    it.each<[string, Pick<SessionEvent, 'type' | 'detail'>, boolean]>([
+      ['the PTY tracker\'s stand-in prompt', { type: EventType.Prompt, detail: PromptReason.PtyActivity }, true],
+      ['its prompt-match idle', { type: EventType.Idle, detail: IdleReason.Prompt }, true],
+      ['its silence idle', { type: EventType.Idle, detail: IdleReason.Silence }, true],
+      ['the watchdog idle', { type: EventType.Idle, detail: IdleReason.Timeout }, true],
+      ['a hook\'s prompt', { type: EventType.Prompt }, false],
+      ['a hook\'s permission idle', { type: EventType.Idle, detail: IdleReason.Permission }, false],
+      ['a hook\'s tool start', { type: EventType.ToolStart }, false],
+    ])('counts %s as synthetic: %s', (_label, event, expected) => {
+      expect(isSyntheticSessionEvent(event)).toBe(expected);
+    });
+  });
+
   it('keeps a path or an unrecognized name out of the tags', async () => {
     await settle({ agentName: '/Users/dev/agent', agentCliVersion: '/Users/dev/bin/agent', shell: '/Users/dev/bin/myshell' }, never);
 
@@ -2021,10 +2056,55 @@ describe('the session id capture reports', () => {
       agentName: 'codex',
       agentCliVersion: '0.171.0 (Codex CLI)',
       startPath: 'command_terminal',
+      transient: true,
       openingPrompt: 'none',
       sessionIdCreation: 'not_asked',
       firstOutputAt: STARTED_AT_MS + 900,
     } as const satisfies Partial<ManagedSession>;
+    /** What `SessionManager` passes for Codex, which declares `conversationStartsAtFirstPrompt`. */
+    const codexCapability = { conversationStartsAtFirstPrompt: true } as const;
+
+    // Sentry DESKTOP-36 on 0.65.0: a Command Terminal Codex 0.169.0 on zsh, closed about 100 s in with
+    // no keystroke on its trail. The store read `absent` at the window and `present` at the settle, from
+    // a rollout another Codex wrote in the folder. Nobody typed, so it had no conversation of its own.
+    describe('that the store reads present for anyway', () => {
+      const event065 = {
+        ...untouched,
+        agentCliVersion: '0.169.0 (Codex CLI)',
+        agentRanAt: STARTED_AT_MS + 1_000,
+        agentRanBy: 'alt_screen',
+      } as const satisfies Partial<ManagedSession>;
+      const removedAt100s = { kind: 'never', settledBy: 'removed', settledAt: STARTED_AT_MS + 100_000, filesystemScan: 'empty' } as const;
+      const presentAtSettle = (): (() => Promise<SessionIdStoreEvidence>) => vi.fn<() => Promise<SessionIdStoreEvidence>>()
+        .mockResolvedValueOnce('absent')
+        .mockResolvedValueOnce('present');
+
+      it('sends nothing for a Command Terminal nobody typed into', async () => {
+        const closed = session({ resuming: false, ...event065 });
+        noteSessionIdCaptureWindowPassed(closed, presentAtSettle(), null, null, codexCapability);
+        reportSessionIdCaptureOutcome(closed.id, removedAt100s, null);
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('still reports one somebody typed into, and says so', async () => {
+        await settle({ ...event065, hasUserInput: true }, removedAt100s, presentAtSettle(), codexCapability);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ user_input: 'yes', id_store: 'present', agent_ran_by: 'alt_screen' });
+      });
+
+      it('still reports it for an agent that makes its conversation at launch', async () => {
+        await settle(event065, removedAt100s, presentAtSettle());
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ user_input: 'no', id_store: 'present' });
+      });
+
+      it('still reports a board session, whose injected command never marks input', async () => {
+        await settle({ ...event065, transient: false, startPath: 'board' }, removedAt100s, presentAtSettle(), codexCapability);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ start_path: 'board', id_store: 'present' });
+      });
+    });
 
     it('sends nothing, says so locally, and keeps the agent\'s one report', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -2057,21 +2137,23 @@ describe('the session id capture reports', () => {
       expect(reportHandledError).not.toHaveBeenCalled();
     });
 
+    // These three model a terminal someone typed into whose prompt event was lost, so each
+    // carries `hasUserInput`: without it the untouched rule now explains the terminal.
     it('still reports one whose conversation was made after the window, read again at the settle', async () => {
       const madeLater = vi.fn<() => Promise<SessionIdStoreEvidence>>()
         .mockResolvedValueOnce('absent')
         .mockResolvedValueOnce('present');
-      await settle(untouched, atCeiling, madeLater);
+      await settle({ ...untouched, hasUserInput: true }, atCeiling, madeLater, codexCapability);
 
       expect(reportHandledError).toHaveBeenCalledTimes(1);
-      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ opening_prompt: 'none', prompt_seen: 'no', id_store: 'present' });
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ opening_prompt: 'none', prompt_seen: 'no', user_input: 'yes', id_store: 'present' });
     });
 
     it('still reports one that the window saw a conversation for, when the settle read fails', async () => {
       const failsLater = vi.fn<() => Promise<SessionIdStoreEvidence>>()
         .mockResolvedValueOnce('present')
         .mockRejectedValueOnce(new Error('EACCES'));
-      await settle(untouched, atCeiling, failsLater);
+      await settle({ ...untouched, hasUserInput: true }, atCeiling, failsLater, codexCapability);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ id_store: 'present' });
     });
 
@@ -2079,7 +2161,7 @@ describe('the session id capture reports', () => {
       const failsLater = vi.fn<() => Promise<SessionIdStoreEvidence>>()
         .mockResolvedValueOnce('absent')
         .mockRejectedValueOnce(new Error('EACCES'));
-      await settle(untouched, atCeiling, failsLater);
+      await settle({ ...untouched, hasUserInput: true }, atCeiling, failsLater, codexCapability);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ id_store: 'unknown' });
     });
 
@@ -2147,6 +2229,29 @@ describe('the session id capture reports', () => {
         noteSessionIdCaptureWindowPassed(removed, watchedStoreCheck, async () => 'signed_in');
         reportSessionIdCaptureOutcome(removed.id, removedAt30s, 'running');
         // Both the window's check and the settle's start on a microtask: wait until each has begun.
+        await vi.waitFor(() => expect(storeChecks.length).toBeGreaterThanOrEqual(2));
+        await Promise.all(storeChecks);
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      // DESKTOP-36 on 0.65.0: the rollout in the folder was nobody's this run, so the real check
+      // reads `present` for it. An untouched Command Terminal still had no conversation of its own.
+      it('sends nothing for the untouched terminal when the rollout is nobody\'s, which the real check reads as present', async () => {
+        const { CodexAdapter } = await import('../../src/main/agent/adapters/codex/codex-adapter');
+        const check = new CodexAdapter().runtime.sessionId?.storeEvidence;
+        if (!check) throw new Error('Codex declares no store evidence');
+        const unclaimed = (): Promise<SessionIdStoreEvidence> => check({ cwd: projectFolder, spawnedAt: new Date(Date.now() - 32_000), claimedSessionIds: new Set() });
+        expect(await unclaimed()).toBe('present');
+
+        const removed = session({ resuming: false, ...event063 });
+        const storeChecks: Array<Promise<SessionIdStoreEvidence>> = [];
+        noteSessionIdCaptureWindowPassed(removed, () => {
+          const answer = unclaimed();
+          storeChecks.push(answer);
+          return answer;
+        }, async () => 'signed_in', null, codexCapability);
+        reportSessionIdCaptureOutcome(removed.id, removedAt30s, null);
         await vi.waitFor(() => expect(storeChecks.length).toBeGreaterThanOrEqual(2));
         await Promise.all(storeChecks);
         await flushReportChain();

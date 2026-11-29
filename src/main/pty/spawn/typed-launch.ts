@@ -17,6 +17,7 @@ import {
   AgentBatchShimUnresolvedError,
   AgentCommandTooLongError,
   type AgentStartRefusedError,
+  type BatchShimRefusedFor,
 } from './agent-start-refused';
 import { parseWslShellSpec, type WslShellSpec } from '../process-tag/task-process-tag';
 
@@ -198,10 +199,31 @@ export interface TypedLaunch {
    * agent's start is refused before its PTY (`launchRefusal`).
    */
   refusedShimPath: string | null;
+  /** Why the launch had to get past that head, set with `refusedShimPath`. */
+  refusedFor: BatchShimRefusedFor | null;
+  /**
+   * How the command reaches its program, for the launch report (`typed_route`):
+   * typed as built, through a launcher file, or typed as what a `.cmd` head
+   * would have started (`typedPastBatchShim`).
+   */
+  route: TypedLaunchRoute;
 }
+
+export type TypedLaunchRoute = 'typed' | 'launcher' | 'shim_direct';
 
 /** Written by a spawn in place of a command no launcher can get past a shim. */
 const CMD_LINE_REFUSAL = 'The command line is too long.';
+
+/** Written in place of a command whose shim would hand cmd an operator, and that cannot be read past. */
+const CMD_OPERATOR_REFUSAL = 'The agent launcher could not be read, so it was not started from this shell.';
+
+/**
+ * What cmd acts on in a line it reads: a redirect, a command separator or pipe,
+ * its escape, and a variable. Under PowerShell and Git Bash an argument with no
+ * space reaches a `.cmd` shim's cmd with no quotes around it, so cmd reads these
+ * in it (Sentry DESKTOP-4Z).
+ */
+const CMD_OPERATOR_CHARACTERS = /[<>&|^%]/;
 
 /**
  * Why an agent's start is refused before it has a PTY, or null when it can
@@ -229,7 +251,10 @@ export function launchRefusal(input: {
   if (!shimPath) return null;
   // The shim was read moments ago and could not be resolved. Read again only to
   // name why; a file that changed in between names whatever it says now.
-  return new AgentBatchShimUnresolvedError(input.shimGiveUpDetailOf(shimPath) ?? { gaveUp: 'unreadable' });
+  return new AgentBatchShimUnresolvedError(
+    input.shimGiveUpDetailOf(shimPath) ?? { gaveUp: 'unreadable' },
+    input.typedLaunch?.refusedFor ?? 'too_long',
+  );
 }
 
 /**
@@ -283,8 +308,20 @@ function launcherFormFor(shellName: string): { fileName: string; run: (quotedPat
   return { fileName: 'launch.sh', run: (quotedPath) => `eval "$(cat ${quotedPath})"` };
 }
 
-function typedLaunchOf(typedLine: string, launcher: TypedLaunch['launcher'], refusedShimPath: string | null = null): TypedLaunch {
-  return { typedLine, typedLineBytes: Buffer.byteLength(`${typedLine}\r`, 'utf8'), launcher, refusedShimPath };
+function typedLaunchOf(
+  typedLine: string,
+  launcher: TypedLaunch['launcher'],
+  route: TypedLaunchRoute = launcher ? 'launcher' : 'typed',
+  refusal: { shimPath: string; refusedFor: BatchShimRefusedFor } | null = null,
+): TypedLaunch {
+  return {
+    typedLine,
+    typedLineBytes: Buffer.byteLength(`${typedLine}\r`, 'utf8'),
+    launcher,
+    refusedShimPath: refusal?.shimPath ?? null,
+    refusedFor: refusal?.refusedFor ?? null,
+    route,
+  };
 }
 
 /**
@@ -387,7 +424,8 @@ function cmdLaunch(sessionDirectory: string, input: TypedLaunchInput, prelude: s
   const contents = cmdLauncherContents(adapted, input.batchShimLaunch);
   // Named rather than typed whole: under 8190 a too-long shim fails with no error.
   if (contents === null) {
-    return typedLaunchOf(`${prelude}echo ${CMD_LINE_REFUSAL}`, null, splitHead(withPlainPercents(adapted)).head);
+    const shimPath = splitHead(withPlainPercents(adapted)).head;
+    return typedLaunchOf(`${prelude}echo ${CMD_LINE_REFUSAL}`, null, 'typed', { shimPath, refusedFor: 'too_long' });
   }
   const filePath = path.join(sessionDirectory, 'launch.cmd');
   // `call` parses its line twice and doubles each caret, so it cannot find a path
@@ -398,33 +436,59 @@ function cmdLaunch(sessionDirectory: string, input: TypedLaunchInput, prelude: s
 }
 
 /**
- * A Windows shell that types every line, with a `.cmd` head past cmd's budget.
+ * A Windows shell that types every line, with a `.cmd` head that cmd would read
+ * wrong: past cmd's budget, or with an operator in its arguments.
  *
  * That head stays only where `resolveShimLaunch` found no sibling or a blocked
- * execution policy, and PowerShell or Git Bash then hands the line to cmd, which
- * runs the shim's `%*` line. Measured with a metacharacter in the prompt's tail: up
- * to 8000 characters ran exact, about 8050 ran nothing and printed nothing, and from
- * 8100 cmd printed "The command line is too long." So past the budget the line
- * starts what the shim would have, which these shells can do with no launcher. The
- * head's words are quoted for the shell, and it adapts them as it did the shim. A
- * shim that runs a `.ps1` starts its PowerShell here too, with the shim's flags. A
+ * execution policy (Windows PowerShell 5.1's default Restricted policy), and
+ * PowerShell or Git Bash then hands the line to cmd, which runs the shim's `%*`
+ * line. cmd reads that line wrong in two ways, and in both the line starts what
+ * the shim would have, which these shells can do with no launcher:
+ *
+ * - **Length.** Measured with a metacharacter in the prompt's tail: up to 8000
+ *   characters ran exact, about 8050 ran nothing and printed nothing, and from 8100
+ *   cmd printed "The command line is too long."
+ * - **An operator** (`CMD_OPERATOR_CHARACTERS`). PowerShell removes its own quotes
+ *   and quotes a native argument again only when it holds whitespace, so a
+ *   `hooks.state={...}` with no space reaches cmd bare. Codex's trust keys spell
+ *   `C:\<session-flags>\config.toml` on Windows, and cmd read `<session-flags...`
+ *   as an input redirect, printed "The system cannot find the file specified." and
+ *   never ran the shim (Sentry DESKTOP-4Z). Measured with an npm-style shim that
+ *   prints its argv, under Windows PowerShell 5.1, pwsh 7 and Git Bash alike: such a
+ *   value failed every time, and ran intact once it held a space, had no `<` or
+ *   `>`, or had node at the head. A `%NAME%` in a prompt is expanded there too,
+ *   since `quoteArg` leaves `%` alone for PowerShell. Starting node and the script
+ *   is exactly what the shim does, so it matches broadly.
+ *
+ * The head's words are quoted for the shell, and it adapts them as it did the shim.
+ * A shim that runs a `.ps1` starts its PowerShell here too, with the shim's flags. A
  * bare `node` or `pwsh` needs no PATHEXT line here: neither shell looks in the
  * working folder.
  *
- * A shim that cannot be read gets the same named refusal as under cmd, from the same
- * budget. Its text is unknown, so the limit is too: a line of 7000 to 8000 bytes that
- * might have run is refused, which beats one that fails with no error.
+ * A shim that cannot be read is refused by name wherever cmd would read the line
+ * wrong: past the budget, as under cmd (`too_long`; its text is unknown, so the
+ * limit is too, and a line of 7000 to 8000 bytes that might have run is refused,
+ * which beats one that fails with no error), and under it when the arguments hold
+ * any operator (`cmd_operator`). A `^` or `%` alone may start the agent with its
+ * argument changed, and Kangentic cannot start it safely from this shell either
+ * way, so it is refused too (the owner's decision on DESKTOP-4Z).
  */
 function typedPastBatchShim(input: TypedLaunchInput, shellName: string, prelude: string, fullLaunch: TypedLaunch): TypedLaunch {
-  if (fullLaunch.typedLineBytes <= CMD_TYPED_LINE_BYTE_BUDGET) return fullLaunch;
   // The command as given, not the adapted line `cmdLauncherContents` splits: this
   // text goes back through `adaptCommandForShell` below.
   const { head, rest } = splitHead(input.command);
   if (!isWindowsBatchShim(head)) return fullLaunch;
+  const pastBudget = fullLaunch.typedLineBytes > CMD_TYPED_LINE_BYTE_BUDGET;
+  if (!pastBudget && !CMD_OPERATOR_CHARACTERS.test(rest)) return fullLaunch;
   const direct = input.batchShimLaunch(head);
-  if (direct === null) return typedLaunchOf(`${prelude}echo ${quoteArg(CMD_LINE_REFUSAL, shellName)}`, null, head);
+  if (direct === null) {
+    if (pastBudget) {
+      return typedLaunchOf(`${prelude}echo ${quoteArg(CMD_LINE_REFUSAL, shellName)}`, null, 'typed', { shimPath: head, refusedFor: 'too_long' });
+    }
+    return typedLaunchOf(`${prelude}echo ${quoteArg(CMD_OPERATOR_REFUSAL, shellName)}`, null, 'typed', { shimPath: head, refusedFor: 'cmd_operator' });
+  }
   const words = shimTargetWords(direct, (word) => quoteArg(word, shellName, { multiline: true }));
-  return typedLaunchOf(prelude + adaptCommandForShell(`${words.join(' ')}${rest}`, shellName, input.platform), null);
+  return typedLaunchOf(prelude + adaptCommandForShell(`${words.join(' ')}${rest}`, shellName, input.platform), null, 'shim_direct');
 }
 
 /**
@@ -446,9 +510,11 @@ export function buildTypedLaunch(input: TypedLaunchInput): TypedLaunch {
     if (fullLaunch.typedLineBytes <= CMD_TYPED_LINE_BYTE_BUDGET || input.sessionDirectory === null) return fullLaunch;
     return cmdLaunch(input.sessionDirectory, input, prelude, adapted);
   }
-  if (fullLaunch.typedLineBytes <= TYPED_LINE_BYTE_BUDGET) return fullLaunch;
   const wslShell = parseWslShellSpec(input.shell);
+  // Before the tty budget, which is a POSIX limit: a `.cmd` head is read wrong
+  // by cmd at any length when an argument holds an operator (DESKTOP-4Z).
   if (!readsPosixTty(wslShell, input.platform)) return typedPastBatchShim(input, shellName, prelude, fullLaunch);
+  if (fullLaunch.typedLineBytes <= TYPED_LINE_BYTE_BUDGET) return fullLaunch;
   if (input.sessionDirectory === null) return fullLaunch;
 
   const { fileName, run } = launcherFormFor(shellName);

@@ -103,22 +103,46 @@ export function parseHelpFeatures(helpText: string): AntigravityHelpFeatures {
   };
 }
 
-/** Run agy and return stdout. An agy installed in a WSL distro (`target`) runs there, through `wsl.exe`. */
-async function runCli(cliPath: string, args: string[], timeoutMs: number, target: CliTarget | null): Promise<string> {
-  if (target) return (await execCliForTarget(target, args, { timeout: timeoutMs, maxBuffer: 1024 * 1024 })).stdout;
+/** Run agy and return both streams. An agy installed in a WSL distro (`target`) runs there, through `wsl.exe`. */
+async function runCliStreams(cliPath: string, args: string[], timeoutMs: number, target: CliTarget | null): Promise<{ stdout: string; stderr: string }> {
+  if (target) return execCliForTarget(target, args, { timeout: timeoutMs, maxBuffer: 1024 * 1024 });
   if (process.platform === 'win32') {
-    const { stdout } = await execAsync(`${quoteCmdExecutable(cliPath)} ${args.join(' ')}`, {
+    return execAsync(`${quoteCmdExecutable(cliPath)} ${args.join(' ')}`, {
       timeout: timeoutMs,
       windowsHide: true,
       maxBuffer: 1024 * 1024,
     });
-    return stdout;
   }
-  const { stdout } = await execFileAsync(cliPath, args, {
+  return execFileAsync(cliPath, args, {
     timeout: timeoutMs,
     maxBuffer: 1024 * 1024,
   });
-  return stdout;
+}
+
+/** Run agy and return stdout. */
+async function runCli(cliPath: string, args: string[], timeoutMs: number, target: CliTarget | null): Promise<string> {
+  return (await runCliStreams(cliPath, args, timeoutMs, target)).stdout;
+}
+
+/**
+ * `agy --help`, from whichever stream carries it. agy 1.5.19 on Windows prints its help to stderr
+ * and nothing to stdout (measured: 3,506 bytes on stderr, exit 0), as Go's `flag` package does by
+ * default. Read from stdout alone, discovery found no `--settings`, `--mode` or `--model`, so every
+ * session ran with no status line, no `auto` mode and no model list (found while measuring Sentry
+ * DESKTOP-4J). A help run that exits non-zero still carries its text on the error, so that is read too.
+ */
+export async function readAgyHelpText(
+  run: () => Promise<{ stdout: string; stderr: string }>,
+): Promise<string> {
+  try {
+    const { stdout, stderr } = await run();
+    return `${stdout}\n${stderr}`;
+  } catch (error) {
+    const streams = error as { stdout?: unknown; stderr?: unknown };
+    const text = [streams.stdout, streams.stderr].filter((value): value is string => typeof value === 'string').join('\n');
+    if (text.trim().length > 0) return text;
+    throw error;
+  }
 }
 
 /**
@@ -174,7 +198,7 @@ async function readAntigravityCapabilities(cliPath: string): Promise<AgentCapabi
   let supportsModelOverride = false;
   let effortLevels: string[] = [];
   try {
-    const helpText = await runCli(cliPath, ['--help'], HELP_TIMEOUT_MS, target);
+    const helpText = await readAgyHelpText(() => runCliStreams(cliPath, ['--help'], HELP_TIMEOUT_MS, target));
     supportsModelOverride = /--model\s/.test(helpText);
     effortLevels = parseEffortLevels(helpText) ?? [];
     helpFeaturesByCliPath.set(cliPath, parseHelpFeatures(helpText));

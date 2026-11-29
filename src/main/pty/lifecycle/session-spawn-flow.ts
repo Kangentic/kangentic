@@ -724,6 +724,7 @@ export async function performSpawn(
     lastPtyGrid: { cols: spawnCols, rows: spawnRows },
     typedLineBytes: typedLaunch?.typedLineBytes ?? null,
     launcherUsed: typedLaunch !== null && typedLaunch.launcher !== null,
+    typedRoute: typedLaunch?.route ?? null,
     launcherPath: typedLaunch?.launcher?.filePath ?? null,
     startPath: input.startPath,
     ...(input.openingPrompt ? { openingPrompt: input.openingPrompt } : {}),

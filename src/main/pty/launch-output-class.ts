@@ -16,7 +16,11 @@ import { finalLinesOf } from '../agent/shared/user-setup-failure';
 export type LaunchOutputClass =
   | 'command_not_found'
   | 'permission_denied'
-  /** The command's own path does not exist. */
+  /**
+   * The command's own path does not exist, or on Windows a cmd redirect named a
+   * file that is not there: cmd prints the same "cannot find the file" for both,
+   * which is how a `<` in a `.cmd` shim's bare argument read (Sentry DESKTOP-4Z).
+   */
   | 'no_such_file'
   /** The command exists, and the interpreter its shebang names does not. */
   | 'bad_interpreter'

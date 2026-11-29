@@ -273,6 +273,10 @@ msgid "If this task is resumed, the worktree will be recreated from the branch's
 msgstr "如果恢复此任务，将根据分支的最新提交重新创建工作树。"
 
 #: src/renderer/components/board/task-card-view.tsx
+msgid "Its launcher could not be read, so it could not start safely from this shell."
+msgstr ""
+
+#: src/renderer/components/board/task-card-view.tsx
 msgid "Its prompt is too long for this agent to start with."
 msgstr "提示词太长，该智能体无法以此启动。"
 

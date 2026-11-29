@@ -43,7 +43,7 @@ import { AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS } from './lifecycle/agen
 import { disposeAdapterAttachment, releaseCommandHold, removeAdapterHooks } from './lifecycle/adapter-lifecycle';
 import { safeKillPty } from './lifecycle/pty-kill';
 import { DEFAULT_PTY_COLS, DEFAULT_PTY_ROWS, performSpawn, type RejoinSpawn } from './lifecycle/session-spawn-flow';
-import { SessionRegistry, toSession, filterCacheByProject, type ManagedSession, type ManagedSessionSummary, type SuspendedPlaceholderInput } from './session-registry';
+import { SessionRegistry, toSession, filterCacheByProject, isSyntheticSessionEvent, type AgentRanSignal, type ManagedSession, type ManagedSessionSummary, type SuspendedPlaceholderInput } from './session-registry';
 import { AgentBatchShimUnresolvedError, AgentStartRefusedError } from './spawn/pty-spawn';
 import type { RemoteHostRequest, RemoteSessionRoute } from '../remote/protocol/messages';
 import type { RemoteSessionRelay } from '../remote/remote-session-relay';
@@ -884,8 +884,9 @@ export class SessionManager extends EventEmitter {
             : null,
           loginEvidence ? () => loginEvidence({ cliPath, cliTarget, accountHome: accountHome ?? null }) : null,
           hookLoadEvidence
-            ? () => hookLoadEvidence({ cwd: session.commandCwd ?? session.cwd, eventsOutputPath: session.eventsOutputPath ?? null, cliTarget, spawnedAt })
+            ? (phase) => hookLoadEvidence({ cwd: session.commandCwd ?? session.cwd, eventsOutputPath: session.eventsOutputPath ?? null, cliTarget, spawnedAt, phase })
             : null,
+          { conversationStartsAtFirstPrompt: session.agentParser?.runtime?.sessionId?.conversationStartsAtFirstPrompt === true },
         );
       },
       onCaptureOutcome: (id, outcome) => {
@@ -982,7 +983,7 @@ export class SessionManager extends EventEmitter {
         const hookSession = event.type === EventType.SessionEnd ? undefined : this.registry.get(sessionId);
         if (hookSession) {
           hookSession.agentHookObservedAt ??= Date.now();
-          this.noteAgentRan(hookSession);
+          this.noteAgentRan(hookSession, isSyntheticSessionEvent(event) ? 'synthetic_event' : 'hook');
         }
         if (event.type === EventType.Prompt) {
           this.tookPrompt.add(sessionId);
@@ -1023,6 +1024,7 @@ export class SessionManager extends EventEmitter {
         // recognised ones on the task as the agent's publish, named by its title.
         this.emit('artifact-links', sessionId, { urls, title, source: 'publish' });
       },
+      agentSessionIdOf: (sessionId) => this.registry.get(sessionId)?.agentSessionId ?? null,
       onAgentSessionId: (sessionId, agentReportedId, options) => {
         // Agent session ID capture covers four cases (the fourth is below):
         // 1. Fresh capture: agent_session_id was null (Codex/Gemini), now captured from hooks/PTY output.
@@ -1039,7 +1041,7 @@ export class SessionManager extends EventEmitter {
         // Every caller here heard the id from the agent or found it in a file the
         // agent wrote. A caller-owned id set at spawn never comes this way.
         session.agentIdReportedAt ??= Date.now();
-        this.noteAgentRan(session);
+        this.noteAgentRan(session, 'session_id');
         // On a host the id comes from the host, and the readers here build paths from it (#913). This is
         // where every such id enters, so none that could climb out of a folder reaches a row or a reader.
         // Below the lines above: the agent did run, and a launch read as never started gets a second turn.
@@ -1452,7 +1454,7 @@ export class SessionManager extends EventEmitter {
         const session = this.registry.get(event.sessionId);
         if (session) {
           session.altScreenEnteredAt ??= Date.now();
-          this.noteAgentRan(session);
+          this.noteAgentRan(session, 'alt_screen');
         }
         // No shell enters the alt buffer, so this is the agent's first frame.
         this.markAgentReady(event.sessionId);
@@ -2054,9 +2056,10 @@ export class SessionManager extends EventEmitter {
   }
 
   /** The agent showed it ran, once. On a retry, that makes this launch a recovery. */
-  private noteAgentRan(session: ManagedSession): void {
+  private noteAgentRan(session: ManagedSession, by: AgentRanSignal): void {
     if (typeof session.agentRanAt === 'number') return;
     session.agentRanAt = Date.now();
+    session.agentRanBy = by;
     logLaunchStep(session, 'agent_ran');
     if (session.startPath === 'retry') reportLaunchRecovered(session);
     this.emit('agent-ran', session.id);

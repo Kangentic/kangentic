@@ -130,6 +130,12 @@ interface SessionTelemetryCallbacks {
     options: { source: SessionIdCaptureSource; conversationMoved?: boolean; inferred?: boolean },
   ): void;
   /**
+   * The agent session id the session's row holds, or null: a caller-owned or
+   * resumed id set at spawn reaches no capture channel. A first-capture-only
+   * status id (`SessionUsage.firstCaptureSessionId`) is never taken over one.
+   */
+  agentSessionIdOf?(sessionId: string): string | null;
+  /**
    * A SessionStart hook named the transcript file of the conversation
    * `agentSessionId` (`SessionStartReport.transcriptPath`). Every hook that
    * carries one is passed on, a sibling process's included, so the listener
@@ -775,6 +781,22 @@ export class SessionTelemetry {
     // write from any other writer stops here, before its usage reaches the
     // cache: an empty sibling's zeros would blank the context bar and reset
     // the heartbeat baseline.
+    // A first-capture-only id (Antigravity's active `conversation_id`): taken while
+    // the session holds no id from any channel or from its spawn, never as a change.
+    // It is a capture like a hook's, so it closes the one-shot channels.
+    const firstCaptureId = usage.firstCaptureSessionId;
+    if (
+      this.callbacks.onAgentSessionId
+      && typeof firstCaptureId === 'string'
+      && firstCaptureId.length > 0
+      && !this.lastReportedAgentSessionIds.has(sessionId)
+      && !this.callbacks.agentSessionIdOf?.(sessionId)
+    ) {
+      this.agentSessionIdChecked.add(sessionId);
+      this.recordReportedId(sessionId, firstCaptureId);
+      this.callbacks.onAgentSessionId(sessionId, firstCaptureId, { source: 'status_first' });
+    }
+
     let conversationSwitched = false;
     if (this.callbacks.onAgentSessionId && usage.sessionId && typeof usage.sessionId === 'string') {
       const previouslyReportedId = this.lastReportedAgentSessionIds.get(sessionId);
