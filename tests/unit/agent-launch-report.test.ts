@@ -54,6 +54,7 @@ import os from 'node:os';
 import path from 'node:path';
 import conptyCaptures from '../fixtures/conpty-cmd-failures.json';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
+import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';
 import { isSyntheticSessionEvent, type ManagedSession } from '../../src/main/pty/session-registry';
 import { EventType, IdleReason, PromptReason, type SessionEvent } from '../../src/shared/types';
 import { HostRequestUnansweredError, noteHostRequestWait } from '../../src/main/remote/link/host-request-unanswered-error';
@@ -640,7 +641,7 @@ function useGoneWrapperShim(): { shimPath: () => string; setPlatform: (platform:
   };
 }
 
-const SHIM_TAG_NAMES = ['batch_shim', 'batch_shim_shape', 'batch_shim_ps1', 'shim_target'] as const;
+const SHIM_TAG_NAMES = ['batch_shim', 'batch_shim_shape', 'batch_shim_ps1', 'shim_target', 'shim_target_kind'] as const;
 
 describe('reportSessionLaunchFailure', () => {
   const COMMAND = "claude --session-id abc 'ship the Acme secret migration'";
@@ -689,7 +690,7 @@ describe('reportSessionLaunchFailure', () => {
       reportSessionLaunchFailure({ session: target, stage: 'never_started', readOutput: async () => CMD_PATH_NOT_FOUND });
       await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
       const tags = reportHandledError.mock.calls[0][1];
-      expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'unparsed', batch_shim_shape: 'absolute_path', shim_target: 'missing' });
+      expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'target_missing', batch_shim_shape: 'absolute_path', shim_target: 'missing', shim_target_kind: 'exe' });
       expect(JSON.stringify(tags)).not.toContain('codex.exe');
     });
 
@@ -706,10 +707,47 @@ describe('reportSessionLaunchFailure', () => {
       return reportHandledError.mock.calls[0][1];
     }
 
-    it('says the target is present when the wrapper\'s quoted target is on disk', async () => {
+    it('says a wrapper whose quoted target is on disk resolves, with no target tags', async () => {
       existsSync.mockReturnValue(true);
       const tags = await sentShimTags({ agentCliPath: wrapper.shimPath() });
-      expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'unparsed', batch_shim_shape: 'absolute_path', shim_target: 'present' });
+      expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'resolves' });
+      expect(tags).not.toHaveProperty('shim_target');
+    });
+
+    it('names whether a present wrapper target is on disk, and its kind, when the wrapper is still refused', async () => {
+      existsSync.mockReturnValue(true);
+      realFs.writeFileSync(wrapper.shimPath(), `@echo off\r\n"C:\\tools\\runner.exe" "${GONE_WRAPPER_TARGET}" %*\r\n`);
+      const tags = await sentShimTags({ agentCliPath: wrapper.shimPath() });
+      expect(tags).toMatchObject({
+        batch_shim: 'unparsed',
+        batch_shim_shape: 'absolute_path',
+        shim_target: 'present',
+        shim_target_kind: 'exe',
+      });
+    });
+
+    // DESKTOP-3Y on 0.65.0: a refused `absolute_path` Claude wrapper said
+    // nothing of its target. The detail comes from the real resolver over the
+    // wrapper on disk, as `launchRefusal` builds it.
+    it('sends the target\'s presence and kind on a start refused before its PTY', () => {
+      const detail = batchShimGiveUpDetailOf(wrapper.shimPath());
+      expect(detail).not.toBeNull();
+      reportPreflightFailure({
+        cause: 'agent_start',
+        agent: 'codex',
+        startPath: 'board',
+        error: new AgentBatchShimUnresolvedError(detail ?? { gaveUp: 'unreadable' }),
+      });
+      const tags = reportHandledError.mock.calls[0][1];
+      expect(tags).toMatchObject({
+        cause: 'batch_shim_unresolved',
+        batch_shim: 'target_missing',
+        batch_shim_shape: 'absolute_path',
+        shim_target: 'missing',
+        shim_target_kind: 'exe',
+        start_refused_reason: 'prompt-too-long',
+      });
+      expect(JSON.stringify(tags)).not.toContain('codex.exe');
     });
 
     it('names a .ps1 target the shim calls with no program, and sends no shim_target for it', async () => {
@@ -1610,9 +1648,10 @@ describe('the session id capture reports', () => {
           expect(tags).toMatchObject({
             cause: 'no_conversation',
             output_class: 'no_such_file',
-            batch_shim: 'unparsed',
+            batch_shim: 'target_missing',
             batch_shim_shape: 'absolute_path',
             shim_target: 'missing',
+            shim_target_kind: 'exe',
           });
           expect(JSON.stringify(tags)).not.toContain('codex.exe');
         });

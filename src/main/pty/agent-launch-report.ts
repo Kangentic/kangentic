@@ -49,13 +49,7 @@ import {
 } from './lifecycle/session-id-manager';
 import { cliIdentitySinceDetection, type CliIdentitySinceDetection } from '../agent/shared/cli-identity';
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
-import {
-  batchShimGiveUpDetailOf,
-  batchShimTargetPresence,
-  isWindowsBatchShim,
-  onceEachShimReader,
-  type BatchShimGiveUpDetail,
-} from '../agent/shared/npm-shim-target';
+import { batchShimGiveUpDetailOf, isWindowsBatchShim, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
 import { WorktreeSetupScriptError } from '../git/worktree-errors';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import { classifyLaunchOutput, isLaunchOutputClass, otherFromOf, type LaunchOutputClass } from './launch-output-class';
@@ -463,9 +457,11 @@ function errorShapeTags(error: unknown): Record<string, string> {
   // A fixed word: why a `.cmd` shim could not be read past (Sentry DESKTOP-3R
   // could not say which shim its user had). With `unparsed`, `batch_shim_shape`
   // says what the shim's program line looked like (DESKTOP-3Y named none), and
-  // with `target_ps1`, `batch_shim_ps1` says which refusal it was.
+  // with `target_ps1`, `batch_shim_ps1` says which refusal it was. An
+  // `absolute_path` wrapper adds `shim_target` and `shim_target_kind`
+  // (DESKTOP-3Y again, on 0.65.0).
   if (error instanceof AgentBatchShimUnresolvedError) {
-    Object.assign(tags, batchShimDetailTags({ gaveUp: error.shimGaveUp, shape: error.shimShape, ps1: error.shimPs1 }));
+    Object.assign(tags, batchShimDetailTags(error.shimDetail()));
     // A fixed word: whether the shim had to be stepped around for length or for an
     // operator cmd would act on in its arguments (DESKTOP-4Z).
     tags.batch_shim_refused_for = error.refusedFor;
@@ -474,11 +470,17 @@ function errorShapeTags(error: unknown): Record<string, string> {
   return tags;
 }
 
-/** The `batch_shim` tag and, when the shim named them, `batch_shim_shape` and `batch_shim_ps1`. */
+/**
+ * The `batch_shim` tag and, when the shim named them, `batch_shim_shape`,
+ * `batch_shim_ps1`, and for an `absolute_path` wrapper `shim_target` (whether
+ * the target it quotes is on disk) and `shim_target_kind`. Fixed words only.
+ */
 function batchShimDetailTags(detail: BatchShimGiveUpDetail): Record<string, string> {
   const tags: Record<string, string> = { batch_shim: detail.gaveUp };
   if (detail.shape) tags.batch_shim_shape = detail.shape;
   if (detail.ps1) tags.batch_shim_ps1 = detail.ps1;
+  if (detail.target) tags.shim_target = detail.target;
+  if (detail.targetKind) tags.shim_target_kind = detail.targetKind;
   return tags;
 }
 
@@ -705,11 +707,11 @@ const SHIM_READ_STAGES: ReadonlySet<LaunchStage> = new Set<LaunchStage>(['agent_
  * 4271-byte line was typed whole, so nothing had read the shim).
  *
  * `batch_shim` is the give-up word, or `resolves` for a shim this would start
- * directly. `batch_shim_shape` and `batch_shim_ps1` follow it as for a refusal,
- * and an `absolute_path` shim adds `shim_target`: whether the target it quotes
- * is on disk. Fixed words only, never the shim's text or a path. Empty off
- * Windows, for a WSL shell or a CLI on a host (whose head is not on this
- * disk), and for a head that is not a batch shim.
+ * directly. `batch_shim_shape`, `batch_shim_ps1`, `shim_target` and
+ * `shim_target_kind` follow it as for a refusal (`batchShimDetailTags`). Fixed
+ * words only, never the shim's text or a path. Empty off Windows, for a WSL
+ * shell or a CLI on a host (whose head is not on this disk), and for a head
+ * that is not a batch shim.
  */
 function batchShimReportTagsOf(session: ManagedSession): Record<string, string> {
   const head = session.agentCliPath;
@@ -717,16 +719,8 @@ function batchShimReportTagsOf(session: ManagedSession): Record<string, string> 
   if (session.hostId || session.cliTarget || parseWslShellSpec(session.shell) !== null) return {};
   // A Windows path, read the same way on any host that runs this.
   if (!path.win32.isAbsolute(head) || !isWindowsBatchShim(head)) return {};
-  // One read of the head serves both questions below.
-  const readFile = onceEachShimReader();
-  const detail = batchShimGiveUpDetailOf(head, { readFile });
-  if (detail === null) return { batch_shim: 'resolves' };
-  const tags = batchShimDetailTags(detail);
-  if (detail.shape === 'absolute_path') {
-    const presence = batchShimTargetPresence(head, { readFile });
-    if (presence) tags.shim_target = presence;
-  }
-  return tags;
+  const detail = batchShimGiveUpDetailOf(head);
+  return detail === null ? { batch_shim: 'resolves' } : batchShimDetailTags(detail);
 }
 
 /**

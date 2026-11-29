@@ -1505,13 +1505,11 @@ in one Sentry org, one triage surface.
   is a `.cmd` shim and a path its chain names was gone. Nothing had read the shim, because the
   4271-byte line was typed whole. So an `agent_exited` or `never_started` report on Windows whose
   class is `no_such_file` and whose head is a batch shim (`isWindowsBatchShim`) on this disk (no WSL
-  shell, no SSH host, no CLI run on another host through `cliTarget`) reads the shim when it reports (`batchShimReportTagsOf`, one read of the head
-  shared by both questions). `batch_shim` is its give-up word as above, or
-  `resolves` for a shim this would start directly, with `batch_shim_shape` and `batch_shim_ps1` as
-  above. An `absolute_path` shim adds `shim_target`, `present` or `missing`, from one `existsSync`
-  of the target it quotes (`batchShimTargetPresence`). `target_missing` then says an npm-shaped
-  shim's own target is gone, and `absolute_path` with `missing` says a wrapper points at a file
-  that is gone. Fixed words only, never the shim's text or a path.
+  shell, no SSH host, no CLI run on another host through `cliTarget`) reads the shim when it reports (`batchShimReportTagsOf`). `batch_shim` is its give-up word as above, or
+  `resolves` for a shim this would start directly, with `batch_shim_shape`, `batch_shim_ps1`,
+  `shim_target` and `shim_target_kind` as for a refusal (below). `target_missing` alone says an
+  npm-shaped shim's own target is gone, and with `absolute_path` and `shim_target=missing` it says a
+  wrapper points at a file that is gone. Fixed words only, never the shim's text or a path.
   On 0.65.0 DESKTOP-4Z said `batch_shim=resolves`, so the shim was readable and its target was on
   disk, and the line was 6629 bytes, under cmd's 7000-byte typed budget. The path was not missing.
   Codex's `hooks.state` trust keys are spelled `C:\<session-flags>\config.toml:...` on Windows, and
@@ -1562,12 +1560,22 @@ in one Sentry org, one triage surface.
   too long, but unlike one it is reported, under the cause `batch_shim_unresolved` whichever path
   started it, because the gap is the launcher's. `batch_shim` names why
   the shim gave up (`unreadable`, `unparsed`, `target_missing`, `target_batch` for a chain of
-  shims past `MAX_SHIM_HOPS`, `target_ps1`, `target_extensionless`, `target_other`, `node_path`).
+  shims past `MAX_SHIM_HOPS` or a `.cmd` a wrapper hands to another program, `target_ps1`,
+  `target_extensionless`, `target_other`, `node_path`, `own_setup` for a wrapper, or a shim before
+  it, that sets a variable of its own, or a wrapper that runs any other command beside its start,
+  such as a `call` or a `cd`).
   With `unparsed`, `batch_shim_shape` says what the program line of the shim that gave up looked
   like (`batchShimShapeOf`), read from its text and never the text itself: `absolute_path` (a quoted
   target that names its drive or share), `env_var_path` (a quoted target under a `%NAME%` other than
   the shim's folder), `unquoted_shim_folder`, `unquoted_program`, `calls_batch` (a `call`, or a
   `.cmd` or `.bat` program), `no_program_line` (no line passes `%*` on) or `other`.
+  An `absolute_path` wrapper is read further (`absoluteWrapperOutcome`) and keeps that shape on
+  whatever word it gives up with. When its target holds no `%`, it adds `shim_target` (`present` or
+  `missing`, one `existsSync` of the target it quotes) and `shim_target_kind` (`exe`, `script_js`,
+  `ps1`, `batch`, `extensionless` or `other`, by the target's extension). `unparsed` with
+  `absolute_path` then means a line this does not repeat exactly: a `%` in the target (with no
+  `shim_target` tags), a runner or a flag in front of the `.exe`, anything after `%*`, two
+  different starts, or a named `node.exe` that is not on disk.
   With `target_ps1`, `batch_shim_ps1` says which of `powerShellLaunchOf`'s refusals it was
   (`BatchShimPs1Refusal`): `own_variable` (a shim of the chain sets a variable of its own),
   `no_start_line` (no line hands the arguments to the script), `after_script` (an argument or a
@@ -1580,7 +1588,11 @@ in one Sentry org, one triage surface.
   DESKTOP-3Y's one `target_not_script` covered every target that was not a program or a script.
   DESKTOP-3Y came back on 0.63.0 as a Claude shim that was `unparsed` and nothing more, and on
   0.64.0 as `target_ps1` and nothing more, after #1119 had started a `.ps1` through the PowerShell
-  its shim names. `batch_shim_ps1` is what says which shape to support next. A
+  its shim names. `batch_shim_ps1` is what says which shape to support next. On 0.65.0 it came back
+  as `unparsed` with `absolute_path`: a Claude wrapper that quotes its target in full. Such a
+  wrapper now starts an `.exe` that is its program, a Node script behind a node, or a `.ps1` through
+  its PowerShell, and one that still cannot be started names its target with `shim_target` and
+  `shim_target_kind`. A
   Post-Worktree Script failure (`WorktreeSetupScriptError`) adds how the script ended, from
   `spawnWithAbort`'s fields: `script_exit` (its exit code), `script_signal` (a `SIG` name, for a
   script something else killed) and `timed_out` (`yes`, `no`). Sentry DESKTOP-3D had none and could

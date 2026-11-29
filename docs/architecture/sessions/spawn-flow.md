@@ -234,8 +234,10 @@ blocks its `.ps1` or the sibling is missing. So:
    starts what the last one starts (Sentry DESKTOP-3Y). A shim whose target is a `.ps1` starts the
    PowerShell the shim names, with the shim's own flags, when its text names one such start and no
    shim of the chain sets `NODE_PATH` or a variable of its own. Any other `.ps1` shim is still
-   refused (the same issue again, on 0.60.0; see
-   [Shells and paths](../../platforms/shells-and-paths.md)). The shim refusal is reported, unlike a
+   refused (the same issue again, on 0.60.0). A wrapper that quotes its target in full (scoop's, or
+   a hand-written `"C:\tools\claude\claude.exe" %*`) starts that `.exe`, Node script or `.ps1`
+   when its line says exactly what it starts, and is refused otherwise (the same issue again, on
+   0.65.0; see [Shells and paths](../../platforms/shells-and-paths.md)). The shim refusal is reported, unlike a
    prompt too long, because a shim the launcher cannot resolve is the launcher's gap; a queued
    promotion reports it too, since no caller does. A prompt too long is never reported, on any path:
    `reportPreflightFailure` counts it (and counts nothing once a quit has begun) and returns before it spends a key (Sentry DESKTOP-3Z).
