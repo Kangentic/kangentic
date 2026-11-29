@@ -27,7 +27,7 @@ The adapter was first verified against a real agy 1.1.13 install (2026-08-16). A
 
 Detection uses the shared `AgentDetector` (via composition) with binary name `agy`. The official installer places the binary at `%LOCALAPPDATA%\agy\bin\agy.exe` on Windows (a fallback path derived from the `LOCALAPPDATA` env var) and `~/.local/bin/agy` on macOS/Linux (covered by `standardUnixFallbackPaths`). `agy --version` prints a bare version number; `parseVersion` requires a leading digit so a foreign tool answering on the same name is rejected.
 
-Capability discovery (`capability-discovery.ts`) reads `agy --help` once per CLI path:
+Capability discovery (`capability-discovery.ts`) reads `agy --help` once per CLI path, from both stdout and stderr, since 1.5.19 prints it to stderr (`readAgyHelpText`, see [Hooks on 1.5.19](#hooks-on-1519)):
 - `--model` turns on the model override, and `agy models` lists the models (`slug<TAB>Display Name`, a network fetch, cached per CLI path).
 - `--effort`'s parenthesized list is the effort levels: `low|medium|high|xhigh|max` on 1.4.12. A line with no list falls back to the `low`, `medium` and `high` the headless flag table documents.
 - `--settings` and the `--mode` values are kept for the command builder (`antigravityHelpFeatures`), which passes either one only when this CLI's help lists it. A CLI path discovery has not read yet counts as an older CLI.
