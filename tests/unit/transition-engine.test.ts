@@ -890,6 +890,30 @@ describe('TransitionEngine - the conversation a resume hands the account service
   });
 });
 
+describe('TransitionEngine - the account a spawn hands the session manager', () => {
+  // The launch report's account_kind tag reads the kind off the session row (Sentry
+  // DESKTOP-2J, a folder account whose bypass launches stopped at a warning).
+  // Red: dropping `accountKind` from executeSpawnAgent's spawn call fails this.
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAdapter.buildCommand.mockImplementation((options: { prompt?: string }) => `claude ${options.prompt ?? ''}`);
+  });
+  afterEach(() => {
+    setAccountService(null);
+  });
+
+  it('names the resolved account and its kind on the spawn', async () => {
+    setAccountService({
+      resolveForSpawn: vi.fn(async () => ({ id: 'account-2', agent: 'claude', kind: 'folder', env: {} })),
+    } as unknown as AccountService);
+
+    const { runSpawn, sessionManager } = makeEngine({});
+    await runSpawn(makeTask());
+
+    expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'account-2', accountKind: 'folder' }));
+  });
+});
+
 describe('TransitionEngine - recorded grid on a resume (executeSpawnAgent chokepoint)', () => {
   // A Resume or a move after a desktop restart has no in-memory predecessor
   // with a grid, so the spawn takes the one recorded on the record it retires.

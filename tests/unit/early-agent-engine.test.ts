@@ -14,6 +14,7 @@ import { TransitionEngine } from '../../src/main/transition-engine/transition-en
 import type { EarlyAgentHandle } from '../../src/main/transition-engine/early-agent';
 import { assessResumeConversationWithEvidence } from '../../src/main/transition-engine/resume-conversation-guard';
 import { resolveShimLaunch } from '../../src/main/agent/shared/shim-launch';
+import { setAccountService, type AccountService } from '../../src/main/accounts/account-service';
 
 const mockAdapter = {
   name: 'claude',
@@ -202,6 +203,23 @@ describe('launchEarlyAgent', () => {
     await engine.launchEarlyAgent({ task: makeTask() as never, worktreePath: WORKTREE, agentOverride: 'claude' });
 
     expect((sessionManager.spawned[0] as SpawnInput & { sessionIdCreation?: string }).sessionIdCreation).toBe('not_asked');
+  });
+
+  // The launch report's account_kind tag reads the kind off the session row (Sentry
+  // DESKTOP-2J), and an adopted early agent keeps the row this spawn made.
+  it('names the resolved account and its kind on the spawn', async () => {
+    setAccountService({
+      resolveForSpawn: vi.fn(async () => ({ id: 'account-2', agent: 'claude', kind: 'folder', env: {} })),
+    } as unknown as AccountService);
+    const sessionManager = makeSessionManager();
+    const { engine } = makeEngine(sessionManager, makeSessionRepo());
+    try {
+      await engine.launchEarlyAgent({ task: makeTask() as never, worktreePath: WORKTREE, agentOverride: 'claude' });
+    } finally {
+      setAccountService(null);
+    }
+
+    expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'account-2', accountKind: 'folder' }));
   });
 
   // Sentry DESKTOP-2M: an early agent is a fresh launch, so once adopted, an end

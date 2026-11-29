@@ -974,6 +974,24 @@ describe('resumeSuspendedSessions: a skipped resume releases its command\'s hold
     expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ resumeEvidence }));
   });
 
+  // The launch report's account_kind tag reads it off the session row (Sentry
+  // DESKTOP-2J), so a recovery spawn that drops it reports a folder account as none.
+  //
+  // Red-green: drop `accountKind: input.accountKind` from the spawn call in
+  // resume-suspended.ts and this fails.
+  it('hands spawn the kind of the account preparation resolved', async () => {
+    prepareAgentSpawnMock.mockResolvedValue({
+      ...preparedResume(),
+      data: { ...preparedResume().data, accountId: 'account-2', accountKind: 'folder' },
+    });
+    const sessionManager = makeSessionManager();
+    sessionManager.spawn.mockResolvedValue({ id: 'prepared-session', status: 'running' });
+
+    await runResume(sessionManager);
+
+    expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'account-2', accountKind: 'folder' }));
+  });
+
   it('reports a spawn that failed as a startup recovery, naming the agent', async () => {
     const sessionManager = makeSessionManager();
     sessionManager.spawn.mockRejectedValue(new Error('pty host down'));
