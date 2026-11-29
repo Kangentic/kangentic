@@ -7,12 +7,14 @@
  * This file pins every branch directly, including the duck-typing decision
  * itself: isSqliteError checks `instanceof Error` before it looks at `code`, so
  * a plain object carrying a SQLITE_* code is deliberately rejected.
+ * isClosedConnectionError is pinned the same way: only a TypeError with the
+ * driver's exact text matches.
  *
  * The module imports nothing, so no mocks are needed here.
  */
 
 import { describe, it, expect } from 'vitest';
-import { isSqliteError, describeSqliteFailure } from '../../src/main/db/sqlite-error';
+import { isSqliteError, isClosedConnectionError, describeSqliteFailure } from '../../src/main/db/sqlite-error';
 
 describe('isSqliteError', () => {
   it('is true for an Error carrying a SQLITE_* code', () => {
@@ -48,6 +50,28 @@ describe('isSqliteError', () => {
 
   it('is false for a plain string', () => {
     expect(isSqliteError('disk I/O error')).toBe(false);
+  });
+});
+
+describe('isClosedConnectionError', () => {
+  // The match against the driver's own error, thrown by a real closed handle, is
+  // proven in run-end-write-closed-project.test.ts. These cases pin what it rejects.
+  const CLOSED_TEXT = 'The database connection is not open';
+
+  it('is true for the TypeError a closed connection throws', () => {
+    expect(isClosedConnectionError(new TypeError(CLOSED_TEXT))).toBe(true);
+  });
+
+  it('is false for a plain Error with the same text', () => {
+    // better-sqlite3 throws a TypeError here. A plain Error carrying the text came
+    // from somewhere else, so a report on it is not silenced.
+    expect(isClosedConnectionError(new Error(CLOSED_TEXT))).toBe(false);
+  });
+
+  it('is false for a TypeError with any other text', () => {
+    // A defect in the write itself is often a TypeError too, and must still report.
+    expect(isClosedConnectionError(new TypeError(`${CLOSED_TEXT} yet`))).toBe(false);
+    expect(isClosedConnectionError(new TypeError("Cannot read properties of undefined (reading 'run')"))).toBe(false);
   });
 });
 
