@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isPlainRecord } from '../agent/shared/plain-record';
 import { safeWriteJson } from '../safe-write';
+import { withoutByteOrderMark } from './byte-order-mark';
 
 /**
  * What the default home held when an account folder was last refreshed (task #1118).
@@ -30,14 +31,6 @@ const RECORD_VERSION = 1;
 
 /** The one part of an entry that is a whole file. */
 const WHOLE_FILE_PART = 'file';
-
-/** U+FEFF, which some Windows editors write at the start of a UTF-8 file. */
-const BYTE_ORDER_MARK = 0xfeff;
-
-/** `text` without a leading byte order mark, which is no content: `JSON.parse` refuses it. */
-export function withoutByteOrderMark(text: string): string {
-  return text.charCodeAt(0) === BYTE_ORDER_MARK ? text.slice(1) : text;
-}
 
 /**
  * The record's own `safeWriteJson` source, apart from the state file's `agent_account_state`.
