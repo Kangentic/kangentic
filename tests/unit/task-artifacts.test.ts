@@ -479,6 +479,12 @@ describe('the account a link was published from', () => {
     expect(items[1].name).toBe(`${TITLE} (2)`);
   });
 
+  it('keeps the order added for a title only one account published, in a task that spans two', () => {
+    const otherAccountPage = row(FIGMA, { name: 'Wireframes', name_from: 'publish', source: 'publish', added_at: LATER, account_id: 'account-b' });
+    const items = listArtifacts([publish(OLD_CANVAS, 'account-a', EARLIER), publish(NEW_CANVAS, 'account-a', LATER), otherAccountPage], nameOf);
+    expect(items.map((item) => item.artifact.url)).toEqual([OLD_CANVAS, NEW_CANVAS, FIGMA]);
+  });
+
   it('keeps a renamed row in its place: its name was chosen, not published', () => {
     const renamed = row(OLD_CANVAS, { name: TITLE, source: 'publish', added_at: EARLIER, account_id: 'account-a' });
     const items = listArtifacts([renamed, publish(NEW_CANVAS, 'account-b', LATER)], nameOf);

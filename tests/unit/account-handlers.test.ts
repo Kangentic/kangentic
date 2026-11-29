@@ -1344,6 +1344,30 @@ describe('moving running sessions: the handler wiring', () => {
         expect(hoisted.restart).toHaveBeenCalledTimes(1);
       });
 
+      // The age is asked again under the task lock: a move that waited there behind another
+      // lifecycle operation would otherwise restart into the request the agent has since sent.
+      it('does not restart when the call aged past the bound while the move waited for the task lock', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(ENDED_AT);
+        const { own, second } = seedMidTurnAgent();
+        register();
+        addWorkingSession(own.id);
+        toolEnded('s1', 'toolu_a');
+        let releaseLock: () => void = () => undefined;
+        const held = withTaskLock('t1', () => new Promise<void>((resolve) => { releaseLock = resolve; }));
+
+        const switching = invoke(IPC.ACCOUNTS_SWITCH_TO, second.id);
+        // Three reads: the first look, its check after the transcript read, and the second look.
+        // The restart now waits behind the held lock.
+        await expect.poll(() => hoisted.activityReads).toBeGreaterThanOrEqual(3);
+        vi.setSystemTime(ENDED_AT + BETWEEN_TOOLS_SAFE_FOR_MS + 100);
+        releaseLock();
+        await held;
+
+        expect(await switching).toMatchObject({ ok: true, moved: 0, pending: 1, failed: 0 });
+        expect(hoisted.restart).not.toHaveBeenCalled();
+      });
+
       it('still moves at once when the call ended within the bound', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(ENDED_AT);

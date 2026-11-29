@@ -608,6 +608,9 @@ describe('AccountService.remove, reorder and switchTo', () => {
     expect(accountService.remove(unnamed.id)).toBe(true);
 
     expect((await accountService.listForTab()).removedNames).toEqual({ [named.id]: 'dev.second@example.com' });
+    // Every open after the first check lands answers from the checked path, which carries them too.
+    await expect.poll(async () => (await accountService.listForTab()).checked).toBe(true);
+    expect((await accountService.listForTab()).removedNames).toEqual({ [named.id]: 'dev.second@example.com' });
   });
 
   it('sets the config to Manual on a drag, writing once, and keeps the other setting', () => {
