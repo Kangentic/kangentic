@@ -35,6 +35,7 @@ import {
   type AgentAccountsConfig,
   type AgentAccountsFollowing,
   type AgentAccountsList,
+  type AgentAccountKind,
 } from './agent-accounts';
 import { COMMAND_RAIL_DEFAULT_WIDTH_PX, type CommandTerminalRailState } from './command-terminal-rail';
 
@@ -7682,6 +7683,17 @@ export type HistoryViewOpenResult =
    */
   | 'unrecognized-view';
 
+/**
+ * A screen an agent CLI draws before it starts and then waits on, named by its
+ * adapter from the CLI's own measured words (`AgentParser.namesStartupScreen`).
+ * Sent as the launch report's `startup_screen` tag, so a launch that showed one
+ * says which instead of `other`.
+ *
+ *  - `bypass_warning`: Claude Code's "running in Bypass Permissions mode" warning.
+ *  - `trust_prompt`: Claude Code's "Is this a project you created or one you trust?".
+ */
+export type AgentStartupScreen = 'bypass_warning' | 'trust_prompt';
+
 /** Minimal parsing interface for agent-specific runtime behavior. */
 export interface AgentParser {
   /**
@@ -7793,6 +7805,11 @@ export interface AgentParser {
    * not exist. See `AgentAdapter.namesMissingConversation`.
    */
   namesMissingConversation?(finalOutput: string, agentSessionId: string): boolean;
+  /**
+   * Optional: the screen this CLI drew before it started, and waited on, that its
+   * output names. See `AgentAdapter.namesStartupScreen`.
+   */
+  namesStartupScreen?(finalOutput: string): AgentStartupScreen | null;
   /**
    * Optional: whether the agent's plan tool approval hook may answer a
    * permission prompt for this tool. The activity gate waits for the hook's
@@ -8863,6 +8880,8 @@ export interface SpawnSessionInput {
   /** The agent account the session runs on (task #1057), so its usage is read as that
    *  account's. Absent for an agent without accounts. */
   accountId?: string | null;
+  /** That account's kind, sent as the launch report's `account_kind` tag. Absent with no account. */
+  accountKind?: AgentAccountKind | null;
   /**
    * The resolved permission mode the session spawns under, the value its
    * record's `permission_mode` gets. Carried on the session because the spawn

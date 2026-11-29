@@ -110,12 +110,20 @@ vi.mock('../../src/main/activity-engine/session-telemetry', () => {
     cancelAgentAbsenceCheck(sessionId: string): void {
       cancelAgentAbsenceCheck(sessionId);
     }
+    // The automated keys guard's other two reasons, neither of which these tests open.
+    getSessionActivity(): string {
+      return 'idle';
+    }
+    getOpenWork(): { toolCalls: unknown[] } {
+      return { toolCalls: [] };
+    }
   }
   return { SessionTelemetry: MockSessionTelemetry };
 });
 
 import { SessionManager } from '../../src/main/pty/session-manager';
 import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
+import { waitForAutomatedKeysClearance } from '../../src/main/pty/automated-keys-guard';
 import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
 import { PTY_HOST_LOST_EXIT_CODE } from '../../src/main/pty/host/pty-host-client';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
@@ -969,6 +977,32 @@ describe('SessionManager agent-absence wiring', () => {
     });
   });
 
+  // Claude can sit at a screen it draws before it starts (its bypass warning, its
+  // trust prompt; Sentry DESKTOP-2J), whose focused choice is "No, exit". An
+  // automated Enter there ends Claude, so no automated key goes in until it starts.
+  describe('automated keys before the agent showed it started', () => {
+    it('are held for an adapter that reports its start, until a hook says it ran', async () => {
+      seedSession({ reportsAgentStart: true });
+      expect(manager.automatedKeysBlocker('session-1')).toBe('the agent has not shown it started');
+
+      const clearance = waitForAutomatedKeysClearance(manager, 'session-1', { timeoutMs: 60_000, source: 'test' });
+      sendAgentEvent('session_start');
+
+      await expect(clearance).resolves.toBe('clear');
+      expect(manager.automatedKeysBlocker('session-1')).toBeNull();
+    });
+
+    it('are not held for an adapter whose silence proves nothing', () => {
+      seedSession({ reportsAgentStart: false });
+      expect(manager.automatedKeysBlocker('session-1')).toBeNull();
+    });
+
+    it('are not held for an agent taken back from a host, which started before the quit', () => {
+      seedSession({ reportsAgentStart: true, agentStartObservedAt: Date.now() });
+      expect(manager.automatedKeysBlocker('session-1')).toBeNull();
+    });
+  });
+
   describe('a retry that worked', () => {
     beforeEach(() => {
       reportHandledError.mockClear();
@@ -1327,6 +1361,25 @@ describe('SessionManager agent-absence wiring', () => {
       const [launch] = manager.abandonedLaunchTags();
       expect(launch).toMatchObject({ ended_by: 'quit', output_class: 'other', other_from: 'shell' });
       expect(JSON.stringify(launch)).not.toContain('ParserError');
+    });
+
+    // Sentry DESKTOP-2J: a Claude launch stopped at its bypass warning. The screen is
+    // kept for the quit, and it names no failure, so the launch is not retired on it.
+    it('keeps the startup screen it read for a quit to record, and leaves the launch to the sweep', async () => {
+      seedSession({
+        reportsAgentStart: true,
+        startedAt: insideStartBound(),
+        firstOutputAt: Date.now() - (SPAWN_GRACE_MS + 3_000),
+        agentParser: { namesStartupScreen: () => 'bypass_warning' } as unknown as ManagedSession['agentParser'],
+      });
+      const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue('the screen Claude drew');
+
+      outputSeen();
+      await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(manager.abandonedLaunchTags()[0]).toMatchObject({ output_class: 'startup_screen', startup_screen: 'bypass_warning' });
+      expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
     });
 
     it('replaces what an earlier read kept when a later read names a cause, and drops who wrote it', async () => {

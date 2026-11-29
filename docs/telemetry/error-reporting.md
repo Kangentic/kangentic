@@ -1536,7 +1536,10 @@ in one Sentry org, one triage surface.
   was handed exists at report time, never the path), `command_head_since_detection` (`same`,
   `changed`, `unknown`, below), `shell_printed` (`none`, `before_launch`,
   `after_launch`, around the spawn's clear), `first_output_s`, `session_age_s` (both buckets),
-  `typed_line_bytes` and `overlay_ceiling`. A report on a session adds `output_class`
+  `typed_line_bytes`, `overlay_ceiling`, `permission_mode` (the session's resolved mode, or `none`)
+  and `account_kind` (`default`, `folder`, `key-file`, or `none` with no account). The last two
+  came with Sentry DESKTOP-2J, whose launches could not say they ran in bypass mode on a folder
+  account. A report on a session adds `output_class`
   (`command_not_found`, `permission_denied`, `no_such_file` (the command's own path, or on
   Windows a cmd redirect whose file is not there, which reads the same "cannot find the file"),
   `bad_interpreter` (the command exists and its shebang's interpreter does not),
@@ -1545,14 +1548,31 @@ in one Sentry org, one triage surface.
   program this machine runs), `bad_cpu_type` (macOS refused the binary for its CPU type, zsh's
   `bad CPU type in executable:`), `killed` (the shell reported the command killed, such as bash's
   and dash's `Killed` or zsh's `killed`), `crashed` (a segmentation fault, bus error, abort or illegal instruction), `unknown_option`, `line_too_long`,
-  `conversation_missing`, `login_required`, `bad_configuration`, `other`, `not_read`, `unreadable`).
+  `conversation_missing`, `startup_screen`, `login_required`, `bad_configuration`, `other`,
+  `not_read`, `unreadable`).
   `login_required` and `bad_configuration` are the user's own setup, so a launch classed as either
-  is counted in Aptabase's `spawn_failed` and never sent (`AgentUserSetupError`, below). Output
-  that is `other` adds `other_from`: `shell` when the last lines hold a PowerShell error record (a
-  line that starts with `CategoryInfo` or `FullyQualifiedErrorId`, so the shell refused the typed
-  line), and `unknown` otherwise. A shell refusing the line and an agent that started and left need
-  different fixes, and both read `other` (Sentry DESKTOP-2J). A class that names a cause has no
-  `other_from`. An ending adds `exit_code`, `exit_signal` and, for `abandoned`, `ended_by`
+  is counted in Aptabase's `spawn_failed` and never sent (`AgentUserSetupError`, below).
+  `startup_screen` is a screen the CLI drew before it started and waited on, named by its adapter
+  (`AgentParser.namesStartupScreen`), and it adds `startup_screen`: `bypass_warning` or
+  `trust_prompt` for Claude Code. Such a screen holds the agent before its hooks, status line and
+  alt screen, so the launch shows no sign it ran. It names no failure (`isIdentifiedFailureClass`
+  is false for it): a person watching can answer it, so the sweep still judges the launch, and it
+  keeps its retry. Output that is `other` adds `other_from`:
+  - `shell`: the last lines hold a PowerShell error record (a line that starts with `CategoryInfo`
+    or `FullyQualifiedErrorId`), or on a POSIX shell a line in the shell's own framing (`bash: `,
+    or zsh's `(eval):1: ` inside the launcher's `eval`) sits ahead of its prompt again. Either way the shell refused the typed line.
+  - `agent_exited`: on a POSIX shell, the typed line's command printed and ended, and the prompt
+    came back. The prompt is what the shell drew before the echoed `clear; ` of the typed line
+    (`buildSpawnClearPrelude`), on the row before the handoff clear, and it came back when the
+    newest line starts with it.
+  - `agent_running`: on a POSIX shell, the prompt did not come back, so the command still holds
+    the terminal.
+  - `unknown`: there is no handoff clear, or no prompt in front of the typed line, as on
+    PowerShell and cmd.
+
+  A shell refusing the line, an agent that started and left, and an agent waiting at a screen need
+  different fixes, and every bash launch of Sentry DESKTOP-2J read `unknown`. A class that names a
+  cause has no `other_from`. An ending adds `exit_code`, `exit_signal` and, for `abandoned`, `ended_by`
   (`pause`, `kill`, `quit`) and `agent_process` (`present`, `absent`, `unknown`). An `abandoned`
   report from a quit adds `quit_by` (below). A pause or kill's `abandoned` report is sent at the
   PTY's exit, after the kill, so its output is read where the launch is ended, beside
@@ -1797,7 +1817,8 @@ in one Sentry org, one triage surface.
   app again is not reported.
 
   Nothing inside the quit can read the host's ring, so the record's `output_class` is the class the
-  start bound's read last found (`checkPendingLaunchOutput`, with `other_from` for `other`), or
+  start bound's read last found (`checkPendingLaunchOutput`, with `other_from` for `other` and
+  `startup_screen` for a screen), or
   `not_read` when none ran, and it names the cause as a kill's class does
   (`reportRecordedAbandonedLaunch`). The ready ceiling could not carry this: a launch whose typed
   line printed anything marks the agent ready and disarms it, which is DESKTOP-2N's

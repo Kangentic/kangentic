@@ -49,6 +49,18 @@ describe('the automated keys guard', () => {
 
   const asManager = (): SessionManager => sessionManager as unknown as SessionManager;
 
+  // A launch's first frame shows the agent started with no hook event, so the
+  // wait listens for the start itself too.
+  it('clears the moment the agent shows it started', async () => {
+    sessionManager.blocker = 'the agent has not shown it started';
+    const clearance = waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, source: 'test' });
+
+    sessionManager.blocker = null;
+    sessionManager.emit('agent-ran', SESSION_ID);
+
+    await expect(clearance).resolves.toBe('clear');
+  });
+
   it('logs a refusal once per reason, not once per check', () => {
     sessionManager.blocker = 'the Bash tool call has not ended';
     expect(automatedKeysRefusal(asManager(), SESSION_ID, 'test')).toBe('the Bash tool call has not ended');

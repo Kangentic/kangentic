@@ -24,6 +24,7 @@ vi.mock('node:fs', async (importOriginal) => {
 
 import {
   classifyLaunchOutput,
+  isIdentifiedFailureClass,
   isLaunchRetryPointless,
   hasAgentRunEvidence,
   launchNeverStarted,
@@ -53,6 +54,9 @@ import realFs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import conptyCaptures from '../fixtures/conpty-cmd-failures.json';
+import launchCaptures from '../fixtures/launch-output-captures.json';
+import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
+import { otherFromOf } from '../../src/main/pty/launch-output-class';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
 import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';
 import { isSyntheticSessionEvent, type ManagedSession } from '../../src/main/pty/session-registry';
@@ -834,6 +838,68 @@ describe('reportSessionLaunchFailure', () => {
       expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('other_from');
     });
 
+    // Real bash, typed the launcher's line (`tests/fixtures/launch-output-captures.json`).
+    // Every bash launch of Sentry DESKTOP-2J read `unknown` here.
+    it('says the shell wrote it when bash refused the typed line and drew its prompt again', async () => {
+      const tags = await sentTags(launchCaptures.bashShellRefusedLine);
+      expect(tags).toMatchObject({ output_class: 'other', other_from: 'shell' });
+      expect(JSON.stringify(tags)).not.toContain('unexpected EOF');
+    });
+
+    it('says the agent exited when the command printed and bash drew its prompt again', async () => {
+      const tags = await sentTags(launchCaptures.bashCommandPrintedAndExited);
+      expect(tags).toMatchObject({ output_class: 'other', other_from: 'agent_exited' });
+      expect(JSON.stringify(tags)).not.toContain('Something the agent printed');
+    });
+
+    it('says the agent is running when the prompt never came back', async () => {
+      const tags = await sentTags(launchCaptures.bashBypassWarningWaiting);
+      expect(tags).toMatchObject({ output_class: 'other', other_from: 'agent_running' });
+    });
+
+    // A line wider than the terminal: zsh redraws it on rows of its own, echoes the
+    // first key and steps back over it, and draws a `%` mark ahead of its prompt.
+    it.each([
+      ['bash', launchCaptures.wrappedBashPrintedAndExited, launchCaptures.wrappedBashRefusedLine, launchCaptures.wrappedBashHolding],
+      ['zsh', launchCaptures.wrappedZshPrintedAndExited, launchCaptures.wrappedZshRefusedLine, launchCaptures.wrappedZshHolding],
+    ])('reads a wrapped typed line under %s', (_shell, printedAndExited, refusedLine, holding) => {
+      expect(otherFromOf(printedAndExited)).toBe('agent_exited');
+      expect(otherFromOf(refusedLine)).toBe('shell');
+      expect(otherFromOf(holding)).toBe('agent_running');
+    });
+
+    // The line a folder account types (Sentry DESKTOP-2J): its CLAUDE_CONFIG_DIR export
+    // follows the clear, and readline wraps the echo with a bare carriage return.
+    it('takes the prompt from before the clear on a line that exports the account', () => {
+      const output = launchCaptures.bashBypassWarningExitedWithAccountExport;
+      expect(otherFromOf(output)).toBe('agent_exited');
+      expect(classifyLaunchOutput(output, new ClaudeAdapter())).toBe('startup_screen');
+    });
+
+    it('names the screen a Claude launch stopped at, with the mode and account kind it ran on', async () => {
+      reportSessionLaunchFailure({
+        session: session({ agentParser: new ClaudeAdapter(), permissionMode: 'bypassPermissions', accountKind: 'folder' }),
+        stage: 'abandoned',
+        readOutput: async () => launchCaptures.bashBypassWarningWaiting,
+      });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      const [, tags, , fingerprint] = reportHandledError.mock.calls[0];
+      expect(tags).toMatchObject({
+        cause: 'startup_screen',
+        output_class: 'startup_screen',
+        startup_screen: 'bypass_warning',
+        permission_mode: 'bypassPermissions',
+        account_kind: 'folder',
+      });
+      expect(tags).not.toHaveProperty('other_from');
+      expect(fingerprint).toEqual(['agent-launch', 'abandoned', 'startup_screen']);
+    });
+
+    it('does not judge a launch on a startup screen, which a person watching can still answer', () => {
+      expect(isIdentifiedFailureClass('startup_screen')).toBe(false);
+      expect(classifyLaunchOutput(launchCaptures.bashBypassWarningWaiting, new ClaudeAdapter())).toBe('startup_screen');
+    });
+
     it('sits beside agent_process when the sweep asked for it', async () => {
       reportSessionLaunchFailure({
         session: session(),
@@ -1612,6 +1678,8 @@ describe('the session id capture reports', () => {
         session_age_s: '>300',
         typed_line_bytes: '1024',
         overlay_ceiling: 'no',
+        permission_mode: 'none',
+        account_kind: 'none',
       });
       expect(contexts).toEqual({});
       expect(fingerprint).toEqual(['agent-launch', 'agent_exited', 'no_conversation']);

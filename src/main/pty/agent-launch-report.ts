@@ -52,7 +52,7 @@ import { cliVersionTag } from '../agent/shared/cli-version-tag';
 import { batchShimGiveUpDetailOf, isWindowsBatchShim, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
 import { WorktreeSetupScriptError } from '../git/worktree-errors';
 import type { AgentProcessPresence } from './host/agent-process-presence';
-import { classifyLaunchOutput, isLaunchOutputClass, otherFromOf, type LaunchOutputClass } from './launch-output-class';
+import { classifyLaunchOutput, isLaunchOutputClass, launchOutputDetailTags, type LaunchOutputClass } from './launch-output-class';
 import { AGENT_READY_CEILING_MS } from './lifecycle/agent-output-tracker';
 import { parseWslShellSpec } from './process-tag/task-process-tag';
 import { AgentBatchShimUnresolvedError, AgentCommandTooLongError, AgentStartRefusedError } from './spawn/agent-start-refused';
@@ -260,6 +260,10 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     session_age_s: secondsBucket(now - startedAtMs),
     typed_line_bytes: String(session.typedLineBytes ?? 0),
     overlay_ceiling: typeof session.readyCeilingAt === 'number' ? 'tripped' : 'no',
+    // The mode and the account kind, both fixed words: a Claude folder account whose
+    // settings lost its bypass acceptance stops bypass launches at a warning (DESKTOP-2J).
+    permission_mode: session.permissionMode ?? 'none',
+    account_kind: session.accountKind ?? 'none',
   };
 }
 
@@ -312,9 +316,14 @@ export function classifySessionOutput(session: ManagedSession, rawScrollback: st
   return classifyLaunchOutput(rawScrollback, session.agentParser, session.resuming ? session.agentSessionId : null);
 }
 
-/** True for a class that names a cause, which is evidence for any adapter. */
+/**
+ * True for a class that names a cause, which is evidence for any adapter. A
+ * startup screen names a cause too but is not one: the agent is still running
+ * and waits on it, and a person watching the terminal can answer it, so the
+ * launch is judged by the sweep as before and only its report says which screen.
+ */
 export function isIdentifiedFailureClass(outputClass: LaunchOutputClass): boolean {
-  return outputClass !== 'other' && outputClass !== 'not_read' && outputClass !== 'unreadable';
+  return outputClass !== 'other' && outputClass !== 'not_read' && outputClass !== 'unreadable' && outputClass !== 'startup_screen';
 }
 
 /** True for a cause identified as the user's own setup, which gets no retry and no event. */
@@ -730,7 +739,7 @@ function batchShimReportTagsOf(session: ManagedSession): Record<string, string> 
  */
 function classifiedOutputOf(session: ManagedSession, rawScrollback: string): { outputClass: LaunchOutputClass; readTags: LaunchTags } {
   const outputClass = classifySessionOutput(session, rawScrollback);
-  return { outputClass, readTags: outputClass === 'other' ? { other_from: otherFromOf(rawScrollback) } : {} };
+  return { outputClass, readTags: launchOutputDetailTags(rawScrollback, outputClass, session.agentParser) };
 }
 
 /** What `reportSessionLaunchFailure` takes. */

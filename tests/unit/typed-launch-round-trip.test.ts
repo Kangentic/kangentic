@@ -26,7 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildSpawnClearPrelude, adaptCommandForShell, quoteArg } from '../../src/shared/paths';
 import { buildTypedLaunch, TYPED_LINE_BYTE_BUDGET } from '../../src/main/pty/spawn/typed-launch';
-import { classifyLaunchOutput, type LaunchOutputClass } from '../../src/main/pty/launch-output-class';
+import { classifyLaunchOutput, otherFromOf, type LaunchOutputClass, type OtherFrom } from '../../src/main/pty/launch-output-class';
 import { finalLinesOf } from '../../src/main/agent/shared/user-setup-failure';
 
 /** Past the kernel's canonical limit on each platform, as the #744 command was on macOS. */
@@ -516,6 +516,59 @@ describe.skipIf(shellsUnderTest.length === 0)('a launch that fails in the shell'
     it.skipIf(process.platform !== 'darwin')('names a binary built for a CPU this Mac does not run', async () => {
       const rig = makeRig(shell, 0);
       await expectPrinted('bad_cpu_type', rig, fullLine(shell, commandFor(shell, rig, [], wrongCpuBinary(rig))));
+    }, 30_000);
+  });
+});
+
+/**
+ * Who wrote output that names no class, on the shells that type `clear; ` ahead of
+ * the command (Sentry DESKTOP-2J, whose every bash launch read `unknown`). The
+ * answer is whether the shell's prompt came back after the line ran, so each case
+ * waits for its answer or the deadline, and the deadline's answer is what fails.
+ */
+const posixShellsUnderTest = shellsUnderTest.filter((shell) => shell.program === 'bash' || shell.program === 'zsh');
+
+describe.skipIf(posixShellsUnderTest.length === 0)('who wrote output that names no class', () => {
+  describe.each(posixShellsUnderTest.map((shell) => ({ program: shell.program, shell })))('$program', ({ shell }) => {
+    async function otherFromAfter(rig: Rig, line: string, expected: OtherFrom, settleMs = 0): Promise<{ output: string; otherFrom: OtherFrom }> {
+      const pty = typeLine(shell, rig, line, STARTUP_DELAY_MS);
+      let output = '';
+      pty.onData((data) => { output += data; });
+      const deadline = Date.now() + STUB_DEADLINE_MS;
+      while (Date.now() < deadline && otherFromOf(output) !== expected) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      // A command still running is the answer only if it is still the answer later.
+      if (settleMs > 0) await new Promise((resolve) => setTimeout(resolve, settleMs));
+      return { output, otherFrom: otherFromOf(output) };
+    }
+
+    it('says the agent exited when the command printed, ended and the prompt came back', async () => {
+      const rig = makeRig(shell, 0);
+      const agentPath = path.join(rig.root, 'agent dir', 'prints-and-exits');
+      fs.writeFileSync(agentPath, "#!/bin/sh\necho 'Something the agent printed'\nexit 3\n", { mode: 0o755 });
+      const { output, otherFrom } = await otherFromAfter(rig, fullLine(shell, commandFor(shell, rig, [], agentPath)), 'agent_exited');
+      expect(classifyLaunchOutput(output)).toBe('other');
+      expect(otherFrom).toBe('agent_exited');
+    }, 30_000);
+
+    it('says the shell wrote it when the launcher held a line the shell refused', async () => {
+      const rig = makeRig(shell, 0);
+      const command = `${commandFor(shell, rig, ['--append-system-prompt', policyOfBytes(OVERSIZED_BYTES)])} 'unterminated`;
+      const { output, otherFrom } = await otherFromAfter(rig, launchLine(shell, rig, command), 'shell');
+      expect(classifyLaunchOutput(output)).toBe('other');
+      expect(otherFrom).toBe('shell');
+    }, 30_000);
+
+    it('says the agent is running while the command holds the terminal', async () => {
+      const rig = makeRig(shell, 0);
+      const { otherFrom } = await otherFromAfter(rig, fullLine(shell, commandFor(shell, rig, [], rig.holdAgentPath)), 'agent_running', 1_500);
+      expect(fs.existsSync(rig.holdPidPath), 'the agent never started').toBe(true);
+      const agentPid = Number.parseInt(fs.readFileSync(rig.holdPidPath, 'utf8'), 10);
+      cleanups.push(() => {
+        try { process.kill(agentPid, 'SIGKILL'); } catch { /* gone */ }
+      });
+      expect(otherFrom).toBe('agent_running');
     }, 30_000);
   });
 });

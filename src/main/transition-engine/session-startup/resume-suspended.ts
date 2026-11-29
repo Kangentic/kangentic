@@ -734,6 +734,7 @@ export async function resumeSuspendedSessions(
           agentParser: input.adapter,
           agentName: input.adapter.name,
           accountId: input.accountId ?? null,
+          accountKind: input.accountKind ?? null,
           agentSessionId: input.agentSessionId,
           isolatedSwimlaneId: input.record.isolated_swimlane_id,
           permissionMode: input.permissionMode,

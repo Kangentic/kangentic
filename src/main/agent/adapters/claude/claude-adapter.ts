@@ -50,7 +50,7 @@ import {
 import { openStdinJsonSession } from '../../shared/answer-session/stdin-json-session';
 import { discoverClaudeStaticCapabilities, rescanClaudeModels } from './capability-discovery';
 import { createSlashCommandVerifier } from './slash-command-verifier';
-import { claudeNamesMissingConversation, describeClaudeStartupFailure, identifyClaudeUserSetupFailure } from './startup-failure';
+import { claudeNamesMissingConversation, claudeNamesStartupScreen, describeClaudeStartupFailure, identifyClaudeUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
 import { proveClaudeConversationGone, proveClaudeConversationGoneOnHost } from './conversation-gone';
 import { claudeBackgroundSessionOf, claudeConfirmsBackgroundMove, resolveClaudeResumableSessionId, stopClaudeBackgroundSession } from './background-sessions';
@@ -85,6 +85,7 @@ import type {
   TranscriptToolCounts,
   ExitSequenceStep,
   StoredCliTarget,
+  AgentStartupScreen,
 } from '../../../../shared/types';
 import { ActivityDetection } from '../../../../shared/types';
 import { peekModelPickerAliasIds, setLateModelScanListener } from './model-picker-probe';
@@ -1156,6 +1157,11 @@ export class ClaudeAdapter implements AgentAdapter {
   /** See `startup-failure.ts`. */
   namesMissingConversation(finalOutput: string, agentSessionId: string): boolean {
     return claudeNamesMissingConversation(finalOutput, agentSessionId);
+  }
+
+  /** See `startup-failure.ts`. */
+  namesStartupScreen(finalOutput: string): AgentStartupScreen | null {
+    return claudeNamesStartupScreen(finalOutput);
   }
 
   /**

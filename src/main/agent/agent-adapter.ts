@@ -33,6 +33,7 @@ import type {
   TranscriptPageUnavailableReason,
   StoredCliTarget,
   SessionIdCreation,
+  AgentStartupScreen,
 } from '../../shared/types';
 import type { UserSetupMatch } from '../../shared/user-configuration-error';
 
@@ -1553,6 +1554,23 @@ export interface AgentAdapter {
    * per `agent-adapters-boundary`.
    */
   namesMissingConversation?(finalOutput: string, agentSessionId: string): boolean;
+
+  /**
+   * Optional: the screen this CLI drew before it started and then waited on, read
+   * from its final output. That makes the launch class `startup_screen`, with the
+   * screen as its `startup_screen` tag. Such a screen holds the agent before its
+   * hooks run, so the launch otherwise reads as `other` with no sign the agent ran
+   * (Sentry DESKTOP-2J). A launch that showed one is not judged on it: a person
+   * watching the terminal can answer it.
+   *
+   * Match the CLI's own measured words, and enough of the screen's frame that a
+   * typed prompt quoting one sentence cannot match. Leave this out with no
+   * measured wording.
+   *
+   * An agent-specific string in an adapter, surfaced through this generic shape,
+   * per `agent-adapters-boundary`.
+   */
+  namesStartupScreen?(finalOutput: string): AgentStartupScreen | null;
 
   /**
    * Optional: whether a SLASH-prefixed `auto_command` can be verified in this

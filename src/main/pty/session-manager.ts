@@ -121,7 +121,7 @@ import {
   type LaunchTags,
   type SessionLaunchFailure,
 } from './agent-launch-report';
-import { otherFromOf } from './launch-output-class';
+import { launchOutputDetailTags } from './launch-output-class';
 import { agentProcessPresenceOf, type AgentProcessPresence } from './host/agent-process-presence';
 import { leftoverLogLine, type LeftoverProcessEntry, type StopProcessOutcome, type StopProcessRequest, type StopProcessResult, type TaggedReapResult, type TaskProbeEntry } from './process-tag/tagged-reap';
 
@@ -1999,7 +1999,7 @@ export class SessionManager extends EventEmitter {
         quit_by: quitBy,
         agent_process: agentProcess,
         output_class: seen?.outputClass ?? 'not_read',
-        ...(seen?.otherFrom ? { other_from: seen.otherFrom } : {}),
+        ...seen?.detailTags,
       });
     }
     return launches;
@@ -4771,7 +4771,7 @@ export class SessionManager extends EventEmitter {
         if (this.registry.get(sessionId) !== session || !this.awaitsLaunchStart(session)) return;
         const outputClass = classifySessionOutput(session, rawScrollback);
         // Kept for a quit, which cannot read the ring (`abandonedLaunchTags`, Sentry DESKTOP-2N).
-        session.launchOutputSeen = outputClass === 'other' ? { outputClass, otherFrom: otherFromOf(rawScrollback) } : { outputClass };
+        session.launchOutputSeen = { outputClass, detailTags: launchOutputDetailTags(rawScrollback, outputClass, session.agentParser) };
         if (!isIdentifiedFailureClass(outputClass)) return;
         session.launchFailureIdentifiedAt = Date.now();
         if (this.judgesByIdentifiedOutput(session)) {
@@ -5975,6 +5975,13 @@ export class SessionManager extends EventEmitter {
     // activity-state-ok: granular, a permission prompt is the one state that
     // must never take keys.
     if (this.telemetry.getSessionActivity(sessionId) === 'permission') return 'a permission prompt is open';
+    // An agent that reports its start and has not may be at a screen its CLI draws
+    // before it runs: Claude's bypass warning or trust prompt, whose focused choice
+    // is "No, exit", so an automated Enter there ends Claude. The submit scheduler's
+    // 30 s fallback could type a column message into one (read from the code, beside
+    // Sentry DESKTOP-2E). The keys wait for the start.
+    const session = this.registry.get(sessionId);
+    if (session && launchNeverStarted(session)) return 'the agent has not shown it started';
     const openCall = this.telemetry.getOpenWork(sessionId).toolCalls[0];
     if (openCall) return `the ${openCall.tool} tool call has not ended`;
     return null;
