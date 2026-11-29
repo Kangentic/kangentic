@@ -28,7 +28,7 @@
  * that is hung, so a line written that way would never leave.
  *
  * It counts checks rather than measuring wall time, so a machine that slept
- * does not read as a held loop: both threads stop while it sleeps, and the
+ * never writes a held line. Both threads stop while it sleeps, and the
  * heartbeat resumes within a check of waking.
  *
  * It also times its own checks, and writes a different line when one fires
@@ -38,10 +38,12 @@
  * at all does, which is what a background app under a throttle such as macOS
  * App Nap would show (Sentry DESKTOP-43 on 0.65.0: the host answered 16 s late
  * with no held line). It reads `performance.now()`, a monotonic clock, which
- * on macOS and Linux does not count a sleep. Where it does (Windows), a wake
+ * on macOS and Linux does not count a sleep. On Windows it may, so a wake
  * can write the line too, and the report's `since_wake` tag tells the two apart.
  * The line never contains the held phrase, so nothing that counts held lines
- * counts it.
+ * counts it. It is written at most once a minute
+ * (`WATCHDOG_NOT_SCHEDULED_REPEAT_MS`), since a throttled process is late on
+ * every check.
  *
  * The thread runs inline source (`eval: true`) that requires only `node:`
  * built-ins. It loads no native module, which is unsafe in a worker thread,
@@ -70,6 +72,11 @@ export const WATCHDOG_HELD_CHECKS = 5;
  *  process was not scheduled. The check runs on its own thread, so a held
  *  loop never delays it; only the OS not running the process does. */
 export const WATCHDOG_NOT_SCHEDULED_MS = 3_000;
+/** The shortest gap between two not-scheduled lines. A process the OS keeps
+ *  throttling is late on every check, and a line each time would fill the
+ *  8 KB stderr tail (`DEFAULT_STDERR_TAIL_BYTES`) and push out what else the
+ *  worker wrote. */
+export const WATCHDOG_NOT_SCHEDULED_REPEAT_MS = 60_000;
 
 /**
  * The watchdog thread. Plain CommonJS, because an `eval` worker runs its
@@ -88,11 +95,15 @@ let lastBeat = Atomics.load(header, ${HEARTBEAT_SLOT});
 let checksWithoutBeat = 0;
 let reported = false;
 let lastCheckAt = performance.now();
+let lastNotScheduledLineAt = null;
 setInterval(() => {
   const checkAt = performance.now();
   const lateMs = checkAt - lastCheckAt - checkIntervalMs;
   lastCheckAt = checkAt;
-  if (lateMs >= notScheduledMs) {
+  const lineDue = lastNotScheduledLineAt === null || checkAt - lastNotScheduledLineAt >= ${WATCHDOG_NOT_SCHEDULED_REPEAT_MS};
+  if (lateMs >= notScheduledMs && lineDue) {
+    lastNotScheduledLineAt = checkAt;
+    // The line gives the whole gap between two checks, not only the lateness.
     try {
       fs.writeSync(fd, prefix + ' ${PROCESS_NOT_SCHEDULED_PHRASE} ' + Math.round((lateMs + checkIntervalMs) / 1000) + ' s\\n');
     } catch {

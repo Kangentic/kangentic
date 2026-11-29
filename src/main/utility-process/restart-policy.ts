@@ -384,7 +384,7 @@ export class UtilityRestartPolicy {
       cause,
     };
     // Only a client that knows them passes them (the retrieval worker's ready timer).
-    if (spawned !== undefined) tags.spawned = spawned ? 'yes' : 'no';
+    if (spawned !== undefined) tags.spawned = yesOrNo(spawned);
     if (readyTimerLate !== undefined) tags.ready_timer_late = readyTimerLate;
     return tags;
   }
@@ -513,6 +513,11 @@ function describeCrashWithStderr(record: UtilityCrashRecord, stderr: string): st
   return summary ? `${whatHappened}: ${summary}` : whatHappened;
 }
 
+/** A flag as the word both the tag and the crash line carry. */
+function yesOrNo(value: boolean): 'yes' | 'no' {
+  return value ? 'yes' : 'no';
+}
+
 /** One crash as a fixed-format line for the latch report:
  *  `exit code=1`, `ready_timeout spawned=no ready_timer_late=on_time`, or
  *  `request_timeout method=projects.summaries pending=transcript.usage(12),index.rebuild`.
@@ -531,7 +536,7 @@ function describeCrashRecord(record: UtilityCrashRecord): string {
     const pending = [...counts].map(([method, count]) => (count > 1 ? `${method}(${count})` : method));
     parts.push(`pending=${pending.join(',')}`);
   }
-  if (record.spawned !== undefined) parts.push(`spawned=${record.spawned ? 'yes' : 'no'}`);
+  if (record.spawned !== undefined) parts.push(`spawned=${yesOrNo(record.spawned)}`);
   if (record.readyTimerLate !== undefined) parts.push(`ready_timer_late=${record.readyTimerLate}`);
   const held = record.stderr ? watchdogLine(record.stderr.snapshot()) : null;
   if (held) parts.push(`watchdog="${held}"`);

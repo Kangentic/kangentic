@@ -1457,9 +1457,11 @@ in one Sentry org, one triage surface.
   the same way. Its thread runs beside the loop, so a held loop never delays it: only the OS not
   running the process does, which is what a background app under a throttle such as macOS App Nap
   would show (the 0.65.0 DESKTOP-43 event answered 16 s late with no held line). It reads a
-  monotonic clock, which on macOS and Linux does not count a sleep. On Windows a wake can write
-  the line too, and the event's `since_wake` tells the two apart. The phrase shares no words with
-  `event loop held`, so nothing that counts held lines counts it.
+  monotonic clock, which on macOS and Linux does not count a sleep. On Windows it may, so a wake
+  can write the line too, and the event's `since_wake` tells the two apart. A throttled process is
+  late on every check, so the line is written at most once a minute
+  (`WATCHDOG_NOT_SCHEDULED_REPEAT_MS`) and does not fill the 8 KB stderr tail. The phrase shares no
+  words with `event loop held`, so nothing that counts held lines counts it.
 - **Every failed launch that is reported has one report.** A user whose terminal never starts leaves, and most of
   these failures throw nothing, so `src/main/pty/agent-launch-report.ts` is the one way a launch
   failure reaches Sentry. Each report has a `stage`, and each stage its own error name:

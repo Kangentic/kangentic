@@ -6,8 +6,9 @@
  * main's own loop did not run (or the whole app was not scheduled) for most of
  * the window it was meant to measure. The process it watched may have been
  * fine. It is the utility-process watchdog's threshold too
- * (`WATCHDOG_CHECK_INTERVAL_MS` times `WATCHDOG_HELD_CHECKS`, pinned equal by
- * a test, since main must not import the watchdog's thread module).
+ * (`WATCHDOG_CHECK_INTERVAL_MS` times `WATCHDOG_HELD_CHECKS`). Main must not
+ * import the watchdog's thread module, so `utility-pty-host-transport.test.ts`
+ * pins the two equal.
  *
  * Its own module, free of imports, so the retrieval client reads it without
  * pulling in the pty host transport's graph.

@@ -1127,7 +1127,7 @@ setRunStateSource({
   mainWindow: () => mainWindow,
   appFocused: () => BrowserWindow.getFocusedWindow() !== null,
 });
-app.on('browser-window-blur', () => noteAppBlur(Date.now()));
+app.on('browser-window-blur', () => noteAppBlur());
 let activateAllProjectsTimer: ReturnType<typeof setTimeout> | null = null;
 let mcpServerHandle: McpHttpServerHandle | null = null;
 // Whether the whenReady body has finished DECIDING mcpServerHandle. The handle
