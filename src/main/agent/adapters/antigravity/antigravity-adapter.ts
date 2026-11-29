@@ -667,7 +667,7 @@ export class AntigravityAdapter implements AgentAdapter {
       hookLoadEvidence: (options) => readAgyHookLoadEvidence({
         cwd: options.cwd,
         eventsOutputPath: options.eventsOutputPath,
-        cliTargetKind: options.cliTarget?.kind === 'ssh' || options.cliTarget?.kind === 'wsl' ? options.cliTarget.kind : null,
+        cliTargetKind: options.cliTarget?.kind ?? null,
         phase: options.phase ?? 'window',
       }),
     },

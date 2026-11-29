@@ -170,6 +170,54 @@ describe('SessionTelemetry: a first-capture-only status id (Antigravity)', () =>
     telemetry.processStatusUpdate('s2', agyStatus(laterId));
     expect(captured.map((entry) => [entry.agentReportedId, entry.source])).toEqual([[firstId, 'hook']]);
   });
+
+  function telemetryWith(
+    agentSessionIdOf: ((sessionId: string) => string | null) | undefined,
+    sink: Array<CapturedId & { source: string }>,
+  ): SessionTelemetry {
+    return new SessionTelemetry(
+      {
+        onUsageChange: () => {},
+        onActivityChange: () => {},
+        onEvent: () => {},
+        onIdleTimeout: () => {},
+        onPlanExit: () => {},
+        onPRCandidate: () => {},
+        onAgentSessionId: (sessionId, agentReportedId, options) => {
+          sink.push({ sessionId, agentReportedId, source: options.source });
+        },
+        ...(agentSessionIdOf ? { agentSessionIdOf } : {}),
+        requestSuspend: () => {},
+        isSessionRunning: () => true,
+      },
+      { disableBgShellWatcher: true },
+    );
+  }
+
+  it('never adopts over an id already reported, even when the row lookup answers none', () => {
+    const sink: Array<CapturedId & { source: string }> = [];
+    const alwaysNull = telemetryWith(() => null, sink);
+    alwaysNull.initSession('s3', makeHookCaptureParser());
+    alwaysNull.captureHookSessionIds('s3', [sessionStartLine(firstId)]);
+    alwaysNull.processStatusUpdate('s3', agyStatus(laterId));
+    expect(sink.map((entry) => [entry.agentReportedId, entry.source])).toEqual([[firstId, 'hook']]);
+    alwaysNull.dispose();
+  });
+
+  it('adopts nothing when the host has no agentSessionIdOf callback (fails closed)', () => {
+    const sink: Array<CapturedId & { source: string }> = [];
+    const noLookup = telemetryWith(undefined, sink);
+    noLookup.initSession('s4');
+    noLookup.processStatusUpdate('s4', agyStatus(firstId));
+    expect(sink).toEqual([]);
+    noLookup.dispose();
+  });
+
+  it('does not adopt an empty first-capture id', () => {
+    const usage: SessionUsage = { ...agyStatus(firstId), firstCaptureSessionId: '' };
+    telemetry.processStatusUpdate('s1', usage);
+    expect(captured).toEqual([]);
+  });
 });
 
 describe('SessionTelemetry: status-file channel id capture is change-sensitive', () => {

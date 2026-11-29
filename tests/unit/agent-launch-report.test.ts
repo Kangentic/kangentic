@@ -213,6 +213,11 @@ describe('launchTagsOf', () => {
     expect(launchTagsOf(session(), NOW).launcher).toBe('none');
   });
 
+  it('reports the route the typed line took', () => {
+    expect(launchTagsOf(session({ typedRoute: 'shim_direct' }), NOW).typed_route).toBe('shim_direct');
+    expect(launchTagsOf(session({ typedRoute: 'launcher' }), NOW).typed_route).toBe('launcher');
+  });
+
   it('says whether the command\'s head path exists, never what it is', () => {
     const agentCliPath = '/Users/dev/.local/bin/claude';
     existsSync.mockReturnValue(true);
@@ -985,7 +990,7 @@ describe('the session id capture reports', () => {
       await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalled());
     }
 
-    it.each<SessionIdHookLoadEvidence>(['events', 'setup', 'none'])('sends the check\'s answer %s as hook_load', async (answer) => {
+    it.each<SessionIdHookLoadEvidence>(['events', 'setup', 'none', 'replaced'])('sends the check\'s answer %s as hook_load', async (answer) => {
       await settleWithHookLoad(async () => answer);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent: 'opencode', hook_load: answer });
     });
@@ -2469,6 +2474,16 @@ describe('reportPreflightFailure', () => {
     expect(fingerprint).toEqual(['agent-launch', 'preflight', 'batch_shim_unresolved']);
     expect(eventTags).not.toHaveProperty('batch_shim_shape');
     expect(eventTags).not.toHaveProperty('batch_shim_ps1');
+  });
+
+  it('names why a .cmd shim was refused, too_long by default and cmd_operator when given', () => {
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'node_path' }, 'cmd_operator') });
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ batch_shim_refused_for: 'cmd_operator' });
+
+    resetLaunchReports();
+    reportHandledError.mockClear();
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'node_path' }) });
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ batch_shim_refused_for: 'too_long' });
   });
 
   // Sentry DESKTOP-3Y recurred as `unparsed`, which named no shape to support next.

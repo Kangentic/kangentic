@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import which from 'which';
-import { EventType, type SessionIdHookLoadEvidence, type SessionIdHookLoadPhase } from '../../../../shared/types';
+import { EventType, type SessionIdHookLoadEvidence, type SessionIdHookLoadPhase, type StoredCliTarget } from '../../../../shared/types';
 import { toForwardSlash } from '../../../../shared/paths';
 import { EVENTS_PATH_FROM_ENVIRONMENT, isKangenticHookCommand, safelyUpdateSettingsFile } from '../../shared/hook-utils';
 import { copyEventBridgeInto } from '../../shared/workspace-bridge-copy';
@@ -372,7 +372,7 @@ export interface AgyHookLoadQuestion {
   cwd: string;
   eventsOutputPath: string | null;
   /** `wsl` names the session's WSL hook script in place of the events file; `ssh` keeps its files on the host. */
-  cliTargetKind: 'wsl' | 'ssh' | null;
+  cliTargetKind: StoredCliTarget['kind'] | null;
   /** `outcome` once the session may have ended: its teardown, or a later spawn in the folder, can rewrite the file by then. */
   phase: SessionIdHookLoadPhase;
 }

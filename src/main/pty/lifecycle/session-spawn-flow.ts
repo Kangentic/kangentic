@@ -234,6 +234,8 @@ function typedLaunchInput(input: SpawnSessionInput, command: string, shell: stri
     batchShimLaunch: directLaunchOfBatchShim,
     // An account's home variable, set again after the shell's startup files (Sentry DESKTOP-4R).
     reassertEnv: accountHomeEnvOf(input),
+    // Only an agent's line moves off a `.cmd` head for an operator cmd would act on (DESKTOP-4Z).
+    rawCommand: !input.agentParser,
   };
 }
 

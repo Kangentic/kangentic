@@ -93,6 +93,7 @@ import {
   antigravityHelpFeatures,
   parseEffortLevels,
   parseHelpFeatures,
+  readAgyHelpText,
 } from '../../src/main/agent/adapters/antigravity/capability-discovery';
 import { AGY_SESSION_SETTINGS_FILE } from '../../src/main/agent/adapters/antigravity/command-builder';
 import { isBareShellToken } from '../../src/shared/shell-quote';
@@ -1647,6 +1648,22 @@ describe('AntigravityAdapter.ensureTrust warms capability discovery', () => {
     await fresh.ensureTrust('/some/dir');
 
     expect(discover).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('the real agy 1.5.19 help text', () => {
+  const realHelp = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'antigravity-help-1.5.19.txt'), 'utf-8');
+
+  it('is read from stderr with empty stdout, and yields the settings, mode and effort support', async () => {
+    const helpText = await readAgyHelpText(async () => ({ stdout: '', stderr: realHelp }));
+    expect(parseHelpFeatures(helpText)).toEqual({ sessionSettings: true, modes: ['accept-edits', 'auto', 'plan'] });
+    expect(parseEffortLevels(helpText)).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+    expect(helpText).toMatch(/^\s*--model\s/m);
+  });
+
+  it('rethrows the original error when it carries no help text', async () => {
+    const failure = new Error('spawn agy ENOENT');
+    await expect(readAgyHelpText(async () => { throw failure; })).rejects.toBe(failure);
   });
 });
 

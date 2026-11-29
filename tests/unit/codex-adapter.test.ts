@@ -42,6 +42,12 @@ describe('CodexAdapter session-id login evidence', () => {
     expect(loginEvidence).toBeTypeOf('function');
     await expect(loginEvidence!({ cliPath: null })).resolves.toBe('unknown');
   });
+
+  it('declares that its conversation starts at the first prompt, which Claude does not', async () => {
+    const { ClaudeAdapter } = await import('../../src/main/agent/adapters/claude/claude-adapter');
+    expect(new CodexAdapter().runtime.sessionId.conversationStartsAtFirstPrompt).toBe(true);
+    expect(new ClaudeAdapter().runtime.sessionId?.conversationStartsAtFirstPrompt).toBeUndefined();
+  });
 });
 
 function makeOptions(overrides: Partial<SpawnCommandOptions> = {}): SpawnCommandOptions {
