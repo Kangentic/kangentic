@@ -512,16 +512,35 @@ const INERT_BEFORE_START =
 /** A command a wrapper may run after its start, once its program has exited: a blank, an `echo`, a comment, a label, an `endlocal`, an `exit` or a `goto :eof`. */
 const INERT_AFTER_START = /^@?\s*(?:$|echo(?!\w)|rem(?:\s|$)|::|:[^\s:]|endlocal\s*$|exit(?:\s|$)|goto\s+:?eof\s*$)/i;
 
+/** A line cmd runs none of: a comment or a label, which an `&` after it does not end. */
+const LINE_RUNS_NOTHING = /^@?\s*(?:rem(?:\s|$)|::|:[^\s:])/i;
+
+/** Whether text holds a `|` outside quotes: a pipe, or the `||` that runs what follows only on a failure. */
+function hasUnquotedPipe(text: string): boolean {
+  let quoted = false;
+  for (const character of text) {
+    if (character === '"') quoted = !quoted;
+    else if (!quoted && character === '|') return true;
+  }
+  return false;
+}
+
 /**
  * Whether a wrapper runs nothing but its program line's command: every other
- * line, and every command before the program on that line, is inert.
+ * line, and every command before the program on that line, is inert. A line
+ * is inert when every command on it is, so `@echo off & cd /d C:\work` is not.
+ * A program fed by a pipe (`echo y | "C:\tools\claude.exe" %*`) reads what the
+ * wrapper hands it, which a direct start would not, so that line is not either.
  */
 function nothingElseRunsBeside(lines: string[], programLine: { line: string; index: number }): boolean {
-  const commandsBeforeProgram = unquotedCommandsOf(programLine.line.slice(0, programLine.line.lastIndexOf('%*'))).slice(0, -1);
+  const beforeArguments = programLine.line.slice(0, programLine.line.lastIndexOf('%*'));
+  if (hasUnquotedPipe(beforeArguments)) return false;
+  const commandsBeforeProgram = unquotedCommandsOf(beforeArguments).slice(0, -1);
   if (!commandsBeforeProgram.every((command) => INERT_BEFORE_START.test(command))) return false;
   return lines.every((line, index) => {
-    if (index === programLine.index) return true;
-    return (index < programLine.index ? INERT_BEFORE_START : INERT_AFTER_START).test(line);
+    if (index === programLine.index || LINE_RUNS_NOTHING.test(line)) return true;
+    const inert = index < programLine.index ? INERT_BEFORE_START : INERT_AFTER_START;
+    return unquotedCommandsOf(line).every((command) => inert.test(command));
   });
 }
 

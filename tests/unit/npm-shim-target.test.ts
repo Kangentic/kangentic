@@ -316,6 +316,14 @@ describe('directLaunchOfBatchShim', () => {
         ['a setlocal with delayed expansion on a line before', ['setlocal EnableDelayedExpansion', `"${exeTarget}" %*`]],
         ['another program on a line before, which passes no arguments on', ['"C:\\tools\\prepare.exe"', `"${exeTarget}" %*`]],
         ['an if on a line after the start', [`"${exeTarget}" %*`, 'if errorlevel 1 pause']],
+        // A line is as inert as every command on it: an inert first command does not hide the rest.
+        ['a folder change behind an echo-off and an ampersand on a line before', ['@echo off & cd /d "C:\\work"', `"${exeTarget}" %*`]],
+        ['a call behind a title and an ampersand on a line before', ['title Claude & call "C:\\tools\\env.cmd"', `"${exeTarget}" %*`]],
+        ['a folder change behind a dp0 set and an ampersand on a line before', ['set "dp0=%~dp0" & cd /d C:\\work', `"${exeTarget}" %*`]],
+        ['a call behind an echo and an ampersand on a line after the start', [`"${exeTarget}" %*`, 'echo done & call "C:\\tools\\cleanup.cmd"']],
+        // A piped program reads what the wrapper hands it; a direct start would read the console.
+        ['a program fed by a pipe', [`echo y | "${exeTarget}" %*`]],
+        ['a program run only when the command before it fails', [`echo off || "${exeTarget}" %*`]],
       ])('gives up own_setup for %s', (_label, lines) => {
         const dependencies = diskOf(wrapperOf(...lines), exeTarget);
         expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
@@ -332,6 +340,8 @@ describe('directLaunchOfBatchShim', () => {
         ['a title and a comment before and an endlocal after', ['title Claude', ':: a comment', `"${exeTarget}" %*`, 'endlocal'], exeTarget],
         ['a target whose path starts with cd, which is the program and not a folder change', ['"C:\\cdtools\\claude.exe" %*'], 'C:\\cdtools\\claude.exe'],
         ['a dp0 variable set before it, which is the wrapper\'s own folder', ['set "dp0=%~dp0"', `"${exeTarget}" %*`], exeTarget],
+        ['a setlocal that turns delayed expansion off before it', ['setlocal EnableExtensions DisableDelayedExpansion', `"${exeTarget}" %*`], exeTarget],
+        ['a comment line whose text holds an ampersand, which cmd reads no further', ['rem setup & cd /d C:\\work', `"${exeTarget}" %*`], exeTarget],
       ])('still starts the program directly with %s', (_label, lines, program) => {
         const dependencies = diskOf(wrapperOf(...lines), program);
         expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program, script: null });
