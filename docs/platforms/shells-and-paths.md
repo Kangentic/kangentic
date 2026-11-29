@@ -198,7 +198,7 @@ a batch file does not read a line the way a prompt does:
   the program, anything after `%*`, two different starts and a `%NAME%` in the target each give up.
   So does a variable the wrapper sets, its own `PATHEXT` or `_prog` included, a variable a shim
   before it sets other than the ones npm's and pnpm's shims set for themselves, and any other
-  command beside its start: a `call`, a `cd`, an `if`, another program, a pipe into the program, or
+  command beside its start: a `call`, a `cd`, an `if`, another program, a pipe or `||` into the program, or
   a `setlocal` with delayed expansion, which would eat a `!` in the arguments (`own_setup`). Its
   other lines may only be `echo`, comments, labels, `title`, `set` and a plain `setlocal` before the
   start, and `echo`, comments, labels, `endlocal`, `exit` or `goto :eof` after it, and a line is
