@@ -14,7 +14,7 @@ import {
   type SharedEntry,
   type UsageCacheAge,
 } from '../../../accounts/account-support';
-import { withoutByteOrderMark } from '../../../accounts/home-record';
+import { withoutByteOrderMark } from '../../../accounts/byte-order-mark';
 import type { RateLimitWindow } from '../../../../shared/types';
 import { execRunFailureOf } from '../../../utility-process/off-main-exec';
 import { isKangenticMadeFolder } from '../../shared/kangentic-made-folder';
