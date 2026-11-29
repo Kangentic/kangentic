@@ -64,7 +64,8 @@ export class AgentCommandTooLongError extends AgentStartRefusedError {
 
 /**
  * Why a launch had to get past its `.cmd` head: a line past cmd's typed budget,
- * or arguments holding an operator cmd would act on (`< > & | ^ %`).
+ * or arguments holding an operator cmd would act on (`cmdWouldActOn`: a `< > & | ^ %`
+ * in a value that reaches cmd bare, or a `%` in a quoted one).
  */
 export type BatchShimRefusedFor = 'too_long' | 'cmd_operator';
 
@@ -90,7 +91,7 @@ const BATCH_SHIM_REFUSALS: Readonly<Record<BatchShimRefusedFor, { reason: StartB
  *   shell has (Sentry DESKTOP-3Q, DESKTOP-3R).
  * - `cmd_operator`: under PowerShell or Git Bash an argument reaches the shim's
  *   cmd with no quotes when it holds no space, and cmd acts on a `< > & | ^ %` in
- *   it. Codex's hook trust keys hold `C:\<session-flags>\...`, which cmd read as
+ *   it (in a quoted one, only on a `%`). Codex's hook trust keys hold `C:\<session-flags>\...`, which cmd read as
  *   a redirect: "The system cannot find the file specified." and no agent
  *   (Sentry DESKTOP-4Z). Its card reason is `shim-unreadable`: the launcher could
  *   not be read, so Kangentic could not start the agent safely from this shell.

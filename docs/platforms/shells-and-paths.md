@@ -270,22 +270,29 @@ have run is refused rather than left to fail with no error.
 
 **Such a shim also reads its arguments with cmd's own operators, at any length.** PowerShell
 removes its quotes and quotes a native argument again only when it holds whitespace, so an argument
-with no space reaches the shim's cmd bare, and cmd acts on any `< > & | ^ %` in it. Codex's
+with no space reaches the shim's cmd bare, and cmd acts on any `< > & | ^ %` in it. One with a space
+reaches it in double quotes, where cmd acts only on a `%`. Codex's
 `hooks.state` trust keys are spelled `C:\<session-flags>\config.toml:...` on Windows, and cmd read
 `<session-flags...` as an input redirect: "The system cannot find the file specified." and no agent
 (Sentry DESKTOP-4Z, a 6,629-byte line under the budget). Measured with an npm-style shim that prints
 its argv, under Windows PowerShell 5.1, pwsh 7 and Git Bash: such a value failed every time, and
 arrived intact with a space in it, without its `<` and `>`, or with node at the head. So
 `typedPastBatchShim` now takes every line with a `.cmd` head under these shells, before the
-900-byte tty budget, which is a POSIX limit. When the arguments hold any of those characters, the
-line starts what the shim would have started, as past the budget. A `%NAME%` in a prompt is no
-longer expanded on this route either, since `quoteArg` leaves `%` alone for PowerShell. A shim it
-cannot read past is refused before the PTY with its own card reason, `shim-unreadable` ("Its
-launcher could not be read, so it could not start safely from this shell."), whatever the
-operator, and the report says `batch_shim_refused_for: cmd_operator`. A line with no operator still
-goes through the shim. `codex-hook-overrides.test.ts` types the real Codex command, built with
-an npm shim at its head, at both PowerShell hosts and Git Bash, and reads the hook values back
-byte for byte.
+900-byte tty budget, which is a POSIX limit. `cmdWouldActOn` reads each argument's value back out of
+the text `quoteArg` wrote for the shell (`shellArgumentValues`). A value with no whitespace reaches
+cmd bare, so any `< > & | ^ %` in it counts. A value with whitespace reaches cmd in double quotes,
+where only a `%` counts, since cmd expands `%NAME%` inside quotes too. Every prompt holds a `<`
+(`{{task_xml}}` wraps it in `<task>`), and with its spaces it arrives whole: measured through the
+same shim at Windows PowerShell 5.1, pwsh 7 and Git Bash, `Fix the <task> & ship` printed exactly.
+Text the reader cannot split counts as acted on. When cmd would act on something, the line starts
+what the shim would have started, as past the budget, so a `%NAME%` in a prompt is no longer
+expanded on this route either. A shim it cannot read past is refused before the PTY with its own
+card reason, `shim-unreadable` ("Its launcher could not be read, so it could not start safely from
+this shell."), and the report says `batch_shim_refused_for: cmd_operator`. Any other line still goes
+through the shim, and so does a raw command under the budget, whose operators are the user's.
+`codex-hook-overrides.test.ts` types the real Codex command, built with an npm shim at its head, at
+both PowerShell hosts and Git Bash and reads the hook values back byte for byte, and types the
+quoted prompt above through the shim the same way.
 
 A Windows console has no line limit, but the process the line starts does: 32,766 characters, and
 8,191 through cmd.exe. `commandLineLimit` holds both. Linux limits one argument to 131,072 bytes,
