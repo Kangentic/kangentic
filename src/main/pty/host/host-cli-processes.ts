@@ -91,6 +91,7 @@ export class HostCliProcesses {
         stdio,
         env: params.env,
         ...(params.detached ? { detached: true } : {}),
+        ...(params.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
       }));
     } catch (error) {
       // report-ok: handed on as cliError, which the run's handle on main emits as its

@@ -31,15 +31,13 @@ export interface PreparedSource {
 }
 
 /**
- * The project a source belongs to, for a provider that reads the project itself
- * (a folder in its repository) rather than a remote. The backlog handlers pass it
- * on every call; a provider with a remote of its own ignores it.
+ * The project a source belongs to, for a provider that runs in the project's
+ * folder (a Script source) rather than reading a remote. The backlog handlers
+ * pass it on every call; a provider with a remote of its own ignores it.
  */
 export interface SourceProject {
-  /** The project's folder here (a stand-in for a remote project, whose git runs on its host). */
+  /** The project's folder here (a stand-in for a remote project, whose script runs on its host). */
   path: string;
-  /** The project's default base branch. */
-  baseBranch: string;
 }
 
 /** Opaque per-adapter credential bag. Each adapter owns its shape. */

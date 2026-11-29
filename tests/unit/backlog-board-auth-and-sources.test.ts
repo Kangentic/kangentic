@@ -96,13 +96,12 @@ registerSourceUrlParser('trello', {
 const context = {
   currentProjectId: 'proj-1',
   currentProjectPath: '/mock/proj',
-  // The default branch every source is handed with its project (`SourceProject`).
   boardConfigManager: { getDefaultBaseBranch: () => null },
   configManager: { getEffectiveConfig: () => ({ git: { defaultBaseBranch: 'main' } }) },
 } as unknown as IpcContext;
 
 /** What the handlers hand an adapter as the source's project. */
-const SOURCE_PROJECT = { path: '/mock/proj', baseBranch: 'main' };
+const SOURCE_PROJECT = { path: '/mock/proj' };
 
 function handlerFor(channel: string) {
   const handler = capturedHandlers.get(channel);

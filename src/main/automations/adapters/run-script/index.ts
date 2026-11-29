@@ -54,9 +54,9 @@ export const runScriptAdapter: AutomationAdapter = {
     if (context.runOnHost) return runOnHost(context.runOnHost, script, context, timeoutMs);
     // The SAME shell the user's terminals run, in its non-interactive form, so
     // a script behaves the way it does when they test it by hand.
-    const { exe, args } = resolveScriptInvocation(await context.sessionHost.getShell(), script);
+    const { exe, args, windowsVerbatimArguments } = resolveScriptInvocation(await context.sessionHost.getShell(), script);
 
-    const exitCode = await runToCompletion({ exe, args, context, timeoutMs });
+    const exitCode = await runToCompletion({ exe, args, windowsVerbatimArguments, context, timeoutMs });
     if (exitCode !== 0) {
       // The script's own answer, so the classified error: a plain Error here
       // reported every failing user script as a defect (Sentry DESKTOP-49).
@@ -142,10 +142,11 @@ function toScreamingSnakeCase(name: string): string {
 function runToCompletion(options: {
   exe: string;
   args: string[];
+  windowsVerbatimArguments?: boolean;
   context: AutomationContext;
   timeoutMs: number;
 }): Promise<number> {
-  const { exe, args, context, timeoutMs } = options;
+  const { exe, args, windowsVerbatimArguments, context, timeoutMs } = options;
 
   return new Promise<number>((resolve, reject) => {
     // The move may have been superseded while `execute` asked for the shell,
@@ -179,6 +180,8 @@ function runToCompletion(options: {
       outlivesApp: true,
       // The user's own script, in the user's own shell: never refused.
       userCommand: true,
+      // cmd takes the script as written (`ScriptInvocation.windowsVerbatimArguments`).
+      ...(windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
     });
     const child = run.child;
 

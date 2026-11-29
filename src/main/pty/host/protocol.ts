@@ -232,6 +232,9 @@ export interface PtyHostCliSpawnParams {
    * one is never Kangentic's to do.
    */
   userCommand?: boolean;
+  /** Windows: pass `args` to the program as written, with no quoting added
+   *  (a cmd script, `ScriptInvocation.windowsVerbatimArguments`). */
+  windowsVerbatimArguments?: boolean;
   /** Dev builds: the main-side code that asked for the run, for the spawn
    *  span's label (`spawn-caller.ts`). */
   caller?: string;

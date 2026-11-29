@@ -34,7 +34,18 @@ import { parseWslShellSpec } from '../process-tag/task-process-tag';
  */
 const POWERSHELL_EXIT_CODE_PROPAGATION = '\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }';
 
-export function resolveScriptInvocation(shell: string, script: string): ShellInvocation {
+/** A script's argv, and whether Windows must pass it to the shell as written. */
+export interface ScriptInvocation extends ShellInvocation {
+  /**
+   * cmd only: hand the arguments over verbatim. Node's default Windows quoting
+   * turns each `"` into `\"`, which cmd does not undo, so `node -e "..."` reached
+   * node broken. Measured: with this and the script in one pair of quotes, `/s`
+   * strips that pair and the script runs as typed, its exit code intact.
+   */
+  windowsVerbatimArguments?: boolean;
+}
+
+export function resolveScriptInvocation(shell: string, script: string): ScriptInvocation {
   const shellName = shell.toLowerCase();
 
   // WSL: `wsl.exe [-d <distro>] -- <command>` runs inside the distro and exits.
@@ -45,7 +56,7 @@ export function resolveScriptInvocation(shell: string, script: string): ShellInv
     return { exe, args: [...args, '--', 'bash', '-lc', script] };
   }
 
-  if (isCmdShell(shellName)) return { exe: shell, args: ['/d', '/s', '/c', script] };
+  if (isCmdShell(shellName)) return { exe: shell, args: ['/d', '/s', '/c', `"${script}"`], windowsVerbatimArguments: true };
 
   // `-NoProfile` as well as `-NoLogo`: a profile can print banners, change the
   // working directory, or fail outright, none of which a script asked for. The

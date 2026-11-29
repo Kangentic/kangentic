@@ -46,6 +46,8 @@ export interface OffMainSpawnOptions {
    *  host then starts it whatever it names, this app's own executable included,
    *  as main did while it started these itself. */
   userCommand?: boolean;
+  /** Windows: pass `args` as written, with no quoting added (a cmd script). */
+  windowsVerbatimArguments?: boolean;
 }
 
 export interface OffMainChild {
@@ -155,6 +157,7 @@ function spawnHere(command: string, args: readonly string[], options: OffMainSpa
       windowsHide: options.windowsHide ?? true,
       stdio,
       ...(detached ? { detached: true } : {}),
+      ...(options.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
     });
   } catch (error) {
     // report-ok: handed to the caller as the run's `error` event, as a hosted run's failed start is.
@@ -195,6 +198,7 @@ export function spawnOffMain(command: string, args: readonly string[], options: 
     ...(options.outlivesApp !== undefined ? { outlivesApp: options.outlivesApp } : {}),
     ...(options.stdinFile !== undefined ? { stdinFile: options.stdinFile } : {}),
     ...(options.userCommand !== undefined ? { userCommand: options.userCommand } : {}),
+    ...(options.windowsVerbatimArguments !== undefined ? { windowsVerbatimArguments: options.windowsVerbatimArguments } : {}),
   });
   if (!hosted) return spawnHere(command, args, options, env);
   return {

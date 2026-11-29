@@ -117,14 +117,13 @@ function makeIssue(overrides: Partial<ExternalIssue> = {}): ExternalIssue {
 const context = {
   currentProjectId: 'proj-1',
   currentProjectPath: '/mock/proj',
-  // The default branch every source is handed with its project (`SourceProject`).
   boardConfigManager: { getDefaultBaseBranch: () => null },
   configManager: { getEffectiveConfig: () => ({ git: { defaultBaseBranch: 'main' } }) },
   // Another project's folder, for a reconcile that names its project.
   projectRepo: { getById: (projectId: string) => ({ path: `/mock/${projectId}` }) },
 } as unknown as IpcContext;
 /** What the reconcile hands the adapter as the source's project. */
-const SOURCE_PROJECT = { path: '/mock/proj', baseBranch: 'main' };
+const SOURCE_PROJECT = { path: '/mock/proj' };
 const INPUT = { source: 'azure_devops' as const, repository: 'org/proj' };
 
 function reconcileHandler() {
