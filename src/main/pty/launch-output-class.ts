@@ -11,8 +11,8 @@
 import type { UserSetupFailure } from '../../shared/user-configuration-error';
 import type { AgentParser } from '../../shared/types';
 import { readableTerminalText } from '../../shared/ansi-strip';
-import { finalLinesOf } from '../agent/shared/user-setup-failure';
-import { findSpawnHandoffClear } from './buffer/spawn-handoff';
+import { FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf } from '../agent/shared/user-setup-failure';
+import { DESIGNATION_ESCAPE, findSpawnHandoffClear } from './buffer/spawn-handoff';
 
 /** What the last output said, as a fixed value. */
 export type LaunchOutputClass =
@@ -258,6 +258,11 @@ export function lineTooLongSentence(rawScrollback: string): string | null {
  * - `agent_running`: on a POSIX shell, the prompt did not come back, so the
  *   command still holds the terminal.
  * - `unknown`: nothing says (no handoff clear, or no prompt to compare against).
+ *
+ * The POSIX answers compare the prompt as drawn before the line with the newest
+ * line after it. A prompt that changes between draws (an exit status, a clock)
+ * reads `agent_running` for a command that ended, and a prompt of one character
+ * (`$`, `❯`) is not compared at all, since an agent's own lines can start with it.
  */
 export type OtherFrom = 'shell' | 'agent_exited' | 'agent_running' | 'unknown';
 
@@ -272,13 +277,17 @@ const POWERSHELL_ERROR_RECORD_FIELD = /^\+?\s*(?:CategoryInfo|FullyQualifiedErro
 /**
  * A POSIX shell's own diagnostic, in the shell's own framing. By the shell's name
  * at its start, as the shapes above read it: bash's `bash: unexpected EOF while
- * looking for matching`, dash's `sh: 1: eval: Syntax error: ...`. zsh names an
- * error inside the launcher's `eval` by that context instead: `(eval):1: unmatched '`.
- * Measured on bash 5.2, dash and zsh 5.9 on Ubuntu 24.04.
+ * looking for matching`, dash's `sh: 1: eval: Syntax error: ...`, fish's `fish: `.
+ * zsh names an error inside the launcher's `eval` by that context instead:
+ * `(eval):1: unmatched '`. Measured on bash 5.2, dash and zsh 5.9 on Ubuntu 24.04.
+ * nushell opens its error report with `Error: nu::<kind>`, as its documentation
+ * shows it. The names are listed, so an agent's own `refresh: ` or `push: ` line
+ * is not read as the shell's.
  */
 const POSIX_SHELL_DIAGNOSTICS: readonly RegExp[] = [
-  /^(?:[\w./-]*\/)?[a-z]*sh:\s/,
+  /^-?(?:[\w./-]*\/)?(?:ba|z|da|k|mk|a|fi|c|tc)?sh:\s/,
   /^\(eval\):\d+:\s/,
+  /^Error:\s+nu::/,
 ];
 
 /**
@@ -287,15 +296,8 @@ const POSIX_SHELL_DIAGNOSTICS: readonly RegExp[] = [
  */
 const POSIX_TYPED_LINE_START = 'clear; ';
 
-/** How much of the output after the handoff clear is read for the newest lines. */
-const PRINTED_TAIL_CHARACTERS = 20_000;
-
-/**
- * nF escapes such as the charset designation `\x1b(B`, which Claude writes as it
- * leaves and `stripAnsiEscapes` cuts short (`\x1b(` alone), leaving a `B` in front
- * of the shell's next prompt. `AgentOutputTracker` drops them the same way.
- */
-const DESIGNATION_ESCAPE = /\x1b[\x20-\x2f]+[\x30-\x7e]/g;
+/** The mark a prompt ends on: `$`, `%`, `#`, `>`, or a theme's `❯` or `»`. */
+const PROMPT_END_MARK = /[$%#>❯»]$/;
 
 /** Non-blank lines of terminal text, trimmed, oldest first. */
 function readableLines(text: string): string[] {
@@ -306,29 +308,53 @@ function readableLines(text: string): string[] {
 }
 
 /**
+ * Text with each typed key a shell stepped back over removed. zsh echoes the first
+ * typed key, steps back over it and draws the line from it (`c\bclear; ...`), which
+ * stripped would read `cclear; `. Repeated until none is left, so a run of steps
+ * back (`ab\b\b`) removes every key it covers.
+ */
+function withoutSteppedBackKeys(text: string): string {
+  let remaining = text;
+  for (;;) {
+    const next = remaining.replace(/[^\x08]\x08/g, '');
+    if (next === remaining) return next;
+    remaining = next;
+  }
+}
+
+/**
+ * The text in front of a row's typed line, or '' for a row that echoes none. The
+ * first occurrence: the clear prelude opens the line, and an exported account
+ * variable after it (`buildEnvReassertPrelude`) may hold the same text.
+ */
+function textBeforeTypedLine(row: string): string {
+  const typedAt = row.indexOf(POSIX_TYPED_LINE_START);
+  return typedAt <= 0 ? '' : row.slice(0, typedAt).trim();
+}
+
+/**
  * The prompt a POSIX shell drew before the typed line, and the lines printed after
  * the shell ran it. Null when the output holds no handoff clear, or no row before
  * it echoes a typed line, as on PowerShell and cmd, whose lines start otherwise, or
- * once the ring has trimmed the start of the session away. The newest such row:
- * a line wider than the terminal wraps, and a shell that redraws it (zsh) leaves
- * its tail on rows of their own after the one that starts with the prompt.
+ * once the ring has trimmed the start of the session away, or when the prompt is
+ * one character. The newest such row: a line wider than the terminal wraps, and a
+ * shell that redraws it (zsh) leaves its tail on rows of their own after the one
+ * that starts with the prompt. A row whose text before the typed line ends on a
+ * prompt mark wins over one that does not, since a task prompt typed on the line
+ * can itself hold `clear; ` on a wrapped row.
  */
 function posixLaunchOf(rawScrollback: string): { prompt: string; printed: string[] } | null {
   const handoff = findSpawnHandoffClear(rawScrollback, false);
   if (!handoff) return null;
-  // zsh echoes the first typed key, steps back over it and draws the line from it
-  // (`c\bclear; ...`), which stripped would read `cclear; `.
-  const shellText = rawScrollback.slice(0, handoff.index).replace(/[^\x08]\x08/g, '');
-  const echo = readableLines(shellText).findLast((line) => line.includes(POSIX_TYPED_LINE_START));
-  // The first occurrence: the clear prelude opens the line, and an exported account
-  // variable after it (`buildEnvReassertPrelude`) may hold the same text.
-  const typedAt = echo?.indexOf(POSIX_TYPED_LINE_START) ?? -1;
-  if (echo === undefined || typedAt <= 0) return null;
-  const prompt = echo.slice(0, typedAt).trim();
-  if (prompt === '') return null;
+  const shellText = withoutSteppedBackKeys(rawScrollback.slice(0, handoff.index));
+  const echoes = readableLines(shellText).filter((row) => textBeforeTypedLine(row) !== '');
+  const echo = echoes.findLast((row) => PROMPT_END_MARK.test(textBeforeTypedLine(row))) ?? echoes.at(-1);
+  if (echo === undefined) return null;
+  const prompt = textBeforeTypedLine(echo);
+  if (prompt.length < 2) return null;
   // Only the tail after the clear, as `finalLinesOf` reads: the newest line decides,
   // and a long session's ring holds hundreds of kilobytes of repaint before it.
-  const printedFrom = Math.max(handoff.index + handoff.length, rawScrollback.length - PRINTED_TAIL_CHARACTERS);
+  const printedFrom = Math.max(handoff.index + handoff.length, rawScrollback.length - FINAL_OUTPUT_TAIL_CHARACTERS);
   return { prompt, printed: readableLines(rawScrollback.slice(printedFrom)) };
 }
 

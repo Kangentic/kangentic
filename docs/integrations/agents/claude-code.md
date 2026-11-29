@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Claude Code
-description: Claude Code detection that skips dead npm shims, the merged --settings file with 18 event-bridge hooks and mcp__kangentic allow rules, how every CLI's hook command paths are quoted per shell, the locked single write to ~/.claude.json for trust and diffSidebarOpen, the removal of a deleted worktree's entry from it, and the one retry of a headless run on the stored login when Claude refuses an inherited API key, and the bypass warning and trust prompt a launch can stop at.
+description: Claude Code detection that skips dead npm shims, the merged --settings file with 18 event-bridge hooks and mcp__kangentic allow rules, how every CLI's hook command paths are quoted per shell, the locked single write to ~/.claude.json for trust and diffSidebarOpen, the removal of a deleted worktree's entry from it, the bypass warning and trust prompt a launch can stop at, and the one retry of a headless run on the stored login when Claude refuses an inherited API key.
 tags: [agents, adapter, claude]
 sources:
   - resource: src/main/agent/adapters/claude/claude-adapter.ts

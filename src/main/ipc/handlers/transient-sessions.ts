@@ -499,6 +499,7 @@ export async function startCommandTerminal(
       agentParser: adapter,
       agentName: adapter.name,
       accountId: commandOptions.account?.id ?? null,
+      accountKind: commandOptions.account?.kind ?? null,
       exitSequence: adapter.getExitSequence?.() ?? ['\x03'],
       cols: input.cols,
       rows: input.rows,

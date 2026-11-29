@@ -1559,8 +1559,10 @@ in one Sentry org, one triage surface.
   is false for it): a person watching can answer it, so the sweep still judges the launch, and it
   keeps its retry. Output that is `other` adds `other_from`:
   - `shell`: the last lines hold a PowerShell error record (a line that starts with `CategoryInfo`
-    or `FullyQualifiedErrorId`), or on a POSIX shell a line in the shell's own framing (`bash: `,
-    or zsh's `(eval):1: ` inside the launcher's `eval`) sits ahead of its prompt again. Either way the shell refused the typed line.
+    or `FullyQualifiedErrorId`), or on a POSIX shell a line in the shell's own framing (a named
+    shell such as `bash: ` or `fish: `, zsh's `(eval):1: ` inside the launcher's `eval`, or
+    nushell's `Error: nu::`) sits ahead of its prompt again. Either way the shell refused the typed
+    line.
   - `agent_exited`: on a POSIX shell, the typed line's command printed and ended, and the prompt
     came back. The prompt is what the shell drew before the echoed `clear; ` of the typed line
     (`buildSpawnClearPrelude`), on the row before the handoff clear, and it came back when the
@@ -1568,7 +1570,11 @@ in one Sentry org, one triage surface.
   - `agent_running`: on a POSIX shell, the prompt did not come back, so the command still holds
     the terminal.
   - `unknown`: there is no handoff clear, or no prompt in front of the typed line, as on
-    PowerShell and cmd.
+    PowerShell and cmd, or a prompt of one character (`$`, `❯`), which an agent's own lines can
+    start with.
+
+  A prompt that changes between draws (an exit status, a clock) reads `agent_running` for a command
+  that ended.
 
   A shell refusing the line, an agent that started and left, and an agent waiting at a screen need
   different fixes, and every bash launch of Sentry DESKTOP-2J read `unknown`. A class that names a

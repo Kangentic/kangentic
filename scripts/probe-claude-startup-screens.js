@@ -49,7 +49,7 @@ function stripEscapes(text) {
   return text
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
     .replace(/\x1b\[(\d*)C/g, (_move, count) => ' '.repeat(Math.min(count === '' ? 1 : Number(count), 200)))
-    .replace(/\x1b\[(?:\d*;1)?H/g, '\n')
+    .replace(/\x1b\[(?:\d*;\d*)?H/g, '\n')
     .replace(/\x1b\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]/g, '')
     .replace(/\x1b[\s\S]/g, '');
 }
@@ -61,8 +61,14 @@ function lastLines(text, count) {
 function claudePath() {
   const given = argument('claude', null);
   if (given) return given;
-  const which = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['claude'], { encoding: 'utf8' });
-  return which.stdout.split(/\r?\n/).find((line) => line.trim() !== '')?.trim();
+  const lookup = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['claude'], { encoding: 'utf8' });
+  const found = (lookup.stdout ?? '').split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '');
+  // A pty starts only a real program: on Windows `where` also lists npm's
+  // extensionless sh shim and its `.cmd`, which CreateProcess cannot run.
+  if (process.platform !== 'win32') return found[0];
+  const executable = found.find((line) => line.toLowerCase().endsWith('.exe'));
+  if (!executable) throw new Error('No claude.exe on PATH; pass --claude <path to claude.exe>');
+  return executable;
 }
 
 function sandbox(cellName, cell) {
@@ -163,7 +169,11 @@ async function runCell(claude, cellName, outDir) {
 async function main() {
   const claude = claudePath();
   if (!claude) throw new Error('No claude on PATH; pass --claude <path>');
-  const version = spawnSync(claude, ['--version'], { encoding: 'utf8' }).stdout.trim();
+  const versionRun = spawnSync(claude, ['--version'], { encoding: 'utf8' });
+  if (versionRun.error || versionRun.status !== 0) {
+    throw new Error(`${claude} --version failed: ${versionRun.error?.message ?? `exit ${versionRun.status}`}`);
+  }
+  const version = versionRun.stdout.trim();
   const cells = argument('cells', Object.keys(CELLS).join(',')).split(',');
   const outDir = argument('out', null);
   if (outDir) fs.mkdirSync(outDir, { recursive: true });

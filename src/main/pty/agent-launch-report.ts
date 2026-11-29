@@ -51,6 +51,8 @@ import { cliIdentitySinceDetection, type CliIdentitySinceDetection } from '../ag
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
 import { batchShimGiveUpDetailOf, isWindowsBatchShim, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
 import { WorktreeSetupScriptError } from '../git/worktree-errors';
+import { isAgentAccountKind } from '../../shared/agent-accounts';
+import { isPermissionMode } from '../../shared/workflow-run-settings';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import { classifyLaunchOutput, isLaunchOutputClass, launchOutputDetailTags, type LaunchOutputClass } from './launch-output-class';
 import { AGENT_READY_CEILING_MS } from './lifecycle/agent-output-tracker';
@@ -260,11 +262,19 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     session_age_s: secondsBucket(now - startedAtMs),
     typed_line_bytes: String(session.typedLineBytes ?? 0),
     overlay_ceiling: typeof session.readyCeilingAt === 'number' ? 'tripped' : 'no',
-    // The mode and the account kind, both fixed words: a Claude folder account whose
-    // settings lost its bypass acceptance stops bypass launches at a warning (DESKTOP-2J).
-    permission_mode: session.permissionMode ?? 'none',
-    account_kind: session.accountKind ?? 'none',
+    // The mode and the account kind: a Claude folder account whose settings lost its
+    // bypass acceptance stops bypass launches at a warning (DESKTOP-2J). Both are checked
+    // against their known words, since a stored mode or a renderer's spawn input is only
+    // typed, never read back through a guard.
+    permission_mode: knownWordTag(session.permissionMode, isPermissionMode),
+    account_kind: knownWordTag(session.accountKind, isAgentAccountKind),
   };
+}
+
+/** A value as its own word when it is one the guard knows, `none` when absent, else `other`. */
+function knownWordTag(value: string | null | undefined, isKnown: (candidate: unknown) => boolean): string {
+  if (value === null || value === undefined) return 'none';
+  return isKnown(value) ? value : 'other';
 }
 
 /** The tags for a launch that failed before it had a session. */

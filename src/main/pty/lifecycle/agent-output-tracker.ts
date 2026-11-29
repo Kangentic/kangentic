@@ -1,5 +1,5 @@
 import { TRAILING_PARTIAL_ESCAPE, carryForPartialEscape } from '../../../shared/ansi-strip';
-import { findSpawnHandoffClear, hasPrintableOutput, stripAnsiSequences } from '../buffer/pty-buffer-manager';
+import { DESIGNATION_ESCAPE, findSpawnHandoffClear, hasPrintableOutput, stripAnsiSequences } from '../buffer/spawn-handoff';
 
 /**
  * How long an agent session's launch overlay waits for evidence its agent is
@@ -37,9 +37,6 @@ export const AGENT_READY_CEILING_MS = 15_000;
  * the sweep's wait with it, and the tracker its scan.
  */
 export const AGENT_START_CEILING_MS = 120_000;
-
-/** nF escapes such as the charset designation `\x1b(B` that `sgr0` emits. */
-const DESIGNATION_ESCAPE = /\x1b[\x20-\x2f]+[\x30-\x7e]/g;
 
 interface AgentOutputState {
   /** New printable text has arrived: the shell's prompt or its banner. */

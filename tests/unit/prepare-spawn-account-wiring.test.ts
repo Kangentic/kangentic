@@ -174,6 +174,8 @@ describe('prepareAgentSpawn: the account a recovered session runs on', () => {
     expect(resolveForSpawn).toHaveBeenCalledWith('claude', undefined, undefined, undefined);
     expect(buildCommandMock.mock.calls[0][0]).toMatchObject({ account: FOLDER_ACCOUNT });
     expect(result.data.accountId).toBe('account-2');
+    // The kind rides to the session beside the id, for the launch report's account_kind tag.
+    expect(result.data.accountKind).toBe('folder');
     expect(result.data.extraEnv).toEqual({ ADAPTER_VARIABLE: 'adapter', CLAUDE_CONFIG_DIR: '/mock/accounts/claude/2' });
   });
 
@@ -187,6 +189,7 @@ describe('prepareAgentSpawn: the account a recovered session runs on', () => {
     expect(result.data.cliTarget).not.toBeNull();
     expect(resolveForSpawn).not.toHaveBeenCalled();
     expect(result.data.accountId).toBeNull();
+    expect(result.data.accountKind).toBeNull();
     expect(result.data.extraEnv).toEqual({ ADAPTER_VARIABLE: 'adapter' });
   });
 

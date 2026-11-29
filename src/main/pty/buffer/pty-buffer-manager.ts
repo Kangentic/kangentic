@@ -228,13 +228,11 @@ function updateModeState(state: ModeState, text: string): void {
 /**
  * Full-screen erase. The marker a fullscreen TUI emits when it redraws its whole
  * frame, which is therefore "where the current frame begins" (last occurrence).
- * Where a fresh session's shell ends is SPAWN_HANDOFF_CLEAR's job, since the
- * shells ConPTY hosts never send this one at the handoff.
+ * Where a fresh session's shell ends is `findSpawnHandoffClear`'s job
+ * (SPAWN_HANDOFF_CLEAR in `spawn-handoff.ts`), since the shells ConPTY hosts
+ * never send this one at the handoff.
  */
 const FULL_FRAME_CLEAR = '\x1b[2J';
-
-// The handoff helpers live in `spawn-handoff.ts`; re-exported so their readers keep this import.
-export { findSpawnHandoffClear, hasPrintableOutput, stripAnsiSequences } from './spawn-handoff';
 
 /**
  * Erase-scrollback-only (ED 3). Injected right after a fresh session's first

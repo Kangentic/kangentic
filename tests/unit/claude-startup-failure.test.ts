@@ -113,6 +113,15 @@ describe('claudeNamesStartupScreen', () => {
     expect(claudeNamesStartupScreen(launchCaptures.bashTrustPromptExited)).toBe('trust_prompt');
   });
 
+  // Claude draws the trust prompt before the bypass warning on a launch that shows both,
+  // so the screen it stopped at is the newer one, whichever order the tail holds them in.
+  it('names the newer screen when the tail holds both', () => {
+    const trustThenBypass = launchCaptures.bashTrustPromptExited + launchCaptures.bashBypassWarningWaiting;
+    const bypassThenTrust = launchCaptures.bashBypassWarningWaiting + launchCaptures.bashTrustPromptExited;
+    expect(claudeNamesStartupScreen(trustThenBypass)).toBe('bypass_warning');
+    expect(claudeNamesStartupScreen(bypassThenTrust)).toBe('trust_prompt');
+  });
+
   it('names nothing in a launch that drew neither', () => {
     expect(claudeNamesStartupScreen(launchCaptures.bashCommandPrintedAndExited)).toBeNull();
     expect(claudeNamesStartupScreen(launchCaptures.bashShellRefusedLine)).toBeNull();

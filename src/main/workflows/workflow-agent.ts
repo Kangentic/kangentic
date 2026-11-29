@@ -903,6 +903,7 @@ async function startWorkflowAgentWithPull(
     agentParser: adapter,
     agentName: adapter.name,
     accountId: commandOptions.account?.id ?? null,
+    accountKind: commandOptions.account?.kind ?? null,
     exitSequence: adapter.getExitSequence?.() ?? ['\x03'],
     // So a message typed in waits for the input box, past any screen before it.
     inputInAlternateScreen,
