@@ -65,7 +65,8 @@ a copy there (see below).
 | Auto memory (`projects/<project>/memory/`) | The home's own folder, by its real path. An account session's `--settings` sets `autoMemoryDirectory` to it, so its Writes do not go through the `projects` link. |
 | Setup folders (`skills`, `agents`, `commands`, `plugins`, `rules`, `themes`, `workflows`, `output-styles`) | A folder link. One the home lacks is made empty there first. |
 | `history.jsonl` | A hard link, on the same drive only. |
-| `settings.json`, `keybindings.json` | A copy, refreshed before each spawn, since the CLI saves them by replacing the file. A change made on the account is replaced, and reported. |
+| `settings.json` | Rebuilt from the home's file part by part before each spawn (each top-level key, environment variable, enabled plugin, permission rule and other permission key). A part the account changed or removed stays that way on that account until the home changes the same part. Then the home's replaces it, and that is reported. |
+| `keybindings.json` | A copy, refreshed before each spawn, since the CLI saves it by replacing the file. A change made on the account stays while the home has no such file. Once it has one, the change is replaced, and reported. |
 | `CLAUDE.md` | One line importing the home's file. Text the account's own file held is moved aside first. |
 | `.claude.json` | Rebuilt from the home's file with the login, the install ids and the caches left out, and each folder's trust merged. A server or approval changed on the account is replaced, and reported. A folder Kangentic made (a task worktree, a dev preview project) that the home no longer holds is dropped from the account too. Kangentic trusts such a folder in the home before any account spawns there, so its absence means its removal dropped it ([Claude Code](agents/claude-code.md#removed-worktree-entries)). Before this, every account kept its own copy of thousands of them, and a sweep of one file was refilled from the other. |
 | The login, `sessions/`, caches and logs | The account's own. Never shared. |
@@ -98,19 +99,22 @@ account. The rules it holds:
 ### What a session on an account writes
 
 A link writes into the home, so a conversation, a skill or a plugin made from an account session
-is everyone's. A copy and the rebuilt state file run one way, home to account, so a change made
-there lasts until that account's next spawn. Kangentic does not copy it back: the home's files are
+is everyone's. A copy and a rebuilt file run one way, home to account, so a change made there
+lasts until that account's next spawn. `settings.json` is the exception: a part the account
+changed lasts until the home changes the same part. Kangentic does not copy a change back: the home's files are
 the user's, and a write into them from another account's session is not Kangentic's to make. What
-it does instead is keep a person's text, and say when a change was replaced.
+it does instead is keep a person's text, keep a setting the account changed until the home changes
+it too, and say when a change was replaced.
 
 | A session on an account | Lands in | At that account's next spawn |
 |---|---|---|
 | Makes an agent, command, rule, output style, theme or workflow | The home, through the link | Stays. Before task #1118 a folder the home lacked was not linked, so it stayed in that account alone. |
 | Edits user memory while the home has no `CLAUDE.md` | The account's own `CLAUDE.md` | Stays. Once the home has one, the account's file is moved aside as `CLAUDE.md.kangentic-kept-<time>` and the import line is written. |
-| Changes a `/config` option kept in user settings, `/model`, the effort or the theme | The account's `settings.json` | Replaced by the home's, and reported. |
-| Enables or disables a plugin at user scope (`enabledPlugins`) | The account's `settings.json` | Replaced, and reported. The plugin's files are in the linked `plugins` folder and stay. |
-| Saves a permission rule to user settings | The account's `settings.json` | Replaced, and reported. |
-| Runs `/statusline` | The setting in the account's `settings.json`. A longer command's script in `~/.claude`, the home. | The setting is replaced, and reported. The script stays. |
+| Changes a `/config` option kept in user settings, `/model`, the effort or the theme | The account's `settings.json` | Stays on that account. Replaced by the home's, and reported, once the home changes the same key. |
+| Enables or disables a plugin at user scope (`enabledPlugins`) | The account's `settings.json` | Stays, until the home changes that plugin. The plugin's files are in the linked `plugins` folder and stay. |
+| Saves a permission rule to user settings | The account's `settings.json` | Stays. Each rule is its own part, so a rule added in the home and one added on the account are both kept. |
+| Runs `/statusline` | The setting in the account's `settings.json`. A longer command's script in `~/.claude`, the home. | The setting stays, until the home changes its own. The script stays. |
+| Starts, on a Claude Code release that migrates a setting (no person involved) | The account's `settings.json` | Stays. Before task #1243 it was replaced, reported, and written again at the next start. |
 | Edits key bindings | The account's `keybindings.json` | Stays while the home has none. Replaced, and reported, once it does. |
 | Runs `claude mcp add` at the default local scope | The folder's entry in the account's `.claude.json` | Replaced, and reported, when the home's file has that folder. Stays when only the account has it. |
 | Runs `claude mcp add --scope user` | `mcpServers` in the account's `.claude.json` | Stays, on that account only. Replaced, and reported, when the home has a server of that name. |
@@ -120,7 +124,18 @@ Where each lands is from Claude's docs (Settings, MCP, Plugins, Status line) and
 own `settings.json` on Claude Code 2.1.328, which holds the theme, the model, the effort and the
 permission rules. The `/statusline` row is from the instructions 2.1.328 gives its setup agent:
 update `settings.json` in the config folder the session runs on, and save a longer command as a
-script under `~/.claude`. None of the rows was run on a second account.
+script under `~/.claude`. None of the person rows was run on a second account.
+
+The migration row is measured. On Claude Code 2.1.332, one signed-out start with
+`CLAUDE_CONFIG_DIR` on a temp folder rewrote that folder's `settings.json` by itself. It changed
+a legacy `model` id (`claude-opus-4-1`) to `opus`, and added `skipDangerousModePermissionPrompt`,
+moved out of `.claude.json`. The binary holds more such migrations: other `model` rewrites, an
+auto mode opt-in reset, and a `fastMode` clear when the organization turns it off. Some run once
+per folder. Others run whenever the folder still holds the old value, and the home migrates only
+when a session runs on it. Sentry DESKTOP-65, the first `folder-change-replaced` from a user, is
+consistent with either a migration or the overlapping refreshes described below. Nothing in it
+shows a person's setting lost. A report latches once per run, so one event does not say how
+often it happened.
 
 A user-scope MCP server the home held and then removed goes from each account at its next spawn.
 One removed before the first spawn after task #1118 stays, since nothing recorded that the home
@@ -136,6 +151,25 @@ in `.kangentic-home-record.json` in the account folder (`home-record.ts`):
   refresh.
 - **Replaced**: the account's own, and the refresh writes something else over it. Only this is
   reported, as `folder-change-replaced`, once the write has landed.
+
+`settings.json` keeps the account's own parts instead of replacing them (`keepAccountParts`).
+A part the account changed, or removed, while the home's stayed as recorded is written back as
+the account has it. Only a part the home changed too is replaced, and reported. The record keeps
+the home's side, so a kept part stays kept at every later refresh. A part is a top-level key, or
+one environment variable (`env/<name>`), one enabled plugin (`enabledPlugins/<id>`), one
+permission rule (`permissions/allow/<rule>`, and the same for `deny` and `ask`) or another
+permission key (`permissions/<key>`) (`claudeSettingsParts`). While the home's `settings.json` is
+missing, empty or caught half written, the account's file is left as it is. A leading byte order
+mark is read past. A link at the account's `settings.json` is the user's: it is left in place and
+reported as `folder-entry-user-owned`, as for a copy. The first refresh
+after task #1243 reads the whole-file record the copy left: when the home's file is still the
+one recorded, every part the account holds differently is its own.
+
+Refreshes of one account folder run one at a time (`provisionAccountFolder`). A refresh reads
+the record at its start and saves it at its end, and waits on the `.claude.json` lock in
+between. Two that overlapped, while the home's `settings.json` changed between them, judged the
+copy the first one wrote against a record it had not saved yet, and reported a change nobody
+made. Several resumes after a restart refresh one folder at once. Other folders do not wait.
 
 A copied file is one part, compared as parsed JSON, so a file the CLI wrote again in another
 layout is unchanged. The state file's parts are what a user configures in it
@@ -156,7 +190,9 @@ A copied or rebuilt file with nothing recorded is recorded and not judged, which
 on the first refresh of a folder made before the record existed. `CLAUDE.md` is the exception:
 nothing is recorded for it while the home has none, so with nothing recorded the home is taken to
 have held nothing, and text that is not the import line is moved aside. A home file that is
-missing, empty or unreadable is no answer: it removes nothing and leaves the record as it was. An
+missing, empty or unreadable is no answer: it removes nothing from the account. A missing
+`settings.json` or `keybindings.json` is recorded as holding nothing, once, when nothing was
+recorded for it. Otherwise the record stays as it was. An
 account's state file that is missing or empty holds no change to replace, so nothing is reported
 for it. The record is written only when it changed, and never into the home.
 
@@ -300,8 +336,14 @@ nothing gets no card.
   which parts the home dropped (`removedFromHome`). A `derive` that drops an account's parts by
   its own rule names them in `discardedParts`, and the refresh does not report them as replaced:
   no copy of the home's wrote over them. Claude's derive names a removed worktree's parts there.
-  Claude's `settings.json`, `keybindings.json`
-  and `.claude.json` do. The copies Codex and Gemini declare do not: nobody has watched those CLIs
+  A derived entry with `keepAccountParts` is told the parts the account changed while the home's
+  stayed as recorded (`accountOwnParts`) and keeps them. Claude's `settings.json` does. A derived
+  entry's `writeSource` names the `safeWriteJson` source its account file is written under, since
+  a write that lands clears its source's failure latch: `agent_account_state` by default, and
+  `agent_account_settings` for Claude's `settings.json`. An
+  account file that is missing, empty, `{}` or unreadable has no parts of its own and gets the
+  home's file. Claude's `settings.json`, `keybindings.json` and `.claude.json` declare what a user
+  configures in them. The copies Codex and Gemini declare do not: nobody has watched those CLIs
   write them, and a file a CLI rewrites by itself would be reported at every spawn.
 - **Key file** (`KeyFileAccountSupport`): the variable names a key file may set (a name ending
   in `*` is a prefix). Aider, Cursor, Droid and Warp declare it. Their own login is one per
@@ -891,7 +933,7 @@ run, tagged with the agent and the problem, and grouped as one issue per agent a
 | Problem | When |
 |---|---|
 | `folder-link-failed`, `folder-entry-user-owned`, `folder-entries-kept-aside` | An account folder's link or copy could not be made, an entry there was not Kangentic's to replace, or what the folder held was the account's own and was kept aside (a clashing entry, a `CLAUDE.md` a person wrote). With the entry's name, `blocksAccount` and `default_home`. A `folder-entry-user-owned` also carries `shape` (`link-elsewhere`, `file`, `link` or `not-a-file`, sent as its `reason` too) and, for a link, `link_target`: where the link points by the path it names, as `builtin-home`, `kangentic-account`, `recorded-home` or `other`. |
-| `folder-change-replaced` | A setting, server or approval changed from a session on an account was replaced by the home's at that account's next spawn. With the entry's name (`settings.json`, `.claude.json`), never what changed. |
+| `folder-change-replaced` | A setting, server or approval changed from a session on an account was replaced by the home's at that account's next spawn. For `settings.json`, only a part the home changed too. With the entry's name (`settings.json`, `keybindings.json`, `.claude.json`), never what changed. |
 | `spawn-account-unresolved` | An agent had accounts and none could be prepared, so the spawn ran on the agent's own login. |
 | `sign-in-not-recognized` | A sign-in's terminal ended by itself and no login read back. Unproven agents only. |
 | `session-not-signed-in` | A session on an account read as signed in started signed out. Unproven agents only. |
@@ -940,9 +982,12 @@ agent, so the next spawn passes over it and its row offers Sign in.
   spent plan has not been taken, so the read of the account's usage is what tells it from a
   momentary limit.
 - Non-task sessions are not continued at a limit.
-- A change made from a session on an account to a copied or rebuilt file is reported, not kept:
-  the home's copy replaces it at that account's next spawn. Copying it back into the home is not
-  built.
+- A change made from a session on an account to `keybindings.json`, once the home has one, or to
+  a part of `.claude.json` a user configures (its servers, approvals and global config keys), is
+  reported, not kept: the home's copy replaces it at that account's next spawn. A change to any
+  other `.claude.json` key is replaced without a report. A change to `settings.json` is kept on
+  that account until the home changes the same part, and then it is replaced and reported.
+  Copying a change back into the home is not built.
 - A folder an account filled before it was linked moves into the home by rename. With the account
   folder on another drive, or a file in it held open on Windows, what cannot move is kept aside
   under `.kangentic-kept-<time>` and reported, and the account reads the home's folder from then

@@ -581,6 +581,241 @@ describe('provisionAccountFolder reports a change made on the account that a cop
   });
 });
 
+// A settings file the CLI also rewrites by itself (Claude migrates a legacy model id at start,
+// Sentry DESKTOP-65), so a part the account changed stays there until the home changes it too.
+describe('provisionAccountFolder keeps the parts an account changed in a derived file', () => {
+  const settingsInHome = (): string => path.join(home, 'settings.json');
+  const settingsInAccount = (): string => path.join(account, 'settings.json');
+  const readSettings = (): Record<string, unknown> => JSON.parse(fs.readFileSync(settingsInAccount(), 'utf8')) as Record<string, unknown>;
+  const writeSettings = (filePath: string, settings: Record<string, unknown>): void => write(filePath, JSON.stringify(settings));
+
+  /** Each top-level key is a part; the account's own parts are laid over the home's. */
+  const KEPT: SharedEntry[] = [{
+    name: 'settings.json',
+    how: 'derive-json',
+    userParts: (state) => ({ ...state }),
+    keepAccountParts: true,
+    derive: (source, current, context) => {
+      const next = { ...source };
+      for (const part of context.accountOwnParts ?? []) {
+        if (Object.hasOwn(current, part)) {
+          next[part] = current[part];
+        } else {
+          delete next[part];
+        }
+      }
+      return next;
+    },
+  }];
+
+  it('keeps a key changed on the account across refreshes, and says nothing', async () => {
+    writeSettings(settingsInHome(), { model: 'claude-opus-4-1', theme: 'dark' });
+    expect(codes(await provision(KEPT))).toEqual([]);
+    writeSettings(settingsInAccount(), { model: 'opus', theme: 'dark', statusLine: { command: 'status.sh' } });
+
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'opus', theme: 'dark', statusLine: { command: 'status.sh' } });
+  });
+
+  it('writes a key only the home changed, beside the account\'s own', async () => {
+    writeSettings(settingsInHome(), { model: 'opus', theme: 'dark' });
+    await provision(KEPT);
+    writeSettings(settingsInAccount(), { model: 'sonnet', theme: 'dark' });
+    writeSettings(settingsInHome(), { model: 'opus', theme: 'light' });
+
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'sonnet', theme: 'light' });
+  });
+
+  it('replaces and reports, once, a key both the account and the home changed', async () => {
+    writeSettings(settingsInHome(), { model: 'opus' });
+    await provision(KEPT);
+    writeSettings(settingsInAccount(), { model: 'sonnet' });
+    writeSettings(settingsInHome(), { model: 'haiku' });
+
+    expect(codes(await provision(KEPT))).toEqual(['change-replaced']);
+    expect(readSettings()).toEqual({ model: 'haiku' });
+    expect(codes(await provision(KEPT))).toEqual([]);
+  });
+
+  it('keeps a key the account removed while the home left it as it was', async () => {
+    writeSettings(settingsInHome(), { model: 'opus', fastMode: true });
+    await provision(KEPT);
+    writeSettings(settingsInAccount(), { model: 'opus' });
+
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'opus' });
+  });
+
+  it('keeps a change made before the file was judged by parts, from the whole-file record', async () => {
+    const COPIED: SharedEntry[] = [{ name: 'settings.json', how: 'copy-file', reportReplaced: true }];
+    write(settingsInHome(), '{"model":"claude-opus-4-1","theme":"dark"}\n');
+    await provision(COPIED);
+    writeSettings(settingsInAccount(), { model: 'opus', theme: 'dark' });
+
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'opus', theme: 'dark' });
+  });
+
+  it('judges nothing from a whole-file record once the home changed since', async () => {
+    const COPIED: SharedEntry[] = [{ name: 'settings.json', how: 'copy-file', reportReplaced: true }];
+    write(settingsInHome(), '{"model":"opus"}\n');
+    await provision(COPIED);
+    writeSettings(settingsInAccount(), { model: 'sonnet' });
+    writeSettings(settingsInHome(), { model: 'haiku' });
+
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'haiku' });
+  });
+
+  it('leaves the account\'s file alone while the home\'s is caught half written', async () => {
+    writeSettings(settingsInHome(), { model: 'opus' });
+    await provision(KEPT);
+    write(settingsInHome(), '{"model": "op');
+
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'opus' });
+  });
+
+  it('keeps a file the account made while the home had none, and reports a key the home then sets too', async () => {
+    await provision(KEPT);
+    writeSettings(settingsInAccount(), { model: 'sonnet', theme: 'dark' });
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'sonnet', theme: 'dark' });
+
+    writeSettings(settingsInHome(), { model: 'opus' });
+
+    expect(codes(await provision(KEPT))).toEqual(['change-replaced']);
+    expect(readSettings()).toEqual({ model: 'opus', theme: 'dark' });
+  });
+
+  // Only a home file that is not there at all is said to hold nothing. A half written or empty one
+  // gives no answer, so nothing is recorded, and with nothing recorded nothing can be judged.
+  it.each([
+    ['half written', '{"model": "op'],
+    ['empty', ''],
+  ])('records nothing while the home\'s file is %s, so the next refresh judges nothing', async (_name, homeText) => {
+    write(settingsInHome(), homeText);
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(fs.existsSync(settingsInAccount())).toBe(false);
+
+    writeSettings(settingsInAccount(), { model: 'sonnet', theme: 'dark' });
+    writeSettings(settingsInHome(), { model: 'opus' });
+
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'opus' });
+  });
+
+  // A recorded decision: an account file that holds nothing says nothing, so it gets the home's back.
+  it.each([
+    ['gone', (): void => fs.rmSync(settingsInAccount())],
+    ['emptied to an empty object', (): void => write(settingsInAccount(), '{}')],
+    ['corrupted', (): void => write(settingsInAccount(), '{"model": "so')],
+  ])('writes the home\'s file back, reporting nothing, when the account\'s is %s', async (_name, damage) => {
+    writeSettings(settingsInHome(), { model: 'opus', theme: 'dark' });
+    await provision(KEPT);
+    writeSettings(settingsInAccount(), { model: 'sonnet', theme: 'dark' });
+    expect(codes(await provision(KEPT))).toEqual([]);
+    damage();
+
+    expect(codes(await provision(KEPT))).toEqual([]);
+    expect(readSettings()).toEqual({ model: 'opus', theme: 'dark' });
+  });
+});
+
+// Several resumes after a restart refresh one account folder at once (Sentry DESKTOP-65). A
+// refresh reads the record at its start and saves it at its end, and waits on the state file's
+// lock in between, so two that overlap must not judge against, or save over, each other's record.
+describe('provisionAccountFolder runs one refresh of an account folder at a time', () => {
+  const settingsInHome = (): string => path.join(home, 'settings.json');
+
+  /** A copied settings file, then a derived file whose lock waits until `release` is called. */
+  function gatedEntries(): { entries: SharedEntry[]; release: () => void } {
+    let release: () => void = () => {};
+    let gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const entries: SharedEntry[] = [
+      { name: 'settings.json', how: 'copy-file', reportReplaced: true },
+      {
+        name: 'state.json',
+        how: 'derive-json',
+        derive: (source, current) => ({ ...current, ...source }),
+        lock: async (_target, operation) => {
+          await gate;
+          operation();
+        },
+      },
+    ];
+    return {
+      entries,
+      release: () => {
+        release();
+        gate = Promise.resolve();
+      },
+    };
+  }
+
+  it('reports nothing when the home changes while another refresh of the folder waits', async () => {
+    const { entries, release } = gatedEntries();
+    write(settingsInHome(), '{"theme":"dark"}\n');
+    const first = provision(entries);
+    release();
+    await first;
+    const gated = gatedEntries();
+
+    write(settingsInHome(), '{"theme":"light"}\n');
+    const waiting = provision(gated.entries);
+    // Let the first refresh copy the home's file and park on the lock.
+    await new Promise((resolve) => setImmediate(resolve));
+    write(settingsInHome(), '{"theme":"blue"}\n');
+    const overlapping = provision(gated.entries);
+    await new Promise((resolve) => setImmediate(resolve));
+    gated.release();
+    const reports = await Promise.all([waiting, overlapping]);
+
+    expect(reports.flatMap(codes)).toEqual([]);
+    expect(fs.readFileSync(path.join(account, 'settings.json'), 'utf8')).toBe('{"theme":"blue"}\n');
+  });
+
+  it('runs the next refresh of a folder after one of it rejected', async () => {
+    let failures = 1;
+    const entries: SharedEntry[] = [{
+      name: 'state.json',
+      how: 'derive-json',
+      derive: (source, current) => {
+        if (failures > 0) {
+          failures -= 1;
+          throw new Error('derive failed once');
+        }
+        return { ...current, ...source };
+      },
+    }];
+    write(path.join(home, 'state.json'), '{"theme":"dark"}\n');
+
+    await expect(provision(entries)).rejects.toThrow('derive failed once');
+    const report = await provision(entries);
+
+    expect(codes(report)).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(path.join(account, 'state.json'), 'utf8'))).toEqual({ theme: 'dark' });
+  });
+
+  it('still runs refreshes of two account folders side by side', async () => {
+    const gated = gatedEntries();
+    const otherAccount = path.join(root, 'accounts', 'agent', '3');
+    write(settingsInHome(), '{"theme":"dark"}\n');
+    const waiting = provision(gated.entries);
+    const other = provision([{ name: 'settings.json', how: 'copy-file', reportReplaced: true }], otherAccount);
+
+    // The other folder's refresh finishes while this folder's still waits on its lock.
+    await other;
+    expect(fs.readFileSync(path.join(otherAccount, 'settings.json'), 'utf8')).toBe('{"theme":"dark"}\n');
+    gated.release();
+    await waiting;
+  });
+});
+
 // A derived state file mixes what a user sets with what the CLI counts for itself, which it
 // rewrites on every run. Only the first is watched, by the parts its declaration names.
 describe('provisionAccountFolder reports a part of a derived file the account changed', () => {
