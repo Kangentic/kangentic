@@ -219,6 +219,20 @@ describe('createTaskAccountSwitcher', () => {
       expect(result).toMatchObject({ ok: false, reason: 'full' });
       expect(harness.restartOn).not.toHaveBeenCalled();
     });
+
+    it('refuses as full, not already-on-account, when the session runs on one twin and the other is full', async () => {
+      // The current twin is listed first, so a pick by name alone would land on it.
+      const harness = build([alice, roomyTwin, fullTwin], 'twin-room');
+      const result = await harness.handle.switchAccount('task-1', 'twin@example.com');
+      expect(result).toEqual({
+        ok: false,
+        reason: 'full',
+        runnable: ['alice@example.com'],
+        current: 'twin@example.com',
+        freesAt: NOW_SECONDS + 3_600,
+      });
+      expect(harness.restartOn).not.toHaveBeenCalled();
+    });
   });
 
   describe('a full window that has no live reading', () => {
