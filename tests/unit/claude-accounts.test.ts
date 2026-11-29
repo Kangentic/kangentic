@@ -190,6 +190,12 @@ describe('claudeSettingsParts and deriveClaudeSettings', () => {
     });
   });
 
+  it('keeps a rule list that holds something other than a rule whole, so nothing in it is rewritten as text', () => {
+    expect(claudeSettingsParts({ permissions: { allow: ['Bash(ls)', 3] } })).toEqual({
+      'permissions/allow': ['Bash(ls)', 3],
+    });
+  });
+
   it('builds the home\'s settings when nothing is the account\'s own', () => {
     const source = { model: 'opus', permissions: { allow: ['Bash(ls)'] } };
     expect(deriveClaudeSettings(source, { model: 'sonnet' }, { removedFromHome: new Set() })).toEqual(source);
