@@ -42,6 +42,23 @@ describe('handleSwitchAccount', () => {
     expect(response.error).toContain('runs as a@example.com');
   });
 
+  it('names when a full account frees and lists the accounts that can run', async () => {
+    const freesAt = 1_800_003_600;
+    setTaskAccountSwitcher(async () => ({ ok: false, reason: 'full', freesAt, runnable: ['carol@example.com'], current: 'alice@example.com' }));
+    const response = await handleSwitchAccount({ account: 'bob@example.com' }, contextFor('own-task'));
+    expect(response.success).toBe(false);
+    expect(response.error).toContain(new Date(freesAt * 1000).toISOString());
+    expect(response.error).toContain('Accounts that can run: carol@example.com');
+  });
+
+  it('says the window resets when a full account has no known reset, and that no other account can run', async () => {
+    setTaskAccountSwitcher(async () => ({ ok: false, reason: 'full', freesAt: null, runnable: [], current: 'alice@example.com' }));
+    const response = await handleSwitchAccount({ account: 'bob@example.com' }, contextFor('own-task'));
+    expect(response.error).toContain('until its full usage window resets');
+    expect(response.error).not.toContain('Accounts that can run');
+    expect(response.error).toMatch(/no other account/i);
+  });
+
   it('points a signed-out account at Sign in rather than at /login', async () => {
     setTaskAccountSwitcher(async () => ({ ok: false, reason: 'not-signed-in', runnable: [], current: null }));
     const response = await handleSwitchAccount({ account: 'b@example.com' }, contextFor('own-task'));
