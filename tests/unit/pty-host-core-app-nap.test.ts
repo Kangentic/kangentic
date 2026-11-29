@@ -143,6 +143,23 @@ describe('the pty host core\'s App Nap hold', () => {
     expect(activity.end).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps holding when a replaced PTY exits late, since the session\'s new PTY is still working', () => {
+    // A respawn on the same session id replaces the live PTY, and the old one's
+    // exit can land after it (a young agent's kill is parked for its grace).
+    const { core, activity, fakeFor } = makeCore({ withActivity: true });
+    core.spawn(spawnParams('session-1', 1));
+    core.handleCommand({ type: 'setActivity', sessionId: 'session-1', activity: 'thinking' });
+    core.spawn(spawnParams('session-1', 2));
+    core.handleCommand({ type: 'setActivity', sessionId: 'session-1', activity: 'thinking' });
+    fakeFor(1)?.exit(0);
+    vi.advanceTimersByTime(APP_NAP_TAIL_MS * 2);
+    expect(activity.end).not.toHaveBeenCalled();
+
+    core.handleCommand({ type: 'setActivity', sessionId: 'session-1', activity: 'idle' });
+    vi.advanceTimersByTime(APP_NAP_TAIL_MS);
+    expect(activity.end).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores activity for a session it does not hold, which would otherwise hold the activity for good', () => {
     const { core, activity } = makeCore({ withActivity: true });
     core.handleCommand({ type: 'setActivity', sessionId: 'never-spawned', activity: 'thinking' });

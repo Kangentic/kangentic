@@ -7,6 +7,8 @@
  * silence, and that a host failure turns every event's `app_nap_activity` to
  * `failed`.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   APP_NAP_CHECK_LINES,
@@ -33,6 +35,25 @@ afterEach(() => {
   setAppNapActivitySource(null);
 });
 
+/**
+ * index.ts cannot be imported here, and the packaged smoke starts no agent and
+ * never reads a tag, so it cannot see these two lines go. Without the first,
+ * main never holds the activity while an agent works; without the second,
+ * every event reads `unsupported` on a Mac.
+ */
+describe('main\'s App Nap wiring in index.ts', () => {
+  const indexSource = fs.readFileSync(path.join(__dirname, '../../src/main/index.ts'), 'utf8');
+
+  it('feeds main\'s holder from the session manager', () => {
+    expect(indexSource).toMatch(/new AppNapHolder\(\{\s*activity:\s*appNapActivity\b/);
+    expect(indexSource).toMatch(/attachToSessionManager\(\s*appNapHolder\s*,\s*getSessionManager\(\)\s*\)/);
+  });
+
+  it('registers main\'s activity state as the tag\'s source', () => {
+    expect(indexSource).toMatch(/setAppNapActivitySource\(\s*\(\)\s*=>\s*appNapActivity\.state\(\)\s*\)/);
+  });
+});
+
 describe('runAppNapSelfChecks', () => {
   it('logs a pass for main and for the pty host', async () => {
     setPtyHostAppNapCheckRequester(async () => PASSED);
@@ -49,6 +70,8 @@ describe('runAppNapSelfChecks', () => {
     await runAppNapSelfChecks(mainActivity({ outcome: 'failed', errorName: 'Error' }), (line) => lines.push(line));
     expect(lines).toEqual([`${APP_NAP_CHECK_LINES.main.failed}: Error`, `${APP_NAP_CHECK_LINES.ptyHost.failed}: TypeError`]);
     expect(requester).toHaveBeenCalledTimes(1);
+    // A host that answered failed leaves its terminals uncovered, whatever main holds.
+    expect(runStateTags().app_nap_activity).toBe('failed');
   });
 
   it('fails the host check when the host does not answer, and every event then reads failed', async () => {
