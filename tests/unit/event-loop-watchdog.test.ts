@@ -25,7 +25,7 @@ import {
   type EventLoopWatchdog,
   type EventLoopWatchdogOptions,
 } from '../../src/main/utility-process/event-loop-watchdog';
-import { watchdogLine } from '../../src/main/utility-process/stderr-tail';
+import { watchdogLine, watchdogLineCount } from '../../src/main/utility-process/stderr-tail';
 import * as eventLoopLag from '../../src/main/diagnostics/event-loop-lag';
 import { setSyncSpanLabelSink, timeSyncWork } from '../../src/main/diagnostics/event-loop-lag';
 import { readFinalReply, readTrail, type MessageTrailAdapter } from '../../src/main/agent/message-trail-read';
@@ -400,6 +400,56 @@ describe('event-loop watchdog', () => {
 
     expect(exitCode).toBe(0);
     expect(stderrText).toMatch(/\[pipe-watchdog\] event loop held \d+ s outside any labelled step\n/);
+  });
+
+  // Sentry DESKTOP-43 on 0.65.0: the host answered 16 s late in the background with no held
+  // line, so nothing said the OS had stopped running the whole process. The watchdog's own check
+  // then fires late, which no option can simulate in this process: holding this thread's loop
+  // never delays the watchdog's thread. Stopping a child process does, so this runs the thread
+  // source in one and stops it with SIGSTOP. Node cannot suspend a process on Windows, so it runs
+  // on POSIX only, which includes CI's Linux runner.
+  it.skipIf(process.platform === 'win32')(
+    'writes that the process was not scheduled when its own check fires late, and no held line',
+    { timeout: 15_000 },
+    async () => {
+      const childScript = [
+        `const { Worker } = require('node:worker_threads');`,
+        `const buffer = new SharedArrayBuffer(${WATCHDOG_BUFFER_BYTES});`,
+        `const header = new Int32Array(buffer, 0, 2);`,
+        `setInterval(() => Atomics.add(header, 0, 1), 10);`,
+        `const watchdog = new Worker(${JSON.stringify(WATCHDOG_THREAD_SOURCE)}, {`,
+        `  eval: true,`,
+        `  workerData: { buffer, fd: 2, checkIntervalMs: ${CHECK_INTERVAL_MS}, heldChecks: 1000, notScheduledMs: 500, prefix: '[stopped-watchdog]' },`,
+        `});`,
+        `watchdog.once('online', () => process.stdout.write('online\\n'));`,
+      ].join('\n');
+      const child = spawn(process.execPath, ['-e', childScript], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let stderrText = '';
+      child.stderr.on('data', (chunk: Buffer) => {
+        stderrText += chunk.toString('utf8');
+      });
+      try {
+        await new Promise<void>((resolve) => child.stdout.once('data', () => resolve()));
+        // A few checks on time first, so the thread is past its first interval.
+        await delay(CHECK_INTERVAL_MS * 4);
+        child.kill('SIGSTOP');
+        await delay(1_500);
+        child.kill('SIGCONT');
+        await expect.poll(() => stderrText, { timeout: 5_000 }).toMatch(/\[stopped-watchdog\] process not scheduled for \d+ s\n/);
+        expect(stderrText).not.toContain('event loop held');
+      } finally {
+        child.kill('SIGKILL');
+      }
+    },
+  );
+
+  it('keeps the not-scheduled line out of every reader of held lines', () => {
+    // The pty host voids a late beat with no new held line, and the retrieval client reads the
+    // newest held line for a checkpoint hold. Counting this line would change both.
+    const tail = '[pty-host] event loop held 5 s in pty:data\n[pty-host] process not scheduled for 12 s\n';
+    expect(watchdogLineCount(tail)).toBe(1);
+    expect(watchdogLine(tail)).toBe('[pty-host] event loop held 5 s in pty:data');
+    expect(watchdogLineCount('[pty-host] process not scheduled for 12 s\n')).toBe(0);
   });
 
   // Both utility processes run it, the retrieval worker and the pty host (Sentry DESKTOP-43:

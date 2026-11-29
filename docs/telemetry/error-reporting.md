@@ -72,6 +72,8 @@ sources:
   - resource: src/main/analytics/crash-notice.ts
   - resource: src/renderer/utils/crash-notice.ts
   - resource: src/main/analytics/run-state-tags.ts
+  - resource: src/main/analytics/focus-clock.ts
+  - resource: src/main/utility-process/late-timer.ts
   - resource: src/main/analytics/run-uptime.ts
   - resource: src/main/ipc/helpers/handler-step-report.ts
   - resource: src/main/pty/session-manager-report.ts
@@ -404,13 +406,20 @@ in one Sentry org, one triage surface.
   the handled report's `call_site` context (see the monaco bullet above). The tag makes "no app
   frames survived" distinguishable from "no app frames" without counting by hand. Tagging is
   annotation, not filtering: it never drops an event.
-- **Run state rides every event.** `tagRunState` runs in the same hook and puts five fixed-enum
+- **Run state rides every event.** `tagRunState` runs in the same hook and puts six fixed-enum
   tags on every event that is not a native crash (`src/main/analytics/run-state-tags.ts`):
   `since_wake` (`none`, `under_30s`, `under_2m`, `under_10m`, `over_10m`, the time since the last
   `unlock-screen` or `resume`), `cpu_speed_limit` (`100`, `75-99`, `50-74`, `<50`, `unknown`),
   `run_uptime` (`<1m`, `1-5m`, `5-30m`, `30m-2h`, `2-8h`, `8h+`, or `unknown` before the app is
   ready), `main_window` (`visible`, `minimized`, `hidden`, `none` when there is no window, `unknown`
-  when it could not be read) and `app_focused` (`yes`, `no`, `unknown`). Sentry DESKTOP-46 took
+  when it could not be read), `app_focused` (`yes`, `no`, `unknown`) and `background_for`
+  (`focused`, then `<1m`, `1-5m`, `5-30m` or `30m+` since a Kangentic window last lost the focus,
+  `never` when none has held it this run, `unknown` when the focus could not be read). `index.ts`
+  stamps the blur from `browser-window-blur` (`src/main/analytics/focus-clock.ts`), and the live
+  focus read decides `focused`, so a blur from one Kangentic window to another reads focused. A
+  window behind other apps still reads `visible`, so before this tag Sentry DESKTOP-63 and
+  DESKTOP-43 could say only that the app was in the background, not for how long, which is what
+  decides whether the OS was throttling it. Sentry DESKTOP-46 took
   three releases to collect three of these for one reporter, one tag at a time, because its first
   event could not say whether the machine had just woken, the window was covered or the CPU was
   held down. They are read when the event is sent, and renderer events get them too, since the SDK
@@ -988,7 +997,10 @@ in one Sentry org, one triage surface.
     `abandoned-launches.ts` does. Its `pty_host` context lists the other requests in flight and
     `heldStep`. That is the host watchdog's line when one was written during this stall, and null
     when none was: main's own loop was held, or the watchdog never ran. Its
-    `utility_process.stderrTail` is the host's stderr, redacted as a crash report's is.
+    `utility_process.stderrTail` is the host's stderr, redacted as a crash report's is. A stall
+    in which the OS did not run the host at all shows there as the watchdog's
+    `[pty-host] process not scheduled for N s` line (see the watchdog bullet below). That line is
+    never a held line, so it neither sets `heldStep` nor keeps a late beat from being voided.
   - `pty_host` also reports the first host crash of a run, fingerprinted
     `['utility-process-first-crash', service, cause]`, apart from the five-crash latch.
   - `retrieval_worker`: the worker's reply carries the error's class and code, and a sqlite-vec load
@@ -1406,8 +1418,17 @@ in one Sentry org, one triage surface.
   in the decay window, oldest first: the cause (`exit`, `fork_failed`, `ready_timeout` or
   `request_timeout`), the exit code when there is one, and for a request timeout the method that
   did not answer and the other methods still pending, as in
-  `request_timeout method=projects.summaries pending=transcript.usage(12)`. The latching crash's
-  cause is also a `cause` tag. Only `exit` is a process exit, so a `request_timeout` latch means the
+  `request_timeout method=projects.summaries pending=transcript.usage(12)`. A retrieval worker's
+  `ready_timeout` also says whether the child ever emitted Electron's `spawn` event and how late
+  main's ready timer fired, as `ready_timeout spawned=no ready_timer_late=on_time`
+  (`on_time`, `1-5s`, `5-30s`, `30s+`), so a worker that never launched reads apart from one that
+  launched and stayed silent (Sentry DESKTOP-63: twelve timeouts, no stderr, no way to tell). The
+  ready timer runs on main. When it fires it first gives a `ready` queued behind it one turn of the
+  loop, and when it fired over 5 s late (`MAIN_TIMER_LATE_MS`, the pty host heartbeat's bound) it
+  waits one more `READY_TIMEOUT_MS` instead of counting a crash, since a timer that late measured
+  main, not the worker. A second late firing counts. The latching crash's
+  cause is also a `cause` tag, and for a retrieval ready timeout so are `spawned` (`yes`, `no`) and
+  `ready_timer_late`. Only `exit` is a process exit, so a `request_timeout` latch means the
   worker hung; DESKTOP-1Q said only "exit code unknown" and could not tell. Each crash is a string
   because Sentry normalizes contexts to depth 3, which turns an object inside the list into
   `[Object]`. The pending list names every job in flight, since the retrieval worker schedules
@@ -1431,7 +1452,14 @@ in one Sentry org, one triage surface.
   labels name the in-loop fallback when that thread cannot run. A request that times out while the
   newest watchdog line, written since the worker's last message, names one of them is failed without
   a kill or a counted crash, for up to a minute (`CHECKPOINT_HOLD_MAX_MS`), so it reaches no
-  latch report.
+  latch report. The watchdog also times its own once-a-second check. When one fires 3 s or more
+  late (`WATCHDOG_NOT_SCHEDULED_MS`) it writes `[pty-host] process not scheduled for 12 s`, in
+  the same way. Its thread runs beside the loop, so a held loop never delays it: only the OS not
+  running the process does, which is what a background app under a throttle such as macOS App Nap
+  would show (the 0.65.0 DESKTOP-43 event answered 16 s late with no held line). It reads a
+  monotonic clock, which on macOS and Linux does not count a sleep. On Windows a wake can write
+  the line too, and the event's `since_wake` tells the two apart. The phrase shares no words with
+  `event loop held`, so nothing that counts held lines counts it.
 - **Every failed launch that is reported has one report.** A user whose terminal never starts leaves, and most of
   these failures throw nothing, so `src/main/pty/agent-launch-report.ts` is the one way a launch
   failure reaches Sentry. Each report has a `stage`, and each stage its own error name:

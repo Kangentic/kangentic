@@ -31,6 +31,18 @@
  * does not read as a held loop: both threads stop while it sleeps, and the
  * heartbeat resumes within a check of waking.
  *
+ * It also times its own checks, and writes a different line when one fires
+ * `WATCHDOG_NOT_SCHEDULED_MS` or more late:
+ * `[pty-host] process not scheduled for 12 s`. The check runs on its own
+ * thread, so a held loop never delays it; only the OS not running the process
+ * at all does, which is what a background app under a throttle such as macOS
+ * App Nap would show (Sentry DESKTOP-43 on 0.65.0: the host answered 16 s late
+ * with no held line). It reads `performance.now()`, a monotonic clock, which
+ * on macOS and Linux does not count a sleep. Where it does (Windows), a wake
+ * can write the line too, and the report's `since_wake` tag tells the two apart.
+ * The line never contains the held phrase, so nothing that counts held lines
+ * counts it.
+ *
  * The thread runs inline source (`eval: true`) that requires only `node:`
  * built-ins. It loads no native module, which is unsafe in a worker thread,
  * and has no file to package or bundle.
@@ -38,7 +50,7 @@
 
 import { Worker } from 'node:worker_threads';
 import { setSyncSpanLabelSink } from '../diagnostics/event-loop-lag';
-import { EVENT_LOOP_HELD_PHRASE } from './stderr-tail';
+import { EVENT_LOOP_HELD_PHRASE, PROCESS_NOT_SCHEDULED_PHRASE } from './stderr-tail';
 
 /** Longest label kept, in UTF-8 bytes. Labels are short fixed identifiers. */
 export const LABEL_BYTES = 96;
@@ -54,6 +66,10 @@ export const HEARTBEAT_INTERVAL_MS = 500;
 export const WATCHDOG_CHECK_INTERVAL_MS = 1_000;
 /** Checks in a row with no heartbeat before the watchdog writes. */
 export const WATCHDOG_HELD_CHECKS = 5;
+/** How late the watchdog's own check may fire before it writes that the
+ *  process was not scheduled. The check runs on its own thread, so a held
+ *  loop never delays it; only the OS not running the process does. */
+export const WATCHDOG_NOT_SCHEDULED_MS = 3_000;
 
 /**
  * The watchdog thread. Plain CommonJS, because an `eval` worker runs its
@@ -64,14 +80,25 @@ export const WATCHDOG_THREAD_SOURCE = `
 const { workerData } = require('node:worker_threads');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- thread source, never bundled; ESLint skips strings, so this marker is for esbuild-cjs-imports.test.ts
 const fs = require('node:fs');
-const { buffer, fd, checkIntervalMs, heldChecks, prefix } = workerData;
+const { buffer, fd, checkIntervalMs, heldChecks, notScheduledMs, prefix } = workerData;
 const header = new Int32Array(buffer, 0, ${HEADER_SLOTS});
 const labelBytes = new Uint8Array(buffer, ${HEADER_BYTES}, ${LABEL_BYTES});
 const decoder = new TextDecoder();
 let lastBeat = Atomics.load(header, ${HEARTBEAT_SLOT});
 let checksWithoutBeat = 0;
 let reported = false;
+let lastCheckAt = performance.now();
 setInterval(() => {
+  const checkAt = performance.now();
+  const lateMs = checkAt - lastCheckAt - checkIntervalMs;
+  lastCheckAt = checkAt;
+  if (lateMs >= notScheduledMs) {
+    try {
+      fs.writeSync(fd, prefix + ' ${PROCESS_NOT_SCHEDULED_PHRASE} ' + Math.round((lateMs + checkIntervalMs) / 1000) + ' s\\n');
+    } catch {
+      // The descriptor is gone: the process is exiting.
+    }
+  }
   const beat = Atomics.load(header, ${HEARTBEAT_SLOT});
   if (beat !== lastBeat) {
     lastBeat = beat;
@@ -101,6 +128,7 @@ export interface EventLoopWatchdogOptions {
   heartbeatIntervalMs?: number;
   checkIntervalMs?: number;
   heldChecks?: number;
+  notScheduledMs?: number;
 }
 
 export interface EventLoopWatchdog {
@@ -129,6 +157,7 @@ export function startEventLoopWatchdog(options: EventLoopWatchdogOptions = {}): 
         fd: options.fd ?? 2,
         checkIntervalMs: options.checkIntervalMs ?? WATCHDOG_CHECK_INTERVAL_MS,
         heldChecks: options.heldChecks ?? WATCHDOG_HELD_CHECKS,
+        notScheduledMs: options.notScheduledMs ?? WATCHDOG_NOT_SCHEDULED_MS,
         prefix,
       },
     });

@@ -277,6 +277,13 @@ export function summarizeStderrTail(tail: string, maxLength = 160): string | nul
  *  import the watchdog's thread module. */
 export const EVENT_LOOP_HELD_PHRASE = 'event loop held';
 
+/** What the watchdog writes when its own check fired late: the whole process,
+ *  both threads, was not run, which is not a held loop. Deliberately shares no
+ *  words with `EVENT_LOOP_HELD_PHRASE`, so `watchdogLineCount` and
+ *  `watchdogLine` never count it: the pty host's late-beat check and the
+ *  retrieval client's checkpoint hold read only held lines (Sentry DESKTOP-43). */
+export const PROCESS_NOT_SCHEDULED_PHRASE = 'process not scheduled for';
+
 /** How many watchdog lines a stderr tail holds. A caller that counts before and
  *  after a stall can tell a line the stall wrote from an older one still in the
  *  tail. A trim can drop an old line as a new one lands, which reads as none.
