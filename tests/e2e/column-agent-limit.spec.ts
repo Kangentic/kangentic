@@ -15,6 +15,8 @@ import {
   getTestDataDir,
   cleanupTestDataDir,
   closeApp,
+  getTaskIdByTitle,
+  waitForTaskScrollback,
 } from './helpers';
 import type { ElectronApplication, Page } from '@playwright/test';
 import path from 'node:path';
@@ -112,6 +114,9 @@ test.describe('Column agent limit', () => {
       const session = sessions.find((candidate) => candidate.taskId === task?.id && candidate.status !== 'exited' && candidate.status !== 'suspended');
       return { sessionId: session?.id ?? null, resuming: session?.resuming ?? null };
     }, title);
+    // `running` is the shell, not yet the agent. A launch paused before its agent
+    // printed anything never ran, and its resume starts fresh by design.
+    await waitForTaskScrollback(page, await getTaskIdByTitle(page, first), 'MOCK_CLAUDE_SESSION:');
     const before = await agentSessionOf(first);
 
     await moveTo(first, 'Executing');
