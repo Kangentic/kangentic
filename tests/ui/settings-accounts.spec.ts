@@ -82,6 +82,8 @@ test.describe('Settings > Accounts', () => {
         await expect(signedOut).toContainText('Not signed in');
         await expect(signedOut.getByTestId('account-usage-line')).toHaveCount(0);
         await expect(signedOut.getByTestId('account-switch-to')).toHaveCount(0);
+        // Skipped, but not at a limit: it never reads Limit reached.
+        await expect(signedOut.getByTestId('account-limit-reached')).toHaveCount(0);
       });
 
       await test.step('a full account shows Limit reached in place of Switch to, muted, with when it frees', async () => {
