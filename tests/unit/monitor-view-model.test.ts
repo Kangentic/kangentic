@@ -191,6 +191,15 @@ describe('monitorSlotKind', () => {
   });
 });
 
+describe('stripMarkdown', () => {
+  it('keeps the address of an angle-bracket autolink', () => {
+    // Board cards, backlog rows and Monitor cards show stripped descriptions.
+    // remove-markdown before 0.8.3 dropped the whole <https://...> token, so a
+    // description that linked its source lost the address on every card.
+    expect(stripMarkdown('See <https://example.com/docs> for details')).toBe('See https://example.com/docs for details');
+  });
+});
+
 describe('filterRows', () => {
   const rows = [
     makeRow({ sessionId: 'a', activity: 'idle' }),
