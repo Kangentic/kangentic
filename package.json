@@ -129,7 +129,7 @@
     "pixelmatch": "^8.0.0",
     "playwright": "^1.65.1",
     "pngjs": "7.0.0",
-    "postcss": "^8.5.33",
+    "postcss": "^8.5.34",
     "qrcode": "^1.5.4",
     "react": "^19.2.7",
     "react-colorful": "^5.7.0",
