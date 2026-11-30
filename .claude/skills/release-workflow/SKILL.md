@@ -1,7 +1,6 @@
 ---
 name: release-workflow
-description: From a Command Terminal, build and start the board workflow for a desktop release - the cards in flight, a release task that runs /release once they are in Done, and a kangentic.com task that syncs the site once the release is live
-disable-model-invocation: true
+description: From a Command Terminal, build and start the board workflow for a desktop release - the cards in flight, a release task that runs /release once they are in Done, and a kangentic.com task that syncs the site once the release is live. Use when the owner asks for a release, including one after named cards land - run it then, naming those cards, so the workflow waits for them
 allowed-tools: Read, Grep, Bash(git:*), AskUserQuestion, mcp__kangentic__kangentic_board_summary, mcp__kangentic__kangentic_list_tasks, mcp__kangentic__kangentic_find_task, mcp__kangentic__kangentic_list_workflows, mcp__kangentic__kangentic_save_workflow, mcp__kangentic__kangentic_get_workflow, mcp__kangentic__kangentic_start_workflow
 argument-hint: [patch|minor|major|X.Y.Z] [#N ...]
 ---
@@ -29,6 +28,8 @@ Every card blocks the release task, and the release task blocks the site task. T
 ## Where this runs
 
 A Command Terminal at the project root, on whatever branch is checked out. It reads git and the board and writes nothing in the repository. Do not fork it: Step 2 may ask the owner one question.
+
+The owner types it, or asks an agent to run it. When the owner asks for a release once some cards land ("watch #N and #M, then run /release-workflow"), run it right away with those cards named. The workflow waits for them, so no agent holds a watch and the release starts while the owner is away. A bump or a card list the owner gave in the conversation that asked for the run counts as named here, so Step 2 and Step 3 do not ask it again.
 
 ## Step 0 - Arguments
 
@@ -103,7 +104,7 @@ Call `kangentic_get_workflow` for `Release X.Y.Z` and check it against the plan:
 - the links are the ones above;
 - no task's plan waits for the owner (neither new task's route has a plan column).
 
-Fix anything that differs and save again, passing the `revision` it reported. Then call `kangentic_start_workflow`. The owner typing this command is the request to start it.
+Fix anything that differs and save again, passing the `revision` it reported. Then call `kangentic_start_workflow`. The owner typing this command, or asking an agent to run it, is the request to start it.
 
 Start checks every card again. If one has moved to Done since the save, or left To Do while planned to wait, its refusal says so. Drop that card, save again with the new revision, and start.
 
@@ -172,4 +173,5 @@ The site task's description, filled in:
 - **Executing only.** A release has nothing to review, test or merge after it: `/release` pushes the release commit and tag to main itself. Ending the route at Executing turns the column's own forward line into Done, with no column or automation change.
 - **The project folder.** `/release` operates on the main checkout wherever it runs. A worktree only adds the trap its "Where this runs" section describes.
 - **Fixes ship in the release card.** As in `/code-review`, a finding ships in the card that found it. v0.65.0's card filed task 1232 with four one-line doc fixes the release commit could have carried, and a filed task waits until someone picks it up. Doc fixes ride the release commit. A fix to the release process itself (a wrong line in `/release` or this brief, a release script) waits until after Step 8, so the release commit stays the release, and then lands through `/merge-back`. The owner accepts those unreviewed. That way each release leaves the next one a process that matches what actually happened. A product or test fix needs a PR, so the card reports it.
+- **An agent may run it.** The skill first shipped as one only the owner could type. On 2026-11-30 the owner asked an agent to run it once two cards landed. The cards landed overnight, the agent could not start it, and the release waited until morning for the owner to type the line. Named cards already make the workflow do the waiting, so the agent runs it at once on the owner's request.
 - **`Release X.Y.Z` on both boards.** The site card's title matches the earlier kangentic.com release cards, and its brief stays the one line `/sync-release` was written to take.
