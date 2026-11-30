@@ -6009,6 +6009,14 @@
         // as in a build with no JIRA_OAUTH_CLIENT_ID) and signInResult. With no signInResult,
         // signIn waits until cancelSignIn, the way the real one waits on the browser.
         authStatus: async function (target) {
+          // A test can hold or fail a check with
+          // window.__mockJiraAuthStatusHook = function (target) { return promise | undefined; }.
+          // A returned promise is awaited, so it can resolve late or reject.
+          var statusHook = typeof window !== 'undefined' && window.__mockJiraAuthStatusHook;
+          if (typeof statusHook === 'function') {
+            var heldStatus = statusHook(target);
+            if (heldStatus) await heldStatus;
+          }
           return Object.assign(
             { signInAvailable: mockBoardAuth.jiraPreset().signInAvailable === true },
             mockBoardAuth.jiraStatus(target),
@@ -6337,6 +6345,14 @@
         }
         return {
           authStatus: async function (target) {
+            // A test can hold or fail a check with
+            // window.__mockGitLabAuthStatusHook = function (target) { return promise | undefined; }.
+            // A returned promise is awaited, so it can resolve late or reject.
+            var statusHook = typeof window !== 'undefined' && window.__mockGitLabAuthStatusHook;
+            if (typeof statusHook === 'function') {
+              var heldStatus = statusHook(target);
+              if (heldStatus) await heldStatus;
+            }
             var saved = servers();
             if (!target || !String(target).trim()) {
               return Object.keys(saved).length > 0 ? { connected: true } : { connected: false, reason: 'none' };
