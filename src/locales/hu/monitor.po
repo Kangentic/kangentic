@@ -84,11 +84,6 @@ msgstr "Automatizálások"
 msgid "Cards"
 msgstr "Kártyák"
 
-#: src/renderer/components/monitor/MonitorPage.tsx
-#, fuzzy
-msgid "Close agent monitor"
-msgstr "Ügynökfigyelő bezárása"
-
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Column"

@@ -934,7 +934,7 @@ test.describe('agent monitor', () => {
     }
   });
 
-  test('opens from the keybinding and closes via X and Escape', async () => {
+  test('opens from the keybinding and closes via Projects and Escape', async () => {
     const { browser, page } = await launchWithState(monitorPreConfig());
     try {
       const overlay = page.locator('[data-testid="monitor-page"]');
@@ -953,7 +953,7 @@ test.describe('agent monitor', () => {
       // builds and pushes snapshots while some renderer is subscribed.
       await expect.poll(async () => (await subscriptionCounts()).subscribes).toBe(1);
 
-      await page.locator('[data-testid="monitor-close"]').click();
+      await page.locator('[data-testid="app-rail-projects"]').click();
       await overlay.waitFor({ state: 'hidden', timeout: 10000 });
       await expect.poll(async () => (await subscriptionCounts()).unsubscribes).toBe(1);
 
@@ -1412,7 +1412,7 @@ test.describe('agent monitor', () => {
       await expect(page.locator('[data-testid="monitor-table-row"]')).toHaveCount(4);
       await expect(page.locator('[data-testid="monitor-grid"]')).toHaveAttribute('data-layout', 'table');
 
-      await page.locator('[data-testid="monitor-close"]').click();
+      await page.locator('[data-testid="app-rail-projects"]').click();
       await page.locator('[data-testid="monitor-page"]').waitFor({ state: 'hidden', timeout: 10000 });
 
       await openMonitor(page);
@@ -1582,7 +1582,7 @@ test.describe('agent monitor', () => {
       // Opening it on the board takes it back - the one exception to "a monitor
       // click keeps it here". Driven the way a user would: close the monitor,
       // click the task's card.
-      await page.locator('[data-testid="monitor-close"]').click();
+      await page.locator('[data-testid="app-rail-projects"]').click();
       await page.locator('[data-testid="monitor-page"]').waitFor({ state: 'hidden', timeout: 10000 });
       await page.locator('[data-task-id="task-a"]').click();
 
@@ -1712,7 +1712,7 @@ test.describe('agent monitor', () => {
       // claim must not: an unmounted layer has no xterm, so holding the claim
       // would permanently stop the bottom panel from taking the terminal back,
       // with no window anywhere to explain why.
-      await page.locator('[data-testid="monitor-close"]').click();
+      await page.locator('[data-testid="app-rail-projects"]').click();
       await page.locator('[data-testid="monitor-page"]').waitFor({ state: 'hidden', timeout: 10000 });
 
       await expect.poll(
@@ -1732,6 +1732,36 @@ test.describe('agent monitor', () => {
     }
   });
 
+  // The page closes at once on Escape, with no exit animation to wait out. A task
+  // window open over it closes itself on the same Escape, so without a gate one
+  // keypress closed both and the page unmounted the window mid-exit: it stayed in
+  // the store and came back on the next open. Escape closes the top thing only.
+  test('Escape closes a detail open over the monitor before the monitor', async () => {
+    const { browser, page } = await launchWithState(monitorPreConfig());
+    const monitorWindows = () => page.evaluate(
+      () => document.querySelectorAll('#monitor-detail-layer-root [data-testid^="window-frame-"]').length,
+    );
+    try {
+      await openMonitor(page);
+      await page.locator('[data-session-id="sess-working"] [data-testid="monitor-card-title"]').click();
+      await expect.poll(monitorWindows, { timeout: 10000 }).toBe(1);
+      // Escape inside a terminal belongs to the agent; press it on the window's frame.
+      await page.locator('#monitor-detail-layer-root [data-testid^="window-frame-"]').first().focus();
+
+      await page.keyboard.press('Escape');
+      await expect.poll(monitorWindows, { timeout: 10000 }).toBe(0);
+      await expect(page.locator('[data-testid="monitor-page"]')).toBeVisible();
+
+      await page.keyboard.press('Escape');
+      await page.locator('[data-testid="monitor-page"]').waitFor({ state: 'hidden', timeout: 10000 });
+
+      await openMonitor(page);
+      await expect.poll(monitorWindows).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('a dismissed detail can be reopened, even after the monitor was closed in between', async () => {
     const { browser, page } = await launchWithState(monitorPreConfig());
     const monitorWindows = () => page.evaluate(
@@ -1745,7 +1775,7 @@ test.describe('agent monitor', () => {
       // Close and reopen the MONITOR with the detail still open. This unmounts the
       // detail layer (it lives inside MonitorPage) while main's ownership record
       // survives - the exact gap that made the claim un-releasable.
-      await page.locator('[data-testid="monitor-close"]').click();
+      await page.locator('[data-testid="app-rail-projects"]').click();
       await page.locator('[data-testid="monitor-page"]').waitFor({ state: 'hidden', timeout: 10000 });
       await openMonitor(page);
       await expect.poll(monitorWindows, { timeout: 10000 }).toBe(1);

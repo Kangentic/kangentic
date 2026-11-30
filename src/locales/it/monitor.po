@@ -84,11 +84,6 @@ msgstr "Automazioni"
 msgid "Cards"
 msgstr "Schede"
 
-#: src/renderer/components/monitor/MonitorPage.tsx
-#, fuzzy
-msgid "Close agent monitor"
-msgstr "Chiudi monitor agenti"
-
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Column"

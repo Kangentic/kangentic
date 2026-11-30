@@ -350,11 +350,6 @@ msgstr "Vymazat vlastní rozsah"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "Spuštění CLI, každé obnovení konverzace se počítá zvlášť"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "Zavřít statistiky využití"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"

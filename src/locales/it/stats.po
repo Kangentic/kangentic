@@ -350,11 +350,6 @@ msgstr "Cancella intervallo personalizzato"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "Invocazioni della CLI, contando separatamente ogni ripresa di una conversazione"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "Chiudi statistiche di utilizzo"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"

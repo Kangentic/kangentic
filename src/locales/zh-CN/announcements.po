@@ -11,11 +11,6 @@ msgstr ""
 msgid "Announcements"
 msgstr "公告"
 
-#: src/renderer/components/announcements/AnnouncementsPage.tsx
-#, fuzzy
-msgid "Close announcements"
-msgstr "关闭公告"
-
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 msgid "Dismiss announcement"
 msgstr "关闭公告"

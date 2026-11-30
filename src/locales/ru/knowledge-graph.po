@@ -265,11 +265,6 @@ msgstr "Выберите агента и модель в разделе «Нас
 msgid "Clear region filter"
 msgstr "Сбросить фильтр областей"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
-#, fuzzy
-msgid "Close Knowledge Graph"
-msgstr "Закрыть граф знаний"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNodeDetail.tsx
 #, fuzzy
 msgid "Closest conversations"

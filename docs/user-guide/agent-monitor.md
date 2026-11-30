@@ -52,7 +52,7 @@ The rest of a row's right-click menu is the board card's own menu. Move to, Back
 
 Clicking empty space anywhere in the monitor - its list, header, summary cards, or filter bar - closes a detail open there, following your [Close on Outside Click](settings.md#behavior-settings) setting. It is scoped to the monitor, so it never reaches through to a task window open on the board underneath.
 
-The pop-out button detaches the monitor into its own window, which is the intended way to keep it on a second monitor. The detached window lays out by its own width, so it stays readable narrow while the in-app view fills a wide screen. While it is detached, **Monitor** on the app rail brings that window to the front.
+**Open in new window**, at the top right of the monitor's header, detaches it into its own window, which is the intended way to keep it on a second monitor. The detached window lays out by its own width, so it stays readable narrow while the in-app view fills a wide screen. While it is detached, **Monitor** on the app rail brings that window to the front.
 
 Whatever you have open in the monitor follows it. Detaching carries your open details into the pop-out, closing the pop-out hands them back to the in-app monitor, and the arrangement survives a restart - the same way board and Command Terminal layouts do. Nothing stays running in the background: closing the monitor unmounts its terminals (the agents keep working, and their tabs return to the bottom panel), and reopening it restores what you had.
 

@@ -265,11 +265,6 @@ msgstr "[設定] > [ナレッジグラフ] でエージェントとモデルを�
 msgid "Clear region filter"
 msgstr "領域フィルターをクリア"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
-#, fuzzy
-msgid "Close Knowledge Graph"
-msgstr "ナレッジグラフを閉じる"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNodeDetail.tsx
 #, fuzzy
 msgid "Closest conversations"

@@ -91,6 +91,16 @@ describe('PopOutButton name', () => {
     expect(ariaLabelOf(render())).toBe('Pop the page out');
   });
 
+  it('shows its name as text when labeled, with no tip and no separate aria-label', () => {
+    const markup = renderToStaticMarkup(createElement(PopOutButton, { kind: 'stats', params: {}, labeled: true }));
+    const tag = buttonTag(markup);
+    // The text is the name, so a tip or an aria-label would only repeat it.
+    expect(markup).toContain('>Open in new window</span>');
+    expect(tag).toContain('data-testid="pop-out-button-stats"');
+    expect(ariaLabelOf(tag)).toBeNull();
+    expect(markup).not.toContain('aria-description');
+  });
+
   it('reads no description, because the tip only repeats the name', () => {
     const closed = renderToStaticMarkup(createElement(PopOutButton, { kind: 'stats', params: {} }));
     expect(closed).not.toContain('aria-description');

@@ -106,10 +106,10 @@ test.describe('usage stats: lazy-import failure is scoped and recoverable', () =
     await expect(boundary).toBeVisible({ timeout: 10000 });
 
     // Blast radius stayed scoped to the dashboard body: no root "Something
-    // went wrong" page, and the stats overlay chrome (header + close button)
-    // is still alive around the boundary.
+    // went wrong" page, and the stats page's chrome (its header and the pop-out
+    // in it) is still alive around the boundary.
     await expect(page.locator('text=Something went wrong')).not.toBeVisible();
-    await expect(page.locator('[data-testid="stats-close"]')).toBeVisible();
+    await expect(page.locator('[data-testid="pop-out-button-stats"]')).toBeVisible();
 
     // A chunk-load failure cannot be healed by a remount (the module URL is
     // poisoned in the module map), so the boundary offers Reload, not Retry.

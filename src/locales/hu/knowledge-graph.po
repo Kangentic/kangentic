@@ -265,11 +265,6 @@ msgstr "Válasszon ügynököt és modellt itt: Beállítások > Tudásgráf."
 msgid "Clear region filter"
 msgstr "Régiószűrő törlése"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
-#, fuzzy
-msgid "Close Knowledge Graph"
-msgstr "Tudásgráf bezárása"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNodeDetail.tsx
 #, fuzzy
 msgid "Closest conversations"

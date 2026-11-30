@@ -69,10 +69,6 @@ msgstr "Automations"
 msgid "Cards"
 msgstr "Cards"
 
-#: src/renderer/components/monitor/MonitorPage.tsx
-msgid "Close agent monitor"
-msgstr "Close agent monitor"
-
 #: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Column"
 msgstr "Column"

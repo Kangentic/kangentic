@@ -350,11 +350,6 @@ msgstr "Сбросить пользовательский диапазон"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "Запуски CLI; каждое возобновление разговора считается отдельно"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "Закрыть статистику использования"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"

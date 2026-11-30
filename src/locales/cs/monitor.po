@@ -84,11 +84,6 @@ msgstr "Automatizace"
 msgid "Cards"
 msgstr "Karty"
 
-#: src/renderer/components/monitor/MonitorPage.tsx
-#, fuzzy
-msgid "Close agent monitor"
-msgstr "Zavřít monitor agentů"
-
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Column"

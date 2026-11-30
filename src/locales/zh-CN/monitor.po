@@ -70,10 +70,6 @@ msgstr "自动化"
 msgid "Cards"
 msgstr "卡片"
 
-#: src/renderer/components/monitor/MonitorPage.tsx
-msgid "Close agent monitor"
-msgstr "关闭智能体监控"
-
 #: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Column"
 msgstr "列"

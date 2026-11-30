@@ -160,7 +160,7 @@ export async function openMonitor(page: Page): Promise<void> {
 }
 
 export async function closeMonitor(page: Page): Promise<void> {
-  await byTestId(page, 'monitor-close').click();
+  await byTestId(page, 'app-rail-projects').click();
   await byTestId(page, 'monitor-page').waitFor({ state: 'hidden', timeout: 10000 });
 }
 

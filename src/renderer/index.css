@@ -943,19 +943,11 @@
 @keyframes command-bar-in  { from { opacity: 0; transform: translateY(-20px) } }
 @keyframes command-bar-out { to   { opacity: 0; transform: translateY(-20px) } }
 
-/* Panel slide-in/out. The Settings panel sits on the window's right and slides
-   from there. A page the app rail opens (Monitor, Graph, Usage, Announcements)
-   sets `--panel-slide-from: -100%` and slides out from the rail's edge instead:
-   from the right it crossed the whole window toward the item that opened it.
-   Registered so it does NOT inherit: a panel inside such a page (the Knowledge
-   Graph's inspector) plays these same keyframes and still comes from the right. */
-@property --panel-slide-from {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 100%;
-}
-@keyframes settings-panel-in { from { transform: translateX(var(--panel-slide-from, 100%)) } }
-@keyframes settings-panel-out { to   { transform: translateX(var(--panel-slide-from, 100%)) } }
+/* Panel slide-in/out from the window's right: the Settings panel, and the
+   Knowledge Graph's inspector inside its page. The pages the app rail opens
+   (Monitor, Graph, Usage, Announcements) play no motion at all. */
+@keyframes settings-panel-in { from { transform: translateX(100%) } }
+@keyframes settings-panel-out { to   { transform: translateX(100%) } }
 
 /* Popover / menu: grow from the trigger (transform-origin set inline by the anchor) */
 @keyframes popover-in  { from { opacity: 0; transform: scale(0.96) } }

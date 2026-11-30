@@ -29,7 +29,7 @@ The banner is not the only way in. **News on the app rail** (always present, at 
 above Settings, below the Update item while an update waits) opens the Announcements page and
 carries a badge counting unread announcements. The page opens beside the rail, in the slot Agent
 Monitor, Knowledge Graph and Usage Stats use, and it lists the local archive (below), so a
-dismissed or expired announcement stays re-readable. `Escape`, the page's close button and News
+dismissed or expired announcement stays re-readable. `Escape`, Projects on the rail and News
 again all close it.
 
 The page has two headings. **Latest** sits over the most recently seen announcement, written out

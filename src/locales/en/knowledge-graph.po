@@ -214,10 +214,6 @@ msgstr "Choose an agent and model in Settings > Knowledge Graph."
 msgid "Clear region filter"
 msgstr "Clear region filter"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
-msgid "Close Knowledge Graph"
-msgstr "Close Knowledge Graph"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNodeDetail.tsx
 msgid "Closest conversations"
 msgstr "Closest conversations"

@@ -12,11 +12,6 @@ msgstr ""
 msgid "Announcements"
 msgstr "공지사항"
 
-#: src/renderer/components/announcements/AnnouncementsPage.tsx
-#, fuzzy
-msgid "Close announcements"
-msgstr "공지사항 닫기"
-
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 #, fuzzy
 msgid "Dismiss announcement"

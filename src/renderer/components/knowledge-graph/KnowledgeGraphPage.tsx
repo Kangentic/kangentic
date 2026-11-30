@@ -16,30 +16,26 @@
  */
 
 import { useEffect } from 'react';
-import { Brain, X } from 'lucide-react';
-import { Trans, useLingui } from '@lingui/react/macro';
-import { useOverlayPhase } from '../../hooks/useOverlayPhase';
+import { Brain } from 'lucide-react';
+import { Trans } from '@lingui/react/macro';
 import { useConfigStore } from '../../stores/config-store';
 import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
 import { useSessionStore } from '../../stores/session-store';
 import { useProjectStore } from '../../stores/project-store';
 import { DetachableSurfaceHeader } from '../../pop-out/DetachableSurfaceHeader';
-import { Tooltip } from '../Tooltip';
-import { BESIDE_RAIL_CLASS, PAGE_SHELL_CLASS, PAGE_SLIDE_CLASS } from '../layout/app-chrome';
+import { BESIDE_RAIL_CLASS, PAGE_HEADER_CLASS } from '../layout/app-chrome';
 import { knowledgeGraphWindowManager } from '../../window-manager';
 import { LazyKnowledgeGraph } from './LazyKnowledgeGraph';
 import { KnowledgeGraphDetailLayer } from './KnowledgeGraphDetailLayer';
 import { openAnswerAgentSettings, openKnowledgeGraphSettings } from './open-knowledge-graph-settings';
 
 export function KnowledgeGraphPage() {
-  const { t } = useLingui();
   const close = useKnowledgeGraphStore((state) => state.close);
   const statusBarVisible = useConfigStore((state) => state.config.statusBarVisible !== false);
 
-  const overlay = useOverlayPhase(close, { variant: 'panel', skipEnterOnHmr: true });
-  // The stable callback, not `overlay`, which is a new object each render.
-  const { requestClose } = overlay;
-
+  // It opens and closes in place, with no motion and no close button: the app
+  // rail, a second click on Graph, and Escape close it.
+  //
   // Structural Escape (the documented dialog-Escape exception to the keybindings
   // registry). Bubble phase so popovers' capture-phase Escape wins first; gated
   // so a Settings drawer stacked above keeps its own.
@@ -54,40 +50,20 @@ export function KnowledgeGraphPage() {
       if (event.key !== 'Escape') return;
       if (useConfigStore.getState().settingsOpen) return;
       if (Object.keys(knowledgeGraphWindowManager.store.getState().windows).length > 0) return;
-      requestClose();
+      close();
     }
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [requestClose]);
+  }, [close]);
 
   return (
     <div
-      className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42] ${PAGE_SHELL_CLASS}`}
+      className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42]`}
       data-testid="knowledge-graph-page"
       data-dismiss-layer="knowledge-graph"
     >
-      <div
-        className={`h-full bg-surface border-t border-edge flex flex-col ${PAGE_SLIDE_CLASS} ${overlay.contentClassName}`}
-        onAnimationEnd={overlay.onAnimationEnd}
-      >
-        <DetachableSurfaceHeader
-          kind="knowledge-graph"
-          params={{}}
-          className="px-4 py-2.5"
-          trailing={
-            <Tooltip label={t`Close Knowledge Graph`} keys="dialog.dismiss">
-              <button
-                type="button"
-                onClick={() => overlay.requestClose()}
-                className="p-1.5 hover:bg-surface-hover rounded text-fg-muted hover:text-fg transition-colors"
-                aria-label={t`Close Knowledge Graph`}
-                data-testid="knowledge-graph-close"
-              >
-                <X size={16} />
-              </button>
-            </Tooltip>
-          }
-        >
+      <div className="h-full bg-surface border-t border-edge flex flex-col">
+        <DetachableSurfaceHeader kind="knowledge-graph" params={{}} className={PAGE_HEADER_CLASS} popOutLabeled>
           {/* A plain lucide glyph, not a branding activity mark: those all mean
               a STATE, so one here would read as "the graph is idle" rather
               than naming the surface. */}

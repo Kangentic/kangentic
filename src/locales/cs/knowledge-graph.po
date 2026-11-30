@@ -265,11 +265,6 @@ msgstr "Vyberte agenta a model v části Nastavení > Graf znalostí."
 msgid "Clear region filter"
 msgstr "Zrušit filtr oblastí"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
-#, fuzzy
-msgid "Close Knowledge Graph"
-msgstr "Zavřít znalostní graf"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNodeDetail.tsx
 #, fuzzy
 msgid "Closest conversations"

@@ -350,11 +350,6 @@ msgstr "カスタム期間をクリア"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "CLI の呼び出し回数 (会話の再開はそれぞれ個別にカウント)"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "使用状況の統計を閉じる"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"

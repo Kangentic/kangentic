@@ -334,7 +334,7 @@ test.describe('Task Activity Indicators', () => {
       await expect(tokens).toContainText('80k');
       await expect(tokens).toContainText('60k in / 20k out');
 
-      await page.locator('[data-testid="stats-close"]').click();
+      await page.locator('[data-testid="app-rail-projects"]').click();
       await page.locator('[data-testid="stats-page"]').waitFor({ state: 'hidden', timeout: 5000 });
     });
 
