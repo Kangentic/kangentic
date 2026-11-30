@@ -7,7 +7,8 @@
  * and TaskDetailBody guards the Changes and Browser panes the same way, so the button that says
  * "Focus detached window" is never on screen in the main window. A pop-out window never loads the
  * open set. The closed default is pinned in tests/ui/usage-dashboard.spec.ts; the open name and the
- * `label` override are pinned here.
+ * `label` override are pinned here. So is `DetachableSurfaceHeader`'s default: the icon, unless the
+ * header asks for the pill.
  *
  * `react-dom/server`, no jsdom, like tooltip.test.ts. A static render reads a zustand store's
  * INITIAL state, so the pop-out store is replaced by a stand-in that reads a mutable record. The real
@@ -19,6 +20,7 @@ import { renderToStaticMarkup as renderBareMarkup } from 'react-dom/server';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
 import { popOutInstanceKey } from '../../src/shared/pop-out';
+import { DetachableSurfaceHeader } from '../../src/renderer/pop-out/DetachableSurfaceHeader';
 import { PopOutButton } from '../../src/renderer/pop-out/PopOutButton';
 
 /** A static render inside the I18nProvider the button's `useLingui` reads from, as in the app. */
@@ -99,6 +101,24 @@ describe('PopOutButton name', () => {
     expect(tag).toContain('data-testid="pop-out-button-stats"');
     expect(ariaLabelOf(tag)).toBeNull();
     expect(markup).not.toContain('aria-description');
+  });
+
+  it('keeps the icon in a detachable header unless the header asks for the pill', () => {
+    // The Changes panel's header is narrow and asks for nothing; the rail's pages ask.
+    const headerButton = (popOutLabeled?: boolean): string => {
+      const markup = renderToStaticMarkup(createElement(DetachableSurfaceHeader<'changes'>, {
+        kind: 'changes', params: TASK_PARAMS, popOutLabeled, children: null,
+      }));
+      const match = /<button[\s\S]*?<\/button>/.exec(markup);
+      if (match === null) throw new Error(`The header has no button: ${markup}`);
+      return match[0];
+    };
+
+    const icon = headerButton();
+    expect(ariaLabelOf(buttonTag(icon))).toBe('Open in new window');
+    expect(icon).not.toContain('>Open in new window<');
+
+    expect(headerButton(true)).toContain('>Open in new window</span>');
   });
 
   it('reads no description, because the tip only repeats the name', () => {
