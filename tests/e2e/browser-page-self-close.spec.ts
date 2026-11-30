@@ -23,7 +23,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { Page } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect } from './shared-app';
 import { createTask, getTaskIdByTitle } from './helpers';
 import type { Session } from '../../src/shared/types';
@@ -111,6 +111,30 @@ interface ListedPane {
   taskId: string;
   kind: string;
   alive: boolean;
+  webContentsId: number;
+}
+
+type CloseProbe = typeof globalThis & { __closedGuestIds?: number[] };
+
+/** Record, in the main process, whether a guest emits `close`. */
+async function watchGuestClose(app: ElectronApplication, webContentsId: number): Promise<void> {
+  await app.evaluate(({ webContents }, guestId) => {
+    const probe = globalThis as CloseProbe;
+    const closed = (probe.__closedGuestIds ??= []);
+    const guest = webContents.fromId(guestId);
+    if (!guest) throw new Error(`no guest ${guestId}`);
+    (guest as NodeJS.EventEmitter).on('close', () => closed.push(guestId));
+  }, webContentsId);
+}
+
+async function guestState(app: ElectronApplication, webContentsId: number): Promise<{ gone: boolean; closed: boolean }> {
+  return app.evaluate(({ webContents }, guestId) => {
+    const guest = webContents.fromId(guestId);
+    return {
+      gone: !guest || guest.isDestroyed(),
+      closed: ((globalThis as CloseProbe).__closedGuestIds ?? []).includes(guestId),
+    };
+  }, webContentsId);
 }
 
 async function panesFor(client: Client, taskId: string): Promise<ListedPane[]> {
@@ -120,7 +144,7 @@ async function panesFor(client: Client, taskId: string): Promise<ListedPane[]> {
 }
 
 test.describe('A Browser pane whose page closes itself', () => {
-  test('closes like a tab, forgets the URL, and the next open_pane drives a live pane', async ({ freshProject }) => {
+  test('closes like a tab, forgets the URL, and the next open_pane drives a live pane', async ({ sharedApp, freshProject }) => {
     const { page, tmpDir } = freshProject;
     const pageServer = await startPageServer();
     const title = `Self Close ${runId}`;
@@ -131,6 +155,23 @@ test.describe('A Browser pane whose page closes itself', () => {
 
     const client = await connectAsSession(tmpDir, sessionId);
     try {
+      // The converse first: an ordinary unmount destroys the guest with no
+      // `close`. Main reads `close` as the page ending itself, so an Electron
+      // that emitted it here would forget the URL and skip the hand-off lane of
+      // every pane that unmounts.
+      const plain = await callTool(client, 'kangentic_browser_open_pane', {
+        url: `${pageServer.origin}/`,
+        purpose: 'for-user',
+        reason: 'reading the home page',
+      });
+      expect(plain.isError, plain.text).toBe(false);
+      const [plainPane] = await panesFor(client, taskId);
+      await watchGuestClose(sharedApp.app, plainPane.webContentsId);
+      const put = await callTool(client, 'kangentic_browser_close_pane', {});
+      expect(put.isError, put.text).toBe(false);
+      await expect.poll(async () => (await guestState(sharedApp.app, plainPane.webContentsId)).gone, { timeout: 10000 }).toBe(true);
+      expect((await guestState(sharedApp.app, plainPane.webContentsId)).closed).toBe(false);
+
       const opened = await callTool(client, 'kangentic_browser_open_pane', {
         url: `${pageServer.origin}/compose?to=someone`,
         purpose: 'for-user',
@@ -139,11 +180,14 @@ test.describe('A Browser pane whose page closes itself', () => {
       expect(opened.isError, opened.text).toBe(false);
       const [composePane] = await panesFor(client, taskId);
       expect(composePane?.kind).toBe('pane');
+      await watchGuestClose(sharedApp.app, composePane.webContentsId);
 
       // Send. The page calls window.close() from the click. The click's own
       // answer is not asserted, because the guest can be gone before the call
       // returns.
       await callTool(client, 'kangentic_browser_click', { selector: '#send' });
+      // The probe sees this one, so its silence on the unmount above means something.
+      await expect.poll(async () => (await guestState(sharedApp.app, composePane.webContentsId)).closed, { timeout: 10000 }).toBe(true);
 
       // Main retired the surface as a page that closed itself. That reason
       // stands up no lane (pinned in browser-lane-handoff.test.ts), so the
