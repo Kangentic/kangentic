@@ -24,12 +24,29 @@ import type { AgentStartupScreen } from '../../../../shared/types';
 const STARTUP_SCREENS: readonly StartupScreenWords[] = [
   { screen: 'trust_prompt', words: ['Trust this folder? Codex can read, edit, and run files here', 'Trust and continue'] },
   { screen: 'hooks_review', words: ['Hooks need review', 'Hooks can run outside the sandbox after you trust them.', 'Trust all and continue'] },
-  { screen: 'model_migration', words: ['Codex just got an upgrade. Introducing'] },
+  // The footer is fixed text (`model_migration.rs`'s own test reads `enter/esc confirm`),
+  // so a prompt that quotes the heading does not match.
+  { screen: 'model_migration', words: ['Codex just got an upgrade. Introducing', 'enter/esc', 'quit'] },
 ];
 
 /** See `AgentAdapter.namesStartupScreen` and `namedStartupScreen`. */
 export function codexNamesStartupScreen(finalOutput: string): AgentStartupScreen | null {
   return namedStartupScreen(finalOutput, STARTUP_SCREENS);
+}
+
+/**
+ * See `AgentAdapter.startupScreenWaitsOnUser`. Only the model migration notice:
+ * OpenAI's model list raises it on any version and nothing Kangentic passes stops
+ * it, so a session held there waits on its user, which is no missed capture.
+ *
+ * Folder trust is never one: `trust-manager.ts` writes the trust entry ahead of
+ * every launch, so the screen showing means that write failed, which is ours. Nor
+ * is hooks review: it also shows when Kangentic's own hook trust (`hook-trust.ts`)
+ * did not take, and the screen gives only a count, which cannot tell those hooks
+ * from the user's own.
+ */
+export function codexStartupScreenWaitsOnUser(screen: AgentStartupScreen): boolean {
+  return screen === 'model_migration';
 }
 
 /**

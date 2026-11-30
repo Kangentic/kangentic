@@ -1090,10 +1090,15 @@ in one Sentry org, one triage surface.
     hooks only; and the model migration notice ("Codex just got an upgrade"), which OpenAI's model list
     raises on any version and nothing Kangentic passes stops. None of them is macOS-only. The Codex
     adapter names each one (`codexNamesStartupScreen`), so a late id held by one reads
-    `output_class: startup_screen` with its `startup_screen` word. None is classified as explaining a
-    late id: each waits for a key, so a late id behind one also says a person answered it
-    (`user_input`), and a late id with plain output and no input is a wait Codex awaits on its own
-    (its server start, a required MCP server). One late capture sends nothing: a session
+    `output_class: startup_screen` with its `startup_screen` word. A late id behind a screen that
+    waits on the user and that Kangentic does not try to stop sends nothing and logs a local
+    `console.warn` (`startupScreenWaitsOnUser`), when no prompt had reached the agent by the window:
+    the wait was the user's, not a missed capture. For Codex that is the model migration notice only.
+    A folder trust screen still reports, because Kangentic writes the trust entry to stop it, so it
+    showing means that write failed. So does hooks review: it also shows when Kangentic's own hook
+    trust did not take, and its screen gives only a count, which cannot tell those hooks from the
+    user's. A late id with plain output and no input is a wait Codex awaits on its own (its server
+    start, a required MCP server), and still reports. One late capture sends nothing: a session
     started with no opening prompt (`opening_prompt` `none`) whose first prompt came no more than
     30 s before the id, or within 2 s after it. Such an agent may have no conversation, and so no
     id, until someone types, so the capture window is counted from the prompt (Sentry DESKTOP-4C
