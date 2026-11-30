@@ -106,6 +106,7 @@ export const LEGACY_ICON_NAMES: ReadonlyMap<string, string> = new Map<string, st
   ['message-circle-warning', 'message-circle-exclamation-point'],
   ['message-square-warning', 'message-square-exclamation-point'],
   ['octagon-alert', 'octagon-exclamation-point'],
+  ['rectangle-landscape-play', 'rectangle-horizontal-play'],
   ['search-alert', 'search-exclamation-point'],
   ['shield-alert', 'shield-exclamation-point'],
   ['square-arrow-out-down-left', 'square-arrow-down-left-exit'],
