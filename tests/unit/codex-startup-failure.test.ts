@@ -51,6 +51,51 @@ describe('Codex describeStartupFailure', () => {
   });
 });
 
+// Sentry DESKTOP-4C: a Codex 0.172.0 drew output, then ran no hook for minutes. Each
+// screen it can wait on before its first turn is named, so a late id's `output_class`
+// says which. The text is the `rust-v0.172.0` source's, drawn the way a TUI places a
+// row: a cursor move to each row, the words cut where the row wraps.
+describe('Codex namesStartupScreen', () => {
+  const adapter = new CodexAdapter();
+  /** Rows as a TUI draws them: each one a move to its row and column, no newline. */
+  const drawn = (rows: readonly string[]): string => `\x1b[?1049h${rows.map((row, index) => `\x1b[${index + 2};3H${row}`).join('')}`;
+
+  it('names the folder trust prompt, wrapped across rows', () => {
+    const screen = drawn([
+      'Folder access',
+      'C:\\Users\\dev\\repo',
+      'Trust this folder? Codex can read, edit, and run files',
+      'here, subject to your permission settings.',
+      '› 1. Trust and continue',
+      '  2. Quit',
+    ]);
+    expect(adapter.namesStartupScreen(screen)).toBe('trust_prompt');
+    expect(classifyLaunchOutput(screen, adapter, null)).toBe('startup_screen');
+  });
+
+  it('names the hooks review', () => {
+    const screen = drawn([
+      'Hooks need review',
+      '2 hooks are new or changed.',
+      'Hooks can run outside the sandbox after you trust them.',
+      '› 1. Review hooks',
+      '  2. Trust all and continue',
+      '  3. Continue without trusting (hooks won\'t run)',
+    ]);
+    expect(adapter.namesStartupScreen(screen)).toBe('hooks_review');
+  });
+
+  it('names the model migration notice', () => {
+    const screen = drawn(['Codex just got an upgrade. Introducing GPT New.', 'We recommend switching from gpt-old to gpt-new.']);
+    expect(adapter.namesStartupScreen(screen)).toBe('model_migration');
+  });
+
+  it('names nothing for the working composer, or a prompt that quotes a title', () => {
+    expect(adapter.namesStartupScreen(drawn(['› Reply with the single word ok.', 'gpt-6-luna · 100% left']))).toBeNull();
+    expect(adapter.namesStartupScreen(drawn(['› why does Codex ask "Trust this folder? Codex can read, edit, and run files here"']))).toBeNull();
+  });
+});
+
 describe('Codex namesMissingConversation', () => {
   const adapter = new CodexAdapter();
 

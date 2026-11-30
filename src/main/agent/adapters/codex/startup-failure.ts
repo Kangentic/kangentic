@@ -1,5 +1,36 @@
 import { finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
+import { namedStartupScreen, type StartupScreenWords } from '../../shared/startup-screen';
 import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { AgentStartupScreen } from '../../../../shared/types';
+
+/**
+ * The screens Codex 0.172.0's TUI draws before its first turn and then waits on
+ * for a key, each as its title and the words it draws after it, read from the
+ * `rust-v0.172.0` source (`codex-rs/tui/src/onboarding/trust_directory.rs`,
+ * `startup_hooks_review.rs`, `model_migration.rs`). Every one comes before the
+ * SessionStart hook and holds a prompt given on the command line, so a session
+ * stopped at one draws output and then runs no hook (Sentry DESKTOP-4C).
+ *
+ * - Folder trust shows for a folder with no `trust_level = "trusted"` entry,
+ *   which `trust-manager.ts` writes ahead of every launch.
+ * - Hooks review shows when any hook for the folder is new or changed since it
+ *   was trusted, which `hook-trust.ts` covers for Kangentic's own hooks only.
+ * - The model migration notice shows when OpenAI's model list offers an upgrade
+ *   for the configured model, on any version, and nothing Kangentic passes stops it.
+ *
+ * Taken from the source, not from a capture: a Windows run of 0.172.0 showed
+ * none of them (`docs/telemetry/error-reporting.md`, `agent_session_id`).
+ */
+const STARTUP_SCREENS: readonly StartupScreenWords[] = [
+  { screen: 'trust_prompt', words: ['Trust this folder? Codex can read, edit, and run files here', 'Trust and continue'] },
+  { screen: 'hooks_review', words: ['Hooks need review', 'Hooks can run outside the sandbox after you trust them.', 'Trust all and continue'] },
+  { screen: 'model_migration', words: ['Codex just got an upgrade. Introducing'] },
+];
+
+/** See `AgentAdapter.namesStartupScreen` and `namedStartupScreen`. */
+export function codexNamesStartupScreen(finalOutput: string): AgentStartupScreen | null {
+  return namedStartupScreen(finalOutput, STARTUP_SCREENS);
+}
 
 /**
  * Codex CLI's own words for a login it can no longer refresh, read out of the

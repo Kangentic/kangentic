@@ -617,13 +617,17 @@ describe('SessionManager agent-absence wiring', () => {
         expect(read).toHaveBeenCalledWith('session-1');
       });
 
+      // The window posts its own read while the ring is this launch's (a late id's
+      // `output_class`), so these count only the reads made at the outcome.
       it('reads nothing for a session that printed nothing of its own', async () => {
         const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue('the last session\'s words');
+        let readsAtWindow = 0;
         const tags = await settleDeathAtStart(() => {
+          readsAtWindow = read.mock.calls.length;
           (manager as unknown as { registry: { get(id: string): ManagedSession } }).registry.get('session-1').firstOutputAt = null;
         });
         expect(tags).toMatchObject({ cause: 'no_conversation', output_class: 'not_read' });
-        expect(read).not.toHaveBeenCalled();
+        expect(read).toHaveBeenCalledTimes(readsAtWindow);
       });
 
       // The ring under an id is the row's own. A different row under the same id,
@@ -632,12 +636,14 @@ describe('SessionManager agent-absence wiring', () => {
       // start is reported, and the guard has no case of its own to pin.
       it('reads nothing once another session holds the id, though that one printed', async () => {
         const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue('the other session\'s words');
+        let readsAtWindow = 0;
         const tags = await settleDeathAtStart(() => {
+          readsAtWindow = read.mock.calls.length;
           const registry = (manager as unknown as { registry: { get(id: string): ManagedSession; set(id: string, session: ManagedSession): void } }).registry;
           registry.set('session-1', { ...registry.get('session-1'), firstOutputAt: Date.now() });
         });
         expect(tags).toMatchObject({ cause: 'no_conversation', output_class: 'not_read' });
-        expect(read).not.toHaveBeenCalled();
+        expect(read).toHaveBeenCalledTimes(readsAtWindow);
       });
     });
 

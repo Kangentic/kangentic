@@ -1072,7 +1072,28 @@ in one Sentry org, one triage surface.
     first one (Antigravity's `conversation_id`), `output` for the live PTY stream, `scrollback` for the
     suspend-time scan, `filesystem`, `index` for a host's session index, or `unknown`). Sentry
     DESKTOP-4J, an Antigravity id minutes late, could not say whether the id came from a hook
-    that fired late or only from the shutdown summary at a suspend. One late capture sends nothing: a session
+    that fired late or only from the shutdown summary at a suspend. A late id also sends
+    `output_class` and its detail tags (`other_from` and the rest, as for a launch report),
+    classified from the session's output read at the 30 s window (`noteSessionIdCaptureWindowPassed`
+    posts the read then), or `not_read` when the agent had printed nothing by then. The window, not
+    the outcome: by the time a late id arrives the agent has drawn over whatever held it. Sentry
+    DESKTOP-4C on 0.65.0 was a Codex 0.172.0 with its prompt on the command line that drew output,
+    then ran no hook and started no turn for one to five minutes, and could not say what was on
+    screen. A startup screen that waits on the user fit every tag. Measured in a preview on Windows
+    on 2026-11-30, Codex 0.172.0, started from a board task in a new worktree with the prompt on the
+    command line, showed no such screen: its `SessionStart` hook ran 4.4 s after the spawn and its
+    prompt hook 0.5 s later, with Kangentic's folder trust and hook trust written ahead of it.
+    DESKTOP-4C's event came from macOS under zsh, where no run has been made. Codex 0.172.0's own
+    source (`rust-v0.172.0`, `codex-rs/tui`) draws three screens before its first turn that wait for
+    a key and hold a command-line prompt: folder trust, which Kangentic's trust entry stops; hooks
+    review, for any hook new or changed since trusted, which Kangentic's hook trust covers for its own
+    hooks only; and the model migration notice ("Codex just got an upgrade"), which OpenAI's model list
+    raises on any version and nothing Kangentic passes stops. None of them is macOS-only. The Codex
+    adapter names each one (`codexNamesStartupScreen`), so a late id held by one reads
+    `output_class: startup_screen` with its `startup_screen` word. None is classified as explaining a
+    late id: each waits for a key, so a late id behind one also says a person answered it
+    (`user_input`), and a late id with plain output and no input is a wait Codex awaits on its own
+    (its server start, a required MCP server). One late capture sends nothing: a session
     started with no opening prompt (`opening_prompt` `none`) whose first prompt came no more than
     30 s before the id, or within 2 s after it. Such an agent may have no conversation, and so no
     id, until someone types, so the capture window is counted from the prompt (Sentry DESKTOP-4C
@@ -1586,7 +1607,7 @@ in one Sentry org, one triage surface.
   is counted in Aptabase's `spawn_failed` and never sent (`AgentUserSetupError`, below).
   `startup_screen` is a screen the CLI drew before it started and waited on, named by its adapter
   (`AgentParser.namesStartupScreen`), and it adds `startup_screen`: `bypass_warning` or
-  `trust_prompt` for Claude Code. Such a screen holds the agent before its hooks, status line and
+  `trust_prompt` for Claude Code, and `trust_prompt`, `hooks_review` or `model_migration` for Codex. Such a screen holds the agent before its hooks, status line and
   alt screen, so the launch shows no sign it ran. It names no failure (`isIdentifiedFailureClass`
   is false for it): a person watching can answer it, so the sweep still judges the launch, and it
   keeps its retry. Output that is `other` adds `other_from`:
