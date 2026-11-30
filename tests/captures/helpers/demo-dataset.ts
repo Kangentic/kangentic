@@ -3633,9 +3633,9 @@ export function buildDemoPreConfig(options: {
       // columns the recording was laid out for, squared: the fitter's fill is the part that is not
       // the agent's, and it is weighed as the weaker of the two. A tiled pair or a pane beside the
       // Browser or Changes panel (about 105 to 125 columns) takes the tiled recording, at the
-      // configured type from 113 columns and held below that; a card window at 125 percent (143 columns) or on a Mac (132) takes the
-      // single one in smaller type, laid out edge to edge as recorded. The crossover sits near 127
-      // columns for recordings of 154 and 115.
+      // configured type from 113 columns and held below that; a card window at 125 percent (143
+      // columns) or on a Mac (132) takes the single one in smaller type, laid out edge to edge as
+      // recorded. The crossover sits near 127 columns for recordings of 154 and 115.
       function layoutScore(layout, cols, rows) {
         var display = displayFor(layout, cols, rows);
         var paneCols = display.held ? display.held.cols : cols;

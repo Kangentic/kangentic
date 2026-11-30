@@ -52,3 +52,81 @@ test('measureFrame follows CSS containing blocks when it clips text', async ({ p
     expect(far, 'a row inside the scroller stays measured').toBeDefined();
   });
 });
+
+// A terminal an opaque element hides is left out of `terminals` and kept as a box in
+// `unmeasuredText`, so the pixel mask still covers its edge. Whatever shows through is measured.
+const TERMINAL_DOCUMENT = `<!doctype html><html><body style="margin:0">
+  <div class="xterm" style="position:absolute;left:20px;top:20px">
+    <div class="xterm-screen"><canvas style="display:block;width:480px;height:160px"></canvas></div>
+    <textarea class="xterm-helper-textarea" style="width:8px;height:16px"></textarea>
+  </div>
+  <div id="layer"></div>
+</body></html>`;
+
+// Same box as the terminal's canvas, drawn above it.
+const OVER_TERMINAL = 'position:absolute;z-index:10;left:20px;top:20px;width:480px;height:160px';
+
+test('measureFrame leaves out a terminal an opaque element covers and keeps one that shows', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 400 });
+  await page.setContent(TERMINAL_DOCUMENT);
+
+  const measureWithLayer = async (layerHtml: string) => {
+    await page.evaluate((html) => {
+      const layer = document.querySelector('#layer');
+      if (layer) layer.innerHTML = html;
+    }, layerHtml);
+    return measureFrame(page);
+  };
+  const terminalRect = { x: 20, y: 20, width: 480, height: 160 };
+
+  await test.step('an uncovered terminal is measured', async () => {
+    const measure = await measureWithLayer('');
+    expect(measure.terminals).toHaveLength(1);
+    expect(measure.terminals[0].rect).toEqual(terminalRect);
+    expect(measure.unmeasuredText).not.toContainEqual(terminalRect);
+  });
+
+  await test.step('an opaque element over it covers it: unmeasured, but its rect stays in the mask', async () => {
+    const measure = await measureWithLayer(`<div style="${OVER_TERMINAL};background:rgb(0, 0, 0)"></div>`);
+    expect(measure.terminals).toHaveLength(0);
+    expect(measure.unmeasuredText).toContainEqual(terminalRect);
+  });
+
+  for (const backdrop of ['rgba(0, 0, 0, 0.6)', 'oklab(0 0 0 / 0.6)', 'transparent']) {
+    await test.step(`a ${backdrop} backdrop is no cover`, async () => {
+      const measure = await measureWithLayer(`<div style="${OVER_TERMINAL};background:${backdrop}"></div>`);
+      expect(measure.terminals).toHaveLength(1);
+      expect(measure.unmeasuredText).not.toContainEqual(terminalRect);
+    });
+  }
+
+  await test.step('translucency below the opaque layer still covers', async () => {
+    const measure = await measureWithLayer(
+      `<div style="${OVER_TERMINAL};background:rgb(0, 0, 0)"><div style="width:100%;height:100%;opacity:0.5;background:rgb(255, 255, 255)"></div></div>`,
+    );
+    expect(measure.terminals).toHaveLength(0);
+    expect(measure.unmeasuredText).toContainEqual(terminalRect);
+  });
+
+  await test.step('opacity on the opaque element itself does not cover', async () => {
+    const measure = await measureWithLayer(`<div style="${OVER_TERMINAL};background:rgb(0, 0, 0);opacity:0.5"></div>`);
+    expect(measure.terminals).toHaveLength(1);
+    expect(measure.unmeasuredText).not.toContainEqual(terminalRect);
+  });
+
+  await test.step('opacity on an ancestor above the opaque layer does not cover', async () => {
+    const measure = await measureWithLayer(
+      `<div style="opacity:0.5"><div style="${OVER_TERMINAL};background:rgb(0, 0, 0)"></div></div>`,
+    );
+    expect(measure.terminals).toHaveLength(1);
+    expect(measure.unmeasuredText).not.toContainEqual(terminalRect);
+  });
+
+  await test.step('a cover that leaves part of the terminal showing does not hide it', async () => {
+    const measure = await measureWithLayer(
+      '<div style="position:absolute;z-index:10;left:20px;top:20px;width:200px;height:160px;background:rgb(0, 0, 0)"></div>',
+    );
+    expect(measure.terminals).toHaveLength(1);
+    expect(measure.unmeasuredText).not.toContainEqual(terminalRect);
+  });
+});

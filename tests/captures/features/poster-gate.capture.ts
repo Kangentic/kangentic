@@ -96,10 +96,13 @@ test.describe('Poster gate', () => {
         if (gateCase.motion === 'loop') await takeShot();
         // What a named difference leaves out of the comparison (GATE_KNOWN_DIFFERENCES), printed on
         // every run that leaves it out.
-        const known = GATE_KNOWN_DIFFERENCES[gateCase.scene];
-        const skips = knownDifferenceSkips(known?.skips, gateCase);
-        const skippedKinds = knownDifferencesSkippedAt(known?.skips, gateCase);
-        if (skippedKinds.length > 0) console.log(`[poster-gate] ${gateCase.title}: a known difference, ${skippedKinds.join(' and ')} not held here: ${known?.reason}`);
+        const known = GATE_KNOWN_DIFFERENCES[gateCase.scene] ?? [];
+        const knownKinds = known.map((difference) => difference.kind);
+        const skips = knownDifferenceSkips(knownKinds, gateCase);
+        const skippedKinds = knownDifferencesSkippedAt(knownKinds, gateCase);
+        for (const difference of known) {
+          if (skippedKinds.includes(difference.kind)) console.log(`[poster-gate] ${gateCase.title}: a known difference, ${difference.kind} not held here: ${difference.reason}`);
+        }
         const problems = compareFrameMeasures(stripKnownDifference(reference, skips), stripKnownDifference(measured, skips), { comparePositions: gateCase.comparePositions });
         const clocksAtReady = countClockTexts(reference, measured);
         if (clocksAtReady > 0) console.log(`[poster-gate] ${gateCase.title}: ${clocksAtReady} clock or counter text(s) moved on since the poster; their line count is held, and their pixels are left out of the comparison`);

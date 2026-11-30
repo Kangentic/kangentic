@@ -77,35 +77,42 @@ const GRAPH_LABELS_REASON = 'the map is a WebGL drawing whose camera comes to re
 const HELD_TERMINAL_REASON = 'its terminal is held at a smaller type, and xterm conforms it to the largest type the pane takes at each display\'s own cell, so the grid differs by scale (130 columns at 100 percent, 118 at 200); holding one grid instead left the pane an empty band at 125 and 200 percent, and the poster would have shown it';
 
 /**
- * The Browser scenes' terminal shares the task window with the pane's guest, which stays 878px
- * wide for the recorded Send's screenshot (the manifest's guestSize). Since the app rail took 64px
- * of the frame (v0.66.0) that leaves the terminal about 105 columns at the configured type, under
- * the 113 the 115-column tiled recording needs, so it is held.
+ * The Browser pane's guest keeps the width the recorded Send's screenshot needs (the manifest's
+ * guestSize), so the 64px the app rail took in v0.66.0 came out of the terminal beside it.
  */
 const BROWSER_HELD_TERMINAL_REASON = 'its terminal sits beside the Browser pane\'s 878px guest, which the recorded Send holds, so it is about 105 columns at the configured type and held for the 115-column tiled recording; a held grid follows each display\'s own cell, so it is 115 columns at 200 percent, 119 at 150, 123 at 125 and 127 at 100 (run 46438568666)';
 
 const ANNOTATION_BADGES_REASON = 'the annotation badges draw their numbers in system-ui inside a closed shadow root (annotationLayerScript.ts keeps the page\'s CSS away from them), so each OS draws the digit in its own face and no measure can reach the text to leave it out; the page around them, and its layout, are held';
 
-export const GATE_KNOWN_DIFFERENCES: Record<string, { skips: readonly GateKnownDifference[]; reason: string }> = {
-  'knowledge-graph': { skips: ['graph-labels'], reason: GRAPH_LABELS_REASON },
-  'knowledge-graph-contoso-web': { skips: ['graph-labels'], reason: GRAPH_LABELS_REASON },
-  'knowledge-graph-spring-petclinic': { skips: ['graph-labels'], reason: GRAPH_LABELS_REASON },
-  'knowledge-graph-online-boutique': { skips: ['graph-labels'], reason: GRAPH_LABELS_REASON },
-  changes: { skips: ['held-terminals'], reason: HELD_TERMINAL_REASON },
-  'changes-working': { skips: ['held-terminals'], reason: HELD_TERMINAL_REASON },
-  'changes-staged': { skips: ['held-terminals'], reason: HELD_TERMINAL_REASON },
-  'changes-history': { skips: ['held-terminals'], reason: HELD_TERMINAL_REASON },
-  'changes-blame': { skips: ['held-terminals'], reason: HELD_TERMINAL_REASON },
-  'changes-checks': { skips: ['held-terminals'], reason: HELD_TERMINAL_REASON },
-  'task-mcp': { skips: ['held-terminals'], reason: HELD_TERMINAL_REASON },
-  'command-terminal-tiled': { skips: ['held-terminals'], reason: HELD_TERMINAL_REASON },
-  browser: { skips: ['held-terminals'], reason: BROWSER_HELD_TERMINAL_REASON },
-  'workflow-draft': { skips: ['fractional-wraps'], reason: 'the draft\'s long description breaks one word later at 125 and 150 percent, where Chromium lays text out with fractional advances' },
-  'settings-privacy': { skips: ['fractional-wraps'], reason: 'the Privacy line on automation paste facts fills its column to within 0.2 px; at 125 and 150 percent Chromium draws the settings panel\'s 1px borders one device pixel thick, so the column is 0.2 and 0.33 px wider and "fixed" fits on its first line (run 45706413566)' },
-  'browser-annotations': { skips: ['pixels', 'held-terminals'], reason: `pixels: ${ANNOTATION_BADGES_REASON}. held-terminals: ${BROWSER_HELD_TERMINAL_REASON}` },
-  'activity-overlay': { skips: ['pixels'], reason: 'the overlay draws each session\'s timeline up to the frame\'s running clock, so its bars end a few pixels further along on a slower runner (3 device px on macOS in run 45118082966); its text, clocks included, is held' },
-  'ssh-remote-project': { skips: ['fractional-wraps'], reason: 'the cut-short description on the "Fix flaky replication test on slow disks" card breaks one word later at 150 percent, where Chromium lays text out with fractional advances' },
-  'ssh-remote-host': { skips: ['fractional-wraps'], reason: 'the redis board under the panel has the "Fix flaky replication test on slow disks" card, whose cut-short description breaks one word later at 150 percent, where Chromium lays text out with fractional advances' },
+/** One kind of difference a scene names, with the reason a run prints when it skips that kind. */
+export interface GateKnownDifferenceEntry {
+  kind: GateKnownDifference;
+  reason: string;
+}
+
+export const GATE_KNOWN_DIFFERENCES: Record<string, readonly GateKnownDifferenceEntry[]> = {
+  'knowledge-graph': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON }],
+  'knowledge-graph-contoso-web': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON }],
+  'knowledge-graph-spring-petclinic': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON }],
+  'knowledge-graph-online-boutique': [{ kind: 'graph-labels', reason: GRAPH_LABELS_REASON }],
+  changes: [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
+  'changes-working': [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
+  'changes-staged': [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
+  'changes-history': [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
+  'changes-blame': [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
+  'changes-checks': [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
+  'task-mcp': [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
+  'command-terminal-tiled': [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
+  browser: [{ kind: 'held-terminals', reason: BROWSER_HELD_TERMINAL_REASON }],
+  'workflow-draft': [{ kind: 'fractional-wraps', reason: 'the draft\'s long description breaks one word later at 125 and 150 percent, where Chromium lays text out with fractional advances' }],
+  'settings-privacy': [{ kind: 'fractional-wraps', reason: 'the Privacy line on automation paste facts fills its column to within 0.2 px; at 125 and 150 percent Chromium draws the settings panel\'s 1px borders one device pixel thick, so the column is 0.2 and 0.33 px wider and "fixed" fits on its first line (run 45706413566)' }],
+  'browser-annotations': [
+    { kind: 'pixels', reason: ANNOTATION_BADGES_REASON },
+    { kind: 'held-terminals', reason: BROWSER_HELD_TERMINAL_REASON },
+  ],
+  'activity-overlay': [{ kind: 'pixels', reason: 'the overlay draws each session\'s timeline up to the frame\'s running clock, so its bars end a few pixels further along on a slower runner (3 device px on macOS in run 45118082966); its text, clocks included, is held' }],
+  'ssh-remote-project': [{ kind: 'fractional-wraps', reason: 'the cut-short description on the "Fix flaky replication test on slow disks" card breaks one word later at 150 percent, where Chromium lays text out with fractional advances' }],
+  'ssh-remote-host': [{ kind: 'fractional-wraps', reason: 'the redis board under the panel has the "Fix flaky replication test on slow disks" card, whose cut-short description breaks one word later at 150 percent, where Chromium lays text out with fractional advances' }],
 };
 
 /** What a case leaves out of its comparison. */
@@ -137,10 +144,7 @@ export function knownDifferenceSkips(known: readonly GateKnownDifference[] | und
   const skips: GateSkips = { text: false, graphLabels: false, terminals: false, pixels: false };
   for (const kind of known ?? []) {
     const kindSkips = skipsForKind(kind, gateCase);
-    skips.text ||= kindSkips.text;
-    skips.graphLabels ||= kindSkips.graphLabels;
-    skips.terminals ||= kindSkips.terminals;
-    skips.pixels ||= kindSkips.pixels;
+    for (const field of Object.keys(skips) as (keyof GateSkips)[]) skips[field] ||= kindSkips[field];
   }
   return skips;
 }
