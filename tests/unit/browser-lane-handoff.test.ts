@@ -12,10 +12,14 @@ import type { RegisterSurfaceInput } from '../../src/main/browser/browser-pane-r
  */
 
 // The registry touches Electron on its liveness and shutdown paths. `fromId`
-// returns undefined so `resolveLiveGuest` takes its self-heal branch, which is
-// one of the cases under test.
+// finds only the guests a test puts in `liveGuestIds`, so every other id takes
+// `resolveLiveGuest`'s self-heal branch (one of the cases under test) and counts
+// as a dead guest for the reclaim.
+const { liveGuestIds } = vi.hoisted(() => ({ liveGuestIds: new Set<number>() }));
 vi.mock('electron', () => ({
-  webContents: { fromId: vi.fn(() => undefined) },
+  webContents: {
+    fromId: vi.fn((id: number) => (liveGuestIds.has(id) ? { isDestroyed: () => false } : undefined)),
+  },
   BrowserWindow: { fromWebContents: vi.fn(() => null) },
 }));
 vi.mock('../../src/main/browser/cdp/cdp', () => ({
@@ -69,6 +73,7 @@ beforeEach(() => {
   destroyLanesForTask.mockClear();
   handoffLaneExists = false;
   shuttingDown = false;
+  liveGuestIds.clear();
   liveTasks = new Set(['task-1']);
   installLaneHandoff({
     hasLiveSession: (taskId) => liveTasks.has(taskId),
@@ -205,6 +210,17 @@ describe('pane hand-off', () => {
     expect(openLane).not.toHaveBeenCalled();
   });
 
+  it('does not hand off a page that closed itself', async () => {
+    // A closed tab, not a pane going away. Reopening its URL offscreen rebuilt
+    // a mail compose form that had already been sent (decision 49).
+    browserPaneRegistry.register(pane({ url: 'http://localhost:4200/compose?to=someone' }));
+    browserPaneRegistry.unregisterByWebContentsId(7, 'page-closed');
+    // The guest's own `destroyed` follows in the same tick and finds nothing.
+    browserPaneRegistry.unregisterByWebContentsId(7);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(openLane).not.toHaveBeenCalled();
+  });
+
   it('does not hand off a self-healed entry whose guest was already gone', async () => {
     // `self-heal-dead-guest` means the registry noticed a stale entry, not that
     // a live page just went away - there is nothing to carry over.
@@ -219,8 +235,17 @@ describe('pane hand-off', () => {
 
 describe('reclaim', () => {
   it('destroys the task"s offscreen surface when its visible pane comes back', () => {
+    liveGuestIds.add(9);
     browserPaneRegistry.register(pane({ webContentsId: 9 }));
     expect(destroyLanesForTask).toHaveBeenCalledWith('task-1');
+  });
+
+  it('leaves the offscreen surface alone when the registering pane guest is already gone', () => {
+    // A renderer can re-send the id of a guest that closed itself. Reclaiming
+    // for it destroyed the agent's only working surface in favour of a pane
+    // nothing could drive (decision 49).
+    browserPaneRegistry.register(pane({ webContentsId: 14 }));
+    expect(destroyLanesForTask).not.toHaveBeenCalled();
   });
 
   it('does not reclaim when a LANE registers', () => {

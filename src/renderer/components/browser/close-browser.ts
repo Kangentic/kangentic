@@ -51,3 +51,28 @@ export async function closeBrowserForTask(taskId: string, projectId?: string | n
   }
   useSessionStore.getState().setBrowserOpen(taskId, false);
 }
+
+/**
+ * A pane's guest is gone while the pane is still mounted, most often because
+ * its page closed itself (`window.close()`, as a mail compose window does
+ * after Send). The pane closes like a tab.
+ *
+ * Measured on Electron 45.4.1, the guest emits `close` and `destroyed` in one
+ * tick, and the `<webview>` element is dead from then on. It keeps answering
+ * `getWebContentsId()` with the dead id, every other method throws `Invalid
+ * guestInstanceId`, and setting `src` again makes no new guest. Leaving the
+ * pane up showed the last frame of a page that no longer existed and kept the
+ * pane "open" with no guest behind it, so an agent's `open_pane` waited on a
+ * pane that would never register.
+ *
+ * Main has already retired the surface. For a page that closed itself it also
+ * forgot the saved URL and pushed the close to every host
+ * (`retirePageThatClosedItself`). This is the pane's own half, which does not
+ * wait for that push. An unmount never lands here: removing the element or
+ * reloading its host destroys the guest with no event on a live listener.
+ */
+export function closeBrowserForDeadGuest(taskId: string, webContentsId: number): void {
+  useSessionStore.getState().clearBrowserGuest(taskId, webContentsId);
+  useSessionStore.getState().setBrowserOpen(taskId, false);
+}
+

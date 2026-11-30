@@ -228,6 +228,20 @@ describe('BrowserPaneRegistry', () => {
   });
 
   /**
+   * A page that calls window.close() retires its surface with its own reason,
+   * so the agent that drove it there (a mail compose window after Send) is
+   * told the page ended itself rather than that a window was dropped.
+   */
+  it('words a page-closed retirement as the page closing itself', () => {
+    registry.register(REGISTER_A);
+    registry.unregisterByWebContentsId(11, 'page-closed');
+    const result = registry.resolveTarget({ sessionId: 'pane_aaaaaaaa', projectId: 'proj-1', callerTaskId: 'task-1' });
+    expect(result).toMatchObject({ ok: false, kind: 'surface-gone' });
+    expect(result.ok === false && result.detail).toContain('the page closed itself');
+    expect(result.ok === false && result.detail).toContain('kangentic_browser_open_pane');
+  });
+
+  /**
    * The defect this registry was rebuilt around: it used to key entries by the
    * agent session id and overwrite on register, so every remount re-bound the
    * same key to a new guest and an agent holding the key silently addressed a

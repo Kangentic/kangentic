@@ -135,6 +135,10 @@ export function registerBrowserHandlers(context: IpcContext): void {
       popOutWindowManager.close('browser', { projectId, taskId });
       return true;
     },
+    forgetSavedUrl: (projectId, ownerKey) => {
+      const { projectPath } = resolveProjectContext(context, projectId);
+      if (projectPath) browserUrlStore.clear(projectPath, ownerKey);
+    },
   }));
 
   // A browser an agent is using belongs to the AGENT, not to a piece of UI. The
@@ -472,6 +476,18 @@ export function registerBrowserHandlers(context: IpcContext): void {
     }
     if (!Number.isInteger(input.webContentsId) || input.webContentsId <= 0) {
       throw new Error('registerPane received an invalid webContentsId');
+    }
+    // A guest that is already gone is never bound. The renderer can still hold
+    // the id of a guest that destroyed itself (a page calling `window.close()`)
+    // and re-send it on an identity change. Binding it minted a handle no tool
+    // could drive, and its arrival reclaimed the agent's live offscreen surface.
+    // Refused quietly, not thrown: this is a race the renderer loses, not a defect.
+    const guest = webContents.fromId(input.webContentsId);
+    if (!guest || guest.isDestroyed()) {
+      console.log(
+        `[browser-pane] refused register wc=${input.webContentsId} task=${input.taskId.slice(0, 8)} (guest gone)`,
+      );
+      return;
     }
     // The session registry is the authoritative owner of a session's project:
     // it is stamped at spawn and cannot drift. The renderer's value is ambient

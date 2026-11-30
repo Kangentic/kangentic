@@ -145,7 +145,8 @@ Reopening the task's Browser pane stands the hand-off lane down, because the vis
 better answer whenever it exists and two surfaces for one task would make every implicit call
 ambiguous. `open_pane` does the same only when the task's detail is open: with it closed, a pane
 would be just as hidden as the lane and cost a reload, so the lane stays and the call returns it. A
-pane the agent put away with `close_pane` is never handed off.
+pane the agent put away with `close_pane` is never handed off, and neither is a page that closed
+itself (below).
 
 This is distinct from retention (`.claude/rules/retained-pane-never-remounts.md`), which keeps the
 guest mounted, hidden, so it never unmounts at all: across a project switch, when the user closes a
@@ -154,12 +155,20 @@ and when the user hides the pane with the Browser pill or opens Changes over it 
 behind the full-width terminal and showing it again is a style change). In every one of those the
 handle, the CDP session, `sessionStorage`, and in-memory state are intact, and the tools keep working
 on the hidden page. Retention covers the guest surviving; the hand-off covers the guest genuinely
-going away. Three things discard a pane: `close_pane`, the session ending, and the user's own Close browser
-(the red button at the far left of the pane's navigation bar, or the same item in the task
-menu, which is how a hidden or parked pane is closed). The user's hide never does. A user stop retires the handle with reason
+going away. Four things discard a pane: `close_pane`, the session ending, a page that closes itself
+(below), and the user's own Close browser (the red button at the far left of the pane's navigation
+bar, or the same item in the task menu, which is how a hidden or parked pane is closed). The user's
+hide never does. A user stop retires the handle with reason
 `user-closed` and deliberately stands up NO hand-off lane, since the user closed it to get the
 guest's memory back; the agent's next call gets `surface-gone: the user closed the browser` with
 the `open_pane` hint, and reopening is allowed.
+
+A page that closes itself (`window.close()`, as a mail compose window does after Send) is a closed
+tab. Its surface retires with reason `page-closed`, no hand-off lane is stood up, and the pane
+closes in the task window. The task's saved URL is forgotten, because loading it again can rebuild a
+form the page already sent. The agent's next call with the old handle gets `surface-gone: the page
+closed itself`, and `open_pane` mounts a fresh pane that registers as the task's own (decision 49 in
+`docs/architecture/embedded-browser/decision-log.md`).
 
 ### One browser surface per task
 
