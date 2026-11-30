@@ -287,6 +287,7 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   remoteDetailTaskIds: [],
   mobileTerminalStreamedSessionIds: [],
   pendingDetailWindowsProjectId: null,
+  sessionsHydrated: false,
   scrollToEventKey: null,
   conversationSessionId: preservedConversationSessionId,
   conversationTab: null,
@@ -498,6 +499,9 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
     }
     set({
       sessions: mergedSessions,
+      // In the same commit as the list, so the panel's switch key changes in the render
+      // that changes its collapse, and the height snaps rather than slides (AppLayout).
+      sessionsHydrated: true,
       _sessionByTaskId: buildSessionByTaskId(mergedSessions),
       activeSessionId: stillExists ? currentState.activeSessionId : null,
       sessionUsage: cachedUsage

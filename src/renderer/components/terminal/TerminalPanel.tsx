@@ -139,7 +139,8 @@ export function TerminalPanel({ collapsed = false, showContent = true, onToggleC
 
   if (visibleSessions.length === 0) {
     // Two different nothings. With no sessions at all, the hint is the only place a
-    // new user is told how to start an agent, so it stays. When every session is
+    // new user is told how to start an agent, so it stays, and AppLayout folds the
+    // panel to its strip ('no-sessions'), which is all the hint needs. When every session is
     // detached to a detail window the panel is force-collapsed and takes no height
     // (AppLayout sizes the container to 0, see `isEveryPanelSessionDetached`), and that
     // hint would be a lie - those agents are running, just somewhere else - so this

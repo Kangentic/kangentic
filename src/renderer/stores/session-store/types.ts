@@ -88,6 +88,11 @@ export interface CoreSessionSlice {
    *  stale arm for a project we have already left is ignored, and a missed clear self-heals on
    *  the next switch. See `src/renderer/utils/terminal-force-collapse.ts`. */
   pendingDetailWindowsProjectId: string | null;
+  /** True once a `syncSessions` has applied main's session list in this renderer. Until
+   *  then `sessions` is the empty starting state, not a fact about any project, so the
+   *  bottom panel's height snaps (no transition) when the first list lands instead of
+   *  sliding open from its strip. */
+  sessionsHydrated: boolean;
   /** When set, the Activity Log scrolls to the event with this `${sessionId}-${ts}` key
    *  on next mount/render, then the field is cleared. Set by the global session
    *  search palette when a hit is selected. */
