@@ -2757,9 +2757,10 @@ describe('PtyHostClient and RemotePty', () => {
     await client.spawn(spawnInput);
     await client.spawnRaw('claude', [], { name: 'xterm-256color', cols: 80, rows: 24, cwd: '/mock', env: {} });
 
+    // The budget only: a spawn also passes what it does with a late answer.
     expect(request.mock.calls.map((call) => [call[0], call[2]])).toEqual([
-      ['spawn', { timeoutMs: SPAWN_REQUEST_TIMEOUT_MS }],
-      ['spawnRaw', { timeoutMs: SPAWN_REQUEST_TIMEOUT_MS }],
+      ['spawn', expect.objectContaining({ timeoutMs: SPAWN_REQUEST_TIMEOUT_MS })],
+      ['spawnRaw', expect.objectContaining({ timeoutMs: SPAWN_REQUEST_TIMEOUT_MS })],
     ]);
   });
 
