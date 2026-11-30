@@ -432,6 +432,26 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await update.click();
       await expect(page.locator('[data-testid="release-notes-dialog"]')).toBeVisible();
     });
+
+    await test.step('in a window shorter than its items the rail scrolls inside itself, and the app shell does not', async () => {
+      // Shorter than the app's own floor, which a test viewport can be. The rail's
+      // items then overflowed the shell, the shell scrolled as a whole, and a press
+      // low in the window pulled the title bar off the top: two popover specs that
+      // shrink the window flaked on it.
+      await page.setViewportSize({ width: 1280, height: 320 });
+      const overflow = await rail.evaluate((element) => {
+        const scrollable: string[] = [];
+        for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+          if (ancestor.scrollHeight > ancestor.clientHeight + 1) {
+            scrollable.push(ancestor.tagName + (ancestor.getAttribute('data-testid') ? `[${ancestor.getAttribute('data-testid')}]` : ''));
+          }
+        }
+        return { scrollable, railScrolls: element.scrollHeight > element.clientHeight, railFitsItsBox: element.getBoundingClientRect().bottom <= window.innerHeight };
+      });
+      expect(overflow.scrollable, 'nothing above the rail can scroll').toEqual([]);
+      expect(overflow.railScrolls, 'the rail holds its own overflow').toBe(true);
+      expect(overflow.railFitsItsBox, 'the rail ends inside the window').toBe(true);
+    });
   } finally {
     await browser.close();
   }
