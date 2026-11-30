@@ -160,6 +160,12 @@ PREVIOUS version. That is why Step 2 reads all three files back.
    exists. `gh workflow run package-smoke.yml --ref main` gets a fresh answer, but it reports under
    `--event workflow_dispatch`, so read that run instead.
 
+   A leg GitHub cancelled because no runner took it says nothing about packaging. Its job has no
+   steps, and its check run's annotation reads "The job was not acquired by Runner of type hosted".
+   `gh run rerun <runId> --repo Kangentic/kangentic --failed` runs just that leg again under the same
+   run, so the `--event schedule` read above sees it once it completes. v0.66.0's `macos-latest`
+   leg was cancelled this way while the other four passed, and its rerun passed.
+
    Then check the daily sign-in and distribution checks, which a pull request runs only when it
    changes a value one of them reads: `gh run list --repo Kangentic/kangentic --workflow=integrations.yml --event schedule
    --limit 1 --json conclusion,createdAt`. Require `conclusion: success` and a `createdAt` within
@@ -228,7 +234,7 @@ Report the current version (from package.json), the bump type, and what the new 
 
 ## Step 1 -- Validate
 
-Spawn Step 1.5's three `doc-auditor` agents before starting these, so the audit runs alongside them. Read
+Spawn Step 1.5's five `doc-auditor` agents before starting these, so the audit runs alongside them. Read
 Step 1.5 now for why, and for what may and may not be applied while Step 1 is still running.
 
 Pre-flight step 8 has already confirmed the authoritative gate. This step is a second, local
@@ -299,8 +305,10 @@ with doc edits already written into main, which the next attempt's clean-tree ch
 for a reason that has nothing to do with the real blocker. If Step 1 fails, discard the findings
 unapplied.
 
-1. Spawn three `doc-auditor` agents in parallel, in one message. Give each the main-checkout root
-   and the one slice it checks. The slices split the rows of the "Anchor Points" tables in
+1. Spawn five `doc-auditor` agents in parallel, in one message. Give each the main-checkout root,
+   the one slice it checks, and the files the range changed in its slice (`git diff --name-only
+   <previousTag>..HEAD -- <its paths>`). The auditor has no Bash, so it cannot scope to the range
+   itself. The slices split the rows of the "Anchor Points" tables in
    `.claude/skills/sync-docs/SKILL.md` and the entries of that skill's Step 2 source list:
    - **Types, IPC channels and database (migrations, table schemas, repositories).** The Type
      System rows not named in the other two slices (the permission, run-mode, automation, session,
@@ -314,14 +322,20 @@ unapplied.
      `BoardColumnConfig`, the Settings tabs and Settings registry rows, both Template Anchors
      rows, the Step 2 entries for those rows' source files, and
      `src/main/config/config-manager.ts`.
-   - **Adapters and integrations (agent adapters, board providers, PR connectors, MCP manifest,
-     event types).** Every Agent Adapter Anchors row except Handoff DB columns,
-     `AdapterRuntimeStrategy`, `EventType`, `EventTypeActivity`, `ActivityDetectionStrategy`, every
-     Integration Anchors row, and every Step 2 entry under `src/main/agent/`.
+   - **Engine and platform sources (prose drift).** The transition-engine, pty, git,
+     activity-engine, retrieval, index-summary and analytics Step 2 entries, `electron-builder.yml`
+     and `package.json`, and later any table row or Step 2 entry added after this list.
+   - **Adapter tables (agent adapters, event types).** Every Agent Adapter Anchors row except
+     Handoff DB columns, `AdapterRuntimeStrategy`, `EventType`, `EventTypeActivity` and
+     `ActivityDetectionStrategy`, and the Step 2 entries under `src/main/agent/adapters/` and
+     `src/main/agent/handoff/`.
+   - **Integrations (board providers, PR connectors, MCP manifest, automation adapters).** Every
+     Integration Anchors row, and every other Step 2 entry under `src/main/agent/`
+     (`mcp-http-server.ts`, `event-bridge.js`, `mcp-http/**`, `commands/**`, `shared/**`).
 
-   Every other table row or Step 2 entry also goes to the settings and config slice. Today that is
-   the transition-engine, pty, git, activity-engine, retrieval, index-summary and analytics
-   entries, `electron-builder.yml` and `package.json`, and later any row added after this list.
+   v0.66.0 ran three slices. The adapters slice checked 4 groups before its budget ran out and named
+   15 more on its `Not checked:` line, and the settings slice named about a dozen. Follow-ups split
+   along the lines above finished their groups.
 
    A report that names anchors it did not check is not a pass, whether it ran out, skipped them, or
    left groups "not verified". The auditor lists them on its Summary's `Not checked:` line. A
@@ -331,7 +345,7 @@ unapplied.
    unchecked. Both are read-only, so they may run while Step 1 does; only item 2 waits. On v0.62.0
    one auditor with scope "all" stopped after about 13 of roughly 30 anchor groups, and only a
    hand check of the changed anchors covered the rest.
-2. **Apply every gap the three reports and your own check name - unconditionally.** For each gap:
+2. **Apply every gap the reports and your own check name - unconditionally.** For each gap:
    add missing items, remove extras, fix stale references. Do not ask the user; do not offer a skip.
 
    A gap is a missing, extra, or stale item in something the docs enumerate. An observation the
@@ -494,6 +508,9 @@ Generate a concise, user-friendly summary for the GitHub Release draft body. Thi
      `gh api repos/Kangentic/kangentic/commits/<sha>/pulls --jq ".[0].number"`
      then its closing issue:
      `gh pr view <number> --repo Kangentic/kangentic --json closingIssuesReferences --jq ".closingIssuesReferences[0].number"`
+     A range of thirty or more commits can loop in one PowerShell call instead. Put each `--jq` in
+     single quotes there: PowerShell drops the inner double quotes of a query written as above,
+     and `gh` then refuses it with "accepts at most 1 arg(s)".
    - A commit with no PR (a `/merge-back` direct push) links the commit itself, by its 7-character
      short SHA: `([a1b2c3d](https://github.com/Kangentic/kangentic/commit/<full sha>))`. An entry
      with both a PR and a direct-push part lists the PR first, then the commit. Link the commit
@@ -565,7 +582,11 @@ and Linux). `deploy-demo` also waits for the shoot, because the web demo's site 
 README's board image out of that zip, so the live demo and the README hero show the previous
 release until `deploy-demo` finishes. A red `poster-gate` with everything else green means the
 release and its zip shipped and a live frame no longer matches its poster on some OS: read which
-scene, scale and OS its log names, and the frames it uploaded, before the next release.
+scene, scale and OS its log names, and the frames it uploaded, before the next release. While other
+jobs of the run still go, `gh run view --log-failed` refuses with "logs will be available when it
+is complete". A finished job's log is there already: write `gh api
+repos/Kangentic/kangentic/actions/jobs/<jobId>/logs` to a file in PowerShell and search it for
+`differs from its poster`.
 
 **Then** verify the end state rather than trusting the exit code, and only after that open the
 releases page in the user's browser with `start

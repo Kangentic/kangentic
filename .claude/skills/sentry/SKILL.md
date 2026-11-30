@@ -603,6 +603,10 @@ Which body to send:
 | The release carrying the fix exists in Sentry | `{"status":"resolved","statusDetails":{"inRelease":"Kangentic@X.Y.Z"}}` |
 | It does not exist yet (the normal case before that release builds) | `{"status":"resolved","statusDetails":{"inNextRelease":true}}` |
 
+Send the body from a file through the stored login:
+`sentry api organizations/kangentic/issues/<shortId>/ -X PUT --input <body.json>`. It returns the
+issue, and v0.66.0's Step 8 marked fifteen issues this way.
+
 Use the `Kangentic@X.Y.Z` form, not the `vX.Y.Z` git tag. Each release object is created by the
 bundler plugin during its own CI build (`scripts/build.js`, `vite.config.mts`), so the version a
 pending fix will ship in does not exist yet, and `inRelease` on it fails with a 400 and

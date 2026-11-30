@@ -3,7 +3,7 @@ name: doc-auditor
 description: |
   Documentation completeness auditor. Mechanically verifies that docs enumerate all source-code anchor points (type unions, IPC channels, DB columns, config keys, settings tabs, template variables).
 
-  Use this agent when running /sync-docs, /pull-request, /merge-pull-request, or /merge-back (if anchor source files changed), or /release (three named slices that together cover every anchor).
+  Use this agent when running /sync-docs, /pull-request, /merge-pull-request, or /merge-back (if anchor source files changed), or /release (five named slices that together cover every anchor).
 model: haiku
 effort: medium
 tools: Read, Glob, Grep
