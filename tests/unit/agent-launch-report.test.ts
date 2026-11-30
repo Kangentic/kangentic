@@ -1153,7 +1153,7 @@ describe('the session id capture reports', () => {
     sessionOverrides: Partial<ManagedSession>,
     outcome: Parameters<typeof reportSessionIdCaptureOutcome>[1],
     storeCheck: (() => Promise<SessionIdStoreEvidence>) | null = null,
-    options: { conversationStartsAtFirstPrompt?: boolean } = {},
+    options: Parameters<typeof noteSessionIdCaptureWindowPassed>[4] = {},
   ): Promise<void> {
     const pastWindow = session({ resuming: false, ...sessionOverrides });
     noteSessionIdCaptureWindowPassed(pastWindow, storeCheck, null, null, options);
@@ -2715,6 +2715,40 @@ describe('the session id capture reports', () => {
     await flushReportChain();
 
     expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  // Sentry DESKTOP-4C on 0.65.0: Codex drew output, then ran no hook for a minute
+  // or more, and the late report could not say what was on screen. A late id
+  // arrives after the agent drew over it, so the output is read at the window.
+  describe('a late id with what the window showed', () => {
+    const lateByHook = { kind: 'late', capturedAfterMs: 95_000, capturedAt: STARTED_AT_MS + 95_000, capturedBy: 'hook', filesystemScan: 'empty' } as const;
+
+    it('sends the class of the output read at the window', async () => {
+      let reads = 0;
+      const readOutput = async (): Promise<string> => {
+        reads += 1;
+        return reads === 1 ? 'zsh: command not found: codex\r\n' : 'the working screen, minutes later\r\n';
+      };
+      await settle({ agentName: 'codex', firstOutputAt: STARTED_AT_MS + 900, shell: '/bin/zsh' }, lateByHook, null, { readOutput });
+
+      expect(reads).toBe(1);
+      const [error, eventTags] = reportHandledError.mock.calls[0];
+      expect((error as Error).name).toBe('AgentSessionIdCapturedLateError');
+      expect(eventTags).toMatchObject({ captured_by: 'hook', output_class: 'command_not_found' });
+    });
+
+    it('says not_read for a session that had printed nothing by the window', async () => {
+      await settle({ agentName: 'codex' }, lateByHook, null, {});
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'not_read' });
+    });
+
+    it('sends a working screen as other, with nothing of its text', async () => {
+      const readOutput = async (): Promise<string> => 'Ready. Fixing the Acme invoice export now\r\n';
+      await settle({ agentName: 'codex', firstOutputAt: STARTED_AT_MS + 900 }, lateByHook, null, { readOutput });
+      const eventTags = reportHandledError.mock.calls[0][1];
+      expect(eventTags).toMatchObject({ output_class: 'other' });
+      expect(JSON.stringify(eventTags)).not.toContain('Acme');
+    });
   });
 
   it('sends nothing for a session never held at the window', async () => {

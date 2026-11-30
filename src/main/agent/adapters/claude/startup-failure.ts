@@ -2,6 +2,7 @@ import { readableTerminalText } from '../../../../shared/ansi-strip';
 import { FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
 import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
 import type { AgentStartupScreen } from '../../../../shared/types';
+import { namedStartupScreen, type StartupScreenWords } from '../../shared/startup-screen';
 
 /**
  * Claude Code's own account of a `--resume <id>` it could not honour. Printed
@@ -93,7 +94,7 @@ export function identifyClaudeUserSetupFailure(finalOutput: string): UserSetupMa
  * - The trust prompt shows for a folder whose trust entry is missing from the
  *   `.claude.json` Claude reads (`trust-missing`).
  */
-const STARTUP_SCREENS: ReadonlyArray<{ screen: AgentStartupScreen; words: readonly string[] }> = [
+const STARTUP_SCREENS: readonly StartupScreenWords[] = [
   {
     screen: 'bypass_warning',
     words: ['WARNING: Claude Code running in Bypass Permissions mode', 'No, exit', 'Yes, I accept', 'Enter to confirm · Esc to cancel'],
@@ -104,43 +105,16 @@ const STARTUP_SCREENS: ReadonlyArray<{ screen: AgentStartupScreen; words: readon
   },
 ];
 
-/** Text with every space removed. */
-function withoutSpaces(text: string): string {
-  return text.replace(/\s+/g, '');
-}
-
 /**
- * See `AgentAdapter.namesStartupScreen`. The newest screen whose words all appear,
- * in order, in the output's tail.
- *
- * Read with the spaces removed. On Linux Claude places each word with a column
- * move (`ESC[12G`), which `readableTerminalText` drops, and under ConPTY each row
- * of the screen arrives as a move to its third column, so a row and the words on
- * it run together either way. The order of all four parts is what keeps a typed
- * prompt that quotes the title from matching.
+ * See `AgentAdapter.namesStartupScreen` and `namedStartupScreen`. On Linux Claude
+ * places each word with a column move (`ESC[12G`), and under ConPTY each row of
+ * the screen arrives as a move to its third column, which is why the match reads
+ * with spaces removed. The order of all four parts is what keeps a typed prompt
+ * that quotes the title from matching.
  *
  * A screen answered with "Yes" stays in the tail too, but its launch shows Claude
  * ran and makes no launch report, so it is never asked about.
  */
 export function claudeNamesStartupScreen(finalOutput: string): AgentStartupScreen | null {
-  const text = withoutSpaces(readableTerminalText(finalOutput.slice(-FINAL_OUTPUT_TAIL_CHARACTERS)));
-  let newest: { screen: AgentStartupScreen; titleIndex: number } | null = null;
-  for (const { screen, words } of STARTUP_SCREENS) {
-    const [title, ...rest] = words.map(withoutSpaces);
-    const titleIndex = text.lastIndexOf(title);
-    if (titleIndex === -1 || !containsInOrder(text, rest, titleIndex + title.length)) continue;
-    if (newest === null || titleIndex > newest.titleIndex) newest = { screen, titleIndex };
-  }
-  return newest?.screen ?? null;
-}
-
-/** Whether every word appears in `text`, in order, at or after `startIndex`. */
-function containsInOrder(text: string, words: readonly string[], startIndex: number): boolean {
-  let searchFrom = startIndex;
-  for (const word of words) {
-    const foundIndex = text.indexOf(word, searchFrom);
-    if (foundIndex === -1) return false;
-    searchFrom = foundIndex + word.length;
-  }
-  return true;
+  return namedStartupScreen(finalOutput, STARTUP_SCREENS);
 }

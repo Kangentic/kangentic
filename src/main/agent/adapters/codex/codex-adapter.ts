@@ -1,4 +1,4 @@
-import { codexNamesMissingConversation, describeCodexStartupFailure, identifyCodexUserSetupFailure } from './startup-failure';
+import { codexNamesMissingConversation, codexNamesStartupScreen, describeCodexStartupFailure, identifyCodexUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
 import { CodexDetector } from './detector';
 import { CodexCommandBuilder } from './command-builder';
@@ -32,7 +32,7 @@ import type {
   TranscriptPageReadRequest,
   TranscriptPageReadResult,
 } from '../../agent-adapter';
-import type { AgentPermissionEntry, PermissionMode, AdapterRuntimeStrategy, SubmissionContextType, SubmissionVerifier, AgentCapabilities, AgentLaunchOptionInfo, ExitSequenceStep, RemoteTranscriptSearch, StoredCliTarget, TranscriptUsage, TranscriptToolCounts } from '../../../../shared/types';
+import type { AgentPermissionEntry, AgentStartupScreen, PermissionMode, AdapterRuntimeStrategy, SubmissionContextType, SubmissionVerifier, AgentCapabilities, AgentLaunchOptionInfo, ExitSequenceStep, RemoteTranscriptSearch, StoredCliTarget, TranscriptUsage, TranscriptToolCounts } from '../../../../shared/types';
 import type { AnswerFromContextOptions } from '../../agent-adapter';
 import { ActivityDetection } from '../../../../shared/types';
 
@@ -157,6 +157,11 @@ export class CodexAdapter implements AgentAdapter {
   /** See `startup-failure.ts`. */
   namesMissingConversation(finalOutput: string, agentSessionId: string): boolean {
     return codexNamesMissingConversation(finalOutput, agentSessionId);
+  }
+
+  /** See `startup-failure.ts`. */
+  namesStartupScreen(finalOutput: string): AgentStartupScreen | null {
+    return codexNamesStartupScreen(finalOutput);
   }
 
   async detect(overridePath?: string | null, options?: DetectOptions): Promise<AgentInfo> {

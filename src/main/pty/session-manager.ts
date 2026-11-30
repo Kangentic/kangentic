@@ -886,7 +886,10 @@ export class SessionManager extends EventEmitter {
           hookLoadEvidence
             ? (phase) => hookLoadEvidence({ cwd: session.commandCwd ?? session.cwd, eventsOutputPath: session.eventsOutputPath ?? null, cliTarget, spawnedAt, phase })
             : null,
-          { conversationStartsAtFirstPrompt: session.agentParser?.runtime?.sessionId?.conversationStartsAtFirstPrompt === true },
+          {
+            conversationStartsAtFirstPrompt: session.agentParser?.runtime?.sessionId?.conversationStartsAtFirstPrompt === true,
+            readOutput: this.launchOutputReaderOf(session),
+          },
         );
       },
       onCaptureOutcome: (id, outcome) => {

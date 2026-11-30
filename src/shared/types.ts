@@ -7699,9 +7699,12 @@ export type HistoryViewOpenResult =
  * says which instead of `other`.
  *
  *  - `bypass_warning`: Claude Code's "running in Bypass Permissions mode" warning.
- *  - `trust_prompt`: Claude Code's "Is this a project you created or one you trust?".
+ *  - `trust_prompt`: a folder trust prompt, Claude Code's "Is this a project you
+ *    created or one you trust?" or Codex's "Trust this folder?".
+ *  - `hooks_review`: Codex's "Hooks need review" for hooks new or changed since trusted.
+ *  - `model_migration`: Codex's "Codex just got an upgrade. Introducing ...".
  */
-export type AgentStartupScreen = 'bypass_warning' | 'trust_prompt';
+export type AgentStartupScreen = 'bypass_warning' | 'trust_prompt' | 'hooks_review' | 'model_migration';
 
 /** Minimal parsing interface for agent-specific runtime behavior. */
 export interface AgentParser {

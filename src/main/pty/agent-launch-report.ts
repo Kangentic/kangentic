@@ -990,6 +990,11 @@ interface PendingSessionIdReport {
   conversationStartsAtFirstPrompt: boolean;
   /** Kept past a removal from the registry: the prompt, run and exit times are read off it at the outcome. */
   session: ManagedSession;
+  /**
+   * What the session had printed by the window, read then. A late id arrives
+   * minutes on, when the screen that held the agent is gone (Sentry DESKTOP-4C).
+   */
+  outputAtWindow: Promise<PrintedOutput>;
 }
 
 const pendingSessionIdReports = new Map<string, PendingSessionIdReport>();
@@ -1096,11 +1101,13 @@ export function noteSessionIdCaptureWindowPassed(
   storeCheck: (() => Promise<SessionIdStoreEvidence>) | null,
   loginCheck: (() => Promise<SessionIdLoginEvidence>) | null = null,
   hookLoadCheck: ((phase: SessionIdHookLoadPhase) => Promise<SessionIdHookLoadEvidence>) | null = null,
-  options: { conversationStartsAtFirstPrompt?: boolean } = {},
+  options: { conversationStartsAtFirstPrompt?: boolean; readOutput?: LaunchOutputReader } = {},
 ): void {
   const agent = agentTag(session.agentName);
   if (neverCapturedSessionIdAgents.has(agent) && lateSessionIdAgents.has(agent)) return;
   pendingSessionIdReports.set(session.id, {
+    // Posted now: by a late id's outcome the agent has drawn over whatever held it.
+    outputAtWindow: readPrintedOutput(options.readOutput ?? null),
     agent,
     tags: {
       agent_cli_version: cliVersionTag(session.agentCliVersion),
@@ -1577,6 +1584,16 @@ export function reportSessionIdCaptureOutcome(
     // the read answers, so no other stage can send beside it.
     if (mayBeDeathAtStart && exitedWithNoConversation(session, outcome, sessionStatus, idStore)) {
       reportExitedWithNoConversation(session, captureTags, classified);
+      return;
+    }
+    if (!mayBeDeathAtStart && outcome.kind === 'late') {
+      // What was on screen at the window, which tells a screen that waited on the
+      // user from a hook that ran late (Sentry DESKTOP-4C could not say).
+      void pending.outputAtWindow.then((output) => {
+        if (isShuttingDown()) return;
+        const print = classifiedPrintOf(session, output);
+        sendCaptureReport({ ...captureTags, output_class: print.outputClass, ...print.readTags }, idStore);
+      });
       return;
     }
     if (!mayBeDeathAtStart) {
