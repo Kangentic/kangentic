@@ -28,7 +28,7 @@ import { test, expect } from '@playwright/test';
 import { launchPage, createProject } from './helpers';
 import type { Page } from '@playwright/test';
 
-/** Open the Settings panel via the title-bar gear. With a project open this also sets
+/** Open the Settings panel via the app rail's Settings item. With a project open this also sets
  *  `projectSettingsPath`, which the project-scoped write path needs. */
 async function openSettings(page: Page): Promise<void> {
   await page.locator('[data-testid="settings-button"]').click();

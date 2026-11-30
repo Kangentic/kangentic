@@ -723,8 +723,7 @@ test.describe('window light-dismiss (click-outside-to-close)', () => {
     await openWindow(page, 'Task Gamma');
     await pollWindowCount(page, 1);
 
-    // Same shape as the sidebar handle, with a second hover source: `.resize-handle:hover`
-    // in index.css on top of the Tailwind `hover:bg-fg-faint`.
+    // Same shape as the sidebar handle: a drag target that shows an accent line on hover.
     await dispatchCleanClickOn(page, '[data-testid="terminal-resize-handle"]');
 
     // Intentional fixed wait - cannot poll for non-occurrence.

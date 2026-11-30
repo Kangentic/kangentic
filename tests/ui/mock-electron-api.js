@@ -9145,7 +9145,7 @@
 
   /**
    * Test hook: inspect the pop-out engine's open/close/focus call log. This hook
-   * is only for asserting which verb a trigger (title-bar button, PopOutButton)
+   * is only for asserting which verb a trigger (an app rail item, PopOutButton)
    * called. To simulate a surface actually detaching or its window closing, fire
    * window.__mockFirePopOutChanged below - it drives the real popOut:changed
    * push, so the renderer's own side effects run. (Older specs poke

@@ -225,6 +225,42 @@ test.describe('PromotePopover (backlog selection toolbar)', () => {
     }
   });
 
+  test('an OverlayPopover on its way out takes no pointer (the board Filter popover)', async () => {
+    const { browser, page } = await launchWithBacklogItem();
+    try {
+      const filterButton = page.locator('[data-testid="board-filter-btn"]');
+      await filterButton.click();
+      await page.locator('[data-testid="board-filter-btn-popover"]').waitFor({ state: 'visible', timeout: 3000 });
+
+      // A long exit animation holds the popover mounted until the 300ms fallback
+      // unmounts it. The close and the read happen in one evaluate, two frames after
+      // the toggle, so a fixed wait never races the unmount.
+      await page.addStyleTag({
+        content: 'html body [data-testid="board-filter-btn-popover"] { animation-duration: 5s !important; }',
+      });
+      const result = await page.evaluate(async () => {
+        const popoverSelector = '[data-testid="board-filter-btn-popover"]';
+        const menuElement = document.querySelector(popoverSelector);
+        const button = document.querySelector('[data-testid="board-filter-btn"]');
+        if (!menuElement || !(button instanceof HTMLElement)) return { resting: 'missing', closing: 'missing' };
+        const resting = getComputedStyle(menuElement).pointerEvents;
+        button.click();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const closingElement = document.querySelector(popoverSelector);
+        return {
+          resting,
+          closing: closingElement ? getComputedStyle(closingElement).pointerEvents : 'unmounted',
+        };
+      });
+
+      expect(result.resting).not.toBe('none');
+      expect(result.closing).toBe('none');
+      await expect(page.locator('[data-testid="board-filter-btn-popover"]')).toHaveCount(0);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('selecting a lane promotes the backlog item to the board', async () => {
     const { browser, page } = await launchWithBacklogItem();
     try {

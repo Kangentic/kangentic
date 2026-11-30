@@ -13,7 +13,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, APP_WINDOW_FLOOR } from './helpers';
 import {
   ANNOTATION_LAYER_NEXT_BADGE_CLICK_SCRIPT,
   renderAnnotationLayerScript,
@@ -391,7 +391,7 @@ test('the list gives way on a short pane, so the page keeps its floor, and shows
   const rows = page.locator('[data-testid="annotation-rows"]');
   await expect(rows).toHaveAttribute('data-compact', 'false');
   try {
-    await page.setViewportSize({ width: 900, height: 600 });
+    await page.setViewportSize(APP_WINDOW_FLOOR);
     await expect(rows).toHaveAttribute('data-compact', 'true');
     const paneBox = await page.locator('[data-testid="browser-pane"]').boundingBox();
     const pageBox = await page.locator('[data-testid="browser-webview"]').boundingBox();

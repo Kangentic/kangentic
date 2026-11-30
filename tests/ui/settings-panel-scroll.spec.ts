@@ -1,7 +1,7 @@
 /**
  * Every settings tab scrolls at the app's window floor.
  *
- * The window's minimum is 900x600 (`src/main/index.ts`), and at that height the
+ * The window's minimum is 964x600 (`src/main/index.ts`), and at that height the
  * panel shows little more than one card, so any tab whose content or sidebar
  * cannot scroll hides settings the user can never reach. Walks every tab button
  * the panel renders (so a new tab is covered with no edit here), scrolls the
@@ -12,7 +12,7 @@
  * tolerance, never an exact value (cross-platform-parity.md).
  */
 import { test, expect } from '@playwright/test';
-import { launchPage, createProject } from './helpers';
+import { launchPage, createProject, APP_WINDOW_FLOOR } from './helpers';
 import type { Browser, Page } from '@playwright/test';
 
 let browser: Browser;
@@ -23,14 +23,14 @@ test.beforeAll(async () => {
   browser = result.browser;
   page = result.page;
   await createProject(page, `Settings Scroll Test ${Date.now()}`);
-  await page.setViewportSize({ width: 900, height: 600 });
+  await page.setViewportSize(APP_WINDOW_FLOOR);
 });
 
 test.afterAll(async () => {
   await browser?.close();
 });
 
-test('every tab and the tab list scroll to their end at the 900x600 window floor', async () => {
+test('every tab and the tab list scroll to their end at the 964x600 window floor', async () => {
   await page.locator('[data-testid="settings-button"]').click();
   await page.locator('h2:has-text("Settings")').waitFor({ state: 'visible', timeout: 3000 });
 

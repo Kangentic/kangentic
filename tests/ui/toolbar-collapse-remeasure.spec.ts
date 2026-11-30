@@ -30,7 +30,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite, settleFrames } from './helpers';
+import { waitForViteReady, gotoVite, settleFrames, APP_WINDOW_FLOOR } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -40,7 +40,7 @@ const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}
 const PROJECT_ID = 'remeasure-proj';
 
 /** The app's own floor, from `minWidth` / `minHeight` in src/main/index.ts. */
-const FLOOR = { width: 900, height: 600 };
+const FLOOR = APP_WINDOW_FLOOR;
 /** Wide enough that the board toolbar is at step 0 with room to spare. */
 const WIDE = { width: 1600, height: 900 };
 

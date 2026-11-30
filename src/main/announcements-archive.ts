@@ -11,7 +11,7 @@ import { parseAnnouncement, type AnnouncementArchiveEntry } from '../shared/anno
  * It exists for three reasons the live feed cannot cover:
  *   1. `cachedActive` in announcements.ts is in-memory and empty for the first
  *      10 seconds of every launch, and stays empty offline. A permanent
- *      megaphone backed by the feed alone would show an empty history on every
+ *      Announcements page backed by the feed alone would show nothing on every
  *      boot.
  *   2. Read-state needs somewhere durable that is NOT
  *      config.dismissedAnnouncementIds, which prunes itself to ids still in the

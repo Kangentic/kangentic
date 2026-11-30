@@ -39,7 +39,7 @@
  *     success toast rather than degrading silently.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { launchPage, createProject, collectPageErrors } from './helpers';
+import { launchPage, createProject, collectPageErrors, APP_WINDOW_FLOOR } from './helpers';
 
 // Each describe is isolated per worker (separate process; per-test page launch / goto reset),
 // so the file's tests can fan out across the UI workers safely.
@@ -966,12 +966,12 @@ test.describe('ImportPopover - collapse scoped to its mount site', () => {
     await page.locator('[data-testid="view-toggle-backlog"]').click();
     await page.locator('[data-testid="backlog-view"]').waitFor({ state: 'visible', timeout: 10000 });
 
-    // The app's own floor (`minWidth: 900`, src/main/index.ts). The mock's
+    // The app's own floor (`minWidth: 964`, src/main/index.ts). The mock's
     // default sidebar width is 224px, leaving the toolbar row far short of the
     // width the backlog branch needs to keep its filter controls' labels
     // (toolbar-collapse.ts), so the toolbar's own Import Tasks trigger goes
     // icon-only here.
-    await page.setViewportSize({ width: 900, height: 600 });
+    await page.setViewportSize(APP_WINDOW_FLOOR);
 
     // A freshly created project has no backlog items, so BOTH mount sites are
     // in the DOM at once: ViewToggle mounts before BacklogView in AppLayout, so

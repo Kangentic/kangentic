@@ -256,7 +256,7 @@ export function DevToolsSections({ globalConfig }: { globalConfig: AppConfig }) 
       <ActionRow
         icon={Megaphone}
         title="Announcements Feed"
-        description="Push two active announcements plus an expired one, so the banner, the megaphone badge, and a multi-row history all have something to show without waiting on the 4-hour poll. Not persisted: a resync or the next real poll replaces it."
+        description="Push two active announcements plus an expired one, so the banner, the News badge on the rail, and the Announcements page all have something to show without waiting on the 4-hour poll. Not persisted: a resync or the next real poll replaces it."
         label="Seed feed"
         testId="dev-trigger-announcements-feed"
         onClick={() => {
