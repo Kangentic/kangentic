@@ -225,6 +225,8 @@ function swimlaneContentsMatch(previous: Swimlane, next: Swimlane): boolean {
     previous.auto_spawn === next.auto_spawn &&
     previous.auto_command === next.auto_command &&
     previous.auto_command_mode === next.auto_command_mode &&
+    previous.first_message_enabled === next.first_message_enabled &&
+    previous.first_message === next.first_message &&
     previous.plan_exit_target_id === next.plan_exit_target_id &&
     previous.plan_approval === next.plan_approval &&
     previous.agent_override === next.agent_override &&

@@ -383,6 +383,17 @@ function makeSwimlane(overrides: Partial<Swimlane> = {}): Swimlane {
 }
 
 describe('applySwimlaneStructuralSharing', () => {
+  // A reload that changed only the built-in first message must reach the board.
+  it.each([
+    { first_message_enabled: false },
+    { first_message: '/opsx-apply {{title}}' },
+  ])('takes the new swimlane when only %j changed', (change) => {
+    const previous = makeSwimlane({ first_message_enabled: true, first_message: null });
+    const next = makeSwimlane({ first_message_enabled: true, first_message: null, ...change });
+
+    expect(applySwimlaneStructuralSharing([previous], [next])[0]).toBe(next);
+  });
+
   it('reuses the previous swimlane reference when fields are identical', () => {
     const previous = makeSwimlane();
     const next = makeSwimlane();
