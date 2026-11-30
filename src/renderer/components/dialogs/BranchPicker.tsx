@@ -9,7 +9,7 @@ import { fetchGitBranches } from '../../utils/git-branches';
 import { resolveBaseRef, shortRefLabel, useBaseRefKind } from '../../hooks/useBaseRefKind';
 import type { GitBranchChoice, GitResolveRefFailure } from '../../../shared/types';
 import { BaseKindIcon } from './task-detail/changes/BaseKindIcon';
-import { rejectionMessage } from '../../lib/ipc-error';
+import { describeIpcError, ipcErrorClassName, rejectionMessage } from '../../lib/ipc-error';
 
 // Stable empty list so the filtered-branches memo keeps a referentially
 // constant input before the first fetch lands.
@@ -81,8 +81,11 @@ export function BranchPicker({
   // is derived: the dropdown is open and no list has arrived for THIS open.
   // Derived rather than a flag an effect sets, which the compiler rules forbid.
   const [openGeneration, setOpenGeneration] = useState(0);
-  const [fetched, setFetched] = useState<{ openGeneration: number; branches: GitBranchChoice[] } | null>(null);
+  // `failure` is why the list could not be read: git's own refusal of a folder it
+  // does not trust (main throws it as a refusal), shown in place of the empty list.
+  const [fetched, setFetched] = useState<{ openGeneration: number; branches: GitBranchChoice[]; failure: string | null } | null>(null);
   const branches = fetched?.branches ?? EMPTY_BRANCHES;
+  const listFailure = fetched?.failure ?? null;
   const loading = open && fetched?.openGeneration !== openGeneration;
   const [query, setQuery] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
@@ -124,14 +127,18 @@ export function BranchPicker({
     let cancelled = false;
     void (async () => {
       let result: GitBranchChoice[];
+      let failure: string | null = null;
       try {
         result = await fetchGitBranches(projectId);
-      } catch {
-        // report-ok: main's IPC wrap reports a handler's rejection, and the menu lists no branches.
+      } catch (caught) {
+        // report-ok: main's IPC wrap reports a handler's rejection and skips a refusal. Only a
+        // refusal's text (git's own words) shows where the list would be; any other
+        // rejection keeps the empty list, as main's handler answers its own failures.
         result = [];
+        if (ipcErrorClassName(caught) === 'RefusalError') failure = describeIpcError(caught);
       }
       const listed = variant === 'subtitle' ? result.filter((branch) => !branch.local) : result;
-      if (!cancelled) setFetched({ openGeneration, branches: listed });
+      if (!cancelled) setFetched({ openGeneration, branches: listed, failure });
     })();
     requestAnimationFrame(() => searchRef.current?.focus());
     return () => { cancelled = true; };
@@ -400,6 +407,15 @@ export function BranchPicker({
             <LoaderCircle size={14} className="animate-spin" />
             <Trans>Loading branches...</Trans>
           </div>
+        ) : branches.length === 0 && listFailure ? (
+          <p
+            role="alert"
+            className="px-3 py-2 text-xs leading-snug text-danger font-mono whitespace-pre-wrap break-words select-text"
+            data-testid="branch-picker-list-error"
+          >
+            {/* i18n-ok: git's own refusal, shown as git wrote it */}
+            {listFailure}
+          </p>
         ) : filtered.length === 0 ? (
           <div className="py-4 text-center text-xs text-fg-faint">
             {branches.length === 0

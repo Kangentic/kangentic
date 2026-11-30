@@ -113,3 +113,20 @@ export class GitCommandError extends Error {
     Error.captureStackTrace?.(this, GitCommandError);
   }
 }
+
+/**
+ * git's own words for refusing a folder another user owns, when `error` (or the
+ * error it wraps, one level) is that refusal. Its stderr, never its message,
+ * which starts with stdout. For the screen only: it names the folder, and it
+ * ends with the `git config --global --add safe.directory` command that lets the
+ * user trust it. Null for any other failure.
+ */
+export function dubiousOwnershipRefusalText(error: unknown): string | null {
+  const wrapped = (error as { cause?: unknown } | null | undefined)?.cause;
+  for (const candidate of [error, wrapped]) {
+    if (candidate instanceof GitCommandError && candidate.gitCause === 'dubious_ownership') {
+      return candidate.stderr.trim();
+    }
+  }
+  return null;
+}

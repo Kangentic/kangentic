@@ -355,10 +355,24 @@ export function isExpectedFailure(error: unknown): boolean {
   return cause !== undefined && cause !== error && isExpectedOwnClass(cause);
 }
 
+/**
+ * The git causes (`GitCommandError.gitCause`) that are the user's environment,
+ * not a defect. `dubious_ownership`: git refuses every command in a folder
+ * another user owns until the user lists it in `safe.directory`, which a
+ * project inside a WSL distro or on a network share meets from Git for Windows
+ * (Sentry DESKTOP-67). Kangentic never adds the folder itself: the surfaces
+ * git's refusal reaches show git's own text, which names the command to run.
+ */
+const EXPECTED_GIT_CAUSES: ReadonlySet<string> = new Set(['dubious_ownership']);
+
 function isExpectedOwnClass(error: unknown): boolean {
   if (isAbortError(error)) return true;
   if (isUserConfigurationError(error)) return true;
   if (error instanceof Error && EXPECTED_FAILURE_NAMES.has(error.name)) return true;
+  // Read by shape, as `gitCauseOf` reads it, so this module imports no git code. On this
+  // error only: `isExpectedFailure` asks again of its cause.
+  const gitCause = (error as { gitCause?: unknown } | null | undefined)?.gitCause;
+  if (typeof gitCause === 'string' && EXPECTED_GIT_CAUSES.has(gitCause)) return true;
   return isNetworkFailure(error);
 }
 

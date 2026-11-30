@@ -71,26 +71,34 @@ function isIgnoredWatchPath(filename: string): boolean {
   return filename.split(path.sep).some((segment) => IGNORED_SEGMENTS.has(segment));
 }
 
-/**
- * The watch failures that are the machine's and not a defect. `ENOENT`: the folder is not
- * there (a worktree removed under an open panel, a path subscribed to before it existed).
- * `ENOSPC`, `EMFILE` and `ENFILE`: the OS is out of watches or handles. On Linux `fs.watch`
- * answers `ENOSPC` once the user's inotify watch limit is spent, which a machine running
- * several dev servers reaches on its own, and no release changes that limit.
- */
-const EXPECTED_WATCH_FAILURE_CODES: ReadonlySet<string> = new Set(['ENOENT', 'ENOSPC', 'EMFILE', 'ENFILE']);
-
-/** True for a watch failure that is not reported. Every other failure of `fs.watch` is. */
-function isExpectedWatchFailure(error: unknown): boolean {
-  return EXPECTED_WATCH_FAILURE_CODES.has((error as NodeJS.ErrnoException | null | undefined)?.code ?? '');
+/** The errno a failed `fs.watch` threw, or an empty string. */
+function watchErrorCode(error: unknown): string {
+  return (error as NodeJS.ErrnoException | null | undefined)?.code ?? '';
 }
 
 /**
- * Report a watch that could not be opened when it was first armed, unless the machine
- * caused it. A watch that fails after it armed goes through `diffWatchReporter` instead.
+ * The first-arm failures that are the machine's and not a defect. Each one falls back to the
+ * poll (see `failFirstArm`), so the panel stays live; these are only the ones not reported.
+ * `ENOSPC`, `EMFILE` and `ENFILE`: the OS is out of watches or handles. On Linux `fs.watch`
+ * answers `ENOSPC` once the user's inotify watch limit is spent, which a machine running
+ * several dev servers reaches on its own, and no release changes that limit. `ENOENT` is not
+ * here on purpose: `failFirstArm` leaves a missing folder alone before it asks, with no poll.
  */
-function reportFirstArmFailure(error: unknown): void {
-  if (!isExpectedWatchFailure(error)) gitWorktreeReporter.report(error, { tags: { stage: 'diff_watch' } });
+const EXPECTED_WATCH_FAILURE_CODES: ReadonlySet<string> = new Set(['ENOSPC', 'EMFILE', 'ENFILE']);
+
+/**
+ * True for a first-arm failure that is not reported. `EISDIR` on Windows is a file system that
+ * cannot send change notifications: `ReadDirectoryChangesW` "fails with ERROR_INVALID_FUNCTION"
+ * when "the network redirector or the target file system does not support this operation"
+ * (its Win32 docs), libuv's `uv_fs_event_start` (src/win/fs-event.c) returns that error from
+ * its first call, and `uv_translate_sys_error` (src/win/error.c) maps `ERROR_INVALID_FUNCTION`
+ * to `UV_EISDIR`. A project inside a WSL distro (`\\wsl.localhost\<distro>`) or on a network
+ * share is the likely case (Sentry DESKTOP-68). Elsewhere `EISDIR` from a watch is unknown, so
+ * it reports.
+ */
+function isExpectedWatchFailure(error: unknown): boolean {
+  const code = watchErrorCode(error);
+  return EXPECTED_WATCH_FAILURE_CODES.has(code) || (process.platform === 'win32' && code === 'EISDIR');
 }
 
 /**
@@ -168,8 +176,9 @@ interface WatcherEntry {
  *
  * A watch that fails after arming ('error') is closed, dropped from its entry,
  * and armed again after a delay, with one catch-up fire. One that cannot be
- * armed again is left to a slow poll, so subscribers never sit on a silent
- * entry. A released path is never re-armed.
+ * armed again, or could not be armed at all for any reason but a missing
+ * folder, is left to a slow poll, so subscribers never sit on a silent entry.
+ * A released path is never re-armed.
  */
 export class DiffWatcher {
   private readonly watchers = new Map<string, WatcherEntry>();
@@ -253,9 +262,9 @@ export class DiffWatcher {
       });
     };
     // fs.watch may fail on some platforms or if the path doesn't exist. A folder that is
-    // gone is expected. Anything else leaves the Changes panel with no live updates for
-    // this checkout, and nothing on screen says so.
-    this.tryArmWatch(worktreePath, entry, 'tree', openTreeWatch, fire, reportFirstArmFailure);
+    // gone is left alone. Anything else hands the panel to the fallback poll, so it stays
+    // live on a file system that cannot be watched (`failFirstArm`).
+    this.tryArmWatch(worktreePath, entry, 'tree', openTreeWatch, fire, 'first-arm');
 
     // 2. Git metadata (index, HEAD, logs/HEAD, ...). Resolved async because it
     //    needs the absolute git dir (a worktree's lives under the main repo's
@@ -357,8 +366,10 @@ export class DiffWatcher {
         this.armGitMetadataWatches(worktreePath, gitDir, entry, fire);
       })
       .catch(() => {
-        // report-ok: the folder is not a git repository, or git is not installed. The
-        // working-tree watch still applies.
+        // report-ok: rev-parse fails for a folder that is not a git repository, when git is
+        // not installed, and when git refuses the folder (dubious ownership: another user
+        // owns it), which the panel's own diff read shows on screen. The working-tree watch,
+        // or its poll, still drives the panel.
       });
   }
 
@@ -381,10 +392,10 @@ export class DiffWatcher {
       fs.watch(gitDir, { recursive: false }, (_eventType, filename) => {
         if (filename && GIT_META_FILES.has(path.basename(filename.toString()))) fire();
       });
-    // A single missing watch must not break the rest, so it is reported, not thrown:
-    // without it a commit, a stage or a checkout no longer refreshes the panel. A git
-    // folder that is gone (a worktree removed under the panel) is expected.
-    this.tryArmWatch(worktreePath, entry, 'git_meta', openMetaWatch, fire, reportFirstArmFailure);
+    // A single missing watch must not break the rest, so it is never thrown: without it a
+    // commit, a stage or a checkout no longer refreshes the panel, so the poll stands in.
+    // A git folder that is gone (a worktree removed under the panel) is left alone.
+    this.tryArmWatch(worktreePath, entry, 'git_meta', openMetaWatch, fire, 'first-arm');
 
     // logs/HEAD moves on every commit / checkout / reset. It lives one level
     // down, so watch the logs/ directory itself (non-recursive).
@@ -394,18 +405,18 @@ export class DiffWatcher {
         fs.watch(logsDir, { recursive: false }, (_eventType, filename) => {
           if (filename && path.basename(filename.toString()) === 'HEAD') fire();
         });
-      // Without this watch a commit or a reset no longer refreshes the panel. A logs
-      // folder that went between the check above and here is expected.
-      this.tryArmWatch(worktreePath, entry, 'git_logs', openLogsWatch, fire, reportFirstArmFailure);
+      // Without this watch a commit or a reset no longer refreshes the panel, so the poll
+      // stands in. A logs folder that went between the check above and here is left alone.
+      this.tryArmWatch(worktreePath, entry, 'git_logs', openLogsWatch, fire, 'first-arm');
     }
   }
 
   /**
    * Open one watch and keep it in the entry, with the 'error' listener that
    * stops a failed watch from throwing in main. Returns false when the watch
-   * cannot be opened, so each caller decides what a failed open means. A first
-   * arm passes `onOpenFailure` to report why; a re-arm passes none, since it
-   * reports the error that started it once it settles.
+   * cannot be opened. A `'first-arm'` attempt that fails goes to `failFirstArm`;
+   * a re-arm decides for itself, and reports the error that started it once it
+   * settles.
    */
   private tryArmWatch(
     worktreePath: string,
@@ -413,15 +424,15 @@ export class DiffWatcher {
     kind: WatchKind,
     openWatch: () => fs.FSWatcher,
     fire: () => void,
-    onOpenFailure?: (error: unknown) => void,
+    attempt: 'first-arm' | 'rearm' = 'rearm',
   ): boolean {
     let watcher: fs.FSWatcher;
     try {
       watcher = openWatch();
     } catch (error) {
-      // report-ok: the false return hands the outcome to the caller, and a first arm's
-      // onOpenFailure reports it through reportFirstArmFailure.
-      onOpenFailure?.(error);
+      // report-ok: the false return hands a re-arm's outcome to its caller, and a first
+      // arm's goes to failFirstArm, which reports what is not the machine's.
+      if (attempt === 'first-arm') this.failFirstArm(worktreePath, entry, kind, openWatch, fire, error);
       return false;
     }
     const armedAt = Date.now();
@@ -442,6 +453,31 @@ export class DiffWatcher {
     });
     entry.watchers.push(watcher);
     return true;
+  }
+
+  /**
+   * A watch that could not be opened when it was first armed. A folder that is
+   * not there (`ENOENT`: a worktree removed under an open panel, a path
+   * subscribed to before it existed) is left alone. Any other failure hands the
+   * watch to the fallback poll, which keeps the panel live and tries the watch
+   * again each tick, and reports it unless the machine caused it
+   * (`isExpectedWatchFailure`). Before the poll, a file system that could not be
+   * watched left the Changes panel with no live updates and nothing on screen
+   * to say so (Sentry DESKTOP-68). A watch that fails after it armed goes
+   * through `diffWatchReporter` instead.
+   */
+  private failFirstArm(
+    worktreePath: string,
+    entry: WatcherEntry,
+    kind: WatchKind,
+    openWatch: () => fs.FSWatcher,
+    fire: () => void,
+    error: unknown,
+  ): void {
+    if (watchErrorCode(error) === 'ENOENT') return;
+    entry.failedWatches.set(kind, openWatch);
+    this.startFallbackPoll(worktreePath, entry, fire);
+    if (!isExpectedWatchFailure(error)) gitWorktreeReporter.report(error, { tags: { stage: 'diff_watch' } });
   }
 
   /**

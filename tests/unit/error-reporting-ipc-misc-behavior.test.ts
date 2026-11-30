@@ -637,6 +637,45 @@ describe('System handlers', () => {
     expectOnlyStepReport('system', 'branch_list');
   });
 
+  // Sentry DESKTOP-67: in a folder another user owns (a project inside a WSL distro, from
+  // Git for Windows) git refuses every command. The picker opened empty with no reason.
+  it('reports nothing for a folder git does not trust, and rejects with git\'s own refusal for the picker', async () => {
+    const projectFolder = makeTemporaryFolder('kangentic-branches-');
+    const stderr = [
+      "fatal: detected dubious ownership in repository at '//wsl.localhost/Ubuntu/home/dev/project'",
+      'To add an exception for this directory, call:',
+      '',
+      "\tgit config --global --add safe.directory '%(prefix)///wsl.localhost/Ubuntu/home/dev/project'",
+      '',
+    ].join('\n');
+    installMocks({
+      '../../src/main/git/worktree-manager': () => ({
+        WorktreeManager: class {
+          async listBranchChoices(): Promise<never> {
+            // Imported at call time, so the class is the one the handler checks against.
+            const { GitCommandError } = await import('../../src/main/git/git-command-error');
+            throw new GitCommandError({ stdout: `${USER_TEXT}\n`, stderr, exitCode: 128 });
+          }
+          static withGitLock = vi.fn();
+        },
+      }),
+      '../../src/main/git/git-checks': () => ({ isGitRepo: vi.fn(() => true), isProjectGitRepo: vi.fn(() => true) }),
+    });
+    const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
+    const { RefusalError } = await import('../../src/shared/refusal');
+
+    const rejection = await Promise.resolve(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    expect(rejection).toBeInstanceOf(RefusalError);
+    expect((rejection as Error).message).toBe(stderr.trim());
+    // git's stderr only: stdout, which can hold file text, never rides along.
+    expect((rejection as Error).message).not.toContain(USER_TEXT);
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
   it('lists the branches and reports nothing when git answers', async () => {
     const projectFolder = makeTemporaryFolder('kangentic-branches-');
     installMocks({

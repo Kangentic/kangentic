@@ -316,6 +316,96 @@ test('the Settings > Git default base picker takes branches only: no Use row, an
   }
 });
 
+// Sentry DESKTOP-67: in a folder git does not trust, main rejects the branch list
+// with git's own refusal, and the picker opened on "No branches found" instead.
+// Its own page: the shared one has cached a branch list for 15s.
+test('a branch list git refused shows git\'s own refusal in place of the empty list', async () => {
+  const refusedPage = await launchPage();
+  const refusal = [
+    "fatal: detected dubious ownership in repository at '//wsl.localhost/Ubuntu/home/dev/project'",
+    'To add an exception for this directory, call:',
+    '',
+    "\tgit config --global --add safe.directory '%(prefix)///wsl.localhost/Ubuntu/home/dev/project'",
+  ].join('\n');
+  try {
+    await refusedPage.page.evaluate((refusalText) => {
+      // The shape Electron gives a RefusalError main threw.
+      window.electronAPI.git.listBranches = async () => {
+        throw new Error(`Error invoking remote method 'git:listBranches': RefusalError: ${refusalText}`);
+      };
+    }, refusal);
+    await createProject(refusedPage.page, `Base Ref Refused ${Date.now()}`);
+    await refusedPage.page.locator('[data-swimlane-name="To Do"]').locator('text=Add task').click();
+    await refusedPage.page.locator('[data-testid="branch-picker-chip"]').click();
+
+    const listError = refusedPage.page.locator('[data-testid="branch-picker-list-error"]');
+    await expect(listError).toBeVisible();
+    // As git wrote it, with the command on its own line, and nothing in front of it.
+    expect(await listError.evaluate((element) => element.textContent)).toBe(refusal);
+    await expect(refusedPage.page.getByText('No branches found')).toHaveCount(0);
+  } finally {
+    await refusedPage.browser.close();
+  }
+});
+
+// Only a RefusalError carries text meant for the screen. Any other rejection keeps
+// the empty list, so a raw Electron error never shows in the picker.
+test('a branch list that failed for another reason keeps the empty list and shows no refusal', async () => {
+  const failedPage = await launchPage();
+  try {
+    await failedPage.page.evaluate(() => {
+      window.electronAPI.git.listBranches = async () => {
+        throw new Error("Error invoking remote method 'git:listBranches': Error: boom");
+      };
+    });
+    await createProject(failedPage.page, `Base Ref Failed ${Date.now()}`);
+    await failedPage.page.locator('[data-swimlane-name="To Do"]').locator('text=Add task').click();
+    await failedPage.page.locator('[data-testid="branch-picker-chip"]').click();
+
+    await expect(failedPage.page.getByText('No branches found')).toBeVisible();
+    await expect(failedPage.page.locator('[data-testid="branch-picker-list-error"]')).toHaveCount(0);
+  } finally {
+    await failedPage.browser.close();
+  }
+});
+
+// A refusal is not cached: the next open asks again, and the answer replaces it.
+test('a picker reopened after a refusal shows the branches once git answers', async () => {
+  const reopenPage = await launchPage();
+  try {
+    await reopenPage.page.evaluate(() => {
+      const original = window.electronAPI.git.listBranches;
+      (window as unknown as { __restoreListBranches: () => void }).__restoreListBranches = () => {
+        window.electronAPI.git.listBranches = original;
+      };
+      window.electronAPI.git.listBranches = async () => {
+        throw new Error("Error invoking remote method 'git:listBranches': RefusalError: fatal: detected dubious ownership in repository at '/mock/repo'");
+      };
+    });
+    await createProject(reopenPage.page, `Base Ref Reopen ${Date.now()}`);
+    await reopenPage.page.locator('[data-swimlane-name="To Do"]').locator('text=Add task').click();
+    const chip = reopenPage.page.locator('[data-testid="branch-picker-chip"]');
+    await chip.click();
+    const listError = reopenPage.page.locator('[data-testid="branch-picker-list-error"]');
+    await expect(listError).toBeVisible();
+
+    // Close the menu (the dialog stays), let git answer, open it again.
+    await chip.click();
+    await expect(reopenPage.page.locator('[data-testid="branch-picker-dropdown"]')).toBeHidden();
+    await reopenPage.page.evaluate(() => {
+      (window as unknown as { __restoreListBranches: () => void }).__restoreListBranches();
+    });
+    await chip.click();
+
+    await expect(
+      reopenPage.page.locator('[data-testid="branch-picker-dropdown"] button', { hasText: 'develop' }),
+    ).toBeVisible();
+    await expect(listError).toHaveCount(0);
+  } finally {
+    await reopenPage.browser.close();
+  }
+});
+
 test('a tag base in the project folder with no branch name holds Create until a branch is named', async () => {
   await openNewTaskDialog();
   await page.locator('input[placeholder="Task title"]').fill('Reproduce the export crash');

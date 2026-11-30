@@ -130,6 +130,32 @@ describe('isExpectedFailure', () => {
     expect(isExpectedFailure(wrapWorktreeSetupError(new TypeError('defect')))).toBe(false);
   });
 
+  // Sentry DESKTOP-67: git refuses every command in a folder another user owns
+  // (a project inside a WSL distro, from Git for Windows) until the user lists it
+  // in safe.directory. The user's environment, shown on screen, never a defect.
+  it('skips git refusing a folder another user owns, bare and wrapped one level, and keeps other git failures', async () => {
+    const { GitCommandError } = await import('../../src/main/git/git-command-error');
+    const gitFailure = (stderr: string) => new GitCommandError({ stdout: '', stderr, exitCode: 128 });
+    const refusal = gitFailure([
+      "fatal: detected dubious ownership in repository at '//wsl.localhost/Ubuntu/home/dev/project'",
+      "'//wsl.localhost/Ubuntu/home/dev/project' is owned by:",
+      "\t'S-1-5-21-1-2-3-1000'",
+      'but the current user is:',
+      "\t'S-1-5-21-4-5-6-1001'",
+      'To add an exception for this directory, call:',
+      '',
+      "\tgit config --global --add safe.directory '%(prefix)///wsl.localhost/Ubuntu/home/dev/project'",
+      '',
+    ].join('\n'));
+    expect(refusal.gitCause).toBe('dubious_ownership');
+    expect(isExpectedFailure(refusal)).toBe(true);
+    expect(isExpectedFailure(new Error('Worktree setup failed', { cause: refusal }))).toBe(true);
+
+    const refLock = gitFailure("fatal: cannot lock ref 'refs/heads/main': Unable to create '/repo/.git/refs/heads/main.lock': File exists.\n");
+    expect(refLock.gitCause).toBe('ref_lock');
+    expect(isExpectedFailure(refLock)).toBe(false);
+  });
+
   it('keeps a defect', () => {
     expect(isExpectedFailure(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(false);
     expect(isExpectedFailure(errnoError('EACCES'))).toBe(false);

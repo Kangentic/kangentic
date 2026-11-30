@@ -587,12 +587,17 @@ in one Sentry org, one triage surface.
   DESKTOP-52 was a paste with no sign of a submit that could not say which case it was. It skips what is
   not a defect (`isExpectedFailure`: shutdown, an abort, a `UserConfigurationError` or
   `RefusalError`, the named expected classes, a network errno, `fetch failed` with a network
-  cause, a relay dial that never opened as `RelayDialError`), skips an error another reporter
+  cause, a relay dial that never opened as `RelayDialError`, a `GitCommandError` whose
+  `git_cause` is `dubious_ownership`), skips an error another reporter
   already sent (`markReported` and `isReported`, which reads one level of `cause`), latches once
   per key per run and stops after 25 keys. A relay dial is expected because undici fails a network
   error and a non-101 answer from the relay with the same fixed text, so the client cannot tell
   them apart. The relay watches its own health. Sentry DESKTOP-4G was Pair a device reporting
-  that failure as a defect. An errno,
+  that failure as a defect. git refuses every command in a folder another user owns until the user
+  lists it in `safe.directory`. A project inside a WSL distro or on a network share meets that
+  refusal from Git for Windows (Sentry DESKTOP-67), and it is the user's setup, not a defect.
+  Kangentic never adds the folder itself. The base branch picker and the Changes panel show git's own text,
+  which names the command to run. An errno,
   libuv's Windows `UNKNOWN` or a `SQLITE_` failure is fingerprinted `['handled-env', name, code]`;
   a code defect keeps Sentry's stack grouping. The sources:
   - `ipc_handler`: every `ipcMain.handle` handler, wrapped once at install
@@ -848,9 +853,16 @@ in one Sentry org, one triage surface.
     `gitFailureCause` does, so a git in another language reports them once a run), a job the
     project's close cleared from the queue, a missing folder, a watch the OS refused for
     want of watches or handles (`ENOSPC`, `EMFILE`, `ENFILE`: Linux answers `ENOSPC` once the
-    user's inotify limit is spent), and an untracked path that is not a file any more (`ENOENT`,
+    user's inotify limit is spent), a watch Windows refused with `EISDIR` (libuv's mapping of
+    `ERROR_INVALID_FUNCTION`, which `ReadDirectoryChangesW` returns for a file system with no
+    change notifications, such as a WSL distro or a network share, as in Sentry DESKTOP-68),
+    and an untracked path that is not a file any more (`ENOENT`,
     `ENOTDIR`, `EISDIR`: deleted since git listed it, or a nested repository, which git lists as
-    one folder). `zombie-reaper.ts` takes its reporter as an argument, since
+    one folder). A `diff_watch` first arm that fails for any reason but a missing folder,
+    reported or not, hands the panel to the 10 s fallback poll (`FALLBACK_POLL_MS`), which
+    tries the watch again on each tick. Before the poll, a watch that could not open left the
+    Changes panel with no live updates and nothing on screen to say so.
+    `zombie-reaper.ts` takes its reporter as an argument, since
     the E2E janitor imports that file in the Playwright process.
 
   - `handler_step` (tags `area` and `step`, `src/main/ipc/helpers/handler-step-report.ts`): a
@@ -899,7 +911,9 @@ in one Sentry org, one triage surface.
       the transition engine's recap budget
     - `ssh_connect`: `connect_all`
     - `system`: `summarize`, `branch_list`, `open_path_rejected`, `notification_task_title`,
-      `notification_workflow_title`
+      `notification_workflow_title`. A `branch_list` that git refused as dubious ownership sends
+      nothing: the handler rejects with git's own refusal as a `RefusalError`, and the base
+      branch picker shows it in place of an empty list.
     - `task_branch`: `carry_changes`, `base_branch_write`
     - `task_cleanup`: `leftover_reap`, `leftover_report_send`, `wsl_distros_read`,
       `annotation_draft_remove`, `worktree_cleanup`, `done_worktree_delete`
