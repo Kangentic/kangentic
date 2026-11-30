@@ -28,6 +28,8 @@ vi.mock('../../src/main/browser/browser-pane-registry', () => ({
     waitForLivePane: vi.fn(async () => null),
     waitForPanesGone: vi.fn(async () => []),
     markDeliberateClose: vi.fn(),
+    getByWebContentsId: vi.fn(),
+    unregisterByWebContentsId: vi.fn(),
   },
 }));
 vi.mock('../../src/main/browser/browser-pane-driver', () => ({
@@ -66,6 +68,8 @@ import { markAgentControl } from '../../src/main/browser/passkey-guard';
 import {
   openPaneForCallerTask,
   closePanes,
+  closeBrowserAfterPageClosed,
+  retirePageThatClosedItself,
   setBrowserPaneOpenerHost,
   type BrowserPaneOpenerHost,
 } from '../../src/main/browser/browser-pane-opener';
@@ -145,6 +149,7 @@ function installHost(overrides: Partial<BrowserPaneOpenerHost> = {}): void {
     detailIsOpen: () => false,
     hasDetachedWindow: () => false,
     closeDetachedWindow: () => false,
+    forgetSavedUrl: () => {},
     ...overrides,
   }));
 }
@@ -791,6 +796,111 @@ describe('openPaneForCallerTask', () => {
       expect(openLane).not.toHaveBeenCalled();
       expect(sent[0]).toMatchObject({ channel: IPC.BROWSER_PANE_OPEN_REQUEST });
     });
+  });
+});
+
+// A page that calls window.close() is a closed tab, wherever its pane lives
+// (decision 49, a mail compose window after Send). Main runs this from the
+// guest's own `close`, the one signal every host shares.
+describe('closeBrowserAfterPageClosed', () => {
+  it('forgets the saved URL, then clears the open flag, then closes a detached window', () => {
+    const order: string[] = [];
+    installHost({
+      forgetSavedUrl: (projectId, ownerKey) => order.push(`forget:${projectId}:${ownerKey}`),
+      send: (channel, ...args) => {
+        order.push(`push:${channel}`);
+        sent.push({ channel, args });
+        return true;
+      },
+      hasDetachedWindow: () => true,
+      closeDetachedWindow: (_projectId, taskId) => {
+        order.push(`close-window:${taskId}`);
+        return true;
+      },
+    });
+
+    closeBrowserAfterPageClosed(PROJECT, CALLER_TASK);
+
+    // The URL goes before anything can reopen the pane on it, and the flag is
+    // cleared before the window closes, or the close would dock the pane back.
+    expect(order).toEqual([
+      `forget:${PROJECT}:${CALLER_TASK}`,
+      `push:${IPC.BROWSER_PANE_CLOSE_REQUEST}`,
+      `close-window:${CALLER_TASK}`,
+    ]);
+    expect(sent.at(-1)).toMatchObject({ channel: IPC.BROWSER_PANE_CLOSE_REQUEST, args: [PROJECT, [CALLER_TASK]] });
+  });
+
+  it('closes no window when the pane is not detached', () => {
+    const closeDetachedWindow = vi.fn(() => true);
+    installHost({ hasDetachedWindow: () => false, closeDetachedWindow });
+    closeBrowserAfterPageClosed(PROJECT, CALLER_TASK);
+    expect(closeDetachedWindow).not.toHaveBeenCalled();
+    expect(sent.at(-1)).toMatchObject({ channel: IPC.BROWSER_PANE_CLOSE_REQUEST });
+  });
+
+  it('does nothing, and does not throw, when no host is installed', () => {
+    // Before the app finishes starting there is no host to push through.
+    sent = [];
+    setBrowserPaneOpenerHost(() => null);
+    expect(() => closeBrowserAfterPageClosed(PROJECT, CALLER_TASK)).not.toThrow();
+    expect(sent).toEqual([]);
+  });
+});
+
+// The guest's own `close` event, from src/main/index.ts. The surface must retire
+// with `page-closed` before anything else can reopen it, and the pane must close
+// in every host, but only when main knows which project the surface belonged to.
+describe('retirePageThatClosedItself', () => {
+  const CLOSED_GUEST_ID = 41;
+  const forgetSavedUrl = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearAllBrowserPaneReasons();
+    sent = [];
+    installHost({ forgetSavedUrl });
+  });
+
+  it('clears the reason, retires the surface as page-closed, forgets the URL and asks every host to close', () => {
+    vi.mocked(browserPaneRegistry.getByWebContentsId).mockReturnValue(
+      pane({ webContentsId: CLOSED_GUEST_ID }) as never,
+    );
+    setBrowserPaneReason(CALLER_TASK, { purpose: 'for-user', reason: 'showing the form', sessionId: CALLER_SESSION });
+
+    retirePageThatClosedItself(CLOSED_GUEST_ID);
+
+    expect(getBrowserPaneReason(CALLER_TASK)).toBeNull();
+    expect(browserPaneRegistry.unregisterByWebContentsId).toHaveBeenCalledWith(CLOSED_GUEST_ID, 'page-closed');
+    expect(forgetSavedUrl).toHaveBeenCalledWith(PROJECT, CALLER_TASK);
+    expect(sent).toEqual([{ channel: IPC.BROWSER_PANE_CLOSE_REQUEST, args: [PROJECT, [CALLER_TASK]] }]);
+  });
+
+  it('still retires the surface for an entry with no project, but pushes nothing and forgets no URL', () => {
+    vi.mocked(browserPaneRegistry.getByWebContentsId).mockReturnValue(
+      pane({ webContentsId: CLOSED_GUEST_ID, projectId: null }) as never,
+    );
+    setBrowserPaneReason(CALLER_TASK, { purpose: 'for-user', reason: 'showing the form', sessionId: CALLER_SESSION });
+
+    retirePageThatClosedItself(CLOSED_GUEST_ID);
+
+    expect(browserPaneRegistry.unregisterByWebContentsId).toHaveBeenCalledWith(CLOSED_GUEST_ID, 'page-closed');
+    expect(getBrowserPaneReason(CALLER_TASK)).toBeNull();
+    expect(forgetSavedUrl).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+
+  it('does nothing for a guest the registry does not know', () => {
+    vi.mocked(browserPaneRegistry.getByWebContentsId).mockReturnValue(undefined as never);
+    setBrowserPaneReason(CALLER_TASK, { purpose: 'for-user', reason: 'showing the form', sessionId: CALLER_SESSION });
+
+    retirePageThatClosedItself(999);
+
+    expect(browserPaneRegistry.unregisterByWebContentsId).not.toHaveBeenCalled();
+    expect(forgetSavedUrl).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+    // Another surface's reason is not this guest's to clear.
+    expect(getBrowserPaneReason(CALLER_TASK)).not.toBeNull();
   });
 });
 

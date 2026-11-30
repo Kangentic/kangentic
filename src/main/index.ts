@@ -38,6 +38,7 @@ import { holdTaskMessage } from './held-messages/held-messages';
 import { recordMcpServerStartFailure } from './agent/mcp-server-start-failure';
 import { readBrowserAutomationConfig } from './browser/browser-automation-config';
 import { browserPaneRegistry } from './browser/browser-pane-registry';
+import { retirePageThatClosedItself } from './browser/browser-pane-opener';
 import { agentInputReason } from './browser/browser-pane-reason';
 import { setAgentInputSender, isAgentDriving } from './browser/agent-input-signal';
 import { setViewportOverrideSender } from './browser/viewport-override-store';
@@ -1003,6 +1004,15 @@ app.on('web-contents-created', (_event, contents) => {
   // `destroyed` is the reliable removal signal and `did-navigate` keeps the
   // tracked URL fresh without a renderer round-trip. `contents.id` is the same
   // id the renderer reports via `getWebContentsId()`.
+  //
+  // The page closing ITSELF (`window.close()`, as a mail compose window does
+  // after Send) is a closed tab, not a pane going away, and
+  // `retirePageThatClosedItself` puts it away as one. `close` is not in
+  // WebContents' typed event list. It is the same emit the `<webview>` tag's
+  // documented `close` event is forwarded from. Measured on Electron 45.4.1,
+  // removing the element and reloading its host each destroy the guest with no
+  // `close`, so an unmount still gets its lane.
+  (contents as NodeJS.EventEmitter).on('close', () => retirePageThatClosedItself(contents.id));
   contents.on('destroyed', () => {
     browserPaneRegistry.unregisterByWebContentsId(contents.id);
     // Release anything still held, for the same reason `mouseLeave` does: a

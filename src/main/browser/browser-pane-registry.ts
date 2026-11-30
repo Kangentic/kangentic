@@ -229,6 +229,12 @@ export type PaneUnregisterReason =
   | 'renderer-unmount'
   /** The guest webContents emitted `destroyed`. */
   | 'guest-destroyed'
+  /**
+   * The guest's own page closed it (`window.close()`, as a mail compose
+   * window does after Send). Treated as a closed tab: no lane is stood up at
+   * its URL, because loading that URL again can rebuild a form already sent.
+   */
+  | 'page-closed'
   /** Self-heal: the entry pointed at a guest that no longer exists. */
   | 'self-heal-dead-guest'
   /**
@@ -261,6 +267,7 @@ export type PaneUnregisterReason =
 const RETIRED_REASON_WORDS = {
   'renderer-unmount': 'its pane unmounted (the task window was dropped, the pane was closed, or the app reloaded)',
   'guest-destroyed': 'its pane unmounted (the task window was dropped, the pane was closed, or the app reloaded)',
+  'page-closed': 'the page closed itself (window.close())',
   'lane-destroyed': 'the lane was closed',
   'self-heal-dead-guest': 'its tab was destroyed',
   'user-closed': 'the user closed the browser',
@@ -570,6 +577,11 @@ export class BrowserPaneRegistry {
    */
   ownerKeyForWebContents(webContentsId: number): string | null {
     return this.findByWebContentsId(webContentsId)?.taskId ?? null;
+  }
+
+  /** The surface bound to a guest webContents id, if any. */
+  getByWebContentsId(webContentsId: number): BrowserPaneEntry | undefined {
+    return this.findByWebContentsId(webContentsId);
   }
 
   /**

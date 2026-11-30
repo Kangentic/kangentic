@@ -423,4 +423,225 @@ test.describe('BrowserPaneActive - webContents registration', () => {
     // The webview element itself was not replaced either.
     await expect(sharedPage.locator('[data-testid="browser-webview"]')).toHaveCount(1);
   });
+
+  // Electron fires `destroyed` on a <webview> whose guest died while the
+  // element stayed mounted, most often a page calling window.close(), and the
+  // element is dead from then on: it keeps answering getWebContentsId() with the
+  // dead id (measured on 45.4.1). Decision 49's pane stayed up on a sent mail
+  // compose form, re-sent the dead id on every project switch, and the agent
+  // never reached it. The pane now lets go of it, so the next open mounts a
+  // fresh one. The saved URL is main's to forget (only for a page that closed
+  // itself), so the pane leaves it alone.
+  test('a guest destroyed under a mounted pane closes the pane, keeps the URL, and is never re-sent', async () => {
+    await registerStubGuest(sharedPage, MOCK_WEB_CONTENTS_ID);
+
+    await sharedPage.evaluate(() => {
+      const element = document.querySelector('[data-testid="browser-webview"]');
+      if (!element) throw new Error('browser-webview element not found in DOM');
+      element.dispatchEvent(new Event('destroyed'));
+      // The element still answers with the dead id, as Electron's does, and a
+      // dom-ready in the same turn must not register it again.
+      element.dispatchEvent(new Event('dom-ready'));
+    });
+
+    await sharedPage.locator('[data-testid="browser-webview"]').waitFor({ state: 'detached', timeout: 5000 });
+    const after = await sharedPage.evaluate(async (taskId: string) => {
+      const stores = (window as unknown as {
+        __zustandStores: { session: { getState: () => { browserGuestTasks: Map<string, number>; browserOpenTasks: Set<string> } } };
+      }).__zustandStores;
+      const state = stores.session.getState();
+      return {
+        guest: state.browserGuestTasks.get(taskId) ?? null,
+        open: state.browserOpenTasks.has(taskId),
+        savedUrl: (await window.electronAPI.browser.getUrls(taskId)).taskOverride,
+        registers: (window.__mockBrowser?.getPaneCalls() ?? []).filter((call) => call.type === 'register').length,
+      };
+    }, TASK_ID);
+    expect(after).toEqual({ guest: null, open: false, savedUrl: 'http://localhost:5173/', registers: 1 });
+  });
+
+  // A `destroyed` with no guest ever bound has nothing to let go of. Treating it
+  // as the death of "guest null" would close a pane that never had one.
+  test('a destroyed before any guest registered leaves the pane open and unregisters nothing', async () => {
+    await openBrowserPane(sharedPage);
+    await sharedPage.locator('[data-testid="browser-webview"]').waitFor({ state: 'attached', timeout: 5000 });
+
+    await sharedPage.evaluate(() => {
+      const element = document.querySelector('[data-testid="browser-webview"]');
+      if (!element) throw new Error('browser-webview element not found in DOM');
+      element.dispatchEvent(new Event('destroyed'));
+    });
+
+    // Intentional fixed wait: a pane that wrongly closes does so on the next
+    // render, and a non-occurrence cannot be polled for.
+    await sharedPage.waitForTimeout(500);
+    const state = await sharedPage.evaluate((taskId: string) => {
+      const stores = (window as unknown as {
+        __zustandStores: { session: { getState: () => { browserOpenTasks: Set<string> } } };
+      }).__zustandStores;
+      const calls = window.__mockBrowser?.getPaneCalls() ?? [];
+      return {
+        open: stores.session.getState().browserOpenTasks.has(taskId),
+        webviewCount: document.querySelectorAll('[data-testid="browser-webview"]').length,
+        unregisters: calls.filter((call) => call.type === 'unregister').length,
+      };
+    }, TASK_ID);
+    expect(state).toEqual({ open: true, webviewCount: 1, unregisters: 0 });
+
+    // The converse: the element is still a live pane, so a guest that arrives
+    // afterwards registers as usual.
+    await sharedPage.evaluate((guestId: number) => {
+      const element = document.querySelector('[data-testid="browser-webview"]');
+      if (!element) throw new Error('browser-webview element not found in DOM');
+      const stub = element as HTMLElement & { getWebContentsId: () => number; getURL: () => string };
+      stub.getWebContentsId = () => guestId;
+      stub.getURL = () => 'http://localhost:5173/';
+      element.dispatchEvent(new Event('dom-ready'));
+    }, MOCK_WEB_CONTENTS_ID);
+    await expect.poll(
+      () => sharedPage.evaluate((expectedId: number) =>
+        (window.__mockBrowser?.getPaneCalls() ?? []).some((call) => call.type === 'register' && call.input.webContentsId === expectedId),
+      MOCK_WEB_CONTENTS_ID),
+      { timeout: 5000 },
+    ).toBe(true);
+  });
+
+  // The second `destroyed` for the same dead guest must change nothing. The tell
+  // is a pane the user reopened between the two: a repeat that closed again
+  // would shut the new pane, so the open flag is put back in the same turn.
+  test('a second destroyed for the same dead guest has no further effect', async () => {
+    await registerStubGuest(sharedPage, MOCK_WEB_CONTENTS_ID);
+
+    const result = await sharedPage.evaluate((taskId: string) => {
+      type SessionState = { browserOpenTasks: Set<string>; setBrowserOpen: (taskId: string, open: boolean) => void };
+      const stores = (window as unknown as {
+        __zustandStores: { session: { getState: () => SessionState } };
+      }).__zustandStores;
+      const element = document.querySelector('[data-testid="browser-webview"]');
+      if (!element) throw new Error('browser-webview element not found in DOM');
+      element.dispatchEvent(new Event('destroyed'));
+      const closedByFirst = !stores.session.getState().browserOpenTasks.has(taskId);
+      stores.session.getState().setBrowserOpen(taskId, true);
+      element.dispatchEvent(new Event('destroyed'));
+      return {
+        closedByFirst,
+        openAfterSecond: stores.session.getState().browserOpenTasks.has(taskId),
+        unregisters: (window.__mockBrowser?.getPaneCalls() ?? []).filter((call) => call.type === 'unregister').length,
+      };
+    }, TASK_ID);
+
+    expect(result).toEqual({ closedByFirst: true, openAfterSecond: true, unregisters: 0 });
+  });
+
+  test('a new guest in the same element lets the old one go and registers', async () => {
+    await registerStubGuest(sharedPage, MOCK_WEB_CONTENTS_ID);
+    const nextGuestId = MOCK_WEB_CONTENTS_ID + 1;
+
+    await sharedPage.evaluate((webContentsId: number) => {
+      const element = document.querySelector('[data-testid="browser-webview"]');
+      if (!element) throw new Error('browser-webview element not found in DOM');
+      (element as HTMLElement & { getWebContentsId: () => number }).getWebContentsId = () => webContentsId;
+      element.dispatchEvent(new Event('dom-ready'));
+    }, nextGuestId);
+
+    await expect.poll(
+      () => sharedPage.evaluate((expectedId: number) =>
+        (window.__mockBrowser?.getPaneCalls() ?? []).some((call) => call.type === 'register' && call.input.webContentsId === expectedId),
+      nextGuestId),
+      { timeout: 5000 },
+    ).toBe(true);
+    const log = await sharedPage.evaluate(() => window.__mockBrowser?.getPaneCalls() ?? []);
+    const unregisterIndex = log.findIndex((call) => call.type === 'unregister' && call.webContentsId === MOCK_WEB_CONTENTS_ID);
+    const registerIndex = log.findIndex((call) => call.type === 'register' && call.input.webContentsId === nextGuestId);
+    expect(unregisterIndex).toBeGreaterThanOrEqual(0);
+    expect(unregisterIndex).toBeLessThan(registerIndex);
+    const guest = await sharedPage.evaluate((taskId: string) => {
+      const stores = (window as unknown as {
+        __zustandStores: { session: { getState: () => { browserGuestTasks: Map<string, number> } } };
+      }).__zustandStores;
+      return stores.session.getState().browserGuestTasks.get(taskId) ?? null;
+    }, TASK_ID);
+    expect(guest).toBe(nextGuestId);
+  });
 });
+
+test.describe('BrowserPaneActive - project of a live pane', () => {
+  // A project switch hands a task window the open board's project for one
+  // commit before it is marked retained. Task #1252's logs showed the pane
+  // re-registering under that project and back on every switch (the bind pairs
+  // alternated jars), and re-running its jar sync against a jar the task never
+  // binds. The pane serves one task, whose project does not change while it is
+  // mounted.
+  test('a project switch never re-registers the pane under the open board\'s project', async () => {
+    await registerStubGuest(sharedPage, MOCK_WEB_CONTENTS_ID);
+    const ensureJarCalls = await sharedPage.evaluate(() => {
+      const calls: Array<string | null | undefined> = [];
+      const browser = window.electronAPI.browser as unknown as {
+        ensureJar: (taskId: string, projectId?: string | null) => Promise<void>;
+      };
+      const original = browser.ensureJar;
+      browser.ensureJar = (taskId, projectId) => {
+        calls.push(projectId);
+        return original.call(browser, taskId, projectId);
+      };
+      const testWindow = window as unknown as { __ensureJarCalls: typeof calls; __restoreEnsureJar: () => void };
+      testWindow.__ensureJarCalls = calls;
+      testWindow.__restoreEnsureJar = () => { browser.ensureJar = original; };
+      return calls.length;
+    });
+    // The page is shared, so the wrapper comes off whatever happens below.
+    try {
+      expect(ensureJarCalls).toBe(0);
+
+      await sharedPage.evaluate(async (otherProjectId: string) => {
+        type ProjectState = { currentProject: { id: string } | null };
+        const projectStore = (window as unknown as {
+          __zustandStores: { project: { getState: () => ProjectState; setState: (partial: ProjectState) => void } };
+        }).__zustandStores.project;
+        const original = projectStore.getState().currentProject;
+        if (!original) throw new Error('no current project');
+        // The board's project changes for a few frames, then comes back.
+        try {
+          projectStore.setState({ currentProject: { ...original, id: otherProjectId } });
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        } finally {
+          projectStore.setState({ currentProject: original });
+        }
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }, 'proj-other-board');
+
+      const seen = await sharedPage.evaluate(() => ({
+        registerProjects: (window.__mockBrowser?.getPaneCalls() ?? [])
+          .flatMap((call) => (call.type === 'register' ? [call.input.projectId] : [])),
+        jarProjects: (window as unknown as { __ensureJarCalls: Array<string | null | undefined> }).__ensureJarCalls,
+      }));
+      expect(seen.registerProjects.length).toBeGreaterThan(0);
+      expect(seen.registerProjects.every((projectId) => projectId === PROJECT_ID)).toBe(true);
+      expect(seen.jarProjects.every((projectId) => projectId === PROJECT_ID)).toBe(true);
+    } finally {
+      await sharedPage.evaluate(() => {
+        (window as unknown as { __restoreEnsureJar?: () => void }).__restoreEnsureJar?.();
+      });
+    }
+  });
+});
+
+/** Open the pane, give its stub a guest id, and wait for the registration. */
+async function registerStubGuest(page: Page, webContentsId: number): Promise<void> {
+  await openBrowserPane(page);
+  await page.locator('[data-testid="browser-webview"]').waitFor({ state: 'attached', timeout: 5000 });
+  await page.evaluate((guestId: number) => {
+    const element = document.querySelector('[data-testid="browser-webview"]');
+    if (!element) throw new Error('browser-webview element not found in DOM');
+    const stub = element as HTMLElement & { getWebContentsId: () => number; getURL: () => string };
+    stub.getWebContentsId = () => guestId;
+    stub.getURL = () => 'http://localhost:5173/';
+    element.dispatchEvent(new Event('dom-ready'));
+  }, webContentsId);
+  await expect.poll(
+    () => page.evaluate((expectedId: number) =>
+      (window.__mockBrowser?.getPaneCalls() ?? []).some((call) => call.type === 'register' && call.input.webContentsId === expectedId),
+    webContentsId),
+    { timeout: 5000 },
+  ).toBe(true);
+}

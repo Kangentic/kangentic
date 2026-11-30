@@ -103,6 +103,8 @@ export interface BrowserPaneOpenerHost {
    * flag first (`BROWSER_PANE_CLOSE_REQUEST`).
    */
   closeDetachedWindow(projectId: string, taskId: string): boolean;
+  /** Drop the owner's saved Browser URL (the sidecar the next open loads). */
+  forgetSavedUrl(projectId: string, ownerKey: string): void;
 }
 
 let readHost: () => BrowserPaneOpenerHost | null = () => null;
@@ -682,6 +684,48 @@ async function openPaneWithReasonStored(
     return failure('pane-destroyed', 'The Browser pane closed immediately after opening. Retry.');
   }
   return { ok: true, data: { opened: true, navigated: true, url: validated.url, pane: readyResult.data } };
+}
+
+/**
+ * The page in a pane closed itself (`window.close()`): put the owner's Browser
+ * away like a closed tab, wherever its pane is hosted, and forget its URL.
+ * Called from the guest's own `close` in main, which is the one signal every
+ * host shares, and which comes before a detached window could take its
+ * renderer away.
+ *
+ * The URL goes because loading it again can rebuild a form the page already
+ * sent. A mail compose link, for example, carries the recipient, subject and
+ * body (the owner's decision, decision 49). The next open lands on the project
+ * default, or the empty state.
+ *
+ * Then the same two steps as `closePanes`, in the same order: the push clears
+ * the open flag (a task window and a Command Terminal's host unmount on it),
+ * and only then is a detached window closed, which with the flag still set
+ * would dock the pane back into the app instead.
+ */
+export function closeBrowserAfterPageClosed(projectId: string, ownerKey: string): void {
+  const host = readHost();
+  if (!host) return;
+  host.forgetSavedUrl(projectId, ownerKey);
+  host.send(IPC.BROWSER_PANE_CLOSE_REQUEST, projectId, [ownerKey]);
+  if (host.hasDetachedWindow(projectId, ownerKey)) host.closeDetachedWindow(projectId, ownerKey);
+}
+
+/**
+ * The guest's own `close` (`src/main/index.ts`): its page called
+ * `window.close()`. The surface retires with `page-closed`, ahead of the
+ * `destroyed` that may follow and ahead of the renderer's unmount, so the lane
+ * hand-off never reopens that URL offscreen. Then every host closes the pane:
+ * a task window, a Command Terminal's host, and a Browser pop-out, whose root
+ * never reads the open flag.
+ */
+export function retirePageThatClosedItself(webContentsId: number): void {
+  const entry = browserPaneRegistry.getByWebContentsId(webContentsId);
+  console.log(`[browser-pane] page closed itself wc=${webContentsId} task=${entry?.taskId.slice(0, 8) ?? 'none'}`);
+  if (!entry) return;
+  clearBrowserPaneReason(entry.taskId);
+  browserPaneRegistry.unregisterByWebContentsId(webContentsId, 'page-closed');
+  if (entry.projectId) closeBrowserAfterPageClosed(entry.projectId, entry.taskId);
 }
 
 /**

@@ -1,3 +1,4 @@
+import { webContents as electronWebContents } from 'electron';
 import { browserPaneRegistry, type BrowserPaneEntry, type PaneUnregisterReason } from './browser-pane-registry';
 import { openLane, destroyLane, destroyLanesForTask, hasLaneForTask } from './browser-lane-manager';
 import { isShuttingDown } from '../shutdown-state';
@@ -79,6 +80,10 @@ const HANDOFF_REASONS: ReadonlySet<PaneUnregisterReason> = new Set([
 ]);
 // `user-closed` is deliberately absent too: the user's Close control exists to
 // free the guest's memory, and a lane would spend it again behind their back.
+// So is `page-closed`: the page ended itself, like a tab closing, and loading
+// its URL again can rebuild a form it already sent (a mail compose link holds
+// the recipient, subject and body, so the lane showed the sent email with a
+// live Send button).
 
 function onPaneClosed(entry: BrowserPaneEntry, reason: PaneUnregisterReason, deliberate: boolean): void {
   if (!dependencies) return;
@@ -143,6 +148,11 @@ function onPaneRegistered(entry: BrowserPaneEntry): void {
   // is no longer the answer - and keeping both would make every implicit call
   // ambiguous.
   if (entry.kind === 'lane') return;
+  // Only a pane with a live guest replaces the offscreen surface. A pane bound
+  // to a guest that is already gone cannot be driven, and reclaiming for it
+  // destroyed the agent's only working surface (decision 49).
+  const guest = electronWebContents.fromId(entry.webContentsId);
+  if (!guest || guest.isDestroyed()) return;
   const destroyed = destroyLanesForTask(entry.taskId);
   if (destroyed > 0) {
     console.log(

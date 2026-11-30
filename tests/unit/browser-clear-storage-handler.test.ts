@@ -32,6 +32,7 @@ const {
   fakeClearAuthCache,
   fakeFromPartition,
   fakeReaddirSync,
+  deadGuestIds,
   fakeRegistryRegister,
   fakeRegistryUnregister,
   fakeRegistryUnregisterByWebContentsId,
@@ -59,6 +60,10 @@ const {
   const fakeFromPartition = vi.fn((_partition: string) => fakeSession);
 
   const fakeReaddirSync = vi.fn(() => [] as { isDirectory: () => boolean; name: string }[]);
+
+  // BROWSER_PANE_REGISTER refuses a guest that is already gone. Every guest
+  // is live unless a test names it here.
+  const deadGuestIds = new Set<number>();
 
   // The handler logs the handle the registry minted, so the fake must hand
   // one back or the trace line throws before the assertion runs.
@@ -88,6 +93,7 @@ const {
     fakeClearAuthCache,
     fakeFromPartition,
     fakeReaddirSync,
+    deadGuestIds,
     fakeRegistryRegister,
     fakeRegistryUnregister,
     fakeRegistryUnregisterByWebContentsId,
@@ -125,6 +131,9 @@ vi.mock('electron', () => ({
   },
   session: {
     fromPartition: fakeFromPartition,
+  },
+  webContents: {
+    fromId: vi.fn((id: number) => (deadGuestIds.has(id) ? undefined : { isDestroyed: () => false })),
   },
   Notification: { isSupported: vi.fn(() => false) },
   dialog: { showOpenDialog: vi.fn() },
@@ -541,6 +550,21 @@ describe('BROWSER_PANE_REGISTER IPC handler', () => {
     expect(fakeRegistryRegister).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: 'proj-from-renderer' }),
     );
+  });
+
+  // A page that calls window.close() destroys its guest, and the renderer
+  // re-sent that dead id on every project switch. Each bind minted a handle no
+  // tool could drive (decision 49: three of them against one dead id).
+  it('registers nothing, and does not throw, for a guest that is already gone', async () => {
+    deadGuestIds.add(14);
+    try {
+      await expect(
+        invokeRegisterPane({ sessionId: VALID_SESSION_ID, taskId: 'task-1', projectId: 'proj-1', webContentsId: 14, url: null }),
+      ).resolves.toBeUndefined();
+      expect(fakeRegistryRegister).not.toHaveBeenCalled();
+    } finally {
+      deadGuestIds.delete(14);
+    }
   });
 });
 

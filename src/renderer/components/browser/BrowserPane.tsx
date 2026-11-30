@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, CircleStop, LoaderCircle, Monitor, Pin, RotateCc
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { closeBrowserForTask } from './close-browser';
+import { closeBrowserForDeadGuest, closeBrowserForTask } from './close-browser';
 import { useDrawingOverlay } from './useDrawingOverlay';
 import { compositeCapture } from './captureComposite';
 import { BrowserEmptyState } from './BrowserEmptyState';
@@ -81,7 +81,19 @@ interface BrowserPaneProps {
   visibility?: BrowserPaneVisibility;
 }
 
-export function BrowserPane({ sessionId, taskId, cwd, projectId, visibility = 'showing' }: BrowserPaneProps) {
+export function BrowserPane({ sessionId, taskId, cwd, projectId: hostProjectId, visibility = 'showing' }: BrowserPaneProps) {
+  // The project this pane serves, pinned for as long as it is mounted. A pane
+  // serves one task (or one Command Terminal slot), whose project never changes
+  // while the pane is up. A project switch still handed a task window the open
+  // board's project for one commit before the window was marked retained, and
+  // the pane re-registered under it, re-ran its jar sync against a jar the task
+  // never binds, and refetched its URL there (task #1252's logs, on every
+  // switch). Only a null is replaced: a host that learns its project late.
+  // State set during render, React's "information from previous renders"
+  // pattern, so the first commit already carries the pinned value.
+  const [pinnedProjectId, setPinnedProjectId] = useState(hostProjectId);
+  if (pinnedProjectId === null && hostProjectId !== null) setPinnedProjectId(hostProjectId);
+  const projectId = pinnedProjectId ?? hostProjectId;
   // Bumped by the browser-pane request bridge after `kangentic_browser_open_pane`
   // seeds this task's URL in main. Without it a pane already mounted on its empty
   // state would never see the seeded URL, since the fetch keys on taskId +
@@ -459,9 +471,26 @@ function BrowserPaneActive({
   useEffect(() => {
     const webview = webviewRef.current;
     if (!webview) return;
-    let registered = false;
+    // Registration follows the GUEST, not the mount. A dom-ready for the guest
+    // already registered is a no-op, and a different id means the old guest is
+    // gone, so it is let go before the new one registers. Guest ids that died
+    // under this element are never registered again: Electron keeps answering
+    // `getWebContentsId()` with a dead id (measured on 45.4.1), and re-sending it
+    // used to bind handles no tool could drive.
+    const deadGuestIds = new Set<number>();
+    let disposed = false;
+    // The guest this element was last bound to, kept after a release. The ref
+    // goes null on a release, and `destroyed` carries no id, so this is how the
+    // handler below knows which guest died.
+    let boundGuestId: number | null = null;
+    const releaseGuest = (webContentsId: number) => {
+      if (registeredWebContentsIdRef.current !== webContentsId) return;
+      registeredWebContentsIdRef.current = null;
+      setRegisteredGuestId(null);
+      useSessionStore.getState().clearBrowserGuest(registrationIdentityRef.current.taskId, webContentsId);
+    };
     const register = () => {
-      if (registered || typeof webview.getWebContentsId !== 'function') return;
+      if (disposed || typeof webview.getWebContentsId !== 'function') return;
       let webContentsId: number;
       try {
         webContentsId = webview.getWebContentsId();
@@ -470,8 +499,15 @@ function BrowserPaneActive({
         return;
       }
       if (!Number.isInteger(webContentsId) || webContentsId <= 0) return;
-      registered = true;
+      if (deadGuestIds.has(webContentsId)) return;
+      const previousWebContentsId = registeredWebContentsIdRef.current;
+      if (previousWebContentsId === webContentsId) return;
+      if (previousWebContentsId != null) {
+        releaseGuest(previousWebContentsId);
+        void window.electronAPI.browser.unregisterPane(previousWebContentsId);
+      }
       registeredWebContentsIdRef.current = webContentsId;
+      boundGuestId = webContentsId;
       setRegisteredGuestId(webContentsId);
       let url: string | null = null;
       try {
@@ -492,10 +528,27 @@ function BrowserPaneActive({
       // needs this id to retire the handle in main.
       useSessionStore.getState().setBrowserGuest(registrationIdentityRef.current.taskId, webContentsId);
     };
+    // The guest is gone while this element is still mounted: its page closed
+    // itself, or it died some other way. Main has already dropped its surface
+    // and, for a page that closed itself, forgotten its URL and asked every host
+    // to close the pane. The element cannot get a guest back, so the pane lets
+    // go of it here too (`closeBrowserForDeadGuest`), which does not depend on
+    // main's push arriving. An unmount never lands here: removing the element
+    // destroys the guest after its listeners are gone.
+    const onGuestDestroyed = () => {
+      if (disposed || boundGuestId == null || deadGuestIds.has(boundGuestId)) return;
+      const deadGuestId = boundGuestId;
+      deadGuestIds.add(deadGuestId);
+      releaseGuest(deadGuestId);
+      closeBrowserForDeadGuest(registrationIdentityRef.current.taskId, deadGuestId);
+    };
     webview.addEventListener('dom-ready', register);
+    webview.addEventListener('destroyed', onGuestDestroyed);
     register();
     return () => {
+      disposed = true;
       webview.removeEventListener('dom-ready', register);
+      webview.removeEventListener('destroyed', onGuestDestroyed);
       // Unregister the guest THIS instance registered, by its id, so an
       // out-of-order unmount (this in-app pane unmounting after a pop-out
       // window's pane already registered a new guest for the same task) can
