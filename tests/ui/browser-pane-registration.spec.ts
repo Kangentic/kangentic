@@ -293,7 +293,7 @@ test.describe('BrowserPaneActive - webContents registration', () => {
   // no visible difference. The only assertion that distinguishes "survived" from
   // "silently replaced" is the registered webContentsId, so this test reads the
   // register/unregister log rather than the DOM.
-  test('a mounted pane keeps its webContentsId, and ignores another pane\'s zoom broadcast', async () => {
+  test('a mounted pane keeps its webContentsId across a repeat dom-ready, and ignores another pane\'s zoom broadcast', async () => {
     await openBrowserPane(sharedPage);
     await sharedPage.locator('[data-testid="browser-webview"]').waitFor({ state: 'attached', timeout: 5000 });
 
@@ -314,6 +314,16 @@ test.describe('BrowserPaneActive - webContents registration', () => {
       () => sharedPage.evaluate(() => (window.__mockBrowser?.getPaneCalls() ?? []).filter((call) => call.type === 'register').length),
       { timeout: 5000 },
     ).toBeGreaterThan(0);
+
+    // A <webview> fires dom-ready again on every page it loads. For the guest
+    // already registered that must do nothing: letting it go and registering it
+    // again would retire the handle an agent holds on each navigation. The
+    // register and unregister counts at the end of this test cover it.
+    await sharedPage.evaluate(() => {
+      const element = document.querySelector('[data-testid="browser-webview"]');
+      if (!element) throw new Error('browser-webview element not found in DOM');
+      element.dispatchEvent(new Event('dom-ready'));
+    });
 
     const zoomLabel = sharedPage.locator('[data-testid="browser-zoom-reset"]');
     const zoomBefore = await zoomLabel.textContent();
