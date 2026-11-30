@@ -368,8 +368,8 @@ export class DiffWatcher {
       .catch(() => {
         // report-ok: rev-parse fails for a folder that is not a git repository, when git is
         // not installed, and when git refuses the folder (dubious ownership: another user
-        // owns it), which the panel's own diff read shows on screen. The working-tree watch,
-        // or its poll, still drives the panel.
+        // owns it). The panel's own diff read fails there too and shows its load error. The
+        // working-tree watch, or its poll, still drives the panel.
       });
   }
 

@@ -593,11 +593,11 @@ in one Sentry org, one triage surface.
   per key per run and stops after 25 keys. A relay dial is expected because undici fails a network
   error and a non-101 answer from the relay with the same fixed text, so the client cannot tell
   them apart. The relay watches its own health. Sentry DESKTOP-4G was Pair a device reporting
-  that failure as a defect. git refuses every command in a folder another user owns until the user
+  that failure as a defect. git will not read a repository another user owns until the user
   lists it in `safe.directory`. A project inside a WSL distro or on a network share meets that
   refusal from Git for Windows (Sentry DESKTOP-67), and it is the user's setup, not a defect.
-  Kangentic never adds the folder itself. The base branch picker and the Changes panel show git's own text,
-  which names the command to run. An errno,
+  Kangentic never adds the folder itself. The base branch picker shows git's own text, which
+  names the command to run. An errno,
   libuv's Windows `UNKNOWN` or a `SQLITE_` failure is fingerprinted `['handled-env', name, code]`;
   a code defect keeps Sentry's stack grouping. The sources:
   - `ipc_handler`: every `ipcMain.handle` handler, wrapped once at install
