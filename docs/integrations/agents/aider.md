@@ -199,6 +199,8 @@ An Aider on a remote host over SSH (#913) runs as `aider`, found by the host's l
 | `acceptEdits` / `auto` | `--architect` | Architect (Two-Model Design) |
 | `bypassPermissions` | `--yes-always` | Auto Yes (Skip Confirmations) |
 
+`defaultPermission` is `bypassPermissions`.
+
 `--yes-always` is the flag `aider/args.py` defines. The adapter used to send `--yes`, which worked
 only because argparse accepts an unambiguous prefix of an option.
 

@@ -159,7 +159,7 @@ Returns the linked PR (number, url, state, merge readiness) on success. The repl
 
 ## kangentic_move_task
 
-Move a task to a different column, optionally placing it at a chosen slot in that column. Triggers the same lifecycle as a UI drag: spawning/suspending agents, creating/cleaning up worktrees, and running configured transition actions. Moving to the Done column auto-archives the task, and moving OUT of Done un-archives it again so it returns to the board. Moving to To Do kills the session, removes its records and session folders, removes the worktree, and drops the PR link of a task that did its own work.
+Move a task to a different column, optionally placing it at a chosen slot in that column. Triggers the same lifecycle as a UI drag: spawning/suspending agents, creating/cleaning up worktrees, and running the columns' automations. Moving to the Done column auto-archives the task, and moving OUT of Done un-archives it again so it returns to the board. Moving to To Do kills the session, removes its records and session folders, removes the worktree, and drops the PR link of a task that did its own work.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -167,6 +167,7 @@ Move a task to a different column, optionally placing it at a chosen slot in tha
 | `column` | string | Yes | Target column name (case-insensitive, e.g. `"Review"`, `"Done"`), or `"next"` for the column after the task's current one. A column literally named "next" wins. |
 | `position` | number | No | Zero-based ordinal slot among the column's tasks (not a raw stored position); the tasks at and below it shift down. Clamped to the column, so a value past the end lands last. Omit to append to the end of the column, which is the default. |
 | `message` | string | No | A message for the agent in the destination column (up to 20,000 characters, line breaks kept). It is delivered once that agent's turn ends, after the column's own On task enter automations, so the move and its hand-off are one call: a separate `kangentic_send_session_message` cannot reach a session the move itself is suspending or starting. When no agent runs where the task lands (a column that starts none, a paused agent), the message is held for the task's next agent ([Held messages](../../architecture/sessions/held-messages.md)); a move into Done holds nothing and drops it. When the move resumes the task's main conversation after isolated column sessions, a message leaves those sessions' final messages out of the return recap, since it usually repeats the last one ([Resume](../../architecture/sessions/resume.md)). Refused on a move that stays in the task's column, except from the task's own agent (see below). |
+| `project` | string | No | Project selector to target a different project |
 
 Naming the task's **current** column together with `position` repositions it in place. That path is
 presentation only: it does not change the task's column, session, worktree, or `session_id`, and it

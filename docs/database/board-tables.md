@@ -55,7 +55,9 @@ Valid permission_mode values: `default`, `plan`, `acceptEdits`, `dontAsk`, `bypa
 
 `auto_command` and `auto_command_mode` are RETIRED. The column's message to its agent is a
 `send_message` row in `column_automations` now; the automations migration moved every non-empty
-value into one, nulled the first field and reset the second, and nothing reads either any more.
+value into one, nulled the first field and reset the second, and nothing writes either any more.
+The few places that still read `auto_command` (a workflow agent's column summary, the renderer's
+pending-command label) find it empty.
 They are left in place so an older build can still open the database. The per-TASK `auto_command`
 on `tasks` is unaffected and still MCP-only.
 

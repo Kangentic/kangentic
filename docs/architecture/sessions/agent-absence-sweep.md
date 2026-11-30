@@ -17,6 +17,7 @@ sources:
   - resource: src/main/pty/buffer/pty-buffer-manager.ts
     title: ownOutputStartIndex
   - resource: src/main/ipc/helpers/resume-miss.ts
+  - resource: src/main/agent/shared/user-setup-failure.ts
   - resource: src/main/pty/host/dead-root-orphans.ts
   - resource: src/main/pty/spawn/exited-console-input.ts
     title: writeToExitedConsole and releaseConsoleInput
