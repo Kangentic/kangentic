@@ -136,6 +136,8 @@ interface PendingRequest {
   guarded: boolean;
   /** The timer already fired late once and was given its budget again (`MAIN_TIMER_LATE_MS`). */
   rearmed: boolean;
+  /** How late the firing that re-armed it was, so a timeout after the re-arm still says main was held. */
+  lateBeforeRearmMs: number;
   /** The host's stderr when the request was sent. Kept here because a host restart replaces `childStderr`. */
   stderrTail: StderrTail | null;
   /** `StderrTail.watchdogLinesSeen` at the send, so a timeout can say whether the host was held after it. */
@@ -144,12 +146,16 @@ interface PendingRequest {
   execsWaitingAtSend: number;
 }
 
-/** Methods the host runs on its one spawn worker, which a timed-out one may have queued behind. */
+/**
+ * The one request method whose queue depth a timeout counts (`execQueue`). The host runs
+ * an exec on its spawn worker, behind every exec ahead of it. CLI runs and git starts share
+ * that worker but are not requests main counts.
+ */
 const SPAWN_WORKER_METHOD: PtyHostMethod = 'exec';
 
 /** A late answer main still waits for: where it goes, who to tell if it is an error, and if its host dies first. */
 interface LateResultWaiter {
-  onLateResult: (result: unknown) => void;
+  onLateResult?: (result: unknown) => void;
   onLateError?: () => void;
   onLateLost?: () => void;
 }
@@ -305,6 +311,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
         armedAt: 0,
         guarded: options?.lateTimerGuard !== false,
         rearmed: false,
+        lateBeforeRearmMs: 0,
         stderrTail: null,
         watchdogLinesSeenBefore: 0,
         execsWaitingAtSend: method === SPAWN_WORKER_METHOD ? this.execsWaiting() : 0,
@@ -322,15 +329,17 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
   /**
    * Arm a request's timeout on its entry. The timer runs on main's loop, so when
    * main itself did not run for most of the budget (a held loop, a swapped-out
-   * or descheduled app), it measured main, not the host (Sentry DESKTOP-69). Every
-   * firing first gives an answer queued behind it one turn: a utility-process
-   * message is its own task on main's loop, and one that arrived while main was
-   * held can still be waiting behind this timer. A timer that fired over
-   * `MAIN_TIMER_LATE_MS` late is armed again once, as the retrieval worker's ready
-   * timer is. That only lengthens main's wait: the host sizes a ConPTY retry from
-   * the spawn's own send (`retryWindowMs`), on its own clock. It reads the wall
-   * clock on purpose: a sleep inside the budget reads as late too, and the host
-   * slept as well.
+   * or descheduled app), it measured main, not the host (Sentry DESKTOP-69). A
+   * timer that fired over `MAIN_TIMER_LATE_MS` late is armed again once, as the
+   * retrieval worker's ready timer is, and that re-arm is what a held main relies
+   * on. Every firing also gives an answer queued behind it one turn. On Windows
+   * (Electron 45.4.1) a utility-process reply that arrived while main was held
+   * reached main before the overdue timer in 48 of 48 trials, so the turn caught
+   * nothing there. It stays for the platforms that were not measured. The re-arm
+   * only lengthens main's wait: the host sizes a ConPTY retry from the spawn's
+   * own send (`retryWindowMs`), on its own clock. It reads the wall clock on
+   * purpose: a sleep inside the budget reads as late too, and the host slept as
+   * well.
    */
   private armTimer(requestId: number, entry: PendingRequest): void {
     entry.armedAt = Date.now();
@@ -349,7 +358,9 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
    * for a host that is down never reached a running one, so it fails as a lost
    * host, not a slow one: the task reap reports the two apart (`host_exited`,
    * `host_timeout`). A running host keeps working on a request that timed out, so
-   * a caller that asked for its late answer still gets it.
+   * a caller that asked for its late answer still gets it. Its `timerLateMs` is the
+   * latest any of its timers fired, so a timeout after a re-arm still says main
+   * was held.
    */
   private onRequestTimer(requestId: number, timer: ReturnType<typeof setTimeout>, lateMs: number): void {
     const entry = this.pending.get(requestId);
@@ -357,6 +368,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     if (!entry || entry.timer !== timer) return;
     if (entry.guarded && lateMs > MAIN_TIMER_LATE_MS && !entry.rearmed) {
       entry.rearmed = true;
+      entry.lateBeforeRearmMs = lateMs;
       console.info(`[pty-host] the ${entry.method} request's timer fired ${Math.round(lateMs / 1000)} s late; main's loop did not run, waiting again`);
       this.armTimer(requestId, entry);
       return;
@@ -367,7 +379,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
       entry.reject(new PtyHostExitedError(`The pty host exited and did not answer ${entry.method} in time`));
       return;
     }
-    if (entry.onLateResult) {
+    if (entry.onLateResult || entry.onLateError || entry.onLateLost) {
       this.lateResults.set(requestId, { onLateResult: entry.onLateResult, onLateError: entry.onLateError, onLateLost: entry.onLateLost });
       if (this.lateResults.size > MAX_LATE_RESULTS) {
         const oldestId = this.lateResults.keys().next().value;
@@ -378,7 +390,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     const { stderrTail, watchdogLinesSeenBefore } = entry;
     noteTimeoutFacts(error, {
       method: entry.method,
-      timerLateMs: lateMs,
+      timerLateMs: Math.max(lateMs, entry.lateBeforeRearmMs),
       hostHeld: () => (stderrTail ? stderrTail.watchdogLinesSeen() > watchdogLinesSeenBefore : null),
       lateAnswer: null,
       // This one is already out of `pending`, so the count is of the others.
@@ -414,7 +426,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
       return;
     }
     try {
-      waiter.onLateResult(result);
+      waiter.onLateResult?.(result);
     } catch (error) {
       // A reap or a Stop that timed out still ran in the host. Its late answer
       // is the only word of what it killed, so the toast and the Done worktree

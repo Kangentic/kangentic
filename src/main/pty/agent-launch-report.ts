@@ -471,8 +471,11 @@ export function reportLaunchFailure(failure: LaunchFailure): void {
   });
 }
 
-/** Send now, or once the outcome's tags settle, unless the app is quitting by then. */
-function sendAtOutcome(outcomeTags: Promise<Record<string, string>> | null, send: (tags: Record<string, string>) => void): void {
+/**
+ * Send now, or once the outcome's tags settle, unless the app is quitting by then.
+ * The launch report and a spawn failure's own line (`recordSpawnFailure`) both send through it.
+ */
+export function sendAtOutcome(outcomeTags: Promise<Record<string, string>> | null, send: (tags: Record<string, string>) => void): void {
   if (!outcomeTags) {
     send({});
     return;
@@ -508,7 +511,8 @@ export function ptyHostRequestTags(error: unknown): Record<string, string> {
 
 /** A count as a fixed word. */
 function countBucket(count: number): string {
-  if (count <= 1) return String(Math.max(0, count));
+  if (count <= 0) return '0';
+  if (count === 1) return '1';
   return count <= 4 ? '2-4' : '5+';
 }
 
@@ -993,10 +997,12 @@ interface PendingSessionIdReport {
   /** Kept past a removal from the registry: the prompt, run and exit times are read off it at the outcome. */
   session: ManagedSession;
   /**
-   * What the session had printed by the window, read then. A late id arrives
-   * minutes on, when the screen that held the agent is gone (Sentry DESKTOP-4C).
+   * What the session had printed by the window, read and classified then. A late
+   * id arrives minutes on, when the screen that held the agent is gone (Sentry
+   * DESKTOP-4C). Only the class and its tags are kept, never the ring's text, which
+   * is up to the scrollback cap for every session until its outcome.
    */
-  outputAtWindow: Promise<PrintedOutput>;
+  printAtWindow: Promise<ClassifiedPrint>;
   /** A prompt had reached the agent by the window. A screen shown after one held no opening. */
   promptAtWindow: boolean;
 }
@@ -1111,7 +1117,7 @@ export function noteSessionIdCaptureWindowPassed(
   if (neverCapturedSessionIdAgents.has(agent) && lateSessionIdAgents.has(agent)) return;
   pendingSessionIdReports.set(session.id, {
     // Posted now: by a late id's outcome the agent has drawn over whatever held it.
-    outputAtWindow: readPrintedOutput(options.readOutput ?? null),
+    printAtWindow: readPrintedOutput(options.readOutput ?? null).then((output) => classifiedPrintOf(session, output)),
     promptAtWindow: typeof session.promptObservedAt === 'number',
     agent,
     tags: {
@@ -1612,9 +1618,8 @@ export function reportSessionIdCaptureOutcome(
     if (!mayBeDeathAtStart && outcome.kind === 'late') {
       // What was on screen at the window, which tells a screen that waited on the
       // user from a hook that ran late (Sentry DESKTOP-4C could not say).
-      void pending.outputAtWindow.then((output) => {
+      void pending.printAtWindow.then((print) => {
         if (isShuttingDown()) return;
-        const print = classifiedPrintOf(session, output);
         const waitingScreen = screenWaitingOnUser(session, print, pending.promptAtWindow);
         if (waitingScreen) {
           // The local log still says so: the agent waited on its user at a screen, and no event will.

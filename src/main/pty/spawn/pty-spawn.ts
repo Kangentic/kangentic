@@ -8,9 +8,8 @@ import { redactPaths } from '../../../shared/sentry-breadcrumbs';
 import { parseWslShellSpec } from '../process-tag/task-process-tag';
 import { childProcessEnv } from '../../shared/child-env';
 import { PTY_OUTPUT_NOT_CONNECTED_CODE } from '../host/root-pid-gate';
-import { claimLaunchReport, ptyHostRequestTags, settledPtyHostTimeoutTags, shellLabelOf, type LaunchTags } from '../agent-launch-report';
+import { claimLaunchReport, ptyHostRequestTags, sendAtOutcome, settledPtyHostTimeoutTags, shellLabelOf, type LaunchTags } from '../agent-launch-report';
 import { hostRequestCauseOf } from '../host/pty-host-request-errors';
-import { isShuttingDown } from '../../shutdown-state';
 
 /** Shell executable + args, split from a user-facing shell spec. */
 export interface ShellInvocation {
@@ -460,20 +459,7 @@ export function recordSpawnFailure(params: {
     // bound, and its watchdog's stderr has landed (`settledPtyHostTimeoutTags`).
     const hostError = new Error(message);
     hostError.name = hostCause === 'host_timeout' ? 'PtyHostTimeoutError' : 'PtyHostExitedError';
-    const outcomeTags = settledPtyHostTimeoutTags(params.error);
-    if (!outcomeTags) {
-      reportHandledError(hostError, tags);
-      return;
-    }
-    void outcomeTags
-      .then((settled) => {
-        if (!isShuttingDown()) reportHandledError(hostError, { ...tags, ...settled });
-      })
-      .catch((reportError: unknown) => {
-        // report-ok: the reporter itself threw, so there is nothing left to report
-        // through. The failed session and its terminal line are already shown.
-        console.warn('[PTY] A spawn failure report failed:', reportError);
-      });
+    sendAtOutcome(settledPtyHostTimeoutTags(params.error), (settled) => reportHandledError(hostError, { ...tags, ...settled }));
     return;
   }
   if (params.diagnostic.kind === 'output-not-connected') {

@@ -587,9 +587,11 @@ export class PtyHostClient {
     // How a spawn main gave up on ended, for its report (Sentry DESKTOP-69): the
     // host answered late, died first, or said nothing within the bound.
     let settleLateAnswer: ((answer: PtyHostLateAnswer) => void) | null = null;
+    let lateAnswerBound: ReturnType<typeof setTimeout> | null = null;
     const lateAnswer = new Promise<PtyHostLateAnswer>((resolve) => {
       settleLateAnswer = (answer) => {
         settleLateAnswer = null;
+        if (lateAnswerBound) clearTimeout(lateAnswerBound);
         resolve(answer);
       };
     });
@@ -616,8 +618,8 @@ export class PtyHostClient {
       const facts = ptyHostTimeoutFactsOf(error);
       if (facts) {
         facts.lateAnswer = lateAnswer;
-        const bound = setTimeout(() => settleLateAnswer?.({ outcome: 'none', answeredAfterMs: null }), LATE_SPAWN_ANSWER_BOUND_MS);
-        bound.unref();
+        lateAnswerBound = setTimeout(() => settleLateAnswer?.({ outcome: 'none', answeredAfterMs: null }), LATE_SPAWN_ANSWER_BOUND_MS);
+        lateAnswerBound.unref();
       }
       this.transport.post({ type: 'kill', ptyId });
       return { ok: false, error: error instanceof Error ? error : new Error(String(error)), previousScrollback: '' };
