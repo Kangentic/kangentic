@@ -37,9 +37,8 @@ import type {
   ImportExecuteInput,
   Task,
 } from '../../../shared/types';
-import { boardRegistry, ImportSourceStore, repoFolderAdapter, type SourceProject } from '../../boards';
+import { boardRegistry, ImportSourceStore, type SourceProject } from '../../boards';
 import { parseUrlForSource } from '../../boards/shared';
-import { resolveDefaultBaseBranch } from './git-stats-capture';
 import { registerAsanaIpcHandlers } from '../../boards/adapters/asana';
 import { registerJiraIpcHandlers } from '../../boards/adapters/jira';
 import { registerLinearIpcHandlers } from '../../boards/adapters/linear';
@@ -152,13 +151,13 @@ export function withSourceTaskLabel(labels: string[], taskLabel: string | undefi
 
 export function registerBacklogHandlers(context: IpcContext): void {
   /**
-   * The project a source reads from, for a provider that reads the project's own
-   * repository (a Repository folder). Undefined when no project resolves.
+   * The project a source reads from, for a provider that runs in or reads the
+   * project's own folder (a Script source). Undefined when no project resolves.
    */
   const sourceProjectFor = (projectId?: string | null): SourceProject | undefined => {
     const { projectPath } = resolveProjectContext(context, projectId);
     if (!projectPath) return undefined;
-    return { path: projectPath, baseBranch: resolveDefaultBaseBranch(context, projectPath) };
+    return { path: projectPath };
   };
 
   ipcMain.handle(IPC.BACKLOG_LIST, () => {
@@ -705,10 +704,13 @@ export function registerBacklogHandlers(context: IpcContext): void {
     const priorityScale = priorityScaleFrom(
       context.configManager.getEffectiveConfig(context.currentProjectPath).backlog?.priorities,
     );
-    // The saved source's Label goes on every item it imports, beside the item's own.
-    const sourceTaskLabel = input.sourceId
+    // The Label the dialog held, then the saved source's. The dialog's copy is
+    // what the user saw; a source that has not reached disk still stamps it.
+    const fromDialog = typeof input.taskLabel === 'string' ? input.taskLabel.trim() : '';
+    const fromStore = input.sourceId
       ? new ImportSourceStore(context.currentProjectPath).list().find((saved) => saved.id === input.sourceId)?.taskLabel
       : undefined;
+    const sourceTaskLabel = fromDialog || fromStore;
 
     for (const issue of issuesToImport) {
       if (alreadyImportedIds.has(issue.externalId)) {
@@ -779,11 +781,13 @@ export function registerBacklogHandlers(context: IpcContext): void {
     return new ImportSourceStore(context.currentProjectPath).list();
   });
 
-  ipcMain.handle(IPC.BACKLOG_IMPORT_SOURCES_ADD, async (_, input: { source: ExternalSource; url: string; taskLabel?: string }) => {
+  ipcMain.handle(IPC.BACKLOG_IMPORT_SOURCES_ADD, async (_, input: { source: ExternalSource; url: string; taskLabel?: string; name?: string }) => {
     if (!context.currentProjectPath) throw new RefusalError('No project is currently open');
     const store = new ImportSourceStore(context.currentProjectPath);
     const adapter = boardRegistry.get(input.source);
     const taskLabel = typeof input.taskLabel === 'string' ? input.taskLabel : undefined;
+    // A source the form names (a Script source) keeps that name; nothing below renames it.
+    const name = typeof input.name === 'string' && input.name.trim() !== '' ? input.name.trim().slice(0, 100) : undefined;
 
     // A provider that validates sources (Jira) checks the parsed source against
     // the remote before anything is saved, so a board the account cannot open is
@@ -800,12 +804,12 @@ export function registerBacklogHandlers(context: IpcContext): void {
       }, taskLabel);
     }
 
-    const source = store.add(input.source, input.url, undefined, taskLabel);
+    const source = store.add(input.source, input.url, undefined, taskLabel, name);
 
     // Let the adapter enrich the label with a human-readable name if it can
     // (e.g. Asana: project GID -> project name). Best-effort; any failure
     // keeps the sync label produced by the URL parser.
-    if (adapter?.resolveLabel) {
+    if (adapter?.resolveLabel && name === undefined) {
       try {
         const resolved = await adapter.resolveLabel(source.repository);
         if (resolved && resolved !== source.label) {
@@ -825,20 +829,14 @@ export function registerBacklogHandlers(context: IpcContext): void {
     new ImportSourceStore(context.currentProjectPath).remove(id);
   });
 
-  ipcMain.handle(IPC.BACKLOG_IMPORT_SOURCES_UPDATE, (_, input: { id: string; taskLabel: string }) => {
+  ipcMain.handle(IPC.BACKLOG_IMPORT_SOURCES_UPDATE, (_, input: { id: string; taskLabel: string; name?: string }) => {
     if (!context.currentProjectPath) throw new RefusalError('No project is currently open');
     const updated = new ImportSourceStore(context.currentProjectPath).update(input.id, {
       taskLabel: typeof input.taskLabel === 'string' ? input.taskLabel : '',
+      ...(typeof input.name === 'string' ? { name: input.name.trim().slice(0, 100) } : {}),
     });
     if (!updated) throw new RefusalError('That source is no longer saved.');
     return updated;
-  });
-
-  // Browse in the Repository folder form: the default branch's folders, read on the project's host.
-  ipcMain.handle(IPC.BACKLOG_REPO_FOLDERS_LIST, (_, input?: { projectId?: string }) => {
-    const sourceProject = sourceProjectFor(input?.projectId);
-    if (!sourceProject) throw new RefusalError('No project is currently open');
-    return repoFolderAdapter.listFolders(sourceProject);
   });
 
   // Asana and Jira own their own IPC surfaces under

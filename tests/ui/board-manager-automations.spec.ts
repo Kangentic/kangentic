@@ -889,8 +889,9 @@ test.describe('Column automations', () => {
       };
     });
     expect(hits).toEqual({ leftEdge: true, topEdge: true, badge: true });
-    await expect(row('First').locator('[data-testid="column-automation-row-position"]')).toHaveText('1');
-    await expect(row('Second').locator('[data-testid="column-automation-row-position"]')).toHaveText('2');
+    // The built-in Send first message row is 1 in an agent column's On task enter group.
+    await expect(row('First').locator('[data-testid="column-automation-row-position"]')).toHaveText('2');
+    await expect(row('Second').locator('[data-testid="column-automation-row-position"]')).toHaveText('3');
   });
 
   test('a lone row in a group is no sortable, and still lines up with the group above', async () => {
@@ -1191,5 +1192,187 @@ test.describe('Column automations', () => {
 
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
+  });
+});
+
+/**
+ * The built-in "Send first message" row (#965): first under On task enter in a
+ * column that starts an agent, never dragged or deleted, edited in a trimmed
+ * dialog, reset from its own row, and saved on the column.
+ */
+test.describe('The built-in Send first message row', () => {
+  const builtIn = () => dialog().locator('[data-testid="column-first-message-row"]');
+  const firstMessageDialog = () => page.locator('[data-testid="first-message-dialog"]');
+
+  async function readLane(columnName: string): Promise<{ first_message_enabled: boolean; first_message: string | null } | undefined> {
+    return page.evaluate(async (name) => {
+      const lanes = await window.electronAPI.swimlanes.list();
+      const lane = lanes.find((swimlane) => swimlane.name === name);
+      return lane ? { first_message_enabled: lane.first_message_enabled, first_message: lane.first_message } : undefined;
+    }, columnName);
+  }
+
+  async function resetLane(columnName: string): Promise<void> {
+    await page.evaluate(async (name) => {
+      const lanes = await window.electronAPI.swimlanes.list();
+      const lane = lanes.find((swimlane) => swimlane.name === name);
+      if (lane) await window.electronAPI.swimlanes.update({ id: lane.id, first_message_enabled: true, first_message: null });
+    }, columnName);
+  }
+
+  test.beforeEach(async () => {
+    if (await dialog().isVisible({ timeout: 200 }).catch(() => false)) await cancelManager();
+    await clearAllAutomations();
+    await resetLane('Executing');
+  });
+
+  test.afterEach(async () => {
+    if (await firstMessageDialog().isVisible({ timeout: 200 }).catch(() => false)) {
+      await firstMessageDialog().locator('[data-testid="first-message-cancel"]').click();
+    }
+    if (await dialog().isVisible({ timeout: 200 }).catch(() => false)) await cancelManager();
+    await clearAllAutomations();
+    await resetLane('Executing');
+  });
+
+  test('sits first under On task enter, numbered 1, with the column\'s own rows from 2, and no delete', async () => {
+    await seedColumn('Executing', [
+      { name: 'Apply the change', type: 'send_message', trigger: 'enter', config: { message: '/opsx-apply {{title}}', mode: 'immediate' } },
+    ]);
+    await openColumn('Executing');
+
+    const enterGroup = dialog().locator('[data-testid="column-automation-group"][data-trigger="enter"]');
+    await expect(enterGroup.locator('[data-testid="column-first-message-row"]')).toBeVisible();
+    await expect(builtIn()).toContainText('Send first message');
+    await expect(builtIn()).toContainText('Built-in');
+    await expect(builtIn()).toContainText("Sends the task's title, description and attachments");
+    await expect(row('Apply the change').locator('[data-testid="column-automation-row-position"]')).toHaveText('2');
+    // No delete, and nothing to reset while it is the default.
+    await expect(builtIn().locator('button[aria-label^="Delete"]')).toHaveCount(0);
+    await expect(builtIn().locator('[data-testid="column-first-message-reset"]')).toHaveCount(0);
+    // The built-in row sits above the column's own, and drags with none of them.
+    const builtInBox = await builtIn().boundingBox();
+    const rowBox = await row('Apply the change').boundingBox();
+    expect(builtInBox && rowBox && builtInBox.y < rowBox.y).toBe(true);
+    await expect(builtIn()).not.toHaveAttribute('aria-roledescription', /.*/);
+  });
+
+  test('is not shown where no agent starts: To Do', async () => {
+    await openColumn('To Do');
+    await expect(builtIn()).toHaveCount(0);
+  });
+
+  test('is not shown where no agent starts: Done', async () => {
+    await openColumn('Done');
+    await expect(builtIn()).toHaveCount(0);
+  });
+
+  test('is shown only while Start an agent here is on', async () => {
+    await openColumn('Executing');
+    await expect(builtIn()).toBeVisible();
+
+    const autoSpawn = dialog().locator('[role="switch"][aria-label="Start an agent here"]');
+    await autoSpawn.click();
+    await expect(builtIn()).toHaveCount(0);
+
+    await autoSpawn.click();
+    await expect(builtIn()).toBeVisible();
+  });
+
+  test('shows the unsaved dot once toggled, and not before', async () => {
+    await openColumn('Executing');
+    await expect(builtIn()).toBeVisible();
+    await expect(builtIn().locator('[aria-description="Unsaved"]')).toHaveCount(0);
+
+    await builtIn().locator('[data-testid="column-first-message-enabled"]').click();
+    await expect(builtIn()).toHaveAttribute('data-enabled', 'false');
+    await expect(builtIn().locator('[aria-description="Unsaved"]')).toHaveCount(1);
+
+    await builtIn().locator('[data-testid="column-first-message-enabled"]').click();
+    await expect(builtIn()).toHaveAttribute('data-enabled', 'true');
+    await expect(builtIn().locator('[aria-description="Unsaved"]')).toHaveCount(0);
+  });
+
+  test('Cancel in its dialog leaves the row\'s message unchanged', async () => {
+    await openColumn('Executing');
+    await builtIn().locator('[data-testid="column-first-message-edit"]').click();
+    await expect(firstMessageDialog()).toBeVisible();
+
+    const message = firstMessageDialog().locator('[data-testid="first-message-message"]');
+    await message.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('/never-kept ');
+    await firstMessageDialog().locator('[data-testid="first-message-cancel"]').click();
+    await expect(firstMessageDialog()).toHaveCount(0);
+
+    await expect(builtIn().locator('[data-testid="column-first-message-sentence"]'))
+      .toHaveText("Sends the task's title, description and attachments");
+    await expect(builtIn()).toHaveAttribute('data-reworded', 'false');
+    await expect(builtIn().locator('[aria-description="Unsaved"]')).toHaveCount(0);
+  });
+
+  test('is read-only under a Board Profile: switch disabled, no edit or reset', async () => {
+    await openColumn('Executing');
+    await dialog().locator('[data-testid="board-manager-profile-new"]').click();
+    const profileName = page.locator('[data-testid="profile-name-input"]');
+    await expect(profileName).toBeVisible();
+    await profileName.fill('Read only check');
+    await page.locator('[data-testid="profile-name-confirm"]').click();
+    await expect(profileName).toBeHidden();
+
+    await expect(builtIn()).toBeVisible();
+    await expect(builtIn().locator('[data-testid="column-first-message-enabled"]')).toBeDisabled();
+    await expect(builtIn().locator('[data-testid="column-first-message-edit"]')).toHaveCount(0);
+    await expect(builtIn().locator('[data-testid="column-first-message-reset"]')).toHaveCount(0);
+    // The row itself no longer opens the editor.
+    await builtIn().locator('[data-testid="column-first-message-sentence"]').click();
+    await expect(firstMessageDialog()).toHaveCount(0);
+  });
+
+  test('rewords in its own dialog, resets from its row, and saves on the column', async () => {
+    await openColumn('Executing');
+    await builtIn().locator('[data-testid="column-first-message-edit"]').click();
+    await expect(firstMessageDialog()).toBeVisible();
+
+    await test.step('the dialog holds only the Message: a fixed Name and Trigger, no Type, Condition or Frequency', async () => {
+      await expect(firstMessageDialog().locator('[data-testid="first-message-name"]')).toHaveValue('Send first message');
+      await expect(firstMessageDialog().locator('[data-testid="first-message-name"]')).toHaveAttribute('readonly', '');
+      await expect(firstMessageDialog()).toContainText("On task enter, a task's first agent only");
+      await expect(firstMessageDialog().locator('[data-testid="edit-automation-type"]')).toHaveCount(0);
+      await expect(firstMessageDialog().locator('[data-testid="edit-automation-card-condition"]')).toHaveCount(0);
+      await expect(firstMessageDialog().locator('[data-testid="edit-automation-card-frequency"]')).toHaveCount(0);
+      await expect(firstMessageDialog().locator('[data-testid="first-message-reset"]')).toHaveCount(0);
+    });
+
+    await test.step('a reworded message shows Reset to default, and Done puts it on the row', async () => {
+      const message = firstMessageDialog().locator('[data-testid="first-message-message"]');
+      await message.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type('/opsx-apply ');
+      await expect(firstMessageDialog().locator('[data-testid="first-message-reset"]')).toBeVisible();
+      await firstMessageDialog().locator('[data-testid="first-message-done"]').click();
+      await expect(firstMessageDialog()).toHaveCount(0);
+      await expect(builtIn().locator('[data-testid="column-first-message-sentence"]')).toContainText('/opsx-apply');
+      await expect(builtIn().locator('[data-testid="column-first-message-reset"]')).toBeVisible();
+    });
+
+    await test.step('the row\'s Reset puts the default back', async () => {
+      await builtIn().locator('[data-testid="column-first-message-reset"]').click();
+      await expect(builtIn().locator('[data-testid="column-first-message-sentence"]')).toHaveText("Sends the task's title, description and attachments");
+      await expect(builtIn().locator('[data-testid="column-first-message-reset"]')).toHaveCount(0);
+    });
+
+    await test.step('reworded again and switched off, Save writes both to the column', async () => {
+      await builtIn().locator('[data-testid="column-first-message-edit"]').click();
+      const message = firstMessageDialog().locator('[data-testid="first-message-message"]');
+      await message.click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.type('/opsx-apply ');
+      await firstMessageDialog().locator('[data-testid="first-message-done"]').click();
+      await builtIn().locator('[data-testid="column-first-message-enabled"]').click();
+      await expect(builtIn()).toHaveAttribute('data-enabled', 'false');
+      await saveManager();
+      await expect.poll(() => readLane('Executing')).toEqual({ first_message_enabled: false, first_message: '/opsx-apply ' });
+    });
   });
 });

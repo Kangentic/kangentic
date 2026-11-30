@@ -39,6 +39,8 @@ sources:
 | created_at | TEXT | NOT NULL | |
 | description | TEXT | | NULL |
 | max_agents | INTEGER | | NULL |
+| first_message_enabled | INTEGER | NOT NULL | 1 |
+| first_message | TEXT | | NULL |
 
 Valid role values: `todo`, `done`, or NULL (custom column). The column has no CHECK constraint, and
 roles that have since left the union (`planning`, `running`, `backlog`) genuinely shipped, so the
@@ -68,6 +70,15 @@ least 1, and `mapRow` reads anything else as NULL. The UI offers only 1. Other t
 column and start in the order they entered it (see the
 [queue](../architecture/sessions/spawn-flow.md#queue)). It is the column's own, so every Board
 Profile shares it.
+
+`first_message_enabled` and `first_message` are the column's built-in Send first message row, what
+a task's first agent in the column opens on (see
+[The column's first message](../architecture/automations/transition-engine.md#the-columns-first-message)).
+`first_message` is NULL for the default, `{{task_xml}}{{workflow_xml}}{{attachments}}`, and
+`SwimlaneRepository` writes and reads a blank message or the default spelled out as NULL
+(`normalizeFirstMessage`). On with
+NULL is what a first agent got before the row existed. To Do and Done always hold the default.
+Every Board Profile shares both.
 
 Per-column session model (two orthogonal axes; see `src/shared/types.ts` and [Isolated Sessions](../architecture/sessions/spawn-flow.md#isolated-sessions-per-column-session-model)):
 - `session_target` (renamed from the original `session_strategy`): `main` (default, the task's main session) or `isolated` (a separate, context-isolated session keyed by the swimlane id). See `SessionTarget`.
@@ -735,7 +746,7 @@ Indexes: `idx_backlog_position` on (position), `idx_backlog_external` on (extern
 `external_repository` is the saved source's `repository` the item was imported from (#872), and
 promote carries it onto the task's own `external_repository`, as demote carries it back. The
 "already imported" check (`BacklogRepository.findByExternalIds`) matches by it as well as by
-provider, so two sources of one provider holding the same id (two repository folders, two GitHub
+provider, so two sources of one provider holding the same id (two Script sources, two GitHub
 repos) do not mark each other's items imported. NULL on a row imported before the column existed,
 which still matches by provider alone.
 

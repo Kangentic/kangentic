@@ -236,8 +236,20 @@ describe('resolveScriptInvocation', () => {
     expect(resolveScriptInvocation('/bin/bash', 'x').args.join(' ')).not.toContain('LASTEXITCODE');
   });
 
-  it('gives cmd its /c form', () => {
-    expect(resolveScriptInvocation('cmd.exe', 'echo hi').args).toEqual(['/d', '/s', '/c', 'echo hi']);
+  it('gives cmd its /c form, the script quoted once and passed as written', () => {
+    // Node's default quoting turned each `"` into `\"`, which cmd keeps, so
+    // `node -e "..."` reached node broken. `/s` strips the one pair added here.
+    expect(resolveScriptInvocation('cmd.exe', 'node -e "process.exit(7)"')).toEqual({
+      exe: 'cmd.exe',
+      args: ['/d', '/s', '/c', '"node -e "process.exit(7)""'],
+      windowsVerbatimArguments: true,
+    });
+  });
+
+  it('passes no other shell its arguments verbatim', () => {
+    for (const shell of ['pwsh', '/bin/bash', 'wsl']) {
+      expect(resolveScriptInvocation(shell, 'echo hi').windowsVerbatimArguments).toBeUndefined();
+    }
   });
 
   it('gives a POSIX shell -c', () => {

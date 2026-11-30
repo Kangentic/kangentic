@@ -88,6 +88,11 @@ msgstr "{sourceLabel} em {host}"
 msgid "{summary}."
 msgstr "{summary}."
 
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import source type"
+msgid "A command that prints JSON tasks"
+msgstr ""
+
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #, fuzzy
 msgid "About {about}"
@@ -153,11 +158,6 @@ msgstr "O backlog está vazio"
 msgctxt "import source type"
 msgid "Board"
 msgstr "Quadro"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgctxt "button"
-msgid "Browse"
-msgstr ""
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/ImportDialog.tsx
@@ -267,10 +267,6 @@ msgstr ""
 #, fuzzy
 msgid "Couldn't delete backlog task"
 msgstr "Não foi possível excluir a tarefa do backlog"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Couldn't list the folders"
-msgstr ""
 
 #. placeholder {0}: result.detail
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
@@ -401,16 +397,6 @@ msgid "Each - [ ] line becomes a task"
 msgstr "Cada linha - [ ] vira uma tarefa"
 
 #: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source type"
-msgid "Each file or folder inside becomes a task"
-msgstr ""
-
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source type"
-msgid "Each file or folder inside becomes a task."
-msgstr ""
-
-#: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
 msgctxt "import source type"
 msgid "Each note becomes a task"
@@ -456,19 +442,6 @@ msgstr "Arquivo muito grande"
 #, fuzzy
 msgid "Filter by ID, title, label, or assignee..."
 msgstr "Filtrar por ID, título, rótulo ou responsável..."
-
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source field"
-msgid "Folder"
-msgstr ""
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Folders"
-msgstr ""
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Folders on {branchName}"
-msgstr ""
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgid "From the folder name. Put on every task it imports."
@@ -683,14 +656,15 @@ msgstr "Mover para"
 msgid "Move to Board"
 msgstr "Mover para o quadro"
 
+#: src/renderer/components/backlog/ImportSourceForm.tsx
+msgctxt "import source field"
+msgid "Name"
+msgstr ""
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "New Backlog Task"
 msgstr "Nova tarefa do backlog"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "No folders match"
-msgstr ""
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -866,6 +840,10 @@ msgctxt "import source type"
 msgid "Projects"
 msgstr "Projetos"
 
+#: src/renderer/components/backlog/ImportSourceForm.tsx
+msgid "Put on every task it imports."
+msgstr ""
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
 msgid "Refresh to check for new items"
@@ -883,15 +861,15 @@ msgctxt "button"
 msgid "Rename"
 msgstr "Renomear"
 
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import provider"
-msgid "Repository folder"
-msgstr ""
-
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
 msgid "Retry"
 msgstr "Tentar novamente"
+
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import source type"
+msgid "Runs in the project folder with your terminal's shell and prints a JSON array of items with id and title."
+msgstr ""
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -899,6 +877,16 @@ msgstr "Tentar novamente"
 msgctxt "button"
 msgid "Save"
 msgstr "Salvar"
+
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import provider"
+msgid "Script"
+msgstr ""
+
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import source field"
+msgid "Script"
+msgstr ""
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -995,10 +983,6 @@ msgstr "Título"
 msgctxt "import filter"
 msgid "Type"
 msgstr "Tipo"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Type a folder or browse"
-msgstr ""
 
 #: src/renderer/components/backlog/view/useBacklogColumns.tsx
 #, fuzzy

@@ -1,10 +1,10 @@
 /**
  * Import Tasks' saved sources and their Label, in the browser: a saved row's
  * menu (Edit source, Remove) that neither opens the source nor closes the
- * popover, the Label a link's form fills in until it is typed in, the
- * Repository folder form's Browse list, and the Import dialog's rows for a
- * repository folder source. Driven against the headless mock
- * (`__mockImportSourcesPreset`, `__mockRepoFolders`, `__mockImportReconcile`).
+ * popover, the Label a link's form fills in until it is typed in, the Script
+ * source's required Name and blank Label, and the Import dialog's rows for a
+ * Script source. Driven against the headless mock
+ * (`__mockImportSourcesPreset`, `__mockImportReconcile`).
  */
 import { test, expect, type Page } from '@playwright/test';
 import { launchPage, createProject } from './helpers';
@@ -16,7 +16,6 @@ interface ImportMockWindow {
   __mockImportSourcesAddCalls?: unknown[];
   __mockImportSourcesUpdateCalls?: unknown[];
   __mockImportSourcesRemoved?: string[];
-  __mockRepoFolders?: unknown;
   __mockImportReconcile?: unknown;
   __lastImportExecuteInput?: { sourceId?: string; source: string };
 }
@@ -30,12 +29,12 @@ const GITHUB_SOURCE = {
   createdAt: new Date().toISOString(),
 };
 
-const REPO_FOLDER_SOURCE = {
-  id: 'repo-src',
-  source: 'repo_folder',
-  label: 'openspec/changes',
-  repository: 'openspec/changes',
-  url: 'openspec/changes',
+const SCRIPT_SOURCE = {
+  id: 'script-src',
+  source: 'script',
+  label: 'OpenSpec changes',
+  repository: 'node scripts/list-changes.js',
+  url: 'node scripts/list-changes.js',
   createdAt: new Date().toISOString(),
   taskLabel: 'openspec',
 };
@@ -156,87 +155,98 @@ test.describe('A link source form', () => {
   });
 });
 
-test.describe('The Repository folder source', () => {
-  test('Browse lists the branch folders, typing narrows them, and a pick fills the folder and its Label', async () => {
+test.describe('The Script source', () => {
+  test('asks for a Name first, starts its Label blank, and saves the command with both', async () => {
     const { browser, page } = await launchPage();
-    await createProject(page, 'import-repo-folder');
-    await page.evaluate(() => {
-      (window as unknown as ImportMockWindow).__mockRepoFolders = {
-        baseBranch: 'main',
-        folders: [
-          { path: 'docs/adr', itemCount: 5 },
-          { path: 'openspec/changes', itemCount: 3 },
-        ],
-      };
-    });
+    await createProject(page, 'import-script');
     await openPopover(page);
     await page.locator('[data-testid="add-import-source-btn"]').click();
-    await page.locator('[data-testid="import-provider-repo-folder"]').click();
+    await page.locator('[data-testid="import-provider-script"]').click();
 
-    const folderInput = page.locator('[data-testid="import-source-url-input"]');
+    const nameInput = page.locator('[data-testid="import-source-name-input"]');
+    const scriptInput = page.locator('[data-testid="import-source-url-input"]');
     const labelInput = page.locator('[data-testid="import-source-label-input"]');
-    const list = page.locator('[data-testid="import-source-browse-list"]');
+    const connect = page.locator('[data-testid="import-source-connect-btn"]');
 
-    await test.step('the Label appears only once a folder is named', async () => {
-      await expect(folderInput).toBeVisible();
-      await expect(labelInput).toHaveCount(0);
-      await expect(page.locator('[data-testid="import-source-connect-btn"]')).toBeDisabled();
+    await test.step('the Name is the first field, and focused', async () => {
+      await expect(nameInput).toBeFocused();
+      const nameTop = (await nameInput.boundingBox())?.y ?? 0;
+      const scriptTop = (await scriptInput.boundingBox())?.y ?? 0;
+      expect(nameTop).toBeLessThan(scriptTop);
+      await expect(scriptInput).toHaveJSProperty('tagName', 'TEXTAREA');
     });
 
-    await test.step('Browse shows the folders on the default branch with their counts', async () => {
-      await page.locator('[data-testid="import-source-browse-btn"]').click();
-      await expect(list).toContainText('Folders on main');
-      await expect(page.locator('[data-testid="import-source-browse-folder-docs/adr"]')).toContainText('5');
-      await expect(page.locator('[data-testid="import-source-browse-folder-openspec/changes"]')).toContainText('3');
+    // Red trigger: fill the Label from the command, as a link's form does.
+    await test.step('the Label stays blank while the command is typed', async () => {
+      await scriptInput.fill('node scripts/list-changes.js');
+      await expect(labelInput).toHaveValue('');
     });
 
-    await test.step('typing narrows the list', async () => {
-      await folderInput.fill('open');
-      await expect(page.locator('[data-testid="import-source-browse-folder-docs/adr"]')).toHaveCount(0);
-      await expect(page.locator('[data-testid="import-source-browse-folder-openspec/changes"]')).toBeVisible();
+    await test.step('Connect waits for a Name', async () => {
+      await expect(connect).toBeDisabled();
+      await nameInput.fill('   ');
+      await expect(connect).toBeDisabled();
+      await nameInput.fill('OpenSpec changes');
+      await expect(connect).toBeEnabled();
     });
 
-    await test.step('a pick fills the folder, closes the list and fills the Label from its name', async () => {
-      await page.locator('[data-testid="import-source-browse-folder-openspec/changes"]').click();
-      await expect(folderInput).toHaveValue('openspec/changes');
-      await expect(list).toHaveCount(0);
-      await expect(labelInput).toHaveValue('changes');
-      await expect(page.locator('[data-testid="import-source-label-info"]')).toHaveAccessibleDescription('From the folder name. Put on every task it imports.');
-    });
-
-    await test.step('Connect saves the folder with its Label', async () => {
+    await test.step('Connect saves the command, its Name and its Label', async () => {
       await labelInput.fill('openspec');
-      await page.locator('[data-testid="import-source-connect-btn"]').click();
+      await connect.click();
       await expect(page.locator('[data-testid="import-dialog"]')).toBeVisible();
-      expect(await readMock(page, '__mockImportSourcesAddCalls')).toEqual([{ source: 'repo_folder', url: 'openspec/changes', taskLabel: 'openspec' }]);
+      expect(await readMock(page, '__mockImportSourcesAddCalls')).toEqual([
+        { source: 'script', url: 'node scripts/list-changes.js', taskLabel: 'openspec', name: 'OpenSpec changes' },
+      ]);
     });
 
     await browser.close();
   });
 
-  test('its Import dialog has no Open/Closed toggle, shows the Label and the file names, and imports from the saved source', async () => {
+  test('Edit source renames it and keeps the command read-only', async () => {
     const { browser, page } = await launchPage();
-    await createProject(page, 'import-repo-folder-dialog');
+    await createProject(page, 'import-script-edit');
+    await page.evaluate((source) => {
+      (window as unknown as ImportMockWindow).__mockImportSourcesPreset = [source];
+    }, SCRIPT_SOURCE);
+    await openPopover(page);
+
+    await page.locator('[data-testid="import-source-menu-btn-script-src"]').click();
+    await page.locator('[data-testid="edit-source-script-src"]').click();
+    await expect(page.locator('[data-testid="import-source-url-readonly"]')).toHaveText(SCRIPT_SOURCE.url);
+    const nameInput = page.locator('[data-testid="import-source-name-input"]');
+    await expect(nameInput).toHaveValue('OpenSpec changes');
+    await nameInput.fill('Changes');
+    await page.locator('[data-testid="import-source-save-btn"]').click();
+
+    await expect(page.locator('[data-testid="import-source-script-src"]')).toContainText('Changes');
+    expect(await readMock(page, '__mockImportSourcesUpdateCalls')).toEqual([{ id: 'script-src', taskLabel: 'openspec', name: 'Changes' }]);
+
+    await browser.close();
+  });
+
+  test('its Import dialog has no Open/Closed toggle, shows the item\'s own labels, and no date it was not given', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'import-script-dialog');
     await page.evaluate((sources) => {
       const mock = window as unknown as ImportMockWindow;
       mock.__mockImportSourcesPreset = sources;
       mock.__mockImportReconcile = [{
         externalId: 'add-login',
-        externalSource: 'repo_folder',
+        externalSource: 'script',
         externalUrl: '',
-        title: 'add-login',
+        title: 'Add login',
         displayId: 'add-login',
-        body: '- openspec/changes/add-login/proposal.md\n- openspec/changes/add-login/specs/',
-        labels: [],
+        body: 'Why: nobody can sign in.',
+        labels: ['ui'],
         assignee: null,
         state: '',
         stateCategory: 'open',
-        createdAt: new Date('2025-01-01').toISOString(),
+        createdAt: '',
         updatedAt: new Date('2025-01-01').toISOString(),
         alreadyImported: false,
         attachmentCount: 0,
       }];
-    }, [REPO_FOLDER_SOURCE, GITHUB_SOURCE]);
+    }, [SCRIPT_SOURCE, GITHUB_SOURCE]);
     await openPopover(page);
 
     await test.step('a GitHub source has the toggle', async () => {
@@ -247,23 +257,116 @@ test.describe('The Repository folder source', () => {
       await expect(dialog).toHaveCount(0);
     });
 
-    await test.step('the repository folder source does not, and its row carries the Label and the names', async () => {
+    await test.step('the Script source does not, and its row carries its labels and no date', async () => {
       await page.locator('[data-testid="import-sources-btn"]').first().click();
-      await page.locator('[data-testid="import-source-repo-src"]').click();
+      await page.locator('[data-testid="import-source-script-src"]').click();
       const dialog = page.locator('[data-testid="import-dialog"]');
       const row = page.locator('[data-testid="import-issue-add-login"]');
       await expect(row).toBeVisible();
       await expect(dialog.getByRole('button', { name: 'Closed', exact: true })).toHaveCount(0);
       await expect(row).toContainText('openspec');
-      await expect(row.locator('[data-testid="import-issue-paths"]')).toHaveText('proposal.md, specs/');
+      await expect(row).toContainText('ui');
+      await expect(row).not.toContainText('ago');
     });
 
     await test.step('the import names the saved source, whose Label main adds', async () => {
       await page.locator('[data-testid="import-issue-add-login"]').click();
       await page.locator('[data-testid="import-execute-btn"]').click();
-      await expect.poll(() => readMock(page, '__lastImportExecuteInput')).toMatchObject({ source: 'repo_folder', sourceId: 'repo-src' });
+      await expect.poll(() => readMock(page, '__lastImportExecuteInput')).toMatchObject({
+        source: 'script',
+        sourceId: 'script-src',
+        taskLabel: 'openspec',
+      });
     });
 
+    await browser.close();
+  });
+
+  test('Edit source refuses a cleared Name and sends nothing', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'import-script-clear-name');
+    await page.evaluate((source) => {
+      (window as unknown as ImportMockWindow).__mockImportSourcesPreset = [source];
+    }, SCRIPT_SOURCE);
+    await openPopover(page);
+
+    await page.locator('[data-testid="import-source-menu-btn-script-src"]').click();
+    await page.locator('[data-testid="edit-source-script-src"]').click();
+    const nameInput = page.getByRole('textbox', { name: 'Name' });
+    await expect(nameInput).toHaveValue('OpenSpec changes');
+    await nameInput.fill('');
+    const save = page.locator('[data-testid="import-source-save-btn"]');
+    // Save is disabled with no Name, and Enter in the field is refused the same way.
+    await expect(save).toBeDisabled();
+    await nameInput.press('Enter');
+    await expect(nameInput).toBeVisible();
+    // A whitespace-only Name is no Name either.
+    await nameInput.fill('   ');
+    await expect(save).toBeDisabled();
+    await nameInput.press('Enter');
+    await expect(nameInput).toBeVisible();
+
+    // A real Name goes through, and exactly one update arrived: the refused attempts
+    // above sent none (a negative cannot be polled, so the single call is the proof).
+    await nameInput.fill('Changes');
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect.poll(() => readMock(page, '__mockImportSourcesUpdateCalls'))
+      .toEqual([{ id: 'script-src', taskLabel: 'openspec', name: 'Changes' }]);
+
+    await browser.close();
+  });
+
+  test('its Import dialog lists dated items newest first, then the undated one', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'import-script-sort');
+    const makeItem = (externalId: string, createdAt: string) => ({
+      externalId,
+      externalSource: 'script',
+      externalUrl: '',
+      title: `Item ${externalId}`,
+      displayId: externalId,
+      body: '',
+      labels: [],
+      assignee: null,
+      state: '',
+      stateCategory: 'open',
+      createdAt,
+      updatedAt: createdAt,
+      alreadyImported: false,
+      attachmentCount: 0,
+    });
+    // Source order is undated, oldest, newest: the sort has to reorder all three.
+    await page.evaluate(({ source, items }) => {
+      const mock = window as unknown as ImportMockWindow;
+      mock.__mockImportSourcesPreset = [source];
+      mock.__mockImportReconcile = items;
+    }, {
+      source: SCRIPT_SOURCE,
+      items: [
+        makeItem('undated', ''),
+        makeItem('older', '2025-01-01T00:00:00.000Z'),
+        makeItem('newer', '2025-06-01T00:00:00.000Z'),
+      ],
+    });
+    await openPopover(page);
+    await page.locator('[data-testid="import-source-script-src"]').click();
+
+    const rows = page.locator('[data-testid^="import-issue-"]');
+    await expect(rows).toHaveCount(3);
+    await expect.poll(() => rows.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid'))))
+      .toEqual(['import-issue-newer', 'import-issue-older', 'import-issue-undated']);
+
+    await browser.close();
+  });
+
+  test('Add Source no longer offers a Repository folder', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'import-no-repo-folder');
+    await openPopover(page);
+    await page.locator('[data-testid="add-import-source-btn"]').click();
+    await expect(page.locator('[data-testid="import-provider-script"]')).toBeVisible();
+    await expect(page.locator('[data-testid="import-provider-repo-folder"]')).toHaveCount(0);
     await browser.close();
   });
 });

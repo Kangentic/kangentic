@@ -21,8 +21,10 @@ import type {
   SwimlaneUpdateInput,
   SessionTarget,
   SessionSpawnStrategy,
+  SwimlaneRole,
 } from '../../../shared/types';
 import { writeTransaction } from '../../db/transaction';
+import { DEFAULT_FIRST_MESSAGE, normalizeFirstMessage } from '../../../shared/first-message';
 
 /** The defaults a brand-new column starts at, matching the two NOT NULL column DEFAULTs. */
 const DEFAULT_SESSION_TARGET: SessionTarget = 'main';
@@ -39,6 +41,37 @@ const INVALID_MAX_AGENTS = 'maxAgents must be a whole number of at least 1, or n
 function parseMaxAgents(value: unknown): number | null | undefined {
   if (value === null) return null;
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined;
+}
+
+/**
+ * The column's first message from a tool call: `firstMessageEnabled` a boolean,
+ * `firstMessage` a string or null for the default. Checked here as well as in
+ * zod, because the mobile bridge calls these handlers directly. To Do and Done
+ * start no agent, so they refuse both rather than store a value nothing reads.
+ */
+function parseFirstMessageParams(
+  params: Record<string, unknown>,
+  role: SwimlaneRole | null,
+): { fields: Pick<SwimlaneUpdateInput, 'first_message_enabled' | 'first_message'>; changed: string[] } | { error: string } {
+  const fields: Pick<SwimlaneUpdateInput, 'first_message_enabled' | 'first_message'> = {};
+  const changed: string[] = [];
+  const touched = params.firstMessageEnabled !== undefined || params.firstMessage !== undefined;
+  if (touched && (role === 'todo' || role === 'done')) {
+    return { error: 'To Do and Done start no agent, so they have no first message.' };
+  }
+  if (params.firstMessageEnabled !== undefined) {
+    if (typeof params.firstMessageEnabled !== 'boolean') return { error: 'firstMessageEnabled must be true or false.' };
+    fields.first_message_enabled = params.firstMessageEnabled;
+    changed.push('firstMessageEnabled');
+  }
+  if (params.firstMessage !== undefined) {
+    if (params.firstMessage !== null && typeof params.firstMessage !== 'string') {
+      return { error: 'firstMessage must be text, or null for the default.' };
+    }
+    fields.first_message = params.firstMessage === null ? null : normalizeFirstMessage(params.firstMessage.slice(0, 4000));
+    changed.push('firstMessage');
+  }
+  return { fields, changed };
 }
 
 /**
@@ -161,6 +194,10 @@ export const handleUpdateColumn: CommandHandler = (
     updates.max_agents = maxAgents;
     changedFields.push('maxAgents');
   }
+  const firstMessage = parseFirstMessageParams(params, swimlane.role);
+  if ('error' in firstMessage) return { success: false, error: firstMessage.error };
+  Object.assign(updates, firstMessage.fields);
+  changedFields.push(...firstMessage.changed);
   if (params.sessionTarget !== undefined && params.sessionTarget !== null) {
     const parsed = parseEnumParam(params.sessionTarget, VALID_SESSION_TARGETS, 'sessionTarget');
     if ('error' in parsed) return { success: false, error: parsed.error };
@@ -215,7 +252,7 @@ export const handleUpdateColumn: CommandHandler = (
   if (changedFields.length === 0) {
     return {
       success: false,
-      error: 'No fields to update. Provide at least one of: name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval.',
+      error: 'No fields to update. Provide at least one of: name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval.',
     };
   }
 
@@ -263,6 +300,8 @@ export const handleUpdateColumn: CommandHandler = (
       permissionMode: updated.permission_mode,
       handoffContext: updated.handoff_context,
       maxAgents: updated.max_agents,
+      firstMessageEnabled: updated.first_message_enabled,
+      firstMessage: updated.first_message ?? DEFAULT_FIRST_MESSAGE,
       sessionTarget: updated.session_target,
       sessionSpawnStrategy: updated.session_spawn_strategy,
       planExitTargetId: updated.plan_exit_target_id,
@@ -346,6 +385,9 @@ export const handleCreateColumn: CommandHandler = (
     if (maxAgents === undefined) return { success: false, error: INVALID_MAX_AGENTS };
     input.max_agents = maxAgents;
   }
+  const firstMessage = parseFirstMessageParams(params, null);
+  if ('error' in firstMessage) return { success: false, error: firstMessage.error };
+  Object.assign(input, firstMessage.fields);
   if (params.sessionTarget !== undefined && params.sessionTarget !== null) {
     const parsed = parseEnumParam(params.sessionTarget, VALID_SESSION_TARGETS, 'sessionTarget');
     if ('error' in parsed) return { success: false, error: parsed.error };
@@ -454,6 +496,8 @@ export const handleCreateColumn: CommandHandler = (
       permissionMode: created.permission_mode,
       handoffContext: created.handoff_context,
       maxAgents: created.max_agents,
+      firstMessageEnabled: created.first_message_enabled,
+      firstMessage: created.first_message ?? DEFAULT_FIRST_MESSAGE,
       sessionTarget: created.session_target,
       sessionSpawnStrategy: created.session_spawn_strategy,
       planExitTargetId: created.plan_exit_target_id,

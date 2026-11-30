@@ -1253,6 +1253,10 @@ export interface Swimlane {
   auto_command: string | null;
   /** When this column's auto_command fires (see AutoCommandMode). Defaults to 'immediate'. */
   auto_command_mode: AutoCommandMode;
+  /** Whether the column's built-in "Send first message" row is on (src/shared/first-message.ts). Defaults to true. */
+  first_message_enabled: boolean;
+  /** That row's message, with template variables. Null for the default, `DEFAULT_FIRST_MESSAGE`. */
+  first_message: string | null;
   plan_exit_target_id: string | null;
   /** Who approves a plan in this column (see PlanApproval). Only meaningful while `permission_mode` is 'plan'. Defaults to 'manual'. */
   plan_approval: PlanApproval;
@@ -6133,7 +6137,7 @@ export type ExternalSource =
   | 'obsidian_notes'
   | 'obsidian_checklist'
   | 'gitlab'
-  | 'repo_folder';
+  | 'script';
 
 export interface ImportSource {
   id: string;
@@ -6242,6 +6246,11 @@ export interface ImportExecuteInput {
   repository: string;
   /** The saved source being imported from, whose `taskLabel` goes on every item. */
   sourceId?: string;
+  /**
+   * The Label the Import dialog held. Preferred over a store lookup by
+   * `sourceId`, so a source that has not reached disk still stamps its Label.
+   */
+  taskLabel?: string;
   issues: Array<{
     externalId: string;
     externalUrl: string;
@@ -6301,21 +6310,6 @@ export interface ImportReconcileInput extends ImportCacheQuery {
 
 export interface ImportCachedResult {
   issues: ExternalIssue[];
-}
-
-/** A folder on the project's default branch that a Repository folder source can read. */
-export interface RepoFolderEntry {
-  /** Repo-relative, `/`-separated, no trailing slash. */
-  path: string;
-  /** How many direct children would import as tasks. */
-  itemCount: number;
-}
-
-/** The answer to Browse in the Repository folder form. */
-export interface RepoFolderListing {
-  /** The default branch the folders were read from. */
-  baseBranch: string;
-  folders: RepoFolderEntry[];
 }
 
 export interface ImportReconcileResult {
@@ -7491,6 +7485,8 @@ export interface SwimlaneCreateInput {
   auto_spawn?: boolean;
   auto_command?: string | null;
   auto_command_mode?: AutoCommandMode;
+  first_message_enabled?: boolean;
+  first_message?: string | null;
   plan_exit_target_id?: string | null;
   plan_approval?: PlanApproval;
   agent_override?: string | null;
@@ -7515,6 +7511,8 @@ export interface SwimlaneUpdateInput {
   auto_spawn?: boolean;
   auto_command?: string | null;
   auto_command_mode?: AutoCommandMode;
+  first_message_enabled?: boolean;
+  first_message?: string | null;
   plan_exit_target_id?: string | null;
   plan_approval?: PlanApproval;
   agent_override?: string | null;
@@ -9215,7 +9213,21 @@ export type BoardAutomationConfig = {
   maxRuns?: number;
 } & Record<string, unknown>;
 
+/**
+ * A column's built-in "Send first message" row in kangentic.json (format 3).
+ * Written only where it differs from the default: `enabled` only as `false`,
+ * `message` only when reworded. No key is the default, on with
+ * `DEFAULT_FIRST_MESSAGE`. A reader takes only these two keys, and a wrong
+ * type or a blank message is the default.
+ */
+export interface BoardFirstMessageConfig {
+  enabled?: false;
+  message?: string;
+}
+
 export interface BoardColumnAutomations {
+  /** The built-in row a task's first agent in the column opens on. Not a trigger group. */
+  firstMessage?: BoardFirstMessageConfig;
   onEnter?: BoardAutomationConfig[];
   /** Each time the agent working in the column finishes a turn there. */
   onTurnEnd?: BoardAutomationConfig[];
@@ -10535,12 +10547,14 @@ export interface ElectronAPI {
     importReconcile: (input: ImportReconcileInput) => Promise<ImportReconcileResult>;
     importExecute: (input: ImportExecuteInput) => Promise<ImportExecuteResult>;
     importSourcesList: () => Promise<ImportSource[]>;
-    importSourcesAdd: (input: { source: ExternalSource; url: string; taskLabel?: string }) => Promise<ImportSource>;
-    /** Change a saved source's Label. An empty `taskLabel` clears it. */
-    importSourcesUpdate: (input: { id: string; taskLabel: string }) => Promise<ImportSource>;
+    /** `name` is the source's own name, for a type that has none of its own (a Script source). */
+    importSourcesAdd: (input: { source: ExternalSource; url: string; taskLabel?: string; name?: string }) => Promise<ImportSource>;
+    /**
+     * Change a saved source's Label; an empty `taskLabel` clears it. `name`
+     * renames a source whose name was typed (a Script source).
+     */
+    importSourcesUpdate: (input: { id: string; taskLabel: string; name?: string }) => Promise<ImportSource>;
     importSourcesRemove: (id: string) => Promise<void>;
-    /** The folders on the project's default branch, for the Repository folder source's Browse. */
-    repoFoldersList: (input?: { projectId?: string }) => Promise<RepoFolderListing>;
     jira: {
       /**
        * Whether a sign-in is saved for the site `target` names: a pasted link,

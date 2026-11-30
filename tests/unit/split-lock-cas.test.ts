@@ -1099,6 +1099,8 @@ describe('SESSION_RESUME split-lock dedup', () => {
       forceFresh: false,
       keepSessionMode: true,
       owedPromptOpening: expect.any(Function),
+      // What a conversation that starts over opens on: the column's first message.
+      firstMessage: '{{task_xml}}{{workflow_xml}}{{attachments}}',
     });
   });
 });

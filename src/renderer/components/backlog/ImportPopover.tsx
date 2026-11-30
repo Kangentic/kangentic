@@ -58,6 +58,8 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
   // folder until the user types in it.
   const [taskLabel, setTaskLabel] = useState('');
   const [taskLabelEdited, setTaskLabelEdited] = useState(false);
+  // The name a source type with none of its own asks for (`SourceTypeOption.named`).
+  const [sourceName, setSourceName] = useState('');
   // The saved source the edit form is for.
   const [editingSource, setEditingSource] = useState<ImportSource | null>(null);
   const [loading, setLoading] = useState(false);
@@ -78,7 +80,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
 
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
-  const urlInputRef = useRef<HTMLInputElement>(null);
+  const urlInputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
 
   // Portal + fixed: the BacklogView empty-state mount sits inside the backlog
   // content well's `overflow-hidden` (AppLayout), which clipped the in-flow
@@ -99,12 +101,14 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
   }, [open]);
 
   // Focus URL input when entering URL phase
+  // A named source type focuses its Name, the form's first field, itself.
   useEffect(() => {
-    if (addPhase === 'url') urlInputRef.current?.focus();
-  }, [addPhase]);
+    if (addPhase === 'url' && !selectedSourceType?.named) urlInputRef.current?.focus();
+  }, [addPhase, selectedSourceType]);
 
   const clearSourceForm = () => {
     setNewSourceUrl('');
+    setSourceName('');
     setTaskLabel('');
     setTaskLabelEdited(false);
     setError(null);
@@ -120,6 +124,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     setEditingSource(null);
     // The form's setters inline, not `clearSourceForm()`: only setters keep this stable for the effects below.
     setNewSourceUrl('');
+    setSourceName('');
     setTaskLabel('');
     setTaskLabelEdited(false);
     setError(null);
@@ -198,7 +203,9 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
   const openSourceForm = (sourceType: SourceTypeOption, value = '') => {
     setSelectedSourceType(sourceType);
     setNewSourceUrl(value);
-    setTaskLabel(labelFromSourceText(value));
+    setSourceName('');
+    // A command's last word is no label, so a named source starts with none.
+    setTaskLabel(sourceType.named ? '' : labelFromSourceText(value));
     setTaskLabelEdited(false);
     setError(null);
     setAddPhase('url');
@@ -314,7 +321,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
 
   const handleSourceValueChange = (value: string) => {
     setNewSourceUrl(value);
-    if (!taskLabelEdited) setTaskLabel(labelFromSourceText(value));
+    if (!taskLabelEdited && !selectedSourceType?.named) setTaskLabel(labelFromSourceText(value));
   };
 
   const handleTaskLabelChange = (value: string) => {
@@ -327,6 +334,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     const sourceUrl = (pickedUrl ?? newSourceUrl).trim();
     const sourceType = selectedSourceType;
     if (!sourceUrl || !sourceType || loading) return;
+    if (sourceType.named && !sourceName.trim()) return;
     setLoading(true);
     setError(null);
 
@@ -366,6 +374,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
         source: sourceType.value,
         url: sourceUrl,
         ...(formTaskLabel ? { taskLabel: formTaskLabel } : {}),
+        ...(sourceType.named ? { name: sourceName.trim() } : {}),
       });
 
       setSources((previous) => (previous.some((existing) => existing.id === source.id) ? previous : [...previous, source]));
@@ -409,6 +418,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     setSelectedSourceType(sourceType);
     setEditingSource(source);
     setNewSourceUrl(source.url);
+    setSourceName(source.label);
     setTaskLabel(source.taskLabel ?? '');
     setTaskLabelEdited(true);
     setError(null);
@@ -420,7 +430,12 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     setLoading(true);
     setError(null);
     try {
-      const updated = await window.electronAPI.backlog.importSourcesUpdate({ id: editingSource.id, taskLabel: taskLabel.trim() });
+      if (selectedSourceType?.named && !sourceName.trim()) return;
+      const updated = await window.electronAPI.backlog.importSourcesUpdate({
+        id: editingSource.id,
+        taskLabel: taskLabel.trim(),
+        ...(selectedSourceType?.named ? { name: sourceName.trim() } : {}),
+      });
       setSources((previous) => previous.map((source) => (source.id === updated.id ? updated : source)));
       handleBackFromEdit();
     } catch (saveError: unknown) {
@@ -619,6 +634,8 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
               value={newSourceUrl}
               // A folder the system dialog picked is shown as picked; Back picks again.
               onValueChange={selectedSourceType.folder ? undefined : handleSourceValueChange}
+              sourceName={sourceName}
+              onSourceNameChange={setSourceName}
               taskLabel={taskLabel}
               onTaskLabelChange={handleTaskLabelChange}
               busy={loading}
@@ -636,6 +653,8 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
               sourceType={selectedSourceType}
               mode="edit"
               value={editingSource.url}
+              sourceName={sourceName}
+              onSourceNameChange={setSourceName}
               taskLabel={taskLabel}
               onTaskLabelChange={handleTaskLabelChange}
               busy={loading}

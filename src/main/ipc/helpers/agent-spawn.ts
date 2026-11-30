@@ -18,6 +18,7 @@ import { resolveBrowserAutomationConfig } from '../../browser/browser-automation
 import { buildSessionHistoryReference } from '../../agent/handoff/session-history-reference';
 import { DEFAULT_AGENT, NEVER_AUTO_SPAWN_ROLES } from '../../../shared/types';
 import type { Task, Swimlane, Project, AutoCommandMode, LaunchStartPath } from '../../../shared/types';
+import { firstMessageTemplateFor } from '../../../shared/first-message';
 import { showAutomationNotification } from '../../automations/shared/show-automation-notification';
 import { reportAutomationFailures } from './automation-failures';
 import type { IpcContext } from '../ipc-context';
@@ -229,6 +230,10 @@ export interface AgentSpawnOptions {
   task: Task;
   fromSwimlaneId: string;
   toLane: Swimlane;
+  /**
+   * True when this start is not a task's first agent in the column (a move from
+   * anywhere but To Do, an unarchive), so the column's first message is not sent.
+   */
   skipPromptTemplate?: boolean;
   signal?: AbortSignal;
   /** What started this, when it is not the board: a phone, or the automatic retry. */
@@ -356,15 +361,22 @@ export function setupStillRunningNote(initScript: string): string {
 }
 
 /**
- * Whether a message may follow a fresh spawn's task template in the same
- * opening (#1138). Sent after the spawn, a long one waited out the agent's
- * whole first turn, and a short one was typed into it at the scheduler's
- * fallback. A slash command runs only as a prompt's first word, and a
- * `deferred` message waits for the template's turn to end, so both still go
- * after the spawn.
+ * Whether a message may follow a fresh spawn's opening template (the column's
+ * first message) in the same opening (#1138). Sent after the spawn, a long one
+ * waited out the agent's whole first turn, and a short one was typed into it at
+ * the scheduler's fallback. A slash command runs only as a prompt's first word,
+ * so it never follows anything; it goes after the spawn, or takes the opening
+ * slot when the column's first message is off. Nothing follows a first message
+ * that is itself a slash command, since text after it would become its
+ * arguments. A `deferred` message waits for the first turn to end.
  */
-function canFollowTemplate(message: string | undefined, mode: AutoCommandMode | undefined): message is string {
-  return message !== undefined && message.trim() !== '' && mode === 'immediate' && !isSlashCommand(message);
+function canFollowTemplate(
+  message: string | undefined,
+  mode: AutoCommandMode | undefined,
+  template: string | undefined,
+): message is string {
+  return message !== undefined && message.trim() !== '' && mode === 'immediate' && !isSlashCommand(message)
+    && !(template !== undefined && isSlashCommand(template));
 }
 
 /**
@@ -395,6 +407,9 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     options.toLane,
     loadTaskProfile(context, task, options.projectPath),
   ) ?? options.toLane;
+  // What a fresh start in this column opens on: the column's first message, or
+  // nothing when this is not the task's first agent here or the row is off.
+  const firstMessageTemplate = skipPromptTemplate === true ? undefined : firstMessageTemplateFor(toLane);
 
   // Resolve the owning project once: used for the default-agent fallback below
   // and to tag every log this spawn emits with [projectName] (see
@@ -760,7 +775,7 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     // new agent's opening, after the history pointer (and the task template
     // when there is one), with the held messages after it. Any other goes
     // after the spawn, below.
-    const composedOpening = canFollowTemplate(columnText, columnMode)
+    const composedOpening = canFollowTemplate(columnText, columnMode, firstMessageTemplate)
       ? composeOpeningMessage(columnText, heldClaim?.text)
       : null;
     const openingInSpawn = composedOpening !== null && !composedOpening.heldAfterTurn ? composedOpening.prompt : undefined;
@@ -769,10 +784,10 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     let handoffUnsentPrompt: string | null;
     try {
       const handoffOutcome = await engine.resumeSuspendedSession(
-        task, toLane.permission_mode, skipPromptTemplate, openingInSpawn, signal,
+        task, toLane.permission_mode, firstMessageTemplate === undefined, openingInSpawn, signal,
         targetAgent,
         handoffPromptPrefix,
-        { ...resolveSpawnOverrides(task, toLane, project), carriedMessageJoinsTemplate: openingInSpawn !== undefined },
+        { ...resolveSpawnOverrides(task, toLane, project), carriedMessageJoinsTemplate: openingInSpawn !== undefined, firstMessage: firstMessageTemplate },
       );
       // The target agent's own earlier conversation was resumed, and the agent
       // had deleted it: the new session opened on a recap that asks it to
@@ -1097,15 +1112,18 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     // message, and a promptless fresh spawn (an isolated review column) would
     // otherwise sit at an empty prompt, emit no 'thinking' event, and make the
     // keystroke scheduler wait out its full 30s fallback before the message
-    // appears. That reads as "the automation never ran". Where the slot holds
-    // the task template, a message that may follow it (`canFollowTemplate`)
-    // goes in the same opening, after it (`joinsTemplate`).
+    // appears. That reads as "the automation never ran". A column whose first
+    // message is off leaves the slot to its own message, a slash command
+    // included, which then opens the task's first agent. Where the slot holds
+    // the column's first message, a message that may follow it
+    // (`canFollowTemplate`) goes in the same opening, after it (`joinsTemplate`).
     const overrideBeforeTake = pendingTaskOverride;
     const message = takeMessage(pendingPrompt?.message ?? '');
-    const promptSlotOpen = canResumeDestination || skipPromptTemplate === true;
+    const promptSlotOpen = canResumeDestination || firstMessageTemplate === undefined;
     // Judged on the message the spawn sends, which a task's own command can
     // replace, with the row's mode.
-    const mayFollowTemplate = canFollowTemplate(message, pendingPrompt?.mode);
+    const mayFollowTemplate = firstMessageTemplate !== undefined
+      && canFollowTemplate(message, pendingPrompt?.mode, firstMessageTemplate);
     const joinsTemplate = mayFollowTemplate && !promptSlotOpen;
     const takesPromptSlot = message !== '' && (promptSlotOpen || joinsTemplate);
     if (takesPromptSlot && pendingPrompt !== undefined) promptTakenFromRow = pendingPrompt.message;
@@ -1174,7 +1192,7 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
         ? options.setupStillRunning
         : undefined;
       const outcome = await engine.resumeSuspendedSession(
-        beforeSpawn, toLane.permission_mode, skipPromptTemplate, opening.prompt, signal,
+        beforeSpawn, toLane.permission_mode, firstMessageTemplate === undefined, opening.prompt, signal,
         targetAgent,
         setupNote,
         {
@@ -1185,6 +1203,7 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
           // the engine puts the template in the slot, and the message follows
           // it. Never a recap, which a start-over drops.
           carriedMessageJoinsTemplate: mayFollowTemplate && recapText === null,
+          firstMessage: firstMessageTemplate,
         },
       );
       startedAgentInGroup = true;

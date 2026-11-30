@@ -20,7 +20,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { SectionCard } from './board-manager/form-layout';
 import { AutomationsPane } from './board-manager/AutomationsPane';
 import { AddAutomationPicker } from './board-manager/AddAutomationPicker';
-import { EditAutomationDialog, type AutomationTemplatePickerProps } from './board-manager/EditAutomationDialog';
+import { EditAutomationDialog, FirstMessageDialog, type AutomationTemplatePickerProps } from './board-manager/EditAutomationDialog';
 import {
   appendRow,
   columnFacts,
@@ -48,6 +48,7 @@ import {
 import type { AutomationTrigger, AutomationType } from '../../../shared/types';
 import { agentCannotApprovePlans } from '../../../shared/plan-approval';
 import { canTriggerRun } from '../../../shared/automation-manifest';
+import { normalizeFirstMessage } from '../../../shared/first-message';
 import { translateText } from '../../i18n/translate';
 import { automationAgentReady } from '../../../shared/answer-agent';
 import { IconPickerDialog } from './IconPickerDialog';
@@ -485,6 +486,8 @@ export function buildUpdateInput(draft: Swimlane, original: Swimlane): SwimlaneU
     auto_spawn: isTodoOrDone ? undefined : draft.auto_spawn,
     auto_command: isTodoOrDone ? undefined : (draft.auto_command?.trim() || null),
     auto_command_mode: isTodoOrDone ? undefined : draft.auto_command_mode,
+    first_message_enabled: isTodoOrDone ? undefined : draft.first_message_enabled,
+    first_message: isTodoOrDone ? undefined : normalizeFirstMessage(draft.first_message),
     plan_exit_target_id: isPlanMode ? (draft.plan_exit_target_id || null) : undefined,
     plan_approval: isPlanMode ? draft.plan_approval : undefined,
     agent_override: isTodoOrDone ? undefined : (draft.agent_override || null),
@@ -508,6 +511,8 @@ export function buildCreateInput(draft: Swimlane): SwimlaneCreateInput {
     auto_spawn: draft.auto_spawn,
     auto_command: draft.auto_command?.trim() || null,
     auto_command_mode: draft.auto_command_mode,
+    first_message_enabled: draft.first_message_enabled,
+    first_message: normalizeFirstMessage(draft.first_message),
     plan_exit_target_id: isPlanMode ? (draft.plan_exit_target_id || null) : undefined,
     plan_approval: isPlanMode ? draft.plan_approval : undefined,
     agent_override: draft.agent_override || null,
@@ -538,6 +543,8 @@ function makeNewDraft(): Swimlane {
     auto_spawn: false,
     auto_command: '',
     auto_command_mode: 'immediate',
+    first_message_enabled: true,
+    first_message: null,
     plan_exit_target_id: null,
     plan_approval: 'manual',
     agent_override: null,
@@ -1008,6 +1015,8 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
   const [automationOriginals, setAutomationOriginals] = useState<AutomationDraftsByColumn>(() => draftsByColumn(automations));
   const [automationDrafts, setAutomationDrafts] = useState<AutomationDraftsByColumn>(() => draftsByColumn(automations));
   const [editing, setEditing] = useState<{ columnId: string; rowId: string; isNew: boolean } | null>(null);
+  // The column whose built-in "Send first message" row is open in its dialog.
+  const [editingFirstMessageFor, setEditingFirstMessageFor] = useState<string | null>(null);
   const [pickerOpenFor, setPickerOpenFor] = useState<{ columnId: string; trigger: AutomationTrigger; anchor: HTMLElement } | null>(null);
   const [automationsTouched, setAutomationsTouched] = useState(false);
   // The store refresh, during render on the render where `automations` first
@@ -1316,6 +1325,15 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
   }
 
   // ── Mutators ───────────────────────────────────────────────────────
+  // The built-in first message is the column's own field, never a profile's
+  // (the pane is read-only under a profile), so it writes the column draft.
+  const setColumnFirstMessage = useCallback((columnId: string, patch: Partial<Pick<Swimlane, 'first_message_enabled' | 'first_message'>>) => {
+    setDrafts((previous) => {
+      const current = previous[columnId];
+      if (!current) return previous;
+      return { ...previous, [columnId]: { ...current, ...patch } };
+    });
+  }, []);
   const updateDraft = useCallback((updater: (current: Swimlane) => Swimlane) => {
     // Default profile: edit the column itself, exactly as before.
     if (!activeProfileId) {
@@ -2616,6 +2634,16 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
                 onDelete={(row) => mutateRows(draft.id, (rows) => removeRow(rows, row.id))}
                 onToggle={(row, enabled) => mutateRows(draft.id, (rows) => setRowEnabled(rows, row.id, enabled))}
                 onReorder={(id, trigger, index) => mutateRows(draft.id, (rows) => moveRow(rows, id, trigger, index))}
+                // Only where an agent starts: a first message needs a first agent.
+                firstMessage={sessionsRunHere ? {
+                  enabled: draft.first_message_enabled !== false,
+                  message: draft.first_message ?? null,
+                  dirty: (draft.first_message_enabled !== false) !== (originals[draft.id]?.first_message_enabled !== false)
+                    || (draft.first_message ?? null) !== (originals[draft.id]?.first_message ?? null),
+                  onEdit: () => setEditingFirstMessageFor(draft.id),
+                  onToggle: (enabled) => setColumnFirstMessage(draft.id, { first_message_enabled: enabled }),
+                  onReset: () => setColumnFirstMessage(draft.id, { first_message: null }),
+                } : undefined}
               />
             </div>
             </div>
@@ -2700,6 +2728,17 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
             if (editing.isNew) mutateRows(editing.columnId, (rows) => removeRow(rows, editing.rowId));
             setEditing(null);
           }}
+        />
+      )}
+
+      {editingFirstMessageFor !== null && drafts[editingFirstMessageFor] && (
+        <FirstMessageDialog
+          message={drafts[editingFirstMessageFor]?.first_message ?? null}
+          onDone={(message) => {
+            setColumnFirstMessage(editingFirstMessageFor, { first_message: message });
+            setEditingFirstMessageFor(null);
+          }}
+          onCancel={() => setEditingFirstMessageFor(null)}
         />
       )}
 

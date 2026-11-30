@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import type { Swimlane, SwimlaneCreateInput, SwimlaneUpdateInput, SwimlaneRole, PermissionMode, SessionTarget, SessionSpawnStrategy } from '../../../shared/types';
 import { normalizeSwimlaneRole } from '../../../shared/types';
 import { isPlanApproval } from '../../../shared/plan-approval';
+import { normalizeFirstMessage } from '../../../shared/first-message';
 import { writeTransaction } from '../transaction';
 import { renameAutomationColumnReferences } from './automation-repository';
 import { RefusalError } from '../../../shared/refusal';
@@ -39,6 +40,10 @@ interface SwimlaneRow {
   plan_approval: string;
   // NULL means no limit; narrowed in mapRow.
   max_agents: number | null;
+  // NOT NULL DEFAULT 1; undefined only on a row read mid-migration.
+  first_message_enabled?: number;
+  // NULL is the default first message; narrowed in mapRow.
+  first_message: string | null;
 }
 
 /**
@@ -125,6 +130,8 @@ export class SwimlaneRepository {
       auto_spawn: input.auto_spawn ?? true,
       auto_command: input.auto_command ?? null,
       auto_command_mode: input.auto_command_mode ?? 'immediate',
+      first_message_enabled: input.first_message_enabled ?? true,
+      first_message: normalizeFirstMessage(input.first_message),
       plan_exit_target_id: input.plan_exit_target_id ?? null,
       plan_approval: input.plan_approval ?? 'manual',
       agent_override: input.agent_override ?? null,
@@ -138,8 +145,8 @@ export class SwimlaneRepository {
     };
 
     this.db.prepare(
-      'INSERT INTO swimlanes (id, name, description, role, position, color, icon, is_archived, is_ghost, permission_mode, auto_spawn, auto_command, auto_command_mode, plan_exit_target_id, plan_approval, agent_override, model_override, effort_override, handoff_context, session_target, session_spawn_strategy, max_agents, created_at) VALUES (?, ?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(swimlane.id, swimlane.name, swimlane.description, swimlane.role, swimlane.position, swimlane.color, swimlane.icon, swimlane.is_archived ? 1 : 0, swimlane.is_ghost ? 1 : 0, swimlane.permission_mode, swimlane.auto_spawn ? 1 : 0, swimlane.auto_command, swimlane.auto_command_mode, swimlane.plan_exit_target_id, swimlane.plan_approval, swimlane.agent_override, swimlane.model_override, swimlane.effort_override, swimlane.handoff_context ? 1 : 0, swimlane.session_target, swimlane.session_spawn_strategy, swimlane.max_agents, swimlane.created_at);
+      'INSERT INTO swimlanes (id, name, description, role, position, color, icon, is_archived, is_ghost, permission_mode, auto_spawn, auto_command, auto_command_mode, first_message_enabled, first_message, plan_exit_target_id, plan_approval, agent_override, model_override, effort_override, handoff_context, session_target, session_spawn_strategy, max_agents, created_at) VALUES (?, ?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(swimlane.id, swimlane.name, swimlane.description, swimlane.role, swimlane.position, swimlane.color, swimlane.icon, swimlane.is_archived ? 1 : 0, swimlane.is_ghost ? 1 : 0, swimlane.permission_mode, swimlane.auto_spawn ? 1 : 0, swimlane.auto_command, swimlane.auto_command_mode, swimlane.first_message_enabled ? 1 : 0, swimlane.first_message, swimlane.plan_exit_target_id, swimlane.plan_approval, swimlane.agent_override, swimlane.model_override, swimlane.effort_override, swimlane.handoff_context ? 1 : 0, swimlane.session_target, swimlane.session_spawn_strategy, swimlane.max_agents, swimlane.created_at);
 
     return swimlane;
   }
@@ -160,6 +167,8 @@ export class SwimlaneRepository {
     if (input.auto_spawn !== undefined) updated.auto_spawn = input.auto_spawn;
     if (input.auto_command !== undefined) updated.auto_command = input.auto_command;
     if (input.auto_command_mode !== undefined) updated.auto_command_mode = input.auto_command_mode;
+    if (input.first_message_enabled !== undefined) updated.first_message_enabled = input.first_message_enabled;
+    if (input.first_message !== undefined) updated.first_message = normalizeFirstMessage(input.first_message);
     if (input.plan_exit_target_id !== undefined) updated.plan_exit_target_id = input.plan_exit_target_id;
     if (input.plan_approval !== undefined) updated.plan_approval = input.plan_approval;
     if (input.agent_override !== undefined) updated.agent_override = input.agent_override;
@@ -178,8 +187,8 @@ export class SwimlaneRepository {
     // repaired by the catch-all in runProjectMigrations, not from here.
     writeTransaction(this.db, () => {
       this.db.prepare(
-        'UPDATE swimlanes SET name = ?, description = ?, color = ?, icon = ?, position = ?, is_archived = ?, is_ghost = ?, permission_mode = ?, auto_spawn = ?, auto_command = ?, auto_command_mode = ?, plan_exit_target_id = ?, plan_approval = ?, agent_override = ?, model_override = ?, effort_override = ?, handoff_context = ?, session_target = ?, session_spawn_strategy = ?, max_agents = ? WHERE id = ?'
-      ).run(updated.name, updated.description, updated.color, updated.icon, updated.position, updated.is_archived ? 1 : 0, updated.is_ghost ? 1 : 0, updated.permission_mode, updated.auto_spawn ? 1 : 0, updated.auto_command, updated.auto_command_mode, updated.plan_exit_target_id, updated.plan_approval, updated.agent_override, updated.model_override, updated.effort_override, updated.handoff_context ? 1 : 0, updated.session_target, updated.session_spawn_strategy, updated.max_agents, updated.id);
+        'UPDATE swimlanes SET name = ?, description = ?, color = ?, icon = ?, position = ?, is_archived = ?, is_ghost = ?, permission_mode = ?, auto_spawn = ?, auto_command = ?, auto_command_mode = ?, first_message_enabled = ?, first_message = ?, plan_exit_target_id = ?, plan_approval = ?, agent_override = ?, model_override = ?, effort_override = ?, handoff_context = ?, session_target = ?, session_spawn_strategy = ?, max_agents = ? WHERE id = ?'
+      ).run(updated.name, updated.description, updated.color, updated.icon, updated.position, updated.is_archived ? 1 : 0, updated.is_ghost ? 1 : 0, updated.permission_mode, updated.auto_spawn ? 1 : 0, updated.auto_command, updated.auto_command_mode, updated.first_message_enabled ? 1 : 0, updated.first_message, updated.plan_exit_target_id, updated.plan_approval, updated.agent_override, updated.model_override, updated.effort_override, updated.handoff_context ? 1 : 0, updated.session_target, updated.session_spawn_strategy, updated.max_agents, updated.id);
       // An automation that names this column (Move to column's Column) follows
       // the rename, in the same transaction, so a renamed column never strands
       // a row that pointed at it.
@@ -275,6 +284,10 @@ export class SwimlaneRepository {
       // as 'immediate' anyway - just without saying so. This makes that the
       // defined behavior rather than an accident of the comparison operator.
       auto_command_mode: row.auto_command_mode === 'deferred' ? 'deferred' : 'immediate',
+      // A row read before the column existed has no value: the row is on.
+      first_message_enabled: row.first_message_enabled !== 0,
+      // Narrowed: a blank message or the default spelled out is the default.
+      first_message: normalizeFirstMessage(row.first_message),
       plan_exit_target_id: row.plan_exit_target_id || null,
       // Narrowed like auto_command_mode: anything unknown is the safe default.
       plan_approval: isPlanApproval(row.plan_approval) ? row.plan_approval : 'manual',

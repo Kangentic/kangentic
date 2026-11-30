@@ -31,7 +31,15 @@ vi.mock('../../src/main/shared/child-tree-stop', async (importOriginal) => {
   return { ...original, stopChildTree: stopChildTreeSpy, killChildTreeNow: killChildTreeNowSpy };
 });
 
-const PIPE_KEY = 'CHROME_CRASHPAD_PIPE_NAME';
+// A spy on the local start that calls through, to read the options it was given.
+const { spawnSpy } = vi.hoisted(() => ({ spawnSpy: vi.fn() }));
+vi.mock('node:child_process', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:child_process')>();
+  spawnSpy.mockImplementation(original.spawn);
+  return { ...original, default: { ...original, spawn: spawnSpy }, spawn: spawnSpy };
+});
+
+const PIPE_KEY ='CHROME_CRASHPAD_PIPE_NAME';
 
 afterEach(() => {
   setOffMainCliSpawner(null);
@@ -166,6 +174,17 @@ describe('spawnOffMain with no pty host registered', () => {
     expect(killChildTreeNowSpy).toHaveBeenCalledTimes(immediateKills);
   }, 20_000);
 
+  it('passes windowsVerbatimArguments to the local spawn when set, and omits it when not', async () => {
+    spawnSpy.mockClear();
+    await finished(nodeChild('process.exit(0)', { windowsVerbatimArguments: true }));
+    await finished(nodeChild('process.exit(0)'));
+
+    const localStarts = spawnSpy.mock.calls.filter((call) => call[0] === process.execPath);
+    expect(localStarts).toHaveLength(2);
+    expect(localStarts[0][2].windowsVerbatimArguments).toBe(true);
+    expect('windowsVerbatimArguments' in localStarts[1][2]).toBe(false);
+  }, 20_000);
+
   it('never hands the child Crashpad\'s pipe name, from the caller\'s env or from main\'s own', async () => {
     const script = `process.stdout.write(String(Object.keys(process.env).some((name) => name.toUpperCase() === '${PIPE_KEY}')));`;
     vi.stubEnv(PIPE_KEY, '\\\\.\\pipe\\crashpad_1_MAIN');
@@ -254,6 +273,16 @@ describe('spawnOffMain with a pty host registered', () => {
       stdinFile: '/mock/input.bin',
       userCommand: true,
     });
+  });
+
+  it('forwards windowsVerbatimArguments to the host when set, and omits it when not', () => {
+    const received = registerHost(hostedChild());
+
+    spawnOffMain('cmd', ['/c', 'x'], { cwd: '/mock/repo', env: {}, windowsVerbatimArguments: true });
+    spawnOffMain('cmd', ['/c', 'x'], { cwd: '/mock/repo', env: {} });
+
+    expect(received[0].options.windowsVerbatimArguments).toBe(true);
+    expect('windowsVerbatimArguments' in received[1].options).toBe(false);
   });
 
   it('stops the host\'s run in the mode asked for', () => {

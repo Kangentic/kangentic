@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef } from 'react';
-import { Columns3Cog, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Columns3Cog, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type Modifier } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -8,6 +8,7 @@ import { AUTOMATION_MANIFEST, AUTOMATION_TRIGGER_LABELS, canTriggerRun } from '.
 import { translateText } from '../../../i18n/translate';
 import { i18n } from '@lingui/core';
 import { describeAutomationMarks, describeAutomationSentence } from '../../../../shared/automation-describe';
+import { isFirstMessageReworded } from '../../../../shared/first-message';
 import type { AutomationTrigger, Swimlane } from '../../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../../shared/types';
 import { useConfigStore } from '../../../stores/config-store';
@@ -85,6 +86,23 @@ export interface AutomationsPaneProps {
   onToggle: (draft: AutomationDraft, enabled: boolean) => void;
   onReorder: (id: string, trigger: AutomationTrigger, indexInGroup: number) => void;
   isDirty: (draft: AutomationDraft) => boolean;
+  /**
+   * The column's built-in "Send first message" row, first under On task enter.
+   * Passed for a column that starts an agent only: To Do, Done and a column
+   * with "Start an agent here" off have no first agent to send it to.
+   */
+  firstMessage?: FirstMessageRowState;
+}
+
+/** What the built-in "Send first message" row shows and does. Its values live on the column draft. */
+export interface FirstMessageRowState {
+  enabled: boolean;
+  /** Null for the default message. */
+  message: string | null;
+  dirty: boolean;
+  onEdit: () => void;
+  onToggle: (enabled: boolean) => void;
+  onReset: () => void;
 }
 
 /**
@@ -307,6 +325,11 @@ function AutomationGroup({ trigger, registerList, ...props }: AutomationsPanePro
   // agent can change, and a list that vanished would read as deleted.
   const group = canTriggerRun(columnFacts({ ...props.column, reportsTurnEnd: props.reportsTurnEnd }), trigger);
   const blockedReason = group.ok ? null : translateText(group.reason);
+  // The built-in row is always first under On task enter and never in the
+  // sortable list, so nothing can be dragged above it. The column's own rows
+  // number on from 2 behind it.
+  const builtIn = trigger === 'enter' ? props.firstMessage : undefined;
+  const positionOffset = builtIn ? 1 : 0;
 
   return (
     <section data-testid="column-automation-group" data-trigger={trigger}>
@@ -317,11 +340,12 @@ function AutomationGroup({ trigger, registerList, ...props }: AutomationsPanePro
         </p>
       ) : (
         <SortableContext items={rows.map((row) => row.id)} strategy={verticalListSortingStrategy}>
+          {builtIn && <FirstMessageRow state={builtIn} readOnly={props.readOnly} />}
           <ul ref={registerList} className="flex flex-col gap-1">
             {rows.map((draft, index) => (
               // A lone row has nothing to reorder against, so it gets no grip.
               // The GROUP decides, not the row: a row cannot see its siblings.
-              <AutomationRow key={draft.id} draft={draft} index={index} reorderable={rows.length > 1} {...props} />
+              <AutomationRow key={draft.id} draft={draft} index={index} positionOffset={positionOffset} reorderable={rows.length > 1} {...props} />
             ))}
           </ul>
           {blockedReason !== null ? (
@@ -362,7 +386,8 @@ function AutomationRow({
   onToggle,
   isDirty,
   reorderable,
-}: AutomationsPaneProps & { draft: AutomationDraft; index: number; reorderable: boolean }) {
+  positionOffset,
+}: AutomationsPaneProps & { draft: AutomationDraft; index: number; positionOffset: number; reorderable: boolean }) {
   const { t } = useLingui();
   const name = draft.name;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: draft.id });
@@ -438,7 +463,7 @@ function AutomationRow({
         data-testid="column-automation-row-position"
         className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-fg/10 text-[11px] font-medium tabular-nums text-fg-tertiary"
       >
-        {index + 1}
+        {index + 1 + positionOffset}
       </span>
       {/* A faint full-height line between the position and the row's own content. */}
       <span aria-hidden="true" className="-my-[7px] w-px shrink-0 self-stretch bg-fg/[0.06]" />
@@ -529,6 +554,87 @@ function AutomationRow({
         />
       </span>
     </li>
+  );
+}
+
+/**
+ * The built-in "Send first message" row: what a task's first agent in this
+ * column opens on. Drawn like every automation row, with three differences.
+ * It is always first and never drags, so it sits outside the sortable list.
+ * It cannot be deleted, so the trash's slot holds Reset once the message is
+ * reworded, and stays empty otherwise, keeping the pencils in one column. And
+ * it is not an automation draft: its values live on the column.
+ */
+function FirstMessageRow({ state, readOnly }: { state: FirstMessageRowState; readOnly: boolean }) {
+  const { t } = useLingui();
+  const name = t`Send first message`;
+  const reworded = isFirstMessageReworded(state.message);
+  const sentence = reworded
+    ? describeAutomationSentence('send_message', { message: state.message ?? '' }, i18n)
+    : null;
+  const defaultSentence = t`Sends the task's title, description and attachments`;
+  return (
+    <div
+      data-testid="column-first-message-row"
+      data-enabled={state.enabled ? 'true' : 'false'}
+      data-reworded={reworded ? 'true' : 'false'}
+      onClick={readOnly ? undefined : state.onEdit}
+      className={`mb-1 flex select-none items-center gap-3 rounded border border-edge-input bg-surface-control px-3 py-[7px] ${
+        readOnly ? '' : `${CONTROL_HOVER_LIFT_CLASS} cursor-pointer`
+      }`}
+    >
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-fg/10 text-[11px] font-medium tabular-nums text-fg-tertiary">
+        1
+      </span>
+      <span aria-hidden="true" className="-my-[7px] w-px shrink-0 self-stretch bg-fg/[0.06]" />
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-fg/[0.06] text-fg-muted">
+        <AutomationIcon name={AUTOMATION_MANIFEST.send_message.icon} size={16} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className={`truncate ${SETTING_LABEL_CLASS}`}>{name}</span>
+          <Tooltip label={t`Always first and never deleted; turn it off to let the column's own message go first.`}>
+            <span data-testid="column-first-message-builtin" className="shrink-0 rounded-full bg-fg/10 px-2 py-px text-[11px] font-medium text-fg-tertiary">
+              <Trans>Built-in</Trans>
+            </span>
+          </Tooltip>
+          {state.dirty && (
+            <Tooltip label={t`Unsaved`}>
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+            </Tooltip>
+          )}
+        </span>
+        <Tooltip label={sentence ? sentence.tooltip : ''}>
+          <span data-testid="column-first-message-sentence" className={`block truncate ${AUTOMATION_ROW_SENTENCE_CLASS}`}>
+            {sentence ? sentence.text : defaultSentence}
+          </span>
+        </Tooltip>
+      </span>
+      {!readOnly && (
+        <>
+          <RowButton testId="column-first-message-edit" label={t`Edit ${name}`} onClick={state.onEdit}>
+            <Pencil size={13} />
+          </RowButton>
+          {reworded ? (
+            <RowButton testId="column-first-message-reset" label={t`Reset to default message`} onClick={state.onReset}>
+              <RotateCcw size={13} />
+            </RowButton>
+          ) : (
+            // The trash's width, so this row's pencil lines up with the pencils below.
+            <span aria-hidden="true" className="w-[21px] shrink-0" />
+          )}
+        </>
+      )}
+      <span onClick={(event) => event.stopPropagation()} className="flex">
+        <ToggleSwitch
+          testId="column-first-message-enabled"
+          ariaLabel={t`${name} enabled`}
+          checked={state.enabled}
+          disabled={readOnly}
+          onChange={state.onToggle}
+        />
+      </span>
+    </div>
   );
 }
 

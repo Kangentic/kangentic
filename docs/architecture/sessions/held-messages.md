@@ -124,11 +124,12 @@ Two places build an opening message, and only they claim held messages, with the
 below for a replayed queued resume (pinned by `tests/unit/spawn-entry-point-parity.test.ts`):
 
 - **`spawnAgent`** claims them in `startAgent`, or in the handoff branch before its engine call.
-  With a prompt slot open (a resume, or a spawn with no task template) they go into the resume
+  With a prompt slot open (a resume, or a spawn with no first message) they go into the resume
   prompt after the lead: the row's message, the task's own command, or a plan continuation. On a
-  fresh spawn whose prompt is the task, an `immediate` row message that is not a slash command
-  follows the task template in the opening. The held messages go after that message, so the
-  opening reads template, column message, held messages (#1138). Behind any other row on such a
+  fresh spawn that opens on the column's first message, an `immediate` row message that is not a
+  slash command follows it in the opening. The held messages go after that message, so the
+  opening reads first message, column message, held messages (#1138). A first message that is a
+  slash command takes nothing after it. Behind any other row on such a
   spawn, or on a resume whose prompt could
   not ride, they join the first message typed at the agent, as one delivery. When nothing is typed,
   they go alone after the enter group. The handoff branch does the same with the destination's

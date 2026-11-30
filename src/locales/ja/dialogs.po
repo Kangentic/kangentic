@@ -533,6 +533,10 @@ msgstr "すでに最新です"
 msgid "Already used on this column."
 msgstr "この列ですでに使用されています。"
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Always first and never deleted; turn it off to let the column's own message go first."
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
 msgstr ""
@@ -721,6 +725,11 @@ msgstr ""
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 msgid "Browse"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Built-in"
 msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
@@ -1994,6 +2003,10 @@ msgstr "ダイアログを最大化"
 msgid "Maximum runs"
 msgstr "最大実行回数"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Message"
+msgstr ""
+
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 msgctxt "commit message"
 msgid "Message"
@@ -2351,6 +2364,10 @@ msgstr "終了時"
 #, fuzzy
 msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one {# second} other {# seconds}} in total. Put longer work on enter."
 msgstr "{exitBudgetSeconds, plural, other {終了時、この列のオートメーションは合計 # 秒を共有します。時間のかかる処理は開始時に設定してください。}}"
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "On task enter, a task's first agent only"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -2830,6 +2847,15 @@ msgstr "セッションをリセット"
 msgid "Reset to agent default"
 msgstr "エージェントの既定値にリセット"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
+msgid "Reset to default"
+msgstr "デフォルトに戻す"
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Reset to default message"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Reset to project default"
@@ -3018,6 +3044,11 @@ msgstr "変更を表示するコミットを選択してください"
 msgid "Select a file to view changes"
 msgstr "変更を表示するファイルを選択してください"
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Send first message"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
 msgid "Send to agent"
@@ -3037,6 +3068,10 @@ msgstr "代わりに元の画像を送信します。"
 #, fuzzy
 msgid "Sending..."
 msgstr "送信中..."
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Sends the task's title, description and attachments"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -3761,6 +3796,10 @@ msgstr "表示オプション"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View pull request #{prNumber}"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
 msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx

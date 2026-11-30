@@ -451,6 +451,10 @@ msgstr "Already up to date"
 msgid "Already used on this column."
 msgstr "Already used on this column."
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Always first and never deleted; turn it off to let the column's own message go first."
+msgstr "Always first and never deleted; turn it off to let the column's own message go first."
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
 msgstr "An agent checks your statement"
@@ -611,6 +615,11 @@ msgstr "Branch not published"
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 msgid "Browse"
 msgstr "Browse"
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Built-in"
+msgstr "Built-in"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"
@@ -1674,6 +1683,10 @@ msgstr "Maximize dialog"
 msgid "Maximum runs"
 msgstr "Maximum runs"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Message"
+msgstr "Message"
+
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 msgctxt "commit message"
 msgid "Message"
@@ -1967,6 +1980,10 @@ msgstr "On exit"
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one {# second} other {# seconds}} in total. Put longer work on enter."
 msgstr "On exit, this column's automations share {exitBudgetSeconds, plural, one {# second} other {# seconds}} in total. Put longer work on enter."
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "On task enter, a task's first agent only"
+msgstr "On task enter, a task's first agent only"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 msgid "On turn end"
@@ -2376,6 +2393,14 @@ msgstr "Reset session"
 msgid "Reset to agent default"
 msgstr "Reset to agent default"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Reset to default"
+msgstr "Reset to default"
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Reset to default message"
+msgstr "Reset to default message"
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Reset to project default"
 msgstr "Reset to project default"
@@ -2532,6 +2557,11 @@ msgstr "Select a commit to see its changes"
 msgid "Select a file to view changes"
 msgstr "Select a file to view changes"
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Send first message"
+msgstr "Send first message"
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 msgid "Send to agent"
 msgstr "Send to agent"
@@ -2547,6 +2577,10 @@ msgstr "Sending the original instead."
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 msgid "Sending..."
 msgstr "Sending..."
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Sends the task's title, description and attachments"
+msgstr "Sends the task's title, description and attachments"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 msgid "Sent to backlog"
@@ -3154,6 +3188,10 @@ msgstr "View options"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View pull request #{prNumber}"
 msgstr "View pull request #{prNumber}"
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
+msgstr "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 msgid "What happens when a task enters this column, each time its agent finishes a turn here, and when it leaves, in this order."

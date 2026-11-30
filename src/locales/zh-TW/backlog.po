@@ -77,6 +77,11 @@ msgstr "{host} 上的 {sourceLabel}"
 msgid "{summary}."
 msgstr "{summary}。"
 
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import source type"
+msgid "A command that prints JSON tasks"
+msgstr "一條會印出 JSON 任務的命令"
+
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgid "About {about}"
 msgstr "關於 {about}"
@@ -132,11 +137,6 @@ msgstr "待辦清單為空"
 msgctxt "import source type"
 msgid "Board"
 msgstr "看板"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgctxt "button"
-msgid "Browse"
-msgstr "瀏覽"
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/ImportDialog.tsx
@@ -233,10 +233,6 @@ msgstr ""
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgid "Couldn't delete backlog task"
 msgstr "無法刪除待辦任務"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Couldn't list the folders"
-msgstr "無法列出資料夾"
 
 #. placeholder {0}: result.detail
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
@@ -350,16 +346,6 @@ msgid "Each - [ ] line becomes a task"
 msgstr "每一行 - [ ] 會成為一個任務"
 
 #: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source type"
-msgid "Each file or folder inside becomes a task"
-msgstr "其中每個檔案或資料夾都會變成一個任務"
-
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source type"
-msgid "Each file or folder inside becomes a task."
-msgstr "其中每個檔案或資料夾都會變成一個任務。"
-
-#: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
 msgctxt "import source type"
 msgid "Each note becomes a task"
@@ -399,19 +385,6 @@ msgstr "檔案太大"
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Filter by ID, title, label, or assignee..."
 msgstr "依 ID、標題、標籤或負責人篩選..."
-
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source field"
-msgid "Folder"
-msgstr "資料夾"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Folders"
-msgstr "資料夾"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Folders on {branchName}"
-msgstr "{branchName} 上的資料夾"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgid "From the folder name. Put on every task it imports."
@@ -601,13 +574,14 @@ msgstr "移至"
 msgid "Move to Board"
 msgstr "移至看板"
 
+#: src/renderer/components/backlog/ImportSourceForm.tsx
+msgctxt "import source field"
+msgid "Name"
+msgstr "名稱"
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgid "New Backlog Task"
 msgstr "新增待辦任務"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "No folders match"
-msgstr "沒有符合的資料夾"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "No items found"
@@ -767,6 +741,10 @@ msgctxt "import source type"
 msgid "Projects"
 msgstr "專案"
 
+#: src/renderer/components/backlog/ImportSourceForm.tsx
+msgid "Put on every task it imports."
+msgstr "加到它匯入的每張任務上。"
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Refresh to check for new items"
 msgstr "重新整理以檢查新項目"
@@ -782,20 +760,30 @@ msgctxt "button"
 msgid "Rename"
 msgstr "重新命名"
 
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import provider"
-msgid "Repository folder"
-msgstr "存放庫資料夾"
-
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Retry"
 msgstr "重試"
+
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import source type"
+msgid "Runs in the project folder with your terminal's shell and prints a JSON array of items with id and title."
+msgstr "在專案資料夾中以終端機的 shell 執行，並印出含 id 與 title 的 JSON 陣列。"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgctxt "button"
 msgid "Save"
 msgstr "儲存"
+
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import provider"
+msgid "Script"
+msgstr "指令碼"
+
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import source field"
+msgid "Script"
+msgstr "指令碼"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Select all"
@@ -881,10 +869,6 @@ msgstr "標題"
 msgctxt "import filter"
 msgid "Type"
 msgstr "類型"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Type a folder or browse"
-msgstr "輸入資料夾或瀏覽"
 
 #: src/renderer/components/backlog/view/useBacklogColumns.tsx
 #, fuzzy

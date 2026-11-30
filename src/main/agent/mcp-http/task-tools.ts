@@ -1010,6 +1010,9 @@ export function registerTaskTools(
     },
   );
 
+  const FIRST_MESSAGE_ENABLED_DESCRIPTION = 'Whether the column\'s built-in "Send first message" row is on. It is what a task\'s first agent in this column opens on (a task created or promoted into it, or moved in from To Do). Off, the column\'s own first On enter message opens instead, a slash command included. Not settable on To Do or Done.';
+  const FIRST_MESSAGE_DESCRIPTION = 'The built-in row\'s message, with template variables (e.g. "/opsx-apply {{title}}"). Null restores the default, {{task_xml}}{{workflow_xml}}{{attachments}}: the task, a workflow task\'s instructions, and its attachments. Not settable on To Do or Done.';
+
   // --- kangentic_update_column ---
   server.registerTool(
     'kangentic_update_column',
@@ -1030,6 +1033,8 @@ export function registerTaskTools(
         permissionMode: PERMISSION_MODE_SCHEMA.nullable().optional().describe('Permission mode for agents spawned in this column. Null to use project default.'),
         handoffContext: z.boolean().optional().describe('Enable multi-agent handoff context preservation when entering this column.'),
         maxAgents: z.number().int().min(1).nullable().optional().describe('How many agents run in this column at once. Other tasks wait and start in the order they entered the column. 1 runs one at a time. Null for no limit.'),
+        firstMessageEnabled: z.boolean().optional().describe(FIRST_MESSAGE_ENABLED_DESCRIPTION),
+        firstMessage: z.string().max(4000).nullable().optional().describe(FIRST_MESSAGE_DESCRIPTION),
         sessionTarget: SESSION_TARGET_SCHEMA.optional().describe(SESSION_TARGET_DESCRIPTION),
         sessionSpawnStrategy: SESSION_SPAWN_STRATEGY_SCHEMA.optional().describe(SESSION_SPAWN_STRATEGY_DESCRIPTION),
         planExitTargetColumn: z.string().nullable().optional().describe('Column to auto-move the task to when an agent in plan mode exits planning. Null to disable.'),
@@ -1038,7 +1043,7 @@ export function registerTaskTools(
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ column, name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, project }) => withProject(resolver, project, (ctx) => callHandler('update_column', {
+    async ({ column, name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, project }) => withProject(resolver, project, (ctx) => callHandler('update_column', {
       column,
       name: name ?? undefined,
       description: description === undefined ? undefined : description,
@@ -1053,6 +1058,8 @@ export function registerTaskTools(
       permissionMode: permissionMode === undefined ? undefined : permissionMode,
       handoffContext: handoffContext ?? undefined,
       maxAgents,
+      firstMessageEnabled,
+      firstMessage: firstMessage === undefined ? undefined : firstMessage,
       sessionTarget: sessionTarget ?? undefined,
       sessionSpawnStrategy: sessionSpawnStrategy ?? undefined,
       planExitTargetColumn: planExitTargetColumn === undefined ? undefined : planExitTargetColumn,
@@ -1079,6 +1086,8 @@ export function registerTaskTools(
         permissionMode: PERMISSION_MODE_SCHEMA.optional().describe('Permission mode for agents spawned in this column. Omit to use the project default.'),
         handoffContext: z.boolean().optional().describe('Enable multi-agent handoff context preservation when entering this column.'),
         maxAgents: z.number().int().min(1).nullable().optional().describe('How many agents run in this column at once. Other tasks wait and start in the order they entered the column. 1 runs one at a time. Null for no limit.'),
+        firstMessageEnabled: z.boolean().optional().describe(FIRST_MESSAGE_ENABLED_DESCRIPTION),
+        firstMessage: z.string().max(4000).nullable().optional().describe(FIRST_MESSAGE_DESCRIPTION),
         sessionTarget: SESSION_TARGET_SCHEMA.optional().describe(SESSION_TARGET_DESCRIPTION),
         sessionSpawnStrategy: SESSION_SPAWN_STRATEGY_SCHEMA.optional().describe(SESSION_SPAWN_STRATEGY_DESCRIPTION),
         planExitTargetColumn: z.string().optional().describe('Column to auto-move the task to when an agent in plan mode exits planning.'),
@@ -1088,7 +1097,7 @@ export function registerTaskTools(
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, position, project }) => withProject(resolver, project, (ctx) => callHandler('create_column', {
+    async ({ name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, position, project }) => withProject(resolver, project, (ctx) => callHandler('create_column', {
       name,
       description,
       color,
@@ -1102,6 +1111,8 @@ export function registerTaskTools(
       permissionMode,
       handoffContext,
       maxAgents,
+      firstMessageEnabled,
+      firstMessage: firstMessage === undefined ? undefined : firstMessage,
       sessionTarget,
       sessionSpawnStrategy,
       planExitTargetColumn,

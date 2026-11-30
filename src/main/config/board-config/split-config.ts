@@ -7,6 +7,7 @@ import type {
 import { AUTOMATION_TRIGGER_FILE_KEYS } from '../../../shared/automation-manifest';
 import { AUTOMATION_OWNERSHIP_KEYS, isJsonObject, readObjectList } from './config-helpers';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
+import { serializeFirstMessage } from '../../../shared/first-message';
 import {
   assembleBoardConfig,
   buildBoardConfigFromDb,
@@ -210,7 +211,8 @@ export function splitBoardConfig(params: {
     const baseEntry: BoardColumnConfig = localEntry ?? ({ id: lane.id } as BoardColumnConfig);
     const entry = mergeLocalEntry(baseEntry, lane, localNameOf, [...localKeys]);
     if (ownsAutomations) {
-      const localAutomations = serializeAutomations(automations, readExistingAutomations(localEntry), priorityLevels);
+      // The merge takes a local `automations` whole, so it carries the first message too.
+      const localAutomations = serializeAutomations(automations, readExistingAutomations(localEntry), priorityLevels, serializeFirstMessage(lane));
       writeOwnedAutomations(entry, localEntry, localAutomations);
     }
     entry.id = lane.id;

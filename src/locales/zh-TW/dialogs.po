@@ -455,6 +455,10 @@ msgstr "已是最新狀態"
 msgid "Already used on this column."
 msgstr "此欄已使用。"
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Always first and never deleted; turn it off to let the column's own message go first."
+msgstr "一律排在最前且無法刪除。關閉後，改由此欄自己的訊息先送出。"
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
 msgstr "由代理核對你的陳述"
@@ -615,6 +619,11 @@ msgstr ""
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 msgid "Browse"
 msgstr "瀏覽"
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Built-in"
+msgstr "內建"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"
@@ -1684,6 +1693,10 @@ msgstr "最大化對話方塊"
 msgid "Maximum runs"
 msgstr "最多執行次數"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Message"
+msgstr "訊息"
+
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 msgctxt "commit message"
 msgid "Message"
@@ -1978,6 +1991,10 @@ msgstr "離開時"
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one {# second} other {# seconds}} in total. Put longer work on enter."
 msgstr "{exitBudgetSeconds, plural, other {離開時，此欄的自動化共用總計 # 秒。較長的工作請放在進入時。}}"
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "On task enter, a task's first agent only"
+msgstr "僅在任務進入時，傳送給該任務的第一個代理"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 msgid "On turn end"
@@ -2392,6 +2409,14 @@ msgstr "重設工作階段"
 msgid "Reset to agent default"
 msgstr "重設為代理預設值"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Reset to default"
+msgstr "重設為預設值"
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Reset to default message"
+msgstr "重設為預設訊息"
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Reset to project default"
 msgstr "重設為專案預設值"
@@ -2549,6 +2574,11 @@ msgstr "選取提交以檢視其變更"
 msgid "Select a file to view changes"
 msgstr "選取檔案以檢視變更"
 
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Send first message"
+msgstr "傳送第一則訊息"
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 msgid "Send to agent"
 msgstr "傳送給代理"
@@ -2564,6 +2594,10 @@ msgstr "改為傳送原始檔案。"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 msgid "Sending..."
 msgstr "正在傳送..."
+
+#: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+msgid "Sends the task's title, description and attachments"
+msgstr "傳送任務的標題、描述和附件"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 msgid "Sent to backlog"
@@ -3176,6 +3210,10 @@ msgstr "檢視選項"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View pull request #{prNumber}"
 msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
+msgstr "任務的第一個代理以此開頭。工作流程任務需要工作流程變數才能自行執行。"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 msgid "What happens when a task enters this column, each time its agent finishes a turn here, and when it leaves, in this order."

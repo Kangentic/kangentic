@@ -1,7 +1,7 @@
 /**
  * The "already imported" check tells two saved sources of one provider apart
  * by the source's repository (#872), on a real migrated database. Two
- * Repository folder sources can each hold an `add-dark-mode`, and two GitHub
+ * Script sources can each hold an `add-dark-mode`, and two GitHub
  * repos can each have an issue 12; matching by provider alone marked one
  * source's item imported because of the other's. A row with no repository,
  * imported before the column existed, still matches by provider alone, so an
@@ -34,10 +34,10 @@ describe('BacklogRepository.findByExternalIds by repository', () => {
   });
 
   it('counts an id imported from the same repository, and not one from another', () => {
-    backlog.create({ title: 'add-dark-mode', externalId: 'add-dark-mode', externalSource: 'repo_folder', externalRepository: 'openspec/changes' });
+    backlog.create({ title: 'add-dark-mode', externalId: 'add-dark-mode', externalSource: 'script', externalRepository: 'openspec/changes' });
 
-    expect(backlog.findByExternalIds('repo_folder', ['add-dark-mode'], 'openspec/changes')).toEqual(new Set(['add-dark-mode']));
-    expect(backlog.findByExternalIds('repo_folder', ['add-dark-mode'], 'docs/rfcs')).toEqual(new Set());
+    expect(backlog.findByExternalIds('script', ['add-dark-mode'], 'openspec/changes')).toEqual(new Set(['add-dark-mode']));
+    expect(backlog.findByExternalIds('script', ['add-dark-mode'], 'docs/rfcs')).toEqual(new Set());
   });
 
   it('carries the repository onto a promoted task, which still counts for its own source only', () => {

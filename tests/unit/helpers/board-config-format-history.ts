@@ -115,7 +115,20 @@ const VERSION_2_SIGNATURE: readonly string[] = [
   'columns[].automations.onTurnEnd[].filter.priorities[]:string',
 ].sort();
 
+/**
+ * Version 3 was recorded on 2026-11-29 for #965: a column's `automations` gains
+ * `firstMessage`, the built-in "Send first message" row, written only where it
+ * differs from the default (`enabled` only as false, `message` only when
+ * reworded).
+ */
+const VERSION_3_SIGNATURE: readonly string[] = [
+  ...VERSION_2_SIGNATURE,
+  'columns[].automations.firstMessage.enabled:boolean',
+  'columns[].automations.firstMessage.message:string',
+].sort();
+
 export const FORMAT_SIGNATURE_BY_VERSION: Record<number, readonly string[]> = {
   1: VERSION_1_SIGNATURE,
   2: VERSION_2_SIGNATURE,
+  3: VERSION_3_SIGNATURE,
 };

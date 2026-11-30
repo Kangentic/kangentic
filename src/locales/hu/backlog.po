@@ -88,6 +88,11 @@ msgstr "{sourceLabel} itt: {host}"
 msgid "{summary}."
 msgstr "{summary}."
 
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import source type"
+msgid "A command that prints JSON tasks"
+msgstr ""
+
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #, fuzzy
 msgid "About {about}"
@@ -153,11 +158,6 @@ msgstr "A backlog üres"
 msgctxt "import source type"
 msgid "Board"
 msgstr "Tábla"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgctxt "button"
-msgid "Browse"
-msgstr ""
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/ImportDialog.tsx
@@ -267,10 +267,6 @@ msgstr ""
 #, fuzzy
 msgid "Couldn't delete backlog task"
 msgstr "Nem sikerült törölni a backlog-feladatot"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Couldn't list the folders"
-msgstr ""
 
 #. placeholder {0}: result.detail
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
@@ -402,16 +398,6 @@ msgid "Each - [ ] line becomes a task"
 msgstr "Minden - [ ] sorból feladat lesz"
 
 #: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source type"
-msgid "Each file or folder inside becomes a task"
-msgstr ""
-
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source type"
-msgid "Each file or folder inside becomes a task."
-msgstr ""
-
-#: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
 msgctxt "import source type"
 msgid "Each note becomes a task"
@@ -457,19 +443,6 @@ msgstr "Túl nagy fájl"
 #, fuzzy
 msgid "Filter by ID, title, label, or assignee..."
 msgstr "Szűrés azonosító, cím, címke vagy felelős szerint..."
-
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import source field"
-msgid "Folder"
-msgstr ""
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Folders"
-msgstr ""
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Folders on {branchName}"
-msgstr ""
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgid "From the folder name. Put on every task it imports."
@@ -684,14 +657,15 @@ msgstr "Áthelyezés ide"
 msgid "Move to Board"
 msgstr "Áthelyezés a táblára"
 
+#: src/renderer/components/backlog/ImportSourceForm.tsx
+msgctxt "import source field"
+msgid "Name"
+msgstr ""
+
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "New Backlog Task"
 msgstr "Új backlog-feladat"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "No folders match"
-msgstr ""
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -867,6 +841,10 @@ msgctxt "import source type"
 msgid "Projects"
 msgstr "Projektek"
 
+#: src/renderer/components/backlog/ImportSourceForm.tsx
+msgid "Put on every task it imports."
+msgstr ""
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
 msgid "Refresh to check for new items"
@@ -884,15 +862,15 @@ msgctxt "button"
 msgid "Rename"
 msgstr "Átnevezés"
 
-#: src/renderer/components/backlog/import-providers.tsx
-msgctxt "import provider"
-msgid "Repository folder"
-msgstr ""
-
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
 msgid "Retry"
 msgstr "Újra"
+
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import source type"
+msgid "Runs in the project folder with your terminal's shell and prints a JSON array of items with id and title."
+msgstr ""
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -900,6 +878,16 @@ msgstr "Újra"
 msgctxt "button"
 msgid "Save"
 msgstr "Mentés"
+
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import provider"
+msgid "Script"
+msgstr ""
+
+#: src/renderer/components/backlog/import-providers.tsx
+msgctxt "import source field"
+msgid "Script"
+msgstr ""
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -996,10 +984,6 @@ msgstr "Cím"
 msgctxt "import filter"
 msgid "Type"
 msgstr "Típus"
-
-#: src/renderer/components/backlog/ImportSourceForm.tsx
-msgid "Type a folder or browse"
-msgstr ""
 
 #: src/renderer/components/backlog/view/useBacklogColumns.tsx
 #, fuzzy

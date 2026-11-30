@@ -43,8 +43,7 @@ export class ImportSourceStore {
   }
 
   list(): ImportSource[] {
-    const config = this.readConfig();
-    return config.importSources ?? [];
+    return this.readSources();
   }
 
   /**
@@ -53,15 +52,17 @@ export class ImportSourceStore {
    * resolved: the label it read from the remote, a repository it completed
    * (typed JQL gains its site), and what the source names for its subtitle.
    * `taskLabel` is the Label the add form held; a source already saved keeps its own.
+   * `name` is the name the form asked for (a Script source), which no parser can make.
    */
   add(
     source: ExternalSource,
     url: string,
     prepared?: { label: string; repository: string; scopeKind?: ImportSource['scopeKind']; host?: string },
     taskLabel?: string,
+    name?: string,
   ): ImportSource {
     const config = this.readConfig();
-    const sources = config.importSources ?? [];
+    const sources = this.readSources(config);
 
     const repository = prepared?.repository ?? parseUrlForSource(source, url).repository;
 
@@ -78,7 +79,7 @@ export class ImportSourceStore {
     const newSource: ImportSource = {
       id: uuidv4(),
       source,
-      label: prepared?.label.trim() || fallbackLabel,
+      label: name?.trim() || prepared?.label.trim() || fallbackLabel,
       repository,
       url,
       createdAt: new Date().toISOString(),
@@ -94,7 +95,7 @@ export class ImportSourceStore {
 
   remove(id: string): void {
     const config = this.readConfig();
-    const sources = config.importSources ?? [];
+    const sources = this.readSources(config);
     const filtered = sources.filter((source) => source.id !== id);
     this.writeConfig({ ...config, importSources: filtered });
   }
@@ -105,7 +106,7 @@ export class ImportSourceStore {
     const trimmed = newLabel.trim();
     if (trimmed.length === 0) return null;
     const config = this.readConfig();
-    const sources = config.importSources ?? [];
+    const sources = this.readSources(config);
     const index = sources.findIndex((source) => source.id === id);
     if (index < 0) return null;
     const updated: ImportSource = { ...sources[index], label: trimmed };
@@ -116,20 +117,34 @@ export class ImportSourceStore {
 
   /**
    * Set or clear a saved source's Label, the label every item it imports gets.
-   * An empty or blank `taskLabel` removes it. Null when no source has `id`.
+   * An empty or blank `taskLabel` removes it. A non-blank `name` renames the
+   * source; imported items are matched by its repository, so a rename never
+   * imports them again. Null when no source has `id`.
    */
-  update(id: string, changes: { taskLabel: string }): ImportSource | null {
+  update(id: string, changes: { taskLabel: string; name?: string }): ImportSource | null {
     const config = this.readConfig();
-    const sources = config.importSources ?? [];
+    const sources = this.readSources(config);
     const index = sources.findIndex((source) => source.id === id);
     if (index < 0) return null;
     const updated: ImportSource = { ...sources[index] };
+    const trimmedName = changes.name?.trim() ?? '';
+    if (trimmedName) updated.label = trimmedName;
     const trimmedTaskLabel = changes.taskLabel.trim();
     if (trimmedTaskLabel) updated.taskLabel = trimmedTaskLabel;
     else delete updated.taskLabel;
     sources[index] = updated;
     this.writeConfig({ ...config, importSources: sources });
     return updated;
+  }
+
+  /**
+   * The saved sources this build can import from. A source whose type was
+   * removed (Repository folder, which a Script source replaced) is dropped
+   * here, and the next write leaves it out of the file.
+   */
+  private readSources(config: ProjectImportConfig = this.readConfig()): ImportSource[] {
+    const sources = Array.isArray(config.importSources) ? config.importSources : [];
+    return sources.filter((source) => urlParsers.has(source.source));
   }
 
   private readConfig(): ProjectImportConfig {

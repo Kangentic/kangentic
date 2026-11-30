@@ -1659,6 +1659,17 @@ export function runProjectMigrations(db: Database.Database): void {
     db.exec('ALTER TABLE swimlanes ADD COLUMN max_agents INTEGER DEFAULT NULL');
   }
 
+  // Migration: the column's built-in "Send first message" row (#965). On, with
+  // the default message (NULL), is what a task's first agent got before the row
+  // existed, so every existing column keeps its behavior with no backfill.
+  const firstMessageColumns = new Set((db.pragma('table_info(swimlanes)') as Array<{ name: string }>).map((column) => column.name));
+  if (!firstMessageColumns.has('first_message_enabled')) {
+    db.exec('ALTER TABLE swimlanes ADD COLUMN first_message_enabled INTEGER NOT NULL DEFAULT 1');
+  }
+  if (!firstMessageColumns.has('first_message')) {
+    db.exec('ALTER TABLE swimlanes ADD COLUMN first_message TEXT DEFAULT NULL');
+  }
+
   // Migration: record the outcome of a task's most recent auto_command
   // injection, so a failure is observable instead of being a console warning
   // nobody sees. Written by the injection reporter; read by the renderer to

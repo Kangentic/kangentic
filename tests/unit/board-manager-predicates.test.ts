@@ -262,6 +262,8 @@ describe('buildUpdateInput', () => {
       model_override: '  gpt-5  ',
       effort_override: 'high',
       handoff_context: true,
+      first_message_enabled: false,
+      first_message: '/opsx-apply {{title}}',
     });
     const input = buildUpdateInput(draft, original);
     expect(input).toEqual({
@@ -273,6 +275,8 @@ describe('buildUpdateInput', () => {
       permission_mode: 'plan',
       auto_spawn: false,
       auto_command: '/review',
+      first_message_enabled: false,
+      first_message: '/opsx-apply {{title}}',
       plan_exit_target_id: 'tests',
       agent_override: 'codex',
       model_override: 'gpt-5',

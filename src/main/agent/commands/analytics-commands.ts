@@ -6,6 +6,7 @@ import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { BacklogRepository } from '../../db/repositories/backlog-repository';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
 import { AUTOMATION_TRIGGER_LABELS, AUTOMATION_TRIGGERS } from '../../../shared/automation-manifest';
+import { DEFAULT_FIRST_MESSAGE } from '../../../shared/first-message';
 import { englishI18n, englishText } from '../../../shared/i18n/english';
 import { textMatchRule } from '../../../shared/automation-describe';
 import { resolveColumnMessage } from '../../transition-engine/column-strategy';
@@ -719,6 +720,11 @@ export const handleGetColumnDetail: CommandHandler = (
   // happens when a task lands here.
   const automations = new AutomationRepository(db).listForColumn(matched.id);
   const columnMessage = resolveColumnMessage(automations)?.message ?? null;
+  // Unconditional on an agent column, like Session above: the default is a real
+  // answer, and it is the opening a task's first agent here gets.
+  if (matched.role !== 'todo' && matched.role !== 'done') {
+    lines.push(`  Send first message: ${matched.first_message_enabled ? 'on' : 'off'}, ${matched.first_message === null ? `default (${DEFAULT_FIRST_MESSAGE})` : matched.first_message}`);
+  }
   if (columnMessage) lines.push(`  Message to agent: ${columnMessage}`);
   for (const trigger of AUTOMATION_TRIGGERS) {
     const group = automations.filter((row) => row.trigger === trigger).sort((left, right) => left.position - right.position);
@@ -801,6 +807,8 @@ export const handleGetColumnDetail: CommandHandler = (
       effortOverride: matched.effort_override,
       handoffContext: matched.handoff_context,
       maxAgents: matched.max_agents,
+      firstMessageEnabled: matched.first_message_enabled,
+      firstMessage: matched.first_message ?? DEFAULT_FIRST_MESSAGE,
       sessionTarget: matched.session_target,
       sessionSpawnStrategy: matched.session_spawn_strategy,
       planExitTarget: planExitTargetName,

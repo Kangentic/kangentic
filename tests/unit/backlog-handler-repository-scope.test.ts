@@ -7,7 +7,6 @@
  *    automations' Priority lines, inside one write transaction on the project
  *    database. The rollback itself is pinned on a real database in
  *    backlog-remap-priorities-transaction.test.ts.
- *  - BACKLOG_REPO_FOLDERS_LIST browses the resolved project's folders.
  *  - BACKLOG_IMPORT_EXECUTE and BACKLOG_PROMOTE keep the repository on the item,
  *    so the same issue id from two sources of one provider never collides.
  *  - BACKLOG_IMPORT_RECONCILE scopes its already-imported lookup to the source.
@@ -142,11 +141,9 @@ const adapter = {
     return { issues: [], hasNextPage: false };
   }),
 };
-const repoFolderAdapterMock = { listFolders: vi.fn(async (_project: unknown) => ['openspec/changes']) };
 
 vi.mock('../../src/main/boards', () => ({
   boardRegistry: { requireStable: vi.fn(() => adapter), get: vi.fn(() => null) },
-  repoFolderAdapter: { listFolders: (project: unknown) => repoFolderAdapterMock.listFolders(project) },
   ImportSourceStore: class {
     list = vi.fn(() => []);
   },
@@ -257,33 +254,6 @@ describe('BACKLOG_REMAP_PRIORITIES', () => {
     expect(() => handlerFor(IPC.BACKLOG_REMAP_PRIORITIES)(null, mapping)).toThrow(RefusalError);
     expect(backlogRepoMock.remapPriorities).not.toHaveBeenCalled();
     expect(taskRepoMock.remapPriorities).not.toHaveBeenCalled();
-  });
-});
-
-describe('BACKLOG_REPO_FOLDERS_LIST', () => {
-  it('refuses with a RefusalError when no project resolves', () => {
-    register({ currentProjectId: null, currentProjectPath: null });
-
-    expect(() => handlerFor(IPC.BACKLOG_REPO_FOLDERS_LIST)(null)).toThrow(RefusalError);
-    expect(repoFolderAdapterMock.listFolders).not.toHaveBeenCalled();
-  });
-
-  it("lists the current project's folders with its path and base branch", async () => {
-    register();
-
-    const folders = await handlerFor(IPC.BACKLOG_REPO_FOLDERS_LIST)(null);
-
-    expect(folders).toEqual(['openspec/changes']);
-    expect(repoFolderAdapterMock.listFolders).toHaveBeenCalledTimes(1);
-    expect(repoFolderAdapterMock.listFolders).toHaveBeenCalledWith({ path: '/mock/project', baseBranch: 'develop' });
-  });
-
-  it('lets an explicit projectId win over the current project', async () => {
-    register();
-
-    await handlerFor(IPC.BACKLOG_REPO_FOLDERS_LIST)(null, { projectId: 'proj-2' });
-
-    expect(repoFolderAdapterMock.listFolders).toHaveBeenCalledWith({ path: '/mock/other-project', baseBranch: 'develop' });
   });
 });
 

@@ -383,12 +383,14 @@ session manager announces it (`'transcript-path'`) and `persistHookTranscriptPat
   through `spawnAgent`, and a `never-started` the agent's own report decided.
 
   Either way the spawn is re-resolved `forceFresh`, with no recap and no notice. Where the
-  template takes the prompt, a column message the resume carried is treated as on any fresh spawn.
-  One the caller lets follow the template (`SpawnOverrides.carriedMessageJoinsTemplate`: an
-  `immediate` message that is not a slash command) joins the opening after it, #1138. Any other
-  goes out after the spawn, and the spawn hands it back in `SpawnOutcome.unsentPrompt` for the
-  caller to type in. A start that opens on the owed prompt hands nothing back: its caller built the
-  whole opening, the carried message included.
+  column's first message takes the prompt (the task template by default,
+  `SpawnOverrides.firstMessage`; see [The column's first message](../automations/transition-engine.md#the-columns-first-message)),
+  a column message the resume carried is treated as on any fresh spawn. One the caller lets follow
+  it (`SpawnOverrides.carriedMessageJoinsTemplate`: an `immediate` message that is not a slash
+  command, after a first message that is not one either) joins the opening after it, #1138. Any
+  other goes out after the spawn, and the spawn hands it back in `SpawnOutcome.unsentPrompt` for
+  the caller to type in. A start that opens on the owed prompt hands nothing back: its caller built
+  the whole opening, the carried message included.
 - **`expired`** needs turns and the adapter's proof that the file is gone
   (`AgentAdapter.proveConversationGone`). Claude's (`adapters/claude/conversation-gone.ts`) wants an
   absolute reported path named `<id>.jsonl`; that path and the one every reader would open both
@@ -444,7 +446,7 @@ that wait once.
 
 - **On the task's main session the recap is the whole prompt** and ends "reply with a short summary
   of where the work stands, then wait". The message the resume carried (a column's message, a
-  plan-exit continuation) and the column's task template are not sent, and neither is the task's own
+  plan-exit continuation) and the column's first message are not sent, and neither is the task's own
   `auto_command`: a conversation old enough to expire belongs to a stale task. The automation runner
   records every message row of that move as skipped, "Not sent"
   (`AgentStartReport.withholdMessages`), and so does a move whose legacy Start agent row opened the
@@ -464,7 +466,7 @@ that wait once.
 - **On an isolated column set to keep its own conversation** (isolated plus `create_or_resume`,
   never the default) the old conversation says the column's pass is old, not the task, so it starts
   a normal fresh pass with the recap prepended as context, and its turn end runs the column's rows.
-  When the column sends its task template, the template is the pass's prompt. The column's
+  When the column sends its first message, that message is the pass's prompt. The column's
   message follows it when it is `immediate` and not a slash command (#1138). A `deferred` message
   or a slash command goes out after the spawn, as on any fresh spawn. A column prompt too long to leave room
   for the recap's header and pointer gets no recap, and the pass runs on its own prompt.
@@ -780,7 +782,7 @@ Otherwise the builder gets no prompt and the resume opens idle. The engine hands
 back in `SpawnOutcome.unsentPrompt`, the handoff pointer included, and calls
 `markIdleAuthoritative` on the new session. Claude's resume reloads its context with no hook, which
 the status heartbeat reads as 30 s of thinking, and that would hold the typed delivery back.
-`unsentPrompt` is also set when a fresh spawn's task template took the prompt slot (a resume that
+`unsentPrompt` is also set when a fresh spawn's first message took the prompt slot (a resume that
 started over, a forced-fresh spawn) and the carried message could not follow it: the caller did
 not set `carriedMessageJoinsTemplate`, or the joined opening would not fit a command line the agent
 cannot type past. It replaced `resumePromptUnsent`, a boolean that covered only that case.

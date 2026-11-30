@@ -1,12 +1,14 @@
 ---
 type: Guide
 title: Columns and automations
-description: "Editing a column in the Column Manager (agent, model, effort and permission overrides, Plan approval, After Plan Mode, Isolated session) and its automations: the five types, the enter, turn end and exit triggers, Condition and Frequency, Run again, and Pause automations per task."
+description: "Editing a column in the Column Manager (agent, model, effort and permission overrides, Plan approval, After Plan Mode, Isolated session) and its automations: the five types, the enter, turn end and exit triggers, Condition and Frequency, Run again, Pause automations per task, and the built-in Send first message row."
 tags: [columns, automations, triggers, plan-mode]
 sources:
   - resource: src/renderer/components/dialogs/board-manager/
   - resource: src/shared/automation-manifest.ts
     title: AUTOMATION_MANIFEST
+  - resource: src/shared/first-message.ts
+    title: the built-in Send first message row
 ---
 # Columns and automations
 
@@ -65,7 +67,8 @@ model or effort.
 What a column does when a task enters it, each time its agent finishes a turn there, and when it
 leaves. Each column owns one ordered list, split into **On task enter**, **On agent turn end** and
 **On task exit**, and each row has its own switch. A row belongs to one column; there is no sharing
-and no library.
+and no library. A column that starts agents also shows a built-in **Send first message** row at the
+top of On task enter: see [The first message](#the-first-message).
 
 Five types:
 
@@ -84,9 +87,9 @@ disabled, with the reason.
 
 **Editing one.** Clicking the row opens a dialog with the name, then one section for each part of
 the rule, in the order the rule reads: **Trigger** (when it runs), **Condition** (whether it
-applies), **Action** (the type and its own fields) and **Frequency** (how often). One is open at a
-time, and opening another slides the open one shut (instantly with Animations off). It opens on
-Action. A closed Trigger or Action shows its value; a closed Condition or Frequency keeps its
+applies), **Action** (the type and its own fields) and **Frequency** (how often). At most one is
+open at a time: opening another slides the open one shut (instantly with Animations off), and a
+click on the open section's header closes it, so all four can be closed. It opens on Action. A closed Trigger or Action shows its value; a closed Condition or Frequency keeps its
 switch, which says whether it is on. The pencil opens the dialog too, for a pointer that is already
 over it; the switch and the trash keep their own jobs. A name is required and must be unique on its column. Every text field takes template variables:
 type `{{` to pick one, or use the braces button joined to the field's right edge. A known variable
@@ -196,7 +199,8 @@ mark it as a service.
 
 **Reordering.** Drag a row anywhere on it: there is no grip, and a short move starts the drag, so a
 click still opens the row and its pencil, trash and switch still click. A badge before each row's
-icon gives its place in its group. A drag stays inside its own group: it changes where the row
+icon gives its place in its group, counting the built-in Send first message row as 1 in On task
+enter, which does not drag. A drag stays inside its own group: it changes where the row
 sits, never when it runs. To change when it runs, open the row and set its Trigger.
 
 **The agent starts by itself.** Nothing in the list starts the agent, and there is no Start agent
@@ -231,7 +235,8 @@ any column, on enter, turn end or exit, and a drag into a column sends it no col
 Kangentic does not approve its plans either: in a column with **Plan approval** set to Automatic,
 the plan waits for you, and once you approve it the task moves on per **After Plan Mode** as usual.
 The column's agent settings, manual drags and **Run again** still work, and so does the task's own
-command. The card shows an **Automations paused** strip across its top, and so does its card in
+command. A first agent still opens on the column's first message, which is the task's opening, not
+a row that runs. The card shows an **Automations paused** strip across its top, and so does its card in
 the [Agent Monitor](agent-monitor.md#agent-monitor), whose list row and table mark it too. The run log records
 each skipped automation with "Automations are paused for this task." Choose **Resume automations**
 to turn them back on; nothing that was skipped is replayed. Adding the task to a workflow resumes
@@ -244,6 +249,34 @@ An agent can do the same for its own task with `kangentic_update_task`'s `automa
 they are shared with your team through git. The column header shows the automations mark (a
 column with a cog) and the count of automations that will run there, and **All columns** in the Column Manager shows
 every column's counts side by side, and whether each column runs one agent at a time.
+
+## The first message
+
+Every column that starts agents (not To Do or Done, and with "Start an agent here" on) shows
+**Send first message** first under On task enter, numbered 1, with a **Built-in** pill. It is what a
+task's first agent in the column opens on: a task created or promoted into the column, or moved in
+from To Do. A move from any other column never sends it, because that agent already has the task.
+
+- **The default** is `{{task_xml}}{{workflow_xml}}{{attachments}}`: the task's title and
+  description, a workflow task's instructions, and its attachment paths. It is what a first agent
+  always got, and the row reads "Sends the task's title, description and attachments".
+- **Rewording it.** Click the row or its pencil. The Edit automation dialog opens trimmed to the one
+  thing you can change: Name and Trigger ("On task enter, a task's first agent only") are fixed, and
+  the Action is a Send message whose only field is the Message, with the template variables a task's
+  opening can use. **Reset to default** puts the default back. A reworded message replaces the
+  default, so `/opsx-apply {{title}}` starts the agent on a slash command and the description stays
+  on the card. Leaving out `{{workflow_xml}}` drops a workflow task's instructions for running on its
+  own, and the Message field's info tip says so.
+- **It cannot be dragged or deleted.** Where other rows have the trash, it shows a Reset button,
+  and only once the message is reworded.
+- **A slash command runs alone.** Nothing is added after a first message that is a slash command,
+  since it would become the command's arguments. An `immediate` column message and any held
+  messages go after its turn.
+- **Off.** Its switch turns it off, and the column's own first On task enter message opens the
+  task's first agent instead, a slash command included. That is how a column makes one of its own
+  rows the first message. With no message row, the agent starts with no prompt.
+- **One per column.** Every Board Profile shares it, so the pane is read-only under a profile, and
+  it is saved to `kangentic.json` with the column's automations.
 
 ## Reorder Columns
 

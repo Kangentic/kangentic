@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Column tools
-description: "Reading and editing board columns over MCP: list_columns and get_column_detail output, update_column and create_column parameters (autoSpawn, session track, planApproval, model and effort overrides), the cross-project no-reconcile rule, and what delete_column refuses."
+description: "Reading and editing board columns over MCP: list_columns and get_column_detail output, update_column and create_column parameters (autoSpawn, session track, planApproval, the first message, model and effort overrides), the cross-project no-reconcile rule, and what delete_column refuses."
 tags: [mcp, columns, board]
 sources:
   - resource: src/main/agent/mcp-http/task-tools.ts
@@ -66,6 +66,11 @@ is the one middle case: it prints only alongside an
 `autoCommand`, since it does nothing without one. In `data`, `maxAgents` carries the column's
 limit, and `null` when there is none.
 
+On every column but To Do and Done, `Send first message` always prints, as `on` or `off` and then
+the message, or `default (...)` with the default spelled out. `data.firstMessageEnabled` carries
+the switch and `data.firstMessage` the message the row sends, the default text included, so it is
+never `null` there even though `null` is how a call asks for the default.
+
 Also returns `taskOrder`: the column's tasks top to bottom, each with its `position` (the
 zero-based ordinal slot described under [kangentic_list_tasks](task-read-tools.md#kangentic_list_tasks)). That makes
 this a complete read-before-write call for
@@ -101,6 +106,8 @@ The role columns (To Do, Done) are editable here like any other: rename, describ
 | `permissionMode` | string \| null | No | One of: `default`, `plan`, `acceptEdits`, `dontAsk`, `bypassPermissions`, `auto`. `null` uses project default. |
 | `handoffContext` | boolean | No | Enable multi-agent handoff context preservation when entering this column |
 | `maxAgents` | number \| null | No | How many agents run in this column at once. Other tasks wait and start in the order they entered the column. `1` runs one at a time; `null` removes the limit. Below 1 is refused |
+| `firstMessageEnabled` | boolean | No | Whether the column's built-in Send first message row is on. It is what a task's first agent here opens on: a task created or promoted into the column, or moved in from To Do. Off, the column's own first On enter message opens instead, a slash command included. Refused on To Do and Done. See [The column's first message](../../architecture/automations/transition-engine.md#the-columns-first-message) |
+| `firstMessage` | string \| null | No | That row's message, with template variables (e.g. `"/opsx-apply {{title}}"`), max 4000 chars. `null` restores the default, `{{task_xml}}{{workflow_xml}}{{attachments}}`, and so does a blank message or the default spelled out. Refused on To Do and Done |
 | `sessionTarget` | string | No | `main` or `isolated`. Which session a task runs on here: `main` continues the task's own conversation, `isolated` gives the column its own, keyed to the column. Not nullable, since the underlying column is NOT NULL: pass `"main"` to go back to the default. |
 | `sessionSpawnStrategy` | string | No | `create_or_resume` or `always_spawn_new`. What the column does with that session on entry. Not nullable; pass `"create_or_resume"` to go back to the default. |
 | `planExitTargetColumn` | string \| null | No | Column to auto-move the task to when an agent in plan mode exits planning. `null` disables. |
@@ -158,6 +165,8 @@ every lane, including the archived Done lane.
 | `permissionMode` | string | No | One of: `default`, `plan`, `acceptEdits`, `dontAsk`, `bypassPermissions`, `auto` |
 | `handoffContext` | boolean | No | Enable multi-agent handoff context preservation when entering this column |
 | `maxAgents` | number \| null | No | How many agents run in this column at once. See [kangentic_update_column](#kangentic_update_column). |
+| `firstMessageEnabled` | boolean | No | Whether the built-in Send first message row is on. Defaults to `true`. See [kangentic_update_column](#kangentic_update_column). |
+| `firstMessage` | string \| null | No | That row's message, max 4000 chars. Omit or pass `null` for the default. See [kangentic_update_column](#kangentic_update_column). |
 | `sessionTarget` | string | No | `main` (default) or `isolated`. `isolated` gives the column its own conversation instead of continuing the task's. |
 | `sessionSpawnStrategy` | string | No | `create_or_resume` or `always_spawn_new`. Defaults to `always_spawn_new` when `sessionTarget` is `isolated`, `create_or_resume` otherwise. |
 | `planExitTargetColumn` | string | No | Column to auto-move the task to when an agent in plan mode exits planning |

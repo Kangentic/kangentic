@@ -170,3 +170,30 @@ describe('ImportSourceStore.add with a prepared source', () => {
     expect(added.label).toBe('Trello: site.example|project = X');
   });
 });
+
+describe('ImportSourceStore: a typed name, and a source type this build no longer has', () => {
+  it('saves a typed name as the source\'s name, and renames it without touching its repository', () => {
+    const added = store.add(TEST_SOURCE, 'https://trello.com/b/abc123', undefined, undefined, '  OpenSpec changes ');
+    expect(added.label).toBe('OpenSpec changes');
+
+    const renamed = store.update(added.id, { taskLabel: 'openspec', name: 'Changes' });
+    expect(renamed).toMatchObject({ label: 'Changes', repository: 'trello.com/b/abc123', taskLabel: 'openspec' });
+    // A blank name keeps the one it has.
+    expect(store.update(added.id, { taskLabel: 'openspec', name: '   ' })?.label).toBe('Changes');
+  });
+
+  // Repository folder was removed (#965). A saved one is dropped, not shown as a
+  // row that can no longer import. Red trigger: return the file's list unfiltered.
+  it('drops a saved source whose type has no adapter any more, and leaves it out of the next write', () => {
+    const dir = path.join(tmpDir, '.kangentic');
+    fs.mkdirSync(dir, { recursive: true });
+    const folder = { id: 'old', source: 'repo_folder', label: 'openspec/changes', repository: 'openspec/changes', url: 'openspec/changes', createdAt: '2026-11-01T00:00:00.000Z' };
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ importSources: [folder] }));
+
+    expect(store.list()).toEqual([]);
+
+    store.add(TEST_SOURCE, 'https://trello.com/b/abc123');
+    const written = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf-8')) as { importSources: Array<{ source: string }> };
+    expect(written.importSources.map((source) => source.source)).toEqual([TEST_SOURCE]);
+  });
+});

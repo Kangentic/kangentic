@@ -21,34 +21,50 @@ import { RefusalError } from '../../../shared/refusal';
  * `condition` holding both `text` and `agent`. The export stamps 2 only on a
  * file that uses one of them (`fileFormatVersionFor`), so a board without them
  * stays format 1 and a teammate on an older build keeps saving it.
+ *
+ * Format 3 (#965) added a column's `automations.firstMessage`, the built-in
+ * "Send first message" row. Stamped only on a file where some column changed
+ * it from the default, for the same reason.
  */
-export const CURRENT_VERSION = 2;
+export const CURRENT_VERSION = 3;
 
 /** The last format that wrote none of format 2's keys. */
 const FORMAT_WITHOUT_CONDITION_LINES = 1;
 
+/** The format that added the Condition's Task lines and its two kinds. */
+const FORMAT_WITH_CONDITION_LINES = 2;
+
+/** The format that added `automations.firstMessage`. */
+const FORMAT_WITH_FIRST_MESSAGE = 3;
+
+/** A column's first message, under its `automations` (see `BoardFirstMessageConfig`). */
+export const FIRST_MESSAGE_FILE_KEY = 'firstMessage';
+
 /**
  * The format a file of these columns needs: the oldest one that can hold
- * everything in them. Format 2 only when some row has a `filter`, or a
- * `condition` with both kinds, since an older build reads either one as a
- * guard it does not know and keeps its column instead.
+ * everything in them. Format 3 when some column carries a first message.
+ * Format 2 when some row has a `filter`, or a `condition` with both kinds,
+ * since an older build reads either one as a guard it does not know and keeps
+ * its column instead.
  */
 export function fileFormatVersionFor(columns: readonly BoardColumnConfig[]): number {
+  let version = FORMAT_WITHOUT_CONDITION_LINES;
   for (const column of columns) {
     const automations: unknown = column.automations;
     if (!isJsonObject(automations)) continue;
+    if (automations[FIRST_MESSAGE_FILE_KEY] !== undefined) return FORMAT_WITH_FIRST_MESSAGE;
     for (const fileKey of Object.values(AUTOMATION_TRIGGER_FILE_KEYS)) {
       const group: unknown = automations[fileKey];
       if (!Array.isArray(group)) continue;
       for (const row of group) {
         if (!isJsonObject(row)) continue;
-        if (row.filter !== undefined) return CURRENT_VERSION;
+        if (row.filter !== undefined) version = FORMAT_WITH_CONDITION_LINES;
         const condition: unknown = row.condition;
-        if (isJsonObject(condition) && 'text' in condition && 'agent' in condition) return CURRENT_VERSION;
+        if (isJsonObject(condition) && 'text' in condition && 'agent' in condition) version = FORMAT_WITH_CONDITION_LINES;
       }
     }
   }
-  return FORMAT_WITHOUT_CONDITION_LINES;
+  return version;
 }
 export const TEAM_FILE = 'kangentic.json';
 export const LOCAL_FILE = 'kangentic.local.json';

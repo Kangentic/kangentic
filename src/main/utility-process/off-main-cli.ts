@@ -75,6 +75,8 @@ export interface OffMainCliOptions {
   /** The command is a user's own (a script, a shortcut command), which the
    *  host never refuses to start (`PtyHostCliSpawnParams.userCommand`). */
   userCommand?: boolean;
+  /** Windows: pass `args` as written (`PtyHostCliSpawnParams.windowsVerbatimArguments`). */
+  windowsVerbatimArguments?: boolean;
   /** Dev builds: who asked for the run, set by `spawnOffMainCli` for the
    *  host's spawn span (`spawn-caller.ts`). */
   caller?: string;
