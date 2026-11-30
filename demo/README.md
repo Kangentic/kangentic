@@ -1199,7 +1199,12 @@ is held to three things (`tests/captures/helpers/poster-gate.ts`):
 - **Terminals.** Every terminal is on the poster's grid and its rect is the poster's size within
   1 px. At a poster's scale its place is held within 1 px too; at another it drifts with the text
   above it (1.33 px at 150 percent on `workflow-draft`), so only its size is. xterm paints a
-  canvas, so no text node shows a terminal's layout.
+  canvas, so no text node shows a terminal's layout. A terminal that an opaque element covers at
+  every point of a 5 by 5 grid over it is not measured, since no visitor reads its grid. The
+  board's bottom panel under a maximized task window or the tiled Command Terminal is one. Under
+  `task-mcp`'s window that panel is held, and in v0.66.0 it came up 161 by 10 on Windows and
+  macOS against Linux's 161 by 9 at 200 percent (run 46438568666). A translucent backdrop, such
+  as the one the Command Terminal dims the board with, is no cover.
 - **Pixels**, where a poster exists at that scale: nothing may differ beyond what pixelmatch reads
   as antialiasing (`PIXEL_COMPARISON`). On Linux, where the posters are shot, every pixel counts,
   so this leg fails on a change in how text itself is drawn. On Windows and macOS every pixel
@@ -1227,7 +1232,7 @@ its retry when a clock ticked. The gate now runs with `--fail-on-flaky-tests`, s
 passes only on its retry fails.
 
 `GATE_KNOWN_DIFFERENCES` names what differs from the poster for a reason the gate knows, and each
-run prints it:
+run prints it. A scene can name more than one, and each is skipped only where its own rule says:
 
 - The Knowledge Graph's maps settle their camera a little differently on each boot, so the set of
   conversation titles a map labels differs too. Their labels (the text under
@@ -1237,11 +1242,17 @@ run prints it:
   xterm conforms it to the largest type its pane takes at each display's own cell. Its terminals
   are held at the poster's scale only. Holding one grid instead left the pane an empty band at 125
   and 200 percent, the posters' own scale included, so the fill was kept.
+- The Browser scenes (`browser`, `browser-annotations`) hold their terminal too since v0.66.0. The
+  pane's guest stays 878 px for the recorded Send, so the app rail's 64 px came out of the
+  terminal, which went from 117 columns at the configured type to about 105, under the 113 the
+  tiled recording needs. It is 115 columns at 200 percent, 119 at 150, 123 at 125 and 127 at 100
+  (run 46438568666).
 - The Activity overlay draws each session's timeline up to the frame's running clock, so its bars
   end a few pixels further along on a slower runner. Its pixels are not held; its text is.
 - `browser-annotations` draws its badges' numbers in `system-ui` inside a closed shadow root, which
   keeps the page's CSS away from them and keeps every measure out too, so each OS draws the digit
-  in its own face where the gate cannot leave it out. Its pixels are not held; its layout is.
+  in its own face where the gate cannot leave it out. Its pixels are not held; its layout is,
+  apart from its held terminal off 200 percent.
 - `workflow-draft`, `settings-privacy` and the two redis scenes
   (`ssh-remote-project`, `ssh-remote-host`) break one long text a word differently at 125 or 150
   percent, where a sub-pixel difference moves one break. Chromium lays text out with fractional

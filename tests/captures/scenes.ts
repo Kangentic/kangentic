@@ -1727,9 +1727,11 @@ export const SCENES: Record<string, SceneDefinition> = {
   // subject and the terminal beside it is context, and giving the terminal the width its native
   // type needs squeezes the subject instead (the address bar and the note field truncate, a split
   // diff clips mid-line). A pane that narrow is shown better by the tiled recording (the seed's
-  // layoutFor): about 110 to 118 columns against its 115, so at the configured type where the pane
-  // is at least 113 columns and at about 0.85 of it where it is narrower, rather than the single
-  // at 0.67. Either way it fills the tall pane with the rows above the recording's screen. The
+  // layoutFor) than by the single at 0.67: at the configured type where the pane is at least 113
+  // columns against its 115, and held at a smaller type where it is narrower. Beside the Browser
+  // pane's 878px guest and the 64px app rail it is about 105, so it is held at about 0.92, and a
+  // held grid follows each display's cell (the poster gate's GATE_KNOWN_DIFFERENCES). Either way it
+  // fills the tall pane with the rows above the recording's screen. The
   // seed's floor (HOLD_MIN_SCALE in demo-dataset.ts) is what keeps that context legible: below 0.6
   // the terminal would keep the configured type, which in a narrow pane cuts every row at the edge.
   browser: {
@@ -2081,8 +2083,8 @@ export const SCENES: Record<string, SceneDefinition> = {
   'command-terminal': {
     name: 'command-terminal',
     reach: 'boot',
-    description: 'The Command Terminal panel over the blurred board, its one terminal on the contoso terminal session the dataset seeds. The layer\'s open state is component state, so it is one click on the title bar\'s toggle, which the choreography plays up to its pose; the panel\'s rect is the one-terminal place in the global commandTerminalPanelByShape, fitted so the terminal beside the rail is as wide as the session\'s recording, like the task window. The sample install has no ended terminal conversations, so the rail shows no Earlier list, which is what the desktop shows a project in that state. The command-terminal-earlier scene shows the list, from conversations only it seeds.',
-    alt: 'The Command Terminal panel open over the blurred board, a rail with Add terminal beside a terminal running Claude Code in the project root, which has just summarized the repository and listed its npm scripts.',
+    description: 'The Command Terminal panel over the dimmed board, its one terminal on the contoso terminal session the dataset seeds. The layer\'s open state is component state, so it is one click on the title bar\'s toggle, which the choreography plays up to its pose; the panel\'s rect is the one-terminal place in the global commandTerminalPanelByShape, fitted so the terminal beside the rail is as wide as the session\'s recording, like the task window. The sample install has no ended terminal conversations, so the rail shows no Earlier list, which is what the desktop shows a project in that state. The command-terminal-earlier scene shows the list, from conversations only it seeds.',
+    alt: 'The Command Terminal panel open over the dimmed board, a rail with Add terminal beside a terminal running Claude Code in the project root, which has just summarized the repository and listed its npm scripts.',
     config: { commandTerminalWorkspace: commandTerminalWorkspace(), commandTerminalPanelByShape: commandTerminalPanelPlaces(true) },
     ready: COMMAND_TERMINAL_WINDOW,
     // A person opening one: the pointer rests on the title bar's toggle, whose tip names the
