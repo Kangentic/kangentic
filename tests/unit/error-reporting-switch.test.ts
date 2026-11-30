@@ -1353,8 +1353,11 @@ describe('SENTRY_STACK_FRAME_LIMIT against the installed Sentry SDK', () => {
     // node line parser, the one main's events go through. Running it on a
     // stack deeper than any plausible cap reads the cap off real code; the
     // file that used to hold the constant (build/cjs/utils/stacktrace.js) went
-    // away when core moved to a rolldown build in 11.13.0.
-    const { defaultStackParser } = requireFromTest('@sentry/node') as typeof import('@sentry/node');
+    // away when core moved to a rolldown build in 11.13.0. @sentry/node is not a
+    // direct dependency, so it resolves from @sentry/electron's own install:
+    // that is the copy main ships, wherever npm places it.
+    const requireFromSentryElectron = createRequire(requireFromTest.resolve('@sentry/electron/main'));
+    const { defaultStackParser } = requireFromSentryElectron('@sentry/node') as typeof import('@sentry/node');
     const stackDepth = SENTRY_STACK_FRAME_LIMIT * 3;
     const stack = ['Error: deep'];
     for (let frameIndex = 0; frameIndex < stackDepth; frameIndex++) {
