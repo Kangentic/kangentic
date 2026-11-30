@@ -264,10 +264,12 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(item(page, 'app-rail-projects')).toHaveAccessibleDescription(/^Hide projects/);
       await expect(resizeHandle).toHaveCount(1);
       await expect(panelInner).not.toHaveAttribute('inert');
+      const panelWidth = () => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width));
+      const openWidth = await panelWidth();
       await item(page, 'app-rail-projects').click();
       await expect(sidebar).toHaveAttribute('data-open', 'false');
       // Closed, the panel has no width: there is no strip left behind.
-      await expect.poll(() => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width))).toBe(0);
+      await expect.poll(panelWidth).toBe(0);
       await expect(item(page, 'app-rail-projects')).toHaveAccessibleDescription(/^Show projects/);
       // Closed, Tab cannot reach what is off screen and there is no edge to drag.
       await expect(panelInner).toHaveAttribute('inert', '');
@@ -277,6 +279,9 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(panelInner).not.toHaveAttribute('inert');
       await expect(resizeHandle).toHaveCount(1);
       // The panel's own chevron closes it too, and the rail brings it back.
+      // `data-open` flips before the panel has its width, and while it widens the
+      // chevron is clipped and can move out from under the click.
+      await expect.poll(panelWidth).toBe(openWidth);
       await page.locator('[data-testid="sidebar-collapse-button"]').click();
       await expect(sidebar).toHaveAttribute('data-open', 'false');
       await item(page, 'app-rail-projects').click();
