@@ -17,17 +17,17 @@ msgstr "«{name}»"
 msgid "\"{search}\""
 msgstr "«{search}»"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (needs you)} other {# Command Terminals running (needs you)}}"
 msgstr "{count, plural, one {# командный терминал запущен (требуется внимание)} few {# командных терминала запущено (требуется внимание)} many {# командных терминалов запущено (требуется внимание)} other {# командного терминала запущено (требуется внимание)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (resting)} other {# Command Terminals running (resting)}}"
 msgstr "{count, plural, one {# командный терминал запущен (простаивает)} few {# командных терминала запущено (простаивают)} many {# командных терминалов запущено (простаивают)} other {# командного терминала запущено (простаивают)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, one {# командный терминал запущен (работает)} few {# командных терминала запущено (работают)} many {# командных терминалов запущено (работают)} other {# командного терминала запущено (работают)}}"
@@ -51,21 +51,6 @@ msgstr "Простаивают: {idleCount}"
 #, fuzzy
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "Простаивают: {idleCount}, думают: {thinkingCount}"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (needs you)"
-msgstr "{projectName}, запущены командные терминалы (требуется ваше участие)"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (resting)"
-msgstr "{projectName}, запущены командные терминалы (в ожидании)"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (working)"
-msgstr "{projectName}, запущены командные терминалы (в работе)"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 #, fuzzy
@@ -137,8 +122,8 @@ msgstr "Параметры группы (или щелчок правой кно
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
-msgid "Hide sidebar"
-msgstr "Скрыть боковую панель"
+msgid "Hide projects"
+msgstr "Скрыть проекты"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -170,11 +155,6 @@ msgstr "Переместить вверх"
 #, fuzzy
 msgid "New group"
 msgstr "Новая группа"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "New project"
-msgstr "Новый проект"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -236,11 +216,6 @@ msgstr "Переименовать"
 #, fuzzy
 msgid "Search projects..."
 msgstr "Поиск проектов..."
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "Show sidebar"
-msgstr "Показать боковую панель"
 
 #: src/renderer/components/sidebar/project-sidebar/HostChip.tsx
 #, fuzzy

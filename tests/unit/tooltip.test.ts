@@ -88,6 +88,24 @@ describe('placeTip', () => {
     const placement = placeTip(anchorAt(485, 400), { width: 1200, height: 24 }, VIEWPORT);
     expect(placement.left).toBe(VIEWPORT_PADDING);
   });
+
+  it('puts a tip that asks for the right beside the trigger, centred on its height', () => {
+    // A rail tile: 56 by 48, 4px in from the window's left edge.
+    const placement = placeTip(anchorAt(4, 200, 56, 48), { width: 160, height: 28 }, VIEWPORT, 'right');
+    expect(placement).toEqual({ left: 4 + 56 + TIP_OFFSET, top: 200 + 24 - 14, side: 'right' });
+  });
+
+  it('keeps a tip beside its trigger inside the window at the top and the foot', () => {
+    const atTop = placeTip(anchorAt(4, 0, 56, 20), { width: 160, height: 60 }, VIEWPORT, 'right');
+    expect(atTop).toMatchObject({ side: 'right', top: VIEWPORT_PADDING });
+    const atFoot = placeTip(anchorAt(4, 790, 56, 10), { width: 160, height: 60 }, VIEWPORT, 'right');
+    expect(atFoot).toMatchObject({ side: 'right', top: VIEWPORT.height - VIEWPORT_PADDING - 60 });
+  });
+
+  it('falls back to above when the window has no room beside the trigger', () => {
+    const placement = placeTip(anchorAt(900, 400, 56, 48), { width: 160, height: 28 }, VIEWPORT, 'right');
+    expect(placement.side).toBe('above');
+  });
 });
 
 describe('tipDescription', () => {

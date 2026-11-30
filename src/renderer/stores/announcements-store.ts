@@ -3,10 +3,8 @@ import { refreshPinnedStore } from './hmr-store-pin';
 import {
   countUnreadAnnouncements,
   markArchiveEntryRead,
-  reconcileOpenDialog,
   type Announcement,
   type AnnouncementArchiveEntry,
-  type AnnouncementDialogSource,
 } from '../../shared/announcements';
 
 interface AnnouncementsState {
@@ -17,19 +15,17 @@ interface AnnouncementsState {
    *  round-trip and the dismissal prune can see the full active set. */
   active: Announcement[];
   /** The local archive, most recently seen first: every announcement ever active
-   *  for this client, plus read-state. Backs the megaphone's history list and
-   *  its unread badge, and unlike `active` it is populated from disk at mount,
-   *  so it is non-empty during the 10s before the first poll and while
-   *  offline. */
+   *  for this client, plus read-state. Backs the Announcements page and the
+   *  unread badge on the rail's News item, and unlike `active` it is populated
+   *  from disk at mount, so it is non-empty during the 10s before the first
+   *  poll and while offline. */
   history: AnnouncementArchiveEntry[];
-  /** The announcement the "Learn more" dialog is showing; null = closed. */
-  dialogAnnouncement: Announcement | null;
-  /** Where the open dialog was opened from. Load-bearing: receiveActive
-   *  reconciles a 'banner' dialog against the active list but must leave a
-   *  'history' one alone. */
-  dialogSource: AnnouncementDialogSource | null;
-  /** Whether the megaphone's history dialog is showing. */
-  historyOpen: boolean;
+  /** Whether the Announcements page is showing. Never persisted: a restart
+   *  opens on the board, as it does for every page beside the rail. */
+  pageOpen: boolean;
+  /** The Earlier card opened in place on the page; null = none. The latest
+   *  announcement is always written out in full, so it is never this id. */
+  expandedId: string | null;
 
   /** Pull the current active list (app mount and HMR resync, Pattern B). */
   loadActive: () => Promise<void>;
@@ -39,12 +35,16 @@ interface AnnouncementsState {
   receiveActive: (active: Announcement[]) => void;
   /** Called from the announcements:changed IPC push. */
   receiveHistory: (history: AnnouncementArchiveEntry[]) => void;
-  openDialog: (announcement: Announcement, source: AnnouncementDialogSource) => void;
-  closeDialog: () => void;
+  /** Show the page. With an id (the banner's "Learn more"), that announcement
+   *  is marked read and, when it is not the latest, opened in place. */
+  openPage: (announcementId?: string) => void;
+  closePage: () => void;
+  /** The rail's News item: open the page, or close it when it is showing. */
+  togglePage: () => void;
+  /** Open an Earlier card in place, or close the one that is open. */
+  toggleExpanded: (announcementId: string) => void;
   /** Stamp an archive entry read. Optimistic, then fire-and-forget over IPC. */
   markRead: (announcementId: string) => void;
-  openHistory: () => void;
-  closeHistory: () => void;
 }
 
 /**
@@ -60,11 +60,11 @@ export function selectBannerAnnouncement(
 }
 
 /**
- * The megaphone badge count: unread archive entries.
+ * The News badge count: unread archive entries.
  *
  * Deliberately NOT filtered by dismissal. Dismissed hides the banner; read
  * silences the badge. A dismissed-but-unread announcement still counts, because
- * the megaphone means "there is something you have not read".
+ * the badge means "there is something you have not read".
  */
 export function selectUnreadAnnouncementCount(history: AnnouncementArchiveEntry[]): number {
   return countUnreadAnnouncements(history);
@@ -73,18 +73,13 @@ export function selectUnreadAnnouncementCount(history: AnnouncementArchiveEntry[
 const announcementsStoreInitializer: StateCreator<AnnouncementsState> = (set, get) => ({
   active: [],
   history: [],
-  dialogAnnouncement: null,
-  dialogSource: null,
-  historyOpen: false,
+  pageOpen: false,
+  expandedId: null,
 
   loadActive: async () => {
     // Optional chaining: during Vite HMR full reloads the preload bridge may
     // predate this namespace (see the onPathMissing note in App.tsx).
     const active = await window.electronAPI.announcements?.getActive();
-    // Route through receiveActive so BOTH entry points apply the same
-    // dialog reconciliation: an HMR resync re-pull (Pattern B) that finds the
-    // open dialog's announcement gone must close it exactly like the push
-    // path does, not leave it rendering withdrawn content.
     if (active) get().receiveActive(active);
   },
 
@@ -93,33 +88,48 @@ const announcementsStoreInitializer: StateCreator<AnnouncementsState> = (set, ge
     if (history) get().receiveHistory(history);
   },
 
-  receiveActive: (active) => {
-    const { dialogAnnouncement, dialogSource } = get();
-    // A banner-opened dialog for an announcement that just left the active set
-    // (expired or retracted upstream) closes rather than lingering over content
-    // the feed withdrew. A history-opened one survives: history exists to show
-    // announcements that are no longer active, and this path runs on every poll
-    // AND every HMR resync, so reconciling it would close the dialog out from
-    // under the user on every renderer edit in dev.
-    const keptDialog = reconcileOpenDialog(dialogAnnouncement, dialogSource, active);
-    set({
-      active,
-      dialogAnnouncement: keptDialog,
-      dialogSource: keptDialog ? dialogSource : null,
-    });
+  // The page reads the archive, which keeps an announcement after the feed
+  // withdraws it, so a new active list never closes anything.
+  receiveActive: (active) => set({ active }),
+
+  // `openPage(id)` can run before the archive loads, when it cannot tell that
+  // the id is the latest. The latest is written out in full and is never an
+  // open Earlier card, so an archive that puts the open id first lets go of it.
+  receiveHistory: (history) => set((state) => ({
+    history,
+    expandedId: state.expandedId !== null && state.expandedId === history[0]?.announcement.id
+      ? null
+      : state.expandedId,
+  })),
+
+  openPage: (announcementId) => {
+    if (announcementId === undefined) {
+      set({ pageOpen: true });
+      return;
+    }
+    // The banner names its announcement, so reading it is the user's ask
+    // whether or not the archive has loaded yet (`markRead` writes either way).
+    get().markRead(announcementId);
+    const latestId = get().history[0]?.announcement.id;
+    set({ pageOpen: true, expandedId: announcementId === latestId ? null : announcementId });
   },
 
-  receiveHistory: (history) => set({ history }),
+  closePage: () => set({ pageOpen: false, expandedId: null }),
 
-  openDialog: (announcement, source) => {
-    // Opening from ANY entry point marks it read: the badge tracks what the
-    // user has seen, and both the banner's "Learn more" and a history row show
-    // the same full content.
-    get().markRead(announcement.id);
-    set({ dialogAnnouncement: announcement, dialogSource: source });
+  togglePage: () => {
+    if (get().pageOpen) get().closePage();
+    else get().openPage();
   },
 
-  closeDialog: () => set({ dialogAnnouncement: null, dialogSource: null }),
+  toggleExpanded: (announcementId) => {
+    if (get().expandedId === announcementId) {
+      set({ expandedId: null });
+      return;
+    }
+    // Opening a card shows its full content, which is what read means.
+    get().markRead(announcementId);
+    set({ expandedId: announcementId });
+  },
 
   markRead: (announcementId) => {
     const { history } = get();
@@ -140,9 +150,6 @@ const announcementsStoreInitializer: StateCreator<AnnouncementsState> = (set, ge
     // dismissAnnouncement in config-store.ts).
     void window.electronAPI.announcements?.markRead(announcementId).catch(() => undefined);
   },
-
-  openHistory: () => set({ historyOpen: true }),
-  closeHistory: () => set({ historyOpen: false }),
 });
 
 const createAnnouncementsStore = () => create<AnnouncementsState>(announcementsStoreInitializer);
@@ -150,7 +157,7 @@ const createAnnouncementsStore = () => create<AnnouncementsState>(announcementsS
 // HMR instance pinning (Pattern E, see .claude/rules/hmr-patterns.md): this
 // module's only runtime export is the non-component hook, so it is not a
 // React Fast Refresh boundary. Pin the instance in `import.meta.hot.data` so
-// a Fast Refresh cannot hand a second store to the banner while the dialog
+// a Fast Refresh cannot hand a second store to the banner while the page
 // stays subscribed to the first.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 const preservedAnnouncementsStore: ReturnType<typeof createAnnouncementsStore> | undefined = import.meta.hot?.data?.announcementsStore;

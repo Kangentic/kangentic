@@ -17,17 +17,17 @@ msgstr "\"{name}\""
 msgid "\"{search}\""
 msgstr "\"{search}\""
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (needs you)} other {# Command Terminals running (needs you)}}"
 msgstr "{count, plural, one {# Komut Terminali çalışıyor (sizi bekliyor)} other {# Komut Terminali çalışıyor (sizi bekliyor)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (resting)} other {# Command Terminals running (resting)}}"
 msgstr "{count, plural, one {# Komut Terminali çalışıyor (boşta)} other {# Komut Terminali çalışıyor (boşta)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, one {# Komut Terminali çalışıyor (işlem yapıyor)} other {# Komut Terminali çalışıyor (işlem yapıyor)}}"
@@ -51,21 +51,6 @@ msgstr "{idleCount} boşta"
 #, fuzzy
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "{idleCount} boşta, {thinkingCount} düşünüyor"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (needs you)"
-msgstr "{projectName}, Komut Terminalleri çalışıyor (sizi bekliyor)"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (resting)"
-msgstr "{projectName}, Komut Terminalleri çalışıyor (beklemede)"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (working)"
-msgstr "{projectName}, Komut Terminalleri çalışıyor (çalışıyor)"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 #, fuzzy
@@ -137,8 +122,8 @@ msgstr "Grup seçenekleri (veya sağ tıklayın)"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
-msgid "Hide sidebar"
-msgstr "Kenar çubuğunu gizle"
+msgid "Hide projects"
+msgstr "Projeleri gizle"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -170,11 +155,6 @@ msgstr "Yukarı taşı"
 #, fuzzy
 msgid "New group"
 msgstr "Yeni grup"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "New project"
-msgstr "Yeni proje"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -236,11 +216,6 @@ msgstr "Yeniden adlandır"
 #, fuzzy
 msgid "Search projects..."
 msgstr "Projelerde ara..."
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "Show sidebar"
-msgstr "Kenar çubuğunu göster"
 
 #: src/renderer/components/sidebar/project-sidebar/HostChip.tsx
 #, fuzzy

@@ -7,32 +7,54 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: tr\n"
 
-#: src/renderer/components/announcements/AnnouncementHistoryDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
 msgid "Announcements"
 msgstr "Duyurular"
 
-#: src/renderer/components/announcements/AnnouncementDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
-msgid "Close"
-msgstr "Kapat"
+msgid "Close announcements"
+msgstr "Duyuruları kapat"
 
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 #, fuzzy
 msgid "Dismiss announcement"
 msgstr "Duyuruyu kapat"
 
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgctxt "announcements heading"
+msgid "Earlier"
+msgstr "Önceki"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgctxt "announcements heading"
+msgid "Latest"
+msgstr "En yeni"
+
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 #, fuzzy
 msgid "Learn more"
 msgstr "Daha fazla bilgi"
 
-#: src/renderer/components/announcements/AnnouncementHistoryDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgid "New"
+msgstr "Yeni"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
 msgid "No announcements yet. Product news shows up here as it is published."
 msgstr "Henüz duyuru yok. Ürün haberleri yayımlandıkça burada görünür."
 
-#: src/renderer/components/announcements/AnnouncementDialog.tsx
+#: src/renderer/components/announcements/AnnouncementContent.tsx
 #, fuzzy
 msgid "QR code: {linkLabel}"
 msgstr "QR kodu: {linkLabel}"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgid "Read"
+msgstr "Okundu"

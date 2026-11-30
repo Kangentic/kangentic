@@ -536,7 +536,7 @@ in one Sentry org, one triage surface.
   panel, `panel`, the surface's English name. The component stack goes in a context: component
   names only, never props or text. No boundary reports from its own `componentDidCatch`, so a catch
   is one event. Each surface of the main window has its own boundary (`SurfaceBoundary`: the
-  board, sidebar, title bar, terminal panel, backlog, status bar, settings, search and the Command
+  board, sidebar, app rail, title bar, terminal panel, backlog, status bar, settings, search and the Command
   Terminal layer), and so does each task window, so one throw no longer unmounts every terminal.
   `ErrorBoundary` and `PanelErrorBoundary` also keep the Aptabase funnel.
 - **A first event answers four questions.** Sentry DESKTOP-36, 43, 46, 48, 4J and 4Q each needed

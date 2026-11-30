@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Command Terminal
-description: Why the Command Terminal is one auto-tiled panel over a second window-manager layer with main-owned slots, why it ends when its agent exits, why no pause reaches it, how ended conversations are recorded and resumed, expand and swap, its own window, naming in main, phone starts, leftover reaping, per-project branch and geometry, each terminal's Browser pane, the title-bar toggle, and the sidebar indicator.
+description: Why the Command Terminal is one auto-tiled panel over a second window-manager layer with main-owned slots, why it ends when its agent exits, why no pause reaches it, how ended conversations are recorded and resumed, expand and swap, its own window, naming in main, phone starts, leftover reaping, per-project branch and geometry, each terminal's Browser pane, the title bar's Command Terminal pill, and the sidebar indicator.
 tags: [command-terminal, window-manager, slots, design, resume]
 sources:
   - resource: src/renderer/components/command-bar/
@@ -31,6 +31,10 @@ sources:
   - resource: src/renderer/hooks/useCommandBar.ts
   - resource: src/shared/terminal-input-content.ts
   - resource: src/renderer/components/layout/TitleBar.tsx
+  - resource: src/renderer/components/layout/app-chrome.ts
+    title: The app rail's edge, where the panel's layer starts
+  - resource: src/renderer/components/layout/AppRail.tsx
+    title: Where the title bar's other buttons went
   - resource: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
   - resource: src/main/ipc/helpers/command-terminal-browser.ts
     title: A terminal's browser ends with the terminal
@@ -54,7 +58,7 @@ and a Running list of every terminal; and up to four terminals in the rest. The 
 and "Add column" do, because "New terminal" read as replacing the terminal already open. The
 panel's Maximize keeps the corners icon (`Maximize`) on purpose: each terminal's Expand uses the
 diagonal arrows (`Maximize2`) a task window's maximize does, and the two sit one above the other. The panel moves by its header, resizes from its outer edges, and maximizes
-to the area between the title bar and the status bar. A move translates the real panel and a
+to the area between the title bar and the status bar, beside the app rail. A move translates the real panel and a
 resize changes its box live, and both are saved once, on release. The first build drew a dashed
 outline during a resize and changed nothing until the release, which no other resizable window
 or panel in the app does and which made shrinking the panel hard to judge. A resize holds the
@@ -218,7 +222,8 @@ The rail opens at 300px, and its edge drags it from 200 to 400, the project side
 the drag still runs, so letting go keeps what the screen shows; dragged back past 100 it opens at
 200. The project sidebar's divider follows the same rule, one function for both
 (`resolveFoldingEdgeDrag`, `src/renderer/utils/folding-edge-drag.ts`). The rail's bottom row is its
-fold button, outlined at rest as the sidebar's "Add project" footer button is (`border-edge/60`):
+fold button, outlined at rest (`border-edge/60`, the outline the sidebar's "Add project" footer
+button has):
 open, the full row with the icon and "Hide" (`PanelLeftClose`, named "Hide rail", no tooltip since
 it carries its word); folded, the strip's icon (`PanelLeftOpen`, "Show rail" in its tooltip). The
 icon is on the same pixel in both, so a second click undoes the first without moving the pointer. The rail is one element in
@@ -792,8 +797,9 @@ Open in new window moves the panel for one project into an OS window of its own:
 and the terminals keep running throughout. The button stays off while a terminal is still
 starting: main holds that slot reserved until the start lands (a cold start's fetch and checkout
 can take seconds), so a window opened then would find no session in the slot, ask main for it,
-and be refused with `slot-taken`. The window opens at least at the app window's own 900 x 600
-floor, which holds one terminal at the pane floor beside the rail; a window too small for the
+and be refused with `slot-taken`. The window is at least 900 x 600, the app window's
+964 x 600 floor less the 64px app rail this window does not draw, which holds one terminal at the
+pane floor beside the panel's rail; a window too small for the
 grid shows one terminal expanded, as the panel does.
 
 The window is a renderer of its own with no App.tsx, which is where most of its rules come from:
@@ -1064,7 +1070,7 @@ renderer per slot, which is how a restart restore and the detached window reopen
 
 ## One title-bar toggle
 
-The title bar holds one Command Terminal control: a plain open/close **toggle**
+The title bar holds one control, and it is the Command Terminal's: a plain open/close **toggle**
 (`useCommandBar().open` / `close`, `TitleBar.tsx`'s `quick-session-button`) that never spawns a
 terminal, so there is always a discoverable one-click way to hide the panel even when it is
 maximized over the backdrop. Until the panel, a second **New terminal** button sat to its left
@@ -1085,24 +1091,48 @@ start one early.
 The toggle uses the custom `CommandTerminalIcon` glyph, not a bare lucide icon: a thin wrapper
 over `components/ActivityMark.tsx`, rendering the `terminal-idle` and `terminal-working` marks from
 `@kangentic/branding`; see [Activity Marks](activity-marks.md). It carries the aggregate activity
-tone (`tone={transientActivityTone}`).
+tone (`tone={terminalTone}`), at size 16, the control floor, because it sits on one line beside
+the pill's 12px name.
 
-The toggle is the left-most icon in the title bar's right-aligned button row, before Quick Find.
-That row is right-anchored: a `flex-1` spacer eats the space to its left, so an element's
-on-screen distance from the window edge is fixed by whatever comes after it, never before it.
+The toggle is a labeled pill at the title bar's right end, before the window buttons. Until the
+app rail it was the left-most icon in a row of icon-only buttons (Quick Find, Agent Monitor,
+Knowledge Graph, Usage Stats, Announcements, Settings), whose names showed only in tooltips. Those
+moved to the app rail (`AppRail.tsx`), where each shows its name under its icon. Command Terminal
+stayed in the title bar because it is the one feature tied to the open project. The pill shows
+its name, so its tooltip never repeats it: it says what the terminals are doing, or what the next
+press does. With the panel open the pill is filled.
+
+A count badge on the pill's corner shows how many terminals run in the open project, and is
+absent at zero. It is outlined (`CountBadge variant="outline"`) and takes the tone of the most
+urgent terminal. The rail's solid badge means unread, and a terminal at rest waits on nobody, so
+the count must not read as that badge. It is the 16px `sm` size with a bold 11px digit and a
+full-strength ring. It first shipped to the preview at the solid badge's 14px with a 60 percent
+ring, and the owner could not make the digit out.
+
+The pages the rail opens (Agent Monitor, Knowledge Graph, Usage Stats, Announcements) slide out
+from the rail's edge. They used the Settings panel's slide from the window's right side, which
+crossed the whole window toward the item that opened them. `PAGE_SLIDE_CLASS` turns the same
+keyframes round and `PAGE_SHELL_CLASS` clips the slide at the rail (`app-chrome.ts`).
+
+The panel's layer starts at the app rail's right edge (`BESIDE_RAIL_CLASS`,
+`components/layout/app-chrome.ts`), as every layer under the title bar does: the pages the rail opens,
+the board's task-window layer and a maximized dialog. So the rail stays in reach while the panel is
+up, and the backdrop never covers it.
 
 The toggle glyph's stroke color is the aggregate activity of the project's terminals
 (active-green working, attention-amber needs-you, muted rest, via the central `--kng-active` and
 `--kng-attention` tokens), and the working state blinks its whole prompt like a live shell
-cursor (`.kng-blink`, shipped with the mark). It marched a travelling dash until 2026-08-07; a
+cursor (`.kng-blink`, shipped with the mark). The pill takes a faint tint and a soft edge of that
+color and its name stays neutral, so the title bar's one control is not the window's focal point. The working glyph marched a travelling dash until 2026-08-07; a
 rounded rect cannot carry a composited travelling dash, so the working chip was redesigned
 rather than left stalling.
 
 ## The sidebar indicator
 
 The toggle reflects only the current project, so the same glyph is mirrored per project in the
-sidebar: `SidebarCommandTerminalIndicator` in each `ProjectListItem` row, plus a plain tone dot
-on `CollapsedRail`'s 28px buttons, where an arc-bearing glyph would read as broken.
+sidebar: `SidebarCommandTerminalIndicator` in each `ProjectListItem` row. The sidebar's collapsed
+strip of project initials, which drew a plain tone dot per project, went with the app rail. With
+the sidebar hidden, only the toggle shows terminal state, and only for the open project.
 
 Both the toggle and the sidebar read one shared selector, `selectCommandTerminalSummary`
 (`transient-session-slice.ts`), which derives count and tone from the unscoped `sessions` list

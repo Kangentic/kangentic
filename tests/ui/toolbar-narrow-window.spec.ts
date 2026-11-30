@@ -1,11 +1,12 @@
 /**
- * UI tests for the persistent chrome rows at the app's own minimum window size.
+ * UI tests for the persistent chrome rows at the app's own minimum window size (964x600).
  *
- * `src/main/index.ts` sets `minWidth: 900`, and nothing clamps the sidebar to the
+ * `src/main/index.ts` sets `minWidth: 964`, and nothing clamps the sidebar to the
  * window (`useSidebarResize.ts` clamps only to [200, 400]), so at the floor with a
  * saved 400px sidebar the board toolbar gets
- * `900 - 400 - 1 (border) - 4 (resize handle) = 495px` against an intrinsic row of
- * 975. Collapsed to the 36px strip it gets 859. Both are in scope here.
+ * `964 - 64 (app rail) - 400 = 500px` against an
+ * intrinsic row of 975. With the project panel closed (width 0) it gets
+ * `964 - 64 = 900`. Both are in scope here.
  *
  * Assertions are read inside `page.evaluate`, never through `boundingBox()` or
  * `toBeVisible()`: both ignore overflow clipping, so a geometry-only check passes
@@ -33,8 +34,8 @@
  *     no `overflow` property.
  *
  * Sidebar WIDTH is seedable through the mock config; COLLAPSE is not (the hook's
- * `open` is a useState frozen at mount, see collapsed-rail.spec.ts), so the
- * collapsed cases click the sidebar's own hide button. Each test puts the sidebar
+ * `open` is a useState frozen at mount), so the closed-panel cases click the
+ * sidebar's own hide button. Each test puts the sidebar
  * in its target state BEFORE the wide baseline measurement, so the only variable
  * between the two measurements is the viewport.
  *
@@ -51,7 +52,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, APP_WINDOW_FLOOR } from './helpers';
 import { TOOLTIP_DWELL_MS } from '../../src/renderer/utils/tooltip';
 
 test.describe.configure({ mode: 'parallel' });
@@ -64,9 +65,12 @@ const PROJECT_ID = 'narrow-proj';
 const LONG_LOCALE = 'ru';
 
 /** The app's own floor, from `minWidth` / `minHeight` in src/main/index.ts. */
-const FLOOR = { width: 900, height: 600 };
-/** Wide enough that every control is at its natural size, for the baseline read. */
-const WIDE = { width: 1600, height: 900 };
+const FLOOR = APP_WINDOW_FLOOR;
+/**
+ * Wide enough that every control is at its natural size, for the baseline read. The app rail
+ * takes 64px of it, so this is the old 1600 plus the rail.
+ */
+const WIDE = { width: 1664, height: 900 };
 
 /**
  * A project long enough in the name to exercise the title bar, a full set of
@@ -189,10 +193,10 @@ async function launch(backlogCount = 3, locale = 'en'): Promise<{ browser: Brows
   return { browser, page };
 }
 
-/** Collapse the sidebar to its 36px strip through the control that owns the state. */
+/** Close the project panel (width 0) through the control that owns the state. */
 async function collapseSidebar(page: Page): Promise<void> {
   await page.locator('[data-testid="sidebar-collapse-button"]').click();
-  await page.locator('[data-testid="sidebar-expand-button"]').waitFor({ state: 'attached', timeout: 5000 });
+  await expect(page.locator('[data-testid="sidebar-area"]')).toHaveAttribute('data-open', 'false');
 }
 
 async function switchToBacklog(page: Page): Promise<void> {
@@ -211,7 +215,7 @@ async function switchToWorkflows(page: Page): Promise<void> {
   await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 10000 });
   const sidebar = page.locator('[data-testid="sidebar-area"]');
   await expect(sidebar).toHaveAttribute('data-open', 'false');
-  await page.locator('[data-testid="sidebar-expand-button"]').click();
+  await page.locator('[data-testid="app-rail-projects"]').click();
   await expect(sidebar).toHaveAttribute('data-open', 'true');
   // Its width transition has run, so the row is measured beside the full 400px.
   await expect.poll(() => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width)))
@@ -510,7 +514,7 @@ async function expectRowSurvivesTheFloor(
   }
 }
 
-test.describe('Chrome rows at the 900x600 floor', () => {
+test.describe('Chrome rows at the 964x600 floor', () => {
   test('board toolbar survives the floor with the sidebar at its 400px default', async () => {
     const { browser, page } = await launch();
     try {
@@ -625,21 +629,22 @@ test.describe('Chrome rows at the 900x600 floor', () => {
   /**
    * The two-width checks above would both pass with a step chosen so badly that
    * the row breaks somewhere in between. With a 400px sidebar the toolbar's own
-   * width is the viewport minus 405, so the English range walks the container
-   * from 495 to 1045 and crosses every step in all three ladders.
+   * width is the viewport minus 469 (rail 64 plus the panel's 405), so the English
+   * range walks the container from 495 to 1045 and crosses every step in all
+   * three ladders.
    *
    * The ceiling is set by the widest step any branch has. In English that is the
    * backlog's filter controls, which keep their labels from a content box of
-   * about 1000 (a 1032px row, a 1437px viewport). Russian labels are wider, so its
-   * board sweep runs to 1650 to cross its own widest step. Stopping short leaves
+   * about 1000 (a 1032px row, a 1501px viewport). Russian labels are wider, so its
+   * board sweep runs to 1714 to cross its own widest step. Stopping short leaves
    * the widest and last-crossed step covered only by the two fixed-width tests on
    * either side of it.
    */
   for (const [view, controls, locale, ceiling] of [
-    ['board', BOARD_CONTROLS, 'en', 1450],
-    ['backlog', BACKLOG_CONTROLS, 'en', 1450],
-    ['workflows', WORKFLOWS_CONTROLS, 'en', 1450],
-    ['board', BOARD_CONTROLS, LONG_LOCALE, 1650],
+    ['board', BOARD_CONTROLS, 'en', 1514],
+    ['backlog', BACKLOG_CONTROLS, 'en', 1514],
+    ['workflows', WORKFLOWS_CONTROLS, 'en', 1514],
+    ['board', BOARD_CONTROLS, LONG_LOCALE, 1714],
   ] as const) {
     test(`the ${view} toolbar holds at every width across the ladder${locale === 'en' ? '' : ` in ${locale}`}`, async () => {
       const { browser, page } = await launch(3, locale);
@@ -650,7 +655,7 @@ test.describe('Chrome rows at the 900x600 floor', () => {
         const baseline = await settledHeight(page);
         const broken: string[] = [];
 
-        for (let width = 900; width <= ceiling; width += 25) {
+        for (let width = FLOOR.width; width <= ceiling; width += 25) {
           await page.setViewportSize({ width, height: FLOOR.height });
           const height = await settledHeight(page);
           if (Math.abs(height - baseline) > 1) {

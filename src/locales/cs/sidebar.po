@@ -17,17 +17,17 @@ msgstr "„{name}“"
 msgid "\"{search}\""
 msgstr "„{search}“"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (needs you)} other {# Command Terminals running (needs you)}}"
 msgstr "{count, plural, one {# spuštěný příkazový terminál (čeká na vás)} few {# spuštěné příkazové terminály (čekají na vás)} many {# spuštěného příkazového terminálu (čeká na vás)} other {# spuštěných příkazových terminálů (čeká na vás)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (resting)} other {# Command Terminals running (resting)}}"
 msgstr "{count, plural, one {# spuštěný příkazový terminál (nečinný)} few {# spuštěné příkazové terminály (nečinné)} many {# spuštěného příkazového terminálu (nečinné)} other {# spuštěných příkazových terminálů (nečinné)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, one {# spuštěný příkazový terminál (pracuje)} few {# spuštěné příkazové terminály (pracují)} many {# spuštěného příkazového terminálu (pracuje)} other {# spuštěných příkazových terminálů (pracuje)}}"
@@ -51,21 +51,6 @@ msgstr "Nečinné: {idleCount}"
 #, fuzzy
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "Nečinné: {idleCount}, přemýšlí: {thinkingCount}"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (needs you)"
-msgstr "{projectName}, běží příkazové terminály (čeká na vás)"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (resting)"
-msgstr "{projectName}, běží příkazové terminály (v klidu)"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (working)"
-msgstr "{projectName}, běží příkazové terminály (pracuje)"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 #, fuzzy
@@ -137,8 +122,8 @@ msgstr "Možnosti skupiny (nebo klikněte pravým tlačítkem)"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
-msgid "Hide sidebar"
-msgstr "Skrýt postranní panel"
+msgid "Hide projects"
+msgstr "Skrýt projekty"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -170,11 +155,6 @@ msgstr "Přesunout nahoru"
 #, fuzzy
 msgid "New group"
 msgstr "Nová skupina"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "New project"
-msgstr "Nový projekt"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -236,11 +216,6 @@ msgstr "Přejmenovat"
 #, fuzzy
 msgid "Search projects..."
 msgstr "Hledat projekty..."
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "Show sidebar"
-msgstr "Zobrazit postranní panel"
 
 #: src/renderer/components/sidebar/project-sidebar/HostChip.tsx
 #, fuzzy

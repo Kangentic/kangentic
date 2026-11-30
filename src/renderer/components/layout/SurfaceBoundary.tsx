@@ -23,6 +23,7 @@ type SurfaceLayout = 'fill' | 'bar' | 'overlay';
 
 const SURFACES = {
   sidebar: { panel: 'sidebar', layout: 'fill', message: msg`Failed to load the sidebar` },
+  'app-rail': { panel: 'app rail', layout: 'fill', message: msg`Failed to load the app rail` },
   'title-bar': { panel: 'title bar', layout: 'bar', message: msg`Failed to load the title bar` },
   board: { panel: 'board', layout: 'fill', message: msg`Failed to load the board` },
   'terminal-panel': { panel: 'terminal panel', layout: 'fill', message: msg`Failed to load the terminal panel` },

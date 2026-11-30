@@ -39,7 +39,7 @@ msgstr "{foundAgentCount, plural, other {# 個代理}}"
 msgid "{queued, plural, one {# queued} other {# queued}}"
 msgstr "{queued, plural, other {# 個已排入佇列}}"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "{unreadAnnouncements, plural, one {# unread} other {# unread}}"
 msgstr "{unreadAnnouncements, plural, other {# 則未讀}}"
 
@@ -51,7 +51,7 @@ msgstr "{workingAgentCount, plural, other {# 個代理正在工作。重新啟�
 msgid "<0>Found</0><1>{gitFact}</1><2>and</2><3><4>{agentFact}</4></3>"
 msgstr "<0>已找到</0><1>{gitFact}</1><2>和</2><3><4>{agentFact}</4></3>"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Agent Monitor"
 msgstr "代理監控"
 
@@ -63,9 +63,19 @@ msgstr "代理"
 msgid "Agents run inside your repo, so they pick up the instructions and config already there"
 msgstr "代理在你的存放庫內執行，因此會沿用其中既有的指示與設定"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Announcements"
 msgstr "公告"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "App features"
+msgstr "應用程式功能"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Back to the board"
+msgstr "返回看板"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Check again for git and agent CLIs"
@@ -82,6 +92,11 @@ msgstr "正在檢查..."
 #: src/renderer/components/layout/TitleBar.tsx
 msgid "Close"
 msgstr "關閉"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Close settings"
+msgstr "關閉設定"
 
 #: src/renderer/components/layout/TitleBar.tsx
 msgid "Command Terminal"
@@ -128,6 +143,11 @@ msgid "Failed to load settings"
 msgstr "無法載入設定"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
+msgid "Failed to load the app rail"
+msgstr "無法載入應用程式列"
+
+#: src/renderer/components/layout/SurfaceBoundary.tsx
 msgid "Failed to load the backlog"
 msgstr "無法載入待辦清單"
 
@@ -155,15 +175,21 @@ msgstr "無法載入終端機面板"
 msgid "Failed to load the title bar"
 msgstr "無法載入標題列"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Find"
+msgstr "尋找"
+
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Focus agent monitor window"
 msgstr "聚焦代理監控視窗"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Focus Knowledge Graph window"
 msgstr "聚焦知識圖譜視窗"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Focus usage stats window"
 msgstr "聚焦使用統計視窗"
 
@@ -171,9 +197,20 @@ msgstr "聚焦使用統計視窗"
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
 msgstr "Git {gitVersion} 比建議的 {minimumGitVersion} 舊，工作樹可能無法運作。"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Graph"
+msgstr "圖表"
+
 #: src/renderer/components/layout/TitleBar.tsx
 msgid "Hide Command Terminal"
 msgstr "隱藏命令終端機"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Hide projects"
+msgstr "隱藏專案"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Hide setup"
@@ -207,7 +244,7 @@ msgstr "隔離每個任務"
 msgid "Kanban for AI coding agents"
 msgstr "給 AI 程式設計代理的看板"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Knowledge Graph"
 msgstr "知識圖譜"
 
@@ -223,6 +260,23 @@ msgstr "已複製訊息"
 msgid "Minimize"
 msgstr "最小化"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Monitor"
+msgstr "監控"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "News"
+msgstr "最新消息"
+
+#: src/renderer/components/layout/TitleBar.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "沒有執行中的終端機"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Not installed"
 msgstr "未安裝"
@@ -235,11 +289,27 @@ msgstr "未登入"
 msgid "Open a project"
 msgstr "開啟專案"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Open settings"
+msgstr "開啟設定"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Pair a phone"
 msgstr "配對手機"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "專案"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Projects"
+msgstr "專案"
+
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Quick Find"
 msgstr "快速尋找"
 
@@ -277,9 +347,20 @@ msgstr "執行真正的終端機"
 msgid "Select a project from the sidebar"
 msgstr "從側邊欄選取專案"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Settings"
 msgstr "設定"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Settings"
+msgstr "設定"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Show projects"
+msgstr "顯示專案"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Show setup"
@@ -294,11 +375,23 @@ msgstr "登入 {signedOutAgentName} 即可執行任務。"
 msgid "This issue has been automatically reported to Kangentic"
 msgstr "此問題已自動回報給 Kangentic"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Update"
+msgstr "更新"
+
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Update available"
 msgstr "有可用的更新"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Usage"
+msgstr "用量"
+
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Usage Stats"
 msgstr "使用統計"
 
@@ -311,7 +404,7 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Version {pendingVersion} is ready to install"
 msgstr "版本 {pendingVersion} 已可安裝"
 

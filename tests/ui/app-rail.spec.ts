@@ -1,0 +1,438 @@
+/**
+ * UI tests for the app rail: the 64px column at the window's left edge that
+ * holds the app's features (Projects, Find, Monitor, Graph, Usage, then at the
+ * foot Update, News and Settings), each an icon over its name.
+ *
+ * One boot, one test, a `test.step` per behavior: the steps only read and
+ * toggle, so a failure still names the case without paying the boot per case.
+ *
+ * Covers what the rail owns: every item shows its name, each opens its target,
+ * a view's item is lit only while the view shows, a click on the rail lands
+ * while a full-window layer is up (no layer covers it), Projects goes back to
+ * the board or toggles the project panel, and the Command Terminal pill in the
+ * title bar shows the open project's running terminals. The Update item appears
+ * only with a pending update.
+ *
+ * Assertions read state and attributes, never pixels.
+ */
+import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
+import path from 'node:path';
+import { waitForViteReady, gotoVite } from './helpers';
+
+const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
+const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
+
+const PROJECT_ID = 'rail-proj';
+const TASK_ID = 'rail-task';
+const SESSION_ID = 'rail-session';
+
+/** One project with a running task in Code Review, so a task window can open and maximize. */
+const preConfig = `
+  window.__mockPreConfigure(function (state) {
+    var ts = new Date().toISOString();
+
+    state.projects.push({
+      id: '${PROJECT_ID}',
+      name: 'Rail Project',
+      path: '/mock/rail-project',
+      github_url: null,
+      default_agent: 'claude',
+      group_id: null,
+      position: 0,
+      last_opened: ts,
+      created_at: ts,
+    });
+
+    var laneIds = {};
+    state.DEFAULT_SWIMLANES.forEach(function (s, i) {
+      var id = 'rail-lane-' + i;
+      laneIds[s.name] = id;
+      state.swimlanes.push(Object.assign({}, s, { id: id, position: i, created_at: ts }));
+    });
+
+    state.sessions.push({
+      id: '${SESSION_ID}',
+      taskId: '${TASK_ID}',
+      projectId: '${PROJECT_ID}',
+      pid: 9999,
+      status: 'running',
+      shell: 'bash',
+      cwd: '/mock/rail-project',
+      startedAt: ts,
+      exitCode: null,
+    });
+
+    state.tasks.push({
+      id: '${TASK_ID}',
+      display_id: 1,
+      title: 'Rail Task',
+      description: 'A running task whose window opens maximized',
+      swimlane_id: laneIds['Code Review'],
+      position: 0,
+      agent: 'claude',
+      session_id: '${SESSION_ID}',
+      worktree_path: '/mock/worktrees/rail',
+      branch_name: 'feature/rail',
+      pr_number: null,
+      pr_url: null,
+      base_branch: 'main',
+      archived_at: null,
+      created_at: ts,
+      updated_at: ts,
+    });
+
+    return { currentProjectId: '${PROJECT_ID}' };
+  });
+`;
+
+/** Nothing registered: no project, so no project panel to show or hide. */
+const noProjectPreConfig = `
+  window.__mockPreConfigure(function (state) {
+    state.projects.length = 0;
+    return { currentProjectId: null };
+  });
+`;
+
+async function launch(seed: string = preConfig): Promise<{ browser: Browser; page: Page }> {
+  await waitForViteReady(VITE_URL);
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const page = await context.newPage();
+  await page.addInitScript({ path: MOCK_SCRIPT });
+  await page.addInitScript(seed);
+  await gotoVite(page, VITE_URL);
+  await page.waitForLoadState('load');
+  await page.waitForSelector('text=Kangentic', { timeout: 15000 });
+  if (seed === preConfig) {
+    await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+  }
+  return { browser, page };
+}
+
+/** Every rail item that is always there, and its one-word name. */
+const NAMED_ITEMS = [
+  { testId: 'app-rail-projects', name: 'Projects' },
+  { testId: 'agent-monitor-button', name: 'Monitor' },
+  { testId: 'knowledge-graph-button', name: 'Graph' },
+  { testId: 'usage-stats-button', name: 'Usage' },
+  { testId: 'open-search-button', name: 'Find' },
+  { testId: 'announcements-button', name: 'News' },
+  { testId: 'settings-button', name: 'Settings' },
+];
+
+const item = (page: Page, testId: string) => page.locator(`[data-testid="${testId}"]`);
+
+/** True when the element at the item's center is the item or inside it: nothing covers it. */
+async function isReachable(page: Page, testId: string): Promise<boolean> {
+  return page.evaluate((id) => {
+    const element = document.querySelector(`[data-testid="${id}"]`);
+    if (!element) return false;
+    const rect = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return hit !== null && element.contains(hit);
+  }, testId);
+}
+
+test('with no project registered Projects is disabled until a page shows, where it is the way back', async () => {
+  const { browser, page } = await launch(noProjectPreConfig);
+  try {
+    const projects = item(page, 'app-rail-projects');
+    await expect(projects).toBeVisible();
+    await expect(projects).toBeDisabled();
+
+    await item(page, 'agent-monitor-button').click();
+    await expect(page.locator('[data-testid="monitor-page"]')).toBeVisible();
+    await expect(projects).toBeEnabled();
+    await expect(projects).toHaveAccessibleDescription(/^Back to the board/);
+
+    await projects.click();
+    await expect(page.locator('[data-testid="monitor-page"]')).toHaveCount(0);
+    await expect(projects).toBeDisabled();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('the app rail names every feature, opens each, stays in reach, and goes back to the board', async () => {
+  // One boot carries every step, so the run is longer than the 15 s a single-case test gets.
+  test.setTimeout(60000);
+  const { browser, page } = await launch();
+  try {
+    const rail = page.locator('[data-testid="app-rail"]');
+    const sidebar = page.locator('[data-testid="sidebar-area"]');
+    const pill = page.locator('[data-testid="quick-session-button"]');
+
+    await test.step('the rail is there with every item, each showing its name as text', async () => {
+      await expect(rail).toBeVisible();
+      for (const { testId, name } of NAMED_ITEMS) {
+        await expect(item(page, testId), `${testId} shows "${name}"`).toContainText(name);
+      }
+      // The Update item exists only while an update with notes waits.
+      await expect(item(page, 'update-available-button')).toHaveCount(0);
+      // A hovered item does not look lit: on Projects, pointing at Monitor used to
+      // draw Monitor with the lit item's own fill and name colour.
+      const look = (testId: string) => item(page, testId).evaluate((element) => {
+        const style = getComputedStyle(element);
+        return `${style.backgroundColor} ${style.color}`;
+      });
+      // The colour transition is switched off for the read, so each look is the
+      // settled one and never a frame on the way to it.
+      const noTransition = await page.addStyleTag({ content: '[data-testid="app-rail"] button { transition: none !important; }' });
+      const restingLook = await look('agent-monitor-button');
+      await item(page, 'agent-monitor-button').hover();
+      const hoveredLook = await look('agent-monitor-button');
+      expect(hoveredLook, 'hover changes the item').not.toBe(restingLook);
+      expect(hoveredLook, 'a hovered item has a look of its own, never the lit one').not.toBe(await look('app-rail-projects'));
+      // Its tip opens beside the tile, clear of the rail: above it, the tip covered
+      // the item over the one pointed at.
+      const tip = page.locator('[data-tooltip]');
+      await expect(tip).toBeVisible();
+      await expect(tip).toHaveAttribute('data-side', 'right');
+      const overlapsRail = await page.evaluate(() => {
+        const tipBox = document.querySelector('[data-tooltip]')?.getBoundingClientRect();
+        const railBox = document.querySelector('[data-testid="app-rail"]')?.getBoundingClientRect();
+        return tipBox === undefined || railBox === undefined || tipBox.left < railBox.right - 8;
+      });
+      expect(overlapsRail, 'the tip starts at the rail\'s edge or past it, over no other item').toBe(false);
+      await page.mouse.move(600, 400);
+      await noTransition.evaluate((element) => element.remove());
+      // The title bar holds the Command Terminal pill and no rail feature.
+      await expect(pill).toContainText('Command Terminal');
+      await expect(page.locator('[data-testid="titlebar-actions"] [data-testid="settings-button"]')).toHaveCount(0);
+    });
+
+    await test.step('Projects closes and reopens the project panel', async () => {
+      const panelInner = sidebar.locator(':scope > div').first();
+      const resizeHandle = page.locator('[data-testid="sidebar-resize-handle"]');
+      await expect(sidebar).toHaveAttribute('data-open', 'true');
+      await expect(item(page, 'app-rail-projects')).toHaveAttribute('data-active', 'true');
+      // Open, the item says what the next press does, and the panel can be grabbed.
+      await expect(item(page, 'app-rail-projects')).toHaveAccessibleDescription(/^Hide projects/);
+      await expect(resizeHandle).toHaveCount(1);
+      await expect(panelInner).not.toHaveAttribute('inert');
+      await item(page, 'app-rail-projects').click();
+      await expect(sidebar).toHaveAttribute('data-open', 'false');
+      // Closed, the panel has no width: there is no strip left behind.
+      await expect.poll(() => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width))).toBe(0);
+      await expect(item(page, 'app-rail-projects')).toHaveAccessibleDescription(/^Show projects/);
+      // Closed, Tab cannot reach what is off screen and there is no edge to drag.
+      await expect(panelInner).toHaveAttribute('inert', '');
+      await expect(resizeHandle).toHaveCount(0);
+      await item(page, 'app-rail-projects').click();
+      await expect(sidebar).toHaveAttribute('data-open', 'true');
+      await expect(panelInner).not.toHaveAttribute('inert');
+      await expect(resizeHandle).toHaveCount(1);
+      // The panel's own chevron closes it too, and the rail brings it back.
+      await page.locator('[data-testid="sidebar-collapse-button"]').click();
+      await expect(sidebar).toHaveAttribute('data-open', 'false');
+      await item(page, 'app-rail-projects').click();
+      await expect(sidebar).toHaveAttribute('data-open', 'true');
+    });
+
+    await test.step('Monitor opens its page, lights its item, and another item lands through it', async () => {
+      await item(page, 'agent-monitor-button').click();
+      await expect(page.locator('[data-testid="monitor-page"]')).toBeVisible();
+      await expect(item(page, 'agent-monitor-button')).toHaveAttribute('data-active', 'true');
+      await expect(item(page, 'app-rail-projects')).toHaveAttribute('data-active', 'false');
+      // With a page showing, Projects is the way back to the board and says so.
+      await expect(item(page, 'app-rail-projects')).toHaveAccessibleDescription(/^Back to the board/);
+      expect(await isReachable(page, 'knowledge-graph-button')).toBe(true);
+
+      // A click on a different item lands: the Graph replaces the Monitor.
+      await item(page, 'knowledge-graph-button').click();
+      await expect(page.locator('[data-testid="knowledge-graph-page"]')).toBeVisible();
+      await expect(page.locator('[data-testid="monitor-page"]')).toHaveCount(0);
+      await expect(item(page, 'knowledge-graph-button')).toHaveAttribute('data-active', 'true');
+      await expect(item(page, 'agent-monitor-button')).toHaveAttribute('data-active', 'false');
+    });
+
+    await test.step('Usage opens its page, then Projects goes back to the board', async () => {
+      await item(page, 'usage-stats-button').click();
+      await expect(page.locator('[data-testid="stats-page"]')).toBeVisible();
+      await expect(item(page, 'usage-stats-button')).toHaveAttribute('data-active', 'true');
+      await expect(page.locator('[data-testid="knowledge-graph-page"]')).toHaveCount(0);
+
+      // `--panel-slide-from` is set on the page's content element so it slides out
+      // from the rail, and must not inherit: a panel inside the page (the graph's
+      // inspector) plays the same keyframes and still comes from the right.
+      const slideFrom = await page.locator('[data-testid="stats-page"]').evaluate((pageElement) => {
+        const content = pageElement.firstElementChild;
+        const nested = content?.firstElementChild;
+        if (!content || !nested) throw new Error('stats page has no content element or child');
+        return {
+          content: getComputedStyle(content).getPropertyValue('--panel-slide-from').trim(),
+          nested: getComputedStyle(nested).getPropertyValue('--panel-slide-from').trim(),
+        };
+      });
+      expect(slideFrom).toEqual({ content: '-100%', nested: '100%' });
+
+      await item(page, 'app-rail-projects').click();
+      await expect(page.locator('[data-testid="stats-page"]')).toHaveCount(0);
+      await expect(item(page, 'usage-stats-button')).toHaveAttribute('data-active', 'false');
+      await expect(item(page, 'app-rail-projects')).toHaveAttribute('data-active', 'true');
+      // Going back to the board left the project panel as it was.
+      await expect(sidebar).toHaveAttribute('data-open', 'true');
+    });
+
+    await test.step('News opens the Announcements page and lights its item', async () => {
+      await item(page, 'announcements-button').click();
+      await expect(page.locator('[data-testid="announcements-page"]')).toBeVisible();
+      await expect(item(page, 'announcements-button')).toHaveAttribute('data-active', 'true');
+      await item(page, 'app-rail-projects').click();
+      await expect(page.locator('[data-testid="announcements-page"]')).toHaveCount(0);
+      await expect(item(page, 'announcements-button')).toHaveAttribute('data-active', 'false');
+    });
+
+    await test.step('the four pages share one slot: opening one closes the page that was open', async () => {
+      const announcements = page.locator('[data-testid="announcements-page"]');
+      const pages = [
+        { testId: 'agent-monitor-button', pageId: 'monitor-page' },
+        { testId: 'knowledge-graph-button', pageId: 'knowledge-graph-page' },
+        { testId: 'usage-stats-button', pageId: 'stats-page' },
+      ];
+      for (const { testId, pageId } of pages) {
+        const view = page.locator(`[data-testid="${pageId}"]`);
+        // Opening a view while News is open closes News.
+        await item(page, 'announcements-button').click();
+        await expect(announcements).toBeVisible();
+        await item(page, testId).click();
+        await expect(view).toBeVisible();
+        await expect(announcements).toHaveCount(0);
+        await expect(item(page, 'announcements-button')).toHaveAttribute('data-active', 'false');
+        // Opening News while that view is open closes the view.
+        await item(page, 'announcements-button').click();
+        await expect(announcements).toBeVisible();
+        await expect(view).toHaveCount(0);
+        await expect(item(page, testId)).toHaveAttribute('data-active', 'false');
+        await item(page, 'app-rail-projects').click();
+        await expect(announcements).toHaveCount(0);
+      }
+    });
+
+    await test.step('Find opens the search palette, and Settings opens and closes the panel', async () => {
+      await item(page, 'open-search-button').click();
+      await expect(page.locator('[data-testid="search-palette"]')).toBeVisible();
+      // Lit while its search box is open, as Settings is for its panel, and not after.
+      await expect(item(page, 'open-search-button')).toHaveAttribute('data-active', 'true');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('[data-testid="search-palette"]')).toHaveCount(0);
+      await expect(item(page, 'open-search-button')).toHaveAttribute('data-active', 'false');
+      // It sits second, right under Projects and above the first divider: the three
+      // under the divider each open a page, and Find does not.
+      const order = await rail.evaluate((element) =>
+        Array.from(element.children).slice(0, 4).map((child) => child.getAttribute('data-testid') ?? 'rule'));
+      expect(order).toEqual(['app-rail-projects', 'open-search-button', 'rule', 'agent-monitor-button']);
+
+      const settings = item(page, 'settings-button');
+      await expect(settings).toHaveAccessibleDescription(/^Open settings/);
+      await settings.click();
+      await expect(page.locator('[data-testid="settings-panel"]').first()).toBeVisible();
+      await expect(settings).toHaveAttribute('data-active', 'true');
+      await expect(settings).toHaveAccessibleDescription(/^Close settings/);
+      // The panel's backdrop dims the whole window, rail included, so a real
+      // pointer press over the Settings item lands on the backdrop and closes
+      // the panel. Playwright's click would wait forever on the covered button.
+      const box = await settings.boundingBox();
+      if (!box) throw new Error('settings item has no layout');
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.locator('[data-testid="settings-panel"]')).toHaveCount(0);
+      await expect(settings).toHaveAttribute('data-active', 'false');
+    });
+
+    await test.step('a maximized task window leaves the rail clickable', async () => {
+      await page.locator('[data-swimlane-name="Code Review"]').locator('text=Rail Task').first().click();
+      const dialog = page.locator('[data-testid="task-detail-dialog"]');
+      await dialog.waitFor({ state: 'visible', timeout: 10000 });
+      await page.locator('[data-testid="task-detail-maximize"]').click();
+      for (const { testId } of NAMED_ITEMS) {
+        expect(await isReachable(page, testId), `${testId} is covered by the maximized window`).toBe(true);
+      }
+      // A click on the rail lands: Monitor opens over the window.
+      await item(page, 'agent-monitor-button').click();
+      await expect(page.locator('[data-testid="monitor-page"]')).toBeVisible();
+      await item(page, 'app-rail-projects').click();
+      await expect(page.locator('[data-testid="monitor-page"]')).toHaveCount(0);
+    });
+
+    await test.step('the Command Terminal pill shows no badge at zero and a toned count with running terminals', async () => {
+      await expect(pill).toHaveAttribute('data-count', '0');
+      await expect(page.locator('[data-testid="quick-session-count"]')).toHaveCount(0);
+      await expect(pill).toHaveAccessibleDescription(/^No terminals running/);
+
+      // Two running Command Terminals in the open project, one working and one
+      // waiting. Working wins, so the pill reads working.
+      await page.evaluate((projectId) => {
+        const stores = (window as unknown as {
+          __zustandStores?: { session: { getState: () => { sessions: unknown[]; sessionActivity: Record<string, string> }; setState: (patch: unknown) => void } };
+        }).__zustandStores;
+        if (!stores) throw new Error('window.__zustandStores not exposed');
+        const state = stores.session.getState();
+        const startedAt = new Date().toISOString();
+        const terminal = (id: string) => ({
+          id, taskId: `task-${id}`, projectId, pid: 2001, status: 'running', shell: 'bash',
+          cwd: '/mock/rail-project', startedAt, exitCode: null, transient: true,
+        });
+        stores.session.setState({
+          sessions: [...state.sessions, terminal('rail-ct-1'), terminal('rail-ct-2')],
+          sessionActivity: { ...state.sessionActivity, 'rail-ct-1': 'thinking', 'rail-ct-2': 'idle' },
+        });
+      }, PROJECT_ID);
+
+      await expect(pill).toHaveAttribute('data-count', '2');
+      await expect(pill).toHaveAttribute('data-activity', 'thinking');
+      await expect(page.locator('[data-testid="quick-session-count"]')).toHaveText('2');
+      await expect(pill).toHaveAccessibleDescription(/2 Command Terminals running \(working\)/);
+
+      // The working one stops: the waiting one is all that is left to read.
+      await page.evaluate(() => {
+        const stores = (window as unknown as {
+          __zustandStores?: { session: { getState: () => { sessions: Array<{ id: string }>; sessionActivity: Record<string, string> }; setState: (patch: unknown) => void } };
+        }).__zustandStores;
+        if (!stores) throw new Error('window.__zustandStores not exposed');
+        const state = stores.session.getState();
+        stores.session.setState({
+          sessions: state.sessions.filter((session) => session.id !== 'rail-ct-1'),
+        });
+      });
+      await expect(pill).toHaveAttribute('data-count', '1');
+      await expect(pill).toHaveAttribute('data-activity', 'idle');
+      await expect(pill).toHaveAccessibleDescription(/1 Command Terminal running \(needs you\)/);
+    });
+
+    await test.step('with the Command Terminal open the rail is still clickable', async () => {
+      await pill.click();
+      await expect(pill).toHaveAttribute('aria-label', 'Hide Command Terminal');
+      for (const { testId } of NAMED_ITEMS) {
+        expect(await isReachable(page, testId), `${testId} is covered by the Command Terminal layer`).toBe(true);
+      }
+      await item(page, 'announcements-button').click();
+      await expect(page.locator('[data-testid="announcements-page"]')).toBeVisible();
+      // Opening a page hides the Command Terminal.
+      await expect(pill).toHaveAttribute('aria-label', 'Command Terminal');
+      await item(page, 'app-rail-projects').click();
+      await expect(page.locator('[data-testid="announcements-page"]')).toHaveCount(0);
+    });
+
+    await test.step('the Update item appears only with a pending update, and opens its notes', async () => {
+      await expect(item(page, 'update-available-button')).toHaveCount(0);
+      await page.evaluate(() => {
+        const hook = (window as unknown as { __mockFireUpdateDownloaded?: (info: { version: string; releaseNotes: string }) => void }).__mockFireUpdateDownloaded;
+        if (!hook) throw new Error('window.__mockFireUpdateDownloaded is not installed by the mock');
+        hook({ version: '9.9.9', releaseNotes: 'Some notes' });
+      });
+      const dialog = page.locator('[data-testid="release-notes-dialog"]');
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('button', { name: 'Later' }).click();
+      await expect(dialog).toBeHidden();
+
+      const update = item(page, 'update-available-button');
+      await expect(update).toBeVisible();
+      await expect(update).toContainText('Update');
+      await expect(page.locator('[data-testid="update-available-badge"]')).toBeVisible();
+      await update.click();
+      await expect(page.locator('[data-testid="release-notes-dialog"]')).toBeVisible();
+    });
+  } finally {
+    await browser.close();
+  }
+});

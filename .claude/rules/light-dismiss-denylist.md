@@ -34,6 +34,10 @@ Per HOST is the subtlety. The monitor has two hosts that share no root - the pop
 `MonitorDetailLayer`, so both need a marker. The Knowledge Graph has the same two-host shape. A surface that gains a second host needs a second
 declaration, or that host silently stops dismissing.
 
+The title bar and the app rail are chrome and sit outside that content row (the rail is its
+sibling in AppLayout, never its child), so a click on either resolves to no scope and closes
+nothing. Do not move the rail inside the row to save a wrapper.
+
 Anything with no scope root above it is inert. That is deliberate and load-bearing: every overlay in
 AppLayout's mount block (settings panel, stats page, search palette, command-terminal layer,
 walkthrough, toasts, dictation, every dialog) and every `document.body` portal is a SIBLING of the

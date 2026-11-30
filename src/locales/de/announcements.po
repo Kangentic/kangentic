@@ -7,32 +7,54 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: de\n"
 
-#: src/renderer/components/announcements/AnnouncementHistoryDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
 msgid "Announcements"
 msgstr "Ankündigungen"
 
-#: src/renderer/components/announcements/AnnouncementDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
-msgid "Close"
-msgstr "Schließen"
+msgid "Close announcements"
+msgstr "Ankündigungen schließen"
 
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 #, fuzzy
 msgid "Dismiss announcement"
 msgstr "Ankündigung schließen"
 
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgctxt "announcements heading"
+msgid "Earlier"
+msgstr "Ältere"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgctxt "announcements heading"
+msgid "Latest"
+msgstr "Neueste"
+
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 #, fuzzy
 msgid "Learn more"
 msgstr "Weitere Informationen"
 
-#: src/renderer/components/announcements/AnnouncementHistoryDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgid "New"
+msgstr "Neu"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
 msgid "No announcements yet. Product news shows up here as it is published."
 msgstr "Noch keine Ankündigungen. Produktneuigkeiten werden hier angezeigt, sobald sie veröffentlicht werden."
 
-#: src/renderer/components/announcements/AnnouncementDialog.tsx
+#: src/renderer/components/announcements/AnnouncementContent.tsx
 #, fuzzy
 msgid "QR code: {linkLabel}"
 msgstr "QR-Code: {linkLabel}"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgid "Read"
+msgstr "Gelesen"

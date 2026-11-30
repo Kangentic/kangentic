@@ -1569,9 +1569,10 @@ msgstr "Povinné kontroly nebo zásady probíhají podle poslední aktualizace P
 
 #: src/renderer/components/ErrorBoundary.tsx
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "Restartovat"
 
 #: src/renderer/stores/updater-store.ts
 #, fuzzy

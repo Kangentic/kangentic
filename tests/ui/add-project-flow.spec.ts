@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { launchPage, waitForBoard, createProject, dismissOnboardingChecklist, toastCountRightNow } from './helpers';
+import { launchPage, waitForBoard, createProject, dismissOnboardingChecklist, toastCountRightNow, clickAddProject } from './helpers';
 import { PROJECT_FOLDER_NOT_WRITABLE_PREFIX } from '../../src/shared/ipc-channels';
 
 /**
@@ -48,7 +48,7 @@ test.describe('Add project flow', () => {
       (window as unknown as { __mockFolderPath: string }).__mockFolderPath = '/mock/projects/add-project-existing-a-reselected';
     }, firstProjectId);
 
-    await page.locator('[data-testid="sidebar-new-project-button"]').click();
+    await clickAddProject(page);
 
     await expect.poll(async () => {
       const current = await page.evaluate(() => window.electronAPI.projects.getCurrent());
@@ -179,7 +179,7 @@ test.describe('Add project flow', () => {
       };
     });
 
-    await page.locator('[data-testid="sidebar-new-project-button"]').click();
+    await clickAddProject(page);
 
     // Positive signal the reopen actually ran and failed (openProject's own
     // toast), so the absence of the git toasts below is not just "nothing

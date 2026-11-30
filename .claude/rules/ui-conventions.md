@@ -86,9 +86,13 @@ chrome unless these are stated.
   control that sets a tone (a tab, a toggle, the Filter button) let it inherit, so it follows
   hover and selection. After a plain label, pass the label's tone on the badge (`text-fg-muted`,
   `text-fg-faint`): `<body>` is `text-fg`, so an untoned pill renders bright. A count
-  overlaid on an icon is a solid `xs` circle, and one exists: the title bar's unread announcements
-  (the accent). The Changes panel's Pull request section draws the other solid count, in
-  `tone="danger"`, after its label. A state overlaid on a header icon is `IconBadge`
+  overlaid on an icon is a solid `xs` circle, and one exists: unread announcements on the app
+  rail's News item (the accent). The Changes panel's Pull request section draws the other solid
+  count, in `tone="danger"`, after its label. A count overlaid on a labeled control is the
+  `outline` `sm` circle, and one exists: the running terminals on the title bar's Command Terminal
+  pill, a ring and a digit in the state's tone, so it does not read as the solid badge that means
+  unread. It is 16px with an 11px bold digit, because an outline has no fill to carry it: at the
+  solid badge's 14px it was hard to make out. A state overlaid on a header icon is `IconBadge`
   (`src/renderer/components/IconBadge.tsx`): the same 14px circle with an icon and no number, one
   per button. The Changes button's is its git state (`gitWorkBadge` picks the one) and the Browser
   button's is a live page. Every overlay is `aria-hidden`, with what it says in the control's
@@ -118,12 +122,24 @@ chrome unless these are stated.
   (`opacity-0 group-hover:opacity-100`) get overlooked and exclude keyboard / touch users.
   Prefer a right-click context menu or an always-visible control; reserve inline visible buttons
   for the single most-used primary action. Default to visual subtraction over addition.
-- **A persistent chrome row stays usable at the 900x600 floor.** The title bar, the board and
-  backlog toolbar, and the status bar are always on screen, so every one of them has to hold at
-  `minWidth: 900` / `minHeight: 600` (`src/main/index.ts`) with the sidebar at BOTH extremes: its
-  36px collapsed strip and its 400px maximum, which nothing clamps to the window. A 400px sidebar
-  at a 900px window leaves the toolbar 495px, so that is the number to design against, not the
-  window width.
+- **A hovered item never looks selected.** Where one of several items can be selected, lit or
+  open (a rail item, a tab, a row, a toggle), hover on the others is a weaker step than that
+  state, never the same fill and text colour. On the app rail, pointing at Usage while on Projects
+  drew Usage exactly as the lit item, so two items looked selected. The pattern: the selected
+  state rests on the full fill (`bg-surface-hover text-fg`) and hover takes about half of it with a
+  dimmer name (`hover:bg-surface-hover/50 hover:text-fg-tertiary`). A selected item needs no hover
+  change of its own. A keyboard highlight that is meant to match hover (the current option of a
+  listbox) is the one exception, marked `// hover-selected-ok: <reason>`.
+- **A persistent chrome row stays usable at the 964x600 floor.** The title bar, the app rail, the
+  board and backlog toolbar, and the status bar are always on screen, so every one of them has to
+  hold at `minWidth: 964` / `minHeight: 600` (`src/main/index.ts`) with the project panel at BOTH
+  extremes: closed, and its 400px maximum, which nothing clamps to the window. The 64px app rail
+  (`components/layout/app-chrome.ts`) is always there, so a 400px panel at a 964px window leaves
+  the toolbar 500px, and that is the number to design against, not the window width (the collapse
+  ladder was sized at 495, so it has 5px to spare). The floor is
+  the 900 the rows were sized against plus the rail: widen the rail and the floor moves with it
+  (`tests/unit/chrome-layer-inset.test.ts` holds the sum). The rail is a column, so its floor is
+  the 600px height: every item, the Update item included, has to fit it.
   - **Give the row a shrink strategy, never a single victim.** A row of content-sized children
     with one flexible child makes that child pay for everything: the board toolbar's fixed 21rem
     search meant the "Add column" label wrapped and then clipped off the right edge, with
@@ -201,9 +217,16 @@ chrome unless these are stated.
   passing vacuously: it pins the known exempt sites, so a parser change that stops resolving JSX is
   caught, and it drives the detector over known-bad source, so an `inScope` that stops matching is
   caught too. Runs in CI via `npm run test:unit`.
+- **Test (hover is not selected):** `tests/unit/hover-not-selected.test.ts` scans every renderer
+  `.ts` and `.tsx` for a class ternary whose unselected branch hovers to the very fill its selected
+  branch rests on, and fails on a new one. The five files that had the shape before the rule are
+  listed there by count, unclassified, and the list only shrinks. It drives its detector over
+  known-bad source. It cannot see a selected state kept in a lookup table or built from several
+  expressions, so those are review's. `tests/ui/app-rail.spec.ts` hovers an unlit rail item and
+  asserts its settled look differs from the lit item's. Runs in CI via `npm run test:unit`.
 - **Test (chrome rows at the floor):** `tests/ui/toolbar-narrow-window.spec.ts` seeds a 400px
-  sidebar, drives the board and backlog toolbars at 900x600 with the sidebar both expanded and
-  collapsed, and sweeps every width across the ladder. It asserts four things, all read inside
+  project panel, drives the board and backlog toolbars at 964x600 with the panel both open and
+  closed, and sweeps every width across the ladder. It asserts four things, all read inside
   `page.evaluate` and all relative rather than pixel-exact: the row's height does not change
   between a wide viewport and the floor (a wrapped label is the only thing that can grow it), no
   control's right edge passes the row's content edge, the search field keeps a coarse minimum

@@ -1,10 +1,12 @@
 /**
  * Where the board toolbar's controls drop their text labels as the row narrows.
  *
- * The app's floor is `minWidth: 900` (src/main/index.ts) and nothing clamps the
- * sidebar to the window (`useSidebarResize.ts` clamps only to [200, 400]), so at
- * the floor with a saved 400px sidebar the toolbar row gets
- * `900 - 400 - 1 (border) - 4 (resize handle) = 495px`. Its intrinsic width with
+ * The app's floor is `minWidth: 964` (src/main/index.ts) and nothing clamps the
+ * project panel to the window (`useSidebarResize.ts` clamps only to [200, 400]),
+ * so at the floor with a saved 400px panel beside the 64px app rail the toolbar
+ * row gets `964 - 64 (rail) - 400 = 500px`. The ladder below was sized against
+ * 495, from when a 4px drag handle sat beside the panel, so it has 5px to spare.
+ * The floor was 900 before the rail and grew by the rail's width. Its intrinsic width with
  * every label showing is about 975px on the board branch and 1100 on the backlog
  * branch in English, and more in German or Russian, so the row has to give up
  * half its width or more and still leave a usable search field.
@@ -49,8 +51,8 @@
  * `toolbar-narrow-window.spec.ts` sweeps the row and holds the search to its floor
  * at every width.
  *
- * At the absolute floor (495px, a 400px sidebar at a 900px window, 463px of
- * content) the backlog search is at its narrowest with both counts showing,
+ * At the 495px the ladder was sized against (a 400px project panel at the window
+ * floor, 463px of content) the backlog search is at its narrowest with both counts showing,
  * about 118px in English. A 1000+ item backlog keeps all four digits there and
  * leaves the search about 105px. That is a decision, not an oversight.
  * Shortening the count to "1.2k" at that one step would hide the number the pill

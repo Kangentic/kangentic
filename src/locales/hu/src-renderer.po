@@ -1569,9 +1569,10 @@ msgstr "A legutóbbi PR-frissítés szerint a kötelező ellenőrzések vagy sza
 
 #: src/renderer/components/ErrorBoundary.tsx
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "Újraindítás"
 
 #: src/renderer/stores/updater-store.ts
 #, fuzzy

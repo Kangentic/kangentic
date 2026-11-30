@@ -39,7 +39,7 @@ msgstr "{foundAgentCount, plural, one {# agent} other {# agents}}"
 msgid "{queued, plural, one {# queued} other {# queued}}"
 msgstr "{queued, plural, one {# queued} other {# queued}}"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "{unreadAnnouncements, plural, one {# unread} other {# unread}}"
 msgstr "{unreadAnnouncements, plural, one {# unread} other {# unread}}"
 
@@ -51,7 +51,7 @@ msgstr "{workingAgentCount, plural, one {# agent is working. It pauses for the r
 msgid "<0>Found</0><1>{gitFact}</1><2>and</2><3><4>{agentFact}</4></3>"
 msgstr "<0>Found</0><1>{gitFact}</1><2>and</2><3><4>{agentFact}</4></3>"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Agent Monitor"
 msgstr "Agent Monitor"
 
@@ -63,9 +63,17 @@ msgstr "Agents"
 msgid "Agents run inside your repo, so they pick up the instructions and config already there"
 msgstr "Agents run inside your repo, so they pick up the instructions and config already there"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Announcements"
 msgstr "Announcements"
+
+#: src/renderer/components/layout/AppRail.tsx
+msgid "App features"
+msgstr "App features"
+
+#: src/renderer/components/layout/AppRail.tsx
+msgid "Back to the board"
+msgstr "Back to the board"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Check again for git and agent CLIs"
@@ -82,6 +90,10 @@ msgstr "Checking..."
 #: src/renderer/components/layout/TitleBar.tsx
 msgid "Close"
 msgstr "Close"
+
+#: src/renderer/components/layout/AppRail.tsx
+msgid "Close settings"
+msgstr "Close settings"
 
 #: src/renderer/components/layout/TitleBar.tsx
 msgid "Command Terminal"
@@ -128,6 +140,10 @@ msgid "Failed to load settings"
 msgstr "Failed to load settings"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+msgid "Failed to load the app rail"
+msgstr "Failed to load the app rail"
+
+#: src/renderer/components/layout/SurfaceBoundary.tsx
 msgid "Failed to load the backlog"
 msgstr "Failed to load the backlog"
 
@@ -155,15 +171,20 @@ msgstr "Failed to load the terminal panel"
 msgid "Failed to load the title bar"
 msgstr "Failed to load the title bar"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Find"
+msgstr "Find"
+
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Focus agent monitor window"
 msgstr "Focus agent monitor window"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Focus Knowledge Graph window"
 msgstr "Focus Knowledge Graph window"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Focus usage stats window"
 msgstr "Focus usage stats window"
 
@@ -171,9 +192,18 @@ msgstr "Focus usage stats window"
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
 msgstr "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
 
+#: src/renderer/components/layout/AppRail.tsx
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Graph"
+msgstr "Graph"
+
 #: src/renderer/components/layout/TitleBar.tsx
 msgid "Hide Command Terminal"
 msgstr "Hide Command Terminal"
+
+#: src/renderer/components/layout/AppRail.tsx
+msgid "Hide projects"
+msgstr "Hide projects"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Hide setup"
@@ -207,7 +237,7 @@ msgstr "Isolates every task"
 msgid "Kanban for AI coding agents"
 msgstr "Kanban for AI coding agents"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Knowledge Graph"
 msgstr "Knowledge Graph"
 
@@ -223,6 +253,20 @@ msgstr "Message copied"
 msgid "Minimize"
 msgstr "Minimize"
 
+#: src/renderer/components/layout/AppRail.tsx
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Monitor"
+msgstr "Monitor"
+
+#: src/renderer/components/layout/AppRail.tsx
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "News"
+msgstr "News"
+
+#: src/renderer/components/layout/TitleBar.tsx
+msgid "No terminals running"
+msgstr "No terminals running"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Not installed"
 msgstr "Not installed"
@@ -235,11 +279,24 @@ msgstr "Not signed in"
 msgid "Open a project"
 msgstr "Open a project"
 
+#: src/renderer/components/layout/AppRail.tsx
+msgid "Open settings"
+msgstr "Open settings"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Pair a phone"
 msgstr "Pair a phone"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+msgid "Projects"
+msgstr "Projects"
+
+#: src/renderer/components/layout/AppRail.tsx
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Projects"
+msgstr "Projects"
+
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Quick Find"
 msgstr "Quick Find"
 
@@ -276,9 +333,18 @@ msgstr "Runs real terminals"
 msgid "Select a project from the sidebar"
 msgstr "Select a project from the sidebar"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Settings"
 msgstr "Settings"
+
+#: src/renderer/components/layout/AppRail.tsx
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Settings"
+msgstr "Settings"
+
+#: src/renderer/components/layout/AppRail.tsx
+msgid "Show projects"
+msgstr "Show projects"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Show setup"
@@ -292,11 +358,21 @@ msgstr "Sign in to {signedOutAgentName} to run tasks."
 msgid "This issue has been automatically reported to Kangentic"
 msgstr "This issue has been automatically reported to Kangentic"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Update"
+msgstr "Update"
+
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Update available"
 msgstr "Update available"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Usage"
+msgstr "Usage"
+
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Usage Stats"
 msgstr "Usage Stats"
 
@@ -309,7 +385,7 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Version {pendingVersion} is ready to install"
 msgstr "Version {pendingVersion} is ready to install"
 

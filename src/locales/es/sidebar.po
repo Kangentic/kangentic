@@ -17,17 +17,17 @@ msgstr "\"{name}\""
 msgid "\"{search}\""
 msgstr "\"{search}\""
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (needs you)} other {# Command Terminals running (needs you)}}"
 msgstr "{count, plural, one {# terminal de comandos en ejecución (requiere atención)} many {# terminales de comandos en ejecución (requieren atención)} other {# terminales de comandos en ejecución (requieren atención)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (resting)} other {# Command Terminals running (resting)}}"
 msgstr "{count, plural, one {# terminal de comandos en ejecución (en reposo)} many {# terminales de comandos en ejecución (en reposo)} other {# terminales de comandos en ejecución (en reposo)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, one {# terminal de comandos en ejecución (trabajando)} many {# terminales de comandos en ejecución (trabajando)} other {# terminales de comandos en ejecución (trabajando)}}"
@@ -51,21 +51,6 @@ msgstr "{idleCount} en reposo"
 #, fuzzy
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "{idleCount} en reposo, {thinkingCount} pensando"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (needs you)"
-msgstr "{projectName}, terminales de comandos en ejecución (requiere tu atención)"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (resting)"
-msgstr "{projectName}, terminales de comandos en ejecución (en reposo)"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (working)"
-msgstr "{projectName}, terminales de comandos en ejecución (trabajando)"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 #, fuzzy
@@ -137,8 +122,8 @@ msgstr "Opciones del grupo (o clic derecho)"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
-msgid "Hide sidebar"
-msgstr "Ocultar barra lateral"
+msgid "Hide projects"
+msgstr "Ocultar proyectos"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -170,11 +155,6 @@ msgstr "Subir"
 #, fuzzy
 msgid "New group"
 msgstr "Nuevo grupo"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "New project"
-msgstr "Nuevo proyecto"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -236,11 +216,6 @@ msgstr "Cambiar nombre"
 #, fuzzy
 msgid "Search projects..."
 msgstr "Buscar proyectos..."
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "Show sidebar"
-msgstr "Mostrar barra lateral"
 
 #: src/renderer/components/sidebar/project-sidebar/HostChip.tsx
 #, fuzzy

@@ -47,21 +47,22 @@ msgstr "{foundAgentCount, plural, one {# ajan} other {# ajan}}"
 msgid "{queued, plural, one {# queued} other {# queued}}"
 msgstr "{queued, plural, one {# kuyrukta} other {# kuyrukta}}"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "{unreadAnnouncements, plural, one {# unread} other {# unread}}"
 msgstr "{unreadAnnouncements, plural, one {# okunmamış} other {# okunmamış}}"
 
 #: src/renderer/components/layout/DevRestartController.tsx
+#, fuzzy
 msgid "{workingAgentCount, plural, one {# agent is working. It pauses for the restart and resumes after, but its current turn stops.} other {# agents are working. They pause for the restart and resume after, but their current turns stop.}}"
-msgstr ""
+msgstr "{workingAgentCount, plural, one {# ajan çalışıyor. Yeniden başlatma sırasında duraklar ve ardından devam eder, ancak mevcut turu durur.} other {# ajan çalışıyor. Yeniden başlatma sırasında duraklar ve ardından devam eder, ancak mevcut turları durur.}}"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "<0>Found</0><1>{gitFact}</1><2>and</2><3><4>{agentFact}</4></3>"
 msgstr "<1>{gitFact}</1><2>ve</2><3><4>{agentFact}</4></3><0>bulundu</0>"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Agent Monitor"
 msgstr "Ajan izleyicisi"
@@ -76,10 +77,20 @@ msgstr "Ajanlar"
 msgid "Agents run inside your repo, so they pick up the instructions and config already there"
 msgstr "Ajanlar deponuzun içinde çalışır, böylece oradaki talimatları ve yapılandırmayı kullanır"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Announcements"
 msgstr "Duyurular"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "App features"
+msgstr "Uygulama özellikleri"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Back to the board"
+msgstr "Panoya dön"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
@@ -100,6 +111,11 @@ msgstr "Denetleniyor..."
 #, fuzzy
 msgid "Close"
 msgstr "Kapat"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Close settings"
+msgstr "Ayarları kapat"
 
 #: src/renderer/components/layout/TitleBar.tsx
 #, fuzzy
@@ -122,8 +138,9 @@ msgid "Copy <0>{loginCommand}</0>"
 msgstr "<0>{loginCommand}</0> kopyala"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
+#, fuzzy
 msgid "Copy login"
-msgstr ""
+msgstr "Giriş komutunu kopyala"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy
@@ -146,52 +163,72 @@ msgid "Each task runs on its own branch, so two agents never edit the same files
 msgstr "Her görev kendi dalında çalışır, böylece iki ajan asla aynı dosyaları düzenlemez"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load search"
-msgstr ""
+msgstr "Arama yüklenemedi"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load settings"
-msgstr ""
+msgstr "Ayarlar yüklenemedi"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
+msgid "Failed to load the app rail"
+msgstr "Uygulama çubuğu yüklenemedi"
+
+#: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the backlog"
-msgstr ""
+msgstr "Bekleyen işler yüklenemedi"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the board"
-msgstr ""
+msgstr "Pano yüklenemedi"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the Command Terminal panel"
-msgstr ""
+msgstr "Komut Terminali paneli yüklenemedi"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the sidebar"
-msgstr ""
+msgstr "Kenar çubuğu yüklenemedi"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the status bar"
-msgstr ""
+msgstr "Durum çubuğu yüklenemedi"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the terminal panel"
-msgstr ""
+msgstr "Terminal paneli yüklenemedi"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the title bar"
-msgstr ""
+msgstr "Başlık çubuğu yüklenemedi"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Find"
+msgstr "Ara"
+
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Focus agent monitor window"
 msgstr "Ajan izleyici penceresine odaklan"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Focus Knowledge Graph window"
 msgstr "Bilgi Grafiği penceresine odaklan"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Focus usage stats window"
 msgstr "Kullanım istatistikleri penceresine odaklan"
@@ -201,10 +238,21 @@ msgstr "Kullanım istatistikleri penceresine odaklan"
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
 msgstr "Git {gitVersion}, önerilen {minimumGitVersion} sürümünden eski; çalışma ağaçları çalışmayabilir."
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Graph"
+msgstr "Grafik"
+
 #: src/renderer/components/layout/TitleBar.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "Komut Terminalini Gizle"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Hide projects"
+msgstr "Projeleri gizle"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
@@ -246,7 +294,7 @@ msgstr "Her görevi yalıtır"
 msgid "Kanban for AI coding agents"
 msgstr "Yapay zekâ kodlama ajanları için Kanban"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Knowledge Graph"
 msgstr "Bilgi grafiği"
@@ -266,6 +314,23 @@ msgstr "İleti kopyalandı"
 msgid "Minimize"
 msgstr "Simge durumuna küçült"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Monitor"
+msgstr "İzleme"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "News"
+msgstr "Haberler"
+
+#: src/renderer/components/layout/TitleBar.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "Çalışan terminal yok"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Not installed"
@@ -281,12 +346,28 @@ msgstr "Oturum açılmadı"
 msgid "Open a project"
 msgstr "Proje aç"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Open settings"
+msgstr "Ayarları aç"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Pair a phone"
 msgstr "Telefon eşleştir"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "Projeler"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Projects"
+msgstr "Projeler"
+
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Quick Find"
 msgstr "Hızlı Bul"
@@ -307,13 +388,15 @@ msgid "Refresh"
 msgstr "Yenile"
 
 #: src/renderer/components/layout/DevRestartController.tsx
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "Yeniden başlat"
 
 #: src/renderer/components/layout/DevRestartController.tsx
+#, fuzzy
 msgid "Restart Kangentic?"
-msgstr ""
+msgstr "Kangentic yeniden başlatılsın mı?"
 
 #: src/renderer/components/layout/TitleBar.tsx
 #, fuzzy
@@ -330,10 +413,21 @@ msgstr "Gerçek terminaller çalıştırır"
 msgid "Select a project from the sidebar"
 msgstr "Kenar çubuğundan bir proje seçin"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Settings"
 msgstr "Ayarlar"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Settings"
+msgstr "Ayarlar"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Show projects"
+msgstr "Projeleri göster"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
@@ -346,15 +440,28 @@ msgid "Sign in to {signedOutAgentName} to run tasks."
 msgstr "Görevleri çalıştırmak için {signedOutAgentName} hesabında oturum açın."
 
 #: src/renderer/components/layout/ToastItem.tsx
+#, fuzzy
 msgid "This issue has been automatically reported to Kangentic"
-msgstr ""
+msgstr "Bu sorun Kangentic'e otomatik olarak bildirildi"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Update"
+msgstr "Güncelle"
+
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Update available"
 msgstr "Güncelleme mevcut"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Usage"
+msgstr "Kullanım"
+
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Usage Stats"
 msgstr "Kullanım İstatistikleri"
@@ -370,7 +477,7 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Version {pendingVersion} is ready to install"
 msgstr "{pendingVersion} sürümü yüklenmeye hazır"

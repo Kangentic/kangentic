@@ -417,7 +417,8 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
     scope: 'project',
     title: msg`Command Terminal`,
     defaultBounds: { width: 1180, height: 770 },
-    // The app window's own floor. One terminal at the 630 x 200 pane floor fits
+    // The app window's own floor (964 x 600) less the 64px app rail, which this
+    // window does not draw. One terminal at the 630 x 200 pane floor fits
     // beside the rail; a window too small for the grid tiles every terminal
     // under the floor, as the panel does in a small app window.
     minSize: { width: 900, height: 600 },

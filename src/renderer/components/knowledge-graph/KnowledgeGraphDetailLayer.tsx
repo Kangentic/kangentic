@@ -74,12 +74,15 @@ interface KnowledgeGraphDetailLayerProps {
    * status bar, so its layer runs to the frame's bottom edge.
    */
   bottomInsetClass: string;
+  /** Left edge, from the host for the same reason: the app rail's edge in the
+   *  app, `left-0` in a detached window, which has no rail. */
+  leftInsetClass: string;
   /** How "Open task" reaches the board, or absent where there is no board. The
    *  project is set for a task outside the open one. */
   onRevealTask?: (taskId: string, projectId?: string) => void;
 }
 
-export function KnowledgeGraphDetailLayer({ bottomInsetClass, onRevealTask }: KnowledgeGraphDetailLayerProps) {
+export function KnowledgeGraphDetailLayer({ bottomInsetClass, leftInsetClass, onRevealTask }: KnowledgeGraphDetailLayerProps) {
   const layerOptions = useMemo<WindowManagerLayerOptions>(() => ({
     minSize: { width: DEFAULT_MIN_WIDTH_PX, height: DEFAULT_MIN_HEIGHT_PX },
     ...(onRevealTask ? { revealTaskDetail: onRevealTask } : {}),
@@ -94,7 +97,7 @@ export function KnowledgeGraphDetailLayer({ bottomInsetClass, onRevealTask }: Kn
       // which the graph already hides on open - the same slot the monitor's detail
       // layer uses. `pointer-events-none` so the map stays pannable in the gaps
       // between windows, exactly like the board layer over the board.
-      overlayClassName={`fixed left-0 right-0 top-10 ${bottomInsetClass} z-[43] pointer-events-none`}
+      overlayClassName={`fixed ${leftInsetClass} right-0 top-10 ${bottomInsetClass} z-[43] pointer-events-none`}
       bridges={<KnowledgeGraphDetailBridge />}
     />
   );

@@ -36,6 +36,7 @@ import { declineExternalClaudeMdImports, ensureClaudeSpawnConfig, removeWorktree
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import { CLAUDE_ACCOUNT_SUPPORT } from '../../src/main/agent/adapters/claude/accounts';
 import { provisionAccountFolder } from '../../src/main/accounts/account-folder';
+import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 
 describe('declineExternalClaudeMdImports: the dev preview answers the imports question', () => {
   it('records the question as answered no on the project entry, keeps its trust, and writes once', async () => {
@@ -56,6 +57,62 @@ describe('declineExternalClaudeMdImports: the dev preview answers the imports qu
       expect(renames).not.toHaveBeenCalled();
     } finally {
       renames.mockRestore();
+    }
+  });
+
+  it('a spawn inside a preview project answers the question again, on the project\'s root entry', async () => {
+    // The boot's answer does not last when the preview's Claude home is another app's account
+    // folder: that app drops the entry on its next account refresh, and the next spawn there
+    // stopped on the prompt. Trust is rewritten by every spawn, so the answer has to be too.
+    const previewProject = '/projects/checkout/.kangentic/data/preview-projects/project-1';
+    const worktree = `${previewProject}/.kangentic/worktrees/fix-bug-abcd1234`;
+    await ensureClaudeSpawnConfig(worktree);
+
+    const projects = readClaudeJson().projects as Record<string, Record<string, unknown>>;
+    const rootKey = Object.keys(projects).find((key) => key.endsWith('/preview-projects/project-1'));
+    const worktreeKey = Object.keys(projects).find((key) => key.endsWith('/fix-bug-abcd1234'));
+    expect(rootKey, 'the project root has an entry').toBeDefined();
+    expect(worktreeKey, 'the worktree has an entry').toBeDefined();
+    expect(projects[rootKey ?? ''].hasClaudeMdExternalIncludesWarningShown).toBe(true);
+    expect(projects[rootKey ?? ''].hasClaudeMdExternalIncludesApproved).toBe(false);
+    // Claude reads the answer off the root, so the worktree's own entry carries none.
+    expect(projects[worktreeKey ?? '']).not.toHaveProperty('hasClaudeMdExternalIncludesWarningShown');
+    expect(projects[worktreeKey ?? ''].hasTrustDialogAccepted).toBe(true);
+  });
+
+  it('a spawn through a WSL place in a preview project answers no external imports question and makes no root entry', async () => {
+    // The distro's own ~/.claude.json is a different file with its own keys, so the native
+    // preview-root answer must not be written there. The share is this test's temp home.
+    const place: CliPlace = {
+      kind: 'wsl',
+      distro: 'Ubuntu',
+      facts: {
+        distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: tmpHome,
+        uncRoot: '\\\\wsl.localhost\\Ubuntu', interactivePath: '/usr/bin', env: {}, networkingMode: 'nat',
+      },
+    };
+    const previewProject = '/projects/checkout/.kangentic/data/preview-projects/project-1';
+    const worktree = `${previewProject}/.kangentic/worktrees/fix-bug-abcd1234`;
+    await ensureClaudeSpawnConfig(worktree, place);
+
+    const projects = readClaudeJson().projects as Record<string, Record<string, unknown>>;
+    expect(Object.keys(projects).find((key) => key.endsWith('/fix-bug-abcd1234')), 'the worktree is still trusted').toBeDefined();
+    expect(Object.keys(projects).find((key) => key.endsWith('/preview-projects/project-1')), 'no preview root entry').toBeUndefined();
+    for (const entry of Object.values(projects)) {
+      expect(entry).not.toHaveProperty('hasClaudeMdExternalIncludesWarningShown');
+      expect(entry).not.toHaveProperty('hasClaudeMdExternalIncludesApproved');
+    }
+  });
+
+  it('a spawn in a user\'s project or its worktree answers nothing: that question is theirs', async () => {
+    await ensureClaudeSpawnConfig('/projects/myrepo');
+    await ensureClaudeSpawnConfig('/projects/myrepo/.kangentic/worktrees/fix-bug-abcd1234');
+
+    const projects = readClaudeJson().projects as Record<string, Record<string, unknown>>;
+    expect(Object.keys(projects)).toHaveLength(2);
+    for (const entry of Object.values(projects)) {
+      expect(entry).not.toHaveProperty('hasClaudeMdExternalIncludesWarningShown');
+      expect(entry).not.toHaveProperty('hasClaudeMdExternalIncludesApproved');
     }
   });
 

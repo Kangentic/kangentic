@@ -23,7 +23,7 @@ export interface AnnouncementLink {
   label: string;
   /** https:// only; the parser drops links with any other scheme. */
   url: string;
-  /** Render a large scannable QR code for this link in the dialog. Opt-in
+  /** Render a large scannable QR code for this link on the Announcements page. Opt-in
    *  because it is the exception: most announcements carry desktop-destined
    *  links where a QR is noise. Reserve it for links meant to be opened on a
    *  phone (store opt-in pages, TestFlight invites). */
@@ -46,16 +46,17 @@ export interface AnnouncementSection {
 export interface Announcement {
   /** Stable unique id, e.g. 'mobile-closed-test-2026-08'. Dismissal is keyed on this. */
   id: string;
-  /** Banner strip text (one line). */
+  /** Banner strip text (one line), and the announcement's heading on the page. */
   title: string;
-  /** Markdown body for the "Learn more" dialog. With sections present this
-   *  reads as the intro; sections follow it. */
+  /** Markdown body for the Announcements page. With sections present this
+   *  reads as the intro; sections follow it. Its first paragraph is the text a
+   *  closed card shows. */
   body: string;
-  /** External links rendered as buttons at the end of the dialog (with a
-   *  large QR code above any link flagged `qr: true`). May be empty; a
-   *  sectioned announcement usually scopes its links to sections instead. */
+  /** External links rendered as buttons after the body (with a large QR code
+   *  above any link flagged `qr: true`). May be empty; a sectioned announcement
+   *  usually scopes its links to sections instead. */
   links: AnnouncementLink[];
-  /** Optional titled sub-messages rendered between body and links. */
+  /** Optional titled sub-messages rendered after the body and its links. */
   sections?: AnnouncementSection[];
   /** Inclusive semver floor/ceiling on the running app version. Omitted = unbounded. */
   minVersion?: string;
@@ -81,9 +82,9 @@ export interface AnnouncementTargetContext {
  *
  * Read is not dismissed, and the two are stored apart on purpose:
  *   - dismissed (config.dismissedAnnouncementIds) hides the banner strip;
- *   - read (`readAt` here) stops the megaphone badge counting it.
+ *   - read (`readAt` here) stops the News badge on the app rail counting it.
  * Dismissing leaves an announcement unread, so a dismissed-but-unread entry
- * still lights the badge. The megaphone means "there is something you have not
+ * still lights the badge. The badge means "there is something you have not
  * read", not "there is a banner".
  *
  * Read-state cannot live in `dismissedAnnouncementIds` because
@@ -97,7 +98,7 @@ export interface AnnouncementArchiveEntry {
   announcement: Announcement;
   /** ISO 8601 UTC: when this client first saw it in its targeted active set. */
   firstSeenAt: string;
-  /** ISO 8601 UTC when its dialog was first opened; null = unread. */
+  /** ISO 8601 UTC when the Announcements page first showed it in full; null = unread. */
   readAt: string | null;
 }
 
@@ -110,9 +111,6 @@ export interface AnnouncementsChangedPayload {
   active: Announcement[];
   history: AnnouncementArchiveEntry[];
 }
-
-/** Where an open "Learn more" dialog was opened from; null = closed. */
-export type AnnouncementDialogSource = 'banner' | 'history';
 
 /**
  * Archive size cap. Bounds the file and the badge count with no separate
@@ -406,29 +404,4 @@ export function markArchiveEntryRead(
  */
 export function countUnreadAnnouncements(entries: AnnouncementArchiveEntry[]): number {
   return entries.reduce((total, entry) => (entry.readAt === null ? total + 1 : total), 0);
-}
-
-/**
- * Which announcement an open dialog should still be showing after a new active
- * list arrives. A BANNER-opened dialog closes when its announcement leaves the
- * active set (expired or retracted upstream) rather than lingering over content
- * the feed withdrew. A HISTORY-opened one is exempt: history exists precisely to
- * show announcements that are no longer active, and every poll (plus every HMR
- * resync, which routes through the same path) would otherwise close it out from
- * under the user.
- *
- * Lives here rather than in the store so it is pure and directly unit-testable
- * (tests/unit/announcements-archive.test.ts), alongside the archive helpers it
- * reconciles against.
- */
-export function reconcileOpenDialog(
-  dialogAnnouncement: Announcement | null,
-  dialogSource: AnnouncementDialogSource | null,
-  active: Announcement[],
-): Announcement | null {
-  if (dialogAnnouncement === null) return null;
-  if (dialogSource === 'history') return dialogAnnouncement;
-  return active.some((announcement) => announcement.id === dialogAnnouncement.id)
-    ? dialogAnnouncement
-    : null;
 }

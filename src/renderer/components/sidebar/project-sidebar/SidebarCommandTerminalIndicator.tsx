@@ -1,8 +1,8 @@
 import React from 'react';
-import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { CommandTerminalIcon } from '../../command-bar/CommandTerminalIcon';
 import { Tooltip } from '../../Tooltip';
+import { commandTerminalSummaryLabel } from './command-terminal-summary-label';
 import type { CommandTerminalTone } from '../../../stores/session-store/transient-session-slice';
 
 export interface SidebarCommandTerminalIndicatorProps {
@@ -11,22 +11,6 @@ export interface SidebarCommandTerminalIndicatorProps {
   count: number;
   tone: CommandTerminalTone;
   onOpen: (projectId: string) => void;
-}
-
-function labelFor(count: number, tone: CommandTerminalTone): string {
-  // Presentational tone, already bucketed upstream by the shared classifiers.
-  // Mind the last branch: it is reached for `rest`, NOT for the `idle` tone.
-  // "Idle" is this app's word for "needs you" (see `requiresUserInteraction`),
-  // so a merely-resting terminal must not borrow it - saying "(idle)" here would
-  // read, in both the tooltip and the accessible name, as the opposite state.
-  // One whole sentence per tone, so the count agrees with its words in every language.
-  if (tone === 'thinking') { // activity-state-ok: presentational tone, not an ActivityState
-    return plural(count, { one: '# Command Terminal running (working)', other: '# Command Terminals running (working)' });
-  }
-  if (tone === 'idle') { // activity-state-ok: presentational tone, not an ActivityState
-    return plural(count, { one: '# Command Terminal running (needs you)', other: '# Command Terminals running (needs you)' });
-  }
-  return plural(count, { one: '# Command Terminal running (resting)', other: '# Command Terminals running (resting)' });
 }
 
 /**
@@ -56,7 +40,7 @@ export const SidebarCommandTerminalIndicator = React.memo(function SidebarComman
   const { t } = useLingui();
   if (count === 0) return null;
 
-  const label = labelFor(count, tone);
+  const label = commandTerminalSummaryLabel(count, tone);
   // The tone class lives on the button so the digit inherits it via currentColor.
   // Keeping `text-active` / `text-attention` OFF the digit span matters: the sidebar
   // specs assert `span.text-active` / `span.text-attention` resolve to the AGENT

@@ -12,7 +12,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, dismissOnboardingChecklist, gotoVite } from './helpers';
+import { waitForViteReady, dismissOnboardingChecklist, gotoVite, clickAddProject } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -43,7 +43,7 @@ async function openAgentTab(page: Page, slug: string): Promise<void> {
   if (await welcomeButton.isVisible()) {
     await welcomeButton.click();
   } else {
-    await page.locator('[data-testid="sidebar-new-project-button"]').click();
+    await clickAddProject(page);
   }
   await dismissOnboardingChecklist(page);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });

@@ -1569,9 +1569,10 @@ msgstr "마지막 PR 새로 고침 기준 필수 검사 또는 정책이 실행 
 
 #: src/renderer/components/ErrorBoundary.tsx
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "재시작"
 
 #: src/renderer/stores/updater-store.ts
 #, fuzzy

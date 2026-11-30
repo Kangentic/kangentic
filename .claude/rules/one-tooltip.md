@@ -41,6 +41,10 @@ the trigger as an `aria-description`.
   (`utils/tooltip.ts`), which every `disabledReason` prop uses.
 - **A shortcut is `keys="<KEYBINDINGS id>"`, never a combo typed into the label.** The chips follow
   the user's rebind.
+- **A tip never covers its trigger's neighbour.** A tip opens above its trigger, or below when
+  there is no room. A control in a vertical stack along the window's left edge passes
+  `side="right"`, which opens it beside the control: on the app rail a tip above Usage covered
+  Graph. It falls back to above when the window has no room beside the trigger.
 - **A link's tip is `rows`, from `useLinkOpener`.** A control that opens a link (a PR pill, an
   artifact) shows what each click does: `<Tooltip label="PR #12" rows={linkOpener.rows}>` draws
   the stacked shape, a head line over one row per click with its chips. The clicks are not

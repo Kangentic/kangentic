@@ -30,7 +30,7 @@ export function PopOutKnowledgeGraphRoot() {
     <div className="flex-1 min-h-0 flex flex-col" data-dismiss-layer="knowledge-graph">
       <LazyKnowledgeGraph />
       {/* No status bar in a detached window, so the layer runs to the bottom edge. */}
-      <KnowledgeGraphDetailLayer bottomInsetClass="bottom-0" />
+      <KnowledgeGraphDetailLayer bottomInsetClass="bottom-0" leftInsetClass="left-0" />
     </div>
   );
 }

@@ -1,0 +1,325 @@
+import type { ReactNode } from 'react';
+import { Brain, ChartColumn, CloudDownload, Command, Folder, Megaphone, Settings, SquareActivity } from 'lucide-react';
+import { plural } from '@lingui/core/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { useProjectStore } from '../../stores/project-store';
+import { useConfigStore } from '../../stores/config-store';
+import { useUpdaterStore } from '../../stores/updater-store';
+import { useUsageDashboardStore } from '../../stores/usage-dashboard-store';
+import { useMonitorStore } from '../../stores/monitor-store';
+import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
+import { useAnnouncementsStore, selectUnreadAnnouncementCount } from '../../stores/announcements-store';
+import { usePopOut } from '../../pop-out/usePopOut';
+import { warmStatsDashboard } from '../stats/LazyStatsDashboard';
+import { warmKnowledgeGraph } from '../knowledge-graph/LazyKnowledgeGraph';
+import { CountBadge } from '../CountBadge';
+import { Tooltip } from '../Tooltip';
+import { APP_RAIL_WIDTH_CLASS } from './app-chrome';
+
+interface AppRailProps {
+  /** Whether the project panel is showing beside the rail. */
+  projectsOpen: boolean;
+  /** False with no project registered: there is no panel to show or hide. */
+  projectsAvailable: boolean;
+  onToggleProjects: () => void;
+  onOpenSearch: () => void;
+  /** Whether Quick Find's search box is open. */
+  searchOpen: boolean;
+}
+
+interface RailItemProps {
+  /** The one word under the icon. */
+  name: ReactNode;
+  icon: ReactNode;
+  /** The accessible name: the feature's full name, which the rail's word shortens. */
+  ariaLabel: string;
+  /** Hover text. Never the word the item already shows (`one-tooltip.md`). */
+  tip: string;
+  tipDetail?: string;
+  /** A KEYBINDINGS id, drawn as key chips in the tip. */
+  keys?: string;
+  active?: boolean;
+  disabled?: boolean;
+  /** Overlaid on the icon's corner, decorative: the tip says it in words. */
+  badge?: ReactNode;
+  onClick: () => void;
+  onMouseEnter?: () => void;
+  testId: string;
+}
+
+/**
+ * One rail item: an icon over one word. The word is always on screen, so a
+ * user can tell what the feature is without hovering, and it never wraps:
+ * every name is one word that fits the 56px tile at `text-[11px]`.
+ */
+function RailItem({ name, icon, ariaLabel, tip, tipDetail, keys, active = false, disabled = false, badge, onClick, onMouseEnter, testId }: RailItemProps) {
+  return (
+    // Beside the tile, never above it: the rail is a stack, and a tip above an
+    // item covered the item over it.
+    <Tooltip label={tip} detail={tipDetail} keys={keys} side="right">
+      <button
+        type="button"
+        onClick={onClick}
+        onMouseEnter={onMouseEnter}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        data-testid={testId}
+        data-active={active ? 'true' : 'false'}
+        // Hover is a weaker step than lit (half the fill, a dimmer name), so
+        // pointing at an item never reads as being on it (`ui-conventions.md`).
+        className={`w-14 flex-shrink-0 flex flex-col items-center gap-0.5 rounded-md pt-1.5 pb-1 transition-colors disabled:opacity-40 disabled:pointer-events-none ${
+          active ? 'text-fg bg-surface-hover' : 'text-fg-muted hover:text-fg-tertiary hover:bg-surface-hover/50'
+        }`}
+      >
+        <span className="relative flex">
+          {icon}
+          {badge}
+        </span>
+        {/* The name may run 3px past the tile on each side, to the rail's own
+            edges, because a translated word is often wider than the English one
+            the 56px tile was sized for. `truncate` is the backstop past that: the
+            name is cut with an ellipsis and never spills onto the project panel.
+            The accessible name and the tip still carry the full name. */}
+        <span className="-mx-[3px] w-[62px] truncate text-center text-[11px] font-medium leading-4">{name}</span>
+      </button>
+    </Tooltip>
+  );
+}
+
+/** A hairline between the rail's groups. Projects and Settings are the two items one sets apart. */
+function RailRule() {
+  return <div className="w-9 h-px my-0.5 flex-shrink-0 bg-edge" aria-hidden="true" />;
+}
+
+/**
+ * The app rail: the app's features down the window's left edge, each an icon
+ * over its name. It replaces the title bar's row of icon-only buttons, whose
+ * names showed only in tooltips.
+ *
+ * Top to bottom: Projects and Find, a rule, Monitor, Graph and Usage, then at the
+ * foot Update (only while an update waits), News, a rule and Settings. Command
+ * Terminal is not here: it is the one feature tied to the open project, so it
+ * stays in the title bar.
+ *
+ * The rail is chrome, like the title bar. It carries no `data-dismiss-layer`,
+ * so a click on its empty space closes nothing, and every layer under the title
+ * bar starts at its right edge (`app-chrome.ts`), so nothing covers it. A view's
+ * item is lit only while that view shows in this window: a view popped out into
+ * its own window leaves the rail on Projects, and its item brings that window
+ * to the front.
+ *
+ * Every name carries an `app rail item` context that states its letter limit,
+ * so it is its own message in the catalogs. The same English word elsewhere
+ * ("Settings" as a panel title, "Usage" as a page heading) has room for a long
+ * translation; a rail name has 62px at 11px, about nine Latin letters, and its
+ * translator needs to know that. Without the limit, drafts came back as
+ * "Einstellungen" and "Configurações", which do not fit.
+ */
+export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onOpenSearch, searchOpen }: AppRailProps) {
+  const { t } = useLingui();
+  const currentProject = useProjectStore((state) => state.currentProject);
+
+  const settingsOpen = useConfigStore((state) => state.settingsOpen);
+  const setSettingsOpen = useConfigStore((state) => state.setSettingsOpen);
+  const openProjectSettings = useConfigStore((state) => state.openProjectSettings);
+
+  const pendingUpdate = useUpdaterStore((state) => state.pendingUpdate);
+  const openUpdateModal = useUpdaterStore((state) => state.openModal);
+  const pendingVersion = pendingUpdate?.version ?? '';
+
+  const statsOpen = useUsageDashboardStore((state) => state.statsOpen);
+  const toggleStats = useUsageDashboardStore((state) => state.toggle);
+  const prefetchStats = useUsageDashboardStore((state) => state.prefetch);
+  const statsPopOut = usePopOut('stats', {});
+  // Hover intent warms BOTH halves of a stats open: the payload cache (store
+  // prefetch, 5s-throttled) and the lazy recharts chunk (once-guarded), so a
+  // click that follows the hover opens with data and no skeleton.
+  const handleStatsHover = () => {
+    prefetchStats();
+    warmStatsDashboard();
+  };
+
+  const monitorOpen = useMonitorStore((state) => state.monitorOpen);
+  const toggleMonitor = useMonitorStore((state) => state.toggle);
+  const monitorPopOut = usePopOut('monitor', {});
+
+  const knowledgeGraphOpen = useKnowledgeGraphStore((state) => state.graphOpen);
+  const toggleKnowledgeGraph = useKnowledgeGraphStore((state) => state.toggle);
+  const knowledgeGraphPopOut = usePopOut('knowledge-graph', {});
+
+  const announcementsOpen = useAnnouncementsStore((state) => state.pageOpen);
+  const toggleAnnouncements = useAnnouncementsStore((state) => state.togglePage);
+  // Select the COUNT, not the history array, so Zustand's Object.is equality
+  // skips a re-render when a poll rewrites the array without changing it.
+  const unreadAnnouncements = useAnnouncementsStore(
+    (state) => selectUnreadAnnouncementCount(state.history),
+  );
+
+  // Each view shows only while its own window does not, so "in this window" is
+  // the open flag with the pop-out's guard, as AppLayout's mount sites read it.
+  const monitorShowing = monitorOpen && !monitorPopOut.isOpen;
+  const knowledgeGraphShowing = knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen;
+  const statsShowing = statsOpen && !statsPopOut.isOpen;
+  const viewShowing = monitorShowing || knowledgeGraphShowing || statsShowing || announcementsOpen;
+
+  // Projects is where a view's close lands, so with one showing it goes back to
+  // the board. With none showing it shows or hides the project panel.
+  const handleProjects = () => {
+    if (viewShowing) {
+      useMonitorStore.getState().close();
+      useKnowledgeGraphStore.getState().close();
+      useUsageDashboardStore.getState().close();
+      useAnnouncementsStore.getState().closePage();
+      return;
+    }
+    onToggleProjects();
+  };
+
+  const handleSettings = () => {
+    if (settingsOpen) {
+      setSettingsOpen(false);
+    } else if (currentProject) {
+      openProjectSettings(currentProject.path, currentProject.name);
+    } else {
+      setSettingsOpen(true);
+    }
+  };
+
+  const projectsTip = viewShowing
+    ? t`Back to the board`
+    : projectsOpen ? t`Hide projects` : t`Show projects`;
+
+  return (
+    <nav
+      className={`${APP_RAIL_WIDTH_CLASS} flex-shrink-0 flex flex-col items-center gap-1.5 py-2 bg-surface border-r border-edge select-none`}
+      aria-label={t`App features`}
+      data-testid="app-rail"
+    >
+      <RailItem
+        name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Projects</Trans>}
+        icon={<Folder size={20} />}
+        ariaLabel={t`Projects`}
+        tip={projectsTip}
+        keys={viewShowing ? undefined : 'view.toggleSidebar'}
+        active={!viewShowing}
+        disabled={!projectsAvailable && !viewShowing}
+        onClick={handleProjects}
+        testId="app-rail-projects"
+      />
+      {/* Second, beside Projects and above the divider: the two that work over
+          whatever is showing, where the three under the divider each open a
+          page. Find is the one used from anywhere, so it is not last. Lit while
+          its search box is open, as Settings is for its panel: an item that
+          never lit read as broken beside the others. The test id keeps its old
+          name for selector stability. */}
+      <RailItem
+        name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Find</Trans>}
+        icon={<Command size={20} />}
+        ariaLabel={t`Quick Find`}
+        tip={t`Quick Find`}
+        keys="search.togglePalette"
+        active={searchOpen}
+        onClick={onOpenSearch}
+        testId="open-search-button"
+      />
+      <RailRule />
+      {/* Named for the surface it opens, and never toned: activity colour belongs
+          where an agent runs (the board card, the Command Terminal pill, the
+          project rows), and the monitor is a view over those. */}
+      <RailItem
+        name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Monitor</Trans>}
+        icon={<SquareActivity size={20} />}
+        ariaLabel={t`Agent Monitor`}
+        tip={monitorPopOut.isOpen ? t`Focus agent monitor window` : t`Agent Monitor`}
+        keys={monitorPopOut.isOpen ? undefined : 'monitor.toggle'}
+        active={monitorShowing}
+        onClick={() => (monitorPopOut.isOpen ? monitorPopOut.focus() : toggleMonitor())}
+        testId="agent-monitor-button"
+      />
+      <RailItem
+        name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Graph</Trans>}
+        icon={<Brain size={20} />}
+        ariaLabel={t`Knowledge Graph`}
+        tip={knowledgeGraphPopOut.isOpen ? t`Focus Knowledge Graph window` : t`Knowledge Graph`}
+        keys={knowledgeGraphPopOut.isOpen ? undefined : 'knowledgeGraph.toggle'}
+        active={knowledgeGraphShowing}
+        onClick={() => (knowledgeGraphPopOut.isOpen ? knowledgeGraphPopOut.focus() : toggleKnowledgeGraph(currentProject?.id ?? null))}
+        // Only the lazy chunk is warmed: the snapshot read is cheap, and the
+        // expensive part is a background pass that hovering must not start.
+        onMouseEnter={warmKnowledgeGraph}
+        testId="knowledge-graph-button"
+      />
+      <RailItem
+        name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Usage</Trans>}
+        icon={<ChartColumn size={20} />}
+        ariaLabel={t`Usage Stats`}
+        tip={statsPopOut.isOpen ? t`Focus usage stats window` : t`Usage Stats`}
+        keys={statsPopOut.isOpen ? undefined : 'stats.toggle'}
+        active={statsShowing}
+        onClick={() => (statsPopOut.isOpen ? statsPopOut.focus() : toggleStats())}
+        onMouseEnter={handleStatsHover}
+        testId="usage-stats-button"
+      />
+
+      <div className="flex-1 min-h-0" />
+
+      {/* Only while an update with release notes waits (`updater-store.ts`). It
+          sits above News, so its arrival moves nothing below it. Neutral, with
+          the same blue badge News uses: no amber on the rail. */}
+      {pendingUpdate && (
+        <RailItem
+          name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Update</Trans>}
+          icon={<CloudDownload size={20} />}
+          ariaLabel={t`Update available`}
+          tip={t`Version ${pendingVersion} is ready to install`}
+          onClick={openUpdateModal}
+          testId="update-available-button"
+          badge={(
+            // The same circle News draws its count in, so the two overlays match
+            // and the badge's size and 10px text live in CountBadge alone.
+            <span
+              className="absolute -top-1 -right-1.5 flex pointer-events-none"
+              aria-hidden="true"
+              data-testid="update-available-badge"
+            >
+              <CountBadge count="!" variant="solid" size="xs" />
+            </span>
+          )}
+        />
+      )}
+      <RailItem
+        name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">News</Trans>}
+        icon={<Megaphone size={20} />}
+        ariaLabel={t`Announcements`}
+        tip={t`Announcements`}
+        tipDetail={unreadAnnouncements > 0 ? plural(unreadAnnouncements, { one: '# unread', other: '# unread' }) : undefined}
+        active={announcementsOpen}
+        onClick={toggleAnnouncements}
+        testId="announcements-button"
+        badge={unreadAnnouncements > 0 ? (
+          // `flex` shrink-wraps the badge, since a plain inline span's line box
+          // is taller than it. Absolutely placed, so a count arriving or
+          // clearing moves nothing.
+          <span
+            className="absolute -top-1 -right-1.5 flex pointer-events-none"
+            aria-hidden="true"
+            data-testid="announcements-unread-badge"
+          >
+            <CountBadge count={unreadAnnouncements} variant="solid" size="xs" />
+          </span>
+        ) : undefined}
+      />
+      <RailRule />
+      <RailItem
+        name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Settings</Trans>}
+        icon={<Settings size={20} />}
+        ariaLabel={t`Settings`}
+        tip={settingsOpen ? t`Close settings` : t`Open settings`}
+        keys="settings.toggle"
+        active={settingsOpen}
+        onClick={handleSettings}
+        testId="settings-button"
+      />
+    </nav>
+  );
+}

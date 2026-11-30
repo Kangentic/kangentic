@@ -1569,9 +1569,10 @@ msgstr "Controlli o criteri obbligatori in esecuzione all'ultimo aggiornamento d
 
 #: src/renderer/components/ErrorBoundary.tsx
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "Riavvia"
 
 #: src/renderer/stores/updater-store.ts
 #, fuzzy

@@ -114,11 +114,18 @@ function OverlayPopoverContent({
   const positionStyle: React.CSSProperties = { ...style };
   delete positionStyle.visibility;
 
+  // A popover that is closing takes no pointer. It stays mounted for its exit
+  // (150ms, or the 300ms fallback when the animation's end never arrives), and
+  // until then it used to keep taking presses meant for whatever it covers: a
+  // menu fading out over a project row took a press on that row inside the
+  // window, and the drag it should have started never began.
+  const pointerClass = closing ? 'pointer-events-none' : '';
+
   const element = (
     <div
       ref={popoverRef}
       style={{ transformOrigin, ...positionStyle }}
-      className={`${className} ${contentClassName}`}
+      className={`${className} ${contentClassName} ${pointerClass}`}
       onAnimationEnd={onAnimationEnd}
       // Marks this as an open dismissable layer so the click-outside window
       // dismiss yields to it: an outside click closes the popover, not a window.

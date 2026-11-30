@@ -5174,8 +5174,9 @@ test.describe('the frame a poster lifts onto', () => {
 
   test('every terminal keeps the grid and rect a whole ratio gives, at fractional ratios too', async () => {
     // xterm floors its cell to device pixels: at 125 and 175 percent Inconsolata's 12px cell is
-    // 5.6 and 5.71 px wide, and the bottom panel fitted 232 columns where the poster shows 216.
+    // 5.6 and 5.71 px wide, and the bottom panel fitted 232 columns where the poster showed 216.
     // With its scrollbars, as the poster rig launches: the 8px gutter is in the poster's grid.
+    // The grid is 206 wide since the 64px app rail took its width from the panel.
     const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
     const terminalsAt = async (deviceScaleFactor: number): Promise<MeasuredTerminal[]> => {
       const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor });
@@ -5189,10 +5190,10 @@ test.describe('the frame a poster lifts onto', () => {
     };
     try {
       const whole = await terminalsAt(1);
-      expect(whole.map((terminal) => [terminal.cols, terminal.rows])).toEqual([[216, 14]]);
+      expect(whole.map((terminal) => [terminal.cols, terminal.rows])).toEqual([[206, 14]]);
       for (const deviceScaleFactor of [1.25, 1.5, 1.75, 2]) {
         const terminals = await terminalsAt(deviceScaleFactor);
-        expect(terminals.map((terminal) => [terminal.cols, terminal.rows]), `at ${deviceScaleFactor}x`).toEqual([[216, 14]]);
+        expect(terminals.map((terminal) => [terminal.cols, terminal.rows]), `at ${deviceScaleFactor}x`).toEqual([[206, 14]]);
         for (const key of ['x', 'y', 'width', 'height'] as const) {
           expect(Math.abs(terminals[0].rect[key] - whole[0].rect[key]), `${key} at ${deviceScaleFactor}x`).toBeLessThanOrEqual(1);
         }

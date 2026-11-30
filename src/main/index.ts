@@ -1301,7 +1301,10 @@ const createWindow = () => {
   mainWindow = new BrowserWindow({
     icon: iconImage,
     ...(savedBounds ? savedBounds : { width: 1400, height: 900 }),
-    minWidth: 900,
+    // 964 = the 900 the chrome rows were sized against plus the 64px app rail
+    // (`APP_RAIL_WIDTH_PX`), so a 400px project panel still leaves the board
+    // toolbar its 495px floor (`board/toolbar-collapse.ts`).
+    minWidth: 964,
     minHeight: 600,
     backgroundColor: resolveBackgroundColor(),
     show: false,

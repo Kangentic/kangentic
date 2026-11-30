@@ -28,6 +28,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
+import { BESIDE_RAIL_CLASS } from '../layout/app-chrome';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import {
@@ -698,8 +699,10 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
         </div>
       ) : createPortal(
         // Above board windows (z-40), below true modal dialogs / popovers (z-50)
-        // that this layer itself spawns (BranchPicker, ConfirmDialog).
-        <div className="fixed left-0 right-0 top-10 bottom-9 z-[45] pointer-events-none" data-testid="command-terminal-layer">
+        // that this layer itself spawns (BranchPicker, ConfirmDialog). It starts at
+        // the app rail's edge (`app-chrome.ts`), so the rail stays in reach while
+        // the panel is up and the backdrop never covers it.
+        <div className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 bottom-9 z-[45] pointer-events-none`} data-testid="command-terminal-layer">
           <CommandBackdrop onHide={onHide} />
           <CommandTerminalPanel
             onHide={onHide}

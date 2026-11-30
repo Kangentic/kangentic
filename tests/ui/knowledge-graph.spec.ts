@@ -17,7 +17,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { settleFrames, waitForViteReady, gotoVite } from './helpers';
+import { settleFrames, waitForViteReady, gotoVite, APP_WINDOW_FLOOR } from './helpers';
 import { APP_LOADS_FROM_BUNDLE } from './dev-server';
 
 test.describe.configure({ mode: 'parallel' });
@@ -537,7 +537,7 @@ test.describe('knowledge graph', () => {
     }
   });
 
-  test('at the 900 x 600 floor the building card clears the Projects picker and fits', async () => {
+  test('at the 964 x 600 floor the building card clears the Projects picker and fits', async () => {
     // Conversations still embedding as well as tasks: two tracks, the tallest
     // the card gets while the summaries and code wait for an agent.
     const twoTracks = snapshotScript({ building: true, stale: true }).replace(
@@ -554,14 +554,14 @@ test.describe('knowledge graph', () => {
         };
       });`);
     try {
-      await page.setViewportSize({ width: 900, height: 600 });
+      await page.setViewportSize(APP_WINDOW_FLOOR);
       await openKnowledgeGraph(page);
       await expect(page.locator('[data-testid="knowledge-graph-building-card"]')).toBeVisible();
       const panelBox = (await page.locator('[data-testid="knowledge-graph-no-map-panel"]').boundingBox())!;
       const cardBox = (await page.locator('[data-testid="knowledge-graph-no-map"]').boundingBox())!;
       const bodyBox = (await page.locator('[data-testid="knowledge-graph-body"]').boundingBox())!;
       expect(cardBox.x).toBeGreaterThanOrEqual(panelBox.x + panelBox.width);
-      expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(900);
+      expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(APP_WINDOW_FLOOR.width);
       // Open Settings in view without scrolling, with a track on two lines as
       // a real first build shows (Conversations and Tasks both embedding).
       expect(cardBox.y).toBeGreaterThanOrEqual(bodyBox.y);
@@ -3678,15 +3678,15 @@ test.describe('knowledge graph', () => {
   });
 
   test('the camera toolbar stays clear of both panels at the smallest window', async () => {
-    // At the 900x600 floor with the chat open, the gap between the rails is
-    // about 200px. The toolbar compacts (Controls becomes an icon that keeps its
+    // At the 964x600 floor (900 plus the 64px app rail) with the chat open, the
+    // gap between the rails is about 200px. The toolbar compacts (Controls becomes an icon that keeps its
     // name) so it fits there, rather than sliding under the chat and taking
     // Reset view with it.
     const preConfig = `${snapshotScript({ projection: projectionLiteral(12) })}
       ${answeredScript('#103 fixed it.', [chatRow(3)])}`;
     const { browser, page } = await launchWithState(preConfig);
     try {
-      await page.setViewportSize({ width: 900, height: 600 });
+      await page.setViewportSize({ width: 964, height: 600 });
       await openKnowledgeGraph(page);
       await askInBox(page, 'what fixed the relay?');
       await expect(page.locator('[data-testid="knowledge-graph-chat"]')).toBeVisible();
@@ -3739,7 +3739,7 @@ test.describe('knowledge graph', () => {
       await expect.poll(agrees).toBe(true);
       const wide = await measure();
 
-      // Narrow, but above the 900px floor: the label is dropped, the toolbar
+      // Narrow, but above the 964px floor: the label is dropped, the toolbar
       // shrinks, and the clamp has to follow it down.
       await page.setViewportSize({ width: 1000, height: 800 });
       await expect(label).toBeHidden();
@@ -4083,12 +4083,12 @@ test.describe('knowledge graph', () => {
   });
 
   test('the panel scrolls at the smallest window, and Index still opens in full', async () => {
-    // At 900x600 even Filter, Display and Index are taller than the space the
+    // At 964x600 even Filter, Display and Index are taller than the space the
     // panel has, so this is the one size where the panel scrolls. The Index
     // flyout renders outside it so the scrolling box cannot clip it.
     const { browser, page } = await launchWithState(snapshotScript({ projection: projectionLiteral(20) }));
     try {
-      await page.setViewportSize({ width: 900, height: 600 });
+      await page.setViewportSize(APP_WINDOW_FLOOR);
       await openKnowledgeGraph(page);
       const panel = page.locator('[data-testid="knowledge-graph-controls"]');
       const scrolls = await panel.evaluate((element) => element.scrollHeight > element.clientHeight);
@@ -4126,7 +4126,7 @@ test.describe('knowledge graph', () => {
       });
       return base;
     })()`;
-    for (const size of [{ width: 1440, height: 800 }, { width: 900, height: 600 }]) {
+    for (const size of [{ width: 1440, height: 800 }, APP_WINDOW_FLOOR]) {
       const { browser, page } = await launchWithState(snapshotScript({ projection: fortyRegions, summarySetting: 'on', codeIndexed: true }));
       try {
         await page.setViewportSize(size);

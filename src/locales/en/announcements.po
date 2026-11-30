@@ -7,26 +7,44 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
-#: src/renderer/components/announcements/AnnouncementHistoryDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 msgid "Announcements"
 msgstr "Announcements"
 
-#: src/renderer/components/announcements/AnnouncementDialog.tsx
-msgid "Close"
-msgstr "Close"
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+msgid "Close announcements"
+msgstr "Close announcements"
 
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 msgid "Dismiss announcement"
 msgstr "Dismiss announcement"
 
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+msgctxt "announcements heading"
+msgid "Earlier"
+msgstr "Earlier"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+msgctxt "announcements heading"
+msgid "Latest"
+msgstr "Latest"
+
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 msgid "Learn more"
 msgstr "Learn more"
 
-#: src/renderer/components/announcements/AnnouncementHistoryDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+msgid "New"
+msgstr "New"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 msgid "No announcements yet. Product news shows up here as it is published."
 msgstr "No announcements yet. Product news shows up here as it is published."
 
-#: src/renderer/components/announcements/AnnouncementDialog.tsx
+#: src/renderer/components/announcements/AnnouncementContent.tsx
 msgid "QR code: {linkLabel}"
 msgstr "QR code: {linkLabel}"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+msgid "Read"
+msgstr "Read"

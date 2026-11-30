@@ -51,9 +51,13 @@ export { requestMonitorDetail } from './useMonitorDetailOwnership';
  * (z-45), which the monitor already hides on open. `pointer-events-none` so the
  * monitor's own rows stay clickable in the gaps between windows, exactly like the
  * board layer over the board.
+ *
+ * The left edge comes from the host, like the Knowledge Graph layer's bottom
+ * inset: in the app the layer starts at the app rail's edge, and a detached
+ * window has no rail, so its layer starts at the frame's own.
  */
-const MONITOR_DETAIL_OVERLAY_CLASS =
-  'fixed left-0 right-0 top-10 bottom-9 z-[43] pointer-events-none';
+const MONITOR_DETAIL_OVERLAY_BASE_CLASS =
+  'fixed right-0 top-10 bottom-9 z-[43] pointer-events-none';
 
 function MonitorDetailContent({ anchor, ...rest }: TaskDetailRenderInput) {
   const parsed = parseMonitorAnchor(anchor);
@@ -333,14 +337,19 @@ function MonitorDetailBridge(): null {
   return null;
 }
 
-export function MonitorDetailLayer() {
+interface MonitorDetailLayerProps {
+  /** The layer's left edge: the app rail's edge in the app, `left-0` in a detached window. */
+  leftInsetClass: string;
+}
+
+export function MonitorDetailLayer({ leftInsetClass }: MonitorDetailLayerProps) {
   return (
     <WindowManagerLayer
       manager={monitorWindowManager}
       layer={MONITOR_LAYER_OPTIONS}
       portalHostId="monitor-detail-layer-root"
       overlayTestId="monitor-detail-overlay"
-      overlayClassName={MONITOR_DETAIL_OVERLAY_CLASS}
+      overlayClassName={`${MONITOR_DETAIL_OVERLAY_BASE_CLASS} ${leftInsetClass}`}
       bridges={<MonitorDetailBridge />}
     />
   );

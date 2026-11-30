@@ -705,13 +705,13 @@ test('Workflows folds the project sidebar, and leaving restores it at the width 
     // Open it inside Workflows: the fold lifts for that visit only.
     await page.locator('[data-testid="view-toggle-workflows"]').click();
     await expect(sidebar).toHaveAttribute('data-open', 'false');
-    await page.locator('[data-testid="sidebar-expand-button"]').click();
+    await page.locator('[data-testid="app-rail-projects"]').click();
     await expect(sidebar).toHaveAttribute('data-open', 'true');
     await expect.poll(() => sidebar.evaluate((element) => (element as HTMLElement).style.width)).toBe(openWidth);
 
     // A sidebar the user had closed stays closed in and out.
     await page.locator('[data-testid="view-toggle-board"]').click();
-    await page.locator('button[aria-label="Hide sidebar"]').click();
+    await page.locator('[data-testid="sidebar-collapse-button"]').click();
     await expect(sidebar).toHaveAttribute('data-open', 'false');
     await page.locator('[data-testid="view-toggle-workflows"]').click();
     await page.locator('[data-testid="view-toggle-board"]').click();
@@ -730,9 +730,9 @@ test('a sidebar opened inside Workflows stays open for that visit, and the next 
     // The fold is for the view only: the saved choice is still "open".
     expect(await savedVisible()).not.toBe(false);
 
-    // Open it from the strip. It stays open through what else the view does,
+    // Open it from the rail's Projects item. It stays open through what else the view does,
     // here the agent pane folding to its strip and back (a re-layout of the view).
-    await page.locator('[data-testid="sidebar-expand-button"]').click();
+    await page.locator('[data-testid="app-rail-projects"]').click();
     await expect(sidebar).toHaveAttribute('data-open', 'true');
     await byTestId(page, 'workflow-agent-pane-collapse').click();
     await expect(byTestId(page, 'workflow-agent-pane')).toHaveAttribute('data-collapsed', 'true');
@@ -758,10 +758,10 @@ test('a sidebar opened inside Workflows stays open for that visit, and the next 
 
 // Found dogfooding: every visit to Workflows began with the sidebar sliding
 // shut over 200 ms and the view moving under it. The view's fold now lands in
-// one frame both ways; the user's own toggle keeps its slide. The slide is three
-// transitions, not one: the area's width and the fade of each of its two layers
-// (the full sidebar and the collapsed rail over it). A layer left fading while
-// the width snaps shows the sidebar's contents ghosting through the switch.
+// one frame both ways; the user's own toggle keeps its slide. The slide is two
+// transitions, not one: the area's width and the fade of its one layer (the
+// panel). A layer left fading while the width snaps shows the sidebar's
+// contents ghosting through the switch.
 test('the view\'s fold lands in one frame both ways, and the sidebar\'s own toggle still slides', async () => {
   const { browser, page } = await launch();
   try {
@@ -781,32 +781,32 @@ test('the view\'s fold lands in one frame both ways, and the sidebar\'s own togg
         durations: [area, ...Array.from(area.children)].map((element) => getComputedStyle(element).transitionDuration),
       };
     }, toggleTestId);
-    /** The area's transition duration, then its two layers' (the full sidebar, the collapsed rail). */
+    /** The area's transition duration, then its one layer's (the project panel). */
     const slideDurations = () => sidebar.evaluate((element) => [element, ...Array.from(element.children)]
       .map((layer) => getComputedStyle(layer).transitionDuration));
-    const SLIDING = ['0.2s', '0.2s', '0.2s'];
-    const SNAPPED = ['0s', '0s', '0s'];
+    const SLIDING = ['0.2s', '0.2s'];
+    const SNAPPED = ['0s', '0s'];
 
     // Board: back at its open width at once, with no transition running.
     await expect.poll(slideDurations).toEqual(SLIDING);
     const toBoard = await twoFramesAfter('view-toggle-board');
-    // Two layers, so a markup change cannot leave the check reading none.
-    expect(toBoard.layerCount).toBe(2);
+    // One layer, so a markup change cannot leave the check reading none.
+    expect(toBoard.layerCount).toBe(1);
     expect(toBoard.durations).toEqual(SNAPPED);
     await expect(sidebar).toHaveAttribute('data-open', 'true');
     const openWidth = await sidebar.evaluate((element) => element.getBoundingClientRect().width);
     expect(Math.abs(toBoard.width - openWidth)).toBeLessThan(2);
 
-    // Workflows: the strip at once.
+    // Workflows: closed at once (width 0).
     await expect.poll(slideDurations).toEqual(SLIDING);
     const toWorkflows = await twoFramesAfter('view-toggle-workflows');
-    expect(toWorkflows.layerCount).toBe(2);
+    expect(toWorkflows.layerCount).toBe(1);
     expect(toWorkflows.durations).toEqual(SNAPPED);
-    expect(toWorkflows.width).toBeLessThan(40);
+    expect(toWorkflows.width).toBeLessThan(2);
 
-    // Once the switch settles the slide is back, on the width and both fades, for the toggle the user presses.
+    // Once the switch settles the slide is back, on the width and the fade, for the toggle the user presses.
     await expect.poll(slideDurations).toEqual(SLIDING);
-    await page.locator('[data-testid="sidebar-expand-button"]').click();
+    await page.locator('[data-testid="app-rail-projects"]').click();
     await expect(sidebar).toHaveAttribute('data-open', 'true');
   } finally {
     await browser.close();

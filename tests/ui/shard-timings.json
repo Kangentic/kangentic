@@ -58,8 +58,12 @@
       "tests": 4
     },
     "tests/ui/announcements.spec.ts": {
-      "seconds": 11.9,
-      "tests": 18
+      "seconds": 8.5,
+      "tests": 14
+    },
+    "tests/ui/app-rail.spec.ts": {
+      "seconds": 10,
+      "tests": 1
     },
     "tests/ui/app.spec.ts": {
       "seconds": 18.7,
@@ -336,10 +340,6 @@
     "tests/ui/changes-stale-selection.spec.ts": {
       "seconds": 3.3,
       "tests": 2
-    },
-    "tests/ui/collapsed-rail.spec.ts": {
-      "seconds": 8.8,
-      "tests": 10
     },
     "tests/ui/collect-page-errors.spec.ts": {
       "seconds": 0.5,

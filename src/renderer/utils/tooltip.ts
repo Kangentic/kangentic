@@ -56,8 +56,11 @@ export interface TipSize {
 export interface TipPlacement {
   left: number;
   top: number;
-  side: 'above' | 'below';
+  side: 'above' | 'below' | 'right';
 }
+
+/** A side a trigger asks for ahead of the default above-then-below. */
+export type TipPreferredSide = 'right';
 
 function clamp(value: number, low: number, high: number): number {
   // `high` falls below `low` for a tip wider than the window; the low edge wins, since a tip
@@ -73,8 +76,24 @@ function clamp(value: number, low: number, high: number): number {
  * Centred-then-clamped rather than edge-aligned the way `usePopoverPosition` places menus: a
  * menu anchored to a trigger's edge reads as belonging to it, while a tip reads as belonging to
  * whatever it points at, so it stays centred until the window forces it sideways.
+ *
+ * `preferred: 'right'` is for a control in a vertical stack along the window's left edge (the
+ * app rail): above or below, the tip covers the next control in the stack, and beside it covers
+ * nothing. It is centred on the trigger's height, and falls back to above-then-below when the
+ * window has no room beside the trigger.
  */
-export function placeTip(anchor: TipAnchor, size: TipSize, viewport: TipSize): TipPlacement {
+export function placeTip(anchor: TipAnchor, size: TipSize, viewport: TipSize, preferred?: TipPreferredSide): TipPlacement {
+  if (preferred === 'right') {
+    const beside = anchor.left + anchor.width + TIP_OFFSET;
+    if (beside + size.width <= viewport.width - VIEWPORT_PADDING) {
+      const centred = anchor.top + (anchor.bottom - anchor.top) / 2 - size.height / 2;
+      return {
+        left: beside,
+        top: clamp(centred, VIEWPORT_PADDING, viewport.height - size.height - VIEWPORT_PADDING),
+        side: 'right',
+      };
+    }
+  }
   const left = clamp(
     anchor.left + anchor.width / 2 - size.width / 2,
     VIEWPORT_PADDING,

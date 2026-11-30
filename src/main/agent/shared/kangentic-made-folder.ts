@@ -14,6 +14,18 @@ export function isKangenticMadeFolder(folderPath: string): boolean {
   return KANGENTIC_MADE_FOLDER.test(folderPath.replace(/\\/g, '/'));
 }
 
+const PREVIEW_PROJECT_FOLDER = /^.*?\/\.kangentic\/data\/preview-projects\/[^/]+/i;
+
+/**
+ * The dev preview's throwaway project that holds `folderPath` (the project itself, or a
+ * worktree inside it), with forward slashes, or null for any other folder. No user's project
+ * lives under a checkout's `.kangentic/data/preview-projects`.
+ */
+export function previewProjectRoot(folderPath: string): string | null {
+  const match = PREVIEW_PROJECT_FOLDER.exec(folderPath.replace(/\\/g, '/'));
+  return match ? match[0] : null;
+}
+
 /**
  * The project or checkout whose `.kangentic` folder holds a Kangentic-made
  * folder, in the path's own separators, or null when `folderPath` is not one.

@@ -2,7 +2,7 @@ import { promises as fsPromises } from 'node:fs';
 import * as path from 'node:path';
 import { toForwardSlash } from '../../../../shared/paths';
 import { cliPathForTarget, type CliPlace } from '../../shared/cli-target';
-import { folderExists, goneKangenticMadeFolders, isKangenticMadeFolder, stillGone } from '../../shared/kangentic-made-folder';
+import { folderExists, goneKangenticMadeFolders, isKangenticMadeFolder, previewProjectRoot, stillGone } from '../../shared/kangentic-made-folder';
 import { claudeJsonPath, isClaudeJsonLockError, withClaudeJsonLock } from './claude-json-lock';
 import { applyDiffPanelClosed } from './diff-panel';
 import { physicalPath } from './physical-path';
@@ -248,6 +248,13 @@ function applyExternalImportsDeclined(data: Record<string, unknown>, resolvedPat
  * away). Only the dev preview calls this, for the throwaway projects it makes inside a checkout
  * whose own CLAUDE.md imports AGENTS.md: those instructions are not the sample project's, and a
  * prompt no automated session can answer stalled every preview task.
+ *
+ * A spawn in such a project answers it again (`ensureClaudeSpawnConfig`), because this one write
+ * at the preview's boot does not last. A preview started from an account session's terminal
+ * inherits that account's folder as its Claude home, and the app that owns the folder drops a
+ * Kangentic-made folder its own home does not hold when it next refreshes the account
+ * (`deriveClaudeAccountState`). The answer went with the entry, and a Command Terminal opened a
+ * few minutes into a preview stopped on the prompt.
  */
 export async function declineExternalClaudeMdImports(projectRoot: string): Promise<void> {
   const key = await trustKey(projectRoot, null);
@@ -278,15 +285,22 @@ export async function ensureMcpServerTrust(projectPath: string): Promise<void> {
  *
  * For a Claude installed in a WSL distro (`place`), the distro's own file,
  * keyed by the directory as the distro sees it.
+ *
+ * A spawn inside a dev preview's throwaway project also answers the external
+ * imports question no, on that project's root entry, where Claude keeps it
+ * (`declineExternalClaudeMdImports` says why the boot's answer is not enough).
  */
 export async function ensureClaudeSpawnConfig(workingDirectory: string, place: CliPlace | null = null): Promise<void> {
   const key = await trustKey(workingDirectory, place);
+  const previewRoot = place ? null : previewProjectRoot(path.resolve(workingDirectory));
+  const previewKey = previewRoot === null ? null : await trustKey(previewRoot, null);
   await updateClaudeJson('spawn config', (data) => {
     // Every change applied, then one write if any changed.
     const changes = [
       applyWorktreeTrust(data, key),
       applyMcpServerTrust(data, key),
       applyDiffPanelClosed(data),
+      previewKey === null ? false : applyExternalImportsDeclined(data, previewKey),
     ];
     return changes.some(Boolean);
   }, place);

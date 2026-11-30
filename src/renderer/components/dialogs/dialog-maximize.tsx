@@ -1,6 +1,7 @@
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../Tooltip';
+import { BESIDE_RAIL_CLASS } from '../layout/app-chrome';
 
 /**
  * Shared layout + toggle button for maximizable surfaces (#184).
@@ -26,8 +27,8 @@ export interface MaximizedDialogLayout {
 /**
  * Resolve the BaseDialog sizing/backdrop/radius props for the maximize toggle.
  * When maximized, the content fills the area between the app title bar (h-10 =
- * 40px) and status bar (h-9 = 36px) so the window controls and live stats stay
- * visible and clickable, the backdrop padding is dropped so the dialog fills
+ * 40px) and status bar (h-9 = 36px), beside the app rail, so the window controls,
+ * the rail and live stats stay visible and clickable, the backdrop padding is dropped so the dialog fills
  * that region, and the corners are squared so the border meets the screen edges
  * flush. When windowed, the caller's `windowedClassName` is used with the
  * default full-window backdrop and rounded corners.
@@ -40,7 +41,7 @@ export function maximizedDialogLayout(isMaximized: boolean, windowedClassName: s
   if (isMaximized) {
     return {
       dialogClassName: 'w-full h-full dialog-maximize-anim',
-      backdropPositionClass: 'inset-x-0 top-10 bottom-9',
+      backdropPositionClass: `${BESIDE_RAIL_CLASS} right-0 top-10 bottom-9`,
       backdropClassName: '',
       contentRadiusClass: 'rounded-none',
     };
