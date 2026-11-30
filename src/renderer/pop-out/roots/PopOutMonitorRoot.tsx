@@ -31,7 +31,7 @@ export function PopOutMonitorRoot() {
     // content box gave LazyMonitor directly, so adding this wrapper changes no layout.
     <div className="flex-1 min-h-0 flex flex-col" data-dismiss-layer="monitor">
       <LazyMonitor />
-      <MonitorDetailLayer />
+      <MonitorDetailLayer leftInsetClass="left-0" />
     </div>
   );
 }

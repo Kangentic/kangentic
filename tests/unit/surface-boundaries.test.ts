@@ -20,6 +20,7 @@ describe('main window surfaces each have their own boundary', () => {
 
   it.each([
     ['title-bar', 'TitleBar'],
+    ['app-rail', 'AppRail'],
     ['sidebar', 'ProjectSidebar'],
     ['board', 'KanbanBoard'],
     ['terminal-panel', 'TerminalPanel'],

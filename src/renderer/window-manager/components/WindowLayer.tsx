@@ -23,6 +23,7 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useBoardStore } from '../../stores/board-store';
 import { BoardTaskDetailHost } from '../../components/dialogs/task-detail';
+import { BESIDE_RAIL_CLASS } from '../../components/layout/app-chrome';
 import { boardWindowManager } from '../store/window-store';
 import type { WindowManager } from '../store/window-store';
 import { WindowManagerProvider, useWindowManager, useSnapPreviewController } from '../context';
@@ -339,7 +340,10 @@ const BOARD_LAYER_OPTIONS: WindowManagerLayerOptions = {
   shouldParkOnClose: shouldParkTaskDetailWindowOnClose,
 };
 
-const BOARD_OVERLAY_BASE_CLASS = 'fixed left-0 right-0 top-10 bottom-9 z-40 pointer-events-none';
+// Starts at the app rail's edge, so a task window can cover the board and the
+// project panel but never the rail (`app-chrome.ts`). Geometry is fractions of
+// this overlay, so a saved layout reprojects into it.
+const BOARD_OVERLAY_BASE_CLASS = `fixed ${BESIDE_RAIL_CLASS} right-0 top-10 bottom-9 z-40 pointer-events-none`;
 
 /**
  * The board task-detail window layer. Modeless: `pointer-events:none` so clicks

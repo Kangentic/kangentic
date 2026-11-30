@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check } from 'lucide-react';
 import { BaseDialog } from '../dialogs/BaseDialog';
+import { BESIDE_RAIL_CLASS } from '../layout/app-chrome';
 import { OverseerMascot } from './OverseerMascot';
 import type { OnboardingStepKey } from '../../../shared/types';
 import { useConfigStore } from '../../stores/config-store';
@@ -123,7 +124,7 @@ export function WelcomeChecklistDialog() {
       onClose={handleClose}
       closeRef={closeRef}
       className="w-[420px]"
-      backdropPositionClass="left-0 right-0 top-10 bottom-9"
+      backdropPositionClass={`${BESIDE_RAIL_CLASS} right-0 top-10 bottom-9`}
       testId="onboarding-checklist"
       trapFocus
       header={null}

@@ -7,6 +7,8 @@ sources:
   - resource: src/renderer/components/knowledge-graph/
   - resource: src/renderer/components/conversation/
   - resource: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
+  - resource: src/renderer/components/layout/AppRail.tsx
+    title: The Graph item that opens the map
 ---
 # Conversation memory and Knowledge Graph
 
@@ -45,7 +47,7 @@ When the agent has deleted its own transcript, the viewer shows Kangentic's save
 
 ## Knowledge Graph
 
-Open it from the brain icon in the title bar or with `Mod+Shift+A`. It answers "what does this
+Open it from **Graph** on the app rail or with `Mod+Shift+A`. It answers "what does this
 project's conversation index actually know, and how much of my history has it reached" - a question
 neither the Knowledge Graph settings tab (switches, counts and a Rebuild button) nor Quick Find (a flat list of keyword matches)
 can answer.

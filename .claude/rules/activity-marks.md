@@ -81,7 +81,9 @@ measurements, and the upstream geometry history live in
   root is the reduced-motion strategy (`static` / `keep-dash` / `drop-dash`), NOT a tone, and only
   the web build applies it. Test selectors key off `data-mark`.
 - **Sizes are fixed by role.** Two keylines: 18 for indicators, 20 for controls. Size floors are
-  12 for indicators and 16 for controls. Control marks render at size 20, indicators at 16
+  12 for indicators and 16 for controls. Control marks render at size 20, except the title bar's
+  Command Terminal pill, which renders its mark at the 16 floor because it sits on one line beside
+  the pill's 12px name. Indicators render at 16
   (`TaskCard`, both sidebar components, and the Workflows tab in `ViewToggle`), 14 in
   `TerminalPanel`'s session tabs, where the mark sits beside 12px text (its ring is 10.5px against
   the label's 9px capitals), and 12 in an activity reason's tip. Move the sidebar's two indicator

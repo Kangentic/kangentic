@@ -18,7 +18,7 @@ import { Tooltip } from '../Tooltip';
 export function AnnouncementBanner() {
   const { t } = useLingui();
   const active = useAnnouncementsStore((state) => state.active);
-  const openDialog = useAnnouncementsStore((state) => state.openDialog);
+  const openPage = useAnnouncementsStore((state) => state.openPage);
   const dismissedIds = useConfigStore((state) => state.config.dismissedAnnouncementIds);
   const dismissAnnouncement = useConfigStore((state) => state.dismissAnnouncement);
 
@@ -32,14 +32,14 @@ export function AnnouncementBanner() {
     >
       <Megaphone size={14} className="text-accent flex-shrink-0" aria-hidden="true" />
       {/* The strip truncates on narrow windows, so the tip keeps the full text
-          reachable without opening the dialog. */}
+          reachable without opening the Announcements page. */}
       <Tooltip label={banner.title}>
         <span className="flex-1 min-w-0 truncate text-xs text-fg-secondary">{banner.title}</span>
       </Tooltip>
       <button
         type="button"
         data-testid="announcement-learn-more"
-        onClick={() => openDialog(banner, 'banner')}
+        onClick={() => openPage(banner.id)}
         className="flex-shrink-0 text-xs text-fg-secondary underline underline-offset-2 hover:text-fg transition-colors cursor-pointer"
       >
         <Trans>Learn more</Trans>

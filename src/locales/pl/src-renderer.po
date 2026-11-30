@@ -1569,9 +1569,10 @@ msgstr "Wymagane kontrole lub zasady są w toku według ostatniego odświeżenia
 
 #: src/renderer/components/ErrorBoundary.tsx
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "Uruchom ponownie"
 
 #: src/renderer/stores/updater-store.ts
 #, fuzzy

@@ -47,21 +47,22 @@ msgstr "{foundAgentCount, plural, one {# agente} many {# agenti} other {# agenti
 msgid "{queued, plural, one {# queued} other {# queued}}"
 msgstr "{queued, plural, one {# in coda} many {# in coda} other {# in coda}}"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "{unreadAnnouncements, plural, one {# unread} other {# unread}}"
 msgstr "{unreadAnnouncements, plural, one {# non letto} many {# non letti} other {# non letti}}"
 
 #: src/renderer/components/layout/DevRestartController.tsx
+#, fuzzy
 msgid "{workingAgentCount, plural, one {# agent is working. It pauses for the restart and resumes after, but its current turn stops.} other {# agents are working. They pause for the restart and resume after, but their current turns stop.}}"
-msgstr ""
+msgstr "{workingAgentCount, plural, one {# agente è al lavoro. Si mette in pausa per il riavvio e riprende dopo, ma il turno corrente si interrompe.} many {# di agenti sono al lavoro. Si mettono in pausa per il riavvio e riprendono dopo, ma i turni correnti si interrompono.} other {# agenti sono al lavoro. Si mettono in pausa per il riavvio e riprendono dopo, ma i turni correnti si interrompono.}}"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "<0>Found</0><1>{gitFact}</1><2>and</2><3><4>{agentFact}</4></3>"
 msgstr "<0>Trovati</0><1>{gitFact}</1><2>e</2><3><4>{agentFact}</4></3>"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Agent Monitor"
 msgstr "Monitor agenti"
@@ -76,10 +77,20 @@ msgstr "Agenti"
 msgid "Agents run inside your repo, so they pick up the instructions and config already there"
 msgstr "Gli agenti vengono eseguiti nel repository, quindi usano le istruzioni e la configurazione già presenti"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Announcements"
 msgstr "Annunci"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "App features"
+msgstr "Funzionalità dell'app"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Back to the board"
+msgstr "Torna alla bacheca"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
@@ -100,6 +111,11 @@ msgstr "Verifica in corso..."
 #, fuzzy
 msgid "Close"
 msgstr "Chiudi"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Close settings"
+msgstr "Chiudi impostazioni"
 
 #: src/renderer/components/layout/TitleBar.tsx
 #, fuzzy
@@ -122,8 +138,9 @@ msgid "Copy <0>{loginCommand}</0>"
 msgstr "Copia <0>{loginCommand}</0>"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
+#, fuzzy
 msgid "Copy login"
-msgstr ""
+msgstr "Copia login"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy
@@ -146,52 +163,72 @@ msgid "Each task runs on its own branch, so two agents never edit the same files
 msgstr "Ogni attività viene eseguita sul proprio ramo, così due agenti non modificano mai gli stessi file"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load search"
-msgstr ""
+msgstr "Impossibile caricare la ricerca"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load settings"
-msgstr ""
+msgstr "Impossibile caricare le impostazioni"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
+msgid "Failed to load the app rail"
+msgstr "Impossibile caricare la barra dell'app"
+
+#: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the backlog"
-msgstr ""
+msgstr "Impossibile caricare il backlog"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the board"
-msgstr ""
+msgstr "Impossibile caricare la bacheca"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the Command Terminal panel"
-msgstr ""
+msgstr "Impossibile caricare il pannello Command Terminal"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the sidebar"
-msgstr ""
+msgstr "Impossibile caricare la barra laterale"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the status bar"
-msgstr ""
+msgstr "Impossibile caricare la barra di stato"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the terminal panel"
-msgstr ""
+msgstr "Impossibile caricare il pannello del terminale"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
+#, fuzzy
 msgid "Failed to load the title bar"
-msgstr ""
+msgstr "Impossibile caricare la barra del titolo"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Find"
+msgstr "Cerca"
+
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Focus agent monitor window"
 msgstr "Porta in primo piano la finestra Monitor agenti"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Focus Knowledge Graph window"
 msgstr "Porta in primo piano la finestra Grafo della conoscenza"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Focus usage stats window"
 msgstr "Porta in primo piano la finestra Statistiche di utilizzo"
@@ -201,10 +238,21 @@ msgstr "Porta in primo piano la finestra Statistiche di utilizzo"
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
 msgstr "Git {gitVersion} è precedente alla versione consigliata {minimumGitVersion}: gli alberi di lavoro potrebbero non funzionare."
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Graph"
+msgstr "Grafico"
+
 #: src/renderer/components/layout/TitleBar.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "Nascondi terminale dei comandi"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Hide projects"
+msgstr "Nascondi progetti"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
@@ -246,7 +294,7 @@ msgstr "Isola ogni attività"
 msgid "Kanban for AI coding agents"
 msgstr "Kanban per agenti di programmazione IA"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Knowledge Graph"
 msgstr "Grafo della conoscenza"
@@ -266,6 +314,23 @@ msgstr "Messaggio copiato"
 msgid "Minimize"
 msgstr "Riduci a icona"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Monitor"
+msgstr "Monitor"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "News"
+msgstr "Novità"
+
+#: src/renderer/components/layout/TitleBar.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "Nessun terminale in esecuzione"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Not installed"
@@ -281,12 +346,28 @@ msgstr "Accesso non effettuato"
 msgid "Open a project"
 msgstr "Apri un progetto"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Open settings"
+msgstr "Apri impostazioni"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Pair a phone"
 msgstr "Associa un telefono"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "Progetti"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Projects"
+msgstr "Progetti"
+
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Quick Find"
 msgstr "Ricerca rapida"
@@ -307,13 +388,15 @@ msgid "Refresh"
 msgstr "Aggiorna"
 
 #: src/renderer/components/layout/DevRestartController.tsx
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "Riavvia"
 
 #: src/renderer/components/layout/DevRestartController.tsx
+#, fuzzy
 msgid "Restart Kangentic?"
-msgstr ""
+msgstr "Riavviare Kangentic?"
 
 #: src/renderer/components/layout/TitleBar.tsx
 #, fuzzy
@@ -330,10 +413,21 @@ msgstr "Esegue terminali reali"
 msgid "Select a project from the sidebar"
 msgstr "Seleziona un progetto dalla barra laterale"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Settings"
 msgstr "Impostazioni"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Settings"
+msgstr "Opzioni"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Show projects"
+msgstr "Mostra progetti"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
@@ -346,15 +440,28 @@ msgid "Sign in to {signedOutAgentName} to run tasks."
 msgstr "Accedi a {signedOutAgentName} per eseguire i task."
 
 #: src/renderer/components/layout/ToastItem.tsx
+#, fuzzy
 msgid "This issue has been automatically reported to Kangentic"
-msgstr ""
+msgstr "Questo problema è stato segnalato automaticamente a Kangentic"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Update"
+msgstr "Aggiorna"
+
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Update available"
 msgstr "Aggiornamento disponibile"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Usage"
+msgstr "Utilizzo"
+
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Usage Stats"
 msgstr "Statistiche di utilizzo"
@@ -370,7 +477,7 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Version {pendingVersion} is ready to install"
 msgstr "La versione {pendingVersion} è pronta per l'installazione"

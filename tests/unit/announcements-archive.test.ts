@@ -17,7 +17,6 @@ import {
   appendToArchive,
   countUnreadAnnouncements,
   markArchiveEntryRead,
-  reconcileOpenDialog,
   type Announcement,
   type AnnouncementArchiveEntry,
 } from '../../src/shared/announcements';
@@ -192,29 +191,6 @@ describe('countUnreadAnnouncements', () => {
   });
 });
 
-describe('reconcileOpenDialog', () => {
-  const open = makeAnnouncement({ id: 'a1' });
-
-  it('closes a banner-opened dialog whose announcement left the active set', () => {
-    expect(reconcileOpenDialog(open, 'banner', [])).toBeNull();
-  });
-
-  it('keeps a banner-opened dialog whose announcement is still active', () => {
-    expect(reconcileOpenDialog(open, 'banner', [open])).toBe(open);
-  });
-
-  it('keeps a history-opened dialog whose announcement is NOT active', () => {
-    // History exists to show announcements that are no longer active, and this
-    // path runs on every poll AND every HMR resync. Reconciling it would close
-    // the dialog out from under the user on every renderer edit in dev.
-    expect(reconcileOpenDialog(open, 'history', [])).toBe(open);
-  });
-
-  it('is null when no dialog is open', () => {
-    expect(reconcileOpenDialog(null, null, [open])).toBeNull();
-  });
-});
-
 describe('archive file store', () => {
   let tempDir: string;
   let archivePath: string;
@@ -303,7 +279,7 @@ describe('archive file store', () => {
 describe('ephemeral preview seed', () => {
   // scripts/dev.js wipes <worktree>/.kangentic/data on every /preview boot and
   // exports it as KANGENTIC_DATA_DIR, so the archive that carries read-state is
-  // recreated empty each launch and the first poll relit the megaphone badge.
+  // recreated empty each launch and the first poll relit the News badge.
   // The seed writes a pre-read archive there from the committed feed. These
   // tests own the contract that seed depends on; dev.js is plain CJS and cannot
   // import any of this, so nothing else would catch a break.

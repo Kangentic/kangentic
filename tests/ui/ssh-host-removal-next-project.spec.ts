@@ -10,7 +10,7 @@
  */
 import { test, expect } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { launchPage, createProject, dismissOnboardingChecklist } from './helpers';
+import { launchPage, createProject, dismissOnboardingChecklist, clickAddProject } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -53,7 +53,8 @@ async function addHost() {
 }
 
 async function addRemoteProject(opener: 'sidebar-new-project-button' | 'welcome-open-project', folder: string) {
-  await page.locator(`[data-testid="${opener}"]`).click();
+  if (opener === 'sidebar-new-project-button') await clickAddProject(page);
+  else await page.locator(`[data-testid="${opener}"]`).click();
   await page.locator('[data-testid="add-project-host"]').click();
   const form = page.locator('[data-testid="add-remote-project"]');
   await form.locator('[data-testid="add-remote-project-folder"]').fill(folder);

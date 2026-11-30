@@ -25,6 +25,7 @@ import { useSessionStore } from '../../stores/session-store';
 import { useProjectStore } from '../../stores/project-store';
 import { DetachableSurfaceHeader } from '../../pop-out/DetachableSurfaceHeader';
 import { Tooltip } from '../Tooltip';
+import { BESIDE_RAIL_CLASS, PAGE_SHELL_CLASS, PAGE_SLIDE_CLASS } from '../layout/app-chrome';
 import { knowledgeGraphWindowManager } from '../../window-manager';
 import { LazyKnowledgeGraph } from './LazyKnowledgeGraph';
 import { KnowledgeGraphDetailLayer } from './KnowledgeGraphDetailLayer';
@@ -36,6 +37,8 @@ export function KnowledgeGraphPage() {
   const statusBarVisible = useConfigStore((state) => state.config.statusBarVisible !== false);
 
   const overlay = useOverlayPhase(close, { variant: 'panel', skipEnterOnHmr: true });
+  // The stable callback, not `overlay`, which is a new object each render.
+  const { requestClose } = overlay;
 
   // Structural Escape (the documented dialog-Escape exception to the keybindings
   // registry). Bubble phase so popovers' capture-phase Escape wins first; gated
@@ -51,20 +54,20 @@ export function KnowledgeGraphPage() {
       if (event.key !== 'Escape') return;
       if (useConfigStore.getState().settingsOpen) return;
       if (Object.keys(knowledgeGraphWindowManager.store.getState().windows).length > 0) return;
-      overlay.requestClose();
+      requestClose();
     }
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [overlay]);
+  }, [requestClose]);
 
   return (
     <div
-      className={`fixed left-0 right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42]`}
+      className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42] ${PAGE_SHELL_CLASS}`}
       data-testid="knowledge-graph-page"
       data-dismiss-layer="knowledge-graph"
     >
       <div
-        className={`h-full bg-surface border-t border-edge flex flex-col ${overlay.contentClassName}`}
+        className={`h-full bg-surface border-t border-edge flex flex-col ${PAGE_SLIDE_CLASS} ${overlay.contentClassName}`}
         onAnimationEnd={overlay.onAnimationEnd}
       >
         <DetachableSurfaceHeader
@@ -106,6 +109,7 @@ export function KnowledgeGraphPage() {
           this overlay's own, so a window can use the full surface. */}
       <KnowledgeGraphDetailLayer
         bottomInsetClass={statusBarVisible ? 'bottom-9' : 'bottom-0'}
+        leftInsetClass={BESIDE_RAIL_CLASS}
         onRevealTask={revealTaskOnBoard}
       />
     </div>

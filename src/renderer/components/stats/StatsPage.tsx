@@ -6,13 +6,14 @@ import { useConfigStore } from '../../stores/config-store';
 import { useUsageDashboardStore } from '../../stores/usage-dashboard-store';
 import { DetachableSurfaceHeader } from '../../pop-out/DetachableSurfaceHeader';
 import { Tooltip } from '../Tooltip';
+import { BESIDE_RAIL_CLASS, PAGE_SHELL_CLASS, PAGE_SLIDE_CLASS } from '../layout/app-chrome';
 import { LazyStatsDashboard } from './LazyStatsDashboard';
 
 /**
- * The usage statistics dashboard: a full-surface overlay between the title
- * bar and status bar (above the board window layer at z-40, below the
+ * The usage statistics dashboard: a page beside the app rail, between the
+ * title bar and status bar (above the board window layer at z-40, below the
  * command terminal layer at z-[45] and dialogs at z-50). Opened from the
- * title-bar chart button or Mod+Shift+U; Escape closes (unless the Settings
+ * rail's Usage item or Mod+Shift+U; Escape closes (unless the Settings
  * drawer is open on top). The shell paints immediately - data arrives via
  * the store's stale-while-revalidate cache, and live updates stream in
  * through the usage-push debounce + poll inside StatsDashboardBody, animating
@@ -29,6 +30,8 @@ export function StatsPage() {
   const statusBarVisible = useConfigStore((state) => state.config.statusBarVisible !== false);
 
   const overlay = useOverlayPhase(close, { variant: 'panel', skipEnterOnHmr: true });
+  // The stable callback, not `overlay`, which is a new object each render.
+  const { requestClose } = overlay;
 
   // Structural Escape (the documented dialog-Escape exception to the
   // keybindings registry). Bubble phase so popovers' capture-phase Escape
@@ -37,19 +40,19 @@ export function StatsPage() {
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       if (useConfigStore.getState().settingsOpen) return;
-      overlay.requestClose();
+      requestClose();
     }
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [overlay]);
+  }, [requestClose]);
 
   return (
     <div
-      className={`fixed left-0 right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42]`}
+      className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42] ${PAGE_SHELL_CLASS}`}
       data-testid="stats-page"
     >
       <div
-        className={`h-full bg-surface border-t border-edge flex flex-col ${overlay.contentClassName}`}
+        className={`h-full bg-surface border-t border-edge flex flex-col ${PAGE_SLIDE_CLASS} ${overlay.contentClassName}`}
         onAnimationEnd={overlay.onAnimationEnd}
       >
         {/* Shared detachable-surface header: identity (chart + Usage) on the left,

@@ -7,32 +7,54 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: hu\n"
 
-#: src/renderer/components/announcements/AnnouncementHistoryDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
 msgid "Announcements"
 msgstr "Közlemények"
 
-#: src/renderer/components/announcements/AnnouncementDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
-msgid "Close"
-msgstr "Bezárás"
+msgid "Close announcements"
+msgstr "Közlemények bezárása"
 
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 #, fuzzy
 msgid "Dismiss announcement"
 msgstr "Közlemény elvetése"
 
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgctxt "announcements heading"
+msgid "Earlier"
+msgstr "Korábbiak"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgctxt "announcements heading"
+msgid "Latest"
+msgstr "Legújabbak"
+
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 #, fuzzy
 msgid "Learn more"
 msgstr "További információ"
 
-#: src/renderer/components/announcements/AnnouncementHistoryDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgid "New"
+msgstr "Új"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
 msgid "No announcements yet. Product news shows up here as it is published."
 msgstr "Még nincsenek közlemények. A termékhírek itt jelennek meg, amint megjelennek."
 
-#: src/renderer/components/announcements/AnnouncementDialog.tsx
+#: src/renderer/components/announcements/AnnouncementContent.tsx
 #, fuzzy
 msgid "QR code: {linkLabel}"
 msgstr "QR-kód: {linkLabel}"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgid "Read"
+msgstr "Olvasott"

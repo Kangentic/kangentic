@@ -17,17 +17,17 @@ msgstr "„{name}”"
 msgid "\"{search}\""
 msgstr "„{search}”"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (needs you)} other {# Command Terminals running (needs you)}}"
 msgstr "{count, plural, one {# uruchomiony terminal poleceń (wymaga Twojej uwagi)} few {# uruchomione terminale poleceń (wymagają Twojej uwagi)} many {# uruchomionych terminali poleceń (wymaga Twojej uwagi)} other {# uruchomionego terminala poleceń (wymaga Twojej uwagi)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (resting)} other {# Command Terminals running (resting)}}"
 msgstr "{count, plural, one {# uruchomiony terminal poleceń (w spoczynku)} few {# uruchomione terminale poleceń (w spoczynku)} many {# uruchomionych terminali poleceń (w spoczynku)} other {# uruchomionego terminala poleceń (w spoczynku)}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, one {# uruchomiony terminal poleceń (w trakcie pracy)} few {# uruchomione terminale poleceń (w trakcie pracy)} many {# uruchomionych terminali poleceń (w trakcie pracy)} other {# uruchomionego terminala poleceń (w trakcie pracy)}}"
@@ -51,21 +51,6 @@ msgstr "Bezczynne: {idleCount}"
 #, fuzzy
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "Bezczynne: {idleCount}, myślące: {thinkingCount}"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (needs you)"
-msgstr "{projectName}, uruchomione terminale poleceń (wymaga uwagi)"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (resting)"
-msgstr "{projectName}, uruchomione terminale poleceń (bezczynne)"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "{projectName}, Command Terminals running (working)"
-msgstr "{projectName}, uruchomione terminale poleceń (pracują)"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 #, fuzzy
@@ -137,8 +122,8 @@ msgstr "Opcje grupy (lub kliknij prawym przyciskiem)"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
-msgid "Hide sidebar"
-msgstr "Ukryj pasek boczny"
+msgid "Hide projects"
+msgstr "Ukryj projekty"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 #, fuzzy
@@ -170,11 +155,6 @@ msgstr "Przenieś w górę"
 #, fuzzy
 msgid "New group"
 msgstr "Nowa grupa"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "New project"
-msgstr "Nowy projekt"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -236,11 +216,6 @@ msgstr "Zmień nazwę"
 #, fuzzy
 msgid "Search projects..."
 msgstr "Szukaj projektów..."
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-#, fuzzy
-msgid "Show sidebar"
-msgstr "Pokaż pasek boczny"
 
 #: src/renderer/components/sidebar/project-sidebar/HostChip.tsx
 #, fuzzy

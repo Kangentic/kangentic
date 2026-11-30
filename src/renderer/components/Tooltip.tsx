@@ -106,6 +106,7 @@ import {
   releaseTip,
   repeatsTriggerName,
   tipDescription,
+  type TipPreferredSide,
 } from '../utils/tooltip';
 
 export interface TooltipHeader {
@@ -171,6 +172,11 @@ export interface TooltipProps {
   describe?: boolean;
   /** False holds the tip shut, for example while the trigger's own menu is open. Default true. */
   enabled?: boolean;
+  /**
+   * `'right'` puts the tip beside the trigger, for a control in a vertical stack along the
+   * window's left edge, where a tip above or below covers its neighbour. Default: above, then below.
+   */
+  side?: TipPreferredSide;
   testId?: string;
   /**
    * ONE element that passes the pointer, focus and click handlers and `aria-description` through
@@ -247,7 +253,7 @@ function warnAboutTrigger(element: Element): void {
 }
 
 export function Tooltip(props: TooltipProps): ReactElement {
-  const { label, detail, keys, icon, content, header, footer, describe, enabled = true, testId, children, rows, destination } = props;
+  const { label, detail, keys, icon, content, header, footer, describe, enabled = true, side, testId, children, rows, destination } = props;
   const child = isValidElement(children) ? (children as ReactElement<TriggerProps>) : null;
   const childProps: TriggerProps = child?.props ?? {};
   const rich = content !== undefined || header !== undefined || footer !== undefined;
@@ -515,6 +521,7 @@ export function Tooltip(props: TooltipProps): ReactElement {
         content={content}
         header={header}
         footer={footer}
+        side={side}
         testId={testId}
       />
     </>
@@ -555,6 +562,7 @@ interface TipLayerProps {
   content?: ReactNode;
   header?: TooltipHeader;
   footer?: ReactNode;
+  side?: TipPreferredSide;
   testId?: string;
 }
 
@@ -563,7 +571,7 @@ interface TipLayerProps {
  * opening a tip re-renders this layer and never the trigger's subtree.
  */
 function TipLayer(props: TipLayerProps): ReactElement | null {
-  const { handleRef, triggerRef, onHidden, rich, label, detail, rows, destination, combo, icon, content, header, footer, testId } = props;
+  const { handleRef, triggerRef, onHidden, rich, label, detail, rows, destination, combo, icon, content, header, footer, side, testId } = props;
   // The stacked shape: a head line over the actions, or two actions and more. One
   // action with nothing above it is the plain label tip, drawn below as one.
   const head = [label, detail ?? ''].filter((part) => part !== '').join('. ');
@@ -620,12 +628,13 @@ function TipLayer(props: TipLayerProps): ReactElement | null {
       anchor,
       { width: tip.offsetWidth, height: tip.offsetHeight },
       { width: window.innerWidth, height: window.innerHeight },
+      side,
     );
     tip.style.left = `${placement.left}px`;
     tip.style.top = `${placement.top}px`;
-    tip.style.transformOrigin = placement.side === 'above' ? 'bottom center' : 'top center';
+    tip.style.transformOrigin = placement.side === 'right' ? 'left center' : placement.side === 'above' ? 'bottom center' : 'top center';
     tip.dataset.side = placement.side;
-  }, [hide, triggerRef]);
+  }, [hide, side, triggerRef]);
 
   // Before paint, so the first frame is already in place.
   useLayoutEffect(() => {

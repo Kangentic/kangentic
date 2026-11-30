@@ -8,7 +8,7 @@
  * folder check and the shell folder are stand-ins; `ssh-host-admin.test.ts` covers the real ones.
  */
 import { test, expect } from '@playwright/test';
-import { launchPage, createProject } from './helpers';
+import { launchPage, createProject, clickAddProject } from './helpers';
 import type { Browser, Page } from '@playwright/test';
 
 test.describe.configure({ mode: 'parallel' });
@@ -71,7 +71,7 @@ test('goes straight to the folder picker when no host exists', async () => {
     (window as unknown as Record<string, unknown>).__mockFolderPath = folderPath;
   }, pickedPath);
 
-  await page.locator('[data-testid="sidebar-new-project-button"]').click();
+  await clickAddProject(page);
 
   // The picker's answer became a project, with no chooser in between.
   await expect.poll(projectPaths).toContain(pickedPath);
@@ -85,7 +85,7 @@ test('This computer in the chooser opens the folder picker', async () => {
     (window as unknown as Record<string, unknown>).__mockFolderPath = folderPath;
   }, pickedPath);
 
-  await page.locator('[data-testid="sidebar-new-project-button"]').click();
+  await clickAddProject(page);
   await page.locator('[data-testid="add-project-this-computer"]').click();
 
   await expect.poll(projectPaths).toContain(pickedPath);
@@ -96,7 +96,7 @@ test('lists This computer and each host with its state', async () => {
   await addHost('Build server');
   await expect.poll(() => page.locator('[data-testid="sidebar-new-project-button"]').count()).toBeGreaterThan(0);
 
-  await page.locator('[data-testid="sidebar-new-project-button"]').click();
+  await clickAddProject(page);
 
   const chooser = page.locator('[data-testid="add-project-chooser"]');
   await expect(chooser).toBeVisible();
@@ -112,7 +112,7 @@ test('shows the reason in place when the folder is not on the host, and adds the
   await page.evaluate(() => {
     (window as unknown as Record<string, unknown>).__mockSshFolders = { '/srv/missing': { exists: false, isGitRepo: false } };
   });
-  await page.locator('[data-testid="sidebar-new-project-button"]').click();
+  await clickAddProject(page);
   await page.locator('[data-testid="add-project-host"]').click();
 
   const form = page.locator('[data-testid="add-remote-project"]');
@@ -138,7 +138,7 @@ test('shows the reason in place when the folder is not on the host, and adds the
 test('marks a remote project with its host, and warns above the board only while the host is down', async () => {
   await addHost('Build server');
   const projectName = `chip-${Date.now()}`;
-  await page.locator('[data-testid="sidebar-new-project-button"]').click();
+  await clickAddProject(page);
   await page.locator('[data-testid="add-project-host"]').click();
   const form = page.locator('[data-testid="add-remote-project"]');
   await form.locator('[data-testid="add-remote-project-folder"]').fill(`/srv/${projectName}`);
@@ -177,7 +177,7 @@ test('marks a remote project with its host, and warns above the board only while
 test('removing the host in Settings takes its projects out of the sidebar', async () => {
   await addHost('Build server');
   const projectName = `gone-${Date.now()}`;
-  await page.locator('[data-testid="sidebar-new-project-button"]').click();
+  await clickAddProject(page);
   await page.locator('[data-testid="add-project-host"]').click();
   const form = page.locator('[data-testid="add-remote-project"]');
   await form.locator('[data-testid="add-remote-project-folder"]').fill(`/srv/${projectName}`);
@@ -210,7 +210,7 @@ test('removing the host in Settings takes its projects out of the sidebar', asyn
 test('a remote project\'s Agent tab shows what the host has installed, and never says Not found for a host it could not ask', async () => {
   await addHost('Build server');
   const projectName = `agents-${Date.now()}`;
-  await page.locator('[data-testid="sidebar-new-project-button"]').click();
+  await clickAddProject(page);
   await page.locator('[data-testid="add-project-host"]').click();
   const form = page.locator('[data-testid="add-remote-project"]');
   await form.locator('[data-testid="add-remote-project-folder"]').fill(`/srv/${projectName}`);
@@ -256,7 +256,7 @@ for (const hostState of ['missing', 'unsupported'] as const) {
     }, hostState);
     try {
       const projectName = `nomodel-${hostState}-${Date.now()}`;
-      await page.locator('[data-testid="sidebar-new-project-button"]').click();
+      await clickAddProject(page);
       await page.locator('[data-testid="add-project-host"]').click();
       const form = page.locator('[data-testid="add-remote-project"]');
       await form.locator('[data-testid="add-remote-project-folder"]').fill(`/srv/${projectName}`);
@@ -279,7 +279,7 @@ for (const hostState of ['missing', 'unsupported'] as const) {
 
 /** Adds a project on the host through the Add project dialog and waits for its sidebar row. */
 async function addRemoteProject(projectName: string) {
-  await page.locator('[data-testid="sidebar-new-project-button"]').click();
+  await clickAddProject(page);
   await page.locator('[data-testid="add-project-host"]').click();
   const form = page.locator('[data-testid="add-remote-project"]');
   await form.locator('[data-testid="add-remote-project-folder"]').fill(`/srv/${projectName}`);
@@ -388,7 +388,7 @@ test('a host with no projects has no Clear data, and Cancel on the confirm delet
 test.describe('the Directory field', () => {
   async function openRemoteForm() {
     await addHost('Build server');
-    await page.locator('[data-testid="sidebar-new-project-button"]').click();
+    await clickAddProject(page);
     await page.locator('[data-testid="add-project-host"]').click();
     const form = page.locator('[data-testid="add-remote-project"]');
     await expect(form).toBeVisible();
@@ -534,7 +534,7 @@ test('shows a host that cannot be reached as its own reason, never as a missing 
   await page.evaluate(() => {
     (window as unknown as Record<string, unknown>).__mockSshFolderError = 'Build server is not connected.';
   });
-  await page.locator('[data-testid="sidebar-new-project-button"]').click();
+  await clickAddProject(page);
   await page.locator('[data-testid="add-project-host"]').click();
   const form = page.locator('[data-testid="add-remote-project"]');
   await form.locator('[data-testid="add-remote-project-folder"]').fill('/srv/api');

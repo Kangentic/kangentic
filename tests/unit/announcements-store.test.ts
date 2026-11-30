@@ -1,24 +1,20 @@
 /**
  * Unit tests for the announcements store (`src/renderer/stores/announcements-store.ts`).
  *
- * tests/ui/announcements.spec.ts already exercises this store end to end
- * through the real TitleBar / AnnouncementBanner / AnnouncementDialog
- * components and a headless mock-electron-api, including markRead firing
- * over IPC and a banner-opened dialog closing when its announcement leaves
- * the active set. Two things stay structurally unreachable from that tier,
- * mirroring exactly why updater-store.test.ts exists for the sibling store:
+ * tests/ui/announcements.spec.ts exercises this store end to end through the
+ * real rail, banner and Announcements page over a headless mock-electron-api,
+ * including markRead firing over IPC. Two things stay out of that tier's reach:
  *
  *   - `markRead`'s `.catch(() => undefined)` swallow of a rejected IPC call.
  *     The UI mock's markRead always resolves, so no UI assertion can tell
  *     the difference between a present `.catch()` and a missing one - only
  *     an ACTUALLY-rejecting promise plus an `unhandledRejection` listener
  *     can observe that.
- *   - `receiveActive`'s `dialogSource: keptDialog ? dialogSource : null`
- *     line. `reconcileOpenDialog` itself (which announcement to keep) is
- *     fully covered as a pure function in announcements-archive.test.ts, but
- *     `dialogSource` is renderer store state Playwright cannot read
- *     directly - only the visible dialogAnnouncement is observable through
- *     the DOM.
+ *   - Which announcement `openPage` and `toggleExpanded` open and mark read.
+ *     The page draws the result, but the rule itself (the latest is never the
+ *     expanded card, the banner's announcement is read even before the archive
+ *     loads, a poll never closes the page) is store logic, and here it runs
+ *     without a browser.
  *
  * window.electronAPI.announcements is stubbed globally before importing the
  * store (Node, non-jsdom unit tier), following the same
@@ -70,10 +66,14 @@ function resetStore(): void {
   useAnnouncementsStore.setState({
     active: [],
     history: [],
-    dialogAnnouncement: null,
-    dialogSource: null,
-    historyOpen: false,
+    pageOpen: false,
+    expandedId: null,
   });
+}
+
+function readAtOf(announcementId: string): string | null | undefined {
+  return useAnnouncementsStore.getState().history
+    .find((entry) => entry.announcement.id === announcementId)?.readAt;
 }
 
 beforeEach(() => {
@@ -128,38 +128,139 @@ describe('markRead()', () => {
 });
 
 // ---------------------------------------------------------------------------
-// receiveActive() - dialogSource reconciliation
+// The page: what opens, and what that marks read
 // ---------------------------------------------------------------------------
 
-describe('receiveActive()', () => {
-  it('clears dialogSource when a banner-opened dialog is reconciled away', () => {
-    const announcement = makeAnnouncement({ id: 'a1' });
-    useAnnouncementsStore.setState({
-      dialogAnnouncement: announcement,
-      dialogSource: 'banner',
-    });
+describe('openPage()', () => {
+  const latest = makeAnnouncement({ id: 'latest' });
+  const earlier = makeAnnouncement({ id: 'earlier' });
 
-    // The new active list no longer carries a1: reconcileOpenDialog closes a
-    // banner-opened dialog whose announcement left the feed.
-    useAnnouncementsStore.getState().receiveActive([]);
+  it('opens the page with no card expanded and reads nothing when no announcement is named', () => {
+    useAnnouncementsStore.setState({ history: [makeEntry(latest), makeEntry(earlier)] });
 
-    expect(useAnnouncementsStore.getState().dialogAnnouncement).toBeNull();
-    expect(useAnnouncementsStore.getState().dialogSource).toBeNull();
+    useAnnouncementsStore.getState().openPage();
+
+    expect(useAnnouncementsStore.getState().pageOpen).toBe(true);
+    expect(useAnnouncementsStore.getState().expandedId).toBeNull();
+    // The page marks the latest read once it shows it, not the store on open.
+    expect(markReadMock).not.toHaveBeenCalled();
   });
 
-  it('preserves dialogSource when a history-opened dialog survives the same reconciliation', () => {
-    const announcement = makeAnnouncement({ id: 'a1' });
+  it('expands and reads the named announcement when it is an earlier one', () => {
+    useAnnouncementsStore.setState({ history: [makeEntry(latest), makeEntry(earlier)] });
+
+    useAnnouncementsStore.getState().openPage('earlier');
+
+    expect(useAnnouncementsStore.getState().expandedId).toBe('earlier');
+    expect(readAtOf('earlier')).not.toBeNull();
+    expect(readAtOf('latest')).toBeNull();
+    expect(markReadMock).toHaveBeenCalledWith('earlier');
+  });
+
+  it('never expands the latest, which the page already writes out in full', () => {
+    useAnnouncementsStore.setState({ history: [makeEntry(latest), makeEntry(earlier)] });
+
+    useAnnouncementsStore.getState().openPage('latest');
+
+    expect(useAnnouncementsStore.getState().pageOpen).toBe(true);
+    expect(useAnnouncementsStore.getState().expandedId).toBeNull();
+    expect(readAtOf('latest')).not.toBeNull();
+  });
+
+  it('sends the read to main for a banner announcement the archive has not loaded yet', () => {
+    useAnnouncementsStore.getState().openPage('not-archived-yet');
+
+    expect(useAnnouncementsStore.getState().pageOpen).toBe(true);
+    expect(markReadMock).toHaveBeenCalledWith('not-archived-yet');
+  });
+});
+
+describe('receiveHistory() and the expanded card', () => {
+  const latest = makeAnnouncement({ id: 'latest' });
+  const earlier = makeAnnouncement({ id: 'earlier' });
+
+  it('lets go of an expanded id that the loaded archive shows is the latest, and keeps the page open', () => {
+    useAnnouncementsStore.getState().openPage('latest');
+    expect(useAnnouncementsStore.getState().expandedId).toBe('latest');
+
+    useAnnouncementsStore.getState().receiveHistory([makeEntry(latest), makeEntry(earlier)]);
+
+    expect(useAnnouncementsStore.getState().expandedId).toBeNull();
+    expect(useAnnouncementsStore.getState().pageOpen).toBe(true);
+  });
+
+  it('keeps an Earlier card the user opened across a poll that still lists it second', () => {
+    useAnnouncementsStore.setState({ history: [makeEntry(latest), makeEntry(earlier)], pageOpen: true, expandedId: 'earlier' });
+
+    useAnnouncementsStore.getState().receiveHistory([makeEntry(latest), makeEntry(earlier)]);
+
+    expect(useAnnouncementsStore.getState().expandedId).toBe('earlier');
+    expect(useAnnouncementsStore.getState().pageOpen).toBe(true);
+  });
+});
+
+describe('toggleExpanded()', () => {
+  const latest = makeAnnouncement({ id: 'latest' });
+  const earlier = makeAnnouncement({ id: 'earlier' });
+  const oldest = makeAnnouncement({ id: 'oldest' });
+
+  it('opens one card at a time, reads the one it opens, and closes it on a second press', () => {
     useAnnouncementsStore.setState({
-      dialogAnnouncement: announcement,
-      dialogSource: 'history',
+      history: [makeEntry(latest), makeEntry(earlier), makeEntry(oldest)],
+      pageOpen: true,
     });
 
-    // Same input (a1 absent from the new active list) as the banner case
-    // above, but a history-opened dialog is exempt: it must survive with its
-    // source intact.
+    useAnnouncementsStore.getState().toggleExpanded('earlier');
+    expect(useAnnouncementsStore.getState().expandedId).toBe('earlier');
+    expect(readAtOf('earlier')).not.toBeNull();
+    expect(readAtOf('oldest')).toBeNull();
+
+    useAnnouncementsStore.getState().toggleExpanded('oldest');
+    expect(useAnnouncementsStore.getState().expandedId).toBe('oldest');
+    expect(readAtOf('oldest')).not.toBeNull();
+
+    markReadMock.mockClear();
+    useAnnouncementsStore.getState().toggleExpanded('oldest');
+    expect(useAnnouncementsStore.getState().expandedId).toBeNull();
+    // Closing a card is not a read.
+    expect(markReadMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('closing and polling', () => {
+  it('closePage() forgets the expanded card, so the next open starts from the latest', () => {
+    useAnnouncementsStore.setState({ pageOpen: true, expandedId: 'earlier' });
+
+    useAnnouncementsStore.getState().closePage();
+
+    expect(useAnnouncementsStore.getState().pageOpen).toBe(false);
+    expect(useAnnouncementsStore.getState().expandedId).toBeNull();
+  });
+
+  it('togglePage() opens a closed page and closes an open one', () => {
+    useAnnouncementsStore.getState().togglePage();
+    expect(useAnnouncementsStore.getState().pageOpen).toBe(true);
+
+    useAnnouncementsStore.getState().togglePage();
+    expect(useAnnouncementsStore.getState().pageOpen).toBe(false);
+  });
+
+  it('receiveActive() leaves the page and its open card alone when the feed withdraws an announcement', () => {
+    const withdrawn = makeAnnouncement({ id: 'withdrawn' });
+    useAnnouncementsStore.setState({
+      active: [withdrawn],
+      history: [makeEntry(makeAnnouncement({ id: 'latest' })), makeEntry(withdrawn)],
+      pageOpen: true,
+      expandedId: 'withdrawn',
+    });
+
+    // The page reads the archive, which keeps what the feed drops. This path
+    // also runs on every HMR re-sync, so closing here would close the page
+    // under a developer on every renderer edit.
     useAnnouncementsStore.getState().receiveActive([]);
 
-    expect(useAnnouncementsStore.getState().dialogAnnouncement).toEqual(announcement);
-    expect(useAnnouncementsStore.getState().dialogSource).toBe('history');
+    expect(useAnnouncementsStore.getState().active).toEqual([]);
+    expect(useAnnouncementsStore.getState().pageOpen).toBe(true);
+    expect(useAnnouncementsStore.getState().expandedId).toBe('withdrawn');
   });
 });

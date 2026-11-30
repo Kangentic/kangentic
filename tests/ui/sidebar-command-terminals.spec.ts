@@ -449,12 +449,12 @@ test.describe('Sidebar Command Terminal indicator', () => {
     }
   });
 
-  test('the sidebar renders the terminal icon at 16px, not the title bar\'s default 20px', async () => {
-    // CommandTerminalIcon defaults size to 20 (the title bar toggle); the
-    // sidebar passes size={16} explicitly. Pins that the prop is actually
-    // threaded through rather than the icon silently rendering at the default,
-    // and that it stays in step with SidebarActivityCounts' row size so the
-    // three indicators keep forming one tabular column.
+  test('the sidebar renders the terminal icon at 16px, not the icon\'s default 20px', async () => {
+    // CommandTerminalIcon defaults size to 20; the sidebar passes size={16}
+    // explicitly. Pins that the prop is actually threaded through rather than
+    // the icon silently rendering at the default, and that it stays in step with
+    // SidebarActivityCounts' row size so the three indicators keep forming one
+    // tabular column.
     const { browser, page } = await launchWithState(preConfig({
       terminals: [{ project: PROJECT_A_ID, id: 'ct-a1', activity: 'idle' }],
     }));
@@ -517,148 +517,7 @@ test.describe('Sidebar Command Terminal indicator', () => {
   });
 });
 
-test.describe('Collapsed rail Command Terminal dot', () => {
-  async function collapseSidebar(page: Page): Promise<void> {
-    await page.locator('button[aria-label="Hide sidebar"]').click();
-    await page.locator('[data-testid="sidebar-expand-button"]').waitFor({ state: 'attached', timeout: 5000 });
-  }
-
-  test('a project with terminals gets a tone dot; one without does not', async () => {
-    const { browser, page } = await launchWithState(preConfig({
-      terminals: [{ project: PROJECT_B_ID, id: 'ct-b1', activity: 'thinking' }],
-    }));
-
-    try {
-      await collapseSidebar(page);
-
-      const betaDot = page.locator(`[data-testid="rail-project-terminals-${PROJECT_B_ID}"]`);
-      await expect(betaDot).toBeVisible();
-      await expect(betaDot).toHaveAttribute('data-activity', 'thinking');
-      await expect(betaDot).toHaveClass(/bg-active/);
-
-      await expect(page.locator(`[data-testid="rail-project-terminals-${PROJECT_A_ID}"]`)).toHaveCount(0);
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('the rail dot is a plain span, never the arc-bearing glyph', async () => {
-    // The rail deliberately carries no icon: at 28px a partial-arc glyph reads as
-    // a broken icon overflowing the project initial. The dot must not reintroduce
-    // one, and must not shadow the agent-activity absence assertions either.
-    const { browser, page } = await launchWithState(preConfig({
-      terminals: [{ project: PROJECT_A_ID, id: 'ct-a1', activity: 'idle' }],
-    }));
-
-    try {
-      await collapseSidebar(page);
-
-      const alphaButton = page.locator(`[data-testid="rail-project-${PROJECT_A_ID}"]`);
-      await expect(alphaButton.locator('svg.text-attention')).toHaveCount(0);
-      await expect(alphaButton.locator('svg.text-active')).toHaveCount(0);
-      await expect(alphaButton.locator(`[data-testid="rail-project-terminals-${PROJECT_A_ID}"]`)).toBeVisible();
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('the rail tooltip stays the plain project name', async () => {
-    // Guards the existing regression rule: the tip must not grow a compound
-    // "Alpha - 1 terminal" form. Terminal state rides on aria-label instead.
-    const { browser, page } = await launchWithState(preConfig({
-      terminals: [{ project: PROJECT_A_ID, id: 'ct-a1', activity: 'idle' }],
-    }));
-
-    try {
-      await collapseSidebar(page);
-
-      const alphaButton = page.locator(`[data-testid="rail-project-${PROJECT_A_ID}"]`);
-      await expect(alphaButton).toHaveAccessibleDescription('Project Alpha');
-      await expect(alphaButton).toHaveAttribute('aria-label', /Project Alpha.*Command Terminals/);
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('a resting terminal gets the muted rail dot', async () => {
-    // RAIL_DOT_CLASS.rest had zero direct coverage: the existing rest-tone test
-    // ('the rail dot is a plain span...') only asserts the absence of an icon,
-    // not this dot's own color class.
-    const { browser, page } = await launchWithState(preConfig({
-      terminals: [{ project: PROJECT_B_ID, id: 'ct-b1' }],
-    }));
-
-    try {
-      await collapseSidebar(page);
-
-      const betaDot = page.locator(`[data-testid="rail-project-terminals-${PROJECT_B_ID}"]`);
-      await expect(betaDot).toBeVisible();
-      await expect(betaDot).toHaveAttribute('data-activity', 'rest');
-      await expect(betaDot).toHaveClass(/bg-fg-muted/);
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('a needs-you terminal gets the amber rail dot', async () => {
-    // RAIL_DOT_CLASS.idle had zero direct coverage; mirrors the existing
-    // thinking-tone test's toHaveClass(/bg-active/) assertion.
-    const { browser, page } = await launchWithState(preConfig({
-      terminals: [{ project: PROJECT_B_ID, id: 'ct-b1', activity: 'idle' }],
-    }));
-
-    try {
-      await collapseSidebar(page);
-
-      const betaDot = page.locator(`[data-testid="rail-project-terminals-${PROJECT_B_ID}"]`);
-      await expect(betaDot).toBeVisible();
-      await expect(betaDot).toHaveAttribute('data-activity', 'idle');
-      await expect(betaDot).toHaveClass(/bg-attention/);
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('the rail aria-label speaks "needs you" for an idle terminal (red-green for FIX B)', async () => {
-    // FIX B: the rail button's aria-label used to be the tone-blind
-    // "<name>, Command Terminals running". It now speaks the tone via
-    // railTerminalLabel. This fails if the label regresses to the
-    // tone-blind string. The tip stays the bare project name either way.
-    const { browser, page } = await launchWithState(preConfig({
-      terminals: [{ project: PROJECT_A_ID, id: 'ct-a1', activity: 'idle' }],
-    }));
-
-    try {
-      await collapseSidebar(page);
-
-      const alphaButton = page.locator(`[data-testid="rail-project-${PROJECT_A_ID}"]`);
-      await expect(alphaButton).toHaveAccessibleDescription('Project Alpha');
-      await expect(alphaButton).toHaveAttribute(
-        'aria-label',
-        /Project Alpha, Command Terminals running \(needs you\)/,
-      );
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('the rail aria-label speaks "working" for a thinking terminal', async () => {
-    const { browser, page } = await launchWithState(preConfig({
-      terminals: [{ project: PROJECT_A_ID, id: 'ct-a1', activity: 'thinking' }],
-    }));
-
-    try {
-      await collapseSidebar(page);
-
-      const alphaButton = page.locator(`[data-testid="rail-project-${PROJECT_A_ID}"]`);
-      await expect(alphaButton).toHaveAccessibleDescription('Project Alpha');
-      await expect(alphaButton).toHaveAttribute('aria-label', /\(working\)/);
-    } finally {
-      await browser.close();
-    }
-  });
-});
-
+// Removed: the 'Collapsed rail Command Terminal dot' cases. The 36px collapsed strip and its per-project dot are gone; the sidebar row's indicator above is the only per-project terminal marker left.
 test.describe('Notification click reopen (App.tsx sibling of the sidebar indicator)', () => {
   // App.tsx's `notifications.onClicked` handler follows the exact same
   // confirm-the-switch contract as ProjectSidebar's `handleOpenCommandTerminals`

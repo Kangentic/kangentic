@@ -1569,9 +1569,10 @@ msgstr "Son PR yenilemesine göre gerekli denetimler veya ilkeler çalışıyor"
 
 #: src/renderer/components/ErrorBoundary.tsx
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "Yeniden başlat"
 
 #: src/renderer/stores/updater-store.ts
 #, fuzzy

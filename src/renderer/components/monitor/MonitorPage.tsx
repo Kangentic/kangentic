@@ -11,6 +11,7 @@ import { resyncBoardAfterMonitorWrite } from './resync-board-after-monitor-write
 import { Tooltip } from '../Tooltip';
 import { LazyMonitor } from './LazyMonitor';
 import { MonitorDetailLayer } from './MonitorDetailLayer';
+import { BESIDE_RAIL_CLASS, PAGE_SHELL_CLASS, PAGE_SLIDE_CLASS } from '../layout/app-chrome';
 
 /** Coalescing window for board-driven refetches while the monitor is open. */
 const BOARD_REFETCH_DEBOUNCE_MS = 300;
@@ -41,6 +42,8 @@ export function MonitorPage() {
   const statusBarVisible = useConfigStore((state) => state.config.statusBarVisible !== false);
 
   const overlay = useOverlayPhase(close, { variant: 'panel', skipEnterOnHmr: true });
+  // The stable callback, not `overlay`, which is a new object each render.
+  const { requestClose } = overlay;
 
   // Structural Escape (the documented dialog-Escape exception to the keybindings
   // registry). Bubble phase so popovers' capture-phase Escape wins first; gated
@@ -56,11 +59,11 @@ export function MonitorPage() {
       if (event.key !== 'Escape') return;
       if (useConfigStore.getState().settingsOpen) return;
       if (document.querySelector('[data-dismissable-layer]')) return;
-      overlay.requestClose();
+      requestClose();
     }
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [overlay]);
+  }, [requestClose]);
 
   // Main's MONITOR_CHANGED push covers session lifecycle and every task write
   // that announces on the BoardEventBus (agent edits, moves, and desktop task
@@ -122,12 +125,12 @@ export function MonitorPage() {
     // board's windows underneath. Declared on the root rather than on MonitorBody's
     // scroller so the header, summary cards, and toolbar dead space dismiss too.
     <div
-      className={`fixed left-0 right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42]`}
+      className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42] ${PAGE_SHELL_CLASS}`}
       data-testid="monitor-page"
       data-dismiss-layer="monitor"
     >
       <div
-        className={`h-full bg-surface border-t border-edge flex flex-col ${overlay.contentClassName}`}
+        className={`h-full bg-surface border-t border-edge flex flex-col ${PAGE_SLIDE_CLASS} ${overlay.contentClassName}`}
         onAnimationEnd={overlay.onAnimationEnd}
       >
         {/* Identity on the left, the pop-out control in its predictable top-right
@@ -166,7 +169,7 @@ export function MonitorPage() {
           to exist in both hosts. Rendered as a sibling of the overlay panel (not
           inside it) because the layer portals to its own body-level host and
           floats above the monitor's own chrome. */}
-      <MonitorDetailLayer />
+      <MonitorDetailLayer leftInsetClass={BESIDE_RAIL_CLASS} />
     </div>
   );
 }

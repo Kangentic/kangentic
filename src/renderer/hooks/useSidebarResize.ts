@@ -7,7 +7,6 @@ import { resolveFoldingEdgeDrag } from '../utils/folding-edge-drag';
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 400;
 const DEFAULT_WIDTH = MAX_WIDTH;
-export const COLLAPSED_STRIP_WIDTH = 36; // matches w-9 Tailwind class
 // Movement below this many px is treated as a click (a no-op); at/past it a resize drag
 // begins. Matches the dnd-kit activationConstraint distance used across the app's sortables.
 const DRAG_ACTIVATION_DISTANCE = 5;

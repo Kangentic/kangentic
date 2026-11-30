@@ -7,12 +7,14 @@ sources:
   - resource: src/renderer/components/monitor/
   - resource: src/main/monitor/monitor-aggregator.ts
   - resource: src/renderer/components/stats/
+  - resource: src/renderer/components/layout/AppRail.tsx
+    title: The Monitor and Usage items that open both pages
 ---
 # Agent Monitor and usage stats
 
 ## Usage Stats Dashboard
 
-Open the usage dashboard from the chart icon in the title bar or with `Mod+Shift+U`. It replaces the old status-bar token/cost strip with a full-page view of agent usage:
+Open the usage dashboard from **Usage** on the app rail or with `Mod+Shift+U`. It replaces the old status-bar token/cost strip with a full-page view of agent usage:
 
 - **Scope** - the current project, or an app-wide rollup across every registered project (with a per-project comparison table).
 - **Metric** - toggle between cost and tokens. The two views chart different things. The Cost view shows cost per day by model and the cumulative spend. The Tokens view reads the same per-turn ledger as the Tokens tile, so its bars add up to that tile: tokens per bucket by model, then the cache hit rate per bucket (cache read over all input), which is what makes a week expensive without more work. The Burn Rate tile and its sparkline follow the metric too, with the other rate as its sub-line. The breakdown lists rank by the selected metric, with the other one in each row's tooltip. In the per-project table the Tokens view swaps Cost and Cost Share for Cache Read and Token Share.
@@ -27,7 +29,7 @@ Two things the numbers do NOT mean, both said on the tiles themselves. Cost is A
 
 ## Agent Monitor
 
-Open the monitor from the activity icon in the title bar or with `Mod+Shift+M`. It answers "what are all my agents doing right now?" in one place, across **every** registered project rather than just the one whose board is open. The title-bar icon itself is the ambient signal: green while any agent anywhere is working, amber the moment one starts waiting on you.
+Open the monitor from **Monitor** on the app rail or with `Mod+Shift+M`. It answers "what are all my agents doing right now?" in one place, across **every** registered project rather than just the one whose board is open.
 
 Each card is the board card, with one strip added across its top for what the board's lane would otherwise say. The strip names the project on the left, then the workflow for a workflow task, and on the right draws the task's step track with its current column as the column's own icon, as a Workflows canvas card does. A task whose automations are paused adds the board's **Automations paused** strip above it. Under the strip are the board card's title row (the activity mark, the board card's own envelope, pennant, speech bubble or quartered shield for an agent waiting on you, whose tooltip says what the agent is doing, the ticket number and the priority meter when Ticket Numbers and Priority are on, and the green globe while the task's browser is running, red while its page has stopped), its PR link, its label row when Labels is on, and footer. The footer says **Starting agent...**, **Next in line...** or **2 tasks ahead...** (its place in line, with a clock) or **Paused** (**Paused while idle** after an idle-timeout pause) as the board card's does (or, for an agent that streams no live telemetry, says so in place of the spinner), and a card waiting on you dims and pulses like one. Four tiles across the top count what needs you, what is active, what is paused, and how many projects have something live. The needs-you tile counts a question, an approval and a finished turn together, as the sidebar does; the cards say which is which. The tiles follow the Projects filter, so a scoped view counts only the projects in view.
 
@@ -50,7 +52,7 @@ The rest of a row's right-click menu is the board card's own menu. Move to, Back
 
 Clicking empty space anywhere in the monitor - its list, header, summary cards, or filter bar - closes a detail open there, following your [Close on Outside Click](settings.md#behavior-settings) setting. It is scoped to the monitor, so it never reaches through to a task window open on the board underneath.
 
-The pop-out button detaches the monitor into its own window, which is the intended way to keep it on a second monitor. The detached window lays out by its own width, so it stays readable narrow while the in-app view fills a wide screen.
+The pop-out button detaches the monitor into its own window, which is the intended way to keep it on a second monitor. The detached window lays out by its own width, so it stays readable narrow while the in-app view fills a wide screen. While it is detached, **Monitor** on the app rail brings that window to the front.
 
 Whatever you have open in the monitor follows it. Detaching carries your open details into the pop-out, closing the pop-out hands them back to the in-app monitor, and the arrangement survives a restart - the same way board and Command Terminal layouts do. Nothing stays running in the background: closing the monitor unmounts its terminals (the agents keep working, and their tabs return to the bottom panel), and reopening it restores what you had.
 

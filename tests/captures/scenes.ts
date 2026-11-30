@@ -305,8 +305,13 @@ function taskWindowWorkspace(taskId: string, title: string, state: 'floating' | 
 /** The maximized placement: the floating rect kept as `restoreGeometry`, as `maximizeWindow` keeps it. */
 const MAXIMIZED_PLACEMENT: TaskWindowPlacement = { geometry: MIDDLEWARE_FLOATING_GEOMETRY, restoreGeometry: MIDDLEWARE_FLOATING_GEOMETRY };
 
-/** The middleware task's row with its Browser pane open beside the terminal, shared by the Browser scenes. */
-const MIDDLEWARE_BROWSER_OPEN_TASKS = [{ id: TASK_MIDDLEWARE, detail_view_state: JSON.stringify({ browserOpen: true, dividerRatio: 0.45 }) }];
+/**
+ * The middleware task's row with its Browser pane open beside the terminal, shared by the Browser
+ * scenes. The divider sits where the pane gives its guest the 878px the recorded Send's
+ * screenshot was taken at (the manifest's `guestSize`, held by the demo tier): 0.427 of a
+ * maximized window beside the 64px app rail. It was 0.45 before the rail took that width.
+ */
+const MIDDLEWARE_BROWSER_OPEN_TASKS = [{ id: TASK_MIDDLEWARE, detail_view_state: JSON.stringify({ browserOpen: true, dividerRatio: 0.427 }) }];
 
 /** The middleware task's window. A floating one is fitted to its session's recording (FITTED_FLOATING_GEOMETRY). */
 function middlewareWindowWorkspace(state: 'floating' | 'maximized') {
@@ -333,7 +338,15 @@ function validateWindowWorkspace() {
  * fallback, at the frame's 6px cell with the 16px of border, gutter and padding a fitted window
  * measures; the seed sets the real one.
  */
-const REDIS_WINDOW_RIGHT_EDGE = 1 - 4 / 1600;
+const REDIS_WINDOW_RIGHT_EDGE = 1 - 1 / 1600;
+/**
+ * The project panel's width in the SSH project scene: its 200px minimum, where the sample install
+ * has 224. The 64px app rail moved the columns right, and the window cannot give that back (its
+ * recording is 110 columns wide and it is already at the frame's right edge), so the panel and the
+ * window's right margin give what they can. The Planning card then ends about 3px left of the
+ * window, where it had 40px before the rail. Recording the session narrower gives the room back.
+ */
+const REDIS_SCENE_SIDEBAR_WIDTH = 200;
 const REDIS_WINDOW_FALLBACK_WIDTH = ((110 + 0.5) * 6 + 16) / 1600;
 const REDIS_WINDOW_GEOMETRY = { x: REDIS_WINDOW_RIGHT_EDGE - REDIS_WINDOW_FALLBACK_WIDTH, y: FITTED_FLOATING_GEOMETRY.y, w: REDIS_WINDOW_FALLBACK_WIDTH, h: FITTED_FLOATING_GEOMETRY.h };
 
@@ -1321,8 +1334,8 @@ function knowledgeGraphProjectScenes(): Record<string, SceneDefinition> {
       name,
       reach: 'boot',
       description: project.id === PROJECT_CONTOSO
-        ? `The Knowledge Graph on ${project.name} alone, the open project, which is where a graph opens: one click on the title-bar button.`
-        : `The Knowledge Graph on ${project.name} alone: the title-bar button, then the Projects picker, ${project.name}'s row, the open project's row to untick it, and the picker again to close its menu.`,
+        ? `The Knowledge Graph on ${project.name} alone, the open project, which is where a graph opens: one click on the rail's Graph item.`
+        : `The Knowledge Graph on ${project.name} alone: the rail's Graph item, then the Projects picker, ${project.name}'s row, the open project's row to untick it, and the picker again to close its menu.`,
       alt: `The Knowledge Graph for ${project.name} alone: each conversation a point labelled with its task title, joined by links, the named regions over them, and the Filter, Regions and Display cards on the left.`,
       // That project's nodes alone drawn: the scope has landed on it.
       ready: `[data-testid="knowledge-graph-canvas"][data-drawn-count="${graph.projection.nodes.length}"]`,
@@ -1631,14 +1644,14 @@ export const SCENES: Record<string, SceneDefinition> = {
   announcements: {
     name: 'announcements',
     reach: 'state',
-    description: 'The board with the app\'s own announcement feed active: the banner strip across the top of the content column and the unread badge on the title bar\'s megaphone. OS notifications cannot show in a browser; this is the in-app half of the notifications page.',
-    alt: 'The board with an announcement banner across the top of the content area, a Learn more link and a dismiss control on it, and the megaphone in the title bar carrying an unread badge.',
+    description: 'The board with the app\'s own announcement feed active: the banner strip across the top of the content column and the unread badge on the News item of the app rail. OS notifications cannot show in a browser; this is the in-app half of the notifications page.',
+    alt: 'The board with an announcement banner across the top of the content area, a Learn more link and a dismiss control on it, and the News item on the app rail carrying an unread badge.',
     seeds: { __mockActiveAnnouncements: ANNOUNCEMENTS, __mockAnnouncementHistory: ANNOUNCEMENT_HISTORY },
     ready: '[data-testid="announcement-banner"]',
     focus: '[data-testid="announcement-banner"]',
-    // The pointer over Learn more, the banner's dismiss control, and the megaphone, each showing its
-    // own hover and tip. Nothing is pressed: dismissing the banner and opening the feed both mark
-    // the announcement read, which no cycle could take back.
+    // The pointer over Learn more, the banner's dismiss control, and News on the app rail, each
+    // showing its own hover and tip. Nothing is pressed: dismissing the banner and opening the page
+    // both mark the announcement read, which no cycle could take back.
     choreography: [
       { hover: '[data-testid="announcement-learn-more"]', ms: 1600 },
       { hover: '[data-testid="announcement-dismiss"]', ms: 1600 },
@@ -1648,18 +1661,18 @@ export const SCENES: Record<string, SceneDefinition> = {
   'announcement-dialog': {
     name: 'announcement-dialog',
     reach: 'boot',
-    description: 'The announcement\'s Learn more dialog, sections and QR-coded links included, opened from the banner.',
-    alt: 'An announcement dialog over the board: an intro, titled sections for each platform, and QR codes beside the links meant to be opened on a phone.',
+    description: 'The Announcements page, opened from the banner\'s Learn more: the latest announcement written out in full, sections and QR-coded links included, beside the app rail.',
+    alt: 'The Announcements page beside the app rail: the latest announcement with an intro, titled sections for each platform, and QR codes beside the links meant to be opened on a phone.',
     seeds: { __mockActiveAnnouncements: ANNOUNCEMENTS, __mockAnnouncementHistory: ANNOUNCEMENT_HISTORY },
-    ready: '[data-testid="announcement-dialog-content"]',
-    focus: '[data-testid="announcement-dialog-content"]',
-    steps: [{ click: '[data-testid="announcement-learn-more"]', waitFor: '[data-testid="announcement-dialog-content"]' }],
-    // The dialog fits its frame, so there is nothing to scroll: the pointer goes over the store
-    // links and the QR code, each with its hover. A link is never pressed, since it opens a browser.
+    ready: '[data-testid="announcement-latest"]',
+    focus: '[data-testid="announcements-page"]',
+    steps: [{ click: '[data-testid="announcement-learn-more"]', waitFor: '[data-testid="announcement-latest"]' }],
+    // The pointer goes over a store link, the QR code and the last section's link, each with
+    // its hover. A link is never pressed, since it opens a browser.
     choreography: [
-      { hover: '[data-testid="announcement-link"]', ms: 1400 },
-      { hover: '[data-testid="announcement-qr"]', ms: 1600 },
-      { hover: '[data-testid="announcement-dialog-content"] > :last-child [data-testid="announcement-link"]', ms: 1400 },
+      { hover: '[data-testid="announcement-latest"] [data-testid="announcement-link"]', ms: 1400 },
+      { hover: '[data-testid="announcement-latest"] [data-testid="announcement-qr"]', ms: 1600 },
+      { hover: '[data-testid="announcement-latest"] [data-testid="announcement-section"]:last-child [data-testid="announcement-link"]', ms: 1400 },
     ],
   },
 
@@ -1804,7 +1817,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     description: 'The board of redis, a project on the Build server host, opened on its own board: the sidebar puts a server icon after its name (the host chip, connected), a plan waits for approval in Planning, and the Executing card\'s task window floats at the right with its Claude Code session on the host, reading src/expire.c in the task\'s worktree under /home/dev/redis. The window is fitted to its 110-column recording and keeps the right edge (fitAnchor), so the first two columns stay clear. The context bar reads bash, the host\'s login shell.',
     alt: 'The board for redis, a project on a remote host: a server icon follows its name in the sidebar, a plan waits for approval in Planning, and a task window shows Claude Code running shell commands in the project\'s folder on the host.',
     rows: DEMO_REDIS_ROWS,
-    config: { workspaceByProject: { [PROJECT_REDIS]: redisWindowWorkspace() } },
+    config: { sidebar: { width: REDIS_SCENE_SIDEBAR_WIDTH }, workspaceByProject: { [PROJECT_REDIS]: redisWindowWorkspace() } },
     // The window's title, on a frame whose sidebar shows the host connected and whose window has
     // drawn its terminal: a :has() rather than a list, since a selector list is either one.
     ready: `body:has([data-testid="project-host-chip"][data-host-state="connected"])${windowTerminalOpen()} [data-testid="task-title-text"]`,
@@ -2195,7 +2208,7 @@ export const SCENES: Record<string, SceneDefinition> = {
   'knowledge-graph': {
     name: 'knowledge-graph',
     reach: 'boot',
-    description: 'The Knowledge Graph over all three projects, each an island of the conversations main\'s own pipeline indexed, embedded, laid out, and named (DEMO_KNOWLEDGE_GRAPH). Its open flag and its project scope are renderer store state, so it is clicks: the title-bar button, the Projects picker, All, and the picker again to close its menu. Choosing projects flies the camera, so the rig waits for the labels to settle, which also proves the map drew in a 3D context.',
+    description: 'The Knowledge Graph over all three projects, each an island of the conversations main\'s own pipeline indexed, embedded, laid out, and named (DEMO_KNOWLEDGE_GRAPH). Its open flag and its project scope are renderer store state, so it is clicks: the rail\'s Graph item, the Projects picker, All, and the picker again to close its menu. Choosing projects flies the camera, so the rig waits for the labels to settle, which also proves the map drew in a 3D context.',
     alt: 'The Knowledge Graph across three projects: contoso-web, spring-petclinic and online-boutique as islands of conversation points joined by links, regions named over them, the Filter, Regions and Display cards on the left, and an Ask box above.',
     // Every node of all three islands drawn: the scope has landed, rather than the open project alone.
     ready: `[data-testid="knowledge-graph-canvas"][data-drawn-count="${DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL}"]`,

@@ -7,26 +7,49 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: zh-CN\n"
 
-#: src/renderer/components/announcements/AnnouncementHistoryDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 msgid "Announcements"
 msgstr "公告"
 
-#: src/renderer/components/announcements/AnnouncementDialog.tsx
-msgid "Close"
-msgstr "关闭"
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgid "Close announcements"
+msgstr "关闭公告"
 
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 msgid "Dismiss announcement"
 msgstr "关闭公告"
 
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgctxt "announcements heading"
+msgid "Earlier"
+msgstr "更早"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgctxt "announcements heading"
+msgid "Latest"
+msgstr "最新"
+
 #: src/renderer/components/announcements/AnnouncementBanner.tsx
 msgid "Learn more"
 msgstr "了解详情"
 
-#: src/renderer/components/announcements/AnnouncementHistoryDialog.tsx
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgid "New"
+msgstr "新"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
 msgid "No announcements yet. Product news shows up here as it is published."
 msgstr "暂无公告。产品新闻发布后会显示在这里。"
 
-#: src/renderer/components/announcements/AnnouncementDialog.tsx
+#: src/renderer/components/announcements/AnnouncementContent.tsx
 msgid "QR code: {linkLabel}"
 msgstr "二维码：{linkLabel}"
+
+#: src/renderer/components/announcements/AnnouncementsPage.tsx
+#, fuzzy
+msgid "Read"
+msgstr "已读"

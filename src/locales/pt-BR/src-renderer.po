@@ -1569,9 +1569,10 @@ msgstr "Verificações ou políticas obrigatórias estão em execução, segundo
 
 #: src/renderer/components/ErrorBoundary.tsx
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "Reiniciar"
 
 #: src/renderer/stores/updater-store.ts
 #, fuzzy

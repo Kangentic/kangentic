@@ -15,15 +15,15 @@ msgstr "「{name}」"
 msgid "\"{search}\""
 msgstr "「{search}」"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 msgid "{count, plural, one {# Command Terminal running (needs you)} other {# Command Terminals running (needs you)}}"
 msgstr "{count, plural, other {# 个命令终端正在运行（需要你处理）}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 msgid "{count, plural, one {# Command Terminal running (resting)} other {# Command Terminals running (resting)}}"
 msgstr "{count, plural, other {# 个命令终端正在运行（空闲）}}"
 
-#: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
+#: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, other {# 个命令终端正在运行（工作中）}}"
 
@@ -43,18 +43,6 @@ msgstr "{idleCount} 个空闲"
 #: src/renderer/components/sidebar/project-sidebar/SidebarActivityCounts.tsx
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "{idleCount} 个空闲，{thinkingCount} 个思考中"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-msgid "{projectName}, Command Terminals running (needs you)"
-msgstr "{projectName}，命令终端运行中（需要你处理）"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-msgid "{projectName}, Command Terminals running (resting)"
-msgstr "{projectName}，命令终端运行中（空闲）"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-msgid "{projectName}, Command Terminals running (working)"
-msgstr "{projectName}，命令终端运行中（工作中）"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 msgid "{projectName}: {label}"
@@ -114,8 +102,9 @@ msgid "Group options (or right-click)"
 msgstr "分组选项（或右键单击）"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
-msgid "Hide sidebar"
-msgstr "隐藏侧边栏"
+#, fuzzy
+msgid "Hide projects"
+msgstr "隐藏项目"
 
 #: src/renderer/components/sidebar/project-sidebar/ProjectListItem.tsx
 msgid "More options"
@@ -141,10 +130,6 @@ msgstr "上移"
 #: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
 msgid "New group"
 msgstr "新建分组"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-msgid "New project"
-msgstr "新建项目"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 msgid "No projects match"
@@ -195,10 +180,6 @@ msgstr "重命名"
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 msgid "Search projects..."
 msgstr "搜索项目…"
-
-#: src/renderer/components/sidebar/CollapsedRail.tsx
-msgid "Show sidebar"
-msgstr "显示侧边栏"
 
 #: src/renderer/components/sidebar/project-sidebar/HostChip.tsx
 #, fuzzy

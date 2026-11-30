@@ -1,21 +1,13 @@
 import React from 'react';
-import { Brain, ChartColumn, CloudDownload, Command, LoaderCircle, Megaphone, Minus, Settings, Square, SquareActivity, X } from 'lucide-react';
-import { plural } from '@lingui/core/macro';
+import { LoaderCircle, Minus, Square, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { useShallow } from 'zustand/react/shallow';
 import { useProjectStore } from '../../stores/project-store';
-import { useConfigStore } from '../../stores/config-store';
 import { useSessionStore } from '../../stores/session-store';
-import { useUpdaterStore } from '../../stores/updater-store';
-import { useUsageDashboardStore } from '../../stores/usage-dashboard-store';
-import { useMonitorStore } from '../../stores/monitor-store';
-import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
-import { useAnnouncementsStore, selectUnreadAnnouncementCount } from '../../stores/announcements-store';
 import { CountBadge } from '../CountBadge';
-import { warmStatsDashboard } from '../stats/LazyStatsDashboard';
-import { warmKnowledgeGraph } from '../knowledge-graph/LazyKnowledgeGraph';
-import { usePopOut } from '../../pop-out/usePopOut';
-import { selectCommandTerminalSummary } from '../../stores/session-store/transient-session-slice';
+import { selectCommandTerminalSummary, type CommandTerminalTone } from '../../stores/session-store/transient-session-slice';
 import { CommandTerminalIcon } from '../command-bar/CommandTerminalIcon';
+import { commandTerminalSummaryLabel } from '../sidebar/project-sidebar/command-terminal-summary-label';
 import { IconSlot } from '../IconSlot';
 import { isWorktreePath } from '../../../shared/git-utils';
 import { BrandMark } from '../BrandMark';
@@ -26,88 +18,58 @@ const isMac = window.electronAPI.platform === 'darwin';
 interface TitleBarProps {
   /** Toggles the Command Terminal layer: opens it when closed, hides it when open. */
   onQuickSession?: () => void;
-  onOpenSearch?: () => void;
   commandBarOpen?: boolean;
 }
 
+/**
+ * The pill's edge and ground per aggregate tone. The state's colour is in the
+ * glyph and the count; the pill itself takes only a faint tint and a soft edge
+ * of it, and the name stays neutral, so the title bar's one control does not
+ * become the window's focal point. Every class is a complete literal.
+ */
+const PILL_TONE_CLASS: Record<CommandTerminalTone, string> = {
+  // Half the fill the open pill rests on, so a hovered pill never reads as open.
+  rest: 'border-edge hover:bg-surface-hover/50',
+  thinking: 'border-active/30 bg-active/[0.07] hover:bg-active/[0.12]',
+  idle: 'border-attention/30 bg-attention/[0.07] hover:bg-attention/[0.12]',
+};
+
+/** The count badge's tone: the state's colour, or a quiet grey at rest. */
+const COUNT_TONE_CLASS: Record<CommandTerminalTone, string> = {
+  rest: 'text-fg-tertiary',
+  thinking: 'text-active',
+  idle: 'text-attention',
+};
+
 export function TitleBar({
   onQuickSession,
-  onOpenSearch,
   commandBarOpen,
 }: TitleBarProps) {
   const { t } = useLingui();
   const currentProject = useProjectStore((s) => s.currentProject);
   const commandBarOpening = useSessionStore((s) => s.commandBarOpening);
-  const settingsOpen = useConfigStore((s) => s.settingsOpen);
-  const setSettingsOpen = useConfigStore((s) => s.setSettingsOpen);
-  const openProjectSettings = useConfigStore((s) => s.openProjectSettings);
 
-  const pendingUpdate = useUpdaterStore((s) => s.pendingUpdate);
-  const openUpdateModal = useUpdaterStore((s) => s.openModal);
-
-  // Aggregate activity across THIS project's Command Terminal sessions, surfaced
-  // as the title-bar terminal icon's COLOR (the same active/idle language as the
-  // task-detail / per-terminal controls, no separate dot). The shared selector is
-  // the same one each project sidebar row uses, so the title bar and the sidebar
-  // can never disagree about a project's terminal activity. Selecting the tone
-  // string (not the summary object) keeps Zustand's default Object.is equality.
-  const transientActivityTone = useSessionStore(
-    (state) => selectCommandTerminalSummary(state.sessions, state.sessionActivity, currentProject?.id ?? null).tone,
-  );
-
-  // Store-direct like the Settings gear (statsOpen is dashboard-store state).
-  const statsOpen = useUsageDashboardStore((state) => state.statsOpen);
-  const toggleStats = useUsageDashboardStore((state) => state.toggle);
-  const prefetchStats = useUsageDashboardStore((state) => state.prefetch);
-  // Hover intent warms BOTH halves of a stats open: the payload cache (store
-  // prefetch, 5s-throttled) and the lazy recharts chunk (once-guarded), so a
-  // click that follows the hover opens with data and no skeleton.
-  const handleStatsHover = () => {
-    prefetchStats();
-    warmStatsDashboard();
-  };
-  // When the stats dashboard is detached into its own window, this button
-  // focuses that window instead of toggling the (suppressed) in-app overlay.
-  const statsPopOut = usePopOut('stats', {});
-
-  const monitorOpen = useMonitorStore((state) => state.monitorOpen);
-  const toggleMonitor = useMonitorStore((state) => state.toggle);
-  // Like stats: when detached, this button focuses that window rather than
-  // toggling the (suppressed) in-app overlay.
-  const monitorPopOut = usePopOut('monitor', {});
-
-  const knowledgeGraphOpen = useKnowledgeGraphStore((state) => state.graphOpen);
-  const toggleKnowledgeGraph = useKnowledgeGraphStore((state) => state.toggle);
-  const knowledgeGraphPopOut = usePopOut('knowledge-graph', {});
-  // Only the lazy chunk is warmed, not a payload: unlike stats there is nothing
-  // to prefetch here. The snapshot read is already cheap by construction (main
-  // never runs the projection pass in a handler), and the expensive part is a
-  // background pass that hovering must not kick off.
-  const handleKnowledgeGraphHover = () => {
-    warmKnowledgeGraph();
-  };
-
-  const announcementsOpen = useAnnouncementsStore((state) => state.historyOpen);
-  const openAnnouncements = useAnnouncementsStore((state) => state.openHistory);
-  const closeAnnouncements = useAnnouncementsStore((state) => state.closeHistory);
-  // Select the COUNT, not the history array, so Zustand's Object.is equality
-  // skips a re-render when a poll rewrites the array without changing it.
-  const unreadAnnouncements = useAnnouncementsStore(
-    (state) => selectUnreadAnnouncementCount(state.history),
+  // Aggregate activity and count across THIS project's Command Terminal sessions.
+  // The shared selector is the one each project row uses, so the title bar and the
+  // project panel can never disagree. It returns a fresh object whenever a terminal
+  // runs, so it is compared shallowly: one pass over the sessions per store
+  // update, and a re-render only when the tone or the count changes.
+  const currentProjectId = currentProject?.id ?? null;
+  const { tone: terminalTone, count: terminalCount } = useSessionStore(
+    useShallow((state) => selectCommandTerminalSummary(state.sessions, state.sessionActivity, currentProjectId)),
   );
 
   const isWorktree = currentProject?.path ? isWorktreePath(currentProject.path) : false;
-  const pendingVersion = pendingUpdate?.version ?? '';
 
-  const handleGearClick = () => {
-    if (settingsOpen) {
-      setSettingsOpen(false);
-    } else if (currentProject) {
-      openProjectSettings(currentProject.path, currentProject.name);
-    } else {
-      setSettingsOpen(true);
-    }
-  };
+  // The pill shows its name, so its tip never repeats it (`one-tooltip.md`): it
+  // says what the terminals are doing, or what the next press does.
+  const terminalTip = commandBarOpening
+    ? t`Resuming terminals...`
+    : commandBarOpen
+      ? t`Hide Command Terminal`
+      : terminalCount > 0
+        ? commandTerminalSummaryLabel(terminalCount, terminalTone)
+        : t`No terminals running`;
 
   return (
     // The title bar carries no `data-dismiss-layer`, and neither does AppLayout's root
@@ -163,16 +125,16 @@ export function TitleBar({
 
         It used to be `absolute inset-0 ... max-w-[50%]`, which truncated it against
         half the WINDOW rather than against the space actually left between the two
-        icon clusters. Being absolute it also could not push anything and painted
-        OVER the icons, so a long name ran across the Monitor and Stats buttons at a
-        narrow window. As a flex child with `min-w-0` it simply truncates earlier,
-        and overlap becomes structurally impossible.
+        clusters. Being absolute it also could not push anything and painted OVER the
+        controls, so a long name ran across them at a narrow window. As a flex child
+        with `min-w-0` it simply truncates earlier, and overlap becomes structurally
+        impossible.
 
         `flex-1 min-w-0` keeps this the element that gives, so the branding on the
         left and the controls on the right are never pushed. The row itself stays
         the OS drag region (`WebkitAppRegion: 'drag'` on the parent) and this
         element adds no `no-drag`, so the newly in-flow middle of the title bar is
-        still draggable; the button clusters keep their own `no-drag` opt-out.
+        still draggable; the button cluster keeps its own `no-drag` opt-out.
       */}
       <div className="flex-1 min-w-0 flex items-center justify-center gap-2 px-3">
         {currentProject && (
@@ -190,200 +152,65 @@ export function TitleBar({
       </div>
 
       <div className="flex items-center gap-1" data-testid="titlebar-actions" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        {/* The Command Terminal toggle is the LEFT-MOST icon in this row. It
-            only opens and hides the panel; a new terminal starts from the
-            panel's own rail. */}
+        {/* Command Terminal is the title bar's one action, because it is the one
+            feature tied to the open project: every other feature is on the app rail
+            (`AppRail.tsx`). It only opens and hides the panel; a new terminal starts
+            from the panel's own rail. */}
         {currentProject && onQuickSession && (
           <Tooltip
-            label={commandBarOpening ? t`Resuming terminals...` : commandBarOpen ? t`Hide Command Terminal` : t`Command Terminal`}
+            label={terminalTip}
             keys={commandBarOpen || commandBarOpening ? undefined : 'commandBar.toggle'}
           >
             <button
               onClick={onQuickSession}
-              className="relative p-1.5 hover:bg-surface-hover rounded text-fg-muted hover:text-fg transition-colors"
+              // `pr-3.5` keeps the name clear of the badge on the corner, and `mr-2`
+              // keeps the badge clear of what follows the pill.
+              className={`relative flex items-center gap-1.5 rounded-full border py-1 pl-2 pr-3.5 mr-2 text-xs font-medium transition-colors ${
+                commandBarOpen
+                  ? 'border-edge bg-surface-hover text-fg'
+                  : `${PILL_TONE_CLASS[terminalTone]} text-fg-muted hover:text-fg`
+              }`}
               aria-label={commandBarOpen ? t`Hide Command Terminal` : t`Command Terminal`}
               aria-busy={commandBarOpening}
               data-testid="quick-session-button"
+              data-activity={terminalTone}
+              data-count={terminalCount}
             >
               {/* The activity color lives IN the glyph (stroke color = aggregate
-                  activity), so there is no separate corner badge to clash or clutter.
-                  The spinner is a press's answer while the panel waits for main to
-                  bring terminals back after a restart; the slot keeps a click that
-                  lands as the glyph swaps. */}
-              <IconSlot size={20}>
+                  activity). The spinner is a press's answer while the panel waits
+                  for main to bring terminals back after a restart; the slot keeps
+                  a click that lands as the glyph swaps. 16 is the control floor
+                  (`activity-marks.md`), the size that fits the pill's one line. */}
+              <IconSlot size={16}>
                 {commandBarOpening
-                  ? <LoaderCircle size={18} className="animate-spin" data-testid="quick-session-opening" />
-                  : <CommandTerminalIcon tone={transientActivityTone} />}
+                  ? <LoaderCircle size={14} className="animate-spin" data-testid="quick-session-opening" />
+                  : <CommandTerminalIcon tone={terminalTone} size={16} />}
               </IconSlot>
+              <span className="whitespace-nowrap"><Trans>Command Terminal</Trans></span>
+              {terminalCount > 0 && (
+                // How many terminals run in this project, in the tone of the most
+                // urgent one. An OUTLINED badge, not the rail's solid one, which
+                // means unread. It sits round the curve of the pill's end: 3px
+                // above the pill and off its side, so it clears the window's top
+                // edge, and `ring-surface` cuts the pill's edge under it. 16px
+                // with a full-strength ring: at 14px and 60% it was hard to
+                // make out. Decorative: the tip says the count in words.
+                <span
+                  className="absolute -top-[4px] -right-[8px] flex pointer-events-none"
+                  aria-hidden="true"
+                  data-testid="quick-session-count"
+                >
+                  <CountBadge
+                    count={terminalCount}
+                    variant="outline"
+                    size="sm"
+                    className={`ring-2 ring-surface ${COUNT_TONE_CLASS[terminalTone]}`}
+                  />
+                </span>
+              )}
             </button>
           </Tooltip>
         )}
-        {/* Agent Monitor, deliberately ADJACENT to the Command Terminal toggle: both
-            open a surface full of running agents, so they belong together.
-
-            NOT an activity mark, and NOT toned. The branding marks all MEAN a state
-            (`agent-idle` is the needs-you envelope), so drawing one here would claim
-            the monitor itself is idle. This icon names a surface. And activity colour
-            belongs to where an agent is spawned from and lives (the board card, the
-            Command Terminal toggle, the sidebar counts); the monitor is a view over
-            those, so tinting it would restate a signal the user already has at its
-            source. Neutral, like Quick Find and Stats.
-
-            Renders unconditionally (like the stats button) because the monitor is
-            machine-global: it spans every registered project and is useful with no
-            project open at all. */}
-        <Tooltip
-          label={monitorPopOut.isOpen ? t`Focus agent monitor window` : t`Agent Monitor`}
-          keys={monitorPopOut.isOpen ? undefined : 'monitor.toggle'}
-        >
-          <button
-            onClick={() => (monitorPopOut.isOpen ? monitorPopOut.focus() : toggleMonitor())}
-            className={`p-1.5 hover:bg-surface-hover rounded transition-colors ${
-              monitorOpen || monitorPopOut.isOpen ? 'text-fg bg-surface-hover' : 'text-fg-muted hover:text-fg'
-            }`}
-            aria-label={t`Agent Monitor`}
-            data-testid="agent-monitor-button"
-          >
-            <SquareActivity size={20} />
-          </button>
-        </Tooltip>
-        {/* Placed INSIDE the monitor/stats cluster rather than after it. This
-            row is right-anchored, so an element's distance from the window edge
-            is fixed by whatever comes AFTER it: appending here instead would
-            shift Quick Find, settings, and the OS window controls. */}
-        <Tooltip
-          label={knowledgeGraphPopOut.isOpen ? t`Focus Knowledge Graph window` : t`Knowledge Graph`}
-          keys={knowledgeGraphPopOut.isOpen ? undefined : 'knowledgeGraph.toggle'}
-        >
-          <button
-            onClick={() => (knowledgeGraphPopOut.isOpen ? knowledgeGraphPopOut.focus() : toggleKnowledgeGraph(currentProject?.id ?? null))}
-            onMouseEnter={handleKnowledgeGraphHover}
-            className={`p-1.5 hover:bg-surface-hover rounded transition-colors ${
-              knowledgeGraphOpen || knowledgeGraphPopOut.isOpen ? 'text-fg bg-surface-hover' : 'text-fg-muted hover:text-fg'
-            }`}
-            aria-label={t`Knowledge Graph`}
-            data-testid="knowledge-graph-button"
-          >
-            <Brain size={20} />
-          </button>
-        </Tooltip>
-        <Tooltip
-          label={statsPopOut.isOpen ? t`Focus usage stats window` : t`Usage Stats`}
-          keys={statsPopOut.isOpen ? undefined : 'stats.toggle'}
-        >
-          <button
-            onClick={() => (statsPopOut.isOpen ? statsPopOut.focus() : toggleStats())}
-            onMouseEnter={handleStatsHover}
-            className={`p-1.5 hover:bg-surface-hover rounded transition-colors ${
-              statsOpen || statsPopOut.isOpen ? 'text-fg bg-surface-hover' : 'text-fg-muted hover:text-fg'
-            }`}
-            aria-label={t`Usage Stats`}
-            data-testid="usage-stats-button"
-          >
-            <ChartColumn size={20} />
-          </button>
-        </Tooltip>
-        {/* Quick Find sits to the RIGHT of Usage Stats: it is the one control here
-            that opens a transient overlay the user dismisses immediately, so it
-            reads as the step out of the running-work cluster, while the monitor
-            and stats buttons (both surfaces over running work) stay adjacent to
-            each other. */}
-        {onOpenSearch && (
-          <Tooltip label={t`Quick Find`} keys="search.togglePalette">
-            <button
-              onClick={onOpenSearch}
-              className="p-1.5 hover:bg-surface-hover rounded text-fg-muted hover:text-fg transition-colors"
-              aria-label={t`Quick Find`}
-              // testid kept as "open-search" for selector stability; UI label is "Quick Find"
-              data-testid="open-search-button"
-            >
-              <Command size={20} />
-            </button>
-          </Tooltip>
-        )}
-        {/* The two "news from upstream" controls, grouped at the right end just
-            before Settings: announcements (what the team is saying) and an
-            update waiting to install. Both are machine-global, both are things
-            the app is telling YOU rather than surfaces over your running work,
-            which is the cluster to their left.
-
-            Announcements mounts UNCONDITIONALLY - a permanent access point is
-            the whole point, since the banner strip is single-use and a
-            dismissed announcement used to be unreachable. Its badge is
-            absolutely positioned, so appearing or clearing moves nothing.
-
-            This is the one control in this row carrying a corner badge.
-            `quick-session-button` argues for "no separate corner badge to
-            clash or clutter" and `update-available-button` beside it tones
-            itself with no badge, but neither of those has a COUNT to state: a
-            tone can say "something is unread", it cannot say how many. Ship
-            the badge and tone the glyph too, muted at zero. */}
-        <Tooltip
-          label={t`Announcements`}
-          detail={unreadAnnouncements > 0 ? plural(unreadAnnouncements, { one: '# unread', other: '# unread' }) : undefined}
-        >
-          <button
-            onClick={() => (announcementsOpen ? closeAnnouncements() : openAnnouncements())}
-            className={`relative p-1.5 hover:bg-surface-hover rounded transition-colors ${
-              announcementsOpen
-                ? 'text-fg bg-surface-hover'
-                : unreadAnnouncements > 0
-                  ? 'text-attention hover:text-fg'
-                  : 'text-fg-muted hover:text-fg'
-            }`}
-            aria-label={t`Announcements`}
-            data-testid="announcements-button"
-          >
-            <Megaphone size={20} />
-            {unreadAnnouncements > 0 && (
-              // Sized and offset so the megaphone stays readable underneath. The
-              // glyph is 20px inside a 32px button, so barely any corner sits
-              // outside it and an 18px badge at a token offset buried the horn.
-              // The offsets are bounded on both axes and are not free to grow:
-              // the button sits 3.5px below the title bar's top edge, and the
-              // row's gap to its neighbour is 4px, so a larger pull clips
-              // off-screen or lands on that neighbour. `flex` shrink-wraps the
-              // badge, since a plain inline span's line box is taller than it.
-              <span
-                className="absolute -top-0.5 -right-1 flex pointer-events-none"
-                data-testid="announcements-unread-badge"
-              >
-                <CountBadge count={unreadAnnouncements} variant="solid" size="xs" />
-              </span>
-            )}
-          </button>
-        </Tooltip>
-        {/* Deliberately NOT left-most, unlike every other conditional control in
-            this row, because it belongs beside announcements. The row is
-            right-anchored, so a conditional mount shifts everything BEFORE it
-            and nothing after: an arriving update therefore leaves Settings and
-            the OS window controls untouched, but does nudge the icons to its
-            left by one slot. That is the accepted price of the grouping, and it
-            is a once-per-release event. */}
-        {pendingUpdate && (
-          <Tooltip label={t`Version ${pendingVersion} is ready to install`}>
-            <button
-              onClick={openUpdateModal}
-              className="p-1.5 hover:bg-surface-hover rounded text-attention transition-colors"
-              aria-label={t`Update available`}
-              data-testid="update-available-button"
-            >
-              <CloudDownload size={20} />
-            </button>
-          </Tooltip>
-        )}
-        <Tooltip label={t`Settings`} keys="settings.toggle">
-          <button
-            onClick={handleGearClick}
-            className={`p-1.5 hover:bg-surface-hover rounded transition-colors ${
-              settingsOpen ? 'text-fg bg-surface-hover' : 'text-fg-muted hover:text-fg'
-            }`}
-            aria-label={t`Settings`}
-            data-testid="settings-button"
-          >
-            <Settings size={20} />
-          </button>
-        </Tooltip>
         {!isMac && (
           // `contents` keeps the three buttons and their divider direct flex items of the row;
           // the wrapper exists only to give the cluster one selector.

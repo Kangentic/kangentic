@@ -26,6 +26,7 @@ import type {
 import { boardEnds, routeSteps, taskPlace, type StepColumn } from '../../../src/shared/workflow-route';
 import { resolveEmbeddingModel } from '../../../src/shared/embedding-models';
 import { COMMAND_RAIL_COLLAPSED_WIDTH_PX } from '../../../src/shared/command-terminal-rail';
+import { APP_RAIL_WIDTH_PX } from '../../../src/renderer/components/layout/app-chrome';
 import { NO_SOURCE, sourceStatusOf, sumIndexCounts, summaryStatusOf } from '../../../src/shared/index-summary';
 import archivedRunsFixture from '../fixtures/demo/archived/runs.json';
 import historyFixture from '../fixtures/demo/archived/history.json';
@@ -2177,6 +2178,10 @@ export function buildDemoPreConfig(options: {
       // larger one still fits exactly. The size is fixed at load; a zoom after it falls back to
       // the hold and layoutFor.
       var FIT_REFERENCE_FRAME_WIDTH = 1600;
+      // The app rail (components/layout/app-chrome.ts). Both window layers start at its right
+      // edge, so a window's fraction is of the frame less the rail, never of the whole frame.
+      // Left out, a fitted window came out 6 columns short of its recording.
+      var APP_RAIL_WIDTH_PX = ${APP_RAIL_WIDTH_PX};
       // WindowFrame's 1px border on each side, the only chrome between a window's width and its
       // terminal's parent: a task window and a Command Terminal both measure 1024px against a
       // 1022px parent. The terminal's own padding is inside that parent, and is measured with
@@ -2291,9 +2296,25 @@ export function buildDemoPreConfig(options: {
           var padding = terminalPadding();
           var chromeX = padding.left + padding.right + scrollbarGutterWidth();
           var chromeY = padding.top + padding.bottom;
+          // fit-addon.ts reads this size with parseInt, so the plain division loses up to a
+          // pixel, and a host with under a pixel of spare past its nominal grid lost a column:
+          // the board's bottom panel beside the app rail was once 1236px for 206 columns of 6,
+          // which is 1153.6 here, read as 1153, 205.9 cells of 5.6. Modelled over every host width,
+          // the plain division picked another grid than a whole ratio for 8 percent of them.
+          // So each size is held between the nominal grid's own size rounded up to a pixel and
+          // just under one more cell, which picks the nominal grid at every host size and moves
+          // an edge under a pixel. The plain division stays as the first declaration, for a
+          // browser without round().
+          var held = function (chrome, scale, nominalCell, deviceCell) {
+            var available = '100% - ' + chrome + 'px';
+            var grid = 'round(down, ' + available + ', ' + nominalCell + 'px) / ' + scale;
+            return 'calc(clamp(round(up, ' + grid + ', 1px), (' + available + ') / ' + scale + ', ' + grid + ' + ' + (deviceCell - 0.6) + 'px) + ' + chrome + 'px)';
+          };
           cellScaleStyle.textContent = '[data-terminal-host] > :has(> .xterm) {'
             + ' width: calc((100% - ' + chromeX + 'px) / ' + scaleX + ' + ' + chromeX + 'px) !important;'
             + ' height: calc((100% - ' + chromeY + 'px) / ' + scaleY + ' + ' + chromeY + 'px) !important;'
+            + ' width: ' + held(chromeX, scaleX, nominal.width, device.width / device.scale) + ' !important;'
+            + ' height: ' + held(chromeY, scaleY, nominal.height, device.height / device.scale) + ' !important;'
             + ' transform-origin: 0 0;'
             + ' transform: translate(' + (-padding.left * (scaleX - 1)) + 'px, ' + (-padding.top * (scaleY - 1)) + 'px) scale(' + scaleX + ', ' + scaleY + '); }';
         }
@@ -2332,9 +2353,9 @@ export function buildDemoPreConfig(options: {
           }
           var cell = measure();
           if (!cell) return fitted;
-          var frameWidth = Math.max(document.documentElement.clientWidth || 0, FIT_REFERENCE_FRAME_WIDTH);
+          var layerWidth = Math.max(document.documentElement.clientWidth || 0, FIT_REFERENCE_FRAME_WIDTH) - APP_RAIL_WIDTH_PX;
           // Half a cell of slack, so the parent's rounded width still floors to the recording's columns.
-          var width = Math.min(1, (WINDOW_FRAME_BORDER_PX + cell.gutter + cell.padding + (indexed.cols + 0.5) * cell.width) / frameWidth);
+          var width = Math.min(1, (WINDOW_FRAME_BORDER_PX + cell.gutter + cell.padding + (indexed.cols + 0.5) * cell.width) / layerWidth);
           var geometry = fitted.geometry || {};
           var rightEdge = typeof geometry.x === 'number' && typeof geometry.w === 'number' ? geometry.x + geometry.w : 1;
           var left = anchorRight ? Math.max(0, rightEdge - width) : (1 - width) / 2;
@@ -2373,10 +2394,10 @@ export function buildDemoPreConfig(options: {
         }
         var cell = measure();
         if (!cell) return fitted;
-        var frameWidth = Math.max(document.documentElement.clientWidth || 0, FIT_REFERENCE_FRAME_WIDTH);
+        var layerWidth = Math.max(document.documentElement.clientWidth || 0, FIT_REFERENCE_FRAME_WIDTH) - APP_RAIL_WIDTH_PX;
         var rail = typeof railWidth === 'number' ? railWidth : COMMAND_RAIL_WIDTH_PX;
         var chrome = COMMAND_PANEL_BORDER_PX + rail + WINDOW_FRAME_BORDER_PX + cell.gutter + cell.padding;
-        var width = Math.min(1, (chrome + (indexed.cols + 0.5) * cell.width) / frameWidth);
+        var width = Math.min(1, (chrome + (indexed.cols + 0.5) * cell.width) / layerWidth);
         fitted.x = (1 - width) / 2;
         fitted.w = width;
         return fitted;

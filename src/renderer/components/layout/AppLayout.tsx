@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Trans } from '@lingui/react/macro';
 import { TitleBar } from './TitleBar';
+import { AppRail } from './AppRail';
+import { APP_RAIL_WIDTH_CLASS } from './app-chrome';
 import { SurfaceBoundary } from './SurfaceBoundary';
 import { StatusBar } from './StatusBar';
 import { ProjectSidebar } from '../sidebar/ProjectSidebar';
-import { CollapsedRail } from '../sidebar/CollapsedRail';
 import { KanbanBoard } from '../board/KanbanBoard';
 import { LazyWorkflowsView } from '../workflows/LazyWorkflowsView';
 import { ViewToggle } from '../board/ViewToggle';
@@ -33,8 +34,8 @@ import { ReleaseNotesDialog } from '../dialogs/ReleaseNotesDialog';
 import { WhatsNewDialog } from '../dialogs/WhatsNewDialog';
 import { LanguageSuggestion } from '../language/LanguageSuggestion';
 import { AnnouncementBanner } from '../announcements/AnnouncementBanner';
-import { AnnouncementDialog } from '../announcements/AnnouncementDialog';
-import { AnnouncementHistoryDialog } from '../announcements/AnnouncementHistoryDialog';
+import { AnnouncementsPage } from '../announcements/AnnouncementsPage';
+import { useAnnouncementsStore } from '../../stores/announcements-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useBoardStore } from '../../stores/board-store';
@@ -42,7 +43,7 @@ import { useSessionStore } from '../../stores/session-store';
 import { ToastContainer } from './ToastContainer';
 import { DevRestartController } from './DevRestartController';
 import { WindowLayer, isWindowDormant, useWindowStore } from '../../window-manager';
-import { useSidebarResize, COLLAPSED_STRIP_WIDTH } from '../../hooks/useSidebarResize';
+import { useSidebarResize } from '../../hooks/useSidebarResize';
 import { useTerminalResize, COLLAPSED_HEIGHT } from '../../hooks/useTerminalResize';
 import { resolveTerminalForceCollapse } from '../../utils/terminal-force-collapse';
 import { derivePanelSessions } from '../../utils/panel-sessions';
@@ -88,6 +89,7 @@ export function AppLayout() {
   const monitorPopOut = usePopOut('monitor', {});
   const knowledgeGraphOpen = useKnowledgeGraphStore((s) => s.graphOpen);
   const knowledgeGraphPopOut = usePopOut('knowledge-graph', {});
+  const announcementsOpen = useAnnouncementsStore((s) => s.pageOpen);
   const setSettingsOpen = useConfigStore((s) => s.setSettingsOpen);
   const openProjectSettings = useConfigStore((s) => s.openProjectSettings);
   // Only the values this layout reads, never the whole config. The store rebuilds
@@ -311,9 +313,24 @@ export function AppLayout() {
     if (statsOpen || monitorOpen) useKnowledgeGraphStore.getState().close();
   }, [statsOpen, monitorOpen]);
 
+  // The Announcements page is the fourth page in that z-slot. Opening it closes
+  // the other three and hides the Command Terminal layer above them, and opening
+  // any of the three closes it. Each effect keys on the flag that just turned
+  // on, so the page a click asked for is never the one that closes.
+  useEffect(() => {
+    if (!announcementsOpen) return;
+    useUsageDashboardStore.getState().close();
+    useMonitorStore.getState().close();
+    useKnowledgeGraphStore.getState().close();
+    useSessionStore.getState().requestHideCommandBar();
+  }, [announcementsOpen]);
+  useEffect(() => {
+    if (statsOpen || monitorOpen || knowledgeGraphOpen) useAnnouncementsStore.getState().closePage();
+  }, [statsOpen, monitorOpen, knowledgeGraphOpen]);
+
   // App-level shortcuts wired here, where the layout owns the relevant state and
   // resize controllers. Combos come from the central keybinding registry.
-  // Settings toggle mirrors the title-bar gear's behavior.
+  // Settings toggle mirrors the app rail's Settings item (`AppRail.handleSettings`).
   useKeybinding('settings.toggle', () => {
     if (settingsOpen) setSettingsOpen(false);
     else if (currentProject) openProjectSettings(currentProject.path, currentProject.name);
@@ -343,7 +360,8 @@ export function AppLayout() {
     },
     overlayShowing: (statsOpen && !statsPopOut.isOpen)
       || (monitorOpen && !monitorPopOut.isOpen)
-      || (knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen),
+      || (knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen)
+      || announcementsOpen,
   });
 
   // Bring the checklist back once the user is done with the surface a step sent them to.
@@ -511,10 +529,27 @@ export function AppLayout() {
       <SurfaceBoundary surface="title-bar">
         <TitleBar
           onQuickSession={handleCommandTerminalButton}
-          onOpenSearch={searchPalette.open}
           commandBarOpen={commandBar.isOpen}
         />
       </SurfaceBoundary>
+
+      {/* The rail and the board share this row. The rail is chrome, like the title
+          bar above it: it sits OUTSIDE the board's dismiss layer, so a click on its
+          empty space closes nothing, and it renders with no project open, since
+          Monitor, Usage and Settings all work there. Its box is sized here so the
+          boundary's fallback has a width to fill. */}
+      <div className="flex flex-1 min-h-0">
+      <div className={`${APP_RAIL_WIDTH_CLASS} flex-shrink-0 flex`}>
+        <SurfaceBoundary surface="app-rail">
+          <AppRail
+            projectsOpen={sidebar.open}
+            projectsAvailable={hydrated && projects.length > 0}
+            onToggleProjects={sidebar.toggle}
+            onOpenSearch={searchPalette.open}
+            searchOpen={searchPalette.isOpen}
+          />
+        </SurfaceBoundary>
+      </div>
 
       {/* `data-dismiss-layer`: the board layer owns this whole subtree, so a clean click on
           any dead space in it light-dismisses an open task window (see
@@ -527,54 +562,73 @@ export function AppLayout() {
           A clickable child added inside here must carry `cursor-pointer` (or
           `data-no-dismiss` if it shows some other action cursor), or a click on it will
           dismiss instead of acting - and its hover state would then be a lie. */}
-      <div className="flex flex-1 min-h-0" data-dismiss-layer="board">
+      <div className="flex flex-1 min-w-0 min-h-0" data-dismiss-layer="board">
         {/* Hide sidebar entirely when no projects (welcome screen is primary UI) */}
         {hydrated && projects.length > 0 && (
           <>
-            {/* Sidebar area. Animates between full width and the collapsed
-                strip, except on a view's fold, which snaps. */}
+            {/* Project panel area. Animates between its width and nothing, except
+                on a view's fold, which snaps. Closed, only the app rail shows:
+                its Projects item opens the panel again. */}
             <div
-              className={`flex-shrink-0 overflow-hidden border-r border-edge relative ${
+              className={`flex-shrink-0 overflow-hidden relative ${sidebar.open ? 'border-r border-edge' : ''} ${
                 sidebar.ready && !sidebar.isResizing && !sidebar.suppressTransition ? 'transition-[width] duration-200 ease-in-out' : ''
               }`}
-              style={{ width: sidebar.open ? sidebar.width : COLLAPSED_STRIP_WIDTH }}
+              style={{ width: sidebar.open ? sidebar.width : 0 }}
               data-testid="sidebar-area"
               data-open={sidebar.open ? 'true' : 'false'}
             >
-              {/* Full sidebar content -- hidden when collapsed */}
+              {/* The panel stays mounted while closed, so its search text, scroll
+                  and open groups are there when it comes back. It keeps its own
+                  width, so the closing clip slides over it and reflows nothing,
+                  and `inert` keeps Tab out of what is not on screen. */}
               <div
                 className={`h-full ${
                   sidebar.ready && !sidebar.suppressTransition ? 'transition-opacity duration-200 ease-in-out' : ''
                 } ${sidebar.open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+                style={{ width: sidebar.width }}
+                inert={!sidebar.open}
               >
                 <SurfaceBoundary surface="sidebar">
                   <ProjectSidebar onToggleSidebar={sidebar.toggle} />
                 </SurfaceBoundary>
               </div>
-
-              {/* Collapsed strip overlay -- visible when closed */}
-              <div
-                className={`absolute inset-0 ${
-                  sidebar.ready && !sidebar.suppressTransition ? 'transition-opacity duration-200 ease-in-out' : ''
-                } ${sidebar.open ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
-              >
-                <CollapsedRail onExpandSidebar={sidebar.toggle} />
-              </div>
             </div>
 
-            {/* Sidebar resize handle - drag to resize, drag past the threshold to collapse.
-                A plain click is a no-op (collapse is the PROJECTS-panel chevron only).
+            {/* Panel resize handle - drag to resize, drag past the threshold to close.
+                A plain click is a no-op (closing is the panel's Hide icon or the rail's
+                Projects item). With the panel closed it is not there, since there is
+                no edge to drag, but it stays mounted through a drag that folds the
+                panel, so the same drag can unfold it.
                 `data-no-dismiss`: it shows `cursor-col-resize` and lights up on hover, so
                 it reads as interactive - and it is, as a drag target. Without the marker a
                 click would light-dismiss a task window instead, making that hover state a
                 promise the click does not keep. Its cursor is not `pointer`, so the cursor
-                check in `useClickOutsideToClose.ts` cannot exclude it. */}
-            <div
-              data-testid="sidebar-resize-handle"
-              className="flex-shrink-0 cursor-col-resize transition-colors w-1 bg-edge hover:bg-fg-faint"
-              onMouseDown={sidebar.onResizeStart}
-              data-no-dismiss
-            />
+                check in `useClickOutsideToClose.ts` cannot exclude it.
+                It takes no width and draws nothing at rest: the panel's own 1px border
+                is the edge, and the board starts right at it, so the toolbar's line, the
+                board's scrollbar and the terminal panel's divider all meet the panel.
+                The place to grab is 5px laid over that edge (the border and the board's
+                first 4px, where nothing sits). Under the pointer and while it drags, a
+                thin accent line shows on the edge, as on the Command Terminal rail's
+                edge and a tile seam. It used to be a solid 4px band, and then a clear
+                4px strip that left every line 4px short of the panel. */}
+            <div className="relative w-0 flex-shrink-0">
+              {(sidebar.open || sidebar.isResizing) && (
+                <div
+                  data-testid="sidebar-resize-handle"
+                  className="group absolute inset-y-0 -left-px z-10 w-[5px] cursor-col-resize select-none"
+                  onMouseDown={sidebar.onResizeStart}
+                  data-no-dismiss
+                >
+                  <div
+                    className={`absolute inset-y-0 left-0 w-0.5 transition-colors ${
+                      sidebar.isResizing ? 'bg-accent' : 'bg-transparent group-hover:bg-accent'
+                    }`}
+                    aria-hidden="true"
+                  />
+                </div>
+              )}
+            </div>
           </>
         )}
 
@@ -603,15 +657,23 @@ export function AppLayout() {
                       {/* Resize handle - hidden when collapsed.
                           `data-no-dismiss` for the same reason as the sidebar handle above:
                           a drag target whose cursor is not `pointer`, which also lights up
-                          on hover (twice over - `hover:bg-fg-faint` here plus
-                          `.resize-handle:hover` in index.css). */}
+                          on hover. It is a 1px line at the top of its 4px, and a thin
+                          accent line on that edge under the pointer and while it drags,
+                          the same look as the panel's handle above. */}
                       {!terminal.collapsed && (
                         <div
                           data-testid="terminal-resize-handle"
-                          className="resize-handle h-1 bg-edge flex-shrink-0 cursor-row-resize hover:bg-fg-faint transition-colors"
+                          className="resize-handle group relative h-1 border-t border-edge flex-shrink-0 cursor-row-resize"
                           onMouseDown={terminal.onResizeStart}
                           data-no-dismiss
-                        />
+                        >
+                          <div
+                            className={`absolute inset-x-0 -top-px h-0.5 transition-colors ${
+                              terminal.isResizing ? 'bg-accent' : 'bg-transparent group-hover:bg-accent'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </div>
                       )}
 
                       {/* Terminal panel, at `terminalPanelHeight` (0 with every session
@@ -665,11 +727,13 @@ export function AppLayout() {
           )}
         </div>
       </div>
+      </div>
 
       {statusBarVisible !== false && <SurfaceBoundary surface="status-bar"><StatusBar /></SurfaceBoundary>}
       {statsOpen && !statsPopOut.isOpen && <StatsPage />}
       {monitorOpen && !monitorPopOut.isOpen && <MonitorPage />}
       {knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen && <KnowledgeGraphPage />}
+      {announcementsOpen && <AnnouncementsPage />}
       {settingsOpen && (
         <SurfaceBoundary surface="settings" onDismiss={() => useConfigStore.getState().setSettingsOpen(false)}>
           <SettingsPanel />
@@ -697,11 +761,6 @@ export function AppLayout() {
       <LeftoverProcessesDialog />
       <ReleaseNotesDialog />
       <WhatsNewDialog />
-      {/* History first, then the announcement dialog it can open on top. The
-          ordering is cosmetic only: AnnouncementDialog pins itself to z-[60]
-          rather than relying on being second here. */}
-      <AnnouncementHistoryDialog />
-      <AnnouncementDialog />
       {onboardingChecklistOpen && <WelcomeChecklistDialog />}
       <WalkthroughLayer />
       {/* The first-launch language toast and its restart prompt (main window only). */}

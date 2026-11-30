@@ -1569,9 +1569,10 @@ msgstr "Erforderliche Checks oder Richtlinien laufen laut letzter PR-Aktualisier
 
 #: src/renderer/components/ErrorBoundary.tsx
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "Neu starten"
 
 #: src/renderer/stores/updater-store.ts
 #, fuzzy

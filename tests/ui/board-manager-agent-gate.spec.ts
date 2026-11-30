@@ -11,7 +11,7 @@
 
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, dismissOnboardingChecklist, gotoVite } from './helpers';
+import { waitForViteReady, dismissOnboardingChecklist, gotoVite, clickAddProject } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -34,12 +34,11 @@ async function createProjectAndWaitForBoard(page: Page, projectSlug: string): Pr
   }, projectSlug);
 
   const welcomeButton = page.locator('[data-testid="welcome-open-project"]');
-  const sidebarButton = page.locator('[data-testid="sidebar-new-project-button"]');
 
   if (await welcomeButton.isVisible()) {
     await welcomeButton.click();
   } else {
-    await sidebarButton.click();
+    await clickAddProject(page);
   }
   await dismissOnboardingChecklist(page);
 

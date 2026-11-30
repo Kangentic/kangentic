@@ -389,7 +389,15 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   (`restoreLostCommandTerminals`).
 - **The title bar hosts ONE terminal control: a plain open/close TOGGLE**
   (`quick-session-button`) that never spawns, so there is always a one-click way to hide the
-  panel even when it is maximized over the backdrop. It carries the aggregate activity tone. Add
+  panel even when it is maximized over the backdrop. It is the title bar's only action, since it
+  is the one feature tied to the open project (every other feature is on the app rail), and it is
+  a labeled pill at the bar's right end, never beside the project name. The glyph carries the
+  aggregate activity tone, the pill a faint tint and a soft edge of it, and the name stays
+  neutral, so the pill is not the window's focal point. The count of the open project's running
+  terminals is an OUTLINED badge on the pill's corner (`CountBadge variant="outline"`), absent at
+  zero: the rail's solid badge means unread, and terminals at rest wait on nobody. The pill shows
+  its name, so its tip says what the terminals are doing or what the next press does, never the
+  name. The panel's layer starts at the rail's edge, so the rail stays in reach while it is up. Add
   terminal (`NewTerminalButton`, `command-terminal-new`; "Add", since "New" read as replacing the
   open terminal) is one labelled button at the top of the rail, in the panel and the detached
   window alike. The panel's header holds only its window controls: an Add icon there was tried

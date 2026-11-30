@@ -50,6 +50,7 @@ function extractConstant(script: string, name: string): number {
 
 const script = buildDemoPreConfig({ scrollback: loadDemoScrollback(), cellWidths: buildCellWidthTable() });
 const FIT_REFERENCE_FRAME_WIDTH = extractConstant(script, 'FIT_REFERENCE_FRAME_WIDTH');
+const APP_RAIL_WIDTH_PX = extractConstant(script, 'APP_RAIL_WIDTH_PX');
 const WINDOW_FRAME_BORDER_PX = extractConstant(script, 'WINDOW_FRAME_BORDER_PX');
 const fitLayoutBlobSource = extractFunction(script, 'fitLayoutBlob');
 
@@ -67,6 +68,7 @@ it('the whole generated seed parses', () => {
 function lift(recordings: RecordingsIndex, clientWidth: number, source: string = fitLayoutBlobSource): FitLayoutBlob {
   const built = [
     `var FIT_REFERENCE_FRAME_WIDTH = ${FIT_REFERENCE_FRAME_WIDTH};`,
+    `var APP_RAIL_WIDTH_PX = ${APP_RAIL_WIDTH_PX};`,
     `var WINDOW_FRAME_BORDER_PX = ${WINDOW_FRAME_BORDER_PX};`,
     source,
     'return fitLayoutBlob;',
@@ -145,7 +147,7 @@ describe('fitLayoutBlob: a marked session the recordings index does carry', () =
     const measure: Measure = () => ({ width: 8, gutter: 15, padding: 8 });
     const blob: LayoutBlob = { windows: [{ id: 'w1', fitToRecording: 'sess-1' }] };
     const result = fitLayoutBlob(blob, measure);
-    const frameWidth = Math.max(1024, FIT_REFERENCE_FRAME_WIDTH);
+    const frameWidth = Math.max(1024, FIT_REFERENCE_FRAME_WIDTH) - APP_RAIL_WIDTH_PX;
     const expectedWidth = (WINDOW_FRAME_BORDER_PX + 15 + 8 + (120 + 0.5) * 8) / frameWidth;
     const resultWindow = result?.windows[0];
     expect(resultWindow).not.toHaveProperty('fitToRecording');
@@ -159,8 +161,8 @@ describe('fitLayoutBlob: a marked session the recordings index does carry', () =
     const measure: Measure = () => ({ width: 9, gutter: 0, padding: 0 });
     const blob: LayoutBlob = { windows: [{ id: 'w1', fitToRecording: 'sess-1' }] };
     const result = fitLayoutBlob(blob, measure);
-    const frameWidth = Math.max(2000, FIT_REFERENCE_FRAME_WIDTH);
-    expect(frameWidth).toBe(2000);
+    const frameWidth = Math.max(2000, FIT_REFERENCE_FRAME_WIDTH) - APP_RAIL_WIDTH_PX;
+    expect(frameWidth).toBe(2000 - APP_RAIL_WIDTH_PX);
     const expectedWidth = (WINDOW_FRAME_BORDER_PX + 0 + (80 + 0.5) * 9) / frameWidth;
     expect(result?.windows[0].geometry?.w).toBeCloseTo(expectedWidth, 10);
   });
@@ -208,7 +210,7 @@ describe('fitLayoutBlob: a marked session the recordings index does carry', () =
     const geometry = { x: 0.4, y: 0.1, w: 0.58, h: 0.8 };
     const original: LayoutBlob = { windows: [{ id: 'w1', fitToRecording: 'sess-1', fitAnchor: 'right', geometry }] };
     const result = fitLayoutBlob(original, measure);
-    const frameWidth = Math.max(1024, FIT_REFERENCE_FRAME_WIDTH);
+    const frameWidth = Math.max(1024, FIT_REFERENCE_FRAME_WIDTH) - APP_RAIL_WIDTH_PX;
     const expectedWidth = (WINDOW_FRAME_BORDER_PX + 15 + 8 + (110 + 0.5) * 8) / frameWidth;
     const fitted = result?.windows[0];
     expect(fitted).not.toHaveProperty('fitToRecording');
@@ -251,6 +253,7 @@ const fitCommandTerminalPanelSource = extractFunction(script, 'fitCommandTermina
 function liftPanelFit(recordings: RecordingsIndex, clientWidth: number): FitCommandTerminalPanel {
   const built = [
     `var FIT_REFERENCE_FRAME_WIDTH = ${FIT_REFERENCE_FRAME_WIDTH};`,
+    `var APP_RAIL_WIDTH_PX = ${APP_RAIL_WIDTH_PX};`,
     `var WINDOW_FRAME_BORDER_PX = ${WINDOW_FRAME_BORDER_PX};`,
     `var COMMAND_PANEL_BORDER_PX = ${COMMAND_PANEL_BORDER_PX};`,
     `var COMMAND_RAIL_WIDTH_PX = ${COMMAND_RAIL_WIDTH_PX};`,
@@ -267,7 +270,7 @@ describe('fitCommandTerminalPanel', () => {
     const fit = liftPanelFit(recordings, 1024);
     const panel: Panel = { x: 0.1, y: 0.14, w: 0.5, h: 0.72, maximized: false, fitToRecording: 'sess-1' };
     const result = fit(panel, () => ({ width: 8, gutter: 15, padding: 8 }));
-    const frameWidth = Math.max(1024, FIT_REFERENCE_FRAME_WIDTH);
+    const frameWidth = Math.max(1024, FIT_REFERENCE_FRAME_WIDTH) - APP_RAIL_WIDTH_PX;
     const chrome = COMMAND_PANEL_BORDER_PX + COMMAND_RAIL_WIDTH_PX + WINDOW_FRAME_BORDER_PX + 15 + 8;
     const expectedWidth = (chrome + (120 + 0.5) * 8) / frameWidth;
     expect(result).not.toHaveProperty('fitToRecording');
@@ -294,7 +297,7 @@ describe('fitCommandTerminalPanel', () => {
     const fit = liftPanelFit(recordings, 1024);
     const panel: Panel = { x: 0.1, y: 0.14, w: 0.5, h: 0.72, maximized: false, fitToRecording: 'sess-1' };
     const measure = () => ({ width: 8, gutter: 15, padding: 8 });
-    const frameWidth = Math.max(1024, FIT_REFERENCE_FRAME_WIDTH);
+    const frameWidth = Math.max(1024, FIT_REFERENCE_FRAME_WIDTH) - APP_RAIL_WIDTH_PX;
     const fittedAt = (railWidth: number) =>
       (COMMAND_PANEL_BORDER_PX + railWidth + WINDOW_FRAME_BORDER_PX + 15 + 8 + (120 + 0.5) * 8) / frameWidth;
     expect(fit(panel, measure, 360)?.w).toBeCloseTo(fittedAt(360), 10);
@@ -329,6 +332,7 @@ const fitCommandTerminalPanelPlacesSource = extractFunction(script, 'fitCommandT
 function liftPanelPlacesFit(recordings: RecordingsIndex, clientWidth: number): FitCommandTerminalPanelPlaces {
   const built = [
     `var FIT_REFERENCE_FRAME_WIDTH = ${FIT_REFERENCE_FRAME_WIDTH};`,
+    `var APP_RAIL_WIDTH_PX = ${APP_RAIL_WIDTH_PX};`,
     `var WINDOW_FRAME_BORDER_PX = ${WINDOW_FRAME_BORDER_PX};`,
     `var COMMAND_PANEL_BORDER_PX = ${COMMAND_PANEL_BORDER_PX};`,
     `var COMMAND_RAIL_WIDTH_PX = ${COMMAND_RAIL_WIDTH_PX};`,
@@ -354,6 +358,7 @@ const COMMAND_RAIL_COLLAPSED_WIDTH_PX = extractConstant(script, 'COMMAND_RAIL_CO
 function runFitMarkedWindows(recordings: RecordingsIndex, config: SeedConfig): SeedConfig {
   const built = [
     `var FIT_REFERENCE_FRAME_WIDTH = ${FIT_REFERENCE_FRAME_WIDTH};`,
+    `var APP_RAIL_WIDTH_PX = ${APP_RAIL_WIDTH_PX};`,
     `var WINDOW_FRAME_BORDER_PX = ${WINDOW_FRAME_BORDER_PX};`,
     `var COMMAND_PANEL_BORDER_PX = ${COMMAND_PANEL_BORDER_PX};`,
     `var COMMAND_RAIL_WIDTH_PX = ${COMMAND_RAIL_WIDTH_PX};`,
@@ -382,7 +387,7 @@ describe('fitMarkedWindows (the seed config wiring)', () => {
       commandTerminalPanelByShape: { one: marked },
     };
     runFitMarkedWindows(recordings, config);
-    const frameWidth = Math.max(1024, FIT_REFERENCE_FRAME_WIDTH);
+    const frameWidth = Math.max(1024, FIT_REFERENCE_FRAME_WIDTH) - APP_RAIL_WIDTH_PX;
     const expectedWidth = (COMMAND_PANEL_BORDER_PX + 360 + WINDOW_FRAME_BORDER_PX + 15 + 8 + (120 + 0.5) * 8) / frameWidth;
     const fitted = config.commandTerminalPanelByShape?.one;
     expect(fitted).not.toHaveProperty('fitToRecording');

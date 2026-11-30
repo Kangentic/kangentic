@@ -1569,9 +1569,10 @@ msgstr "Обязательные проверки или политики вып
 
 #: src/renderer/components/ErrorBoundary.tsx
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgctxt "Action"
 msgid "Restart"
-msgstr ""
+msgstr "Перезапустить"
 
 #: src/renderer/stores/updater-store.ts
 #, fuzzy

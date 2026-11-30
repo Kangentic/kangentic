@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Board basics
-description: "First launch and the welcome screen, the seven default columns, the Quick Find search palette (Ctrl+Shift+F, #42 ticket search) and filter popover, kangentic.json team sharing, the project sidebar, announcements, the status bar and the npx kangentic CLI."
+description: "First launch and the welcome screen, the seven default columns, the Quick Find search palette (Ctrl+Shift+F, #42 ticket search) and filter popover, kangentic.json team sharing, the app rail, the project sidebar, announcements, the status bar and the npx kangentic CLI."
 tags: [board, sidebar, search, columns]
 sources:
   - resource: src/renderer/components/layout/WelcomeScreen.tsx
@@ -11,6 +11,9 @@ sources:
   - resource: src/renderer/components/sidebar/ProjectSidebar.tsx
   - resource: src/renderer/components/sidebar/project-sidebar/sidebar-project-order.ts
   - resource: src/renderer/components/sidebar/project-sidebar/useSidebarDragDrop.ts
+  - resource: src/renderer/components/sidebar/project-sidebar/SidebarFooterActions.tsx
+  - resource: src/renderer/components/layout/AppRail.tsx
+  - resource: src/renderer/components/announcements/AnnouncementsPage.tsx
 ---
 # Board basics
 
@@ -76,7 +79,7 @@ The board supports filtering to help you focus on relevant tasks across all colu
 
 ### Search Palette
 
-Press **Ctrl+Shift+F** (Cmd+Shift+F on macOS) or **Ctrl+F** (Cmd+F) to open the global search palette. The same overlay is also reachable from the search icon in the title bar. The palette searches across:
+Press **Ctrl+Shift+F** (Cmd+Shift+F on macOS) or **Ctrl+F** (Cmd+F) to open the global search palette. The same overlay is also reachable from **Find** on the app rail. The palette searches across:
 
 - Tasks (active and archived) by title and description
 - Backlog items by title and description
@@ -118,11 +121,30 @@ When `kangentic.json` changes on disk (for example, after you pull a teammate's 
 
 If a teammate removes a column that still has your tasks, the column becomes a "ghost" (hidden but preserved). Once you move all tasks out of the ghost column, it is automatically deleted.
 
+## App rail
+
+The app rail runs down the left edge of the window, beside the sidebar. Each item is an icon over one word, and its tooltip gives the full name and the shortcut.
+
+| Item | What it does |
+|------|--------------|
+| **Projects** | Shows or hides the sidebar. While a page is showing, it returns to the board. |
+| **Find** | Opens the [search palette](#search-palette) over whatever is showing, and is lit while it is open. |
+| **Monitor** | Opens the [Agent Monitor](agent-monitor.md#agent-monitor). |
+| **Graph** | Opens the [Knowledge Graph](knowledge-graph.md#knowledge-graph). |
+| **Usage** | Opens [Usage Stats](agent-monitor.md#usage-stats-dashboard). |
+| **Update** | Opens the release notes of an update that is ready to install. It shows only while one waits. |
+| **News** | Opens [Announcements](#announcements). Its badge counts the ones you have not read. |
+| **Settings** | Opens [Settings](settings.md). |
+
+Monitor, Graph, Usage and News each open as a page beside the rail, so the rail stays in reach, and the item of the page that is showing is lit. A page you moved to a window of its own leaves the rail on Projects, and its item brings that window to the front. The title bar keeps one control, the [Command Terminal](command-terminal.md) button.
+
 ## Sidebar
 
 ### Multi-Project
 
 The sidebar shows all your projects. Click to switch between them. Each project has its own board, columns, and sessions. Drag projects to reorder them. The order persists across app restarts. New projects appear at the top.
+
+**Add project** is at the foot of the sidebar, and the caret beside it opens **New group**. Right-clicking the list offers the same two. To hide the sidebar, click the panel icon at the right end of its header, click **Projects** on the app rail, or press `Mod+Shift+E`. Hidden, only the app rail shows, and Projects brings the sidebar back.
 
 The selected project shows action buttons (Open, Settings, Delete) directly on the row. Right-click any project to open a context menu with Rename, Open in Explorer, Project Settings, and Delete. Inline rename is supported via the context menu - press Enter to save, Escape to cancel.
 
@@ -134,19 +156,23 @@ When an agent goes idle (waiting for input or stopped) on a non-active project, 
 
 ### Command Terminal Indicator
 
-Command Terminals keep running when you hide the layer and when you switch projects, so a project you are not looking at can still be holding live terminals. Each project row shows a terminal glyph and a count when it has any, alongside the agent idle/thinking counts, colored the same way as the title-bar toggle: green while a terminal is working, amber when one is waiting on you, muted when it is just sitting there. It sits next to the agent idle/thinking counts rather than merging with them, since a Command Terminal is not a task agent. Click it to switch to that project and reopen its terminals. When the sidebar is collapsed, the rail shows the same state as a small dot on the project's initial.
+Command Terminals keep running when you hide the layer and when you switch projects, so a project you are not looking at can still be holding live terminals. Each project row shows a terminal glyph and a count when it has any, alongside the agent idle/thinking counts, colored the same way as the title-bar toggle: green while a terminal is working, amber when one is waiting on you, muted when it is just sitting there. It sits next to the agent idle/thinking counts rather than merging with them, since a Command Terminal is not a task agent. Click it to switch to that project and reopen its terminals. With the sidebar hidden, the title-bar toggle still shows the open project's terminals.
 
 ### Announcements
 
 Occasionally Kangentic shows a product announcement (for example, a call for mobile-app beta
-testers) as a slim banner above the board. **Learn more** opens the full message with links and
-a QR code; the **X** hides that banner for good on this machine.
+testers) as a slim banner above the board. **Learn more** opens the Announcements page on that
+announcement, with its links and QR codes; the **X** hides that banner for good on this machine.
 
-Dismissing does not lose the announcement. The **megaphone** in the title bar is always there and
-opens the full history, newest first, so anything you dismissed or that has since expired stays
-readable. Its badge counts announcements you have not opened yet, and reading one clears it.
-Dismissing is not reading, so an announcement you waved away still shows in the count until you
-open it.
+Dismissing does not lose the announcement. **News** on the app rail is always there and opens the
+Announcements page. **Latest** shows the newest announcement in full. **Earlier** lists the rest
+as cards, newest first, so anything you dismissed or that has since expired stays readable. Click
+a card to open it in place. A card you have not opened has a blue edge and a **New** chip, and one
+you have says **Read**. `Escape` closes the page.
+
+The badge on News counts announcements you have not read. The latest counts as read once the page
+shows it, and an earlier one when you open its card. Dismissing is not reading, so an announcement
+you waved away still shows in the count until you read it.
 
 Announcements are fetched from a static file on the public GitHub repo - no account, no tracking,
 and if the feed is unreachable (offline or self-hosted setups) no new ones appear, though your

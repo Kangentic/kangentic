@@ -164,10 +164,10 @@ src/
       backlog/             # Backlog view, task creation, import, promotion
       board/               # Kanban board, columns, task cards, drag-and-drop
       dialogs/             # Settings, task detail, project management
-      layout/              # App shell, sidebar, title bar, status bar
+      layout/              # App shell, app rail, title bar, status bar
       terminal/            # xterm integration, activity log
       window-manager/      # Modeless task-detail windows: tiling, snap, drag/resize, persistence
-      CountBadge.tsx       # Count badge: the tinted pill after a label (takes its parent's tone), plus the solid overlay on the title bar
+      CountBadge.tsx       # Count badge: the tinted pill after a label (takes its parent's tone), plus the solid overlay on the app rail and the outlined one on the title bar
       DescriptionEditor.tsx # Markdown editor with preview toggle
       FilterPopover.tsx    # Reusable filter dropdown popover
       LabelInput.tsx       # Tag-style label input with autocomplete
@@ -264,7 +264,7 @@ The esbuild externals (`better-sqlite3`, `node-pty`, `sherpa-onnx-node`, `sqlite
 
 Flags:
 - `--port=<n>` - override Vite port
-- `--ephemeral` - isolated data directory, auto-cleaned on exit (used for worktree previews). The data directory is wiped on every boot, so a previous (possibly crashed) preview's clones never persist. Because the wipe also takes the markers that say what the user has already seen, the boot seeds them back: `hasCompletedFirstRun`, `lastWhatsNewShownVersion`, and every announcement in the committed `announcements.json` stamped read and dismissed. Without that last one the megaphone badge and the announcement banner returned on every preview launch.
+- `--ephemeral` - isolated data directory, auto-cleaned on exit (used for worktree previews). The data directory is wiped on every boot, so a previous (possibly crashed) preview's clones never persist. Because the wipe also takes the markers that say what the user has already seen, the boot seeds them back: `hasCompletedFirstRun`, `lastWhatsNewShownVersion`, and every announcement in the committed `announcements.json` stamped read and dismissed. Without that last one the unread badge on the app rail's News item and the announcement banner returned on every preview launch.
 - `--fresh` - ephemeral preview with NO project pre-cloned or auto-opened, so the app starts on the Welcome Screen. Use it to exercise the first-launch experience (pick a folder, land on the board, onboarding checklist). Implies the same wipe as `--ephemeral`, but deliberately gets NONE of the seeded markers above, so onboarding, What's New, and unread announcements all present as they would to a real first-time user.
 
 **Single-instance lock warning:** a non-ephemeral launch whose Electron process exits almost immediately with code 0 means another Kangentic instance (usually the installed app) already holds the single-instance lock -- the loser exits silently and the holder's window is focused, which looks exactly like a successful dev launch while you are actually using the other build. `dev.js` detects that signature (non-ephemeral, exit 0, under 5s from spawn) and prints an unmissable warning: quit the other instance (including its tray icon and any background processes in Task Manager), then run `npm start` again. Ephemeral previews skip the lock and can never trigger it.

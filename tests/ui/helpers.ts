@@ -6,6 +6,9 @@ import path from 'node:path';
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
 
+/** The app window's smallest size. Mirrors `minWidth` / `minHeight` in src/main/index.ts: the 900 the chrome rows were sized against plus the 64px app rail. */
+export const APP_WINDOW_FLOOR = { width: 964, height: 600 } as const;
+
 // Single source of truth for known-benign renderer errors, shared with the
 // renderer's runtime suppressor (the monaco error-funnel wrapper in
 // src/renderer/monacoConfig.ts, which reassigns errorHandler.unexpectedErrorHandler).
@@ -1248,6 +1251,12 @@ export async function waitForBoard(page: Page): Promise<void> {
     .waitFor({ state: 'visible', timeout: 5000 });
 }
 
+// Click Add project at the foot of the project panel. The project panel must be open.
+// Returns once the click is done (the folder picker mock takes over).
+export async function clickAddProject(page: Page): Promise<void> {
+  await page.locator('[data-testid="sidebar-new-project-button"]').click();
+}
+
 // Create a project via the UI (folder picker flow).
 // The project name is derived from the folder path's basename,
 // so we construct a mock path whose last segment matches the desired name.
@@ -1264,12 +1273,10 @@ export async function createProject(
   // When no projects exist the sidebar is hidden and the welcome screen
   // provides the "Open a Project" button. Otherwise use the sidebar button.
   const welcomeButton = page.locator('[data-testid="welcome-open-project"]');
-  const sidebarButton = page.locator('[data-testid="sidebar-new-project-button"]');
-
   if (await welcomeButton.isVisible()) {
     await welcomeButton.click();
   } else {
-    await sidebarButton.click();
+    await clickAddProject(page);
   }
 
   // There is no confirmation dialog: picking a folder creates the project and lands on

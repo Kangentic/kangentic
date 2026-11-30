@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { launchPage, waitForBoard, createProject, createTask, dismissOnboardingChecklist } from './helpers';
+import { launchPage, waitForBoard, createProject, createTask, dismissOnboardingChecklist, clickAddProject } from './helpers';
 import type { Browser, Page } from '@playwright/test';
 
 const PROJECT_NAME = `UI Test ${Date.now()}`;
@@ -418,7 +418,7 @@ test.describe('Worktree Title Bar', () => {
     if (await welcomeButton.isVisible()) {
       await welcomeButton.click();
     } else {
-      await page.locator('[data-testid="sidebar-new-project-button"]').click();
+      await clickAddProject(page);
     }
     await dismissOnboardingChecklist(page);
     await waitForBoard(page);

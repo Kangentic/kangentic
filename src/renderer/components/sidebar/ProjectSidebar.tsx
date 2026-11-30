@@ -5,7 +5,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, rectSortingStrategy, arrayMove } from '@dnd-kit/sortable';
 import {
-  Folder, ChevronsLeft, FolderTree, Search, X,
+  Folder, FolderTree, PanelLeftClose, Search, X,
 } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useProjectStore } from '../../stores/project-store';
@@ -31,7 +31,7 @@ import {
 // ─── Main Sidebar ──────────────────────────────────────────────
 
 interface ProjectSidebarProps {
-  onToggleSidebar?: () => void;
+  onToggleSidebar: () => void;
 }
 
 export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
@@ -265,24 +265,29 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
     <div className="w-full h-full bg-surface-raised flex flex-col flex-shrink-0">
       <div className="px-3 pt-3 pb-2 border-b border-edge space-y-2">
         <div className="flex items-center gap-2">
-          {onToggleSidebar && (
-            <Tooltip label={t`Hide sidebar`} keys="view.toggleSidebar">
-              <button
-                onClick={onToggleSidebar}
-                className="p-1 hover:bg-surface-hover rounded text-fg-muted hover:text-fg transition-colors"
-                aria-label={t`Hide sidebar`}
-                data-testid="sidebar-collapse-button"
-              >
-                <ChevronsLeft size={16} />
-              </button>
-            </Tooltip>
-          )}
           <span className="text-xs font-semibold uppercase tracking-wider text-fg-faint">
             <Trans>Projects</Trans>
           </span>
           {projects.length > 0 && (
             <CountBadge count={projects.length} variant="tinted" size="pill" className="text-fg-faint" testId="sidebar-projects-count" />
           )}
+          <div className="flex-1 min-w-0" />
+          {/* Hide sits at the panel's outer corner, away from the rail's Projects
+              item, which does the same thing. At the head of the row the two sat
+              side by side. It is the panel icon the Command Terminal's rail folds
+              with, and the icon alone: a word here was noise the icon does not
+              need. `-mr-1` puts its ink on the search field's right edge. */}
+          <Tooltip label={t`Hide projects`} keys="view.toggleSidebar">
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              className="-mr-1 flex-shrink-0 p-1 hover:bg-surface-hover rounded text-fg-muted hover:text-fg transition-colors"
+              aria-label={t`Hide projects`}
+              data-testid="sidebar-collapse-button"
+            >
+              <PanelLeftClose size={16} />
+            </button>
+          </Tooltip>
         </div>
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-disabled pointer-events-none" />

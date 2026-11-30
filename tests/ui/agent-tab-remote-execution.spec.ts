@@ -20,7 +20,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, dismissOnboardingChecklist, gotoVite } from './helpers';
+import { waitForViteReady, dismissOnboardingChecklist, gotoVite, clickAddProject } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -49,11 +49,10 @@ async function openAgentSettingsTabAs(page: Page, agentId: string): Promise<void
   }, agentId);
 
   const welcomeButton = page.locator('[data-testid="welcome-open-project"]');
-  const sidebarButton = page.locator('[data-testid="sidebar-new-project-button"]');
   if (await welcomeButton.isVisible()) {
     await welcomeButton.click();
   } else {
-    await sidebarButton.click();
+    await clickAddProject(page);
   }
   await dismissOnboardingChecklist(page);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });

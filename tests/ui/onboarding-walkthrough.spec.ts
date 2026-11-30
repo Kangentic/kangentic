@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, waitForBoard, gotoVite } from './helpers';
+import { waitForViteReady, waitForBoard, gotoVite, clickAddProject } from './helpers';
 
 /** Mirrors STEP_COUNT. Not imported: pulling a renderer module into the Playwright
  *  node context drags in zustand and the whole store graph, which does not transpile here.
@@ -40,9 +40,8 @@ async function createProjectKeepingChecklist(page: Page, name: string): Promise<
   }, name);
 
   const welcomeButton = page.locator('[data-testid="welcome-open-project"]');
-  const sidebarButton = page.locator('[data-testid="sidebar-new-project-button"]');
   if (await welcomeButton.isVisible()) await welcomeButton.click();
-  else await sidebarButton.click();
+  else await clickAddProject(page);
 
   await waitForBoard(page);
 }

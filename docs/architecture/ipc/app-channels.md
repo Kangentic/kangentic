@@ -172,7 +172,7 @@ Detach a registered UI surface (`stats` for usage stats, `changes` for git chang
 | `popOut:focus` | invoke | Focus (and restore if minimized) a surface's pop-out window |
 | `popOut:isOpen` | invoke | Whether a surface's pop-out window is currently open |
 | `popOut:listOpen` | invoke | List the instance keys of every currently-open pop-out window |
-| `popOut:changed` | on | Event: the set of open pop-out windows changed; pushed to the main window only. Handled by `renderer/pop-out/pop-out-changed.ts`, which mirrors the set into `pop-out-store.ts` (so in-app triggers - title bar, headers - flip between "open" and "focus") and then applies the effects a window OPENING or CLOSING implies: a closed `changes` window leaves its task's inline Changes panel CLOSED rather than reclaiming the split; a `command-terminal` window opening hides that project's in-app panel, and closing it arms the pending-open flag so the panel comes back, but only while that project is current and still has a Command Terminal running. Those effects hang off this push and NOT off `pop-out-store.setOpen()`, which `popOut:listOpen` also drives on mount and on every HMR re-sync; `browser` masks its pane the same way but deliberately still reclaims on close |
+| `popOut:changed` | on | Event: the set of open pop-out windows changed; pushed to the main window only. Handled by `renderer/pop-out/pop-out-changed.ts`, which mirrors the set into `pop-out-store.ts` (so in-app triggers - app rail, title bar, headers - flip between "open" and "focus") and then applies the effects a window OPENING or CLOSING implies: a closed `changes` window leaves its task's inline Changes panel CLOSED rather than reclaiming the split; a `command-terminal` window opening hides that project's in-app panel, and closing it arms the pending-open flag so the panel comes back, but only while that project is current and still has a Command Terminal running. Those effects hang off this push and NOT off `pop-out-store.setOpen()`, which `popOut:listOpen` also drives on mount and on every HMR re-sync; `browser` masks its pane the same way but deliberately still reclaims on close |
 
 ## Analytics (2 channels)
 | Channel | Pattern | Purpose |
@@ -293,7 +293,7 @@ Machine-global (like Config), never project-scoped. Backs Settings > Accounts an
 |---------|---------|---------|
 | `announcements:get` | invoke | Current active announcements (remote feed, already filtered for this client's version/platform in main) |
 | `announcements:getHistory` | invoke | The local announcement archive (every announcement ever active for this client, plus read-state) |
-| `announcements:markRead` | invoke | Stamp `readAt` on one archive entry, clearing it from the megaphone's unread badge |
+| `announcements:markRead` | invoke | Stamp `readAt` on one archive entry, clearing it from the unread badge on the app rail's News item |
 | `announcements:changed` | on | Event: the filtered active announcement list changed since the last poll. Carries `{ active, history }`, since both derive from the same poll |
 
 ## MCP server (2 channels)
