@@ -76,16 +76,21 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
 }));
 
 import { registerBrowserHandlers } from '../../src/main/ipc/handlers/browser';
+import { browserUrlStore } from '../../src/main/browser/browser-url-store';
 
 /** An open project that is deliberately NOT the one the host is asked about. */
 const AMBIENT_PROJECT_ID = 'proj-ambient';
 const PROJECT_ID = 'proj-other';
 const TASK_ID = 'task-9';
 
-function installedHost(): BrowserPaneOpenerHost {
+const AMBIENT_PROJECT_PATH = '/mock/browser-host-wiring';
+
+function installedHost(contextOverrides: Record<string, unknown> = {}): BrowserPaneOpenerHost {
   const context = {
     currentProjectId: AMBIENT_PROJECT_ID,
-    currentProjectPath: '/mock/browser-host-wiring',
+    currentProjectPath: AMBIENT_PROJECT_PATH,
+    projectRepo: { getById: vi.fn(() => null) },
+    ...contextOverrides,
     configManager: { loadProjectOverrides: vi.fn(() => null) },
     sessionManager: { hasLiveSessionForTask: vi.fn(() => false), on: vi.fn() },
     mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } },
@@ -141,6 +146,45 @@ describe('opener host detached-window wiring', () => {
 
       expect(popOutHas).toHaveBeenCalledWith('browser', { projectId: PROJECT_ID, taskId: TASK_ID });
       expect(popOutClose).not.toHaveBeenCalled();
+    });
+  });
+
+  // A page that closed itself forgets its saved URL (decision 49). The host
+  // must clear exactly that owner's entry, under the path of the project the
+  // surface belongs to, which is not necessarily the open one.
+  describe('forgetSavedUrl', () => {
+    beforeEach(() => {
+      vi.mocked(browserUrlStore.clear).mockClear();
+    });
+
+    it("clears that owner's saved URL under the open project's path", () => {
+      const host = installedHost({ currentProjectId: PROJECT_ID });
+
+      host.forgetSavedUrl(PROJECT_ID, TASK_ID);
+
+      expect(browserUrlStore.clear).toHaveBeenCalledTimes(1);
+      expect(browserUrlStore.clear).toHaveBeenCalledWith(AMBIENT_PROJECT_PATH, TASK_ID);
+    });
+
+    it("clears under another project's path when the surface is not the open project's", () => {
+      const getById = vi.fn(() => ({ path: '/mock/other-project' }));
+      const host = installedHost({ projectRepo: { getById } });
+
+      host.forgetSavedUrl(PROJECT_ID, TASK_ID);
+
+      expect(getById).toHaveBeenCalledWith(PROJECT_ID);
+      expect(browserUrlStore.clear).toHaveBeenCalledTimes(1);
+      expect(browserUrlStore.clear).toHaveBeenCalledWith('/mock/other-project', TASK_ID);
+      expect(browserUrlStore.clear).not.toHaveBeenCalledWith(AMBIENT_PROJECT_PATH, TASK_ID);
+    });
+
+    it('clears nothing when the project does not resolve', () => {
+      // The repo knows no such project, and the id is not the open one.
+      const host = installedHost({ projectRepo: { getById: vi.fn(() => null) } });
+
+      host.forgetSavedUrl(PROJECT_ID, TASK_ID);
+
+      expect(browserUrlStore.clear).not.toHaveBeenCalled();
     });
   });
 });
