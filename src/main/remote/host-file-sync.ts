@@ -14,6 +14,10 @@
  * `settle` is the same push, run when the session's hold is released (the adapter has stripped its
  * entries from the local copy), so the host's file goes back to what the user had.
  *
+ * Every push of one host file waits its turn behind the pushes of that file already on their way, and a
+ * pull waits for them before it reads. A release does not wait for its own push, so without this the
+ * respawn that follows it read and wrote the file while the release's removal was still landing.
+ *
  * A project file Kangentic CREATED on the host (nothing was there at the pull) is added to the host's
  * `.git/info/exclude`, as the adapters do for a local checkout (`ensureLocalGitExcludes`), so it does
  * not show in `git status` or ride along with an agent's `git add -A`.
@@ -117,6 +121,9 @@ export class HostFileSync {
         return { kind: 'project', relative, secret: secrets.has(relative), localPath, hostPath: localPathToHost(localPath, place.roots), hostContent: null };
       }),
     ];
+    // A push of these files already on its way (a release's restore, another spawn's push) lands first, so
+    // this pull reads its result. A push that joins the line after this wait is not ordered with the reads.
+    await waitForHostFileTurns(tracked.map((file) => hostFileKey(place.hostId, file.hostPath)));
     // Each read is its own round trip and none depends on another, so they run together. All of them
     // finish before a failure is handled: one still running would mark its file after the clear below.
     const reads = await Promise.allSettled(tracked.map(async (file) => {
@@ -157,16 +164,24 @@ export class HostFileSync {
   }
 
   /** Write what the adapter changed to the host, and keep new project files out of the host's git status. */
-  async push(options: PushOptions = { onConflict: 'throw' }): Promise<void> {
+  push(options: PushOptions = { onConflict: 'throw' }): Promise<void> {
     const files = this.place.files;
-    if (!files) return;
-    try {
-      await this.pushFiles(files, options);
-    } finally {
-      // The adapter's edits are on the host (or the push failed and the spawn ends), so a later pull
-      // may refresh the folder from the host again.
-      this.abandon();
-    }
+    if (!files) return Promise.resolve();
+    // The turn is taken before anything is awaited, so a release's push is in line the instant
+    // `settleHostFiles` is called, ahead of the respawn that follows it.
+    return takeHostFileTurn(this.hostFileKeys(), async () => {
+      try {
+        await this.pushFiles(files, options);
+      } finally {
+        // The adapter's edits are on the host (or the push failed and the spawn ends), so a later pull
+        // may refresh the folder from the host again.
+        this.abandon();
+      }
+    });
+  }
+
+  private hostFileKeys(): string[] {
+    return this.tracked.map((file) => hostFileKey(this.place.hostId, file.hostPath));
   }
 
   private async pushFiles(files: NonNullable<SshCliPlace['files']>, options: PushOptions): Promise<void> {
@@ -328,15 +343,57 @@ const EDIT_WINDOW_MS = 60_000;
 /** The files a spawn has pulled and not yet pushed, with when the pull happened. */
 const filesBeingEdited = new Map<string, Map<TrackedFile, number>>();
 
+/**
+ * The last push in line for each host file, by host and path. A release pushes its restore without
+ * waiting (`releaseCommandHold` stays synchronous), and the respawn that follows reads and writes the
+ * same files, so without a line the restore's removal lands inside the respawn's pull and push (Sentry
+ * DESKTOP-6A, #1017). A key's entry goes when its last push ends. The promises never reject.
+ */
+const hostFileTurns = new Map<string, Promise<void>>();
+
 /** Forget what is known and what is being edited. For tests, which share this module's state. */
 export function resetHostFileSyncState(): void {
   knownHostContent.clear();
   filesBeingEdited.clear();
   syncsBySession.clear();
+  hostFileTurns.clear();
 }
 
 function hostFileKey(hostId: string, hostPath: string): string {
   return `${hostId}\u0000${hostPath}`;
+}
+
+/**
+ * Run `run` once every push already in line for any of these keys has ended, and put it in line for all
+ * of them. Joining the line is synchronous, so a push waits only on pushes that joined before it, and two
+ * pushes over overlapping keys cannot wait on each other.
+ */
+async function takeHostFileTurn(keys: string[], run: () => Promise<void>): Promise<void> {
+  const uniqueKeys = [...new Set(keys)];
+  const ahead = turnsAhead(uniqueKeys);
+  let endTurn: () => void = () => undefined;
+  const turn = new Promise<void>((resolve) => { endTurn = resolve; });
+  for (const key of uniqueKeys) hostFileTurns.set(key, turn);
+  try {
+    await Promise.all(ahead);
+    await run();
+  } finally {
+    endTurn();
+    for (const key of uniqueKeys) {
+      if (hostFileTurns.get(key) === turn) hostFileTurns.delete(key);
+    }
+  }
+}
+
+/** Wait for every push in line for these keys, without joining the line. */
+async function waitForHostFileTurns(keys: string[]): Promise<void> {
+  const ahead = turnsAhead(new Set(keys));
+  if (ahead.length > 0) await Promise.all(ahead);
+}
+
+/** The pushes in line for these keys, one per key that has one. */
+function turnsAhead(keys: Iterable<string>): Promise<void>[] {
+  return [...keys].flatMap((key) => hostFileTurns.get(key) ?? []);
 }
 
 function isBeingEdited(key: string): boolean {

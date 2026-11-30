@@ -656,3 +656,304 @@ describe('pushing several changed files', () => {
     expect(host.files.get('/home/dev/app/b.json')).toBe('{"k":1}');
   });
 });
+
+/**
+ * A model or effort edit suspends a session and resumes it in place (Sentry DESKTOP-6A, #1017). The
+ * suspend's release pushes its strip to the host without waiting, so the resume's pull and push of the
+ * same files run while that removal is still on its way. What a user loses if it breaks: the resume fails
+ * on Kangentic's own restore and the task sits paused, or the plugin is deleted under a running agent.
+ */
+describe('a release and the respawn that follows it', () => {
+  const PLUGIN = '.opencode/plugins/kangentic-activity.js';
+  const PLUGIN_INDEX = '.opencode/plugins/kangentic-activity/index.js';
+  const HOST_PLUGIN = `/home/dev/app/${PLUGIN}`;
+  const HOST_PLUGIN_INDEX = `/home/dev/app/${PLUGIN_INDEX}`;
+  const declaration = { home: [], project: [PLUGIN, PLUGIN_INDEX] };
+
+  /**
+   * Holds the host's removals, and lets one go in one of two ways. Without the ordering, the respawn reads
+   * the plugin while the removal is held, and its Nth such read opens the gate. That read then waits for
+   * the removal to land, so it answers with what the host held just before. With the ordering, the
+   * respawn reads nothing until the removal lands, so the fallback timer opens the gate. The respawn
+   * reaches its Nth read about 3 ms after the hold starts, far inside the timer.
+   */
+  function holdRemovals(openOnHeldRead: number): { entered: Promise<void> } {
+    const realRead = host.api.readFile;
+    const realRemove = host.api.removeFiles;
+    let signalEntered: () => void = () => undefined;
+    const entered = new Promise<void>((resolve) => { signalEntered = resolve; });
+    let openGate: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { openGate = resolve; });
+    let finishRemoval: () => void = () => undefined;
+    const removalLanded = new Promise<void>((resolve) => { finishRemoval = resolve; });
+    let held = false;
+    let heldReads = 0;
+    host.api.removeFiles = async (paths, expected) => {
+      held = true;
+      signalEntered();
+      // Generous, so on the unfixed code it never beats the respawn's own disk work to the gate.
+      const fallback = setTimeout(openGate, 400);
+      await gate;
+      clearTimeout(fallback);
+      held = false;
+      try {
+        return await realRemove(paths, expected);
+      } finally {
+        finishRemoval();
+      }
+    };
+    host.api.readFile = async (hostPath) => {
+      const answer = await realRead(hostPath);
+      if (held && hostPath === HOST_PLUGIN) {
+        heldReads += 1;
+        if (heldReads === openOnHeldRead) {
+          openGate();
+          await removalLanded;
+        }
+      }
+      return answer;
+    };
+    return { entered };
+  }
+
+  /**
+   * A session that wrote the plugin to the host, then its release: local copies stripped and the strip
+   * sent. The caller does not await it before the respawn, as `releaseCommandHold` does not.
+   */
+  async function releasedSession(): Promise<void> {
+    const first = await HostFileSync.pull(declaration, projectFolder, place);
+    await writeProjectFile(PLUGIN, 'plugin v1');
+    await writeProjectFile(PLUGIN_INDEX, 'index v1');
+    await first.push();
+    rememberHostFileSync('first', first);
+    await fs.rm(path.join(projectFolder, ...PLUGIN.split('/')), { force: true });
+    await fs.rm(path.join(projectFolder, ...PLUGIN_INDEX.split('/')), { force: true });
+    return settleHostFiles('first');
+  }
+
+  it('pushes a different plugin without failing on the release\'s removal, and the host keeps it', async () => {
+    // The 2nd held read is the respawn's push read: unordered, the removal lands between it and the write.
+    const removals = holdRemovals(2);
+    const releasing = releasedSession();
+    await removals.entered;
+
+    const respawn = await HostFileSync.pull(declaration, projectFolder, place);
+    await writeProjectFile(PLUGIN, 'plugin v2');
+    await writeProjectFile(PLUGIN_INDEX, 'index v2');
+    await expect(respawn.push()).resolves.toBeUndefined();
+    await releasing;
+
+    expect(host.files.get(HOST_PLUGIN)).toBe('plugin v2');
+    expect(host.files.get(HOST_PLUGIN_INDEX)).toBe('index v2');
+  });
+
+  it('keeps the plugin on the host when the respawn writes the same one again', async () => {
+    // The 1st held read is the respawn's pull read: unordered, it reads the plugin the removal then deletes.
+    const removals = holdRemovals(1);
+    const releasing = releasedSession();
+    await removals.entered;
+
+    const respawn = await HostFileSync.pull(declaration, projectFolder, place);
+    await writeProjectFile(PLUGIN, 'plugin v1');
+    await writeProjectFile(PLUGIN_INDEX, 'index v1');
+    await respawn.push();
+    await releasing;
+
+    expect(host.files.get(HOST_PLUGIN)).toBe('plugin v1');
+    expect(host.files.get(HOST_PLUGIN_INDEX)).toBe('index v1');
+  });
+});
+
+/**
+ * The line that orders pushes of one host file. What a user loses if it breaks: a push that failed leaves
+ * its file locked and every later spawn on that host hangs on it, or a restore and the respawn after it
+ * run over each other and the host ends with the wrong plugin or trust entry. The tests hold host calls
+ * behind gates and count what has started, so each one fails by reaching a wrong state, never by timing.
+ */
+describe('the line of pushes for one host file', () => {
+  const SETTLE_GUARD_MS = 50;
+  const HANG_GUARD_MS = 3000;
+  const SHARED_FILE = 'shared.json';
+  const HOST_SHARED_FILE = `/home/dev/app/${SHARED_FILE}`;
+
+  interface Gate { promise: Promise<void>; open: () => void }
+
+  function makeGate(): Gate {
+    let open: () => void = () => undefined;
+    const promise = new Promise<void>((resolve) => { open = resolve; });
+    return { promise, open };
+  }
+
+  /** Fails the test, rather than hanging it, when a promise that must settle never does. */
+  async function within<T>(promise: Promise<T>, label: string): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const hung = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} did not settle: its turn was never freed`)), HANG_GUARD_MS);
+    });
+    try {
+      return await Promise.race([promise, hung]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** A guard for a negative assertion: nothing can be polled for "did not start". */
+  function settleGuard(): Promise<void> {
+    return new Promise((resolve) => { setTimeout(resolve, SETTLE_GUARD_MS); });
+  }
+
+  /** Holds the reads of `fake` that `shouldHold` picks, by call index. `gates[index]` opens one. */
+  function gateReads(fake: FakeSshHost, shouldHold: (callIndex: number) => boolean): { gates: Gate[] } {
+    const realRead = fake.api.readFile;
+    const gates: Gate[] = [];
+    fake.api.readFile = async (hostPath) => {
+      const gate = makeGate();
+      gates.push(gate);
+      if (shouldHold(gates.length - 1)) await gate.promise;
+      return realRead(hostPath);
+    };
+    return { gates };
+  }
+
+  function pullProjectFiles(...relatives: string[]): Promise<HostFileSync> {
+    return HostFileSync.pull({ home: [], project: relatives }, projectFolder, place);
+  }
+
+  it('frees a file when the push that held it rejects, so the next push and a pull go through', async () => {
+    const first = await pullProjectFiles(SHARED_FILE);
+    const second = await pullProjectFiles(SHARED_FILE);
+    await writeProjectFile(SHARED_FILE, 'v1');
+
+    const realWrite = host.api.writeFiles;
+    const writeEntered = makeGate();
+    const writeRelease = makeGate();
+    let writeCalls = 0;
+    host.api.writeFiles = async (writes) => {
+      writeCalls += 1;
+      if (writeCalls > 1) return realWrite(writes);
+      writeEntered.open();
+      await writeRelease.promise;
+      throw new Error('host write failed');
+    };
+
+    // Both join the line before the first push settles.
+    const firstOutcome = first.push().then(() => 'resolved', (error: Error) => error.message);
+    const secondPush = second.push();
+    const laterPull = pullProjectFiles(SHARED_FILE);
+    await within(writeEntered.promise, 'the first push reaching the host');
+    writeRelease.open();
+
+    const [outcome] = await within(Promise.all([firstOutcome, secondPush, laterPull]), 'the push and pull behind a failed push');
+    expect(outcome).toBe('host write failed');
+    expect(host.files.get(HOST_SHARED_FILE)).toBe('v1');
+  });
+
+  it('keeps a push that joins after the first ended waiting for the one that is still running', async () => {
+    const syncs = [await pullProjectFiles(SHARED_FILE), await pullProjectFiles(SHARED_FILE), await pullProjectFiles(SHARED_FILE)];
+    await writeProjectFile(SHARED_FILE, 'v1');
+    // Every push starts its host work with a read, so the reads started count the pushes that began.
+    const reads = gateReads(host, () => true);
+
+    const pushA = syncs[0].push();
+    const pushB = syncs[1].push();
+    await expect.poll(() => reads.gates.length, { timeout: HANG_GUARD_MS }).toBe(1);
+    reads.gates[0].open();
+    await within(pushA, 'the first push');
+    // A has ended and B is held on its read. Were A's end to drop B's place in the line, C would not wait.
+    await expect.poll(() => reads.gates.length, { timeout: HANG_GUARD_MS }).toBe(2);
+    const pushC = syncs[2].push();
+    // Intentional fixed wait: a push that did not wait for B cannot be polled for, it can only be given time.
+    await settleGuard();
+    expect(reads.gates.length).toBe(2);
+
+    reads.gates[1].open();
+    await within(pushB, 'the second push');
+    await expect.poll(() => reads.gates.length, { timeout: HANG_GUARD_MS }).toBe(3);
+    reads.gates[2].open();
+    await within(pushC, 'the third push');
+    expect(host.files.get(HOST_SHARED_FILE)).toBe('v1');
+  });
+
+  it('runs pushes over partly shared files in the order they joined', async () => {
+    const first = await pullProjectFiles('x.json', 'y.json');
+    const second = await pullProjectFiles('y.json', 'z.json');
+    for (const name of ['x.json', 'y.json', 'z.json']) await writeProjectFile(name, 'v1');
+
+    const events: string[] = [];
+    const realRead = host.api.readFile;
+    const realWrite = host.api.writeFiles;
+    const writeEntered = makeGate();
+    const writeRelease = makeGate();
+    let writeCalls = 0;
+    host.api.readFile = (hostPath) => {
+      events.push(`read ${hostPath}`);
+      return realRead(hostPath);
+    };
+    host.api.writeFiles = async (writes) => {
+      writeCalls += 1;
+      events.push(`write ${writes.map((write) => write.path).join(',')}`);
+      if (writeCalls === 1) {
+        writeEntered.open();
+        await writeRelease.promise;
+      }
+      return realWrite(writes);
+    };
+
+    const firstPush = first.push();
+    const secondPush = second.push();
+    await within(writeEntered.promise, 'the first push reaching the host');
+    // Intentional fixed wait: the second push's read of z, were it not held back, has no signal to poll for.
+    await settleGuard();
+    expect(events).not.toContain('read /home/dev/app/z.json');
+
+    writeRelease.open();
+    await within(Promise.all([firstPush, secondPush]), 'both pushes');
+    expect(events.indexOf('read /home/dev/app/z.json')).toBeGreaterThan(events.indexOf('write /home/dev/app/x.json,/home/dev/app/y.json'));
+    expect(host.files.get('/home/dev/app/z.json')).toBe('v1');
+  });
+
+  it('does not make a push on one host wait for a held push of the same path on another host', async () => {
+    const otherHost = new FakeSshHost();
+    const otherPlace: SshCliPlace = { ...place, hostId: 'host-2', files: otherHost.api };
+    const onFirstHost = await pullProjectFiles(SHARED_FILE);
+    const onOtherHost = await HostFileSync.pull({ home: [], project: [SHARED_FILE] }, projectFolder, otherPlace);
+    await writeProjectFile(SHARED_FILE, 'v1');
+
+    const realWrite = host.api.writeFiles;
+    const writeEntered = makeGate();
+    const writeRelease = makeGate();
+    host.api.writeFiles = async (writes) => {
+      writeEntered.open();
+      await writeRelease.promise;
+      return realWrite(writes);
+    };
+
+    const heldPush = onFirstHost.push();
+    await within(writeEntered.promise, 'the held push reaching its host');
+    await within(onOtherHost.push(), 'the push on the other host');
+    expect(otherHost.files.get(HOST_SHARED_FILE)).toBe('v1');
+    expect(host.files.has(HOST_SHARED_FILE)).toBe(false);
+
+    writeRelease.open();
+    await within(heldPush, 'the held push');
+    expect(host.files.get(HOST_SHARED_FILE)).toBe('v1');
+  });
+
+  it('does not make a push wait for a pull of the same file that is still reading', async () => {
+    const pushing = await pullProjectFiles(SHARED_FILE);
+    await writeProjectFile(SHARED_FILE, 'v1');
+    // Only the pull's read, the first one, is held. The push's own read passes straight through.
+    const reads = gateReads(host, (callIndex) => callIndex === 0);
+
+    const pulling = pullProjectFiles(SHARED_FILE);
+    let pullSettled = false;
+    void pulling.then(() => { pullSettled = true; }, () => { pullSettled = true; });
+    await expect.poll(() => reads.gates.length, { timeout: HANG_GUARD_MS }).toBe(1);
+    await within(pushing.push(), 'a push started while a pull of its file was reading');
+    expect(pullSettled).toBe(false);
+    expect(host.files.get(HOST_SHARED_FILE)).toBe('v1');
+
+    reads.gates[0].open();
+    await within(pulling, 'the pull');
+  });
+});

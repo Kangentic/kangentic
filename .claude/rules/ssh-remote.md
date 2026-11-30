@@ -166,7 +166,10 @@ process, a path tested against the wrong disk, an environment that overwrites th
   on the host any other way. Nothing is written over or removed from a host file that changed meanwhile,
   the helper re-checks it as it swaps the file in or unlinks it, and a push is compared with what Kangentic last knew the host
   to hold (shared by every session on the host), never with one session's own pull, which another
-  session's push makes stale. A file that is not plain JSON is never rewritten.
+  session's push makes stale. A file that is not plain JSON is never rewritten. A release sends its
+  restore without waiting, so pushes of one host file wait their turn (`takeHostFileTurn`), and a pull
+  waits for the pushes in line before it reads. The respawn that follows a release therefore never
+  races its removal (Sentry DESKTOP-6A).
 - **A forwarded dev-server port is its own `ssh -N -L`, never a channel of the link.** The process that
   holds the links starts it (`link/port-forward.ts`), bound to 127.0.0.1 and named explicitly, only for a
   port the dev-port ledger leases to a project on that host, and only once the host's program reports a
@@ -290,9 +293,11 @@ process, a path tested against the wrong disk, an environment that overwrites th
   failed ask is never an absence. `tests/unit/remote-helper-boundary.test.ts` keeps the helper bundle
   free of electron and the native modules it cannot load.
 - **Tests (host files and probes):** `tests/unit/host-file-sync.test.ts` pins the pull, the push
-  (modes, private files, a conflict refused), the git exclude and the restore against an in-memory
-  host. `tests/unit/remote-host-command.test.ts` runs real programs through the helper's command
-  runner on POSIX (banner stripped, exit code, stdin, timeout) and pins the shell choice.
+  (modes, private files, a conflict refused), the git exclude, the restore, and the push order: a
+  respawn that runs while a release's removal is still landing, and a failed push that frees its file.
+  All of it runs against an in-memory host. `tests/unit/remote-host-command.test.ts` runs real
+  programs through the helper's command runner on POSIX (banner stripped, exit code, stdin, timeout)
+  and pins the shell choice.
   `tests/unit/<adapter>-ssh-remote.test.ts` runs each adapter's real trust and builder over a fake
   host and asserts what lands there carries host paths and nothing of this computer.
 - **Tests (worktrees):** `tests/unit/remote-worktrees.test.ts` pins the script's arguments and the answer's
