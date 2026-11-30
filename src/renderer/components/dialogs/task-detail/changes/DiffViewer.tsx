@@ -101,6 +101,11 @@ interface DiffViewerProps {
    * another repo file is inert.
    */
   linkedFiles?: DiffLinkedFiles;
+  /**
+   * Goes up each time the host finishes animating the pane's width. Absent for
+   * a host that never animates it.
+   */
+  paneSettleCount?: number;
 }
 
 /** How the markdown preview's links reach the host's file list. */
@@ -259,6 +264,7 @@ export function DiffViewer({
   showEditorBootSpinner = true,
   contentScope,
   linkedFiles,
+  paneSettleCount,
 }: DiffViewerProps) {
   // The SHOWN theme, so a Theme tab hover preview re-skins the diff pane with the rest
   // of the app instead of leaving it on the committed theme for the hover's duration.
@@ -1275,6 +1281,15 @@ export function DiffViewer({
     editor.updateOptions({ renderSideBySideInlineBreakpoint: DIFF_INLINE_BREAKPOINT_PX + 1 });
     editor.updateOptions({ renderSideBySideInlineBreakpoint: DIFF_INLINE_BREAKPOINT_PX });
   }, []);
+
+  // The same latch catches a host's width animation (the task window's Expand
+  // changes): a pointer held at any moment while the pane is still widening reads
+  // to Monaco as a drag. layout() takes the final width first, so no later
+  // measurement of it can latch again, then the latch is cleared.
+  useEffect(() => {
+    diffEditorRef.current?.layout();
+    rearmSideBySide();
+  }, [paneSettleCount, rearmSideBySide]);
 
   // Re-apply the fold whenever collapse is toggled. The diff is already loaded
   // here, so applyCollapseFold's disable -> enable is the transition Monaco honors.

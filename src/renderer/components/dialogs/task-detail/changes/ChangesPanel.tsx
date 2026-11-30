@@ -101,6 +101,8 @@ interface ChangesPanelProps {
   panelMode?: 'split' | 'expanded';
   onExpand?: () => void;
   onCollapse?: () => void;
+  /** Goes up each time the host finishes animating the panel's width (task-detail only). */
+  paneSettleCount?: number;
   /** When provided, the panel shows the commit-history browser (the History
    *  section at the bottom of the rail). The task supplies the graph's PR
    *  marker (pr_number / head_sha). Omitted for the command-terminal Changes
@@ -142,7 +144,7 @@ interface DisplayedFileContent {
   filePath: string;
 }
 
-export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPath, worktreePath, baseBranch, emptyMessage, panelMode, onExpand, onCollapse, task, popOutParams, filePopOutParams, completedChanges, gitTarget, showing = true }: ChangesPanelProps) {
+export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPath, worktreePath, baseBranch, emptyMessage, panelMode, onExpand, onCollapse, task, popOutParams, filePopOutParams, completedChanges, gitTarget, showing = true, paneSettleCount }: ChangesPanelProps) {
   const { t } = useLingui();
   const effectiveScrollKey = scrollKey ?? entityId;
   const completed = completedChanges ?? null;
@@ -1351,6 +1353,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
                 blameEligible={!changesSelectedCommit && !completed && scope !== 'staged'}
                 contentScope={contentScope}
                 linkedFiles={linkedFiles}
+                paneSettleCount={paneSettleCount}
               />
             </DiffErrorBoundary>
           )}

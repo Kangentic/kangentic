@@ -243,10 +243,14 @@ export function TaskDetailBody({
     });
     return () => cancelAnimationFrame(raf);
   }, [expandTransition]);
+  // Counts finished expand/collapse animations. The diff re-reads its width on each one,
+  // because a click during the animation can leave it inline (see DiffViewer).
+  const [paneSettleCount, setPaneSettleCount] = useState(0);
   useEffect(() => {
     if (expandTransition?.phase !== 'run') return;
     const timer = setTimeout(() => {
       setExpandTransition(null);
+      setPaneSettleCount((count) => count + 1);
       // The collapse animation lands the terminal at its final basis AFTER the
       // mode-flip dispatch above already fired; refit once more at rest.
       scheduleWindowTerminalResize();
@@ -338,6 +342,7 @@ export function TaskDetailBody({
           panelMode={changesViewMode}
           onExpand={handleChangesExpand}
           onCollapse={handleChangesCollapse}
+          paneSettleCount={paneSettleCount}
           task={task}
           popOutParams={projectId ? { taskId: task.id, projectId } : undefined}
           filePopOutParams={projectId ? { taskId: task.id, projectId } : undefined}
