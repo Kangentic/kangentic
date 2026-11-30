@@ -1339,27 +1339,34 @@ describe('against the installed @sentry/electron source', () => {
  * itself enforces, not a value this project controls. A dependency bump that
  * moves the real cap would leave every other test in this file green - they
  * all derive their frame counts from our own constant - while the tag it
- * drives quietly stopped meaning the SDK's actual cap. This reads the
- * installed source and compares it to the imported constant, rather than
+ * drives quietly stopped meaning the SDK's actual cap. This runs the installed
+ * parser and compares what it keeps to the imported constant, rather than
  * asserting a bare literal 50, so a failure states the coupling instead of
  * just restating the magic number: it means SENTRY_STACK_FRAME_LIMIT must be
  * updated to the new upstream number, not that this test is wrong.
  */
-describe('SENTRY_STACK_FRAME_LIMIT against the installed Sentry SDK source', () => {
+describe('SENTRY_STACK_FRAME_LIMIT against the installed Sentry SDK', () => {
   const requireFromTest = createRequire(import.meta.url);
 
-  it("still matches @sentry/core's STACKTRACE_FRAME_LIMIT, the parser that actually slices the frames array this code counts", () => {
-    const coreEntryDir = path.dirname(requireFromTest.resolve('@sentry/core'));
-    const stacktraceSource = fs.readFileSync(
-      path.join(coreEntryDir, 'utils', 'stacktrace.js'),
-      'utf-8',
-    );
+  it("still matches the frames @sentry/core's parser keeps, which is the array this code counts", () => {
+    // @sentry/node's defaultStackParser is core's createStackParser over the
+    // node line parser, the one main's events go through. Running it on a
+    // stack deeper than any plausible cap reads the cap off real code; the
+    // file that used to hold the constant (build/cjs/utils/stacktrace.js) went
+    // away when core moved to a rolldown build in 11.13.0.
+    const { defaultStackParser } = requireFromTest('@sentry/node') as typeof import('@sentry/node');
+    const stackDepth = SENTRY_STACK_FRAME_LIMIT * 3;
+    const stack = ['Error: deep'];
+    for (let frameIndex = 0; frameIndex < stackDepth; frameIndex++) {
+      stack.push(`    at frame${frameIndex} (/app/src/module${frameIndex}.js:${frameIndex + 1}:5)`);
+    }
 
-    const limitMatch = /const STACKTRACE_FRAME_LIMIT = (\d+);/.exec(stacktraceSource);
-    expect(limitMatch).not.toBeNull();
-    const installedLimit = Number((limitMatch as RegExpExecArray)[1]);
+    const parsedFrames = defaultStackParser(stack.join('\n'));
 
-    expect(installedLimit).toBe(SENTRY_STACK_FRAME_LIMIT);
+    expect(parsedFrames.length).toBe(SENTRY_STACK_FRAME_LIMIT);
+    // The parser keeps the innermost frames and drops the outer ones, which is
+    // what the truncation tag below tells the reader.
+    expect(parsedFrames[parsedFrames.length - 1].function).toBe('frame0');
   });
 
   // The other half of the cap, and the lesser one: @sentry/core's parser above

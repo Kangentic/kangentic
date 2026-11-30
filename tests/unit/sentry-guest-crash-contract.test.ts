@@ -704,7 +704,7 @@ function fakeSdkSource(overrides: Partial<FakeSdkVariant> = {}): string {
     '  await sendNativeCrashes(client, (minidumpProcess) => {',
     `    const crashedProcess = ${variant.rendererNameExpression};`,
     '    return {',
-    `      contexts: { electron: { ${variant.crashedUrlKey}: getRendererProperties(contents.id)?.url || 'unknown', details } },`,
+    `      contexts: { electron: { ${variant.crashedUrlKey}: getRendererProperties(contents.id, client)?.url || 'unknown', details } },`,
     "      level: 'fatal',",
     `      tags: { 'event.environment': ${variant.environmentTagExpression}, '${variant.tagKey}': ${variant.tagValue}, 'exit.reason': details.reason },`,
     '    };',
