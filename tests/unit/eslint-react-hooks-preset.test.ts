@@ -37,7 +37,7 @@ function severityOf(entry: unknown): number {
 async function resolveRulesFor(filePath: string): Promise<Record<string, unknown>> {
   const eslint = new ESLint({ overrideConfigFile: 'eslint.config.mjs' });
   const config = await eslint.calculateConfigForFile(filePath);
-  return (config.rules ?? {}) as Record<string, unknown>;
+  return (config?.rules ?? {}) as Record<string, unknown>;
 }
 
 describe('eslint.config.mjs react-hooks preset', () => {
