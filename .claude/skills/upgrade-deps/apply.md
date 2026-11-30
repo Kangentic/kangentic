@@ -141,8 +141,6 @@ script would run there once this branch is pushed.
   the first attempt did not.
 - **Playwright:** run `npx playwright install chromium` after the bump, or specs fail on a missing
   browser.
-- **monaco-editor:** `tests/unit/dompurify-override.test.ts` fails when the override must go. Remove
-  the override rather than editing the test.
 - **`@xterm/*`:** every package in the set moves together, and every xterm `Terminal` still activates
   Unicode 11. Read `.claude/rules/xterm-query-replies.md` before you bump: a new xterm query reply
   must stay swallowed.
