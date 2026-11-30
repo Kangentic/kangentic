@@ -32,7 +32,9 @@ import { isShuttingDown } from '../shutdown-state';
 import { isAbortError } from '../../shared/abort-utils';
 import { AgentUserSetupError, isUserConfigurationError, type UserSetupFailure } from '../../shared/user-configuration-error';
 import { shellProgramName } from '../../shared/shell-quote';
+import { AGENT_STARTUP_SCREENS } from '../../shared/types';
 import type {
+  AgentStartupScreen,
   LaunchStartPath,
   OpeningPromptDelivery,
   SessionIdCreationOutcome,
@@ -995,6 +997,8 @@ interface PendingSessionIdReport {
    * minutes on, when the screen that held the agent is gone (Sentry DESKTOP-4C).
    */
   outputAtWindow: Promise<PrintedOutput>;
+  /** A prompt had reached the agent by the window. A screen shown after one held no opening. */
+  promptAtWindow: boolean;
 }
 
 const pendingSessionIdReports = new Map<string, PendingSessionIdReport>();
@@ -1108,6 +1112,7 @@ export function noteSessionIdCaptureWindowPassed(
   pendingSessionIdReports.set(session.id, {
     // Posted now: by a late id's outcome the agent has drawn over whatever held it.
     outputAtWindow: readPrintedOutput(options.readOutput ?? null),
+    promptAtWindow: typeof session.promptObservedAt === 'number',
     agent,
     tags: {
       agent_cli_version: cliVersionTag(session.agentCliVersion),
@@ -1161,6 +1166,24 @@ function explainedBySignedOutCli(
 ): boolean {
   if (login !== 'signed_out' || typeof session.promptObservedAt === 'number') return false;
   return outcomeKind === 'late' || idStore !== 'present';
+}
+
+function isAgentStartupScreen(value: string | undefined): value is AgentStartupScreen {
+  return (AGENT_STARTUP_SCREENS as readonly string[]).includes(value ?? '');
+}
+
+/**
+ * The screen a late id waited behind, when it explains the wait: the window's
+ * output names a startup screen, no prompt had reached the agent by then, and the
+ * adapter says the screen waits on the user and is none Kangentic tries to stop
+ * (`startupScreenWaitsOnUser`). Codex's model migration notice is the one there
+ * is (Sentry DESKTOP-4C). Null for anything else, which still reports.
+ */
+function screenWaitingOnUser(session: ManagedSession, print: ClassifiedPrint, promptAtWindow: boolean): AgentStartupScreen | null {
+  if (promptAtWindow || print.outputClass !== 'startup_screen') return null;
+  const screen = print.readTags.startup_screen;
+  if (!isAgentStartupScreen(screen)) return null;
+  return session.agentParser?.startupScreenWaitsOnUser?.(screen) === true ? screen : null;
 }
 
 /**
@@ -1592,6 +1615,12 @@ export function reportSessionIdCaptureOutcome(
       void pending.outputAtWindow.then((output) => {
         if (isShuttingDown()) return;
         const print = classifiedPrintOf(session, output);
+        const waitingScreen = screenWaitingOnUser(session, print, pending.promptAtWindow);
+        if (waitingScreen) {
+          // The local log still says so: the agent waited on its user at a screen, and no event will.
+          console.warn(`[session-manager] ${pending.agent} gave its session ID late for session ${sessionId.slice(0, 8)}: it waited on a ${waitingScreen} screen before its first turn, so nothing is reported.`);
+          return;
+        }
         sendCaptureReport({ ...captureTags, output_class: print.outputClass, ...print.readTags }, idStore);
       });
       return;

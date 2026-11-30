@@ -85,14 +85,29 @@ describe('Codex namesStartupScreen', () => {
     expect(adapter.namesStartupScreen(screen)).toBe('hooks_review');
   });
 
-  it('names the model migration notice', () => {
-    const screen = drawn(['Codex just got an upgrade. Introducing GPT New.', 'We recommend switching from gpt-old to gpt-new.']);
+  it('names the model migration notice, by its heading and its fixed footer', () => {
+    const screen = drawn([
+      'Codex just got an upgrade. Introducing GPT New.',
+      'We recommend switching from gpt-old to gpt-new.',
+      '› 1. Try new model',
+      '  2. Use existing model',
+      'enter/esc confirm · ctrl + c quit',
+    ]);
     expect(adapter.namesStartupScreen(screen)).toBe('model_migration');
   });
 
   it('names nothing for the working composer, or a prompt that quotes a title', () => {
     expect(adapter.namesStartupScreen(drawn(['› Reply with the single word ok.', 'gpt-6-luna · 100% left']))).toBeNull();
     expect(adapter.namesStartupScreen(drawn(['› why does Codex ask "Trust this folder? Codex can read, edit, and run files here"']))).toBeNull();
+    expect(adapter.namesStartupScreen(drawn(['› what does "Codex just got an upgrade. Introducing GPT New." mean?', 'gpt-6-luna · 100% left']))).toBeNull();
+  });
+
+  // Only a screen Kangentic does not try to stop explains a late id: a folder trust
+  // or hooks review screen means Kangentic's own trust write did not take.
+  it('says only the model migration notice waits on the user', () => {
+    expect(adapter.startupScreenWaitsOnUser('model_migration')).toBe(true);
+    expect(adapter.startupScreenWaitsOnUser('trust_prompt')).toBe(false);
+    expect(adapter.startupScreenWaitsOnUser('hooks_review')).toBe(false);
   });
 });
 

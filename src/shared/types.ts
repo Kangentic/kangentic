@@ -7704,7 +7704,8 @@ export type HistoryViewOpenResult =
  *  - `hooks_review`: Codex's "Hooks need review" for hooks new or changed since trusted.
  *  - `model_migration`: Codex's "Codex just got an upgrade. Introducing ...".
  */
-export type AgentStartupScreen = 'bypass_warning' | 'trust_prompt' | 'hooks_review' | 'model_migration';
+export const AGENT_STARTUP_SCREENS = ['bypass_warning', 'trust_prompt', 'hooks_review', 'model_migration'] as const;
+export type AgentStartupScreen = typeof AGENT_STARTUP_SCREENS[number];
 
 /** Minimal parsing interface for agent-specific runtime behavior. */
 export interface AgentParser {
@@ -7822,6 +7823,11 @@ export interface AgentParser {
    * output names. See `AgentAdapter.namesStartupScreen`.
    */
   namesStartupScreen?(finalOutput: string): AgentStartupScreen | null;
+  /**
+   * Optional: the startup screen waits on the user and Kangentic does not try to
+   * stop it. See `AgentAdapter.startupScreenWaitsOnUser`.
+   */
+  startupScreenWaitsOnUser?(screen: AgentStartupScreen): boolean;
   /**
    * Optional: whether the agent's plan tool approval hook may answer a
    * permission prompt for this tool. The activity gate waits for the hook's

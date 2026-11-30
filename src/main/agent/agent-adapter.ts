@@ -1588,6 +1588,15 @@ export interface AgentAdapter {
   namesStartupScreen?(finalOutput: string): AgentStartupScreen | null;
 
   /**
+   * Optional: true for a screen `namesStartupScreen` names that waits on the user
+   * and that Kangentic does not try to stop. A session id captured late behind it
+   * is the user's wait, not a missed capture, so its report is not sent (Sentry
+   * DESKTOP-4C). A screen Kangentic writes config to prevent (a folder trust
+   * prompt) answers false: seeing it means that write failed.
+   */
+  startupScreenWaitsOnUser?(screen: AgentStartupScreen): boolean;
+
+  /**
    * Optional: whether a SLASH-prefixed `auto_command` can be verified in this
    * agent's session history. Omitted or `true` means yes.
    *

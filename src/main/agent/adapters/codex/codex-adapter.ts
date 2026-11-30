@@ -1,4 +1,4 @@
-import { codexNamesMissingConversation, codexNamesStartupScreen, describeCodexStartupFailure, identifyCodexUserSetupFailure } from './startup-failure';
+import { codexNamesMissingConversation, codexNamesStartupScreen, codexStartupScreenWaitsOnUser, describeCodexStartupFailure, identifyCodexUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
 import { CodexDetector } from './detector';
 import { CodexCommandBuilder } from './command-builder';
@@ -162,6 +162,11 @@ export class CodexAdapter implements AgentAdapter {
   /** See `startup-failure.ts`. */
   namesStartupScreen(finalOutput: string): AgentStartupScreen | null {
     return codexNamesStartupScreen(finalOutput);
+  }
+
+  /** See `startup-failure.ts`. */
+  startupScreenWaitsOnUser(screen: AgentStartupScreen): boolean {
+    return codexStartupScreenWaitsOnUser(screen);
   }
 
   async detect(overridePath?: string | null, options?: DetectOptions): Promise<AgentInfo> {

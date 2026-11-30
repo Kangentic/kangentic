@@ -57,6 +57,7 @@ import conptyCaptures from '../fixtures/conpty-cmd-failures.json';
 import launchCaptures from '../fixtures/launch-output-captures.json';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
+import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { otherFromOf } from '../../src/main/pty/launch-output-class';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
@@ -2748,6 +2749,47 @@ describe('the session id capture reports', () => {
       const eventTags = reportHandledError.mock.calls[0][1];
       expect(eventTags).toMatchObject({ output_class: 'other' });
       expect(JSON.stringify(eventTags)).not.toContain('Acme');
+    });
+
+    describe('behind a screen that waits on the user', () => {
+      const codex = new CodexAdapter();
+      /** Codex 0.172.0's model migration notice, drawn a row at a time (`codex-startup-failure.test.ts`). */
+      const migrationScreen = '\x1b[?1049h\x1b[2;3HCodex just got an upgrade. Introducing GPT New.\x1b[3;3H› 1. Try new model\x1b[4;3H  2. Use existing model\x1b[5;3Henter/esc confirm · ctrl + c quit';
+      const codexSession = { agentName: 'codex', agentParser: codex as unknown as AgentParser, firstOutputAt: STARTED_AT_MS + 900 };
+
+      it('sends nothing for a late id behind a screen nothing of ours stops, and keeps the agent\'s report', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+          const pastWindow = session({ resuming: false, ...codexSession });
+          noteSessionIdCaptureWindowPassed(pastWindow, null, null, null, { readOutput: async () => migrationScreen });
+          reportSessionIdCaptureOutcome(pastWindow.id, lateByHook, 'running');
+          await flushReportChain();
+          expect(reportHandledError).not.toHaveBeenCalled();
+          expect(warn).toHaveBeenCalledWith(expect.stringMatching(/waited on a model_migration screen/));
+
+          // The drop spent no report: a late id with plain output still sends.
+          await settle({ ...codexSession, id: 'session-2-long-id' }, lateByHook, null, { readOutput: async () => 'Ready.\r\n' });
+          expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent: 'codex', output_class: 'other' });
+        } finally {
+          warn.mockRestore();
+        }
+      });
+
+      it('still sends one whose prompt had reached the agent by the window', async () => {
+        await settle({ ...codexSession, promptObservedAt: STARTED_AT_MS + 2_000 }, lateByHook, null, { readOutput: async () => migrationScreen });
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'startup_screen', startup_screen: 'model_migration' });
+      });
+
+      it('still sends a Claude trust prompt, which Kangentic\'s own trust write exists to stop', async () => {
+        const claude = new ClaudeAdapter();
+        await settle(
+          { agentName: 'claude', agentParser: claude as unknown as AgentParser, firstOutputAt: STARTED_AT_MS + 900 },
+          lateByHook,
+          null,
+          { readOutput: async () => launchCaptures.bashTrustPromptExited },
+        );
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'startup_screen', startup_screen: 'trust_prompt' });
+      });
     });
   });
 
