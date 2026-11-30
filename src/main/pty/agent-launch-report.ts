@@ -61,6 +61,8 @@ import { AgentBatchShimUnresolvedError, AgentCommandTooLongError, AgentStartRefu
 import type { ManagedSession } from './session-registry';
 import { HOST_UNREACHABLE_ERROR_NAME } from '../remote/link/host-unreachable-error';
 import { hostRequestWaitOf, isHostLinkStoppedError } from '../remote/link/host-request-unanswered-error';
+import { HOST_STDERR_SETTLE_MS, hostRequestCauseOf, ptyHostTimeoutFactsOf } from './host/pty-host-request-errors';
+import { lateTimerBucket } from '../utility-process/late-timer';
 
 // Re-exported for the callers that also read this file's report functions. A
 // module that must not reach `electron` imports `launch-output-class.ts` itself.
@@ -369,6 +371,12 @@ export interface LaunchFailure {
   error?: Error;
   /** The error's message is the caller's own fixed sentence, so it may go as written. */
   messageIsFixed?: boolean;
+  /**
+   * Tags only the outcome can give. The report is claimed at once, so no other
+   * stage sends in the gap, and sent once these settle (a pty host request's
+   * late answer, `settledPtyHostTimeoutTags`).
+   */
+  outcomeTags?: Promise<Record<string, string>> | null;
 }
 
 function builtError(stage: LaunchStage, cause: string): Error {
@@ -456,7 +464,82 @@ export function reportLaunchFailure(failure: LaunchFailure): void {
     : isUserConfigurationError(error) || messageIsFixed === true
       ? error
       : fixedMessageCopyOf(error, stage, cause);
-  reportHandledError(sent, eventTags, {}, ['agent-launch', stage, cause]);
+  sendAtOutcome(failure.outcomeTags ?? null, (outcomeTags) => {
+    reportHandledError(sent, { ...eventTags, ...outcomeTags }, {}, ['agent-launch', stage, cause]);
+  });
+}
+
+/** Send now, or once the outcome's tags settle, unless the app is quitting by then. */
+function sendAtOutcome(outcomeTags: Promise<Record<string, string>> | null, send: (tags: Record<string, string>) => void): void {
+  if (!outcomeTags) {
+    send({});
+    return;
+  }
+  void outcomeTags
+    .then((tags) => {
+      if (!isShuttingDown()) send(tags);
+    })
+    .catch((reportError: unknown) => {
+      // report-ok: the reporter itself threw, so there is nothing left to report
+      // through. The failure it was reporting was already shown and counted.
+      console.warn('[AGENT-LAUNCH] A launch report failed:', reportError);
+    });
+}
+
+/**
+ * For a launch that failed on a pty host request with no answer (Sentry
+ * DESKTOP-69, DESKTOP-2P): which request, and how late main's own timer fired.
+ * A late timer says main's loop did not run for most of the budget.
+ */
+export function ptyHostRequestTags(error: unknown): Record<string, string> {
+  const facts = ptyHostTimeoutFactsOf(error);
+  if (!facts) return {};
+  return {
+    ...(HOST_METHOD.test(facts.method) ? { host_method: facts.method } : {}),
+    timer_late: lateTimerBucket(facts.timerLateMs),
+    // An exec waits on the host's one spawn worker, behind every exec ahead of it.
+    ...(facts.execQueue
+      ? { exec_queue_at_send: countBucket(facts.execQueue.atSend), exec_queue_at_timeout: countBucket(facts.execQueue.atTimeout) }
+      : {}),
+  };
+}
+
+/** A count as a fixed word. */
+function countBucket(count: number): string {
+  if (count <= 1) return String(Math.max(0, count));
+  return count <= 4 ? '2-4' : '5+';
+}
+
+function yesNoUnknown(value: boolean | null): string {
+  if (value === null) return 'unknown';
+  return value ? 'yes' : 'no';
+}
+
+/**
+ * What became of a pty host request main gave up on, read at its outcome: how
+ * it ended and after how long, when its caller waited for the late answer, and
+ * whether the host's watchdog wrote a held line since the send. The stderr is
+ * read `HOST_STDERR_SETTLE_MS` after the outcome, so a line written during the
+ * hold has landed. Null for any other error. Never rejects.
+ */
+export function settledPtyHostTimeoutTags(error: unknown): Promise<Record<string, string>> | null {
+  const facts = ptyHostTimeoutFactsOf(error);
+  if (!facts) return null;
+  const answered = facts.lateAnswer ?? Promise.resolve(null);
+  return answered.then((answer) => new Promise<Record<string, string>>((resolve) => {
+    const settle = setTimeout(() => {
+      resolve({
+        ...(answer
+          ? {
+            host_answered: answer.outcome,
+            host_answered_after: answer.answeredAfterMs === null ? 'none' : secondsBucket(answer.answeredAfterMs),
+          }
+          : {}),
+        host_held: yesNoUnknown(facts.hostHeld()),
+      });
+    }, HOST_STDERR_SETTLE_MS);
+    settle.unref();
+  }));
 }
 
 /** A class name, so a value here cannot carry a message. */
@@ -525,7 +608,10 @@ function setupScriptTags(error: WorktreeSetupScriptError): Record<string, string
  * than joining that path's generic one and spending its one event per run.
  */
 function preflightCauseOf(cause: string, error: unknown): string {
-  return error instanceof AgentBatchShimUnresolvedError ? 'batch_shim_unresolved' : cause;
+  if (error instanceof AgentBatchShimUnresolvedError) return 'batch_shim_unresolved';
+  // A pty host request with no answer, whichever step waited on it (DESKTOP-2P
+  // read `agent_start`, with nothing to say a request was involved).
+  return hostRequestCauseOf(error) ?? cause;
 }
 
 /**
@@ -644,6 +730,7 @@ export function reportPreflightFailure(failure: PreflightFailure): void {
       ...preflightTagsOf({ agent, agentCliVersion, startPath }),
       ...errorShapeTags(error),
       ...hostRequestWaitTags(error),
+      ...ptyHostRequestTags(error),
     };
     const excluded = isUserConfigurationError(error);
     if (excluded && alreadyCounted !== true) trackEvent('spawn_failed', { agent: tags.agent, reason: cause });
@@ -652,6 +739,7 @@ export function reportPreflightFailure(failure: PreflightFailure): void {
       cause,
       tags,
       ...(error instanceof Error ? { error } : {}),
+      outcomeTags: settledPtyHostTimeoutTags(error),
     });
   } catch (reportError) {
     // report-ok: the reporter itself threw, so there is nothing left to report through.

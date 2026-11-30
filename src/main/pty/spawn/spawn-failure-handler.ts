@@ -92,6 +92,7 @@ export function handleSpawnFailure(
     }),
     remoteLinkRefusal: isRemoteLinkRefusal(err),
     ...(remoteStep ? { remoteStep } : {}),
+    error: err,
   });
 
   // Print the raw error in the terminal, whatever its shape.

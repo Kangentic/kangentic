@@ -50,7 +50,7 @@ import {
   type ToPtyHostMessage,
   fromPtyHostError,
 } from './protocol';
-import { PtyHostExitedError, PtyHostTimeoutError } from './pty-host-request-errors';
+import { HOST_STDERR_SETTLE_MS, PtyHostExitedError, PtyHostTimeoutError, noteTimeoutFacts } from './pty-host-request-errors';
 import {
   recordPtyHostStallAtQuit,
   reportPtyHostHeartbeatStall,
@@ -86,7 +86,7 @@ export const HEARTBEAT_LATE_TIMER_MS = MAIN_TIMER_LATE_MS;
 /** How long a late beat's end waits before it reads the host's stderr. Main resumes with its
  *  overdue timers, the threshold and the ping's timeout, before it reads the pipe, so the line
  *  the watchdog wrote during the hold lands after them. */
-export const LATE_BEAT_SETTLE_MS = 1_000;
+export const LATE_BEAT_SETTLE_MS = HOST_STDERR_SETTLE_MS;
 /** Late answers kept waiting at once. A live host whose reap hung never answers,
  *  so past this the oldest entry goes rather than one per reap for the run. */
 const MAX_LATE_RESULTS = 64;
@@ -124,7 +124,34 @@ interface PendingRequest {
   reject: (error: Error) => void;
   /** Where the answer goes if it arrives after the budget ran out. */
   onLateResult?: (result: unknown) => void;
-  timer: ReturnType<typeof setTimeout>;
+  /** Told when the late answer is an error. */
+  onLateError?: () => void;
+  /** Told when the host that owed the late answer exits first. */
+  onLateLost?: () => void;
+  /** Undefined only between the entry's creation and its first arming. */
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** Wall-clock time the current timer was armed, so its firing can say how late it was. */
+  armedAt: number;
+  /** Its timer gives a queued answer one turn and a late firing a second budget (`lateTimerGuard`). */
+  guarded: boolean;
+  /** The timer already fired late once and was given its budget again (`MAIN_TIMER_LATE_MS`). */
+  rearmed: boolean;
+  /** The host's stderr when the request was sent. Kept here because a host restart replaces `childStderr`. */
+  stderrTail: StderrTail | null;
+  /** `StderrTail.watchdogLinesSeen` at the send, so a timeout can say whether the host was held after it. */
+  watchdogLinesSeenBefore: number;
+  /** For an `exec`, the other execs waiting when it was sent (`PtyHostTimeoutFacts.execQueue`). */
+  execsWaitingAtSend: number;
+}
+
+/** Methods the host runs on its one spawn worker, which a timed-out one may have queued behind. */
+const SPAWN_WORKER_METHOD: PtyHostMethod = 'exec';
+
+/** A late answer main still waits for: where it goes, who to tell if it is an error, and if its host dies first. */
+interface LateResultWaiter {
+  onLateResult: (result: unknown) => void;
+  onLateError?: () => void;
+  onLateLost?: () => void;
 }
 
 /** One heartbeat's ping, from its send until it settles. */
@@ -173,7 +200,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
    * An entry goes when its answer arrives, with the host that owed it, or as
    * the oldest once `MAX_LATE_RESULTS` are waiting.
    */
-  private readonly lateResults = new Map<number, (result: unknown) => void>();
+  private readonly lateResults = new Map<number, LateResultWaiter>();
   private nextRequestId = 1;
   private listener: ((event: PtyHostEvent) => void) | null = null;
   private lifecycle: PtyHostLifecycleListener | null = null;
@@ -266,57 +293,128 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     this.nextRequestId += 1;
     return new Promise<PtyHostRequestMap[M]['result']>((resolve, reject) => {
       const budgetMs = options?.timeoutMs ?? REQUEST_TIMEOUT_MS;
-      this.pending.set(requestId, {
+      const entry: PendingRequest = {
         method,
         budgetMs,
         resolve: resolve as (result: unknown) => void,
         reject,
         onLateResult: options?.onLateResult as ((result: unknown) => void) | undefined,
-        timer: this.armTimer(requestId, budgetMs),
-      });
+        onLateError: options?.onLateError,
+        onLateLost: options?.onLateLost,
+        timer: undefined,
+        armedAt: 0,
+        guarded: options?.lateTimerGuard !== false,
+        rearmed: false,
+        stderrTail: null,
+        watchdogLinesSeenBefore: 0,
+        execsWaitingAtSend: method === SPAWN_WORKER_METHOD ? this.execsWaiting() : 0,
+      };
+      this.pending.set(requestId, entry);
+      this.armTimer(requestId, entry);
       const message: PtyHostRequest<M> = { type: 'request', id: requestId, method, params };
       this.send(message);
+      // Read after the send, which forks a host that was not up yet. Null while a restart waits.
+      entry.stderrTail = this.childStderr;
+      entry.watchdogLinesSeenBefore = this.childStderr?.watchdogLinesSeen() ?? 0;
     });
   }
 
   /**
-   * A request's timeout. A request still queued for a host that is down never
-   * reached a running one, so it fails as a lost host, not a slow one: the
-   * task reap reports the two apart (`host_exited`, `host_timeout`). A running
-   * host keeps working on a request that timed out, so a caller that asked for
-   * its late answer still gets it.
+   * Arm a request's timeout on its entry. The timer runs on main's loop, so when
+   * main itself did not run for most of the budget (a held loop, a swapped-out
+   * or descheduled app), it measured main, not the host (Sentry DESKTOP-69). Every
+   * firing first gives an answer queued behind it one turn: a utility-process
+   * message is its own task on main's loop, and one that arrived while main was
+   * held can still be waiting behind this timer. A timer that fired over
+   * `MAIN_TIMER_LATE_MS` late is armed again once, as the retrieval worker's ready
+   * timer is. That only lengthens main's wait: the host sizes a ConPTY retry from
+   * the spawn's own send (`retryWindowMs`), on its own clock. It reads the wall
+   * clock on purpose: a sleep inside the budget reads as late too, and the host
+   * slept as well.
    */
-  private armTimer(requestId: number, budgetMs: number): ReturnType<typeof setTimeout> {
+  private armTimer(requestId: number, entry: PendingRequest): void {
+    entry.armedAt = Date.now();
+    const budgetMs = entry.budgetMs;
     const timer = setTimeout(() => {
-      const entry = this.pending.get(requestId);
-      if (!entry) return;
-      this.pending.delete(requestId);
-      const neverPosted = this.queuedWhileDown.some(({ message }) => message.type === 'request' && message.id === requestId);
-      if (neverPosted) {
-        entry.reject(new PtyHostExitedError(`The pty host exited and did not answer ${entry.method} in time`));
-        return;
-      }
-      if (entry.onLateResult) {
-        this.lateResults.set(requestId, entry.onLateResult);
-        if (this.lateResults.size > MAX_LATE_RESULTS) {
-          const oldestId = this.lateResults.keys().next().value;
-          if (oldestId !== undefined) this.lateResults.delete(oldestId);
-        }
-      }
-      entry.reject(new PtyHostTimeoutError(entry.method));
+      const lateMs = Math.max(0, Date.now() - entry.armedAt - budgetMs);
+      if (entry.guarded) setImmediate(() => this.onRequestTimer(requestId, timer, lateMs));
+      else this.onRequestTimer(requestId, timer, lateMs);
     }, budgetMs);
     timer.unref();
-    return timer;
+    entry.timer = timer;
   }
 
-  /** Hand a late answer to the caller that asked for it, once. An error answer has nothing to report. */
+  /**
+   * A request's timeout, one turn after its timer fired. A request still queued
+   * for a host that is down never reached a running one, so it fails as a lost
+   * host, not a slow one: the task reap reports the two apart (`host_exited`,
+   * `host_timeout`). A running host keeps working on a request that timed out, so
+   * a caller that asked for its late answer still gets it.
+   */
+  private onRequestTimer(requestId: number, timer: ReturnType<typeof setTimeout>, lateMs: number): void {
+    const entry = this.pending.get(requestId);
+    // Answered during the turn, or given its budget back by `batch-started` since.
+    if (!entry || entry.timer !== timer) return;
+    if (entry.guarded && lateMs > MAIN_TIMER_LATE_MS && !entry.rearmed) {
+      entry.rearmed = true;
+      console.info(`[pty-host] the ${entry.method} request's timer fired ${Math.round(lateMs / 1000)} s late; main's loop did not run, waiting again`);
+      this.armTimer(requestId, entry);
+      return;
+    }
+    this.pending.delete(requestId);
+    const neverPosted = this.queuedWhileDown.some(({ message }) => message.type === 'request' && message.id === requestId);
+    if (neverPosted) {
+      entry.reject(new PtyHostExitedError(`The pty host exited and did not answer ${entry.method} in time`));
+      return;
+    }
+    if (entry.onLateResult) {
+      this.lateResults.set(requestId, { onLateResult: entry.onLateResult, onLateError: entry.onLateError, onLateLost: entry.onLateLost });
+      if (this.lateResults.size > MAX_LATE_RESULTS) {
+        const oldestId = this.lateResults.keys().next().value;
+        if (oldestId !== undefined) this.lateResults.delete(oldestId);
+      }
+    }
+    const error = new PtyHostTimeoutError(entry.method);
+    const { stderrTail, watchdogLinesSeenBefore } = entry;
+    noteTimeoutFacts(error, {
+      method: entry.method,
+      timerLateMs: lateMs,
+      hostHeld: () => (stderrTail ? stderrTail.watchdogLinesSeen() > watchdogLinesSeenBefore : null),
+      lateAnswer: null,
+      // This one is already out of `pending`, so the count is of the others.
+      execQueue: entry.method === SPAWN_WORKER_METHOD ? { atSend: entry.execsWaitingAtSend, atTimeout: this.execsWaiting() } : null,
+    });
+    entry.reject(error);
+  }
+
+  /** Exec requests main is still waiting on the host for. */
+  private execsWaiting(): number {
+    let count = 0;
+    for (const entry of this.pending.values()) {
+      if (entry.method === SPAWN_WORKER_METHOD) count += 1;
+    }
+    return count;
+  }
+
+  /**
+   * Hand a late answer to the caller that asked for it, once. An error answer has
+   * no result to pass on, so only `onLateError` hears of it: a spawn's report says
+   * the host answered late with an error, not that it never answered.
+   */
   private deliverLateResult(requestId: number, ok: boolean, result: unknown): void {
-    const onLateResult = this.lateResults.get(requestId);
-    if (!onLateResult) return;
+    const waiter = this.lateResults.get(requestId);
+    if (!waiter) return;
     this.lateResults.delete(requestId);
-    if (!ok) return;
+    if (!ok) {
+      try {
+        waiter.onLateError?.();
+      } catch (error) {
+        sessionManagerReporter.report(error, { tags: { stage: 'late_answer_error' } });
+      }
+      return;
+    }
     try {
-      onLateResult(result);
+      waiter.onLateResult(result);
     } catch (error) {
       // A reap or a Stop that timed out still ran in the host. Its late answer
       // is the only word of what it killed, so the toast and the Done worktree
@@ -337,7 +435,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     for (const [requestId, entry] of this.pending) {
       if (entry.method !== method) continue;
       clearTimeout(entry.timer);
-      entry.timer = this.armTimer(requestId, entry.budgetMs);
+      this.armTimer(requestId, entry);
     }
   }
 
@@ -469,8 +567,16 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
       entry.reject(lost);
       this.pending.delete(requestId);
     }
-    // The late answers this host owed died with it.
+    // The late answers this host owed died with it. A caller waiting on one is told now, not at its bound.
+    const lostWaiters = [...this.lateResults.values()];
     this.lateResults.clear();
+    for (const waiter of lostWaiters) {
+      try {
+        waiter.onLateLost?.();
+      } catch (error) {
+        sessionManagerReporter.report(error, { tags: { stage: 'late_answer_lost' } });
+      }
+    }
     if (this.shuttingDown) return;
     this.lostSinceReady = true;
     console.error(`[pty-host] exited unexpectedly (code ${exitCode}); every terminal it held has ended`);
@@ -571,7 +677,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
         console.warn(`[pty-host] has not answered a heartbeat for ${HEARTBEAT_UNRESPONSIVE_MS / 1000} s; terminals may be stalled`);
       }, HEARTBEAT_UNRESPONSIVE_MS);
       warnTimer.unref();
-      this.request('ping', {}).then(() => {
+      this.request('ping', {}, { lateTimerGuard: false }).then(() => {
         const elapsedMs = Date.now() - beat.startedAt;
         if (beat.stalled) console.warn(`[pty-host] answered a heartbeat after ${elapsedMs} ms`);
         this.endStall(beat, 'answered', elapsedMs);

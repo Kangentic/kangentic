@@ -24,7 +24,7 @@
 import { reportHandledError, type ErrorReportContexts } from '../analytics/error-reporting';
 import { sanitizeErrorMessage } from '../analytics/analytics';
 import { redactPaths } from '../../shared/sentry-breadcrumbs';
-import { PtyHostExitedError, PtyHostTimeoutError } from './host/pty-host-request-errors';
+import { hostRequestCauseOf } from './host/pty-host-request-errors';
 import type { ToolFailureCause } from './process-tag/process-scan';
 import type { ReapFailureCode, ReapPass } from './process-tag/tagged-reap';
 
@@ -42,9 +42,7 @@ export type TaskReapFailure = ReapFailureCode | HostRequestFailure | 'wsl_error'
 
 /** The code for a rejected host request, by the transport's error type and never its message. */
 export function hostFailureCodeOf(error: unknown): HostRequestFailure {
-  if (error instanceof PtyHostTimeoutError) return 'host_timeout';
-  if (error instanceof PtyHostExitedError) return 'host_exited';
-  return 'host_error';
+  return hostRequestCauseOf(error) ?? 'host_error';
 }
 
 /** `reap`: a terminal transition or the startup sweep. `stop`: the user's Stop on one listed process. */

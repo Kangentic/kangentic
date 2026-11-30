@@ -42,6 +42,14 @@ import type { AgentExitWaitResult } from './exited-root-wait';
 import type { AppNapCheckResult } from '../../platform/app-nap-activity';
 import { SPAWN_REQUEST_TIMEOUT_MS } from './root-pid-gate';
 import { sessionManagerReporter } from '../session-manager-report';
+import { ptyHostTimeoutFactsOf, type PtyHostLateAnswer } from './pty-host-request-errors';
+
+/**
+ * How long a spawn main gave up on waits for the host's late answer before its
+ * report says none came. A swapped-out host that resumes answers within seconds;
+ * one still silent a minute on is held, or its fork hung.
+ */
+export const LATE_SPAWN_ANSWER_BOUND_MS = 60_000;
 
 /** A listener registration that can be undone. */
 export interface PtyDisposable {
@@ -96,6 +104,17 @@ export interface PtyHostRequestOptions<Result> {
    * never for a request no running host had, or once the host that had it exits.
    */
   onLateResult?: (result: Result) => void;
+  /** Called at most once, when the host that owed a late answer exits before it sends one. */
+  onLateLost?: () => void;
+  /** Called at most once, when the late answer is an error (never passed to `onLateResult`). */
+  onLateError?: () => void;
+  /**
+   * False to reject the moment the budget runs out: no turn for an answer queued
+   * behind the timer, and no second budget for a timer that fired late. The
+   * heartbeat's ping judges a late timer itself (`HEARTBEAT_LATE_TIMER_MS`), so
+   * its rejection must stay where the stall report expects it.
+   */
+  lateTimerGuard?: boolean;
 }
 
 export interface PtyHostTransport {
@@ -561,10 +580,27 @@ export class PtyHostClient {
     const ptyId = this.nextPtyId;
     this.nextPtyId += 1;
     let result: PtyHostSpawnResult;
+    const sentAtMs = Date.now();
+    // How a spawn main gave up on ended, for its report (Sentry DESKTOP-69): the
+    // host answered late, died first, or said nothing within the bound.
+    let settleLateAnswer: ((answer: PtyHostLateAnswer) => void) | null = null;
+    const lateAnswer = new Promise<PtyHostLateAnswer>((resolve) => {
+      settleLateAnswer = (answer) => {
+        settleLateAnswer = null;
+        resolve(answer);
+      };
+    });
     try {
       // The budget the host sizes a retry of a never-connected ConPTY against,
       // counted from this send.
-      result = await this.transport.request('spawn', { ...params, ptyId, sentAtMs: Date.now() }, { timeoutMs: SPAWN_REQUEST_TIMEOUT_MS });
+      result = await this.transport.request('spawn', { ...params, ptyId, sentAtMs }, {
+        timeoutMs: SPAWN_REQUEST_TIMEOUT_MS,
+        // The PTY it started is killed below; the answer only says the host did answer, and when.
+        onLateResult: () => settleLateAnswer?.({ outcome: 'late', answeredAfterMs: Date.now() - sentAtMs }),
+        onLateLost: () => settleLateAnswer?.({ outcome: 'host_exited', answeredAfterMs: null }),
+        // A fork that hung and then failed: the host did answer, with an error.
+        onLateError: () => settleLateAnswer?.({ outcome: 'late_error', answeredAfterMs: Date.now() - sentAtMs }),
+      });
     } catch (error) {
       // report-ok: returned as a failed spawn, which performSpawn hands to
       // handleSpawnFailure, and that reports it through recordSpawnFailure.
@@ -573,7 +609,13 @@ export class PtyHostClient {
       // it (commands keep their order, and an unknown ptyId is a no-op). To the
       // session this is a spawn that failed, and it is reported as one: a
       // throw here skipped the failure path and left a promoted queue row
-      // `queued` for good.
+      // `queued` for good. A timeout's report waits for the late answer.
+      const facts = ptyHostTimeoutFactsOf(error);
+      if (facts) {
+        facts.lateAnswer = lateAnswer;
+        const bound = setTimeout(() => settleLateAnswer?.({ outcome: 'none', answeredAfterMs: null }), LATE_SPAWN_ANSWER_BOUND_MS);
+        bound.unref();
+      }
       this.transport.post({ type: 'kill', ptyId });
       return { ok: false, error: error instanceof Error ? error : new Error(String(error)), previousScrollback: '' };
     }

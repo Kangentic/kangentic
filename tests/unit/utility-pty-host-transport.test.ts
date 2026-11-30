@@ -108,14 +108,37 @@ import { recordRelayedSyncSpan, relayLagRecord } from '../../src/main/diagnostic
 import type { PtyHostTransport } from '../../src/main/pty/host/pty-host-client';
 import type { MessagePortMain } from 'electron';
 import { UtilityRestartPolicy, resetUtilityCrashTelemetryForTests } from '../../src/main/utility-process/restart-policy';
-import { PtyHostExitedError, PtyHostTimeoutError } from '../../src/main/pty/host/pty-host-request-errors';
+import { PtyHostExitedError, PtyHostTimeoutError, ptyHostTimeoutFactsOf } from '../../src/main/pty/host/pty-host-request-errors';
+import type { PtyHostSpawnParams } from '../../src/main/pty/host/protocol';
 import { reportPtyHostStallFromLastRun, resetPtyHostReports } from '../../src/main/pty/host/pty-host-report';
 import type { StopProcessRequest, StopProcessResult, TaggedReapRequest, TaggedReapResult } from '../../src/main/pty/process-tag/tagged-reap';
 
 const REAP_REQUEST: TaggedReapRequest = { tasks: [], mainPid: 1, stop: true };
 const EMPTY_REAP: TaggedReapResult = { killedPids: [], unreadableCount: 0, failureReason: null, failureCode: null, failurePass: null, failureCause: null, entries: [] };
 const STOP_REQUEST: StopProcessRequest = { pid: 4242, startKey: 'start-4242', mainPid: 1 };
-const STOP_ANSWER: StopProcessResult = { outcome: 'stopped', failureCode: null, failurePass: null, failureCause: null, failureReason: null };
+const SPAWN_REQUEST: PtyHostSpawnParams = {
+  ptyId: 1,
+  sessionId: 'session-1',
+  projectId: 'project-1',
+  agentName: null,
+  transient: false,
+  file: '/bin/bash',
+  args: [],
+  cwd: '/mock/project',
+  env: {},
+  cols: 80,
+  rows: 24,
+  carryoverFromSessionId: null,
+  agentSessionIdKnown: false,
+};
+const STOP_ANSWER: StopProcessResult ={ outcome: 'stopped', failureCode: null, failurePass: null, failureCause: null, failureReason: null };
+
+/**
+ * The turn a request's fired timer gives an answer queued behind it (`setImmediate`)
+ * before it rejects. The fake clock runs an immediate scheduled during a tick 1 ms
+ * later, so a test that runs a budget out advances this much past it.
+ */
+const REQUEST_TIMER_TURN_MS = 1;
 
 function latestChild(): FakeChild {
   const child = forks[forks.length - 1];
@@ -224,7 +247,7 @@ describe('UtilityPtyHostTransport', () => {
     const { transport } = makeTransport();
     const stuck = transport.request('getOutputPeek', { sessionId: 's' });
     const assertion = expect(stuck).rejects.toThrow(/did not answer getOutputPeek/);
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
     await assertion;
   });
 
@@ -306,7 +329,7 @@ describe('UtilityPtyHostTransport', () => {
     const expired = transport.request('getOutputPeek', { sessionId: 'expired' }, { timeoutMs: 100 });
     const survivor = transport.request('getDiagnostics', {});
     const expiredAssertion = expect(expired).rejects.toThrow(/did not answer getOutputPeek/);
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(100 + REQUEST_TIMER_TURN_MS);
     await expiredAssertion;
     expect(forks).toHaveLength(2);
 
@@ -1165,7 +1188,7 @@ describe('UtilityPtyHostTransport', () => {
       const { transport } = makeTransport();
       const stuck = transport.request('reapTaggedProcesses', REAP_REQUEST, { timeoutMs: 15_000 });
       const assertion = expect(stuck).rejects.toBeInstanceOf(PtyHostTimeoutError);
-      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
       await assertion;
       await expect(stuck).rejects.toThrow('The pty host did not answer reapTaggedProcesses in time');
     });
@@ -1189,9 +1212,146 @@ describe('UtilityPtyHostTransport', () => {
       latestChild().emit('exit', 1);
       const queued = transport.request('reapTaggedProcesses', REAP_REQUEST, { timeoutMs: 100 });
       const assertion = expect(queued).rejects.toBeInstanceOf(PtyHostExitedError);
-      await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(100 + REQUEST_TIMER_TURN_MS);
       await assertion;
       expect(forks).toHaveLength(2);
+    });
+
+    it('rejects a request whose on-time timer ran out, stamped with its method and an on-time timer', async () => {
+      const { transport } = makeTransport();
+      const stuck = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000 });
+      const caught = stuck.catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      const error = await caught;
+      expect(error).toBeInstanceOf(PtyHostTimeoutError);
+      const facts = ptyHostTimeoutFactsOf(error);
+      expect(facts?.method).toBe('spawn');
+      expect(facts?.timerLateMs).toBeLessThan(1_000);
+      expect(facts?.hostHeld()).toBe(false);
+    });
+
+    // Sentry DESKTOP-69: a spawn timed out at 15 s on a machine whose swap was
+    // nearly full. A utility-process message is its own task on main's loop, so an
+    // answer that arrived while main was held can still be queued behind the timer.
+    it('resolves a request whose answer is queued behind its timer', async () => {
+      const { transport } = makeTransport();
+      const request = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000 });
+      const child = latestChild();
+      const requestId = lastRequestId(child);
+      // Registered after the request's timer, at the same deadline, so it runs
+      // right after the timer fires: an answer waiting in the same turn.
+      setTimeout(() => reply(child, requestId, { ok: true, pid: 4321 }), 15_000);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(request).resolves.toEqual({ ok: true, pid: 4321 });
+    });
+
+    // The DESKTOP-69 shape: main was held past the budget, the host had already
+    // answered, and the answer waits behind the timer that fired late.
+    it('resolves a request whose timer fired late with its answer queued behind it', async () => {
+      const { transport } = makeTransport();
+      const request = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000 });
+      const child = latestChild();
+      const requestId = lastRequestId(child);
+      setTimeout(() => reply(child, requestId, { ok: true, pid: 5150 }), 15_000);
+      vi.setSystemTime(Date.now() + 20_000);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(request).resolves.toEqual({ ok: true, pid: 5150 });
+    });
+
+    it('waits again once when its timer fired far past the budget, then rejects with how late the second firing was', async () => {
+      const { transport } = makeTransport();
+      const stuck = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000 });
+      const caught = stuck.catch((error: unknown) => error);
+      // Main did not run for 35 s past the budget: the first firing is 35 s late.
+      vi.setSystemTime(Date.now() + 35_000);
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      let settled = false;
+      void caught.then(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(false);
+      // The second budget runs on time, and the request fails as a slow host.
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      const error = await caught;
+      expect(error).toBeInstanceOf(PtyHostTimeoutError);
+      expect(ptyHostTimeoutFactsOf(error)?.timerLateMs).toBeLessThan(1_000);
+    });
+
+    it('answers a request re-armed after a late timer when the host replies during the second budget', async () => {
+      const { transport } = makeTransport();
+      const request = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000 });
+      const child = latestChild();
+      vi.setSystemTime(Date.now() + 35_000);
+      // The late firing's turn passes with no answer, so it waits a second budget.
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      await vi.advanceTimersByTimeAsync(10_000);
+      reply(child, lastRequestId(child), { ok: true, pid: 99 });
+      await expect(request).resolves.toEqual({ ok: true, pid: 99 });
+    });
+
+    // DESKTOP-2P may have been an exec (the CLI version check), which the host runs
+    // on one spawn worker behind every exec ahead of it.
+    it('counts the other execs waiting when a timed-out exec was sent and when it timed out', async () => {
+      const { transport } = makeTransport();
+      const exec = (timeoutMs: number): Promise<unknown> => transport.request('exec', { kind: 'execFile', file: 'git', args: [], options: {} }, { timeoutMs });
+      const ahead = [exec(60_000), exec(60_000)];
+      const stuck = exec(15_000);
+      const caught = stuck.catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(5_000);
+      const behind = [exec(60_000), exec(60_000), exec(60_000)];
+      const quiet = [...ahead, ...behind].map((request) => request.catch(() => undefined));
+      const child = latestChild();
+      reply(child, lastRequestId(child) - 5, { ok: true, stdout: '', stderr: '' });
+      await vi.advanceTimersByTimeAsync(10_000 + REQUEST_TIMER_TURN_MS);
+      const facts = ptyHostTimeoutFactsOf(await caught);
+      // Two ahead of it at the send; at its timeout one of those answered and three came after.
+      expect(facts?.execQueue).toEqual({ atSend: 2, atTimeout: 4 });
+      await vi.advanceTimersByTimeAsync(60_000);
+      await Promise.all(quiet);
+    });
+
+    it('carries no exec queue for any other method', async () => {
+      const { transport } = makeTransport();
+      const caught = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000 }).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      expect(ptyHostTimeoutFactsOf(await caught)?.execQueue).toBeNull();
+    });
+
+    it('says the host was held when its watchdog wrote a line after the send', async () => {
+      const { transport } = makeTransport();
+      transport.start();
+      const stuck = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000 });
+      const caught = stuck.catch((error: unknown) => error);
+      stderrTails[stderrTails.length - 1].text = '[pty-host] event loop held 6000 ms in pty:spawn\n';
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      expect(ptyHostTimeoutFactsOf(await caught)?.hostHeld()).toBe(true);
+    });
+
+    it('tells a caller waiting on a late answer that it came back an error, and passes no result on', async () => {
+      const { transport } = makeTransport();
+      const onLateResult = vi.fn();
+      const onLateError = vi.fn();
+      const stuck = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000, onLateResult, onLateError });
+      const child = latestChild();
+      const requestId = lastRequestId(child);
+      const assertion = expect(stuck).rejects.toBeInstanceOf(PtyHostTimeoutError);
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      await assertion;
+      child.emit('message', { type: 'reply', id: requestId, ok: false, error: { message: 'fork failed' } });
+      expect(onLateError).toHaveBeenCalledTimes(1);
+      expect(onLateResult).not.toHaveBeenCalled();
+    });
+
+    it('tells a caller waiting on a late answer when the host that owed it exits', async () => {
+      const { transport } = makeTransport();
+      transport.start();
+      const onLateLost = vi.fn();
+      const stuck = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000, onLateResult: vi.fn(), onLateLost });
+      const assertion = expect(stuck).rejects.toBeInstanceOf(PtyHostTimeoutError);
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      await assertion;
+      expect(onLateLost).not.toHaveBeenCalled();
+      latestChild().emit('exit', 1);
+      expect(onLateLost).toHaveBeenCalledTimes(1);
     });
 
     it('rejects a host error reply as a plain error, even one whose text reads like a timeout', async () => {
@@ -1258,7 +1418,7 @@ describe('UtilityPtyHostTransport', () => {
       // The second's batch started at 14 s and never finishes.
       await vi.advanceTimersByTimeAsync(14_999);
       expect(secondSettled).toBe(false);
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(1 + REQUEST_TIMER_TURN_MS);
       await secondAssertion;
     });
 
@@ -1272,7 +1432,7 @@ describe('UtilityPtyHostTransport', () => {
       await vi.advanceTimersByTimeAsync(10_000);
       child.emit('message', { type: 'batch-started', method: 'stopReportedProcess' });
       // The reap's budget still runs from its send; the Stop's restarted at 10 s.
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(5_000 + REQUEST_TIMER_TURN_MS);
       await reapAssertion;
       reply(child, stopId, STOP_ANSWER);
       await expect(stop).resolves.toEqual(STOP_ANSWER);
@@ -1290,7 +1450,7 @@ describe('UtilityPtyHostTransport', () => {
       const child = latestChild();
       const requestId = lastRequestId(child);
       const assertion = expect(request).rejects.toBeInstanceOf(PtyHostTimeoutError);
-      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
       await assertion;
       expect(lateResults).toEqual([]);
 
@@ -1310,7 +1470,7 @@ describe('UtilityPtyHostTransport', () => {
       const orphaned = transport.request('reapTaggedProcesses', REAP_REQUEST, { timeoutMs: 100, onLateResult });
       const orphanedId = lastRequestId(firstChild);
       const assertions = [expect(failing).rejects.toBeInstanceOf(PtyHostTimeoutError), expect(orphaned).rejects.toBeInstanceOf(PtyHostTimeoutError)];
-      await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(100 + REQUEST_TIMER_TURN_MS);
       await Promise.all(assertions);
 
       firstChild.emit('message', { type: 'reply', id: failingId, ok: false, error: { message: 'the scan failed' } });
@@ -1332,7 +1492,7 @@ describe('UtilityPtyHostTransport', () => {
       const onLateResult = vi.fn();
       const queued = transport.request('reapTaggedProcesses', REAP_REQUEST, { timeoutMs: 100, onLateResult });
       const assertion = expect(queued).rejects.toBeInstanceOf(PtyHostExitedError);
-      await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(100 + REQUEST_TIMER_TURN_MS);
       await assertion;
       // The restart does not post it (its caller was told it failed), so no host owes an answer.
       await vi.advanceTimersByTimeAsync(1_000);
@@ -1350,7 +1510,7 @@ describe('UtilityPtyHostTransport', () => {
       const child = latestChild();
       const requestId = lastRequestId(child);
       const assertion = expect(request).rejects.toBeInstanceOf(PtyHostTimeoutError);
-      await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(100 + REQUEST_TIMER_TURN_MS);
       await assertion;
 
       expect(() => reply(child, requestId, EMPTY_REAP)).not.toThrow();
@@ -1376,7 +1536,7 @@ describe('UtilityPtyHostTransport', () => {
         // Attached before the timers run, so no rejection is ever unhandled.
         assertions.push(expect(request).rejects.toBeInstanceOf(PtyHostTimeoutError));
       }
-      await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(100 + REQUEST_TIMER_TURN_MS);
       await Promise.all(assertions);
 
       const child = latestChild();

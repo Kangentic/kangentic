@@ -8,7 +8,9 @@ import { redactPaths } from '../../../shared/sentry-breadcrumbs';
 import { parseWslShellSpec } from '../process-tag/task-process-tag';
 import { childProcessEnv } from '../../shared/child-env';
 import { PTY_OUTPUT_NOT_CONNECTED_CODE } from '../host/root-pid-gate';
-import { claimLaunchReport, shellLabelOf, type LaunchTags } from '../agent-launch-report';
+import { claimLaunchReport, ptyHostRequestTags, settledPtyHostTimeoutTags, shellLabelOf, type LaunchTags } from '../agent-launch-report';
+import { hostRequestCauseOf } from '../host/pty-host-request-errors';
+import { isShuttingDown } from '../../shutdown-state';
 
 /** Shell executable + args, split from a user-facing shell spec. */
 export interface ShellInvocation {
@@ -400,6 +402,8 @@ export function recordSpawnFailure(params: {
   remoteLinkRefusal?: boolean;
   /** Set for a spawn on an SSH host: the call that failed there. */
   remoteStep?: RemoteSpawnStep;
+  /** The thrown error, read for a pty host request that got no answer (`hostRequestCauseOf`). */
+  error?: unknown;
 }): void {
   // A host spawn's file is the host-login placeholder, which the shell list would read as `other`.
   const shell = params.remoteStep ? 'host_login' : shellLabelOf(params.shellExe);
@@ -429,9 +433,12 @@ export function recordSpawnFailure(params: {
   // ConPTY whose output never connected is reported from its own line, under
   // its own type, to open its own issue rather than share one with a real
   // CreateProcessW failure.
+  // A pty host that did not answer the spawn, or exited first, is not a spawn
+  // node-pty refused, so it gets its own cause (Sentry DESKTOP-69 read `other`).
+  const hostCause = hostRequestCauseOf(params.error);
   const tags = claimLaunchReport({
     stage: 'pty_spawn',
-    cause: params.diagnostic.kind,
+    cause: hostCause ?? params.diagnostic.kind,
     tags: {
       ...params.launchTags,
       shell,
@@ -439,6 +446,7 @@ export function recordSpawnFailure(params: {
       shellExists: existsTag(params.diagnostic.shellExists),
       cwdExists: existsTag(params.diagnostic.cwdExists),
       ...(params.remoteStep ? { remote_step: params.remoteStep } : {}),
+      ...ptyHostRequestTags(params.error),
     },
   });
   if (!tags) return;
@@ -446,6 +454,28 @@ export function recordSpawnFailure(params: {
   // first space (`C:\Users\First Last\...` left `Last\...`) and knows only a few
   // POSIX roots, and once a path's prefix is cut `beforeSend` cannot match the rest.
   const message = sanitizeErrorMessage(redactPaths(params.diagnostic.errorMessage));
+  if (hostCause) {
+    // Its own type and line, so it opens its own issue. Claimed above and sent at
+    // the outcome: once the host answered late, died, or said nothing within the
+    // bound, and its watchdog's stderr has landed (`settledPtyHostTimeoutTags`).
+    const hostError = new Error(message);
+    hostError.name = hostCause === 'host_timeout' ? 'PtyHostTimeoutError' : 'PtyHostExitedError';
+    const outcomeTags = settledPtyHostTimeoutTags(params.error);
+    if (!outcomeTags) {
+      reportHandledError(hostError, tags);
+      return;
+    }
+    void outcomeTags
+      .then((settled) => {
+        if (!isShuttingDown()) reportHandledError(hostError, { ...tags, ...settled });
+      })
+      .catch((reportError: unknown) => {
+        // report-ok: the reporter itself threw, so there is nothing left to report
+        // through. The failed session and its terminal line are already shown.
+        console.warn('[PTY] A spawn failure report failed:', reportError);
+      });
+    return;
+  }
   if (params.diagnostic.kind === 'output-not-connected') {
     const notConnected = new Error(message);
     notConnected.name = 'PtyOutputNotConnectedError';
