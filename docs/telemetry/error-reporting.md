@@ -1543,7 +1543,7 @@ in one Sentry org, one triage surface.
   | `stage` | Fires when | Error name |
   |---|---|---|
   | `preflight` | A worktree, checkout, session folder or adapter step failed before any PTY, or a Command Terminal, workflow agent or startup recovery start threw | `AgentLaunchPreflightError` |
-  | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, or the plain `Error` every earlier issue was grouped on |
+  | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError` or `PtyHostExitedError` (below), or the plain `Error` every earlier issue was grouped on |
   | `shell_exit` | The shell exited on its own with no sign the agent ran | `AgentLaunchShellExitError` |
   | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause | `AgentLaunchNeverStartedError` |
   | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure, with no prompt, no session store and no deliberate kill (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
@@ -1659,7 +1659,16 @@ in one Sentry org, one triage surface.
   adds `error_type` and `errno` when the error has them, and `start_refused_reason` for a start
   refused before it had a PTY (`AgentStartRefusedError`): `worktree-missing` or `folder-missing`
   for a gone folder. The folder's path is redacted, so this tag is what tells a gone worktree from
-  a gone project folder (Sentry DESKTOP-2P could not). A `.cmd` head a launch had to step around and
+  a gone project folder (Sentry DESKTOP-2P could not). A step that failed on a pty host request
+  with no answer reads `cause: host_timeout` or `host_exited` whatever step it was, and a timeout
+  adds `host_method`, `timer_late` and `host_held` as at `pty_spawn` (below). A timed-out `exec`
+  (a child the host starts for main, such as a CLI version check) adds `exec_queue_at_send` and
+  `exec_queue_at_timeout`: how many other execs main was waiting on when it was sent and when it
+  timed out (`0`, `1`, `2-4`, `5+`). The host starts every exec on its one spawn worker, so a deep
+  queue is a wait the synchronous spawn reasoning does not cover. It is claimed at once
+  and sent after `HOST_STDERR_SETTLE_MS`, with no late answer to wait for. One of DESKTOP-2P's two 0.64.0
+  events was a `PtyHostTimeoutError` filed as `agent_start`, which could not say which request its
+  start waited on. A `.cmd` head a launch had to step around and
   could not read (`AgentBatchShimUnresolvedError`) adds `batch_shim_refused_for`: `too_long` for a
   line past cmd's budget (card reason `prompt-too-long`) or `cmd_operator` for arguments cmd would act
   on (card reason `shim-unreadable`, DESKTOP-4Z). A command too long for its shell
@@ -1898,6 +1907,29 @@ in one Sentry org, one triage surface.
   which makes its hook and status folders there) or `spawn` (the host's PTY spawn). Sentry
   DESKTOP-5T sent `shell=other`, `shellExists=false` and `cwdExists=true` for a host spawn, which
   described the placeholder file name and the empty local stand-in folder.
+- **A spawn the pty host did not answer is its own cause, sent at its outcome.** Sentry DESKTOP-69
+  was a resume on Linux whose spawn request ran out main's 15 s budget (`SPAWN_REQUEST_TIMEOUT_MS`)
+  and read `cause=other`. On Linux the host answers a spawn in the same turn, so 15 s of silence is
+  a host whose loop never reached the request, a fork that hung, or a main that did not read an
+  answer that had arrived, and the event could not say which. `recordSpawnFailure` now files a
+  `PtyHostTimeoutError` (`hostRequestCauseOf`) as `cause: host_timeout` and a `PtyHostExitedError`
+  as `host_exited`, each from its own line under its own type. A timeout adds `host_method` (the
+  request, a fixed word), `timer_late` (how late main's request timer fired: `on_time`, `1-5s`,
+  `5-30s`, `30s+`, `lateTimerBucket`), and three tags read at its outcome: `host_answered` (`late`,
+  `late_error` for a late answer that was an error, `host_exited`, or `none` once
+  `LATE_SPAWN_ANSWER_BOUND_MS`, 60 s, passes), `host_answered_after`
+  (a seconds bucket from the send, or `none`) and `host_held` (`yes` when the host's watchdog wrote
+  a held line after the send, `no`, `unknown` with no stderr). The report claims its key at the
+  timeout, so no other stage sends in the gap, and sends once the late answer settles and the
+  host's stderr has had `HOST_STDERR_SETTLE_MS` to land. `PtyHostClient.spawn` still kills the PTY
+  the host may start. The request timer has the guard the retrieval worker's ready timer has
+  (`armTimer` in `utility-pty-host-transport.ts`): when it fires, an answer queued behind it gets
+  one turn first, and a timer that fired more than `MAIN_TIMER_LATE_MS` late is armed again once,
+  since it measured main, not the host. That only lengthens main's wait. The host sizes a ConPTY
+  retry from the spawn's own send (`retryWindowMs`). The heartbeat's ping opts out
+  (`lateTimerGuard: false`), because the heartbeat judges a late timer itself. The guard is not
+  the diagnosed cause of DESKTOP-69: its machine had 4.8 GB swapped out a minute before, and these
+  tags are what will say whether main or the host was held.
 - **Host memory pressure carries a `host_memory` context on every event** (`setHostMemoryContext`,
   `src/main/diagnostics/host-memory.ts`; DESKTOP-16 was a renderer OOM where the crashing process
   held 179 MB while the host had 2.15 MB of Windows commit remaining out of an 89.8 GB limit - a

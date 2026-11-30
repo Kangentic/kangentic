@@ -25,6 +25,7 @@ import { reportHandledError } from '../../src/main/analytics/error-reporting';
 import { trackEvent } from '../../src/main/analytics/analytics';
 import { isRemoteLinkRefusal, preflightTagsOf, resetLaunchReports } from '../../src/main/pty/agent-launch-report';
 import { processNotStartedError } from '../../src/main/pty/host/root-pid-gate';
+import { HOST_STDERR_SETTLE_MS, PtyHostExitedError, PtyHostTimeoutError, noteTimeoutFacts, type PtyHostLateAnswer } from '../../src/main/pty/host/pty-host-request-errors';
 import { fromPtyHostError, toPtyHostError } from '../../src/main/pty/host/protocol';
 import { buildSpawnClearPrelude } from '../../src/shared/paths';
 import { HOST_NOT_CONNECTED_SENTENCE, HOST_UNREACHABLE_ERROR_NAME, HostUnreachableError } from '../../src/main/remote/link/host-unreachable-error';
@@ -894,6 +895,102 @@ describe('recordSpawnFailure', () => {
     const timeout = new Error('The pty host did not answer');
     timeout.name = 'PtyHostTimeoutError';
     expect(isRemoteLinkRefusal(timeout)).toBe(false);
+  });
+
+  // Sentry DESKTOP-69: a resume's spawn request timed out after 15 s and read
+  // `cause=other`, with nothing to say whether the host was held, the fork hung,
+  // or main's own timer fired late.
+  describe('a spawn the pty host did not answer', () => {
+    function timedOutSpawn(options: { timerLateMs: number; hostHeld: boolean | null }): { error: PtyHostTimeoutError; answer: (value: PtyHostLateAnswer) => void } {
+      const error = new PtyHostTimeoutError('spawn');
+      let answer: (value: PtyHostLateAnswer) => void = () => undefined;
+      noteTimeoutFacts(error, {
+        method: 'spawn',
+        timerLateMs: options.timerLateMs,
+        hostHeld: () => options.hostHeld,
+        lateAnswer: new Promise<PtyHostLateAnswer>((resolve) => { answer = resolve; }),
+        execQueue: null,
+      });
+      return { error, answer };
+    }
+
+    function recordTimeout(error: Error): void {
+      const diagnostic = diagnoseSpawnFailure({ err: error, shellExe: 'bash', effectiveCwd: '/tmp', originalCwd: '/tmp' });
+      recordSpawnFailure({ diagnostic, shellExe: 'bash', launchTags, error });
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('waits for the late answer and the watchdog settle, then reports host_timeout with the method, timer lateness and outcome', async () => {
+      const { error, answer } = timedOutSpawn({ timerLateMs: 7_200, hostHeld: false });
+      recordTimeout(error);
+      // Counted at once; filed only at the outcome.
+      expect(trackEvent).toHaveBeenCalledTimes(1);
+      expect(reportHandledError).not.toHaveBeenCalled();
+
+      answer({ outcome: 'late', answeredAfterMs: 22_000 });
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS - 1);
+      expect(reportHandledError, 'the watchdog line may still be on its way').not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      const [sent, tags] = vi.mocked(reportHandledError).mock.calls[0];
+      expect((sent as Error).name).toBe('PtyHostTimeoutError');
+      expect((sent as Error).message).toBe('The pty host did not answer spawn in time');
+      expect(tags).toMatchObject({
+        source: 'pty_spawn',
+        stage: 'pty_spawn',
+        cause: 'host_timeout',
+        host_method: 'spawn',
+        timer_late: '5-30s',
+        host_answered: 'late',
+        host_answered_after: '15-30',
+        host_held: 'no',
+      });
+    });
+
+    it('says none came and the host was held when the bound passes with a watchdog line', async () => {
+      const { error, answer } = timedOutSpawn({ timerLateMs: 20, hostHeld: true });
+      recordTimeout(error);
+      answer({ outcome: 'none', answeredAfterMs: null });
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+
+      expect(vi.mocked(reportHandledError).mock.calls[0][1]).toMatchObject({
+        cause: 'host_timeout',
+        timer_late: 'on_time',
+        host_answered: 'none',
+        host_answered_after: 'none',
+        host_held: 'yes',
+      });
+    });
+
+    it('claims its key at the timeout, so a second timeout while the first waits sends nothing', async () => {
+      const first = timedOutSpawn({ timerLateMs: 0, hostHeld: null });
+      const second = timedOutSpawn({ timerLateMs: 0, hostHeld: null });
+      recordTimeout(first.error);
+      recordTimeout(second.error);
+      first.answer({ outcome: 'host_exited', answeredAfterMs: null });
+      second.answer({ outcome: 'late', answeredAfterMs: 1_000 });
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(reportHandledError).mock.calls[0][1]).toMatchObject({ host_answered: 'host_exited', host_held: 'unknown' });
+    });
+
+    it('reports a host that exited before it answered as host_exited, at once', () => {
+      recordTimeout(new PtyHostExitedError());
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      const [sent, tags] = vi.mocked(reportHandledError).mock.calls[0];
+      expect((sent as Error).name).toBe('PtyHostExitedError');
+      expect(tags).toMatchObject({ cause: 'host_exited' });
+      expect(tags).not.toHaveProperty('host_method');
+    });
   });
 
   it('names a host registration that failed as the host\'s, not this computer\'s shell or folder (DESKTOP-5T)', () => {

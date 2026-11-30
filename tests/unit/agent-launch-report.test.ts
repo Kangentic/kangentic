@@ -65,6 +65,7 @@ import { isSyntheticSessionEvent, type ManagedSession } from '../../src/main/pty
 import { EventType, IdleReason, PromptReason, type SessionEvent } from '../../src/shared/types';
 import { HostRequestUnansweredError, noteHostRequestWait } from '../../src/main/remote/link/host-request-unanswered-error';
 import { fromPtyHostError, toPtyHostError } from '../../src/main/pty/host/protocol';
+import { HOST_STDERR_SETTLE_MS, PtyHostExitedError, PtyHostTimeoutError, noteTimeoutFacts } from '../../src/main/pty/host/pty-host-request-errors';
 import { SESSION_ID_CAPTURE_SOURCES } from '../../src/main/pty/lifecycle/session-id-manager';
 import type { AgentParser, SessionIdHookLoadEvidence, SessionIdLoginEvidence, SessionIdStoreEvidence, StoredCliTarget } from '../../src/shared/types';
 
@@ -2825,6 +2826,58 @@ describe('reportPreflightFailure', () => {
   it('names which refusal a .ps1 target was', () => {
     reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'target_ps1', ps1: 'program_missing' }) });
     expect(reportHandledError.mock.calls[0][1]).toMatchObject({ batch_shim: 'target_ps1', batch_shim_ps1: 'program_missing' });
+  });
+
+  // Sentry DESKTOP-2P on 0.64.0: a start failed on a pty host request with no
+  // answer, read `agent_start`, and could not say which request it waited on.
+  describe('a pty host request that got no answer', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('files a timeout as host_timeout with the request, the timer lateness and the held line, after the stderr settles', async () => {
+      // An exec through the host (the CLI version check, say), the shape DESKTOP-2P may have been.
+      const error = new PtyHostTimeoutError('exec');
+      noteTimeoutFacts(error, { method: 'exec', timerLateMs: 40_000, hostHeld: () => true, lateAnswer: null, execQueue: { atSend: 3, atTimeout: 7 } });
+      reportPreflightFailure({ ...base, cause: 'agent_start', error });
+      expect(reportHandledError).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+      const [sent, eventTags, , fingerprint] = reportHandledError.mock.calls[0];
+      expect(eventTags).toMatchObject({
+        stage: 'preflight',
+        cause: 'host_timeout',
+        error_type: 'PtyHostTimeoutError',
+        host_method: 'exec',
+        timer_late: '30s+',
+        exec_queue_at_send: '2-4',
+        exec_queue_at_timeout: '5+',
+        host_held: 'yes',
+      });
+      expect(eventTags).not.toHaveProperty('host_answered');
+      expect((sent as Error).message).toBe('Agent launch failed: preflight (host_timeout)');
+      expect(fingerprint).toEqual(['agent-launch', 'preflight', 'host_timeout']);
+    });
+
+    it('files a host that exited first as host_exited, at once, with no request tags', () => {
+      reportPreflightFailure({ ...base, cause: 'agent_start', error: new PtyHostExitedError() });
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ cause: 'host_exited', error_type: 'PtyHostExitedError' });
+      expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('host_method');
+    });
+
+    it('sends nothing for a timeout whose settle ends after the quit began', async () => {
+      const error = new PtyHostTimeoutError('exec');
+      noteTimeoutFacts(error, { method: 'exec', timerLateMs: 0, hostHeld: () => null, lateAnswer: null, execQueue: { atSend: 0, atTimeout: 0 } });
+      reportPreflightFailure({ ...base, cause: 'agent_start', error });
+      shuttingDown.value = true;
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+      expect(reportHandledError).not.toHaveBeenCalled();
+      shuttingDown.value = false;
+    });
   });
 
   it('sends a fixed message, never the text git wrote', () => {
