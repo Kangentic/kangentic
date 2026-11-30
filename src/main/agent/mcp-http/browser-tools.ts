@@ -58,8 +58,8 @@ import {
 } from './browser-capture-file';
 import {
   applyViewport,
+  captureSurfaceAtCaptureTime,
   clearViewport,
-  guestCaptureSurface,
   MAX_VIEWPORT_DIMENSION,
   MIN_VIEWPORT_DIMENSION,
   WINDOW_ANCHORS,
@@ -556,7 +556,7 @@ export function registerBrowserTools(
             quality: quality ?? (format === 'png' ? undefined : 80),
             fullPage: fullPage === true,
             ...captureBudget(saveToFile, maxBytes),
-            surface: guestCaptureSurface(webContents, entry),
+            surface: await captureSurfaceAtCaptureTime(webContents, entry),
           }),
         };
       });
@@ -584,12 +584,12 @@ export function registerBrowserTools(
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ sessionId, taskId, selector, format, quality, maxBytes, saveToFile }) => {
-      const result = await drive('observe', { sessionId, taskId }, (webContents, entry) =>
+      const result = await drive('observe', { sessionId, taskId }, async (webContents, entry) =>
         captureElementClip(webContents, selector, {
           format: format ?? 'png',
           quality,
           ...captureBudget(saveToFile, maxBytes),
-          surface: guestCaptureSurface(webContents, entry),
+          surface: await captureSurfaceAtCaptureTime(webContents, entry),
         }),
       );
       if (!result.ok) return errorToolResult(result.error);
@@ -827,7 +827,9 @@ export function registerBrowserTools(
             // point read off that image divided by the page's ratio lands
             // somewhere else. The same planner answers both, for a screenshot
             // with no byte-budget downscale; this call cannot know about one.
-            const capture = await describeViewportCapture(webContents, guestCaptureSurface(webContents, entry));
+            // Through the same surface a screenshot takes, so under an override
+            // both read the pane as it is now rather than the trailing record.
+            const capture = await describeViewportCapture(webContents, await captureSurfaceAtCaptureTime(webContents, entry));
             const density = capture?.pixelsPerCssPixel ?? (await getLayoutMetrics(webContents))?.deviceScaleFactor;
             if (!density) return { error: 'coord-mapping-failed' as const };
             targetX = x / density;

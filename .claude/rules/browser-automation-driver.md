@@ -169,7 +169,9 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   the pane, so the agent gets the page tiled in a grid and no error. Every capture is planned by
   `planCapture` (`src/main/browser/cdp/capture-bounds.ts`), which scales anything past
   `widget x display scale` down to fit. `ScreenshotCaptureOptions.surface` is required and
-  nullable: a guest caller passes `guestCaptureSurface(webContents, entry)`, and only a surface
+  nullable: a guest caller passes `captureSurfaceAtCaptureTime(webContents, entry)`, and so does
+  anything that describes a capture (an image-space click's density, `set_viewport`'s note),
+  so the description and the screenshot plan from the same pane. Only a surface
   Chromium can grow (a lane's own window, Kangentic's window under the dev bridge) passes `null`.
   The bound is only as current as its inputs. The pane's size is the renderer's report, which
   trails the pane and stops arriving while the host window draws no frame, and the display scale
@@ -178,8 +180,13 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   which tracks the pane's real pixel count there to within 2 px (measured at display scales 1 to
   2). That count can read past the surface, 937.5 rows for 936 at scale 1.25, so the cap takes a
   CSS pixel and a device pixel off it. Do not use the page's count as the bound unadjusted. Under
-  an override the page's viewport is the emulated one, and a recorded pane larger than the real
-  one can still come back tiled.
+  an override the page's viewport is the emulated one and says nothing about the pane. So a
+  screenshot builds its surface with `captureSurfaceAtCaptureTime` (`viewport-override.ts`),
+  which reads the pane's box from the host renderer when the capture is taken
+  (`GuestCaptureSurface.current`), and the planner lowers the recorded bound to it on each axis,
+  never above the record. A read that times out or finds no box leaves the record standing, and
+  the refusal below is the backstop (Sentry DESKTOP-48 on 0.64.0). Never write that read back
+  into the registry, whose one writer is the renderer.
   `captureScreenshotWithBudget` also refuses, rather than returns, an image larger than the pane,
   but only from a request that carried a size: a clip, a full page, or a viewport override it
   could not rule out. A full page with no clip counts, because Chromium builds a clip of the
@@ -316,7 +323,12 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   statement of Chromium's `requested_image_size` rule, checks it reproduces the shipped bug, and
   asserts no planned capture exceeds its pane across display scales 1 to 2, four pane sizes, and
   every zoom, ratio and target shape. It also asserts a recorded pane larger than the real one is
-  capped by the page's own pixels, and left alone under an override.
+  capped by the page's own pixels with no override, and by the pane read at capture time under
+  one, and that the record stands under an override when there was no read.
+  `tests/unit/browser-viewport-override.test.ts` pins that read: none without an override, the
+  host's zoom applied, and the record kept on a missing host, a throw, no match, a collapsed box
+  or a timeout. `tests/unit/browser-tools-drive-bodies.test.ts` pins that both screenshot tools
+  and an image-space click go through it.
   `tests/unit/devtools-screenshot-budget.test.ts` pins both directions of the refusal: a clip-free
   viewport capture with no override is returned past a stale bound, and a clipped one, a full
   page with no clip, one under an override, and one whose override cannot be read are refused.

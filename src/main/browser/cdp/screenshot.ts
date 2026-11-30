@@ -17,6 +17,8 @@ import {
 import {
   BELOW_ONE_TO_ONE,
   SURFACE_BOUND_TOLERANCE_PX,
+  currentPaneDip,
+  currentPanePixelBound,
   planCapture,
   plannedPixelBound,
   surfacePixelBound,
@@ -564,17 +566,17 @@ function captureNote(
  * to the page's own pixel count. There the page's viewport times its zoom is
  * the pane in DIP as the page sees it. Naming the recorded size there told an
  * agent "this 2000x2000 pane" beside an image planned for a 740x749 one (seen
- * in a live capture with the recorded size forced stale).
+ * in a live capture with the recorded size forced stale). On an axis the
+ * pane read at capture time lowered instead, that read is the pane.
  */
 function plannedPaneSize(surface: GuestCaptureSurface, state: PageCaptureState): string {
-  const recorded = surfacePixelBound(surface);
+  const fromCurrent = currentPanePixelBound(surface);
   const planned = plannedPixelBound(surface, state);
+  const paneDip = currentPaneDip(surface);
   const zoom = state.zoom > 0 ? state.zoom : 1;
-  const axis = (plannedPixels: number, recordedPixels: number, widgetDip: number, viewportCss: number): number =>
-    Math.round(plannedPixels < recordedPixels ? viewportCss * zoom : widgetDip);
-  const width = axis(planned.width, recorded.width, surface.widget.width, state.viewport.width);
-  const height = axis(planned.height, recorded.height, surface.widget.height, state.viewport.height);
-  return `${width}x${height}`;
+  const width = planned.width < fromCurrent.width ? state.viewport.width * zoom : paneDip.width;
+  const height = planned.height < fromCurrent.height ? state.viewport.height * zoom : paneDip.height;
+  return `${Math.round(width)}x${Math.round(height)}`;
 }
 
 interface CaptureAttempt {

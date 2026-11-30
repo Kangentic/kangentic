@@ -696,8 +696,10 @@ in one Sentry org, one triage surface.
     bound's inputs was wrong): `surface` as above, `target` (`viewport`, `full_page`, `element`),
     `clipped` (`yes`, `no`), `emulated` (`yes`, `no`, and `unknown` when no CDP session was
     attached to say) and `widget_size` (`reported`, or `fallback` when the host window stood in
-    for a pane that had not reported its size). They describe Kangentic's own request and hold no
-    size, selector or page content, so they are not a new data class either. A plain viewport
+    for a pane that had not reported its size). `widget_size` names where the recorded size came
+    from. The refusal checks the image against that recorded size, and the read of the pane taken
+    at capture time under an override is not reported. The five tags describe Kangentic's own
+    request and hold no size, selector or page content, so they are not a new data class either. A plain viewport
     capture with no override that comes back larger than the recorded pane is returned, not
     refused, and reports nothing. The error's `detail` is never sent. The latch keys on tags, so
     each combination reports once per run, and those reports count toward the source's 25-key

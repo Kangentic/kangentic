@@ -128,7 +128,9 @@ vi.mock('../../src/main/pop-out/pop-out-window-manager', () => ({
 
 import {
   applyViewport,
+  captureSurfaceAtCaptureTime,
   clearViewport,
+  CURRENT_PANE_READ_TIMEOUT_MS,
   guestCaptureSurface,
   resolveMechanism,
   releaseViewportOverride,
@@ -1231,6 +1233,27 @@ describe('asking for a size fits it into the pane', () => {
     expect(outcome.note).not.toContain('740x749');
   });
 
+  it('names the pane read at capture time under an override, not the stale record', async () => {
+    // The record says 740x749, but the host measures the pane smaller now. The
+    // note must name what a screenshot will plan from, as its own note does.
+    const fit = expectedFitZoom(1920, 1080);
+    metricsWithRatio(1920, 1080, fit);
+    getDeviceMetrics.mockReturnValue({ width: 740, height: 416 });
+    const guest = {
+      ...(guestOf() as object),
+      hostWebContents: {
+        executeJavaScript: vi.fn(async () => ({ width: 500, height: 600 })),
+        getZoomFactor: () => 1,
+        isDestroyed: () => false,
+      },
+    } as never;
+
+    const outcome = await applyViewport(guest, entryOf(), { width: 1920, height: 1080 }, 'agent-1');
+
+    expect(outcome.note).toContain('this 500x600 pane');
+    expect(outcome.note).not.toContain('740x749');
+  });
+
   it('says a ratio above what the pane holds changes the assets, not the screenshot', async () => {
     metricsWithRatio(1920, 1080, 2);
     // What `setDeviceMetrics` records on success, and what makes the capture
@@ -1529,7 +1552,8 @@ describe('the pane a screenshot is bounded by', () => {
 
   it('falls back to the host window before the pane has reported, and says which it used', () => {
     // An overestimate. With no viewport override the planner caps it at the
-    // page's own pixels; under one, nothing does. The source is stamped here,
+    // page's own pixels; under one, a read of the pane taken at capture time
+    // does (`captureSurfaceAtCaptureTime`). The source is stamped here,
     // when the capture is planned, so a refused capture's report can say
     // whether the pane had reported by then.
     const surface = guestCaptureSurface(guestOf(), entryOf({ widgetSize: null }));
@@ -1546,5 +1570,126 @@ describe('the pane a screenshot is bounded by', () => {
     const surface = guestCaptureSurface(guestOf(), entryOf({ widgetSize: null }));
 
     expect(surface?.widget).toEqual({ width: 2560, height: 1392 });
+  });
+});
+
+describe('the pane a screenshot is bounded by, read at capture time', () => {
+  // Sentry DESKTOP-48 on 0.64.0. Under a viewport override the page's own
+  // viewport is the emulated one, so the planner has nothing to correct a
+  // recorded pane that trailed a shrink. The capture reads the pane's box from
+  // the host renderer instead, and falls back to the record whenever it cannot.
+  const OVERRIDE = { width: 640, height: 400, deviceScaleFactor: 0 };
+  // What `guestCaptureSurface` gives for the default entry: the record, with no read.
+  const RECORDED_SURFACE = { widget: { width: 740, height: 749 }, widgetSource: 'reported', displayScale: 1 };
+
+  function guestWithHost(host: { executeJavaScript: ReturnType<typeof vi.fn>; zoom?: number; destroyed?: boolean }) {
+    return {
+      ...(guestOf() as object),
+      hostWebContents: {
+        executeJavaScript: host.executeJavaScript,
+        getZoomFactor: () => host.zoom ?? 1,
+        isDestroyed: () => host.destroyed === true,
+      },
+    } as never;
+  }
+
+  it('reads nothing without an override, and returns the recorded surface as it is', async () => {
+    const executeJavaScript = vi.fn(async () => ({ width: 300, height: 300 }));
+
+    const surface = await captureSurfaceAtCaptureTime(guestWithHost({ executeJavaScript }), entryOf());
+
+    expect(executeJavaScript).not.toHaveBeenCalled();
+    expect(surface).toEqual(RECORDED_SURFACE);
+  });
+
+  it('under an override, carries the host\'s current box of this guest\'s webview, in DIP through the host zoom', async () => {
+    getDeviceMetrics.mockReturnValue(OVERRIDE);
+    const executeJavaScript = vi.fn(async () => ({ width: 500, height: 600 }));
+
+    const surface = await captureSurfaceAtCaptureTime(guestWithHost({ executeJavaScript, zoom: 1.25 }), entryOf());
+
+    expect(executeJavaScript).toHaveBeenCalledTimes(1);
+    // The script finds the webview by this guest's id, never by position.
+    expect(String(executeJavaScript.mock.calls[0][0])).toContain('getWebContentsId() === 42');
+    expect(surface?.current?.width).toBeCloseTo(500 * 1.25, 6);
+    expect(surface?.current?.height).toBeCloseTo(600 * 1.25, 6);
+    // The record is kept as it was: the refusal still checks against it.
+    expect(surface?.widget.width).toBeCloseTo(740 * 1.25, 6);
+  });
+
+  it('falls back to the record when there is no host to ask', async () => {
+    getDeviceMetrics.mockReturnValue(OVERRIDE);
+
+    const surface = await captureSurfaceAtCaptureTime(guestOf(), entryOf());
+
+    expect(surface).toEqual(RECORDED_SURFACE);
+  });
+
+  it('falls back to the record when the host is gone', async () => {
+    getDeviceMetrics.mockReturnValue(OVERRIDE);
+    const executeJavaScript = vi.fn(async () => ({ width: 500, height: 600 }));
+
+    const surface = await captureSurfaceAtCaptureTime(guestWithHost({ executeJavaScript, destroyed: true }), entryOf());
+
+    expect(executeJavaScript).not.toHaveBeenCalled();
+    expect(surface?.current).toBeUndefined();
+  });
+
+  it.each([
+    ['rejects', () => Promise.reject(new Error('Script failed to execute'))],
+    ['finds no matching webview', async () => null],
+    ['measures a collapsed box', async () => ({ width: 0, height: 600 })],
+    ['answers something that is not a box', async () => ({ width: 'wide', height: 600 })],
+  ])('falls back to the record when the read %s', async (_label, answer) => {
+    getDeviceMetrics.mockReturnValue(OVERRIDE);
+    const executeJavaScript = vi.fn(answer);
+
+    const surface = await captureSurfaceAtCaptureTime(guestWithHost({ executeJavaScript }), entryOf());
+
+    expect(surface).toEqual(RECORDED_SURFACE);
+  });
+
+  it('gives up on a host that does not answer, so a capture never waits on a busy renderer', async () => {
+    vi.useFakeTimers();
+    try {
+      getDeviceMetrics.mockReturnValue(OVERRIDE);
+      const executeJavaScript = vi.fn(() => new Promise(() => {}));
+
+      const pending = captureSurfaceAtCaptureTime(guestWithHost({ executeJavaScript }), entryOf());
+      await vi.advanceTimersByTimeAsync(CURRENT_PANE_READ_TIMEOUT_MS);
+
+      await expect(pending).resolves.toEqual(RECORDED_SURFACE);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('falls back to the record, without throwing, when the host is destroyed while the read is pending', async () => {
+    getDeviceMetrics.mockReturnValue(OVERRIDE);
+    let destroyed = false;
+    // A destroyed host throws from getZoomFactor, so reaching it would fail the call.
+    const getZoomFactor = vi.fn(() => { throw new Error('Object has been destroyed'); });
+    const executeJavaScript = vi.fn(async () => {
+      destroyed = true;
+      return { width: 500, height: 600 };
+    });
+    const guest = {
+      ...(guestOf() as object),
+      hostWebContents: { executeJavaScript, getZoomFactor: () => (destroyed ? getZoomFactor() : 1), isDestroyed: () => destroyed },
+    } as never;
+
+    const surface = await captureSurfaceAtCaptureTime(guest, entryOf());
+
+    expect(executeJavaScript).toHaveBeenCalledTimes(1);
+    expect(surface?.current).toBeUndefined();
+    expect(surface).toEqual(RECORDED_SURFACE);
+  });
+
+  it('bounds nothing for a lane', async () => {
+    getDeviceMetrics.mockReturnValue(OVERRIDE);
+    const executeJavaScript = vi.fn(async () => ({ width: 500, height: 600 }));
+
+    expect(await captureSurfaceAtCaptureTime(guestWithHost({ executeJavaScript }), entryOf({ kind: 'lane' }))).toBeNull();
+    expect(executeJavaScript).not.toHaveBeenCalled();
   });
 });

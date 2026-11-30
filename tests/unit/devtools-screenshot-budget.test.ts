@@ -591,6 +591,26 @@ describe('captureScreenshotWithBudget - a pane capture', () => {
     expect(firstCaptureClip()).toBeUndefined();
   });
 
+  it('checks the refusal against the recorded widget, not the pane read at capture time', async () => {
+    const surface = {
+      widget: { width: 2000, height: 2000 },
+      widgetSource: 'reported',
+      displayScale: 1,
+      current: { width: 740, height: 749 },
+    } as const;
+    vi.mocked(mockGetDeviceMetrics).mockReturnValue(OVERRIDE);
+    vi.mocked(mockRuntimeEvaluate).mockResolvedValue({ value: FITTED_PAGE, error: null });
+    vi.mocked(mockCaptureScreenshot).mockResolvedValue(base64OfSize(100));
+
+    // Past the current pixel bound (740x749), within the recorded one (2000x2000).
+    vi.mocked(mockDecodeImageDimensions).mockReturnValue({ width: 1000, height: 1500 });
+    await expect(captureScreenshotWithBudget(fakeWebContents, { surface })).resolves.toMatchObject({ width: 1000, height: 1500 });
+
+    // Past the recorded bound too.
+    vi.mocked(mockDecodeImageDimensions).mockReturnValue({ width: 2100, height: 2100 });
+    await expect(captureScreenshotWithBudget(fakeWebContents, { surface })).rejects.toBeInstanceOf(CaptureExceedsSurface);
+  });
+
   it('names the pane size in the refusal, so the agent knows what it hit', async () => {
     vi.mocked(mockCaptureScreenshot).mockResolvedValue(base64OfSize(100));
     vi.mocked(mockDecodeImageDimensions).mockReturnValue(PAST_THE_PANE);
@@ -744,6 +764,59 @@ describe('captureScreenshotWithBudget - captureNote for an element capture', () 
     expect(note).toContain('This element is larger than');
     expect(note).toContain('740x749');
     expect(note).toContain('499x749');
+  });
+
+  it('under an override, plans from the pane read at capture time and names it, not the stale record', async () => {
+    // Sentry DESKTOP-48 on 0.64.0. The page's 1600x1000 viewport is the
+    // emulated one and says nothing about the pane, the record trails a shrink
+    // at 2000x2000, and the host's read of the pane says 740x749.
+    vi.mocked(mockGetDeviceMetrics).mockReturnValue({ width: 1600, height: 1000 } as never);
+    vi.mocked(mockRuntimeEvaluate).mockResolvedValue({ value: { ...FAKE_PAGE, width: 1600, height: 1000 }, error: null });
+    vi.mocked(mockCaptureScreenshot).mockResolvedValue(base64OfSize(100));
+    vi.mocked(mockDecodeImageDimensions).mockReturnValue({ width: 149, height: 749 });
+    vi.mocked(mockGetBoundingBox).mockResolvedValue({
+      content: [0, 0, 400, 0, 400, 2000, 0, 2000],
+    } as never);
+    const surface = {
+      widget: { width: 2000, height: 2000 },
+      widgetSource: 'reported',
+      displayScale: 1,
+      current: { width: 740, height: 749 },
+    } as const;
+
+    const result = await captureElementClip(fakeWebContents, '.tall-panel', { surface });
+
+    expect(result).not.toHaveProperty('error');
+    const shot = result as { note: string | null; pixelsPerCssPixel: number };
+    expect(shot.pixelsPerCssPixel).toBeCloseTo(749 / 2000, 6);
+    expect(shot.note).toContain('this 740x749 pane');
+    expect(shot.note).not.toContain('2000x2000');
+  });
+
+  it('under an override, names the current width and the recorded height when only the width was lowered', async () => {
+    vi.mocked(mockGetDeviceMetrics).mockReturnValue({ width: 1600, height: 1000 } as never);
+    vi.mocked(mockRuntimeEvaluate).mockResolvedValue({ value: { ...FAKE_PAGE, width: 1600, height: 1000 }, error: null });
+    vi.mocked(mockCaptureScreenshot).mockResolvedValue(base64OfSize(100));
+    vi.mocked(mockDecodeImageDimensions).mockReturnValue({ width: 267, height: 2000 });
+    vi.mocked(mockGetBoundingBox).mockResolvedValue({
+      content: [0, 0, 400, 0, 400, 3000, 0, 3000],
+    } as never);
+    // The read lowered the width only. The height read is past the record, so
+    // a note that named the read on both axes would say 740x2400.
+    const surface = {
+      widget: { width: 2000, height: 2000 },
+      widgetSource: 'reported',
+      displayScale: 1,
+      current: { width: 740, height: 2400 },
+    } as const;
+
+    const result = await captureElementClip(fakeWebContents, '.tall-panel', { surface });
+
+    expect(result).not.toHaveProperty('error');
+    const note = (result as { note: string | null }).note;
+    expect(note).toContain('this 740x2000 pane');
+    expect(note).not.toContain('2000x2000');
+    expect(note).not.toContain('740x2400');
   });
 
   it('says nothing about an element that already fits inside the pane', async () => {
