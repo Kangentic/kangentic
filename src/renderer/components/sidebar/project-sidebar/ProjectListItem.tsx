@@ -119,12 +119,18 @@ function ProjectListItemImpl({
       onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') onSelect(project.id); }}
       onContextMenu={(event) => onContextMenu(event, project)}
       data-testid={`project-row-${project.id}`}
-      className={`group w-full text-left py-2.5 text-sm transition-colors border-l-2 cursor-pointer outline-none px-3 ${
-        isGrouped ? 'pl-7' : ''
+      data-active={isActive ? 'true' : 'false'}
+      // The selected row is an inset tile, the app rail's own selected look, with
+      // no accent strip: the strip sat on the rail's 1px border and was the only
+      // selected state on the page that used the accent (#1251, 1C). The padding
+      // makes up the 6px margin, so names and counts stay on the group headers'
+      // lines. Hover is half the fill with a dimmer name (`ui-conventions.md`).
+      className={`group mx-1.5 rounded-md text-left py-2.5 pr-1.5 text-sm transition-colors cursor-pointer outline-none ${
+        isGrouped ? 'pl-6' : 'pl-2'
       } ${
         isActive
-          ? 'border-accent bg-surface-hover text-fg'
-          : 'border-transparent text-fg-muted hover:bg-surface-hover/50 hover:text-fg-secondary'
+          ? 'bg-surface-hover text-fg'
+          : 'text-fg-muted hover:bg-surface-hover/50 hover:text-fg-tertiary'
       }`}
     >
       <div className="flex items-center gap-2 min-w-0">

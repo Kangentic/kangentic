@@ -60,14 +60,13 @@ export function StatusBar() {
           <span className="flex items-center gap-1.5" data-testid="session-count">
             <SquareTerminal size={14} className={activeSessions > 0 ? 'text-active' : 'text-fg-faint'} />
             <span className={activeSessions > 0 ? 'text-active' : ''}>
-              {/* "1 agents" is today's English for one, kept as written. */}
-              <Plural value={activeSessions} one="# agents" other="# agents" />
+              <Plural value={activeSessions} one="# agent" other="# agents" />
             </span>
             {queued > 0 && <span className="text-fg-faint"><Plural value={queued} one="# queued" other="# queued" /></span>}
           </span>
           <span className="flex items-center gap-1.5" data-testid="task-count">
             <ClipboardCheck size={14} />
-            {plural(activeTasks, { one: `${activeTasksText} tasks`, other: `${activeTasksText} tasks` })}
+            {plural(activeTasks, { one: `${activeTasksText} task`, other: `${activeTasksText} tasks` })}
           </span>
         </div>
       )}

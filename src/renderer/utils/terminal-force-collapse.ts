@@ -30,7 +30,7 @@ export function isEveryPanelSessionDetached(counts: PanelSessionCounts): boolean
 }
 
 /** Why the bottom terminal panel is held collapsed, or null when nothing holds it. */
-export type TerminalForceCollapse = 'every-session-detached' | 'detail-windows-restoring' | null;
+export type TerminalForceCollapse = 'every-session-detached' | 'no-sessions' | 'detail-windows-restoring' | null;
 
 /**
  * Why the bottom terminal panel should render collapsed, if it should.
@@ -39,9 +39,13 @@ export type TerminalForceCollapse = 'every-session-detached' | 'detail-windows-r
  * Monitor, or the detached monitor - see `derivePanelSessions`), so it collapses once nothing is
  * left to show: sessions exist, but every one of them is being driven somewhere else
  * (`every-session-detached`). That collapse takes the panel to zero height, since it has
- * nothing to render. It does NOT collapse when there are no sessions at all - that state keeps
- * its "drag a task into a column" hint, which is the only place a new user is told how to start
- * an agent.
+ * nothing to render.
+ *
+ * With no session at all in the project shown (`no-sessions`), the panel folds to its 36px
+ * strip. The strip still carries the "drag a task into a column" hint, which is the only place a
+ * new user is told how to start an agent, and the board gets the rest of the height back
+ * (#1251, 4B). The first session that starts lifts the hold and the panel opens at the user's
+ * saved height; neither the saved height nor the user's own collapse is written.
  *
  * The second reason covers a project switch: `pendingDetailWindowsProjectId` is armed for the
  * project now shown while its persisted detail windows are still mid-restore, which keeps the panel
@@ -51,10 +55,11 @@ export type TerminalForceCollapse = 'every-session-detached' | 'detail-windows-r
  * the height transition on.
  *
  * AppLayout reads the reason, not just the answer, because only the first one takes the container
- * to zero height. One value carries both, so the two can never disagree.
+ * to zero height. One value carries every reason, so they can never disagree.
  */
 export function resolveTerminalForceCollapse(input: ForceCollapseInput): TerminalForceCollapse {
   if (isEveryPanelSessionDetached(input)) return 'every-session-detached';
+  if (input.activeSessionCount === 0 && input.currentProjectId !== null) return 'no-sessions';
   if (
     input.pendingDetailWindowsProjectId !== null &&
     input.pendingDetailWindowsProjectId === input.currentProjectId

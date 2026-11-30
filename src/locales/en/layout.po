@@ -16,12 +16,12 @@ msgid "(worktree)"
 msgstr "(worktree)"
 
 #: src/renderer/components/layout/StatusBar.tsx
-msgid "{activeSessions, plural, one {# agents} other {# agents}}"
-msgstr "{activeSessions, plural, one {# agents} other {# agents}}"
+msgid "{activeSessions, plural, one {# agent} other {# agents}}"
+msgstr "{activeSessions, plural, one {# agent} other {# agents}}"
 
 #: src/renderer/components/layout/StatusBar.tsx
-msgid "{activeTasks, plural, one {{activeTasksText} tasks} other {{activeTasksText} tasks}}"
-msgstr "{activeTasks, plural, one {{activeTasksText} tasks} other {{activeTasksText} tasks}}"
+msgid "{activeTasks, plural, one {{activeTasksText} task} other {{activeTasksText} tasks}}"
+msgstr "{activeTasks, plural, one {{activeTasksText} task} other {{activeTasksText} tasks}}"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "{agentCount, plural, one {Show all # agent} other {Show all # agents}}"

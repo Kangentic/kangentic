@@ -21,6 +21,8 @@ sources:
 
 The bottom panel shows terminal output for running sessions.
 
+While the project has no session, the panel folds to a thin strip that reads "No active sessions. Drag a task into a column that starts an agent." The strip has no resize handle. The first session that starts opens the panel at your saved height, or leaves it collapsed if you collapsed it.
+
 ### Session Tabs
 
 Each running session gets a tab. Click a tab to switch between sessions. The active tab is highlighted. Double-click a tab to open the corresponding task detail dialog.

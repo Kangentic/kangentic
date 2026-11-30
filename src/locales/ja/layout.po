@@ -19,12 +19,12 @@ msgstr "(ワークツリー)"
 
 #: src/renderer/components/layout/StatusBar.tsx
 #, fuzzy
-msgid "{activeSessions, plural, one {# agents} other {# agents}}"
+msgid "{activeSessions, plural, one {# agent} other {# agents}}"
 msgstr "{activeSessions, plural, other {# エージェント}}"
 
 #: src/renderer/components/layout/StatusBar.tsx
 #, fuzzy
-msgid "{activeTasks, plural, one {{activeTasksText} tasks} other {{activeTasksText} tasks}}"
+msgid "{activeTasks, plural, one {{activeTasksText} task} other {{activeTasksText} tasks}}"
 msgstr "{activeTasks, plural, other {{activeTasksText} タスク}}"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx

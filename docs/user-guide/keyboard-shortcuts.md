@@ -24,7 +24,7 @@ General:
 - **Mod+Shift+B** - Switch between Board and Backlog view
 - **Mod+Shift+L** - Open the Workflows view; pressed there, return to the view you came from
 - **Mod+Shift+E** - Toggle the project sidebar
-- **Mod+Shift+J** - Toggle the bottom terminal panel
+- **Mod+Shift+J** - Toggle the bottom terminal panel. It does nothing while the project has no session
 - **Mod+Shift+P** - Toggle the Command Terminal window
 - **Mod+Shift+B** inside the Command Terminal - Show or hide the focused terminal's Kangentic browser (a separate binding from the task window's, listed under General in Hotkeys, beside Toggle Command Terminal)
 - **Ctrl+Tab** - Go to the next terminal in this project: each running agent in the order the bottom panel lists it, then each Command Terminal terminal. A workflow's own agent is skipped, so is an agent whose task window is in the detached Agent Monitor, and so is a project whose Command Terminal is popped out into its own window. From Backlog or Workflows it switches to the board first. It lands on the agent's task window when one is open, and otherwise on its panel tab. With the panel hidden in Settings, or while a paired phone streams that agent, it opens the agent's window

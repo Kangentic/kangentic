@@ -220,7 +220,9 @@ test.describe('Project Session Scope', () => {
 
       // Project A is active -- status bar should show 1 agent (not 2)
       const sessionCount = page.locator('[data-testid="session-count"]');
-      await expect(sessionCount).toContainText('1 agents');
+      await expect(sessionCount).toHaveText('1 agent');
+      // Both projects' tasks share the board in this fixture, so the count is the plural form.
+      await expect(page.locator('[data-testid="task-count"]')).toHaveText('2 tasks');
 
       // The dashboard's live cost tile should only reflect Project A's
       // session ($0.05, not $0.25 across both projects).
@@ -236,10 +238,28 @@ test.describe('Project Session Scope', () => {
 
       // Status bar now shows Project B's session; the reopened dashboard
       // shows Project B's live cost ($0.20).
-      await expect(sessionCount).toContainText('1 agents', { timeout: 3000 });
+      await expect(sessionCount).toHaveText('1 agent', { timeout: 3000 });
       await page.locator('[data-testid="usage-stats-button"]').click();
       await page.locator('[data-testid="stats-page"]').waitFor({ state: 'visible', timeout: 10000 });
       await expect(cost).toContainText('$0.20', { timeout: 10000 });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('status bar uses the singular forms for one agent and one task', async () => {
+    // Drop Project Beta's task so exactly one active task remains alongside the one agent.
+    const preConfig = twoProjectPreConfig() + `
+      window.__mockPreConfigure(function (state) {
+        state.tasks.splice(state.tasks.findIndex(function (task) { return task.id === '${TASK_B_ID}'; }), 1);
+      });
+    `;
+    const { browser, page } = await launchWithState(preConfig);
+
+    try {
+      await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+      await expect(page.locator('[data-testid="session-count"]')).toHaveText('1 agent');
+      await expect(page.locator('[data-testid="task-count"]')).toHaveText('1 task');
     } finally {
       await browser.close();
     }

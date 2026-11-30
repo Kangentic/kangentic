@@ -1,11 +1,13 @@
 /**
  * Unit tests for shouldForceCollapseTerminal, the pure decision behind whether the bottom
- * terminal panel renders collapsed because task-detail windows own the terminal surface.
+ * terminal panel renders collapsed: task-detail windows own the terminal surface, or the
+ * project shown has no session.
  *
  * Covers:
  *   - every session detached to a detail window (zero tabs left) -> collapsed
  *   - some tabs left -> expanded, even while other sessions are detached
- *   - no sessions at all -> expanded, so the "drag a task into a column" hint stays visible
+ *   - no sessions at all -> collapsed to the strip, which still carries the "drag a task into a
+ *     column" hint (#1251, 4B)
  *   - pending armed for the project now shown -> collapsed (first-frame-of-switch fix)
  *   - pending armed for a DIFFERENT project (stale arm) -> expanded (project scoping)
  *   - pending null -> expanded
@@ -15,7 +17,7 @@
  * and whenever any tab is left.
  *
  * And resolveTerminalForceCollapse, which names the reason so AppLayout can tell the zero-height
- * collapse from the restore arm's, which keeps its strip.
+ * collapse from the two that keep the strip: no sessions, and the restore arm.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -67,7 +69,7 @@ describe('shouldForceCollapseTerminal', () => {
     ).toBe(false);
   });
 
-  it('does NOT collapse with no sessions at all - that state keeps its hint', () => {
+  it('collapses with no sessions at all, to the strip that carries the hint', () => {
     expect(
       shouldForceCollapseTerminal({
         activeSessionCount: 0,
@@ -75,7 +77,7 @@ describe('shouldForceCollapseTerminal', () => {
         pendingDetailWindowsProjectId: null,
         currentProjectId: 'proj-a',
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it('collapses on zero tabs even if a pending arm also exists (OR short-circuit)', () => {
@@ -167,6 +169,39 @@ describe('resolveTerminalForceCollapse', () => {
         currentProjectId: 'proj-a',
       }),
     ).toBe('every-session-detached');
+  });
+
+  it('names no-sessions when the project shown has no session, which keeps the strip', () => {
+    expect(
+      resolveTerminalForceCollapse({
+        activeSessionCount: 0,
+        visibleSessionCount: 0,
+        pendingDetailWindowsProjectId: null,
+        currentProjectId: 'proj-a',
+      }),
+    ).toBe('no-sessions');
+  });
+
+  it('prefers no-sessions over a restore arm, since nothing is restoring into the panel', () => {
+    expect(
+      resolveTerminalForceCollapse({
+        activeSessionCount: 0,
+        visibleSessionCount: 0,
+        pendingDetailWindowsProjectId: 'proj-a',
+        currentProjectId: 'proj-a',
+      }),
+    ).toBe('no-sessions');
+  });
+
+  it('is null with no session and no project shown, since no panel renders', () => {
+    expect(
+      resolveTerminalForceCollapse({
+        activeSessionCount: 0,
+        visibleSessionCount: 0,
+        pendingDetailWindowsProjectId: null,
+        currentProjectId: null,
+      }),
+    ).toBeNull();
   });
 
   it('is null when nothing holds the panel', () => {

@@ -18,12 +18,15 @@ test.afterEach(async () => {
 });
 
 test.describe('Project Sidebar Actions', () => {
-  test('active project row shows accent left border and no inline action buttons', async () => {
+  test('active project row is a lit tile with no accent strip and no inline action buttons', async () => {
     const sidebar = page.locator('.bg-surface-raised').first();
     const row = sidebar.locator('[role="button"]:has-text("TestProject")').first();
 
-    // Active row carries the accent left-border class
-    await expect(row).toHaveClass(/border-accent/);
+    // The selected row is an inset tile lit with the rail's fill. The accent strip
+    // it used to carry sat on the rail's border (#1251, 1C).
+    await expect(row).toHaveAttribute('data-active', 'true');
+    await expect(row).toHaveClass(/bg-surface-hover/);
+    await expect(row).not.toHaveClass(/border-accent/);
 
     // The "Quiet" redesign removed all per-row hover icons. All actions live
     // on the right-click context menu only.
@@ -108,12 +111,12 @@ test.describe('Project Sidebar Actions', () => {
 
   test('overflow button on the active project row has opacity-100 class (always visible)', async () => {
     const sidebar = page.locator('.bg-surface-raised').first();
-    // TestProject is the active project after creation. Its row carries border-accent.
+    // TestProject is the active project after creation.
     const activeRow = sidebar.locator('[role="button"]:has-text("TestProject")').first();
     await activeRow.waitFor({ state: 'visible', timeout: 5000 });
 
-    // The active row must have border-accent to confirm it is actually selected
-    await expect(activeRow).toHaveClass(/border-accent/);
+    // Confirm the row is actually the selected one
+    await expect(activeRow).toHaveAttribute('data-active', 'true');
 
     const overflowButton = activeRow.locator('[data-testid^="project-menu-"]');
     // Source: isActive ? 'opacity-100 ...' : 'opacity-0 group-hover:opacity-100 ...'
