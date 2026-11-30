@@ -253,7 +253,9 @@ process, a path tested against the wrong disk, an environment that overwrites th
   budget, stops on the move's signal, and what is left then is named the same way.
 - **A request that names how long it runs outlasts both default waits.** `RemoteHostRequest.timeoutMs`
   reaches the link and the pty host transport, whose own default is 15 s. Without it a long
-  `runCommand` fails in main while the host still runs it.
+  `runCommand` fails in main while the host still runs it. A helper request that names none waits
+  the link's own 30 s (`LINK_REQUEST_TIMEOUT_MS`) plus a grace in main, so the link's
+  `HostRequestUnansweredError` arrives first and names the call (Sentry DESKTOP-2P).
 
 ## Enforcement (self-maintaining)
 

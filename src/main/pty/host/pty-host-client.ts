@@ -43,6 +43,7 @@ import type { AppNapCheckResult } from '../../platform/app-nap-activity';
 import { SPAWN_REQUEST_TIMEOUT_MS } from './root-pid-gate';
 import { sessionManagerReporter } from '../session-manager-report';
 import { ptyHostTimeoutFactsOf, type PtyHostLateAnswer } from './pty-host-request-errors';
+import { LINK_REQUEST_TIMEOUT_MS } from '../../remote/link/link-request-timeout';
 
 /**
  * How long a spawn main gave up on waits for the host's late answer before its
@@ -518,10 +519,12 @@ export class PtyHostClient {
 
   /** Add or remove an SSH host's link, or ask its helper (#913). The result depends on the operation. */
   remote(request: RemoteHostRequest): Promise<unknown> {
-    // A request that names how long the link may wait outlasts the transport's own default, or it would fail
-    // here while the host still ran it. The grace lets the link's answer, a timeout included, arrive first.
-    if (request.op === 'helper' && request.timeoutMs !== undefined) {
-      return this.transport.request('remote', request, { timeoutMs: request.timeoutMs + REMOTE_ANSWER_GRACE_MS });
+    // A helper request outlasts the link's own wait, the one it names or the link's default, or it would fail
+    // here while the host still ran it. The grace lets the link's answer, a timeout included, arrive first. With
+    // the transport's 15 s default, a request naming no wait failed here first, as a bare PtyHostTimeoutError
+    // that said nothing of the helper call, before the link's 30 s answer could name it (Sentry DESKTOP-2P).
+    if (request.op === 'helper') {
+      return this.transport.request('remote', request, { timeoutMs: (request.timeoutMs ?? LINK_REQUEST_TIMEOUT_MS) + REMOTE_ANSWER_GRACE_MS });
     }
     return this.transport.request('remote', request);
   }
