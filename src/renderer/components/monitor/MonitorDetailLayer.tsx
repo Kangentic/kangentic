@@ -186,10 +186,11 @@ function useMonitorWorkspacePersistence(): void {
     return () => {
       window.removeEventListener('beforeunload', flushBeforeUnload);
       unsubscribe();
-      // Deliberately NO flush on unmount. Closing or detaching the monitor tears this
-      // layer down while the layout is still wanted; the debounced save has already
-      // written every real change, and a teardown write can only ever be a worse,
-      // more race-prone copy of it.
+      // Write only a change the debounce is still holding, never a fresh teardown
+      // copy. The monitor closes at once, so a window closed just before it (Escape,
+      // Escape) would otherwise stay in the saved layout and come back on the next
+      // open.
+      saver.flushPending();
       saver.dispose();
     };
   }, [save, flush]);

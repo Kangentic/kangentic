@@ -1745,6 +1745,13 @@ test.describe('agent monitor', () => {
       await openMonitor(page);
       await page.locator('[data-session-id="sess-working"] [data-testid="monitor-card-title"]').click();
       await expect.poll(monitorWindows, { timeout: 10000 }).toBe(1);
+      // Wait for the open window to reach the saved layout. The layout is written
+      // 500ms after a change, so without this the two Escapes below would race
+      // that save and the test would sometimes pass with nothing ever stored.
+      await expect.poll(
+        () => page.evaluate(async () => (await window.electronAPI.config.getGlobal()).monitorWorkspace?.windows.length ?? 0),
+        { timeout: 10000 },
+      ).toBe(1);
       // Escape inside a terminal belongs to the agent; press it on the window's frame.
       await page.locator('#monitor-detail-layer-root [data-testid^="window-frame-"]').first().focus();
 

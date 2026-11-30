@@ -597,6 +597,29 @@ describe('createWorkspaceSaver', () => {
     expect(save).toHaveBeenCalledWith('proj-b', otherWorkspace);
   });
 
+  it('flushPending writes a held change once through save, and nothing when none is held', () => {
+    const save = vi.fn();
+    const saveSync = vi.fn();
+    const saver = createWorkspaceSaver({
+      getProjectId: () => 'proj-1',
+      getWorkspace: () => EMPTY_WORKSPACE,
+      save,
+      saveSync,
+      debounceMs: 500,
+    });
+    // Nothing held: a teardown must not write a copy of its own.
+    saver.flushPending();
+    expect(save).not.toHaveBeenCalled();
+
+    saver.onChange();
+    saver.flushPending();
+    saver.dispose();
+    vi.advanceTimersByTime(500);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith('proj-1', EMPTY_WORKSPACE);
+    expect(saveSync).not.toHaveBeenCalled();
+  });
+
   it('disposing cancels a pending save', () => {
     const save = vi.fn();
     const saver = createWorkspaceSaver({

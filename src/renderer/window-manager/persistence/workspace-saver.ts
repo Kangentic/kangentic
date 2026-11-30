@@ -23,6 +23,9 @@ export interface WorkspaceSaver {
    *  still in flight can never be the last word before the renderer tears down on quit.
    *  No-op only when no project is open. */
   flush: () => void;
+  /** Write a change the debounce is still holding, through `save`. Writes nothing when no
+   *  change is waiting. For a layer that unmounts while the app keeps running. */
+  flushPending: () => void;
   /** Cancel any pending save and release the debounce timer. */
   dispose: () => void;
 }
@@ -61,6 +64,12 @@ export function createWorkspaceSaver(deps: {
         saveTimer = null;
       }
       persist(saveSync);
+    },
+    flushPending: () => {
+      if (saveTimer === null) return;
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      persist(save);
     },
     dispose: () => {
       if (saveTimer !== null) clearTimeout(saveTimer);
