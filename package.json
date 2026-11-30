@@ -132,7 +132,7 @@
     "postcss": "^8.5.34",
     "qrcode": "^1.5.4",
     "react": "^19.2.7",
-    "react-colorful": "^5.7.0",
+    "react-colorful": "^5.8.2",
     "react-dom": "^19.2.7",
     "react-markdown": "^10.1.0",
     "recharts": "3.11.0",
