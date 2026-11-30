@@ -13,7 +13,7 @@ import {
   type GuestCaptureSurface,
   type ViewportCaptureDescription,
 } from './cdp/screenshot';
-import { BELOW_ONE_TO_ONE } from './cdp/capture-bounds';
+import { BELOW_ONE_TO_ONE, currentPaneDip } from './cdp/capture-bounds';
 import {
   DEFAULT_LANE_HEIGHT,
   DEFAULT_LANE_WIDTH,
@@ -231,9 +231,11 @@ function paneWidgetSize(webContents: WebContents, entry: BrowserPaneEntry): View
  *     no override cannot tile (Sentry DESKTOP-48).
  *   - Too large, and a clip sized from it asks for more than the pane holds.
  *     With no override the planner caps the bound at the page's own pixel
- *     count (`capture-bounds.ts`). Under an override nothing corrects it. The
- *     refusal in `screenshot.ts` checks the image against this same bound, so
- *     that capture can still come back tiled.
+ *     count (`capture-bounds.ts`). Under an override the page cannot say, so
+ *     a capture goes through `captureSurfaceAtCaptureTime`, which reads the
+ *     pane's box from the host when the capture is taken. Where that read
+ *     gives no answer, the refusal in `screenshot.ts` checks the image
+ *     against this same bound.
  */
 export function guestCaptureSurface(webContents: WebContents, entry: BrowserPaneEntry): GuestCaptureSurface | null {
   if (entry.kind === 'lane') return null;
@@ -245,6 +247,81 @@ export function guestCaptureSurface(webContents: WebContents, entry: BrowserPane
     widgetSource: entry.widgetSize ? 'reported' : 'fallback',
     displayScale: displayScaleFor(webContents),
   };
+}
+
+/**
+ * How long a capture waits for the host renderer to measure the pane before
+ * it plans from the record. Short: the read is a layout query, and a busy,
+ * covered or minimized host must never hold a screenshot.
+ */
+export const CURRENT_PANE_READ_TIMEOUT_MS = 250;
+
+/**
+ * The pane a capture of this guest is bounded by, as close to the capture as
+ * it can be measured.
+ *
+ * `guestCaptureSurface`, plus, under a viewport override, the pane's box read
+ * from the host renderer now (`GuestCaptureSurface.current`). With no
+ * override the planner already caps a stale record with the page's own pixel
+ * count, so it makes no round trip. Under one, the page's viewport is the
+ * emulated one, and the record was all the planner had: a record that trailed
+ * a shrink sized an element's clip past the pane, and Chromium tiled it
+ * (Sentry DESKTOP-48 on 0.64.0).
+ *
+ * The read finds this guest's `<webview>` by its id and measures its box, the
+ * same `getBoundingClientRect` the renderer's report takes, so it is in the
+ * host document's CSS pixels and goes through the host's zoom the same way.
+ * It is not written back to the registry, which has one writer, the renderer.
+ *
+ * Any miss (no host, a gone host, a throw, no matching element, a collapsed
+ * box, no answer within `CURRENT_PANE_READ_TIMEOUT_MS`) returns the surface
+ * without `current`, so the record stands and the refusal stays the backstop.
+ */
+export async function captureSurfaceAtCaptureTime(
+  webContents: WebContents,
+  entry: BrowserPaneEntry,
+): Promise<GuestCaptureSurface | null> {
+  const surface = guestCaptureSurface(webContents, entry);
+  if (!surface || getDeviceMetrics(webContents) === null) return surface;
+  const host = webContents.hostWebContents;
+  if (!host || host.isDestroyed()) return surface;
+  const box = await readPaneBoxFromHost(host, webContents.id);
+  // The read can take the whole timeout, and a host that closed meanwhile
+  // throws from getZoomFactor. That is a miss like any other.
+  if (!box || host.isDestroyed()) return surface;
+  const hostZoom = host.getZoomFactor() || 1;
+  return { ...surface, current: { width: box.width * hostZoom, height: box.height * hostZoom } };
+}
+
+async function readPaneBoxFromHost(host: WebContents, guestId: number): Promise<ViewportSize | null> {
+  // Only the guest's numeric id is interpolated. A `<webview>` whose guest has
+  // not attached yet throws from `getWebContentsId`, and is skipped.
+  const script =
+    `(() => { for (const element of document.querySelectorAll('webview')) { ` +
+    `try { if (element.getWebContentsId() === ${Math.trunc(guestId)}) { ` +
+    `const rect = element.getBoundingClientRect(); return { width: rect.width, height: rect.height }; } } catch {} } ` +
+    `return null; })()`;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const answer: unknown = await Promise.race([
+      host.executeJavaScript(script),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), CURRENT_PANE_READ_TIMEOUT_MS);
+      }),
+    ]);
+    if (!answer || typeof answer !== 'object') return null;
+    const { width, height } = answer as { width?: unknown; height?: unknown };
+    if (typeof width !== 'number' || typeof height !== 'number') return null;
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+    return { width, height };
+  } catch {
+    // report-ok: a host that cannot answer (mid-reload, closing, a script error) leaves the
+    // capture planned from the recorded pane, which is what it had before this read existed, and
+    // the refusal in screenshot.ts still turns a capture past that record into a reported failure.
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function displayScaleFor(webContents: WebContents): number {
@@ -975,7 +1052,8 @@ export async function applyViewport(
         );
       }
     }
-    const surface = guestCaptureSurface(webContents, entry);
+    // The surface a screenshot will take, so this promise matches its size.
+    const surface = await captureSurfaceAtCaptureTime(webContents, entry);
     const capture = await describeViewportCapture(webContents, surface, pageState);
     const captureSentence = captureNoteFor(capture, surface, entry, requestedPixelRatio, devicePixelRatio);
     if (captureSentence) notes.push(captureSentence);
@@ -1064,8 +1142,11 @@ function captureNoteFor(
     // The planner's widget, in DIP, so this names the same pane size a
     // screenshot's own note does when the host is zoomed. Only once the pane
     // has reported: before that the surface is the host window, not the pane.
-    const pane = surface && entry.widgetSize
-      ? ` this ${Math.round(surface.widget.width)}x${Math.round(surface.widget.height)} pane`
+    // On an axis the pane read at capture time lowered, that read is the pane,
+    // decided by the same helper a screenshot's note uses.
+    const paneDip = surface ? currentPaneDip(surface) : null;
+    const pane = paneDip && entry.widgetSize
+      ? ` this ${Math.round(paneDip.width)}x${Math.round(paneDip.height)} pane`
       : ' this pane';
     sentences.push(
       `Screenshots of this viewport come back at ${capture.image.width}x${capture.image.height} ` +

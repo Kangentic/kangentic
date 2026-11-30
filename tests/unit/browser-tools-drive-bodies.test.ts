@@ -100,6 +100,9 @@ const dragFromTo = vi.fn();
 const dropFilesOnSelector = vi.fn();
 // runtimeEvaluate drives the eval body's saveToFile path tested below.
 const runtimeEvaluate = vi.fn();
+// getDeviceMetrics says whether a viewport override is on, which decides
+// whether a screenshot reads the pane's box from the host before it plans.
+const getDeviceMetrics = vi.fn((): { width: number; height: number } | null => null);
 vi.mock('../../src/main/browser/cdp/cdp', () => ({
   clickAtCenterOfSelector: (...args: unknown[]) => clickAtCenterOfSelector(...args),
   dispatchMouseEvent: (...args: unknown[]) => dispatchMouseEvent(...args),
@@ -112,6 +115,8 @@ vi.mock('../../src/main/browser/cdp/cdp', () => ({
   getOuterHtml: (...args: unknown[]) => getOuterHtml(...args),
   getBoundingBox: vi.fn(),
   getConsoleEntries: vi.fn(),
+  // No viewport override unless a test sets one, so a capture reads no pane box from the host.
+  getDeviceMetrics: (...args: unknown[]) => getDeviceMetrics(...args),
   getLayoutMetrics: (...args: unknown[]) => getLayoutMetrics(...args),
   hoverSelector: (...args: unknown[]) => hoverSelector(...args),
   queryAllElements: vi.fn(),
@@ -258,6 +263,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   clickAtCenterOfSelector.mockReset();
   dispatchKeypress.mockReset();
+  getDeviceMetrics.mockReset();
+  getDeviceMetrics.mockReturnValue(null);
   vi.mocked(withGuest).mockImplementation(async (_options, fn) => ({ ok: true, data: await fn(fakeGuest, fakeEntry) }));
 });
 
@@ -448,6 +455,90 @@ describe('kangentic_browser_screenshot_element: pane surface passthrough', () =>
       pixelsPerCssPixel: 1,
       elementClip: { selector: '.thing', box: { x: 10, y: 20, width: 80, height: 40 } },
     });
+    await close();
+  });
+});
+
+describe('a screenshot under a viewport override plans from the pane as it is now', () => {
+  // Sentry DESKTOP-48 on 0.64.0. The renderer's report of the pane trails a
+  // resize, and under an override the page cannot say how big the pane is, so
+  // both capture tools read the pane's box from the host when they capture.
+  // `browser-viewport-override.test.ts` covers the read; this pins that each
+  // tool goes through it rather than the record alone.
+  // The host's read of the pane, smaller than the 740x749 the entry recorded.
+  const CURRENT_READ = { width: 500, height: 600 };
+  const SURFACE_WITH_READ = {
+    widget: { width: 740, height: 749 },
+    widgetSource: 'reported',
+    displayScale: 1,
+    current: CURRENT_READ,
+  };
+  const guestWithHost = {
+    id: 7,
+    hostWebContents: {
+      executeJavaScript: vi.fn(async () => ({ ...CURRENT_READ })),
+      getZoomFactor: () => 1,
+      isDestroyed: () => false,
+    },
+  } as never;
+  const shot = {
+    mode: 'inline',
+    format: 'png',
+    base64: 'ZmFrZQ==',
+    byteLength: 4,
+    width: 80,
+    height: 40,
+    viewportWidth: 1600,
+    viewportHeight: 1000,
+    deviceScaleFactor: 1,
+    metricsAvailable: true,
+    pixelsPerCssPixel: 1,
+    scale: 1,
+    fullPage: false,
+    elementClip: null,
+    retries: 0,
+    note: null,
+  };
+
+  beforeEach(() => {
+    getDeviceMetrics.mockReturnValue({ width: 640, height: 400 });
+    vi.mocked(withGuest).mockImplementation(async (_options, fn) => ({ ok: true, data: await fn(guestWithHost, fakeEntry) }));
+  });
+
+  it('kangentic_browser_screenshot', async () => {
+    detectDevServerError.mockResolvedValue(null);
+    captureScreenshotWithBudget.mockResolvedValue(shot);
+    const { client, close } = await connect();
+
+    await client.callTool({ name: 'kangentic_browser_screenshot', arguments: {} });
+
+    const [, options] = captureScreenshotWithBudget.mock.calls[0] as [unknown, { surface: unknown }];
+    expect(options.surface).toEqual(SURFACE_WITH_READ);
+    await close();
+  });
+
+  it('kangentic_browser_screenshot_element', async () => {
+    captureElementClip.mockResolvedValue({ ...shot, elementClip: { selector: '.thing', box: { x: 10, y: 20, width: 80, height: 40 } } });
+    const { client, close } = await connect();
+
+    await client.callTool({ name: 'kangentic_browser_screenshot_element', arguments: { selector: '.thing' } });
+
+    const [, , options] = captureElementClip.mock.calls[0] as [unknown, string, { surface: unknown }];
+    expect(options.surface).toEqual(SURFACE_WITH_READ);
+    await close();
+  });
+
+  it('kangentic_browser_click in image space maps through the same surface the screenshot took', async () => {
+    // A click read off a screenshot divides by that screenshot's density. If
+    // the click planned from the stale record while the screenshot planned from
+    // the pane as it is now, the two densities differ and the click lands
+    // somewhere else, with nothing to say so.
+    describeViewportCapture.mockResolvedValue({ image: { width: 370, height: 375 }, pixelsPerCssPixel: 0.5 });
+    const { client, close } = await connect();
+
+    await client.callTool({ name: 'kangentic_browser_click', arguments: { x: 100, y: 200, coordSpace: 'image' } });
+
+    expect(describeViewportCapture).toHaveBeenCalledWith(guestWithHost, SURFACE_WITH_READ);
     await close();
   });
 });

@@ -47,10 +47,14 @@
  *     the zoom, so their product is the widget's pixel count, to within two
  *     pixels. Where the recorded bound is past that by more than a CSS pixel
  *     and the tolerance, the planner believes the page (`withinPagePixels`).
- *     A record inside that margin stands. Under an override the page's
- *     viewport is the emulated one and says nothing about the pane, so the
- *     recorded bound stands alone there, and a recorded pane larger than the
- *     real one can still come back tiled.
+ *     A record inside that margin stands.
+ *   - Under an override the page's viewport is the emulated one and says
+ *     nothing about the pane. There the capture reads the pane's box from the
+ *     host renderer when it is taken (`GuestCaptureSurface.current`), and the
+ *     planner lowers the recorded bound to it (`withinCurrentPane`). That read
+ *     closes a recorded pane larger than the real one (Sentry DESKTOP-48 on
+ *     0.64.0, an element under an override). When the read gives no answer,
+ *     the record stands, and the refusal in `screenshot.ts` is the backstop.
  *
  * ## Units, all measured
  *
@@ -97,6 +101,15 @@ export interface GuestCaptureSurface {
   widgetSource: 'reported' | 'fallback';
   /** Scale factor of the display the pane is on, which Chromium uses for the widget. */
   displayScale: number;
+  /**
+   * The pane's box in DIP, read from the host renderer when the capture is
+   * taken. Measured the same way as `widget`, but not behind a debounce.
+   * Read only under a viewport override, where the page cannot say how big
+   * the pane is. Absent when it was not read, or the read gave no answer.
+   * The planner lowers its bound to it and never raises it. The refusal
+   * ignores it and checks the image against `widget`.
+   */
+  current?: Size;
 }
 
 /** What the page reports about itself, read just before the capture. */
@@ -216,12 +229,59 @@ function withinPagePixels(recorded: Size, state: PageCaptureState): Size {
 }
 
 /**
- * The bound a capture of this page is planned inside: the recorded one, or
- * the page's own pixel count on an axis where the page says the pane is
- * smaller. Exported so a note about the pane can name the size the plan used.
+ * The recorded bound, lowered on any axis where the pane's box read at capture
+ * time is smaller.
+ *
+ * Only ever lowered, for the reason `withinPagePixels` gives. No margin: the
+ * read is the same `getBoundingClientRect` the record is, taken later, so it
+ * is floored the same way and nothing else. An axis that reads non-finite or
+ * not positive says nothing, and the record stands on it.
+ */
+function withinCurrentPane(recorded: Size, surface: GuestCaptureSurface): Size {
+  const current = surface.current;
+  if (!current) return recorded;
+  const cap = (recordedPixels: number, currentDip: number): number => {
+    if (!Number.isFinite(currentDip) || currentDip <= 0) return recordedPixels;
+    return Math.min(recordedPixels, Math.max(1, Math.floor(currentDip * surface.displayScale)));
+  };
+  return {
+    width: cap(recorded.width, current.width),
+    height: cap(recorded.height, current.height),
+  };
+}
+
+/**
+ * The bound a capture of this page is planned inside: the recorded one,
+ * lowered on any axis where the pane read at capture time or the page's own
+ * pixel count says the pane is smaller. Exported so a note about the pane can
+ * name the size the plan used.
  */
 export function plannedPixelBound(surface: GuestCaptureSurface, state: PageCaptureState): Size {
-  return withinPagePixels(surfacePixelBound(surface), state);
+  return withinPagePixels(withinCurrentPane(surfacePixelBound(surface), surface), state);
+}
+
+/**
+ * The bound as the pane read at capture time sets it, before the page's own
+ * count is applied. Exported so a note can tell which of the two lowered it.
+ */
+export function currentPanePixelBound(surface: GuestCaptureSurface): Size {
+  return withinCurrentPane(surfacePixelBound(surface), surface);
+}
+
+/**
+ * The pane in DIP, as the bound before the page's own count sees it: the read
+ * taken at capture time on an axis where it lowered the recorded bound, and
+ * the recorded widget on every other axis. Decided in pixels, the same way the
+ * planner decides, so a note names the pane the plan used. Unrounded.
+ */
+export function currentPaneDip(surface: GuestCaptureSurface): Size {
+  const recorded = surfacePixelBound(surface);
+  const fromCurrent = withinCurrentPane(recorded, surface);
+  const current = surface.current;
+  return {
+    width: current && fromCurrent.width < recorded.width ? current.width : surface.widget.width,
+    height: current && fromCurrent.height < recorded.height ? current.height : surface.widget.height,
+  };
 }
 
 /** The density at which `region` fills the surface's pixels on its tighter axis. */

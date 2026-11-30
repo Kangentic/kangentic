@@ -535,12 +535,84 @@ describe('a recorded pane larger than the real one is capped by the page', () =>
     });
   });
 
-  it('leaves the recorded bound alone under an override, where the viewport is the emulated one', () => {
-    // The case the cap does not reach. A fitted 1600x1000 layout reports a
-    // 1600-wide viewport whatever the pane is, so the page says nothing about
-    // the pane and the recorded bound is all there is.
+  it('keeps the recorded bound under an override when the pane could not be read at capture time', () => {
+    // The page's cap does not reach here: a fitted 1600x1000 layout reports a
+    // 1600-wide viewport whatever the pane is. With no current read of the pane
+    // the record is all there is, and the refusal is the backstop.
     const setup = docked(REAL_PANE, 1, { width: 1600, height: 1000 });
     const plan = planCapture(pageState(setup), { kind: 'fullPage' }, recordedSurface(setup));
     expect(plan.pixelsPerCssPixel).toBeCloseTo(RECORDED_PANE.height / setup.content.height, 6);
+  });
+});
+
+describe('under an override, a recorded pane larger than the real one is capped by the current pane', () => {
+  // Sentry DESKTOP-48 on 0.64.0: an element screenshot under a viewport
+  // override, with a recorded pane that trailed a shrink. The page's own
+  // viewport is the emulated one there, so only a read of the pane taken at
+  // capture time can say how many pixels it holds.
+  const REAL_PANE: Size = { width: 740, height: 749 };
+  const RECORDED_PANE: Size = { width: 1400, height: 900 };
+  const OVERFLOWING = TARGETS.filter(({ label }) => ['full page', 'tall element', 'wide element'].includes(label));
+
+  function currentSurface(setup: Setup): GuestCaptureSurface {
+    return { widget: RECORDED_PANE, widgetSource: 'reported', displayScale: setup.displayScale, current: REAL_PANE };
+  }
+
+  it('covers the three targets that overflow, so a filter typo cannot pass it vacuously', () => {
+    expect(OVERFLOWING.map(({ label }) => label)).toEqual(['full page', 'tall element', 'wide element']);
+  });
+
+  for (const { label: targetLabel, target } of OVERFLOWING) {
+    it(`${targetLabel}: stays inside the real pane at every display scale, fitted or pinned, at any ratio`, () => {
+      const failures: string[] = [];
+      for (const displayScale of DISPLAY_SCALES) {
+        const setups: { label: string; setup: Setup }[] = [
+          { label: 'fit 1600x1000', setup: docked(REAL_PANE, displayScale, { width: 1600, height: 1000 }) },
+          { label: 'zoom 1 1920x1080', setup: docked(REAL_PANE, displayScale, { width: 1920, height: 1080 }, { zoom: 1 }) },
+          { label: 'fit 1600x1000 ratio 2', setup: docked(REAL_PANE, displayScale, { width: 1600, height: 1000 }, { devicePixelRatio: 2 }) },
+        ];
+        for (const { label, setup } of setups) {
+          const plan = planCapture(pageState(setup), target, currentSurface(setup));
+          const request = chromiumRequest(setup, plan.clip);
+          if (!fitsSurface(request, setup)) {
+            const bound = surfacePixelBound(surfaceOf(setup));
+            failures.push(`@${displayScale} ${label}: asked ${request!.width}x${request!.height}, pane holds ${bound.width}x${bound.height}`);
+          }
+        }
+      }
+      expect(failures).toEqual([]);
+    });
+  }
+
+  it('never raises the recorded bound when the current pane is larger', () => {
+    const setup = docked({ width: 1400, height: 900 }, 1, { width: 1600, height: 1000 });
+    const surface: GuestCaptureSurface = { widget: REAL_PANE, widgetSource: 'reported', displayScale: 1, current: { width: 1400, height: 900 } };
+    expect(plannedPixelBound(surface, pageState(setup))).toEqual({ width: 740, height: 749 });
+  });
+
+  describe('lowers each axis on its own evidence', () => {
+    const state = pageState(docked(REAL_PANE, 1, { width: 1600, height: 1000 }));
+    const withCurrent = (current: Size): GuestCaptureSurface =>
+      ({ widget: RECORDED_PANE, widgetSource: 'reported', displayScale: 1, current });
+
+    it('lowers only the stale axis', () => {
+      expect(plannedPixelBound(withCurrent({ width: 740, height: 900 }), state)).toEqual({ width: 740, height: 900 });
+      expect(plannedPixelBound(withCurrent({ width: 1400, height: 749 }), state)).toEqual({ width: 1400, height: 749 });
+    });
+
+    it('floors a fractional read times the display scale, like the record', () => {
+      const surface: GuestCaptureSurface = { ...withCurrent({ width: 740.6, height: 749.5 }), displayScale: 1.25 };
+      expect(plannedPixelBound(surface, state)).toEqual({ width: 925, height: 936 });
+    });
+
+    it('lowers a positive read below one device pixel to a bound of 1, never 0', () => {
+      expect(plannedPixelBound(withCurrent({ width: 0.4, height: 749 }), state)).toEqual({ width: 1, height: 749 });
+      expect(plannedPixelBound(withCurrent({ width: 740, height: 0.4 }), state)).toEqual({ width: 740, height: 1 });
+    });
+
+    it.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY])('ignores a current axis that reads %s', (value) => {
+      expect(plannedPixelBound(withCurrent({ width: value, height: 749 }), state)).toEqual({ width: 1400, height: 749 });
+      expect(plannedPixelBound(withCurrent({ width: 740, height: value }), state)).toEqual({ width: 740, height: 900 });
+    });
   });
 });
