@@ -296,7 +296,10 @@ export async function measureFrame(page: Page): Promise<FrameMeasure> {
 
     // Whether anything of a terminal shows. At each point of a grid over its rect, the topmost
     // element covers the terminal only when something between it and their common ancestor paints
-    // an opaque background and nothing on that path is translucent. A dimmed backdrop (the Command
+    // an opaque background and nothing from that element up is translucent. Translucency below the
+    // opaque layer hides nothing more: a disabled Save button (opacity under 1) on the Column
+    // Manager's opaque dialog still covers the board, and reading it as see-through measured the
+    // bottom panel at 1x and not at 2x (run 46474638949). A dimmed backdrop (the Command
     // Terminal's, a dialog's) is no cover: the terminal shows through it. A hit inside the terminal,
     // or on one of its ancestors (pointer events passed through to its pane), shows it. An element
     // drawn over it with pointer-events: none is not a hit, so every doubt keeps a terminal measured.
@@ -315,11 +318,13 @@ export async function measureFrame(page: Page): Promise<FrameMeasure> {
       return Number.isFinite(value) ? value : 0;
     };
     const coversAt = (xterm: HTMLElement, hit: Element): boolean => {
+      // Walked upward: an opaque layer counts until a translucent element above it, which shows
+      // everything under it, opaque layer included.
       let opaque = false;
       for (let element: Element | null = hit; element && !element.contains(xterm); element = element.parentElement) {
         const style = styleOf(element);
-        if (parseFloat(style.opacity) < 1) return false;
-        if (backgroundAlpha(style.backgroundColor) >= 1) opaque = true;
+        if (parseFloat(style.opacity) < 1) opaque = false;
+        else if (backgroundAlpha(style.backgroundColor) >= 1) opaque = true;
       }
       return opaque;
     };
