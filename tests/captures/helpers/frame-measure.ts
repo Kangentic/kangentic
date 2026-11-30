@@ -15,12 +15,10 @@
  *              a scroller hides) paints nothing and is left out.
  *   terminals  every xterm a visitor can see: its grid, its cell as the frame shows it, and the
  *              rect it draws in. xterm paints into a canvas, so no text node of it exists, and this
- *              is what holds its layout to the poster's. A terminal an opaque element covers at
- *              every point of a 5 by 5 grid over it is left out, and its rect goes to the pixel mask
- *              with the other unmeasured text: no visitor reads its grid (at most an edge of a few
- *              px shows), and a held one's rows still differ by OS (the
- *              board's bottom panel under task-mcp's maximized window came up 161 by 10 on Windows
- *              and macOS against Linux's 161 by 9 at 200 percent, run 46438568666).
+ *              is what holds its layout to the poster's. A terminal that an opaque element covers
+ *              at every point of a 5 by 5 grid over it is left out. Its rect goes to the pixel
+ *              mask with the other unmeasured text. No visitor reads its grid, and a held one's
+ *              rows still differ by OS (demo/README.md, The poster gate).
  *
  * A same-origin iframe's text (the Browser pane's guest page, demo/webview-shim.js) is kept as
  * boxes for the poster gate's pixel mask, in the page's coordinates. Monaco places its line
@@ -294,15 +292,19 @@ export async function measureFrame(page: Page): Promise<FrameMeasure> {
       }, false);
     }
 
-    // Whether anything of a terminal shows. At each point of a grid over its rect, the topmost
-    // element covers the terminal only when something between it and their common ancestor paints
-    // an opaque background and nothing from that element up is translucent. Translucency below the
-    // opaque layer hides nothing more: a disabled Save button (opacity under 1) on the Column
-    // Manager's opaque dialog still covers the board, and reading it as see-through measured the
-    // bottom panel at 1x and not at 2x (run 46474638949). A dimmed backdrop (the Command
-    // Terminal's, a dialog's) is no cover: the terminal shows through it. A hit inside the terminal,
-    // or on one of its ancestors (pointer events passed through to its pane), shows it. An element
-    // drawn over it with pointer-events: none is not a hit, so every doubt keeps a terminal measured.
+    // Whether anything of a terminal shows. At each point of a grid over its rect, take the topmost
+    // element there (the hit) and walk from it up to the first ancestor that holds the terminal.
+    // The hit covers the terminal only if some element on that walk paints an opaque background
+    // and no element above that one has opacity under 1. Translucency below the opaque layer hides
+    // nothing more. A disabled Save button (opacity under 1) on the Column Manager's opaque dialog
+    // still covers the board, and reading it as see-through measured the bottom panel at 1x and
+    // not at 2x (run 46474638949). A dimmed backdrop (the Command Terminal's, a dialog's) is no
+    // cover, since the terminal shows through it. A hit inside the terminal, or on one of its
+    // ancestors (pointer events passed through to its pane), shows it. An element drawn over it
+    // with pointer-events: none is not a hit, so it keeps the terminal measured.
+    // Known limit: the walk does not check paint order. A transparent positioned overlay inside a
+    // static opaque container reads as a cover even where the container's background paints under
+    // the terminal. That leaves a terminal out rather than failing a frame, and no scene has one.
     const COVER_SAMPLES = 5;
     // A computed color's alpha, in any of the forms Chromium serializes: `rgba(r, g, b, a)`, or a
     // space-separated function with `/ a` (`oklab(0 0 0 / 0.6)`, the Command Terminal's backdrop).
@@ -311,9 +313,13 @@ export async function measureFrame(page: Page): Promise<FrameMeasure> {
       if (color === 'transparent') return 0;
       const inner = /^[a-z-]+\(([^()]*)\)$/.exec(color.trim())?.[1];
       if (inner === undefined) return 0;
-      const commaParts = inner.split(',');
-      const alpha = inner.includes('/') ? inner.split('/')[1].trim() : commaParts.length === 4 ? commaParts[3].trim() : null;
-      if (alpha === null) return 1;
+      let alpha: string;
+      if (inner.includes('/')) alpha = inner.split('/')[1].trim();
+      else {
+        const commaParts = inner.split(',');
+        if (commaParts.length !== 4) return 1;
+        alpha = commaParts[3].trim();
+      }
       const value = alpha.endsWith('%') ? parseFloat(alpha) / 100 : parseFloat(alpha);
       return Number.isFinite(value) ? value : 0;
     };

@@ -1731,9 +1731,9 @@ export const SCENES: Record<string, SceneDefinition> = {
   // columns against its 115, and held at a smaller type where it is narrower. Beside the Browser
   // pane's 878px guest and the 64px app rail it is about 105, so it is held at about 0.92, and a
   // held grid follows each display's cell (the poster gate's GATE_KNOWN_DIFFERENCES). Either way it
-  // fills the tall pane with the rows above the recording's screen. The
-  // seed's floor (HOLD_MIN_SCALE in demo-dataset.ts) is what keeps that context legible: below 0.6
-  // the terminal would keep the configured type, which in a narrow pane cuts every row at the edge.
+  // fills the tall pane with the rows above the recording's screen. The seed's floor
+  // (HOLD_MIN_SCALE in demo-dataset.ts) is what keeps that context legible: below 0.6 the terminal
+  // would keep the configured type, which in a narrow pane cuts every row at the edge.
   browser: {
     name: 'browser',
     reach: 'state',

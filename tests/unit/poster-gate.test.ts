@@ -406,9 +406,9 @@ describe('gateCases', () => {
   it('names only scenes the registry has as known differences, each with its reason', () => {
     for (const [scene, known] of Object.entries(GATE_KNOWN_DIFFERENCES)) {
       expect(SCENES[scene], scene).toBeDefined();
-      expect(known.skips.length, scene).toBeGreaterThan(0);
-      expect(new Set(known.skips).size, scene).toBe(known.skips.length);
-      expect(known.reason.length).toBeGreaterThan(20);
+      expect(known.length, scene).toBeGreaterThan(0);
+      expect(new Set(known.map((difference) => difference.kind)).size, scene).toBe(known.length);
+      for (const difference of known) expect(difference.reason.length, `${scene} ${difference.kind}`).toBeGreaterThan(20);
     }
   });
 
