@@ -124,7 +124,7 @@
     "globals": "^17.14.0",
     "husky": "^9.1.7",
     "lucide-react": "^1.84.0",
-    "monaco-editor": "^0.57.0",
+    "monaco-editor": "^0.58.0",
     "p-queue": "^10.0.0",
     "pixelmatch": "^8.0.0",
     "playwright": "^1.65.1",
@@ -191,10 +191,5 @@
     "@sentry/cli": true,
     "koffi": true,
     "better-sqlite3": false
-  },
-  "overrides": {
-    "monaco-editor": {
-      "dompurify": "3.4.17"
-    }
   }
 }
