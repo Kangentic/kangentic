@@ -1241,6 +1241,26 @@ export async function launchPage(
   return { browser, page };
 }
 
+/**
+ * Give a board mock a saved sign-in on a host no test pastes, unless the test
+ * saved one of its own. Picking a provider whose sign-ins are per host (Jira's
+ * sites, GitLab's servers) opens Connect when none is saved, so this lets a
+ * test reach the link step and exercise Connect for the pasted link's own host.
+ */
+export async function seedUnrelatedSignIn(
+  page: Page,
+  seed: { presetName: string; hostsKey: string; host: string; signIn: Record<string, unknown> },
+): Promise<void> {
+  await page.evaluate(({ presetName, hostsKey, host, signIn }) => {
+    const mockWindow = window as unknown as Record<string, Record<string, unknown> | undefined>;
+    const preset = mockWindow[presetName] ?? {};
+    const savedHosts = (preset[hostsKey] ?? {}) as Record<string, unknown>;
+    if (Object.keys(savedHosts).length === 0) {
+      mockWindow[presetName] = { ...preset, [hostsKey]: { [host]: signIn } };
+    }
+  }, seed);
+}
+
 // Wait for the board to load (swimlanes visible)
 export async function waitForBoard(page: Page): Promise<void> {
   await page
