@@ -627,6 +627,11 @@ export class OpenCodeAdapter implements AgentAdapter {
         if (options.cliTarget || this.remoteTargetsByCwd.has(options.cwd)) return Promise.resolve('unknown');
         return OpenCodeSessionHistoryParser.storeEvidence({ cwd: options.cwd, spawnedAt: options.spawnedAt });
       },
+      // Both majors make their session at the first prompt: no row in five minutes on 1.18.31
+      // (Windows), and on 2.4.3 no row and no `session.created` in 120 s untouched, on Windows and
+      // in a WSL distro, then both at the first prompt. A distro's store reads `unknown`, so an
+      // untouched Command Terminal there is explained only by this (Sentry DESKTOP-3A on 0.65.0).
+      conversationStartsAtFirstPrompt: true,
       // The marker either plugin leaves beside the events file. A host over SSH
       // publishes into its hook folder instead, and remote mode runs no plugin.
       // A distro's plugin writes the same file through `/mnt`, so it is read here.

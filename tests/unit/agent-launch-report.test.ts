@@ -56,6 +56,7 @@ import path from 'node:path';
 import conptyCaptures from '../fixtures/conpty-cmd-failures.json';
 import launchCaptures from '../fixtures/launch-output-captures.json';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
+import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
 import { otherFromOf } from '../../src/main/pty/launch-output-class';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
@@ -2401,6 +2402,41 @@ describe('the session id capture reports', () => {
         await settle(recovered, atCeiling, presentAtSettle());
         expect(reportHandledError).toHaveBeenCalledTimes(1);
         expect(reportHandledError.mock.calls[0][1]).toMatchObject({ start_path: 'startup_recovery', id_store: 'present' });
+      });
+    });
+
+    // Sentry DESKTOP-3A on 0.65.0: an OpenCode 2.4.3 Command Terminal, most likely in a WSL distro,
+    // still running at the ceiling. Its plugin loaded and heard OpenCode's startup events, none of them
+    // a session's, and no prompt came. OpenCode makes its session at the first prompt (2.4.3 measured on
+    // Windows and in a distro), and a distro's store reads `unknown`, so only the declaration explains it.
+    describe('an OpenCode 2 terminal in a distro', () => {
+      const event065 = {
+        ...untouched,
+        agentName: 'opencode',
+        agentCliVersion: 'v2.4.3',
+      } as const satisfies Partial<ManagedSession>;
+      /** What `SessionManager` passes for OpenCode: the adapter's own declaration. */
+      const openCodeCapability = { conversationStartsAtFirstPrompt: new OpenCodeAdapter().runtime.sessionId?.conversationStartsAtFirstPrompt };
+      const distroStore = async (): Promise<SessionIdStoreEvidence> => 'unknown';
+      const pluginHeardEvents = async (): Promise<SessionIdHookLoadEvidence> => 'events';
+
+      it('sends nothing for one nobody typed into', async () => {
+        const pastWindow = session({ resuming: false, ...event065 });
+        noteSessionIdCaptureWindowPassed(pastWindow, distroStore, null, pluginHeardEvents, openCodeCapability);
+        reportSessionIdCaptureOutcome(pastWindow.id, atCeiling, 'running');
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('still reports one somebody typed into, and says so', async () => {
+        const pastWindow = session({ resuming: false, ...event065, hasUserInput: true });
+        noteSessionIdCaptureWindowPassed(pastWindow, distroStore, null, pluginHeardEvents, openCodeCapability);
+        reportSessionIdCaptureOutcome(pastWindow.id, atCeiling, 'running');
+        await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+          agent: 'opencode', start_path: 'command_terminal', opening_prompt: 'none', prompt_seen: 'no', user_input: 'yes',
+          id_store: 'unknown', hook_load: 'events', hook_seen: 'no', settled_by: 'ceiling', session_status: 'running',
+        });
       });
     });
 

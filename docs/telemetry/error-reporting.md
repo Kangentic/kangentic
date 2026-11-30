@@ -1159,9 +1159,9 @@ in one Sentry org, one triage surface.
     on zsh, closed about 100 s in with no keystroke on its trail, `id_store` `absent` at the window
     and `present` at the settle, from a rollout nobody in this run had claimed. So a Command
     Terminal nobody typed into, with no opening prompt and no prompt seen, is now explained whatever
-    its store says, for an agent that makes its
-    conversation at its first prompt (`sessionId.conversationStartsAtFirstPrompt`, which Codex
-    declares). The direct fact is the row's `hasUserInput`: any key or paste sets it, and a resumed
+    its store says, for an agent that makes its conversation at its first prompt
+    (`sessionId.conversationStartsAtFirstPrompt`, which Codex and OpenCode declare).
+    The direct fact is the row's `hasUserInput`: any key or paste sets it, and a resumed
     terminal starts with it. It is never read for an agent that makes its conversation at launch
     (Claude), whose `present` store is a real miss. A terminal someone typed into still reports,
     now with `user_input` `yes`.
@@ -1180,6 +1180,20 @@ in one Sentry org, one triage surface.
     hid, or a Codex outside Kangentic, would do it. The scan's ambiguity drop played no part:
     `fs_scan` read `empty`, not `dropped`. The tags carry no folder, so this fits the evidence and is
     not proven.
+    DESKTOP-3A came back on 0.65.0 through the same rule's absence: an OpenCode 2.4.3 Command
+    Terminal still running at the ceiling, `opening_prompt` `none`, `prompt_seen` `no`, `hook_load`
+    `events`, `hook_seen` `no`, `fs_scan` `empty`, `id_store` `unknown`. The plugin loaded and heard
+    events, so this was not #953's plugin that never loaded. OpenCode's store check answers
+    `unknown` for a CLI in a WSL distro or on a remote server, and for a local database it cannot
+    open, so the event most likely came from a distro. Either way the `absent` rule that already
+    drops an untouched local OpenCode could not fire, and OpenCode did not declare
+    `conversationStartsAtFirstPrompt`. Measured on 2.4.3, untouched for 120 s on Windows and in a
+    distro: no session row and no `session.created`, but the plugin heard the startup events, which
+    gives exactly `hook_load` `events` with `hook_seen` `no`. The first prompt made the row and the
+    event at once. OpenCode 1 was already measured the same way on 1.18.31. So OpenCode now declares
+    it for both majors, and an untouched OpenCode terminal sends nothing. The 0.65.0 event predates
+    the `user_input` tag, so its `prompt_seen` `no` was the only sign nobody typed. A terminal that
+    was typed into still reports.
     Filtering the rollouts by their `session_meta.source` was weighed and not shipped. Codex writes
     `cli`, `vscode` (the serde default), `exec`, `mcp`, and object forms for custom, internal and
     subagent sources (`SessionSource`, codex-rs `protocol.rs`). Measured on one machine's
@@ -1258,7 +1272,8 @@ in one Sentry org, one triage surface.
     which DESKTOP-3A's OpenCode 2 events could not). Every
     value is fixed; no path or id leaves. One `prompt_seen` source has been
     confirmed in a real run: OpenCode 1's plugin writes `prompt` on `chat.message` (1.18.31,
-    Windows). Cursor's `beforeSubmitPrompt` hook was written from its docs. DESKTOP-4C's
+    Windows), and OpenCode 2's on `session.execution.started` (2.4.3, Windows and a WSL distro).
+    Cursor's `beforeSubmitPrompt` hook was written from its docs. DESKTOP-4C's
     `yes` for Codex does not confirm its `UserPromptSubmit` hook either: it was sent before PTY
     output stopped counting, and that run's first frame alone would have set it. Until a run
     confirms an agent's source, its `no` alone is not grounds to stop a report. The signed-out rule above reads
