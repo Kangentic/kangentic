@@ -350,11 +350,6 @@ msgstr "Effacer la plage personnalisée"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "Appels de la CLI, chaque reprise d'une conversation étant comptée séparément"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "Fermer les statistiques d'utilisation"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"

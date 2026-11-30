@@ -340,5 +340,5 @@ does not have. Switching the Knowledge Graph off later keeps the map it already 
 Mac, where the local model cannot run, the graph shows an **Unavailable** card with no
 **Open Settings** button, since there is nothing to turn on.
 
-Like the Agent Monitor and Usage Stats, it detaches into its own window from the pop-out control in
-its header.
+Like the Agent Monitor and Usage Stats, it detaches into its own window from **Open in new window**
+at the top right of its header.

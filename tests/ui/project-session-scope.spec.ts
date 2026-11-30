@@ -232,7 +232,7 @@ test.describe('Project Session Scope', () => {
       await expect(cost).toContainText('$0.05', { timeout: 10000 });
 
       // Close the overlay (it covers the sidebar), switch to Project B, reopen.
-      await page.locator('[data-testid="stats-close"]').click();
+      await page.locator('[data-testid="app-rail-projects"]').click();
       await page.locator('[data-testid="stats-page"]').waitFor({ state: 'hidden', timeout: 5000 });
       await page.locator('[role="button"]:has-text("Project Beta")').click();
 

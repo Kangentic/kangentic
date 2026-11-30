@@ -214,10 +214,6 @@ msgstr "請在「設定 > 知識圖譜」中選擇代理和模型。"
 msgid "Clear region filter"
 msgstr "清除區域篩選"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
-msgid "Close Knowledge Graph"
-msgstr "關閉知識圖譜"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNodeDetail.tsx
 msgid "Closest conversations"
 msgstr "最相近的對話"

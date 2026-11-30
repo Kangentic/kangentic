@@ -311,19 +311,8 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(item(page, 'usage-stats-button')).toHaveAttribute('data-active', 'true');
       await expect(page.locator('[data-testid="knowledge-graph-page"]')).toHaveCount(0);
 
-      // `--panel-slide-from` is set on the page's content element so it slides out
-      // from the rail, and must not inherit: a panel inside the page (the graph's
-      // inspector) plays the same keyframes and still comes from the right.
-      const slideFrom = await page.locator('[data-testid="stats-page"]').evaluate((pageElement) => {
-        const content = pageElement.firstElementChild;
-        const nested = content?.firstElementChild;
-        if (!content || !nested) throw new Error('stats page has no content element or child');
-        return {
-          content: getComputedStyle(content).getPropertyValue('--panel-slide-from').trim(),
-          nested: getComputedStyle(nested).getPropertyValue('--panel-slide-from').trim(),
-        };
-      });
-      expect(slideFrom).toEqual({ content: '-100%', nested: '100%' });
+      // The page has no close button; its pop-out is a pill that shows its name.
+      await expect(page.locator('[data-testid="pop-out-button-stats"]')).toHaveText('Open in new window');
 
       await item(page, 'app-rail-projects').click();
       await expect(page.locator('[data-testid="stats-page"]')).toHaveCount(0);
@@ -345,26 +334,84 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
     await test.step('the four pages share one slot: opening one closes the page that was open', async () => {
       const announcements = page.locator('[data-testid="announcements-page"]');
       const pages = [
-        { testId: 'agent-monitor-button', pageId: 'monitor-page' },
-        { testId: 'knowledge-graph-button', pageId: 'knowledge-graph-page' },
-        { testId: 'usage-stats-button', pageId: 'stats-page' },
+        { testId: 'agent-monitor-button', pageId: 'monitor-page', headerId: 'surface-header-monitor' },
+        { testId: 'knowledge-graph-button', pageId: 'knowledge-graph-page', headerId: 'surface-header-knowledge-graph' },
+        { testId: 'usage-stats-button', pageId: 'stats-page', headerId: 'surface-header-stats' },
       ];
-      for (const { testId, pageId } of pages) {
+      /** Where a page's header ends. Every rail page holds one height, so switching pages never moves it. */
+      const headerBottom = async (headerId: string): Promise<number> => {
+        const box = await page.locator(`[data-testid="${headerId}"]`).boundingBox();
+        if (box === null) throw new Error(`${headerId} has no box`);
+        return box.y + box.height;
+      };
+      /**
+       * Click a rail item, wait for its page to mount (a bounded run of macrotask
+       * turns, a few ms each, far under the old 200ms slide), and read the
+       * animation on the page's content. The UI tier runs with animations on, and
+       * the old slide played `settings-panel-in` on this element for 200ms.
+       */
+      const openAndReadAnimation = (buttonId: string, viewId: string) =>
+        page.evaluate(async ({ buttonId: railId, viewId: pageTestId }) => {
+          document.querySelector<HTMLElement>(`[data-testid="${railId}"]`)?.click();
+          let content: Element | null = null;
+          for (let turn = 0; turn < 10 && content === null; turn++) {
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            content = document.querySelector(`[data-testid="${pageTestId}"]`)?.firstElementChild ?? null;
+          }
+          return content ? getComputedStyle(content).animationName : 'not mounted';
+        }, { buttonId, viewId });
+      /**
+       * Run a close from inside the page, then count the page's elements after a few
+       * macrotask turns (stopping once it is gone). The old exit animation held the
+       * page for 200ms, with a 300ms fallback timer.
+       */
+      const closeAndCount = (closeWith: 'escape' | 'projects', viewId: string) =>
+        page.evaluate(async ({ closeWith: how, viewId: pageTestId }) => {
+          if (how === 'escape') {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          } else {
+            document.querySelector<HTMLElement>('[data-testid="app-rail-projects"]')?.click();
+          }
+          let remaining = 1;
+          for (let turn = 0; turn < 5 && remaining > 0; turn++) {
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            remaining = document.querySelectorAll(`[data-testid="${pageTestId}"]`).length;
+          }
+          return remaining;
+        }, { closeWith, viewId });
+      const popOutIds: Record<string, string> = {
+        'monitor-page': 'pop-out-button-monitor',
+        'knowledge-graph-page': 'pop-out-button-knowledge-graph',
+        'stats-page': 'pop-out-button-stats',
+      };
+      for (const { testId, pageId, headerId } of pages) {
         const view = page.locator(`[data-testid="${pageId}"]`);
-        // Opening a view while News is open closes News.
-        await item(page, 'announcements-button').click();
+        // Opening a view while News is open closes News. News opens in place too.
+        expect(await openAndReadAnimation('announcements-button', 'announcements-page')).toBe('none');
         await expect(announcements).toBeVisible();
+        // No close button: the News header holds only its title.
+        await expect(page.locator('[data-testid="announcements-header"] button')).toHaveCount(0);
+        expect(await openAndReadAnimation(testId, pageId)).toBe('none');
+        await expect(view).toBeVisible();
+        // No close button here either: the one button is the labeled pop-out pill.
+        await expect(page.locator(`[data-testid="${headerId}"] button`)).toHaveCount(1);
+        await expect(page.locator(`[data-testid="${popOutIds[pageId]}"]`)).toHaveText('Open in new window');
+        // Escape closes it at once, with nothing open over the page.
+        expect(await closeAndCount('escape', pageId)).toBe(0);
         await item(page, testId).click();
         await expect(view).toBeVisible();
         await expect(announcements).toHaveCount(0);
         await expect(item(page, 'announcements-button')).toHaveAttribute('data-active', 'false');
+        const viewHeaderBottom = await headerBottom(headerId);
         // Opening News while that view is open closes the view.
         await item(page, 'announcements-button').click();
         await expect(announcements).toBeVisible();
         await expect(view).toHaveCount(0);
+        // News has only its title in its header, and its edge still meets the view's.
+        expect(Math.abs((await headerBottom('announcements-header')) - viewHeaderBottom)).toBeLessThanOrEqual(1);
         await expect(item(page, testId)).toHaveAttribute('data-active', 'false');
-        await item(page, 'app-rail-projects').click();
-        await expect(announcements).toHaveCount(0);
+        // Projects closes News at once too.
+        expect(await closeAndCount('projects', 'announcements-page')).toBe(0);
       }
     });
 

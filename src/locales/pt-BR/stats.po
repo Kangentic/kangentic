@@ -350,11 +350,6 @@ msgstr "Limpar intervalo personalizado"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "Invocações da CLI, contando cada retomada de conversa separadamente"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "Fechar estatísticas de uso"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"

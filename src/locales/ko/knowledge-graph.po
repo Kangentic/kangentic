@@ -265,11 +265,6 @@ msgstr "설정 > 지식 그래프에서 에이전트와 모델을 선택하세�
 msgid "Clear region filter"
 msgstr "영역 필터 지우기"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
-#, fuzzy
-msgid "Close Knowledge Graph"
-msgstr "지식 그래프 닫기"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNodeDetail.tsx
 #, fuzzy
 msgid "Closest conversations"

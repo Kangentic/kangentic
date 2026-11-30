@@ -20,13 +20,14 @@ export const APP_RAIL_WIDTH_CLASS = 'w-16';
 export const BESIDE_RAIL_CLASS = 'left-16';
 
 /**
- * A page the rail opens slides out from the rail's edge, not from the window's
- * right side. `PAGE_SHELL_CLASS` goes on the page's fixed shell and clips the
- * slide at the rail, so the page never passes over it. `PAGE_SLIDE_CLASS` goes on
- * the element that carries the overlay phase's `panel` classes, and turns their
- * slide round (`settings-panel-in` in `index.css`). The property it sets is
- * registered there with `inherits: false`, so it turns that one element's slide
- * and never a panel's inside the page.
+ * The header row of a page the rail opens (Agent Monitor, Knowledge Graph, Usage,
+ * Announcements). These pages open and close in place, with no motion and no
+ * close button: the rail, Escape and the page's own lit rail item close them.
+ *
+ * 49px is the height the old 28px close button gave the row (`py-2.5` around it
+ * plus the 1px bottom border; Tailwind's preflight makes it border-box). Without
+ * the button the rows fell to 47px (the 26px pop-out pill) and 41px (News, title
+ * only), so the header edge moved as the rail switched pages. The Changes panel's
+ * header shares `DetachableSurfaceHeader` and keeps its own default.
  */
-export const PAGE_SHELL_CLASS = 'overflow-hidden';
-export const PAGE_SLIDE_CLASS = '[--panel-slide-from:-100%]';
+export const PAGE_HEADER_CLASS = 'h-[49px] px-4';

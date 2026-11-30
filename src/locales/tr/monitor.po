@@ -84,11 +84,6 @@ msgstr "Otomasyonlar"
 msgid "Cards"
 msgstr "Kartlar"
 
-#: src/renderer/components/monitor/MonitorPage.tsx
-#, fuzzy
-msgid "Close agent monitor"
-msgstr "Ajan izleyicisini kapat"
-
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Column"

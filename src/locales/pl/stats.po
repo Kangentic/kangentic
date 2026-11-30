@@ -350,11 +350,6 @@ msgstr "Wyczyść niestandardowy zakres"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "Wywołania CLI, z osobnym liczeniem każdego wznowienia rozmowy"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "Zamknij statystyki użycia"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"

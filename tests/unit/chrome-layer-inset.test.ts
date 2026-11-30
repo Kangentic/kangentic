@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { APP_RAIL_WIDTH_CLASS, APP_RAIL_WIDTH_PX, BESIDE_RAIL_CLASS, PAGE_SLIDE_CLASS } from '../../src/renderer/components/layout/app-chrome';
+import { APP_RAIL_WIDTH_CLASS, APP_RAIL_WIDTH_PX, BESIDE_RAIL_CLASS } from '../../src/renderer/components/layout/app-chrome';
 
 const rendererRoot = path.join(__dirname, '../../src/renderer');
 
@@ -72,27 +72,23 @@ describe('a layer under the title bar starts at the app rail', () => {
     expect(offenders, 'use BESIDE_RAIL_CLASS (components/layout/app-chrome.ts) for the left edge').toEqual([]);
   });
 
-  it('a page beside the rail slides out from the rail, clipped at it', () => {
-    // A page that slides in with the panel motion and sits beside the rail has to
-    // turn the slide round and clip it. Without the first it crosses the window
-    // from the right, toward the rail item that opened it. Without the second it
-    // passes over the rail on its way in.
-    const css = fs.readFileSync(path.join(rendererRoot, 'index.css'), 'utf8');
-    expect(css).toMatch(/@keyframes settings-panel-in\s*\{\s*from\s*\{\s*transform:\s*translateX\(var\(--panel-slide-from, 100%\)\)/);
-    expect(PAGE_SLIDE_CLASS).toBe('[--panel-slide-from:-100%]');
+  it('a page the rail opens plays no open or close motion', () => {
+    // The pages open and close in place. An overlay phase on one brings back a
+    // slide in, and a close that waits for an exit animation (or its 300ms
+    // fallback timer) before the board shows.
     const pages: string[] = [];
     const offenders: string[] = [];
     for (const file of listSourceFiles(rendererRoot)) {
       const source = fs.readFileSync(file, 'utf8');
-      if (!/variant:\s*'panel'/.test(source) || !source.includes('BESIDE_RAIL_CLASS')) continue;
+      // A page imports the header class, however it then uses it (a template, JSX, a
+      // local). The import, not the use, keeps a refactor from dropping a page.
+      if (!/import\s*\{[^}]*\bPAGE_HEADER_CLASS\b[^}]*\}\s*from/.test(source)) continue;
       pages.push(path.basename(file));
-      if (!source.includes('${PAGE_SLIDE_CLASS}') || !source.includes('${PAGE_SHELL_CLASS}')) {
-        offenders.push(path.relative(rendererRoot, file));
-      }
+      if (/useOverlayPhase|overlay-panel-(in|out)/.test(source)) offenders.push(path.relative(rendererRoot, file));
     }
     // The four pages the rail opens, so the scan cannot pass on an empty list.
     expect(pages.sort()).toEqual(['AnnouncementsPage.tsx', 'KnowledgeGraphPage.tsx', 'MonitorPage.tsx', 'StatsPage.tsx']);
-    expect(offenders, 'add PAGE_SHELL_CLASS to the shell and PAGE_SLIDE_CLASS to the sliding element').toEqual([]);
+    expect(offenders, 'a page the rail opens mounts and unmounts with its store flag, with no overlay phase').toEqual([]);
   });
 
   it('the rail width, its class and the layers edge are one number', () => {

@@ -84,11 +84,6 @@ msgstr "自動化"
 msgid "Cards"
 msgstr "カード"
 
-#: src/renderer/components/monitor/MonitorPage.tsx
-#, fuzzy
-msgid "Close agent monitor"
-msgstr "エージェント モニターを閉じる"
-
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Column"

@@ -84,11 +84,6 @@ msgstr "자동화"
 msgid "Cards"
 msgstr "카드"
 
-#: src/renderer/components/monitor/MonitorPage.tsx
-#, fuzzy
-msgid "Close agent monitor"
-msgstr "에이전트 모니터 닫기"
-
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Column"

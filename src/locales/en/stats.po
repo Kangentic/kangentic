@@ -282,10 +282,6 @@ msgstr "Clear custom range"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "CLI invocations, counting each resume of a conversation separately"
 
-#: src/renderer/components/stats/StatsPage.tsx
-msgid "Close usage stats"
-msgstr "Close usage stats"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 msgid "Compactions"
 msgstr "Compactions"

@@ -1,17 +1,16 @@
 import { useEffect, useRef } from 'react';
-import { SquareActivity, X } from 'lucide-react';
-import { Trans, useLingui } from '@lingui/react/macro';
-import { useOverlayPhase } from '../../hooks/useOverlayPhase';
+import { SquareActivity } from 'lucide-react';
+import { Trans } from '@lingui/react/macro';
 import { useConfigStore } from '../../stores/config-store';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useBoardStore } from '../../stores/board-store';
 import { useProjectStore } from '../../stores/project-store';
 import { DetachableSurfaceHeader } from '../../pop-out/DetachableSurfaceHeader';
 import { resyncBoardAfterMonitorWrite } from './resync-board-after-monitor-write';
-import { Tooltip } from '../Tooltip';
 import { LazyMonitor } from './LazyMonitor';
 import { MonitorDetailLayer } from './MonitorDetailLayer';
-import { BESIDE_RAIL_CLASS, PAGE_SHELL_CLASS, PAGE_SLIDE_CLASS } from '../layout/app-chrome';
+import { monitorWindowManager } from '../../window-manager';
+import { BESIDE_RAIL_CLASS, PAGE_HEADER_CLASS } from '../layout/app-chrome';
 
 /** Coalescing window for board-driven refetches while the monitor is open. */
 const BOARD_REFETCH_DEBOUNCE_MS = 300;
@@ -32,18 +31,16 @@ const BOARD_REFETCH_DEBOUNCE_MS = 300;
  * inert and the terminal appears to refuse to close. Its PTYs keep running, so
  * reopening the layer reattaches them.
  *
+ * It opens and closes in place, with no motion and no close button: the app
+ * rail, a second click on Monitor, and Escape close it.
+ *
  * The pop-out button detaches it into its own OS window (PopOutMonitorRoot,
  * sharing MonitorBody so both hosts behave identically). AppLayout suppresses
  * this overlay whenever that pop-out is open.
  */
 export function MonitorPage() {
-  const { t } = useLingui();
   const close = useMonitorStore((state) => state.close);
   const statusBarVisible = useConfigStore((state) => state.config.statusBarVisible !== false);
-
-  const overlay = useOverlayPhase(close, { variant: 'panel', skipEnterOnHmr: true });
-  // The stable callback, not `overlay`, which is a new object each render.
-  const { requestClose } = overlay;
 
   // Structural Escape (the documented dialog-Escape exception to the keybindings
   // registry). Bubble phase so popovers' capture-phase Escape wins first; gated
@@ -54,16 +51,23 @@ export function MonitorPage() {
   // runs BEFORE a dialog opened later (a row's Delete confirm), and without the
   // gate one Escape cancelled the dialog and closed the monitor too. The dialog
   // is still in the DOM during this dispatch, so the query sees it.
+  //
+  // And gated while a task window is open over the monitor, as the Knowledge
+  // Graph does for its conversations. The layer keeps one of its windows
+  // focused, and that window closes itself on the same Escape. The page closes
+  // at once, so without this gate one Escape closed both, the page unmounted
+  // the window mid-exit, and the window came back on the next open.
   useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       if (useConfigStore.getState().settingsOpen) return;
       if (document.querySelector('[data-dismissable-layer]')) return;
-      requestClose();
+      if (Object.keys(monitorWindowManager.store.getState().windows).length > 0) return;
+      close();
     }
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [requestClose]);
+  }, [close]);
 
   // Main's MONITOR_CHANGED push covers session lifecycle and every task write
   // that announces on the BoardEventBus (agent edits, moves, and desktop task
@@ -125,35 +129,15 @@ export function MonitorPage() {
     // board's windows underneath. Declared on the root rather than on MonitorBody's
     // scroller so the header, summary cards, and toolbar dead space dismiss too.
     <div
-      className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42] ${PAGE_SHELL_CLASS}`}
+      className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42]`}
       data-testid="monitor-page"
       data-dismiss-layer="monitor"
     >
-      <div
-        className={`h-full bg-surface border-t border-edge flex flex-col ${PAGE_SLIDE_CLASS} ${overlay.contentClassName}`}
-        onAnimationEnd={overlay.onAnimationEnd}
-      >
-        {/* Identity on the left, the pop-out control in its predictable top-right
-            slot, then the overlay close. The surface's own four-axis toolbar lives
-            inside MonitorBody, never mixed into this header. */}
-        <DetachableSurfaceHeader
-          kind="monitor"
-          params={{}}
-          className="px-4 py-2.5"
-          trailing={
-            <Tooltip label={t`Close agent monitor`} keys="dialog.dismiss">
-              <button
-                type="button"
-                onClick={() => overlay.requestClose()}
-                className="p-1.5 hover:bg-surface-hover rounded text-fg-muted hover:text-fg transition-colors"
-                aria-label={t`Close agent monitor`}
-                data-testid="monitor-close"
-              >
-                <X size={16} />
-              </button>
-            </Tooltip>
-          }
-        >
+      <div className="h-full bg-surface border-t border-edge flex flex-col">
+        {/* Identity on the left, the labeled pop-out in its predictable top-right
+            slot. The surface's own four-axis toolbar lives inside MonitorBody,
+            never mixed into this header. */}
+        <DetachableSurfaceHeader kind="monitor" params={{}} className={PAGE_HEADER_CLASS} popOutLabeled>
           {/* The feature's identity glyph, matching the title-bar toggle. Not a
               branding activity mark: those all mean a STATE, so one here would read
               as "this monitor is idle" rather than naming the surface. */}
@@ -166,7 +150,7 @@ export function MonitorPage() {
 
       {/* The in-app monitor hosts task details too: a row click always opens the
           detail HERE rather than sending the user to the board, so this layer has
-          to exist in both hosts. Rendered as a sibling of the overlay panel (not
+          to exist in both hosts. Rendered as a sibling of the page's content (not
           inside it) because the layer portals to its own body-level host and
           floats above the monitor's own chrome. */}
       <MonitorDetailLayer leftInsetClass={BESIDE_RAIL_CLASS} />

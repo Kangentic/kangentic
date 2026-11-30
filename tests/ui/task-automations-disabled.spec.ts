@@ -861,7 +861,7 @@ test.describe('per-task automations switch: the Agent Monitor row menu', () => {
 
       // Back on the board with nothing reloaded: the card wears its strip, and its own menu
       // offers the way back.
-      await byTestId(page, 'monitor-close').click();
+      await byTestId(page, 'app-rail-projects').click();
       await byTestId(page, 'monitor-page').waitFor({ state: 'hidden', timeout: 10000 });
       const strip = card.getByTestId(STRIP_TEST_ID);
       await expect(strip).toBeVisible();

@@ -282,10 +282,6 @@ msgstr "清除自訂範圍"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "CLI 呼叫次數，每次恢復對話都分開計算"
 
-#: src/renderer/components/stats/StatsPage.tsx
-msgid "Close usage stats"
-msgstr "關閉使用量統計"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 msgid "Compactions"
 msgstr "壓縮次數"

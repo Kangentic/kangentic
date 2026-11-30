@@ -3,34 +3,35 @@ import { PopOutButton } from './PopOutButton';
 import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out';
 
 /**
- * The single, shared header row for every detachable surface (Stats, Changes,
- * Browser). It gives the pop-out control ONE predictable home so the user learns
- * it once: the `PanelRightOpen` icon at the top-right of the surface, same icon and
- * same position everywhere. Surface-specific tools (git/diff tools, browser
- * navigation, stats filters) live BELOW this header, never mixed into it.
+ * The single, shared header row for every detachable surface (the pages the app
+ * rail opens, Changes). It gives the pop-out control ONE predictable home so the
+ * user learns it once: the top-right of the surface, same position everywhere.
+ * Surface-specific tools (git/diff tools, stats filters) live BELOW
+ * this header, never mixed into it.
  *
  * - `children` is the surface identity (icon + context) on the left.
  * - `actions` are other panel-level controls (e.g. Changes' expand/collapse),
  *   rendered immediately left of the pop-out button.
- * - `trailing` is surface chrome that outranks the pop-out (e.g. the Stats overlay
- *   close button); embedded panels pass nothing.
+ * - `popOutLabeled` shows the pop-out as a labeled pill, for a header with room
+ *   for it (the rail's pages); a narrow panel keeps the icon.
  *
- * Because every surface renders the pop-out through this one component, its icon
- * and placement cannot drift between surfaces.
+ * Because every surface renders the pop-out through this one component, its
+ * placement cannot drift between surfaces, and its form is one of two: the pill
+ * or the icon.
  */
 export function DetachableSurfaceHeader<K extends PopOutKind>({
   kind,
   params,
   children,
   actions,
-  trailing,
+  popOutLabeled = false,
   className,
 }: {
   kind: K;
   params: PopOutParamsByKind[K];
   children: ReactNode;
   actions?: ReactNode;
-  trailing?: ReactNode;
+  popOutLabeled?: boolean;
   className?: string;
 }) {
   return (
@@ -40,8 +41,7 @@ export function DetachableSurfaceHeader<K extends PopOutKind>({
     >
       <div className="flex items-center gap-1.5 min-w-0 flex-1">{children}</div>
       {actions}
-      <PopOutButton kind={kind} params={params} />
-      {trailing}
+      <PopOutButton kind={kind} params={params} labeled={popOutLabeled} />
     </div>
   );
 }

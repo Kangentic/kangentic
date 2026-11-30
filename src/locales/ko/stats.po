@@ -350,11 +350,6 @@ msgstr "사용자 지정 범위 지우기"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "CLI 호출 수(대화 재개는 각각 별도로 집계)"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "사용량 통계 닫기"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"

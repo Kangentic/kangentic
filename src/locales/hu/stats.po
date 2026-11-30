@@ -350,11 +350,6 @@ msgstr "Egyéni tartomány törlése"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "CLI-hívások, a beszélgetések minden folytatását külön számolva"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "Használati statisztikák bezárása"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"

@@ -111,10 +111,10 @@ const badge = () => page.locator('[data-testid="announcements-unread-badge"]');
 const cards = () => page.locator('[data-testid="announcement-card"]');
 const latestCard = () => page.locator('[data-testid="announcement-latest"]');
 
-/** Close the page when a test left it open, and wait out its exit animation. */
+/** Close the page when a test left it open, through Projects on the rail. */
 async function closeAnnouncementsPage(): Promise<void> {
   if (await announcementsPage().count() > 0) {
-    await page.locator('[data-testid="announcements-close"]').click();
+    await page.locator('[data-testid="app-rail-projects"]').click();
   }
   await expect(announcementsPage()).toHaveCount(0);
 }

@@ -1,12 +1,10 @@
 import { useEffect } from 'react';
-import { Megaphone, X } from 'lucide-react';
-import { Trans, useLingui } from '@lingui/react/macro';
-import { useOverlayPhase } from '../../hooks/useOverlayPhase';
+import { Megaphone } from 'lucide-react';
+import { Trans } from '@lingui/react/macro';
 import { useConfigStore } from '../../stores/config-store';
 import { useAnnouncementsStore } from '../../stores/announcements-store';
 import { formatRelativeTime } from '../../lib/datetime';
-import { Tooltip } from '../Tooltip';
-import { BESIDE_RAIL_CLASS, PAGE_SHELL_CLASS, PAGE_SLIDE_CLASS } from '../layout/app-chrome';
+import { BESIDE_RAIL_CLASS, PAGE_HEADER_CLASS } from '../layout/app-chrome';
 import { AnnouncementLead, AnnouncementSections } from './AnnouncementContent';
 import type { AnnouncementArchiveEntry } from '../../../shared/announcements';
 
@@ -124,7 +122,9 @@ function EarlierCard({ entry, expanded, onToggle }: EarlierCardProps) {
  * Announcements, as a page beside the app rail: the same slot Agent Monitor,
  * Knowledge Graph and Usage Stats open in (z-42, between the title bar and the
  * status bar). The rail's News item opens it, and so does the banner's "Learn
- * more". Escape closes it, unless the Settings drawer is open on top.
+ * more". It opens and closes in place, with no motion and no close button: the
+ * rail, a second click on News, and Escape close it (Escape not while the
+ * Settings drawer is open on top).
  *
  * It lists the local archive, most recently seen first: every announcement
  * this install was ever shown, including ones the feed has since withdrawn.
@@ -140,18 +140,12 @@ function EarlierCard({ entry, expanded, onToggle }: EarlierCardProps) {
  * `PopOutKind`. The open flag is never persisted: a restart opens on the board.
  */
 export function AnnouncementsPage() {
-  const { t } = useLingui();
   const history = useAnnouncementsStore((state) => state.history);
   const expandedId = useAnnouncementsStore((state) => state.expandedId);
   const closePage = useAnnouncementsStore((state) => state.closePage);
   const toggleExpanded = useAnnouncementsStore((state) => state.toggleExpanded);
   const markRead = useAnnouncementsStore((state) => state.markRead);
   const statusBarVisible = useConfigStore((state) => state.config.statusBarVisible !== false);
-
-  const overlay = useOverlayPhase(closePage, { variant: 'panel', skipEnterOnHmr: true });
-  // The stable callback, not `overlay`: the hook returns a new object each
-  // render, which re-registered the listener below on every one.
-  const { requestClose } = overlay;
 
   // Structural Escape (the documented dialog-Escape exception to the
   // keybindings registry). Bubble phase so a popover's capture-phase Escape
@@ -160,11 +154,11 @@ export function AnnouncementsPage() {
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       if (useConfigStore.getState().settingsOpen) return;
-      requestClose();
+      closePage();
     }
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [requestClose]);
+  }, [closePage]);
 
   const latest = history[0];
   const earlier = history.slice(1);
@@ -179,27 +173,18 @@ export function AnnouncementsPage() {
 
   return (
     <div
-      className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42] ${PAGE_SHELL_CLASS}`}
+      className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42]`}
       data-testid="announcements-page"
     >
-      <div
-        className={`flex h-full flex-col border-t border-edge bg-surface ${PAGE_SLIDE_CLASS} ${overlay.contentClassName}`}
-        onAnimationEnd={overlay.onAnimationEnd}
-      >
-        <div className="flex flex-shrink-0 items-center gap-1.5 border-b border-edge px-4 py-2.5">
+      <div className="flex h-full flex-col border-t border-edge bg-surface">
+        {/* Title only: Announcements has no window of its own, so nothing sits at
+            the right end. The same height as the other rail pages' headers. */}
+        <div
+          className={`flex flex-shrink-0 items-center gap-1.5 border-b border-edge ${PAGE_HEADER_CLASS}`}
+          data-testid="announcements-header"
+        >
           <Megaphone size={18} className="flex-shrink-0 text-fg-muted" aria-hidden />
           <h1 className="min-w-0 flex-1 text-sm font-semibold text-fg"><Trans>Announcements</Trans></h1>
-          <Tooltip label={t`Close announcements`} keys="dialog.dismiss">
-            <button
-              type="button"
-              onClick={() => requestClose()}
-              className="rounded p-1.5 text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
-              aria-label={t`Close announcements`}
-              data-testid="announcements-close"
-            >
-              <X size={16} />
-            </button>
-          </Tooltip>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto" data-testid="announcements-scroll">

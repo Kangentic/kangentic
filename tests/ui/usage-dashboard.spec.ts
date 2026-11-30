@@ -93,7 +93,7 @@ async function openDashboard(page: Page): Promise<void> {
 }
 
 async function closeDashboard(page: Page): Promise<void> {
-  await page.locator('[data-testid="stats-close"]').click();
+  await page.locator('[data-testid="app-rail-projects"]').click();
   await page.locator('[data-testid="stats-page"]').waitFor({ state: 'hidden', timeout: 5000 });
 }
 
@@ -175,7 +175,7 @@ async function expectCacheHitRateAxisFitted(page: Page): Promise<void> {
 }
 
 test.describe('usage dashboard', () => {
-  test('opens from the rail\'s Usage item, closes via X, Escape, and the keybinding toggles', async () => {
+  test('opens from the rail\'s Usage item, closes via that item again, Escape, and the keybinding toggles', async () => {
     const { browser, page } = await launchWithState(twoProjectPreConfig());
     try {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
@@ -188,8 +188,8 @@ test.describe('usage dashboard', () => {
       await expect(page.locator('[data-testid="kpi-sessions"]')).toBeVisible();
       await expect(page.locator('[data-testid="chart-burn-rate"]')).toBeVisible();
 
-      // X closes.
-      await page.locator('[data-testid="stats-close"]').click();
+      // A second click on the lit Usage item closes.
+      await page.locator('[data-testid="usage-stats-button"]').click();
       await page.locator('[data-testid="stats-page"]').waitFor({ state: 'hidden', timeout: 5000 });
 
       // Escape closes.
@@ -933,7 +933,7 @@ test.describe('usage dashboard', () => {
       await expect(weekButton).toHaveClass(/bg-surface-raised/);
 
       // Close the overlay (it covers the sidebar) and switch projects.
-      await page.locator('[data-testid="stats-close"]').click();
+      await page.locator('[data-testid="app-rail-projects"]').click();
       await page.locator('[data-testid="stats-page"]').waitFor({ state: 'hidden', timeout: 5000 });
       await page.locator('[role="button"]:has-text("Usage Beta")').click();
 

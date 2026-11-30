@@ -1599,7 +1599,7 @@ test.describe('knowledge graph', () => {
       expect(next).not.toBe(warmed);
 
       // Closing the graph lets the warm session go too.
-      await page.locator('[data-testid="knowledge-graph-close"]').click();
+      await page.locator('[data-testid="app-rail-projects"]').click();
       await page.locator('[data-testid="knowledge-graph-page"]').waitFor({ state: 'hidden', timeout: 5000 });
       await expect.poll(async () => (await recorded()).ended).toContain(next);
     } finally {
@@ -2527,16 +2527,23 @@ test.describe('knowledge graph', () => {
     }
   });
 
-  test('closes via the X and via Escape', async () => {
+  test('closes via Projects on the rail and via Escape, and the keybinding toggles it', async () => {
     const { browser, page } = await launchWithState(snapshotScript());
     try {
+      const graphPage = page.locator('[data-testid="knowledge-graph-page"]');
       await openKnowledgeGraph(page);
-      await page.locator('[data-testid="knowledge-graph-close"]').click();
-      await page.locator('[data-testid="knowledge-graph-page"]').waitFor({ state: 'hidden', timeout: 5000 });
+      await page.locator('[data-testid="app-rail-projects"]').click();
+      await graphPage.waitFor({ state: 'hidden', timeout: 5000 });
 
       await openKnowledgeGraph(page);
       await page.keyboard.press('Escape');
-      await page.locator('[data-testid="knowledge-graph-page"]').waitFor({ state: 'hidden', timeout: 5000 });
+      await graphPage.waitFor({ state: 'hidden', timeout: 5000 });
+
+      // knowledgeGraph.toggle, Mod+Shift+A by default.
+      await page.keyboard.press('Control+Shift+A');
+      await graphPage.waitFor({ state: 'visible', timeout: 5000 });
+      await page.keyboard.press('Control+Shift+A');
+      await graphPage.waitFor({ state: 'hidden', timeout: 5000 });
     } finally {
       await browser.close();
     }

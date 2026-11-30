@@ -350,11 +350,6 @@ msgstr "Borrar rango personalizado"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "Invocaciones de la CLI, contando cada reanudación de una conversación por separado"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "Cerrar estadísticas de uso"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"

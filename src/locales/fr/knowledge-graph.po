@@ -265,11 +265,6 @@ msgstr "Choisissez un agent et un modèle dans Paramètres > Graphe de connaissa
 msgid "Clear region filter"
 msgstr "Effacer le filtre de région"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
-#, fuzzy
-msgid "Close Knowledge Graph"
-msgstr "Fermer le graphe de connaissances"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNodeDetail.tsx
 #, fuzzy
 msgid "Closest conversations"

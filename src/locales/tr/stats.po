@@ -350,11 +350,6 @@ msgstr "Özel aralığı temizle"
 msgid "CLI invocations, counting each resume of a conversation separately"
 msgstr "CLI çağrıları; bir konuşmanın her sürdürülmesi ayrı sayılır"
 
-#: src/renderer/components/stats/StatsPage.tsx
-#, fuzzy
-msgid "Close usage stats"
-msgstr "Kullanım istatistiklerini kapat"
-
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"
