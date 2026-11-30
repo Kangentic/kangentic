@@ -16,6 +16,7 @@
  *    would hand an agent a measurement taken at a width the page never had.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { runInNewContext } from 'node:vm';
 
 /**
  * A STATEFUL window, because a static one hides the bugs this file exists to
@@ -1609,12 +1610,54 @@ describe('the pane a screenshot is bounded by, read at capture time', () => {
     const surface = await captureSurfaceAtCaptureTime(guestWithHost({ executeJavaScript, zoom: 1.25 }), entryOf());
 
     expect(executeJavaScript).toHaveBeenCalledTimes(1);
-    // The script finds the webview by this guest's id, never by position.
-    expect(String(executeJavaScript.mock.calls[0][0])).toContain('getWebContentsId() === 42');
     expect(surface?.current?.width).toBeCloseTo(500 * 1.25, 6);
     expect(surface?.current?.height).toBeCloseTo(600 * 1.25, 6);
     // The record is kept as it was: the refusal still checks against it.
     expect(surface?.widget.width).toBeCloseTo(740 * 1.25, 6);
+  });
+
+  // The script main sends is a string, so a syntax error or a wrong match would
+  // only show as a silent fall back to the record. These run it as sent, against
+  // a stand-in for the host document.
+  function hostRunningTheScript(webviews: { getWebContentsId: () => number; width: number; height: number }[]) {
+    const document = {
+      querySelectorAll: (selector: string) =>
+        selector === 'webview'
+          ? webviews.map(({ getWebContentsId, width, height }) => ({
+              getWebContentsId,
+              getBoundingClientRect: () => ({ x: 3, y: 4, width, height }),
+            }))
+          : [],
+    };
+    return vi.fn(async (script: string): Promise<unknown> => runInNewContext(script, { document }));
+  }
+  const unattachedWebview = {
+    getWebContentsId: (): number => { throw new Error('The WebView must be attached to the DOM'); },
+    width: 111,
+    height: 112,
+  };
+  const otherGuestWebview = { getWebContentsId: () => 7, width: 221, height: 222 };
+
+  it('measures this guest\'s webview by id, past one that has not attached and another guest\'s', async () => {
+    getDeviceMetrics.mockReturnValue(OVERRIDE);
+    const executeJavaScript = hostRunningTheScript([
+      unattachedWebview,
+      otherGuestWebview,
+      { getWebContentsId: () => 42, width: 500, height: 600 },
+    ]);
+
+    const surface = await captureSurfaceAtCaptureTime(guestWithHost({ executeJavaScript }), entryOf());
+
+    expect(surface?.current).toEqual({ width: 500, height: 600 });
+  });
+
+  it('takes no other webview\'s box when none is this guest\'s', async () => {
+    getDeviceMetrics.mockReturnValue(OVERRIDE);
+    const executeJavaScript = hostRunningTheScript([unattachedWebview, otherGuestWebview]);
+
+    const surface = await captureSurfaceAtCaptureTime(guestWithHost({ executeJavaScript }), entryOf());
+
+    expect(surface).toEqual(RECORDED_SURFACE);
   });
 
   it('falls back to the record when there is no host to ask', async () => {
