@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, CircleStop, LoaderCircle, Monitor, Pin, RotateCc
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { closeBrowserForDeadGuest, closeBrowserForTask } from './close-browser';
+import { closeBrowserForDeadGuest, closeBrowserForTask, forgetUrlOfClosedPage } from './close-browser';
 import { useDrawingOverlay } from './useDrawingOverlay';
 import { compositeCapture } from './captureComposite';
 import { BrowserEmptyState } from './BrowserEmptyState';
@@ -473,16 +473,13 @@ function BrowserPaneActive({
     if (!webview) return;
     // Registration follows the GUEST, not the mount. A dom-ready for the guest
     // already registered is a no-op, and a different id means the old guest is
-    // gone, so it is let go before the new one registers. Guest ids that died
-    // under this element are never registered again: Electron keeps answering
-    // `getWebContentsId()` with a dead id (measured on 45.4.1), and re-sending it
-    // used to bind handles no tool could drive.
-    const deadGuestIds = new Set<number>();
+    // gone, so it is let go before the new one registers.
     let disposed = false;
-    // The guest this element was last bound to, kept after a release. The ref
-    // goes null on a release, and `destroyed` carries no id, so this is how the
-    // handler below knows which guest died.
-    let boundGuestId: number | null = null;
+    // Set once the guest under this element has died. Measured on Electron
+    // 45.4.1: the element never gets another, and keeps answering
+    // `getWebContentsId()` with the dead id, which used to bind handles no tool
+    // could drive when it was re-sent.
+    let guestDestroyed = false;
     const releaseGuest = (webContentsId: number) => {
       if (registeredWebContentsIdRef.current !== webContentsId) return;
       registeredWebContentsIdRef.current = null;
@@ -490,7 +487,7 @@ function BrowserPaneActive({
       useSessionStore.getState().clearBrowserGuest(registrationIdentityRef.current.taskId, webContentsId);
     };
     const register = () => {
-      if (disposed || typeof webview.getWebContentsId !== 'function') return;
+      if (disposed || guestDestroyed || typeof webview.getWebContentsId !== 'function') return;
       let webContentsId: number;
       try {
         webContentsId = webview.getWebContentsId();
@@ -499,7 +496,6 @@ function BrowserPaneActive({
         return;
       }
       if (!Number.isInteger(webContentsId) || webContentsId <= 0) return;
-      if (deadGuestIds.has(webContentsId)) return;
       const previousWebContentsId = registeredWebContentsIdRef.current;
       if (previousWebContentsId === webContentsId) return;
       if (previousWebContentsId != null) {
@@ -507,7 +503,6 @@ function BrowserPaneActive({
         void window.electronAPI.browser.unregisterPane(previousWebContentsId);
       }
       registeredWebContentsIdRef.current = webContentsId;
-      boundGuestId = webContentsId;
       setRegisteredGuestId(webContentsId);
       let url: string | null = null;
       try {
@@ -529,25 +524,35 @@ function BrowserPaneActive({
       useSessionStore.getState().setBrowserGuest(registrationIdentityRef.current.taskId, webContentsId);
     };
     // The guest is gone while this element is still mounted: its page closed
-    // itself, or it died some other way. Main has already dropped its surface
-    // and, for a page that closed itself, forgotten its URL and asked every host
-    // to close the pane. The element cannot get a guest back, so the pane lets
-    // go of it here too (`closeBrowserForDeadGuest`), which does not depend on
-    // main's push arriving. An unmount never lands here: removing the element
-    // destroys the guest after its listeners are gone.
+    // itself, or it died some other way. The element cannot get a guest back,
+    // so the pane closes, whether or not that guest ever registered: a page
+    // that closes itself while loading fires no `dom-ready` at all. An unmount
+    // never lands here: removing the element destroys the guest after its
+    // listeners are gone.
     const onGuestDestroyed = () => {
-      if (disposed || boundGuestId == null || deadGuestIds.has(boundGuestId)) return;
-      const deadGuestId = boundGuestId;
-      deadGuestIds.add(deadGuestId);
-      releaseGuest(deadGuestId);
-      closeBrowserForDeadGuest(registrationIdentityRef.current.taskId, deadGuestId);
+      if (disposed || guestDestroyed) return;
+      guestDestroyed = true;
+      const deadGuestId = registeredWebContentsIdRef.current;
+      if (deadGuestId != null) releaseGuest(deadGuestId);
+      closeBrowserForDeadGuest(registrationIdentityRef.current.taskId);
+    };
+    // The page called `window.close()` (`close` comes ahead of `destroyed`).
+    // Main hears the same close and puts every host away, but only for a guest
+    // it has bound, which a page closing during or just after its load can
+    // beat. So the pane forgets the URL itself too.
+    const onPageClosed = () => {
+      if (disposed) return;
+      const { taskId: ownerTaskId, projectId: ownerProjectId } = registrationIdentityRef.current;
+      void forgetUrlOfClosedPage(ownerTaskId, ownerProjectId);
     };
     webview.addEventListener('dom-ready', register);
+    webview.addEventListener('close', onPageClosed);
     webview.addEventListener('destroyed', onGuestDestroyed);
     register();
     return () => {
       disposed = true;
       webview.removeEventListener('dom-ready', register);
+      webview.removeEventListener('close', onPageClosed);
       webview.removeEventListener('destroyed', onGuestDestroyed);
       // Unregister the guest THIS instance registered, by its id, so an
       // out-of-order unmount (this in-app pane unmounting after a pop-out

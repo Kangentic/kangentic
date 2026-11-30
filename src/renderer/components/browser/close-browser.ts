@@ -65,14 +65,29 @@ export async function closeBrowserForTask(taskId: string, projectId?: string | n
  * pane "open" with no guest behind it, so an agent's `open_pane` waited on a
  * pane that would never register.
  *
- * Main has already retired the surface. For a page that closed itself it also
- * forgot the saved URL and pushed the close to every host
+ * For a guest main had bound, main has already retired the surface, and for a
+ * page that closed itself it also pushed the close to every host
  * (`retirePageThatClosedItself`). This is the pane's own half, which does not
- * wait for that push. An unmount never lands here: removing the element or
- * reloading its host destroys the guest with no event on a live listener.
+ * wait for that push and does not need the guest to have registered. An
+ * unmount never lands here: removing the element or reloading its host
+ * destroys the guest with no event on a live listener.
  */
-export function closeBrowserForDeadGuest(taskId: string, webContentsId: number): void {
-  useSessionStore.getState().clearBrowserGuest(taskId, webContentsId);
+export function closeBrowserForDeadGuest(taskId: string): void {
   useSessionStore.getState().setBrowserOpen(taskId, false);
 }
 
+/**
+ * Forget the URL of a page that closed itself, from the pane's side. Main
+ * does this for a guest it has bound. A page that closes itself while loading
+ * never registers (it fires no `dom-ready`), and one closing just after can
+ * beat the registration, so the pane clears it too. Clearing twice is
+ * harmless.
+ */
+export async function forgetUrlOfClosedPage(taskId: string, projectId: string | null): Promise<void> {
+  try {
+    await window.electronAPI.browser.clearTaskUrl(taskId, projectId);
+  } catch {
+    // report-ok: main's IPC wrap reports a handler's rejection. The pane still
+    // closes; the only loss is that the next open loads that URL again.
+  }
+}
