@@ -191,7 +191,12 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
 
   return (
     <nav
-      className={`${APP_RAIL_WIDTH_CLASS} flex-shrink-0 flex flex-col items-center gap-1.5 py-2 bg-surface border-r border-edge select-none`}
+      // The rail scrolls inside itself when the window is shorter than its
+      // items, with no scrollbar drawn in its 64px. Without that it overflowed
+      // the app shell, which then scrolled as a whole: a press on anything
+      // low in the window pulled the title bar off the top. The window floor
+      // is tall enough for every item, so this is for a window forced shorter.
+      className={`${APP_RAIL_WIDTH_CLASS} flex-shrink-0 min-h-0 flex flex-col items-center gap-1.5 py-2 overflow-y-auto overflow-x-hidden [scrollbar-width:none] bg-surface border-r border-edge select-none`}
       aria-label={t`App features`}
       data-testid="app-rail"
     >

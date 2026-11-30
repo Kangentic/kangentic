@@ -102,7 +102,11 @@ function seedScript(withWorkflow: boolean, acrossBoards = false): string {
 async function launch(seed: boolean | 'started' | 'acrossBoards'): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
-  const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  // 1440 wide, so the workflow agent pane docks beside the canvas: the view's
+  // row is the window less the 64px app rail, and the pane docks from 1340
+  // (its 560, the inspector's 380 and a 400 canvas). At 1400 it floated over
+  // the canvas's left edge and covered the cards these tests click.
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   await page.addInitScript({ path: MOCK_SCRIPT });
   await page.addInitScript(seed === 'started' ? startedSeedScript() : seed === 'acrossBoards' ? seedScript(true, true) : seedScript(seed));
   await gotoVite(page, VITE_URL);
@@ -296,10 +300,15 @@ test.describe('Workflows canvas', () => {
           right: (frame.right - Math.max(...boxes.map((box) => box.right))) / frame.width,
         };
       });
-      // Zoomed out: the fit set the scale, not the 1:1 cap, so the padding is in play.
-      await expect.poll(async () => (await framing())?.zoom ?? 1).toBeLessThan(0.95);
+      // Zoomed out: the fit set the scale, not the 1:1 cap and not the 0.5 floor, so
+      // the padding is in play. Polled as one condition: the first fit after the
+      // view opens was seen on the 0.5 floor here, before the canvas had the width
+      // it settles at, and a read taken then is not the fit this test is about.
+      await expect.poll(async () => {
+        const zoom = (await framing())?.zoom ?? 1;
+        return zoom > 0.5 && zoom < 0.95;
+      }, { message: 'the fit lands between the zoom floor and the 1:1 cap' }).toBe(true);
       const framed = await framing();
-      expect(framed?.zoom).toBeGreaterThan(0.5);
       // About 6.5% of the canvas on each side. The range is loose on purpose: it
       // tells a margin from none, on any platform's rounding.
       for (const margin of [framed?.left, framed?.right]) {

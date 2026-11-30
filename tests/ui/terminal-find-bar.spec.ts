@@ -743,7 +743,11 @@ test('with a conversation window focused, Ctrl+F from a terminal opens only the 
 
     const panelTerminal = page.locator('[data-testid="terminal-tab-container"]').first();
     await expect(panelTerminal.locator('.xterm-helper-textarea')).toBeAttached({ timeout: 10000 });
-    await panelTerminal.click({ position: { x: 100, y: 60 } });
+    // 40px in from the terminal's left edge, well clear of the conversation
+    // window. That window is centred in the layer beside the app rail and
+    // overlaps the panel's height, and at 100px in the press landed 10px from
+    // its left edge here (measured at 1600 by 1000) and on it on CI's fonts.
+    await panelTerminal.click({ position: { x: 40, y: 60 } });
     await expect.poll(() => isTerminalFocused(page)).toBe(true);
 
     await page.keyboard.press('ControlOrMeta+f');

@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest';
  * works cleanly.
  */
 import { maximizedDialogLayout } from '../../src/renderer/components/dialogs/dialog-maximize';
+import { BESIDE_RAIL_CLASS } from '../../src/renderer/components/layout/app-chrome';
 
 describe('maximizedDialogLayout', () => {
   const WINDOWED_CLASS = 'w-[840px] max-w-[90vw]';
@@ -54,11 +55,12 @@ describe('maximizedDialogLayout', () => {
       expect(result.dialogClassName).toBe('w-full h-full dialog-maximize-anim');
     });
 
-    it('insets the backdrop to clear the title bar and status bar', () => {
+    it('insets the backdrop to clear the title bar, the status bar and the app rail', () => {
       const result = maximizedDialogLayout(true, WINDOWED_CLASS);
-      // inset-x-0 top-10 bottom-9 keeps the app title bar (h-10) and status bar
-      // (h-9) uncovered and clickable.
-      expect(result.backdropPositionClass).toBe('inset-x-0 top-10 bottom-9');
+      // top-10 and bottom-9 keep the app title bar (h-10) and status bar (h-9)
+      // uncovered and clickable, and the left edge is the rail's, so the rail
+      // stays in reach under a maximized dialog.
+      expect(result.backdropPositionClass).toBe(`${BESIDE_RAIL_CLASS} right-0 top-10 bottom-9`);
     });
 
     it('removes backdrop padding so the dialog fills the inset area', () => {
@@ -75,7 +77,7 @@ describe('maximizedDialogLayout', () => {
       const result = maximizedDialogLayout(true, WINDOWED_CLASS);
       expect(result).toEqual({
         dialogClassName: 'w-full h-full dialog-maximize-anim',
-        backdropPositionClass: 'inset-x-0 top-10 bottom-9',
+        backdropPositionClass: `${BESIDE_RAIL_CLASS} right-0 top-10 bottom-9`,
         backdropClassName: '',
         contentRadiusClass: 'rounded-none',
       });
