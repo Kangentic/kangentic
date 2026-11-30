@@ -122,8 +122,7 @@ msgid "Assignee"
 msgstr "经办人"
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
-#: src/renderer/components/backlog/ImportPopover.tsx
-#: src/renderer/components/backlog/ImportSourceForm.tsx
+#: src/renderer/components/backlog/ImportSubmenu.tsx
 msgctxt "button"
 msgid "Back"
 msgstr "返回"
@@ -140,7 +139,6 @@ msgstr "看板"
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/ImportDialog.tsx
-#: src/renderer/components/backlog/ImportPopover.tsx
 msgctxt "button"
 msgid "Cancel"
 msgstr "取消"

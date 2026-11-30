@@ -33,7 +33,6 @@ msgstr "Hagyja jóvá, és illessze be a tokent"
 msgid "Approve Kangentic in your browser"
 msgstr "Hagyja jóvá a Kangentic hozzáférését a böngészőben"
 
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
 msgctxt "button"
@@ -45,11 +44,6 @@ msgstr "Vissza"
 msgctxt "button"
 msgid "Cancel"
 msgstr "Mégse"
-
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
-#, fuzzy
-msgid "Choose a board"
-msgstr "Válasszon táblát"
 
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy

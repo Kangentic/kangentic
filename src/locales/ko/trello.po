@@ -33,7 +33,6 @@ msgstr "승인 후 토큰 붙여넣기"
 msgid "Approve Kangentic in your browser"
 msgstr "브라우저에서 Kangentic 승인"
 
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
 msgctxt "button"
@@ -45,11 +44,6 @@ msgstr "뒤로"
 msgctxt "button"
 msgid "Cancel"
 msgstr "취소"
-
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
-#, fuzzy
-msgid "Choose a board"
-msgstr "보드 선택"
 
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy

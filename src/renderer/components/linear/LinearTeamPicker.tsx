@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
-import { ArrowLeft, LoaderCircle } from 'lucide-react';
-import { ArtifactPlatformLogo } from '../VendorMark';
+import { LoaderCircle } from 'lucide-react';
+import { ImportSubmenuBack, ImportSubmenuHeader } from '../backlog/ImportSubmenu';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { rejectionMessage } from '../../lib/ipc-error';
+import { translateText } from '../../i18n/translate';
 import type { SourcePickerProps } from '../backlog/import-providers';
 import type { LinearTeamSummary } from '../../../shared/types';
 
 /**
  * The team step of Add Source for Linear: the teams the saved sign-in can see,
  * each a button that adds it as a source. A team already saved says Added and
- * opens it. Replaces the URL field the other providers show.
+ * opens it. Replaces the URL field the other providers show. Headed by the
+ * provider's name, as every Import sources step is.
  */
 export function LinearTeamPicker({
+  provider,
   existingSources,
   onPick,
   onOpenExisting,
@@ -51,13 +54,11 @@ export function LinearTeamPicker({
 
   return (
     <div data-testid="linear-team-picker">
-      <div className="flex items-center gap-2.5 px-3 pt-2.5 pb-1.5">
-        <span className="w-5 flex justify-center text-fg-muted shrink-0">
-          <ArtifactPlatformLogo platformId="linear" size={16} />
-        </span>
-        <span className="text-xs font-medium text-fg"><Trans>Choose a team</Trans></span>
-        {busy && <LoaderCircle size={12} className="animate-spin text-fg-faint ml-auto" />}
-      </div>
+      <ImportSubmenuHeader
+        icon={provider.icon}
+        heading={translateText(provider.label)}
+        trailing={busy ? <LoaderCircle size={12} className="animate-spin text-fg-faint" /> : null}
+      />
 
       {teams === null && loadError === null && (
         <div className="flex justify-center py-4" data-testid="linear-team-picker-loading">
@@ -101,17 +102,7 @@ export function LinearTeamPicker({
 
       {error && <p className="px-3 pb-2 text-xs text-danger" data-testid="import-source-error">{error}</p>}
 
-      <div className="px-3 py-2 border-t border-edge/50">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-1 text-xs text-fg-faint hover:text-fg transition-colors"
-          data-testid="linear-team-picker-back-btn"
-        >
-          <ArrowLeft size={12} />
-          <Trans context="button">Back</Trans>
-        </button>
-      </div>
+      <ImportSubmenuBack onBack={onBack} />
     </div>
   );
 }

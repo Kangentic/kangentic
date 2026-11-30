@@ -19,7 +19,6 @@ msgid "Approve Kangentic in your browser"
 msgstr "Kangentic im Browser genehmigen"
 
 #: src/renderer/components/linear/LinearSetupDialog.tsx
-#: src/renderer/components/linear/LinearTeamPicker.tsx
 #, fuzzy
 msgctxt "button"
 msgid "Back"
@@ -30,11 +29,6 @@ msgstr "Zurück"
 msgctxt "button"
 msgid "Cancel"
 msgstr "Abbrechen"
-
-#: src/renderer/components/linear/LinearTeamPicker.tsx
-#, fuzzy
-msgid "Choose a team"
-msgstr "Team auswählen"
 
 #: src/renderer/components/linear/LinearSetupDialog.tsx
 #, fuzzy

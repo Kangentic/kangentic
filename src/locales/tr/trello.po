@@ -33,7 +33,6 @@ msgstr "Onaylayın ve belirteci yapıştırın"
 msgid "Approve Kangentic in your browser"
 msgstr "Tarayıcınızda Kangentic'i onaylayın"
 
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
 msgctxt "button"
@@ -45,11 +44,6 @@ msgstr "Geri"
 msgctxt "button"
 msgid "Cancel"
 msgstr "İptal"
-
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
-#, fuzzy
-msgid "Choose a board"
-msgstr "Pano seçin"
 
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy

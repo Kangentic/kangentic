@@ -87,11 +87,11 @@ test.describe('A saved source row', () => {
       expect(await readMock(page, '__mockImportSourcesUpdateCalls')).toEqual([{ id: 'github-src', taskLabel: 'web' }]);
     });
 
-    await test.step('Edit source opens with the saved Label, and the back arrow saves nothing', async () => {
+    await test.step('Edit source opens with the saved Label, and Back saves nothing', async () => {
       await menuButton.click();
       await page.locator('[data-testid="edit-source-github-src"]').click();
       await expect(page.locator('[data-testid="import-source-label-input"]')).toHaveValue('web');
-      await page.locator('[data-testid="import-source-back-btn"]').click();
+      await page.locator('[data-testid="import-submenu-back-btn"]').click();
       await expect(page.locator('[data-testid="import-source-github-src"]')).toBeVisible();
       expect(await readMock(page, '__mockImportSourcesUpdateCalls')).toHaveLength(1);
     });
