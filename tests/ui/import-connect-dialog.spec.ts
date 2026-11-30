@@ -200,6 +200,7 @@ test.describe('The way back from each Import sources step', () => {
     await test.step('the Back row', async () => {
       await linearRow.click();
       await expect(picker).toBeVisible();
+      await expect(picker.locator('[data-testid="import-submenu-header"]')).toHaveText('Linear');
       await backRowOf(page).click();
       await expect(picker).toHaveCount(0);
       await expect(linearRow).toBeVisible();

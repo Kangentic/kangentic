@@ -125,7 +125,7 @@ test.describe('Connect Trello', () => {
     await browser.close();
   });
 
-  test('a sign-in Trello hands back closes the dialog on the board picker', async () => {
+  test('a sign-in Trello hands back closes the dialog on the board picker, whose Back row returns to the providers', async () => {
     const { browser, page } = await launchPage();
     await seedTrello(page, { signInAvailable: true, signInResult: { ok: true } });
     await createProject(page, 'trello-sign-in-done');
@@ -133,7 +133,14 @@ test.describe('Connect Trello', () => {
 
     await page.locator('[data-testid="trello-setup-sign-in-btn"]').click();
     await expect(page.locator('[data-testid="trello-setup-dialog"]')).toBeHidden();
-    await expect(page.locator('[data-testid="trello-board-picker"]')).toBeVisible();
+    const picker = page.locator('[data-testid="trello-board-picker"]');
+    await expect(picker).toBeVisible();
+    await expect(picker.locator('[data-testid="import-submenu-header"]')).toHaveText('Trello');
+
+    await picker.locator('[data-testid="import-submenu-back-btn"]').click();
+    await expect(picker).toHaveCount(0);
+    await expect(page.locator('[data-testid="import-provider-trello"]')).toBeVisible();
+    await expect(page.locator('[data-testid="trello-setup-dialog"]')).toHaveCount(0);
 
     await browser.close();
   });
