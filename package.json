@@ -123,7 +123,7 @@
     "fflate": "^0.8.3",
     "globals": "^17.14.0",
     "husky": "^9.1.7",
-    "lucide-react": "^1.77.0",
+    "lucide-react": "^1.84.0",
     "monaco-editor": "^0.57.0",
     "p-queue": "^10.0.0",
     "pixelmatch": "^8.0.0",
