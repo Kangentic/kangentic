@@ -22,7 +22,7 @@ import { HOME_DIRECTORY, MAX_SUGGESTIONS, breadcrumbOf, chooseFolder, matchingFo
  * shown: Add project opens the folder picker directly.
  *
  * Mounted once in AppLayout's overlay block, driven by `useSshStore.addProjectDialog`, so the sidebar
- * button, the collapsed rail and the welcome screen all reach the same two dialogs.
+ * button and the welcome screen both reach the same two dialogs.
  */
 
 function lastPathSegment(folderPath: string): string {

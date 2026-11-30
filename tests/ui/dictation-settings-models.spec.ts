@@ -14,7 +14,7 @@
  * a later test must not start from it.
  */
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { launchPage, createProject } from './helpers';
+import { launchPage, createProject, APP_WINDOW_FLOOR } from './helpers';
 import { emitModelProgress, waitForProgressListener } from './helpers/dictation-model-progress';
 import { buildDictationInfo } from '../../src/main/transcription/dictation-info';
 import { PRESET_MODEL_IDS } from '../../src/shared/dictation-presets';
@@ -543,10 +543,10 @@ test('the saved Mode rides the prewarm request, and changing it warms the engine
  * A native dropdown never wraps an option: a long one widens the open menu past
  * the field instead. So every option of the real catalogue, the one main builds
  * (`buildDictationInfo`), has to fit inside the closed field at the app's
- * smallest window (900x600). English lists every model, so it is the widest
+ * smallest window (964x600). English lists every model, so it is the widest
  * case. Measured with the field's own font, against its width less its padding.
  */
-test('every model option fits inside its closed dropdown at the 900x600 window floor', async () => {
+test('every model option fits inside its closed dropdown at the 964x600 window floor', async () => {
   const { browser, page } = await launchWithInfo({
     liveModels: REGISTRY_CATALOGUE.liveModels,
     finalModels: REGISTRY_CATALOGUE.finalModels,
@@ -554,7 +554,7 @@ test('every model option fits inside its closed dropdown at the 900x600 window f
     selectedFinalModelId: REGISTRY_CATALOGUE.selectedFinalModelId,
   });
   try {
-    await page.setViewportSize({ width: 900, height: 600 });
+    await page.setViewportSize(APP_WINDOW_FLOOR);
     await openDictationTab(page);
     await page.getByTestId('dictation-preset-custom').click();
     for (const testId of ['dictation-live-model-select', 'dictation-final-model-select']) {

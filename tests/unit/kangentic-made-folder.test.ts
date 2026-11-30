@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { folderExists, isKangenticMadeFolder, kangenticMadeFolderOwner } from '../../src/main/agent/shared/kangentic-made-folder';
+import { folderExists, isKangenticMadeFolder, kangenticMadeFolderOwner, previewProjectRoot } from '../../src/main/agent/shared/kangentic-made-folder';
 
 describe('isKangenticMadeFolder and kangenticMadeFolderOwner', () => {
   it.each([
@@ -30,6 +30,28 @@ describe('isKangenticMadeFolder and kangenticMadeFolderOwner', () => {
   ])('%s is not made and has no owner', (folderPath) => {
     expect(isKangenticMadeFolder(folderPath)).toBe(false);
     expect(kangenticMadeFolderOwner(folderPath)).toBeNull();
+  });
+});
+
+describe('previewProjectRoot', () => {
+  it.each([
+    ['/home/dev/repo/.kangentic/data/preview-projects/project-1', '/home/dev/repo/.kangentic/data/preview-projects/project-1'],
+    ['/home/dev/repo/.kangentic/data/preview-projects/project-1/.kangentic/worktrees/some-task', '/home/dev/repo/.kangentic/data/preview-projects/project-1'],
+    // A backslash path comes back in forward slashes: deleting the normalization fails here on any OS.
+    ['C:\\dev\\app\\.kangentic\\data\\preview-projects\\project-1\\.kangentic\\worktrees\\some-task', 'C:/dev/app/.kangentic/data/preview-projects/project-1'],
+    ['C:\\Users\\dev\\app\\.kangentic\\data\\preview-projects\\project-1', 'C:/Users/dev/app/.kangentic/data/preview-projects/project-1'],
+  ])('%s is held by the preview project %s', (folderPath, root) => {
+    expect(previewProjectRoot(folderPath)).toBe(root);
+  });
+
+  it.each([
+    '/projects/app',
+    '/projects/app/.kangentic/worktrees/task',
+    '/home/dev/repo/preview-projects/project-1',
+    '/home/dev/repo/.kangentic/preview-projects/project-1',
+    '/home/dev/repo/.kangentic/data/preview-projects',
+  ])('%s is no preview project', (folderPath) => {
+    expect(previewProjectRoot(folderPath)).toBeNull();
   });
 });
 

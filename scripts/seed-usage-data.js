@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Dev harness: seed realistic usage data into a project's DB so the usage
- * dashboard (title-bar chart icon / Mod+Shift+U) has something to show in a
+ * dashboard (the app rail's Usage item / Mod+Shift+U) has something to show in a
  * /preview session without hours of real agent runs.
  *
  * Writes every ledger the dashboard reads:
@@ -447,7 +447,7 @@ function main() {
     else seedProject(args.configDir, project, args.days, args.sessionsPerDay, random);
   }
   if (!args.clean) {
-    console.log('Done. Open the dashboard (title-bar chart icon / Mod+Shift+U); switch ranges or wait ~30s for the poll to pick the rows up.');
+    console.log('Done. Open the dashboard (the app rail's Usage item / Mod+Shift+U); switch ranges or wait ~30s for the poll to pick the rows up.');
   }
 }
 

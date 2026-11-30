@@ -1653,8 +1653,7 @@ if (import.meta.hot) {
       // Stopped browser pages Pattern B: the same reason, for the red marks.
       void useSessionStore.getState().loadBrowserCrashedTasks();
       // Announcements Pattern B: re-pull the active list and the archive from
-      // main-process truth. loadActive also re-runs the open-dialog
-      // reconciliation, which a history-opened dialog is exempt from.
+      // main-process truth.
       void useAnnouncementsStore.getState().loadActive();
       void useAnnouncementsStore.getState().loadHistory();
       // Accounts Pattern B: re-pull the cards from main-process truth.

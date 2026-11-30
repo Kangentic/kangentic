@@ -530,7 +530,7 @@ async function start() {
     const previewAppVersion = JSON.parse(fs.readFileSync(path.join(projectDir, 'package.json'), 'utf-8')).version;
     // Announcements need the same treatment for the same reason. Read-state lives in
     // an archive sidecar inside this wiped data dir, so every boot started empty, the
-    // first poll appended each active announcement as unread, and the megaphone badge
+    // first poll appended each active announcement as unread, and the News badge
     // and banner came back. Seeded from the COMMITTED feed, which is the document the
     // poll fetches (ANNOUNCEMENTS_URL is this file on main); appendToArchive keeps the
     // readAt of an id it has already archived, so the 10s poll cannot relight it.

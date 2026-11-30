@@ -103,9 +103,8 @@ export function ToastContainer({ bottomOffsetPx = MAIN_WINDOW_BOTTOM_OFFSET_PX }
     // is inert rather than interactive - the stack grows upward into a centred
     // dialog's footer.
     //
-    // `z-[60]` is pinned from two directions: popover-escapes-clipping.md
-    // justifies every portaled menu's `z-[2147483646]` by clearing this layer,
-    // and AnnouncementDialog pins itself here to layer over its history dialog.
+    // `z-[60]` is pinned: popover-escapes-clipping.md justifies every portaled
+    // menu's `z-[2147483646]` by clearing this layer.
     <div
       ref={containerRef}
       role="status"

@@ -103,7 +103,7 @@ type RailTerminalState = 'working' | 'needs-you' | 'resting' | 'starting';
 /**
  * The words a strip mark's tip says its terminal's state in. One message per
  * state, the name included, so the sentence is never pieced together from
- * translated parts (as `CollapsedRail`'s project labels).
+ * translated parts.
  */
 function markLabel(name: string, state: RailTerminalState): string {
   switch (state) {

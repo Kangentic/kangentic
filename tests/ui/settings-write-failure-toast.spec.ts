@@ -23,7 +23,7 @@ import type { Page } from '@playwright/test';
 /** The title of the panel's own failed-write toast (AppSettingsPanel's reportFailure). */
 const FAILURE_TOAST = 'Setting not saved';
 
-/** Open the Settings panel via the title-bar gear. With a project open this also sets
+/** Open the Settings panel via the app rail's Settings item. With a project open this also sets
  *  `projectSettingsPath`, which the project-scoped write path needs. */
 async function openSettings(page: Page) {
   await page.locator('[data-testid="settings-button"]').click();

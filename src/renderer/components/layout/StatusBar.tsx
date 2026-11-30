@@ -14,7 +14,7 @@ import { bakedReleaseNotes } from '../../lib/baked-release-notes';
 /**
  * Bottom status bar: agents/queued/tasks counts, agent-not-found warning, and
  * the app version. The old usage strip (tokens up/down, cost, time-range
- * dropdown) was replaced by the usage dashboard (title-bar chart icon /
+ * dropdown) was replaced by the usage dashboard (the app rail's Usage item /
  * Mod+Shift+U), which is now the only usage surface.
  */
 export function StatusBar() {

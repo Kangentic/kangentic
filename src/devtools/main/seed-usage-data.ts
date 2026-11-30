@@ -1,7 +1,7 @@
 /**
  * Dev-only: seed realistic usage data into EVERY registered preview project
  * (the preview always starts with Project 1 + Project 2) so the usage
- * dashboard (title-bar chart icon / Mod+Shift+U) has rich charts to show in a
+ * dashboard (the app rail's Usage item / Mod+Shift+U) has rich charts to show in a
  * /preview session without hours of real agent runs - including a meaningful
  * "This Project" vs "All Projects" difference and a populated per-project
  * table (volumes descend per project).

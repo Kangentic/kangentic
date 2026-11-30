@@ -2,14 +2,14 @@
  * The backlog table's columns (task #1137): the Priority meter fits its column whatever the
  * scale's names, None draws an empty meter, each row's more-actions button opens the row's menu
  * in the board's order without selecting the row, the Updated column sorts newest first, and at
- * the 900x600 floor beside a 400px sidebar Title keeps its width while the table scrolls sideways.
+ * the 964x600 floor beside a 400px sidebar Title keeps its width while the table scrolls sideways.
  *
  * Layout is read in the page through getBoundingClientRect and compared relative to other
  * elements, with a pixel of slack, per cross-platform-parity.md. One boot, one step per check.
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, APP_WINDOW_FLOOR } from './helpers';
 
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
@@ -361,8 +361,8 @@ test('backlog table columns', async () => {
     await expect(page.locator('[data-testid="backlog-task-row"]', { hasText: 'Filed in spring' })).toHaveCount(1);
   });
 
-  await test.step('at 900x600 beside a 400px sidebar, Title keeps its width and the table scrolls sideways', async () => {
-    await page.setViewportSize({ width: 900, height: 600 });
+  await test.step('at 964x600 beside a 400px sidebar, Title keeps its width and the table scrolls sideways', async () => {
+    await page.setViewportSize(APP_WINDOW_FLOOR);
     await expect.poll(() => page.locator('th[data-column-key="title"]').evaluate((element) => element.getBoundingClientRect().width))
       .toBeGreaterThanOrEqual(200);
     const scrolls = await page.locator('[data-testid="backlog-view"] .overflow-auto').first()

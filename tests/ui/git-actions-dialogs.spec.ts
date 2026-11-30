@@ -9,7 +9,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { chromium, type Browser } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite, toastCountRightNow, VITE_URL } from './helpers';
+import { waitForViteReady, gotoVite, toastCountRightNow, VITE_URL, APP_WINDOW_FLOOR } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const PROJECT_ID = 'proj-git';
@@ -489,8 +489,8 @@ test('a refresh that finds no pull request names the branch the work was pushed 
   await page.context().close();
 });
 
-test('the window menu stays inside a 900x600 window when its git items arrive after it opened', async () => {
-  const page = await boot({ workState: ANYTHING_TO_PUSH_AND_OPEN }, { width: 900, height: 600 });
+test('the window menu stays inside a 964x600 window when its git items arrive after it opened', async () => {
+  const page = await boot({ workState: ANYTHING_TO_PUSH_AND_OPEN }, APP_WINDOW_FLOOR);
   await installProbe(page);
   await readMode(page, 'hold');
   const dialog = await openTask(page);

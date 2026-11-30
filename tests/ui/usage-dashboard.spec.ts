@@ -1,6 +1,6 @@
 /**
  * UI tests for the usage statistics dashboard: the full-surface overlay opened
- * from the title-bar chart button (Mod+Shift+U), which replaced the old
+ * from the app rail's Usage item (Mod+Shift+U), which replaced the old
  * status-bar usage strip.
  *
  * Covers: open/close paths (button, Escape, keybinding), the shared
@@ -175,7 +175,7 @@ async function expectCacheHitRateAxisFitted(page: Page): Promise<void> {
 }
 
 test.describe('usage dashboard', () => {
-  test('opens from the title-bar button, closes via X, Escape, and the keybinding toggles', async () => {
+  test('opens from the rail\'s Usage item, closes via X, Escape, and the keybinding toggles', async () => {
     const { browser, page } = await launchWithState(twoProjectPreConfig());
     try {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
@@ -1363,7 +1363,7 @@ test.describe('usage dashboard', () => {
   // window.__zustandStores.popOut (exposed dev-only in App.tsx for exactly this
   // purpose) - the same shape the real popOut:changed IPC push delivers - so the
   // AppLayout/TitleBar wiring is proven without a real second BrowserWindow.
-  test('title-bar button focuses the detached stats window instead of opening the in-app overlay', async () => {
+  test('the rail\'s Usage item focuses the detached stats window instead of opening the in-app overlay', async () => {
     const { browser, page } = await launchWithState(twoProjectPreConfig());
     try {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
@@ -1376,6 +1376,9 @@ test.describe('usage dashboard', () => {
 
       const statsButton = page.locator('[data-testid="usage-stats-button"]');
       await expect(statsButton).toHaveAccessibleDescription('Focus usage stats window');
+      // A view in its own window does not light the rail: the rail stays on Projects.
+      await expect(statsButton).toHaveAttribute('data-active', 'false');
+      await expect(page.locator('[data-testid="app-rail-projects"]')).toHaveAttribute('data-active', 'true');
       await statsButton.click();
 
       await expect
@@ -1419,7 +1422,7 @@ test.describe('usage dashboard', () => {
 
   // The surface header's OWN pop-out control (rendered by DetachableSurfaceHeader
   // -> PopOutButton, the same shared component ChangesPanel and BrowserPane use)
-  // is a separate button from the title-bar trigger above, and is untested
+  // is a separate button from the rail's Usage item above, and is untested
   // elsewhere: it is the actual mechanism a user clicks to detach a surface.
   test('the surface header pop-out button opens the detached stats window', async () => {
     const { browser, page } = await launchWithState(twoProjectPreConfig());

@@ -7,7 +7,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { chromium, type Browser } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite, VITE_URL } from './helpers';
+import { waitForViteReady, gotoVite, VITE_URL, APP_WINDOW_FLOOR } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const PROJECT_ID = 'proj-git';
@@ -350,11 +350,11 @@ test.describe('the window menu', () => {
     await page.context().close();
   });
 
-  test('fits a 900x600 window with every item showing', async () => {
+  test('fits a 964x600 window with every item showing', async () => {
     const page = await boot({
       task: PR,
       workState: { uncommittedFileCount: 1, unpushedCommitCount: 1 },
-    }, { width: 900, height: 600 });
+    }, APP_WINDOW_FLOOR);
     const menu = await openMenu(await openTask(page));
     const box = await menu.boundingBox();
     expect(box).not.toBeNull();

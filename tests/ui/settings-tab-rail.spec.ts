@@ -4,12 +4,12 @@
  * What only a browser proves: no tab name wraps, in English or in a language with longer names,
  * because the rail is as wide as its longest label; the content column keeps the one width the
  * settings cards are drawn for; a search's match counts do not move the panel; and the panel
- * still fits the 900x600 floor. The rail was a fixed 176px, where "Browser automation" took two
+ * still fits the 964x600 floor. The rail was a fixed 176px, where "Browser automation" took two
  * lines. All geometry is read in the page and compared relatively, never against a font's pixels.
  */
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { launchPage, createProject } from './helpers';
+import { launchPage, createProject, APP_WINDOW_FLOOR } from './helpers';
 
 /** The session's language, set the way main reports it, before the app loads. */
 function inLanguage(locale: string): (page: Page) => Promise<void> {
@@ -102,8 +102,8 @@ test.describe('Settings tab rail', () => {
 
         // Russian, the longest language: the floor is the same page at a smaller window.
         if (locale === 'ru') {
-          await test.step('fits the window at the 900x600 floor in the longest language', async () => {
-            await page.setViewportSize({ width: 900, height: 600 });
+          await test.step('fits the window at the 964x600 floor in the longest language', async () => {
+            await page.setViewportSize(APP_WINDOW_FLOOR);
             await panelSettled(page);
             const floorGeometry = await railGeometry(page);
             expect(floorGeometry.panelLeft).toBeGreaterThanOrEqual(-1);

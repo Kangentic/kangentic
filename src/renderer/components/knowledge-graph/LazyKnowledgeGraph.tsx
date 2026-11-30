@@ -21,7 +21,7 @@ const KnowledgeGraphBody = lazy(() =>
 // below, which the module system serves from cache.
 let hasWarmedKnowledgeGraph = false;
 
-/** Hover-intent warm from the title-bar button, so the first open does not pay
+/** Hover-intent warm from the app rail's Graph item, so the first open does not pay
  *  the chunk fetch. Once per session. */
 export function warmKnowledgeGraph(): void {
   if (hasWarmedKnowledgeGraph) return;

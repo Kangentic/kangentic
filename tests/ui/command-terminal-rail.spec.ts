@@ -12,7 +12,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite, isManagerResizeGateOpen } from './helpers';
+import { waitForViteReady, gotoVite, isManagerResizeGateOpen, APP_WINDOW_FLOOR } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -22,7 +22,7 @@ const PROJECT_ID = 'proj-cmd-rail';
 /** Wide enough for two terminals side by side at the 630px floor, with the rail at its widest. */
 const WIDE_VIEWPORT = { width: 2560, height: 1440 };
 /** The app window's floor (`minWidth` / `minHeight` in src/main/index.ts). */
-const FLOOR_VIEWPORT = { width: 900, height: 600 };
+const FLOOR_VIEWPORT = APP_WINDOW_FLOOR;
 /** Sub-pixel rounding differs between Windows and headless Linux. */
 const PIXEL_TOLERANCE = 2;
 
@@ -686,7 +686,7 @@ test.describe('Command Terminal rail', () => {
       await page.keyboard.press('Control+Shift+M');
       await expect(page.getByTestId('command-terminal-panel')).toHaveAttribute('data-maximized', 'true');
 
-      // Two at the 630px floor do not fit a 900px window, so the rail gives way down to its 200px minimum.
+      // Two at the 630px floor do not fit the 900px Command Terminal layer (the 964px floor less the 64px app rail), so the rail gives way down to its 200px minimum.
       await expect.poll(() => railWidth(page), { timeout: 3000 }).toBeLessThanOrEqual(200 + PIXEL_TOLERANCE);
       expect(await railWidth(page)).toBeGreaterThanOrEqual(200 - PIXEL_TOLERANCE);
       expect(await savedRail(page)).toEqual({ width: 360, collapsed: false });

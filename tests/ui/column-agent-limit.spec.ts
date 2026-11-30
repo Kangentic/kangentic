@@ -4,7 +4,7 @@
  * these specs seed the snapshot main would send (`__mockQueueSnapshot`).
  */
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { launchPage } from './helpers';
+import { launchPage, APP_WINDOW_FLOOR } from './helpers';
 
 const PROJECT_ID = 'proj-limit';
 
@@ -411,7 +411,7 @@ test.describe('column agent limit', () => {
         columns: [{ ...COLUMN_SNAPSHOT.columns[0], waiting: [...others, SECOND, THIRD] }],
         global: [...others, SECOND, THIRD],
       });
-      await page.setViewportSize({ width: 900, height: 600 });
+      await page.setViewportSize(APP_WINDOW_FLOOR);
       await openQueuedTask('Fix login redirect');
 
       await expect(page.getByTestId('queued-title')).toHaveText('13 tasks ahead');
