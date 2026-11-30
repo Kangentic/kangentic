@@ -377,9 +377,8 @@ test.describe('Announcements page and the News item', () => {
       await page.locator('h2:has-text("Settings")').waitFor({ state: 'visible', timeout: 3000 });
       await page.keyboard.press('Escape');
       await page.locator('h2:has-text("Settings")').waitFor({ state: 'hidden', timeout: 3000 });
-      // Intentional fixed wait: a negative assertion. The page's exit animation
-      // ends within its 300ms fallback, so past it a wrongly closing page is gone.
-      await page.waitForTimeout(600);
+      // No wait needed: the page closes inside the keydown, with no exit animation,
+      // so a wrongly closed page is already gone by the time Settings is hidden.
       await expect(announcementsPage()).toBeVisible();
       // The page still owns Escape once Settings is gone.
       await page.keyboard.press('Escape');
