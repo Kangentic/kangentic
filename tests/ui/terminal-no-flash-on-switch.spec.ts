@@ -487,7 +487,7 @@ test.describe('terminal panel - no-session hold', () => {
         // The keybinding handler is synchronous, so a write it made would already be logged
         // when the press resolves. No wait is needed to assert its absence.
         await page.locator('body').click({ position: { x: 5, y: 5 } });
-        await page.keyboard.press('Control+Shift+J');
+        await page.keyboard.press('ControlOrMeta+Shift+J');
         expect(await userPanelWrites(page)).toEqual([]);
         await expect(container).toHaveAttribute('data-collapsed', 'true');
       });
@@ -514,6 +514,14 @@ test.describe('terminal panel - no-session hold', () => {
         expect(Math.abs((await panelHeight(page)) - SAVED_PANEL_HEIGHT)).toBeLessThanOrEqual(HEIGHT_TOLERANCE_PX);
         // The hold never wrote the user's collapse or height, on the way in or out.
         expect(await userPanelWrites(page)).toEqual([]);
+      });
+
+      await test.step('with a session, the same shortcut folds the panel', async () => {
+        // Also the control for the no-session step: this key does reach its binding.
+        await page.locator('body').click({ position: { x: 5, y: 5 } });
+        await page.keyboard.press('ControlOrMeta+Shift+J');
+        await expect(container).toHaveAttribute('data-collapsed', 'true');
+        await expect.poll(() => userPanelWrites(page)).not.toEqual([]);
       });
     } finally {
       await browser.close();

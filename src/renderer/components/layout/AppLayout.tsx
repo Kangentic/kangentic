@@ -604,9 +604,12 @@ export function AppLayout() {
                 inert={!sidebar.open}
               >
                 <SurfaceBoundary surface="sidebar">
+                  {/* A measured 0 is an empty wrapper (no project was open, so no
+                      toolbar yet), not a height: passed on, the header collapsed in
+                      the commit that mounted the toolbar and the list jumped. */}
                   <ProjectSidebar
                     onToggleSidebar={sidebar.toggle}
-                    headerHeight={currentProject && boardHeadHeight !== null ? boardHeadHeight : undefined}
+                    headerHeight={currentProject && boardHeadHeight ? boardHeadHeight : undefined}
                   />
                 </SurfaceBoundary>
               </div>

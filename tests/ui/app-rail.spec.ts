@@ -3,8 +3,9 @@
  * holds the app's features (Projects, Find, Monitor, Graph, Usage, then at the
  * foot Update, News and Settings), each an icon over its name.
  *
- * One boot, one test, a `test.step` per behavior: the steps only read and
- * toggle, so a failure still names the case without paying the boot per case.
+ * One boot per seed, a `test.step` per behavior on the main one: the steps only
+ * read and toggle, so a failure still names the case without paying the boot per
+ * case. The other seeds are a project registered but not open, and none at all.
  *
  * Covers what the rail owns: every item shows its name, each opens its target,
  * a view's item is lit only while the view shows, a click on the rail lands
@@ -85,6 +86,11 @@ const preConfig = `
   });
 `;
 
+/** The same project registered but not open: the project panel shows, with no board. */
+const noneOpenPreConfig = `${preConfig}
+  window.__mockPreConfigure(function () { return { currentProjectId: null }; });
+`;
+
 /** Nothing registered: no project, so no project panel to show or hide. */
 const noProjectPreConfig = `
   window.__mockPreConfigure(function (state) {
@@ -148,6 +154,54 @@ test('with no project registered Projects is disabled until a page shows, where 
     await projects.click();
     await expect(page.locator('[data-testid="monitor-page"]')).toHaveCount(0);
     await expect(projects).toBeDisabled();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('with no project open the project panel header keeps the height it has over a board', async () => {
+  // With no toolbar to measure, the header falls back to a constant copied from the
+  // toolbar's height. A toolbar change that misses it steps the header line.
+  const { browser, page } = await launch(noneOpenPreConfig);
+  try {
+    const header = page.locator('[data-testid="project-sidebar-header"]');
+    const toolbar = page.locator('[data-testid="view-toggle"]');
+    const headerHeight = () => header.evaluate((element) => element.getBoundingClientRect().height);
+
+    await expect(header).toBeVisible();
+    await expect(toolbar).toHaveCount(0);
+    const heightWithNoneOpen = await headerHeight();
+
+    // Every height the header is given while the project opens. The empty wrapper
+    // measures 0, and passing that on collapsed the header for a frame, which the
+    // settled-state poll below cannot see.
+    await header.evaluate((element) => {
+      const heights: number[] = [];
+      (window as unknown as { __headerHeights: number[] }).__headerHeights = heights;
+      const record = (style: string | null) => {
+        const match = style?.match(/height:\s*([\d.]+)px/);
+        if (match) heights.push(Number(match[1]));
+      };
+      new MutationObserver((mutations) => {
+        for (const mutation of mutations) record(mutation.oldValue);
+        record(element.getAttribute('style'));
+      }).observe(element, { attributes: true, attributeFilter: ['style'], attributeOldValue: true });
+      record(element.getAttribute('style'));
+    });
+
+    await item(page, `project-row-${PROJECT_ID}`).click();
+    await expect(toolbar).toBeVisible();
+    // The header takes the measured height a frame after the toolbar mounts.
+    await expect.poll(() => page.evaluate(() => {
+      const headerBox = document.querySelector('[data-testid="project-sidebar-header"]')?.getBoundingClientRect();
+      const toolbarBox = document.querySelector('[data-testid="view-toggle"]')?.getBoundingClientRect();
+      return headerBox && toolbarBox ? Math.abs(headerBox.bottom - toolbarBox.bottom) : null;
+    })).toBeLessThanOrEqual(1);
+    expect(Math.abs((await headerHeight()) - heightWithNoneOpen)).toBeLessThanOrEqual(1);
+    const heightsGiven = await page.evaluate(
+      () => (window as unknown as { __headerHeights: number[] }).__headerHeights,
+    );
+    expect(Math.min(...heightsGiven)).toBeGreaterThanOrEqual(heightWithNoneOpen - 1);
   } finally {
     await browser.close();
   }
