@@ -762,6 +762,30 @@ describe('a release and the respawn that follows it', () => {
     expect(host.files.get(HOST_PLUGIN)).toBe('plugin v1');
     expect(host.files.get(HOST_PLUGIN_INDEX)).toBe('index v1');
   });
+
+  // The two tests above start the respawn once the release's removal is already under way, long after the
+  // release joined the line. Here nothing is awaited between them, so it must be in line when it is called.
+  it('is already in line when the call that sends it returns, so a respawn started at once waits for it', async () => {
+    const first = await HostFileSync.pull(declaration, projectFolder, place);
+    await writeProjectFile(PLUGIN, 'plugin v1');
+    await writeProjectFile(PLUGIN_INDEX, 'index v1');
+    await first.push();
+    rememberHostFileSync('first', first);
+    await fs.rm(path.join(projectFolder, ...PLUGIN.split('/')), { force: true });
+    await fs.rm(path.join(projectFolder, ...PLUGIN_INDEX.split('/')), { force: true });
+
+    const releasing = settleHostFiles('first');
+    const respawnPulling = HostFileSync.pull(declaration, projectFolder, place);
+
+    const respawn = await respawnPulling;
+    await writeProjectFile(PLUGIN, 'plugin v1');
+    await writeProjectFile(PLUGIN_INDEX, 'index v1');
+    await respawn.push();
+    await releasing;
+
+    expect(host.files.get(HOST_PLUGIN)).toBe('plugin v1');
+    expect(host.files.get(HOST_PLUGIN_INDEX)).toBe('index v1');
+  });
 });
 
 /**
