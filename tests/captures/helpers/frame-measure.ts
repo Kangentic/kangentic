@@ -13,9 +13,14 @@
  *              wraps, and one box per line (Range.getClientRects, merged per line). A node whose
  *              every line lies outside the region its clipping ancestors leave it (an overscan row
  *              a scroller hides) paints nothing and is left out.
- *   terminals  every mounted xterm: its grid, its cell as the frame shows it, and the rect it draws
- *              in. xterm paints into a canvas, so no text node of it exists, and this is what holds
- *              its layout to the poster's.
+ *   terminals  every xterm a visitor can see: its grid, its cell as the frame shows it, and the
+ *              rect it draws in. xterm paints into a canvas, so no text node of it exists, and this
+ *              is what holds its layout to the poster's. A terminal an opaque element covers at
+ *              every point of a 5 by 5 grid over it is left out, and its rect goes to the pixel mask
+ *              with the other unmeasured text: no visitor reads its grid (at most an edge of a few
+ *              px shows), and a held one's rows still differ by OS (the
+ *              board's bottom panel under task-mcp's maximized window came up 161 by 10 on Windows
+ *              and macOS against Linux's 161 by 9 at 200 percent, run 46438568666).
  *
  * A same-origin iframe's text (the Browser pane's guest page, demo/webview-shim.js) is kept as
  * boxes for the poster gate's pixel mask, in the page's coordinates. Monaco places its line
@@ -64,8 +69,9 @@ export interface FrameMeasure {
   /**
    * Text whose layout is not compared, kept as boxes for the poster gate's pixel mask
    * (poster-gate.ts, textMaskBoxes): a field's value or placeholder (its content box) and an
-   * icon-font glyph (Monaco's codicons), neither of which is a text node, and each line of a
-   * same-origin iframe's text. Absent from a sidecar written before it existed.
+   * icon-font glyph (Monaco's codicons), neither of which is a text node, each line of a
+   * same-origin iframe's text, and a terminal covered from view. Absent from a sidecar written
+   * before it existed.
    */
   unmeasuredText?: MeasuredBox[];
 }
@@ -288,6 +294,47 @@ export async function measureFrame(page: Page): Promise<FrameMeasure> {
       }, false);
     }
 
+    // Whether anything of a terminal shows. At each point of a grid over its rect, the topmost
+    // element covers the terminal only when something between it and their common ancestor paints
+    // an opaque background and nothing on that path is translucent. A dimmed backdrop (the Command
+    // Terminal's, a dialog's) is no cover: the terminal shows through it. A hit inside the terminal,
+    // or on one of its ancestors (pointer events passed through to its pane), shows it. An element
+    // drawn over it with pointer-events: none is not a hit, so every doubt keeps a terminal measured.
+    const COVER_SAMPLES = 5;
+    // A computed color's alpha, in any of the forms Chromium serializes: `rgba(r, g, b, a)`, or a
+    // space-separated function with `/ a` (`oklab(0 0 0 / 0.6)`, the Command Terminal's backdrop).
+    // A form it cannot read counts as translucent, which keeps the terminal measured.
+    const backgroundAlpha = (color: string): number => {
+      if (color === 'transparent') return 0;
+      const inner = /^[a-z-]+\(([^()]*)\)$/.exec(color.trim())?.[1];
+      if (inner === undefined) return 0;
+      const commaParts = inner.split(',');
+      const alpha = inner.includes('/') ? inner.split('/')[1].trim() : commaParts.length === 4 ? commaParts[3].trim() : null;
+      if (alpha === null) return 1;
+      const value = alpha.endsWith('%') ? parseFloat(alpha) / 100 : parseFloat(alpha);
+      return Number.isFinite(value) ? value : 0;
+    };
+    const coversAt = (xterm: HTMLElement, hit: Element): boolean => {
+      let opaque = false;
+      for (let element: Element | null = hit; element && !element.contains(xterm); element = element.parentElement) {
+        const style = styleOf(element);
+        if (parseFloat(style.opacity) < 1) return false;
+        if (backgroundAlpha(style.backgroundColor) >= 1) opaque = true;
+      }
+      return opaque;
+    };
+    const showsAnywhere = (xterm: HTMLElement, rect: DOMRect): boolean => {
+      for (let row = 0; row < COVER_SAMPLES; row++) {
+        for (let column = 0; column < COVER_SAMPLES; column++) {
+          const x = rect.left + (rect.width * (column + 0.5)) / COVER_SAMPLES;
+          const y = rect.top + (rect.height * (row + 0.5)) / COVER_SAMPLES;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || xterm.contains(hit) || hit.contains(xterm) || !coversAt(xterm, hit)) return true;
+        }
+      }
+      return false;
+    };
+
     const terminals: MeasuredTerminal[] = [];
     for (const xterm of Array.from(document.querySelectorAll<HTMLElement>('.xterm'))) {
       const canvas = xterm.querySelector<HTMLCanvasElement>('.xterm-screen canvas');
@@ -295,6 +342,12 @@ export async function measureFrame(page: Page): Promise<FrameMeasure> {
       if (!canvas || !textarea) continue;
       const rect = canvas.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0 || !isShown(xterm)) continue;
+      // A covered terminal's grid is not held, but its rect stays in the pixel mask, as a measured
+      // one's would: an edge of it can still show past what covers it.
+      if (!showsAnywhere(xterm, rect)) {
+        unmeasuredText.push(box(rect, PAGE_ORIGIN));
+        continue;
+      }
       // The textarea's style carries xterm's own CSS cell, before any transform the frame applies.
       const cellWidth = parseFloat(textarea.style.width);
       const cellHeight = parseFloat(textarea.style.height);

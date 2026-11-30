@@ -25,7 +25,7 @@ import { hideDevOnlyChrome, launchCaptureBrowser } from '../helpers/capture-page
 import { openScene, shootWhenStill, type SceneTheme } from '../helpers/scene-page';
 import { compareFrameMeasures, countClockTexts, measureFrame, type FrameMeasure } from '../helpers/frame-measure';
 import {
-  GATE_KNOWN_DIFFERENCES, comparePixels, countedPixels, gateCases, knownDifferenceSkips, pixelComparisonFor, pixelMaskFor, posterGateSet, stripKnownDifference,
+  GATE_KNOWN_DIFFERENCES, comparePixels, countedPixels, gateCases, knownDifferenceSkips, knownDifferencesSkippedAt, pixelComparisonFor, pixelMaskFor, posterGateSet, stripKnownDifference,
 } from '../helpers/poster-gate';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -98,7 +98,8 @@ test.describe('Poster gate', () => {
         // every run that leaves it out.
         const known = GATE_KNOWN_DIFFERENCES[gateCase.scene];
         const skips = knownDifferenceSkips(known?.skips, gateCase);
-        if (skips.text || skips.graphLabels || skips.terminals || skips.pixels) console.log(`[poster-gate] ${gateCase.title}: a known difference, ${known?.skips} not held here: ${known?.reason}`);
+        const skippedKinds = knownDifferencesSkippedAt(known?.skips, gateCase);
+        if (skippedKinds.length > 0) console.log(`[poster-gate] ${gateCase.title}: a known difference, ${skippedKinds.join(' and ')} not held here: ${known?.reason}`);
         const problems = compareFrameMeasures(stripKnownDifference(reference, skips), stripKnownDifference(measured, skips), { comparePositions: gateCase.comparePositions });
         const clocksAtReady = countClockTexts(reference, measured);
         if (clocksAtReady > 0) console.log(`[poster-gate] ${gateCase.title}: ${clocksAtReady} clock or counter text(s) moved on since the poster; their line count is held, and their pixels are left out of the comparison`);

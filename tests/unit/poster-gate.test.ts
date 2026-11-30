@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
 import { FRAME_TOLERANCES, compareFrameMeasures, countClockTexts, differsOnlyInDigits, type FrameMeasure } from '../captures/helpers/frame-measure';
 import {
-  GATE_KNOWN_DIFFERENCES, GATE_SCALES, PIXEL_COMPARISON, clockMaskBoxes, comparePixels, countedPixels, gateCases, knownDifferenceSkips, pixelComparisonFor,
+  GATE_KNOWN_DIFFERENCES, GATE_SCALES, PIXEL_COMPARISON, clockMaskBoxes, comparePixels, countedPixels, gateCases, knownDifferenceSkips, knownDifferencesSkippedAt, pixelComparisonFor,
   pixelMaskFor, posterGateSet, stripKnownDifference, textMaskBoxes, type PixelComparisonMode,
 } from '../captures/helpers/poster-gate';
 import { SCENES } from '../captures/scenes';
@@ -195,24 +195,35 @@ describe('knownDifferenceSkips', () => {
   });
 
   it('skips a fractional wrap\'s text only at a fractional scale, so 1x and 2x are held', () => {
-    expect(knownDifferenceSkips('fractional-wraps', at(1)).text).toBe(false);
-    expect(knownDifferenceSkips('fractional-wraps', at(1.25)).text).toBe(true);
-    expect(knownDifferenceSkips('fractional-wraps', at(1.5)).text).toBe(true);
-    expect(knownDifferenceSkips('fractional-wraps', at(2)).text).toBe(false);
+    expect(knownDifferenceSkips(['fractional-wraps'], at(1)).text).toBe(false);
+    expect(knownDifferenceSkips(['fractional-wraps'], at(1.25)).text).toBe(true);
+    expect(knownDifferenceSkips(['fractional-wraps'], at(1.5)).text).toBe(true);
+    expect(knownDifferenceSkips(['fractional-wraps'], at(2)).text).toBe(false);
   });
 
   it('skips a held terminal only off the poster\'s scale, and never its text or pixels', () => {
-    expect(knownDifferenceSkips('held-terminals', at(1))).toEqual({ text: false, graphLabels: false, terminals: true, pixels: false });
-    expect(knownDifferenceSkips('held-terminals', at(2))).toEqual({ text: false, graphLabels: false, terminals: false, pixels: false });
+    expect(knownDifferenceSkips(['held-terminals'], at(1))).toEqual({ text: false, graphLabels: false, terminals: true, pixels: false });
+    expect(knownDifferenceSkips(['held-terminals'], at(2))).toEqual({ text: false, graphLabels: false, terminals: false, pixels: false });
   });
 
   it('skips the pixels of a drawing made to the running clock, and holds its text and terminals', () => {
-    expect(knownDifferenceSkips('pixels', at(2))).toEqual({ text: false, graphLabels: false, terminals: false, pixels: true });
+    expect(knownDifferenceSkips(['pixels'], at(2))).toEqual({ text: false, graphLabels: false, terminals: false, pixels: true });
+  });
+
+  it('skips each of a scene\'s two kinds only where its own rule says, and prints only those', () => {
+    const both = ['pixels', 'held-terminals'] as const;
+    expect(knownDifferenceSkips(both, at(2))).toEqual({ text: false, graphLabels: false, terminals: false, pixels: true });
+    expect(knownDifferenceSkips(both, at(1))).toEqual({ text: false, graphLabels: false, terminals: true, pixels: true });
+    expect(knownDifferencesSkippedAt(both, at(2))).toEqual(['pixels']);
+    expect(knownDifferencesSkippedAt(both, at(1.25))).toEqual(['pixels', 'held-terminals']);
+    expect(knownDifferencesSkippedAt(['held-terminals'], at(2))).toEqual([]);
+    expect(knownDifferencesSkippedAt(['fractional-wraps'], at(1))).toEqual([]);
+    expect(knownDifferencesSkippedAt(undefined, at(1))).toEqual([]);
   });
 
   it('skips a graph\'s labels and its WebGL pixels at every scale, and nothing else', () => {
     for (const scale of GATE_SCALES) {
-      expect(knownDifferenceSkips('graph-labels', at(scale))).toEqual({ text: false, graphLabels: true, terminals: false, pixels: true });
+      expect(knownDifferenceSkips(['graph-labels'], at(scale))).toEqual({ text: false, graphLabels: true, terminals: false, pixels: true });
     }
   });
 });
@@ -230,7 +241,7 @@ describe('stripKnownDifference', () => {
       terminals: [],
     };
   }
-  const graphLabels = knownDifferenceSkips('graph-labels', { scale: 2, comparePositions: true });
+  const graphLabels = knownDifferenceSkips(['graph-labels'], { scale: 2, comparePositions: true });
 
   it('drops only the canvas labels, so a different set of titles matches and the page around them is held', () => {
     const reference = stripKnownDifference(graphPage(['Add Persian and Turkish localizat…', 'Remove unused imports']), graphLabels);
@@ -248,13 +259,13 @@ describe('stripKnownDifference', () => {
   });
 
   it('drops every text node for a fractional wrap at a fractional scale, and keeps the terminals', () => {
-    const stripped = stripKnownDifference(poster(), knownDifferenceSkips('fractional-wraps', { scale: 1.25, comparePositions: false }));
+    const stripped = stripKnownDifference(poster(), knownDifferenceSkips(['fractional-wraps'], { scale: 1.25, comparePositions: false }));
     expect(stripped.textNodes).toEqual([]);
     expect(stripped.terminals).toHaveLength(1);
   });
 
   it('drops the terminals for a held terminal off the poster\'s scale, and keeps the text', () => {
-    const stripped = stripKnownDifference(poster(), knownDifferenceSkips('held-terminals', { scale: 1, comparePositions: false }));
+    const stripped = stripKnownDifference(poster(), knownDifferenceSkips(['held-terminals'], { scale: 1, comparePositions: false }));
     expect(stripped.terminals).toEqual([]);
     expect(stripped.textNodes).toHaveLength(2);
   });
@@ -395,6 +406,8 @@ describe('gateCases', () => {
   it('names only scenes the registry has as known differences, each with its reason', () => {
     for (const [scene, known] of Object.entries(GATE_KNOWN_DIFFERENCES)) {
       expect(SCENES[scene], scene).toBeDefined();
+      expect(known.skips.length, scene).toBeGreaterThan(0);
+      expect(new Set(known.skips).size, scene).toBe(known.skips.length);
       expect(known.reason.length).toBeGreaterThan(20);
     }
   });
