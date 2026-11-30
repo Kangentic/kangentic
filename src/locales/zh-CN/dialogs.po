@@ -457,7 +457,7 @@ msgstr "此列中已使用。"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 msgid "Always first and never deleted; turn it off to let the column's own message go first."
-msgstr ""
+msgstr "始终排在最前且无法删除。关掉后，列自己的消息会先发出。"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
@@ -623,7 +623,7 @@ msgstr "浏览"
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "Built-in"
-msgstr ""
+msgstr "内置"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"
@@ -1695,7 +1695,7 @@ msgstr "最大运行次数"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "Message"
-msgstr ""
+msgstr "消息"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 msgctxt "commit message"
@@ -1994,7 +1994,7 @@ msgstr "退出时，此列的自动化合计共享 {exitBudgetSeconds, plural, o
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "On task enter, a task's first agent only"
-msgstr ""
+msgstr "仅在任务进入时，发给该任务的第一个智能体"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 msgid "On turn end"
@@ -2415,7 +2415,7 @@ msgstr "重置为默认值"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 msgid "Reset to default message"
-msgstr ""
+msgstr "重置为默认消息"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Reset to project default"
@@ -2577,7 +2577,7 @@ msgstr "选择一个文件以查看更改"
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "Send first message"
-msgstr ""
+msgstr "发送第一条消息"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 msgid "Send to agent"
@@ -2597,7 +2597,7 @@ msgstr "正在发送..."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 msgid "Sends the task's title, description and attachments"
-msgstr ""
+msgstr "发送任务的标题、描述和附件"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 msgid "Sent to backlog"
@@ -3213,7 +3213,7 @@ msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
-msgstr ""
+msgstr "任务的第一个智能体以此开头。工作流任务需要工作流变量才能自行运行。"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 msgid "What happens when a task enters this column, each time its agent finishes a turn here, and when it leaves, in this order."

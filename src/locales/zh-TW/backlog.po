@@ -80,7 +80,7 @@ msgstr "{summary}。"
 #: src/renderer/components/backlog/import-providers.tsx
 msgctxt "import source type"
 msgid "A command that prints JSON tasks"
-msgstr ""
+msgstr "一條會印出 JSON 任務的命令"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgid "About {about}"
@@ -577,7 +577,7 @@ msgstr "移至看板"
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgctxt "import source field"
 msgid "Name"
-msgstr ""
+msgstr "名稱"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgid "New Backlog Task"
@@ -743,7 +743,7 @@ msgstr "專案"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgid "Put on every task it imports."
-msgstr ""
+msgstr "加到它匯入的每張任務上。"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Refresh to check for new items"
@@ -767,7 +767,7 @@ msgstr "重試"
 #: src/renderer/components/backlog/import-providers.tsx
 msgctxt "import source type"
 msgid "Runs in the project folder with your terminal's shell and prints a JSON array of items with id and title."
-msgstr ""
+msgstr "在專案資料夾中以終端機的 shell 執行，並印出含 id 與 title 的 JSON 陣列。"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -778,12 +778,12 @@ msgstr "儲存"
 #: src/renderer/components/backlog/import-providers.tsx
 msgctxt "import provider"
 msgid "Script"
-msgstr ""
+msgstr "指令碼"
 
 #: src/renderer/components/backlog/import-providers.tsx
 msgctxt "import source field"
 msgid "Script"
-msgstr ""
+msgstr "指令碼"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Select all"

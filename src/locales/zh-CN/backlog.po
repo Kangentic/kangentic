@@ -577,7 +577,7 @@ msgstr "移至看板"
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgctxt "import source field"
 msgid "Name"
-msgstr ""
+msgstr "名称"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgid "New Backlog Task"
@@ -743,7 +743,7 @@ msgstr "项目"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgid "Put on every task it imports."
-msgstr ""
+msgstr "加到它导入的每张任务上。"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Refresh to check for new items"
@@ -767,7 +767,7 @@ msgstr "重试"
 #: src/renderer/components/backlog/import-providers.tsx
 msgctxt "import source type"
 msgid "Runs in the project folder with your terminal's shell and prints a JSON array of items with id and title."
-msgstr ""
+msgstr "在项目文件夹中用终端的 shell 运行，并打印含 id 和 title 的 JSON 数组。"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
