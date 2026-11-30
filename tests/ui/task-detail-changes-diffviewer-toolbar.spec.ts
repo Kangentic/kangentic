@@ -530,9 +530,11 @@ test.describe('DiffViewer toolbar: rendering toggles, and the surface header exp
         return holds(state) ? 'settled' : JSON.stringify(state);
       }, { timeout }).toBe('settled');
 
-    // The expand click remounts the Changes panel, so wait for the one editor that is
-    // left to be side by side, laid out (DiffViewer's data-diff-state) and given real
-    // width before anything is measured or toggled against it.
+    // Expand animates the pane wider, and the editor turns side by side partway through. So
+    // wait for the animation to end (the terminal pane unmounts then) before clicking
+    // anything, then for the editor to be laid out (DiffViewer's data-diff-state) and given
+    // real width.
+    await expect(dialog.locator('[data-testid="task-detail-terminal-dim"]')).toHaveCount(0);
     await editorSettles((state) => state.editorCount === 1 && state.sideBySide && state.laidOut && state.originalWidth > 0, 8000);
 
     // Wrap lives in the "View options" menu; open it, flip the option, and
@@ -799,6 +801,31 @@ test.describe('DiffViewer toolbar: rendering toggles, and the surface header exp
     await expect(page.locator('.monaco-diff-editor .editor.modified')).toContainText('second', { timeout: 8000 });
     await expect(sideBySide).toBeVisible({ timeout: 8000 });
 
+    await closeLatchDiff();
+  });
+
+  test('a pointer held while Expand changes widens the diff does not leave it inline', async () => {
+    await openNarrowSideBySideDiff();
+    const sideBySide = page.locator('.monaco-diff-editor.side-by-side');
+    const terminal = page.locator('[data-testid="task-detail-dialog"] [data-testid="task-detail-terminal-dim"]');
+
+    // Press first, then expand without a pointer, so the whole animation runs with the button
+    // down. That is a user clicking during the animation, minus the race to land inside it.
+    // The diff's right edge stays put as the pane widens, so the spot stays inside the diff.
+    const box = await page.locator('.monaco-diff-editor').boundingBox();
+    expect(box, 'diff editor not laid out').not.toBeNull();
+    await page.mouse.move(box!.x + box!.width - 60, box!.y + box!.height - 60);
+    await page.mouse.down();
+    await page.locator('[data-testid="changes-expand"]').dispatchEvent('click');
+    // The terminal pane unmounts when the expand animation has ended.
+    await expect(terminal).toHaveCount(0);
+    await page.mouse.up();
+
+    await expect.poll(diffEditorWidth, { timeout: 5000 }).toBeGreaterThan(MONACO_SIDE_BY_SIDE_BREAKPOINT_PX);
+    await expect(sideBySide).toBeVisible();
+
+    await page.locator('[data-testid="changes-collapse"]').click();
+    await expect(terminal).toHaveCount(1);
     await closeLatchDiff();
   });
 
