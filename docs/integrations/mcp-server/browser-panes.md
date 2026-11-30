@@ -165,9 +165,11 @@ the `open_pane` hint, and reopening is allowed.
 
 A page that closes itself (`window.close()`, as a mail compose window does after Send) is a closed
 tab. Its surface retires with reason `page-closed`, no hand-off lane is stood up, and the pane
-closes in the task window. The task's saved URL is forgotten, because loading it again can rebuild a
-form the page already sent. The agent's next call with the old handle gets `surface-gone: the page
-closed itself`, and `open_pane` mounts a fresh pane that registers as the task's own (decision 49 in
+closes wherever it is shown: the task window, a Command Terminal, or a Browser pop-out. The task's
+saved URL is forgotten, because loading it again can rebuild a form the page already sent. The
+agent's next call with the old handle gets `surface-gone: the page closed itself`, and `open_pane`
+mounts a fresh pane that registers as the task's own. A page that closes itself while still loading
+never got a handle, and its pane closes the same way (decision 49 in
 `docs/architecture/embedded-browser/decision-log.md`).
 
 ### One browser surface per task

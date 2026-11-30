@@ -470,50 +470,38 @@ test.describe('BrowserPaneActive - webContents registration', () => {
     expect(after).toEqual({ guest: null, open: false, savedUrl: 'http://localhost:5173/', registers: 1 });
   });
 
-  // A `destroyed` with no guest ever bound has nothing to let go of. Treating it
-  // as the death of "guest null" would close a pane that never had one.
-  test('a destroyed before any guest registered leaves the pane open and unregisters nothing', async () => {
+  // A page that calls window.close() while it is still loading fires `close`
+  // and `destroyed` and never `dom-ready` (measured on Electron 45.4.1), so no
+  // guest ever registers and main has no surface to act on. The pane has to
+  // close and forget the URL itself, or it stays up on a dead element and the
+  // next open_pane times out, which is task #1252's symptom again.
+  test('a page that closes itself before it registers closes the pane and forgets its URL', async () => {
     await openBrowserPane(sharedPage);
     await sharedPage.locator('[data-testid="browser-webview"]').waitFor({ state: 'attached', timeout: 5000 });
 
     await sharedPage.evaluate(() => {
       const element = document.querySelector('[data-testid="browser-webview"]');
       if (!element) throw new Error('browser-webview element not found in DOM');
+      element.dispatchEvent(new Event('close'));
       element.dispatchEvent(new Event('destroyed'));
     });
 
-    // Intentional fixed wait: a pane that wrongly closes does so on the next
-    // render, and a non-occurrence cannot be polled for.
-    await sharedPage.waitForTimeout(500);
-    const state = await sharedPage.evaluate((taskId: string) => {
+    await sharedPage.locator('[data-testid="browser-webview"]').waitFor({ state: 'detached', timeout: 5000 });
+    await expect.poll(
+      () => sharedPage.evaluate(async (taskId: string) => (await window.electronAPI.browser.getUrls(taskId)).taskOverride, TASK_ID),
+      { timeout: 5000 },
+    ).toBeNull();
+    const after = await sharedPage.evaluate((taskId: string) => {
       const stores = (window as unknown as {
         __zustandStores: { session: { getState: () => { browserOpenTasks: Set<string> } } };
       }).__zustandStores;
       const calls = window.__mockBrowser?.getPaneCalls() ?? [];
       return {
         open: stores.session.getState().browserOpenTasks.has(taskId),
-        webviewCount: document.querySelectorAll('[data-testid="browser-webview"]').length,
-        unregisters: calls.filter((call) => call.type === 'unregister').length,
+        registers: calls.filter((call) => call.type === 'register').length,
       };
     }, TASK_ID);
-    expect(state).toEqual({ open: true, webviewCount: 1, unregisters: 0 });
-
-    // The converse: the element is still a live pane, so a guest that arrives
-    // afterwards registers as usual.
-    await sharedPage.evaluate((guestId: number) => {
-      const element = document.querySelector('[data-testid="browser-webview"]');
-      if (!element) throw new Error('browser-webview element not found in DOM');
-      const stub = element as HTMLElement & { getWebContentsId: () => number; getURL: () => string };
-      stub.getWebContentsId = () => guestId;
-      stub.getURL = () => 'http://localhost:5173/';
-      element.dispatchEvent(new Event('dom-ready'));
-    }, MOCK_WEB_CONTENTS_ID);
-    await expect.poll(
-      () => sharedPage.evaluate((expectedId: number) =>
-        (window.__mockBrowser?.getPaneCalls() ?? []).some((call) => call.type === 'register' && call.input.webContentsId === expectedId),
-      MOCK_WEB_CONTENTS_ID),
-      { timeout: 5000 },
-    ).toBe(true);
+    expect(after).toEqual({ open: false, registers: 0 });
   });
 
   // The second `destroyed` for the same dead guest must change nothing. The tell
