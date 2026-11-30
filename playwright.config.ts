@@ -189,7 +189,10 @@ export default defineConfig({
       // both pick the same port. Without it Vite quietly binds the next port up while
       // Playwright waits on the probed one, and the run tests the OTHER worktree's renderer.
       // Strict, the loser exits and the run fails loudly instead of passing on foreign code.
-      command: `npx vite --port ${devServerPort} --strictPort`,
+      // --bypass-lock: Vite 8.4's CLI refuses a second dev server with the same root, config
+      // and mode. Two scoped UI runs in one checkout each start their own server on their own
+      // port, so the second would exit naming the first's PID.
+      command: `npx vite --port ${devServerPort} --strictPort --bypass-lock`,
       port: devServerPort,
       reuseExistingServer: reuseServer,
       timeout: 60000,
