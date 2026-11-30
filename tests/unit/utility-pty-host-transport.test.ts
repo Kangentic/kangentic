@@ -131,7 +131,7 @@ const SPAWN_REQUEST: PtyHostSpawnParams = {
   carryoverFromSessionId: null,
   agentSessionIdKnown: false,
 };
-const STOP_ANSWER: StopProcessResult ={ outcome: 'stopped', failureCode: null, failurePass: null, failureCause: null, failureReason: null };
+const STOP_ANSWER: StopProcessResult = { outcome: 'stopped', failureCode: null, failurePass: null, failureCause: null, failureReason: null };
 
 /**
  * The turn a request's fired timer gives an answer queued behind it (`setImmediate`)
@@ -1258,7 +1258,7 @@ describe('UtilityPtyHostTransport', () => {
       await expect(request).resolves.toEqual({ ok: true, pid: 5150 });
     });
 
-    it('waits again once when its timer fired far past the budget, then rejects with how late the second firing was', async () => {
+    it('waits again once when its timer fired far past the budget, then rejects saying main was held', async () => {
       const { transport } = makeTransport();
       const stuck = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000 });
       const caught = stuck.catch((error: unknown) => error);
@@ -1269,11 +1269,11 @@ describe('UtilityPtyHostTransport', () => {
       void caught.then(() => { settled = true; });
       await vi.advanceTimersByTimeAsync(0);
       expect(settled).toBe(false);
-      // The second budget runs on time, and the request fails as a slow host.
+      // The second budget runs on time and the request fails, still saying the first firing was 35 s late.
       await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
       const error = await caught;
       expect(error).toBeInstanceOf(PtyHostTimeoutError);
-      expect(ptyHostTimeoutFactsOf(error)?.timerLateMs).toBeLessThan(1_000);
+      expect(ptyHostTimeoutFactsOf(error)?.timerLateMs).toBeGreaterThanOrEqual(35_000);
     });
 
     it('answers a request re-armed after a late timer when the host replies during the second budget', async () => {
@@ -1436,6 +1436,112 @@ describe('UtilityPtyHostTransport', () => {
       await reapAssertion;
       reply(child, stopId, STOP_ANSWER);
       await expect(stop).resolves.toEqual(STOP_ANSWER);
+    });
+  });
+
+  describe('a guarded request timer, edge cases', () => {
+    it('waits again only once: a second firing that is also far late rejects instead of re-arming forever', async () => {
+      const { transport } = makeTransport();
+      const stuck = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000 });
+      const caught = stuck.catch((error: unknown) => error);
+      let settled = false;
+      void caught.then(() => { settled = true; });
+      // Main did not run for 35 s past the budget: the first firing is late and waits again.
+      vi.setSystemTime(Date.now() + 35_000);
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      expect(settled).toBe(false);
+      // Main is held again across the second budget: this firing is late too, and is the last.
+      vi.setSystemTime(Date.now() + 35_000);
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      const error = await caught;
+      expect(error).toBeInstanceOf(PtyHostTimeoutError);
+      expect(ptyHostTimeoutFactsOf(error)?.timerLateMs).toBeGreaterThanOrEqual(35_000);
+    });
+
+    it('ignores a timer that fired and then lost its budget to batch-started before its turn ran', async () => {
+      const { transport } = makeTransport();
+      const request = transport.request('reapTaggedProcesses', REAP_REQUEST, { timeoutMs: 15_000 });
+      const child = latestChild();
+      let settled = false;
+      const assertion = expect(request).rejects.toBeInstanceOf(PtyHostTimeoutError);
+      void request.then(() => { settled = true; }, () => { settled = true; });
+      // The timer fires; its rejection waits one turn. The batch starts inside that turn.
+      await vi.advanceTimersByTimeAsync(15_000);
+      child.emit('message', { type: 'batch-started', method: 'reapTaggedProcesses' });
+      // The stale turn runs and must not reject: the budget restarted at the batch start.
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1 + REQUEST_TIMER_TURN_MS);
+      await assertion;
+    });
+  });
+
+  describe('a late answer callback', () => {
+    function lateReports(stage: string): unknown[] {
+      return vi.mocked(reportHandledError).mock.calls.filter(([, tags]) => tags?.stage === stage);
+    }
+
+    it('reports a throwing onLateError as late_answer_error, does not throw out of the reply, and keeps serving requests', async () => {
+      const { transport } = makeTransport();
+      const onLateError = vi.fn(() => { throw new Error('the caller could not handle the error answer'); });
+      const request = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 100, onLateError });
+      const child = latestChild();
+      const requestId = lastRequestId(child);
+      const assertion = expect(request).rejects.toBeInstanceOf(PtyHostTimeoutError);
+      await vi.advanceTimersByTimeAsync(100 + REQUEST_TIMER_TURN_MS);
+      await assertion;
+
+      expect(() => child.emit('message', { type: 'reply', id: requestId, ok: false, error: { message: 'fork failed' } })).not.toThrow();
+      expect(onLateError).toHaveBeenCalledTimes(1);
+      expect(lateReports('late_answer_error')).toHaveLength(1);
+
+      const next = transport.request('ping', {});
+      reply(child, lastRequestId(child), 'pong');
+      await expect(next).resolves.toBe('pong');
+    });
+
+    it('reports a throwing onLateLost as late_answer_lost, does not throw out of the exit, and serves requests on the next host', async () => {
+      const { transport } = makeTransport();
+      const onLateLost = vi.fn(() => { throw new Error('the caller could not handle the lost host'); });
+      const request = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 100, onLateLost });
+      const assertion = expect(request).rejects.toBeInstanceOf(PtyHostTimeoutError);
+      await vi.advanceTimersByTimeAsync(100 + REQUEST_TIMER_TURN_MS);
+      await assertion;
+
+      expect(() => latestChild().emit('exit', 1)).not.toThrow();
+      expect(onLateLost).toHaveBeenCalledTimes(1);
+      expect(lateReports('late_answer_lost')).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(0);
+      const next = transport.request('ping', {});
+      const nextChild = latestChild();
+      reply(nextChild, lastRequestId(nextChild), 'pong');
+      await expect(next).resolves.toBe('pong');
+    });
+
+    it('calls a lone onLateLost when the host exits after the timeout', async () => {
+      const { transport } = makeTransport();
+      const onLateLost = vi.fn();
+      const request = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 100, onLateLost });
+      const assertion = expect(request).rejects.toBeInstanceOf(PtyHostTimeoutError);
+      await vi.advanceTimersByTimeAsync(100 + REQUEST_TIMER_TURN_MS);
+      await assertion;
+      expect(onLateLost).not.toHaveBeenCalled();
+      latestChild().emit('exit', 1);
+      expect(onLateLost).toHaveBeenCalledTimes(1);
+    });
+
+    it('calls a lone onLateError when the host answers with an error after the timeout', async () => {
+      const { transport } = makeTransport();
+      const onLateError = vi.fn();
+      const request = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 100, onLateError });
+      const child = latestChild();
+      const requestId = lastRequestId(child);
+      const assertion = expect(request).rejects.toBeInstanceOf(PtyHostTimeoutError);
+      await vi.advanceTimersByTimeAsync(100 + REQUEST_TIMER_TURN_MS);
+      await assertion;
+      child.emit('message', { type: 'reply', id: requestId, ok: false, error: { message: 'fork failed' } });
+      expect(onLateError).toHaveBeenCalledTimes(1);
     });
   });
 

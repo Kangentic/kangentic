@@ -996,7 +996,8 @@ in one Sentry org, one triage surface.
     The relay used to print nothing there, and the call waited with no reply. And
     `launcher_write`, `hooks_release`, `typed_text_record`, `message_trail_read`,
     `task_tree_probe` (a project's Stop script never runs after an idle pause),
-    `project_close`, `host_lost_exit`, `late_reap_answer` and `heartbeat_ping`. The source has
+    `project_close`, `host_lost_exit`, `late_reap_answer`, `late_answer_error` and
+    `late_answer_lost` (a late-answer callback threw), and `heartbeat_ping`. The source has
     more stage values than the 25 keys a chokepoint reports in a run, which is the cap doing its
     job: one run never files them all.
   - `pty_host`: a fixed code the host relays as a `handledError` event (`root_pin`, `cli_pin`,
@@ -1958,9 +1959,12 @@ in one Sentry org, one triage surface.
   timeout, so no other stage sends in the gap, and sends once the late answer settles and the
   host's stderr has had `HOST_STDERR_SETTLE_MS` to land. `PtyHostClient.spawn` still kills the PTY
   the host may start. The request timer has the guard the retrieval worker's ready timer has
-  (`armTimer` in `utility-pty-host-transport.ts`): when it fires, an answer queued behind it gets
-  one turn first, and a timer that fired more than `MAIN_TIMER_LATE_MS` late is armed again once,
-  since it measured main, not the host. That only lengthens main's wait. The host sizes a ConPTY
+  (`armTimer` in `utility-pty-host-transport.ts`): a timer that fired more than `MAIN_TIMER_LATE_MS`
+  late is armed again once, since it measured main, not the host, and a timeout after that re-arm
+  still sends the first firing's lateness as `timer_late`. Each firing also gives an answer queued
+  behind it one turn. On Windows (Electron 45.4.1) a utility-process reply that arrived while main
+  was held reached main before the overdue timer in 48 of 48 trials, so the turn caught nothing
+  there, and the re-arm is what a held main relies on. That only lengthens main's wait. The host sizes a ConPTY
   retry from the spawn's own send (`retryWindowMs`). The heartbeat's ping opts out
   (`lateTimerGuard: false`), because the heartbeat judges a late timer itself. The guard is not
   the diagnosed cause of DESKTOP-69: its machine had 4.8 GB swapped out a minute before, and these

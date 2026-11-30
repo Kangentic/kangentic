@@ -11,6 +11,9 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({
   reportHandledError: vi.fn(),
 }));
 
+const shuttingDown = vi.hoisted(() => ({ value: false }));
+vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => shuttingDown.value, setShuttingDown: () => { shuttingDown.value = true; } }));
+
 import {
   resolveShellArgs,
   buildSpawnEnv,
@@ -925,6 +928,16 @@ describe('recordSpawnFailure', () => {
 
     afterEach(() => {
       vi.useRealTimers();
+      shuttingDown.value = false;
+    });
+
+    it('sends nothing when the quit starts before the outcome settles',async () => {
+      const { error, answer } = timedOutSpawn({ timerLateMs: 0, hostHeld: null });
+      recordTimeout(error);
+      shuttingDown.value = true;
+      answer({ outcome: 'late', answeredAfterMs: 22_000 });
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+      expect(reportHandledError).not.toHaveBeenCalled();
     });
 
     it('waits for the late answer and the watchdog settle, then reports host_timeout with the method, timer lateness and outcome', async () => {

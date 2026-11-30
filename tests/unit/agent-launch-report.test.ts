@@ -2751,6 +2751,30 @@ describe('the session id capture reports', () => {
       expect(JSON.stringify(eventTags)).not.toContain('Acme');
     });
 
+    it('sends nothing when the quit starts while the window\'s print is still being read, and keeps the agent\'s report', async () => {
+      let answerFirst: (text: string) => void = () => undefined;
+      const interrupted = session({ agentName: 'codex', resuming: false, firstOutputAt: STARTED_AT_MS + 900 });
+      noteSessionIdCaptureWindowPassed(interrupted, null, null, null, { readOutput: () => new Promise<string>((resolve) => { answerFirst = resolve; }) });
+      reportSessionIdCaptureOutcome(interrupted.id, lateByHook, 'running');
+      // Past the evidence waits, so only the window's print is outstanding.
+      await flushReportChain();
+      expect(reportHandledError).not.toHaveBeenCalled();
+      shuttingDown.value = true;
+      answerFirst('the working screen, minutes later\r\n');
+      await flushReportChain();
+      expect(reportHandledError).not.toHaveBeenCalled();
+
+      // The same flow with no quit does send, so the silence above is the quit's.
+      shuttingDown.value = false;
+      let answerSecond: (text: string) => void = () => undefined;
+      const control = session({ agentName: 'codex', resuming: false, firstOutputAt: STARTED_AT_MS + 900, id: 'session-2-long-id' });
+      noteSessionIdCaptureWindowPassed(control, null, null, null, { readOutput: () => new Promise<string>((resolve) => { answerSecond = resolve; }) });
+      reportSessionIdCaptureOutcome(control.id, lateByHook, 'running');
+      await flushReportChain();
+      answerSecond('the working screen, minutes later\r\n');
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+    });
+
     describe('behind a screen that waits on the user', () => {
       const codex = new CodexAdapter();
       /** Codex 0.172.0's model migration notice, drawn a row at a time (`codex-startup-failure.test.ts`). */

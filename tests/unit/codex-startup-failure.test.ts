@@ -96,6 +96,24 @@ describe('Codex namesStartupScreen', () => {
     expect(adapter.namesStartupScreen(screen)).toBe('model_migration');
   });
 
+  // tests/fixtures/codex-startup-screens.json is Codex's own published insta snapshots of
+  // these screens at rust-v0.172.0, not a capture: no 0.172.0 run here drew them. It keeps
+  // the matcher honest against the real wording, which the hand-written rows above cannot.
+  const publishedScreens = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-startup-screens.json'), 'utf-8')) as {
+    screens: Array<{ screen: string; lines: string[] }>;
+  };
+
+  it('holds a published snapshot for each of the three screens', () => {
+    expect(publishedScreens.screens.map((entry) => entry.screen).sort()).toEqual(['hooks_review', 'model_migration', 'trust_prompt']);
+  });
+
+  for (const published of publishedScreens.screens) {
+    it(`names the published ${published.screen} snapshot, joined with CRLF and drawn row by row`, () => {
+      expect(adapter.namesStartupScreen(published.lines.join('\r\n'))).toBe(published.screen);
+      expect(adapter.namesStartupScreen(drawn(published.lines))).toBe(published.screen);
+    });
+  }
+
   it('names nothing for the working composer, or a prompt that quotes a title', () => {
     expect(adapter.namesStartupScreen(drawn(['› Reply with the single word ok.', 'gpt-6-luna · 100% left']))).toBeNull();
     expect(adapter.namesStartupScreen(drawn(['› why does Codex ask "Trust this folder? Codex can read, edit, and run files here"']))).toBeNull();
