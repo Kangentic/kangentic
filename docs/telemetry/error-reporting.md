@@ -1684,12 +1684,21 @@ in one Sentry org, one triage surface.
   with no answer reads `cause: host_timeout` or `host_exited` whatever step it was, and a timeout
   adds `host_method`, `timer_late` and `host_held` as at `pty_spawn` (below). A timed-out `exec`
   (a child the host starts for main, such as a CLI version check) adds `exec_queue_at_send` and
-  `exec_queue_at_timeout`: how many other execs main was waiting on when it was sent and when it
-  timed out (`0`, `1`, `2-4`, `5+`). The host starts every exec on its one spawn worker, so a deep
-  queue is a wait the synchronous spawn reasoning does not cover. It is claimed at once
+  `exec_queue_at_timeout`: how many other exec requests main was waiting on when it was sent and
+  when it timed out (`0`, `1`, `2-4`, `5+`). The host starts every exec on its one spawn worker, so
+  a deep queue is a wait the synchronous spawn reasoning does not cover. The count is exec requests
+  only. The same worker also starts every CLI run and every git start on a task's lifecycle
+  (`spawnOffMainCli`), which are commands with no answer for main to wait on, so `0` means no exec
+  ahead of it, not an idle worker. It is claimed at once
   and sent after `HOST_STDERR_SETTLE_MS`, with no late answer to wait for. One of DESKTOP-2P's two 0.64.0
   events was a `PtyHostTimeoutError` filed as `agent_start`, which could not say which request its
-  start waited on. A `.cmd` head a launch had to step around and
+  start waited on. Traced at the code that ships this: on a local project every pty host request
+  inside that step is caught or answers as a failed spawn, so the timeout most likely came from an
+  SSH host's helper call (method `remote`). A helper request that named no wait got the transport's
+  15 s, under the link's own 30 s, so main gave up first with a bare `PtyHostTimeoutError` before
+  the link's `HostRequestUnansweredError` could name the call. `PtyHostClient.remote` now waits the
+  link's wait plus a grace for every helper request (`LINK_REQUEST_TIMEOUT_MS`). The 0.64.0 events
+  had no `place` tag to confirm the host. A `.cmd` head a launch had to step around and
   could not read (`AgentBatchShimUnresolvedError`) adds `batch_shim_refused_for`: `too_long` for a
   line past cmd's budget (card reason `prompt-too-long`) or `cmd_operator` for arguments cmd would act
   on (card reason `shim-unreadable`, DESKTOP-4Z). A command too long for its shell

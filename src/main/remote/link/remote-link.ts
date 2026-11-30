@@ -47,11 +47,12 @@ import {
   type RemoteRequestParams,
   type RemoteRequestResult,
 } from '../protocol/messages';
+import { LINK_REQUEST_TIMEOUT_MS } from './link-request-timeout';
 
 /** The one renderer id the helper's core knows. Real renderers are mapped onto it here. */
 const HELPER_RENDERER_ID = 1;
 const LINK_PROTOCOL = { min: 1, max: 1 } as const;
-const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = LINK_REQUEST_TIMEOUT_MS;
 
 export type RemoteLinkState = 'connecting' | 'connected' | 'reconnecting' | 'stopped';
 

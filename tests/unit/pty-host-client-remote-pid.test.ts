@@ -11,6 +11,7 @@ import { PTY_HOST_LOST_EXIT_CODE, PtyHostClient } from '../../src/main/pty/host/
 import type { PtyHostLifecycleListener, PtyHostTransport } from '../../src/main/pty/host/pty-host-client';
 import type { PtyHostEvent } from '../../src/main/pty/host/protocol';
 import { spawnParams } from './helpers/remote-link-rig';
+import { LINK_REQUEST_TIMEOUT_MS } from '../../src/main/remote/link/link-request-timeout';
 
 function fakeTransport(spawnedPid: number, request?: PtyHostTransport['request']) {
   let lifecycle: PtyHostLifecycleListener | undefined;
@@ -55,11 +56,23 @@ describe('a remote request', () => {
     expect(options.timeoutMs).toBeGreaterThan(600_000);
   });
 
-  it('keeps the transport default for a request that names none', async () => {
+  // Sentry DESKTOP-2P: with the transport's 15 s default, a helper request that named no wait failed in main
+  // as a bare PtyHostTimeoutError before the link's own 30 s answer could name the helper call.
+  it('waits past the link\'s own default for a request that names none, so the link answers first', async () => {
     const request = vi.fn(async () => ({ ok: true }));
     const { client } = fakeTransport(4321, request as unknown as PtyHostTransport['request']);
 
     await client.remote({ op: 'helper', hostId: 'host-a', method: 'hostInfo', params: {} });
+
+    const options = (request.mock.calls[0] as unknown[])[2] as { timeoutMs: number };
+    expect(options.timeoutMs).toBeGreaterThan(LINK_REQUEST_TIMEOUT_MS);
+  });
+
+  it('keeps the transport default for an op that is not a helper call', async () => {
+    const request = vi.fn(async () => ({ ok: true }));
+    const { client } = fakeTransport(4321, request as unknown as PtyHostTransport['request']);
+
+    await client.remote({ op: 'removeHost', hostId: 'host-a' });
 
     expect((request.mock.calls[0] as unknown[])[2]).toBeUndefined();
   });
