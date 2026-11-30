@@ -33,7 +33,6 @@ msgstr "Apruébala y pega el token"
 msgid "Approve Kangentic in your browser"
 msgstr "Apruebe Kangentic en su navegador"
 
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
 msgctxt "button"
@@ -45,11 +44,6 @@ msgstr "Atrás"
 msgctxt "button"
 msgid "Cancel"
 msgstr "Cancelar"
-
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
-#, fuzzy
-msgid "Choose a board"
-msgstr "Elegir un tablero"
 
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy

@@ -152,8 +152,8 @@ test.describe('Adding an Obsidian source', () => {
     await expect(page.locator('[data-testid="import-source-form"]')).toBeVisible();
     await expect(page.locator('[data-testid="import-dialog"]')).toHaveCount(0);
 
-    // The header's back arrow returns to the source types to pick again.
-    await page.locator('[data-testid="import-source-back-btn"]').click();
+    // The form's Back row returns to the source types to pick again.
+    await page.locator('[data-testid="import-submenu-back-btn"]').click();
     await expect(page.locator('[data-testid="import-source-type-obsidian_notes"]')).toBeVisible();
 
     await browser.close();

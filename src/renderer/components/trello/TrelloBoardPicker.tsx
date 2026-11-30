@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
-import { ArrowLeft, LoaderCircle } from 'lucide-react';
-import { ArtifactPlatformLogo } from '../VendorMark';
+import { LoaderCircle } from 'lucide-react';
+import { ImportSubmenuBack, ImportSubmenuHeader } from '../backlog/ImportSubmenu';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { rejectionMessage } from '../../lib/ipc-error';
+import { translateText } from '../../i18n/translate';
 import type { SourcePickerProps } from '../backlog/import-providers';
 import type { TrelloBoardSummary } from '../../../shared/types';
 import { groupBoardsByWorkspace } from './group-boards';
@@ -11,9 +12,11 @@ import { groupBoardsByWorkspace } from './group-boards';
 /**
  * The board step of Add Source for Trello: the open boards the saved token can see, under their
  * Workspace, each a button that adds it as a source. A board already saved says Added and opens
- * it. Replaces the URL field the other providers show.
+ * it. Replaces the URL field the other providers show. Headed by the provider's name, as every
+ * Import sources step is.
  */
 export function TrelloBoardPicker({
+  provider,
   existingSources,
   onPick,
   onOpenExisting,
@@ -53,13 +56,11 @@ export function TrelloBoardPicker({
 
   return (
     <div data-testid="trello-board-picker">
-      <div className="flex items-center gap-2.5 px-3 pt-2.5 pb-1.5">
-        <span className="w-5 flex justify-center text-fg-muted shrink-0">
-          <ArtifactPlatformLogo platformId="trello" size={15} />
-        </span>
-        <span className="text-xs font-medium text-fg"><Trans>Choose a board</Trans></span>
-        {busy && <LoaderCircle size={12} className="animate-spin text-fg-faint ml-auto" />}
-      </div>
+      <ImportSubmenuHeader
+        icon={provider.icon}
+        heading={translateText(provider.label)}
+        trailing={busy ? <LoaderCircle size={12} className="animate-spin text-fg-faint" /> : null}
+      />
 
       {boards === null && loadError === null && (
         <div className="flex justify-center py-4" data-testid="trello-board-picker-loading">
@@ -109,17 +110,7 @@ export function TrelloBoardPicker({
 
       {error && <p className="px-3 pb-2 text-xs text-danger" data-testid="import-source-error">{error}</p>}
 
-      <div className="px-3 py-2 border-t border-edge/50">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-1 text-xs text-fg-faint hover:text-fg transition-colors"
-          data-testid="trello-board-picker-back-btn"
-        >
-          <ArrowLeft size={12} />
-          <Trans context="button">Back</Trans>
-        </button>
-      </div>
+      <ImportSubmenuBack onBack={onBack} />
     </div>
   );
 }

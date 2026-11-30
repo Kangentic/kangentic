@@ -19,7 +19,6 @@ msgid "Approve Kangentic in your browser"
 msgstr "Schvalte Kangentic v prohlížeči"
 
 #: src/renderer/components/linear/LinearSetupDialog.tsx
-#: src/renderer/components/linear/LinearTeamPicker.tsx
 #, fuzzy
 msgctxt "button"
 msgid "Back"
@@ -30,11 +29,6 @@ msgstr "Zpět"
 msgctxt "button"
 msgid "Cancel"
 msgstr "Zrušit"
-
-#: src/renderer/components/linear/LinearTeamPicker.tsx
-#, fuzzy
-msgid "Choose a team"
-msgstr "Vyberte tým"
 
 #: src/renderer/components/linear/LinearSetupDialog.tsx
 #, fuzzy

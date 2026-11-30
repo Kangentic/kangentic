@@ -43,6 +43,12 @@ interface OverlayPopoverProps {
    * flat on a project switch or restore (`restore-no-animation-replay`).
    */
   skipEnter?: boolean;
+  /**
+   * Takes the popover out of reach while a modal it opened is up (Import
+   * Tasks' Connect dialog). A portaled popover sits above BaseDialog's
+   * backdrop, so without this its rows stay clickable behind the modal.
+   */
+  inert?: boolean;
   onMouseDown?: React.MouseEventHandler<HTMLDivElement>;
   onMouseUp?: React.MouseEventHandler<HTMLDivElement>;
   onContextMenu?: React.MouseEventHandler<HTMLDivElement>;

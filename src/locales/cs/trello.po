@@ -33,7 +33,6 @@ msgstr "Schvalte ji a vložte token"
 msgid "Approve Kangentic in your browser"
 msgstr "Schvalte Kangentic v prohlížeči"
 
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
 msgctxt "button"
@@ -45,11 +44,6 @@ msgstr "Zpět"
 msgctxt "button"
 msgid "Cancel"
 msgstr "Zrušit"
-
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
-#, fuzzy
-msgid "Choose a board"
-msgstr "Vyberte nástěnku"
 
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy

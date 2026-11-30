@@ -33,7 +33,6 @@ msgstr "核准後貼上權杖"
 msgid "Approve Kangentic in your browser"
 msgstr "在瀏覽器中核准 Kangentic"
 
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
 msgctxt "button"
@@ -45,11 +44,6 @@ msgstr "返回"
 msgctxt "button"
 msgid "Cancel"
 msgstr "取消"
-
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
-#, fuzzy
-msgid "Choose a board"
-msgstr "選擇看板"
 
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy

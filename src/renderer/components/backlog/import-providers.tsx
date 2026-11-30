@@ -34,23 +34,30 @@ export interface ProviderAuthStatus {
 
 /**
  * A provider that signs in through Kangentic rather than a CLI. The popover asks
- * `getStatus` before the source step and opens `SetupDialog` when not connected,
- * and the Import dialog's error banner offers the same dialog as a Connect button.
+ * `getStatus` with no target when the provider is picked and opens `SetupDialog`
+ * when no sign-in is saved, and the Import dialog's error banner offers the same
+ * dialog as a Connect button.
  */
 export interface ProviderAuth {
-  /** `target` is the pasted link or a saved source's repository, for a provider with `checksPastedLink`. */
+  /**
+   * With no `target`, whether any sign-in is saved for the provider. `target` is
+   * the pasted link or a saved source's repository, for a provider with `checksPastedLink`.
+   */
   getStatus: (target?: string) => Promise<ProviderAuthStatus>;
   SetupDialog: React.ComponentType<ProviderSetupDialogProps>;
   /**
-   * The sign-in belongs to the site a link names (Jira), so the popover asks
-   * `getStatus` with the pasted link when Connect is clicked, not when the
-   * provider is picked, and continues the add once the dialog saves.
+   * The sign-in belongs to the site a link names (Jira, GitLab), so besides the
+   * check on pick, the popover asks `getStatus` with the pasted link when Connect
+   * is clicked, opens Connect for that site when it has no sign-in, and continues
+   * the add once the dialog saves.
    */
   checksPastedLink?: boolean;
 }
 
 /** What a source picker takes: it replaces the URL field for a provider that lists its sources. */
 export interface SourcePickerProps {
+  /** The provider the step is for. Its logo and name head the step. */
+  provider: Provider;
   existingSources: ImportSource[];
   /** Add the picked source by its URL, the same path a pasted URL takes. */
   onPick: (url: string) => void;

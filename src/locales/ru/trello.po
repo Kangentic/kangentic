@@ -33,7 +33,6 @@ msgstr "Подтвердите доступ и вставьте токен"
 msgid "Approve Kangentic in your browser"
 msgstr "Разрешите доступ Kangentic в браузере"
 
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
 msgctxt "button"
@@ -45,11 +44,6 @@ msgstr "Назад"
 msgctxt "button"
 msgid "Cancel"
 msgstr "Отмена"
-
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
-#, fuzzy
-msgid "Choose a board"
-msgstr "Выберите доску"
 
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy

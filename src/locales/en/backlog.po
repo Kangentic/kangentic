@@ -118,8 +118,7 @@ msgid "Assignee"
 msgstr "Assignee"
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
-#: src/renderer/components/backlog/ImportPopover.tsx
-#: src/renderer/components/backlog/ImportSourceForm.tsx
+#: src/renderer/components/backlog/ImportSubmenu.tsx
 msgctxt "button"
 msgid "Back"
 msgstr "Back"
@@ -135,7 +134,6 @@ msgstr "Board"
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/ImportDialog.tsx
-#: src/renderer/components/backlog/ImportPopover.tsx
 msgctxt "button"
 msgid "Cancel"
 msgstr "Cancel"

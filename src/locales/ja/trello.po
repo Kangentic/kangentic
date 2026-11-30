@@ -33,7 +33,6 @@ msgstr "承認してトークンを貼り付け"
 msgid "Approve Kangentic in your browser"
 msgstr "ブラウザーで Kangentic を承認してください"
 
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
 msgctxt "button"
@@ -45,11 +44,6 @@ msgstr "戻る"
 msgctxt "button"
 msgid "Cancel"
 msgstr "キャンセル"
-
-#: src/renderer/components/trello/TrelloBoardPicker.tsx
-#, fuzzy
-msgid "Choose a board"
-msgstr "ボードを選択"
 
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy

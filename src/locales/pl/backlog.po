@@ -141,8 +141,7 @@ msgid "Assignee"
 msgstr "Osoba przypisana"
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
-#: src/renderer/components/backlog/ImportPopover.tsx
-#: src/renderer/components/backlog/ImportSourceForm.tsx
+#: src/renderer/components/backlog/ImportSubmenu.tsx
 #, fuzzy
 msgctxt "button"
 msgid "Back"
@@ -161,7 +160,6 @@ msgstr "Tablica"
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/ImportDialog.tsx
-#: src/renderer/components/backlog/ImportPopover.tsx
 #, fuzzy
 msgctxt "button"
 msgid "Cancel"

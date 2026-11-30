@@ -8,16 +8,32 @@
  * (`window.__mockJiraPreset`, `__mockImportCheckCli`, `__mockImportSourcesAddError`).
  */
 import { test, expect, type Page } from '@playwright/test';
-import { launchPage, createProject } from './helpers';
+import { launchPage, createProject, seedUnrelatedSignIn } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
-async function openJiraLinkStep(page: Page): Promise<void> {
+async function pickJira(page: Page): Promise<void> {
   await page.locator('[data-testid="view-toggle-backlog"]').click();
   await page.locator('[data-testid="import-sources-btn"]').first().click();
   await page.locator('[data-testid="add-import-source-btn"]').first().click();
   await page.getByRole('button', { name: /Jira/ }).click();
+}
+
+async function openJiraLinkStep(page: Page): Promise<void> {
+  await seedUnrelatedSignIn(page, {
+    presetName: '__mockJiraPreset',
+    hostsKey: 'sites',
+    host: 'unrelated.atlassian.net',
+    signIn: { method: 'api-token', email: 'ops@example.com', account: 'ops@example.com' },
+  });
+  await pickJira(page);
   await expect(page.locator('[data-testid="import-source-url-input"]')).toBeVisible();
+}
+
+/** Pick Jira with no site signed in: Connect opens at once, with an empty Site field. */
+async function openJiraConnectOnPick(page: Page): Promise<void> {
+  await pickJira(page);
+  await expect(page.locator('[data-testid="jira-connect-dialog"]')).toBeVisible();
 }
 
 async function pasteAndConnect(page: Page, text: string): Promise<void> {
@@ -105,6 +121,21 @@ test.describe('Jira in Add Source', () => {
     // a link the user pasted is theirs to retry, so the step and its text stay.
     await expect(page.locator('[data-testid="import-source-url-input"]')).toHaveValue(link);
     await expect(page.locator('[data-testid="import-dialog"]')).toHaveCount(0);
+    await browser.close();
+  });
+
+  test('with no site signed in, picking Jira opens Connect, and cancelling it returns to the providers', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'jira-connect-on-pick');
+    await openJiraConnectOnPick(page);
+
+    const dialog = page.locator('[data-testid="jira-connect-dialog"]');
+    await expect(page.locator('[data-testid="jira-connect-site-input"]')).toHaveValue('');
+    await expect(page.locator('[data-testid="import-source-url-input"]')).toHaveCount(0);
+
+    await page.locator('[data-testid="jira-connect-cancel-btn"]').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-testid="import-provider-jira"]')).toBeVisible();
     await browser.close();
   });
 
@@ -334,9 +365,8 @@ test.describe('Jira Connect dialog detection branches', () => {
         return undefined;
       };
     });
-    await openJiraLinkStep(page);
-    // Typed JQL with no site connected opens Connect on the steps with an empty Site field.
-    await pasteAndConnect(page, 'project = ENG');
+    // Picking Jira with no site connected opens Connect on the steps with an empty Site field.
+    await openJiraConnectOnPick(page);
     const siteInput = page.locator('[data-testid="jira-connect-site-input"]');
     await expect(siteInput).toBeVisible();
     await siteInput.fill('acme.atlassian.net');
@@ -600,9 +630,8 @@ test.describe('Jira Connect dialog site edits', () => {
         ? new Promise<void>((_resolve, reject) => { host.__rejectSiteA = () => reject(new Error('unreachable')); })
         : undefined);
     });
-    await openJiraLinkStep(page);
-    // Typed JQL with no site connected opens Connect with an empty Site field.
-    await pasteAndConnect(page, 'project = ENG');
+    // Picking Jira with no site connected opens Connect with an empty Site field.
+    await openJiraConnectOnPick(page);
     const siteInput = page.locator('[data-testid="jira-connect-site-input"]');
     await expect(siteInput).toBeVisible();
 

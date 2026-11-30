@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Download, Plus, Trash2, ChevronRight, ArrowLeft, X, Ellipsis, Pencil } from 'lucide-react';
+import { Download, Plus, Trash2, ChevronRight, Ellipsis, Pencil } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { translateText } from '../../i18n/translate';
 import { usePopoverPosition } from '../../hooks/usePopoverPosition';
@@ -9,6 +9,7 @@ import { KebabMenu, KebabMenuItem } from '../KebabMenu';
 import { PROVIDERS, getProviderForSource, getSavedSourceLabel, getSourceIcon, getSourceTypeOption } from './import-providers';
 import type { Provider, SourceTypeOption } from './import-providers';
 import { ImportSourceForm } from './ImportSourceForm';
+import { ImportSubmenuBack, ImportSubmenuHeader } from './ImportSubmenu';
 import { labelFromSourceText } from './import-source-label';
 import type { BoardConnectPrefill, ImportSource } from '../../../shared/types';
 import type { ToolbarControlCollapse } from '../board/toolbar-collapse';
@@ -66,15 +67,28 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
   const [error, setError] = useState<string | null>(null);
 
   // The picked provider's Connect dialog (`provider.auth.SetupDialog`). Opened
-  // when the user picks a provider that signs in through Kangentic and is not
-  // connected, or when a source picker's list fails on sign-in; the dialog
-  // checks and saves the credential end to end. A provider whose sign-in belongs
-  // to the site a link names (`checksPastedLink`, Jira) opens it from Connect.
-  const [setupDialogOpen, setSetupDialogOpen] = useState(false);
+  // when the user picks a provider that signs in through Kangentic and has no
+  // sign-in saved, when a source picker's list fails on sign-in, or, for a
+  // provider whose sign-in belongs to the site a link names (`checksPastedLink`:
+  // Jira, GitLab), from Connect for that link's site. The dialog checks and saves
+  // the credential end to end.
+  //
+  // The state names the provider it was opened for, and the dialog shows only
+  // while that provider is the one picked. A plain open flag outlived the step
+  // that set it: the popover sits above the dialog's backdrop, so a click on its
+  // Back or on another provider changed the step under the open dialog, and the
+  // flag then opened Connect for whichever sign-in provider was picked next
+  // (GitLab over an empty form, Linear while connected). A provider pick, Back
+  // and a reset clear it (`clearSetupDialog`), and the popover is inert while it
+  // shows, so no other step change can happen under it.
+  const [setupDialogProviderId, setSetupDialogProviderId] = useState<string | null>(null);
   const [setupDialogError, setSetupDialogError] = useState<string | null>(null);
   const [setupDialogPrefill, setSetupDialogPrefill] = useState<BoardConnectPrefill | undefined>(undefined);
   // True when Connect opened the dialog for a pasted link: once it saves, the add continues.
   const connectAfterSignInRef = useRef(false);
+  // The provider most recently picked, so a slow sign-in check for an earlier
+  // pick cannot open a dialog or advance a step the user has left.
+  const latestPickRef = useRef<string | null>(null);
   // Bumped after a Connect so a source picker that failed on sign-in loads again.
   const [pickerGeneration, setPickerGeneration] = useState(0);
 
@@ -106,12 +120,36 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     if (addPhase === 'url' && !selectedSourceType?.named) urlInputRef.current?.focus();
   }, [addPhase, selectedSourceType]);
 
+  const setupDialogShowing = setupDialogProviderId !== null
+    && selectedProvider?.id === setupDialogProviderId
+    && Boolean(selectedProvider.auth);
+
   const clearSourceForm = () => {
     setNewSourceUrl('');
     setSourceName('');
     setTaskLabel('');
     setTaskLabelEdited(false);
     setError(null);
+  };
+
+  // Setters and a ref only, so the effects below that reach it through
+  // `resetAddFlow` stay stable.
+  const clearSetupDialog = () => {
+    setSetupDialogProviderId(null);
+    setSetupDialogError(null);
+    setSetupDialogPrefill(undefined);
+    connectAfterSignInRef.current = false;
+  };
+
+  // Back to the bare provider list. The pick ref is cleared with the selection,
+  // so a sign-in check still running for the provider left behind is dropped.
+  const returnToProviderList = () => {
+    clearSetupDialog();
+    setSelectedProvider(null);
+    setSelectedSourceType(null);
+    latestPickRef.current = null;
+    setError(null);
+    setAddPhase('provider');
   };
 
   // Declared ahead of the effects that call it. They only ran it from
@@ -128,18 +166,22 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     setTaskLabel('');
     setTaskLabelEdited(false);
     setError(null);
+    clearSetupDialog();
+    latestPickRef.current = null;
   };
 
   const handleBackFromUrl = () => {
     clearSourceForm();
     if (selectedProvider?.sourceTypes.length === 1) {
-      setAddPhase('provider');
-      setSelectedProvider(null);
-    } else {
-      setAddPhase('sourceType');
+      returnToProviderList();
+      return;
     }
+    clearSetupDialog();
     setSelectedSourceType(null);
+    setAddPhase('sourceType');
   };
+
+  const handleBackFromSourceType = returnToProviderList;
 
   // Leaving the edit form is the same reset as leaving the add flow.
   const handleBackFromEdit = resetAddFlow;
@@ -151,7 +193,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
       // When a provider's Connect dialog is open, clicks land inside the dialog
       // (which renders as a sibling of popoverRef). Don't treat those as
       // outside the popover - the dialog owns its own dismissal behavior.
-      if (setupDialogOpen) return;
+      if (setupDialogShowing) return;
       const target = event.target as Node;
       // A saved row's menu is portaled to the body, so a click in it is not outside.
       if (target instanceof Element && target.closest(`[data-testid="${SOURCE_MENU_TEST_ID}"]`)) return;
@@ -165,15 +207,16 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     };
     document.addEventListener('mousedown', handleClick, true);
     return () => document.removeEventListener('mousedown', handleClick, true);
-  }, [open, setupDialogOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resetAddFlow touches only state setters and refs, so a re-created copy needs no new listener
+  }, [open, setupDialogShowing]);
 
-  // Escape steps back one phase. The back arrow does the same.
+  // Escape steps back one phase. Each step's Back row runs the same handler.
   useEffect(() => {
     if (!open) return;
     const handleEscape = (event: KeyboardEvent) => {
       // While a provider's Connect dialog is open, let it own Escape entirely.
       // Otherwise the popover would rewind its phase underneath the dialog.
-      if (setupDialogOpen) return;
+      if (setupDialogShowing) return;
       if (event.key !== 'Escape') return;
       // An open row menu takes this Escape (KebabMenu closes itself on it); this
       // listener was registered first, so it has to step aside by hand.
@@ -184,9 +227,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
       } else if (addPhase === 'edit') {
         handleBackFromEdit();
       } else if (addPhase === 'sourceType') {
-        setAddPhase('provider');
-        setSelectedProvider(null);
-        setError(null);
+        handleBackFromSourceType();
       } else if (addPhase === 'provider') {
         resetAddFlow();
       } else {
@@ -197,7 +238,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     return () => document.removeEventListener('keydown', handleEscape, true);
     // The back handlers are re-created each render and read only state setters and the current phase.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, addPhase, setupDialogOpen, selectedProvider]);
+  }, [open, addPhase, setupDialogShowing, selectedProvider]);
 
   /** Open the add form for `sourceType` with `value` filled in (a folder the system dialog picked). */
   const openSourceForm = (sourceType: SourceTypeOption, value = '') => {
@@ -225,28 +266,29 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
 
   const handleSelectProvider = async (provider: Provider) => {
     if (!provider.available) return;
+    clearSetupDialog();
+    latestPickRef.current = provider.id;
     setSelectedProvider(provider);
     setError(null);
 
-    // A sign-in that belongs to a site is checked once the link is pasted (handleConnect).
-    if (provider.auth && !provider.auth.checksPastedLink) {
+    // Asked with no link, every provider answers whether any sign-in is saved
+    // for it. A provider with none opens Connect now. One whose sign-in belongs
+    // to a site (`checksPastedLink`: Jira, GitLab) also checks the pasted link's
+    // own site when Connect is clicked (handleConnect).
+    if (provider.auth) {
+      let connected: boolean;
       try {
-        const status = await provider.auth.getStatus();
-        if (!status.connected) {
-          // Not connected yet: open the provider's Connect dialog. Once it
-          // saves a working credential it calls onSaved and we advance.
-          connectAfterSignInRef.current = false;
-          setSetupDialogError(null);
-          setSetupDialogPrefill(undefined);
-          setSetupDialogOpen(true);
-          return;
-        }
+        connected = (await provider.auth.getStatus()).connected;
       } catch (statusError) {
         reportRendererFailure('backlog', 'import-auth-status', statusError);
-        connectAfterSignInRef.current = false;
-        setSetupDialogError(null);
-        setSetupDialogPrefill(undefined);
-        setSetupDialogOpen(true);
+        connected = false;
+      }
+      // The user picked something else, or left, while the check ran.
+      if (latestPickRef.current !== provider.id) return;
+      if (!connected) {
+        // Not connected yet: open the provider's Connect dialog. Once it
+        // saves a working credential it calls onSaved and we advance.
+        setSetupDialogProviderId(provider.id);
         return;
       }
     }
@@ -255,7 +297,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
   };
 
   const handleSetupDialogSaved = () => {
-    setSetupDialogOpen(false);
+    setSetupDialogProviderId(null);
     setSetupDialogError(null);
     if (connectAfterSignInRef.current) {
       // Signed in for the pasted link's site: carry on adding that source.
@@ -272,7 +314,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
   };
 
   const handleSetupDialogClosed = () => {
-    setSetupDialogOpen(false);
+    setSetupDialogProviderId(null);
     setSetupDialogError(null);
     if (connectAfterSignInRef.current) {
       // Opened from a pasted link: stay on the link so the user can try again.
@@ -281,16 +323,15 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     }
     // User dismissed the Connect dialog without connecting. Drop the selection
     // so they're back on the bare provider list instead of a half-completed flow.
-    setSelectedProvider(null);
-    setSelectedSourceType(null);
-    setAddPhase('provider');
+    returnToProviderList();
   };
 
   const handlePickerAuthFailed = (message: string) => {
+    if (!selectedProvider) return;
     connectAfterSignInRef.current = false;
     setSetupDialogError(message);
     setSetupDialogPrefill(undefined);
-    setSetupDialogOpen(true);
+    setSetupDialogProviderId(selectedProvider.id);
   };
 
   const handleSelectSourceType = (sourceType: SourceTypeOption) => {
@@ -340,11 +381,12 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
 
     // What Connect fills in again if the saved sign-in for this link's site turns out to be refused.
     let savedSignInPrefill: BoardConnectPrefill | undefined;
-    const auth = selectedProvider?.auth;
+    const provider = selectedProvider;
+    const auth = provider?.auth;
 
     try {
       // A sign-in that belongs to a site is checked against the site the pasted link names.
-      if (auth?.checksPastedLink) {
+      if (provider && auth?.checksPastedLink) {
         const status = await auth.getStatus(sourceUrl);
         if (status.reason === 'ambiguous-site') {
           setError(t`Paste a search link so the site is known.`);
@@ -355,7 +397,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
           connectAfterSignInRef.current = true;
           setSetupDialogError(null);
           setSetupDialogPrefill(status.prefill);
-          setSetupDialogOpen(true);
+          setSetupDialogProviderId(provider.id);
           return;
         }
       }
@@ -390,11 +432,11 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
       // only says one is saved, so without this the popover showed the refusal and
       // had no way to replace the sign-in. Open Connect with the provider's reason,
       // as a source picker does when its list fails on sign-in.
-      if (auth?.checksPastedLink && ipcErrorClassName(addError) === SIGN_IN_REFUSED_ERROR_NAME) {
+      if (provider && auth?.checksPastedLink && ipcErrorClassName(addError) === SIGN_IN_REFUSED_ERROR_NAME) {
         connectAfterSignInRef.current = true;
         setSetupDialogError(reason);
         setSetupDialogPrefill(savedSignInPrefill);
-        setSetupDialogOpen(true);
+        setSetupDialogProviderId(provider.id);
       }
     } finally {
       setLoading(false);
@@ -457,7 +499,12 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
         <button
           ref={buttonRef}
           type="button"
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            // Closing from the button starts the next open on the saved list, as
+            // an outside click does; it used to reopen on the step left open.
+            if (open) resetAddFlow();
+            setOpen(!open);
+          }}
           aria-label={importTasksLabel}
           className={`flex items-center gap-1.5 py-1.5 text-sm text-fg-muted hover:text-fg border border-edge/50 hover:bg-surface-hover/40 rounded transition-colors ${
             collapse ? collapse.button : 'px-3'
@@ -474,7 +521,13 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
         popoverRef={popoverRef}
         style={style}
         portal
-        className="fixed z-[2147483646] w-80 bg-surface border border-edge rounded-lg shadow-xl"
+        // A Connect dialog opened from here is modal, but this portal sits above
+        // its backdrop, so it goes inert and dims while one shows. A click on it
+        // falls through to the backdrop and closes the dialog.
+        inert={setupDialogShowing}
+        className={`fixed z-[2147483646] w-80 bg-surface border border-edge rounded-lg shadow-xl transition-opacity ${
+          setupDialogShowing ? 'opacity-40' : ''
+        }`}
         data-testid="import-popover"
       >
           <div className="px-3 py-2 border-b border-edge">
@@ -540,6 +593,8 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
           {/* Phase 1: Provider selection */}
           {addPhase === 'provider' && (
             <div>
+              {/* Named like the button that opened it; no provider is picked yet, so no logo. */}
+              <ImportSubmenuHeader heading={t`Add Source`} />
               {PROVIDERS.map((provider) => (
                 <button
                   key={provider.id}
@@ -563,22 +618,14 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
                   {provider.available && <ChevronRight size={14} className="text-fg-faint" />}
                 </button>
               ))}
-              <div className="border-t border-edge">
-                <button
-                  type="button"
-                  onClick={resetAddFlow}
-                  className="flex items-center gap-1.5 w-full px-3 py-2 text-sm text-fg-muted hover:text-fg hover:bg-surface-hover/40 transition-colors"
-                >
-                  <X size={14} />
-                  <Trans context="button">Cancel</Trans>
-                </button>
-              </div>
+              <ImportSubmenuBack onBack={resetAddFlow} />
             </div>
           )}
 
           {/* Phase 2: Source type selection within provider */}
           {addPhase === 'sourceType' && selectedProvider && (
             <div>
+              <ImportSubmenuHeader icon={selectedProvider.icon} heading={translateText(selectedProvider.label)} />
               {selectedProvider.sourceTypes.map((sourceType) => (
                 <button
                   key={sourceType.value}
@@ -598,16 +645,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
               {error && (
                 <p className="px-3 py-2 border-t border-edge/50 text-xs text-danger break-words" data-testid="import-source-error">{error}</p>
               )}
-              <div className="px-3 py-2 border-t border-edge/50">
-                <button
-                  type="button"
-                  onClick={() => { setAddPhase('provider'); setSelectedProvider(null); setError(null); }}
-                  className="flex items-center gap-1 text-xs text-fg-faint hover:text-fg transition-colors"
-                >
-                  <ArrowLeft size={12} />
-                  <Trans context="button">Back</Trans>
-                </button>
-              </div>
+              <ImportSubmenuBack onBack={handleBackFromSourceType} />
             </div>
           )}
 
@@ -615,6 +653,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
           {addPhase === 'url' && selectedSourceType?.picker && selectedProvider && (
             <selectedSourceType.picker
               key={pickerGeneration}
+              provider={selectedProvider}
               existingSources={sources}
               onPick={(url) => void handleConnect(url)}
               onOpenExisting={handleSourceClick}
@@ -680,7 +719,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
           )}
       </OverlayPopover>
 
-      {setupDialogOpen && selectedProvider?.auth && (
+      {setupDialogShowing && selectedProvider?.auth && (
         <selectedProvider.auth.SetupDialog
           onClose={handleSetupDialogClosed}
           onSaved={handleSetupDialogSaved}

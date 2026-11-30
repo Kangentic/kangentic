@@ -6,11 +6,17 @@
  * mock (`window.__mockGitLabPreset`, `__mockImportSourcesPreset`).
  */
 import { test, expect, type Page } from '@playwright/test';
-import { launchPage, createProject } from './helpers';
+import { launchPage, createProject, seedUnrelatedSignIn } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
 async function openGitLabLinkStep(page: Page): Promise<void> {
+  await seedUnrelatedSignIn(page, {
+    presetName: '__mockGitLabPreset',
+    hostsKey: 'servers',
+    host: 'git.unrelated.example',
+    signIn: { account: 'ops' },
+  });
   await page.locator('[data-testid="view-toggle-backlog"]').click();
   await page.locator('[data-testid="import-sources-btn"]').first().click();
   await page.locator('[data-testid="add-import-source-btn"]').first().click();
