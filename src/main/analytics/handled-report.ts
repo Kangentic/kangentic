@@ -357,11 +357,11 @@ export function isExpectedFailure(error: unknown): boolean {
 
 /**
  * The git causes (`GitCommandError.gitCause`) that are the user's environment,
- * not a defect. `dubious_ownership`: git refuses every command in a folder
- * another user owns until the user lists it in `safe.directory`, which a
- * project inside a WSL distro or on a network share meets from Git for Windows
- * (Sentry DESKTOP-67). Kangentic never adds the folder itself: the surfaces
- * git's refusal reaches show git's own text, which names the command to run.
+ * not a defect. `dubious_ownership`: git will not read a repository another
+ * user owns until the user lists it in `safe.directory`, which a project inside
+ * a WSL distro or on a network share meets from Git for Windows (Sentry
+ * DESKTOP-67). Kangentic never adds the folder itself: the base branch picker
+ * shows git's own text, which names the command to run.
  */
 const EXPECTED_GIT_CAUSES: ReadonlySet<string> = new Set(['dubious_ownership']);
 
