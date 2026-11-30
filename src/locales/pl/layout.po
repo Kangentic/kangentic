@@ -19,12 +19,12 @@ msgstr "(drzewo robocze)"
 
 #: src/renderer/components/layout/StatusBar.tsx
 #, fuzzy
-msgid "{activeSessions, plural, one {# agents} other {# agents}}"
-msgstr "{activeSessions, plural, one {# agent} few {# agentów} many {# agentów} other {# agenta}}"
+msgid "{activeSessions, plural, one {# agent} other {# agents}}"
+msgstr "{activeSessions, plural, one {# agent} few {# agenci} many {# agentów} other {# agenta}}"
 
 #: src/renderer/components/layout/StatusBar.tsx
 #, fuzzy
-msgid "{activeTasks, plural, one {{activeTasksText} tasks} other {{activeTasksText} tasks}}"
+msgid "{activeTasks, plural, one {{activeTasksText} task} other {{activeTasksText} tasks}}"
 msgstr "{activeTasks, plural, one {{activeTasksText} zadanie} few {{activeTasksText} zadania} many {{activeTasksText} zadań} other {{activeTasksText} zadania}}"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx

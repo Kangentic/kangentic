@@ -134,6 +134,38 @@ test.describe('Announcements banner and page', () => {
     await expect(banner).toHaveCount(0);
   });
 
+  test('the project panel header line meets the toolbar line, with and without a banner above the toolbar', async () => {
+    // The header row takes the height of the banner plus the toolbar, so the two
+    // bottom lines are one line from the rail to the window's edge (#1251, 5A).
+    // A banner pushes the toolbar down, and the header has to follow it.
+    const lineGap = () => page.evaluate(() => {
+      const header = document.querySelector('[data-testid="project-sidebar-header"]');
+      const toolbar = document.querySelector('[data-testid="view-toggle"]');
+      if (!header || !toolbar) return null;
+      return Math.abs(header.getBoundingClientRect().bottom - toolbar.getBoundingClientRect().bottom);
+    });
+
+    await expect.poll(lineGap).toBeLessThanOrEqual(1);
+
+    const announcement = makeAnnouncement({ id: `banner-header-line-${Date.now()}` });
+    await fireAnnouncements([announcement]);
+    const banner = page.locator('[data-testid="announcement-banner"]');
+    await expect(banner).toBeVisible();
+    // Non-vacuous: the banner really moved the toolbar down past the header's own
+    // fallback height, so a header that ignored it would leave a gap.
+    // The toolbar's parent is AppLayout's wrapper around the banner and the toolbar, which
+    // always renders, so the assertion is safe.
+    const toolbarBottom = await page.locator('[data-testid="view-toggle"]').evaluate(
+      (element) => element.getBoundingClientRect().bottom - element.parentElement!.getBoundingClientRect().top,
+    );
+    expect(toolbarBottom).toBeGreaterThan(60);
+    await expect.poll(lineGap).toBeLessThanOrEqual(1);
+
+    await fireAnnouncements([]);
+    await expect(banner).toHaveCount(0);
+    await expect.poll(lineGap).toBeLessThanOrEqual(1);
+  });
+
   test('Learn more opens the page on that announcement with markdown, sections, per-link QR, and recorded external link', async () => {
     const id = `page-${Date.now()}`;
     const announcement = makeAnnouncement({

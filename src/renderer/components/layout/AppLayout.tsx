@@ -44,6 +44,7 @@ import { ToastContainer } from './ToastContainer';
 import { DevRestartController } from './DevRestartController';
 import { WindowLayer, isWindowDormant, useWindowStore } from '../../window-manager';
 import { useSidebarResize } from '../../hooks/useSidebarResize';
+import { useElementHeight } from '../../hooks/useElementHeight';
 import { useTerminalResize, COLLAPSED_HEIGHT } from '../../hooks/useTerminalResize';
 import { resolveTerminalForceCollapse } from '../../utils/terminal-force-collapse';
 import { derivePanelSessions } from '../../utils/panel-sessions';
@@ -181,11 +182,21 @@ export function AppLayout() {
   const detailWindowRestorePending = useSessionStore(
     (s) => s.pendingDetailWindowsProjectId !== null && s.pendingDetailWindowsProjectId === currentProjectId,
   );
+  // The first session list is a restore step too. Before it lands every project reads as
+  // having no session ('no-sessions', the strip), so a project with running agents would
+  // slide open when the list arrives after the switch's snap window. The key changes in the
+  // commit that applies the list, so the panel snaps to its height instead.
+  const sessionsHydrated = useSessionStore((s) => s.sessionsHydrated);
   // The content column the panel's available height is measured against, and the
   // panel container whose height transition the expand waits on. Owned here and
   // attached below, rather than returned by the hook (see its docblock).
   const terminalContentColRef = useRef<HTMLDivElement>(null);
   const terminalPanelContainerRef = useRef<HTMLDivElement>(null);
+  // What sits above the board toolbar's line (an announcement banner, then the
+  // toolbar). The project panel's header row takes this height, so its line and
+  // the toolbar's meet even while a banner pushes the toolbar down (#1251, 5A).
+  const boardHeadRef = useRef<HTMLDivElement>(null);
+  const boardHeadHeight = useElementHeight(boardHeadRef);
   // The Workflows view collapses the panel for the most canvas, through the same
   // input a detached task window uses, so the user's own preference is never
   // overwritten and comes back on the way out.
@@ -195,7 +206,7 @@ export function AppLayout() {
     terminalContentColRef,
     terminalPanelContainerRef,
     terminalForceCollapsed,
-    `${currentProjectId ?? 'none'}:${detailWindowRestorePending ? 'restoring' : 'settled'}`,
+    `${currentProjectId ?? 'none'}:${detailWindowRestorePending ? 'restoring' : 'settled'}:${sessionsHydrated ? 'listed' : 'unlisted'}`,
   );
   // With every session detached the panel renders nothing, so its container takes no height
   // instead of a blank strip. It stays mounted, so closing the window animates it back up from
@@ -344,7 +355,11 @@ export function AppLayout() {
       : useKnowledgeGraphStore.getState().toggle(currentProject?.id ?? null)
   ));
   useKeybinding('view.toggleSidebar', () => sidebar.toggle());
-  useKeybinding('view.toggleTerminalPanel', () => terminal.onToggleCollapse());
+  // With no session the strip has no toggle to show, so the shortcut would flip only the saved
+  // collapse, out of sight, and the project's first agent would then open folded.
+  useKeybinding('view.toggleTerminalPanel', () => terminal.onToggleCollapse(), {
+    enabled: terminalForceCollapse !== 'no-sessions',
+  });
   useKeybinding('task.create', () => useBoardStore.getState().requestNewTask(), {
     enabled: activeView === 'board' && !!currentProject,
   });
@@ -589,7 +604,10 @@ export function AppLayout() {
                 inert={!sidebar.open}
               >
                 <SurfaceBoundary surface="sidebar">
-                  <ProjectSidebar onToggleSidebar={sidebar.toggle} />
+                  <ProjectSidebar
+                    onToggleSidebar={sidebar.toggle}
+                    headerHeight={currentProject && boardHeadHeight !== null ? boardHeadHeight : undefined}
+                  />
                 </SurfaceBoundary>
               </div>
             </div>
@@ -633,10 +651,12 @@ export function AppLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0" ref={terminalContentColRef}>
-          <AnnouncementBanner />
+          <div ref={boardHeadRef} className="flex-shrink-0">
+            <AnnouncementBanner />
+            {currentProject && <ViewToggle />}
+          </div>
           {currentProject ? (
             <>
-              <ViewToggle />
               <HostDegradedStrip project={currentProject} />
               {activeView !== 'backlog' ? (
                 <>

@@ -30,11 +30,20 @@ import {
 
 // ─── Main Sidebar ──────────────────────────────────────────────
 
+/** The board toolbar's natural height (`ViewToggle`), its 1px line included: the header
+ *  row's height while no project is open, so there is no toolbar to measure. Change it
+ *  with the toolbar's padding, or the header line steps when the last project closes. */
+const HEADER_FALLBACK_HEIGHT_PX = 51;
+
 interface ProjectSidebarProps {
   onToggleSidebar: () => void;
+  /** The height of what sits above the board's toolbar line (an announcement
+   *  banner, then the toolbar), measured by AppLayout. The header row takes it, so
+   *  its bottom line continues the toolbar's. Undefined while no project is open. */
+  headerHeight?: number;
 }
 
-export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
+export function ProjectSidebar({ onToggleSidebar, headerHeight }: ProjectSidebarProps) {
   const { t } = useLingui();
   const projects = useProjectStore((s) => s.projects);
   const groups = useProjectStore((s) => s.groups);
@@ -263,32 +272,39 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
 
   return (
     <div className="w-full h-full bg-surface-raised flex flex-col flex-shrink-0">
-      <div className="px-3 pt-3 pb-2 border-b border-edge space-y-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-fg-faint">
-            <Trans>Projects</Trans>
-          </span>
-          {projects.length > 0 && (
-            <CountBadge count={projects.length} variant="tinted" size="pill" className="text-fg-faint" testId="sidebar-projects-count" />
-          )}
-          <div className="flex-1 min-w-0" />
-          {/* Hide sits at the panel's outer corner, away from the rail's Projects
-              item, which does the same thing. At the head of the row the two sat
-              side by side. It is the panel icon the Command Terminal's rail folds
-              with, and the icon alone: a word here was noise the icon does not
-              need. `-mr-1` puts its ink on the search field's right edge. */}
-          <Tooltip label={t`Hide projects`} keys="view.toggleSidebar">
-            <button
-              type="button"
-              onClick={onToggleSidebar}
-              className="-mr-1 flex-shrink-0 p-1 hover:bg-surface-hover rounded text-fg-muted hover:text-fg transition-colors"
-              aria-label={t`Hide projects`}
-              data-testid="sidebar-collapse-button"
-            >
-              <PanelLeftClose size={16} />
-            </button>
-          </Tooltip>
-        </div>
+      {/* The header row is the board toolbar's height, banner included, so its line
+          and the toolbar's are one line from the rail to the window's edge (#1251,
+          5A). The search field sits under it. */}
+      <div
+        className="flex flex-shrink-0 items-center gap-2 px-3 border-b border-edge box-border"
+        style={{ height: headerHeight ?? HEADER_FALLBACK_HEIGHT_PX }}
+        data-testid="project-sidebar-header"
+      >
+        <span className="text-xs font-semibold uppercase tracking-wider text-fg-faint">
+          <Trans>Projects</Trans>
+        </span>
+        {projects.length > 0 && (
+          <CountBadge count={projects.length} variant="tinted" size="pill" className="text-fg-faint" testId="sidebar-projects-count" />
+        )}
+        <div className="flex-1 min-w-0" />
+        {/* Hide sits at the panel's outer corner, away from the rail's Projects
+            item, which does the same thing. At the head of the row the two sat
+            side by side. It is the panel icon the Command Terminal's rail folds
+            with, and the icon alone: a word here was noise the icon does not
+            need. `-mr-1` puts its ink on the search field's right edge. */}
+        <Tooltip label={t`Hide projects`} keys="view.toggleSidebar">
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            className="-mr-1 flex-shrink-0 p-1 hover:bg-surface-hover rounded text-fg-muted hover:text-fg transition-colors"
+            aria-label={t`Hide projects`}
+            data-testid="sidebar-collapse-button"
+          >
+            <PanelLeftClose size={16} />
+          </button>
+        </Tooltip>
+      </div>
+      <div className="flex-shrink-0 px-3 py-2.5">
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-disabled pointer-events-none" />
           <input

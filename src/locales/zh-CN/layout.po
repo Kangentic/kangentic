@@ -16,11 +16,11 @@ msgid "(worktree)"
 msgstr "(工作树)"
 
 #: src/renderer/components/layout/StatusBar.tsx
-msgid "{activeSessions, plural, one {# agents} other {# agents}}"
+msgid "{activeSessions, plural, one {# agent} other {# agents}}"
 msgstr "{activeSessions, plural, other {# 个智能体}}"
 
 #: src/renderer/components/layout/StatusBar.tsx
-msgid "{activeTasks, plural, one {{activeTasksText} tasks} other {{activeTasksText} tasks}}"
+msgid "{activeTasks, plural, one {{activeTasksText} task} other {{activeTasksText} tasks}}"
 msgstr "{activeTasks, plural, other {{activeTasksText} 个任务}}"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx

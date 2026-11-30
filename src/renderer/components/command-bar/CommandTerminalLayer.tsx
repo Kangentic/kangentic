@@ -1,5 +1,5 @@
 /**
- * The command-terminal layer: one PANEL over a slight backdrop blur, holding a
+ * The command-terminal layer: one PANEL over a dimmed board (60% black, no blur), holding a
  * rail (Add terminal and Earlier conversations) and up to four terminals. The
  * terminals are windows of a second, independent window-manager layer
  * (separate from the board task-detail layer) that renders into the panel's
@@ -505,22 +505,27 @@ function CommandBridges({ onHide }: { onHide: () => void }): null {
   return null;
 }
 
-/** A slight, theme-adaptive blur behind the terminal so the board is dimmed and the
- *  terminal stays the focus. A clean click on it hides the layer.
+/** The dim behind the terminal, so the terminal stays the focus while the board
+ *  stays sharp behind it. A clean click on it hides the layer.
+ *
+ *  It is BaseDialog's scrim (60% black) with no blur. It used to blur the page
+ *  4px: blurred names and counts read as a rendering fault rather than as depth,
+ *  and a backdrop filter is drawn again whenever anything under it repaints,
+ *  which here is the bottom panel's live terminals and the cards' spinning
+ *  activity marks (#1251).
  *
  *  It fades in via the shared `overlay-backdrop-in` motion token (opacity 0->1,
- *  ~200ms ease-out, the same enter every dialog/panel uses). Fading the element
- *  that CARRIES the blur eases the blur in for free without animating the
- *  (expensive) filter radius. Skipped on an HMR remount so it does not replay
- *  while dogfooding (mirrors the window content's `skipEnterOnHmr`), and on the
- *  reopen after a restart, which is a restore, not a user's open. */
+ *  ~200ms ease-out, the same enter every dialog/panel uses). Skipped on an HMR
+ *  remount so it does not replay while dogfooding (mirrors the window content's
+ *  `skipEnterOnHmr`), and on the reopen after a restart, which is a restore, not
+ *  a user's open. */
 function CommandBackdrop({ onHide }: { onHide: () => void }) {
   const pressedOnSelf = useRef(false);
   const [animateIn] = useState(() => !getIsHmrReload() && !isPanelEnterSkipped());
   useEffect(() => clearPanelEnterSkip(), []);
   return (
     <div
-      className={`absolute inset-0 bg-surface/40 backdrop-blur-xs pointer-events-auto ${animateIn ? 'overlay-backdrop-in' : ''}`}
+      className={`absolute inset-0 bg-black/60 pointer-events-auto ${animateIn ? 'overlay-backdrop-in' : ''}`}
       data-testid="command-window-backdrop"
       onMouseDown={(event) => { pressedOnSelf.current = event.target === event.currentTarget; }}
       onMouseUp={(event) => {

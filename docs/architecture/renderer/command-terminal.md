@@ -51,7 +51,7 @@ The end-user walkthrough is in [Command Terminal](../../user-guide/command-termi
 
 ## One panel over a second window-manager layer
 
-The Command Terminal is one panel over a slight backdrop blur (`CommandTerminalPanel`): a header
+The Command Terminal is one panel over a dimmed board (`CommandTerminalPanel`): a header
 with Open in new window, Maximize and Hide; a rail (`CommandTerminalRail`, 300px by default,
 resizable and foldable, see [The rail](#the-rail)) with Add terminal at its top, the Earlier list,
 and a Running list of every terminal; and up to four terminals in the rest. The button says "Add", as "Add task"

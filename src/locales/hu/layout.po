@@ -19,12 +19,12 @@ msgstr "(munkafa)"
 
 #: src/renderer/components/layout/StatusBar.tsx
 #, fuzzy
-msgid "{activeSessions, plural, one {# agents} other {# agents}}"
+msgid "{activeSessions, plural, one {# agent} other {# agents}}"
 msgstr "{activeSessions, plural, one {# ágens} other {# ágens}}"
 
 #: src/renderer/components/layout/StatusBar.tsx
 #, fuzzy
-msgid "{activeTasks, plural, one {{activeTasksText} tasks} other {{activeTasksText} tasks}}"
+msgid "{activeTasks, plural, one {{activeTasksText} task} other {{activeTasksText} tasks}}"
 msgstr "{activeTasks, plural, one {{activeTasksText} feladat} other {{activeTasksText} feladat}}"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx

@@ -14,7 +14,7 @@ paths:
 ---
 # Rule: the Command Terminal panel is slot-keyed, its geometry is global, and its population is per-project
 
-Ctrl+Shift+P opens the Command Terminal: one PANEL over a slight backdrop blur, holding a header
+Ctrl+Shift+P opens the Command Terminal: one PANEL over a dimmed board (BaseDialog's 60% black, no blur), holding a header
 (the window controls), a rail (Add terminal, Earlier conversations, and a
 Running list of every terminal) and up to four terminals. Each terminal is an ephemeral "transient" session with no task
 row, and each is a window of a SECOND window-manager layer (`CommandTerminalLayer` +

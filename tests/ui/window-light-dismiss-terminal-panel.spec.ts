@@ -191,6 +191,26 @@ test('empty terminal panel dead space light-dismisses the open task-detail windo
   }
 });
 
+test('empty terminal panel folds to its strip and still shows the hint', async () => {
+  // With no session in the project, the panel is the 36px strip with the
+  // "drag a task into a column" hint and no drag edge, so the board gets the
+  // height back (#1251, 4B). The same seed as the dismiss case above.
+  const { browser, page } = await launchWithState(buildEmptyPanelPreConfig());
+  try {
+    await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+    const empty = page.locator('[data-testid="terminal-panel-empty"]');
+    await expect(empty).toBeVisible({ timeout: 5000 });
+    await expect(empty).toHaveAttribute('data-state', 'no-sessions');
+    await expect(page.locator('[data-testid="terminal-panel-container"]')).toHaveAttribute('data-collapsed', 'true');
+    await expect.poll(() => page.locator('[data-testid="terminal-panel-container"]').evaluate(
+      (element) => Math.round(element.getBoundingClientRect().height),
+    )).toBe(36);
+    await expect(page.locator('[data-testid="terminal-resize-handle"]')).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Test B: a mounted live terminal pane never dismisses (regression guard)
 // ---------------------------------------------------------------------------
