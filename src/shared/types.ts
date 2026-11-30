@@ -10316,6 +10316,8 @@ export interface ElectronAPI {
     /**
      * The repository's branches: origin's, then local-only ones (not a task's
      * own). `projectId` lists another project's; omitted, the open project's.
+     * Rejects with git's own refusal (a `RefusalError`) for a folder git will
+     * not read because another user owns it, which the base picker shows.
      */
     listBranches: (projectId?: string | null) => Promise<GitBranchChoice[]>;
     /**

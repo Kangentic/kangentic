@@ -27,16 +27,20 @@ const watchHandleCountByPath = new Map<string, number>();
  */
 const watchHandlesByPath = new Map<string, import('node:events').EventEmitter & { close: ReturnType<typeof vi.fn> }>();
 
-/** Paths whose next fs.watch() throws, standing in for a re-arm that cannot open. */
-const failingWatchPaths = new Set<string>();
+/**
+ * Paths whose next fs.watch() throws, with the errno it throws: a re-arm that
+ * cannot open, or a first arm the OS or the file system refused.
+ */
+const failingWatchPaths = new Map<string, string>();
 
 vi.mock('node:fs', async () => {
   const { EventEmitter } = await import('node:events');
   return {
     default: {
       watch: vi.fn((watchPath: string, _options: unknown, callback: (eventType: string, filename: string | null) => void) => {
-        if (failingWatchPaths.has(watchPath)) {
-          throw Object.assign(new Error('EMFILE: too many open files, watch'), { code: 'EMFILE' });
+        const failingCode = failingWatchPaths.get(watchPath);
+        if (failingCode) {
+          throw Object.assign(new Error(`${failingCode}: watch failed, watch`), { code: failingCode, syscall: 'watch' });
         }
         watchCallback = callback;
         watchCallbacksByPath.set(watchPath, callback);
@@ -658,7 +662,7 @@ describe('DiffWatcher', () => {
       const watchError = unknownWatchError();
 
       watchHandlesByPath.get('/project')!.emit('error', watchError);
-      failingWatchPaths.add('/project');
+      failingWatchPaths.set('/project', 'EMFILE');
       for (const delay of REARM_DELAYS_MS) vi.advanceTimersByTime(delay);
 
       expect(reportMock).toHaveBeenCalledTimes(1);
@@ -709,7 +713,7 @@ describe('DiffWatcher', () => {
       const unsubscribe = watcher.subscribe('/project', callback);
 
       watchHandlesByPath.get('/project')!.emit('error', unknownWatchError());
-      failingWatchPaths.add('/project');
+      failingWatchPaths.set('/project', 'EMFILE');
       for (const delay of REARM_DELAYS_MS) vi.advanceTimersByTime(delay);
 
       unsubscribe();
@@ -762,8 +766,8 @@ describe('DiffWatcher', () => {
 
       watchHandlesByPath.get(worktreePath)!.emit('error', unknownWatchError());
       watchHandlesByPath.get(fakeGitDir)!.emit('error', unknownWatchError());
-      failingWatchPaths.add(worktreePath);
-      failingWatchPaths.add(fakeGitDir);
+      failingWatchPaths.set(worktreePath, 'EMFILE');
+      failingWatchPaths.set(fakeGitDir, 'EMFILE');
       for (const delay of REARM_DELAYS_MS) vi.advanceTimersByTime(delay);
       expect(reportMock).toHaveBeenCalledTimes(2);
       expect(reportMock).toHaveBeenCalledWith(expect.anything(), { tags: { watch: 'tree', rearm: 'polling' } });
@@ -861,6 +865,184 @@ describe('DiffWatcher', () => {
         vi.advanceTimersByTime(1);
         expect(watchHandleCountByPath.get('/project')).toBe(handleCount + 1);
       });
+    });
+  });
+
+  // ── first arm failure ────────────────────────────────────────────────────
+  //
+  // Sentry DESKTOP-68: the tree watch threw EISDIR on its first arm, which is
+  // libuv's mapping of ERROR_INVALID_FUNCTION, ReadDirectoryChangesW's answer for
+  // a file system that has no change notifications (a WSL distro or a network
+  // share). It was reported and nothing else happened, so the Changes panel
+  // never updated on its own for that checkout.
+
+  describe('first arm failure', () => {
+    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+
+    function setPlatform(platform: NodeJS.Platform): void {
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+    }
+
+    afterEach(() => {
+      Object.defineProperty(process, 'platform', originalPlatform);
+    });
+
+    async function treeWatchAttempts(watchPath: string): Promise<number> {
+      const fs = (await import('node:fs')).default;
+      return vi.mocked(fs.watch).mock.calls.filter(([calledPath]) => calledPath === watchPath).length;
+    }
+
+    it('polls a tree Windows cannot watch (EISDIR), reports nothing, and stops once the watch arms', () => {
+      setPlatform('win32');
+      failingWatchPaths.set('/project', 'EISDIR');
+      const callback = vi.fn();
+      watcher.subscribe('/project', callback);
+
+      expect(reportMock).not.toHaveBeenCalled();
+      expect(callback).not.toHaveBeenCalled();
+
+      // The poll keeps the panel live while the watch still cannot arm.
+      vi.advanceTimersByTime(FALLBACK_POLL_MS + 500);
+      expect(callback).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(FALLBACK_POLL_MS);
+      expect(callback).toHaveBeenCalledTimes(2);
+      expect(reportMock).not.toHaveBeenCalled();
+
+      // A tick that finds the watch can arm hands the panel back to it, and the poll stops.
+      failingWatchPaths.delete('/project');
+      vi.advanceTimersByTime(FALLBACK_POLL_MS + 500);
+      expect(watchHandleCountByPath.get('/project')).toBe(1);
+      const firesWhenArmed = callback.mock.calls.length;
+      vi.advanceTimersByTime(FALLBACK_POLL_MS * 3);
+      expect(callback).toHaveBeenCalledTimes(firesWhenArmed);
+      watchCallbacksByPath.get('/project')!('change', 'src/file.ts');
+      vi.advanceTimersByTime(500);
+      expect(callback).toHaveBeenCalledTimes(firesWhenArmed + 1);
+    });
+
+    it('leaves a folder that is not there alone (ENOENT): no report and no poll', async () => {
+      failingWatchPaths.set('/project', 'ENOENT');
+      const callback = vi.fn();
+      watcher.subscribe('/project', callback);
+
+      vi.advanceTimersByTime(FALLBACK_POLL_MS * 3 + 500);
+
+      expect(callback).not.toHaveBeenCalled();
+      expect(reportMock).not.toHaveBeenCalled();
+      expect(await treeWatchAttempts('/project')).toBe(1);
+    });
+
+    it('polls a tree the OS has no watches left for (ENOSPC) without reporting it', () => {
+      setPlatform('linux');
+      failingWatchPaths.set('/project', 'ENOSPC');
+      const callback = vi.fn();
+      watcher.subscribe('/project', callback);
+
+      vi.advanceTimersByTime(FALLBACK_POLL_MS + 500);
+
+      expect(callback).toHaveBeenCalledTimes(1);
+      expect(reportMock).not.toHaveBeenCalled();
+    });
+
+    it('reports an EISDIR watch off Windows, where it is unknown, and still polls', () => {
+      setPlatform('linux');
+      failingWatchPaths.set('/project', 'EISDIR');
+      const callback = vi.fn();
+      watcher.subscribe('/project', callback);
+
+      expect(reportMock).toHaveBeenCalledTimes(1);
+      expect(reportMock).toHaveBeenCalledWith(expect.objectContaining({ code: 'EISDIR' }), { tags: { stage: 'diff_watch' } });
+
+      vi.advanceTimersByTime(FALLBACK_POLL_MS + 500);
+      expect(callback).toHaveBeenCalledTimes(1);
+    });
+
+    it('polls a git metadata watch Windows cannot arm, so a commit still refreshes the panel', async () => {
+      setPlatform('win32');
+      const gitDir = '/mock/share/.git';
+      failingWatchPaths.set(gitDir, 'EISDIR');
+      mockGitRaw.mockResolvedValue(`${gitDir}\n`);
+      const callback = vi.fn();
+      watcher.subscribe('/mock/share', callback);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(await treeWatchAttempts(gitDir)).toBe(1);
+      expect(reportMock).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(FALLBACK_POLL_MS + 500);
+      expect(callback).toHaveBeenCalledTimes(1);
+    });
+
+    it('polls a git logs watch Windows cannot arm, so a commit still refreshes the panel', async () => {
+      setPlatform('win32');
+      const gitDir = '/mock/share/.git';
+      const logsDir = path.join(gitDir, 'logs');
+      failingWatchPaths.set(logsDir, 'EISDIR');
+      mockGitRaw.mockResolvedValue(`${gitDir}\n`);
+      const callback = vi.fn();
+      watcher.subscribe('/mock/share', callback);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(await treeWatchAttempts(logsDir)).toBe(1);
+      expect(watchHandleCountByPath.get(gitDir)).toBe(1);
+      expect(reportMock).not.toHaveBeenCalled();
+      expect(callback).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(FALLBACK_POLL_MS + 500);
+      expect(callback).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs one poll for a tree and a git metadata watch that both fail, until both arm', async () => {
+      setPlatform('win32');
+      const gitDir = '/mock/share/.git';
+      failingWatchPaths.set('/mock/share', 'EISDIR');
+      failingWatchPaths.set(gitDir, 'EISDIR');
+      mockGitRaw.mockResolvedValue(`${gitDir}\n`);
+      const callback = vi.fn();
+      watcher.subscribe('/mock/share', callback);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(reportMock).not.toHaveBeenCalled();
+
+      // One cadence: a second poll for the second watch would fire twice a tick.
+      vi.advanceTimersByTime(FALLBACK_POLL_MS + 500);
+      expect(callback).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(FALLBACK_POLL_MS);
+      expect(callback).toHaveBeenCalledTimes(2);
+
+      // The tree arms, the metadata watch still cannot: the poll keeps going.
+      failingWatchPaths.delete('/mock/share');
+      vi.advanceTimersByTime(FALLBACK_POLL_MS);
+      expect(watchHandleCountByPath.get('/mock/share')).toBe(1);
+      expect(callback).toHaveBeenCalledTimes(3);
+      vi.advanceTimersByTime(FALLBACK_POLL_MS);
+      expect(callback).toHaveBeenCalledTimes(4);
+
+      // The metadata watch arms too: the poll stops after that tick.
+      failingWatchPaths.delete(gitDir);
+      vi.advanceTimersByTime(FALLBACK_POLL_MS);
+      expect(watchHandleCountByPath.get(gitDir)).toBe(1);
+      expect(callback).toHaveBeenCalledTimes(5);
+      vi.advanceTimersByTime(FALLBACK_POLL_MS * 3);
+      expect(callback).toHaveBeenCalledTimes(5);
+    });
+
+    it('leaves a git folder that is not there alone (ENOENT): no report and no poll', async () => {
+      const gitDir = '/mock/share/.git';
+      failingWatchPaths.set(gitDir, 'ENOENT');
+      mockGitRaw.mockResolvedValue(`${gitDir}\n`);
+      const callback = vi.fn();
+      watcher.subscribe('/mock/share', callback);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      vi.advanceTimersByTime(FALLBACK_POLL_MS * 3 + 500);
+
+      expect(await treeWatchAttempts(gitDir)).toBe(1);
+      expect(callback).not.toHaveBeenCalled();
+      expect(reportMock).not.toHaveBeenCalled();
     });
   });
 

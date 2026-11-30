@@ -9,6 +9,7 @@ import { resolveRefForDisplay } from '../../git/base-ref';
 import type { GitResolveRefResult } from '../../../shared/types';
 import { gitFetchScheduler } from '../../git/git-fetch-scheduler';
 import { isGitRepo, isProjectGitRepo } from '../../git/git-checks';
+import { dubiousOwnershipRefusalText } from '../../git/git-command-error';
 import { deepMergeConfig } from '../../../shared/object-utils';
 import { getProjectDb } from '../../db/database';
 import { HandoffRepository } from '../../db/repositories/handoff-repository';
@@ -761,9 +762,14 @@ export function registerSystemHandlers(context: IpcContext): void {
       const worktreeManager = new WorktreeManager(projectPath);
       return await worktreeManager.listBranchChoices();
     } catch (error) {
-      // The base branch picker opens empty with no reason. The reporter skips a host
-      // that is unreachable.
+      // The reporter skips a host that is unreachable and a folder git does not trust.
       handlerStepReporter.report(error, { tags: { area: 'system', step: 'branch_list' } });
+      // git refuses every command in a folder another user owns (Sentry DESKTOP-67), so
+      // the picker shows git's own refusal, which names the command that trusts the folder,
+      // instead of an empty list. Its text reaches the screen only, never a report.
+      const refusal = dubiousOwnershipRefusalText(error);
+      // refusal-wrap-ok: classified as git's dubious-ownership refusal just above.
+      if (refusal) throw new RefusalError(refusal, { cause: error });
       return [];
     }
   });
