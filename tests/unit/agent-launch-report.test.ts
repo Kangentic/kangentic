@@ -2804,6 +2804,23 @@ describe('the session id capture reports', () => {
         expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'startup_screen', startup_screen: 'model_migration' });
       });
 
+      // The usual order once the user answers the notice: the held prompt reaches
+      // the agent after the window, before the report is decided.
+      it('sends nothing when the held prompt reached the agent only after the window', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+          const answeredLate = session({ resuming: false, ...codexSession });
+          noteSessionIdCaptureWindowPassed(answeredLate, null, null, null, { readOutput: async () => migrationScreen });
+          answeredLate.promptObservedAt = STARTED_AT_MS + 90_000;
+          reportSessionIdCaptureOutcome(answeredLate.id, lateByHook, 'running');
+          await flushReportChain();
+          expect(reportHandledError).not.toHaveBeenCalled();
+          expect(warn).toHaveBeenCalledWith(expect.stringMatching(/waited on a model_migration screen/));
+        } finally {
+          warn.mockRestore();
+        }
+      });
+
       it('still sends a Claude trust prompt, which Kangentic\'s own trust write exists to stop', async () => {
         const claude = new ClaudeAdapter();
         await settle(

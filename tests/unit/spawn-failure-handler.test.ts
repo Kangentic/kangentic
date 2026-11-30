@@ -30,6 +30,7 @@ vi.mock('../../src/main/pty/spawn/pty-spawn', () => ({
 import { handleSpawnFailure, type SpawnAttempt, type SpawnFailureContext } from '../../src/main/pty/spawn/spawn-failure-handler';
 import { diagnoseSpawnFailure, recordSpawnFailure } from '../../src/main/pty/spawn/pty-spawn';
 import { SessionRegistry } from '../../src/main/pty/session-registry';
+import { PtyHostTimeoutError } from '../../src/main/pty/host/pty-host-request-errors';
 import type { Session } from '../../src/shared/types';
 
 function makeAttempt(overrides: Partial<SpawnAttempt['input']> = {}): SpawnAttempt {
@@ -182,6 +183,22 @@ describe('handleSpawnFailure', () => {
       handleSpawnFailure(error, makeAttempt(), context);
 
       expect(recordSpawnFailure).toHaveBeenCalledWith(expect.objectContaining({ remoteLinkRefusal: expected }));
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  // The record reads the pty host's cause and facts off the error itself; without
+  // it a spawn the host never answered reads `other` again (DESKTOP-69).
+  it('hands the failure record the thrown error', () => {
+    vi.mocked(recordSpawnFailure).mockClear();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { context } = makeContext();
+    try {
+      const error = new PtyHostTimeoutError('spawn');
+      handleSpawnFailure(error, makeAttempt(), context);
+
+      expect(vi.mocked(recordSpawnFailure).mock.calls[0][0].error).toBe(error);
     } finally {
       consoleError.mockRestore();
     }

@@ -221,6 +221,21 @@ describe('a session whose id the capture window did not see', () => {
     expect(reportsNamed('AgentSessionIdNotCapturedError')).toHaveLength(0);
   });
 
+  // Without the reader every late report reads `not_read`, and a late id behind a
+  // screen that waits on the user is never dropped (DESKTOP-4C).
+  it('hands the window a reader of the session\'s output, so a late report can say what was on screen', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager);
+    registryRowOf(manager, sessionId).firstOutputAt = Date.now();
+    vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue('Ready.\r\n');
+
+    await passTheWindow();
+    reportAgentSessionId(manager, sessionId, 'agent-session-window-output');
+    await vi.advanceTimersByTimeAsync(OUTPUT_SETTLE_MS + 10);
+
+    expect(reportsNamed('AgentSessionIdCapturedLateError')[0].tags).toMatchObject({ output_class: 'other' });
+  });
+
   it('reports nothing for an id that arrives inside the window', async () => {
     const manager = makeManager();
     const sessionId = await spawnAgentSession(manager);

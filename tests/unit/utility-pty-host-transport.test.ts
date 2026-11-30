@@ -1326,6 +1326,15 @@ describe('UtilityPtyHostTransport', () => {
       expect(ptyHostTimeoutFactsOf(await caught)?.hostHeld()).toBe(true);
     });
 
+    it('does not say the host was held for a watchdog line written before the send', async () => {
+      const { transport } = makeTransport();
+      transport.start();
+      stderrTails[stderrTails.length - 1].text = '[pty-host] event loop held 6000 ms in pty:spawn\n';
+      const caught = transport.request('spawn', SPAWN_REQUEST, { timeoutMs: 15_000 }).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(15_000 + REQUEST_TIMER_TURN_MS);
+      expect(ptyHostTimeoutFactsOf(await caught)?.hostHeld()).toBe(false);
+    });
+
     it('tells a caller waiting on a late answer that it came back an error, and passes no result on', async () => {
       const { transport } = makeTransport();
       const onLateResult = vi.fn();
