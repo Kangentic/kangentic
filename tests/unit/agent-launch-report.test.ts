@@ -853,6 +853,17 @@ describe('reportSessionLaunchFailure', () => {
       expect(unrecognizedTermOf(POWERSHELL_TERM('agent'), 'Clear-Host; & "C:\\Users\\dev\\agent\\claude.exe" --x')).toBe('other');
     });
 
+    // A shell profile that names a missing tool prints the same sentence ahead of the launch.
+    // The newest line that decides the class wins, even when it quotes no term at all.
+    it('reads the term off the newest line that decides the class, never an older one', () => {
+      const profileError = POWERSHELL_TERM('oh-my-posh');
+      expect(unrecognizedTermOf(profileError + launchCaptures.pwsh7MissingHead, typedLines.pwsh7MissingHead)).toBe('head');
+
+      const newestQuotesNone = `${profileError}sh: 1: node: not found\r\n`;
+      expect(classifyLaunchOutput(newestQuotesNone)).toBe('command_not_found');
+      expect(unrecognizedTermOf(newestQuotesNone, typedLines.pwsh7MissingHead)).toBeNull();
+    });
+
     it('adds nothing for a shell that does not quote the term, with no typed line, or for a cmd head in a missing folder', () => {
       expect(unrecognizedTermOf('zsh: command not found: claude\r\n', 'clear; claude --x')).toBeNull();
       expect(unrecognizedTermOf(launchCaptures.pwsh7MissingHead, null)).toBeNull();
