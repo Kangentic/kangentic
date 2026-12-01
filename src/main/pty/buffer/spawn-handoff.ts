@@ -22,9 +22,10 @@ const BLANK_ROW_RUN = /(?:\x1b\[K\r\n){3,}/g;
  * one preceded by printable output is the handoff; ConPTY's own escape-only
  * startup \x1b[2J never qualifies.
  *
- * Windows 10's inbox ConPTY (10.0.19044 and 10.0.19045, measured with
- * `scripts/probe-conpty-handoff-shape.js`) sends neither escape. All three
- * shells' clears arrive as a blank repaint, `\x1b[K\r\n` on every row but the
+ * Windows 10's inbox ConPTY (measured with
+ * `scripts/probe-conpty-handoff-shape.js`: all three shells on 10.0.19044, cmd
+ * and 5.1 on 10.0.19045, pwsh 7 there unmeasured) sends neither escape. Their
+ * clears arrive as a blank repaint, `\x1b[K\r\n` on every row but the
  * last and then `\x1b[K\x1b[H`. So that shape counts too, as at least three
  * blank rows with nothing between them, ending with the cursor sent home. The
  * home is what sets it apart from a shell's own redraw. Until the typed line
