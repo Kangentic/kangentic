@@ -456,6 +456,10 @@ describe('AntigravityAdapter session-id capture', () => {
     expect(adapter.runtime.sessionId?.fromHook?.(truncated)).toBe(conversationId);
   });
 
+  it('declares that its conversation starts at the first prompt (measured on 1.5.20)', () => {
+    expect(adapter.runtime.sessionId?.conversationStartsAtFirstPrompt).toBe(true);
+  });
+
   it('fromHook returns null for truncated garbage whose surviving prefix has no conversationId', () => {
     const truncated = JSON.stringify({ modelName: 'gemini-3.7-flash-high', prompt: 'y'.repeat(4000) }).slice(0, 2048);
     expect(() => JSON.parse(truncated)).toThrow();

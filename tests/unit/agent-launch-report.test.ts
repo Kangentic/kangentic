@@ -58,6 +58,7 @@ import launchCaptures from '../fixtures/launch-output-captures.json';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
+import { AntigravityAdapter } from '../../src/main/agent/adapters/antigravity/antigravity-adapter';
 import { otherFromOf } from '../../src/main/pty/launch-output-class';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
@@ -2438,6 +2439,40 @@ describe('the session id capture reports', () => {
         expect(reportHandledError.mock.calls[0][1]).toMatchObject({
           agent: 'opencode', start_path: 'command_terminal', opening_prompt: 'none', prompt_seen: 'no', user_input: 'yes',
           id_store: 'unknown', hook_load: 'events', hook_seen: 'no', settled_by: 'ceiling', session_status: 'running',
+        });
+      });
+    });
+
+    // Sentry DESKTOP-56 on 0.66.0: an Antigravity 1.5.20 Command Terminal, no opening prompt, nobody
+    // typed, still running at the ceiling. agy makes its conversation at the first prompt: measured on
+    // 1.5.20, untouched for 116 s it fired no hook and its status line's `conversation_id` stayed
+    // empty, then the first prompt brought SessionStart and the id within a second. agy has no store
+    // check, so only the declaration explains the untouched terminal.
+    describe('an Antigravity terminal nobody typed into', () => {
+      const event066 = {
+        ...untouched,
+        agentName: 'antigravity',
+        agentCliVersion: '1.5.20',
+        agentRanAt: STARTED_AT_MS + 1_000,
+        agentRanBy: 'synthetic_event',
+      } as const satisfies Partial<ManagedSession>;
+      /** What `SessionManager` passes for Antigravity: the adapter's own declaration. */
+      const antigravityCapability = { conversationStartsAtFirstPrompt: new AntigravityAdapter().runtime.sessionId?.conversationStartsAtFirstPrompt };
+
+      it('sends nothing', async () => {
+        const pastWindow = session({ resuming: false, ...event066 });
+        noteSessionIdCaptureWindowPassed(pastWindow, null, null, null, antigravityCapability);
+        reportSessionIdCaptureOutcome(pastWindow.id, atCeiling, 'running');
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('still reports one somebody typed into, and says so', async () => {
+        await settle({ ...event066, hasUserInput: true }, atCeiling, null, antigravityCapability);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+          agent: 'antigravity', start_path: 'command_terminal', opening_prompt: 'none', prompt_seen: 'no', user_input: 'yes',
+          settled_by: 'ceiling', session_status: 'running',
         });
       });
     });

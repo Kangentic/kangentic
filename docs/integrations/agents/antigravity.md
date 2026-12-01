@@ -113,6 +113,14 @@ Run on 2026-11-28 from a board start in a `/preview` on 1.5.19 (updated with `ag
 - **agy re-reads `.agents/hooks.json` on every event, and its hooks inherit the session's environment.** A probe hook added to a running session's file fired on its next prompt, and saw that session's own `KANGENTIC_EVENTS_PATH` and task tag. Every spawn used to write the folder's one Kangentic entry with its own events path, so a second agy in the same folder took over the first one's hooks mid-run, and the first heard nothing more: one way to get DESKTOP-4J's silent run. An events path with no space-free token (a cross-drive session folder) wired no hooks at all, which is another. So the entry now names the events file as `env:KANGENTIC_EVENTS_PATH`, which the bridge reads from the hook's own environment: every session's entry is byte for byte the same, and each agy's hooks go to its own file. A live run on 1.5.19 sent SessionStart, the prompt and the tool start and end that way. An agy in a WSL distro or on an SSH host keeps its transport script, named by a relative token.
 - **What the report says now.** `hook_load` (`readAgyHookLoadEvidence`) reads `none` for a folder with no Kangentic entry, `setup` for an entry that reaches this session's file and no line, and `replaced` for an entry an earlier build wrote that names another session's file by path.
 
+### A Command Terminal on 1.5.20
+
+Run on 2026-11-30 in a `/preview` on 1.5.20, Windows PowerShell, a Command Terminal with no opening prompt, after Sentry DESKTOP-56 reported an untouched agy terminal that never gave an id. The 1.5.13 and 1.5.19 runs above were board starts with a prompt on the command line.
+
+- **No conversation until the first prompt.** Untouched for 116 s, agy fired no hook, so the events file stayed empty, and its status line wrote `conversation_id: ""`.
+- **The first prompt makes it.** SessionStart, with `conversationId`, and PreInvocation reached the session's events file within a second of the Enter, then Stop at the turn's end. The status line carried the same id at once. So a Command Terminal's hooks go through the same `.agents/hooks.json` entry a board start's do.
+- **What follows.** The adapter declares `sessionId.conversationStartsAtFirstPrompt`, so the session-id report sends nothing for a terminal nobody typed into (see [Error reporting](../../telemetry/error-reporting.md)). A terminal someone typed into still reports.
+
 ## Live telemetry
 
 agy's custom status line (https://antigravity.google/docs/cli/statusline) pipes a JSON state payload to a command on stdin whenever the agent state changes, at most every 300 ms. The payload carries the model (`id`, `display_name`, `effort`), the context window (`used_percentage`, `context_window_size`, the input and output totals, `current_usage`), `cost.total_usd`, `conversation_id` and `quota`.
