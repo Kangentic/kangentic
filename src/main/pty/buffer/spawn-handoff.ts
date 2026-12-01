@@ -6,14 +6,29 @@
  */
 
 /**
- * The shell's own clear at the spawn handoff, in either shape it reaches the
+ * The shell's own clear at the spawn handoff, in each shape it reaches the
  * stream. Every agent spawn types the shell's clear in front of the agent
- * command (`buildSpawnClearPrelude`). ConPTY renders Clear-Host (Windows
- * PowerShell 5.1, pwsh 7.6) and cmd's `cls` as line erases plus
+ * command (`buildSpawnClearPrelude`). Windows 11's ConPTY renders Clear-Host
+ * (Windows PowerShell 5.1, pwsh 7.6) and cmd's `cls` as line erases plus
  * erase-scrollback (\x1b[3J) with NO \x1b[2J. A POSIX `clear` sends
  * \x1b[2J\x1b[3J, and a terminfo without E3 sends the \x1b[2J alone. The first
  * one preceded by printable output is the handoff; ConPTY's own escape-only
- * startup \x1b[2J never qualifies. The pre-TUI strip (`pty-buffer-manager.ts`),
+ * startup \x1b[2J never qualifies.
+ *
+ * Windows 10's inbox ConPTY (10.0.19044 and 10.0.19045, measured with
+ * `scripts/probe-conpty-handoff-shape.js`) sends neither escape. All three
+ * shells' clears arrive as a blank repaint: `\x1b[K\r\n` on every row but the
+ * last, then `\x1b[K\x1b[H`. So that shape counts too: at least three blank
+ * rows with nothing between them, ending with the cursor sent home. The home
+ * is what sets it apart from a shell's own redraw. Until the typed line runs,
+ * the cursor sits after the prompt, and a repaint that keeps the prompt or
+ * leaves the cursor anywhere else ends on a positioned `\x1b[<row>;<col>H`.
+ * The same host also keeps \x1b[?1049h to itself and draws the alt screen
+ * as this repaint, so a fullscreen agent's entry looks the same. It comes
+ * after the handoff, where it changes nothing. Known miss: no consumer carries
+ * a row run across chunks. The recorded Windows 10 streams split the home from
+ * the run, never the run itself, so a read that cuts the run short leaves that
+ * launch on the ceiling, as every Windows 10 launch was before this shape. The pre-TUI strip (`pty-buffer-manager.ts`),
  * `AgentOutputTracker` and the launch classifier all find the handoff through
  * findSpawnHandoffClear, so the byte replay, the parsed grid, the launch overlay
  * and the launch report agree on where the shell ends. Global, for `matchAll`.
@@ -26,7 +41,7 @@
  * redraws before the typed command runs were measured free of it, and a match
  * there would stamp this strip on the prompt for every user.
  */
-const SPAWN_HANDOFF_CLEAR = /\x1b\[[23]J/g;
+const SPAWN_HANDOFF_CLEAR = /\x1b\[[23]J|(?:\x1b\[K\r\n){3,}\x1b\[K\x1b\[H/g;
 
 /**
  * nF escapes such as the charset designation `\x1b(B` that `sgr0` emits, and that
@@ -66,6 +81,32 @@ export function stripAnsiSequences(text: string): string {
     .replace(/\x1b\[[\x20-\x3f]*$/, '')
     .replace(/\x1b[\s\S]/g, '')
     .replace(/[\r\n\x00-\x1f]/g, '');
+}
+
+/**
+ * Which clear a launch's output shows, as a fixed word for the launch report's
+ * `clear_shape` tag: the shape `findSpawnHandoffClear` took (`ed2`, `ed3`,
+ * `blank_repaint`), `row_erases` for a run of blank rows after printable
+ * output that no shape takes, or `none`. Sentry DESKTOP-2J's launches said the
+ * handoff never came, and nothing said what came instead: Windows 10 sent its
+ * clear as rows of erases, which `row_erases` would have named.
+ */
+export type SpawnClearShape = 'ed2' | 'ed3' | 'blank_repaint' | 'row_erases' | 'none';
+
+const BLANK_ROW_RUN = /(?:\x1b\[K\r\n){3,}/g;
+
+export function spawnClearShapeOf(text: string): SpawnClearShape {
+  const handoff = findSpawnHandoffClear(text, false);
+  if (handoff) {
+    const head = text.slice(handoff.index, handoff.index + 4);
+    if (head === '\x1b[2J') return 'ed2';
+    if (head === '\x1b[3J') return 'ed3';
+    return 'blank_repaint';
+  }
+  for (const run of text.matchAll(BLANK_ROW_RUN)) {
+    if (hasPrintableOutput(text.slice(0, run.index))) return 'row_erases';
+  }
+  return 'none';
 }
 
 /** Whether any printable output survives stripAnsiSequences. */

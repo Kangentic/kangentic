@@ -12,7 +12,7 @@ import type { UserSetupFailure } from '../../shared/user-configuration-error';
 import type { AgentParser } from '../../shared/types';
 import { readableTerminalText } from '../../shared/ansi-strip';
 import { FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf } from '../agent/shared/user-setup-failure';
-import { DESIGNATION_ESCAPE, findSpawnHandoffClear } from './buffer/spawn-handoff';
+import { DESIGNATION_ESCAPE, findSpawnHandoffClear, spawnClearShapeOf } from './buffer/spawn-handoff';
 
 /** What the last output said, as a fixed value. */
 export type LaunchOutputClass =
@@ -380,16 +380,18 @@ export function otherFromOf(rawScrollback: string): OtherFrom {
 }
 
 /**
- * The tags a launch's class adds, read from the same output: `other_from` for
- * output that named no cause, and `startup_screen` for the screen a launch
- * stopped at. Fixed words only.
+ * The tags a launch's class adds, read from the same output: `other_from` and
+ * `clear_shape` (`spawnClearShapeOf`) for output that named no cause, and
+ * `startup_screen` for the screen a launch stopped at. Fixed words only.
  */
 export function launchOutputDetailTags(
   rawScrollback: string,
   outputClass: LaunchOutputClass,
   agentParser?: AgentParser,
 ): Record<string, string> {
-  if (outputClass === 'other') return { other_from: otherFromOf(rawScrollback) };
+  if (outputClass === 'other') {
+    return { other_from: otherFromOf(rawScrollback), clear_shape: spawnClearShapeOf(rawScrollback) };
+  }
   if (outputClass === 'startup_screen') {
     const screen = agentParser?.namesStartupScreen?.(rawScrollback);
     return screen ? { startup_screen: screen } : {};

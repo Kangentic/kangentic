@@ -1605,7 +1605,10 @@ in one Sentry org, one triage surface.
   and `account_kind` (`default`, `folder`, `key-file`, or `none` with no account). Either of the
   last two reads `other` for a value that is not one of its known words, so no free text is sent.
   They came with Sentry DESKTOP-2J, whose launches could not say they ran in bypass mode on a
-  folder account. A report on a session adds `output_class`
+  folder account. DESKTOP-2J's own cause was Windows 10: its inbox ConPTY draws a shell's clear as
+  a blank repaint with no `\x1b[2J` or `\x1b[3J`, so no launch there logged `typed_line_ran` and
+  every overlay hit its ceiling. That repaint now counts as the clear (see
+  [Windows](../platforms/windows.md)). A report on a session adds `output_class`
   (`command_not_found`, `permission_denied`, `no_such_file` (the command's own path, or on
   Windows a cmd redirect whose file is not there, which reads the same "cannot find the file"),
   `bad_interpreter` (the command exists and its shebang's interpreter does not),
@@ -1641,6 +1644,14 @@ in one Sentry org, one triage surface.
 
   A prompt that changes between draws (an exit status, a clock) reads `agent_running` for a command
   that ended.
+
+  Output that is `other` also adds `clear_shape`, the shell's clear as the output shows it
+  (`spawnClearShapeOf`, `src/main/pty/buffer/spawn-handoff.ts`): `ed2` (`\x1b[2J`, a POSIX
+  `clear`), `ed3` (`\x1b[3J`, Windows 11's ConPTY), `blank_repaint` (blank rows ending with the
+  cursor home, Windows 10's ConPTY), `row_erases` (three or more blank rows after printable output
+  that end some other way, so no shape took them), or `none`. DESKTOP-2J's tags said the handoff
+  never came and not what came instead. That machine's Windows 10 host would have read
+  `row_erases`.
 
   A shell refusing the line, an agent that started and left, and an agent waiting at a screen need
   different fixes, and every bash launch of Sentry DESKTOP-2J read `unknown`. A class that names a

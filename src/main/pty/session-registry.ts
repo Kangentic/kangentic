@@ -200,7 +200,8 @@ export interface ManagedSession {
    * The class the start bound's read last found in this launch's output
    * (`checkPendingLaunchOutput`), kept for a quit, whose record cannot read the
    * host's ring. `detailTags` are the tags that class adds from the same read
-   * (`launchOutputDetailTags`): `other_from` for `other`, `startup_screen` for a screen.
+   * (`launchOutputDetailTags`): `other_from` and `clear_shape` for `other`, `startup_screen`
+   * for a screen.
    */
   launchOutputSeen?: { outputClass: LaunchOutputClass; detailTags: Readonly<Record<string, string>> };
   /** Bytes the spawn typed into the shell, its Enter included; null with no command. */

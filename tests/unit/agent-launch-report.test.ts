@@ -54,6 +54,7 @@ import realFs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import conptyCaptures from '../fixtures/conpty-cmd-failures.json';
+import conptyWin10Captures from '../fixtures/conpty-win10-handoff.json';
 import launchCaptures from '../fixtures/launch-output-captures.json';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
@@ -836,6 +837,36 @@ describe('reportSessionLaunchFailure', () => {
       const tags = await sentTags(OUTPUT);
       expect(tags.output_class).toBe('command_not_found');
       expect(tags).not.toHaveProperty('other_from');
+      expect(tags).not.toHaveProperty('clear_shape');
+    });
+
+    // What the shell's clear looked like, so a host that draws it some new way is named
+    // by the first report (Sentry DESKTOP-2J could not say what came instead).
+    describe('clear_shape', () => {
+      const win10Pwsh = conptyWin10Captures.cells.find((cell) => cell.shell === 'pwsh7' && cell.conpty === 'inbox');
+      const prompt = 'C:\\Users\\dev\\project>cls & "C:\\Users\\dev\\.local\\bin\\claude.EXE"\r\n';
+
+      it('names Windows 10 inbox ConPTY\'s blank repaint', async () => {
+        if (!win10Pwsh) throw new Error('test setup: Windows 10 pwsh cell missing from the fixture');
+        expect(await sentTags(win10Pwsh.chunks.join(''))).toMatchObject({ output_class: 'other', clear_shape: 'blank_repaint' });
+      });
+
+      it('names rows of erases that no clear shape takes', async () => {
+        const repaint = '\x1b[?25l\x1b[H' + '\x1b[K\r\n'.repeat(29) + '\x1b[K\x1b[6;1H';
+        expect(await sentTags(prompt + repaint + 'agent text\r\n')).toMatchObject({ clear_shape: 'row_erases' });
+      });
+
+      it('names erase-scrollback (Windows 11 cmd)', async () => {
+        expect(await sentTags(prompt + '\x1b[?25l\x1b[3J\x1b[Hagent text\r\n')).toMatchObject({ clear_shape: 'ed3' });
+      });
+
+      it('names erase-display (a POSIX clear)', async () => {
+        expect(await sentTags('$ clear; claude\r\n\x1b[H\x1b[2J\x1b[3Jagent text\r\n')).toMatchObject({ clear_shape: 'ed2' });
+      });
+
+      it('says none when no clear came', async () => {
+        expect(await sentTags('$ claude\r\nsomething the agent printed before it left\r\n$ ')).toMatchObject({ clear_shape: 'none' });
+      });
     });
 
     it('adds nothing when the ring could not be read', () => {
@@ -1804,6 +1835,7 @@ describe('the session id capture reports', () => {
         exit_by: 'pty',
         output_class: 'other',
         other_from: 'unknown',
+        clear_shape: 'none',
         place: 'local',
         launcher: 'none',
         typed_route: 'none',
