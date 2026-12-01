@@ -81,12 +81,10 @@ async function waitForGuestReady(page: Page): Promise<void> {
  * Wait until a capture of the guest comes back with pixels.
  *
  * `waitForGuestReady` proves the guest answers a script, not that it has painted.
- * The pane's own capture of an annotation can come back empty, or never settle,
- * while a young guest has not produced its first frame, and it gives up after a
- * fixed number of tries (`CAPTURE_ATTEMPTS` in `useBrowserAnnotations.ts`). On a
- * runner busy with other Electron instances that budget can run out before the
- * first frame, and the annotation then has no picture to save. This is the same
- * read the pane makes, so passing it means the pane's first try can succeed.
+ * A capture of a young guest that has not produced its first frame can come back
+ * empty or never settle, and Send's own `capturePage()` (`compositeCapture`) has
+ * no bound, so a Send clicked on an unpainted guest can spin with no error. This
+ * is the same read Send makes, so passing it means Send's capture can return.
  */
 async function waitForGuestPainted(page: Page): Promise<void> {
   await expect.poll(
@@ -124,22 +122,6 @@ function countCapturePngs(tmpDir: string): number {
     total += fs.readdirSync(captures).filter((file) => file.endsWith('.png')).length;
   }
   return total;
-}
-
-/**
- * How many page captures the pane has saved for a task's annotation draft
- * (`<project>/.kangentic/browser-annotations/<taskId>/capture-<id>.png`).
- *
- * Each item that joins an annotation makes the pane capture the page once and
- * save it here, so an annotation that later scrolls away still goes with a
- * picture of it. The write is atomic (a `.tmp` file, then a rename), so a name
- * matching the pattern is a finished capture. These are not the Send
- * screenshots `countCapturePngs` counts, which live under `sessions/`.
- */
-function countDraftCaptures(tmpDir: string, taskId: string): number {
-  const draftFolder = path.join(tmpDir, '.kangentic', 'browser-annotations', taskId);
-  if (!fs.existsSync(draftFolder)) return 0;
-  return fs.readdirSync(draftFolder).filter((file) => /^capture-[0-9a-f]{16}\.png$/.test(file)).length;
 }
 
 /**
@@ -288,8 +270,7 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     await page.locator('[data-testid="browser-toggle"]').click();
     await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
     await waitForGuestReady(page);
-    // The annotation's own capture needs a painted guest. Without this, a guest
-    // that is slow to paint spends the pane's whole retry budget on empty frames.
+    // Send's own capture needs a painted guest, and it has no bound of its own.
     await waitForGuestPainted(page);
 
     await page.locator('[data-testid="browser-draw-toggle"]').click();
@@ -308,25 +289,35 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     // reads the session as it stands, so this is the state the click sends.
     await expect(page.locator('[data-testid="annotation-items-1"]')).toBeVisible({ timeout: 5000 });
 
-    // Adding the stroke makes the pane capture the page for the annotation
-    // (a second capturePage on the same guest, then a save). That capture runs
-    // on its own timeline, so a Send clicked straight after `fill` would run
-    // its own capturePage and guest scripts on top of it. Wait for it to land,
-    // so the click starts a Send with nothing else in flight on the guest.
+    // There is deliberately no wait here for the pane's own capture of the
+    // annotation (`browser-annotations/<taskId>/capture-<id>.png`).
     //
-    // The pane tries a capture up to four times, 3s each with 500ms between, so
-    // a capture that is going to land can take about 13.5s. The bound is that
-    // budget plus room for the save round trip, not a hope that it is fast. It
-    // stays under the project's 45s test timeout, so a miss fails by name.
-    await expect.poll(
-      () => countDraftCaptures(tmpDir, taskId),
-      {
-        message: "the drawn annotation's own page capture never reached the draft folder",
-        timeout: 20000,
-        intervals: [200, 500, 1000],
-      },
-    ).toBeGreaterThanOrEqual(1);
-
+    // Adding the stroke makes the pane capture the page for the annotation in
+    // the background, and an earlier version of this test waited for that file
+    // before clicking Send, so Send would not run its own capturePage on top of
+    // it. That wait could not be made reliable, and it checked nothing this test
+    // is about. The pane tries up to four times (3s each) and then gives up
+    // silently, with no signal that it has finished, so on a loaded CI runner
+    // "the file appears within N seconds" is a bet on the guest's speed. It cost a
+    // shard a first-attempt failure with a green retry.
+    //
+    // Nothing below reads that file. Send takes its own capture (compositeCapture
+    // in BrowserPane's handleSend), and the envelope's annotation, note and
+    // drawing come from the pane's state. The draft capture is only copied for
+    // an annotation that is out of the viewport (`captureAndSend` in
+    // browser.ts), which this stroke is not, and a missing one never fails a
+    // Send. What Send does need is a painted guest, which `waitForGuestPainted`
+    // above established.
+    //
+    // Coverage that moved: the file's storage (write, prune, discard, retire) is
+    // in `tests/unit/browser-annotation-drafts.test.ts`, and the pane's capture
+    // flow runs against a mocked capturePage in the UI tier. What no tier checks
+    // any more is a live guest's capture reaching that folder. It cannot be
+    // asserted after Send, because a landed Send removes the annotations and the
+    // draft is discarded with them.
+    //
+    // If a Send overlapping that capture ever matters, `readSendOutcome` below
+    // reports it by name ("still sending" or the pane's inline error).
     const sendButton = page.locator('[data-testid="browser-send"]');
     await expect(sendButton).toBeEnabled();
     await sendButton.click();
