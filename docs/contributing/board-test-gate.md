@@ -34,6 +34,12 @@ the `agent-stopped` mark, so a `main` that stays red cannot bounce a task foreve
 a person (a rebase conflict that needs judgment, a merge refused for anything but the missing review,
 the realign and main-checkout stops) ends on `Needs owner:` and stays in Merge.
 
+The merge deletes the PR's head branch. The worktree's own slug-hex branch reaches GitHub only when
+an agent pushes it, to run a probe workflow for example, so after the merge `/merge-pull-request`
+checks `origin/<branch>`. When `git cherry` shows every commit on it already in `main`, it deletes
+the branch. Otherwise it keeps the branch and reports it, which every squash merge does
+(`.claude/rules/scratch-probes.md`).
+
 The push to `main` that a merge makes does not run those checks again. `main` requires a PR to be
 up to date and PRs land by rebase, so the push carries the tree the PR's head already passed on, and
 the run's `Tree already tested` job passes it in seconds (`scripts/tested-tree.mjs`). A `/merge-back`

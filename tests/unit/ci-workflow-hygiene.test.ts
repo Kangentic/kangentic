@@ -1127,14 +1127,13 @@ function formatUnguarded(unguarded: CheckoutRef[]): string {
   return [
     'An actions/checkout ref: reads a workflow_dispatch input. A dispatch run has main\'s cache scope, and a',
     'free-text ref can name a fork\'s pull ref or commit. Add a dispatch-ref job that runs',
-    `scripts/verify-dispatch-ref.mjs and check out ${GUARDED_REF} (see app-nap-probe.yml):`,
+    `scripts/verify-dispatch-ref.mjs and check out ${GUARDED_REF} (see deploy-demo.yml):`,
     ...unguarded.map((checkout) => `  ${checkout.file}:${checkout.line} ref: ${checkout.ref}`),
   ].join('\n');
 }
 
 describe('a checkout never reads a workflow_dispatch input as its ref', () => {
   it('reads the dispatch inputs and checkout refs it is meant to check (proves the collectors still match)', () => {
-    expect(collectDispatchInputs('app-nap-probe.yml', readWorkflowSource('app-nap-probe.yml'))).toEqual(['ref']);
     expect(collectDispatchInputs('deploy-demo.yml', readWorkflowSource('deploy-demo.yml'))).toEqual(['ref']);
     expect(collectDispatchInputs('release.yml', readWorkflowSource('release.yml'))).toEqual(['version']);
     // Its ref input is declared under workflow_call only, and its dispatch declares none.
@@ -1143,7 +1142,7 @@ describe('a checkout never reads a workflow_dispatch input as its ref', () => {
     const guarded = readWorkflows().flatMap((workflow) => collectCheckoutRefs(workflow.name, workflow.source))
       .filter((checkout) => checkout.ref === GUARDED_REF)
       .map((checkout) => checkout.file);
-    expect(guarded.sort()).toEqual(['app-nap-probe.yml', 'deploy-demo.yml']);
+    expect(guarded).toEqual(['deploy-demo.yml']);
   });
 
   it('finds none unguarded in the real workflows', () => {
@@ -1162,16 +1161,16 @@ describe('a checkout never reads a workflow_dispatch input as its ref', () => {
     }
   });
 
-  it.each(['app-nap-probe.yml', 'deploy-demo.yml'])('catches inputs.ref put back into the real %s checkout', (workflowName) => {
-    const regressed = replaceExactly(readWorkflowSource(workflowName), `ref: ${GUARDED_REF}`, 'ref: ${{ inputs.ref }}');
-    const unguarded = findUnguardedDispatchRefs({ name: workflowName, source: regressed });
+  it('catches inputs.ref put back into the real deploy-demo.yml checkout', () => {
+    const regressed = replaceExactly(readWorkflowSource('deploy-demo.yml'), `ref: ${GUARDED_REF}`, 'ref: ${{ inputs.ref }}');
+    const unguarded = findUnguardedDispatchRefs({ name: 'deploy-demo.yml', source: regressed });
     expect(unguarded.map((checkout) => checkout.ref)).toEqual(['${{ inputs.ref }}']);
   });
 
-  it('catches the guard step dropped from the real app-nap-probe.yml', () => {
-    const regressed = replaceExactly(readWorkflowSource('app-nap-probe.yml'), GUARD_COMMAND, 'run: echo "sha=$REF" >> "$GITHUB_OUTPUT"');
-    expect(findMissingGuardJobs({ name: 'app-nap-probe.yml', source: regressed })).toEqual([
-      `app-nap-probe.yml: nothing runs ${GUARD_COMMAND}`,
+  it('catches the guard step dropped from the real deploy-demo.yml', () => {
+    const regressed = replaceExactly(readWorkflowSource('deploy-demo.yml'), GUARD_COMMAND, 'run: echo "sha=$REF" >> "$GITHUB_OUTPUT"');
+    expect(findMissingGuardJobs({ name: 'deploy-demo.yml', source: regressed })).toEqual([
+      `deploy-demo.yml: nothing runs ${GUARD_COMMAND}`,
     ]);
   });
 
