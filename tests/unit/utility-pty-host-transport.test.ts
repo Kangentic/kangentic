@@ -1186,6 +1186,24 @@ describe('UtilityPtyHostTransport', () => {
         expect(console.info).not.toHaveBeenCalledWith(expect.stringContaining('the OS did not run it'));
       });
 
+      // The tail keeps a held line for hours. Only one written while this beat waited says the
+      // host held its own loop, or one old hold would send every later OS stall again.
+      it('does not count a held line written before the beat was sent', async () => {
+        const { child, pingId } = await hostWithPingSent();
+        reply(child, pingId, null);
+        hostWrites(WATCHDOG_LINE);
+        await vi.advanceTimersByTimeAsync(5_000);
+        const nextPing = lastRequestId(child);
+        child.emit('message', { type: 'appNapState', state: 'held' });
+        await vi.advanceTimersByTimeAsync(11_500);
+        reply(child, nextPing, null);
+        hostWrites(GAP_LINE);
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+        expect(stallReports()).toHaveLength(0);
+        expect(console.info).toHaveBeenCalledWith(expect.stringContaining('the OS did not run it'));
+      });
+
       it('still reports when the host never said it held its activity', async () => {
         const { child, pingId } = await hostWithPingSent();
         child.emit('message', { type: 'appNapState', state: 'none' });

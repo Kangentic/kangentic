@@ -1513,7 +1513,33 @@ describe('RetrievalClient', () => {
       }
     });
 
-    async function readyWorker(): Promise<{ client: RetrievalClient; recordCrash: ReturnType<typeof vi.spyOn>; child: FakeChild }> {
+    // The gap re-arm's own firing is on time, and must not overwrite what the main-late one
+    // measured: DESKTOP-63 is triaged on this field.
+    it('keeps a main-late first firing\'s lateness when both ready re-arms are spent', async () => {
+      vi.useFakeTimers();
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { client, recordCrash, call, child } = startWorker();
+      try {
+        vi.setSystemTime(Date.now() + READY_TIMEOUT_MS);
+        expireReadyTimer();
+        writeNotScheduledLine(child);
+        expireReadyTimer();
+        expect(recordCrash).not.toHaveBeenCalled();
+
+        expireReadyTimer();
+
+        expect(recordCrash).toHaveBeenCalledTimes(1);
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '30s+', workerNotScheduled: true, appNapActivity: 'unreported' });
+        await expect(call).rejects.toThrow('did not start in time');
+      } finally {
+        client.dispose();
+        info.mockRestore();
+        warn.mockRestore();
+      }
+    });
+
+    async function readyWorker():Promise<{ client: RetrievalClient; recordCrash: ReturnType<typeof vi.spyOn>; child: FakeChild }> {
       const policy = new UtilityRestartPolicy({ service: 'test-retrieval', maxCrashes: 3 });
       const recordCrash = vi.spyOn(policy, 'recordCrash');
       const client = new RetrievalClient(policy);
