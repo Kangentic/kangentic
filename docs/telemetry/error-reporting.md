@@ -1565,7 +1565,7 @@ in one Sentry org, one triage surface.
   `[pty-host]` prefix, for its heartbeat stall). When its heartbeat stops for about
   5 s, it writes `[retrieval-worker] event loop held 5 s in <step>` straight to stderr, naming the
   innermost `timeSyncWork` span that was running (or `outside any labelled step` when none was), so
-  the line is in the stderr tail by the 15 s kill. Every handler's synchronous slice runs inside a
+  the line is in the stderr tail by the kill, 15 s or later. Every handler's synchronous slice runs inside a
   `method:<name>` span, and each agent's transcript parse has one of its own
   (`transcript:parse-codex`, or `transcript:read-goose` and `transcript:read-opencode` for the two
   agents that read a database),
