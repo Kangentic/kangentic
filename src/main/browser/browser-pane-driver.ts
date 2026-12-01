@@ -114,7 +114,7 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
  * (decision 44 says what was measured). The agent still gets the error's own
  * answer, which names the cause.
  */
-export type UnavailableCaptureShape = 'cpu_limited';
+type UnavailableCaptureShape = 'cpu_limited';
 
 function unavailableCaptureShape(error: unknown): UnavailableCaptureShape | null {
   if (isScreenshotTimeout(error) && isCpuLimitedTimeout(error.hostState, error.cpuSpeedLimit)) return 'cpu_limited';
@@ -191,8 +191,9 @@ function isCaptureRefusal(error: unknown): error is CaptureRefusalShape {
  * 5 speed-limit buckets is the bound in principle for a timeout, a handful in
  * practice. On a CPU the OS keeps throttling the speed limit moves often, so it is
  * the tag most likely to spend new keys. The display server is fixed for a run, so
- * it adds no key within one. A
- * refusal has 4 surfaces (a lane has no bound) and 14 request shapes x 2 size
+ * it adds no key within one.
+ *
+ * A refusal has 4 surfaces (a lane has no bound) and 14 request shapes x 2 size
  * sources, again a handful in practice. The 14 are 9 with a clip (3 targets x 3
  * override states) and 5 without: a viewport or a full page with the override on or
  * unknown, and the unplanned full page with it off. Every key counts toward the chokepoint's

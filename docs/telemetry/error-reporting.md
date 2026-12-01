@@ -693,12 +693,8 @@ in one Sentry org, one triage surface.
     so Linux always reads `unknown`, and so does a run whose limit never changed. `unknown` never
     means unthrottled. It came after the 0.62.0 Windows event, whose trail was about 100
     `speed-limit-change` crumbs, one every 1 to 2 s, that filled main's ring and evicted every
-    other crumb (see the breadcrumbs section). A timeout the computer caused is counted, not
-    sent: on a visible host under a limit below half (`cpu_limited`), the agent is told the
-    computer is limiting the processor, and the driver sends `browser_capture_unavailable` to
-    Aptabase instead (see Counted, not reported). Seven 0.63.0 to 0.67.0 events had that shape.
-    Decision 44 could not reproduce it with efficiency mode on Kangentic's own processes, on NVIDIA
-    and AMD graphics; the Intel graphics every event ran on is untested. None is a new data class: the `electron`
+    other crumb (see the breadcrumbs section). A timeout on a visible host under a limit below
+    half is counted, not sent (see Counted, not reported). None is a new data class: the `electron`
     breadcrumbs already carry power events and window focus with their timestamps (the
     speed-limit crumb included, until this change), the two hold tags describe Kangentic's own
     calls, and the display server and the speed-limit bucket are few-value facts about the
