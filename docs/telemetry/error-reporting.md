@@ -1683,7 +1683,9 @@ in one Sentry org, one triage surface.
   cursor home, Windows 10's ConPTY), `row_erases` (three or more blank rows after printable output
   that end some other way, so no shape took them), or `none`. DESKTOP-2J's tags said the handoff
   never came and not what came instead. That machine's Windows 10 host sends the blank repaint,
-  which now reads `blank_repaint`.
+  which now reads `blank_repaint`. A PowerShell launch on Windows 11 can read it too: on build 26300,
+  PowerShell 7.7 and 5.1 drew `Clear-Host`'s blank rows 12 bytes ahead of its `\x1b[3J`
+  (`launch-output-captures.json`), so the word alone does not prove a Windows 10 host.
 
   A `command_not_found` from PowerShell or cmd, which quote the term they could not run, adds
   `unrecognized_term`. The term is compared on the machine with main's copy of the typed line
