@@ -146,7 +146,9 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
      bare probe window passed on it. Never set the host's to `false`: that works, and flips
      Kangentic's own `visibilityState` four times inside one capture. Measured on Electron 45 from a
      live agent on fresh parked panes: covered and minimized captures in under 200 ms, on a plain
-     capture, a full page, png, jpeg and an element, with no visibility change. It must overlap: one
+     capture, a full page, png, jpeg and an element, with no visibility change. A minimized Browser
+     pop-out captured too, for 12 minutes and after a navigation, so no capture is refused for
+     one (decision 44). It must overlap: one
      call fired first hung every shape but the plain one on a minimized host. It stays off a host
      hidden outright (`win.hide()`, so the quit path and macOS Cmd+H), where `capturePage` itself never
      settles and its count would leak. On Linux a born-parked pane captured in under 40 ms on X11
@@ -156,6 +158,11 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
      macOS is unmeasured.
   2. `captureScreenshot` races the command against `SCREENSHOT_TIMEOUT_MS` (`cdp/cdp.ts`). This is
      the backstop for whatever the hold does not reach. Do not remove it on the strength of the hold.
+     A timeout on a visible host while the OS holds the CPU below half speed tells the agent so, and
+     `withGuest` counts it (`browser_capture_unavailable`) instead of reporting it. Efficiency mode
+     on Kangentic's own processes did not reproduce it on NVIDIA and AMD graphics (every capture
+     under 120 ms), and Chromium lifts the guest out of efficiency mode itself once the hold shows
+     it. The Intel graphics every event ran on is untested (decision 44).
      The hold cannot help a subtree that is not drawn, so nothing that hides a pane uses
      `visibility: hidden`: the Backlog view hides the board's overlay with `opacity-0` and `inert`.
   No drive is refused for a minimized host: `withGuest` used to, at every tier, and that stopped
@@ -314,7 +321,9 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   the report names the surface, the host window, the hold, whether the hold's calls on each side
   returned (`host_hold`, `guest_hold`), the time since the last wake, the display server
   (`display_server`, from `--ozone-platform`, never an env value), and the latest CPU speed limit
-  (`cpu_speed_limit`, bucketed, `unknown` with none recorded).
+  (`cpu_speed_limit`, bucketed, `unknown` with none recorded). It also pins that a visible host
+  under a limit below half is counted once per surface per run and not reported, and that a
+  minimized host under the same limit still reports.
   `tests/e2e/browser-parked-capture.spec.ts` opens a pane through `open_pane` as the task's own
   agent, so its window is born parked, asserts `list_panes` reads `parked`, and captures it, then
   captures again once the user's click un-parks it. On CI that is the X11 measurement under xvfb,

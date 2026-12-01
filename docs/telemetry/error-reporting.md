@@ -693,7 +693,12 @@ in one Sentry org, one triage surface.
     so Linux always reads `unknown`, and so does a run whose limit never changed. `unknown` never
     means unthrottled. It came after the 0.62.0 Windows event, whose trail was about 100
     `speed-limit-change` crumbs, one every 1 to 2 s, that filled main's ring and evicted every
-    other crumb (see the breadcrumbs section). None is a new data class: the `electron`
+    other crumb (see the breadcrumbs section). A timeout the computer caused is counted, not
+    sent: on a visible host under a limit below half (`cpu_limited`), the agent is told the
+    computer is limiting the processor, and the driver sends `browser_capture_unavailable` to
+    Aptabase instead (see Counted, not reported). Seven 0.63.0 to 0.67.0 events had that shape.
+    Decision 44 could not reproduce it with efficiency mode on Kangentic's own processes, on NVIDIA
+    and AMD graphics; the Intel graphics every event ran on is untested. None is a new data class: the `electron`
     breadcrumbs already carry power events and window focus with their timestamps (the
     speed-limit crumb included, until this change), the two hold tags describe Kangentic's own
     calls, and the display server and the speed-limit bucket are few-value facts about the
@@ -2320,6 +2325,13 @@ this".
 
 ## Counted, not reported
 
+- **A Browser pane capture the computer stopped is counted, not reported.** `withGuest`
+  (`src/main/browser/browser-pane-driver.ts`) sends a `ScreenshotNotComposited` whose cause is the
+  computer and not the app to Aptabase as `browser_capture_unavailable`, with `shape` and the
+  capture's `surface`, once per pair per run, and never to Sentry. `cpu_limited` is a visible host
+  while the OS held the CPU below half speed (`isCpuLimitedTimeout` in `cdp/cdp.ts`). Every other
+  timeout still reports with its eight tags. The agent gets the error's own message either way.
+  Decision 44 in `docs/architecture/embedded-browser/decision-log.md` holds the measurement.
 - **User-configuration errors are a deliberate exclusion.** `reportHandledError`
   early-returns on a `UserConfigurationError` (`src/shared/user-configuration-error.ts`). A
   missing agent CLI (`AgentCliNotFoundError`) is the user's environment, not a defect we can ship

@@ -22,8 +22,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
-const { reportHandledError, commandFault, buildFault, transportFault, queueFault } = vi.hoisted(() => ({
+const { reportHandledError, trackEvent, commandFault, buildFault, transportFault, queueFault } = vi.hoisted(() => ({
   reportHandledError: vi.fn(),
+  trackEvent: vi.fn(),
   commandFault: { error: null as unknown },
   buildFault: { error: null as unknown },
   transportFault: { error: null as unknown },
@@ -31,6 +32,12 @@ const { reportHandledError, commandFault, buildFault, transportFault, queueFault
 }));
 
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));
+
+// The Aptabase count a capture the computer stopped takes instead of a report.
+vi.mock('../../src/main/analytics/analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/analytics/analytics')>()),
+  trackEvent,
+}));
 
 vi.mock('electron', () => ({
   webContents: { fromId: vi.fn() },
@@ -141,7 +148,12 @@ import {
 import { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
 import type { BrowserToolDependencies } from '../../src/main/agent/mcp-http/browser-tools';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import { browserDriverReporter, withGuest, type DriverResult } from '../../src/main/browser/browser-pane-driver';
+import {
+  browserDriverReporter,
+  resetUnavailableCaptureCountForTests,
+  withGuest,
+  type DriverResult,
+} from '../../src/main/browser/browser-pane-driver';
 import { browserPaneRegistry } from '../../src/main/browser/browser-pane-registry';
 import { popOutWindowManager } from '../../src/main/pop-out/pop-out-window-manager';
 import { resetGuestDriveQueuesForTests } from '../../src/main/browser/guest-drive-queue';
@@ -154,6 +166,8 @@ function reportedTags(): Record<string, string> {
 
 beforeEach(() => {
   reportHandledError.mockClear();
+  trackEvent.mockClear();
+  resetUnavailableCaptureCountForTests();
   commandFault.error = null;
   buildFault.error = null;
   transportFault.error = null;
@@ -468,23 +482,64 @@ describe('withGuest reports a driver failure', () => {
     // DESKTOP-46's 0.62.0 event ran while the OS throttled the CPU, and no report
     // said by how much. The latest speed-limit-change value rides the report.
     describe('names the CPU speed limit the OS last advertised', () => {
-      async function timeOutPaneCapture(): Promise<void> {
+      async function timeOutPaneCapture(
+        visibility: 'showing' | 'parked' = 'showing',
+        hostWindow = { isMinimized: () => false, isVisible: () => true },
+      ): Promise<DriverResult<unknown>> {
         browserPaneRegistry.detachAll();
         browserPaneRegistry.register({
-          handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null, visibility: 'showing',
+          handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null, visibility,
         });
         vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(true) as never);
-        vi.mocked(BrowserWindow.fromWebContents).mockReturnValue({ isMinimized: () => false, isVisible: () => true } as never);
+        vi.mocked(BrowserWindow.fromWebContents).mockReturnValue(hostWindow as never);
         const result = await captureUntilTimeout();
         expect(result).toMatchObject({ ok: false, error: { kind: 'driver-error' } });
+        return result;
       }
+
+      // Seven DESKTOP-46 events on three installs: a visible host under a limit below
+      // half. Efficiency mode on Kangentic's own processes did not reproduce it
+      // (decision 44), so the agent is told why and the shape is counted, not sent.
+      it('counts a timeout on a visible host under a limit below half, sends nothing, and tells the agent why', async () => {
+        noteCpuSpeedLimit(30);
+
+        const result = await timeOutPaneCapture();
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(trackEvent).toHaveBeenCalledTimes(1);
+        expect(trackEvent).toHaveBeenCalledWith('browser_capture_unavailable', { shape: 'cpu_limited', surface: 'pane' });
+        expect(result.ok ? '' : result.error.detail).toContain('limiting the processor to under half its speed');
+      });
+
+      it('counts a parked pane the same way, once per surface per run however often the agent retries', async () => {
+        noteCpuSpeedLimit(30);
+
+        await timeOutPaneCapture('parked');
+        await timeOutPaneCapture('parked');
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(trackEvent).toHaveBeenCalledTimes(1);
+        expect(trackEvent).toHaveBeenCalledWith('browser_capture_unavailable', { shape: 'cpu_limited', surface: 'parked' });
+      });
+
+      it('still reports a minimized host under the same limit, since the limit alone is not the visible shape', async () => {
+        noteCpuSpeedLimit(30);
+
+        const result = await timeOutPaneCapture('parked', { isMinimized: () => true, isVisible: () => true });
+
+        expect(trackEvent).not.toHaveBeenCalled();
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', host_window: 'minimized', cpu_speed_limit: '<50' });
+        expect(result.ok ? '' : result.error.detail).not.toContain('processor');
+      });
 
       it('tags a throttled CPU with the bucket of its latest limit', async () => {
         noteCpuSpeedLimit(40);
         noteCpuSpeedLimit(62);
 
-        await timeOutPaneCapture();
+        const result = await timeOutPaneCapture();
 
+        expect(trackEvent).not.toHaveBeenCalled();
         expect(reportHandledError).toHaveBeenCalledTimes(1);
         expect(reportedTags()).toMatchObject({
           error_name: 'ScreenshotNotComposited',
@@ -493,6 +548,7 @@ describe('withGuest reports a driver failure', () => {
           hold: 'armed',
           cpu_speed_limit: '50-74',
         });
+        expect(result.ok ? '' : result.error.detail).not.toContain('processor');
       });
 
       it('tags unknown when no speed-limit-change arrived this run', async () => {
@@ -633,8 +689,10 @@ describe('withGuest reports a driver failure', () => {
     // The error's name is in the reported set, so it still reports. What the guard
     // decides is whether its fields may become tags. A hold settlement outside the
     // fixed set (page or user text) must never ride into a tag.
-    const WELL_FORMED_TIMEOUT = { hold: 'armed', hostState: 'visible', hostHold: 'settled', guestHold: 'settled' };
+    const WELL_FORMED_TIMEOUT = { hold: 'armed', hostState: 'visible', hostHold: 'settled', guestHold: 'settled', cpuSpeedLimit: 'unknown' };
     const WRONG_TIMEOUT_SHAPES: { label: string; fields: Record<string, unknown> }[] = [
+      { label: 'a cpuSpeedLimit outside its set', fields: { ...WELL_FORMED_TIMEOUT, cpuSpeedLimit: 'bogus' } },
+      { label: 'no cpuSpeedLimit', fields: { ...WELL_FORMED_TIMEOUT, cpuSpeedLimit: undefined } },
       { label: 'a hostHold outside its set', fields: { ...WELL_FORMED_TIMEOUT, hostHold: 'bogus' } },
       { label: 'a guestHold outside its set', fields: { ...WELL_FORMED_TIMEOUT, guestHold: 'bogus' } },
       { label: 'no hostHold', fields: { ...WELL_FORMED_TIMEOUT, hostHold: undefined } },
