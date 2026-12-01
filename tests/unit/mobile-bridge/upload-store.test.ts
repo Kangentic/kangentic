@@ -136,6 +136,29 @@ describe('UploadStore: per-device caps', () => {
   });
 });
 
+describe('UploadStore: a begin whose folder cannot be made', () => {
+  it('counts nothing against the device, so failures never lock it out of the count cap', async () => {
+    // A file where the `.kangentic` folder goes, so no upload folder can be made under it.
+    const blocker = path.join(projectPath, '.kangentic');
+    fs.writeFileSync(blocker, 'not a folder');
+    for (let index = 0; index < MAX_UPLOADS_PER_DEVICE; index += 1) {
+      await expect(begin(1)).rejects.toThrow();
+    }
+
+    fs.rmSync(blocker, { force: true });
+    expect(await begin(1)).not.toBeNull();
+  });
+});
+
+describe('UploadStore: the name shown for an upload', () => {
+  it('is one line with no folder, bounded, and never empty', async () => {
+    // A task stores this name for the attachment, so the phone's text is not taken as it came.
+    expect((await mustBegin(1, 'device-1', 'C:\\dir\\a\u0007b\n.jpg')).displayName).toBe('ab.jpg');
+    expect((await mustBegin(1, 'device-1', ' \n ')).displayName).toBe('upload');
+    expect((await mustBegin(1, 'device-1', 'x'.repeat(300))).displayName).toHaveLength(255);
+  });
+});
+
 describe('UploadStore: begins that arrive together', () => {
   it('cannot pass the count cap when fired without awaiting', async () => {
     const outcomes = await Promise.all(Array.from({ length: MAX_UPLOADS_PER_DEVICE * 2 }, () => store.begin({ deviceId: 'device-1', projectId: 'proj-1', projectPath, filename: 'a.bin', sizeBytes: 1 })));

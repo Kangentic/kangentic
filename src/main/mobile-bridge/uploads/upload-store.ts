@@ -277,8 +277,8 @@ export class UploadStore {
     try {
       await fs.writeFile(path.join(upload.folderPath, PASTED_MARKER), new Date(upload.pastedAt).toISOString());
     } catch (error) {
-      // The paste already happened. Without the marker only a sweep after a restart can remove the folder
-      // before its 7 days, a day after it began, which the agent may not have opened yet.
+      // The paste goes ahead. Without the marker, a sweep after a restart reads the upload as unused and
+      // removes it a day after it began rather than after its 7 days, perhaps before the agent opens it.
       mobileBridgeReporter.report(error, { tags: { stage: 'upload_pasted_marker' } });
     }
   }
