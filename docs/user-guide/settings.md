@@ -242,6 +242,7 @@ These are global-only settings that apply to the entire app.
 
 | Setting | Description |
 |---------|-------------|
+| Automatic updates | On by default. Kangentic restarts into a downloaded update by itself once no agent is working and the computer has had no input for 15 minutes, and installs it on a normal quit on Windows and macOS. Where installing asks for a password it waits for Restart to update. Off, it still checks and downloads, and installs only when you choose. The Updates page header shows the same switch. |
 | Max Concurrent Sessions | Limit how many agents can run at the same time. A request past the limit waits in the [Session Queue](sessions-and-worktrees.md#session-queue). |
 | Auto-Focus Idle Sessions | Automatically switch the bottom panel to idle sessions. Idle tabs stay highlighted either way. |
 | Auto-Resume Agents on Restart | Resume agent sessions that were running when the project last closed. Turn off if resuming many at once slows your machine. |
