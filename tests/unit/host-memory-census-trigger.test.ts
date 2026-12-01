@@ -122,6 +122,8 @@ describe('the low-memory census trigger', () => {
           hasLiveSession: true,
           bytes: 1024 ** 3,
           count: 1,
+          earlierSession: { bytes: 1024 ** 3, count: 1 },
+          parentGone: { bytes: 0, count: 0 },
           detail: [{ label: 'node vite', bytes: 1024 ** 3, predatesSession: true, linkBroken: false }],
         }],
       }),

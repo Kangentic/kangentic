@@ -8,7 +8,9 @@
  * the open projects, the way the startup sweep does (`runTerminalTaskSweep`):
  * an archived task, or one in a To Do or Done column, is terminal; any other
  * column is mid-board; a tag no open project knows is unknown (a Command
- * Terminal's and a workflow agent's own ids land there too). The tags are
+ * Terminal's and a workflow agent's own ids land there too). Beside a live
+ * session, the group is also split by whether an earlier session started a
+ * process or its launcher exited (`BESIDE_SESSION_SPLIT`). The tags are
  * then dropped, and only buckets leave: one event per spell
  * (`reportHostMemoryCensus`) and the `host_memory_census` scope context, so
  * the next crash carries it too. Never a pid, a name or a task id.
@@ -22,7 +24,7 @@
  * transport (`requestHostMemoryCensus`), not through the session manager.
  */
 
-import type { CensusDetail, CensusSum, HostMemoryCensusRequest, HostMemoryCensusResult } from '../pty/process-tag/memory-census';
+import type { CensusDetail, CensusSum, CensusTaggedSum, HostMemoryCensusRequest, HostMemoryCensusResult } from '../pty/process-tag/memory-census';
 import { getOpenProjectDb, openProjectDbIds } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
@@ -104,6 +106,26 @@ export type CensusGroup = (typeof CENSUS_GROUPS)[number];
 /** What a census event carries: buckets only. A type alias, so it fits a `Record<string, string>`. */
 export type HostMemoryCensusTags = Record<string, string>;
 
+/**
+ * `mid_board_beside_session` split by who started each process (Sentry
+ * DESKTOP-62): an earlier session of the live task (reading 1, earlier agent
+ * copies), or this session's work whose launcher exited (reading 2, a census
+ * miscount). The two are disjoint, and the rest of the group is this session's
+ * linked work. Only this group is split.
+ */
+const BESIDE_SESSION_SPLIT = [
+  { part: 'earlier_session', sumOf: (tagged: CensusTaggedSum) => tagged.earlierSession },
+  { part: 'parent_gone', sumOf: (tagged: CensusTaggedSum) => tagged.parentGone },
+] as const;
+
+/** The one group `BESIDE_SESSION_SPLIT` splits. */
+const SPLIT_GROUP = 'mid_board_beside_session' satisfies CensusGroup;
+
+/** The tag key of one part of the split, for `bucketCensus` and `censusLine` alike. */
+function splitTagKey(part: (typeof BESIDE_SESSION_SPLIT)[number]['part'], unit: 'gb' | 'count'): string {
+  return `${SPLIT_GROUP}_${part}_${unit}`;
+}
+
 /** The group a tagged sum falls in, by its task's standing. */
 function taggedGroupOf(standing: CensusTaskStanding, hasLiveSession: boolean): CensusGroup {
   if (standing === 'terminal') return 'terminal_task';
@@ -123,23 +145,42 @@ export function bucketCensus(result: HostMemoryCensusResult, classify: (taskId: 
     unknown_tag: { bytes: 0, count: 0 },
     other_same_user: result.otherSameUser,
   };
+  const splitSums = BESIDE_SESSION_SPLIT.map(() => ({ bytes: 0, count: 0 }));
   for (const tagged of result.tagged) {
     const group = taggedGroupOf(classify(tagged.taskId), tagged.hasLiveSession);
     sums[group].bytes += tagged.bytes;
     sums[group].count += tagged.count;
+    if (group !== SPLIT_GROUP) continue;
+    BESIDE_SESSION_SPLIT.forEach(({ sumOf }, index) => {
+      const partSum = sumOf(tagged);
+      splitSums[index].bytes += partSum.bytes;
+      splitSums[index].count += partSum.count;
+    });
   }
   const tags: HostMemoryCensusTags = { census: result.failed ? 'failed' : 'ok' };
   for (const group of CENSUS_GROUPS) {
     tags[`${group}_gb`] = bucketCensusBytes(sums[group].bytes);
     tags[`${group}_count`] = bucketCensusCount(sums[group].count);
   }
+  BESIDE_SESSION_SPLIT.forEach(({ part }, index) => {
+    tags[splitTagKey(part, 'gb')] = bucketCensusBytes(splitSums[index].bytes);
+    tags[splitTagKey(part, 'count')] = bucketCensusCount(splitSums[index].count);
+  });
   tags.unmeasured_count = bucketCensusCount(result.unmeasuredCount);
   return tags;
 }
 
-/** The census as one log line: `ok, kangentic 1-2 GB (1-4), live_pty ...`. Buckets only. */
+/**
+ * The census as one log line: `ok, kangentic 1-2 GB (1-4), live_pty ...`, with
+ * `mid_board_beside_session`'s split right after it. Buckets only.
+ */
 export function censusLine(tags: HostMemoryCensusTags): string {
-  const groups = CENSUS_GROUPS.map((group) => `${group} ${tags[`${group}_gb`]} GB (${tags[`${group}_count`]})`);
+  const groups = CENSUS_GROUPS.flatMap((group) => {
+    const entry = `${group} ${tags[`${group}_gb`]} GB (${tags[`${group}_count`]})`;
+    if (group !== SPLIT_GROUP) return [entry];
+    const split = BESIDE_SESSION_SPLIT.map(({ part }) => `${part} ${tags[splitTagKey(part, 'gb')]} GB (${tags[splitTagKey(part, 'count')]})`);
+    return [entry, ...split];
+  });
   return [tags.census, ...groups, `unmeasured ${tags.unmeasured_count}`].join(', ');
 }
 

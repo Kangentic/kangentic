@@ -33,6 +33,10 @@
  * only; no detail reaches Sentry. Only tagged groups carry detail: the Windows
  * reader reads a command line only for a tagged process, the one its scan
  * cleared for `PROCESS_VM_READ`, so an untagged row would come back unnamed.
+ *
+ * The same two flags each row carries are also summed over every process of
+ * each tag, since a group of 20 to 99 processes cannot be read from five rows.
+ * Those sizes and counts are what main sends.
  */
 
 import { subtreeOf } from './reap-plan';
@@ -81,6 +85,19 @@ export interface CensusTaggedSum<Row = CensusDetail> extends CensusSum {
   taskId: string;
   /** A PTY this host holds belongs to the task: the processes are beside its live session, not under it. */
   hasLiveSession: boolean;
+  /**
+   * Every process here whose `predatesSession` is true: an earlier session of
+   * the live task started it, whatever its parent link. Never a process with no
+   * creation time, and never one of a task with no live root.
+   */
+  earlierSession: CensusSum;
+  /**
+   * Every process here whose `linkBroken` is true and that is not in
+   * `earlierSession`: this session's work, or a process with no creation time,
+   * whose launcher exited. Disjoint from `earlierSession` on purpose, since an
+   * earlier agent that exited leaves every process it started link-broken too.
+   */
+  parentGone: CensusSum;
   /** Its largest processes, at most `CENSUS_DETAIL_LIMIT`. Absent from a host that predates the detail. */
   detail?: Row[];
 }
@@ -191,11 +208,22 @@ export function sumCensus(
     } else if (scanned.tagValue) {
       let sum = taggedSums.get(scanned.tagValue);
       if (!sum) {
-        sum = { taskId: scanned.tagValue, hasLiveSession: liveTaskIds.has(scanned.tagValue), bytes: 0, count: 0, detail: [] };
+        sum = {
+          taskId: scanned.tagValue,
+          hasLiveSession: liveTaskIds.has(scanned.tagValue),
+          bytes: 0,
+          count: 0,
+          earlierSession: emptySum(),
+          parentGone: emptySum(),
+          detail: [],
+        };
         taggedSums.set(scanned.tagValue, sum);
       }
       add(sum, bytes);
-      keepLargest(sum.detail!, candidateOf(scanned, bytes, scanned.tagValue));
+      const candidate = candidateOf(scanned, bytes, scanned.tagValue);
+      if (candidate.predatesSession === true) add(sum.earlierSession, bytes);
+      else if (candidate.linkBroken) add(sum.parentGone, bytes);
+      keepLargest(sum.detail!, candidate);
     } else {
       add(result.otherSameUser, bytes);
     }

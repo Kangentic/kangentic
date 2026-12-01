@@ -7,7 +7,7 @@
  * sent, it leaves the user's machine.
  */
 import { describe, expect, it } from 'vitest';
-import { censusDetailTargets, labelCensusDetail, sumCensus, type HostMemoryCensusResult } from '../../src/main/pty/process-tag/memory-census';
+import { CENSUS_DETAIL_LIMIT, censusDetailTargets, labelCensusDetail, sumCensus, type HostMemoryCensusResult } from '../../src/main/pty/process-tag/memory-census';
 import { censusHostMemory } from '../../src/main/pty/process-tag/tagged-reap';
 import {
   CENSUS_GROUPS,
@@ -171,6 +171,45 @@ describe('sumCensus detail', () => {
 
     expect(result.tagged[0].detail?.map((detailRow) => [detailRow.process.pid, detailRow.linkBroken])).toEqual([[500, true], [501, true], [502, false]]);
   });
+
+  // DESKTOP-62 installs report 20 to 99 processes beside a live session, so the
+  // five-row detail cannot say which reading holds. The flag sums must cover
+  // every process in the group, and stay disjoint, or a sweep reads an earlier
+  // agent's orphans as a census miscount.
+  it('sums every process by earlier session and parent gone, disjoint, not just the detail rows', () => {
+    const result = census(
+      [
+        row(10, 1, 1_000, { commitBytes: GB }),
+        row(11, 10, 1_100, { commitBytes: GB }),
+        // An untagged parent that is still running, so a child of it links normally.
+        row(50, 0, 100, { commitBytes: 0.01 * GB }),
+        // An earlier session's root and the newest one.
+        row(100, 11, 2_000, { tagValue: LIVE_TASK, commitBytes: GB }),
+        row(110, 11, 5_000, { tagValue: LIVE_TASK, commitBytes: GB }),
+        // The five largest: this session's, linked. They fill the detail.
+        ...[1_001, 1_002, 1_003, 1_004, 1_005].map((pid) => row(pid, 50, 6_000, { tagValue: LIVE_TASK, commitBytes: GB })),
+        // Earlier session, linked.
+        row(2_001, 50, 3_000, { tagValue: LIVE_TASK, commitBytes: 0.1 * GB }),
+        // Earlier session whose launcher exited: earlier only, never parent gone.
+        row(2_002, 4_242, 3_500, { tagValue: LIVE_TASK, commitBytes: 0.2 * GB }),
+        // This session, launcher exited.
+        row(3_001, 4_242, 7_000, { tagValue: LIVE_TASK, commitBytes: 0.3 * GB }),
+        // No creation time, launcher exited: never earlier, so parent gone.
+        row(3_002, 4_242, 0, { tagValue: LIVE_TASK, commitBytes: 0.05 * GB, startedAtMs: null }),
+        // This session, linked.
+        row(4_001, 50, 6_500, { tagValue: LIVE_TASK, commitBytes: 0.01 * GB }),
+      ],
+      [{ pid: 100, taskId: LIVE_TASK }, { pid: 110, taskId: LIVE_TASK }],
+    );
+    const live = result.tagged.find((tagged) => tagged.taskId === LIVE_TASK);
+
+    expect(live?.count).toBe(10);
+    expect(live?.detail).toHaveLength(CENSUS_DETAIL_LIMIT);
+    expect(live?.earlierSession.count).toBe(2);
+    expect(live?.earlierSession.bytes).toBeCloseTo(0.3 * GB);
+    expect(live?.parentGone.count).toBe(2);
+    expect(live?.parentGone.bytes).toBeCloseTo(0.35 * GB);
+  });
 });
 
 describe('labelCensusDetail', () => {
@@ -234,10 +273,20 @@ describe('bucketCensus', () => {
       unknown_tag_gb: '<0.5',
       other_same_user_gb: '4-8',
       unmeasured_count: '1-4',
+      // 300 is the live task's own server, started this session, its launcher gone.
+      mid_board_beside_session_earlier_session_gb: '0',
+      mid_board_beside_session_earlier_session_count: '0',
+      mid_board_beside_session_parent_gone_gb: '<0.5',
+      mid_board_beside_session_parent_gone_count: '1-4',
     });
+    // The split is mid_board_beside_session's alone: no other group gains a key.
     expect(Object.keys(tags).sort()).toEqual([
       'census',
       ...CENSUS_GROUPS.flatMap((group) => [`${group}_gb`, `${group}_count`]),
+      'mid_board_beside_session_earlier_session_gb',
+      'mid_board_beside_session_earlier_session_count',
+      'mid_board_beside_session_parent_gone_gb',
+      'mid_board_beside_session_parent_gone_count',
       'unmeasured_count',
     ].sort());
     const sent = JSON.stringify(tags);
@@ -252,7 +301,58 @@ describe('bucketCensus', () => {
 
     expect(line).toMatch(/^ok, kangentic 0\.5-1 GB \(1-4\), live_pty 1-2 GB \(1-4\), kangentic_children 0\.5-1 GB \(1-4\), /);
     for (const group of CENSUS_GROUPS) expect(line).toContain(`${group} `);
+    expect(line).toContain('mid_board_beside_session <0.5 GB (1-4), earlier_session 0 GB (0), parent_gone <0.5 GB (1-4), mid_board_no_session ');
     expect(line).not.toContain(MID_BOARD_TASK);
+  });
+
+  it('leaves the split at zero when only a parked or a Done task holds flagged processes', () => {
+    const withoutBesideSession = processTable().filter((processRow) => processRow.pid !== 300);
+    const summed = sumCensus(withoutBesideSession, { electronPids: new Set([10, 11]), liveRoots: [{ pid: 100, taskId: LIVE_TASK }] });
+    // The parked task's 400 and the Done task's 500 have lost their parents.
+    expect(summed.tagged.find((tagged) => tagged.taskId === MID_BOARD_TASK)?.parentGone.count).toBe(1);
+    expect(summed.tagged.find((tagged) => tagged.taskId === DONE_TASK)?.parentGone.count).toBe(1);
+
+    const tags = bucketCensus(summed, standingOf);
+
+    expect(tags).toMatchObject({
+      mid_board_beside_session_earlier_session_gb: '0',
+      mid_board_beside_session_earlier_session_count: '0',
+      mid_board_beside_session_parent_gone_gb: '0',
+      mid_board_beside_session_parent_gone_count: '0',
+    });
+  });
+
+  // A regression here loses the DESKTOP-62 reading: how much of the beside-session
+  // memory is earlier agent copies versus this session's orphaned work. Each live
+  // task's sums must add up, and no other group's sums may leak in.
+  it('adds every live task\'s earlier and parent-gone sums into the split, and no other group\'s', () => {
+    const none = { bytes: 0, count: 0 };
+    const result: HostMemoryCensusResult = {
+      supported: true,
+      failed: false,
+      kangentic: none,
+      livePty: none,
+      kangenticChildren: none,
+      tagged: [
+        // Each alone buckets lower than the pair: 1.5 GB is '1-2', 3 GB is '2-4'; 3 is '1-4', 6 is '5-19'.
+        { taskId: LIVE_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 } },
+        { taskId: MID_BOARD_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 } },
+        // Another group's sums, large enough to change a bucket if they leaked in.
+        { taskId: DONE_TASK, hasLiveSession: true, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 } },
+        { taskId: UNKNOWN_TASK, hasLiveSession: false, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 } },
+      ],
+      otherSameUser: none,
+      unmeasuredCount: 0,
+    };
+
+    expect(bucketCensus(result, standingOf)).toMatchObject({
+      mid_board_beside_session_gb: '4-8',
+      mid_board_beside_session_count: '5-19',
+      mid_board_beside_session_earlier_session_gb: '2-4',
+      mid_board_beside_session_earlier_session_count: '5-19',
+      mid_board_beside_session_parent_gone_gb: '2-4',
+      mid_board_beside_session_parent_gone_count: '5-19',
+    });
   });
 
   it('says a failed census failed, with every group empty', () => {
@@ -337,9 +437,13 @@ describe('censusHostMemory in the host', () => {
 
     // Never Kangentic's own processes or what runs under a live PTY.
     expect(described.sort((first, second) => first - second)).toEqual([300, 400, 401, 500, 600]);
-    expect(result.tagged.find((tagged) => tagged.taskId === LIVE_TASK)?.detail).toEqual([
+    const live = result.tagged.find((tagged) => tagged.taskId === LIVE_TASK);
+    expect(live?.detail).toEqual([
       { label: 'label-300', bytes: 0.4 * GB, predatesSession: false, linkBroken: true },
     ]);
+    // The flag sums ride the host's answer, not only the pure sum.
+    expect(live?.parentGone).toEqual({ bytes: 0.4 * GB, count: 1 });
+    expect(live?.earlierSession).toEqual({ bytes: 0, count: 0 });
     const answered = JSON.stringify(result);
     // Every shifted pid reads 1000000xx.
     expect(answered).not.toContain('1000000');

@@ -2098,7 +2098,14 @@ in one Sentry org, one triage surface.
   - One `info` event per spell, `Host memory census at low commit` (fingerprint `host-memory-census`),
     whose tags are `census` (`ok` or `failed`), a `<group>_gb` and a `<group>_count` for each of
     `kangentic`, `live_pty`, `kangentic_children`, `mid_board_beside_session`,
-    `mid_board_no_session`, `terminal_task`, `unknown_tag` and `other_same_user`, and `unmeasured_count` (same-user processes whose commit could not be read). Sizes read `0`,
+    `mid_board_no_session`, `terminal_task`, `unknown_tag` and `other_same_user`, and `unmeasured_count` (same-user processes whose commit could not be read).
+    `mid_board_beside_session` alone is also split, over every process in it, into
+    `mid_board_beside_session_earlier_session_gb` and `_count` (created before the task's newest live
+    PTY root, so an earlier session started it) and `mid_board_beside_session_parent_gone_gb` and
+    `_count` (its parent pid names no listed process or a younger one, and it is not in the earlier
+    sum). The two are disjoint, because an earlier agent that exited leaves everything it started
+    without a parent too. What is left of the group is this session's work, still linked. A process
+    with no creation time is never in the earlier sum. Sizes read `0`,
     `<0.5`, `0.5-1`, `1-2`, `2-4`, `4-8`, `8-16`, `16-32` or `32+` GB, and counts `0`, `1-4`, `5-19`,
     `20-99` or `100+`. The same tags go on the ambient scope as the `host_memory_census` context, so
     the next crash carries them, and `correctNativeCrashEvent` prunes it with `host_memory`. No pid,
@@ -2118,7 +2125,11 @@ in one Sentry org, one triage surface.
     root) and whether its parent is gone (the parent pid names no listed process, or a younger
     one). Main writes them as `[host-memory] census detail` lines, with an 8-character task prefix,
     to this computer's log only. `[host-memory]` is no breadcrumb tag, and nothing of the detail
-    reaches Sentry or the event.
+    reaches Sentry or the event. The installs on DESKTOP-62 reported 20 to 99 processes in that
+    group, which five rows cannot stand in for, so the host also sums every tagged process by the
+    same two flags (`earlierSession` and `parentGone` on each tag's sum). Those sums are the
+    `mid_board_beside_session_earlier_session_*` and `_parent_gone_*` buckets above: sizes and
+    counts only, never a label.
   - A dev build can take a census on demand with `kangentic_devtools_memory_census`, which logs the
     same lines and reports nothing. It classifies against its own instance's PTYs and database, so
     it measures a dogfood machine only when pointed at the main checkout's instance.
