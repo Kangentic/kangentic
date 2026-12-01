@@ -45,6 +45,7 @@ import { timeSyncWork } from '../../diagnostics/event-loop-lag';
 import { CHECKPOINT_TICK_LABEL } from './checkpoint-labels';
 import { passiveCheckpointInLoop } from './checkpoint-runner';
 import type { CheckpointRow } from './checkpoint-thread/protocol';
+import type { AppNapCheckResult } from '../../platform/app-nap-activity';
 import { awaitWriteTurn } from '../write-budget';
 import { prepareAnswer, type AnswerPrepareParams, type PreparedAnswer } from './answer-prepare';
 import { indexHandlers, type IndexMethods } from './index-methods';
@@ -134,6 +135,9 @@ export interface WorkerContext {
   vecLoadablePath?(): string | null;
   /** Tell main something changed that it did not ask about. */
   emit(event: RetrievalEventName, projectId: string, progress?: KnowledgeGraphBuildProgress): void;
+  /** Begin and end one App Nap activity of the worker's own (`worker-app-nap.ts`).
+   *  A context without it (the tests') answers unsupported. */
+  appNapSelfCheck?(): Promise<AppNapCheckResult>;
 }
 
 /** One project's row in the Knowledge Graph's Projects picker. */
@@ -195,6 +199,13 @@ export interface RetrievalMethods extends IndexMethods, TranscriptMethods, Archi
   'project.close': {
     params: { projectId: string };
     result: void;
+  };
+  /** macOS: begin and end one App Nap activity of the worker's own, for main's
+   *  self-check after boot (`app-nap-main.ts`). The packaged smoke reads the
+   *  line it logs as the proof koffi loads in this process on a Mac. */
+  'appNap.selfCheck': {
+    params: Record<string, never>;
+    result: AppNapCheckResult;
   };
   /** A PASSIVE checkpoint of each project database main has open, for both
    *  processes' writes: main's own auto-checkpoint is off while the worker is
@@ -405,6 +416,9 @@ export const retrievalHandlers: RetrievalHandlers = {
     // Only a context that ever read a graph has one to forget; never create one here.
     graphs.get(context)?.service.forget(projectId);
   },
+  'appNap.selfCheck': (_params, context) => (
+    context.appNapSelfCheck ? context.appNapSelfCheck() : { outcome: 'unsupported', errorName: null }
+  ),
   'graph.snapshot': ({ projectId, modelTag, summaryNamesOn, knownProjectionKey }, context) => (
     graphFor(context, summaryNamesOn).getSnapshotWire(projectId, modelTag, knownProjectionKey)
   ),

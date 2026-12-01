@@ -48,7 +48,11 @@ import {
   type ChokepointReporter,
 } from '../analytics/handled-report';
 import { isRuntimeDefect } from '../../shared/handled-error-copy';
+import { noteAppNapWorkerFailure } from '../analytics/run-state-tags';
+import { isProcessAppNapState, type AppNapCheckResult, type ProcessAppNapState } from '../platform/app-nap-activity';
+import { RETRIEVAL_APP_NAP_FAILURE_CODES } from './worker/protocol';
 import type {
+  AppNapHeldMessage,
   FromWorkerMessage,
   InitMessage,
   MethodParams,
@@ -132,6 +136,14 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
   private watchdogLinesAtLastMessage = 0;
   /** When the current checkpoint hold first failed a call without a kill, or null. */
   private checkpointHoldSince: number | null = null;
+  /** Whether main holds its App Nap activity, which the worker mirrors
+   *  (`worker/worker-app-nap.ts`). Sent in each fork's `init`, so a worker
+   *  started mid-turn holds one from its start. */
+  private appNapHeld = false;
+  /** The current worker's App Nap state as it last said, for its crash report:
+   *  a worker that is not answering cannot be asked. `unreported` from each
+   *  fork until the worker says, so one that never ran reads apart from `none`. */
+  private workerAppNapState: ProcessAppNapState = 'unreported';
 
   constructor(restartPolicy?: UtilityRestartPolicy) {
     super();
@@ -168,8 +180,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     const timeoutMs = options.timeoutMs === undefined ? INTERACTIVE_TIMEOUT_MS : options.timeoutMs;
     const requestId = this.nextRequestId++;
     return new Promise<MethodResult<Method>>((resolve, reject) => {
-      const timer = timeoutMs === null ? null : setTimeout(() => this.onTimeout(child, requestId, method), timeoutMs);
-      timer?.unref();
+      const timer = timeoutMs === null ? null : this.armCallTimer(child, requestId, method, timeoutMs, false);
       this.pending.set(requestId, { method, resolve: resolve as (result: unknown) => void, reject, timer });
       const message: RequestMessage<Method> = { type: 'request', id: requestId, method, params };
       try {
@@ -178,6 +189,50 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
         this.settle(requestId, new RetrievalUnavailableError('The retrieval worker exited'));
       }
     });
+  }
+
+  /**
+   * Main began or ended its App Nap activity (`index.ts` wraps the one its
+   * holder drives). The worker holds its own on the same edges. A worker that
+   * is not running hears it in its next `init`. Never forks.
+   */
+  setAppNapHeld(held: boolean): void {
+    if (this.appNapHeld === held) return;
+    this.appNapHeld = held;
+    const child = this.child;
+    if (!child) return;
+    const message: AppNapHeldMessage = { type: 'appNapHeld', held };
+    try {
+      child.postMessage(message);
+    } catch {
+      // report-ok: the worker is exiting; its replacement's init carries the value.
+    }
+  }
+
+  /**
+   * A call's timer. It runs on main, so a firing over `MAIN_TIMER_LATE_MS`
+   * late measured main's loop (held, or the app not scheduled), not the worker,
+   * and gets its budget once more, as the ready timer and the pty host's
+   * requests (`lateTimerGuard`) do. A reply that queued behind a late firing
+   * lands inside that second budget. The crash record keeps the later of the
+   * two firings' lateness, as the pty host's requests do (`lateBeforeRearmMs`),
+   * so a call whose first firing was late never reads as main on time.
+   */
+  private armCallTimer(
+    child: UtilityProcess,
+    requestId: number,
+    method: RetrievalMethod,
+    timeoutMs: number,
+    rearmed: boolean,
+    lateBeforeRearmMs = 0,
+  ): ReturnType<typeof setTimeout> {
+    const armedAt = Date.now();
+    const timer = setTimeout(() => {
+      const lateMs = Math.max(0, Date.now() - armedAt - timeoutMs);
+      this.onTimeout(child, requestId, method, { timeoutMs, lateMs, rearmed, lateBeforeRearmMs });
+    }, timeoutMs);
+    timer.unref();
+    return timer;
   }
 
   private ensureSpawned(): UtilityProcess | null {
@@ -202,6 +257,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       return null;
     }
     this.child = child;
+    this.workerAppNapState = 'unreported';
     // Whether the child launched at all, for a ready timeout's report: a worker
     // that never spawned is not one that spawned and stayed silent.
     let spawned = false;
@@ -241,6 +297,10 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     // event's `since_wake` tag tells a sleep from a held main.
     let readyTimer: ReturnType<typeof setTimeout> | null = null;
     let rearmed = false;
+    // How late the firing that re-armed it was. The report keeps the later of
+    // the two, so a first firing that measured a held main is never lost to an
+    // on-time second one (DESKTOP-63 is triaged on this field).
+    let lateBeforeRearmMs = 0;
     const armReadyTimer = (): void => {
       const armedAt = Date.now();
       readyTimer = setTimeout(() => {
@@ -256,6 +316,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       if (readySeen || child !== this.child) return;
       if (lateMs > MAIN_TIMER_LATE_MS && !rearmed) {
         rearmed = true;
+        lateBeforeRearmMs = lateMs;
         console.info(`[retrieval] the retrieval worker's ready timer fired ${Math.round(lateMs / 1000)} s late; main's loop did not run, waiting again`);
         armReadyTimer();
         return;
@@ -264,7 +325,8 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       this.restartPolicy.recordCrash(null, stderrTail, {
         cause: 'ready_timeout',
         spawned,
-        readyTimerLate: lateTimerBucket(lateMs),
+        readyTimerLate: lateTimerBucket(Math.max(lateMs, lateBeforeRearmMs)),
+        appNapActivity: this.workerAppNapState,
       });
       this.drop(new RetrievalUnavailableError('The retrieval worker did not start in time'));
     };
@@ -288,6 +350,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       projectsDir: PATHS.projectsDir,
       vecLoadablePath: vecLoadablePathOrNull(),
       checkpointThreadPath: unpacked(path.join(__dirname, CHECKPOINT_THREAD_BUNDLE)),
+      appNapHeld: this.appNapHeld,
     };
     child.postMessage(init);
     return child;
@@ -319,6 +382,11 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       reportRetrievalWorkerFailure(record);
       return;
     }
+    if (record.type === 'appNapState') {
+      // Checked, since a type does not survive the wire.
+      if (isProcessAppNapState(record.state)) this.workerAppNapState = record.state;
+      return;
+    }
     if (record.type === 'event') {
       this.emit('event', record.event, record.projectId, record.progress);
       return;
@@ -343,8 +411,19 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     else entry.resolve(result);
   }
 
-  private onTimeout(child: UtilityProcess, requestId: number, method: RetrievalMethod): void {
-    if (!this.pending.has(requestId) || child !== this.child) return;
+  private onTimeout(
+    child: UtilityProcess,
+    requestId: number,
+    method: RetrievalMethod,
+    timing: { timeoutMs: number; lateMs: number; rearmed: boolean; lateBeforeRearmMs: number },
+  ): void {
+    const entry = this.pending.get(requestId);
+    if (!entry || child !== this.child) return;
+    if (timing.lateMs > MAIN_TIMER_LATE_MS && !timing.rearmed) {
+      console.info(`[retrieval] ${method}'s timer fired ${Math.round(timing.lateMs / 1000)} s late; main's loop did not run, waiting again`);
+      entry.timer = this.armCallTimer(child, requestId, method, timing.timeoutMs, true, timing.lateMs);
+      return;
+    }
     if (this.heldInCheckpoint()) {
       // A PASSIVE checkpoint holds no write lock, and a held write lock is why a
       // stuck worker is killed. A kill would also throw the copy away, so the
@@ -365,7 +444,13 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     }
     // A stuck worker counts toward the crash cap, recorded now: its exit, when
     // it lands, may come after the next worker is already running.
-    this.restartPolicy.recordCrash(null, this.childStderr ?? undefined, { cause: 'request_timeout', method, pendingMethods });
+    this.restartPolicy.recordCrash(null, this.childStderr ?? undefined, {
+      cause: 'request_timeout',
+      method,
+      pendingMethods,
+      requestTimerLate: lateTimerBucket(Math.max(timing.lateMs, timing.lateBeforeRearmMs)),
+      appNapActivity: this.workerAppNapState,
+    });
     this.drop(new RetrievalUnavailableError(`The retrieval worker did not answer ${method} in time`));
   }
 
@@ -399,7 +484,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     const exited = new RetrievalUnavailableError('The retrieval worker exited');
     for (const requestId of [...this.pending.keys()]) this.settle(requestId, exited);
     this.markDown();
-    if (!this.disposed) this.restartPolicy.recordCrash(exitCode, stderrTail, { cause: 'exit' });
+    if (!this.disposed) this.restartPolicy.recordCrash(exitCode, stderrTail, { cause: 'exit', appNapActivity: this.workerAppNapState });
   }
 
   private markDown(): void {
@@ -520,6 +605,8 @@ const reportedWorkerFailures = new Set<string>();
 
 /** A failure the worker relayed by a fixed code (`HandledErrorMessage`), reported once per code per run. */
 function reportRetrievalWorkerFailure(message: Extract<FromWorkerMessage, { type: 'handledError' }>): void {
+  // The worker's App Nap opt-out failed: every event says so, whatever main holds.
+  if (RETRIEVAL_APP_NAP_FAILURE_CODES.has(message.code)) noteAppNapWorkerFailure();
   if (reportedWorkerFailures.has(message.code)) return;
   reportedWorkerFailures.add(message.code);
   const error = new Error(`The retrieval worker reported ${message.code}`) as NodeJS.ErrnoException;
@@ -552,3 +639,22 @@ function vecLoadablePathOrNull(): string | null {
 }
 
 export const retrievalClient = new RetrievalClient();
+
+/** How long main waits for the worker's App Nap check. Its first koffi load is inside it. */
+const APP_NAP_CHECK_TIMEOUT_MS = 20_000;
+
+/**
+ * The worker's App Nap self-check, for `runAppNapSelfChecks` after the boot
+ * settles. Forks the worker when none is running. Null when it cannot answer
+ * (latched off or shut down); a worker that hangs is already a logged crash,
+ * which the packaged smoke fails on.
+ */
+export async function requestRetrievalWorkerAppNapCheck(): Promise<AppNapCheckResult | null> {
+  try {
+    return await retrievalClient.call('appNap.selfCheck', {}, { timeoutMs: APP_NAP_CHECK_TIMEOUT_MS });
+  } catch (error) {
+    // An unavailable worker is the expected outcome here; anything else is the caller's to report.
+    if (error instanceof RetrievalUnavailableError) return null;
+    throw error;
+  }
+}

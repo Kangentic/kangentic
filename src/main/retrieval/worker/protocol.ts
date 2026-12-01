@@ -16,6 +16,7 @@
 import type { RetrievalMethods } from './methods';
 import type { KnowledgeGraphBuildProgress } from '../../../shared/types';
 import type { VecLoadCause } from '../vec-load-cause';
+import type { AppNapActivityState } from '../../platform/app-nap-activity';
 
 export type { RetrievalMethods };
 export type RetrievalMethod = keyof RetrievalMethods;
@@ -34,6 +35,15 @@ export interface InitMessage {
   /** The checkpoint thread's bundle (`retrieval-checkpoint-thread.js`, unpacked
    *  in a packaged build). Absent or null: checkpoints run on the worker's loop. */
   checkpointThreadPath?: string | null;
+  /** Whether main holds its App Nap activity now (`worker-app-nap.ts`), so a
+   *  worker forked mid-turn holds one from its start. Absent: not held. */
+  appNapHeld?: boolean;
+}
+
+/** Main began or ended its App Nap activity; the worker does the same. */
+export interface AppNapHeldMessage {
+  type: 'appNapHeld';
+  held: boolean;
 }
 
 export interface RequestMessage<Method extends RetrievalMethod = RetrievalMethod> {
@@ -47,7 +57,7 @@ export interface ShutdownMessage {
   type: 'shutdown';
 }
 
-export type ToWorkerMessage = InitMessage | RequestMessage | ShutdownMessage;
+export type ToWorkerMessage = InitMessage | RequestMessage | ShutdownMessage | AppNapHeldMessage;
 
 export interface ReadyMessage {
   type: 'ready';
@@ -60,14 +70,24 @@ export type ReplyMessage =
    *  older worker sends the message alone. */
   | { type: 'reply'; id: number; ok: false; error: string; errorName?: string; errorCode?: string };
 
+/** macOS: the worker's App Nap activity would not load, begin, end or pass its self-check. */
+export type RetrievalAppNapFailureCode = 'app_nap_load' | 'app_nap_begin' | 'app_nap_end' | 'app_nap_check';
+
+export const RETRIEVAL_APP_NAP_FAILURE_CODES: ReadonlySet<string> = new Set<RetrievalAppNapFailureCode>([
+  'app_nap_load',
+  'app_nap_begin',
+  'app_nap_end',
+  'app_nap_check',
+]);
+
 /**
  * A failure the worker handled and main should hear of, by a fixed code. The
  * worker cannot import Sentry (`retrieval-out-of-process.md`), so main reports
- * it. Sent once per worker run.
+ * it. Sent once per code per worker run.
  */
 export interface HandledErrorMessage {
   type: 'handledError';
-  code: 'sqlite_vec_load';
+  code: 'sqlite_vec_load' | RetrievalAppNapFailureCode;
   errorName?: string;
   errorCode?: string;
   /** Why the loader refused the extension, read from SQLite's message in the
@@ -126,7 +146,14 @@ export interface LogMessage {
   text: string;
 }
 
-export type FromWorkerMessage = ReadyMessage | ReplyMessage | EventMessage | SlowSpanMessage | LogMessage | HandledErrorMessage | WriteHoldMessage;
+/** The worker's App Nap activity changed state. Main keeps the last one for a
+ *  crash report, since a worker that is not answering cannot be asked then. */
+export interface AppNapStateMessage {
+  type: 'appNapState';
+  state: AppNapActivityState;
+}
+
+export type FromWorkerMessage = ReadyMessage | ReplyMessage | EventMessage | SlowSpanMessage | LogMessage | HandledErrorMessage | WriteHoldMessage | AppNapStateMessage;
 
 /** The class and errno of a thrown value, for the wire. Names that are not class names are left out. */
 export function errorShapeOf(error: unknown): { errorName?: string; errorCode?: string } {

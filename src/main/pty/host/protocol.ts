@@ -32,7 +32,7 @@ import type { WriteOrigin } from '../prompt-draft-ledger';
 import type { FromPtyHostPortMessage, ScrollbackInvokeResult } from '../../../shared/pty-port-protocol';
 import type { AgentExitWaitResult } from './exited-root-wait';
 import type { HelperSessionRecord, RemoteHostRequest } from '../../remote/protocol/messages';
-import type { AppNapCheckResult } from '../../platform/app-nap-activity';
+import type { AppNapActivityState, AppNapCheckResult } from '../../platform/app-nap-activity';
 
 /** Where and how to spawn one PTY, plus the session state the host keeps. */
 export interface PtyHostSpawnParams {
@@ -575,7 +575,11 @@ export type PtyHostEvent =
   | { type: 'fileChunk'; sessionId: string; key: string; offset: number; reset: boolean; size: number; data: string }
   /** A failure the host handled, by a fixed code, for main to report. Never the message's text: main
    *  sends only the name, code and frames. The in-process core emits it the same way. */
-  | { type: 'handledError'; code: PtyHostHandledErrorCode; error: PtyHostError };
+  | { type: 'handledError'; code: PtyHostHandledErrorCode; error: PtyHostError }
+  /** macOS: the host's own App Nap activity changed state (`app-nap-activity.ts`), and once at its
+   *  start. The transport keeps the last one for a heartbeat stall's report, since a host that is
+   *  not answering cannot be asked then (Sentry DESKTOP-43). Only the utility host sends it. */
+  | { type: 'appNapState'; state: AppNapActivityState };
 
 export type PtyHostReply =
   | { type: 'reply'; id: number; ok: true; result: unknown }

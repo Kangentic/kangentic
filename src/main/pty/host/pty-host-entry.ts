@@ -161,7 +161,7 @@ function initialize(message: PtyHostInitMessage): void {
     loadOrphanApi: () => loadWin32OrphanApi(),
     // macOS: this host's own App Nap opt-out while an agent works. koffi loads
     // here on darwin only, at the first begin or main's self-check.
-    createAppNapActivity: (reporter) => createAppNapActivity({ platform: process.platform, loadKoffi: importKoffiForAppNap, reporter }),
+    createAppNapActivity: (reporter, onStateChange) => createAppNapActivity({ platform: process.platform, loadKoffi: importKoffiForAppNap, reporter, onStateChange }),
     // POSIX only (the core ignores it on Windows): the shell's descendants
     // before a kill, for a reap's agent-exit wait (`exited-root-wait.ts`).
     listProcessesBeforeKill: () => preKillProcessTable.list(),

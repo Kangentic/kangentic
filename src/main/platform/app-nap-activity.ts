@@ -16,11 +16,13 @@
  * A failed load, begin or end is reported once and the module turns into a
  * no-op for the rest of the run.
  *
- * Main and the pty host each hold one (the host's threads were clamped too in
- * DESKTOP-43), so this module imports nothing main-only: the caller hands it a
- * reporter. Main's is a chokepoint reporter (`app-nap-main.ts`); the host's
- * relays a fixed code (`host-handled-error.ts`), since the host cannot import
- * Sentry.
+ * Main, the pty host and the retrieval worker each hold one (the host's threads
+ * were clamped too in DESKTOP-43, and on 0.66.0 the worker, then the only one
+ * without, went unscheduled in DESKTOP-63), so this module imports nothing
+ * main-only: the caller hands it a reporter. Main's is a chokepoint reporter
+ * (`app-nap-main.ts`); the host and the worker relay a fixed code, since
+ * neither can import Sentry. Each worker also tells main its state as it
+ * changes (`onStateChange`), for its crash or stall report.
  */
 
 import { errorNameOf } from '../../shared/handled-error-copy';
@@ -53,6 +55,20 @@ export const OBJC_PROTOTYPES = {
 
 /** The `app_nap_activity` run-state tag is main's state, read when an event is sent. */
 export type AppNapActivityState = 'held' | 'none' | 'unsupported' | 'failed';
+
+/**
+ * A worker's state as main last heard it (`onStateChange`). `unreported` until
+ * the first word: a worker that never ran its first task (Sentry DESKTOP-63's
+ * ready timeouts) must not read as `none`.
+ */
+export type ProcessAppNapState = AppNapActivityState | 'unreported';
+
+const PROCESS_APP_NAP_STATES: ReadonlySet<string> = new Set<ProcessAppNapState>(['held', 'none', 'unsupported', 'failed', 'unreported']);
+
+/** Whether a value from another process is one of the fixed states. */
+export function isProcessAppNapState(value: unknown): value is ProcessAppNapState {
+  return typeof value === 'string' && PROCESS_APP_NAP_STATES.has(value);
+}
 
 /** Where a failure happened, sent as the report's `stage` tag. */
 export type AppNapFailureStage = 'load' | 'begin' | 'end' | 'check' | 'holder';
@@ -166,6 +182,12 @@ export interface AppNapActivityOptions {
   /** koffi, imported lazily. Called only on darwin, and once. */
   loadKoffi: () => Promise<AppNapKoffi>;
   reporter: AppNapFailureReporter;
+  /**
+   * Told the state at creation and whenever it changes. A worker posts it to
+   * main, which keeps it for that worker's crash or stall report: a process
+   * that is not answering cannot be asked then.
+   */
+  onStateChange?: (state: AppNapActivityState) => void;
 }
 
 /** koffi through a lazy import, for the two places that hold an activity. */
@@ -184,6 +206,21 @@ export function createAppNapActivity(options: AppNapActivityOptions): AppNapActi
   let failedErrorName: string | null = null;
   let wanted = false;
   let token: unknown = null;
+
+  const state = (): AppNapActivityState => {
+    if (!supported) return 'unsupported';
+    if (failed) return 'failed';
+    return token !== null ? 'held' : 'none';
+  };
+
+  let lastToldState: AppNapActivityState | null = null;
+  /** Tell `onStateChange` the state when it differs from what it was last told. */
+  const tellState = (): void => {
+    const current = state();
+    if (current === lastToldState) return;
+    lastToldState = current;
+    options.onStateChange?.(current);
+  };
 
   const markFailed = (error: unknown): void => {
     failed = true;
@@ -222,30 +259,36 @@ export function createAppNapActivity(options: AppNapActivityOptions): AppNapActi
       } catch (error) {
         markFailed(error);
         activityReporter.report(error, { tags: { stage: 'load' } });
+        tellState();
         return;
       }
       apply();
+      tellState();
     })();
     return preparing;
   };
+
+  // The first word, so a worker's state is known from its start.
+  tellState();
 
   return {
     begin() {
       if (!supported || failed) return;
       wanted = true;
-      if (bindings) apply();
-      else void prepare();
+      if (bindings) {
+        apply();
+        tellState();
+      } else {
+        void prepare();
+      }
     },
     end() {
       if (!supported) return;
       wanted = false;
       apply();
+      tellState();
     },
-    state() {
-      if (!supported) return 'unsupported';
-      if (failed) return 'failed';
-      return token !== null ? 'held' : 'none';
-    },
+    state,
     prepare,
     async selfCheck() {
       if (!supported) return { outcome: 'unsupported', errorName: null };
@@ -256,6 +299,7 @@ export function createAppNapActivity(options: AppNapActivityOptions): AppNapActi
       } catch (error) {
         markFailed(error);
         activityReporter.report(error, { tags: { stage: 'check' } });
+        tellState();
         return { outcome: 'failed', errorName: errorNameOf(error) };
       }
       return { outcome: 'passed', errorName: null };

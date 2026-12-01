@@ -20,7 +20,9 @@
  *   and DESKTOP-43 fired in the background and could not say for how long.
  * - `app_nap_activity`: whether the App Nap opt-out was held: main's `held` or
  *   `none`, `unsupported` (not macOS, or nothing registered), or `failed` (the
- *   native call could not run in main or in the pty host, which holds its own).
+ *   native call could not run in main, the pty host or the retrieval worker,
+ *   which each hold their own). Each worker's own state rides its own report
+ *   (`pty_host.hostAppNapActivity`, `utility_process.appNapActivity`).
  *   See `src/main/platform/app-nap-activity.ts`.
  *
  * No electron import: `src/main/index.ts` registers the window and App Nap
@@ -88,25 +90,31 @@ function appFocusedWord(focusedNow: boolean | null): 'yes' | 'no' | 'unknown' {
 
 let appNapActivitySource: (() => AppNapActivityState) | null = null;
 /**
- * Set when the pty host's activity failed: its terminals are not covered, whatever main holds.
- * It stays set for the rest of the run, a host restart included, as the failed activity does.
+ * Set when the pty host's or the retrieval worker's activity failed: that
+ * process is not covered, whatever main holds. It stays set for the rest of
+ * the run, a restart included, as the failed activity does.
  */
-let appNapHostFailed = false;
+let appNapWorkerFailed = false;
 
 /** Register the App Nap read. Called once from `src/main/index.ts`. */
 export function setAppNapActivitySource(next: (() => AppNapActivityState) | null): void {
   appNapActivitySource = next;
-  if (next === null) appNapHostFailed = false;
+  if (next === null) appNapWorkerFailed = false;
 }
 
 /** The pty host relayed an App Nap failure (`pty-host-report.ts`) or failed its self-check. */
 export function noteAppNapHostFailure(): void {
-  appNapHostFailed = true;
+  appNapWorkerFailed = true;
+}
+
+/** The retrieval worker relayed an App Nap failure (`retrieval-client.ts`) or failed its self-check. */
+export function noteAppNapWorkerFailure(): void {
+  appNapWorkerFailed = true;
 }
 
 function readAppNapActivity(): AppNapActivityState {
   if (!appNapActivitySource) return 'unsupported';
-  if (appNapHostFailed) return 'failed';
+  if (appNapWorkerFailed) return 'failed';
   try {
     return appNapActivitySource();
   } catch {

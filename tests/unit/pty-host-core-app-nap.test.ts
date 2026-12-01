@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as nodePty from 'node-pty';
 import { PtyHostCore } from '../../src/main/pty/host/pty-host-core';
 import type { PtyHostEvent, PtyHostSpawnParams } from '../../src/main/pty/host/protocol';
-import type { AppNapActivity, AppNapFailureReporter } from '../../src/main/platform/app-nap-activity';
+import type { AppNapActivity, AppNapActivityState, AppNapFailureReporter } from '../../src/main/platform/app-nap-activity';
 import { APP_NAP_TAIL_MS } from '../../src/main/platform/app-nap-holder';
 
 function createFakePty() {
@@ -75,6 +75,7 @@ function makeCore(options: { withActivity: boolean }) {
   const fakes = new Map<number, ReturnType<typeof createFakePty>>();
   const activity = fakeActivity();
   let reporter: AppNapFailureReporter | null = null;
+  let onStateChange: ((state: AppNapActivityState) => void) | null = null;
   let nextPtyId = 0;
   const core = new PtyHostCore({
     emit: (event) => events.push(event),
@@ -89,8 +90,9 @@ function makeCore(options: { withActivity: boolean }) {
     platform: 'linux',
     ...(options.withActivity
       ? {
-          createAppNapActivity: (given: AppNapFailureReporter) => {
+          createAppNapActivity: (given: AppNapFailureReporter, givenStateChange: (state: AppNapActivityState) => void) => {
             reporter = given;
+            onStateChange = givenStateChange;
             return activity;
           },
         }
@@ -104,6 +106,10 @@ function makeCore(options: { withActivity: boolean }) {
     reporter: () => {
       if (!reporter) throw new Error('the core built no App Nap activity');
       return reporter;
+    },
+    tellState: (state: AppNapActivityState) => {
+      if (!onStateChange) throw new Error('the core built no App Nap activity');
+      onStateChange(state);
     },
   };
 }
@@ -206,6 +212,16 @@ describe('the pty host core\'s App Nap hold', () => {
 
     core.handleCommand({ type: 'setActivity', sessionId: 'session-1', activity: 'thinking' });
     expect(activity.begin).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells main each change of its own activity\'s state, for a stall report main cannot ask it for', () => {
+    const { events, tellState } = makeCore({ withActivity: true });
+    tellState('held');
+    tellState('none');
+    expect(events.filter((event) => event.type === 'appNapState')).toEqual([
+      { type: 'appNapState', state: 'held' },
+      { type: 'appNapState', state: 'none' },
+    ]);
   });
 
   it('answers main\'s self-check with its own activity\'s result', async () => {

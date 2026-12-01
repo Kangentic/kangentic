@@ -563,6 +563,8 @@ describe('RetrievalClient', () => {
         cause: 'request_timeout',
         method: 'projects.summaries',
         pendingMethods: ['summary.candidates'],
+        requestTimerLate: 'on_time',
+        appNapActivity: 'unreported',
       });
       // What the Knowledge Graph shows: a hang, not "exited with code unknown".
       expect(client.unavailableReason).toBe('The retrieval worker stopped (did not answer projects.summaries in time)');
@@ -622,7 +624,7 @@ describe('RetrievalClient', () => {
       lastChild().emit('exit', 1);
       await expect(call).rejects.toBeInstanceOf(RetrievalUnavailableError);
     }
-    expect(recordCrash).toHaveBeenCalledWith(1, expect.anything(), { cause: 'exit' });
+    expect(recordCrash).toHaveBeenCalledWith(1, expect.anything(), { cause: 'exit', appNapActivity: 'unreported' });
     await expect(client.call('projects.summaries', { projectIds: [] })).rejects.toBeInstanceOf(RetrievalUnavailableError);
     expect(forkedChildren).toHaveLength(2);
     expect(client.unavailableReason).toMatch(/stopped/);
@@ -931,7 +933,7 @@ describe('RetrievalClient', () => {
       expect(sent(stuckChild, 'shutdown')).toHaveLength(1);
       expect(recordCrash).toHaveBeenCalledTimes(1);
       // The fake child never emitted `spawn`, and the fake clock fired the timer on time.
-      expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: false, readyTimerLate: 'on_time' });
+      expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: false, readyTimerLate: 'on_time', appNapActivity: 'unreported' });
 
       // The next call forks a new worker and gets its answer.
       const next = client.call('projects.summaries', { projectIds: [] });
@@ -951,6 +953,128 @@ describe('RetrievalClient', () => {
       client.dispose();
       warn.mockRestore();
     }
+  });
+
+  // Sentry DESKTOP-63 on 0.66.0: main held its App Nap activity, the worker held none, and the
+  // worker was the process that did not run. It now holds one on main's edges, and its crash
+  // report says what it last said it held, since a worker that is not answering cannot be asked.
+  describe('the worker\'s App Nap hold', () => {
+    it('hands main\'s held state to each new worker in init, and tells a running one each change', async () => {
+      const client = new RetrievalClient(new UtilityRestartPolicy({ service: 'test-retrieval', maxCrashes: 5, backoffMs: [0] }));
+      try {
+        client.setAppNapHeld(true);
+        expect(forkedChildren).toHaveLength(0);
+        const call = client.call('projects.summaries', { projectIds: [] });
+        call.catch(() => undefined);
+        const child = lastChild();
+        expect(sent(child, 'init')[0]).toMatchObject({ appNapHeld: true });
+
+        client.setAppNapHeld(false);
+        client.setAppNapHeld(false);
+        client.setAppNapHeld(true);
+        expect(sent(child, 'appNapHeld')).toEqual([
+          { type: 'appNapHeld', held: false },
+          { type: 'appNapHeld', held: true },
+        ]);
+      } finally {
+        client.dispose();
+      }
+    });
+
+    it('puts the state the worker last told it in the crash record, and unreported for a new worker', async () => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const policy = new UtilityRestartPolicy({ service: 'test-retrieval', maxCrashes: 5, backoffMs: [0] });
+      const recordCrash = vi.spyOn(policy, 'recordCrash');
+      const client = new RetrievalClient(policy);
+      try {
+        const call = client.call('projects.summaries', { projectIds: [] });
+        const child = lastChild();
+        child.emit('message', { type: 'ready' });
+        child.emit('message', { type: 'appNapState', state: 'held' });
+        // A value that is not one of the fixed words is dropped, never stored.
+        child.emit('message', { type: 'appNapState', state: '/private/path' });
+        await flush();
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+        await expect(call).rejects.toBeInstanceOf(RetrievalUnavailableError);
+        expect(recordCrash).toHaveBeenLastCalledWith(null, expect.anything(), expect.objectContaining({ cause: 'request_timeout', appNapActivity: 'held' }));
+
+        // The next worker has said nothing yet.
+        const next = client.call('projects.summaries', { projectIds: [] });
+        const nextChild = lastChild();
+        expect(nextChild).not.toBe(child);
+        nextChild.emit('exit', 1);
+        await expect(next).rejects.toBeInstanceOf(RetrievalUnavailableError);
+        expect(recordCrash).toHaveBeenLastCalledWith(1, expect.anything(), { cause: 'exit', appNapActivity: 'unreported' });
+      } finally {
+        client.dispose();
+        warn.mockRestore();
+      }
+    });
+  });
+
+  // Lead 4 of DESKTOP-63: the first 0.66.0 crash was a request timeout, and nothing said whether
+  // main's call timer fired on time. A late one measured main, as the ready timer's does.
+  describe('a call timer that did not measure the worker', () => {
+    it('waits again once when main was held, and says how late the timer was when it does crash', async () => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const policy = new UtilityRestartPolicy({ service: 'test-retrieval', maxCrashes: 5, backoffMs: [0] });
+      const recordCrash = vi.spyOn(policy, 'recordCrash');
+      const client = new RetrievalClient(policy);
+      try {
+        const call = client.call('projects.summaries', { projectIds: [] });
+        call.catch(() => undefined);
+        const child = lastChild();
+        child.emit('message', { type: 'ready' });
+        await flush();
+
+        // Main does not run for 21 s, so the timer fires that late.
+        vi.setSystemTime(Date.now() + INTERACTIVE_TIMEOUT_MS + MAIN_TIMER_LATE_MS + 1_000);
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledWith(expect.stringContaining('projects.summaries\'s timer fired 21 s late'));
+
+        // The second budget runs on time and the worker still says nothing. The record keeps the
+        // first firing's 21 s: an on-time reading here would blame the worker for main's hold.
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+        await expect(call).rejects.toBeInstanceOf(RetrievalUnavailableError);
+        expect(recordCrash).toHaveBeenCalledTimes(1);
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), expect.objectContaining({ cause: 'request_timeout', requestTimerLate: '5-30s' }));
+      } finally {
+        client.dispose();
+        warn.mockRestore();
+        info.mockRestore();
+      }
+    });
+
+    it('answers a reply that lands inside the second budget', async () => {
+      vi.useFakeTimers();
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const policy = new UtilityRestartPolicy({ service: 'test-retrieval', maxCrashes: 5, backoffMs: [0] });
+      const recordCrash = vi.spyOn(policy, 'recordCrash');
+      const client = new RetrievalClient(policy);
+      try {
+        const call = client.call('projects.summaries', { projectIds: [] });
+        const child = lastChild();
+        child.emit('message', { type: 'ready' });
+        await flush();
+        vi.setSystemTime(Date.now() + INTERACTIVE_TIMEOUT_MS + MAIN_TIMER_LATE_MS + 1_000);
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+
+        const [request] = sent(child, 'request');
+        child.emit('message', { type: 'reply', id: request.id, ok: true, result: [] });
+        await expect(call).resolves.toEqual([]);
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+      } finally {
+        client.dispose();
+        info.mockRestore();
+      }
+    });
   });
 
   // Sentry DESKTOP-63: twelve ready timeouts with no stderr, on a Mac in the background, in a
@@ -1007,6 +1131,30 @@ describe('RetrievalClient', () => {
       }
     });
 
+    // Red-green: the record used to take the second firing's lateness only, so a held main
+    // followed by an on-time wait read `on_time` and blamed the worker. The pty host's requests
+    // keep the first firing's (`lateBeforeRearmMs`); so does this.
+    it('keeps the first firing\'s lateness when the second fires on time', async () => {
+      vi.useFakeTimers();
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { client, recordCrash, call } = startWorker();
+      try {
+        holdMain(READY_TIMEOUT_MS + MAIN_TIMER_LATE_MS + 1_000);
+        expireReadyTimer();
+        expect(recordCrash).not.toHaveBeenCalled();
+
+        expireReadyTimer();
+        expect(recordCrash).toHaveBeenCalledTimes(1);
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '30s+', appNapActivity: 'unreported' });
+        await expect(call).rejects.toThrow('did not start in time');
+      } finally {
+        client.dispose();
+        info.mockRestore();
+        warn.mockRestore();
+      }
+    });
+
     it('waits again only once, so a worker that stays silent through two late timers still crashes', async () => {
       vi.useFakeTimers();
       const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
@@ -1021,7 +1169,8 @@ describe('RetrievalClient', () => {
         expireReadyTimer();
 
         expect(recordCrash).toHaveBeenCalledTimes(1);
-        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '5-30s' });
+        // The later of the two firings: the first, 30 s late.
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '30s+', appNapActivity: 'unreported' });
         expect(child.kill).toHaveBeenCalledTimes(1);
         await expect(call).rejects.toThrow('did not start in time');
       } finally {
@@ -1042,7 +1191,7 @@ describe('RetrievalClient', () => {
         expireReadyTimer();
 
         expect(recordCrash).toHaveBeenCalledTimes(1);
-        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '1-5s' });
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '1-5s', appNapActivity: 'unreported' });
         expect(child.kill).toHaveBeenCalledTimes(1);
         await expect(call).rejects.toThrow('did not start in time');
       } finally {
@@ -1110,7 +1259,7 @@ describe('RetrievalClient', () => {
         holdMain(4_000);
         expireReadyTimer();
 
-        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '1-5s' });
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: '1-5s', appNapActivity: 'unreported' });
         await expect(call).rejects.toThrow('did not start in time');
       } finally {
         client.dispose();

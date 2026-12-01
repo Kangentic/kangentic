@@ -96,6 +96,8 @@ describe('RetrievalClient crash reporting, end to end through the restart policy
       const interactive = client.call('projects.summaries', { projectIds: [] });
       const hungChild = lastChild();
       hungChild.emit('message', { type: 'ready' });
+      // It held its App Nap activity, as main did (DESKTOP-63 on 0.66.0 could not say).
+      hungChild.emit('message', { type: 'appNapState', state: 'held' });
       await settleMicrotasks();
       hungChild.stderr.emit('data', 'event loop held 31 s in index.rebuild\n');
       hungChild.stderr.emit('end');
@@ -115,14 +117,17 @@ describe('RetrievalClient crash reporting, end to end through the restart policy
         exitCode: 'unknown',
         crashCount: '3',
         cause: 'request_timeout',
+        request_timer_late: 'on_time',
       });
       expect(contexts.utility_process.crashes).toEqual([
         // The fake child never emitted Electron's spawn event, and its timer fired on time.
-        'ready_timeout spawned=no ready_timer_late=on_time',
-        'exit code=3',
-        'request_timeout method=projects.summaries pending=summary.candidates(2) watchdog="event loop held 31 s in index.rebuild"',
+        // It never said its App Nap state either, so it reads unreported, not none.
+        'ready_timeout spawned=no ready_timer_late=on_time app_nap=unreported',
+        'exit code=3 app_nap=unreported',
+        'request_timeout method=projects.summaries pending=summary.candidates(2) request_timer_late=on_time app_nap=held watchdog="event loop held 31 s in index.rebuild"',
       ]);
       expect(contexts.utility_process.stderrTail).toBe('event loop held 31 s in index.rebuild');
+      expect(contexts.utility_process.appNapActivity).toBe('held');
 
       // The Aptabase side: first crash was the ready timeout, the latch was the hang.
       expect(mockTrackEvent).toHaveBeenCalledTimes(2);

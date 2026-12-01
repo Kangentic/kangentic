@@ -92,7 +92,7 @@ import {
   type SeedFrameResult,
 } from './protocol';
 import { HostHandledErrors } from './host-handled-error';
-import type { AppNapActivity, AppNapCheckResult, AppNapFailureReporter, AppNapFailureStage } from '../../platform/app-nap-activity';
+import type { AppNapActivity, AppNapActivityState, AppNapCheckResult, AppNapFailureReporter, AppNapFailureStage } from '../../platform/app-nap-activity';
 import { AppNapHolder } from '../../platform/app-nap-holder';
 
 /** The fixed code each App Nap failure stage relays as. */
@@ -187,9 +187,10 @@ export interface PtyHostCoreDeps {
    * activities (`platform/app-nap-holder.ts`): DESKTOP-43 showed the host's
    * thread clamped too, and a hold in main is not known to cover it. Only the
    * utility host passes it, as with `loadOrphanApi`: the in-process core runs in
-   * main, which holds its own.
+   * main, which holds its own. `onStateChange` posts each change to main
+   * (`appNapState`), for a heartbeat stall's report.
    */
-  createAppNapActivity?: (reporter: AppNapFailureReporter) => AppNapActivity;
+  createAppNapActivity?: (reporter: AppNapFailureReporter, onStateChange: (state: AppNapActivityState) => void) => AppNapActivity;
   /** Whether a pid names a live process; `process.kill(pid, 0)` unless a test swaps it. */
   isProcessAlive?: (pid: number) => boolean;
   /** Defaults to `process.platform`; the orphan cleanup runs only on win32. */
@@ -387,7 +388,9 @@ export class PtyHostCore {
     const appNapRelayReporter: AppNapFailureReporter = {
       report: (error, options) => this.handledErrors.report(APP_NAP_HANDLED_ERROR_CODES[options.tags.stage], error),
     };
-    this.appNapActivity = deps.createAppNapActivity ? deps.createAppNapActivity(appNapRelayReporter) : null;
+    this.appNapActivity = deps.createAppNapActivity
+      ? deps.createAppNapActivity(appNapRelayReporter, (state) => this.deps.emit({ type: 'appNapState', state }))
+      : null;
     this.appNapHolder = this.appNapActivity ? new AppNapHolder({ activity: this.appNapActivity, reporter: appNapRelayReporter }) : null;
     this.spawnPty = deps.spawnPty ?? nodePty.spawn;
     this.now = deps.now ?? Date.now;
