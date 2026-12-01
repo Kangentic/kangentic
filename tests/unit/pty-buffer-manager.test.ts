@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Terminal } from '@xterm/headless';
 import { PtyBufferManager } from '../../src/main/pty/buffer/pty-buffer-manager';
 import { activateUnicode11 } from '../../src/shared/xterm-unicode11';
+import win10HandoffFixture from '../fixtures/conpty-win10-handoff.json';
 
 /**
  * Cold-replay a snapshot payload into a fresh parser, exactly as the renderer
@@ -2607,6 +2608,44 @@ describe('PtyBufferManager', () => {
       expect(frame).toMatch(/agent line 1(?!\d)/);
       expect(frame).toContain('later repaint');
       expect(frame).not.toContain('PS C:');
+
+      manager.removeSession(SESSION);
+    });
+
+    it('a Windows 10 inbox ConPTY blank repaint (no \\x1b[2J or \\x1b[3J) on a fresh session gets exactly one injected \\x1b[3J, right behind the repaint\'s closing home', async () => {
+      const inboxCell = win10HandoffFixture.cells.find((cell) => cell.shell === 'pwsh7' && cell.conpty === 'inbox');
+      if (!inboxCell) throw new Error('test setup: pwsh7 inbox cell missing from the fixture');
+      const recorded = inboxCell.chunks.join('');
+      // The recorded stream carries no handoff escape of its own after the prompt. Only the
+      // blank repaint can arm the strip, so reverting that alternative leaves zero.
+      expect(recorded).not.toContain('\x1b[3J');
+
+      const onFlush = vi.fn();
+      const manager = new PtyBufferManager({ onFlush, onDrain: vi.fn() });
+      manager.initSession(SESSION, '', 80, 24);
+      interface ManagerInternals {
+        buffers: Map<string, { headless: { write: (data: string) => void } }>;
+      }
+      const headless = (manager as unknown as ManagerInternals).buffers.get(SESSION)?.headless;
+      if (!headless) throw new Error('test setup: session headless parser missing');
+      const parserWriteSpy = vi.spyOn(headless, 'write');
+
+      for (const chunk of inboxCell.chunks) {
+        manager.onData(SESSION, chunk);
+      }
+      const flushedText = () => onFlush.mock.calls.map((call) => call[1] as string).join('');
+      await expect
+        .poll(() => flushedText().includes('STUB AGENT MAIN SCREEN'), { timeout: 2000, interval: 10 })
+        .toBe(true);
+
+      const repaintClose = '\x1b[K\x1b[H';
+      const closeIndex = recorded.lastIndexOf(repaintClose) + repaintClose.length;
+      const expectedStream = recorded.slice(0, closeIndex) + '\x1b[3J' + recorded.slice(closeIndex);
+      const flushed = flushedText();
+      expect(flushed.split('\x1b[3J')).toHaveLength(2);
+      expect(flushed.indexOf('\x1b[3J')).toBeLessThan(flushed.indexOf('STUB AGENT MAIN SCREEN'));
+      expect(flushed).toBe(expectedStream);
+      expect(parserWriteSpy.mock.calls.map((call) => call[0]).join('')).toBe(expectedStream);
 
       manager.removeSession(SESSION);
     });

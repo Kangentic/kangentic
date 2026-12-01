@@ -616,7 +616,7 @@ export class PtyBufferManager {
         this.callbacks.onAltScreenExit?.(sessionId);
       }
       // The TUI-takeover clear of a fresh session: the first NORMAL-buffer
-      // handoff clear (SPAWN_HANDOFF_CLEAR, \x1b[2J or \x1b[3J) PRECEDED by
+      // handoff clear (`findSpawnHandoffClear`, which owns its shapes) PRECEDED by
       // printable output (ConPTY's escape-only startup clear stays armed -
       // see the field and stripAnsiSequences docs). Scanned on `combined` so
       // a clear split across two chunks is still caught, and scanned FORWARD

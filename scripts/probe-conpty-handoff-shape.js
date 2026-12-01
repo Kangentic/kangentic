@@ -113,8 +113,10 @@ const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 
 function findOnPath(executable) {
   for (const directory of (process.env.PATH ?? '').split(path.delimiter)) {
+    // An empty entry would join to a bare relative name, found in the current folder.
+    if (!directory) continue;
     const candidate = path.join(directory, executable);
-    if (directory && fs.existsSync(candidate)) return candidate;
+    if (fs.existsSync(candidate)) return candidate;
   }
   return null;
 }
@@ -146,8 +148,8 @@ function clearShapes(text) {
   for (const [name, pattern] of Object.entries(patterns)) {
     shapes[name] = [...text.matchAll(pattern)].map((match) => match.index);
   }
-  // A cursor home followed by three or more erase-line sequences before any printable row text:
-  // a repaint that clears row by row.
+  // A repaint that clears row by row, a cursor home followed by three or more erase-line
+  // sequences before any printable row text.
   shapes.home_then_row_erases = [...text.matchAll(/\x1b\[(?:1;1)?H(?:(?:\x1b\[[0-9;]*[A-Za-z]|[\r\n])*?\x1b\[K){3,}/g)].map((match) => match.index);
   return shapes;
 }
@@ -245,6 +247,9 @@ async function main() {
     }
   }
   if (outPath) fs.writeFileSync(outPath, JSON.stringify({ meta, results }, null, 2));
+}
+
+function removeWorkDir() {
   try {
     fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   } catch (error) {
@@ -255,4 +260,4 @@ async function main() {
 main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
-});
+}).finally(removeWorkDir);

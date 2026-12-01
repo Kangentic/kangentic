@@ -1,5 +1,5 @@
 {
-  "source": "scripts/probe-conpty-handoff-shape.js on Windows 10 Enterprise LTSC 2021 (10.0.19044), node-pty 1.2.0-beta.18, 100x30, paths replaced",
+  "source": "scripts/probe-conpty-handoff-shape.js on Windows 10 Enterprise LTSC 2021 (10.0.19044), node-pty 1.2.0-beta.18, 30 rows, paths replaced",
   "osRelease": "10.0.19044",
   "cells": [
     {
