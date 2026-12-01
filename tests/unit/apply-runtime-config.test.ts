@@ -9,8 +9,9 @@
  * test pins the contract: every setter must fire on every effective-config
  * apply.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { applyRuntimeConfig } from '../../src/main/config/apply-runtime-config';
+import { setAutoUpdateSettingListener } from '../../src/main/updater-setting';
 import type { SessionManager } from '../../src/main/pty/session-manager';
 import type { ConfigManager } from '../../src/main/config/config-manager';
 import type { AppConfig } from '../../src/shared/types';
@@ -131,5 +132,45 @@ describe('applyRuntimeConfig', () => {
     applyRuntimeConfig(sessionManager, configManager, '/some/project');
 
     expect(sessionManager.hydrateDiscoveredContextWindows).toHaveBeenCalledWith([]);
+  });
+});
+
+/**
+ * A config save is the only thing that tells a running updater the Automatic
+ * updates switch moved. Lose it and a user who turns the switch off still has
+ * the update installed when they quit.
+ */
+describe('applyRuntimeConfig and Automatic updates', () => {
+  afterEach(() => {
+    setAutoUpdateSettingListener(null);
+  });
+
+  const BASE = { agent: { maxConcurrentSessions: 5, idleTimeoutMinutes: 30 }, terminal: { shell: null } };
+
+  it.each<[string, Partial<AppConfig>, boolean]>([
+    ['off', { autoUpdate: false }, false],
+    ['on', { autoUpdate: true }, true],
+    ['an old config with no key, which means on', {}, true],
+  ])('pushes the saved switch to the updater: %s', (_label, saved, expected) => {
+    const listener = vi.fn();
+    setAutoUpdateSettingListener(listener);
+
+    applyRuntimeConfig(makeSessionManager(), makeConfigManager({ ...BASE, ...saved } as Partial<AppConfig>), null);
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(expected);
+  });
+
+  it('reads the switch from the global file, so a project file cannot turn it off', () => {
+    const listener = vi.fn();
+    setAutoUpdateSettingListener(listener);
+    const configManager = makeConfigManager(
+      { ...BASE, autoUpdate: false } as Partial<AppConfig>,
+      { ...BASE, autoUpdate: true } as Partial<AppConfig>,
+    );
+
+    applyRuntimeConfig(makeSessionManager(), configManager, '/some/project');
+
+    expect(listener).toHaveBeenCalledWith(true);
   });
 });

@@ -556,6 +556,59 @@ describe('the Updates page flow', () => {
     updater.stopUpdaterTimers();
   });
 
+  // The app always hands initUpdater its deps, so the setting is followed on
+  // Linux too. Installing on quit there raises a password prompt as the window
+  // closes, whatever Automatic updates says.
+  it('never installs on quit on Linux, with Automatic updates on or turned on later', async () => {
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+    const updater = await import('../../src/main/updater');
+    const setting = await import('../../src/main/updater-setting');
+    updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => true, agents: new FakeAgents() });
+    expect(mocks.autoUpdaterMock.autoInstallOnAppQuit).toBe(false);
+    setting.applyAutoUpdateSetting(true);
+    expect(mocks.autoUpdaterMock.autoInstallOnAppQuit).toBe(false);
+    updater.stopUpdaterTimers();
+  });
+
+  it('joins a check already in flight instead of starting a second one', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const updater = await import('../../src/main/updater');
+      updater.initUpdater(fakeWindow);
+      // The scheduled checks are not part of this test.
+      updater.stopUpdaterTimers();
+      let finishCheck: () => void = () => {};
+      mocks.autoUpdaterMock.checkForUpdates.mockReturnValue(new Promise<void>((resolve) => { finishCheck = resolve; }));
+
+      const first = updater.requestUpdateCheck('schedule');
+      let secondSettled = false;
+      const second = updater.requestUpdateCheck('manual').then(() => { secondSettled = true; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mocks.autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1);
+      // A click that joins is still checking until the check itself ends.
+      expect(secondSettled).toBe(false);
+
+      finishCheck();
+      await first;
+      await second;
+      expect(secondSettled).toBe(true);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  // main/index.ts asks on every wake and unlock, a build that cannot update included.
+  it('asks nothing of electron-updater on a build that cannot update itself', async () => {
+    mocks.existsSyncMock.mockReturnValue(false);
+    const updater = await import('../../src/main/updater');
+    updater.initUpdater(fakeWindow);
+
+    await updater.requestUpdateCheck('wake');
+    await updater.requestUpdateCheck('manual');
+
+    expect(mocks.autoUpdaterMock.checkForUpdates).not.toHaveBeenCalled();
+  });
+
   it('a check that finds the downloaded version again neither downloads it again nor clears a block', async () => {
     const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
