@@ -1160,6 +1160,24 @@ describe('AccountService.resolveForSpawn under Automatic', () => {
     expect(resolved?.id).toBe(own.id);
   });
 
+  // Task #1279: the spawn chooser reads the same order the tab shows, so a new session starts on the pick.
+  it('starts a new session on the account Switch to picked, though another resets sooner', async () => {
+    const { accountService, own, fresh } = seedIncident();
+    expect((await accountService.resolveForSpawn(AGENT))?.id).toBe(own.id);
+    expect(accountService.switchTo(fresh.id)).toBe(true);
+    expect((await accountService.resolveForSpawn(AGENT))?.id).toBe(fresh.id);
+    expect(config.orderMode).toBe('automatic');
+  });
+
+  it('starts on the ranked account, and drops the pick, when the read before ranking shows the picked account full', async () => {
+    const { accountService, own, fresh } = seedIncident();
+    accountService.switchTo(fresh.id);
+    // The picked account filled after the pick, before the spawn ranks.
+    repository.updateUsage(fresh.id, [sevenDay(100, NOW + 3_600)]);
+    expect((await accountService.resolveForSpawn(AGENT))?.id).toBe(own.id);
+    expect(repository.pickedFor(AGENT)).toBeNull();
+  });
+
   it('reads nothing for a named account', async () => {
     const { accountService, busy } = seedIncident();
     expect((await accountService.resolveForSpawn(AGENT, busy.id))?.id).toBe(busy.id);
