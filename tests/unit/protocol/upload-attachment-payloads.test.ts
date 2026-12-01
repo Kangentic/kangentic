@@ -1,5 +1,5 @@
 /**
- * The `upload-attachment` verb's wire shapes (protocol 0.31.0), and `uploadIds` on `send-user-message`: the parser
+ * The `upload-attachment` verb's wire shapes (protocol 0.32.0), and `uploadIds` on `send-user-message`: the parser
  * is the runtime trust boundary, so a phone's malformed upload request is refused before a handler reads it.
  */
 import { describe, it, expect } from 'vitest';
