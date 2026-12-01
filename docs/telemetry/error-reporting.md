@@ -985,8 +985,9 @@ in one Sentry org, one triage surface.
     `load` (koffi or kernel32's power request calls would not bind on Windows), `start`, `stop`,
     `holder`; after a Windows failure the hold falls back to Electron's `powerSaveBlocker`),
     `updater_history` (the Updates page's release list from GitHub could not be read,
-    `src/main/updater.ts`; a network failure is expected and skipped, so what reports is a
-    non-2xx answer, `ReleaseHistoryHttpError`, or a body that would not parse. The page shows
+    `src/main/updater.ts`; a network failure is expected and skipped, and so is a 403 or 429,
+    GitHub's rate limit on an unauthenticated address, so what reports is any other non-2xx
+    answer, `ReleaseHistoryHttpError`, or a body that would not parse. The page shows
     its own notes and a line saying earlier releases could not load).
   - `session_manager` (tag `stage`, `src/main/pty/session-manager-report.ts`): main's side of a
     session, for what used to fail to a log line. The queue: `queue_gate` (a column's agent
