@@ -382,7 +382,7 @@ Two special roles affect behavior:
 | Role | Behavior |
 |------|----------|
 | `todo` | Task moves here → session killed (not suspended), leftover processes reaped, worktree removed |
-| `done` | Task moves here → session suspended (resumable), leftover processes reaped, worktree directory removed (retried once 10 s later if the removal fails), task archived |
+| `done` | Task moves here → session suspended (resumable), leftover processes reaped, worktree directory removed (retried 10 s, 1 min, 5 min and 30 min later while the app runs if the removal fails), task archived |
 
 Both roles still run their On EXIT group (in Phase 1, before the kill or the suspend). Their On enter group runs after the kill or the suspend, once the move releases the task lock, and only Notify and Webhook rows run in it, because by then no agent runs and the task has no worktree. `canColumnRun` refuses every other type there with its own reason (`systemColumnEnterRefusal`, from each type's `systemColumnEnter` in the manifest). See [Triggers](triggers.md).
 

@@ -199,6 +199,7 @@ import {
   GitQueuePriority,
   setWorktreeRemovedListener,
   prepareStaleWorktreeForCreation,
+  stayedForBucket,
   type WorktreeRemovalOutcome,
 } from '../../src/main/git/worktree-manager';
 import type { WorktreeHolder } from '../../src/main/git/zombie-reaper';
@@ -258,6 +259,24 @@ function setupCreateWorktreeMocks() {
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────
+
+// The `stayed_for` tag of a last Done retry's report: how long the folder outlived
+// the Done move, as a fixed word. Each bound belongs to the bucket above it.
+describe('stayedForBucket', () => {
+  it.each([
+    [0, '<1m'],
+    [59_999, '<1m'],
+    [60_000, '1-5m'],
+    [299_999, '1-5m'],
+    [300_000, '5-30m'],
+    [1_799_999, '5-30m'],
+    [1_800_000, '30m-2h'],
+    [7_199_999, '30m-2h'],
+    [7_200_000, '2h+'],
+  ])('puts %i ms in %s', (stayedForMs, expectedBucket) => {
+    expect(stayedForBucket(stayedForMs)).toBe(expectedBucket);
+  });
+});
 
 describe('WorktreeManager -- sparse-checkout', () => {
   beforeEach(() => {
