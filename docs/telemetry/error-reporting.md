@@ -1680,7 +1680,7 @@ in one Sentry org, one triage surface.
   Output that is `other` also adds `clear_shape`, the shell's clear as the output shows it
   (`spawnClearShapeOf`, `src/main/pty/buffer/spawn-handoff.ts`): `ed2` (`\x1b[2J`, a POSIX
   `clear`), `ed3` (`\x1b[3J`, Windows 11's ConPTY), `blank_repaint` (blank rows ending with the
-  cursor home, Windows 10's ConPTY), `row_erases` (three or more blank rows after printable output
+  cursor home, Windows 10's ConPTY and some Windows 11 PowerShell launches, below), `row_erases` (three or more blank rows after printable output
   that end some other way, so no shape took them), or `none`. DESKTOP-2J's tags said the handoff
   never came and not what came instead. That machine's Windows 10 host sends the blank repaint,
   which now reads `blank_repaint`. A PowerShell launch on Windows 11 can read it too: on build 26300,
