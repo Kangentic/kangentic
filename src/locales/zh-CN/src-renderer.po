@@ -816,6 +816,10 @@ msgstr "拖动失败"
 msgid "Drag to reorder"
 msgstr "拖动以重新排序"
 
+#: src/renderer/hooks/useTerminalFileDrop.ts
+msgid "Drop it again once the agent's current tool call ends."
+msgstr ""
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Edit Task"
 msgstr "编辑任务"
@@ -859,6 +863,10 @@ msgstr "无法加载此任务"
 #: src/renderer/components/NumberStepper.tsx
 msgid "Fewer: {ariaLabel}"
 msgstr "减少：{ariaLabel}"
+
+#: src/renderer/hooks/useTerminalFileDrop.ts
+msgid "File not sent"
+msgstr ""
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 msgid "File search unavailable."

@@ -186,6 +186,17 @@ async function dropFiles(page: Page, files: Array<{ name: string; type: string; 
   }, files);
 }
 
+/** Set the session's activity as the engine's push would, through the real session store. */
+async function setActivity(page: Page, activity: 'idle' | 'thinking' | 'permission') {
+  await page.evaluate(({ sessionId, state }) => {
+    const stores = (window as unknown as {
+      __zustandStores?: { session?: { setState: (partial: (current: { sessionActivity: Record<string, string> }) => object) => void } };
+    }).__zustandStores;
+    if (!stores?.session) throw new Error('session store handle (__zustandStores.session) not found');
+    stores.session.setState((current) => ({ sessionActivity: { ...current.sessionActivity, [sessionId]: state } }));
+  }, { sessionId: SESSION_ID, state: activity });
+}
+
 async function readSingleWrite(page: Page): Promise<{ sessionId: string; payload: string }> {
   await expect.poll(async () => {
     return page.evaluate(() => window.electronAPI.sessions.__writeCalls.length);
@@ -460,6 +471,74 @@ test.describe('Image paste/drop on a real task terminal - bracketed paste delive
       expect(payloads.join('')).toBe(
         bracketed('/tmp/kangentic-clipboard/pasted-image-normalized.png') + bracketed('/mock/dropped/after.png'),
       );
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a drop while the agent has a permission prompt open writes nothing and says the file was not sent', async () => {
+    // Claude Code 2.1.333 kept bracketed paste on with an approval open, so the
+    // approval took the pasted path as its answer and the file was lost. The
+    // drop now reads the activity engine's permission state. Mode 2004 is on
+    // here on purpose: that is the field case, where xterm would bracket.
+    const { browser, page } = await launchWithState();
+    try {
+      const { dialog } = await openTaskTerminal(page);
+      await enableBracketedPaste(page, dialog, SESSION_ID);
+      await setActivity(page, 'permission');
+      await page.evaluate(() => {
+        window.electronAPI.sessions.__writeCalls.length = 0;
+      });
+
+      await dropFiles(page, [{ name: 'screenshot.png', type: 'image/png' }]);
+
+      await expect(page.getByTestId('toast-title').filter({ hasText: 'File not sent' })).toBeVisible({ timeout: 3000 });
+      expect(await page.evaluate(() => window.electronAPI.sessions.__writeCalls.length)).toBe(0);
+
+      // Once the prompt is answered, the same drop goes through.
+      await setActivity(page, 'thinking');
+      await dropFiles(page, [{ name: 'screenshot.png', type: 'image/png' }]);
+      const call = await readSingleWrite(page);
+      expect(call.payload).toBe(bracketed('/mock/dropped/screenshot.png'));
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a permission prompt that opens while a drop waits on its PNG copy refuses the drop', async () => {
+    // A bmp drop awaits a decode and main's saveImage before it pastes. The
+    // state is asked again after that wait, as the phone's paste asks again
+    // after its copy to a host.
+    const { browser, page } = await launchWithState();
+    try {
+      const { dialog } = await openTaskTerminal(page);
+      await enableBracketedPaste(page, dialog, SESSION_ID);
+      await setActivity(page, 'thinking');
+      await page.evaluate(() => {
+        window.electronAPI.sessions.__writeCalls.length = 0;
+        window.electronAPI.clipboard.__saveImageCalls.length = 0;
+        window.electronAPI.clipboard.saveImage = function (pngBytes) {
+          window.electronAPI.clipboard.__saveImageCalls.push(pngBytes ? pngBytes.byteLength : 0);
+          return new Promise((resolve) => {
+            (window as unknown as { __releaseSaveImage: (path: string) => void }).__releaseSaveImage = resolve;
+          });
+        };
+      });
+
+      await dropFiles(page, [{ name: 'diagram.bmp', type: 'image/bmp', bytes: ONE_PIXEL_BMP }]);
+      await expect
+        .poll(async () => page.evaluate(() => window.electronAPI.clipboard.__saveImageCalls.length), { timeout: 3000 })
+        .toBe(1);
+
+      await setActivity(page, 'permission');
+      await page.evaluate(() => {
+        (window as unknown as { __releaseSaveImage: (path: string) => void }).__releaseSaveImage(
+          '/tmp/kangentic-clipboard/pasted-image-normalized.png',
+        );
+      });
+
+      await expect(page.getByTestId('toast-title').filter({ hasText: 'File not sent' })).toBeVisible({ timeout: 3000 });
+      expect(await page.evaluate(() => window.electronAPI.sessions.__writeCalls.length)).toBe(0);
     } finally {
       await browser.close();
     }

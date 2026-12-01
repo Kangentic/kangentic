@@ -16,28 +16,48 @@ import type { SessionManager } from '../../pty/session-manager';
 import { convertPathForShell, dropPastePackets, quoteForShell, resolveImagePasteText } from '../../../shared/terminal-paste';
 import type { StagedUpload, UploadStore } from './upload-store';
 
+/** Why a paste into an agent's input is refused right now: an open prompt or dialog would take it as its answer. */
+type PromptOpenOutcome = { kind: 'paste-mode-off' } | { kind: 'permission-prompt' };
+
 export type UploadPacketsOutcome =
   | { kind: 'packets'; packets: string[]; bracketed: true }
   | { kind: 'not-on-host'; reason: string }
-  | { kind: 'paste-mode-off' };
+  | PromptOpenOutcome;
 
-export type PasteUploadsOutcome = { kind: 'pasted' } | { kind: 'not-on-host'; reason: string } | { kind: 'paste-mode-off' };
+export type PasteUploadsOutcome = { kind: 'pasted' } | { kind: 'not-on-host'; reason: string } | PromptOpenOutcome;
+
+type PasteGateFacts = Pick<SessionManager, 'bracketedPasteMode' | 'permissionPromptOpen'>;
 
 /**
- * The packets that paste `uploads` into `sessionId`'s input. They are always bracketed: an agent turns bracketed
- * paste off while a permission prompt or a dialog has focus, and a path typed raw there (digits and all) can answer
- * it, so a program that turned it off is the outcome and nothing is pasted. A mode nothing reported yet brackets,
- * as every paste did before. For a session on an SSH host each upload is first copied there; one that cannot be is
- * the outcome, and nothing is pasted.
+ * Whether a prompt or dialog has the agent's input, read from two signals. A program that turned bracketed paste
+ * off is one: an agent may do that while a dialog has focus, where a path typed raw (digits and all) could answer
+ * it. The activity engine's permission state is the other, because Claude Code 2.1.333 was seen with a permission
+ * prompt open and no paste mode reported off, and the prompt swallowed the paste. The state outlasts the prompt
+ * for an approved call: no hook fires on the approval, so it clears at the call's own end, and a paste during an
+ * approved long command is refused too. That refusal is visible and the phone sends the upload again, where a
+ * paste into an open prompt is lost with nothing saying so.
+ */
+function promptOpenOutcome(sessionManager: PasteGateFacts, sessionId: string): PromptOpenOutcome | null {
+  if (sessionManager.permissionPromptOpen(sessionId)) return { kind: 'permission-prompt' };
+  if (sessionManager.bracketedPasteMode(sessionId) === false) return { kind: 'paste-mode-off' };
+  return null;
+}
+
+/**
+ * The packets that paste `uploads` into `sessionId`'s input. They are always bracketed, and a mode nothing reported
+ * yet brackets, as every paste did before. While a prompt or dialog has the input (`promptOpenOutcome`) that is the
+ * outcome and nothing is pasted. For a session on an SSH host each upload is first copied there; one that cannot be
+ * is the outcome, and nothing is pasted.
  */
 export async function uploadPacketsForSession(
-  sessionManager: Pick<SessionManager, 'getSessionPathContext' | 'getSessionAgentName' | 'bracketedPasteMode'>,
+  sessionManager: Pick<SessionManager, 'getSessionPathContext' | 'getSessionAgentName'> & PasteGateFacts,
   store: Pick<UploadStore, 'agentPathFor'>,
   sessionId: string,
   uploads: readonly StagedUpload[],
   platform: string = process.platform,
 ): Promise<UploadPacketsOutcome> {
-  if (sessionManager.bracketedPasteMode(sessionId) === false) return { kind: 'paste-mode-off' };
+  const promptBefore = promptOpenOutcome(sessionManager, sessionId);
+  if (promptBefore) return promptBefore;
   const pathContext = sessionManager.getSessionPathContext(sessionId);
   const place = placeFromStored(pathContext?.cliTarget ?? null);
   // The host's shell reads a path pasted into a session there, not this computer's.
@@ -59,9 +79,10 @@ export async function uploadPacketsForSession(
     items.push(upload.mediaType.startsWith('image/') ? resolveImagePasteText(quotedPath, agentPath, capability) : quotedPath);
   }
   // Asked again after the copies to a host, which can take seconds: a prompt the agent opened meanwhile refuses
-  // the paste too. `PasteEngine.paste` watches no mode while it waits to write, so a prompt that opens in that
-  // last wait is still pasted into.
-  if (sessionManager.bracketedPasteMode(sessionId) === false) return { kind: 'paste-mode-off' };
+  // the paste too. `PasteEngine.paste` watches neither signal while it waits to write, so a prompt that opens in
+  // that last wait is still pasted into.
+  const promptAfter = promptOpenOutcome(sessionManager, sessionId);
+  if (promptAfter) return promptAfter;
   return { kind: 'packets', packets: dropPastePackets(items), bracketed: true };
 }
 

@@ -17,11 +17,12 @@ function upload(localPath: string, mediaType: string): StagedUpload {
   };
 }
 
-function sessionFacts(shell: string, options: { agent?: string; cliTarget?: StoredCliTarget | null; bracketed?: boolean | null } = {}) {
+function sessionFacts(shell: string, options: { agent?: string; cliTarget?: StoredCliTarget | null; bracketed?: boolean | null; permissionPrompt?: boolean } = {}) {
   return {
     getSessionPathContext: () => ({ shell, commandCwd: 'C:\\Users\\dev\\proj', cliTarget: options.cliTarget ?? null, projectId: 'proj-1' }),
     getSessionAgentName: () => options.agent,
     bracketedPasteMode: () => (options.bracketed === undefined ? null : options.bracketed),
+    permissionPromptOpen: () => options.permissionPrompt ?? false,
   };
 }
 
@@ -97,6 +98,26 @@ describe('uploadPacketsForSession', () => {
     };
     expect(await uploadPacketsForSession(facts, flipsWhileCopying, 'sess-1', [upload('/tmp/a.pdf', 'application/pdf')], 'linux')).toEqual({ kind: 'paste-mode-off' });
     expect(asked).toBe(1);
+  });
+
+  it('pastes nothing while a permission prompt is open, whatever bracketed paste reads', async () => {
+    // Claude Code 2.1.333 kept bracketed paste on (or never reported it off) with an approval open, and the
+    // approval swallowed the paste.
+    const pdf = upload('/tmp/a.pdf', 'application/pdf');
+    expect(await uploadPacketsForSession(sessionFacts('bash', { bracketed: true, permissionPrompt: true }), onThisComputer, 'sess-1', [pdf], 'linux')).toEqual({ kind: 'permission-prompt' });
+    expect(await uploadPacketsForSession(sessionFacts('bash', { permissionPrompt: true }), onThisComputer, 'sess-1', [pdf], 'linux')).toEqual({ kind: 'permission-prompt' });
+  });
+
+  it('pastes nothing when a permission prompt opens while the host copy is still being awaited', async () => {
+    let promptOpen = false;
+    const facts = { ...sessionFacts('bash', { bracketed: true }), permissionPromptOpen: () => promptOpen };
+    const opensWhileCopying = {
+      agentPathFor: async (staged: StagedUpload): Promise<AgentPathOutcome> => {
+        promptOpen = true;
+        return { kind: 'path', agentPath: staged.localPath };
+      },
+    };
+    expect(await uploadPacketsForSession(facts, opensWhileCopying, 'sess-1', [upload('/tmp/a.pdf', 'application/pdf')], 'linux')).toEqual({ kind: 'permission-prompt' });
   });
 
   it('quotes for the host\'s shell on an SSH host, not this computer\'s', async () => {

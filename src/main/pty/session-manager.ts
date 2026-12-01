@@ -5994,6 +5994,19 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Whether the activity engine holds the session at a permission prompt. A
+   * prompt takes typed keys and pasted text as its answer, so automated keys
+   * and a pasted file both wait for it to close. Claude Code was seen leaving
+   * bracketed paste on with a prompt open, so this is the signal a paste reads
+   * besides the paste mode.
+   */
+  permissionPromptOpen(sessionId: string): boolean {
+    // activity-state-ok: granular, a permission prompt is the one state that
+    // must never take keys or a paste.
+    return this.telemetry.getSessionActivity(sessionId) === 'permission';
+  }
+
+  /**
    * Why Kangentic may not type into this session right now, or null when it
    * may. Every automated keystroke asks first (`automated-keys-guard.ts`): a
    * permission prompt takes typed keys as its answer, so an Enter would approve
@@ -6002,9 +6015,7 @@ export class SessionManager extends EventEmitter {
    * parallel subagent's start) with the prompt still on screen.
    */
   automatedKeysBlocker(sessionId: string): string | null {
-    // activity-state-ok: granular, a permission prompt is the one state that
-    // must never take keys.
-    if (this.telemetry.getSessionActivity(sessionId) === 'permission') return 'a permission prompt is open';
+    if (this.permissionPromptOpen(sessionId)) return 'a permission prompt is open';
     // An agent that reports its start and has not may be at a screen its CLI draws
     // before it runs: Claude's bypass warning or trust prompt, whose focused choice
     // is "No, exit", so an automated Enter there ends Claude. The submit scheduler's

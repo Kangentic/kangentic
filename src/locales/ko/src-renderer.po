@@ -973,6 +973,10 @@ msgstr "끌기 실패"
 msgid "Drag to reorder"
 msgstr "드래그하여 순서 변경"
 
+#: src/renderer/hooks/useTerminalFileDrop.ts
+msgid "Drop it again once the agent's current tool call ends."
+msgstr ""
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
 msgid "Edit Task"
@@ -1026,6 +1030,10 @@ msgstr ""
 #, fuzzy
 msgid "Fewer: {ariaLabel}"
 msgstr "줄이기: {ariaLabel}"
+
+#: src/renderer/hooks/useTerminalFileDrop.ts
+msgid "File not sent"
+msgstr ""
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 #, fuzzy
