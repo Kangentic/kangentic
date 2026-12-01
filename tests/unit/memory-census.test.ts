@@ -350,8 +350,8 @@ describe('bucketCensus', () => {
       kangenticChildren: none,
       tagged: [
         // Each alone buckets lower than the pair: 1.5 GB is '1-2', 3 GB is '2-4'; 3 is '1-4', 6 is '5-19'.
-        { taskId: LIVE_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 }, earlierAgent: { bytes: 0.75 * GB, count: 3 }, earlierUnlabeled: { bytes: 0.75 * GB, count: 3 } },
-        { taskId: MID_BOARD_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 }, earlierAgent: { bytes: 0.75 * GB, count: 3 }, earlierUnlabeled: { bytes: 0.75 * GB, count: 3 } },
+        { taskId: LIVE_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 }, earlierAgent: { bytes: 0.75 * GB, count: 3 }, earlierUnlabeled: { bytes: 0.3 * GB, count: 1 } },
+        { taskId: MID_BOARD_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 }, earlierAgent: { bytes: 0.75 * GB, count: 3 }, earlierUnlabeled: { bytes: 0.3 * GB, count: 1 } },
         // Another group's sums, large enough to change a bucket if they leaked in.
         { taskId: DONE_TASK, hasLiveSession: true, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 }, earlierAgent: { bytes: 40 * GB, count: 200 }, earlierUnlabeled: { bytes: 40 * GB, count: 200 } },
         { taskId: UNKNOWN_TASK, hasLiveSession: false, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 }, earlierAgent: { bytes: 40 * GB, count: 200 }, earlierUnlabeled: { bytes: 40 * GB, count: 200 } },
@@ -368,8 +368,9 @@ describe('bucketCensus', () => {
       // 0.75 GB alone is '0.5-1'; the pair is '1-2'.
       mid_board_beside_session_earlier_agent_gb: '1-2',
       mid_board_beside_session_earlier_agent_count: '5-19',
-      mid_board_beside_session_earlier_unlabeled_gb: '1-2',
-      mid_board_beside_session_earlier_unlabeled_count: '5-19',
+      // Unlike the agent sums, so neither tag can stand in for the other. 0.3 GB alone is '<0.5'; the pair is '0.5-1'.
+      mid_board_beside_session_earlier_unlabeled_gb: '0.5-1',
+      mid_board_beside_session_earlier_unlabeled_count: '1-4',
       mid_board_beside_session_parent_gone_gb: '2-4',
       mid_board_beside_session_parent_gone_count: '5-19',
     });
