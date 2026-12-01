@@ -81,14 +81,27 @@ PREVIOUS version. That is why Step 2 reads all three files back.
 1. **Verify branch:** Run `git rev-parse --abbrev-ref HEAD`. Must be `main`. If not, stop with an error: "Release must run from the main branch."
 2. **Verify clean tree:** Run `git status --porcelain`. Must be empty. If not, stop with an error: "Working tree must be clean before releasing. Commit or stash changes first."
 3. **Fetch latest:** Run `git fetch origin main`
-4. **Verify up-to-date:** Run `git diff HEAD origin/main --stat`. Must be empty. If not, stop with: "Local main is behind origin/main. Run `git pull` first."
+4. **Verify up-to-date:** Run `git diff HEAD origin/main --stat`. Must be empty. If it is not,
+   run `git log origin/main..HEAD --oneline --no-decorate`. When that is empty, local main is only
+   behind, so `git merge --ff-only origin/main` brings it level and the release goes on; pre-flight
+   step 8 then reads CI for the new HEAD. When it lists commits, stop with: "Local main has commits
+   origin/main does not. Push or drop them first." v0.67.0's card found main one
+   `protocol-v0.32.0` commit behind, and the fast-forward was all it needed.
 5. **Verify dependencies:** Run `node scripts/verify-node-modules.js`. It compares
    `node_modules/.package-lock.json` against `package-lock.json` and prints which way it went.
    Act on its exit code with no judgment call and no prompt to the user:
    - **Exit 0:** the tree already matches the lockfile. Nothing to install. Continue.
-   - **Exit 1 or 2:** the tree is stale or was never installed. Run `npm ci`, then re-run the
-     verifier. If `npm ci` fails with EBUSY, stop with: "A file in node_modules is locked by a
-     running process. Close the Kangentic dev server (`npm start`) and retry."
+   - **Exit 1 or 2:** the tree is stale or was never installed. First look for Electron running
+     out of this checkout: `Get-CimInstance Win32_Process -Filter "Name='electron.exe'"` and
+     match each `ExecutablePath` against `<main>\node_modules\` (on macOS and Linux, `ps -eo
+     pid,command` for the same path). When one is, do not run `npm ci`: on Windows it deletes files
+     before it reaches the locked binary, and leaves the running app, often the one hosting this
+     session, with a half-empty `node_modules`. Stop with: "node_modules in main does not match the
+     lockfile and the running dev server holds it. Close the dev server, run `npm ci` in main,
+     restart, and resume the release." v0.67.0 stopped here: its range upgraded Electron, and the
+     release card ran inside the dev server. When none is, run `npm ci`, then re-run the verifier.
+     If `npm ci` fails with EBUSY, stop with: "A file in node_modules is locked by a running
+     process. Close the Kangentic dev server (`npm start`) and retry."
 
    Do not run `npm ci` unconditionally. It deletes `node_modules`, and the team dogfoods
    Kangentic from `npm start`, so on most releases the live dev server is running Electron out of
@@ -193,6 +206,11 @@ PREVIOUS version. That is why Step 2 reads all three files back.
    `release.yml`'s own preflight jobs only prove each secret is non-empty, so this read is the
    one that knows whether a secret still works.
 
+   A job GitHub cancelled because no runner took it says nothing about a credential, as with the
+   package legs above: no steps, the same "not acquired" annotation, and `gh run rerun <runId>
+   --repo Kangentic/kangentic --failed` answers it under the same run. v0.67.0's Apple
+   notarization job was cancelled this way on a macOS arm64 capacity notice, and its rerun passed.
+
    While that run is green, look for a credential nothing uses any more: `gh secret list --repo
    Kangentic/kangentic --json name --jq ".[].name"`. The Windows leg signs in to Azure through a
    federated credential, so no workflow reads `AZURE_CLIENT_SECRET`. If the list still names it,
@@ -234,7 +252,7 @@ Report the current version (from package.json), the bump type, and what the new 
 
 ## Step 1 -- Validate
 
-Spawn Step 1.5's five `doc-auditor` agents before starting these, so the audit runs alongside them. Read
+Spawn Step 1.5's six `doc-auditor` agents before starting these, so the audit runs alongside them. Read
 Step 1.5 now for why, and for what may and may not be applied while Step 1 is still running.
 
 Pre-flight step 8 has already confirmed the authoritative gate. This step is a second, local
@@ -295,7 +313,7 @@ thirty-minute coin flip that cannot tell you anything the four checks above have
 Full anchor point verification before release. The audit is read-only; this step always applies
 what it finds. There is no skip and no confirmation prompt here.
 
-Spawn the three agents when Step 1 STARTS, not when it finishes. The audit reads source and docs, so it
+Spawn the six agents when Step 1 STARTS, not when it finishes. The audit reads source and docs, so it
 does not depend on the test results. Waiting for Step 1 first puts the whole audit behind a UI suite
 of about thirty minutes, on every release, for nothing.
 
@@ -305,7 +323,7 @@ with doc edits already written into main, which the next attempt's clean-tree ch
 for a reason that has nothing to do with the real blocker. If Step 1 fails, discard the findings
 unapplied.
 
-1. Spawn five `doc-auditor` agents in parallel, in one message. Give each the main-checkout root,
+1. Spawn six `doc-auditor` agents in parallel, in one message. Give each the main-checkout root,
    the one slice it checks, and the files the range changed in its slice (`git diff --name-only
    <previousTag>..HEAD -- <its paths>`). The auditor has no Bash, so it cannot scope to the range
    itself. The slices split the rows of the "Anchor Points" tables in
@@ -322,9 +340,13 @@ unapplied.
      `BoardColumnConfig`, the Settings tabs and Settings registry rows, both Template Anchors
      rows, the Step 2 entries for those rows' source files, and
      `src/main/config/config-manager.ts`.
-   - **Engine and platform sources (prose drift).** The transition-engine, pty, git,
-     activity-engine, retrieval, index-summary and analytics Step 2 entries, `electron-builder.yml`
-     and `package.json`, and later any table row or Step 2 entry added after this list.
+   - **Engine sources (prose drift).** The transition-engine, pty, git and activity-engine Step 2
+     entries, and the range's files under `src/main/remote/`, `src/main/utility-process/` and
+     `src/main/diagnostics/`.
+   - **Platform sources (prose drift).** The retrieval, index-summary and analytics Step 2 entries,
+     the range's files under `src/main/platform/` and the `src/main/updater*.ts` files,
+     `electron-builder.yml`, `build/afterPack.js` and `package.json`, and later any table row or
+     Step 2 entry added after this list.
    - **Adapter tables (agent adapters, event types).** Every Agent Adapter Anchors row except
      Handoff DB columns, `AdapterRuntimeStrategy`, `EventType`, `EventTypeActivity` and
      `ActivityDetectionStrategy`, and the Step 2 entries under `src/main/agent/adapters/` and
@@ -335,7 +357,14 @@ unapplied.
 
    v0.66.0 ran three slices. The adapters slice checked 4 groups before its budget ran out and named
    15 more on its `Not checked:` line, and the settings slice named about a dozen. Follow-ups split
-   along the lines above finished their groups.
+   along the lines above finished their groups. v0.67.0 ran five, and its engine and platform slice
+   compared no anchor group at all; the two follow-ups it split into finished theirs, so that slice
+   is two now.
+
+   An auditor's gap is a claim, not a fix. Read the line it names before writing anything: on
+   v0.67.0 five of its findings were already right in the doc (the `suspended_by` values, an
+   `optional-properties.md` file location, the `app-config.md` defaults, the CUDA strip, and the
+   broken-ref note in `pr-linking.md`). Say which in the Step 7 report.
 
    A report that names anchors it did not check is not a pass, whether it ran out, skipped them, or
    left groups "not verified". The auditor lists them on its Summary's `Not checked:` line. A
@@ -506,7 +535,10 @@ Generate a concise, user-friendly summary for the GitHub Release draft body. Thi
 3. **Link what shipped each entry.** Every entry ends with the number of what shipped it, as
    a Markdown link: `([#123](https://github.com/Kangentic/kangentic/issues/123))` for an issue,
    `.../pull/123` for a pull request. The number is the closing issue when the PR closed one (a
-   fix from error reports whose issue the /sentry sweep opened), otherwise the PR itself. An
+   fix from error reports whose issue the /sentry sweep opened), otherwise the PR itself. The
+   closing issue goes only on the entry it describes. Another change that rode the same PR links
+   the PR: v0.67.0's PR #1019 closed #1017, an SSH fix, and also carried an unrelated Changes view
+   fix, which links #1019. An
    entry folded from several PRs lists each: `([#120](...), [#124](...))`. The Updates page renders
    the notes as Markdown and links nothing on its own, so write the link; the GitHub Release
    page shows the same text.
