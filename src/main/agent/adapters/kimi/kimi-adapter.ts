@@ -81,6 +81,7 @@ export class KimiAdapter implements AgentAdapter {
   readonly name = 'kimi';
   readonly displayName = 'Kimi Code';
   readonly sessionType = 'kimi_agent';
+  readonly processNames: readonly string[] = ['kimi', '@moonshot-ai/kimi-code'];
   /** `--session <id>` resumes and never creates (`kimi-command.md`). */
   readonly supportsCallerSessionId = false;
   /** From the welcome box, the exit hint, or the session index (`runtime.sessionId`). */

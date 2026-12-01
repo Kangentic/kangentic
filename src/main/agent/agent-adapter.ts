@@ -507,6 +507,25 @@ export interface AgentAdapter {
   readonly sessionType: SessionRecord['session_type'];
 
   /**
+   * Optional: the names `labelProcess` (`src/main/pty/process-tag/process-label.ts`)
+   * gives this agent's own CLI process. That is the executable's name for a
+   * native install (`claude` for `claude.exe`), and the npm package's name for
+   * one that runs under node behind a shim (`node (@anthropic-ai/claude-code)`
+   * reads as `@anthropic-ai/claude-code`). The low-memory census counts the
+   * processes an earlier session left beside a live one whose label is one of
+   * these (Sentry DESKTOP-62), so an earlier agent copy is told apart from a
+   * dev server it started. Only that count leaves the computer.
+   *
+   * Declare only a name a real install's label was seen to carry. Leave it
+   * out when the program is also something else (Ollama's `ollama serve`,
+   * Warp's terminal app), or when no label names the agent (Cursor's bundled
+   * `node (index.js)`).
+   *
+   * Default (if not implemented): no names, so nothing counts as this agent.
+   */
+  readonly processNames?: readonly string[];
+
+  /**
    * Whether the agent CLI accepts a caller-specified session ID on creation
    * (e.g. Claude's `--session-id <uuid>`). When true, the stored agent_session_id
    * matches the CLI's actual session ID, enabling `--resume <id>`. When false,

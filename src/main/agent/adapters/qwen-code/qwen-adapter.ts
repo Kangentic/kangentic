@@ -68,6 +68,7 @@ export class QwenAdapter implements AgentAdapter {
   // enabled: nothing was run. This adapter declares none until a session is seen using a key file.
   readonly displayName = 'Qwen Code';
   readonly sessionType = 'qwen_agent';
+  readonly processNames: readonly string[] = ['qwen', '@qwen-code/qwen-code'];
   readonly supportsCallerSessionId = true;
   /** The resume command carries the prompt (`-i`, or `-p` when non-interactive). */
   readonly resumePromptDelivery = 'command-line' as const;

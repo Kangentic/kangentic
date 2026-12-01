@@ -108,13 +108,19 @@ export type HostMemoryCensusTags = Record<string, string>;
 
 /**
  * `mid_board_beside_session` split by who started each process (Sentry
- * DESKTOP-62): an earlier session of the live task (reading 1, earlier agent
- * copies), or this session's work whose launcher exited (reading 2, a census
- * miscount). The two are disjoint, and the rest of the group is this session's
- * linked work. Only this group is split.
+ * DESKTOP-62): an earlier session of the live task (reading 1), or this
+ * session's work whose launcher exited (reading 2, a census miscount). Those
+ * two are disjoint, and the rest of the group is this session's linked work.
+ * `earlier_agent` is the part of `earlier_session` whose label is an agent
+ * CLI's own process, so an earlier agent copy reads apart from a dev server
+ * that session started, and `earlier_unlabeled` the part the host could not
+ * label, so a failed label reads as unknown, not as no agent. Only this group
+ * is split.
  */
 const BESIDE_SESSION_SPLIT = [
   { part: 'earlier_session', sumOf: (tagged: CensusTaggedSum) => tagged.earlierSession },
+  { part: 'earlier_agent', sumOf: (tagged: CensusTaggedSum) => tagged.earlierAgent },
+  { part: 'earlier_unlabeled', sumOf: (tagged: CensusTaggedSum) => tagged.earlierUnlabeled },
   { part: 'parent_gone', sumOf: (tagged: CensusTaggedSum) => tagged.parentGone },
 ] as const;
 
@@ -225,6 +231,8 @@ export interface HostMemoryCensusDeps {
   requester: () => HostMemoryCensusRequester | null;
   /** Kangentic's own Electron processes (`app.getAppMetrics()`). */
   electronPids: () => number[];
+  /** The labels an agent CLI's own process reads as (`agentRegistry.agentProcessNames()`). */
+  agentProcessNames: () => string[];
   classify: (taskId: string) => CensusTaskStanding;
   report: (tags: HostMemoryCensusTags) => void;
   /** Where a census that could not be sent or answered is reported. */
@@ -252,7 +260,7 @@ export function createHostMemoryCensus(deps: HostMemoryCensusDeps): HostMemoryCe
     if (!send) return null;
     running = true;
     try {
-      const result = await send({ electronPids: deps.electronPids() }, HOST_MEMORY_CENSUS_TIMEOUT_MS);
+      const result = await send({ electronPids: deps.electronPids(), agentProcessNames: deps.agentProcessNames() }, HOST_MEMORY_CENSUS_TIMEOUT_MS);
       if (!result.supported) return null;
       // A failed scan still reports, as `census: failed`, so a spell is never silent.
       const tags = bucketCensus(result, deps.classify);

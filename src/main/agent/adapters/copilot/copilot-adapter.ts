@@ -75,6 +75,7 @@ export class CopilotAdapter implements AgentAdapter {
   readonly name = 'copilot';
   readonly displayName = 'GitHub Copilot CLI';
   readonly sessionType = 'copilot_agent';
+  readonly processNames: readonly string[] = ['copilot', '@github/copilot'];
 
   /**
    * Copilot supports caller-specified session IDs via --session-id <uuid>

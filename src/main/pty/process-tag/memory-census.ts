@@ -37,6 +37,14 @@
  * The same two flags each row carries are also summed over every process of
  * each tag, since a group of 20 to 99 processes cannot be read from five rows.
  * Those sizes and counts are what main sends.
+ *
+ * An earlier session's processes can be an earlier agent copy or a dev server
+ * it started, and only the first is a candidate to end. So the host also labels
+ * every earlier-session process and counts those whose label is an agent CLI's
+ * own (`countEarlierAgents`), against the names main sends. The label, not the
+ * image, decides: an agent installed through npm runs as `node.exe`. What it
+ * could not label is counted apart, so a failed label never reads as no
+ * agent. Only the counts leave the host.
  */
 
 import { subtreeOf } from './reap-plan';
@@ -45,6 +53,12 @@ import type { ScannedProcess } from './process-scan';
 export interface HostMemoryCensusRequest {
   /** Kangentic's own Electron processes, from `app.getAppMetrics()`. */
   electronPids: number[];
+  /**
+   * The labels an agent CLI's own process reads as, from each adapter's
+   * `processNames` (`agentRegistry.agentProcessNames()`). Main sends them,
+   * since the host imports no adapter.
+   */
+  agentProcessNames: string[];
 }
 
 /** A sum of commit charge over some processes. */
@@ -98,8 +112,30 @@ export interface CensusTaggedSum<Row = CensusDetail> extends CensusSum {
    * earlier agent that exited leaves every process it started link-broken too.
    */
   parentGone: CensusSum;
+  /**
+   * The part of `earlierSession` whose label is an agent CLI's own process
+   * (`labelIsAgent`): an earlier agent copy, as against a dev server or a
+   * watcher that earlier session started (Sentry DESKTOP-62). A subset of
+   * `earlierSession`, not a third disjoint part. It counts processes, not
+   * copies: an npm shim and the native binary it starts both match. An agent
+   * CLI's own background session started before the newest root counts here
+   * too, though it is live work, not a leftover copy.
+   */
+  earlierAgent: CensusSum;
+  /**
+   * The part of `earlierSession` the host could not label: `describe` threw,
+   * or skipped the process (it exited mid-read, or its creation time no longer
+   * matched). Disjoint from `earlierAgent`, so a zero agent count beside a
+   * nonzero one here means unknown, not none.
+   */
+  earlierUnlabeled: CensusSum;
   /** Its largest processes, at most `CENSUS_DETAIL_LIMIT`. Absent from a host that predates the detail. */
   detail?: Row[];
+  /**
+   * Host only: every process in `earlierSession`, for `countEarlierAgents` to
+   * label. `labelCensusDetail` drops it, so it never leaves the host.
+   */
+  earlierCandidates?: CensusDetailCandidate[];
 }
 
 export interface HostMemoryCensusResult<Row = CensusDetail> {
@@ -215,15 +251,22 @@ export function sumCensus(
           count: 0,
           earlierSession: emptySum(),
           parentGone: emptySum(),
+          earlierAgent: emptySum(),
+          earlierUnlabeled: emptySum(),
           detail: [],
+          earlierCandidates: [],
         };
         taggedSums.set(scanned.tagValue, sum);
       }
       add(sum, bytes);
       const candidate = candidateOf(scanned, bytes, scanned.tagValue);
-      if (candidate.predatesSession === true) add(sum.earlierSession, bytes);
-      else if (candidate.linkBroken) add(sum.parentGone, bytes);
-      keepLargest(sum.detail!, candidate);
+      if (candidate.predatesSession === true) {
+        add(sum.earlierSession, bytes);
+        sum.earlierCandidates?.push(candidate);
+      } else if (candidate.linkBroken) {
+        add(sum.parentGone, bytes);
+      }
+      if (sum.detail) keepLargest(sum.detail, candidate);
     } else {
       add(result.otherSameUser, bytes);
     }
@@ -237,7 +280,62 @@ export function censusDetailTargets(summed: HostMemoryCensusResult<CensusDetailC
   return summed.tagged.flatMap((tagged) => tagged.detail ?? []).map((row) => row.process);
 }
 
-/** The census as the host answers it: each detail row labeled, its pid and process dropped. Pure. */
+/**
+ * Every process a census labels, each once: the detail rows and every
+ * earlier-session process, which `countEarlierAgents` reads by label.
+ */
+export function censusLabelTargets(summed: HostMemoryCensusResult<CensusDetailCandidate>): ScannedProcess[] {
+  const byPid = new Map<number, ScannedProcess>();
+  for (const target of censusDetailTargets(summed)) byPid.set(target.pid, target);
+  for (const tagged of summed.tagged) {
+    for (const candidate of tagged.earlierCandidates ?? []) byPid.set(candidate.process.pid, candidate.process);
+  }
+  return [...byPid.values()];
+}
+
+/**
+ * Whether a `labelProcess` label names an agent CLI's own process: the label
+ * is one of the names (a native install's executable), or an interpreter
+ * running one (`node (<npm package>)`, an npm shim's script; `python
+ * (<name>.exe)`, a pip console launcher's script). Windows names ignore case,
+ * so the match does too, and a script's `.exe` is dropped. Pure.
+ */
+export function labelIsAgent(label: string, agentProcessNames: readonly string[]): boolean {
+  const lowered = label.toLowerCase();
+  const names = [lowered];
+  const scriptStart = lowered.lastIndexOf(' (');
+  if (scriptStart > 0 && lowered.endsWith(')')) names.push(lowered.slice(scriptStart + 2, -1).replace(/\.exe$/, ''));
+  return agentProcessNames.some((agentName) => names.includes(agentName.toLowerCase()));
+}
+
+/**
+ * Each tag's `earlierAgent` and `earlierUnlabeled`: its earlier-session
+ * processes whose label is an agent's, and those with no label. Pure.
+ */
+export function countEarlierAgents(
+  summed: HostMemoryCensusResult<CensusDetailCandidate>,
+  labels: ReadonlyMap<number, string>,
+  agentProcessNames: readonly string[],
+): HostMemoryCensusResult<CensusDetailCandidate> {
+  return {
+    ...summed,
+    tagged: summed.tagged.map((sum) => {
+      const earlierAgent = emptySum();
+      const earlierUnlabeled = emptySum();
+      for (const candidate of sum.earlierCandidates ?? []) {
+        const label = labels.get(candidate.process.pid);
+        if (label === undefined) add(earlierUnlabeled, candidate.bytes);
+        else if (labelIsAgent(label, agentProcessNames)) add(earlierAgent, candidate.bytes);
+      }
+      return { ...sum, earlierAgent, earlierUnlabeled };
+    }),
+  };
+}
+
+/**
+ * The census as the host answers it: each detail row labeled, its pid and
+ * process dropped, and the earlier-session candidates left behind. Pure.
+ */
 export function labelCensusDetail(
   summed: HostMemoryCensusResult<CensusDetailCandidate>,
   labels: ReadonlyMap<number, string>,
@@ -249,5 +347,8 @@ export function labelCensusDetail(
     predatesSession: row.predatesSession,
     linkBroken: row.linkBroken,
   }));
-  return { ...summed, tagged: summed.tagged.map((sum) => ({ ...sum, detail: labeled(sum.detail ?? []) })) };
+  return {
+    ...summed,
+    tagged: summed.tagged.map(({ earlierCandidates: _hostOnly, ...sum }) => ({ ...sum, detail: labeled(sum.detail ?? []) })),
+  };
 }

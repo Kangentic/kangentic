@@ -137,6 +137,7 @@ export class GooseAdapter implements AgentAdapter {
   readonly name = 'goose';
   readonly displayName = 'Goose CLI';
   readonly sessionType = 'goose_agent';
+  readonly processNames: readonly string[] = ['goose'];
   // Goose accepts a caller-supplied session name (`--name`), which we resume
   // with `-r -n <id>`. The engine stores the id it generates and passes it back
   // on resume (transition-engine.ts).

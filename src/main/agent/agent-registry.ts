@@ -52,6 +52,15 @@ class AgentRegistry {
   list(): string[] {
     return Array.from(this.adapters.keys());
   }
+
+  /** Every registered adapter's `processNames`, once each, for the low-memory census. */
+  agentProcessNames(): string[] {
+    const names = new Set<string>();
+    for (const adapter of this.adapters.values()) {
+      for (const name of adapter.processNames ?? []) names.add(name);
+    }
+    return [...names];
+  }
 }
 
 /** Singleton agent registry with built-in adapters pre-registered. */

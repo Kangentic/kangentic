@@ -110,6 +110,7 @@ export class GrokAdapter implements AgentAdapter {
   // been run with `GROK_AUTH_PATH` set.
   readonly displayName = 'Grok Build';
   readonly sessionType = 'grok_agent';
+  readonly processNames: readonly string[] = ['grok'];
   readonly supportsCallerSessionId = true;
   /**
    * Typed. `grok [PROMPT]` is "Initial prompt for the interactive session",

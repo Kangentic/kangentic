@@ -262,6 +262,9 @@ export class CursorAdapter implements AgentAdapter {
   };
   readonly displayName = 'Cursor CLI';
   readonly sessionType = 'cursor_agent';
+  // No processNames: on Windows `cursor-agent.cmd` runs the bundled `node.exe`
+  // on `versions\<version>\index.js`, which labels as `node (index.js)` and
+  // names no agent, so the low-memory census could never match it.
   readonly supportsCallerSessionId = false;
   /**
    * Typed. Nothing documents a prompt riding `--resume=<id>`, so a message is

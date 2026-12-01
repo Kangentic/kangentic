@@ -320,6 +320,7 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly name = 'claude';
   readonly displayName = 'Claude Code';
   readonly sessionType = 'claude_agent';
+  readonly processNames: readonly string[] = ['claude', '@anthropic-ai/claude-code'];
   readonly supportsCallerSessionId = true;
   /** `claude --resume <id> -- "<prompt>"`: the resumed session runs the prompt as its next turn. */
   readonly resumePromptDelivery = 'command-line' as const;

@@ -80,6 +80,7 @@ export class GeminiAdapter implements AgentAdapter {
   // account was available to run them on. This adapter declares none until they are run with two.
   readonly displayName = 'Gemini CLI';
   readonly sessionType = 'gemini_agent';
+  readonly processNames: readonly string[] = ['gemini', '@google/gemini-cli'];
   // `--session-id <uuid>` starts a session under the id Kangentic chose
   // (command-builder.ts; v0.41.0 and later, config.ts v0.66.0). Run headless
   // on 0.66.0: the chat is named for the chosen id (gemini-real-rewind.test.ts).
