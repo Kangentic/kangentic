@@ -32,6 +32,9 @@ export function base64UrlDecode(encoded: string): Uint8Array {
   // (or accidental padding, whitespace, etc.) is rejected rather than
   // silently dropped. Decoding untrusted wire input should fail loudly on
   // garbage, not quietly reinterpret it.
+  // No encoding leaves one character in its last group: that character's six
+  // bits make no whole byte, so it would be dropped without a word.
+  if (encoded.length % 4 === 1) throw new Error('Invalid base64url length');
   const byteLength = Math.floor((encoded.length * 6) / 8);
   const bytes = new Uint8Array(byteLength);
   let bitBuffer = 0;

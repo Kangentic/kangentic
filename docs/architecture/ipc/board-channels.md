@@ -90,8 +90,8 @@ sources:
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `attachment:list` | invoke | Fetch task attachments |
-| `attachment:add` | invoke | Add attachment (base64 data) |
-| `attachment:remove` | invoke | Delete attachment |
+| `attachment:add` | invoke | Add attachment (base64 data). Announces the change on the board bus, and to the main window when another window made it |
+| `attachment:remove` | invoke | Delete attachment. Announces as `attachment:add` does |
 | `attachment:getDataUrl` | invoke | Get data URL for display |
 | `attachment:open` | invoke | Open attachment in the system default application. Resolves to `''` on success or an error string the renderer surfaces as a toast; races a timeout so the invoke is always answered, and reveals the file in the file manager when no default app handles it |
 
@@ -177,8 +177,8 @@ sources:
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `backlogAttachment:list` | invoke | Fetch backlog item attachments |
-| `backlogAttachment:add` | invoke | Add attachment to a backlog item (base64 data) |
-| `backlogAttachment:remove` | invoke | Delete backlog item attachment |
+| `backlogAttachment:add` | invoke | Add attachment to a backlog item (base64 data). Announces `backlog-changed` on the board bus |
+| `backlogAttachment:remove` | invoke | Delete backlog item attachment. Announces `backlog-changed` on the board bus |
 | `backlogAttachment:getDataUrl` | invoke | Get data URL for display |
 | `backlogAttachment:open` | invoke | Open attachment in the system default application. Same answer-or-timeout contract and file-manager fallback as `attachment:open` |
 

@@ -66,6 +66,27 @@ export const CONVERSATION_GONE_ERROR_CODE: CapabilityErrorCode = 'conversation-g
 /** The `code` on a `command-terminal` resume of a conversation a live terminal holds, or another resume is starting. */
 export const CONVERSATION_OPEN_ERROR_CODE: CapabilityErrorCode = 'conversation-open';
 
+/** The `code` on an upload whose declared size or piece is over the caps. */
+export const ATTACHMENT_TOO_LARGE_ERROR_CODE: CapabilityErrorCode = 'attachment-too-large';
+
+/** The `code` on a `piece` that did not start at the bytes the desktop holds. */
+export const UPLOAD_OUT_OF_ORDER_ERROR_CODE: CapabilityErrorCode = 'upload-out-of-order';
+
+/** The `code` on an upload id that is gone, expired, or another device's or project's. */
+export const UNKNOWN_UPLOAD_ERROR_CODE: CapabilityErrorCode = 'unknown-upload';
+
+/** The `code` on a finish or use of an upload that has not received every byte. */
+export const UPLOAD_INCOMPLETE_ERROR_CODE: CapabilityErrorCode = 'upload-incomplete';
+
+/** The `code` on a `begin` past what the desktop keeps for one device. */
+export const UPLOAD_LIMIT_ERROR_CODE: CapabilityErrorCode = 'upload-limit';
+
+/** The `code` on a `send-user-message` with `uploadIds` to a session with no live terminal. */
+export const UPLOAD_NEEDS_LIVE_SESSION_ERROR_CODE: CapabilityErrorCode = 'upload-needs-live-session';
+
+/** The `code` on a paste into an SSH host's session whose upload could not be copied there. */
+export const UPLOAD_NOT_ON_HOST_ERROR_CODE: CapabilityErrorCode = 'upload-not-on-host';
+
 const UNSUPPORTED_VERB_ERROR_NAME = 'UnsupportedVerbError';
 
 /**

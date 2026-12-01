@@ -2,6 +2,34 @@
 
 <!-- releases -->
 
+## [Unreleased]
+
+Lets a phone send a photo or file to the desktop, then paste it into a running
+agent the way a desktop drop does, or store it on a task from New task and Edit
+task. Additive on the wire; `PROTOCOL_VERSION` stays '3'.
+
+A 14th verb, `upload-attachment`, carries bytes in pieces into a folder the
+desktop chooses. Its request is a union on `action`: `begin` (project, file name,
+type hint, size), `piece` (offset and base64url data), `status`, `finish`,
+`discard`, and `paste` (finished uploads into a live session's input, with no
+Enter). An upload holds at most `UPLOAD_ATTACHMENT_MAX_BYTES` (10 MiB) and a
+piece at most `UPLOAD_PIECE_MAX_BYTES` (256 KiB). A piece must start at the bytes
+the desktop holds, and the last piece sent again is a no-op, so a phone resumes
+after a reconnect from `status`. Every upload is bound to the device that began
+it and its project. `send-user-message` gains optional `uploadIds`, pasted ahead
+of the text, which may then be empty. The board tools `create_task`,
+`update_task`, `create_backlog_task` and `update_backlog_item` take `uploadIds`
+in their `params`, and a desktop refuses `attachments` (desktop paths) from a
+phone. The board snapshot gains `attachmentsOffered`. `CapabilityErrorCode`
+gains `attachment-too-large`, `upload-out-of-order`, `unknown-upload`,
+`upload-incomplete`, `upload-limit`, `upload-needs-live-session` and
+`upload-not-on-host`, each with a constant. The package now exports
+`base64UrlEncode` and `base64UrlDecode`, and the decoder refuses a length no
+encoding leaves instead of dropping its last character.
+
+### Features
+- Upload files from the phone into a running agent or onto a task
+
 ## [protocol-v0.31.0] - 2026-12-01
 
 Carries the desktop's time on an activity event, so an alert a phone raises

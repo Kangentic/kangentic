@@ -3,7 +3,7 @@ import type { BridgeSession } from './session/bridge-session';
 import { createChokepointReporter } from '../analytics/handled-report';
 
 /**
- * One report per defect a phone verb's handler throws (13 verbs). The verb is a
+ * One report per defect a phone verb's handler throws (14 verbs). The verb is a
  * fixed protocol word. Refusals (`RefusalError`), aborts, the network and a quit
  * are skipped by the reporter.
  */

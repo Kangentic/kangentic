@@ -1421,3 +1421,102 @@ describe('PasteEngine.pasteAndSubmit submission verifier (per-adapter)', () => {
     await expect(promise).resolves.toBeUndefined();
   });
 });
+
+/**
+ * A phone's uploads (protocol 0.31.0) paste one path per packet, as a desktop drop does: Claude's path scan reads
+ * one token per packet. The packets go out back to back and the settle runs once, so five files do not cost five
+ * one-second floors against the phone's 10 s request timeout.
+ */
+describe('PasteEngine packets for dropped files', () => {
+  /** Several packets cross more awaits than tick() covers. */
+  async function flushMicrotasks(): Promise<void> {
+    for (let round = 0; round < 4; round += 1) {
+      for (let index = 0; index < 20; index += 1) await Promise.resolve();
+      await flushSetImmediate();
+    }
+  }
+
+  let mockSessionManager: MockSessionManager;
+  let engine: ReturnType<typeof createPasteEngine>;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    mockSessionManager = new MockSessionManager();
+    engine = createPasteEngine(mockSessionManager as never);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    mockSessionManager.removeAllListeners();
+  });
+
+  it('paste writes each packet on its own, settles once, and presses no Enter', async () => {
+    const promise = engine.paste('s1', ['"a.png" ', '"b.png"'], { source: 'mobile-bridge' });
+    mockSessionManager.flushDrain();
+    await flushMicrotasks();
+    expect(mockSessionManager.writeRawCalls.map((call) => call.data)).toEqual([
+      '\x1b[200~"a.png" \x1b[201~',
+      '\x1b[200~"b.png"\x1b[201~',
+    ]);
+
+    mockSessionManager.emitData('s1', '[Image #1] [Image #2]');
+    await flushMicrotasks();
+    vi.advanceTimersByTime(1000);
+    await flushMicrotasks();
+
+    await expect(promise).resolves.toBeUndefined();
+    expect(mockSessionManager.writeCalls).toHaveLength(0);
+    expect(mockSessionManager.tapSubscriptions.size).toBe(0);
+  });
+
+  it('paste writes raw packets when the program has bracketed paste off', async () => {
+    const promise = engine.paste('s1', ['/tmp/a.txt'], { bracketed: false });
+    mockSessionManager.flushDrain();
+    await flushMicrotasks();
+    expect(mockSessionManager.writeRawCalls.map((call) => call.data)).toEqual(['/tmp/a.txt']);
+    vi.advanceTimersByTime(2000);
+    await flushMicrotasks();
+    await expect(promise).resolves.toBeUndefined();
+  });
+
+  it('pasteAndSubmit writes the leading packets ahead of the text, then one Enter', async () => {
+    const promise = engine.pasteAndSubmit('s1', 'read these', { leadingPackets: ['"a.pdf" ', '"b.pdf" '] });
+    await flushMicrotasks();
+    mockSessionManager.flushDrain();
+    await flushMicrotasks();
+    expect(mockSessionManager.writeRawCalls.map((call) => call.data)).toEqual([
+      '\x1b[200~"a.pdf" \x1b[201~',
+      '\x1b[200~"b.pdf" \x1b[201~',
+      '\x1b[200~read these\x1b[201~',
+    ]);
+
+    mockSessionManager.emitData('s1', 'redraw');
+    await flushMicrotasks();
+    vi.advanceTimersByTime(1000);
+    await flushMicrotasks();
+    expect(mockSessionManager.writeCalls).toEqual([{ id: 's1', data: '\r' }]);
+
+    mockSessionManager.flushDrain();
+    await flushMicrotasks();
+    mockSessionManager.emitActivity('s1', 'thinking');
+    await flushMicrotasks();
+    await expect(promise).resolves.toBeUndefined();
+  });
+
+  it('pasteAndSubmit with leading packets and no text writes no empty packet of its own', async () => {
+    const promise = engine.pasteAndSubmit('s1', '', { leadingPackets: ['"a.png"'] });
+    await flushMicrotasks();
+    mockSessionManager.flushDrain();
+    await flushMicrotasks();
+    expect(mockSessionManager.writeRawCalls.map((call) => call.data)).toEqual(['\x1b[200~"a.png"\x1b[201~']);
+
+    vi.advanceTimersByTime(2000);
+    await flushMicrotasks();
+    expect(mockSessionManager.writeCalls).toEqual([{ id: 's1', data: '\r' }]);
+    mockSessionManager.flushDrain();
+    await flushMicrotasks();
+    mockSessionManager.emitActivity('s1', 'thinking');
+    await flushMicrotasks();
+    await expect(promise).resolves.toBeUndefined();
+  });
+});

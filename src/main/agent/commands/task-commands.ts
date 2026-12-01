@@ -9,8 +9,9 @@ import { TaskMoveRepository } from '../../db/repositories/task-move-repository';
 import {
   addPreparedAttachments,
   attachmentFailureNote,
+  attachmentsOfCall,
   fetchHostAttachments,
-  localAttachments,
+  requestedAttachmentCount,
   withHostAttachments,
   type PreparedAttachments,
 } from './attachment-input';
@@ -365,9 +366,11 @@ export const handleCreateTask: CommandHandler = async (
   const { swimlane: targetSwimlane } = resolution;
 
   // Fetched before the row exists: a host's files take a moment, and the board shows nothing half made meanwhile.
-  const prepared = attachments && attachments.length > 0
-    ? await fetchHostAttachments(attachments, context) ?? localAttachments(attachments)
-    : null;
+  const prepared = attachmentsOfCall(
+    attachments,
+    attachments && attachments.length > 0 ? await fetchHostAttachments(attachments, context) : null,
+    context,
+  );
 
   const task = taskRepo.create({
     title,
@@ -712,12 +715,13 @@ function applyTaskUpdate(
   // Attach files if provided (additive - existing attachments are untouched).
   let attachmentsAdded = 0;
   let attachmentNote = '';
-  if (newAttachments && newAttachments.length > 0) {
+  const toAttach = attachmentsOfCall(newAttachments, hostAttachments, context);
+  if (toAttach) {
     const attachmentRepo = new AttachmentRepository(db);
     // host-value-ok: the attachment store is on this computer
     const projectPath = context.getProjectPath();
     const { added, failures } = addPreparedAttachments(
-      hostAttachments ?? localAttachments(newAttachments),
+      toAttach,
       (file) => attachmentRepo.add(projectPath, task.id, file.filename, file.base64Data, file.mediaType),
       'update_task',
     );
@@ -737,7 +741,7 @@ function applyTaskUpdate(
   // under a name, and by renameArtifacts that give links the names they have:
   // nothing to write, and the agent is told what the links are called.
   if (!hasScalarChange && attachmentsAdded === 0 && !planApprovalChanged) {
-    const attachmentsRequested = newAttachments?.length ?? 0;
+    const attachmentsRequested = requestedAttachmentCount(toAttach);
     if (attachmentsRequested > 0) {
       return { success: false, error: `Failed to attach any of the ${attachmentsRequested} requested file(s); no other fields were updated.${attachmentNote}` };
     }
@@ -838,7 +842,7 @@ function applyTaskUpdate(
       runMode: updated.run_mode,
       automationsDisabled: updated.automations_disabled,
       ...(planApprovalChanged ? { planApproval: updated.plan_approval } : {}),
-      ...(newAttachments !== null ? { attachmentCount: updated.attachment_count, attachmentsAdded } : {}),
+      ...(newAttachments !== null || toAttach !== null ? { attachmentCount: updated.attachment_count, attachmentsAdded } : {}),
       // The list as it now stands, so the caller sees a link already present was not added twice.
       ...(hasArtifactAdds || hasArtifactRemovals ? { artifacts: updated.artifacts } : {}),
     },

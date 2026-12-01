@@ -192,6 +192,28 @@ describe('an attachment an agent on a host names', () => {
     expect(result.error).toContain('no such file on the host');
   });
 
+  it('stores a phone\'s staged uploads on a remote project from this computer, before the create is announced', async () => {
+    // A phone's upload lives on this computer whatever the project: the bridge hands the files on the
+    // context, and nothing asks the host for them.
+    let attachedWhenAnnounced: number | null = null;
+    const staged = { filePath: 'photo.jpg', read: () => ({ filename: 'photo.jpg', base64Data: Buffer.from('jpg').toString('base64'), mediaType: 'image/jpeg', sizeBytes: 3 }) };
+    const phoneContext = {
+      ...context,
+      via: 'phone',
+      stagedAttachments: [staged],
+      onTaskCreated: vi.fn((task: { id: string }) => { attachedWhenAnnounced = new AttachmentRepository(db).list(task.id).length; }),
+    } as unknown as CommandContext;
+    linkDown = true;
+
+    const result = await handleCreateTask({ title: 'From the phone', column: 'Planning' }, phoneContext);
+
+    expect(result.success).toBe(true);
+    const [stored] = new AttachmentRepository(db).list((result.data as { taskId: string }).taskId);
+    expect(stored).toMatchObject({ filename: 'photo.jpg', media_type: 'image/jpeg' });
+    // Stored before onTaskCreated, which starts the auto-spawn whose {{attachments}} names them.
+    expect(attachedWhenAnnounced).toBe(1);
+  });
+
   it('reaches a backlog item too', async () => {
     const result = await handleCreateBacklogTask({ title: 'Later', attachments: [{ filePath: '/home/dev/proj/gone.txt' }] }, context);
 

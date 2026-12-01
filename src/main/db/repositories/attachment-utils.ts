@@ -42,17 +42,22 @@ export function attachmentTooLargeMessage(sizeBytes: number): string {
   return `File too large (${Math.round(sizeBytes / 1024 / 1024)}MB). Maximum attachment size is ${MAX_ATTACHMENT_BYTES / 1024 / 1024}MB.`;
 }
 
+/** The media type a file's name says it holds, from its extension. Never what a sender claimed. */
+export function mediaTypeForFilename(filename: string): string {
+  const baseName = filename.split(/[\\/]/).pop() ?? filename;
+  return EXTENSION_MEDIA_TYPES[path.extname(baseName).toLowerCase()] ?? 'application/octet-stream';
+}
+
 /**
  * A file's bytes as an attachment. `namedPath` gives its name and type, and is a host's path for a file that came
  * from one, so it is split on either separator rather than this computer's.
  */
 export function attachmentFromBytes(bytes: Buffer, namedPath: string, overrideFilename?: string): ReadFileResult {
   const baseName = namedPath.split(/[\\/]/).pop() ?? namedPath;
-  const extension = path.extname(baseName).toLowerCase();
   return {
     filename: overrideFilename ?? baseName,
     base64Data: bytes.toString('base64'),
-    mediaType: EXTENSION_MEDIA_TYPES[extension] ?? 'application/octet-stream',
+    mediaType: mediaTypeForFilename(baseName),
     sizeBytes: bytes.length,
   };
 }

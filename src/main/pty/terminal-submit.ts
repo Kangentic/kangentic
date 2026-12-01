@@ -1,5 +1,5 @@
 import type { SessionManager } from './session-manager';
-import type { PasteEngine, PasteOptions } from './paste-engine';
+import type { PasteEngine, PasteOnlyOptions, PasteOptions } from './paste-engine';
 import { sanitizeForPty } from '../../shared/paths';
 import { EventType, IdleReason, PromptReason, type SessionEvent } from '../../shared/types';
 import { waitForOutputSettle } from './output-settle';
@@ -352,6 +352,16 @@ export class TerminalSubmit {
     const { origin, ...pasteOptions } = opts;
     this.noteTyped(sessionId, [text], origin);
     return this.pasteEngine.pasteAndSubmit(sessionId, text, pasteOptions);
+  }
+
+  /**
+   * Paste packets into the session's input and press no Enter, the way a file
+   * drop lands in the prompt: a person's paste, so nothing is recorded as
+   * Kangentic's. See `PasteEngine.paste`.
+   */
+  async pasteContent(sessionId: string, packets: readonly string[], options: PasteOnlyOptions = {}): Promise<void> {
+    this.sessionManager.markUserInput(sessionId);
+    return this.pasteEngine.paste(sessionId, packets, options);
   }
 
   /**

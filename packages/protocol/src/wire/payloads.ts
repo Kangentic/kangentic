@@ -457,6 +457,13 @@ export interface ReadBoardSnapshotResponsePayload {
    */
   resumeOnOpenOffered?: boolean;
   /**
+   * True when this desktop serves the `upload-attachment` verb AND the device
+   * holds it (protocol 0.31.0): the phone shows its paperclip, and sends
+   * `uploadIds` on `send-user-message` and the board tools, only on this flag.
+   * Absent from an older desktop: treat that as false.
+   */
+  attachmentsOffered?: boolean;
+  /**
    * The project's priority scale, lowest first (protocol 0.28.0). A task's or
    * backlog item's `priority` is an index into it. The entry at index 0 draws
    * nothing on a card, whatever it is named: position decides, not the label.
@@ -619,6 +626,9 @@ export function parseReadBoardResponsePayload(payload: JsonValue): ReadBoardResp
   if (payload.resumeOnOpenOffered !== undefined && typeof payload.resumeOnOpenOffered !== 'boolean') {
     throw new Error('read-board response has a non-boolean "resumeOnOpenOffered"');
   }
+  if (payload.attachmentsOffered !== undefined && typeof payload.attachmentsOffered !== 'boolean') {
+    throw new Error('read-board response has a non-boolean "attachmentsOffered"');
+  }
   const priorities = payload.priorities !== undefined ? parsePriorityScale(payload.priorities) : undefined;
   return {
     projectId: payload.projectId,
@@ -641,6 +651,7 @@ export function parseReadBoardResponsePayload(payload: JsonValue): ReadBoardResp
     ...(payload.commandTerminalsOffered !== undefined ? { commandTerminalsOffered: payload.commandTerminalsOffered } : {}),
     ...(payload.earlierConversationsOffered !== undefined ? { earlierConversationsOffered: payload.earlierConversationsOffered } : {}),
     ...(payload.resumeOnOpenOffered !== undefined ? { resumeOnOpenOffered: payload.resumeOnOpenOffered } : {}),
+    ...(payload.attachmentsOffered !== undefined ? { attachmentsOffered: payload.attachmentsOffered } : {}),
     ...(priorities !== undefined ? { priorities } : {}),
   };
 }
@@ -770,7 +781,17 @@ export interface SendUserMessageRequestPayload {
    * (from 0.27.0).
    */
   sessionId: string;
+  /** May be empty when `uploadIds` is not: the uploads are then submitted alone. */
   text: string;
+  /**
+   * Finished `upload-attachment` uploads (protocol 0.31.0) to paste into the
+   * session's input before `text` is submitted, each the way a desktop drop
+   * pastes a file, in order. Every id must be this device's, in the session's
+   * project. A session with no live terminal, where the message would be held,
+   * refuses them with `upload-needs-live-session`: the phone dims its paperclip
+   * there. Send only to a desktop whose snapshot carries `attachmentsOffered`.
+   */
+  uploadIds?: string[];
 }
 
 export interface SendUserMessageResponsePayload {
@@ -787,7 +808,9 @@ function parseSendUserMessageRequestPayload(payload: JsonValue): SendUserMessage
   if (!isRecord(payload)) throw new Error('send-user-message payload must be an object');
   if (typeof payload.sessionId !== 'string') throw new Error('send-user-message payload missing "sessionId"');
   if (typeof payload.text !== 'string') throw new Error('send-user-message payload missing "text"');
-  return { sessionId: payload.sessionId, text: payload.text };
+  if (payload.uploadIds === undefined) return { sessionId: payload.sessionId, text: payload.text };
+  const uploadIds = parseUploadIds(payload.uploadIds, 'send-user-message');
+  return { sessionId: payload.sessionId, text: payload.text, uploadIds };
 }
 
 // === move-task ===
@@ -1082,6 +1105,172 @@ export function parseCommandTerminalEarlierResponsePayload(payload: JsonValue): 
   return { ok: true, projectId: payload.projectId, conversations };
 }
 
+// === upload-attachment ===
+
+/** The most an upload may hold: the desktop's own limit for a task attachment. */
+export const UPLOAD_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * The most bytes one `piece` may carry. As base64url that is about 342 KiB of
+ * JSON, far under the 1 MiB frame, and small enough to arrive inside a phone's
+ * request timeout on a slow uplink. `begin` answers the size the desktop wants
+ * (`pieceBytes`), which is never larger than this.
+ */
+export const UPLOAD_PIECE_MAX_BYTES = 256 * 1024;
+
+/** The most upload ids one request may name. */
+export const UPLOAD_IDS_PER_REQUEST_MAX = 10;
+
+/**
+ * Send a file to the desktop in pieces (protocol 0.31.0). See
+ * `upload-attachment` in capabilities/verbs.ts for what the verb is.
+ *
+ * - `begin` names the project, the file's name, its type and its size, and is
+ *   answered with an `uploadId` and the piece size to send. The desktop decides
+ *   the stored type from the name's extension; `mediaType` is only a hint.
+ * - `piece` sends `data` (base64url, no padding) starting at `offset`, which
+ *   must equal the bytes the desktop holds. Sending the last piece again is a
+ *   no-op, so a piece whose answer was lost can be retried.
+ * - `status` says how many bytes arrived and whether `finish` ran, so a phone
+ *   resumes from there after a reconnect.
+ * - `finish` closes the upload once every byte arrived.
+ * - `discard` drops an upload the phone no longer needs.
+ * - `paste` pastes finished uploads into a live session's input as a desktop
+ *   drop does, with no Enter.
+ *
+ * Every upload is bound to the device that began it and its project. An id
+ * that is gone, expired, or another device's is refused with `unknown-upload`.
+ */
+export type UploadAttachmentRequestPayload =
+  | { action: 'begin'; projectId: string; filename: string; mediaType: string; sizeBytes: number }
+  | { action: 'piece'; uploadId: string; offset: number; data: string }
+  | { action: 'status'; uploadId: string }
+  | { action: 'finish'; uploadId: string }
+  | { action: 'discard'; uploadId: string }
+  | { action: 'paste'; sessionId: string; uploadIds: string[] };
+
+/** Refused with `unknown-project`, `attachment-too-large` or `upload-limit`. */
+export interface UploadAttachmentBeginResponsePayload {
+  uploadId: string;
+  /** The piece size to send, at most `UPLOAD_PIECE_MAX_BYTES`. */
+  pieceBytes: number;
+}
+
+/** Refused with `upload-out-of-order`, `attachment-too-large` or `unknown-upload`. */
+export interface UploadAttachmentPieceResponsePayload {
+  receivedBytes: number;
+}
+
+/** Refused with `unknown-upload`. */
+export interface UploadAttachmentStatusResponsePayload {
+  receivedBytes: number;
+  finished: boolean;
+}
+
+/** Refused with `upload-incomplete` or `unknown-upload`. `mediaType` is the desktop's, from the name. */
+export interface UploadAttachmentFinishResponsePayload {
+  uploadId: string;
+  sizeBytes: number;
+  mediaType: string;
+}
+
+/** False for an id the desktop does not hold for this device, which is already gone. */
+export interface UploadAttachmentDiscardResponsePayload {
+  discarded: boolean;
+}
+
+/**
+ * Refused with `unknown-session`, the not-accepting refusal `send-user-message`
+ * gives, `unknown-upload`, `upload-incomplete` or `upload-not-on-host`. Also
+ * refused, with no code and nothing written, while the agent has a prompt or
+ * dialog open (it turned bracketed paste off); a `send-user-message` that
+ * carries `uploadIds` is refused the same way. Try again once it closes.
+ */
+export interface UploadAttachmentPasteResponsePayload {
+  pasted: boolean;
+}
+
+export type UploadAttachmentResponsePayload =
+  | UploadAttachmentBeginResponsePayload
+  | UploadAttachmentPieceResponsePayload
+  | UploadAttachmentStatusResponsePayload
+  | UploadAttachmentFinishResponsePayload
+  | UploadAttachmentDiscardResponsePayload
+  | UploadAttachmentPasteResponsePayload;
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function requireNonEmptyString(value: unknown, label: string): string {
+  if (typeof value !== 'string' || value === '') throw new Error(`${label} missing`);
+  return value;
+}
+
+function parseUploadIds(value: unknown, verb: string): string[] {
+  if (!Array.isArray(value) || value.length === 0) throw new Error(`${verb} payload has an empty or malformed "uploadIds"`);
+  if (value.length > UPLOAD_IDS_PER_REQUEST_MAX) throw new Error(`${verb} payload names more than ${UPLOAD_IDS_PER_REQUEST_MAX} "uploadIds"`);
+  if (!value.every((entry) => typeof entry === 'string' && entry !== '')) throw new Error(`${verb} payload has a malformed "uploadIds"`);
+  return [...(value as string[])];
+}
+
+function parseUploadAttachmentRequestPayload(payload: JsonValue): UploadAttachmentRequestPayload {
+  if (!isRecord(payload)) throw new Error('upload-attachment payload must be an object');
+  const action = payload.action;
+  if (action === 'begin') {
+    const projectId = requireNonEmptyString(payload.projectId, 'upload-attachment begin "projectId"');
+    const filename = requireNonEmptyString(payload.filename, 'upload-attachment begin "filename"');
+    if (typeof payload.mediaType !== 'string') throw new Error('upload-attachment begin "mediaType" missing');
+    if (!isNonNegativeInteger(payload.sizeBytes)) throw new Error('upload-attachment begin has an invalid "sizeBytes"');
+    return { action, projectId, filename, mediaType: payload.mediaType, sizeBytes: payload.sizeBytes };
+  }
+  if (action === 'piece') {
+    const uploadId = requireNonEmptyString(payload.uploadId, 'upload-attachment piece "uploadId"');
+    if (!isNonNegativeInteger(payload.offset)) throw new Error('upload-attachment piece has an invalid "offset"');
+    const data = requireNonEmptyString(payload.data, 'upload-attachment piece "data"');
+    return { action, uploadId, offset: payload.offset, data };
+  }
+  if (action === 'status' || action === 'finish' || action === 'discard') {
+    const uploadId = requireNonEmptyString(payload.uploadId, `upload-attachment ${action} "uploadId"`);
+    return { action, uploadId };
+  }
+  if (action === 'paste') {
+    const sessionId = requireNonEmptyString(payload.sessionId, 'upload-attachment paste "sessionId"');
+    return { action, sessionId, uploadIds: parseUploadIds(payload.uploadIds, 'upload-attachment paste') };
+  }
+  throw new Error('upload-attachment payload has an invalid "action"');
+}
+
+/** Phone-side guard: narrows a decoded `upload-attachment` begin response. */
+export function parseUploadAttachmentBeginResponsePayload(payload: JsonValue): UploadAttachmentBeginResponsePayload {
+  if (!isRecord(payload)) throw new Error('upload-attachment begin response must be an object');
+  const uploadId = requireNonEmptyString(payload.uploadId, 'upload-attachment begin response "uploadId"');
+  if (!isNonNegativeInteger(payload.pieceBytes) || payload.pieceBytes === 0) throw new Error('upload-attachment begin response has an invalid "pieceBytes"');
+  return { uploadId, pieceBytes: Math.min(payload.pieceBytes, UPLOAD_PIECE_MAX_BYTES) };
+}
+
+/** Phone-side guard: narrows a decoded `upload-attachment` piece response. */
+export function parseUploadAttachmentPieceResponsePayload(payload: JsonValue): UploadAttachmentPieceResponsePayload {
+  if (!isRecord(payload) || !isNonNegativeInteger(payload.receivedBytes)) throw new Error('upload-attachment piece response has an invalid "receivedBytes"');
+  return { receivedBytes: payload.receivedBytes };
+}
+
+/** Phone-side guard: narrows a decoded `upload-attachment` status response. */
+export function parseUploadAttachmentStatusResponsePayload(payload: JsonValue): UploadAttachmentStatusResponsePayload {
+  if (!isRecord(payload) || !isNonNegativeInteger(payload.receivedBytes)) throw new Error('upload-attachment status response has an invalid "receivedBytes"');
+  if (typeof payload.finished !== 'boolean') throw new Error('upload-attachment status response missing "finished"');
+  return { receivedBytes: payload.receivedBytes, finished: payload.finished };
+}
+
+/** Phone-side guard: narrows a decoded `upload-attachment` finish response. */
+export function parseUploadAttachmentFinishResponsePayload(payload: JsonValue): UploadAttachmentFinishResponsePayload {
+  if (!isRecord(payload)) throw new Error('upload-attachment finish response must be an object');
+  const uploadId = requireNonEmptyString(payload.uploadId, 'upload-attachment finish response "uploadId"');
+  if (!isNonNegativeInteger(payload.sizeBytes)) throw new Error('upload-attachment finish response has an invalid "sizeBytes"');
+  if (typeof payload.mediaType !== 'string') throw new Error('upload-attachment finish response missing "mediaType"');
+  return { uploadId, sizeBytes: payload.sizeBytes, mediaType: payload.mediaType };
+}
+
 /** Phone-side guard: narrows a decoded pause-session response before the phone acts on it. */
 export function parsePauseSessionResponsePayload(payload: JsonValue): PauseSessionResponsePayload {
   if (!isRecord(payload)) throw new Error('pause-session response must be an object');
@@ -1164,6 +1353,15 @@ function parseInteractiveTerminalRequestPayload(payload: JsonValue): Interactive
 // handleTaskMove directly - this is reuse of that registry, not a second
 // MCP surface.
 
+/**
+ * `params` are the tool's own. From protocol 0.31.0 the desktop refuses
+ * `attachments` (files named by a desktop path) from a phone on
+ * `create_task`, `update_task`, `create_backlog_task` and
+ * `update_backlog_item`, and those four take `uploadIds` instead: finished
+ * `upload-attachment` uploads of this device, in the tool's project, stored
+ * as the task's attachments. A refused id carries `unknown-upload` or
+ * `upload-incomplete`.
+ */
 export interface BoardToolRequestPayload {
   tool: string;
   params: JsonValue;
@@ -1285,6 +1483,7 @@ export interface CapabilityRequestPayloadMap {
   'start-session': StartSessionRequestPayload;
   'pause-session': PauseSessionRequestPayload;
   'command-terminal': CommandTerminalRequestPayload;
+  'upload-attachment': UploadAttachmentRequestPayload;
 }
 
 export interface CapabilityResponsePayloadMap {
@@ -1301,6 +1500,7 @@ export interface CapabilityResponsePayloadMap {
   'start-session': StartSessionResponsePayload;
   'pause-session': PauseSessionResponsePayload;
   'command-terminal': CommandTerminalResponsePayload;
+  'upload-attachment': UploadAttachmentResponsePayload;
 }
 
 /**
@@ -1338,6 +1538,8 @@ export function parseCapabilityRequestPayload<Verb extends CapabilityVerb>(
       return parsePauseSessionRequestPayload(payload) as CapabilityRequestPayloadMap[Verb];
     case 'command-terminal':
       return parseCommandTerminalRequestPayload(payload) as CapabilityRequestPayloadMap[Verb];
+    case 'upload-attachment':
+      return parseUploadAttachmentRequestPayload(payload) as CapabilityRequestPayloadMap[Verb];
     default: {
       const exhaustiveCheck: never = verb;
       throw new Error(`Unknown capability verb: ${String(exhaustiveCheck)}`);

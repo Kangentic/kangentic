@@ -5,6 +5,7 @@ import type { TaskKnowledge } from '../../retrieval/task-knowledge';
 import type { TaskReportReadOptions } from '../../ipc/helpers/task-report';
 import type { AgentPaths } from '../../remote/host-paths';
 import type { HostAccess } from '../../remote/host-transfer';
+import type { PreparedAttachments } from './attachment-input';
 
 export interface CommandContext {
   /**
@@ -176,6 +177,15 @@ export interface CommandContext {
    * in a log line; never a permission.
    */
   via?: 'phone';
+  /**
+   * Files a phone uploaded, already resolved against the phone's own device and
+   * this project by the bridge's board-tool handler, which is the only place
+   * that sets this. `create_task`, `update_task` and the two backlog handlers
+   * store them beside any `attachments`. `buildCommandContextForProject` never
+   * sets it, so an MCP caller cannot name another device's upload: the binding
+   * is enforced in the bridge because `via` is no permission.
+   */
+  stagedAttachments?: PreparedAttachments['ready'];
   /**
    * Tasks were re-sequenced WITHIN one column. Distinct from `onTaskMove`
    * because a reorder is presentation only: no column change, no session

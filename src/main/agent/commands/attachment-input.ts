@@ -84,6 +84,28 @@ export function fetchHostAttachments(requests: readonly AttachmentRequest[] | nu
   })();
 }
 
+/**
+ * Everything one call attaches: the files it names by path (`fromHost` when they were fetched from a host, else
+ * read here) and the uploads the mobile bridge resolved for it (`CommandContext.stagedAttachments`). Staged
+ * uploads are on this computer for every project, so they never go through the host fetch. Null when the call
+ * attaches nothing.
+ */
+export function attachmentsOfCall(
+  requests: readonly AttachmentRequest[] | null | undefined,
+  fromHost: PreparedAttachments | null,
+  context: Pick<CommandContext, 'stagedAttachments'>,
+): PreparedAttachments | null {
+  const byPath = requests && requests.length > 0 ? (fromHost ?? localAttachments(requests)) : null;
+  const staged = context.stagedAttachments ?? [];
+  if (!byPath && staged.length === 0) return null;
+  return { ready: [...(byPath?.ready ?? []), ...staged], failures: [...(byPath?.failures ?? [])] };
+}
+
+/** How many files a call asked to attach, for the message when none of them could be. */
+export function requestedAttachmentCount(prepared: PreparedAttachments | null): number {
+  return prepared ? prepared.ready.length + prepared.failures.length : 0;
+}
+
 /** Run `apply` with a host's files fetched first. A project here stays synchronous, as its callers read it. */
 export function withHostAttachments(
   attachments: unknown,

@@ -432,6 +432,9 @@ export class PtyHostCore {
         this.historyViews.noteAltScreenExit(sessionId);
         this.deps.emit({ type: 'altScreen', sessionId, inAltScreen: false });
       },
+      onBracketedPasteMode: (sessionId, on) => {
+        this.deps.emit({ type: 'pasteMode', sessionId, bracketed: on });
+      },
       // The flush above reaches a renderer only when focused, a phone only when tapped.
       hasFlushConsumer: (sessionId) => this.focused.has(sessionId) || this.tapped.has(sessionId),
       onPendingChange: (sessionId, chars) => {

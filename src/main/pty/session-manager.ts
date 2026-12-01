@@ -616,6 +616,8 @@ export class SessionManager extends EventEmitter {
   private remoteSessionRelay: RemoteSessionRelay | null = null;
   /** Main's mirror of each session's alternate-screen state, from the host. */
   private inAltScreen = new Map<string, boolean>();
+  /** Main's mirror of whether each session's program turned on bracketed paste (mode 2004), from the host. */
+  private bracketedPasteModes = new Map<string, boolean>();
   /** The column count each session's ring was last sized to, mirroring the
    *  host's buffer so `resize()` reports colsChanged synchronously. */
   private bufferCols = new Map<string, number>();
@@ -1467,6 +1469,9 @@ export class SessionManager extends EventEmitter {
         });
         return;
       }
+      case 'pasteMode':
+        if (this.registry.has(event.sessionId)) this.bracketedPasteModes.set(event.sessionId, event.bracketed);
+        return;
       // The rest re-create per-session state, so each is dropped for a
       // session no longer in the registry (removed while its PTY exits).
       case 'ptyIdle':
@@ -3470,9 +3475,12 @@ export class SessionManager extends EventEmitter {
       sessionHistoryReader: this.sessionHistoryReader,
       sessionQueue: this.sessionQueue,
       firstOutputTracker: this.firstOutputTracker,
+      // Called only where the host was just handed a fresh buffer (a spawn and a failed spawn), so it also
+      // resets the mirrors of that buffer's modes. A caller that only records a width change would wipe them.
       setBufferCols: (sessionId, cols) => {
         this.bufferCols.set(sessionId, cols);
         this.inAltScreen.delete(sessionId);
+        this.bracketedPasteModes.delete(sessionId);
       },
       getShell: () => this.getShell(),
       takePendingResize: (sessionId) => {
@@ -4116,6 +4124,7 @@ export class SessionManager extends EventEmitter {
     this.telemetry.removeSession(sessionId);
     this.firstOutputTracker.removeSession(sessionId);
     this.inAltScreen.delete(sessionId);
+    this.bracketedPasteModes.delete(sessionId);
     this.inputInAlternateScreen.delete(sessionId);
     this.tookPrompt.delete(sessionId);
     this.bufferCols.delete(sessionId);
@@ -6194,6 +6203,16 @@ export class SessionManager extends EventEmitter {
       cliTarget: session.cliTarget ?? null,
       projectId: session.projectId,
     };
+  }
+
+  /**
+   * Whether the session's program turned bracketed paste (mode 2004) on, as
+   * the pty host last reported it. Null when nothing reported it yet, or the
+   * session runs on an SSH host whose program predates the report: a caller
+   * brackets then, as a paste always did.
+   */
+  bracketedPasteMode(sessionId: string): boolean | null {
+    return this.bracketedPasteModes.get(sessionId) ?? null;
   }
 
   /**

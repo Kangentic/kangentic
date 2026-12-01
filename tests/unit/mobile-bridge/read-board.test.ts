@@ -289,6 +289,8 @@ describe('handleReadBoard', () => {
       earlierConversationsOffered: true,
       // This device holds no start-session grant, so it is offered no open.
       resumeOnOpenOffered: false,
+      // Nor upload-attachment, so no paperclip.
+      attachmentsOffered: false,
       // No scale in the config: the default one the desktop's own reader falls back to.
       priorities: DEFAULT_PRIORITY_CONFIG,
     });
@@ -1193,6 +1195,14 @@ describe('handleReadBoard', () => {
 
       const notGranted = await handleReadBoard(fakeRequest({ projectId: 'proj-1', view }), fakeSession(['read-board']), boardContext(), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
       expect((notGranted.payload as { resumeOnOpenOffered: boolean }).resumeOnOpenOffered).toBe(false);
+    });
+
+    it.each(['full', 'sessions'] as const)("the '%s' view offers the paperclip only to a device that holds upload-attachment", async (view) => {
+      const granted = await handleReadBoard(fakeRequest({ projectId: 'proj-1', view }), fakeSession(['read-board', 'upload-attachment']), boardContext(), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
+      expect((granted.payload as { attachmentsOffered: boolean }).attachmentsOffered).toBe(true);
+
+      const notGranted = await handleReadBoard(fakeRequest({ projectId: 'proj-1', view }), fakeSession(['read-board']), boardContext(), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
+      expect((notGranted.payload as { attachmentsOffered: boolean }).attachmentsOffered).toBe(false);
     });
   });
 });

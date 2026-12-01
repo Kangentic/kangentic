@@ -27,6 +27,7 @@ import type { LeftoverProcessEntry } from '../pty/process-tag/tagged-reap';
 import type { VerifiedOwnership } from '../project-ownership/project-ownership';
 import { moveIntoSetAside, purgeExpiredSetAside, type SetAsideKind } from '../project-ownership/set-aside';
 import { reportHandledError } from '../analytics/error-reporting';
+import { sweepExpiredUploads } from '../mobile-bridge/uploads/upload-sweep';
 
 
 /**
@@ -122,6 +123,7 @@ export async function cleanupStaleResourcesAsync(
   scheduleRemovedWorktreeDeletion(projectPath);
   await pruneOrphanedDirectories(ownership, taskRepo, sessionRepo, sessionManager);
   await purgeExpiredSetAside(ownership);
+  await sweepExpiredUploads(ownership);
   const interrupted = sweepAutomationRuns(automationRunRepo);
   if (interrupted > 0) onRunsInterrupted(interrupted);
 }

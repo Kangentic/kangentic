@@ -33,6 +33,15 @@
  * Terminals button on `ReadBoardSnapshotResponsePayload.commandTerminalsOffered`.
  * Its `list-earlier` and `resume` actions read and resume the conversations of
  * terminals that ended; gate them on `earlierConversationsOffered`.
+ *
+ * `upload-attachment` is not a file verb in the sense above. It carries bytes
+ * IN, in pieces, into a folder the desktop chooses, capped at
+ * `UPLOAD_ATTACHMENT_MAX_BYTES`. The phone never names a path and nothing is
+ * read back. A finished upload is pasted into a live session the way a desktop
+ * drop is (`paste`, or `send-user-message`'s `uploadIds`), or stored on a task
+ * (`board-tool-write`'s `uploadIds`). Each upload is bound to the device that
+ * began it and the project it names. Gate the phone's paperclip on
+ * `ReadBoardSnapshotResponsePayload.attachmentsOffered`.
  */
 export const CAPABILITY_VERBS = [
   'read-stream',
@@ -48,6 +57,7 @@ export const CAPABILITY_VERBS = [
   'start-session',
   'pause-session',
   'command-terminal',
+  'upload-attachment',
 ] as const;
 
 export type CapabilityVerb = (typeof CAPABILITY_VERBS)[number];

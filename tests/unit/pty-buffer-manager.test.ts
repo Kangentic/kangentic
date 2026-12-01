@@ -1827,6 +1827,27 @@ describe('PtyBufferManager', () => {
     });
   });
 
+  describe('onBracketedPasteMode callback (main brackets a paste only when the program asked)', () => {
+    it('reports each change of mode 2004, folded into a combined DECSET or split across chunks, and a reset', () => {
+      vi.useFakeTimers();
+      const onBracketedPasteMode = vi.fn();
+      const manager = new PtyBufferManager({ onFlush: vi.fn(), onDrain: vi.fn(), onBracketedPasteMode });
+      manager.initSession(SESSION, '', 80);
+      manager.onResize(SESSION, 80);
+
+      manager.onData(SESSION, '\x1b[?1004;2004h');
+      manager.onData(SESSION, '\x1b[?2004h');
+      manager.onData(SESSION, 'text\x1b[?20');
+      manager.onData(SESSION, '04l');
+      manager.onData(SESSION, '\x1b[?2004h');
+      manager.onData(SESSION, '\x1bc');
+
+      expect(onBracketedPasteMode.mock.calls).toEqual([[SESSION, true], [SESSION, false], [SESSION, true], [SESSION, false]]);
+      vi.advanceTimersByTime(20);
+      vi.useRealTimers();
+    });
+  });
+
   describe('onAltScreenEnter callback (post-boot geometry re-assert trigger, task #573)', () => {
     // The one boot signal a shell preamble cannot fake: SessionManager keys
     // the spawn-window resize re-assert on this firing, so its edge cases

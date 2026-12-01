@@ -51,11 +51,19 @@ export {
   COMMAND_TERMINAL_START_FAILED_ERROR_CODE,
   CONVERSATION_GONE_ERROR_CODE,
   CONVERSATION_OPEN_ERROR_CODE,
+  ATTACHMENT_TOO_LARGE_ERROR_CODE,
+  UPLOAD_OUT_OF_ORDER_ERROR_CODE,
+  UNKNOWN_UPLOAD_ERROR_CODE,
+  UPLOAD_INCOMPLETE_ERROR_CODE,
+  UPLOAD_LIMIT_ERROR_CODE,
+  UPLOAD_NEEDS_LIVE_SESSION_ERROR_CODE,
+  UPLOAD_NOT_ON_HOST_ERROR_CODE,
   MAX_FRAME_LENGTH,
   MAX_DECODED_LENGTH,
   COMPRESSION_THRESHOLD,
 } from './wire/framing';
 export { isJsonValue, isRecord } from './wire/json-value';
+export { base64UrlEncode, base64UrlDecode } from './wire/base64url';
 export { SessionFrameKind, wrapSessionFrame, unwrapSessionFrame } from './wire/session-frame';
 
 export {
@@ -69,6 +77,13 @@ export {
   parsePauseSessionResponsePayload,
   parseCommandTerminalStartResponsePayload,
   parseCommandTerminalEarlierResponsePayload,
+  parseUploadAttachmentBeginResponsePayload,
+  parseUploadAttachmentPieceResponsePayload,
+  parseUploadAttachmentStatusResponsePayload,
+  parseUploadAttachmentFinishResponsePayload,
+  UPLOAD_ATTACHMENT_MAX_BYTES,
+  UPLOAD_PIECE_MAX_BYTES,
+  UPLOAD_IDS_PER_REQUEST_MAX,
   isReadStreamSessionStatusWire,
   type CapabilityRequestPayloadMap,
   type CapabilityResponsePayloadMap,
@@ -112,6 +127,14 @@ export {
   type CommandTerminalEarlierConversationWire,
   type CommandTerminalEarlierResponsePayload,
   type CommandTerminalResponsePayload,
+  type UploadAttachmentRequestPayload,
+  type UploadAttachmentBeginResponsePayload,
+  type UploadAttachmentPieceResponsePayload,
+  type UploadAttachmentStatusResponsePayload,
+  type UploadAttachmentFinishResponsePayload,
+  type UploadAttachmentDiscardResponsePayload,
+  type UploadAttachmentPasteResponsePayload,
+  type UploadAttachmentResponsePayload,
 } from './wire/payloads';
 
 export {

@@ -6664,7 +6664,7 @@
         'read-stream', 'read-board', 'read-diff', 'send-user-message', 'move-task',
         'answer-permission-prompt', 'interactive-terminal', 'board-tool-read',
         'board-tool-write', 'register-push', 'start-session', 'pause-session',
-        'command-terminal',
+        'command-terminal', 'upload-attachment',
       ];
 
       if (typeof window !== 'undefined') {

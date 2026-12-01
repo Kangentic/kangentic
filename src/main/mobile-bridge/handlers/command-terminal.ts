@@ -26,15 +26,7 @@ import type { IpcContext } from '../../ipc/ipc-context';
 import { resolveKnownProject } from './known-project';
 import { mobileBridgeReporter } from '../mobile-bridge-report';
 import { toWireJson } from './wire-mappers';
-
-/**
- * A refusal the phone shows by its code, one plain line per code, never by
- * parsing `error`. Returned rather than thrown: the router turns a throw into
- * a response with `error` only (capability-router.ts), which would drop it.
- */
-function refuseWithCode(request: CapabilityRequestMessage, code: CapabilityErrorCode, error: string): CapabilityResponseMessage {
-  return { type: 'capability-response', requestId: request.requestId, ok: false, error, code };
-}
+import { refuseWithCode } from './session-refusals';
 
 /**
  * The code a phone reads for each start refusal. A Record, so a refusal added

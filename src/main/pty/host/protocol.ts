@@ -534,6 +534,9 @@ export type PtyHostEvent =
    *  (`AgentOutputTracker`). Once per session, for a session with an agent. */
   | { type: 'agentOutput'; sessionId: string }
   | { type: 'altScreen'; sessionId: string; inAltScreen: boolean }
+  /** The program turned bracketed paste (mode 2004) on or off. An older SSH
+   *  helper never sends it, and main then reads the mode as unknown. */
+  | { type: 'pasteMode'; sessionId: string; bracketed: boolean }
   /** The PTY produced output. Coalesced in the utility process; each carries
    *  how many chunks it stands for. */
   | { type: 'outputSeen'; sessionId: string; chunks: number }
