@@ -76,6 +76,13 @@ describe('the spawn handoff on Windows 10 ConPTY (10.0.19044)', () => {
       expect(spawnClearShapeOf(prompt + blankRow.repeat(2) + 'text')).toBe('none');
     });
 
+    // Windows 10's startup can draw blank rows before any text, and the clear's own run
+    // comes later. Judging only the first run would report no clear at all.
+    it('says row_erases for a run after printable output when an earlier run had none before it', () => {
+      const startupRows = '\x1b[2J\x1b[m\x1b[H\x1b[?25l' + blankRow.repeat(4);
+      expect(spawnClearShapeOf(startupRows + prompt + blankRow.repeat(3) + 'text')).toBe('row_erases');
+    });
+
     it('lets a handoff win over a blank row run that has no home', () => {
       expect(spawnClearShapeOf(prompt + blankRow.repeat(5) + 'text\x1b[3J')).toBe('ed3');
       expect(spawnClearShapeOf(prompt + blankRow.repeat(5) + 'text\x1b[2J')).toBe('ed2');
