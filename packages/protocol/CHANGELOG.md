@@ -2,7 +2,7 @@
 
 <!-- releases -->
 
-## [Unreleased]
+## [protocol-v0.31.0] - 2026-12-01
 
 Carries the desktop's time on an activity event, so an alert a phone raises
 from that event can be removed by a later sealed clear. Additive on the wire;
@@ -16,6 +16,12 @@ after the channel closes can cover it with no phone clock involved. The desktop
 records the matching clear-ledger entry at or after that time. An older desktop
 never sends it. `isBridgeEvent` rejects a value that is not a finite number.
 Mobile task #170.
+
+### Features
+- Carry the desktop's time on activity events (45ae2c2a3)
+
+### Other
+- Document the `shim-unreadable` start failure among `BoardTaskWire`'s pause reasons; a client that does not know it draws plain "Paused" (a6c49b906)
 
 ## [protocol-v0.30.0] - 2026-11-28
 
