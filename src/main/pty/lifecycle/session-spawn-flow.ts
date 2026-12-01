@@ -18,7 +18,7 @@ import { safeKillPty } from './pty-kill';
 import { assertAgentCwdExists } from '../spawn/agent-start-refused';
 import { resolveShellArgs, buildSpawnEnv, resolveSpawnCwd, SPAWN_SETTABLE_CLAUDE_CODE_KEYS } from '../spawn/pty-spawn';
 import { HYPERLINK_ENV_KEY } from '../../../shared/hyperlink-env';
-import { addTaskProcessTag, listInWslEnv, parseWslShellSpec } from '../process-tag/task-process-tag';
+import { addTaskProcessTag, listInWslEnv, parseWslShellSpec, TASK_PROCESS_TAG_ENV } from '../process-tag/task-process-tag';
 import { WSL_HOOK_DIRECTORY_ENV, wslHookPaths } from '../../agent/shared/wsl-hook-transport';
 import { handleSpawnFailure } from '../spawn/spawn-failure-handler';
 import { isShuttingDown } from '../../shutdown-state';
@@ -218,6 +218,19 @@ function pickCarryoverSource(siblings: ManagedSession[], reusedId: string): Mana
 function adapterNameOf(parser: AgentParser): string | null {
   const name = (parser as { name?: unknown }).name;
   return typeof name === 'string' ? name : null;
+}
+
+/** The variables Kangentic sets on a PTY itself, which a shim's chain never sets in their place. */
+const KANGENTIC_PTY_NAMES: ReadonlySet<string> = new Set([TASK_PROCESS_TAG_ENV, 'KANGENTIC_EVENTS_PATH']);
+
+/**
+ * A shim chain's variables without Kangentic's own names, whatever case the shim
+ * spells them in. Windows matches names without case, so a second spelling beside
+ * Kangentic's would leave the child reading either one, and the task's leftover
+ * reap reads the tag.
+ */
+function withoutKangenticNames(shimEnvironment: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(shimEnvironment).filter(([name]) => !KANGENTIC_PTY_NAMES.has(name.toUpperCase())));
 }
 
 /**
@@ -441,7 +454,7 @@ export async function performSpawn(
   // environment passes through `childProcessEnv`. The shell holds them for the
   // session, as it holds `launch.cmd`'s `PATHEXT` line. A launcher that cannot
   // be written below is typed through the shim instead, which sets them again.
-  const shimEnvironment = typedLaunch?.environment ?? {};
+  const shimEnvironment = withoutKangenticNames(typedLaunch?.environment ?? {});
   let spawnEnv = withShimEnvironment(input.env, shimEnvironment);
   if (input.eventsOutputPath && !remotePlan) {
     spawnEnv.KANGENTIC_EVENTS_PATH = input.eventsOutputPath;

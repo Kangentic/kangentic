@@ -294,7 +294,9 @@ a batch file does not read a line the way a prompt does:
   (`shimSetKeys`): its strip is for leaks from main's own environment, and a wrapper's
   `CLAUDE_CODE_USE_BEDROCK=1` is the user's setting. A name takes the spelling the inherited
   environment gives it (`Path`), so it replaces that variable rather than add a second one, and it
-  replaces an adapter variable of the same name in any case. The environment a reference expands
+  replaces an adapter variable of the same name in any case. `KANGENTIC_TASK_ID` and
+  `KANGENTIC_EVENTS_PATH` are Kangentic's: a shim's `SET` of either, in any case, is left off the PTY,
+  so the child never holds a second spelling beside the real one. The environment a reference expands
   against is the spawn's own (`batchShimEnvironmentOf`, main's with the adapter's on top), for the
   launch, the refusal's detail and the launch report alike. A launch typed through the shim carries nothing,
   since the shim sets them itself. The shell keeps the values for the session, as it keeps

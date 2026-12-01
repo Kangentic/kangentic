@@ -436,7 +436,13 @@ describe('performSpawn - a command too long to type', () => {
   });
 
   /** A long launch of a `.cmd` shim whose target is a real `.exe`, so the shim's own SETs are carried. */
-  async function spawnThroughShim(name: string, shimLines: string[], env: Record<string, string> | undefined, taskId = 'task-001'): Promise<Record<string, string>> {
+  async function spawnThroughShim(
+    name: string,
+    shimLines: string[],
+    env: Record<string, string> | undefined,
+    taskId = 'task-001',
+    eventsOutputPath?: string,
+  ): Promise<Record<string, string>> {
     Object.defineProperty(process, 'platform', { value: 'win32' });
     const context = makeContext();
     const shimFolder = path.join(root, name);
@@ -452,6 +458,7 @@ describe('performSpawn - a command too long to type', () => {
       shell: 'cmd.exe',
       agentParser: makeAdapter({}),
       env,
+      eventsOutputPath,
       statusOutputPath: path.join(root, 'sessions', `session-${name}`, 'status.json'),
     }), context);
 
@@ -490,6 +497,37 @@ describe('performSpawn - a command too long to type', () => {
     const spawnEnv = await spawnThroughShim('shim-tag', ['set "KANGENTIC_TASK_ID=other"'], undefined, 'task-own');
 
     expect(spawnEnv.KANGENTIC_TASK_ID).toBe('task-own');
+  });
+
+  // Windows matches names without case, so a second spelling beside Kangentic's
+  // own would leave the child reading either one.
+  it.each([
+    ['the task tag', 'KANGENTIC_TASK_ID'],
+    ['the events path', 'KANGENTIC_EVENTS_PATH'],
+  ])('leaves one copy of %s, Kangentic\'s, when a shim spells it in another case', async (_label, reserved) => {
+    // Held aside: an inherited spelling would lend the shim's name its own case and hide a second copy.
+    const held = ['KANGENTIC_TASK_ID', 'KANGENTIC_EVENTS_PATH'].map((name) => [name, process.env[name]] as const);
+    for (const [name] of held) delete process.env[name];
+    // Under the test's own folder: the spawn empties this file, and a relative path would land in the cwd.
+    const eventsOutputPath = path.join(root, 'sessions', 'events-case', 'events.jsonl');
+    const expected = reserved === 'KANGENTIC_TASK_ID' ? 'task-own' : eventsOutputPath;
+    try {
+      const spawnEnv = await spawnThroughShim(
+        `shim-case-${reserved.toLowerCase()}`,
+        [`set "${reserved.toLowerCase()}=other"`],
+        undefined,
+        'task-own',
+        eventsOutputPath,
+      );
+
+      const matching = Object.entries(spawnEnv).filter(([name]) => name.toUpperCase() === reserved);
+      expect(matching).toEqual([[reserved, expected]]);
+    } finally {
+      for (const [name, value] of held) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
   });
 
   it('reads the adapter\'s environment when it names why a shim was refused', async () => {

@@ -900,6 +900,11 @@ describe('directLaunchOfBatchShim', () => {
         ['a set behind a call', ['call set "FOO=1"'], 'other', 'other'],
         ['a set with its switch glued to the command', ['set/a FOO=1'], 'switch', 'other'],
         ['a dp0 set to something other than the shim folder', ['set "dp0=D:\\other\\"'], 'other', 'other'],
+        // cmd never runs this SET, so carrying it would set what the shim does not.
+        ['a set a goto jumps over', ['goto start', 'set "FOO=1"', ':start'], 'conditional', 'other'],
+        ['a set a goto behind an if may jump over', ['if defined CI goto start', 'set "FOO=1"', ':start'], 'conditional', 'other'],
+        // Read as a block, the value would be carried cut off at the parenthesis.
+        ['a bare value holding a parenthesis', ['set PATH=C:\\Program Files (x86)\\tools'], 'other', 'path'],
       ])('refuses a shim with %s, naming its shape', (_label, setLines, variable, variableName) => {
         const dependencies = dependenciesOf([...setLines, `${trampolineLine} %*`], { PATH: 'C:\\Windows' });
         expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
@@ -937,6 +942,27 @@ describe('directLaunchOfBatchShim', () => {
       it('carries a quoted value that holds a greater-than sign', () => {
         const dependencies = dependenciesOf(['set "FOO=a>b"', `${trampolineLine} %*`]);
         expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ FOO: 'a>b' });
+      });
+
+      it('reads parentheses and an ampersand inside quotes as text, not as a block or a second command', () => {
+        const dependencies = dependenciesOf(['title "Claude (work"', 'set "TOOLS=C:\\Program Files (x86)\\R&D"', `${trampolineLine} %*`]);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ TOOLS: 'C:\\Program Files (x86)\\R&D' });
+      });
+
+      it('carries a SET that follows a block that has closed', () => {
+        const dependencies = dependenciesOf(['if not exist "%~dp0logs" (', '  mkdir "%~dp0logs"', ')', 'set "FOO=1"', `${trampolineLine} %*`]);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ FOO: '1' });
+      });
+
+      it('neither carries nor refuses a SET that is commented out', () => {
+        const dependencies = dependenciesOf([
+          'rem set "ANTHROPIC_BASE_URL=https://old.invalid"',
+          ':: set /a COUNT=1',
+          'echo ready & rem set BAR=1',
+          'set "FOO=1"',
+          `${trampolineLine} %*`,
+        ]);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ FOO: '1' });
       });
 
       it('carries a set made on the start line before the start', () => {
