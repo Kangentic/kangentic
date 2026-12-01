@@ -560,6 +560,28 @@ describe('UtilityPtyHostTransport', () => {
       expect(listener).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'appNapState' }));
     });
 
+    // Red-green: drop `this.hostAppNapState = 'unreported'` at the fork and the restarted host's
+    // stall reads the dead host's `held`.
+    it('does not carry a dead host\'s App Nap state onto the host that replaced it', async () => {
+      const { child } = await hostWithPingSent();
+      child.emit('message', { type: 'appNapState', state: 'held' });
+      child.emit('exit', 1);
+      await vi.advanceTimersByTimeAsync(0);
+      const restarted = latestChild();
+      expect(restarted).not.toBe(child);
+      stderrTails[stderrTails.length - 1].text = EARLIER_STDERR;
+      restarted.emit('message', { type: 'ready' });
+      // Its first ping goes out, then the host stalls without ever saying its state.
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(6_000);
+      watchdogWritesDuringStall();
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      const reports = stallReports();
+      expect(reports).toHaveLength(1);
+      expect(reports[0].contexts.pty_host.hostAppNapActivity).toBe('unreported');
+    });
+
     it('says the host exited, with the stderr the exit took from the transport, read once its pipe drained', async () => {
       const { child } = await hostWithPingSent();
       await vi.advanceTimersByTimeAsync(11_000);

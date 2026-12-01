@@ -9,6 +9,8 @@
  * self-check answers main, and a core given no activity (the in-process
  * fallback) holds nothing.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as nodePty from 'node-pty';
 import { PtyHostCore } from '../../src/main/pty/host/pty-host-core';
@@ -222,6 +224,32 @@ describe('the pty host core\'s App Nap hold', () => {
       { type: 'appNapState', state: 'held' },
       { type: 'appNapState', state: 'none' },
     ]);
+  });
+
+  // The real activity tells its first state inside its constructor, which runs inside the core's
+  // constructor. Red-green: build the activity before `emit` is usable, or drop the callback, and
+  // main never hears the first state.
+  it('emits the state an activity tells during construction, as the first event', () => {
+    const events: PtyHostEvent[] = [];
+    new PtyHostCore({
+      emit: (event) => events.push(event),
+      resolveAgent: () => undefined,
+      transcriptSinkFor: () => null,
+      coalesceMs: 0,
+      spawnPty: (() => createFakePty().pty) as unknown as typeof nodePty.spawn,
+      platform: 'linux',
+      createAppNapActivity: (_reporter, onStateChange) => {
+        onStateChange('none');
+        return fakeActivity();
+      },
+    });
+    expect(events[0]).toEqual({ type: 'appNapState', state: 'none' });
+  });
+
+  // pty-host-entry.ts cannot be imported in a unit test (it takes the process's parent port).
+  it('has the host entry forward the state callback into the real activity', () => {
+    const entrySource = fs.readFileSync(path.join(__dirname, '../../src/main/pty/host/pty-host-entry.ts'), 'utf8');
+    expect(entrySource).toMatch(/createAppNapActivity:\s*\(reporter,\s*onStateChange\)\s*=>\s*createAppNapActivity\(\{[^}]*\bonStateChange\b[^}]*\}\)/);
   });
 
   it('answers main\'s self-check with its own activity\'s result', async () => {

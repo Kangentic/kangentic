@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { noteAppNapHostFailure, runStateTags, setAppNapActivitySource, setRunStateSource, type WindowStateReadable } from '../../src/main/analytics/run-state-tags';
+import { noteAppNapProcessFailure, runStateTags, setAppNapActivitySource, setRunStateSource, type WindowStateReadable } from '../../src/main/analytics/run-state-tags';
 import { initRunUptimeTracking, resetRunUptimeForTests } from '../../src/main/analytics/run-uptime';
 import { noteCpuSpeedLimit, resetCpuSpeedLimitForTests } from '../../src/main/browser/cpu-speed-limit';
 import { noteWake, resetWakeClockForTests } from '../../src/main/browser/wake-clock';
@@ -154,12 +154,12 @@ describe('runStateTags', () => {
 
   it('reads failed once the pty host relayed an App Nap failure, whatever main holds', () => {
     setAppNapActivitySource(() => 'held');
-    noteAppNapHostFailure();
+    noteAppNapProcessFailure();
     expect(runStateTags(NOW).app_nap_activity).toBe('failed');
   });
 
   it('forgets a relayed host failure when the source is cleared, so a new source reads its own state', () => {
-    noteAppNapHostFailure();
+    noteAppNapProcessFailure();
     setAppNapActivitySource(null);
     setAppNapActivitySource(() => 'held');
     expect(runStateTags(NOW).app_nap_activity).toBe('held');

@@ -48,7 +48,7 @@ import {
   type ChokepointReporter,
 } from '../analytics/handled-report';
 import { isRuntimeDefect } from '../../shared/handled-error-copy';
-import { noteAppNapWorkerFailure } from '../analytics/run-state-tags';
+import { noteAppNapProcessFailure } from '../analytics/run-state-tags';
 import { isProcessAppNapState, type AppNapCheckResult, type ProcessAppNapState } from '../platform/app-nap-activity';
 import { RETRIEVAL_APP_NAP_FAILURE_CODES } from './worker/protocol';
 import type {
@@ -439,8 +439,8 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     // count too: one holding the worker between steps is what a timeout most
     // likely means, and its name is the only trace a packaged build keeps.
     const pendingMethods: RetrievalMethod[] = [];
-    for (const [pendingId, entry] of this.pending) {
-      if (pendingId !== requestId) pendingMethods.push(entry.method);
+    for (const [pendingId, pendingEntry] of this.pending) {
+      if (pendingId !== requestId) pendingMethods.push(pendingEntry.method);
     }
     // A stuck worker counts toward the crash cap, recorded now: its exit, when
     // it lands, may come after the next worker is already running.
@@ -606,7 +606,7 @@ const reportedWorkerFailures = new Set<string>();
 /** A failure the worker relayed by a fixed code (`HandledErrorMessage`), reported once per code per run. */
 function reportRetrievalWorkerFailure(message: Extract<FromWorkerMessage, { type: 'handledError' }>): void {
   // The worker's App Nap opt-out failed: every event says so, whatever main holds.
-  if (RETRIEVAL_APP_NAP_FAILURE_CODES.has(message.code)) noteAppNapWorkerFailure();
+  if (RETRIEVAL_APP_NAP_FAILURE_CODES.has(message.code)) noteAppNapProcessFailure();
   if (reportedWorkerFailures.has(message.code)) return;
   reportedWorkerFailures.add(message.code);
   const error = new Error(`The retrieval worker reported ${message.code}`) as NodeJS.ErrnoException;
@@ -640,18 +640,15 @@ function vecLoadablePathOrNull(): string | null {
 
 export const retrievalClient = new RetrievalClient();
 
-/** How long main waits for the worker's App Nap check. Its first koffi load is inside it. */
-const APP_NAP_CHECK_TIMEOUT_MS = 20_000;
-
 /**
  * The worker's App Nap self-check, for `runAppNapSelfChecks` after the boot
- * settles. Forks the worker when none is running. Null when it cannot answer
- * (latched off or shut down); a worker that hangs is already a logged crash,
- * which the packaged smoke fails on.
+ * settles, which passes the budget. Forks the worker when none is running.
+ * Null when it cannot answer (latched off or shut down); a worker that hangs is
+ * already a logged crash, which the packaged smoke fails on.
  */
-export async function requestRetrievalWorkerAppNapCheck(): Promise<AppNapCheckResult | null> {
+export async function requestRetrievalWorkerAppNapCheck(timeoutMs: number): Promise<AppNapCheckResult | null> {
   try {
-    return await retrievalClient.call('appNap.selfCheck', {}, { timeoutMs: APP_NAP_CHECK_TIMEOUT_MS });
+    return await retrievalClient.call('appNap.selfCheck', {}, { timeoutMs });
   } catch (error) {
     // An unavailable worker is the expected outcome here; anything else is the caller's to report.
     if (error instanceof RetrievalUnavailableError) return null;

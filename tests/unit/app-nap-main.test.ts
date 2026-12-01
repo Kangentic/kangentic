@@ -1,17 +1,19 @@
 /**
  * Main's App Nap self-check (`src/main/platform/app-nap-main.ts`). The packaged
  * smoke starts no agent, so on macOS the lines this logs are its only proof
- * that main and the pty host can each begin and end an activity: it requires
- * both pass lines and fails on either failure line. These pin the line for
- * every outcome, that a host that did not answer is a failure rather than
- * silence, and that a host failure turns every event's `app_nap_activity` to
- * `failed`.
+ * that main, the pty host and the retrieval worker can each begin and end an
+ * activity: it requires every pass line and fails on any failure line. These
+ * pin the line for every outcome, that a process that did not answer is a
+ * failure rather than silence, and that its failure turns every event's
+ * `app_nap_activity` to `failed`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   APP_NAP_CHECK_LINES,
+  appNapReporter,
+  mirrorAppNapHold,
   runAppNapSelfChecks,
   setPtyHostAppNapCheckRequester,
 } from '../../src/main/platform/app-nap-main';
@@ -37,9 +39,10 @@ afterEach(() => {
 
 /**
  * index.ts cannot be imported here, and the packaged smoke starts no agent and
- * never reads a tag, so it cannot see these two lines go. Without the first,
- * main never holds the activity while an agent works; without the second,
- * every event reads `unsupported` on a Mac.
+ * never reads a tag, so it cannot see these lines go. Without the holder's,
+ * main never holds the activity while an agent works; without the mirror's,
+ * the retrieval worker never holds one; without the source's, every event
+ * reads `unsupported` on a Mac.
  */
 describe('main\'s App Nap wiring in index.ts', () => {
   const indexSource = fs.readFileSync(path.join(__dirname, '../../src/main/index.ts'), 'utf8');
@@ -58,6 +61,25 @@ describe('main\'s App Nap wiring in index.ts', () => {
 
   it('registers main\'s activity state as the tag\'s source', () => {
     expect(indexSource).toMatch(/setAppNapActivitySource\(\s*\(\)\s*=>\s*appNapActivity\.state\(\)\s*\)/);
+  });
+});
+
+describe('mirrorAppNapHold when the follower throws', () => {
+  // Red-green: swallow the catch without reporting and the spy is never called.
+  it('reports it as stage holder and does not undo main\'s own begin or end', () => {
+    const report = vi.spyOn(appNapReporter, 'report').mockImplementation(() => false);
+    const failure = new Error('the worker is gone');
+    const mainActivity = { begin: vi.fn(), end: vi.fn() };
+    const mirrored = mirrorAppNapHold(mainActivity, () => {
+      throw failure;
+    });
+    mirrored.begin();
+    mirrored.end();
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenCalledWith(failure, { tags: { stage: 'holder' } });
+    expect(mainActivity.begin).toHaveBeenCalledTimes(1);
+    expect(mainActivity.end).toHaveBeenCalledTimes(1);
+    report.mockRestore();
   });
 });
 
