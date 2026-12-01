@@ -149,8 +149,8 @@ let osSchedulingStallCount = 0;
  *  leaves the once-per-run latch alone, so a real stall later still reports. */
 export function notePtyHostOsSchedulingStall(answeredAfterMs: number | null): void {
   osSchedulingStallCount += 1;
-  const answeredAfterText = answeredAfterMs === null ? '' : ` after ${answeredAfterMs} ms`;
-  console.info(`[pty-host] answered a heartbeat${answeredAfterText}; the OS did not run it, with every App Nap activity held and the app in the background, so it is not reported (${osSchedulingStallCount} this run)`);
+  const answeredAfterSuffix = answeredAfterMs === null ? '' : ` after ${answeredAfterMs} ms`;
+  console.info(`[pty-host] answered a heartbeat${answeredAfterSuffix}; the OS did not run it, with every App Nap activity held and the app in the background, so it is not reported (${osSchedulingStallCount} this run)`);
 }
 
 /** Where a stall the app quit on waits, under the config directory, for the next launch. */
