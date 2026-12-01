@@ -1155,6 +1155,8 @@ describe('isBridgeEvent', () => {
       isBridgeEvent({ kind: 'activity', sessionId: 's', taskId: 't', payload: { type: 'session-ended', intentional: true, successorSessionId: 's-2' } }),
     ).toBe(true);
     expect(isBridgeEvent({ kind: 'activity', sessionId: 's', taskId: 't', payload: { type: 'status', status: 'queued', resuming: false, resumable: false } })).toBe(true);
+    // The desktop's time for the change (protocol 0.31.0), and an older desktop's event without it.
+    expect(isBridgeEvent({ kind: 'activity', sessionId: 's', taskId: 't', at: 1_764_590_400_000, payload: { type: 'permission', promptId: 'p', pending: true } })).toBe(true);
     expect(isBridgeEvent({ kind: 'terminal', sessionId: 's', taskId: 't', payload: { data: 'bytes' } })).toBe(true);
     expect(isBridgeEvent({ kind: 'terminal-resize', sessionId: 's', taskId: 't', payload: { cols: 48, rows: 26 } })).toBe(true);
     expect(isBridgeEvent({ kind: 'board', projectId: 'p', payload: { change: 'task-updated', ids: ['t-1'] } })).toBe(true);
@@ -1182,6 +1184,8 @@ describe('isBridgeEvent', () => {
       isBridgeEvent({ kind: 'activity', sessionId: 's', taskId: 't', payload: { type: 'session-ended', intentional: true, spawnProgressLabel: 42 } }),
     ).toBe(false);
     expect(isBridgeEvent({ kind: 'activity', sessionId: 's', taskId: 't', payload: { type: 'status', status: 'paused', resuming: false, resumable: true } })).toBe(false);
+    expect(isBridgeEvent({ kind: 'activity', sessionId: 's', taskId: 't', at: '1764590400000', payload: { type: 'permission', promptId: 'p', pending: true } })).toBe(false);
+    expect(isBridgeEvent({ kind: 'activity', sessionId: 's', taskId: 't', at: Number.POSITIVE_INFINITY, payload: { type: 'permission', promptId: 'p', pending: true } })).toBe(false);
     expect(isBridgeEvent({ kind: 'terminal', sessionId: 's', taskId: 't', payload: { data: 42 } })).toBe(false);
     expect(isBridgeEvent({ kind: 'terminal-resize', sessionId: 's', taskId: 't', payload: { cols: 0, rows: 26 } })).toBe(false);
     expect(isBridgeEvent({ kind: 'terminal-resize', sessionId: 's', payload: { cols: 48, rows: 26 } })).toBe(false);

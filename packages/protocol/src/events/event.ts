@@ -176,6 +176,23 @@ export interface ActivityEvent {
   sessionId: string;
   taskId: string;
   payload: ActivityEventPayload;
+  /**
+   * The desktop's clock, in epoch milliseconds, when the change this event
+   * reports happened (protocol 0.31.0).
+   *
+   * While a phone's channel is up the desktop sends it no push, and the phone
+   * raises its alert itself from this event. It stamps that alert with this
+   * time as the alert's `sentAt`, the value `PushClearEntry.notifiedAt` bounds,
+   * so a sealed clear sent after the channel closes can still remove it. Both
+   * values are then read off the desktop's clock, so phone clock skew plays no
+   * part. The desktop records the matching clear-ledger entry at or after this
+   * time.
+   *
+   * Absent from pre-0.31.0 desktops, and the phone then leaves its alert
+   * unstamped, so no clear removes it, as before. `isBridgeEvent` rejects a
+   * value that is not a finite number.
+   */
+  at?: number;
 }
 
 export interface TerminalEvent {
@@ -317,6 +334,7 @@ export function isBridgeEvent(value: unknown): value is BridgeEvent {
     }
     case 'activity': {
       if (typeof value.sessionId !== 'string' || typeof value.taskId !== 'string') return false;
+      if (value.at !== undefined && (typeof value.at !== 'number' || !Number.isFinite(value.at))) return false;
       try {
         parseActivityEventPayload(value.payload as JsonValue);
         return true;

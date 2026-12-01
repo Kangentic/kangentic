@@ -2,6 +2,21 @@
 
 <!-- releases -->
 
+## [Unreleased]
+
+Carries the desktop's time on an activity event, so an alert a phone raises
+from that event can be removed by a later sealed clear. Additive on the wire;
+`PROTOCOL_VERSION` stays '3'.
+
+`ActivityEvent` gains an optional `at`: the desktop's epoch milliseconds for the
+change the event reports. While a phone's channel is up the desktop sends it no
+push, and the phone raises the alert itself. It stamps that alert with `at` as
+its `sentAt`, the value `PushClearEntry.notifiedAt` bounds, so a clear sent
+after the channel closes can cover it with no phone clock involved. The desktop
+records the matching clear-ledger entry at or after that time. An older desktop
+never sends it. `isBridgeEvent` rejects a value that is not a finite number.
+Mobile task #170.
+
 ## [protocol-v0.30.0] - 2026-11-28
 
 Says whether the desktop holds a push registration for the phone that asked, so
