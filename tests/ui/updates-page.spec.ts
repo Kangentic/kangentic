@@ -19,7 +19,8 @@ const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
 
 const FIXES = Array.from({ length: 8 }, (_, index) => `- Fix number ${index + 1}.`).join('\n');
-const PENDING_NOTES = `## Breaking changes\n- A source is removed.\n## Features\n- A new page.\n## Fixes\n${FIXES}\n## Other\n- Docs caught up.`;
+const PULL_REQUEST_URL = 'https://github.com/Kangentic/kangentic/pull/965';
+const PENDING_NOTES = `## Breaking changes\n- A source is removed.\n## Features\n- A new page. ([#965](${PULL_REQUEST_URL}))\n## Fixes\n${FIXES}\n## Other\n- Docs caught up.`;
 
 const READY: UpdateStatus = {
   phase: 'ready',
@@ -51,6 +52,10 @@ async function fireStatus(page: Page, status: UpdateStatus): Promise<void> {
 const mockCalls = (page: Page, name: '__mockInstallUpdateCalls' | '__mockCancelInstallCalls' | '__mockCheckForUpdateCalls') =>
   page.evaluate((key) => (window[key] ?? []).length, name);
 
+/** A saved "already told" version, which keeps a toast from coming back on the next launch. */
+const savedMarker = (page: Page, key: 'lastSeenReleaseNotesVersion' | 'lastWhatsNewShownVersion') =>
+  page.evaluate(async (configKey) => (await window.electronAPI.config.get())[configKey], key);
+
 test('a ready update leads from its toast to the Updates page, which shows each state and acts on it', async () => {
   test.setTimeout(60000);
   const { browser, page } = await launchPage({
@@ -68,6 +73,7 @@ test('a ready update leads from its toast to the Updates page, which shows each 
       const toast = page.getByTestId('toast').filter({ hasText: 'A new update to Kangentic is available' });
       await expect(toast).toBeVisible();
       await expect(toast.getByTestId('toast-body')).toHaveText('Version 0.2.0 is ready to install.');
+      await expect.poll(() => savedMarker(page, 'lastSeenReleaseNotesVersion')).toBe('0.2.0');
       await toast.getByTestId('toast-action').click();
       await expect(updatesPage).toBeVisible();
       await expect(toast).toHaveCount(0);
@@ -93,6 +99,24 @@ test('a ready update leads from its toast to the Updates page, which shows each 
       await fixes.getByTestId('release-section-show-more').click();
       await expect(fixes.locator('li')).toHaveCount(8);
       await expect(fixes.getByTestId('release-section-show-more')).toHaveCount(0);
+    });
+
+    await test.step('a link in the notes and Full notes on GitHub open outside the app', async () => {
+      const hero = page.getByTestId('updates-hero');
+      // Whether the click's default (navigating the app window away) was stopped.
+      // A window listener runs after React's own, so it reads the final answer.
+      await page.evaluate(() => {
+        window.addEventListener('click', (event) => {
+          document.body.dataset.clickDefaultPrevented = String(event.defaultPrevented);
+        }, { once: true });
+      });
+      await hero.getByRole('link', { name: '#965' }).click();
+      await expect(page.locator('body')).toHaveAttribute('data-click-default-prevented', 'true');
+      await expect.poll(() => page.evaluate(() => window.__openedExternalUrls ?? [])).toEqual([PULL_REQUEST_URL]);
+
+      await hero.getByTestId('release-full-notes-link').click();
+      await expect.poll(() => page.evaluate(() => window.__openedExternalUrls ?? []))
+        .toEqual([PULL_REQUEST_URL, 'https://github.com/Kangentic/kangentic/releases/tag/v0.2.0']);
     });
 
     await test.step('earlier releases are folded rows that open to the same sections', async () => {
@@ -210,6 +234,16 @@ test('a newer ready version updates the one "A new update" toast in place, and o
 
     await page.getByTestId('update-available-button').click();
     await expect(page.getByTestId('updates-page')).toBeVisible();
+    await expect(toast).toHaveCount(0);
+
+    // A version landing while the page is open is already on screen: it is saved
+    // as told, so closing the page does not toast it.
+    await fireStatus(page, { ...READY, version: '0.3.0' });
+    await expect.poll(() => savedMarker(page, 'lastSeenReleaseNotesVersion')).toBe('0.3.0');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('updates-page')).toHaveCount(0);
+    // Intentional fixed wait, as above: a late toast cannot be polled for.
+    await page.waitForTimeout(500);
     await expect(toast).toHaveCount(0);
   } finally {
     await browser.close();
@@ -352,6 +386,7 @@ test('after an update the "Updated to" toast and the version pill both open the 
     const toast = page.getByTestId('toast').filter({ hasText: 'Updated to v0.1.0' });
     await expect(toast).toBeVisible();
     await expect(toast.getByTestId('toast-body')).toHaveText('See what changed since v0.0.9.');
+    await expect.poll(() => savedMarker(page, 'lastWhatsNewShownVersion')).toBe('0.1.0');
     await toast.getByTestId('toast-title').click();
     await expect(updatesPage).toBeVisible();
     await expect(page.getByTestId('updates-version')).toHaveText('Kangentic 0.1.0');
