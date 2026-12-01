@@ -72,6 +72,11 @@ describe('parseReleaseSections', () => {
     expect(sections).toEqual([{ key: 'fixes', title: 'Fixes', items: ['A fix.'] }]);
   });
 
+  it('drops an unclosed comment that opens a line indented up to three spaces', () => {
+    const sections = parseReleaseSections('## Fixes\n- A fix.\n   <!-- draft notes\n## Features\n- Hidden.');
+    expect(sections).toEqual([{ key: 'fixes', title: 'Fixes', items: ['A fix.'] }]);
+  });
+
   it('drops only the opener of an unclosed comment inside a line, keeping the notes after it', () => {
     const sections = parseReleaseSections('## Fixes\n- Fixed a stray `<!--` in notes.\n- Odd <!<!---- token.\n## Features\n- A feature.');
     expect(sections).toEqual([
