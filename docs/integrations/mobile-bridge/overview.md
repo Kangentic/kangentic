@@ -85,6 +85,7 @@ src/main/mobile-bridge/       # desktop implementation, consumes @kangentic/prot
     interactive-terminal.ts    # raw PTY write/resize/release-size (explicit grant only)
     terminal-size-guard.ts     # restores desktop PTY dims when a phone-held grid releases (any path)
     answer-permission-prompt.ts # binds the response to a specific outstanding prompt id
+    upload-attachment.ts       # a phone's file in pieces (begin/piece/status/finish/discard), and its paste into a live session
     board-tool.ts                # board-tool-read/board-tool-write - NOT MCP; routes directly into commandHandlers, gated by board-tool-allowlist.ts
     board-tool-allowlist.ts      # per-tool read/mutate classification (excludes query_db + create_column/delete_column + move_task/reorder_tasks/list_tasks/list_columns/list_backlog + reserve_dev_ports/check_dev_ports + switch_account + the automation tools + every workflow tool but list/get/pause/resume; browser/devtools/diagnostics/cross-project tools are absent from commandHandlers, so they are excluded for free)
     workflow-wire.ts             # a board's workflow facts per task (strip, route, wait, lock), read from the desktop board's own workflow summaries
@@ -96,6 +97,11 @@ src/main/mobile-bridge/       # desktop implementation, consumes @kangentic/prot
     permission-prompt-id.ts      # builds the prompt id answer-permission-prompt binds a response to
     send-event.ts                # pushes one event to a paired phone over its session
     wire-mappers.ts              # maps desktop types to their wire shapes
+  uploads/
+    upload-store.ts           # the registry of a phone's uploads under .kangentic/uploads/, per device and project, with caps and expiry
+    upload-sweep.ts           # removes what expired uploads left after a quit, at the owner's cold open
+    paste-uploads.ts          # an upload as the packets a desktop drop pastes, and their paste into a session
+    resolve-uploads.ts        # the finished uploads a request names, this device's and project's only
   prompt-options-probe.ts     # pure parser: pending dialog's numbered option labels out of a serialized PTY frame
   board-event-bus.ts          # consolidated main-process board-mutation event stream (IpcContext.boardEvents)
   session-lifecycle-feed.ts   # bridges SessionManager session-changed/session-removed/exit edges onto the board-changed bus

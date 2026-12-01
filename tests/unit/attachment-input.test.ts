@@ -8,12 +8,14 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addPreparedAttachments,
+  attachmentsOfCall,
   fetchHostAttachments,
   localAttachments,
+  requestedAttachmentCount,
   type PreparedAttachments,
 } from '../../src/main/agent/commands/attachment-input';
 import type { CommandContext } from '../../src/main/agent/commands/types';
-import { readFileAsAttachment, type ReadFileResult } from '../../src/main/db/repositories/attachment-utils';
+import { mediaTypeForFilename, readFileAsAttachment, type ReadFileResult } from '../../src/main/db/repositories/attachment-utils';
 import { agentPathsForProject } from '../../src/main/remote/host-paths';
 import { readHostBytes, type HostAccess } from '../../src/main/remote/host-transfer';
 
@@ -163,6 +165,59 @@ describe('the files a call holds from a host', () => {
   it('are not fetched at all for a project on this computer', () => {
     expect(fetchHostAttachments([{ filePath: '/x/a' }], { getProjectPath: () => '/local' } as unknown as CommandContext)).toBeNull();
     expect(readHostBytes).not.toHaveBeenCalled();
+  });
+});
+
+describe('everything one call attaches', () => {
+  const byPath = (name: string) => ({ filePath: `/x/${name}`, read: () => fileResult(name) });
+  const staged = (name: string) => ({ filePath: name, read: () => fileResult(name) });
+
+  it('is nothing when the call names no files and stages none', () => {
+    expect(attachmentsOfCall(null, null, {})).toBeNull();
+    expect(attachmentsOfCall(undefined, null, { stagedAttachments: [] })).toBeNull();
+    expect(attachmentsOfCall([], null, {})).toBeNull();
+  });
+
+  it('puts the files named by path first, then the staged uploads, and carries the path failures', () => {
+    const fromHost: PreparedAttachments = {
+      ready: [byPath('one')],
+      failures: [{ filePath: '/x/two', reason: 'no such file on the host' }],
+    };
+
+    const prepared = attachmentsOfCall([{ filePath: '/x/one' }, { filePath: '/x/two' }], fromHost, { stagedAttachments: [staged('phone.jpg')] });
+
+    expect(prepared?.ready.map((entry) => entry.filePath)).toEqual(['/x/one', 'phone.jpg']);
+    expect(prepared?.failures).toEqual([{ filePath: '/x/two', reason: 'no such file on the host' }]);
+  });
+
+  it('is just the staged uploads when none were named and no host was asked', () => {
+    const prepared = attachmentsOfCall(null, null, { stagedAttachments: [staged('a.png'), staged('b.png')] });
+
+    expect(prepared?.ready.map((entry) => entry.filePath)).toEqual(['a.png', 'b.png']);
+    expect(prepared?.failures).toEqual([]);
+  });
+
+  it('reads named files here when the project is on this computer, ahead of the staged ones', () => {
+    const prepared = attachmentsOfCall([{ filePath: '/x/local.txt' }], null, { stagedAttachments: [staged('phone.jpg')] });
+
+    expect(prepared?.ready.map((entry) => entry.filePath)).toEqual(['/x/local.txt', 'phone.jpg']);
+  });
+
+  it('counts what was asked for as the files ready plus the failures, and 0 for nothing', () => {
+    expect(requestedAttachmentCount(null)).toBe(0);
+    expect(requestedAttachmentCount({ ready: [byPath('a'), byPath('b')], failures: [{ filePath: '/x/c', reason: 'gone' }] })).toBe(3);
+  });
+});
+
+describe('the media type a file name says', () => {
+  it.each([
+    ['PHOTO.JPG', 'image/jpeg'],
+    ['x.unknownext', 'application/octet-stream'],
+    ['noext', 'application/octet-stream'],
+    ['C:\\a\\b.md', 'text/markdown'],
+    ['/a/b.md', 'text/markdown'],
+  ])('%s is %s', (filename, mediaType) => {
+    expect(mediaTypeForFilename(filename)).toBe(mediaType);
   });
 });
 
