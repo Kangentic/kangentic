@@ -414,8 +414,9 @@ continuation, background runs and the tab's Active row all keep it. Once it has 
 refused, signed out or removed) `ordered()` drops the pick rather than skip it, so the account does
 not jump back to the top when its window resets: Automatic order resumes. The pick is kept across a
 restart, and a drag, another Switch to and a save that sets Order to Manual drop it. Manual holds
-no pick, so a trip through Manual and back to Automatic sorts afresh. A drag drops every agent's
-pick, not only its own, since the Manual it sets is global. Under Manual,
+no pick, so a trip through Manual and back to Automatic sorts afresh. A drag on an agent that
+follows the order mode drops every agent's pick, since the Manual it sets is global. A drag on an
+agent that reports no usage sets no mode and drops only its own pick. Under Manual,
 Switch to moves the account to the top of the saved order, as before. The Order row draws nothing
 for a pick: the account shows as the Active top row.
 Saving the accounts settings (Order or the auto-switch switch) pushes `accounts:changed` from

@@ -290,7 +290,7 @@ that still reports the lapsed plan cannot clear it. `refused_text` is the provid
 shown on the row. An answered check turn clears both.
 `picked_at` is the UTC time Switch to picked the account under Automatic order (task #1279), set on
 at most one row per agent. While the account has room, Automatic order keeps it first. It is cleared
-by the first ranking that finds the account without room (at its limit, refused, signed out), by a
+by the first ranking that finds the account without room (at its limit, refused, signed out), with the row when it is removed, by a
 drag and while Order is Manual, and it is not a field of `AgentAccount`.
 `history_private` is 1 when the account folder's
 `history.jsonl` could not be hard linked to the agent's home, so that account keeps its own prompt
