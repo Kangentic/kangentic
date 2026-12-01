@@ -31,10 +31,11 @@ const git = vi.hoisted(() => ({
   // '1'+ = the task's own work (Tier 3 runs).
   aheadCount: '1',
   /**
-   * `for-each-ref --points-at=<sha>` output: FULL refnames, one per line. Empty
-   * by default so every pre-existing test keeps its exact resolver call
-   * sequence - Tier 6 bails on an empty candidate set without touching a
-   * connector.
+   * The FULL refnames whose tip is the task's sha. The mock's branch read lists
+   * each as `<sha> <refname>`, the shape `for-each-ref --format='%(objectname)
+   * %(refname)'` prints. Empty by default so every pre-existing test keeps its
+   * exact resolver call sequence - Tier 6 bails on an empty candidate set
+   * without touching a connector.
    */
   pointsAtRefs: [] as string[],
   /** Every `raw` argv, so a test can assert a tier did NOT read the refs. */
@@ -74,7 +75,9 @@ vi.mock('../../src/main/git/git-client', () => ({
       // single catch-all string made the ref read indistinguishable from the
       // commits-ahead-of-base count.
       if (args[0] === 'for-each-ref') {
-        return git.pointsAtRefs.length > 0 ? `${git.pointsAtRefs.join('\n')}\n` : '';
+        // The base tag read finds no tag: no ladder case has a tag for a base.
+        if (args.some((arg) => arg.startsWith('refs/tags/'))) return '';
+        return git.pointsAtRefs.map((refname) => `${git.sha} ${refname}\n`).join('');
       }
       return git.aheadCount;
     },

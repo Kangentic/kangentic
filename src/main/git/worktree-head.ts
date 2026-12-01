@@ -1,4 +1,4 @@
-import { gitAt } from './git-client';
+import { gitAt, type GitClient } from './git-client';
 import { gitWorktreeReporter } from './git-worktree-report';
 import { RemoteGitUnavailableError } from './remote-git';
 import { viaGitRead } from './git-read-queue';
@@ -308,9 +308,10 @@ export interface RefsPointingAtSha {
   /**
    * True when the sha is also a BASE tip: `refs/heads/<base>`, any remote's
    * `<base>`, `refs/tags/<base>`, or a remote's `HEAD` symref points at it, or
-   * the base is a commit and names this sha. Callers bail on this,
-   * because a sha that is a base tip belongs to whatever last landed on base,
-   * never to the task sitting on it.
+   * the base is a commit and names this sha. The tag is read only when
+   * `remoteBranches` is not empty, since the flag only ever empties that list.
+   * Callers bail on this, because a sha that is a base tip belongs to whatever
+   * last landed on base, never to the task sitting on it.
    */
   pointsAtBaseTip: boolean;
 }
@@ -319,11 +320,61 @@ export interface RefsPointingAtSha {
 const HEX_SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
 const LOCAL_REF_PREFIX = 'refs/heads/';
 const REMOTE_REF_PREFIX = 'refs/remotes/';
+/** A full object name, SHA-1 or SHA-256. */
+const FULL_SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/**
+ * One line of `for-each-ref --format='%(objectname) %(refname)'`. Strict on
+ * purpose: several unit suites mock the git client's `raw` with one catch-all
+ * string, and anything that is not this shape must read as no ref at all. The
+ * object name is checked by comparing it with the resolved sha, which
+ * {@link FULL_SHA_PATTERN} already validated, so this does not restate it.
+ */
+const REF_TIP_LINE = /^(\S+) (refs\/\S+)$/;
+
+/**
+ * The full, lowercase object name of `sha`, or null when it names no commit.
+ * An abbreviated sha is resolved by git rather than compared by prefix: a short
+ * sha two commits share must not match refs on the other one.
+ */
+async function resolveFullSha(git: GitClient, sha: string): Promise<string | null> {
+  const lowered = sha.toLowerCase();
+  if (FULL_SHA_PATTERN.test(lowered)) return lowered;
+  const resolved = (await git.raw(['rev-parse', '--verify', '--quiet', `${lowered}^{commit}`])).trim().toLowerCase();
+  return FULL_SHA_PATTERN.test(resolved) ? resolved : null;
+}
+
+/**
+ * Whether `refs/tags/<baseBranch>` is at `fullSha`, read through to the commit
+ * when it is an annotated tag. Reading `%(*objectname)` peels the tag object,
+ * which is safe here only because the pattern lists the base's own tag: over
+ * every tag, one broken tag fails the read. for-each-ref also matches a pattern
+ * up to a slash (`refs/tags/v2` lists `refs/tags/v2/x`), so the refname is
+ * compared exactly.
+ */
+async function baseTagPointsAt(git: GitClient, baseBranch: string, fullSha: string): Promise<boolean> {
+  const baseTag = `${TAG_REF_PREFIX}${baseBranch}`;
+  const output = await git.raw([
+    'for-each-ref',
+    '--format=%(refname)%09%(objectname)%09%(*objectname)',
+    baseTag,
+  ]);
+  for (const line of output.split('\n')) {
+    const [refname, objectName, peeledObjectName] = line.trim().split('\t');
+    if (refname !== baseTag) continue;
+    if (objectName === fullSha || peeledObjectName === fullSha) return true;
+  }
+  return false;
+}
 
 /**
  * The remote branches whose TIP is exactly `sha`, plus whether `sha` is also a
- * base tip. Both come from ONE `for-each-ref`, so the bail signal costs no extra
- * subprocess on the refresh sweep's hot path.
+ * base tip. One `for-each-ref` lists every branch ref with its tip and gives
+ * both, and a second reads the base's own tag only when there is a candidate
+ * and no branch already signalled the base.
+ *
+ * Neither read uses `--points-at`, which parses every listed ref's object: one
+ * ref naming an object the repository does not hold failed the whole read and
+ * switched this tier off for every task in that repository (Sentry DESKTOP-6B).
  *
  * This is the anchor for the PR ladder's last tier: a task whose local worktree
  * branch is the Kangentic slug while the branch actually PUSHED as the PR source
@@ -349,9 +400,9 @@ const REMOTE_REF_PREFIX = 'refs/remotes/';
  * unit suites mock the git client's `raw` with a single catch-all string
  * (`pr-remote-gate-no-wipe.test.ts`, `pr-link-degrade-hints.test.ts`), and a
  * lenient parser would read `'0'` as a branch name and spend a provider call on
- * it. Real `for-each-ref` output is always full refnames, and git forbids
- * whitespace and control characters in a ref name, so splitting on newlines is
- * exact.
+ * it. Real `for-each-ref` output is always a full object name and a full
+ * refname, and git forbids whitespace and control characters in a ref name, so
+ * splitting on newlines and the one space is exact.
  *
  * Fails SAFE and NEVER throws, the same contract as {@link isShaContainedInRef}:
  * an empty result skips the tier. The outer try wraps `gitAt()` itself,
@@ -367,8 +418,10 @@ const REMOTE_REF_PREFIX = 'refs/remotes/';
  * genuinely read. Keep that pairing. A future failure path that returned some
  * branches with `pointsAtBaseTip: false` would turn the base-tip bail into a
  * fail-open, which is the fresh-worktree magnet this whole tier is guarded
- * against. The five failure cases in `worktree-head.test.ts` assert the whole
- * object rather than one field, so breaking the pairing goes red.
+ * against. The result is built only after every read succeeds, so a tag read
+ * that fails after the branch read worked still returns the empty pair. The six
+ * failure cases in `worktree-head.test.ts` assert the whole object rather than
+ * one field, so breaking the pairing goes red.
  *
  * Queued through the global read cap (`viaGitRead`), same as the helpers above.
  */
@@ -379,8 +432,8 @@ export async function readRefsPointingAtSha(
 ): Promise<RefsPointingAtSha> {
   const empty: RefsPointingAtSha = { remoteBranches: [], pointsAtBaseTip: false };
   // `sha` comes from tasks.head_sha, which a pasted value or a future writer
-  // could make option-shaped. `--points-at=<value>` is a single argv token so
-  // git cannot reparse it as an option, but refusing a non-hex value unread
+  // could make option-shaped. Only an abbreviated sha reaches git, as the
+  // `<sha>^{commit}` argument of `rev-parse`, and refusing a non-hex value unread
   // keeps the guard local and costs no subprocess. Same guard class as
   // isShaContainedInRef above.
   if (!sha || !HEX_SHA_PATTERN.test(sha)) return empty;
@@ -388,35 +441,31 @@ export async function readRefsPointingAtSha(
   return viaGitRead(async () => {
     try {
       const git = gitAt(repoCwd);
-      // A sha with no refs pointing at it, or an object gc has already dropped,
-      // exits 0 with empty output rather than erroring.
-      // `refs/tags/` is read for the base signal only: a task's base can be a
-      // tag (`base-ref.ts`), and a fresh worktree cut from it sits on the
-      // tag's commit, which may also be some remote branch's tip.
+      const fullSha = await resolveFullSha(git, sha);
+      if (!fullSha) return empty;
+
+      // Every branch ref with its tip, compared with the sha here rather than
+      // through `--points-at`. `--points-at` parses every listed ref's object, so
+      // one ref naming an object the repository does not hold (`fatal: malformed
+      // object at '<ref>'`, Sentry DESKTOP-6B) failed the whole read and switched
+      // this tier off for every task in that repository. `%(objectname)` reads no
+      // object, so a broken ref is listed like any other and simply never matches.
       const output = await git.raw([
         'for-each-ref',
-        '--format=%(refname)',
-        `--points-at=${sha}`,
+        '--format=%(objectname) %(refname)',
         LOCAL_REF_PREFIX,
         REMOTE_REF_PREFIX,
-        TAG_REF_PREFIX,
       ]);
 
       const seen = new Set<string>();
       const remoteBranches: string[] = [];
       // A base that is a commit names the sha itself (full or abbreviated).
-      let pointsAtBaseTip = HEX_SHA_PATTERN.test(baseBranch) && sha.toLowerCase().startsWith(baseBranch.toLowerCase());
+      let pointsAtBaseTip = HEX_SHA_PATTERN.test(baseBranch) && fullSha.startsWith(baseBranch.toLowerCase());
 
       for (const line of output.split('\n')) {
-        const refname = line.trim();
-        if (!refname) continue;
-
-        // Tags are a base signal only, never a candidate: no PR has a tag as
-        // its source branch.
-        if (refname.startsWith(TAG_REF_PREFIX)) {
-          if (refname === `${TAG_REF_PREFIX}${baseBranch}`) pointsAtBaseTip = true;
-          continue;
-        }
+        const match = REF_TIP_LINE.exec(line.trim());
+        if (!match || match[1] !== fullSha) continue;
+        const refname = match[2];
 
         // Local refs are a base signal only, never a candidate.
         if (refname.startsWith(LOCAL_REF_PREFIX)) {
@@ -451,6 +500,17 @@ export async function readRefsPointingAtSha(
         if (seen.has(name)) continue;
         seen.add(name);
         remoteBranches.push(name);
+      }
+
+      // A task's base can be a tag (`base-ref.ts`), and a fresh worktree cut from
+      // it sits on the tag's commit, which may also be some remote branch's tip.
+      // Only the base's own tag is read, so an unrelated broken tag cannot fail it.
+      // Read only when there is a candidate the signal could empty, so a resolve
+      // with no remote branch at the sha costs one subprocess, as it always did.
+      // A failure here still returns `empty` from the catch below, never the
+      // branches read above beside a `false` it could not check.
+      if (!pointsAtBaseTip && baseBranch && remoteBranches.length > 0) {
+        pointsAtBaseTip = await baseTagPointsAt(git, baseBranch, fullSha);
       }
 
       return { remoteBranches, pointsAtBaseTip };

@@ -1861,7 +1861,9 @@ in one Sentry org, one triage surface.
   local or on an SSH host) throws a `GitCommandError` (`src/main/git/git-command-error.ts`), whose
   `gitCause` any handled report sends as the `git_cause` tag: `unknown_revision` (a revision that
   names nothing, such as the HEAD of a repository with no commits), `missing_object` (a full hash
-  the repository no longer holds), `not_a_repository`, `broken_gitfile` (a worktree's `.git`
+  the repository no longer holds), `broken_ref` (a ref that names an object the repository does
+  not hold, which fails a read that parses every listed ref's object, Sentry DESKTOP-6B),
+  `not_a_repository`, `broken_gitfile` (a worktree's `.git`
   file that is empty or names no folder), `dubious_ownership`, `ref_lock`,
   `index_lock`, `corrupt_index`, `permission`, `no_space`, or `other`. It is read from git's
   stderr only, since a failed `show` can print file text first, and

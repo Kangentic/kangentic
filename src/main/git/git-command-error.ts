@@ -32,6 +32,11 @@ export type GitFailureCause =
   | 'unknown_revision'
   /** A full hash whose object the repository no longer holds. */
   | 'missing_object'
+  /**
+   * A ref that names an object the repository does not hold, which fails a
+   * read that parses every listed ref's object (Sentry DESKTOP-6B).
+   */
+  | 'broken_ref'
   | 'not_a_repository'
   /** A worktree's `.git` file that is empty or names no folder: git cannot find the repository it points at. */
   | 'broken_gitfile'
@@ -59,6 +64,9 @@ export type GitFailureCause =
 const GIT_REFUSALS: ReadonlyArray<readonly [GitFailureCause, RegExp]> = [
   ['unknown_revision', /^fatal: (?:ambiguous argument '.*': unknown revision or path not in the working tree|invalid object name '|Not a valid (?:object|commit) name |Needed a single revision)/m],
   ['missing_object', /^fatal: bad object /m],
+  // `for-each-ref --points-at` says the first; a peeled field such as
+  // `%(*objectname)` says the second.
+  ['broken_ref', /^fatal: (?:malformed object at '|missing object [0-9a-f]+ for )/m],
   ['not_a_repository', GIT_NOT_A_REPOSITORY],
   ['broken_gitfile', /^fatal: (?:invalid gitfile format|no path in gitfile): /m],
   ['dubious_ownership', /^fatal: detected dubious ownership in repository\b/m],

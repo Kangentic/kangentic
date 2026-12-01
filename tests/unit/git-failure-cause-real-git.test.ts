@@ -117,6 +117,26 @@ describe('a refusal from real git', () => {
     expect((await refusalOf(repository, args)).gitCause).toBe('missing_object');
   });
 
+  // Sentry DESKTOP-6B: PR linking's ref read died on one broken remote ref. Its own
+  // repository, so the broken ref cannot fail a later case's read of the shared one.
+  it.each<[string, (headSha: string) => string[], RegExp]>([
+    ['a points-at read', (headSha) => ['for-each-ref', '--format=%(refname)', `--points-at=${headSha}`, 'refs/remotes/'], /^fatal: malformed object at '/m],
+    ['a peeled read', () => ['for-each-ref', '--format=%(*objectname)', 'refs/remotes/'], /^fatal: missing object [0-9a-f]+ for /m],
+  ])('names a ref that names a missing object, to %s', async (label, args, gitLine) => {
+    const brokenRefRepository = initRepository(`acme-broken-ref-${label.split(' ')[1]}`);
+    commitReadme(brokenRefRepository);
+    const headSha = run(brokenRefRepository, ['rev-parse', 'HEAD']).trim();
+    // update-ref refuses to point a ref at an object that is not there.
+    const ghostRef = path.join(brokenRefRepository, '.git', 'refs', 'remotes', 'origin', 'ghost');
+    fs.mkdirSync(path.dirname(ghostRef), { recursive: true });
+    fs.writeFileSync(ghostRef, `${GONE}\n`);
+
+    const error = await refusalOf(brokenRefRepository, args(headSha));
+    // Each of git's two lines for it is produced here, not only the cause.
+    expect(error.stderr).toMatch(gitLine);
+    expect(error.gitCause).toBe('broken_ref');
+  });
+
   it('names a folder that is not a repository', async () => {
     const plainFolder = path.join(workspace, 'acme-plain');
     fs.mkdirSync(plainFolder);
