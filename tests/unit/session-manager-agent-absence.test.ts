@@ -121,6 +121,7 @@ vi.mock('../../src/main/activity-engine/session-telemetry', () => {
   return { SessionTelemetry: MockSessionTelemetry };
 });
 
+import launchCaptures from '../fixtures/launch-output-captures.json';
 import { SessionManager } from '../../src/main/pty/session-manager';
 import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
 import { waitForAutomatedKeysClearance } from '../../src/main/pty/automated-keys-guard';
@@ -1367,6 +1368,25 @@ describe('SessionManager agent-absence wiring', () => {
       const [launch] = manager.abandonedLaunchTags();
       expect(launch).toMatchObject({ ended_by: 'quit', output_class: 'other', other_from: 'shell' });
       expect(JSON.stringify(launch)).not.toContain('ParserError');
+    });
+
+    // Sentry DESKTOP-36: the quit's report carries the word for which term the shell
+    // quoted, which needs the line main typed, kept on the row.
+    it('keeps the word for the term a shell could not run, read against the typed line, for a quit to record', async () => {
+      seedSession({
+        reportsAgentStart: true,
+        startedAt: insideStartBound(),
+        firstOutputAt: Date.now() - (SPAWN_GRACE_MS + 3_000),
+        // This file mocks the clear prelude to nothing, so the line is typed without it.
+        typedLine: launchCaptures.windowsTermTypedLines.pwsh7MissingHead.replace('Clear-Host; ', ''),
+      });
+      const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(launchCaptures.pwsh7MissingHead);
+
+      outputSeen();
+      await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(manager.abandonedLaunchTags()[0]).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'head' });
     });
 
     // Sentry DESKTOP-2J: a Claude launch stopped at its bypass warning. The screen is

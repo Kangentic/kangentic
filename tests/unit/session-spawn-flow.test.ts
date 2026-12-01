@@ -380,6 +380,20 @@ describe('performSpawn - a command too long to type', () => {
     // The launch report's `typed_route` reads this off the row (DESKTOP-4Z).
     expect(session?.typedRoute).toBe('launcher');
     expect(session?.typedLineBytes).toBe(Buffer.byteLength(line));
+    // A launcher's line is a fixed `eval`, not the command, so no line is kept for it.
+    expect(session?.typedLine).toBeNull();
+  });
+
+  it('keeps the typed line, without its Enter, on the row of a plain typed launch', async () => {
+    const context = makeContext();
+
+    await performSpawn(makeInput({ command: 'echo hello' }), context);
+
+    const line = await typedLine();
+    const session = context.registry.get('input-session-id-0000-000000000000');
+    expect(session?.launcherUsed).toBe(false);
+    expect(session?.typedLine).toBe(line.replace(/\r$/, ''));
+    expect(session?.typedLine).toContain('echo hello');
   });
 
   it('hands the typed launch the reader of a .cmd shim, so a shim past cmd\'s limit can start directly', async () => {
@@ -510,6 +524,7 @@ describe('performSpawn - a command too long to type', () => {
 
     const session = context.registry.get('input-session-id-0000-000000000000');
     expect(session?.typedLineBytes).toBeNull();
+    expect(session?.typedLine).toBeNull();
     expect(session?.launcherUsed).toBe(false);
     expect(session?.typedRoute).toBeNull();
   });
