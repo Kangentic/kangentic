@@ -19,6 +19,7 @@ const { HostHandledErrors } = await import('../../src/main/pty/host/host-handled
 const { fromPtyHostError, toPtyHostError } = await import('../../src/main/pty/host/protocol');
 const { runStateTags, setAppNapActivitySource } = await import('../../src/main/analytics/run-state-tags');
 const {
+  notePtyHostOsSchedulingStall,
   recordPtyHostStallAtQuit,
   reportPtyHostHandledError,
   reportPtyHostHeartbeatStall,
@@ -109,6 +110,35 @@ describe('main reports what the host relayed', () => {
     const sentTail = String(contexts.utility_process.stderrTail);
     expect(sentTail).toContain('fix-acme-billing');
     expect(sentTail).not.toContain(os.homedir());
+  });
+});
+
+describe('the OS-scheduling stall log (notePtyHostOsSchedulingStall)', () => {
+  beforeEach(() => {
+    resetPtyHostReports();
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function loggedLines(): string[] {
+    return vi.mocked(console.info).mock.calls.map((call) => String(call[0]));
+  }
+
+  it('counts per run, leaves out the answer time when there is none, and starts over on a reset', () => {
+    notePtyHostOsSchedulingStall(11_500);
+    notePtyHostOsSchedulingStall(null);
+    const [first, second] = loggedLines();
+    expect(first).toContain(' after 11500 ms');
+    expect(first.endsWith('(1 this run)')).toBe(true);
+    expect(second).not.toContain(' after ');
+    expect(second.endsWith('(2 this run)')).toBe(true);
+
+    resetPtyHostReports();
+    notePtyHostOsSchedulingStall(null);
+    expect(loggedLines()[2].endsWith('(1 this run)')).toBe(true);
   });
 });
 
