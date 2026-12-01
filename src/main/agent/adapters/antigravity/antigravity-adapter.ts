@@ -635,6 +635,11 @@ export class AntigravityAdapter implements AgentAdapter {
       return /\?\s+for shortcuts/.test(clean);
     }),
     sessionId: {
+      // agy makes its conversation at the first prompt. Measured on 1.5.20 in a Command
+      // Terminal with no opening prompt: untouched for 116 s it fired no hook and its status
+      // line's `conversation_id` stayed empty, then the first prompt brought SessionStart and the
+      // id within a second. So an untouched terminal has no id to miss (Sentry DESKTOP-56).
+      conversationStartsAtFirstPrompt: true,
       fromHook(hookContext) {
         try {
           const context = JSON.parse(hookContext) as { conversationId?: unknown };

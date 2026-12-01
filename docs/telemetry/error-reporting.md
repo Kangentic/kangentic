@@ -1203,7 +1203,7 @@ in one Sentry org, one triage surface.
     and `present` at the settle, from a rollout nobody in this run had claimed. So a Command
     Terminal nobody typed into, with no opening prompt and no prompt seen, is now explained whatever
     its store says, for an agent that makes its conversation at its first prompt
-    (`sessionId.conversationStartsAtFirstPrompt`, which Codex and OpenCode declare).
+    (`sessionId.conversationStartsAtFirstPrompt`, which Codex, OpenCode and Antigravity declare).
     The direct fact is the row's `hasUserInput`: any key or paste sets it, and a resumed
     terminal starts with it. It is never read for an agent that makes its conversation at launch
     (Claude), whose `present` store is a real miss. A terminal someone typed into still reports,
@@ -1237,6 +1237,13 @@ in one Sentry org, one triage surface.
     it for both majors, and an untouched OpenCode terminal sends nothing. The 0.65.0 event predates
     the `user_input` tag, so its `prompt_seen` `no` was the only sign nobody typed. A terminal that
     was typed into still reports.
+    DESKTOP-56 on 0.66.0 was the same case for Antigravity: an agy 1.5.20 Command Terminal with
+    `opening_prompt` `none`, `user_input` `no` and `prompt_seen` `no`, still running at the ceiling.
+    agy has no store check, so its `id_store` reads `unknown`. Measured on 1.5.20 in a Command
+    Terminal with no opening prompt: untouched for 116 s, agy fired no hook and its status line's
+    `conversation_id` stayed empty. The first prompt brought SessionStart, with the id, and the
+    status line's id within a second. So Antigravity declares it too, and an untouched agy terminal
+    sends nothing.
     Filtering the rollouts by their `session_meta.source` was weighed and not shipped. Codex writes
     `cli`, `vscode` (the serde default), `exec`, `mcp`, and object forms for custom, internal and
     subagent sources (`SessionSource`, codex-rs `protocol.rs`). Measured on one machine's
