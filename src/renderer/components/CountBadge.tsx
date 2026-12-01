@@ -7,8 +7,8 @@ type CountBadgeTone = 'accent' | 'danger';
 
 interface CountBadgeProps {
   /**
-   * The number, or one mark for a state that has no number: the "!" on the app rail's
-   * Update item, which wears the same solid circle as the unread count beside it.
+   * The number, or "!" for a state that has no number, in the same solid circle as an
+   * unread count.
    */
   count: number | '!';
   /**

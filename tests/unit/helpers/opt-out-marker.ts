@@ -69,8 +69,8 @@ const MARKER_WALK_CAP = 60;
  *
  * The opener is what rejects PROSE that quotes a marker rather than
  * using one, and that half is not theoretical. The comment above the
- * `whatsNewEvaluated` declaration in
- * `src/renderer/hooks/useWhatsNewOnLaunch.ts` reads "deliberately not a
+ * `whatsNewEvaluated` declaration in the What's New launch hook (since
+ * replaced by `src/renderer/hooks/useUpdateToasts.ts`) read "deliberately not a
  * `// hmr-safe:` opt-out". Matching the bare name plus a colon, the backtick
  * that closes the quote counted as the reason, so the sentence denying the
  * opt-out read as the opt-out itself. A quoted marker is preceded by a

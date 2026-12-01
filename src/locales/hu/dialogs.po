@@ -843,7 +843,6 @@ msgstr "Törlés"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/LeftoverProcessesDialog.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#: src/renderer/components/dialogs/WhatsNewDialog.tsx
 #, fuzzy
 msgctxt "button"
 msgid "Close"
@@ -1935,11 +1934,6 @@ msgstr ""
 msgid "Last message"
 msgstr "Utolsó üzenet"
 
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-#, fuzzy
-msgid "Later"
-msgstr "Később"
-
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 #, fuzzy
 msgctxt "column header"
@@ -2880,11 +2874,6 @@ msgstr "Előzmények átméretezése"
 msgid "Resolve the conflicts first"
 msgstr ""
 
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-#, fuzzy
-msgid "Restart to update"
-msgstr "Újraindítás a frissítéshez"
-
 #: src/renderer/components/dialogs/completed-tasks/BulkToolbar.tsx
 #, fuzzy
 msgctxt "task action"
@@ -3768,11 +3757,6 @@ msgstr "Használat"
 #: src/renderer/components/dialogs/BranchPicker.tsx
 msgid "Use <0>{trimmedQuery}</0>"
 msgstr ""
-
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-#, fuzzy
-msgid "Version {updateVersion} is ready to install"
-msgstr "A(z) {updateVersion} verzió telepítésre kész"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

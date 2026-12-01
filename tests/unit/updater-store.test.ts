@@ -1,266 +1,127 @@
 /**
- * Unit tests for the updater store (`src/renderer/stores/updater-store.ts`).
- *
- * tests/ui/release-notes-modal.spec.ts already exercises this store end to
- * end through the real ReleaseNotesDialog + TitleBar and a headless
- * mock-electron-api, but only through the branches those components render a
- * clickable path for. Two branches are unreachable from the UI entirely:
- *   - `openModal()` when `pendingUpdate` is null - the title-bar indicator
- *     button that calls it only renders when `pendingUpdate` is truthy, so
- *     the early-return guard has no UI path to exercise it.
- *   - `dismiss()` when `pendingUpdate` is null - "Later" only renders inside
- *     the modal, which only opens when `pendingUpdate` is set.
- * This file drives the store directly to pin those guards, plus the
- * `receiveUpdate()` state-machine branches (fresh version / already-seen
- * version / no-notes fallback / a second no-notes push clearing a PRIOR
- * notes-bearing pendingUpdate - the exact staleness hazard called out in the
- * store's own comment) and the fire-and-forget persistence + toast action
- * wiring, mirroring the direct-store-drive pattern in mobile-store.test.ts
- * and the vi.mock cross-store pattern in auto-name-scheduler.test.ts.
- *
- * window.electronAPI.updater.installUpdate is stubbed globally before
- * importing the store (Node, non-jsdom unit tier); useConfigStore and
- * useToastStore are vi.mock'd so this file asserts on the exact calls the
- * updater store makes into them without depending on either store's own
- * internals.
+ * Unit tests for the updater store (`src/renderer/stores/updater-store.ts`), the
+ * Updates page's state (task #1264). The page and the rail read it; these pin
+ * what no click path isolates: the release list loads once and again only for
+ * a newer release, a failed load never retries in a loop, and a Check for
+ * updates the user asked for reports its progress and its failure.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { DEFAULT_CONFIG, type UpdateDownloadedInfo } from '../../src/shared/types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReleaseHistoryResult, UpdateStatus } from '../../src/shared/types';
 
-// ---------------------------------------------------------------------------
-// Hoisted store mocks - declared via vi.hoisted so the vi.mock factories
-// below (which run before this file's top-level body) can see them.
-// ---------------------------------------------------------------------------
+const mocks = vi.hoisted(() => ({ reportRendererFailure: vi.fn() }));
+vi.mock('../../src/renderer/utils/renderer-failure', () => ({ reportRendererFailure: mocks.reportRendererFailure }));
 
-const mocks = vi.hoisted(() => ({
-  useConfigStore: { getState: vi.fn() },
-  useToastStore: { getState: vi.fn() },
-}));
+const updaterApi = {
+  getStatus: vi.fn<() => Promise<UpdateStatus>>(),
+  checkForUpdate: vi.fn<() => Promise<void>>(),
+  installUpdate: vi.fn<() => Promise<void>>(),
+  cancelInstall: vi.fn<() => Promise<void>>(),
+  getReleaseHistory: vi.fn<() => Promise<ReleaseHistoryResult>>(),
+};
+(globalThis as Record<string, unknown>).window = { electronAPI: { updater: updaterApi } };
 
-vi.mock('../../src/renderer/stores/config-store', () => ({ useConfigStore: mocks.useConfigStore }));
-vi.mock('../../src/renderer/stores/toast-store', () => ({ useToastStore: mocks.useToastStore }));
+import { INITIAL_UPDATE_STATUS, useUpdaterStore } from '../../src/renderer/stores/updater-store';
 
-const { useConfigStore, useToastStore } = mocks;
-
-const installUpdateMock = vi.fn();
-(globalThis as Record<string, unknown>).window = {
-  electronAPI: {
-    updater: {
-      installUpdate: installUpdateMock,
-    },
-  },
+const READY: UpdateStatus = { phase: 'ready', version: '0.66.0', releaseNotes: '## Fixes\n- a', passwordRequired: false, supported: true };
+const HISTORY: ReleaseHistoryResult = {
+  ok: true,
+  releases: [
+    { version: '0.66.0', publishedAt: '2026-11-30T00:00:00Z', body: '' },
+    { version: '0.65.0', publishedAt: '2026-11-27T00:00:00Z', body: '' },
+  ],
 };
 
-// Imported after the mocks/stub so the store module sees them.
-import { useUpdaterStore } from '../../src/renderer/stores/updater-store';
-
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
-
-function makeUpdateInfo(overrides: Partial<UpdateDownloadedInfo> = {}): UpdateDownloadedInfo {
-  return {
-    version: '9.9.9',
-    releaseNotes: '## What\'s New\n\n- A brand new thing',
-    ...overrides,
-  };
-}
-
-function resetStore(): void {
-  useUpdaterStore.setState({ pendingUpdate: null, isModalOpen: false, autoOpened: false });
-}
-
-let addToastMock: ReturnType<typeof vi.fn>;
-let updateConfigMock: ReturnType<typeof vi.fn>;
-let lastSeenReleaseNotesVersion: string;
-
 beforeEach(() => {
-  resetStore();
-  installUpdateMock.mockReset();
-
-  lastSeenReleaseNotesVersion = '';
-  addToastMock = vi.fn();
-  updateConfigMock = vi.fn().mockResolvedValue(undefined);
-
-  useConfigStore.getState.mockReset().mockImplementation(() => ({
-    config: { ...DEFAULT_CONFIG, lastSeenReleaseNotesVersion },
-    updateConfig: updateConfigMock,
-  }));
-  useToastStore.getState.mockReset().mockImplementation(() => ({
-    addToast: addToastMock,
-  }));
+  vi.clearAllMocks();
+  useUpdaterStore.setState({
+    status: INITIAL_UPDATE_STATUS,
+    pageOpen: false,
+    history: { state: 'idle' },
+    expandedVersions: [],
+    checking: false,
+    newUpdateToastId: null,
+  });
+  updaterApi.installUpdate.mockResolvedValue(undefined);
+  updaterApi.cancelInstall.mockResolvedValue(undefined);
+  updaterApi.checkForUpdate.mockResolvedValue(undefined);
 });
 
-// ---------------------------------------------------------------------------
-// receiveUpdate()
-// ---------------------------------------------------------------------------
-
-describe('receiveUpdate()', () => {
-  it('a fresh version with notes auto-opens the modal', () => {
-    const info = makeUpdateInfo({ version: '1.2.3' });
-
-    useUpdaterStore.getState().receiveUpdate(info);
-
-    expect(useUpdaterStore.getState().pendingUpdate).toEqual(info);
-    expect(useUpdaterStore.getState().isModalOpen).toBe(true);
-    expect(useUpdaterStore.getState().autoOpened).toBe(true);
-    expect(addToastMock).not.toHaveBeenCalled();
+describe('loadStatus', () => {
+  it('reads main status into the store', async () => {
+    updaterApi.getStatus.mockResolvedValue(READY);
+    await useUpdaterStore.getState().loadStatus();
+    expect(useUpdaterStore.getState().status).toEqual(READY);
   });
 
-  it('an already-seen version (matches config.lastSeenReleaseNotesVersion) stores the update but does not auto-open', () => {
-    lastSeenReleaseNotesVersion = '1.2.3';
-    const info = makeUpdateInfo({ version: '1.2.3' });
-
-    useUpdaterStore.getState().receiveUpdate(info);
-
-    expect(useUpdaterStore.getState().pendingUpdate).toEqual(info);
-    expect(useUpdaterStore.getState().isModalOpen).toBe(false);
-    expect(useUpdaterStore.getState().autoOpened).toBe(false);
-  });
-
-  it('empty release notes falls back to the persistent toast instead of the modal', () => {
-    const info = makeUpdateInfo({ version: '1.2.3', releaseNotes: '' });
-
-    useUpdaterStore.getState().receiveUpdate(info);
-
-    expect(useUpdaterStore.getState().pendingUpdate).toBeNull();
-    expect(useUpdaterStore.getState().isModalOpen).toBe(false);
-    expect(useUpdaterStore.getState().autoOpened).toBe(false);
-    expect(addToastMock).toHaveBeenCalledTimes(1);
-    expect(addToastMock).toHaveBeenCalledWith({
-      title: 'Update ready',
-      message: 'Version 1.2.3 is ready to install.',
-      variant: 'info',
-      persistent: true,
-      action: {
-        label: 'Restart to update',
-        icon: 'update',
-        onClick: expect.any(Function),
-      },
-    });
-  });
-
-  it('whitespace-only release notes also falls back to the toast (notes are trimmed before the check)', () => {
-    const info = makeUpdateInfo({ version: '1.2.3', releaseNotes: '   \n  ' });
-
-    useUpdaterStore.getState().receiveUpdate(info);
-
-    expect(useUpdaterStore.getState().pendingUpdate).toBeNull();
-    expect(addToastMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('the toast action calls window.electronAPI.updater.installUpdate()', () => {
-    useUpdaterStore.getState().receiveUpdate(makeUpdateInfo({ releaseNotes: '' }));
-
-    const call = addToastMock.mock.calls[0][0] as { action: { onClick: () => void } };
-    call.action.onClick();
-
-    expect(installUpdateMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('a second no-notes push clears a PRIOR notes-bearing pendingUpdate, so the indicator does not offer a stale version', () => {
-    // First update has real notes: pendingUpdate is set and the modal auto-opens.
-    useUpdaterStore.getState().receiveUpdate(makeUpdateInfo({ version: '1.0.0' }));
-    expect(useUpdaterStore.getState().pendingUpdate?.version).toBe('1.0.0');
-
-    // A second, newer update lands with no notes (e.g. a patch release).
-    useUpdaterStore.getState().receiveUpdate(makeUpdateInfo({ version: '1.0.1', releaseNotes: '' }));
-
-    expect(useUpdaterStore.getState().pendingUpdate).toBeNull();
-    expect(useUpdaterStore.getState().isModalOpen).toBe(false);
-    expect(useUpdaterStore.getState().autoOpened).toBe(false);
+  it('reports a failed read and keeps the old status', async () => {
+    updaterApi.getStatus.mockRejectedValue(new Error('no handler'));
+    await useUpdaterStore.getState().loadStatus();
+    expect(useUpdaterStore.getState().status).toEqual(INITIAL_UPDATE_STATUS);
+    expect(mocks.reportRendererFailure).toHaveBeenCalledWith('updater', 'load_status', expect.any(Error));
   });
 });
 
-// ---------------------------------------------------------------------------
-// openModal()
-// ---------------------------------------------------------------------------
-
-describe('openModal()', () => {
-  it('is a no-op when there is no pendingUpdate (unreachable from the UI, but must stay safe)', () => {
-    expect(useUpdaterStore.getState().pendingUpdate).toBeNull();
-
-    useUpdaterStore.getState().openModal();
-
-    expect(useUpdaterStore.getState().isModalOpen).toBe(false);
+describe('loadHistory', () => {
+  it('loads once, and a second call does not fetch again', async () => {
+    updaterApi.getReleaseHistory.mockResolvedValue(HISTORY);
+    await useUpdaterStore.getState().loadHistory();
+    await useUpdaterStore.getState().loadHistory();
+    expect(updaterApi.getReleaseHistory).toHaveBeenCalledTimes(1);
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'ok', releases: HISTORY.ok ? HISTORY.releases : [] });
   });
 
-  it('opens the modal for the pending update without re-marking it as auto-opened', () => {
-    useUpdaterStore.setState({ pendingUpdate: makeUpdateInfo(), isModalOpen: false, autoOpened: true });
-
-    useUpdaterStore.getState().openModal();
-
-    expect(useUpdaterStore.getState().isModalOpen).toBe(true);
-    expect(useUpdaterStore.getState().autoOpened).toBe(false);
+  it('settles on error for a failed load, which the page does not retry', async () => {
+    updaterApi.getReleaseHistory.mockResolvedValue({ ok: false });
+    await useUpdaterStore.getState().loadHistory();
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'error' });
   });
 });
 
-// ---------------------------------------------------------------------------
-// dismiss()
-// ---------------------------------------------------------------------------
-
-describe('dismiss()', () => {
-  it('closes the modal and persists the pending update version as seen', async () => {
-    const info = makeUpdateInfo({ version: '1.2.3' });
-    useUpdaterStore.setState({ pendingUpdate: info, isModalOpen: true, autoOpened: true });
-
-    useUpdaterStore.getState().dismiss();
-
-    expect(useUpdaterStore.getState().isModalOpen).toBe(false);
-    // updateConfig is fired-and-forgotten (not awaited by dismiss()); flush
-    // the microtask queue before asserting the call landed.
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(updateConfigMock).toHaveBeenCalledWith({ lastSeenReleaseNotesVersion: '1.2.3' });
+describe('receiveStatus', () => {
+  it('resets the release list when a release newer than it arrives', async () => {
+    updaterApi.getReleaseHistory.mockResolvedValue(HISTORY);
+    await useUpdaterStore.getState().loadHistory();
+    useUpdaterStore.getState().receiveStatus({ ...READY, version: '0.67.0' });
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'idle' });
   });
 
-  it('does not call updateConfig when there is no pendingUpdate (unreachable from the UI, but must stay safe)', async () => {
-    expect(useUpdaterStore.getState().pendingUpdate).toBeNull();
-    useUpdaterStore.setState({ isModalOpen: true });
+  it('keeps the list when the pending version is already in it', async () => {
+    updaterApi.getReleaseHistory.mockResolvedValue(HISTORY);
+    await useUpdaterStore.getState().loadHistory();
+    useUpdaterStore.getState().receiveStatus(READY);
+    expect(useUpdaterStore.getState().history.state).toBe('ok');
+  });
+});
 
-    useUpdaterStore.getState().dismiss();
+describe('checkNow', () => {
+  it('is checking while the check runs, and a second click joins it', async () => {
+    let finish: () => void = () => {};
+    updaterApi.checkForUpdate.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    const first = useUpdaterStore.getState().checkNow();
+    expect(useUpdaterStore.getState().checking).toBe(true);
+    await useUpdaterStore.getState().checkNow();
+    expect(updaterApi.checkForUpdate).toHaveBeenCalledTimes(1);
+    finish();
+    await first;
+    expect(useUpdaterStore.getState().checking).toBe(false);
+  });
+});
 
-    expect(useUpdaterStore.getState().isModalOpen).toBe(false);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(updateConfigMock).not.toHaveBeenCalled();
+describe('page and rows', () => {
+  it('toggles the page and an earlier release row', () => {
+    useUpdaterStore.getState().togglePage();
+    expect(useUpdaterStore.getState().pageOpen).toBe(true);
+    useUpdaterStore.getState().toggleExpanded('0.65.0');
+    expect(useUpdaterStore.getState().expandedVersions).toEqual(['0.65.0']);
+    useUpdaterStore.getState().toggleExpanded('0.65.0');
+    expect(useUpdaterStore.getState().expandedVersions).toEqual([]);
+    useUpdaterStore.getState().closePage();
+    expect(useUpdaterStore.getState().pageOpen).toBe(false);
   });
 
-  it('swallows a rejected updateConfig instead of throwing (dismissal must not fail on a persistence error)', async () => {
-    // A vi.fn() built via mockRejectedValue has its returned promise
-    // instrumented internally (for mock.results tracking), which itself
-    // attaches a handler and would mask a missing `.catch()` in the store -
-    // the assertion below would stay green either way. Use a PLAIN rejecting
-    // function instead so the only thing that can attach a handler to its
-    // promise is the store's own `dismiss()` implementation.
-    const rejectingUpdateConfig = () => Promise.reject(new Error('disk full'));
-    useConfigStore.getState.mockReturnValue({
-      config: { ...DEFAULT_CONFIG, lastSeenReleaseNotesVersion: '' },
-      updateConfig: rejectingUpdateConfig,
-    });
-    useUpdaterStore.setState({ pendingUpdate: makeUpdateInfo({ version: '1.2.3' }), isModalOpen: true });
-
-    // dismiss() does not await updateConfig(), so a synchronous throw/not-throw
-    // assertion here would pass whether or not the rejection is actually
-    // caught. Listen for Node's 'unhandledRejection' instead: it only fires if
-    // dismiss()'s `.catch(() => undefined)` is missing or broken, which is the
-    // real thing this test guards.
-    const unhandledRejections: unknown[] = [];
-    const onUnhandledRejection = (reason: unknown) => unhandledRejections.push(reason);
-    process.on('unhandledRejection', onUnhandledRejection);
-
-    try {
-      useUpdaterStore.getState().dismiss();
-      expect(useUpdaterStore.getState().isModalOpen).toBe(false);
-
-      // Cross a macrotask boundary so Node's unhandled-rejection check (which
-      // runs after the microtask queue drains) has a chance to fire before we
-      // assert on it.
-      await new Promise((resolve) => setImmediate(resolve));
-    } finally {
-      process.off('unhandledRejection', onUnhandledRejection);
-    }
-
-    expect(unhandledRejections).toEqual([]);
+  it('reports a Restart to update or a Cancel that main rejects', async () => {
+    updaterApi.installUpdate.mockRejectedValue(new Error('gone'));
+    useUpdaterStore.getState().restartToUpdate();
+    await vi.waitFor(() => expect(mocks.reportRendererFailure).toHaveBeenCalledWith('updater', 'install', expect.any(Error)));
   });
 });

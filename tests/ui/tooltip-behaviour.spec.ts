@@ -15,7 +15,6 @@
 import { test, expect, chromium, type Browser, type Page, type Locator } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, launchPage, createProject, launchWithTransientTerminal, openTransientCommandTerminal } from './helpers';
-import { DEV_SERVER_URL, warmDevServer } from './dev-server';
 import { TOOLTIP_DWELL_MS, TOOLTIP_WARM_MS } from '../../src/renderer/utils/tooltip';
 import { getKeybinding } from '../../src/shared/keybindings';
 
@@ -741,41 +740,13 @@ async function readPill(pill: Locator): Promise<{ tagName: string; cursor: strin
   return pill.evaluate((node) => ({ tagName: node.tagName, cursor: getComputedStyle(node).cursor }));
 }
 
-test('the version pill is a button with a pointer cursor while the build has release notes', async () => {
+test('the version pill is a button with a pointer cursor and a tip, since it opens the Updates page', async () => {
   const { browser, page } = await launchPage();
   try {
     const pill = page.getByTestId('status-bar-version-pill');
     await expect(pill).toBeVisible();
     expect(await readPill(pill)).toEqual({ tagName: 'BUTTON', cursor: 'pointer' });
-  } finally {
-    await browser.close();
-  }
-});
-
-test('the version pill stays a plain span, with no tip, when the build has no release notes', async () => {
-  // The one test here on the dev server. In bundle mode nothing else has loaded from it, so
-  // its cold start is paid here, outside the 15 s default budget (tests/ui/dev-server.ts).
-  await warmDevServer();
-  const { browser, page } = await launchPage({
-    // The dev server, where the notes are still a module request this can answer. A bundle
-    // has them inlined already, the UI tier's bundle included (tests/ui/dev-server.ts).
-    url: DEV_SERVER_URL,
-    beforeLoad: async (target) => {
-      // The notes are inlined at build time (lib/baked-release-notes.ts), so a build without
-      // them is one whose module is empty.
-      await target.route(/RELEASE_NOTES\.md\?.*raw/, (route) => route.fulfill({
-        contentType: 'text/javascript',
-        body: 'export default "";',
-      }));
-    },
-  });
-  try {
-    const pill = page.getByTestId('status-bar-version-pill');
-    await expect(pill).toBeVisible();
-    const { tagName, cursor } = await readPill(pill);
-    expect(tagName).toBe('SPAN');
-    expect(cursor).not.toBe('pointer');
-    await expect(pill).toHaveAccessibleDescription('');
+    await expect(pill).toHaveAccessibleDescription(/^Release notes for v/);
   } finally {
     await browser.close();
   }

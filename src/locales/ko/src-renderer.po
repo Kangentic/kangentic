@@ -384,6 +384,10 @@ msgstr "#{displayId}은(는) 할 일에 남아 있습니다. {reason}"
 msgid "A check or build failed as of the last PR refresh"
 msgstr ""
 
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "A new update to Kangentic is available"
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "A project"
@@ -1574,11 +1578,6 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "재시작"
 
-#: src/renderer/stores/updater-store.ts
-#, fuzzy
-msgid "Restart to update"
-msgstr "다시 시작하여 업데이트"
-
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Resume now follows the agent's new conversation."
@@ -1659,6 +1658,18 @@ msgstr "닫기 전에 변경 내용을 저장할까요?"
 #, fuzzy
 msgid "Searching files and folders..."
 msgstr "파일 및 폴더 검색 중..."
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See update"
+msgstr ""
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See what changed in this release."
+msgstr ""
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See what changed since v{previousVersion}."
+msgstr ""
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
@@ -1953,17 +1964,11 @@ msgstr "알 수 없음"
 msgid "Unknown error"
 msgstr "알 수 없는 오류"
 
-#: src/renderer/stores/updater-store.ts
-#, fuzzy
-msgid "Update ready"
-msgstr "업데이트 준비됨"
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "Updated to v{version}"
+msgstr ""
 
-#: src/renderer/App.tsx
-#, fuzzy
-msgid "Updates blocked"
-msgstr "업데이트 차단됨"
-
-#: src/renderer/stores/updater-store.ts
+#: src/renderer/hooks/useUpdateToasts.ts
 #, fuzzy
 msgid "Version {version} is ready to install."
 msgstr "버전 {version}을(를) 설치할 준비가 되었습니다."

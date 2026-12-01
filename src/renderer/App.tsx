@@ -30,7 +30,7 @@ import { receivePopOutOpenSet } from './pop-out/pop-out-changed';
 import { useDictationStore } from './stores/dictation-store';
 import { useProjectSwitchEffect } from './hooks/useProjectSwitchEffect';
 import { useAgentDrivenInvalidation } from './hooks/useAgentDrivenInvalidation';
-import { useWhatsNewOnLaunch } from './hooks/useWhatsNewOnLaunch';
+import { useUpdateToasts } from './hooks/useUpdateToasts';
 import { invalidateProject } from './stores/project-cache';
 import { resolveAutoFocusTarget } from './utils/auto-focus';
 import { endsOwnCallTurn, resolveIdleToast } from './utils/idle-toast';
@@ -58,6 +58,7 @@ import * as imageCompressModule from './components/dialogs/image-compress';
 import * as projectCacheModule from './stores/project-cache';
 import * as iconRegistryModule from './utils/icon-registry';
 import * as rendererFailureModule from './utils/renderer-failure';
+import { reportRendererFailure } from './utils/renderer-failure';
 import {
   autoNameTimers,
   scheduleAutoNameSuggestion,
@@ -104,10 +105,10 @@ export function App() {
   const updateSessionStatus = useSessionStore((s) => s.updateSessionStatus);
   const updateActivity = useSessionStore((s) => s.updateActivity);
 
-  // Shows the running version's release notes once, on the first launch after
-  // the version changes. Self-gating on its own config marker; waits for
-  // loadAppVersion() and loadConfig() below to settle before deciding.
-  useWhatsNewOnLaunch();
+  // The update toasts: "A new update" once per pending version, and "Updated to"
+  // once on the first launch after the version changes. Self-gating on their own
+  // config markers; they wait for loadAppVersion() and loadConfig() below.
+  useUpdateToasts();
 
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production') {
@@ -181,10 +182,18 @@ export function App() {
     void usePopOutStore.getState().loadOpen();
     const cleanupPopOutChanged = window.electronAPI.popOut?.onChanged(receivePopOutOpenSet);
 
-    // Listen for auto-update downloaded notification
-    const cleanupUpdateListener = window.electronAPI.updater?.onUpdateDownloaded((info) => {
-      useUpdaterStore.getState().receiveUpdate(info);
+    // The updater's status: read it once (main may have checked before this
+    // renderer listened), then follow the push. The network coming back asks
+    // for a check, which main skips when one ran in the last minute.
+    void useUpdaterStore.getState().loadStatus();
+    const cleanupUpdateListener = window.electronAPI.updater?.onStatus((status) => {
+      useUpdaterStore.getState().receiveStatus(status);
     });
+    const checkForUpdateOnline = (): void => {
+      void window.electronAPI.updater?.checkForUpdate('network')
+        .catch((error: unknown) => { reportRendererFailure('updater', 'online_check', error); });
+    };
+    window.addEventListener('online', checkForUpdateOnline);
 
     // Graphics state (Sentry DESKTOP-18/DESKTOP-W). PULLED, not pushed: main
     // decides both facts during boot, possibly before this renderer could
@@ -307,6 +316,7 @@ export function App() {
       cleanupListChanged?.();
       cleanupPopOutChanged?.();
       cleanupUpdateListener?.();
+      window.removeEventListener('online', checkForUpdateOnline);
       cleanupAnnouncementsChanged?.();
       cleanupCrashNotice?.();
       cleanupOffscreenSurfaces?.();
@@ -1171,25 +1181,6 @@ export function App() {
       }));
     }
 
-    // This install cannot update itself until the user acts: the macOS read-only
-    // volume (DESKTOP-1A), a refused signature (DESKTOP-2R), a .deb install with
-    // no package manager (DESKTOP-R), or a sudo that cannot prompt (DESKTOP-44).
-    // Main chooses the body and latches it for the app's lifetime, so this
-    // toasts it verbatim under its title, same as onWriteFailed above.
-    // Persistent rather than timed: unlike a failed write, this does not resolve
-    // on its own, and the updater already uses a persistent toast for the other
-    // thing the user has to act on (see updater-store's no-release-notes branch).
-    if (window.electronAPI?.updater?.onUpdateBlocked) {
-      cleanups.push(window.electronAPI.updater.onUpdateBlocked((message) => {
-        useToastStore.getState().addToast({
-          title: i18n._(msg`Updates blocked`),
-          message,
-          variant: 'warning',
-          persistent: true,
-        });
-      }));
-    }
-
     // A column's auto_command finished delivering. Main only pushes the
     // outcomes worth acting on (see `shouldNotify` in auto-command-outcome.ts),
     // so anything arriving here is either a real failure or a success that
@@ -1607,6 +1598,7 @@ if (import.meta.hot) {
       // update that finds no pinned instance builds one with no version, and the status
       // bar drops its version pill.
       useConfigStore.getState().loadAppVersion();
+      void useUpdaterStore.getState().loadStatus();
       useBoardStore.getState().loadBoard();
       useBoardStore.getState().loadBoardProfiles();
       useBoardStore.getState().loadAutomations();

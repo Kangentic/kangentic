@@ -983,7 +983,11 @@ in one Sentry org, one triage surface.
     off for the rest of the run, `src/main/platform/app-nap-activity.ts`),
     `stay_awake` (the Stay awake hold, `src/main/platform/stay-awake-main.ts`; tag `stage`:
     `load` (koffi or kernel32's power request calls would not bind on Windows), `start`, `stop`,
-    `holder`; after a Windows failure the hold falls back to Electron's `powerSaveBlocker`).
+    `holder`; after a Windows failure the hold falls back to Electron's `powerSaveBlocker`),
+    `updater_history` (the Updates page's release list from GitHub could not be read,
+    `src/main/updater.ts`; a network failure is expected and skipped, so what reports is a
+    non-2xx answer, `ReleaseHistoryHttpError`, or a body that would not parse. The page shows
+    its own notes and a line saying earlier releases could not load).
   - `session_manager` (tag `stage`, `src/main/pty/session-manager-report.ts`): main's side of a
     session, for what used to fail to a log line. The queue: `queue_gate` (a column's agent
     limit is off), `queue_loop`, `queued_spawn` (a queued agent never starts and its card can
@@ -1411,8 +1415,9 @@ in one Sentry org, one triage surface.
     `unarchive`, `archived_delete`, `archived_bulk_delete`, `bulk_unarchive`, `archived_refresh`,
     `shortcuts`), `task_detail` (`view_state_parse`), `projects` (`open_missing_row`,
     `open_not_found_listed`), `workflows` (`action`, `agent_open`, `agent_resume`, `agent_pause`,
-    `create`, `home_summaries`), `config` (`dismiss_announcement`, `seen_release_notes`),
-    `monitor` (`subscribe`, `snapshot`), `knowledge_graph` (`snapshot`, `scope_snapshot`),
+    `create`, `home_summaries`), `config` (`dismiss_announcement`, `seen_update_version`,
+    `updated_toast_version`), `updater` (`load_status`, `load_history`, `check`, `install`,
+    `cancel_install`, `online_check`), `monitor` (`subscribe`, `snapshot`), `knowledge_graph` (`snapshot`, `scope_snapshot`),
     `backlog` (`load`), `session_sync` (`reconcile_after_refused_suspend`) and
     `command_terminal` (`project_cleanup`). Each is a `try` that runs renderer code after an IPC
     call answered: a list apply, a `JSON.parse`, a store listener. A `try` that holds only the
@@ -2531,9 +2536,9 @@ this".
   rights refused, and -60006 (`errAuthorizationCanceled`) is the user pressing Cancel. Neither is a
   defect (DESKTOP-4M). The match is the `OSStatus error -60005` (or `-60006`) text alone: the sentence around it carries a curly
   apostrophe and Squirrel raises it natively, with no stack. A Cancel stays quiet, since the user
-  just answered. A denial pushes `updater:blocked` through the same latch as the read-only volume
-  below, because it repeats on every "Restart to update" and the modal the user saw now does
-  nothing. See [macOS updates need an administrator](../releases/deployment.md#macos-updates-need-an-administrator).
+  just answered. A denial sets the updater's status to `blocked` (`notifyUpdateBlocked`), as the
+  read-only volume below does, because it repeats on every Restart to update. The Updates page
+  header then says why. See [macOS updates need an administrator](../releases/deployment.md#macos-updates-need-an-administrator).
 - **A read-only volume is counted, not reported, and the user hears about it.**
   `isReadOnlyVolumeError` (`src/main/updater.ts`) gates the same `reportHandledError` call from
   the same position as the two above. A macOS app launched straight from the mounted DMG, or
@@ -2541,12 +2546,11 @@ this".
   property of where the user put the app, not a defect: no build of ours would behave
   differently. DESKTOP-1A filed it 11 times from a single install.
 
-  This branch also pushes `updater:blocked` to the renderer, which toasts a sentence pointing at
-  the Applications folder. The reason is that the condition is permanent and silent: an install in
-  this state never updates again and says nothing, so dropping the Sentry issue without telling
-  anyone would leave the user on a frozen version indefinitely. The push is latched in main for
-  the app's lifetime, so a condition every 4-hour check rediscovers still produces one toast per
-  run.
+  This branch also sets the updater's status to `blocked`, and the Updates page header shows a
+  sentence pointing at the Applications folder. The reason is that the condition is permanent and
+  silent: an install in this state never updates again and says nothing, so dropping the Sentry
+  issue without telling anyone would leave the user on a frozen version indefinitely. It is state,
+  not a notice, so a condition every check rediscovers only sets the same state again.
 
   The pattern matches Squirrel's opening sentence only. Squirrel appends a recovery suggestion
   naming Downloads, macOS Sierra and a GitHub issue URL, none of which identifies the condition.
@@ -2572,9 +2576,9 @@ this".
 
   "Our team" is the Team ID in `src/shared/apple-team-id.json`. `build/afterSign.js` fails a
   release leg whose signature or `APPLE_TEAM_ID` disagrees with that file, so the tag cannot go
-  stale quietly. Once the tag is known, the branch also pushes `updater:blocked` through the
-  shared once-per-run latch, and the toast tells the user to download Kangentic again. It skips
-  the toast on `our-team`, because a fresh download would fetch the same release.
+  stale quietly. Once the tag is known, the branch also sets the status to `blocked`, and the
+  Updates page header tells the user to download Kangentic again, with a link to the latest
+  release. It skips that on `our-team`, because a fresh download would fetch the same release.
 - **A `.deb` install with no package manager is counted, not reported, and the user hears about
   it.** `isPackageManagerMissingError` (`src/main/updater.ts`), the branch below the signature one.
   `electron-updater` picks its updater from the `package-type` marker in `resourcesPath`, so a
@@ -2585,9 +2589,9 @@ this".
   filed two events from two clicks 3 seconds apart on one Arch install. This is not
   `isElevationDeniedError`, because no prompt was shown and nothing was declined.
 
-  It pushes `updater:blocked` through `notifyUpdateBlocked`, the once-per-run latch it shares with
-  the two macOS cases and the sudo fallback below, so two clicks give one toast. The toast body is the error text word for
-  word, with no advice. The fix depends on how the package got there, and the event cannot say
+  It sets the status to `blocked` through `notifyUpdateBlocked`, as the two macOS cases and the
+  sudo fallback below do, so two clicks leave one blocked state. The page header shows the error
+  text word for word, with a link to the release page and no other advice. The fix depends on how the package got there, and the event cannot say
   which tool unpacked it. Because the pattern hand-matches a third-party string,
   `tests/unit/updater-error-classifier.test.ts` runs it over the messages in the installed
   `DebUpdater.js` and fails if none or more than one matches. `RpmUpdater` has no equivalent
@@ -2606,14 +2610,14 @@ this".
   `execFileAsync`, in the pty host. Both failures of one click wait on the same probe, and the next
   failure after it settles runs a fresh one. Any non-zero exit means sudo needed a password: classic sudo
   exits 1, and sudo-rs parses `-n` the same way with an undocumented code. Then the branch logs,
-  pushes `updater:blocked` ("No graphical password prompt, such as pkexec, is installed.") through
-  the shared once-per-run latch, and drops the report. An exit 0 means sudo could have run the
+  sets the status to `blocked` ("No graphical password prompt, such as pkexec, is installed.",
+  with the terminal command that installs the downloaded package), and drops the report. An exit 0 means sudo could have run the
   install, so the failure reports as structural. A killed or timed-out probe, a spawn error, or a
   pty host that gave no answer also reports, and shows nothing. Both reports carry the probe's
   answer as `sudo_probe` (`can-elevate`, `unknown`), and an `unknown` also carries how the probe
   failed as `sudo_probe_failure` (`timeout`, `signal`, `exit_code`, `spawn_error`,
   `host_unavailable`, `other`, read by `execRunFailureOf`). DESKTOP-44 sent one from v0.60.0, a
-  build with this gate, and could not say which of the two let it through. If the toast or the
+  build with this gate, and could not say which of the two let it through. If the status push or the
   reporting tail throws, that is our defect, so the branch reports it straight to
   `reportHandledError`. sudo's stderr is never read: classic sudo translates it, and the
   breadcrumbs had it filtered.

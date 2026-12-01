@@ -384,6 +384,10 @@ msgstr "#{displayId} permanece em A fazer. {reason}"
 msgid "A check or build failed as of the last PR refresh"
 msgstr ""
 
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "A new update to Kangentic is available"
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "A project"
@@ -1574,11 +1578,6 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "Reiniciar"
 
-#: src/renderer/stores/updater-store.ts
-#, fuzzy
-msgid "Restart to update"
-msgstr "Reiniciar para atualizar"
-
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Resume now follows the agent's new conversation."
@@ -1659,6 +1658,18 @@ msgstr "Salvar alterações antes de fechar?"
 #, fuzzy
 msgid "Searching files and folders..."
 msgstr "Pesquisando arquivos e pastas..."
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See update"
+msgstr ""
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See what changed in this release."
+msgstr ""
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See what changed since v{previousVersion}."
+msgstr ""
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
@@ -1953,17 +1964,11 @@ msgstr "Desconhecido"
 msgid "Unknown error"
 msgstr "Erro desconhecido"
 
-#: src/renderer/stores/updater-store.ts
-#, fuzzy
-msgid "Update ready"
-msgstr "Atualização pronta"
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "Updated to v{version}"
+msgstr ""
 
-#: src/renderer/App.tsx
-#, fuzzy
-msgid "Updates blocked"
-msgstr "Atualizações bloqueadas"
-
-#: src/renderer/stores/updater-store.ts
+#: src/renderer/hooks/useUpdateToasts.ts
 #, fuzzy
 msgid "Version {version} is ready to install."
 msgstr "A versão {version} está pronta para ser instalada."

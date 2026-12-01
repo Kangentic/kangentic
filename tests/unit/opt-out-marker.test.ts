@@ -94,7 +94,7 @@ describe('the reason requirement', () => {
   });
 
   it('rejects prose that quotes the marker before a closing backtick', () => {
-    // The literal line from src/renderer/hooks/useWhatsNewOnLaunch.ts:8. The
+    // The literal line from the What's New launch hook (since replaced). The
     // backtick that closes the quote satisfied the old pattern's colon-plus-reason
     // check, so a sentence denying the opt-out read as the opt-out itself.
     const lines = [

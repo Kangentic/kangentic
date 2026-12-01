@@ -594,6 +594,10 @@ msgid "Automatic"
 msgstr "自動"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Automatic updates"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "使用量の上限に達したらアカウントを自動で切り替える"
@@ -1808,6 +1812,10 @@ msgstr "検査ブリッジ"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "サインインするエージェントを導入すると、ここに表示されます。"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Install new versions on their own while no agent is working."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy

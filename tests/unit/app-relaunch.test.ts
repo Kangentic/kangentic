@@ -332,7 +332,7 @@ describe('quitAndInstallIfUpdatePending', () => {
       // before the guard is exercised, so this case isolates the
       // autoInstallOnAppQuit guard rather than accidentally passing through
       // the updateDownloaded one.
-      expect(fakeMainWindowSend).toHaveBeenCalledTimes(1);
+      expect(updaterModule.getUpdateStatus()).toMatchObject({ phase: 'ready', version: '9.9.9' });
       expect(updaterModuleMocks.autoUpdaterMock.autoInstallOnAppQuit).toBe(false);
 
       expect(updaterModule.quitAndInstallIfUpdatePending()).toBe(false);

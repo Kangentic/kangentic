@@ -693,23 +693,24 @@ export const IPC = {
   // too, so do not "correct" this against the documentation.
   BROWSER_GUEST_MOUSE_BUTTON: 'browser:guestMouseButton',
 
-  // Updater
+  // Updater (src/main/updater.ts; the renderer's updater-store and Updates page)
+  UPDATE_GET_STATUS: 'updater:getStatus',
   UPDATE_CHECK: 'updater:check',
+  // Restart into the downloaded update, waiting first for working agents.
   UPDATE_INSTALL: 'updater:install',
-  UPDATE_DOWNLOADED: 'updater:downloaded',
-  // Push: this install cannot update itself and never will until the user acts
-  // on it - the macOS read-only volume (DESKTOP-1A), a macOS copy whose signature
-  // no release satisfies (DESKTOP-2R), a .deb install with no package manager
-  // (DESKTOP-R), or a Linux host whose only elevator is a sudo that cannot
-  // prompt from a GUI app (DESKTOP-44).
-  // Carries the user-facing message to toast, chosen in main and latched there
-  // for the app's lifetime (`notifyUpdateBlocked` in src/main/updater.ts), so a
-  // condition the updater keeps rediscovering still toasts once.
-  // Main window only (the updater's own window reference, not broadcast), for
-  // the reason CONFIG_WRITE_FAILED gives above: one app-wide condition, toasted
-  // once, not once per open window.
-  // Every OTHER updater failure stays silent by design - see the error handler.
-  UPDATE_BLOCKED: 'updater:blocked',
+  // Stop a waiting Restart to update.
+  UPDATE_CANCEL_INSTALL: 'updater:cancelInstall',
+  // Published releases for the Updates page's Earlier releases, fetched once per run.
+  UPDATE_RELEASE_HISTORY: 'updater:releaseHistory',
+  // Push: every UpdateStatus change, including a blocked install - the macOS
+  // read-only volume (DESKTOP-1A), a macOS copy whose signature no release
+  // satisfies (DESKTOP-2R), a .deb install with no package manager (DESKTOP-R),
+  // a Linux host whose only elevator is a sudo that cannot prompt from a GUI app
+  // (DESKTOP-44), or a denied macOS administrator prompt (DESKTOP-4M). The
+  // Updates page header shows the blocked message; nothing toasts it.
+  // Main window only (the updater's own window reference, not broadcast): the
+  // main window hosts the rail and the page.
+  UPDATE_STATUS: 'updater:status',
 
   // Leftover processes (src/main/pty/process-tag/; the toast and list in the
   // renderer's leftover-processes store). REPORT is a push: what a terminal

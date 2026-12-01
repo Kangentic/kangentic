@@ -82,17 +82,21 @@ declare global {
     /** Records URLs passed to a spec-patched `shell.openExternal`. */
     __openedExternalUrls?: string[];
 
-    /** Release-notes modal mock hooks. See mock-electron-api.js. */
+    /** Updater mock hooks (task #1264). See mock-electron-api.js. */
     /** Records `installUpdate()` calls (Restart to update button). */
     __mockInstallUpdateCalls?: unknown[];
-    /** Subscribers registered via `updater.onUpdateDownloaded`; fired by `__mockFireUpdateDownloaded`. */
-    __mockUpdateDownloadedListeners?: Array<(info: { version: string; releaseNotes: string }) => void>;
-    /** Fires the update-downloaded push to every registered subscriber. Installed eagerly at mock-bootstrap time. */
-    __mockFireUpdateDownloaded?: (info: { version: string; releaseNotes: string }) => void;
-    /** Subscribers registered via `updater.onUpdateBlocked`; fired by `__mockFireUpdateBlocked`. */
-    __mockUpdateBlockedListeners?: Array<(message: string) => void>;
-    /** Fires the update-blocked push (DESKTOP-1A, DESKTOP-R) to every registered subscriber. Installed eagerly at mock-bootstrap time. */
-    __mockFireUpdateBlocked?: (message: string) => void;
+    /** Records `checkForUpdate()` calls (Check for updates button, the online event). */
+    __mockCheckForUpdateCalls?: unknown[];
+    /** Records `cancelInstall()` calls (Cancel while waiting for agents). */
+    __mockCancelInstallCalls?: unknown[];
+    /** What `updater.getStatus()` answers; every `__mockFireUpdateStatus` updates it. */
+    __mockUpdateStatus?: import('../../src/shared/types').UpdateStatus;
+    /** Subscribers registered via `updater.onStatus`; fired by `__mockFireUpdateStatus`. */
+    __mockUpdateStatusListeners?: Array<(status: import('../../src/shared/types').UpdateStatus) => void>;
+    /** Pushes an updater status to every subscriber. Installed eagerly at mock-bootstrap time. */
+    __mockFireUpdateStatus?: (status: import('../../src/shared/types').UpdateStatus) => void;
+    /** What `updater.getReleaseHistory()` answers. */
+    __mockReleaseHistory?: import('../../src/shared/types').ReleaseHistoryResult;
 
     /** Subscribers registered via `notifications.onClicked`; fired by `__mockFireNotificationClicked`. */
     __mockNotificationClickListeners?: Array<(projectId: string, taskId: string) => void>;

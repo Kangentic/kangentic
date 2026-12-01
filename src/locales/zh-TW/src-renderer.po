@@ -326,6 +326,10 @@ msgstr "#{displayId} 仍留在待辦。{reason}"
 msgid "A check or build failed as of the last PR refresh"
 msgstr "上次重新整理提取要求時，有檢查或建置失敗"
 
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "A new update to Kangentic is available"
+msgstr ""
+
 #: src/renderer/App.tsx
 msgid "A project"
 msgstr "某個專案"
@@ -1310,10 +1314,6 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "重新啟動"
 
-#: src/renderer/stores/updater-store.ts
-msgid "Restart to update"
-msgstr "重新啟動以更新"
-
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Resume now follows the agent's new conversation."
@@ -1380,6 +1380,18 @@ msgstr "關閉前要儲存變更嗎？"
 #: src/renderer/hooks/useDescriptionMentions.ts
 msgid "Searching files and folders..."
 msgstr "正在搜尋檔案和資料夾..."
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See update"
+msgstr ""
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See what changed in this release."
+msgstr ""
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See what changed since v{previousVersion}."
+msgstr ""
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Session"
@@ -1628,15 +1640,11 @@ msgstr "未知"
 msgid "Unknown error"
 msgstr "未知的錯誤"
 
-#: src/renderer/stores/updater-store.ts
-msgid "Update ready"
-msgstr "更新已就緒"
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "Updated to v{version}"
+msgstr ""
 
-#: src/renderer/App.tsx
-msgid "Updates blocked"
-msgstr "更新受阻"
-
-#: src/renderer/stores/updater-store.ts
+#: src/renderer/hooks/useUpdateToasts.ts
 msgid "Version {version} is ready to install."
 msgstr "版本 {version} 已可安裝。"
 

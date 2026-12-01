@@ -1,4 +1,4 @@
-import { AppWindow, Bot, Link2 } from 'lucide-react';
+import { AppWindow, Bot, CloudDownload, Link2 } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { AppConfig, LinkClickTarget, WindowLightDismiss } from '../../../../shared/types';
 import { IS_MAC } from '../../../utils/keybindings';
@@ -11,6 +11,15 @@ export function BehaviorTab({ globalConfig }: { globalConfig: AppConfig }) {
   const updateGlobal = useScopedUpdate('global');
   return (
     <div className="space-y-4">
+      {/* First on the tab (task #1264). The Updates page header shows this same
+          setting's switch, so the two can never disagree. */}
+      <SettingsCard
+        icon={<CloudDownload size={16} />}
+        {...settingProps('autoUpdate')}
+        checked={globalConfig.autoUpdate !== false}
+        onChange={(value) => updateGlobal({ autoUpdate: value })}
+      />
+
       <SettingsCard
         icon={<Bot size={16} />}
         label={t`Sessions`}

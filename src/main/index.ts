@@ -346,7 +346,9 @@ process.on('unhandledRejection', (reason) => {
   }
 });
 
-import { initUpdater, updateUpdaterWindow, stopUpdaterTimers, quitAndInstallIfUpdatePending } from './updater';
+import { initUpdater, updateUpdaterWindow, stopUpdaterTimers, quitAndInstallIfUpdatePending, requestUpdateCheck } from './updater';
+import { countWorkingLocalAgents, subscribeToAgentActivity, type AgentActivitySource } from './updater-restart-waiter';
+import { getInFlightSpawnProgress } from './transition-engine/spawn-progress';
 import { initAnnouncements, updateAnnouncementsWindow, stopAnnouncementTimers } from './announcements';
 import { ensureSpawnHelperPermissions } from './pty/spawn/spawn-helper-permissions';
 
@@ -536,6 +538,22 @@ crashNoticeHolder.setOnWaiting(() => {
   if (!window || window.isDestroyed()) return;
   sendToRenderer(window, IPC.CRASH_NOTICE_READY);
 });
+
+// The agents an update's restart would cut off, read when the updater asks: a
+// Restart to update waits for them, and Automatic updates restarts only once
+// there are none (task #1264). Read through the IPC context, so before it
+// exists there are no agents to wait for.
+const updaterAgentActivity: AgentActivitySource = {
+  countWorking: () => {
+    const sessionManager = getOptionalIpcContext()?.sessionManager;
+    if (!sessionManager) return 0;
+    return countWorkingLocalAgents(sessionManager, Object.keys(getInFlightSpawnProgress()).length);
+  },
+  subscribe: (onChange) => {
+    const sessionManager = getOptionalIpcContext()?.sessionManager;
+    return sessionManager ? subscribeToAgentActivity(sessionManager, onChange) : () => {};
+  },
+};
 
 // The Graphics acceleration toggle's only write path. Saving and restarting are
 // one call because the mode is chosen before whenReady above: a save with no
@@ -2336,7 +2354,10 @@ app.whenReady().then(async () => {
     createWindow();
   } finally {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      initUpdater(mainWindow);
+      initUpdater(mainWindow, {
+        isAutoUpdateEnabled: () => (getOptionalIpcContext()?.configManager ?? windowConfigManager).load().autoUpdate !== false,
+        agents: updaterAgentActivity,
+      });
       initAnnouncements(mainWindow);
     }
     // Open the gate: from here an activate event may rebuild the window. Before
@@ -2378,13 +2399,17 @@ app.whenReady().then(async () => {
   // and the spent-budget redial alone.
   // Both also stamp the wake clock, which a screenshot that timed out reports
   // as a bucket (`src/main/browser/wake-clock.ts`).
+  // Both also look for an update (task #1264): a laptop asleep overnight
+  // missed the night's release. Two that land together check once.
   powerMonitor.on('resume', () => {
     noteWake();
     getOptionalIpcContext()?.mobileBridgeService.resumeAllSessions('system resumed from sleep');
+    void requestUpdateCheck('wake');
   });
   powerMonitor.on('unlock-screen', () => {
     noteWake();
     getOptionalIpcContext()?.mobileBridgeService.probeAllPresence('screen unlocked');
+    void requestUpdateCheck('wake');
   });
   // The OS's advertised CPU speed limit (Windows and macOS only). A screenshot
   // that timed out reports the latest one as a bucket

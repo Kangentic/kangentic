@@ -843,7 +843,6 @@ msgstr "Effacer"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/LeftoverProcessesDialog.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#: src/renderer/components/dialogs/WhatsNewDialog.tsx
 #, fuzzy
 msgctxt "button"
 msgid "Close"
@@ -1935,11 +1934,6 @@ msgstr ""
 msgid "Last message"
 msgstr "Dernier message"
 
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-#, fuzzy
-msgid "Later"
-msgstr "Plus tard"
-
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 #, fuzzy
 msgctxt "column header"
@@ -2880,11 +2874,6 @@ msgstr "Redimensionner l'historique"
 msgid "Resolve the conflicts first"
 msgstr ""
 
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-#, fuzzy
-msgid "Restart to update"
-msgstr "Redémarrer pour mettre à jour"
-
 #: src/renderer/components/dialogs/completed-tasks/BulkToolbar.tsx
 #, fuzzy
 msgctxt "task action"
@@ -3768,11 +3757,6 @@ msgstr "Utilisation"
 #: src/renderer/components/dialogs/BranchPicker.tsx
 msgid "Use <0>{trimmedQuery}</0>"
 msgstr ""
-
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-#, fuzzy
-msgid "Version {updateVersion} is ready to install"
-msgstr "La version {updateVersion} est prête à être installée"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

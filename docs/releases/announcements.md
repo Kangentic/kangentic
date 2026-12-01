@@ -26,7 +26,7 @@ lose nothing). The poll runs 10 seconds after launch and every 4 hours (`src/mai
 is skipped entirely under `NODE_ENV=test`, and never emits error telemetry.
 
 The banner is not the only way in. **News on the app rail** (always present, at the rail's foot
-above Settings, below the Update item while an update waits) opens the Announcements page and
+above Settings, below the Update item) opens the Announcements page and
 carries a badge counting unread announcements. The page opens beside the rail, in the slot Agent
 Monitor, Knowledge Graph and Usage Stats use, and it lists the local archive (below), so a
 dismissed or expired announcement stays re-readable. `Escape`, Projects on the rail and News

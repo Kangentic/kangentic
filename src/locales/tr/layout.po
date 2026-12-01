@@ -387,6 +387,11 @@ msgstr "Projenizin kurulumunu okur"
 msgid "Refresh"
 msgstr "Yenile"
 
+#: src/renderer/components/layout/StatusBar.tsx
+#, fuzzy
+msgid "Release notes for v{appVersion}"
+msgstr "v{appVersion} sürüm notları"
+
 #: src/renderer/components/layout/DevRestartController.tsx
 #, fuzzy
 msgctxt "Action"
@@ -452,8 +457,8 @@ msgstr "Güncelle"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
-msgid "Update available"
-msgstr "Güncelleme mevcut"
+msgid "Updates"
+msgstr "Güncellemeler"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
@@ -477,20 +482,10 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/AppRail.tsx
-#, fuzzy
-msgid "Version {pendingVersion} is ready to install"
-msgstr "{pendingVersion} sürümü yüklenmeye hazır"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Watch an agent work and type back to steer it"
 msgstr "Bir ajanın çalışmasını izleyin ve yönlendirmek için yanıt yazın"
-
-#: src/renderer/components/layout/StatusBar.tsx
-#, fuzzy
-msgid "What's new in v{appVersion}"
-msgstr "v{appVersion} sürümündeki yenilikler"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

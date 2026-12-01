@@ -877,10 +877,6 @@
       "seconds": 1.6,
       "tests": 2
     },
-    "tests/ui/release-notes-modal.spec.ts": {
-      "seconds": 24.1,
-      "tests": 9
-    },
     "tests/ui/remember-active-task.spec.ts": {
       "seconds": 12.3,
       "tests": 5
@@ -1317,9 +1313,9 @@
       "seconds": 1.2,
       "tests": 1
     },
-    "tests/ui/update-blocked-toast.spec.ts": {
-      "seconds": 16.4,
-      "tests": 3
+    "tests/ui/updates-page.spec.ts": {
+      "seconds": 12,
+      "tests": 2
     },
     "tests/ui/usage-dashboard.spec.ts": {
       "seconds": 71.6,
@@ -1336,10 +1332,6 @@
     "tests/ui/wait-for-settled.spec.ts": {
       "seconds": 12.8,
       "tests": 11
-    },
-    "tests/ui/whats-new-dialog.spec.ts": {
-      "seconds": 11.4,
-      "tests": 8
     },
     "tests/ui/window-auto-close-on-done.spec.ts": {
       "seconds": 0.6,

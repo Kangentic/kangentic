@@ -93,6 +93,7 @@ These settings appear only in App Settings and cannot be overridden per-project:
   `graphicsAccelerationEnabled`, `graphicsAccelerationOffBy`, `diffViewMode`
 - `cardDensity`, `cardPreview`, `showTaskNumbers`, `showTaskPriority`, `showTaskLabels` (Task tab)
 - `linkClickTarget` (Behavior tab)
+- `autoUpdate` (the Automatic updates card, first on the Behavior tab, and the Updates page header)
 - `diffDefaultScope`, `diffIgnoreWhitespace`, `diffCollapseUnchanged`, `diffWrapLines`, `diffUseInlineWhenNarrow`, `diffFileSort`, `diffFlatList`
 - `monitor` (the Agent Monitor's own toolbar controls, not a Settings-panel entry)
 - `restoreWindowPosition`

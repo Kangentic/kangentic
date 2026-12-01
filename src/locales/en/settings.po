@@ -485,6 +485,10 @@ msgid "Automatic"
 msgstr "Automatic"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Automatic updates"
+msgstr "Automatic updates"
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Automatically switch accounts at the usage limit"
 msgstr "Automatically switch accounts at the usage limit"
 
@@ -1473,6 +1477,10 @@ msgstr "Inspection bridge"
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Install an agent that signs in, and its accounts show here."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Install new versions on their own while no agent is working."
+msgstr "Install new versions on their own while no agent is working."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Installing the app, pairing a phone, and push notifications."

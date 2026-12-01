@@ -512,6 +512,10 @@ msgid "Automatic"
 msgstr "自動"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Automatic updates"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "達到用量上限時自動切換帳戶"
@@ -1532,6 +1536,10 @@ msgstr "檢查橋接"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "安裝需要登入的代理程式後，其帳戶會顯示於此。"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Install new versions on their own while no agent is working."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Installing the app, pairing a phone, and push notifications."

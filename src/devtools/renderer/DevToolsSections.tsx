@@ -1,6 +1,6 @@
-import { Network, Compass, Megaphone, Sparkles, Rocket, Wrench } from 'lucide-react';
+import { Network, Compass, Megaphone, Sparkles, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { AppConfig } from '../../shared/types';
+import type { AppConfig, UpdateStatus } from '../../shared/types';
 import type { Announcement, AnnouncementArchiveEntry } from '../../shared/announcements';
 import { DOCS_URLS } from '../../shared/docs-links';
 import { useScopedUpdate } from '../../renderer/components/settings/shared';
@@ -12,16 +12,43 @@ import { SettingsCard, CardToggleRow, CardTile } from '../../renderer/components
 import { settingProps } from '../../renderer/components/settings/settings-registry';
 import { SETTING_LABEL_CLASS, SETTING_DESCRIPTION_CLASS } from '../../renderer/components/SettingText';
 
-const FIXTURE_RELEASE_NOTES = `## What's New
+const FIXTURE_RELEASE_NOTES = `## Breaking changes
 
-- **Release notes modal** - see what changed before you restart to update.
+- The Repository folder import source is removed. Add a Script source in its place.
+
+## Features
+
+- **Updates page** - see what changed and restart to update from one place.
 - **Faster board load** - the initial swimlane render is now [twice as fast](https://github.com/Kangentic/kangentic).
 
-## Bug Fixes
+## Fixes
 
 - Fixed a crash when opening an empty board.
-- \`Escape\` now closes the release-notes modal like every other dialog.
+- \`Escape\` now closes the Updates page like every other page.
+- One.
+- Two.
+- Three.
+- Four.
+- Five.
+
+## Other
+
+- Docs and tests caught up with the release.
 `;
+
+/**
+ * The updater states the Updates page and the rail draw, for a dev session:
+ * the updater itself only runs on a packaged build. Store-only, so the next
+ * real status (an HMR re-sync reads main's) puts it back.
+ */
+const DEV_UPDATE_STATES: ReadonlyArray<{ label: string; status: UpdateStatus }> = [
+  { label: 'Checking', status: { phase: 'checking', passwordRequired: false, supported: true } },
+  { label: 'Ready', status: { phase: 'ready', version: '99.0.0', releaseNotes: FIXTURE_RELEASE_NOTES, releaseDate: new Date().toISOString(), passwordRequired: false, supported: true } },
+  { label: 'Ready, password', status: { phase: 'ready', version: '99.0.0', releaseNotes: FIXTURE_RELEASE_NOTES, releaseDate: new Date().toISOString(), passwordRequired: true, supported: true } },
+  { label: 'Waiting', status: { phase: 'waiting', version: '99.0.0', releaseNotes: FIXTURE_RELEASE_NOTES, waitingAgentCount: 2, passwordRequired: false, supported: true } },
+  { label: 'Blocked', status: { phase: 'blocked', version: '99.0.0', releaseNotes: FIXTURE_RELEASE_NOTES, passwordRequired: true, supported: true, blocked: { message: 'No graphical password prompt, such as pkexec, is installed.', installCommand: 'sudo apt install /home/dev/.cache/kangentic-updater/pending/kangentic_99.0.0_amd64.deb' } } },
+  { label: 'Up to date', status: { phase: 'up-to-date', lastCheckedAt: new Date().toISOString(), passwordRequired: false, supported: true } },
+];
 
 function isoDaysAgo(days: number): string {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
@@ -209,37 +236,25 @@ export function DevToolsSections({ globalConfig }: { globalConfig: AppConfig }) 
         searchIds={['developer.devTriggers']}
       >
 
-      {/* initUpdater() early-returns on !app.isPackaged (see
-          src/main/updater.ts), so the release-notes modal is unreachable while
-          dogfooding from `npm start`. This trigger fires it directly with
-          fixture notes so the modal stays visible to whoever is working on it. */}
-      <ActionRow
-        icon={Sparkles}
-        title="Release Notes Modal"
-        description="Fire an update-downloaded push with fixture markdown notes. The real trigger is unreachable in dev (the updater only runs on a packaged build)."
-        label="Show modal"
-        testId="dev-trigger-release-notes-modal"
-        onClick={() => {
-          useUpdaterStore.getState().receiveUpdate({
-            version: '99.0.0',
-            releaseNotes: FIXTURE_RELEASE_NOTES,
-          });
-        }}
-      />
-
-      {/* The post-restart counterpart. Its real trigger is a version change on
-          launch, which a dev session never produces, so open it directly. The
-          notes are the build's own baked RELEASE_NOTES.md, not a fixture. */}
-      <ActionRow
-        icon={Rocket}
-        title="What's New Dialog"
-        description="Open the post-update notes for the running version. Normally shown once on the first launch after the version changes; the status-bar version pill is the way back in."
-        label="Show dialog"
-        testId="dev-trigger-whats-new-dialog"
-        onClick={() => {
-          useUpdaterStore.getState().openWhatsNew({ autoOpened: false });
-        }}
-      />
+      {/* initUpdater() registers no-ops on !app.isPackaged (see
+          src/main/updater.ts), so no update ever lands while dogfooding from
+          `npm start`. Each trigger pushes one updater state into the store
+          with fixture notes, so the rail, the toast and the Updates page stay
+          visible to whoever is working on them. */}
+      {DEV_UPDATE_STATES.map(({ label, status }) => (
+        <ActionRow
+          key={label}
+          icon={Sparkles}
+          title={`Update: ${label}`}
+          description="Push this updater status into the store and open the Updates page."
+          label="Show"
+          testId={`dev-trigger-update-${status.phase}${status.passwordRequired ? '-password' : ''}`}
+          onClick={() => {
+            useUpdaterStore.getState().receiveStatus(status);
+            useUpdaterStore.getState().openPage();
+          }}
+        />
+      ))}
 
       {/* The announcements poll runs 10s after launch and then every 4 hours
           against the live feed on `main`, so in dev you wait on the network to
@@ -248,8 +263,8 @@ export function DevToolsSections({ globalConfig }: { globalConfig: AppConfig }) 
           history entry that has left the active set.
 
           This pushes the same two store actions the announcements:changed IPC
-          push calls, exactly as the release-notes trigger above reuses
-          receiveUpdate. It is store-only: the real poll ALSO writes the archive
+          push calls, exactly as the update triggers above reuse
+          receiveStatus. It is store-only: the real poll ALSO writes the archive
           sidecar, so this does not survive an HMR resync or the next real poll,
           both of which re-read main's copy. Use KANGENTIC_ANNOUNCEMENTS_URL
           against a local fixture file when you need the persistent path. */}

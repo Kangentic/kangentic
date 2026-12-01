@@ -387,6 +387,11 @@ msgstr "프로젝트 설정 읽기"
 msgid "Refresh"
 msgstr "새로 고침"
 
+#: src/renderer/components/layout/StatusBar.tsx
+#, fuzzy
+msgid "Release notes for v{appVersion}"
+msgstr "v{appVersion} 릴리스 노트"
+
 #: src/renderer/components/layout/DevRestartController.tsx
 #, fuzzy
 msgctxt "Action"
@@ -452,8 +457,8 @@ msgstr "업데이트"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
-msgid "Update available"
-msgstr "업데이트 가능"
+msgid "Updates"
+msgstr "업데이트"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
@@ -477,20 +482,10 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/AppRail.tsx
-#, fuzzy
-msgid "Version {pendingVersion} is ready to install"
-msgstr "버전 {pendingVersion}을(를) 설치할 준비가 되었습니다"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Watch an agent work and type back to steer it"
 msgstr "에이전트의 작업을 지켜보고 입력으로 방향을 조정하세요"
-
-#: src/renderer/components/layout/StatusBar.tsx
-#, fuzzy
-msgid "What's new in v{appVersion}"
-msgstr "v{appVersion}의 새로운 기능"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

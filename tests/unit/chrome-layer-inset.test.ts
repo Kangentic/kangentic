@@ -86,8 +86,8 @@ describe('a layer under the title bar starts at the app rail', () => {
       pages.push(path.basename(file));
       if (/useOverlayPhase|overlay-panel-(in|out)/.test(source)) offenders.push(path.relative(rendererRoot, file));
     }
-    // The four pages the rail opens, so the scan cannot pass on an empty list.
-    expect(pages.sort()).toEqual(['AnnouncementsPage.tsx', 'KnowledgeGraphPage.tsx', 'MonitorPage.tsx', 'StatsPage.tsx']);
+    // The five pages the rail opens, so the scan cannot pass on an empty list.
+    expect(pages.sort()).toEqual(['AnnouncementsPage.tsx', 'KnowledgeGraphPage.tsx', 'MonitorPage.tsx', 'StatsPage.tsx', 'UpdatesPage.tsx']);
     expect(offenders, 'a page the rail opens mounts and unmounts with its store flag, with no overlay phase').toEqual([]);
   });
 

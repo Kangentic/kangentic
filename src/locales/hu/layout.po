@@ -387,6 +387,11 @@ msgstr "Beolvassa a projekt beállításait"
 msgid "Refresh"
 msgstr "Frissítés"
 
+#: src/renderer/components/layout/StatusBar.tsx
+#, fuzzy
+msgid "Release notes for v{appVersion}"
+msgstr "A v{appVersion} kiadási megjegyzései"
+
 #: src/renderer/components/layout/DevRestartController.tsx
 #, fuzzy
 msgctxt "Action"
@@ -452,8 +457,8 @@ msgstr "Frissítés"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
-msgid "Update available"
-msgstr "Frissítés érhető el"
+msgid "Updates"
+msgstr "Frissítések"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
@@ -477,20 +482,10 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/AppRail.tsx
-#, fuzzy
-msgid "Version {pendingVersion} is ready to install"
-msgstr "A(z) {pendingVersion} verzió telepítésre kész"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Watch an agent work and type back to steer it"
 msgstr "Kövesd az ágens munkáját, és írj neki, hogy irányítsd"
-
-#: src/renderer/components/layout/StatusBar.tsx
-#, fuzzy
-msgid "What's new in v{appVersion}"
-msgstr "A v{appVersion} újdonságai"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

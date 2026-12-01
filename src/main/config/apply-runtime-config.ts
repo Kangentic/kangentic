@@ -2,6 +2,7 @@ import type { SessionManager } from '../pty/session-manager';
 import type { ConfigManager } from './config-manager';
 import { notifyDevtoolsRefresh } from '../../devtools/install';
 import { applyStayAwakeSetting } from '../platform/stay-awake-main';
+import { applyAutoUpdateSetting } from '../updater-setting';
 
 /**
  * Push the effective config for `projectPath` into all in-memory services
@@ -31,6 +32,7 @@ export function applyRuntimeConfig(
   sessionManager.setIdleTimeout(globalAgent.idleTimeoutEnabled ? globalAgent.idleTimeoutMinutes : 0);
   // Global-only too, so read from the global file.
   applyStayAwakeSetting(globalConfig.stayAwake !== false);
+  applyAutoUpdateSetting(globalConfig.autoUpdate !== false);
 
   // Hydrate the accumulator's known context windows from persisted metrics so
   // a parked/background card shows a correct percentage on the board without

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Brain, ChartColumn, CloudDownload, Command, Folder, Megaphone, Settings, SquareActivity } from 'lucide-react';
+import { Brain, ChartColumn, Command, Folder, Megaphone, Settings, SquareActivity } from 'lucide-react';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useProjectStore } from '../../stores/project-store';
@@ -14,6 +14,8 @@ import { warmStatsDashboard } from '../stats/LazyStatsDashboard';
 import { warmKnowledgeGraph } from '../knowledge-graph/LazyKnowledgeGraph';
 import { CountBadge } from '../CountBadge';
 import { Tooltip } from '../Tooltip';
+import { IconSlot } from '../IconSlot';
+import { UpdateStateIcon, updateNeedsAttention, useUpdateStateTip } from '../updates/update-state';
 import { APP_RAIL_WIDTH_CLASS } from './app-chrome';
 
 interface AppRailProps {
@@ -97,7 +99,7 @@ function RailRule() {
  * names showed only in tooltips.
  *
  * Top to bottom: Projects and Find, a rule, Monitor, Graph and Usage, then at the
- * foot Update (only while an update waits), News, a rule and Settings. Command
+ * foot Update, News, a rule and Settings. Command
  * Terminal is not here: it is the one feature tied to the open project, so it
  * stays in the title bar.
  *
@@ -123,9 +125,10 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
   const setSettingsOpen = useConfigStore((state) => state.setSettingsOpen);
   const openProjectSettings = useConfigStore((state) => state.openProjectSettings);
 
-  const pendingUpdate = useUpdaterStore((state) => state.pendingUpdate);
-  const openUpdateModal = useUpdaterStore((state) => state.openModal);
-  const pendingVersion = pendingUpdate?.version ?? '';
+  const updateStatus = useUpdaterStore((state) => state.status);
+  const updatesOpen = useUpdaterStore((state) => state.pageOpen);
+  const toggleUpdates = useUpdaterStore((state) => state.togglePage);
+  const updateTip = useUpdateStateTip(updateStatus);
 
   const statsOpen = useUsageDashboardStore((state) => state.statsOpen);
   const toggleStats = useUsageDashboardStore((state) => state.toggle);
@@ -160,7 +163,7 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
   const monitorShowing = monitorOpen && !monitorPopOut.isOpen;
   const knowledgeGraphShowing = knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen;
   const statsShowing = statsOpen && !statsPopOut.isOpen;
-  const viewShowing = monitorShowing || knowledgeGraphShowing || statsShowing || announcementsOpen;
+  const viewShowing = monitorShowing || knowledgeGraphShowing || statsShowing || announcementsOpen || updatesOpen;
 
   // Projects is where a view's close lands, so with one showing it goes back to
   // the board. With none showing it shows or hides the project panel.
@@ -170,6 +173,7 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
       useKnowledgeGraphStore.getState().close();
       useUsageDashboardStore.getState().close();
       useAnnouncementsStore.getState().closePage();
+      useUpdaterStore.getState().closePage();
       return;
     }
     onToggleProjects();
@@ -268,30 +272,30 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
 
       <div className="flex-1 min-h-0" />
 
-      {/* Only while an update with release notes waits (`updater-store.ts`). It
-          sits above News, so its arrival moves nothing below it. Neutral, with
-          the same blue badge News uses: no amber on the rail. */}
-      {pendingUpdate && (
-        <RailItem
-          name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Update</Trans>}
-          icon={<CloudDownload size={20} />}
-          ariaLabel={t`Update available`}
-          tip={t`Version ${pendingVersion} is ready to install`}
-          onClick={openUpdateModal}
-          testId="update-available-button"
-          badge={(
-            // The same circle News draws its count in, so the two overlays match
-            // and the badge's size and 10px text live in CountBadge alone.
-            <span
-              className="absolute -top-1 -right-1.5 flex pointer-events-none"
-              aria-hidden="true"
-              data-testid="update-available-badge"
-            >
-              <CountBadge count="!" variant="solid" size="xs" />
-            </span>
-          )}
-        />
-      )}
+      {/* Always here (task #1264), so a user always knows where to update. Its
+          cloud is the state, with no badge: a check, the cloud turning while it
+          checks, a download, and an exclamation in the accent blue once an update
+          is ready. Only that last one takes a color, so the rail stays quiet until
+          there is something to do. One slot holds every cloud, so a state change
+          under the pointer never eats the click (`IconSlot`). */}
+      <RailItem
+        name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Update</Trans>}
+        icon={(
+          <IconSlot
+            size={20}
+            className={updateNeedsAttention(updateStatus.phase) && !updatesOpen ? 'text-accent-fg' : undefined}
+            data-testid="update-state-icon"
+            data-phase={updateStatus.phase}
+          >
+            <UpdateStateIcon phase={updateStatus.phase} size={20} />
+          </IconSlot>
+        )}
+        ariaLabel={t`Updates`}
+        tip={updateTip}
+        active={updatesOpen}
+        onClick={toggleUpdates}
+        testId="update-available-button"
+      />
       <RailItem
         name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">News</Trans>}
         icon={<Megaphone size={20} />}

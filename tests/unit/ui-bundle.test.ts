@@ -122,7 +122,6 @@ describe('a UI spec that needs the dev server says so', () => {
       'changes-panel-lazy-retry.spec.ts',
       'stats-lazy-retry.spec.ts',
       'task-changes-dialog-lazy-retry.spec.ts',
-      'tooltip-behaviour.spec.ts',
     ]));
   });
 });

@@ -512,6 +512,10 @@ msgid "Automatic"
 msgstr "自动"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Automatic updates"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "达到用量上限时自动切换账户"
@@ -1532,6 +1536,10 @@ msgstr "检查桥接"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "安装需要登录的智能体后，其账户将显示在此处。"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Install new versions on their own while no agent is working."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Installing the app, pairing a phone, and push notifications."

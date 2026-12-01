@@ -416,7 +416,6 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/renderer/hooks/useTaskBoardFacts.ts': 3,
   'src/renderer/hooks/useTerminal.ts': 6,
   'src/renderer/hooks/useTerminalFileDrop.ts': 2,
-  'src/renderer/hooks/useWhatsNewOnLaunch.ts': 1,
   'src/renderer/index.tsx': 1,
   'src/renderer/lib/auto-name-scheduler.ts': 3,
   'src/renderer/lib/conversation-expired-toast.ts': 1,
