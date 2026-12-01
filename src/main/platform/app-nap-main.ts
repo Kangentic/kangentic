@@ -15,7 +15,7 @@
  */
 
 import { createChokepointReporter, type ChokepointReporter } from '../analytics/handled-report';
-import { noteAppNapHostFailure, noteAppNapWorkerFailure } from '../analytics/run-state-tags';
+import { noteAppNapProcessFailure } from '../analytics/run-state-tags';
 import { errorNameOf } from '../../shared/handled-error-copy';
 import type { AppNapActivity, AppNapCheckResult } from './app-nap-activity';
 
@@ -41,8 +41,8 @@ export const APP_NAP_CHECK_LINES = {
   },
 } as const;
 
-/** How long main waits for the host's check. Its first koffi load is inside it. */
-export const PTY_HOST_APP_NAP_CHECK_TIMEOUT_MS = 20_000;
+/** How long main waits for the host's or the worker's check. Its first koffi load is inside it. */
+export const APP_NAP_CHECK_TIMEOUT_MS = 20_000;
 
 export type PtyHostAppNapCheckRequester = (timeoutMs: number) => Promise<AppNapCheckResult>;
 
@@ -55,7 +55,7 @@ export function setPtyHostAppNapCheckRequester(next: PtyHostAppNapCheckRequester
 
 /** Asks the retrieval worker for its check, forking it if none is running. Null:
  *  the worker could not answer (latched off, or disposed). */
-export type RetrievalWorkerAppNapCheckRequester = () => Promise<AppNapCheckResult | null>;
+export type RetrievalWorkerAppNapCheckRequester = (timeoutMs: number) => Promise<AppNapCheckResult | null>;
 
 /**
  * The activity main's holder drives, with `setHeld` told each begin and end
@@ -105,43 +105,36 @@ export async function runAppNapSelfChecks(
   requestRetrievalWorkerCheck: RetrievalWorkerAppNapCheckRequester | null = null,
 ): Promise<void> {
   log(lineFor(APP_NAP_CHECK_LINES.main, await mainActivity.selfCheck()));
-  await runPtyHostCheck(log);
-  await runRetrievalWorkerCheck(log, requestRetrievalWorkerCheck);
+  await runProcessCheck(log, APP_NAP_CHECK_LINES.ptyHost, 'no pty host', ptyHostCheckRequester);
+  await runProcessCheck(log, APP_NAP_CHECK_LINES.retrievalWorker, 'no retrieval worker', requestRetrievalWorkerCheck);
 }
 
-async function runPtyHostCheck(log: (line: string) => void): Promise<void> {
-  const requester = ptyHostCheckRequester;
+/**
+ * One other process's check. No requester, or one that answers null (the
+ * process could not be reached), logs a skip with `absentReason`. A failure
+ * marks every event `failed`, since that process is not covered.
+ */
+async function runProcessCheck(
+  log: (line: string) => void,
+  lines: (typeof APP_NAP_CHECK_LINES)[keyof typeof APP_NAP_CHECK_LINES],
+  absentReason: string,
+  requester: RetrievalWorkerAppNapCheckRequester | null,
+): Promise<void> {
   if (!requester) {
-    log(`${APP_NAP_CHECK_LINES.ptyHost.skipped}: no pty host`);
+    log(`${lines.skipped}: ${absentReason}`);
     return;
   }
-  let hostResult: AppNapCheckResult;
+  let result: AppNapCheckResult | null;
   try {
-    hostResult = await requester(PTY_HOST_APP_NAP_CHECK_TIMEOUT_MS);
+    result = await requester(APP_NAP_CHECK_TIMEOUT_MS);
   } catch (error) {
     appNapReporter.report(error, { tags: { stage: 'check' } });
-    hostResult = { outcome: 'failed', errorName: errorNameOf(error) };
+    result = { outcome: 'failed', errorName: errorNameOf(error) };
   }
-  if (hostResult.outcome === 'failed') noteAppNapHostFailure();
-  log(lineFor(APP_NAP_CHECK_LINES.ptyHost, hostResult));
-}
-
-async function runRetrievalWorkerCheck(log: (line: string) => void, requester: RetrievalWorkerAppNapCheckRequester | null): Promise<void> {
-  if (!requester) {
-    log(`${APP_NAP_CHECK_LINES.retrievalWorker.skipped}: no retrieval worker`);
+  if (result === null) {
+    log(`${lines.skipped}: ${absentReason}`);
     return;
   }
-  let workerResult: AppNapCheckResult | null;
-  try {
-    workerResult = await requester();
-  } catch (error) {
-    appNapReporter.report(error, { tags: { stage: 'check' } });
-    workerResult = { outcome: 'failed', errorName: errorNameOf(error) };
-  }
-  if (workerResult === null) {
-    log(`${APP_NAP_CHECK_LINES.retrievalWorker.skipped}: no retrieval worker`);
-    return;
-  }
-  if (workerResult.outcome === 'failed') noteAppNapWorkerFailure();
-  log(lineFor(APP_NAP_CHECK_LINES.retrievalWorker, workerResult));
+  if (result.outcome === 'failed') noteAppNapProcessFailure();
+  log(lineFor(lines, result));
 }

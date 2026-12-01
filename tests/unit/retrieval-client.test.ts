@@ -34,11 +34,13 @@ vi.mock('../../src/main/analytics/handled-report', async (importOriginal) => ({
 import {
   RetrievalClient,
   RetrievalUnavailableError,
+  requestRetrievalWorkerAppNapCheck,
   CHECKPOINT_HOLD_MAX_MS,
   INTERACTIVE_TIMEOUT_MS,
   READY_TIMEOUT_MS,
 } from '../../src/main/retrieval/retrieval-client';
 import { errorShapeOf } from '../../src/main/retrieval/worker/protocol';
+import { runStateTags, setAppNapActivitySource } from '../../src/main/analytics/run-state-tags';
 import { longestRetrievalWriteHoldWithin, resetRetrievalWriteHolds, SQLITE_BUSY_LOOKBACK_MS } from '../../src/main/diagnostics/sqlite-busy-holders';
 import { vecLoadCause } from '../../src/main/retrieval/vec-load-cause';
 import { UtilityRestartPolicy } from '../../src/main/utility-process/restart-policy';
@@ -253,6 +255,87 @@ describe('RetrievalClient', () => {
       expect(mockSendHandledFailure.mock.calls[1][4]).toEqual(['retrieval-worker', 'index_failed_c', 'none']);
       expect(mockSendHandledFailure.mock.calls[1][1]).toMatchObject({ name: 'Error' });
       client.dispose();
+    });
+  });
+
+  // The worker's App Nap opt-out failed: main's `app_nap_activity` tag says so on every event.
+  // Red-green: drop the `noteAppNapProcessFailure()` line in `reportRetrievalWorkerFailure` and
+  // the first expectation reads `none`; move it after the once-per-code return and the second
+  // (the same code, already latched) reads `none`.
+  describe('an App Nap failure code the worker relays', () => {
+    afterEach(() => {
+      setAppNapActivitySource(null);
+    });
+
+    it('turns main\'s app_nap_activity tag to failed, and again for a code already reported', () => {
+      const client = new RetrievalClient();
+      void client.call('projects.summaries', { projectIds: [] }).catch(() => undefined);
+      const child = lastChild();
+
+      setAppNapActivitySource(() => 'none');
+      expect(runStateTags().app_nap_activity).toBe('none');
+      child.emit('message', { type: 'handledError', code: 'app_nap_begin', errorName: 'TypeError' });
+      expect(runStateTags().app_nap_activity).toBe('failed');
+      expect(mockSendHandledFailure).toHaveBeenCalledTimes(1);
+
+      setAppNapActivitySource(null);
+      setAppNapActivitySource(() => 'none');
+      expect(runStateTags().app_nap_activity).toBe('none');
+      child.emit('message', { type: 'handledError', code: 'app_nap_begin', errorName: 'TypeError' });
+      // Deduped: not sent again, but still noted.
+      expect(mockSendHandledFailure).toHaveBeenCalledTimes(1);
+      expect(runStateTags().app_nap_activity).toBe('failed');
+      client.dispose();
+    });
+
+    it('leaves the tag alone for a code that is not an App Nap failure', () => {
+      const client = new RetrievalClient();
+      void client.call('projects.summaries', { projectIds: [] }).catch(() => undefined);
+      setAppNapActivitySource(() => 'none');
+      lastChild().emit('message', { type: 'handledError', code: 'index_failed_app_nap_control' });
+      expect(runStateTags().app_nap_activity).toBe('none');
+      client.dispose();
+    });
+  });
+
+  // The singleton `retrievalClient` is built at import, and forks its worker on first use, so
+  // these calls reach the fake child through the same `mockFork`. Run in this order: the
+  // last case leaves the singleton with an exited worker.
+  describe('requestRetrievalWorkerAppNapCheck', () => {
+    /** Starts a check, brings the worker up if this call forked it, and returns the child and its request. */
+    let singletonChild: FakeChild | null = null;
+    async function startCheck(): Promise<{ child: FakeChild; check: Promise<unknown>; request: Record<string, unknown> }> {
+      const check = requestRetrievalWorkerAppNapCheck(5_000).then((value) => ({ value }), (error: unknown) => ({ error }));
+      // The singleton forks once; `beforeEach` empties the list of children, so keep the first.
+      const firstCall = singletonChild === null;
+      const child = singletonChild ?? lastChild();
+      singletonChild = child;
+      if (firstCall) child.emit('message', { type: 'ready' });
+      await flush();
+      const requests = sent(child, 'request').filter((request) => request.method === 'appNap.selfCheck');
+      return { child, check, request: requests[requests.length - 1] };
+    }
+
+    it('returns the worker\'s result', async () => {
+      const { child, check, request } = await startCheck();
+      expect(request).toMatchObject({ method: 'appNap.selfCheck' });
+      child.emit('message', { type: 'reply', id: request.id, ok: true, result: { outcome: 'passed', errorName: null } });
+      await expect(check).resolves.toEqual({ value: { outcome: 'passed', errorName: null } });
+    });
+
+    it('rethrows a failure that is not the worker being unavailable', async () => {
+      const { child, check, request } = await startCheck();
+      child.emit('message', { type: 'reply', id: request.id, ok: false, error: 'boom', errorName: 'TypeError' });
+      const outcome = await check as { error?: unknown };
+      expect(outcome.error).toBeInstanceOf(Error);
+      expect(outcome.error).not.toBeInstanceOf(RetrievalUnavailableError);
+      expect(outcome.error).toMatchObject({ name: 'TypeError' });
+    });
+
+    it('returns null when the worker goes away under the call', async () => {
+      const { child, check } = await startCheck();
+      child.emit('exit', 1);
+      await expect(check).resolves.toEqual({ value: null });
     });
   });
 

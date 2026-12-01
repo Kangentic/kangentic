@@ -1550,7 +1550,7 @@ in one Sentry org, one triage surface.
   gets its budget once more. Each crash line keeps the later of the two firings' lateness, as the
   pty host's requests do, so a held main followed by an on-time wait never reads `on_time`:
   `request_timeout method=transcript.trailRead request_timer_late=on_time`. Each retrieval crash
-  line also ends with `app_nap=`, the worker's own App Nap state as it last told main
+  line also carries `app_nap=`, before any `watchdog=`, the worker's own App Nap state as it last told main
   (`held`, `none`, `unsupported`, `failed`, or `unreported` for a worker that never said), and the
   block's `appNapActivity` is the newest crash's. Sentry DESKTOP-63 on 0.66.0 had main's ready
   timer on time, the worker spawned and silent, and the worker holding no activity, which is why

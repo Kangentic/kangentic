@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import type DatabaseType from 'better-sqlite3';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { retrievalHandlers, type WorkerContext } from '../../src/main/retrieval/worker/methods';
@@ -152,5 +152,20 @@ describe('retrieval worker methods', () => {
     const groups = await handler({ projectId: 'migrated', read: 'listBackgroundCallGroups', args: [null, null, fifteenMinutes] }, context);
     expect(groups).toEqual([expect.objectContaining({ job: 'condition_check', agent: 'claude', modelId: 'claude-haiku-5-5', calls: 1, outputTokens: 35 })]);
     expect(await handler({ projectId: 'unmigrated', read: 'listBackgroundCallGroups', args: [null, null, fifteenMinutes] }, context)).toEqual([]);
+  });
+
+  // Red-green: make the handler ignore `context.appNapSelfCheck` and the first case goes red;
+  // drop the fallback and the second throws.
+  describe('appNap.selfCheck', () => {
+    it('answers with the worker\'s own self-check when the context has one', async () => {
+      const appNapSelfCheck = vi.fn(async () => ({ outcome: 'failed' as const, errorName: 'TypeError' }));
+      const context: WorkerContext = { ...contextFor(new Map()), appNapSelfCheck };
+      await expect(retrievalHandlers['appNap.selfCheck']({}, context)).resolves.toEqual({ outcome: 'failed', errorName: 'TypeError' });
+      expect(appNapSelfCheck).toHaveBeenCalledTimes(1);
+    });
+
+    it('says unsupported when the context has no self-check', async () => {
+      expect(await retrievalHandlers['appNap.selfCheck']({}, contextFor(new Map()))).toEqual({ outcome: 'unsupported', errorName: null });
+    });
   });
 });

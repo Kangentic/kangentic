@@ -71,14 +71,11 @@ export type ReplyMessage =
   | { type: 'reply'; id: number; ok: false; error: string; errorName?: string; errorCode?: string };
 
 /** macOS: the worker's App Nap activity would not load, begin, end or pass its self-check. */
-export type RetrievalAppNapFailureCode = 'app_nap_load' | 'app_nap_begin' | 'app_nap_end' | 'app_nap_check';
+const RETRIEVAL_APP_NAP_FAILURE_CODE_LIST = ['app_nap_load', 'app_nap_begin', 'app_nap_end', 'app_nap_check'] as const;
 
-export const RETRIEVAL_APP_NAP_FAILURE_CODES: ReadonlySet<string> = new Set<RetrievalAppNapFailureCode>([
-  'app_nap_load',
-  'app_nap_begin',
-  'app_nap_end',
-  'app_nap_check',
-]);
+export type RetrievalAppNapFailureCode = (typeof RETRIEVAL_APP_NAP_FAILURE_CODE_LIST)[number];
+
+export const RETRIEVAL_APP_NAP_FAILURE_CODES: ReadonlySet<string> = new Set<RetrievalAppNapFailureCode>(RETRIEVAL_APP_NAP_FAILURE_CODE_LIST);
 
 /**
  * A failure the worker handled and main should hear of, by a fixed code. The

@@ -94,27 +94,25 @@ let appNapActivitySource: (() => AppNapActivityState) | null = null;
  * process is not covered, whatever main holds. It stays set for the rest of
  * the run, a restart included, as the failed activity does.
  */
-let appNapWorkerFailed = false;
+let appNapOtherProcessFailed = false;
 
 /** Register the App Nap read. Called once from `src/main/index.ts`. */
 export function setAppNapActivitySource(next: (() => AppNapActivityState) | null): void {
   appNapActivitySource = next;
-  if (next === null) appNapWorkerFailed = false;
+  if (next === null) appNapOtherProcessFailed = false;
 }
 
-/** The pty host relayed an App Nap failure (`pty-host-report.ts`) or failed its self-check. */
-export function noteAppNapHostFailure(): void {
-  appNapWorkerFailed = true;
-}
-
-/** The retrieval worker relayed an App Nap failure (`retrieval-client.ts`) or failed its self-check. */
-export function noteAppNapWorkerFailure(): void {
-  appNapWorkerFailed = true;
+/**
+ * The pty host or the retrieval worker relayed an App Nap failure
+ * (`pty-host-report.ts`, `retrieval-client.ts`) or failed its self-check.
+ */
+export function noteAppNapProcessFailure(): void {
+  appNapOtherProcessFailed = true;
 }
 
 function readAppNapActivity(): AppNapActivityState {
   if (!appNapActivitySource) return 'unsupported';
-  if (appNapWorkerFailed) return 'failed';
+  if (appNapOtherProcessFailed) return 'failed';
   try {
     return appNapActivitySource();
   } catch {

@@ -333,6 +333,16 @@ describe('the state the activity tells its process (onStateChange)', () => {
     expect(beginFailed).toEqual(['none', 'failed']);
   });
 
+  // Red-green: drop the `tellState()` after `markFailed` in the self-check's catch and the
+  // process is never told, so the worker's crash report still says `none` after a failed check.
+  it('tells failed when the self-check\'s native begin throws', async () => {
+    const told: string[] = [];
+    const runtime = fakeRuntime({ failOn: 'begin', failure: new TypeError('check begin failed') });
+    const activity = createAppNapActivity({ platform: 'darwin', loadKoffi: async () => runtime.koffi, reporter: fakeReporter(), onStateChange: (state) => told.push(state) });
+    await expect(activity.selfCheck()).resolves.toEqual({ outcome: 'failed', errorName: 'TypeError' });
+    expect(told).toEqual(['none', 'failed']);
+  });
+
   it('tells unsupported once off macOS', () => {
     const told: string[] = [];
     const activity = createAppNapActivity({ platform: 'linux', loadKoffi: async () => fakeRuntime().koffi, reporter: fakeReporter(), onStateChange: (state) => told.push(state) });

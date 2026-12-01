@@ -190,7 +190,7 @@ export interface AppNapActivityOptions {
   onStateChange?: (state: AppNapActivityState) => void;
 }
 
-/** koffi through a lazy import, for the two places that hold an activity. */
+/** koffi through a lazy import, for each process that holds an activity. */
 export async function importKoffiForAppNap(): Promise<AppNapKoffi> {
   const imported = await import('koffi');
   return imported.default ?? imported;
