@@ -132,7 +132,10 @@ export type AgentAccountOrderMode = 'automatic' | 'manual';
 
 /** Global (System) settings for accounts: `AppConfig.agent.accounts`. */
 export interface AgentAccountsConfig {
-  /** Automatic sorts by the soonest reset; a drag or Switch to sets Manual. */
+  /**
+   * Automatic sorts by the soonest reset and holds a Switch to pick first until it fills or is
+   * refused; a drag sets Manual.
+   */
   orderMode: AgentAccountOrderMode;
   /** Sessions at 100% continue on the next account in the list. */
   autoSwitchAtLimit: boolean;

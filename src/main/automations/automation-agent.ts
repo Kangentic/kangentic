@@ -204,7 +204,7 @@ export function noteBackgroundRunFailed(account: AutomationRunAccount | null, er
   // A DOMException abort, or Node's own `AbortError` (`fs`, `fetch`, a child process's signal).
   const stopped = isAbortError(error) || (error instanceof Error && error.name === 'AbortError');
   if (!account || stopped) return;
-  getAccountService()?.checkAfterFailedRun(account.id);
+  void getAccountService()?.checkPlanWhenInDoubt(account.id, 'failed-run');
 }
 
 /** Where a naming call is recorded: the project whose ledger takes it, and for what. */

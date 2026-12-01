@@ -370,7 +370,7 @@ describe('a Condition check on an account', () => {
     rows: [{ automationId: 'clean', name: 'Clean', condition: 'The review is clean' }],
   };
   let answerFromContext: ReturnType<typeof vi.fn>;
-  let checkAfterFailedRun: ReturnType<typeof vi.fn>;
+  let checkPlanWhenInDoubt: ReturnType<typeof vi.fn>;
   let warn: ReturnType<typeof vi.spyOn>;
 
   function deps(): Parameters<typeof checkAutomationConditions>[0] {
@@ -392,8 +392,8 @@ describe('a Condition check on an account', () => {
   beforeEach(() => {
     resetAutomationAgentCacheForTests();
     answerFromContext = vi.fn(async () => 'C1: yes - fine');
-    checkAfterFailedRun = vi.fn();
-    setAccountService({ checkAfterFailedRun } as unknown as AccountService);
+    checkPlanWhenInDoubt = vi.fn();
+    setAccountService({ checkPlanWhenInDoubt } as unknown as AccountService);
     warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
 
@@ -408,7 +408,7 @@ describe('a Condition check on an account', () => {
     expect(outcome.ok).toBe(true);
     expect(answerFromContext).toHaveBeenCalledTimes(1);
     expect(answerFromContext.mock.calls[0][4]).toMatchObject({ accountEnv: ACCOUNT.env });
-    expect(checkAfterFailedRun).not.toHaveBeenCalled();
+    expect(checkPlanWhenInDoubt).not.toHaveBeenCalled();
   });
 
   it('asks the account service for one check turn on the account when the agent fails, and reports the failure', async () => {
@@ -417,8 +417,8 @@ describe('a Condition check on an account', () => {
     const outcome = await checkAutomationConditions(deps(), PROMPT_INPUT);
 
     expect(outcome).toMatchObject({ ok: false, cause: 'failed' });
-    expect(checkAfterFailedRun).toHaveBeenCalledTimes(1);
-    expect(checkAfterFailedRun).toHaveBeenCalledWith('account-2');
+    expect(checkPlanWhenInDoubt).toHaveBeenCalledTimes(1);
+    expect(checkPlanWhenInDoubt).toHaveBeenCalledWith('account-2', 'failed-run');
   });
 });
 

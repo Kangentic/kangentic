@@ -194,6 +194,15 @@ export function runGlobalMigrations(db: Database.Database): void {
     db.exec('ALTER TABLE agent_accounts ADD COLUMN refused_text TEXT DEFAULT NULL');
   }
 
+  // Migration: the account Switch to picked under Automatic order (task #1279). `picked_at` is a UTC
+  // ISO time, set on at most one row per agent; while it is set and the account has room, Automatic
+  // order keeps that account first. Dropped by the first ranking that finds the account without
+  // room (at its limit, refused, signed out), by a drag and while Order is Manual. A removed row
+  // takes its pick with it.
+  if (!accountColumns.some((column) => column.name === 'picked_at')) {
+    db.exec('ALTER TABLE agent_accounts ADD COLUMN picked_at TEXT DEFAULT NULL');
+  }
+
   // Migration: the name of each account removed from Settings > Accounts (task #1248). A task's
   // artifact links record the account id they were published from, and that id keeps naming the
   // login that can open them after the account's row is gone. Local only, like the accounts.

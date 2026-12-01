@@ -14,6 +14,7 @@ import { AccountService, type AccountServiceDependencies } from '../../src/main/
 import {
   EmptyUsageReadError,
   IdentityReadError,
+  PlanCheckError,
   UnreadableUsageError,
   type AccountIdentity,
   type FolderAccountSupport,
@@ -625,19 +626,143 @@ describe('AccountService.remove, reorder and switchTo', () => {
     expect(configWrites).toHaveLength(1);
   });
 
-  it('switches from the order on screen under Automatic, and sets Manual', () => {
-    config = { orderMode: 'automatic', autoSwitchAtLimit: true };
-    const stored1 = insertFolderAccount();
-    const stored2 = insertFolderAccount();
-    const stored3 = insertFolderAccount();
-    repository.updateUsage(stored1.id, [sevenDay(10, NOW + 5 * 86_400)]);
-    repository.updateUsage(stored3.id, [sevenDay(10, NOW + 86_400)]);
-    const accountService = usageFolderService();
-    // On screen: soonest reset first, an account with no reading last.
-    expect(accountService.ordered(AGENT).map((account) => account.id)).toEqual([stored3.id, stored1.id, stored2.id]);
-    expect(accountService.switchTo(stored2.id)).toBe(true);
-    expect(repository.listForAgent(AGENT).map((account) => account.id)).toEqual([stored2.id, stored3.id, stored1.id]);
-    expect(configWrites).toEqual([{ orderMode: 'manual', autoSwitchAtLimit: true }]);
+  // Task #1279: Switch to leaves Order alone; only a drag sets Manual.
+  describe('Switch to under Automatic', () => {
+    /** Three accounts: #3's week resets soonest, #1's later, #2 has no reading. */
+    function seedThree(): { stored1: ReturnType<typeof insertFolderAccount>; stored2: ReturnType<typeof insertFolderAccount>; stored3: ReturnType<typeof insertFolderAccount> } {
+      config = { orderMode: 'automatic', autoSwitchAtLimit: true };
+      const stored1 = insertFolderAccount();
+      const stored2 = insertFolderAccount();
+      const stored3 = insertFolderAccount();
+      repository.updateUsage(stored1.id, [sevenDay(10, NOW + 5 * 86_400)]);
+      repository.updateUsage(stored3.id, [sevenDay(10, NOW + 86_400)]);
+      return { stored1, stored2, stored3 };
+    }
+
+    const idsOf = (accounts: ReadonlyArray<{ id: string }>): string[] => accounts.map((account) => account.id);
+
+    it('keeps Order Automatic and the saved positions, and holds the account first', () => {
+      const { stored1, stored2, stored3 } = seedThree();
+      const accountService = usageFolderService();
+      expect(idsOf(accountService.ordered(AGENT))).toEqual([stored3.id, stored1.id, stored2.id]);
+      expect(accountService.switchTo(stored2.id)).toBe(true);
+      expect(config.orderMode).toBe('automatic');
+      expect(configWrites).toEqual([]);
+      // The user's saved Manual order is untouched.
+      expect(idsOf(repository.listForAgent(AGENT))).toEqual([stored1.id, stored2.id, stored3.id]);
+      expect(idsOf(accountService.ordered(AGENT))).toEqual([stored2.id, stored3.id, stored1.id]);
+      expect(changeCount).toBe(1);
+    });
+
+    it('holds the pick across a restart', () => {
+      const { stored2 } = seedThree();
+      usageFolderService().switchTo(stored2.id);
+      expect(usageFolderService().ordered(AGENT)[0].id).toBe(stored2.id);
+    });
+
+    it('drops the pick at the account\'s limit, and it does not come back after the reset', () => {
+      const { stored1, stored2, stored3 } = seedThree();
+      const accountService = usageFolderService();
+      accountService.switchTo(stored2.id);
+      repository.updateUsage(stored2.id, [sevenDay(100, NOW + 3_600)]);
+      expect(idsOf(accountService.ordered(AGENT))).toEqual([stored3.id, stored1.id, stored2.id]);
+      expect(repository.pickedFor(AGENT)).toBeNull();
+      // The full window resets: the account orders by its reading again, not as the pick.
+      repository.updateUsage(stored2.id, [sevenDay(0, NOW + 6 * 86_400)]);
+      expect(idsOf(accountService.ordered(AGENT))).toEqual([stored3.id, stored1.id, stored2.id]);
+    });
+
+    it('drops the pick when the provider refuses the account', () => {
+      const { stored1, stored2, stored3 } = seedThree();
+      const accountService = usageFolderService();
+      accountService.switchTo(stored2.id);
+      repository.setRefusal(stored2.id, new Date(NOW_MS).toISOString(), null);
+      expect(idsOf(accountService.ordered(AGENT))).toEqual([stored3.id, stored1.id, stored2.id]);
+      expect(repository.pickedFor(AGENT)).toBeNull();
+      repository.clearRefusal(stored2.id);
+      expect(accountService.ordered(AGENT)[0].id).toBe(stored3.id);
+    });
+
+    it('drops the pick when the picked account signs out, and it does not come back after a sign-in', () => {
+      const { stored1, stored2, stored3 } = seedThree();
+      const accountService = usageFolderService();
+      accountService.switchTo(stored2.id);
+      repository.updateStatus(stored2.id, 'signed-out');
+      const signedOutOrder = idsOf(accountService.ordered(AGENT));
+      expect(signedOutOrder[0]).not.toBe(stored2.id);
+      expect(repository.pickedFor(AGENT)).toBeNull();
+      repository.updateStatus(stored2.id, 'ok');
+      expect(idsOf(accountService.ordered(AGENT))).toEqual([stored3.id, stored1.id, stored2.id]);
+    });
+
+    it('holds no pick once the picked account is removed, and still orders the rest', () => {
+      const { stored1, stored2, stored3 } = seedThree();
+      const accountService = usageFolderService();
+      accountService.switchTo(stored2.id);
+      expect(accountService.remove(stored2.id)).toBe(true);
+      expect(repository.pickedFor(AGENT)).toBeNull();
+      expect(idsOf(accountService.ordered(AGENT))).toEqual([stored3.id, stored1.id]);
+    });
+
+    it('drops the pick on a drag, which sets Manual', () => {
+      const { stored1, stored2, stored3 } = seedThree();
+      const accountService = usageFolderService();
+      accountService.switchTo(stored2.id);
+      accountService.reorder(AGENT, [stored3.id, stored1.id, stored2.id]);
+      expect(configWrites).toEqual([{ orderMode: 'manual', autoSwitchAtLimit: true }]);
+      expect(repository.pickedFor(AGENT)).toBeNull();
+    });
+
+    it('drops another agent\'s pick on a drag too, since the Manual it sets is global', () => {
+      const OTHER_AGENT = 'other-agent';
+      const { stored2 } = seedThree();
+      const otherFirst = repository.insert({ agent: OTHER_AGENT, kind: 'folder', folderPath: path.join(root, 'other-1') });
+      const otherSecond = repository.insert({ agent: OTHER_AGENT, kind: 'folder', folderPath: path.join(root, 'other-2') });
+      const accountService = makeService({
+        [AGENT]: adapterOf(AGENT, folderSupport({ readIdleUsage: async () => [] })),
+        [OTHER_AGENT]: adapterOf(OTHER_AGENT, folderSupport({ readIdleUsage: async () => [] })),
+      });
+      accountService.switchTo(stored2.id);
+      accountService.reorder(OTHER_AGENT, [otherSecond.id, otherFirst.id]);
+      expect(config.orderMode).toBe('manual');
+      // Back to Automatic: the first agent sorts afresh rather than keeping a pick from before.
+      config = { orderMode: 'automatic', autoSwitchAtLimit: true };
+      expect(repository.pickedFor(AGENT)).toBeNull();
+      expect(accountService.ordered(AGENT)[0].id).not.toBe(stored2.id);
+    });
+
+    it('drops every pick when the Order setting changes', () => {
+      const { stored3, stored2 } = seedThree();
+      const accountService = usageFolderService();
+      accountService.switchTo(stored2.id);
+      changeCount = 0;
+      accountService.clearPicks();
+      expect(accountService.ordered(AGENT)[0].id).toBe(stored3.id);
+      expect(changeCount).toBe(1);
+      // Nothing to drop: no change pushed.
+      accountService.clearPicks();
+      expect(changeCount).toBe(1);
+    });
+
+    it('takes a later Switch to over an earlier one', () => {
+      const { stored1, stored2 } = seedThree();
+      const accountService = usageFolderService();
+      accountService.switchTo(stored2.id);
+      accountService.switchTo(stored1.id);
+      expect(accountService.ordered(AGENT)[0].id).toBe(stored1.id);
+    });
+
+    it('ignores the pick under Manual, where Switch to moves the account to the top of the saved order', () => {
+      const { stored1, stored2, stored3 } = seedThree();
+      const accountService = usageFolderService();
+      accountService.switchTo(stored2.id);
+      config = { orderMode: 'manual', autoSwitchAtLimit: true };
+      expect(idsOf(accountService.ordered(AGENT))).toEqual([stored1.id, stored2.id, stored3.id]);
+      expect(accountService.switchTo(stored3.id)).toBe(true);
+      expect(idsOf(repository.listForAgent(AGENT))).toEqual([stored3.id, stored1.id, stored2.id]);
+      expect(repository.pickedFor(AGENT)).toBeNull();
+      expect(configWrites).toEqual([]);
+    });
   });
 
   describe('an agent that reports no usage', () => {
@@ -1527,17 +1652,20 @@ describe('AccountService.refreshUsage', () => {
       };
       const runFailed = async (): Promise<RateLimitWindow[] | null> => { throw new EmptyUsageReadError('run-failed'); };
       const goodRead = async (): Promise<RateLimitWindow[] | null> => [sevenDay(5, NOW + 3600)];
+      // A stale read also runs a check turn (task #1279, pinned in account-plan-refusal.test.ts).
+      // These are about reporting, so the check gives no answer and changes nothing.
+      const checkPlan = async (): Promise<never> => { throw new PlanCheckError(); };
 
       /** One account's reads in order, each from `reads`. */
       async function readInOrder(reads: Array<() => Promise<RateLimitWindow[] | null>>): Promise<void> {
-        const accountService = folderService(folderSupport({ readIdleUsage: async () => reads.shift()!() }));
+        const accountService = folderService(folderSupport({ readIdleUsage: async () => reads.shift()!(), checkPlan }));
         const own = accountService.ensureDefaultAccount(AGENT)!;
         while (reads.length > 0) await accountService.refreshUsage(own.id);
       }
 
       it('sends nothing for one, and reports the second in a row with the cache\'s age and the CLI version', async () => {
         const resolveCliVersion = vi.fn(async () => '2.1.319 (Claude Code)');
-        const accountService = folderService(folderSupport({ readIdleUsage: stale('1h_to_1d') }), { resolveCliVersion });
+        const accountService = folderService(folderSupport({ readIdleUsage: stale('1h_to_1d'), checkPlan }), { resolveCliVersion });
         const own = accountService.ensureDefaultAccount(AGENT)!;
 
         expect(await accountService.refreshUsage(own.id)).toBe(false);
@@ -1565,6 +1693,7 @@ describe('AccountService.refreshUsage', () => {
         const accountService = folderService(folderSupport({
           readIdleUsage,
           readHomeIdentity: async () => ({ email: 'other@example.com', orgId: null }),
+          checkPlan,
         }));
         const row = insertFolderAccount('ok', 'dev@example.com', 'pro');
 
@@ -1598,7 +1727,7 @@ describe('AccountService.refreshUsage', () => {
       });
 
       it('counts stale reads for each account on its own', async () => {
-        const accountService = folderService(folderSupport({ readIdleUsage: stale('under_1h') }));
+        const accountService = folderService(folderSupport({ readIdleUsage: stale('under_1h'), checkPlan }));
         const accountOne = insertFolderAccount('ok');
         const accountTwo = insertFolderAccount('ok');
 

@@ -174,9 +174,12 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     return account ? account.folderPath : undefined;
   });
   // A saved Order mode changes the order main lists: the tab lists again once the write landed,
-  // and a switch back to Automatic re-places running sessions.
+  // and a switch back to Automatic re-places running sessions. Manual holds no Switch to pick
+  // (task #1279), so a save that leaves Order Manual drops every pick, and a trip through Manual
+  // does not bring an old pick back. A dropped pick has already pushed the change.
   setAccountsConfigListener(() => {
-    notifyChanged();
+    const droppedPicks = readConfig().orderMode === 'manual' && service.clearPicks();
+    if (!droppedPicks) notifyChanged();
     follower?.evaluate();
   });
 
@@ -737,12 +740,16 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
   // Switch to is a deliberate switch: the account goes to #1 and the agent's running sessions (task
   // sessions, Command Terminals and workflow agents) move to it, each at its first safe point, the
   // same way an Automatic reorder moves them (task #1200). A drag only reorders, for new sessions.
+  // Under Automatic, Order stays Automatic and the account is held first until it fills or is
+  // refused (task #1279). This request replaces every move the follower left waiting, and the
+  // follower takes the account as the top it has seen, so it asks no second move there.
   ipcMain.handle(IPC.ACCOUNTS_SWITCH_TO, async (_event, accountId: unknown): Promise<AgentAccountSwitchResult> => {
     if (typeof accountId !== 'string' || !service.switchTo(accountId)) {
       return { ok: false, agent: null, accountName: null, moved: 0, pending: 0, failed: 0 };
     }
     const switchedAccount = repository.getById(accountId);
     const agent = switchedAccount?.agent;
+    if (agent) follower?.noteTop(agent, accountId);
     let outcome = { moved: 0, pending: 0, failed: 0 };
     // An agent whose conversations stay on their account keeps its running sessions where they are.
     if (agent && sessionsCanMove(agentRegistry.get(agent)?.accounts) === true) {

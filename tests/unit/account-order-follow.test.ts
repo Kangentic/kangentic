@@ -36,7 +36,7 @@ interface Harness {
   cancelFollowing: ReturnType<typeof vi.fn>;
 }
 
-function harness(options: { sessionsCanMove?: boolean; moving?: number } = {}): Harness {
+function harness(options: { sessionsCanMove?: boolean; moving?: number; followsOrderMode?: () => boolean } = {}): Harness {
   let nowMs = at('2026-11-24T14:26:00Z');
   const config: AgentAccountsConfig = { orderMode: 'automatic', autoSwitchAtLimit: true };
   const accounts = [
@@ -50,7 +50,7 @@ function harness(options: { sessionsCanMove?: boolean; moving?: number } = {}): 
   const follower = new AutomaticOrderFollower({
     readConfig: () => config,
     agents: () => [AGENT],
-    followsOrderMode: () => true,
+    followsOrderMode: options.followsOrderMode ?? (() => true),
     sessionsCanMove: () => options.sessionsCanMove ?? true,
     ordered: () => (config.orderMode === 'automatic' ? automaticOrder(accounts, Math.floor(nowMs / 1000)) : accounts),
     request,
@@ -135,6 +135,39 @@ describe('AutomaticOrderFollower', () => {
     target.config.orderMode = 'manual';
     target.follower.evaluate();
     expect(target.cancelFollowing).toHaveBeenCalledWith(AGENT);
+  });
+
+  // Task #1279: Switch to asks its own moves. A second request from the follower would raise a
+  // second Following notice and take the waiting moves over as follow moves.
+  it('asks no move to the account Switch to just put on top', () => {
+    const target = harness();
+    target.follower.noteTop(AGENT, 'two');
+    target.follower.evaluate();
+    expect(target.request).not.toHaveBeenCalled();
+    // A later change of top is followed as before.
+    target.setNow('2026-11-24T15:00:30Z');
+    target.follower.evaluate();
+    expect(target.request).toHaveBeenLastCalledWith(AGENT, 'own');
+  });
+
+  it('records no top from Switch to under Manual, so a switch back to Automatic still looks afresh', () => {
+    const target = harness();
+    target.config.orderMode = 'manual';
+    target.follower.noteTop(AGENT, 'two');
+    target.config.orderMode = 'automatic';
+    target.follower.evaluate();
+    expect(target.request).toHaveBeenLastCalledWith(AGENT, 'two');
+  });
+
+  it('records no top from Switch to for an agent whose list does not follow the order mode', () => {
+    let follows = false;
+    const target = harness({ followsOrderMode: () => follows });
+    target.follower.noteTop(AGENT, 'two');
+    follows = true;
+    target.follower.evaluate();
+    // Nothing was noted, so the first look asks for the top account as usual.
+    expect(target.request).toHaveBeenLastCalledWith(AGENT, 'two');
+    expect(target.request).toHaveBeenCalledTimes(1);
   });
 
   it('asks nothing for an agent whose conversations stay on their account', () => {

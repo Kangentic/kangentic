@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountContinuation, CONTINUE_PROMPT, type AccountContinuationDependencies, type LimitedSession } from '../../src/main/accounts/account-continuation';
 import { AccountService, type AccountServiceDependencies } from '../../src/main/accounts/account-service';
 import { createTaskAccountSwitcher } from '../../src/main/accounts/account-task-switch';
-import { PlanCheckError, type AccountIdentity, type FolderAccountSupport, type PlanCheck } from '../../src/main/accounts/account-support';
+import { EmptyUsageReadError, PlanCheckError, type AccountIdentity, type FolderAccountSupport, type PlanCheck } from '../../src/main/accounts/account-support';
 import { isClaudePlanRefusal, parseClaudePlanCheck } from '../../src/main/agent/adapters/claude/accounts';
 import type { AgentAdapter } from '../../src/main/agent/agent-adapter';
 import { accountsReporter } from '../../src/main/accounts/account-report';
@@ -76,6 +76,7 @@ describe('AccountService: the refusal mark', () => {
   let reports: Array<Parameters<NonNullable<AccountServiceDependencies['reportProblem']>>>;
   let currentMs: number;
   let adapterHasCheckPlan: boolean;
+  let usageCacheStale: boolean;
   let extraDependencies: Partial<AccountServiceDependencies>;
 
   function deferred<Value>(): { promise: Promise<Value>; resolve: (value: Value) => void; reject: (reason: unknown) => void } {
@@ -102,7 +103,11 @@ describe('AccountService: the refusal mark', () => {
       loginArgs: ['login'],
       sharedEntries: [],
       identify: async () => identity,
-      readIdleUsage: async () => [],
+      readIdleUsage: async () => {
+        // How a lapsed plan's read looks (task #1279): the run works and its cache stays old.
+        if (usageCacheStale) throw new EmptyUsageReadError('cache-stale', { cacheAge: '1h_to_1d' });
+        return [];
+      },
       checkPlan: adapterHasCheckPlan ? checkPlan : undefined,
       overridingCredentialEnvVars: [],
     };
@@ -154,6 +159,7 @@ describe('AccountService: the refusal mark', () => {
     reports = [];
     currentMs = NOW_MS;
     adapterHasCheckPlan = true;
+    usageCacheStale = false;
     extraDependencies = {};
   });
 
@@ -233,10 +239,79 @@ describe('AccountService: the refusal mark', () => {
     const accountService = service();
     const { other } = seedTwoAccounts(accountService);
     planCheck = { outcome: 'answered' };
-    accountService.checkAfterFailedRun(other.id);
-    accountService.checkAfterFailedRun(other.id);
+    void accountService.checkPlanWhenInDoubt(other.id, 'failed-run');
+    void accountService.checkPlanWhenInDoubt(other.id, 'failed-run');
     await vi.waitFor(() => expect(checkPlan).toHaveBeenCalledTimes(1));
     expect(checkPlan).toHaveBeenCalledWith('/usr/bin/test-cli', other.folderPath);
+  });
+
+  // Task #1279: the lapsed plan's reads came back `cache-stale` for hours while nothing checked it,
+  // and Automatic then put it first on the reading it kept.
+  it('runs one check on a stale usage read of an unmarked account, and the refusal marks it before the read returns', async () => {
+    const accountService = service();
+    const { own, other } = seedTwoAccounts(accountService);
+    usageCacheStale = true;
+    expect(await accountService.refreshUsage(own.id)).toBe(false);
+    // Awaited inside the read: whatever ranks after it already sees the mark.
+    expect(checkPlan).toHaveBeenCalledTimes(1);
+    expect(checkPlan).toHaveBeenCalledWith('/usr/bin/test-cli', null);
+    expect(repository.getById(own.id)).toMatchObject({ status: 'no-subscription', refusalText: REFUSAL_TEXT });
+    expect(accountService.ordered(AGENT)[0].id).toBe(other.id);
+  });
+
+  it('runs no check on a second stale read within 15 minutes, and checks again after', async () => {
+    const accountService = service();
+    const { own } = seedTwoAccounts(accountService);
+    usageCacheStale = true;
+    planCheck = { outcome: 'answered' };
+    await accountService.refreshUsage(own.id);
+    expect(checkPlan).toHaveBeenCalledTimes(1);
+
+    currentMs = NOW_MS + (14 * 60 + 59) * 1000;
+    await accountService.refreshUsage(own.id);
+    expect(checkPlan).toHaveBeenCalledTimes(1);
+
+    currentMs = NOW_MS + (15 * 60 + 1) * 1000;
+    await accountService.refreshUsage(own.id);
+    expect(checkPlan).toHaveBeenCalledTimes(2);
+    // Answered: the account takes turns, and its kept reading still ranks it.
+    expect(repository.getById(own.id)).toMatchObject({ status: 'ok', refusedAt: null });
+    expect(accountService.ordered(AGENT)[0].id).toBe(own.id);
+  });
+
+  // With no network every account reads stale, and a check can run to its own 60 s bound: the
+  // refresher's queue must not wait that out for each account.
+  it('returns from a stale read after 10 seconds when its check is still running, and the check still marks it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const accountService = service();
+      const { own } = seedTwoAccounts(accountService);
+      usageCacheStale = true;
+      const pending = deferred<PlanCheck>();
+      checkPlan.mockImplementationOnce(() => pending.promise);
+      let returned = false;
+      const read = accountService.refreshUsage(own.id).then(() => { returned = true; });
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(returned).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await read;
+      expect(repository.getById(own.id)?.refusedAt).toBeNull();
+      pending.resolve({ outcome: 'refused', text: REFUSAL_TEXT });
+      await vi.waitFor(() => expect(repository.getById(own.id)?.status).toBe('no-subscription'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves the row alone when the check after a stale read gives no answer', async () => {
+    const accountService = service();
+    const { own } = seedTwoAccounts(accountService);
+    usageCacheStale = true;
+    planCheck = new PlanCheckError();
+    const before = repository.getById(own.id);
+    expect(await accountService.refreshUsage(own.id)).toBe(false);
+    expect(checkPlan).toHaveBeenCalledTimes(1);
+    expect(repository.getById(own.id)).toEqual(before);
   });
 
   it('keeps the first refusal time, takes a later non-null text, and keeps the text when a later one is null', async () => {
@@ -314,17 +389,17 @@ describe('AccountService: the refusal mark', () => {
     const accountService = service();
     const { own } = seedTwoAccounts(accountService);
     planCheck = { outcome: 'answered' };
-    accountService.checkAfterFailedRun(own.id);
+    void accountService.checkPlanWhenInDoubt(own.id, 'failed-run');
     await vi.waitFor(() => expect(checkPlan).toHaveBeenCalledTimes(1));
     await settle();
 
     currentMs = NOW_MS + (14 * 60 + 59) * 1000;
-    accountService.checkAfterFailedRun(own.id);
+    void accountService.checkPlanWhenInDoubt(own.id, 'failed-run');
     await settle();
     expect(checkPlan).toHaveBeenCalledTimes(1);
 
     currentMs = NOW_MS + (15 * 60 + 1) * 1000;
-    accountService.checkAfterFailedRun(own.id);
+    void accountService.checkPlanWhenInDoubt(own.id, 'failed-run');
     await vi.waitFor(() => expect(checkPlan).toHaveBeenCalledTimes(2));
   });
 
@@ -334,9 +409,69 @@ describe('AccountService: the refusal mark', () => {
     accountService.notePlanRefused(own.id, 'oauth_org_not_allowed');
     await vi.waitFor(() => expect(checkPlan).toHaveBeenCalledTimes(1));
     await settle();
-    accountService.checkAfterFailedRun(own.id);
+    void accountService.checkPlanWhenInDoubt(own.id, 'failed-run');
     await settle();
     expect(checkPlan).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one 15 minute throttle between a failed run and a stale read, in either order', async () => {
+    const accountService = service();
+    const { own, other } = seedTwoAccounts(accountService);
+    usageCacheStale = true;
+    planCheck = { outcome: 'answered' };
+
+    await accountService.checkPlanWhenInDoubt(own.id, 'failed-run');
+    expect(checkPlan).toHaveBeenCalledTimes(1);
+    await accountService.refreshUsage(own.id);
+    expect(checkPlan).toHaveBeenCalledTimes(1);
+
+    // The reverse order, on the other account.
+    await accountService.refreshUsage(other.id);
+    expect(checkPlan).toHaveBeenCalledTimes(2);
+    await accountService.checkPlanWhenInDoubt(other.id, 'failed-run');
+    expect(checkPlan).toHaveBeenCalledTimes(2);
+
+    currentMs = NOW_MS + (15 * 60 + 1) * 1000;
+    await accountService.refreshUsage(own.id);
+    expect(checkPlan).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports a check that failed with a defect under the stage of its cause, and resolves', async () => {
+    const reportSpy = vi.spyOn(accountsReporter, 'report').mockImplementation(() => true);
+    try {
+      const accountService = service();
+      const { own, other } = seedTwoAccounts(accountService);
+      const defect = new Error('boom');
+      planCheck = defect;
+      await expect(accountService.checkPlanWhenInDoubt(own.id, 'stale-usage')).resolves.toBeUndefined();
+      expect(reportSpy).toHaveBeenLastCalledWith(defect, { tags: { stage: 'plan_check_after_stale_usage' } });
+      await expect(accountService.checkPlanWhenInDoubt(other.id, 'failed-run')).resolves.toBeUndefined();
+      expect(reportSpy).toHaveBeenLastCalledWith(defect, { tags: { stage: 'plan_check_after_failed_run' } });
+      expect(reportSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      reportSpy.mockRestore();
+    }
+  });
+
+  it('runs no extra check on a stale read of an account that is already marked', async () => {
+    const accountService = service();
+    const { own } = seedTwoAccounts(accountService);
+    accountService.notePlanRefused(own.id, 'oauth_org_not_allowed');
+    await vi.waitFor(() => expect(checkPlan).toHaveBeenCalledTimes(1));
+    await settle();
+    usageCacheStale = true;
+    await accountService.refreshUsage(own.id);
+    await settle();
+    expect(checkPlan).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs no check for a key-file account, whatever the cause', async () => {
+    const accountService = service();
+    seedTwoAccounts(accountService);
+    const keyFileAccount = repository.insert({ agent: AGENT, kind: 'key-file', keyFilePath: path.join(root, 'work.env'), status: 'ok' });
+    await accountService.checkPlanWhenInDoubt(keyFileAccount.id, 'stale-usage');
+    await accountService.checkPlanWhenInDoubt(keyFileAccount.id, 'failed-run');
+    expect(checkPlan).not.toHaveBeenCalled();
   });
 
   it('shares one check turn between overlapping calls, and runs a new one once it settled', async () => {
