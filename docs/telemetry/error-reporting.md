@@ -1650,8 +1650,8 @@ in one Sentry org, one triage surface.
   `clear`), `ed3` (`\x1b[3J`, Windows 11's ConPTY), `blank_repaint` (blank rows ending with the
   cursor home, Windows 10's ConPTY), `row_erases` (three or more blank rows after printable output
   that end some other way, so no shape took them), or `none`. DESKTOP-2J's tags said the handoff
-  never came and not what came instead. That machine's Windows 10 host would have read
-  `row_erases`.
+  never came and not what came instead. That machine's Windows 10 host sends the blank repaint,
+  which now reads `blank_repaint`.
 
   A shell refusing the line, an agent that started and left, and an agent waiting at a screen need
   different fixes, and every bash launch of Sentry DESKTOP-2J read `unknown`. A class that names a

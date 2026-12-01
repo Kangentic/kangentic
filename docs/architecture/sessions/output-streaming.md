@@ -325,10 +325,11 @@ spawn 56 to 67 ms with the build inside) to 3 (spawn 51 to 54 ms, React only).
   per-row erases plus `\x1b[3J` with no `\x1b[2J` at all, while a POSIX `clear` sends
   `\x1b[2J\x1b[3J`. Keyed on `\x1b[2J` alone, it never fired under PowerShell or cmd, and the
   byte replay fell back to ConPTY's startup clear and replayed the prompt and the typed
-  command. Windows 10's inbox ConPTY sends neither escape. It renders all three shells' clears
+  command. Windows 10's inbox ConPTY sends neither escape. It renders a shell's clear
   as a blank repaint, `\x1b[K\r\n` on every row and then `\x1b[K\x1b[H`, so a run of at least
-  three blank rows that ends with the cursor home counts as the clear too (measured on 19044
-  and 19045, see [Windows](../../platforms/windows.md)). On Windows 11 the same repaint comes one
+  three blank rows that ends with the cursor home counts as the clear too (measured on all
+  three shells on 19044, and on cmd and 5.1 on 19045, see
+  [Windows](../../platforms/windows.md)). On Windows 11 the same repaint comes one
   frame ahead of the `\x1b[3J`, so the injection lands behind the repaint there, still ahead of
   any agent output. The launch overlay's `AgentOutputTracker` finds the handoff with the same
   definition. The two layers stay INDEPENDENT, not chained: the prelude cleans every consumer
