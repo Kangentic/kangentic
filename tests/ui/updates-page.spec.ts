@@ -76,6 +76,7 @@ test('a ready update leads from its toast to the Updates page, which shows each 
       await expect.poll(() => savedMarker(page, 'lastSeenReleaseNotesVersion')).toBe('0.2.0');
       await toast.getByTestId('toast-action').click();
       await expect(updatesPage).toBeVisible();
+      // toast-count-ok: this toast is persistent, so the count reaches 0 only when it was dismissed.
       await expect(toast).toHaveCount(0);
     });
 
@@ -234,6 +235,7 @@ test('a newer ready version updates the one "A new update" toast in place, and o
 
     await page.getByTestId('update-available-button').click();
     await expect(page.getByTestId('updates-page')).toBeVisible();
+    // toast-count-ok: this toast is persistent, so the count reaches 0 only when it was dismissed.
     await expect(toast).toHaveCount(0);
 
     // A version landing while the page is open is already on screen: it is saved
@@ -244,6 +246,7 @@ test('a newer ready version updates the one "A new update" toast in place, and o
     await expect(page.getByTestId('updates-page')).toHaveCount(0);
     // Intentional fixed wait, as above: a late toast cannot be polled for.
     await page.waitForTimeout(500);
+    // toast-count-ok: a late toast would be persistent, so it could not time out and pass this.
     await expect(toast).toHaveCount(0);
   } finally {
     await browser.close();

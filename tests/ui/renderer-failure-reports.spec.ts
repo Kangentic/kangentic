@@ -395,6 +395,27 @@ test.describe('failure reports from the renderer, on a board with a project', ()
     await clearToasts(page);
   });
 
+  test('Updates: config/seen_update_version reports a toast marker that was not saved, and still toasts', async () => {
+    await clearReports(page);
+    await clearToasts(page);
+    await page.evaluate((message) => {
+      (window as unknown as { __configSet: unknown }).__configSet = window.electronAPI.config.set;
+      window.electronAPI.config.set = async () => { throw new Error(message); };
+    }, noHandlerMessage('config:set'));
+    try {
+      await page.evaluate(() => {
+        window.__mockFireUpdateStatus?.({ phase: 'ready', version: '99.0.0', passwordRequired: false, supported: true });
+      });
+      await expect(toastTitled(page, 'A new update to Kangentic is available')).toBeVisible({ timeout: 5000 });
+      await expectOneReport(page, { area: 'config', operation: 'seen_update_version', errorName: 'Error' });
+    } finally {
+      await page.evaluate(() => {
+        window.electronAPI.config.set = (window as unknown as { __configSet: typeof window.electronAPI.config.set }).__configSet;
+      });
+    }
+    await clearToasts(page);
+  });
+
   test('Command Terminal: command_terminal/spawn reports a start that never reached a handler', async () => {
     await clearReports(page);
     await page.evaluate((message) => {
