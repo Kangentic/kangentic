@@ -18,7 +18,10 @@
  * - A call that times out kills the worker. A stuck worker may be holding the
  *   database's write lock, and main's own writes would otherwise wait on it
  *   until SQLite's busy timeout. The kill counts as a crash, so a worker that
- *   keeps sticking latches off rather than looping. The one exception is a
+ *   keeps sticking latches off rather than looping. A call or ready timer whose
+ *   window measured something else gets its budget once more first: main's own
+ *   loop not running (the timer fired late), or the OS not running the worker
+ *   (its watchdog wrote `process not scheduled`). The one exception is a
  *   worker its watchdog says is held in a WAL checkpoint, which holds no write
  *   lock: that call fails and the worker is left to finish, for up to
  *   `CHECKPOINT_HOLD_MAX_MS` (`heldInCheckpoint`).
@@ -101,6 +104,19 @@ interface PendingCall {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
+/** One call's timer across its re-arms (`armCallTimer`). */
+interface CallTimerState {
+  timeoutMs: number;
+  /** Re-armed once already because main's own timer fired late. */
+  rearmed: boolean;
+  /** Re-armed once already because the worker reported a gap the OS gave it. */
+  gapRearmed: boolean;
+  /** The latest firing that re-armed it, so the crash record never reads on time after a late one. */
+  lateBeforeRearmMs: number;
+  /** `StderrTail.notScheduledLinesSeen` when the call was sent, so only a gap inside its window counts. */
+  notScheduledLinesBefore: number;
+}
+
 export interface RetrievalClientEvents {
   /** `progress` comes with `graph-progress` only. */
   event: [event: RetrievalEventName, projectId: string, progress?: KnowledgeGraphBuildProgress];
@@ -180,7 +196,13 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     const timeoutMs = options.timeoutMs === undefined ? INTERACTIVE_TIMEOUT_MS : options.timeoutMs;
     const requestId = this.nextRequestId++;
     return new Promise<MethodResult<Method>>((resolve, reject) => {
-      const timer = timeoutMs === null ? null : this.armCallTimer(child, requestId, method, timeoutMs, false);
+      const timer = timeoutMs === null ? null : this.armCallTimer(child, requestId, method, {
+        timeoutMs,
+        rearmed: false,
+        gapRearmed: false,
+        lateBeforeRearmMs: 0,
+        notScheduledLinesBefore: this.childStderr?.notScheduledLinesSeen() ?? 0,
+      });
       this.pending.set(requestId, { method, resolve: resolve as (result: unknown) => void, reject, timer });
       const message: RequestMessage<Method> = { type: 'request', id: requestId, method, params };
       try {
@@ -217,20 +239,22 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
    * lands inside that second budget. The crash record keeps the later of the
    * two firings' lateness, as the pty host's requests do (`lateBeforeRearmMs`),
    * so a call whose first firing was late never reads as main on time.
+   *
+   * A window in which the worker's own watchdog wrote `process not scheduled`
+   * measured the OS, so it gets its budget once more as well, on its own count
+   * (Sentry DESKTOP-63 on 0.67.0), as the ready timer does.
    */
   private armCallTimer(
     child: UtilityProcess,
     requestId: number,
     method: RetrievalMethod,
-    timeoutMs: number,
-    rearmed: boolean,
-    lateBeforeRearmMs = 0,
+    state: CallTimerState,
   ): ReturnType<typeof setTimeout> {
     const armedAt = Date.now();
     const timer = setTimeout(() => {
-      const lateMs = Math.max(0, Date.now() - armedAt - timeoutMs);
-      this.onTimeout(child, requestId, method, { timeoutMs, lateMs, rearmed, lateBeforeRearmMs });
-    }, timeoutMs);
+      const lateMs = Math.max(0, Date.now() - armedAt - state.timeoutMs);
+      this.onTimeout(child, requestId, method, state, lateMs);
+    }, state.timeoutMs);
     timer.unref();
     return timer;
   }
@@ -295,8 +319,19 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     // that skips a sleep on macOS and Linux, so a sleep inside the window
     // reads as late too and waits again: the worker slept as well. The
     // event's `since_wake` tag tells a sleep from a held main.
+    //
+    // The worker's own watchdog says when the OS did not run it: a `process not
+    // scheduled` line. A window that holds one measured the OS, not the worker
+    // (Sentry DESKTOP-63 on 0.67.0: every process held its App Nap activity, and
+    // a worker that wrote `process not scheduled for 4 s` was still killed as a
+    // failed start). So it is re-armed once too, on a budget of its own, since a
+    // main that was late may already have used the first. The fork's tail is
+    // new, so any such line in it was written inside this window. A fork the OS
+    // never ran writes nothing, and still counts. On Windows a wake from sleep
+    // can write the line too, which costs a stuck worker one more budget there.
     let readyTimer: ReturnType<typeof setTimeout> | null = null;
     let rearmed = false;
+    let gapRearmed = false;
     // How late the firing that re-armed it was. The report keeps the later of
     // the two, so a first firing that measured a held main is never lost to an
     // on-time second one (DESKTOP-63 is triaged on this field).
@@ -321,11 +356,20 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
         armReadyTimer();
         return;
       }
+      const workerNotScheduled = stderrTail.notScheduledLinesSeen() > 0;
+      if (workerNotScheduled && !gapRearmed) {
+        gapRearmed = true;
+        lateBeforeRearmMs = Math.max(lateBeforeRearmMs, lateMs);
+        console.info('[retrieval] the retrieval worker was not scheduled during its start; waiting again');
+        armReadyTimer();
+        return;
+      }
       console.warn('[retrieval] the retrieval worker did not start in time; restarting it');
       this.restartPolicy.recordCrash(null, stderrTail, {
         cause: 'ready_timeout',
         spawned,
         readyTimerLate: lateTimerBucket(Math.max(lateMs, lateBeforeRearmMs)),
+        workerNotScheduled,
         appNapActivity: this.workerAppNapState,
       });
       this.drop(new RetrievalUnavailableError('The retrieval worker did not start in time'));
@@ -415,13 +459,31 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     child: UtilityProcess,
     requestId: number,
     method: RetrievalMethod,
-    timing: { timeoutMs: number; lateMs: number; rearmed: boolean; lateBeforeRearmMs: number },
+    state: CallTimerState,
+    lateMs: number,
   ): void {
     const entry = this.pending.get(requestId);
     if (!entry || child !== this.child) return;
-    if (timing.lateMs > MAIN_TIMER_LATE_MS && !timing.rearmed) {
-      console.info(`[retrieval] ${method}'s timer fired ${Math.round(timing.lateMs / 1000)} s late; main's loop did not run, waiting again`);
-      entry.timer = this.armCallTimer(child, requestId, method, timing.timeoutMs, true, timing.lateMs);
+    if (lateMs > MAIN_TIMER_LATE_MS && !state.rearmed) {
+      console.info(`[retrieval] ${method}'s timer fired ${Math.round(lateMs / 1000)} s late; main's loop did not run, waiting again`);
+      entry.timer = this.armCallTimer(child, requestId, method, {
+        ...state,
+        rearmed: true,
+        lateBeforeRearmMs: Math.max(state.lateBeforeRearmMs, lateMs),
+      });
+      return;
+    }
+    const workerNotScheduled = (this.childStderr?.notScheduledLinesSeen() ?? 0) > state.notScheduledLinesBefore;
+    if (workerNotScheduled && !state.gapRearmed) {
+      // The worker's watchdog says the OS did not run it inside this window. A
+      // held write lock is why a stuck worker is killed, and a worker with no
+      // CPU is not stuck. It gets its budget once more, counted from now.
+      console.info(`[retrieval] the retrieval worker was not scheduled while ${method} waited; waiting again`);
+      entry.timer = this.armCallTimer(child, requestId, method, {
+        ...state,
+        gapRearmed: true,
+        lateBeforeRearmMs: Math.max(state.lateBeforeRearmMs, lateMs),
+      });
       return;
     }
     if (this.heldInCheckpoint()) {
@@ -448,7 +510,8 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       cause: 'request_timeout',
       method,
       pendingMethods,
-      requestTimerLate: lateTimerBucket(Math.max(timing.lateMs, timing.lateBeforeRearmMs)),
+      requestTimerLate: lateTimerBucket(Math.max(lateMs, state.lateBeforeRearmMs)),
+      workerNotScheduled,
       appNapActivity: this.workerAppNapState,
     });
     this.drop(new RetrievalUnavailableError(`The retrieval worker did not answer ${method} in time`));

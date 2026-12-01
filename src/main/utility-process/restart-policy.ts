@@ -144,6 +144,11 @@ export interface UtilityCrashDetail {
    *  holds one (the retrieval worker). `unreported`: it never said, which a
    *  worker that never ran its first task cannot (Sentry DESKTOP-63). */
   appNapActivity?: ProcessAppNapState;
+  /** For a `ready_timeout` or `request_timeout`: whether the worker's own
+   *  watchdog wrote a `process not scheduled` line inside the timer's window.
+   *  Such a timer is re-armed once, so a crash with `yes` missed its budget a
+   *  second time after the OS gave the worker no CPU (Sentry DESKTOP-63). */
+  workerNotScheduled?: boolean;
 }
 
 /** The `utility_process` context every crash report carries. A type alias, not
@@ -288,6 +293,7 @@ export class UtilityRestartPolicy {
       readyTimerLate: detail?.readyTimerLate,
       requestTimerLate: detail?.requestTimerLate,
       appNapActivity: detail?.appNapActivity,
+      workerNotScheduled: detail?.workerNotScheduled,
       stderr,
     };
     this.crashRecords.push(record);
@@ -534,8 +540,8 @@ function yesOrNo(value: boolean): 'yes' | 'no' {
 }
 
 /** One crash as a fixed-format line for the latch report:
- *  `exit code=1`, `ready_timeout spawned=no ready_timer_late=on_time app_nap=unreported`, or
- *  `request_timeout method=projects.summaries pending=transcript.usage(12),index.rebuild request_timer_late=on_time app_nap=held`.
+ *  `exit code=1`, `ready_timeout spawned=no ready_timer_late=on_time worker_gap=no app_nap=unreported`, or
+ *  `request_timeout method=projects.summaries pending=transcript.usage(12),index.rebuild request_timer_late=on_time worker_gap=no app_nap=held`.
  *  Pending names keep their first-seen order, with a count once one repeats.
  *  A crash whose worker wrote a watchdog line ends with it, as
  *  `watchdog="[retrieval-worker] event loop held 5 s in index:chunk-window"`, read
@@ -554,6 +560,7 @@ function describeCrashRecord(record: UtilityCrashRecord): string {
   if (record.spawned !== undefined) parts.push(`spawned=${yesOrNo(record.spawned)}`);
   if (record.readyTimerLate !== undefined) parts.push(`ready_timer_late=${record.readyTimerLate}`);
   if (record.requestTimerLate !== undefined) parts.push(`request_timer_late=${record.requestTimerLate}`);
+  if (record.workerNotScheduled !== undefined) parts.push(`worker_gap=${yesOrNo(record.workerNotScheduled)}`);
   if (record.appNapActivity !== undefined) parts.push(`app_nap=${record.appNapActivity}`);
   const held = record.stderr ? watchdogLine(record.stderr.snapshot()) : null;
   if (held) parts.push(`watchdog="${held}"`);

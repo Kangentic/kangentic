@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import { createChokepointReporter, sendHandledFailure } from '../../analytics/handled-report';
 import { atomicWriteJson } from '../../config/board-config/atomic-write';
 import { redactEventText } from '../../analytics/redact-event-paths';
-import { noteAppNapProcessFailure } from '../../analytics/run-state-tags';
+import { noteAppNapProcessFailure, runStateTags } from '../../analytics/run-state-tags';
 import { DEFAULT_STDERR_TAIL_BYTES, watchdogLine, watchdogLineCount } from '../../utility-process/stderr-tail';
 import { APP_NAP_HOST_FAILURE_CODES, fromPtyHostError, type PtyHostEvent } from './protocol';
 import { isProcessAppNapState, type ProcessAppNapState } from '../../platform/app-nap-activity';
@@ -69,7 +69,8 @@ export interface PtyHostHeartbeatStall {
  * every terminal is frozen. Once per run, since a stuck host misses every beat.
  * Sent when the stall ends, so it says how (Sentry DESKTOP-43 carried only the
  * threshold), with the host's stderr tail and the step its event-loop watchdog
- * named. The fingerprint stays fixed, so every outcome is one issue.
+ * named. The fingerprint stays fixed, so every outcome is one issue. A stall
+ * that `isOsSchedulingStall` says was the OS never comes here.
  */
 export function reportPtyHostHeartbeatStall(stall: PtyHostHeartbeatStall): void {
   if (heartbeatStallReported) return;
@@ -109,6 +110,47 @@ function sendHeartbeatStall(stall: PtyHostHeartbeatStall): void {
     },
     ['pty-host', 'heartbeat-stall'],
   );
+}
+
+/** What a stalled beat's host wrote while the beat waited, read from its stderr. */
+export interface StallStderrFacts {
+  /** The host's watchdog wrote an `event loop held` line: its own loop was held. */
+  newHeldLines: boolean;
+  /** The host's watchdog wrote a `process not scheduled` line: the OS did not run it. */
+  newNotScheduledLines: boolean;
+}
+
+/**
+ * Whether a stall is the OS, not the host: it was answered, the host's own
+ * watchdog says the OS did not run it and nothing held its loop, main and the
+ * host both held their App Nap activity, and the app was in the background.
+ *
+ * On 0.67.0 a hidden Mac did exactly that (Sentry DESKTOP-43): the host held
+ * its activity, answered after 11.5 s, and its stderr held four `process not
+ * scheduled for` 4 to 6 s lines and no held line. The activity is all the app
+ * can ask of macOS, so that stall is counted here and kept out of Sentry. A
+ * stall with a held line, a host that never said `held`, a focused app, or an
+ * outcome other than `answered` still reports.
+ */
+export function isOsSchedulingStall(
+  outcome: PtyHostHeartbeatStallOutcome,
+  hostAppNapActivity: ProcessAppNapState,
+  stderrFacts: StallStderrFacts,
+): boolean {
+  if (outcome !== 'answered' || hostAppNapActivity !== 'held') return false;
+  if (stderrFacts.newHeldLines || !stderrFacts.newNotScheduledLines) return false;
+  const tags = runStateTags();
+  return tags.app_nap_activity === 'held' && tags.app_focused === 'no';
+}
+
+let osSchedulingStallCount = 0;
+
+/** Count a stall `isOsSchedulingStall` kept out of Sentry, in the log only. It
+ *  leaves the once-per-run latch alone, so a real stall later still reports. */
+export function notePtyHostOsSchedulingStall(answeredAfterMs: number | null): void {
+  osSchedulingStallCount += 1;
+  const answeredAfterText = answeredAfterMs === null ? '' : ` after ${answeredAfterMs} ms`;
+  console.info(`[pty-host] answered a heartbeat${answeredAfterText}; the OS did not run it, with every App Nap activity held and the app in the background, so it is not reported (${osSchedulingStallCount} this run)`);
 }
 
 /** Where a stall the app quit on waits, under the config directory, for the next launch. */
@@ -185,4 +227,5 @@ export function reportPtyHostStallFromLastRun(filePath: string): void {
 export function resetPtyHostReports(): void {
   hostFailureReporter.reset();
   heartbeatStallReported = false;
+  osSchedulingStallCount = 0;
 }

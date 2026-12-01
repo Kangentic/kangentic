@@ -41,7 +41,9 @@
  * on macOS and Linux does not count a sleep. On Windows it may, so a wake
  * can write the line too, and the report's `since_wake` tag tells the two apart.
  * The line never contains the held phrase, so nothing that counts held lines
- * counts it. It is written at most once a minute
+ * counts it. It has its own count (`StderrTail.notScheduledLinesSeen`), which
+ * the retrieval client's timers and the pty host's heartbeat read as the OS,
+ * not the process (Sentry DESKTOP-63 and DESKTOP-43 on 0.67.0). It is written at most once a minute
  * (`WATCHDOG_NOT_SCHEDULED_REPEAT_MS`), since a throttled process is late on
  * every check.
  *
