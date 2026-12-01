@@ -3,6 +3,7 @@ import {
   MAX_DECODED_LENGTH,
   MAX_FRAME_LENGTH,
   parseCapabilityRequestPayload,
+  type ActivityEventPayload,
   type CapabilityRequestMessage,
   type CapabilityResponseMessage,
   type ReadStreamResponsePayload,
@@ -247,12 +248,20 @@ function subscribeReadStream(
   // be its successor.
   const tracksSuccessor = taskId !== '' && snapshotSession.transient !== true;
 
+  // Every activity event carries `at` (protocol 0.31.0): the desktop's clock
+  // when the change it reports happened, read once per change. A phone that
+  // posts its own alert from the event stamps it with this, and a sealed
+  // clear's notifiedAt bounds it (push-notifier.ts, CLEARS).
+  const sendActivity = (payload: ActivityEventPayload, at: number): void => {
+    sendEvent(session, { kind: 'activity', sessionId, taskId, payload, at });
+  };
+
   const flushUsage = (): void => {
     usageFlushTimer = null;
     if (pendingUsage === null || disposed) return;
     const usage = pendingUsage;
     pendingUsage = null;
-    sendEvent(session, { kind: 'activity', sessionId, taskId, payload: { type: 'usage', usage: toSessionUsageWire(usage) } });
+    sendActivity({ type: 'usage', usage: toSessionUsageWire(usage) }, Date.now());
   };
   let pendingTerminalChunks: string[] = [];
   let pendingTerminalChars = 0;
@@ -328,7 +337,7 @@ function subscribeReadStream(
   const pushMessagePreviewIfChanged = (text: string | null): void => {
     if (text === null || text === lastMessagePreview) return;
     lastMessagePreview = text;
-    sendEvent(session, { kind: 'activity', sessionId, taskId, payload: { type: 'message-preview', text } });
+    sendActivity({ type: 'message-preview', text }, Date.now());
   };
 
   // The snapshot's awaitedPromptId only covers a prompt outstanding AT
@@ -338,8 +347,9 @@ function subscribeReadStream(
   // The pending:true push rides behind an async option-label probe (with one
   // short retry when the frame has not painted the dialog yet); the phone's
   // needs-you state still updates instantly via the activity event this
-  // subscription sends first, and a probe miss just omits `options`.
-  const pushPermissionIfChanged = (): void => {
+  // subscription sends first, and a probe miss just omits `options`. `at` is
+  // the moment the prompt was seen, not when the probe let the event go.
+  const pushPermissionIfChanged = (at: number): void => {
     const awaitedPromptId = currentAwaitedPromptId(context, sessionId);
     if (awaitedPromptId === lastAwaitedPromptId) return;
     const previousPromptId = lastAwaitedPromptId;
@@ -354,15 +364,10 @@ function subscribeReadStream(
         // The prompt may have cleared (or been replaced) while probing; a
         // stale pending:true would strand the phone on an unanswerable card.
         if (disposed || lastAwaitedPromptId !== awaitedPromptId) return;
-        sendEvent(session, {
-          kind: 'activity',
-          sessionId,
-          taskId,
-          payload: { type: 'permission', promptId: awaitedPromptId, pending: true, ...(options ? { options } : {}) },
-        });
+        sendActivity({ type: 'permission', promptId: awaitedPromptId, pending: true, ...(options ? { options } : {}) }, at);
       })();
     } else if (previousPromptId) {
-      sendEvent(session, { kind: 'activity', sessionId, taskId, payload: { type: 'permission', promptId: previousPromptId, pending: false } });
+      sendActivity({ type: 'permission', promptId: previousPromptId, pending: false }, at);
     }
   };
 
@@ -431,19 +436,16 @@ function subscribeReadStream(
   // The stopped mark last sent, so a reason-only refresh is forwarded only when
   // it flips that mark. Seeded from the snapshot the phone just received.
   let lastSentStopped = isStoppedIdle(context.sessionManager.getActivityReason(sessionId));
-  const pushActivity = (state: ActivityState, reason: ActivityReason): void => {
+  const pushActivity = (state: ActivityState, reason: ActivityReason, at: number): void => {
     lastSentStopped = isStoppedIdle(reason);
-    sendEvent(session, {
-      kind: 'activity',
-      sessionId,
-      taskId,
-      payload: { type: 'activity', state, reason: toActivityReasonWire(reason) },
-    });
+    sendActivity({ type: 'activity', state, reason: toActivityReasonWire(reason) }, at);
   };
   const onActivity = (activitySessionId: string, state: ActivityState, reason: ActivityReason): void => {
     if (activitySessionId !== sessionId) return;
-    pushActivity(state, reason);
-    pushPermissionIfChanged();
+    // One change: the state and the prompt it brought share one clock read.
+    const at = Date.now();
+    pushActivity(state, reason, at);
+    pushPermissionIfChanged(at);
   };
   // A reason refresh with no state change rides 'activity-reason', about 180
   // a turn. Only the stopped mark (0.28.0) is worth a phone's push there: the
@@ -451,7 +453,7 @@ function subscribeReadStream(
   const onActivityReason = (activitySessionId: string, state: ActivityState, reason: ActivityReason): void => {
     if (activitySessionId !== sessionId) return;
     if (isStoppedIdle(reason) === lastSentStopped) return;
-    pushActivity(state, reason);
+    pushActivity(state, reason, Date.now());
   };
   /**
    * Usage is token accounting: it ticks on essentially every token, but the
@@ -472,8 +474,9 @@ function subscribeReadStream(
   };
   const onSessionEvent = (eventSessionId: string, event: SessionEvent): void => {
     if (eventSessionId !== sessionId) return;
-    sendEvent(session, { kind: 'activity', sessionId, taskId, payload: { type: 'event', event: toSessionEventWire(event) } });
-    pushPermissionIfChanged();
+    const at = Date.now();
+    sendActivity({ type: 'event', event: toSessionEventWire(event) }, at);
+    pushPermissionIfChanged(at);
     pushTranscriptIfChanged();
   };
 
@@ -520,17 +523,15 @@ function subscribeReadStream(
     // common one here (a park with no respawn in flight).
     const inFlightLabel: string | undefined = getInFlightSpawnProgress()[taskId];
     const spawnProgressLabel = toSpawnProgressLabelWire(inFlightLabel ?? null);
-    sendEvent(session, {
-      kind: 'activity',
-      sessionId,
-      taskId,
-      payload: {
+    sendActivity(
+      {
         type: 'session-ended',
         intentional: ending.intentional,
         ...(spawnProgressLabel ? { spawnProgressLabel } : {}),
         ...(ending.successorSessionId ? { successorSessionId: ending.successorSessionId } : {}),
       },
-    });
+      Date.now(),
+    );
     subscriptions.remove(subscriptionKeyFor(sessionId));
   };
 
@@ -560,12 +561,7 @@ function subscribeReadStream(
     lastSentStatus = current.status;
     lastSentResuming = current.resuming;
     lastSentResumable = resumable;
-    sendEvent(session, {
-      kind: 'activity',
-      sessionId,
-      taskId,
-      payload: { type: 'status', status: toReadStreamSessionStatusWire(current.status), resuming: current.resuming, resumable },
-    });
+    sendActivity({ type: 'status', status: toReadStreamSessionStatusWire(current.status), resuming: current.resuming, resumable }, Date.now());
   };
 
   // 'session-changed' carries every status edge that keeps the session id:

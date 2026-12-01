@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Scope and protocol history
-description: What shipped in each bridge phase and protocol release from 0.2.0 to 0.30.0 with the reason for each change, including the derived pairing slot in 0.12.0 and the start, pause and command-terminal verbs, the workflow fields, the task report read, the paused session id, the resume on open and card fields in 0.28.0, who paused a task and the card switches in 0.29.0, the missing push registration flag in 0.30.0, and what stays out of scope.
+description: What shipped in each bridge phase and protocol release from 0.2.0 to 0.32.0 with the reason for each change, including the derived pairing slot in 0.12.0 and the start, pause and command-terminal verbs, the workflow fields, the task report read, the paused session id, the resume on open and card fields in 0.28.0, who paused a task and the card switches in 0.29.0, the missing push registration flag in 0.30.0, the activity event time in 0.31.0, files from the phone in 0.32.0, and what stays out of scope.
 tags: [mobile, protocol, history, roadmap]
 sources:
   - resource: packages/protocol/CHANGELOG.md
@@ -189,6 +189,14 @@ One section per bridge phase and protocol release, oldest first, each saying wha
 - Grants: none.
 - Why: Sentry DESKTOP-5H. A corrupt registrations file loaded as empty and stayed, so every push was dropped, and a phone registers once per app process, so nothing put the registration back until the phone app restarted.
 - The phone-side adoption (on `pushRegistered === false`, reset the once-per-process registration state and register again) is the mobile app's own change, gated on this package publishing.
+
+## Protocol 0.31.0: clear the alerts a phone posted itself
+
+- Protocol: `at?: number` on `ActivityEvent`, the desktop's epoch ms for the change the event reports. A value that is not a finite number fails `isBridgeEvent`. Additive; `PROTOCOL_VERSION` stays '3'.
+- Desktop: the read-stream feed sets `at` on every activity event, with one clock read per change ([data feeds](data-feeds.md)). The push notifier records an alert a `connected` device would have been sent, under the same key and category rules as a push it sends. That record carries the identity the phone's own alert does, its clear is bounded by the time it resolves, and it leaves the cooldown alone ([push notifications](push-notifications.md), step 6). A clear for it goes out once the channel has closed.
+- Grants: none.
+- Why: with Stay connected the backgrounded phone keeps its channel for up to 5 minutes, the desktop sends it no push, and it posts the alert itself. The desktop recorded nothing for those, so a task moved to Done at the desk later left the alert on the phone until the app was opened.
+- The phone half (stamping each alert it posts with `at` as its `sentAt`) is the mobile app's own change. Either side alone does nothing: an older phone ignores `at`, and an alert with no stamp is never cleared.
 
 ## Protocol 0.32.0: files from the phone
 

@@ -1129,6 +1129,7 @@ describe('handleReadStream', () => {
     await handleReadStream(fakeRequest({ sessionId: 'sess-1', action: 'subscribe' }), session, context, subscriptions);
 
     sessionManager.emit('data-tap', 'sess-1', 'y'.repeat(300)); // parked on the coalesce timer
+    const exitedAt = Date.now();
     sessionManager.emit('exit', 'sess-1', 0, true);
 
     const calls = (session.sendMessage as ReturnType<typeof vi.fn>).mock.calls;
@@ -1136,8 +1137,10 @@ describe('handleReadStream', () => {
     expect((calls[calls.length - 2][0] as { event: { kind: string } }).event.kind).toBe('terminal');
     expect(calls[calls.length - 1][0]).toEqual({
       type: 'event',
-      event: { kind: 'activity', sessionId: 'sess-1', taskId: 'task-1', payload: { type: 'session-ended', intentional: true } },
+      event: { kind: 'activity', sessionId: 'sess-1', taskId: 'task-1', payload: { type: 'session-ended', intentional: true }, at: expect.any(Number) },
     });
+    // The desktop's clock at the end (protocol 0.31.0): a phone stamps its session-failed alert with it.
+    expect((calls[calls.length - 1][0] as { event: { at: number } }).event.at).toBeGreaterThanOrEqual(exitedAt);
     expect(subscriptions.has('stream:sess-1')).toBe(false);
   });
 
@@ -2101,6 +2104,7 @@ describe('handleReadStream', () => {
         sessionId: 'sess-1',
         taskId: 'task-1',
         payload: { type: 'permission', promptId: 'sess-1:tool-7', pending: true, options: permissionDialogOptions },
+        at: expect.any(Number),
       },
     });
 
@@ -2132,19 +2136,94 @@ describe('handleReadStream', () => {
         .mockResolvedValueOnce('still thinking, no dialog yet')
         .mockResolvedValue(permissionDialogFrame);
       sessionManager.getActivityStatsSnapshot.mockReturnValue({ permissionPending: true, permissionAwaitedToolId: 'tool-7' });
+      const promptSeenAt = Date.now();
       sessionManager.emit('activity', 'sess-1', 'permission', { kind: 'permission' });
       await vi.runAllTimersAsync();
 
-      const permissionPushes = (session.sendMessage as ReturnType<typeof vi.fn>).mock.calls.filter(
-        ([message]) => (message as { event?: { payload?: { type?: string } } }).event?.payload?.type === 'permission',
+      const activityEvents = (session.sendMessage as ReturnType<typeof vi.fn>).mock.calls.map(
+        ([message]) => (message as { event: { payload: { type: string; [field: string]: unknown }; at?: number } }).event,
       );
-      expect(permissionPushes).toHaveLength(1);
-      expect((permissionPushes[0][0] as { event: { payload: unknown } }).event.payload).toEqual({
+      const permissionEvents = activityEvents.filter((event) => event.payload.type === 'permission');
+      expect(permissionEvents).toHaveLength(1);
+      expect(permissionEvents[0].payload).toEqual({
         type: 'permission',
         promptId: 'sess-1:tool-7',
         pending: true,
         options: permissionDialogOptions,
       });
+      // The retry advanced the fake clock, so a clock read at send time would differ from promptSeenAt.
+      expect(Date.now()).toBeGreaterThan(promptSeenAt);
+      // The state and its prompt share one clock read. Both carry the moment the
+      // prompt was seen, not when the retry let it go. A later stamp would land
+      // past the clear the desktop records for it.
+      const stateEvent = activityEvents.find((event) => event.payload.type === 'activity');
+      const permissionEvent = permissionEvents[0];
+      expect(stateEvent?.at).toBe(promptSeenAt);
+      expect(permissionEvent?.at).toBe(promptSeenAt);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('every activity event carries the desktop clock in `at`, and a session event shares one read with the permission change it brings', async () => {
+    vi.useFakeTimers();
+    try {
+      // Seed read, then a revision that adds an assistant message (the preview source).
+      resolveTaskTranscriptMock
+        .mockResolvedValueOnce(liveTranscript(1, [userEntry]))
+        .mockResolvedValue(liveTranscript(2, [userEntry, assistantEntry]));
+      const session = fakeSession();
+      const context = { sessionManager } as unknown as IpcContext;
+      await handleReadStream(fakeRequest({ sessionId: 'sess-1', action: 'subscribe' }), session, context, new SubscriptionRegistry());
+      await vi.advanceTimersByTimeAsync(0);
+
+      const sentActivity = (): Array<{ payload: { type: string; pending?: boolean }; at?: unknown }> =>
+        vi.mocked(session.sendMessage).mock.calls
+          .map((call) => (call[0] as { event?: { kind: string; payload: { type: string; pending?: boolean }; at?: unknown } }).event)
+          .filter((event): event is { kind: string; payload: { type: string; pending?: boolean }; at?: unknown } => event?.kind === 'activity');
+
+      // Usage flush.
+      sessionManager.emit('usage', 'sess-1', usageFixture);
+      await vi.advanceTimersByTimeAsync(2100);
+      // Status change (a resuming flip keeps the feed open).
+      sessionManager.emit('session-changed', 'sess-1', { id: 'sess-1', taskId: 'task-1', status: 'running', resuming: true });
+      // Activity-reason flip of the stopped mark.
+      sessionManager.getActivityReason.mockReturnValue({ kind: 'idle', since: 5 } as never);
+      sessionManager.emit('activity-reason', 'sess-1', 'idle', { kind: 'idle', since: 5, stopped: true });
+      // A session event that brings a permission prompt. The probe retries on a timer, so the clock moves.
+      sessionManager.getActivityStatsSnapshot.mockReturnValue({ permissionPending: true, permissionAwaitedToolId: 'tool-7' });
+      const promptSeenAt = Date.now();
+      sessionManager.emit('event', 'sess-1', { ts: 1, type: 'tool_start' });
+      // Past the probe retry and the transcript coalesce, which also yields the message preview.
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(Date.now()).toBeGreaterThan(promptSeenAt);
+      // A session event that clears the prompt.
+      sessionManager.getActivityStatsSnapshot.mockReturnValue({ permissionPending: false, permissionAwaitedToolId: null });
+      const promptClearedAt = Date.now();
+      sessionManager.emit('event', 'sess-1', { ts: 2, type: 'tool_end' });
+      await vi.advanceTimersByTimeAsync(1000);
+      // The session ends.
+      sessionManager.emit('exit', 'sess-1', 0, true);
+
+      const events = sentActivity();
+      const typesSeen = new Set(events.map((event) => event.payload.type));
+      for (const expectedType of ['usage', 'status', 'activity', 'event', 'permission', 'message-preview', 'session-ended']) {
+        expect(typesSeen.has(expectedType), `no ${expectedType} event was sent`).toBe(true);
+      }
+      for (const event of events) {
+        expect(Number.isFinite(event.at), `${event.payload.type} carries a finite at`).toBe(true);
+      }
+
+      // A session event and the permission change it brought share one clock read, so the
+      // pending:true stamp is the moment the prompt was seen, not when the probe let it go.
+      const sessionEvents = events.filter((event) => event.payload.type === 'event');
+      const permissionEvents = events.filter((event) => event.payload.type === 'permission');
+      expect(sessionEvents).toHaveLength(2);
+      expect(permissionEvents.map((event) => event.payload.pending)).toEqual([true, false]);
+      expect(sessionEvents[0].at).toBe(promptSeenAt);
+      expect(permissionEvents[0].at).toBe(promptSeenAt);
+      expect(sessionEvents[1].at).toBe(promptClearedAt);
+      expect(permissionEvents[1].at).toBe(promptClearedAt);
     } finally {
       vi.useRealTimers();
     }
