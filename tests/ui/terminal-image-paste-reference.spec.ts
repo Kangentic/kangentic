@@ -495,11 +495,18 @@ test.describe('Image paste/drop on a real task terminal - bracketed paste delive
       await expect(page.getByTestId('toast-title').filter({ hasText: 'File not sent' })).toBeVisible({ timeout: 3000 });
       expect(await page.evaluate(() => window.electronAPI.sessions.__writeCalls.length)).toBe(0);
 
-      // Once the prompt is answered, the same drop goes through.
-      await setActivity(page, 'thinking');
-      await dropFiles(page, [{ name: 'screenshot.png', type: 'image/png' }]);
-      const call = await readSingleWrite(page);
-      expect(call.payload).toBe(bracketed('/mock/dropped/screenshot.png'));
+      // Once the prompt is answered, the same drop goes through, to a working
+      // agent and to one waiting at its input. `idle` needs its own drop: the
+      // shared requiresUserInteraction() groups it with `permission`.
+      for (const state of ['thinking', 'idle'] as const) {
+        await page.evaluate(() => {
+          window.electronAPI.sessions.__writeCalls.length = 0;
+        });
+        await setActivity(page, state);
+        await dropFiles(page, [{ name: 'screenshot.png', type: 'image/png' }]);
+        const call = await readSingleWrite(page);
+        expect(call.payload, `drop while ${state}`).toBe(bracketed('/mock/dropped/screenshot.png'));
+      }
     } finally {
       await browser.close();
     }
