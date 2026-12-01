@@ -277,24 +277,21 @@ describe('UploadStore: the copy to a project\'s SSH host', () => {
     expect(hoisted.copyAttachmentsToHost).toHaveBeenCalledTimes(2);
   });
 
-  it('waits for a running host copy before it deletes the folder', async () => {
+  it('answers a discard at once but keeps the folder until a running host copy settles', async () => {
     onHost();
     const copy = deferred<unknown[]>();
     hoisted.copyAttachmentsToHost.mockReturnValue(copy.promise);
     const upload = await finishedUpload();
 
-    let discardSettled = false;
-    const discarding = store.discard(upload.uploadId, 'device-1').then(() => {
-      discardSettled = true;
-    });
+    // A copy over a dropped link outlasts a phone request's budget, so the phone is not held for it.
+    expect(await store.discard(upload.uploadId, 'device-1')).toBe(true);
+    expect(store.resolve(upload.uploadId, 'device-1')).toBeNull();
     // The folder must outlast a real delay while the copy runs, not merely a microtask turn.
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(discardSettled).toBe(false);
     expect(fs.existsSync(upload.folderPath)).toBe(true);
 
     copy.resolve([]);
-    await discarding;
-    expect(fs.existsSync(upload.folderPath)).toBe(false);
+    await expect.poll(() => fs.existsSync(upload.folderPath)).toBe(false);
   });
 });
 
