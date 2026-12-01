@@ -2,14 +2,17 @@
  * The retrieval worker entry's App Nap wiring (`retrieval-worker.ts`): `init`
  * with `appNapHeld: true` begins the worker's own activity, later `appNapHeld`
  * messages end and begin it, a malformed `held` counts as false, and the
- * `appNap.selfCheck` request reaches the activity. koffi is darwin-only, so
- * `createAppNapActivity` is replaced with a fake whose begin and end are spies;
- * the entry is driven through a stand-in `process.parentPort`, as in
- * retrieval-worker-init-thread.test.ts.
+ * `appNap.selfCheck` request reaches the activity. The options the entry hands
+ * the activity carry its state and its failures back to main. koffi is
+ * darwin-only, so `createAppNapActivity` is replaced with a fake whose begin and
+ * end are spies; the entry is driven through a stand-in `process.parentPort`, as
+ * in retrieval-worker-init-thread.test.ts.
  *
  * Red-green: drop `if (message.appNapHeld) workerAppNap.applyHeld(true)` from
  * `initialize` and the first test goes red; make the `appNapHeld` branch pass
- * `message.held` unchecked and the malformed case goes red.
+ * `message.held` unchecked and the malformed case goes red; drop `onStateChange`
+ * from the activity's options (it is optional, so typecheck passes) and the
+ * forwarding case goes red.
  *
  * Tier: Unit.
  */
@@ -18,9 +21,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { checkpointRunner } from '../../src/main/retrieval/worker/checkpoint-runner';
+import type { AppNapActivityOptions } from '../../src/main/platform/app-nap-activity';
 import type { FromWorkerMessage } from '../../src/main/retrieval/worker/protocol';
 
-const { fakeActivity } = vi.hoisted(() => ({
+const { fakeActivity, built } = vi.hoisted(() => ({
   fakeActivity: {
     begin: vi.fn(),
     end: vi.fn(),
@@ -28,17 +32,22 @@ const { fakeActivity } = vi.hoisted(() => ({
     prepare: async () => {},
     selfCheck: vi.fn(async () => ({ outcome: 'passed' as const, errorName: null })),
   },
+  built: { options: null as AppNapActivityOptions | null },
 }));
 
 vi.mock('../../src/main/platform/app-nap-activity', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/platform/app-nap-activity')>()),
-  createAppNapActivity: () => fakeActivity,
+  createAppNapActivity: (options: AppNapActivityOptions) => {
+    built.options = options;
+    return fakeActivity;
+  },
 }));
 
 type PortListener = (event: { data: unknown }) => void;
 
 let messageListener: PortListener | null = null;
 let directory: string;
+const posted: FromWorkerMessage[] = [];
 const replies = new Map<number, (reply: FromWorkerMessage) => void>();
 
 const originalConsole = { log: console.log, info: console.info, warn: console.warn, error: console.error };
@@ -52,6 +61,7 @@ beforeAll(async () => {
         if (eventName === 'message') messageListener = listener;
       },
       postMessage: (message: FromWorkerMessage) => {
+        posted.push(message);
         if (message.type === 'reply') replies.get(message.id)?.(message);
       },
     },
@@ -87,6 +97,17 @@ describe('retrieval worker entry: its App Nap hold', () => {
     send({ type: 'appNapHeld', held: 'yes' });
     expect(fakeActivity.end).toHaveBeenCalledTimes(2);
     expect(fakeActivity.begin).toHaveBeenCalledTimes(2);
+  });
+
+  // Without these, every crash record reads app_nap=unreported and a failed activity never
+  // reaches main (Sentry DESKTOP-63 is triaged on both).
+  it('posts the activity\'s state changes and failures to main', () => {
+    if (!built.options) throw new Error('the worker entry built no App Nap activity');
+    built.options.onStateChange?.('held');
+    expect(posted).toContainEqual({ type: 'appNapState', state: 'held' });
+
+    built.options.reporter.report(new TypeError('begin failed'), { tags: { stage: 'begin' } });
+    expect(posted).toContainEqual({ type: 'handledError', code: 'app_nap_begin', errorName: 'TypeError' });
   });
 
   it('answers the appNap.selfCheck request with its own activity\'s result', async () => {
