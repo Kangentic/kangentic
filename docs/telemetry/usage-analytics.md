@@ -162,7 +162,7 @@ Profiles. Column names and task content never leave the machine.
 
 `settings_snapshot` answers "what are people actually running with", the question that changes a
 default; a stream of setting-changed events would only say what was touched. It carries only the
-settings that differ from their default, from a fixed allowlist of fifteen global settings
+settings that differ from their default, from a fixed allowlist of sixteen global settings
 (`SETTINGS_SNAPSHOT_ALLOWLIST` in `src/main/analytics/settings-snapshot.ts`): `knowledgeGraph.indexingEnabled`,
 `knowledgeGraph.enabled`, `knowledgeGraph.localModel`, `knowledgeGraph.acceleration`,
 `agent.maxConcurrentSessions` (bucketed `1-3` / `4-7` / `8` / `9-12` / `13-16` / `17+`),
@@ -170,7 +170,7 @@ settings that differ from their default, from a fixed allowlist of fifteen globa
 (bucketed `0` / `1-15` / `16-29` / `30` / `31-60` / `61+`), `browserAutomation.enabled`, `browserAutomation.allowEval`,
 `browserAutomation.restrictNavigationToLocalhost` (sent as `browserAutomation.localhostOnly`,
 since Aptabase rejects the whole event for a key over 40 characters), `mobileBridge.relayMode`,
-`dictation.language`, `windowLightDismiss`, and `animationsEnabled`. Property keys are the
+`dictation.language`, `windowLightDismiss`, `animationsEnabled`, and `autoUpdate`. Property keys are the
 settings-registry ids. Every listed setting is global-scoped, so there is always a value to read
 with no project open; `agent.executionMode` is project-scoped and deliberately absent. The
 allowlist is a security control before it is a budget one: the global config also holds server
