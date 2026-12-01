@@ -7,19 +7,28 @@ import { useUpdaterStore } from '../stores/updater-store';
 import { newUpdateToastDecision, shouldShowUpdatedToast } from '../lib/should-show-updated-toast';
 import { reportRendererFailure } from '../utils/renderer-failure';
 
-// This guard must SURVIVE Fast Refresh rather than reset with it: the team
-// dogfoods from `npm start`, and a per-refresh reset would toast "Updated to"
-// again on every renderer edit. The persisted config marker is the durable
-// guard; this only closes the async gap between the toast and that write.
+interface UpdateToastModuleState {
+  /** The launch check for "Updated to" has run. */
+  updatedToastEvaluated: boolean;
+  /** The pending version the "A new update" toast last told about, before its config write lands. */
+  toldPendingVersion: string | null;
+}
+
+// These guards must SURVIVE Fast Refresh rather than reset with it: the team
+// dogfoods from `npm start`, and a per-refresh reset would toast again on every
+// renderer edit. The persisted config markers are the durable guards; these
+// close the async gap between a toast and its write. The object lives in
+// `import.meta.hot.data` from the start, not in a dispose stash: Vite runs a
+// dispose only for the module that accepts the update, and this plain module
+// is re-evaluated on the way to App.tsx's boundary.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-let updatedToastEvaluated: boolean = import.meta.hot?.data?.updatedToastEvaluated ?? false;
+const toastModuleState: UpdateToastModuleState = import.meta.hot?.data?.updateToastModuleState
+  ?? { updatedToastEvaluated: false, toldPendingVersion: null };
 
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 if (import.meta.hot) {
   // @ts-expect-error -- Vite handles import.meta.hot
-  import.meta.hot.dispose((data: Record<string, unknown>) => {
-    data.updatedToastEvaluated = updatedToastEvaluated;
-  });
+  import.meta.hot.data.updateToastModuleState = toastModuleState;
 }
 
 function openUpdatesPage(): void {
@@ -48,8 +57,12 @@ export function useUpdateToasts(): void {
 
   // A new update is ready.
   useEffect(() => {
-    const decision = newUpdateToastDecision({ configLoading, phase, pendingVersion, lastSeenReleaseNotesVersion, pageOpen });
+    // Told already this run, while the config write is still on its way: a
+    // dismissed toast stays dismissed.
+    const lastTold = toastModuleState.toldPendingVersion ?? lastSeenReleaseNotesVersion;
+    const decision = newUpdateToastDecision({ configLoading, phase, pendingVersion, lastSeenReleaseNotesVersion: lastTold, pageOpen });
     if (decision === 'none' || !pendingVersion) return;
+    toastModuleState.toldPendingVersion = pendingVersion;
 
     if (decision === 'toast') {
       const version = pendingVersion;
@@ -89,10 +102,10 @@ export function useUpdateToasts(): void {
 
   // After the restart that installed an update.
   useEffect(() => {
-    if (updatedToastEvaluated) return;
+    if (toastModuleState.updatedToastEvaluated) return;
     const decision = shouldShowUpdatedToast({ appVersion, configLoading, lastWhatsNewShownVersion });
     if (decision === 'wait') return;
-    updatedToastEvaluated = true;
+    toastModuleState.updatedToastEvaluated = true;
     if (decision !== 'open' || appVersion === null) return;
 
     const version = appVersion;

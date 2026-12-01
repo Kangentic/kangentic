@@ -54,6 +54,14 @@ describe('parseReleaseSections', () => {
     expect(sections).toEqual([{ key: 'unknown', title: '', items: ['One', 'Two'] }]);
   });
 
+  it('keeps a title that ends in # and strips a closing hash run after a space', () => {
+    const sections = parseReleaseSections('## C#\n- One\n## Fixes ##\n- Two');
+    expect(sections.map((section) => [section.key, section.title])).toEqual([
+      ['fixes', 'Fixes'],
+      ['unknown', 'C#'],
+    ]);
+  });
+
   it('counts each section for a collapsed release row', () => {
     const counts = releaseSectionCounts(parseReleaseSections("## What's New\n- a\n- b\n## Bug Fixes\n- c"));
     expect(counts).toEqual({ features: 2, fixes: 1 });

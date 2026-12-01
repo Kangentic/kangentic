@@ -23,7 +23,6 @@ msgctxt "updates page header switch"
 msgid "Automatic updates"
 msgstr "Automatyczne aktualizacje"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -40,7 +39,6 @@ msgstr "Nie można zainstalować"
 msgid "Cancel"
 msgstr "Anuluj"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -92,14 +90,12 @@ msgstr "Pobieranie wersji {version}"
 msgid "Earlier releases"
 msgstr "Wcześniejsze wydania"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
 msgid "Features"
 msgstr "Funkcje"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -141,7 +137,6 @@ msgstr "Jeszcze nie sprawdzono"
 msgid "Older releases on GitHub"
 msgstr "Starsze wydania w serwisie GitHub"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"

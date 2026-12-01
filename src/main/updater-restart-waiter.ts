@@ -36,11 +36,13 @@ export function countWorkingLocalAgents(reader: WorkingAgentReader, startsInFlig
 }
 
 /**
- * The session manager's events after which the count can change. The SSH host
- * program update watches the same set (`SAFE_POINT_EVENTS` in remote-hosting.ts):
- * `activity` and `turn-ended` for a turn, `session-changed` for a status, and
- * `exit` and `session-removed` because a crash or a removal mid-turn leaves no
- * idle edge behind.
+ * The session manager's events after which the count can change: `activity`
+ * and `turn-ended` for a turn, `session-changed` for a status, and `exit` and
+ * `session-removed` because a crash or a removal mid-turn leaves no idle edge
+ * behind. Close to the SSH host program update's `SAFE_POINT_EVENTS`
+ * (remote-hosting.ts), which also hears `event` and not `exit`. Not every change
+ * emits one of these (a draft deleted, a start aborted), so the waiter also
+ * looks again every `RESTART_RECOUNT_MS` while an agent still counts.
  */
 export const AGENT_ACTIVITY_EVENTS = ['activity', 'turn-ended', 'session-changed', 'exit', 'session-removed'] as const;
 
@@ -71,13 +73,21 @@ export interface AgentActivitySource {
  */
 export const RESTART_SETTLE_MS = 3000;
 
+/**
+ * How often the waiter counts again while an agent still counts, for the changes
+ * no session event announces: a start aborted before its PTY, a start whose
+ * progress entry expired, a draft deleted, a background shell ending.
+ */
+export const RESTART_RECOUNT_MS = 5000;
+
 export interface RestartWaiterOptions {
   agents: AgentActivitySource;
-  /** The count changed while waiting: how many agents still work. */
+  /** The count changed while waiting: how many agents still work (never 0). */
   onWorkingCount(count: number): void;
   /** Every agent stayed idle through the settle: restart now. */
   onAllIdle(): void;
   settleMs?: number;
+  recountMs?: number;
 }
 
 /**
@@ -88,12 +98,15 @@ export interface RestartWaiterOptions {
 export class RestartWaiter {
   private detach: (() => void) | null = null;
   private settleTimer: ReturnType<typeof setTimeout> | null = null;
+  private recountTimer: ReturnType<typeof setTimeout> | null = null;
   private recountQueued = false;
   private lastCount: number | null = null;
   private readonly settleMs: number;
+  private readonly recountMs: number;
 
   constructor(private readonly options: RestartWaiterOptions) {
     this.settleMs = options.settleMs ?? RESTART_SETTLE_MS;
+    this.recountMs = options.recountMs ?? RESTART_RECOUNT_MS;
   }
 
   get isWaiting(): boolean {
@@ -111,6 +124,7 @@ export class RestartWaiter {
     this.detach?.();
     this.detach = null;
     this.clearSettle();
+    this.clearRecountTimer();
     this.recountQueued = false;
   }
 
@@ -125,14 +139,16 @@ export class RestartWaiter {
 
   private recount(): void {
     const count = this.options.agents.countWorking();
-    if (count !== this.lastCount) {
-      this.lastCount = count;
-      this.options.onWorkingCount(count);
-    }
+    // Zero is not reported: the page would read "0 agents are still working"
+    // through the settle, and the restart follows it.
+    if (count !== this.lastCount && count > 0) this.options.onWorkingCount(count);
+    this.lastCount = count;
     if (count > 0) {
       this.clearSettle();
+      this.armRecountTimer();
       return;
     }
+    this.clearRecountTimer();
     if (this.settleTimer) return;
     this.settleTimer = setTimeout(() => {
       this.settleTimer = null;
@@ -150,6 +166,20 @@ export class RestartWaiter {
     if (!this.settleTimer) return;
     clearTimeout(this.settleTimer);
     this.settleTimer = null;
+  }
+
+  private armRecountTimer(): void {
+    if (this.recountTimer) return;
+    this.recountTimer = setTimeout(() => {
+      this.recountTimer = null;
+      this.queueRecount();
+    }, this.recountMs);
+  }
+
+  private clearRecountTimer(): void {
+    if (!this.recountTimer) return;
+    clearTimeout(this.recountTimer);
+    this.recountTimer = null;
   }
 }
 

@@ -28,6 +28,7 @@ import {
 import { linuxInstallCommand } from './updater-linux-command';
 import { createReleaseHistory, type ReleaseHistory } from './updater-release-history';
 import { setAutoUpdateSettingListener } from './updater-setting';
+import { RELEASES_PAGE_URL, releasePageUrl } from '../shared/release-urls';
 
 /** How often a running app looks for a release (task #1264, decision 1A). */
 export const CHECK_INTERVAL_MS = 15 * 60 * 1000;
@@ -38,8 +39,6 @@ const RETRY_DELAY_MS = 30_000; // 30 seconds before retry
  * check asks for none: a resume and an unlock usually land together.
  */
 export const CHECK_DEDUPE_MS = 60_000;
-
-const RELEASES_PAGE_URL = 'https://github.com/Kangentic/kangentic/releases';
 
 let checkTimeout: ReturnType<typeof setTimeout> | null = null;
 let checkInterval: ReturnType<typeof setInterval> | null = null;
@@ -60,13 +59,16 @@ export interface UpdaterDeps {
 
 let updaterDeps: UpdaterDeps | null = null;
 
-/** The updater's state as the Updates page and the rail draw it. */
-let status: UpdateStatus = {
-  phase: 'idle',
-  passwordRequired: process.platform === 'linux',
-  supported: false,
-};
+/** The status a run starts with: no check yet, and no updater until init proves one. */
+function freshStatus(): UpdateStatus {
+  return { phase: 'idle', passwordRequired: process.platform === 'linux', supported: false };
+}
 
+/** The updater's state as the Updates page and the rail draw it. */
+let status: UpdateStatus = freshStatus();
+
+/** Set once an update has finished downloading and is waiting for a quit. */
+let updateDownloaded = false;
 /** The package the last download left, for the Linux install command. */
 let downloadedFile: string | null = null;
 /** The check in flight, so a second ask joins it. */
@@ -778,11 +780,6 @@ function notifyUpdateBlocked(message: LocalizedText, remedy: BlockedRemedy = {})
   });
 }
 
-/** The release page for `version`, or the releases list when none is known. */
-function releasePageUrl(version: string | undefined): string {
-  return version ? `${RELEASES_PAGE_URL}/tag/v${version}` : RELEASES_PAGE_URL;
-}
-
 /**
  * Check now, unless a check is in flight (join it) or one settled under
  * `CHECK_DEDUPE_MS` ago and this ask is not the user's own.
@@ -790,18 +787,21 @@ function releasePageUrl(version: string | undefined): string {
 export function requestUpdateCheck(reason: 'schedule' | 'wake' | 'network' | 'manual'): Promise<void> {
   if (!status.supported) return Promise.resolve();
   if (checkInFlight) return checkInFlight;
-  if (reason !== 'manual' && reason !== 'schedule' && Date.now() - lastCheckSettledAt < CHECK_DEDUPE_MS) {
+  // A click and the timer always check; a wake, an unlock or the network coming back is deduped.
+  const alwaysChecks = reason === 'manual' || reason === 'schedule';
+  if (!alwaysChecks && Date.now() - lastCheckSettledAt < CHECK_DEDUPE_MS) {
     return Promise.resolve();
   }
   console.log(`[UPDATER] Checking for updates (${reason})...`);
   const phaseBefore = status.phase;
+  const phaseAfterFailedCheck: UpdatePhase = phaseBefore === 'checking' ? 'idle' : phaseBefore;
   checkInFlight = checkWithRetry().finally(() => {
     checkInFlight = null;
     lastCheckSettledAt = Date.now();
     // A check that failed both tries leaves no event behind, so put the phase back.
     setStatus({
       lastCheckedAt: new Date().toISOString(),
-      ...(status.phase === 'checking' ? { phase: phaseBefore === 'checking' ? 'idle' : phaseBefore } : {}),
+      ...(status.phase === 'checking' ? { phase: phaseAfterFailedCheck } : {}),
     });
   });
   return checkInFlight;
@@ -839,6 +839,9 @@ function cancelRestart(): void {
  */
 function autoRestartIfIdle(): void {
   if (!updaterDeps || !updateDownloaded) return;
+  // The cheap gates first: the idle time and the agent count are read only
+  // once nothing else rules the restart out.
+  if (status.phase !== 'ready' || status.passwordRequired || !updaterDeps.isAutoUpdateEnabled()) return;
   const restart = shouldAutoRestart({
     phase: status.phase,
     autoUpdateEnabled: updaterDeps.isAutoUpdateEnabled(),
@@ -918,9 +921,6 @@ export async function downloadWithRetry(): Promise<void> {
   }
 }
 
-/** Set once an update has finished downloading and is waiting for a quit. */
-let updateDownloaded = false;
-
 /**
  * Quit and run the downloaded update's installer. The one place the app asks
  * for that, so the quit is noted as the update's before it starts: a launch it
@@ -942,7 +942,7 @@ function installAndQuit(): void {
  * the installer silently WITHOUT relaunching, and the installer closes the old
  * instance `app.relaunch()` just started, so Restart now would leave the user
  * with no app at all. Install and relaunch in one step instead: the same call
- * the release-notes modal makes, and it still quits through `before-quit`.
+ * the Updates page's Restart to update makes, and it still quits through `before-quit`.
  * Returns false when nothing installs on quit, and the caller relaunches
  * normally. Linux keeps `autoInstallOnAppQuit` off (see initUpdater), so a
  * restart there never raises the package manager's password prompt.
@@ -980,7 +980,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   updaterDeps = deps ?? null;
   // The status's lifetime is the updater's, and this is where it starts. In
   // production initUpdater runs once per app run, so this is a no-op there.
-  status = { phase: 'idle', passwordRequired: process.platform === 'linux', supported: false };
+  status = freshStatus();
   if (!app.isPackaged) {
     // The Updates page reaches every updater invoke, and the Developer tab can
     // drive its states in dev. Register no-ops so each invoke resolves instead
@@ -1022,7 +1022,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   // We control the download -- don't auto-download on check
   autoUpdater.autoDownload = false;
   // Install pending updates silently when the user quits normally, while
-  // Automatic updates is on (applyAutoUpdateSetting follows the setting).
+  // Automatic updates is on (followAutoUpdateSetting below follows the setting).
   autoUpdater.autoInstallOnAppQuit = true;
 
   // Except on Linux, where "silently" is not available: DebUpdater and
@@ -1093,10 +1093,20 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     // handoff) every 15 minutes. Leave the status as it is.
     if (updateDownloaded && info.version === status.version) return;
     console.log('[UPDATER] Update available, downloading...');
-    if (CHECK_PHASES.has(status.phase)) {
+    const phaseBeforeDownload = status.phase;
+    if (CHECK_PHASES.has(phaseBeforeDownload)) {
       setStatus({ phase: 'downloading', version: info.version, releaseDate: info.releaseDate });
     }
-    void downloadWithRetry();
+    void downloadWithRetry().then(() => {
+      // Both tries failed and nothing downloaded: leave Downloading, so the page
+      // offers Check for updates again. The next check retries the download.
+      if (updateDownloaded || status.phase !== 'downloading') return;
+      setStatus({
+        phase: phaseBeforeDownload === 'checking' ? 'idle' : phaseBeforeDownload,
+        version: undefined,
+        releaseDate: undefined,
+      });
+    });
   });
 
   // When download completes, show it: the rail turns, the toast and the page follow.
@@ -1352,5 +1362,5 @@ export function resetUpdaterStateForTests(): void {
   checkInFlight = null;
   lastCheckSettledAt = 0;
   releaseHistory = null;
-  status = { phase: 'idle', passwordRequired: process.platform === 'linux', supported: false };
+  status = freshStatus();
 }

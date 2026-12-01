@@ -3,27 +3,29 @@ import { AlertTriangle, ChevronDown } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { MarkdownRenderer } from '../MarkdownRenderer';
 import { CountBadge } from '../CountBadge';
-import type { ReleaseSection } from '../../../shared/release-notes-sections';
+import type { ReleaseSection, ReleaseSectionKey } from '../../../shared/release-notes-sections';
 
 /** A section longer than this shows its first `SECTION_PREVIEW_LINES` lines and Show N more. */
-export const SECTION_WHOLE_LIMIT = 6;
-export const SECTION_PREVIEW_LINES = 5;
+const SECTION_WHOLE_LIMIT = 6;
+const SECTION_PREVIEW_LINES = 5;
+
+/** Each section's translated name, for its heading here and a collapsed release's counts. */
+export function useSectionLabels(): Record<ReleaseSectionKey, string> {
+  const { t } = useLingui();
+  return {
+    breaking: t({ message: 'Breaking changes', context: 'release notes section' }),
+    features: t({ message: 'Features', context: 'release notes section' }),
+    fixes: t({ message: 'Fixes', context: 'release notes section' }),
+    other: t({ message: 'Other', context: 'release notes section' }),
+    unknown: t({ message: 'Changes', context: 'release notes section' }),
+  };
+}
 
 function SectionTitle({ section }: { section: ReleaseSection }) {
-  const { t } = useLingui();
-  switch (section.key) {
-    case 'breaking':
-      return <>{t({ message: 'Breaking changes', context: 'release notes section' })}</>;
-    case 'features':
-      return <>{t({ message: 'Features', context: 'release notes section' })}</>;
-    case 'fixes':
-      return <>{t({ message: 'Fixes', context: 'release notes section' })}</>;
-    case 'other':
-      return <>{t({ message: 'Other', context: 'release notes section' })}</>;
-    default:
-      // A heading this build does not know keeps its own words: release notes stay English.
-      return <>{section.title || t({ message: 'Changes', context: 'release notes section' })}</>;
-  }
+  const labels = useSectionLabels();
+  // A heading this build does not know keeps its own words: release notes stay English.
+  if (section.key === 'unknown' && section.title) return <>{section.title}</>;
+  return <>{labels[section.key]}</>;
 }
 
 function Section({ section }: { section: ReleaseSection }) {
@@ -74,8 +76,9 @@ export function ReleaseSections({ sections }: { sections: readonly ReleaseSectio
   }
   return (
     <div className="flex flex-col gap-5" data-testid="release-sections">
-      {sections.map((section) => (
-        <Section key={`${section.key}:${section.title}`} section={section} />
+      {/* Two unknown headings can share a title, so the index keeps keys unique. */}
+      {sections.map((section, index) => (
+        <Section key={`${section.key}:${section.title}:${index}`} section={section} />
       ))}
     </div>
   );

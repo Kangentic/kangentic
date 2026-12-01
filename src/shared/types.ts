@@ -5401,7 +5401,8 @@ export interface AppConfig {
 
   hasCompletedFirstRun: boolean;
   /** The newest PENDING version whose "A new update to Kangentic is available"
-   *  toast has been shown, so it shows once per version and not on every relaunch.
+   *  toast has been shown, or that was pending while the Updates page was open
+   *  and already showed it, so it is told once per version and not on every relaunch.
    *  Empty string until the first update lands. (The name predates the Updates
    *  page, when it recorded the auto-shown release-notes modal.) */
   lastSeenReleaseNotesVersion: string;

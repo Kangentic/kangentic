@@ -15,6 +15,8 @@ import { compareVersions } from '../shared/version-compare';
 export const RELEASES_URL = 'https://api.github.com/repos/kangentic/kangentic/releases?per_page=20';
 
 const PRERELEASE_PATTERN = /-/;
+/** An app release's version: another tag in the repository (`protocol-v1.0.0`) is not one. */
+const RELEASE_VERSION_PATTERN = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 interface GitHubReleaseShape {
   tag_name?: unknown;
@@ -42,8 +44,10 @@ export function parseGitHubReleases(json: unknown, runningVersion: string): Rele
     if (item.draft === true) continue;
     if (item.prerelease === true && !includePrereleases) continue;
     if (typeof item.tag_name !== 'string' || typeof item.published_at !== 'string') continue;
+    const version = versionFromTag(item.tag_name);
+    if (!RELEASE_VERSION_PATTERN.test(version)) continue;
     releases.push({
-      version: versionFromTag(item.tag_name),
+      version,
       publishedAt: item.published_at,
       body: typeof item.body === 'string' ? item.body : '',
     });

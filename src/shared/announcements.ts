@@ -237,9 +237,8 @@ export function parseAnnouncementsFeed(raw: unknown): Announcement[] | null {
 /**
  * Numeric dotted-part version compare; pre-release/build suffixes after '-'
  * or '+' are stripped (0.4.0-beta.1 compares as 0.4.0), missing parts are 0.
- * Local because the only existing helper (`isVersionAtLeast` in
- * src/main/git/git-version.ts) lives in the main process and shared code
- * cannot import it.
+ * Not `compareVersions` in `version-compare.ts`, which sorts a prerelease
+ * before its release: an announcement aimed at 0.4.0 reaches 0.4.0-beta.1 too.
  */
 export function compareVersions(a: string, b: string): -1 | 0 | 1 {
   const numericParts = (version: string): number[] =>

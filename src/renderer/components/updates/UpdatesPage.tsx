@@ -12,7 +12,8 @@ import { IconSlot } from '../IconSlot';
 import { Tooltip } from '../Tooltip';
 import { ToggleSwitch } from '../settings/shared';
 import { ReleaseSections } from './ReleaseSections';
-import { EarlierReleases, FullNotesLink } from './EarlierReleases';
+import { EarlierReleases, FullNotesLink, openReleaseLink } from './EarlierReleases';
+import { reportRendererFailure } from '../../utils/renderer-failure';
 import { UpdateStateIcon, updateNeedsAttention } from './update-state';
 
 const PRIMARY_BUTTON_CLASS = 'flex flex-shrink-0 items-center gap-2 rounded-md bg-accent-emphasis px-4 py-2 text-sm font-medium text-accent-on transition-colors hover:bg-accent';
@@ -106,7 +107,10 @@ function BlockedNotice({ status }: { status: UpdateStatus }) {
             </code>
             <button
               type="button"
-              onClick={() => void navigator.clipboard.writeText(blocked.installCommand ?? '')}
+              onClick={() => {
+                navigator.clipboard.writeText(blocked.installCommand ?? '')
+                  .catch((error: unknown) => { reportRendererFailure('updater', 'copy_install_command', error); });
+              }}
               className="flex flex-shrink-0 items-center gap-1.5 rounded-md border border-edge-input px-2.5 py-1 text-[13px] text-fg-secondary transition-colors hover:border-fg-faint"
               data-testid="updates-copy-command"
             >
@@ -119,7 +123,7 @@ function BlockedNotice({ status }: { status: UpdateStatus }) {
       {blocked.downloadUrl && (
         <button
           type="button"
-          onClick={() => void window.electronAPI.shell.openExternal(blocked.downloadUrl ?? '')}
+          onClick={() => openReleaseLink(blocked.downloadUrl ?? '')}
           className="flex w-fit items-center gap-1.5 text-sm text-accent-fg hover:underline"
           data-testid="updates-download-link"
         >
@@ -175,9 +179,10 @@ export function UpdatesPage() {
   const autoUpdate = useConfigStore((state) => state.config.autoUpdate !== false);
   const statusBarVisible = useConfigStore((state) => state.config.statusBarVisible !== false);
 
-  // Structural Escape (the documented dialog-Escape exception to the
-  // keybindings registry). Bubble phase so a popover's capture-phase Escape
-  // wins first; gated so the Settings drawer stacked above keeps its own.
+  // Escape closes the page, as it closes Announcements and Usage: a page's own
+  // dismissal, like a dialog's, not a rebindable shortcut. Bubble phase so a
+  // popover's capture-phase Escape wins first; gated so the Settings drawer
+  // stacked above keeps its own.
   useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
@@ -188,9 +193,9 @@ export function UpdatesPage() {
     return () => document.removeEventListener('keydown', handleEscape);
   }, [closePage]);
 
-  // Loads once per run, and again once a release newer than the list arrives
-  // (the store resets the list to idle then). A failed load stays failed until
-  // then, so a network error never loops.
+  // Loads once per run, and again once per pending version the list does not
+  // hold (the store resets the list to idle then). A failed load is tried again
+  // when the page reopens or such a version arrives, never in a loop.
   const historyState = history.state;
   useEffect(() => {
     if (historyState === 'idle') void loadHistory();
@@ -225,7 +230,10 @@ export function UpdatesPage() {
             <Trans context="updates page header switch">Automatic updates</Trans>
             <ToggleSwitch
               checked={autoUpdate}
-              onChange={(value) => void useConfigStore.getState().updateConfig({ autoUpdate: value })}
+              onChange={(value) => {
+                useConfigStore.getState().updateConfig({ autoUpdate: value })
+                  .catch((error: unknown) => { reportRendererFailure('config', 'auto_update', error); });
+              }}
               ariaLabel={t({ message: 'Automatic updates', context: 'updates page header switch' })}
               testId="updates-auto-update-switch"
             />

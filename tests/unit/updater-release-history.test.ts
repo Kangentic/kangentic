@@ -4,6 +4,8 @@
  * list must not be fetched again on every page open (GitHub allows an
  * unauthenticated client 60 requests an hour).
  */
+import * as fs from 'fs';
+import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import { RELEASES_URL, createReleaseHistory, parseGitHubReleases, versionFromTag } from '../../src/main/updater-release-history';
 import { compareVersions } from '../../src/shared/version-compare';
@@ -24,6 +26,37 @@ describe('parseGitHubReleases', () => {
 
   it('includes prereleases for a prerelease build', () => {
     expect(parseGitHubReleases(RELEASES, '0.67.0-beta.0').map((release) => release.version)).toContain('0.67.0-beta.1');
+  });
+
+  it('parses the real GitHub API shape, newest first, ignoring the fields it does not use', () => {
+    const fixture: unknown = JSON.parse(
+      fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'github-releases.json'), 'utf-8'),
+    );
+    const releases = parseGitHubReleases(fixture, '0.65.0');
+    expect(releases).toHaveLength(2);
+    expect(releases.map((release) => release.version)).toEqual(['0.66.0', '0.65.0']);
+    expect(releases[0].publishedAt).toBe('2026-11-30T14:47:21Z');
+    expect(releases[1].publishedAt).toBe('2026-11-28T05:12:18Z');
+    expect(releases[0].body).toContain('## Breaking Changes');
+    expect(releases[1].body).toContain('## Bug Fixes');
+    expect(Object.keys(releases[0]).sort()).toEqual(['body', 'publishedAt', 'version']);
+  });
+
+  it('skips a tag that is not an app version', () => {
+    const releases = parseGitHubReleases([
+      { tag_name: 'protocol-v1.0.0', published_at: '2026-11-30T10:00:00Z', body: 'x', draft: false, prerelease: false },
+      { tag_name: 'nightly', published_at: '2026-11-30T10:00:00Z', body: 'x', draft: false, prerelease: false },
+      { tag_name: 'v0.66.0', published_at: '2026-11-30T10:00:00Z', body: 'x', draft: false, prerelease: false },
+    ], '0.65.0');
+    expect(releases.map((release) => release.version)).toEqual(['0.66.0']);
+  });
+
+  it('orders prereleases by their numbers, beta.2 before beta.10, for a prerelease build', () => {
+    const releases = parseGitHubReleases([
+      { tag_name: 'v0.66.0-beta.2', published_at: '2026-11-29T10:00:00Z', body: '', draft: false, prerelease: true },
+      { tag_name: 'v0.66.0-beta.10', published_at: '2026-11-30T10:00:00Z', body: '', draft: false, prerelease: true },
+    ], '0.66.0-beta.1');
+    expect(releases.map((release) => release.version)).toEqual(['0.66.0-beta.10', '0.66.0-beta.2']);
   });
 
   it('answers an empty list for a body that is not a release array', () => {

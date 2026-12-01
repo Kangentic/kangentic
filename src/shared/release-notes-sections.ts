@@ -42,7 +42,8 @@ export function sectionKeyForHeading(heading: string): ReleaseSectionKey {
   return HEADING_KEYS[normalized] ?? 'unknown';
 }
 
-const HEADING_PATTERN = /^#{1,6}\s+(.*?)\s*#*\s*$/;
+// A closing `#` run counts only after a space, as in CommonMark, so `## C#` keeps its `#`.
+const HEADING_PATTERN = /^#{1,6}\s+(.*?)(?:\s+#+)?\s*$/;
 const ITEM_PATTERN = /^\s{0,3}[-*+]\s+(.*)$/;
 
 export function parseReleaseSections(markdown: string): ReleaseSection[] {
