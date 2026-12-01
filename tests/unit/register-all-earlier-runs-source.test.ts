@@ -42,7 +42,13 @@ const {
   mockGetEarlierRunToolTotals,
   mockFillEarlierRunResultTokens,
   constructedRepositories,
+  mockNotScheduledMark,
+  mockNotScheduledSince,
+  mockSetHostSchedulingGapSource,
 } = vi.hoisted(() => ({
+  mockNotScheduledMark: vi.fn(),
+  mockNotScheduledSince: vi.fn(),
+  mockSetHostSchedulingGapSource: vi.fn(),
   mockHandle: vi.fn(),
   mockOn: vi.fn(),
   mockSetEarlierRunsSource: vi.fn(),
@@ -149,8 +155,18 @@ vi.mock('../../src/main/pty/session-manager', async () => {
   };
 });
 // The real transport forks the pty host utility process.
+// The scheduling-gap methods are kept so the source register-all.ts builds over
+// them can be driven (the last describe block below).
 vi.mock('../../src/main/pty/host/utility-pty-host-transport', () => ({
-  UtilityPtyHostTransport: class { start = vi.fn(); },
+  UtilityPtyHostTransport: class {
+    start = vi.fn();
+    notScheduledMark = mockNotScheduledMark;
+    notScheduledSince = mockNotScheduledSince;
+  },
+}));
+vi.mock('../../src/main/pty/host/host-scheduling-gap', () => ({
+  setHostSchedulingGapSource: mockSetHostSchedulingGapSource,
+  hostSchedulingGap: { mark: vi.fn(), since: vi.fn() },
 }));
 vi.mock('../../src/main/agent/adapters/claude/detector', () => ({
   ClaudeDetector: class { detect = vi.fn(); },
@@ -270,6 +286,11 @@ function buildSession(overrides: Partial<Session> = {}): Session {
 describe('registerAllIpc earlier-runs source', () => {
   let source: EarlierRunsSource;
   let sessionManagerFromContext: unknown;
+  interface GapSourceUnderTest {
+    mark: () => unknown;
+    since: (mark: unknown) => unknown;
+  }
+  let gapSource: GapSourceUnderTest;
 
   beforeAll(async () => {
     const { registerAllIpc, getSessionManager } = await import('../../src/main/ipc/register-all');
@@ -279,6 +300,8 @@ describe('registerAllIpc earlier-runs source', () => {
     expect(mockSetEarlierRunsSource, 'registerAllIpc must wire an earlier-runs source into the SessionManager').toHaveBeenCalledTimes(1);
     source = mockSetEarlierRunsSource.mock.calls[0][0] as EarlierRunsSource;
     sessionManagerFromContext = getSessionManager();
+    expect(mockSetHostSchedulingGapSource, 'registerAllIpc must wire a scheduling gap source').toHaveBeenCalledTimes(1);
+    gapSource = mockSetHostSchedulingGapSource.mock.calls[0][0] as GapSourceUnderTest;
   }, 30000);
 
   beforeEach(() => {
@@ -343,6 +366,21 @@ describe('registerAllIpc earlier-runs source', () => {
       source.readToolTotals(buildSession({ id: 'session-4', taskId: 'task-4', isolatedSwimlaneId: null }));
 
       expect(mockGetEarlierRunToolTotals).toHaveBeenCalledWith('task-4', null, 'session-4');
+    });
+  });
+
+  // A usage read whose CLI timed out is counted, not reported, when the host's watchdog says
+  // the OS did not run it (DESKTOP-4E). That needs register-all.ts to hand the gap source the
+  // pty host transport's own two methods: without it the source stays on its unknown default.
+  describe('host scheduling gap source', () => {
+    it('is set once, and its mark and since are the pty host transport\'s notScheduledMark and notScheduledSince', () => {
+      const markFromTransport = { tail: null, seen: 3 };
+      mockNotScheduledMark.mockReturnValue(markFromTransport);
+      mockNotScheduledSince.mockReturnValue('yes');
+
+      expect(gapSource.mark()).toBe(markFromTransport);
+      expect(gapSource.since(markFromTransport)).toBe('yes');
+      expect(mockNotScheduledSince).toHaveBeenCalledWith(markFromTransport);
     });
   });
 
