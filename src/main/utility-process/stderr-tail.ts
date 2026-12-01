@@ -74,6 +74,8 @@ export class StderrTail implements StderrSource {
   private text = '';
   /** Watchdog lines a trim or `clear` dropped, for `watchdogLinesSeen`. */
   private watchdogLinesDropped = 0;
+  /** Not-scheduled lines a trim or `clear` dropped, for `notScheduledLinesSeen`. */
+  private notScheduledLinesDropped = 0;
   /** True from `captureWorkerStderr` attaching a stream until that stream
    *  ends or closes. */
   private streamOpen = false;
@@ -148,6 +150,14 @@ export class StderrTail implements StderrSource {
     return this.watchdogLinesDropped + watchdogLineCount(this.text);
   }
 
+  /** Every not-scheduled line this tail was ever given, the ones a trim or
+   *  `clear` dropped included. It never goes down, so a caller that counts
+   *  before and after a timer's window sees a gap the process's own watchdog
+   *  wrote inside it, even when a trim took an older line with it. */
+  notScheduledLinesSeen(): number {
+    return this.notScheduledLinesDropped + notScheduledLineCount(this.text);
+  }
+
   /** The retained text, home directory redacted, trailing whitespace dropped. */
   snapshot(): string {
     return redactHomeDirectory(this.text, this.homeDirectory, this.caseInsensitiveHome).trimEnd();
@@ -155,6 +165,7 @@ export class StderrTail implements StderrSource {
 
   clear(): void {
     this.watchdogLinesDropped += watchdogLineCount(this.text);
+    this.notScheduledLinesDropped += notScheduledLineCount(this.text);
     this.text = '';
   }
 
@@ -162,6 +173,7 @@ export class StderrTail implements StderrSource {
     let bytes = Buffer.byteLength(this.text, 'utf8');
     if (bytes <= this.maxBytes) return;
     const watchdogLinesBefore = watchdogLineCount(this.text);
+    const notScheduledLinesBefore = notScheduledLineCount(this.text);
     while (bytes > this.maxBytes) {
       const newlineIndex = this.text.indexOf('\n');
       if (newlineIndex !== -1 && newlineIndex < this.text.length - 1) {
@@ -184,6 +196,7 @@ export class StderrTail implements StderrSource {
       bytes = Buffer.byteLength(this.text, 'utf8');
     }
     this.watchdogLinesDropped += watchdogLinesBefore - watchdogLineCount(this.text);
+    this.notScheduledLinesDropped += notScheduledLinesBefore - notScheduledLineCount(this.text);
   }
 }
 
@@ -281,8 +294,16 @@ export const EVENT_LOOP_HELD_PHRASE = 'event loop held';
  *  both threads, was not run, which is not a held loop. Deliberately shares no
  *  words with `EVENT_LOOP_HELD_PHRASE`, so `watchdogLineCount` and
  *  `watchdogLine` never count it: the pty host's late-beat check and the
- *  retrieval client's checkpoint hold read only held lines (Sentry DESKTOP-43). */
+ *  retrieval client's checkpoint hold read only held lines (Sentry DESKTOP-43).
+ *  `notScheduledLineCount` counts it on its own, for the timers that treat a
+ *  gap the process reported as scheduling (Sentry DESKTOP-63 on 0.67.0). */
 export const PROCESS_NOT_SCHEDULED_PHRASE = 'process not scheduled for';
+
+/** How many not-scheduled lines a stderr tail holds. A caller deciding whether a
+ *  gap landed inside a window counts with `StderrTail.notScheduledLinesSeen`. */
+export function notScheduledLineCount(tail: string): number {
+  return phraseCount(tail, PROCESS_NOT_SCHEDULED_PHRASE);
+}
 
 /** How many watchdog lines a stderr tail holds. A caller that counts before and
  *  after a stall can tell a line the stall wrote from an older one still in the
@@ -290,11 +311,15 @@ export const PROCESS_NOT_SCHEDULED_PHRASE = 'process not scheduled for';
  *  That only costs a label (the heartbeat report's `heldStep`); a caller that
  *  decides whether to report at all counts with `StderrTail.watchdogLinesSeen`. */
 export function watchdogLineCount(tail: string): number {
+  return phraseCount(tail, EVENT_LOOP_HELD_PHRASE);
+}
+
+function phraseCount(tail: string, phrase: string): number {
   let count = 0;
-  let index = tail.indexOf(EVENT_LOOP_HELD_PHRASE);
+  let index = tail.indexOf(phrase);
   while (index !== -1) {
     count += 1;
-    index = tail.indexOf(EVENT_LOOP_HELD_PHRASE, index + EVENT_LOOP_HELD_PHRASE.length);
+    index = tail.indexOf(phrase, index + phrase.length);
   }
   return count;
 }

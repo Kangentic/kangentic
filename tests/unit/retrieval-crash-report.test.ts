@@ -121,10 +121,11 @@ describe('RetrievalClient crash reporting, end to end through the restart policy
       });
       expect(contexts.utility_process.crashes).toEqual([
         // The fake child never emitted Electron's spawn event, and its timer fired on time.
-        // It never said its App Nap state either, so it reads unreported, not none.
-        'ready_timeout spawned=no ready_timer_late=on_time app_nap=unreported',
+        // It never said its App Nap state either, so it reads unreported, not none. Neither
+        // worker wrote a `process not scheduled` line, so neither timer was re-armed for a gap.
+        'ready_timeout spawned=no ready_timer_late=on_time worker_gap=no app_nap=unreported',
         'exit code=3 app_nap=unreported',
-        'request_timeout method=projects.summaries pending=summary.candidates(2) request_timer_late=on_time app_nap=held watchdog="event loop held 31 s in index.rebuild"',
+        'request_timeout method=projects.summaries pending=summary.candidates(2) request_timer_late=on_time worker_gap=no app_nap=held watchdog="event loop held 31 s in index.rebuild"',
       ]);
       expect(contexts.utility_process.stderrTail).toBe('event loop held 31 s in index.rebuild');
       expect(contexts.utility_process.appNapActivity).toBe('held');

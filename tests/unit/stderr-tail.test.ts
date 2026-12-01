@@ -118,6 +118,36 @@ describe('StderrTail', () => {
       expect(tail.watchdogLinesSeen()).toBe(2);
     });
   });
+
+  // The retrieval timers and the heartbeat count these to tell a gap the OS gave a worker from
+  // a held loop (Sentry DESKTOP-63 and DESKTOP-43 on 0.67.0). One worker wrote six into the tail.
+  describe('notScheduledLinesSeen', () => {
+    const GAP_LINE = '[retrieval-worker] process not scheduled for 6 s\n';
+    const HELD_LINE = '[retrieval-worker] event loop held 5 s in a\n';
+
+    it('never goes down when a trim or clear() drops a not-scheduled line', () => {
+      const tail = makeTail(64);
+      tail.append(GAP_LINE);
+      expect(tail.notScheduledLinesSeen()).toBe(1);
+
+      tail.append(`${'z'.repeat(60)}\n`);
+      expect(tail.snapshot(), 'the retained text lost the line').not.toContain('not scheduled');
+      expect(tail.notScheduledLinesSeen()).toBe(1);
+
+      tail.append(GAP_LINE);
+      tail.clear();
+      expect(tail.notScheduledLinesSeen()).toBe(2);
+    });
+
+    it('counts apart from held lines, which keep their own count', () => {
+      const tail = makeTail();
+      tail.append(GAP_LINE);
+      tail.append(HELD_LINE);
+      tail.append(GAP_LINE);
+      expect(tail.notScheduledLinesSeen()).toBe(2);
+      expect(tail.watchdogLinesSeen()).toBe(1);
+    });
+  });
 });
 
 describe('redactHomeDirectory', () => {

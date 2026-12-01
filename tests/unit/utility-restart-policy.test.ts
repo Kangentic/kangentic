@@ -453,6 +453,24 @@ describe('UtilityRestartPolicy', () => {
       expect((error as Error).message).toBe('kangentic-test-worker worker exited repeatedly (exit code unknown)');
     });
 
+    // Sentry DESKTOP-63 on 0.67.0: a timer re-arms once when the worker's own watchdog says the
+    // OS did not run it, so a crash line has to say whether a gap came before it.
+    it('says on the line whether the worker reported a scheduling gap, before app_nap', () => {
+      const { policy, clock } = makePolicy();
+      policy.recordCrash(null, undefined, { cause: 'ready_timeout', spawned: true, readyTimerLate: 'on_time', workerNotScheduled: false, appNapActivity: 'unreported' });
+      clock.advance(4_000);
+      policy.recordCrash(1);
+      clock.advance(4_000);
+      policy.recordCrash(null, undefined, { cause: 'request_timeout', method: 'projects.summaries', requestTimerLate: 'on_time', workerNotScheduled: true, appNapActivity: 'held' });
+
+      const [, , contexts] = mockReportHandledError.mock.calls[0];
+      expect(contexts.utility_process.crashes).toEqual([
+        'ready_timeout spawned=yes ready_timer_late=on_time worker_gap=no app_nap=unreported',
+        'exit code=1',
+        'request_timeout method=projects.summaries request_timer_late=on_time worker_gap=yes app_nap=held',
+      ]);
+    });
+
     it('tags a latching ready timeout that never launched as spawned no', () => {
       const { policy, clock } = makePolicy();
       policy.recordCrash(1);

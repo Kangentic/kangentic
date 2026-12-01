@@ -43,6 +43,7 @@ interface FakeStderrTail {
   snapshot(): string;
   watchdogLineCount(): number;
   watchdogLinesSeen(): number;
+  notScheduledLinesSeen(): number;
   whenDrained(timeoutMs: number): Promise<void> | null;
 }
 
@@ -82,6 +83,9 @@ vi.mock('../../src/main/utility-process/stderr-tail', async (importOriginal) => 
       watchdogLinesSeen(): number {
         return this.droppedWatchdogLines + actual.watchdogLineCount(this.text);
       }
+      notScheduledLinesSeen(): number {
+        return actual.notScheduledLineCount(this.text);
+      }
       whenDrained(): Promise<void> | null {
         return this.drain;
       }
@@ -111,6 +115,8 @@ import { UtilityRestartPolicy, resetUtilityCrashTelemetryForTests } from '../../
 import { PtyHostExitedError, PtyHostTimeoutError, ptyHostTimeoutFactsOf } from '../../src/main/pty/host/pty-host-request-errors';
 import type { PtyHostSpawnParams } from '../../src/main/pty/host/protocol';
 import { reportPtyHostStallFromLastRun, resetPtyHostReports } from '../../src/main/pty/host/pty-host-report';
+import { setAppNapActivitySource, setRunStateSource } from '../../src/main/analytics/run-state-tags';
+import type { AppNapActivityState } from '../../src/main/platform/app-nap-activity';
 import type { StopProcessRequest, StopProcessResult, TaggedReapRequest, TaggedReapResult } from '../../src/main/pty/process-tag/tagged-reap';
 
 const REAP_REQUEST: TaggedReapRequest = { tasks: [], mainPid: 1, stop: true };
@@ -1065,6 +1071,159 @@ describe('UtilityPtyHostTransport', () => {
 
         expect(stallReports()).toHaveLength(0);
         expect(fs.existsSync(stallAtQuitFilePath)).toBe(false);
+      });
+    });
+
+    // Sentry DESKTOP-43 on 0.67.0: a hidden Mac, main and the host both holding their App Nap
+    // activity, the host answered after 11.5 s, and its stderr held only `process not scheduled
+    // for` lines. The activity is all the app can ask of macOS, so that stall is the OS: logged
+    // and counted, never sent.
+    describe('a stall the host\'s own watchdog says was the OS', () => {
+      const GAP_LINE = '[pty-host] process not scheduled for 6 s';
+      let mainAppNap: AppNapActivityState;
+      let appFocused: boolean;
+
+      beforeEach(() => {
+        mainAppNap = 'held';
+        appFocused = false;
+        setAppNapActivitySource(() => mainAppNap);
+        setRunStateSource({ mainWindow: () => null, appFocused: () => appFocused });
+        vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      });
+
+      afterEach(() => {
+        setAppNapActivitySource(null);
+        setRunStateSource(null);
+      });
+
+      function hostWrites(...lines: string[]): void {
+        const tail = stderrTails[stderrTails.length - 1];
+        tail.text = [tail.text, ...lines].join('\n');
+      }
+
+      /** A held host whose ping stalls past the threshold and is answered 11.5 s after it was sent. */
+      async function heldHostAnswersLate(stallAtQuitFilePath?: string): Promise<{ transport: UtilityPtyHostTransport; child: FakeChild }> {
+        const { transport, child, pingId } = await hostWithPingSent(stallAtQuitFilePath);
+        child.emit('message', { type: 'appNapState', state: 'held' });
+        await vi.advanceTimersByTimeAsync(11_000);
+        await vi.advanceTimersByTimeAsync(500);
+        reply(child, pingId, null);
+        await vi.advanceTimersByTimeAsync(0);
+        return { transport, child };
+      }
+
+      // Red-green: before the rule this stall was sent as soon as the host answered. The gap line
+      // lands after the reply on purpose: the watchdog writes it as the host resumes, on another
+      // pipe, so the decision waits out the settle.
+      it('sends nothing, and logs and counts it, for an answered stall with only gap lines', async () => {
+        await heldHostAnswersLate();
+        hostWrites(GAP_LINE);
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+        expect(stallReports()).toHaveLength(0);
+        expect(console.info).toHaveBeenCalledWith(expect.stringMatching(/answered a heartbeat after 11500 ms; the OS did not run it.*\(1 this run\)/));
+      });
+
+      it('still reports a later stall in the same run that was not the OS', async () => {
+        const { child } = await heldHostAnswersLate();
+        hostWrites(GAP_LINE);
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+        expect(stallReports()).toHaveLength(0);
+
+        // The next beat stalls with the host's loop held, by its own watchdog.
+        await vi.advanceTimersByTimeAsync(5_000);
+        const nextPing = lastRequestId(child);
+        await vi.advanceTimersByTimeAsync(6_000);
+        hostWrites(WATCHDOG_LINE);
+        await vi.advanceTimersByTimeAsync(6_000);
+        reply(child, nextPing, null);
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+        const reports = stallReports();
+        expect(reports).toHaveLength(1);
+        expect(reports[0].contexts.pty_host).toMatchObject({ heldStep: WATCHDOG_LINE, hostAppNapActivity: 'held' });
+      });
+
+      const stillReported: Array<{ name: string; arrange: () => void; lines: string[] }> = [
+        { name: 'the host\'s loop was held too', arrange: () => undefined, lines: [GAP_LINE, WATCHDOG_LINE] },
+        { name: 'the host wrote no gap line', arrange: () => undefined, lines: [] },
+        { name: 'the app was focused', arrange: () => { appFocused = true; }, lines: [GAP_LINE] },
+        { name: 'main held no activity', arrange: () => { mainAppNap = 'none'; }, lines: [GAP_LINE] },
+      ];
+      for (const scenario of stillReported) {
+        it(`still reports an answered stall when ${scenario.name}`, async () => {
+          scenario.arrange();
+          await heldHostAnswersLate();
+          hostWrites(...scenario.lines);
+          await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+          expect(stallReports()).toHaveLength(1);
+          expect(stallReports()[0].tags.outcome).toBe('answered');
+        });
+      }
+
+      // A gap line the host wrote before the beat was sent says nothing about this beat. The
+      // baseline is taken at send time, so only a line written after it counts.
+      it('still reports an answered stall when the only gap line was written before the beat was sent', async () => {
+        const transport = new UtilityPtyHostTransport({ projectsDir: '/mock/projects' });
+        transport.setEventListener(() => undefined);
+        transport.setLifecycleListener({ onHostDown: vi.fn(), onHostUp: vi.fn() });
+        transport.start();
+        const child = latestChild();
+        stderrTails[stderrTails.length - 1].text = EARLIER_STDERR;
+        hostWrites(GAP_LINE);
+        child.emit('message', { type: 'ready' });
+        await vi.advanceTimersByTimeAsync(5_000);
+        const pingId = lastRequestId(child);
+        child.emit('message', { type: 'appNapState', state: 'held' });
+        await vi.advanceTimersByTimeAsync(11_000);
+        await vi.advanceTimersByTimeAsync(500);
+        reply(child, pingId, null);
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+        expect(stallReports()).toHaveLength(1);
+        expect(stallReports()[0].tags.outcome).toBe('answered');
+        expect(console.info).not.toHaveBeenCalledWith(expect.stringContaining('the OS did not run it'));
+      });
+
+      it('still reports when the host never said it held its activity', async () => {
+        const { child, pingId } = await hostWithPingSent();
+        child.emit('message', { type: 'appNapState', state: 'none' });
+        await vi.advanceTimersByTimeAsync(11_000);
+        hostWrites(GAP_LINE);
+        await vi.advanceTimersByTimeAsync(500);
+        reply(child, pingId, null);
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+        expect(stallReports()).toHaveLength(1);
+        expect(stallReports()[0].contexts.pty_host.hostAppNapActivity).toBe('none');
+      });
+
+      it('still reports a held host that never answered, gap lines or not', async () => {
+        const { child } = await hostWithPingSent();
+        child.emit('message', { type: 'appNapState', state: 'held' });
+        await vi.advanceTimersByTimeAsync(6_000);
+        hostWrites(GAP_LINE);
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(stallReports()).toHaveLength(1);
+        expect(stallReports()[0].tags.outcome).toBe('no_answer');
+      });
+
+      it('writes nothing for the next launch when the app quits during its settle', async () => {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pty-host-os-stall-'));
+        const stallAtQuitFilePath = path.join(directory, 'pty-host-stall-at-quit.json');
+        try {
+          const { transport } = await heldHostAnswersLate(stallAtQuitFilePath);
+          hostWrites(GAP_LINE);
+          transport.shutdown();
+
+          expect(fs.existsSync(stallAtQuitFilePath)).toBe(false);
+          await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+          expect(stallReports()).toHaveLength(0);
+        } finally {
+          fs.rmSync(directory, { recursive: true, force: true });
+        }
       });
     });
 

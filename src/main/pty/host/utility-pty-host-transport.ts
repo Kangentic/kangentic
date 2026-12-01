@@ -53,6 +53,8 @@ import {
 } from './protocol';
 import { HOST_STDERR_SETTLE_MS, PtyHostExitedError, PtyHostTimeoutError, noteTimeoutFacts } from './pty-host-request-errors';
 import {
+  isOsSchedulingStall,
+  notePtyHostOsSchedulingStall,
   recordPtyHostStallAtQuit,
   reportPtyHostHeartbeatStall,
   type PtyHostHeartbeatStall,
@@ -173,6 +175,9 @@ interface HeartbeatBeat {
   /** `StderrTail.watchdogLinesSeen` when the beat was sent. Decides a late beat
    *  (`mainHeldNotHost`), so a trim that drops an old line cannot hide a new one. */
   watchdogLinesSeenBefore: number;
+  /** `StderrTail.notScheduledLinesSeen` when the beat was sent, so a stall can
+   *  say the OS did not run the host during it (`isOsSchedulingStall`). */
+  notScheduledLinesSeenBefore: number;
   /** Set when the ping passed `HEARTBEAT_UNRESPONSIVE_MS`. */
   stalled: boolean;
   /** How late the threshold timer fired on main's own loop. */
@@ -669,7 +674,9 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
    * threshold timer fires over `HEARTBEAT_UNMEASURED_LATE_MS` late spanned a
    * sleep or a held main loop, and reports nothing. One over
    * `HEARTBEAT_LATE_TIMER_MS` late reports only when the host's watchdog wrote
-   * a line during it (`mainHeldNotHost`).
+   * a line during it (`mainHeldNotHost`). One the host answered while the OS
+   * did not run it, by its own watchdog, with every activity held and the app
+   * in the background, is logged and counted, not sent (`isOsSchedulingStall`).
    */
   private startHeartbeat(): void {
     this.stopHeartbeat();
@@ -682,6 +689,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
         stderrTail: this.childStderr,
         watchdogLinesBefore: this.childStderr?.watchdogLineCount() ?? 0,
         watchdogLinesSeenBefore: this.childStderr?.watchdogLinesSeen() ?? 0,
+        notScheduledLinesSeenBefore: this.childStderr?.notScheduledLinesSeen() ?? 0,
         stalled: false,
         timerLateMs: 0,
         inFlight: [],
@@ -742,7 +750,9 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     if (settling) {
       this.settlingStall = null;
       clearTimeout(settling.timer);
-      if (!this.mainHeldNotHost(settling.beat)) this.writeStallAtQuit(this.stallOf(settling.beat, settling.outcome, settling.answeredAfterMs));
+      if (!this.mainHeldNotHost(settling.beat) && !this.isOsSchedulingBeat(settling.beat, settling.outcome)) {
+        this.writeStallAtQuit(this.stallOf(settling.beat, settling.outcome, settling.answeredAfterMs));
+      }
     }
     const beat = this.currentBeat;
     if (!beat?.stalled || beat.ended) return;
@@ -782,12 +792,22 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     // The host a quit shuts down exits too; that stall is the quit's to record.
     if (this.shuttingDown) return;
     const late = beat.timerLateMs > HEARTBEAT_LATE_TIMER_MS;
+    // A host that held its activity and answered may have been the OS's to run.
+    // Its watchdog writes the line that says so as the host resumes, the same
+    // moment it answers, and the line comes on another pipe, so this waits out
+    // the settle too before it decides.
+    const mayBeOsScheduling = outcome === 'answered' && beat.hostAppNapActivity === 'held';
+    const settles = late || mayBeOsScheduling;
     const send = (): void => {
-      if (late) {
+      if (settles) {
         // A quit during the settle recorded it (`recordStallAtQuit`) and cleared this timer.
         if (this.shuttingDown) return;
         if (this.mainHeldNotHost(beat)) {
           console.info(`[pty-host] a heartbeat timer fired ${Math.round(beat.timerLateMs / 1000)} s late with no hold in the host; main's loop was held, not measured`);
+          return;
+        }
+        if (this.isOsSchedulingBeat(beat, outcome)) {
+          notePtyHostOsSchedulingStall(answeredAfterMs);
           return;
         }
       }
@@ -798,7 +818,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     const drained = outcome === 'host_exited' && beat.stderrTail ? beat.stderrTail.whenDrained(STDERR_DRAIN_BOUND_MS) : null;
     if (drained) {
       void drained.then(send);
-    } else if (late) {
+    } else if (settles) {
       const settling: SettlingStall = {
         beat,
         outcome,
@@ -824,6 +844,16 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
   private mainHeldNotHost(beat: HeartbeatBeat): boolean {
     if (beat.timerLateMs <= HEARTBEAT_LATE_TIMER_MS) return false;
     return (beat.stderrTail?.watchdogLinesSeen() ?? 0) <= beat.watchdogLinesSeenBefore;
+  }
+
+  /** The stall was the OS, by the host's own watchdog (`isOsSchedulingStall`). */
+  private isOsSchedulingBeat(beat: HeartbeatBeat, outcome: PtyHostHeartbeatStallOutcome): boolean {
+    const stderrTail = beat.stderrTail;
+    if (!stderrTail) return false;
+    return isOsSchedulingStall(outcome, beat.hostAppNapActivity, {
+      newHeldLines: stderrTail.watchdogLinesSeen() > beat.watchdogLinesSeenBefore,
+      newNotScheduledLines: stderrTail.notScheduledLinesSeen() > beat.notScheduledLinesSeenBefore,
+    });
   }
 
   /**

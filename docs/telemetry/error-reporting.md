@@ -24,6 +24,7 @@ sources:
   - resource: src/main/analytics/renderer-classification.ts
   - resource: src/main/utility-process/stderr-tail.ts
   - resource: src/main/utility-process/event-loop-watchdog.ts
+  - resource: src/main/pty/host/utility-pty-host-transport.ts
   - resource: src/shared/benign-renderer-errors.ts
   - resource: src/renderer/monaco-error-funnel.ts
   - resource: src/main/diagnostics/gpu-health.ts
@@ -1032,7 +1033,7 @@ in one Sentry org, one triage surface.
     wall-clock lateness decides it, not the wake clock, because a wake's overdue timers can run
     before the `resume` event arrives. A host that stays frozen is still reported by the next
     beat, whose timer fires on time. A beat whose threshold timer fired more than 5 s late
-    reports only when the host's watchdog wrote a line during it. A timer that late means main's
+    reports only when the host's watchdog wrote an `event loop held` line during it. A timer that late means main's
     own loop did not run, and the watchdog prints once the host's loop is held 5 s, so a late beat
     with no line measured main, not the host (the 0.62.0 DESKTOP-43 event fired 18.7 s late with
     an empty stderr tail). The check counts every watchdog line the tail was given, so a trim of
@@ -1053,6 +1054,16 @@ in one Sentry org, one triage surface.
     `[pty-host] process not scheduled for N s` line (see the watchdog paragraph in the retrieval
     worker bullet below). That line is
     never a held line, so it neither sets `heldStep` nor keeps a late beat from being voided.
+    An `answered` stall that was the OS is not sent at all. The host wrote a `process not
+    scheduled` line during the beat and no held line, the host said `held`, main's
+    `app_nap_activity` is `held`, and `app_focused` is `no`: the app held every activity it can
+    ask macOS for, and the host still lost its CPU (the 0.67.0 DESKTOP-43 event answered after
+    11.5 s with four such lines and no held step). It is logged as `[pty-host] answered a heartbeat
+    after N ms; the OS did not run it...` with a count for the run, and it leaves the once-per-run
+    latch alone, so a real stall later still reports. An answered stall whose host said `held`
+    waits out the same second as a late beat before this is decided, because the host's watchdog
+    writes its line as the host resumes, on another pipe than the answer. `no_answer`,
+    `host_exited` and `shutdown` always report.
   - `pty_host` also reports the first host crash of a run, fingerprinted
     `['utility-process-first-crash', service, cause]`, apart from the five-crash latch.
   - `retrieval_worker`: the worker's reply carries the error's class and code, and a sqlite-vec load
@@ -1567,7 +1578,16 @@ in one Sentry org, one triage surface.
   main, not the worker. A second late firing counts. A call's timer does the same: over 5 s late it
   gets its budget once more. Each crash line keeps the later of the two firings' lateness, as the
   pty host's requests do, so a held main followed by an on-time wait never reads `on_time`:
-  `request_timeout method=transcript.trailRead request_timer_late=on_time`. Each retrieval crash
+  `request_timeout method=transcript.trailRead request_timer_late=on_time`. A ready or call timer
+  whose window holds a new `process not scheduled` line from the worker's own watchdog (below)
+  measured the OS, not the worker, and also gets its budget once more, on a count of its own, so a
+  timer that was both late and in a gap waits twice. The ready timer counts every such line since
+  the fork, and a call timer only lines written after the call was sent. Each ready and request
+  timeout line then says whether the worker wrote one, as `worker_gap=yes` or `worker_gap=no`, so
+  a crash after a gap reads apart from a worker that ran and stayed stuck. A fork the OS never ran
+  far enough to start its watchdog writes nothing and still counts: that is the silent
+  `ready_timeout spawned=yes ready_timer_late=on_time worker_gap=no app_nap=unreported` shape,
+  three of the six 0.67.0 DESKTOP-63 crashes, and a native load that hangs looks the same. Each retrieval crash
   line also carries `app_nap=`, before any `watchdog=`, the worker's own App Nap state as it last told main
   (`held`, `none`, `unsupported`, `failed`, or `unreported` for a worker that never said), and the
   block's `appNapActivity` is the newest crash's. Sentry DESKTOP-63 on 0.66.0 had main's ready
@@ -1607,7 +1627,9 @@ in one Sentry org, one triage surface.
   can write the line too, and the event's `since_wake` tells the two apart. A throttled process is
   late on every check, so the line is written at most once a minute
   (`WATCHDOG_NOT_SCHEDULED_REPEAT_MS`) and does not fill the 8 KB stderr tail. The phrase shares no
-  words with `event loop held`, so nothing that counts held lines counts it.
+  words with `event loop held`, so nothing that counts held lines counts it. It has its own count,
+  `StderrTail.notScheduledLinesSeen`, which a trim does not lower, read by the retrieval timers
+  above and the pty host's heartbeat stall.
 - **Every failed launch that is reported has one report.** A user whose terminal never starts leaves, and most of
   these failures throw nothing, so `src/main/pty/agent-launch-report.ts` is the one way a launch
   failure reaches Sentry. Each report has a `stage`, and each stage its own error name:
