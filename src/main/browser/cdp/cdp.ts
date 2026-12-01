@@ -772,14 +772,16 @@ export class ScreenshotNotComposited extends Error {
     // The bound is interpolated, never restated: the agent-facing message, the
     // race below, and the test all have to move together when it changes.
     const seconds = SCREENSHOT_TIMEOUT_MS / 1000;
-    // On a visible host the message makes no claim about the window. Every
-    // Windows event of DESKTOP-46 timed out with the host on screen, and the agent
-    // told the user to bring back a window already in front of them. Whether a
-    // retry helps there is unknown, so the message promises nothing about one.
     let message: string;
+    // Checked before the plain visible branch, since a CPU-limited timeout is
+    // also on a visible host.
     if (isCpuLimitedTimeout(diagnostics.hostState, diagnostics.cpuSpeedLimit)) {
       message = `The Browser pane drew no frame within ${seconds}s while the computer was limiting the processor to under half its speed. ${NON_PIXEL_TOOLS}`;
     } else if (diagnostics.hostState === 'visible') {
+      // On a visible host the message makes no claim about the window. Every
+      // Windows event of DESKTOP-46 timed out with the host on screen, and the agent
+      // told the user to bring back a window already in front of them. Whether a
+      // retry helps there is unknown, so the message promises nothing about one.
       message = `The Browser pane drew no frame within ${seconds}s. ${NON_PIXEL_TOOLS}`;
     } else {
       message = `The Browser pane produced no frame within ${seconds}s, which means its window is not being composited. Retrying will not help until Kangentic is showing again. ${NON_PIXEL_TOOLS}`;

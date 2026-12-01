@@ -164,6 +164,11 @@ function reportedTags(): Record<string, string> {
   return reportHandledError.mock.calls[0]?.[1] as Record<string, string>;
 }
 
+/** Every tag a failed capture adds to its report, and no other driver error carries. */
+const CAPTURE_TAG_NAMES = [
+  'surface', 'host_window', 'hold', 'host_hold', 'guest_hold', 'since_wake', 'display_server', 'cpu_speed_limit',
+] as const;
+
 beforeEach(() => {
   reportHandledError.mockClear();
   trackEvent.mockClear();
@@ -482,6 +487,13 @@ describe('withGuest reports a driver failure', () => {
     // DESKTOP-46's 0.62.0 event ran while the OS throttled the CPU, and no report
     // said by how much. The latest speed-limit-change value rides the report.
     describe('names the CPU speed limit the OS last advertised', () => {
+      /** The payloads of the capture-count event alone: the first browser drive of a run also sends `feature_used`. */
+      function unavailableCaptureEvents(): unknown[] {
+        return trackEvent.mock.calls
+          .filter((call) => call[0] === 'browser_capture_unavailable')
+          .map((call) => call[1]);
+      }
+
       async function timeOutPaneCapture(
         visibility: 'showing' | 'parked' = 'showing',
         hostWindow = { isMinimized: () => false, isVisible: () => true },
@@ -506,8 +518,7 @@ describe('withGuest reports a driver failure', () => {
         const result = await timeOutPaneCapture();
 
         expect(reportHandledError).not.toHaveBeenCalled();
-        expect(trackEvent).toHaveBeenCalledTimes(1);
-        expect(trackEvent).toHaveBeenCalledWith('browser_capture_unavailable', { shape: 'cpu_limited', surface: 'pane' });
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'cpu_limited', surface: 'pane' }]);
         expect(result.ok ? '' : result.error.detail).toContain('limiting the processor to under half its speed');
       });
 
@@ -518,8 +529,7 @@ describe('withGuest reports a driver failure', () => {
         await timeOutPaneCapture('parked');
 
         expect(reportHandledError).not.toHaveBeenCalled();
-        expect(trackEvent).toHaveBeenCalledTimes(1);
-        expect(trackEvent).toHaveBeenCalledWith('browser_capture_unavailable', { shape: 'cpu_limited', surface: 'parked' });
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'cpu_limited', surface: 'parked' }]);
       });
 
       it('still reports a minimized host under the same limit, since the limit alone is not the visible shape', async () => {
@@ -527,10 +537,11 @@ describe('withGuest reports a driver failure', () => {
 
         const result = await timeOutPaneCapture('parked', { isMinimized: () => true, isVisible: () => true });
 
-        expect(trackEvent).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([]);
         expect(reportHandledError).toHaveBeenCalledTimes(1);
         expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', host_window: 'minimized', cpu_speed_limit: '<50' });
         expect(result.ok ? '' : result.error.detail).not.toContain('processor');
+        expect(result.ok ? '' : result.error.detail).toContain('not being composited');
       });
 
       it('tags a throttled CPU with the bucket of its latest limit', async () => {
@@ -539,7 +550,7 @@ describe('withGuest reports a driver failure', () => {
 
         const result = await timeOutPaneCapture();
 
-        expect(trackEvent).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([]);
         expect(reportHandledError).toHaveBeenCalledTimes(1);
         expect(reportedTags()).toMatchObject({
           error_name: 'ScreenshotNotComposited',
@@ -549,6 +560,65 @@ describe('withGuest reports a driver failure', () => {
           cpu_speed_limit: '50-74',
         });
         expect(result.ok ? '' : result.error.detail).not.toContain('processor');
+        expect(result.ok ? '' : result.error.detail).toContain('drew no frame');
+      });
+
+      // The decision and the tag read the limit the error carried from the moment it
+      // timed out, not the module's bucket at the time the driver catches it.
+      describe('reads the limit carried on the error, not the module bucket', () => {
+
+        function timeoutCarrying(cpuSpeedLimit: string): Error {
+          return Object.assign(new Error('no frame'), {
+            name: 'ScreenshotNotComposited',
+            hold: 'armed',
+            hostState: 'visible',
+            hostHold: 'settled',
+            guestHold: 'settled',
+            cpuSpeedLimit,
+          });
+        }
+
+        it('reports a timeout carrying 50-74 with that tag while the module bucket reads below half', async () => {
+          noteCpuSpeedLimit(30);
+
+          await withGuest(options, async () => {
+            throw timeoutCarrying('50-74');
+          });
+
+          expect(unavailableCaptureEvents()).toEqual([]);
+          expect(reportHandledError).toHaveBeenCalledTimes(1);
+          expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', cpu_speed_limit: '50-74' });
+        });
+
+        it.each([
+          { label: 'unknown', note: null },
+          { label: '100', note: 100 },
+        ])('counts a timeout carrying <50 and sends nothing while the module bucket reads $label', async ({ note }) => {
+          if (note !== null) noteCpuSpeedLimit(note);
+
+          await withGuest(options, async () => {
+            throw timeoutCarrying('<50');
+          });
+
+          expect(reportHandledError).not.toHaveBeenCalled();
+          expect(unavailableCaptureEvents()).toEqual([{ shape: 'cpu_limited', surface: 'pane' }]);
+        });
+      });
+
+      // The key is the shape AND the surface: a pane and a parked pane under the same
+      // limit are two counts, and a repeat of either adds none.
+      it('counts different surfaces separately, and a repeat of one adds nothing', async () => {
+        noteCpuSpeedLimit(30);
+
+        await timeOutPaneCapture('showing');
+        await timeOutPaneCapture('parked');
+        await timeOutPaneCapture('showing');
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([
+          { shape: 'cpu_limited', surface: 'pane' },
+          { shape: 'cpu_limited', surface: 'parked' },
+        ]);
       });
 
       it('tags unknown when no speed-limit-change arrived this run', async () => {
@@ -681,7 +751,7 @@ describe('withGuest reports a driver failure', () => {
       });
 
       const tags = reportedTags();
-      for (const captureTag of ['surface', 'host_window', 'hold', 'host_hold', 'guest_hold', 'since_wake', 'display_server', 'cpu_speed_limit']) {
+      for (const captureTag of CAPTURE_TAG_NAMES) {
         expect(tags).not.toHaveProperty(captureTag);
       }
     });
@@ -711,7 +781,7 @@ describe('withGuest reports a driver failure', () => {
       expect(reportHandledError).toHaveBeenCalledTimes(1);
       const tags = reportedTags();
       expect(tags).toMatchObject({ source: 'browser_driver', error_name: 'ScreenshotNotComposited' });
-      for (const captureTag of ['surface', 'host_window', 'hold', 'host_hold', 'guest_hold', 'since_wake', 'display_server', 'cpu_speed_limit']) {
+      for (const captureTag of CAPTURE_TAG_NAMES) {
         expect(tags).not.toHaveProperty(captureTag);
       }
       expect(JSON.stringify(tags)).not.toContain('bogus');
