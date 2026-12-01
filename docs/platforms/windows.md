@@ -1,10 +1,11 @@
 ---
 type: Reference
 title: Windows
-description: "Windows-only behavior: the AUMID that ties the taskbar icon to the installer shortcut, the MSVC runtime shipped beside onnxruntime, core.longpaths for worktrees, why MAX_PATH rarely binds and where it does (ninja, CMake), and how CHROME_CRASHPAD_PIPE_NAME is kept from terminal children."
-tags: [windows, aumid, msvc-runtime, long-paths, crashpad]
+description: "Windows-only behavior: the AUMID that ties the taskbar icon to the installer shortcut, what Windows 10's ConPTY sends for a clear and the alt screen, the MSVC runtime shipped beside onnxruntime, core.longpaths for worktrees, why MAX_PATH rarely binds and where it does (ninja, CMake), and how CHROME_CRASHPAD_PIPE_NAME is kept from terminal children."
+tags: [windows, aumid, conpty, msvc-runtime, long-paths, crashpad]
 sources:
   - resource: src/shared/windows-path-budget.ts
+  - resource: src/main/pty/buffer/spawn-handoff.ts
   - resource: src/main/shared/child-env.ts
   - resource: src/main/window-utils.ts
   - resource: build/msvc-runtime.js
@@ -48,6 +49,18 @@ What still inherits it, by decision:
 No git call inherits it. `git cat-file` (`git-object-reader.ts`) and the `ls-files` in the workspace file index (`project-entry-search.ts`) used to be started by main with its whole environment. They start through `spawnOffMain` now, which strips the pipe name like every other route. Every git call passes the rest of main's environment on, so a `GIT_DIR`, `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_PARAMETERS` inherited from whatever launched Kangentic reaches it, as it always reached the lifecycle's git. That includes `GIT_CEILING_DIRECTORIES`, which a dev preview sets so git in a preview project cannot find the worktree above it.
 
 What still leaks shows up as the Sentry warning "Foreign process crash reached Kangentic's crash database", split by its `module` tag and release (see [Error reporting](../telemetry/error-reporting.md)).
+
+## Windows 10's ConPTY
+
+Every agent launch types the shell's clear in front of the agent command, and that clear is how Kangentic tells the shell's output from the agent's (`findSpawnHandoffClear`, see [Output streaming](../architecture/sessions/output-streaming.md)). Windows 10's inbox ConPTY draws it differently from Windows 11's. `scripts/probe-conpty-handoff-shape.js` measured it on Windows 10 LTSC 2021 (10.0.19044) under KVM, with pwsh 7, Windows PowerShell 5.1 and cmd each typing the real prelude in front of a stub agent, on node-pty 1.2.0-beta.18:
+
+- **The clear.** No `\x1b[2J` and no `\x1b[3J` reach the stream. Each shell's clear arrives as a blank repaint: cursor-home, `\x1b[K\r\n` on every row but the last, then `\x1b[K\x1b[H`. Kangentic looked for the escapes only, so on Windows 10 it never saw a launch's agent start. The overlay waited out its 15 s ceiling, and the launch report sent Sentry DESKTOP-2J and DESKTOP-4J. A run of at least three blank rows ending with the cursor home now counts as the clear. A shell's own redraw before the typed line runs never ends that way, because the cursor sits after the prompt.
+- **The alt screen.** `\x1b[?1049h` and `\x1b[?1049l` never reach the stream. The host draws the alternate buffer as the same blank repaint followed by the agent's text. So on Windows 10 a fullscreen agent's alt-screen entry is not a start sign, and Kangentic's alt-screen state stays on the normal buffer.
+- **The start.** The host sends `\x1b[2J\x1b[m\x1b[H` with no `\x1b[?9001h` in front of it, and the window title ends in BEL.
+
+Windows 10 22H2 (10.0.19045) gave the same shapes for cmd and Windows PowerShell 5.1. Its pwsh 7 cells never ran the stub, so pwsh 7 there is unmeasured.
+
+The same run with node-pty's bundled host (`useConptyDll: true`) sent `\x1b[H\x1b[2J\x1b[3J` and passed `\x1b[?1049h` through, as Windows 11 does. Kangentic does not switch Windows 10 to it. Under the bundled host node-pty reports a shell's exit only once every process attached to its console has left (measured on Windows 11 with a shell that exited while a child it started kept running: the inbox host reported the exit at 3.3 s, the bundled host only at 7.9 s, once the child was killed). The dead-shell cleanup in `.claude/rules/pty-teardown-grace.md` starts at that exit, and Claude's exit on a console close was measured only on the inbox host.
 
 ## The MSVC runtime beside onnxruntime
 

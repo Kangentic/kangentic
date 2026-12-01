@@ -7,7 +7,7 @@ import { DESIGNATION_ESCAPE, findSpawnHandoffClear, hasPrintableOutput, stripAns
  * anyway. The evidence normally lands in seconds: a cold Claude Code reached
  * its alt screen 3.0 to 3.1 s after spawn under Windows PowerShell in a
  * /preview. So this is a backstop for a stream none of it fits: a shell whose
- * clear sends neither \x1b[2J nor \x1b[3J, or an agent that starts without
+ * clear reaches the stream in no shape `findSpawnHandoffClear` knows, or an agent that starts without
  * drawing text or a frame. Showing the terminal late is the cost of a miss;
  * waiting forever is not an option.
  *

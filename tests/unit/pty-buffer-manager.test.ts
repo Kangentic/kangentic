@@ -2546,7 +2546,7 @@ describe('PtyBufferManager', () => {
       manager.removeSession(SESSION);
     });
 
-    it('a Clear-Host handoff (\\x1b[3J, no \\x1b[2J) on a fresh session gets the strip LIVE and in the parser, exactly once, right behind the shell\'s own clear', async () => {
+    it('a Clear-Host handoff (\\x1b[3J, no \\x1b[2J) on a fresh session gets the strip LIVE and in the parser, exactly once, right behind the shell\'s first clear frame', async () => {
       const onFlush = vi.fn();
       const manager = new PtyBufferManager({ onFlush, onDrain: vi.fn() });
       // Fresh and NON-transient: the only shape the one-shot is armed for.
@@ -2590,11 +2590,13 @@ describe('PtyBufferManager', () => {
         .toBe(true);
 
       // The stream plus ONE injected ED3 (not the shell's own) directly behind
-      // the shell's, and nothing at the later repaint. The same bytes go to the
-      // live flush buffer and to the parser.
+      // Clear-Host's first frame, the blank repaint that ends with the cursor
+      // home (the shape Windows 10's ConPTY sends with no \x1b[3J after it), and
+      // nothing at the later repaint. The same bytes go to the live flush buffer
+      // and to the parser.
       const injectedEd3 = '\x1b[3J';
-      const expectedStream = conptyStartup + typedLine + shellClearUpToEd3 + shellEd3 + injectedEd3
-        + afterShellClear + laterRepaint;
+      const expectedStream = conptyStartup + typedLine + `\x1b[m\x1b[H${rowErases}` + injectedEd3
+        + '\x1b[?25h\x1b[?25l' + shellEd3 + afterShellClear + laterRepaint;
       expect(flushedText()).toBe(expectedStream);
       expect(parserWriteSpy.mock.calls.map((call) => call[0]).join('')).toBe(expectedStream);
 
