@@ -1034,6 +1034,23 @@ describe('Win32TaggedProcessReader.describe', () => {
     expect(labels.size).toBe(0);
     expectEveryHandleClosedOnce(fake);
   });
+
+  // The census labels every earlier-session process, which can be a hundred. A
+  // native image needs no file check, so without a yield the run is one
+  // synchronous stretch that holds the pty host's event loop (and every
+  // terminal on it) until the last label.
+  it('yields to the event loop while it labels many native targets', async () => {
+    const pids = Array.from({ length: 40 }, (_, index) => 2000 + index);
+    const fake = new FakeWin32(pids.map((pid) => ({ pid, ...RUNNING })));
+    let immediateRan = false;
+    setImmediate(() => { immediateRan = true; });
+
+    const labels = await readerFor(fake).describe(pids.map((pid) => targetFor(fake, pid)));
+
+    expect(labels.size).toBe(40);
+    expect(immediateRan).toBe(true);
+    expectEveryHandleClosedOnce(fake);
+  });
 });
 
 describe('Win32TaggedProcessReader: a 32-bit (WOW64) process', () => {
