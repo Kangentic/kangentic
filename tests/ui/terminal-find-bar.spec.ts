@@ -95,7 +95,11 @@ const CLEAR_TERMINAL = '\x1b[2J\x1b[3J\x1b[H';
 
 /** A Command Terminal holding `output`, with its xterm focused. A chunk that lands during the
  *  mount replay is superseded by it, so a sentinel is fired in a poll until one lands live.
- *  `output` then goes once, on a cleared terminal. The poll reads the DOM renderer's rows. */
+ *  `output` then goes once, on a cleared terminal. The poll reads the DOM renderer's rows.
+ *
+ *  Returns once the clear and `output` are parsed, not merely fired. A search that runs while
+ *  `output` is still arriving keeps its active match and the addon's re-search only recounts
+ *  around it, so a test that expects "1 of 3" reads "2 of 3" for as long as it looks. */
 async function terminalWithOutput(sessionId: string, output: string): Promise<{ browser: Browser; page: Page }> {
   const { browser, page } = await launchWithTransientTerminal({
     projectId: `proj-find-${sessionId}`,
@@ -111,6 +115,13 @@ async function terminalWithOutput(sessionId: string, output: string): Promise<{ 
     return terminalText.innerText();
   }, { timeout: 8000 }).toContain('replay-done');
   await fireSessionData(page, sessionId, CLEAR_TERMINAL + output);
+  // The chunks parse in order, so the last word of the last line on screen means all of
+  // `output` has. The sentinel being gone means the clear has, which is all an empty output has to wait for.
+  const lastWord = output.trim().split(/\s+/).filter((word) => /^[A-Za-z0-9-]{3,}$/.test(word)).at(-1);
+  await expect.poll(async () => {
+    const text = await terminalText.innerText();
+    return !text.includes('replay-done') && (lastWord === undefined || text.includes(lastWord));
+  }, { timeout: 8000 }).toBe(true);
   return { browser, page };
 }
 
