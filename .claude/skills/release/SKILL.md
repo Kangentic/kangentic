@@ -532,6 +532,8 @@ Generate a concise, user-friendly summary for the GitHub Release draft body. Thi
      reports from a crashed Browser pane say what the page was doing"); never paste commit
      subjects.
    - Omit any section that has no entries.
+   - Close every `<!--` comment. A line that opens one with no `-->` after it hides the rest of
+     the notes, on the Updates page and on GitHub.
 3. **Link what shipped each entry.** Every entry ends with the number of what shipped it, as
    a Markdown link: `([#123](https://github.com/Kangentic/kangentic/issues/123))` for an issue,
    `.../pull/123` for a pull request. The number is the closing issue when the PR closed one (a
