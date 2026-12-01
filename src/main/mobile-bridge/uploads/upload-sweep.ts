@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { promises as fs } from 'node:fs';
+import fs from '../../git/original-fs';
 import { deleteTreeWithoutFollowingLinks } from '../../git/removed-worktrees';
 import { isShuttingDown } from '../../shutdown-state';
 import type { VerifiedOwnership } from '../../project-ownership/project-ownership';
@@ -16,7 +16,7 @@ import {
 /** When a pasted upload's marker says it was pasted, or null for a folder with no readable marker. */
 async function pastedAtOf(folderPath: string): Promise<number | null> {
   try {
-    const pastedAt = Date.parse((await fs.readFile(path.join(folderPath, PASTED_MARKER), 'utf8')).trim());
+    const pastedAt = Date.parse((await fs.promises.readFile(path.join(folderPath, PASTED_MARKER), 'utf8')).trim());
     return Number.isFinite(pastedAt) ? pastedAt : null;
   } catch {
     // report-ok: no marker is the common case, an upload nobody pasted.
@@ -39,7 +39,7 @@ export async function sweepExpiredUploads(
   const root = uploadsRootFor(ownership.projectPath);
   let names: string[];
   try {
-    names = await fs.readdir(root);
+    names = await fs.promises.readdir(root);
   } catch {
     // report-ok: no uploads folder is the usual case, a project no phone sent a file to.
     return 0;
