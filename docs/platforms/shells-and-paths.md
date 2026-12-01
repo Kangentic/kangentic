@@ -197,14 +197,15 @@ a batch file does not read a line the way a prompt does:
 
   It is read past only where the wrapper says exactly what it starts. A runner or a flag in front of
   the program, anything after `%*`, two different starts and a `%NAME%` in the target each give up.
-  So does a variable the wrapper sets, its own `PATHEXT` or `_prog` included, a variable a shim
-  before it sets other than the ones npm's and pnpm's shims set for themselves, and any other
-  command beside its start: a `call`, a `cd`, an `if`, another program, a pipe or `||` into the program, or
+  A variable the wrapper sets, its own `PATHEXT` or `_prog` included, and one a shim before it sets
+  other than the ones npm's and pnpm's shims set for themselves, is carried into the start when it
+  can be (below), and gives up `own_setup` when it cannot. So does any other command beside its
+  start: a `call`, a `cd`, an `if`, another program, a pipe or `||` into the program, or
   a `setlocal` with delayed expansion, which would eat a `!` in the arguments (`own_setup`). Its
   other lines may only be `echo`, comments, labels, `title`, `set` and a plain `setlocal` before the
   start, and `echo`, comments, labels, `endlocal`, `exit` or `goto :eof` after it, and a line is
   read command by command, so `@echo off & cd /d C:\work` counts as a `cd`. Unlike an npm shim, a
-  wrapper is checked for variables whatever it starts.
+  wrapper gives up for a variable it cannot carry whatever it starts.
 
   A shim it cannot read past is never run past the budget: one it cannot
   read or parse, a target that is gone, a target that is not a program, a Node script or a `.ps1`,
@@ -212,8 +213,9 @@ a batch file does not read a line the way a prompt does:
   Node script or `.ps1` whose chain sets `NODE_PATH`, or a wrapper refused above. An agent's start is refused before its PTY (`launchRefusal`, `AgentBatchShimUnresolvedError`) with the card reason a command too
   long for its shell gets, and the report names why the shim gave up (`batch_shim`, for one
   that did not parse `batch_shim_shape`, what its program line looked like, for a `.ps1`
-  target `batch_shim_ps1`, which refusal it was, and for a wrapper `shim_target` and
-  `shim_target_kind`, whether its target is on disk and what kind of file it is). Sentry
+  target `batch_shim_ps1`, which refusal it was, for a wrapper `shim_target` and
+  `shim_target_kind`, whether its target is on disk and what kind of file it is, and for a `SET`
+  it could not carry `batch_shim_variable` and `batch_shim_variable_name`). Sentry
   DESKTOP-3Q and DESKTOP-3R were such starts, which used to type the refusal below and show a
   working agent for 30 to 60 s. A raw command still types `echo The command line is too long.`,
   which reports like cmd's own refusal.
@@ -256,13 +258,61 @@ a batch file does not read a line the way a prompt does:
     one, such as `/NoProfile`, into a path), an argument or a second command of the shim's own
     after the script, a script inside a longer quoted string (`-Command "& ... %*"`), or a program
     path that is relative, names no drive, is not on disk, or holds a name that is not set,
-  - a shim that sets a variable of its own, or one reached through a shim that does. A wrapper's
-    `set` (an endpoint, a config folder, pnpm's `PATH` prepend) is meant for what it starts, and a
-    direct start would run without it.
+  - a shim that sets a variable of its own that cannot be carried (below), or one reached through a
+    shim that does. Its `batch_shim_ps1` is `own_variable`.
 
-  **Known gap.** For an npm-shaped shim that last check covers a `.ps1` target only. A Node script
-  or binary behind such a shim that sets a variable other than `NODE_PATH` still starts without
-  it. A wrapper that quotes its target in full is checked for every target (above).
+  **A variable a shim sets for what it starts is carried into the direct start.** A wrapper's `set`
+  (an endpoint, a config folder, a `PATH` prepend) is meant for what it starts, and a direct start
+  would run without it. The DESKTOP-3Y recurrence on 0.66.0 was a Claude `.cmd` that sets one before
+  its `.ps1`, refused `own_variable` on every long prompt. `chainVariablesAfter` reads each shim of
+  the chain in order, up to the command that starts its program (a `SET` after it runs once the
+  program has exited), and skips the names its generator sets for itself first, since npm's and
+  pnpm's own sit in `IF` blocks. A `SET NAME=value` or `SET "NAME=value"` is carried when:
+  - it sits at the top level: not in a parenthesized block, not in an `IF`, `FOR` or `ELSE` (its own
+    command or one before it on the line), not after `&&` or `||`, and not after a `GOTO`, a
+    `CALL :label`, a label or an `EXIT`, which may jump past it (`conditional`). npm's shim jumps
+    (`GOTO start`) before its own `SET`s, so a `SET` a user added to one refuses. A text scan cannot
+    follow the jump. For the same reason, a jump before the start refuses any `SET` written after
+    the start, since a `CALL :label` to a subroutine below the start runs it first;
+  - it has no `/A` or `/P` (`switch`);
+  - its value has no `!` (`delayed_expansion`), no `^` or inner `"`, which cmd would rewrite, no `<`
+    or `>` in a bare value, which cmd reads as a redirection, no bare value ended by a block's
+    parenthesis, and is not empty, which unsets the variable (`other`). Its name holds no space,
+    `%`, `!`, `^` or `"` (`other`);
+  - every `%` reference in its value is known (`unresolved_reference` otherwise): `%~dp0` and
+    `%dp0%` are the shim's folder with its separator, `%%` is `%`, and a plain `%NAME%` is an
+    earlier `SET` of the chain or the environment the shim inherits, matched without case. A
+    reference on one line reads the value the line began with, as cmd expands a whole line at once.
+    `%1`, `%~f0`, `%NAME:a=b%` and a variable the generator sets for itself are never known.
+
+  A `SET` another command runs (`CALL SET`) refuses as `other`, or as `conditional` when a block,
+  an `IF`, a `FOR` or a jump may skip it. A `dp0` set to anything but `%~dp0` refuses as `other`. An `ENDLOCAL` before the start drops what was set since its `SETLOCAL`, as cmd does. The values go
+  in the launch (`BatchShimLaunch.environment`), and `performSpawn` puts them on the PTY's
+  environment after the adapter's, as the shim's `SET` would land, and before the task tag and
+  `buildSpawnEnv`, so they pass through `childProcessEnv` (`src/main/shared/child-env.ts`) like
+  every other child environment. `buildSpawnEnv` keeps a `CLAUDE_CODE_*` or `NO_COLOR` they name
+  (`shimSetKeys`): its strip is for leaks from main's own environment, and a wrapper's
+  `CLAUDE_CODE_USE_BEDROCK=1` is the user's setting. A name takes the spelling the inherited
+  environment gives it (`Path`), so it replaces that variable rather than add a second one, and it
+  replaces an adapter variable of the same name in any case. The environment a reference expands
+  against is the spawn's own (`batchShimEnvironmentOf`, main's with the adapter's on top), for the
+  launch, the refusal's detail and the launch report alike. A launch typed through the shim carries nothing,
+  since the shim sets them itself. The shell keeps the values for the session, as it keeps
+  `launch.cmd`'s `PATHEXT` line, and a launcher that cannot be written is typed through the shim,
+  which sets them again. For a `.ps1` target a variable that cannot be carried still gives up, and
+  the report names its shape (`batch_shim_variable`) and whether it sets `PATH`
+  (`batch_shim_variable_name`), never its name or value.
+
+  `own_variable` was checked before the shim's PowerShell was read, so it hid any refusal behind
+  it. With the variable carried, the 0.66.0 install may still be refused for another reason
+  (`no_program`, `two_starts`), which `batch_shim_ps1` names on its next event. A recurrence with
+  another `batch_shim_ps1` word is the next shape to support, not this one failing.
+
+  **Known gap, by decision.** For an npm-shaped shim, a Node script or binary target behind a chain
+  that sets a variable that cannot be carried still starts without the chain's variables, as it
+  always did. Only a `.ps1` target, and a wrapper that quotes its target in full, gives up for one.
+  Refusing it too was weighed and declined: those launches start today, and a refusal would block
+  every long prompt on such an install to keep one variable it may not need.
 - `call` parses its line twice and doubles each caret, so it cannot find a folder holding `^`.
   That one path is typed bare, which runs the same file in the same cmd.
 
@@ -331,7 +381,8 @@ refuses an agent's command that does not fit
 It asks `launchRefusal`, which also refuses a launch past the typed budget whose `.cmd` shim cannot
 be read past (`AgentBatchShimUnresolvedError`, with the `batch_shim` tag, `batch_shim_shape` for
 one that did not parse or a wrapper that quotes its target in full, `batch_shim_ps1` for a `.ps1`
-target, and `shim_target` and `shim_target_kind` for that wrapper), under any Windows shell.
+target, `shim_target` and `shim_target_kind` for that wrapper, and `batch_shim_variable` and
+`batch_shim_variable_name` for a `SET` it could not carry), under any Windows shell.
 A raw command has no such refusal and types the named one instead. A launch within the budget
 reads no shim, so one whose `.cmd` head printed cmd's "cannot find the path" reads it when its
 `agent_exited` or `never_started` report is made, with the same tags
@@ -551,6 +602,11 @@ and every `CLAUDE_CODE_*` identity marker from the merged environment. Kangentic
 from inside a Claude Code session, and those markers would otherwise re-parent the spawned agent to
 the launching session, so a later `--resume` finds nothing. A Kangentic-spawned agent must always be
 a clean top-level session. `ANTHROPIC_*` keys (BYOK / API auth) are deliberately left untouched.
+
+One exception covers both strips. A `CLAUDE_CODE_*` variable or a `NO_COLOR` that a `.cmd` shim sets
+for what it starts is kept when the launch starts that target directly (`shimSetKeys`, see
+[A command too long to type](#a-command-too-long-to-type)). The shim's `SET` is the user's setting,
+not a leak from main's environment.
 
 Four keys are keeplisted, all renderer flags rather than identity markers, so none can re-parent a
 session. `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` and `CLAUDE_CODE_SCROLL_SPEED` are always kept.

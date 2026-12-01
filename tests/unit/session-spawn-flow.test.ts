@@ -66,7 +66,8 @@ vi.mock('../../src/main/pty/spawn/pty-spawn', async (importOriginal) => ({
   SPAWN_SETTABLE_CLAUDE_CODE_KEYS: (await importOriginal<typeof import('../../src/main/pty/spawn/pty-spawn')>()).SPAWN_SETTABLE_CLAUDE_CODE_KEYS,
   AgentCwdMissingError: (await importOriginal<typeof import('../../src/main/pty/spawn/pty-spawn')>()).AgentCwdMissingError,
   resolveShellArgs: (shell: string) => ({ exe: shell, args: [] }),
-  buildSpawnEnv: (env: Record<string, string> | undefined) => ({ ...env }),
+  // A spy, so a test can read the keys a shim set that the spawn tells it to keep.
+  buildSpawnEnv: vi.fn((env: Record<string, string> | undefined) => ({ ...env })),
   resolveSpawnCwd: vi.fn(({ requestedCwd }: { requestedCwd: string }) => ({
     effectiveCwd: requestedCwd,
     cwdFixupCommand: null,
@@ -129,8 +130,7 @@ vi.mock('../../src/main/pty/spawn/typed-launch', async (importOriginal) => {
 // ---- Import under test (after all vi.mock hoisting) ----
 import { performSpawn, DEFAULT_PTY_COLS, DEFAULT_PTY_ROWS } from '../../src/main/pty/lifecycle/session-spawn-flow';
 import { SessionRegistry } from '../../src/main/pty/session-registry';
-import { directLaunchOfBatchShim } from '../../src/main/agent/shared/npm-shim-target';
-import { AgentCwdMissingError, resolveSpawnCwd } from '../../src/main/pty/spawn/pty-spawn';
+import { AgentCwdMissingError, buildSpawnEnv, resolveSpawnCwd } from '../../src/main/pty/spawn/pty-spawn';
 import { AgentBatchShimUnresolvedError } from '../../src/main/pty/spawn/agent-start-refused';
 import { handleSpawnFailure } from '../../src/main/pty/spawn/spawn-failure-handler';
 import { safeKillPty } from '../../src/main/pty/lifecycle/pty-kill';
@@ -396,11 +396,153 @@ describe('performSpawn - a command too long to type', () => {
     expect(session?.typedLine).toContain('echo hello');
   });
 
-  it('hands the typed launch the reader of a .cmd shim, so a shim past cmd\'s limit can start directly', async () => {
-    await performSpawn(makeInput({ command: LONG_COMMAND }), makeContext());
+  // The typed launch gets the real `.cmd` reader, bound to the spawn's environment:
+  // the test below reads a real shim on disk through it and checks what reaches the PTY.
+  // Sentry DESKTOP-3Y on 0.66.0: a Claude `.cmd` that sets a variable before its
+  // target was refused past cmd's budget, on every restart.
+  it('puts the variables a .cmd shim sets on the PTY when the launch starts its target directly', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const context = makeContext();
+    const shimFolder = path.join(root, 'npm-own-variable');
+    const shimPath = path.join(shimFolder, 'claude.cmd');
+    fs.mkdirSync(shimFolder, { recursive: true });
+    fs.writeFileSync(path.join(shimFolder, 'claude.exe'), '');
+    fs.writeFileSync(shimPath, [
+      '@echo off',
+      // Read against the spawn's own environment, the adapter's variables included.
+      'set "ANTHROPIC_BASE_URL=%PROXY_ROOT%/v1"',
+      'set "CLAUDE_CODE_USE_BEDROCK=1"',
+      '"%~dp0claude.exe" %*',
+      '',
+    ].join('\r\n'));
+    const command = `"${shimPath}" --session-id abc "${'x'.repeat(7500)}"`;
 
-    expect(buildTypedLaunchSpy).toHaveBeenCalledTimes(1);
-    expect(buildTypedLaunchSpy.mock.calls[0][0].batchShimLaunch).toBe(directLaunchOfBatchShim);
+    await performSpawn(makeInput({
+      id: 'sess-own-variable',
+      command,
+      shell: 'cmd.exe',
+      agentParser: makeAdapter({}),
+      env: { PROXY_ROOT: 'https://proxy.invalid' },
+      statusOutputPath: path.join(root, 'sessions', 'session-own-variable', 'status.json'),
+    }), context);
+
+    const spawnEnv = vi.mocked(context.host.spawn).mock.calls[0][0].env;
+    expect(spawnEnv).toMatchObject({ ANTHROPIC_BASE_URL: 'https://proxy.invalid/v1', CLAUDE_CODE_USE_BEDROCK: '1' });
+    // Named to buildSpawnEnv as the shim's own, so its strip of inherited CLAUDE_CODE_* leaks keeps them.
+    const shimSetKeys = vi.mocked(buildSpawnEnv).mock.calls.at(-1)?.[2];
+    expect([...(shimSetKeys ?? [])].sort()).toEqual(['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_USE_BEDROCK']);
+    // Kept on the row, so a later launch report reads the shim against the same variables.
+    expect(context.registry.get('sess-own-variable')?.adapterEnv).toEqual({ PROXY_ROOT: 'https://proxy.invalid' });
+  });
+
+  /** A long launch of a `.cmd` shim whose target is a real `.exe`, so the shim's own SETs are carried. */
+  async function spawnThroughShim(name: string, shimLines: string[], env: Record<string, string> | undefined, taskId = 'task-001'): Promise<Record<string, string>> {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const context = makeContext();
+    const shimFolder = path.join(root, name);
+    const shimPath = path.join(shimFolder, 'claude.cmd');
+    fs.mkdirSync(shimFolder, { recursive: true });
+    fs.writeFileSync(path.join(shimFolder, 'claude.exe'), '');
+    fs.writeFileSync(shimPath, ['@echo off', ...shimLines, '"%~dp0claude.exe" %*', ''].join('\r\n'));
+
+    await performSpawn(makeInput({
+      id: `sess-${name}`,
+      taskId,
+      command: `"${shimPath}" --session-id abc "${'x'.repeat(7500)}"`,
+      shell: 'cmd.exe',
+      agentParser: makeAdapter({}),
+      env,
+      statusOutputPath: path.join(root, 'sessions', `session-${name}`, 'status.json'),
+    }), context);
+
+    return vi.mocked(context.host.spawn).mock.calls[0][0].env as Record<string, string>;
+  }
+
+  it('lets a variable a shim sets win over the adapter\'s of the same name', async () => {
+    const spawnEnv = await spawnThroughShim(
+      'shim-wins',
+      ['set "ANTHROPIC_BASE_URL=https://proxy.invalid"'],
+      { ANTHROPIC_BASE_URL: 'https://adapter.invalid' },
+    );
+
+    expect(spawnEnv.ANTHROPIC_BASE_URL).toBe('https://proxy.invalid');
+  });
+
+  it('leaves one variable, the shim\'s, when the adapter and the shim spell a name in different cases', async () => {
+    // The shim takes the spelling the inherited environment gives the name, and that is main's
+    // `Proxy_Root` (first match), not the adapter's `PROXY_ROOT`. Without the case-blind replace
+    // both would reach the PTY, and Windows would read one of them at random.
+    const previous = process.env.Proxy_Root;
+    process.env.Proxy_Root = 'from-main';
+    try {
+      const spawnEnv = await spawnThroughShim('shim-case', ['set "proxy_root=b"'], { PROXY_ROOT: 'a' });
+
+      const matching = Object.entries(spawnEnv).filter(([name]) => name.toUpperCase() === 'PROXY_ROOT');
+      expect(matching).toHaveLength(1);
+      expect(matching[0][1]).toBe('b');
+    } finally {
+      if (previous === undefined) delete process.env.Proxy_Root;
+      else process.env.Proxy_Root = previous;
+    }
+  });
+
+  it('never lets a shim override the task tag', async () => {
+    const spawnEnv = await spawnThroughShim('shim-tag', ['set "KANGENTIC_TASK_ID=other"'], undefined, 'task-own');
+
+    expect(spawnEnv.KANGENTIC_TASK_ID).toBe('task-own');
+  });
+
+  it('reads the adapter\'s environment when it names why a shim was refused', async () => {
+    // The first SET refers to a variable only the adapter sets, so it resolves and the `IF` one
+    // refuses as conditional. Read against main's environment alone, the first would refuse as an
+    // unresolved reference instead.
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const shimFolder = path.join(root, 'shim-refusal');
+    const shimPath = path.join(shimFolder, 'claude.cmd');
+    fs.mkdirSync(shimFolder, { recursive: true });
+    fs.writeFileSync(path.join(shimFolder, 'claude.ps1'), '');
+    fs.writeFileSync(shimPath, [
+      '@echo off',
+      'set "X=%KANGENTIC_TEST_ADAPTER_ONLY_VALUE%"',
+      'if exist "%~dp0nothing" set "Y=1"',
+      'powershell -NoProfile -File "%~dp0claude.ps1" %*',
+      '',
+    ].join('\r\n'));
+    const launch = (env: Record<string, string> | undefined) => performSpawn(makeInput({
+      id: 'sess-shim-refusal',
+      command: `"${shimPath}" --session-id abc "${'x'.repeat(7500)}"`,
+      shell: 'cmd.exe',
+      agentParser: makeAdapter({}),
+      env,
+      statusOutputPath: path.join(root, 'sessions', 'session-shim-refusal', 'status.json'),
+    }), makeContext());
+
+    const withAdapter = launch({ KANGENTIC_TEST_ADAPTER_ONLY_VALUE: 'v' });
+    await expect(withAdapter).rejects.toBeInstanceOf(AgentBatchShimUnresolvedError);
+    await expect(withAdapter).rejects.toMatchObject({ shimGaveUp: 'target_ps1', shimVariable: 'conditional', shimVariableName: 'other' });
+
+    const withoutAdapter = launch(undefined);
+    await expect(withoutAdapter).rejects.toMatchObject({ shimGaveUp: 'target_ps1', shimVariable: 'unresolved_reference', shimVariableName: 'other' });
+  });
+
+  it('puts nothing of a shim on the PTY for a launch typed through it', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const context = makeContext();
+    const shimFolder = path.join(root, 'npm-own-variable-short');
+    const shimPath = path.join(shimFolder, 'claude.cmd');
+    fs.mkdirSync(shimFolder, { recursive: true });
+    fs.writeFileSync(path.join(shimFolder, 'claude.exe'), '');
+    fs.writeFileSync(shimPath, ['@echo off', 'set "FOO=bar"', '"%~dp0claude.exe" %*', ''].join('\r\n'));
+
+    await performSpawn(makeInput({
+      id: 'sess-own-variable-short',
+      command: `"${shimPath}" --resume abc`,
+      shell: 'cmd.exe',
+      agentParser: makeAdapter({}),
+      statusOutputPath: path.join(root, 'sessions', 'session-own-variable-short', 'status.json'),
+    }), context);
+
+    expect(vi.mocked(context.host.spawn).mock.calls[0][0].env).not.toHaveProperty('FOO');
   });
 
   // Sentry DESKTOP-4Z: only an agent's line is moved off a `.cmd` head for an operator cmd would

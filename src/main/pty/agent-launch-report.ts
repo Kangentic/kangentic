@@ -51,7 +51,7 @@ import {
 } from './lifecycle/session-id-manager';
 import { cliIdentitySinceDetection, type CliIdentitySinceDetection } from '../agent/shared/cli-identity';
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
-import { batchShimGiveUpDetailOf, isWindowsBatchShim, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
+import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, isWindowsBatchShim, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
 import { WorktreeSetupScriptError } from '../git/worktree-errors';
 import { isAgentAccountKind } from '../../shared/agent-accounts';
 import { isPermissionMode } from '../../shared/workflow-run-settings';
@@ -567,7 +567,8 @@ function errorShapeTags(error: unknown): Record<string, string> {
   // says what the shim's program line looked like (DESKTOP-3Y named none), and
   // with `target_ps1`, `batch_shim_ps1` says which refusal it was. An
   // `absolute_path` wrapper adds `shim_target` and `shim_target_kind`
-  // (DESKTOP-3Y again, on 0.65.0).
+  // (DESKTOP-3Y again, on 0.65.0), and a `SET` that could not be carried adds
+  // `batch_shim_variable` and `batch_shim_variable_name` (again, on 0.66.0).
   if (error instanceof AgentBatchShimUnresolvedError) {
     Object.assign(tags, batchShimDetailTags(error.shimDetail()));
     // A fixed word: whether the shim had to be stepped around for length or for an
@@ -580,8 +581,11 @@ function errorShapeTags(error: unknown): Record<string, string> {
 
 /**
  * The `batch_shim` tag and, when the shim named them, `batch_shim_shape`,
- * `batch_shim_ps1`, and for an `absolute_path` wrapper `shim_target` (whether
- * the target it quotes is on disk) and `shim_target_kind`. Fixed words only.
+ * `batch_shim_ps1`, for an `absolute_path` wrapper `shim_target` (whether
+ * the target it quotes is on disk) and `shim_target_kind`, and for a `SET` of
+ * the shim's own that could not be carried `batch_shim_variable` (its shape)
+ * and `batch_shim_variable_name` (`path` or `other`). Fixed words only, never
+ * a variable's name or value.
  */
 function batchShimDetailTags(detail: BatchShimGiveUpDetail): Record<string, string> {
   const tags: Record<string, string> = { batch_shim: detail.gaveUp };
@@ -589,6 +593,8 @@ function batchShimDetailTags(detail: BatchShimGiveUpDetail): Record<string, stri
   if (detail.ps1) tags.batch_shim_ps1 = detail.ps1;
   if (detail.target) tags.shim_target = detail.target;
   if (detail.targetKind) tags.shim_target_kind = detail.targetKind;
+  if (detail.variable) tags.batch_shim_variable = detail.variable;
+  if (detail.variableName) tags.batch_shim_variable_name = detail.variableName;
   return tags;
 }
 
@@ -824,7 +830,8 @@ const SHIM_READ_STAGES: ReadonlySet<LaunchStage> = new Set<LaunchStage>(['agent_
  * `shim_target_kind` follow it as for a refusal (`batchShimDetailTags`). Fixed
  * words only, never the shim's text or a path. Empty off Windows, for a WSL
  * shell or a CLI on a host (whose head is not on this disk), and for a head
- * that is not a batch shim.
+ * that is not a batch shim. The shim is read against the environment its
+ * launch read it against, main's with the adapter's variables on top.
  */
 function batchShimReportTagsOf(session: ManagedSession): Record<string, string> {
   const head = session.agentCliPath;
@@ -832,7 +839,7 @@ function batchShimReportTagsOf(session: ManagedSession): Record<string, string> 
   if (session.hostId || session.cliTarget || parseWslShellSpec(session.shell) !== null) return {};
   // A Windows path, read the same way on any host that runs this.
   if (!path.win32.isAbsolute(head) || !isWindowsBatchShim(head)) return {};
-  const detail = batchShimGiveUpDetailOf(head);
+  const detail = batchShimGiveUpDetailOf(head, { environment: batchShimEnvironmentOf(session.adapterEnv) });
   return detail === null ? { batch_shim: 'resolves' } : batchShimDetailTags(detail);
 }
 

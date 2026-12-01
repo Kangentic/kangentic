@@ -6,6 +6,8 @@ import type {
   BatchShimPs1Refusal,
   BatchShimShape,
   BatchShimTargetKind,
+  BatchShimVariableName,
+  BatchShimVariableShape,
 } from '../../agent/shared/npm-shim-target';
 
 // The refusals of an agent's start that come before it has a PTY. A module of
@@ -115,7 +117,11 @@ const BATCH_SHIM_REFUSALS: Readonly<Record<BatchShimRefusedFor, { reason: StartB
  * refusals it was (DESKTOP-3Y again, on 0.64.0). For a wrapper that quotes its
  * target in full, `shimTarget` and `shimTargetKind` (the `shim_target` and
  * `shim_target_kind` tags) say whether that target is on disk and what kind of
- * file it is (DESKTOP-3Y again, on 0.65.0).
+ * file it is (DESKTOP-3Y again, on 0.65.0). For a `SET` of the shim's own that
+ * could not be carried into the direct start, `shimVariable` and
+ * `shimVariableName` (the `batch_shim_variable` and `batch_shim_variable_name`
+ * tags) say its shape and whether it sets `PATH`, never its name or value
+ * (DESKTOP-3Y again, on 0.66.0).
  */
 export class AgentBatchShimUnresolvedError extends AgentStartRefusedError {
   readonly reason: StartBlockedReason;
@@ -125,6 +131,8 @@ export class AgentBatchShimUnresolvedError extends AgentStartRefusedError {
   readonly shimPs1?: BatchShimPs1Refusal;
   readonly shimTarget?: 'present' | 'missing';
   readonly shimTargetKind?: BatchShimTargetKind;
+  readonly shimVariable?: BatchShimVariableShape;
+  readonly shimVariableName?: BatchShimVariableName;
   readonly #detail: BatchShimGiveUpDetail;
 
   constructor(detail: BatchShimGiveUpDetail, refusedFor: BatchShimRefusedFor = 'too_long') {
@@ -138,6 +146,8 @@ export class AgentBatchShimUnresolvedError extends AgentStartRefusedError {
     if (detail.ps1) this.shimPs1 = detail.ps1;
     if (detail.target) this.shimTarget = detail.target;
     if (detail.targetKind) this.shimTargetKind = detail.targetKind;
+    if (detail.variable) this.shimVariable = detail.variable;
+    if (detail.variableName) this.shimVariableName = detail.variableName;
   }
 
   /** Why the shim gave up, as the detail it was built from. */
