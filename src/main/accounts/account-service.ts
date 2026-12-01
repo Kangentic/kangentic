@@ -31,8 +31,21 @@ import type { ExecRunFailure } from '../utility-process/off-main-exec';
  * gives it every time, so it still reports, one read later.
  */
 const REPORTED_REPEATS = 2;
-/** How often a failed background run may check its account (task #1278): the usage pass's interval. */
-const FAILED_RUN_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+/**
+ * How often a failed background run or a stale usage read may check its account (tasks #1278,
+ * #1279): the usage pass's interval.
+ */
+const DOUBT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+/**
+ * How long a stale usage read waits for its check turn (task #1279). A refused or answered turn
+ * returns within seconds, so the read normally returns with the account already marked. A run
+ * with no network can last to the check's own 60 s bound, and every account reads stale then. The
+ * read stops waiting here and the check finishes on its own; a mark it sets late re-places
+ * sessions through `onRefused`. The refresher reads one account at a time, so such a pass takes
+ * up to 10 s per stale account, once per account per 15 minutes. A spawn still waits no longer
+ * than its own read-before-ranking bound.
+ */
+const STALE_READ_CHECK_WAIT_MS = 10_000;
 
 /** The reasons one moment offline can give, reported only once they repeat. */
 const REPORTED_WHEN_REPEATED: ReadonlySet<EmptyUsageReadReason> = new Set(['run-failed', 'cache-stale']);
@@ -149,7 +162,7 @@ export interface AccountServiceDependencies {
    * failed, so the next check tries again.
    */
   saveListedAgents?: (agents: ListedAgent[]) => boolean;
-  /** Saves the global accounts settings (a drag or Switch to sets Manual). */
+  /** Saves the global accounts settings (a drag sets Manual; Switch to leaves the order mode alone). */
   writeConfig?: (next: AgentAccountsConfig) => void;
   /** Called after any change the Accounts tab shows. */
   onChanged?: () => void;
@@ -204,8 +217,8 @@ export class AccountService {
    * usage reads. Any answer, and any other reason, starts it again.
    */
   private readonly identityRunFailures = new Map<string, IdentityRunFailureStreak>();
-  /** When each account was last checked after a failed background run (epoch ms). */
-  private readonly failedRunChecks = new Map<string, number>();
+  /** When each account was last checked after a failed background run or a stale usage read (epoch ms). */
+  private readonly doubtChecks = new Map<string, number>();
   /** Each account's check turn while it runs, so every caller that overlaps shares one turn. */
   private readonly planChecks = new Map<string, Promise<'answered' | 'refused'>>();
 
@@ -243,11 +256,29 @@ export class AccountService {
     return adapter === undefined || adapterReportsUsage(adapter);
   }
 
-  /** The agent's accounts in run order: Automatic re-sorts by reset, Manual keeps positions. */
+  /**
+   * The agent's accounts in run order: Automatic re-sorts by reset, Manual keeps positions. Under
+   * Automatic the account Switch to picked stays first while it has room (task #1279), so the
+   * follower, the spawn chooser, the continuation and the tab's Active row all keep the pick. Once
+   * it has none (at its limit, refused, signed out or gone) the pick is dropped, not skipped, so
+   * the account does not jump back to the top when its window resets: Automatic order resumes.
+   */
   ordered(agent: string): AgentAccount[] {
     const accounts = this.dependencies.repository.listForAgent(agent);
     const mode = this.dependencies.readConfig().orderMode;
-    return mode === 'automatic' && this.followsOrderMode(agent) ? automaticOrder(accounts, this.nowSeconds()) : accounts;
+    if (mode !== 'automatic' || !this.followsOrderMode(agent)) return accounts;
+    const nowSeconds = this.nowSeconds();
+    const sorted = automaticOrder(accounts, nowSeconds);
+    const pickedId = this.dependencies.repository.pickedFor(agent);
+    if (pickedId === null) return sorted;
+    const picked = sorted.find((account) => account.id === pickedId);
+    if (!picked || !hasRoom(picked, nowSeconds)) {
+      if (this.dependencies.repository.clearPick(agent)) {
+        console.info(`[ACCOUNTS] The account Switch to picked for ${agent} can no longer run; Automatic order resumes`);
+      }
+      return sorted;
+    }
+    return [picked, ...sorted.filter((account) => account.id !== pickedId)];
   }
 
   /** Where Kangentic keeps a new folder account for `agent`. */
@@ -388,7 +419,7 @@ export class AccountService {
     console.warn(`[ACCOUNTS] The provider refused account ${accountId} (${code}); it takes no session until a check turn is answered`);
     this.reportProblem('plan-refused', account.agent, { reason: code.replace(/_/g, '-') }, undefined, { error_code: code });
     // The check only fills in the provider's words; the 15-minute pass checks again.
-    this.checkInBackground(accountId, 'after_refusal');
+    void this.checkInBackground(accountId, 'after_refusal');
   }
 
   /**
@@ -463,28 +494,41 @@ export class AccountService {
   }
 
   /**
-   * A background run (a name, a condition check, a draft, an answer) failed on `accountId` (task
-   * #1278). A run's own error text is not the provider's code, so one check turn tells a refused
-   * account from any other failure: a refused account is marked, and the next run goes to the next
-   * account with room. At most one check per account per 15 minutes, since an answered check is a
-   * short paid turn; a marked account is left to the scheduled pass.
+   * Something on an unmarked account looked like a plan that ran out, and one check turn tells
+   * (tasks #1278, #1279). `failed-run`: a background run (a name, a condition check, a draft, an
+   * answer) failed on it, and a run's own error text is not the provider's code. `stale-usage`: its
+   * usage read came back `cache-stale`, which is how a lapsed plan's read looks, and nothing else
+   * read while it is idle tells a lapsed plan from a working one. A refused account is marked, so
+   * no spawn, Automatic order or follower picks it. At most one check per account per 15 minutes,
+   * since an answered check is a short paid turn; a marked account is left to the scheduled pass.
+   * Resolves once the check has answered or given none. Never rejects.
    */
-  checkAfterFailedRun(accountId: string): void {
+  checkPlanWhenInDoubt(accountId: string, cause: 'failed-run' | 'stale-usage'): Promise<void> {
     const account = this.dependencies.repository.getById(accountId);
-    if (!account || account.refusedAt || account.kind === 'key-file') return;
+    if (!account || account.refusedAt || account.kind === 'key-file') return Promise.resolve();
     const nowMs = this.nowMs();
-    const last = this.failedRunChecks.get(accountId);
-    if (last !== undefined && nowMs - last < FAILED_RUN_CHECK_INTERVAL_MS) return;
-    this.failedRunChecks.set(accountId, nowMs);
-    this.checkInBackground(accountId, 'after_failed_run');
+    const last = this.doubtChecks.get(accountId);
+    if (last !== undefined && nowMs - last < DOUBT_CHECK_INTERVAL_MS) return Promise.resolve();
+    this.doubtChecks.set(accountId, nowMs);
+    return this.checkInBackground(accountId, cause === 'failed-run' ? 'after_failed_run' : 'after_stale_usage');
+  }
+
+  /** Waits for `work` at most `boundMs`; past that it goes on running and nobody waits. Never rejects. */
+  private waitBounded(work: Promise<void>, boundMs: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, boundMs);
+      timer.unref?.();
+    });
+    return Promise.race([work, bound]).finally(() => clearTimeout(timer));
   }
 
   /**
-   * Runs a check turn nobody waits on. A check with no answer (`PlanCheckError`) changes nothing
-   * and is not a defect; anything else is.
+   * Runs a check turn and settles once it has. A check with no answer (`PlanCheckError`) changes
+   * nothing and is not a defect; anything else is. Never rejects, so a caller may leave it running.
    */
-  private checkInBackground(accountId: string, stage: 'after_refusal' | 'after_failed_run'): void {
-    void this.checkPlan(accountId).catch((error: unknown) => {
+  private checkInBackground(accountId: string, stage: 'after_refusal' | 'after_failed_run' | 'after_stale_usage'): Promise<void> {
+    return this.checkPlan(accountId).then(() => undefined, (error: unknown) => {
       if (error instanceof PlanCheckError) {
         console.warn('[ACCOUNTS] A check turn gave no answer; the next pass checks again');
         return;
@@ -940,6 +984,12 @@ export class AccountService {
    * the home before the CLI's first usage fetch (an API-key login, a CLI that has not shown its
    * usage yet), so it is logged and not reported: Sentry DESKTOP-4E took that state for a fault
    * and reported it on every launch. Once the account had a reading, losing the cache is reported.
+   *
+   * A stale cache is also how a plan that ran out reads (task #1279), so it runs a check turn
+   * first, at most once per 15 minutes (`checkPlanWhenInDoubt`). The read waits for it, up to
+   * `STALE_READ_CHECK_WAIT_MS`: the refresher's queue and the follower after it then see the
+   * account marked, never ranked on the reading it kept. The stale reading itself does not change
+   * how the account ranks.
    */
   private async noteEmptyUsageRead(account: AgentAccount, reason: EmptyUsageReadReason, failure: EmptyUsageReadError | null = null): Promise<void> {
     const previous = this.emptyUsageStreaks.get(account.id);
@@ -948,6 +998,7 @@ export class AccountService {
     if (reads === 1) {
       console.warn(`[ACCOUNTS] A usage read for a ${account.kind} account of ${account.agent} gave no windows (${reason}); it keeps its last reading`);
     }
+    if (reason === 'cache-stale') await this.waitBounded(this.checkPlanWhenInDoubt(account.id, 'stale-usage'), STALE_READ_CHECK_WAIT_MS);
     if (REPORTED_WHEN_REPEATED.has(reason) && reads < REPORTED_REPEATS) return;
     if (reason === 'no-cache' && account.lastUsageAt === null) return;
     const tags = await this.emptyUsageTags(account, reason, failure);
@@ -1268,6 +1319,7 @@ export class AccountService {
   remove(accountId: string): boolean {
     const account = this.dependencies.repository.getById(accountId);
     if (!account || account.kind === 'default') return false;
+    // The row takes its Switch to pick with it, so Automatic order simply resumes.
     this.dependencies.repository.delete(accountId);
     this.emptyUsageStreaks.delete(accountId);
     this.identityRunFailures.delete(accountId);
@@ -1275,35 +1327,63 @@ export class AccountService {
     return true;
   }
 
+  /**
+   * Sets Manual, which is global. This write does not pass through the settings listener that
+   * drops Switch to picks while Order is Manual, so it drops every agent's pick itself: otherwise
+   * one agent's pick would come back when Order goes back to Automatic (task #1279).
+   */
   private setManual(): void {
     const config = this.dependencies.readConfig();
-    if (config.orderMode !== 'manual') this.dependencies.writeConfig?.({ ...config, orderMode: 'manual' });
+    if (config.orderMode === 'manual') return;
+    this.dependencies.writeConfig?.({ ...config, orderMode: 'manual' });
+    this.dependencies.repository.clearAllPicks();
   }
 
   /**
    * A drag: the list takes this order and stays in it. For an agent whose list follows the order
-   * mode, that sets Manual; any other agent's list is already the user's order.
+   * mode, that sets Manual, and a Switch to pick goes with it; any other agent's list is already
+   * the user's order.
    */
   reorder(agent: string, orderedIds: readonly string[]): void {
     this.dependencies.repository.reorder(agent, orderedIds);
     if (this.followsOrderMode(agent)) this.setManual();
+    this.dependencies.repository.clearPick(agent);
     this.changed();
   }
 
   /**
-   * Switch to: the account moves to the top and the list stays in that order (Manual, for an agent
-   * whose list follows the order mode). Refused for an
-   * account that cannot run (signed out, no plan, links missing): running sessions would be moved
-   * onto a login the CLI will not accept. Refused too for an account at its limit (task #1247),
-   * since each moved session's next turn would hit the limit and move away again.
+   * Order is Manual, which holds no pick (task #1279). Every Switch to pick goes, so a trip through
+   * Manual and back to Automatic sorts afresh rather than bringing back a pick made before it.
+   * True when a pick was dropped, which has already told the change listener.
+   */
+  clearPicks(): boolean {
+    const dropped = this.dependencies.repository.clearAllPicks();
+    if (dropped) this.changed();
+    return dropped;
+  }
+
+  /**
+   * Switch to: the account becomes the one new sessions start on, and nothing else changes (task
+   * #1279). Under Automatic, for an agent whose list follows the order mode, it is held first while
+   * it has room (`ordered`), and Order stays Automatic. The saved positions are left alone, so a
+   * later Manual order is still the user's own. Under Manual, or for an agent that reports no usage,
+   * the account moves to the top of the saved order. Refused for an account that cannot run (signed
+   * out, no plan, links missing): running sessions would be moved onto a login the CLI will not
+   * accept. Refused too for an account at its limit (task #1247), since each moved session's next
+   * turn would hit the limit and move away again.
    */
   switchTo(accountId: string): boolean {
     const account = this.dependencies.repository.getById(accountId);
     if (!account || !hasRoom(account, this.nowSeconds())) return false;
-    // From the order on screen, so the rest of the list keeps the places the user sees.
-    const ids = this.ordered(account.agent).map((other) => other.id).filter((id) => id !== accountId);
-    this.dependencies.repository.reorder(account.agent, [accountId, ...ids]);
-    if (this.followsOrderMode(account.agent)) this.setManual();
+    const holdsPick = this.dependencies.readConfig().orderMode === 'automatic' && this.followsOrderMode(account.agent);
+    if (holdsPick) {
+      this.dependencies.repository.setPick(account.agent, accountId);
+    } else {
+      // From the order on screen, so the rest of the list keeps the places the user sees.
+      const ids = this.ordered(account.agent).map((other) => other.id).filter((id) => id !== accountId);
+      this.dependencies.repository.reorder(account.agent, [accountId, ...ids]);
+      this.dependencies.repository.clearPick(account.agent);
+    }
     this.changed();
     return true;
   }

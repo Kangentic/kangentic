@@ -8,7 +8,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const accountServiceMock = vi.hoisted(() => ({
-  service: null as { checkAfterFailedRun: (accountId: string) => void } | null,
+  service: null as { checkPlanWhenInDoubt: (accountId: string, cause: 'failed-run' | 'stale-usage') => Promise<void> | void } | null,
 }));
 vi.mock('../../src/main/accounts/account-service', () => ({ getAccountService: () => accountServiceMock.service }));
 
@@ -77,8 +77,8 @@ describe('a background naming run', () => {
   });
 
   it('asks the account service for one check turn on the account when the naming run fails, and still rejects', async () => {
-    const checkAfterFailedRun = vi.fn();
-    accountServiceMock.service = { checkAfterFailedRun };
+    const checkPlanWhenInDoubt = vi.fn();
+    accountServiceMock.service = { checkPlanWhenInDoubt };
     const { deps, summarize } = fixture('folder');
     summarize.mockRejectedValueOnce(new Error('Claude Code can\'t use your subscription'));
     const resolved = await resolveAutomationAgent(deps, 'naming');
@@ -87,13 +87,13 @@ describe('a background naming run', () => {
     await expect(runNamingCall(resolved, 'Name this terminal', undefined, { projectId: null, job: 'terminal_name', taskId: null }))
       .rejects.toThrow('can\'t use your subscription');
 
-    expect(checkAfterFailedRun).toHaveBeenCalledTimes(1);
-    expect(checkAfterFailedRun).toHaveBeenCalledWith(TOP_ACCOUNT.id);
+    expect(checkPlanWhenInDoubt).toHaveBeenCalledTimes(1);
+    expect(checkPlanWhenInDoubt).toHaveBeenCalledWith(TOP_ACCOUNT.id, 'failed-run');
   });
 
   it('asks for no check turn when a naming run on the agent\'s own login fails', async () => {
-    const checkAfterFailedRun = vi.fn();
-    accountServiceMock.service = { checkAfterFailedRun };
+    const checkPlanWhenInDoubt = vi.fn();
+    accountServiceMock.service = { checkPlanWhenInDoubt };
     const { deps, summarize } = fixture('key-file');
     summarize.mockRejectedValueOnce(new Error('exit 1'));
     const resolved = await resolveAutomationAgent(deps, 'naming');
@@ -101,39 +101,39 @@ describe('a background naming run', () => {
 
     await expect(runNamingCall(resolved, 'Name this terminal', undefined, { projectId: null, job: 'terminal_name', taskId: null })).rejects.toThrow('exit 1');
 
-    expect(checkAfterFailedRun).not.toHaveBeenCalled();
+    expect(checkPlanWhenInDoubt).not.toHaveBeenCalled();
   });
 });
 
 describe('noteBackgroundRunFailed', () => {
-  const checkAfterFailedRun = vi.fn();
+  const checkPlanWhenInDoubt = vi.fn();
 
   beforeEach(() => {
-    checkAfterFailedRun.mockReset();
-    accountServiceMock.service = { checkAfterFailedRun };
+    checkPlanWhenInDoubt.mockReset();
+    accountServiceMock.service = { checkPlanWhenInDoubt };
   });
 
   it('asks the account service for one check turn on the account a plain failure ran on', () => {
     noteBackgroundRunFailed(TOP_ACCOUNT, new Error('exit 1'));
-    expect(checkAfterFailedRun).toHaveBeenCalledTimes(1);
-    expect(checkAfterFailedRun).toHaveBeenCalledWith('account-2');
+    expect(checkPlanWhenInDoubt).toHaveBeenCalledTimes(1);
+    expect(checkPlanWhenInDoubt).toHaveBeenCalledWith('account-2', 'failed-run');
   });
 
   it('asks for nothing when the run was on the agent\'s own login', () => {
     noteBackgroundRunFailed(null, new Error('exit 1'));
-    expect(checkAfterFailedRun).not.toHaveBeenCalled();
+    expect(checkPlanWhenInDoubt).not.toHaveBeenCalled();
   });
 
   it('asks for nothing when the run was stopped by a DOMException abort', () => {
     noteBackgroundRunFailed(TOP_ACCOUNT, new DOMException('The operation was aborted', 'AbortError'));
-    expect(checkAfterFailedRun).not.toHaveBeenCalled();
+    expect(checkPlanWhenInDoubt).not.toHaveBeenCalled();
   });
 
   it('asks for nothing when the run was stopped by an Error named AbortError', () => {
     const stopped = new Error('The operation was aborted');
     stopped.name = 'AbortError';
     noteBackgroundRunFailed(TOP_ACCOUNT, stopped);
-    expect(checkAfterFailedRun).not.toHaveBeenCalled();
+    expect(checkPlanWhenInDoubt).not.toHaveBeenCalled();
   });
 
   it('does not throw when no account service is running', () => {

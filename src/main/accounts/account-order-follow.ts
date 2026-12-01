@@ -50,6 +50,17 @@ export class AutomaticOrderFollower {
     return Math.floor((this.dependencies.now?.() ?? Date.now()) / 1000);
   }
 
+  /**
+   * Switch to made `accountId` the agent's top account under Automatic and asked its own moves
+   * (task #1279). Recorded as the top already seen, so the next `evaluate` asks no second move
+   * there: that would raise a second Following notice and take the waiting moves over as its own,
+   * so a later switch to Manual would cancel them. Nothing under Manual, which keeps no top.
+   */
+  noteTop(agent: string, accountId: string): void {
+    if (this.dependencies.readConfig().orderMode !== 'automatic' || !this.dependencies.followsOrderMode(agent)) return;
+    this.lastTop.set(agent, accountId);
+  }
+
   evaluate(): void {
     const automatic = this.dependencies.readConfig().orderMode === 'automatic';
     for (const agent of this.dependencies.agents()) {

@@ -134,6 +134,7 @@ vi.mock('../../src/main/ipc/helpers', () => ({
 
 const { registerAccountHandlers, stopAccounts } = await import('../../src/main/ipc/handlers/accounts');
 const { noteAccountsConfigChanged } = await import('../../src/main/accounts/accounts-config-changed');
+const { switchTaskAccount } = await import('../../src/main/accounts/account-task-switch');
 const { sendToRenderer } = await import('../../src/main/ipc/send-to-renderer');
 const { setAccountService } = await import('../../src/main/accounts/account-service');
 const { AccountUsageRefresher } = await import('../../src/main/accounts/account-usage');
@@ -1766,5 +1767,116 @@ describe('moving running sessions: following Automatic order', () => {
 
     await vi.waitFor(() => expect(hoisted.restart).toHaveBeenCalledTimes(1));
     expect(hoisted.restart.mock.calls[0][4]).toMatchObject({ accountId: own.id });
+  });
+
+  // Task #1279: Switch to only switches. Order stays Automatic, and Automatic does not undo the pick.
+  it('keeps Order Automatic on Switch to, and the follower leaves sessions on the switched account', async () => {
+    const { second } = seedFollowingWorkingSession();
+    // Automatic alone would put the agent's own login first and move s1 there.
+    expect(await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id)).toMatchObject({ ok: true });
+    expect(hoisted.accountsConfig.orderMode).toBe('automatic');
+
+    readSettled()();
+    hoisted.activity.s1 = 'idle';
+    sessionManager.emit('activity', 's1', 'idle');
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(hoisted.restart).not.toHaveBeenCalled();
+    expect(followingPushes()).toHaveLength(0);
+  });
+
+  it('drops a waiting follow move to another account when Switch to names the account the session is on', async () => {
+    const { second } = seedFollowingWorkingSession();
+    readSettled()();
+    await vi.waitFor(() => expect(followingPushes()).toHaveLength(1));
+
+    await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id);
+    hoisted.activity.s1 = 'idle';
+    sessionManager.emit('activity', 's1', 'idle');
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(hoisted.restart).not.toHaveBeenCalled();
+  });
+
+  it('asks no follow move after Switch to, so the switch\'s own move survives a later switch to Manual', async () => {
+    const { own } = seedFollowingWorkingSession();
+    expect(await invoke(IPC.ACCOUNTS_SWITCH_TO, own.id)).toMatchObject({ pending: 1 });
+    // The read after the switch sees the switched account on top: no second request, no notice.
+    readSettled()();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(followingPushes()).toHaveLength(0);
+
+    hoisted.accountsConfig = { orderMode: 'manual', autoSwitchAtLimit: true };
+    noteAccountsConfigChanged();
+    hoisted.activity.s1 = 'idle';
+    sessionManager.emit('activity', 's1', 'idle');
+
+    await vi.waitFor(() => expect(hoisted.restart).toHaveBeenCalledTimes(1));
+    expect(hoisted.restart.mock.calls[0][4]).toMatchObject({ accountId: own.id });
+  });
+
+  it('drops the Switch to pick when the Order setting changes', async () => {
+    const { second } = seedFollowingWorkingSession();
+    await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id);
+    expect(repository.pickedFor('move-agent')).toBe(second.id);
+
+    hoisted.accountsConfig = { orderMode: 'manual', autoSwitchAtLimit: true };
+    noteAccountsConfigChanged();
+    expect(repository.pickedFor('move-agent')).toBeNull();
+    // Back to Automatic: it sorts afresh, the agent's own login first.
+    hoisted.accountsConfig = { orderMode: 'automatic', autoSwitchAtLimit: true };
+    noteAccountsConfigChanged();
+    expect(repository.pickedFor('move-agent')).toBeNull();
+    await vi.waitFor(() => expect(followingPushes()).toHaveLength(1));
+    expect(followingPushes()[0][2]).toMatchObject({ accountName: OWN_EMAIL });
+  });
+
+  it('pushes accounts-changed exactly once when an Order save to Manual drops a pick', async () => {
+    const { second } = seedFollowingWorkingSession();
+    await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id);
+    expect(repository.pickedFor('move-agent')).toBe(second.id);
+    vi.mocked(sendToRenderer).mockClear();
+
+    hoisted.accountsConfig = { orderMode: 'manual', autoSwitchAtLimit: true };
+    noteAccountsConfigChanged();
+
+    expect(repository.pickedFor('move-agent')).toBeNull();
+    const changedPushes = vi.mocked(sendToRenderer).mock.calls.filter((call) => call[1] === IPC.ACCOUNTS_CHANGED);
+    expect(changedPushes).toHaveLength(1);
+  });
+
+  it('drops a pick on a Settings save to Manual after a drag set Manual and Settings set Automatic again', async () => {
+    const { own, second } = seedFollowingWorkingSession();
+    // The drag sets Manual itself, with no pass through the settings listener.
+    await invoke(IPC.ACCOUNTS_REORDER, 'move-agent', [second.id, own.id]);
+    expect(hoisted.accountsConfig.orderMode).toBe('manual');
+
+    hoisted.accountsConfig = { orderMode: 'automatic', autoSwitchAtLimit: true };
+    noteAccountsConfigChanged();
+    await invoke(IPC.ACCOUNTS_SWITCH_TO, own.id);
+    expect(repository.pickedFor('move-agent')).toBe(own.id);
+
+    hoisted.accountsConfig = { orderMode: 'manual', autoSwitchAtLimit: true };
+    noteAccountsConfigChanged();
+    expect(repository.pickedFor('move-agent')).toBeNull();
+  });
+
+  it('keeps Order Automatic when a task\'s agent switches its own account, and sets no pick for the agent', async () => {
+    seedFollowingWorkingSession();
+    const result = await switchTaskAccount('t1', OWN_EMAIL);
+    expect(result).toMatchObject({ ok: true });
+    expect(hoisted.accountsConfig.orderMode).toBe('automatic');
+    // One task's session moves; where new sessions start is left to Automatic.
+    expect(repository.pickedFor('move-agent')).toBeNull();
+  });
+
+  it('leaves the pick alone on a save that keeps the Order setting', async () => {
+    const { second } = seedFollowingWorkingSession();
+    await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id);
+    hoisted.accountsConfig = { orderMode: 'automatic', autoSwitchAtLimit: false };
+    noteAccountsConfigChanged();
+    expect(repository.pickedFor('move-agent')).toBe(second.id);
   });
 });

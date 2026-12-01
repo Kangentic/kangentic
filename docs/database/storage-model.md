@@ -278,6 +278,7 @@ path of the user's key file and the variable names in it, never a key. See
 | absent_windows_json | TEXT | | NULL |
 | refused_at | TEXT | | NULL |
 | refused_text | TEXT | | NULL |
+| picked_at | TEXT | | NULL |
 
 Index: `idx_agent_accounts_agent` on `(agent, position)`. `org_id` is the organization the CLI
 reports for the login, null until a sign-in read fills it. With `email` it names one login. `status`
@@ -287,6 +288,10 @@ is one of `ok`, `signed-out`, `no-subscription`, `not-found`, `link-failed` or `
 #1278). While it is set, a row whose stored `status` is `ok` reads `no-subscription`, so a sign-in read
 that still reports the lapsed plan cannot clear it. `refused_text` is the provider's first sentence,
 shown on the row. An answered check turn clears both.
+`picked_at` is the UTC time Switch to picked the account under Automatic order (task #1279), set on
+at most one row per agent. While the account has room, Automatic order keeps it first. It is cleared
+by the first ranking that finds the account without room (at its limit, refused, signed out), by a
+drag and while Order is Manual, and it is not a field of `AgentAccount`.
 `history_private` is 1 when the account folder's
 `history.jsonl` could not be hard linked to the agent's home, so that account keeps its own prompt
 history. `last_usage_json` holds the account's last usage windows, read when no session runs on it.

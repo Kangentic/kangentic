@@ -51,6 +51,9 @@ Two more columns hold a refusal mark (task #1278, "A plan that ran out" below): 
 time the provider first refused a turn on the account, and `refused_text`, the provider's first
 sentence. While `refused_at` is set, a row whose stored status is `ok` reads `no-subscription`
 (`effectiveStatus` in the repository), so a sign-in read cannot clear it by writing `ok`.
+`picked_at` (task #1279) is the UTC time Switch to picked the account under Automatic order, set on at
+most one row per agent (see "Order"). The repository reads it through its own query
+(`pickedFor`), and it is not a field of `AgentAccount`.
 The two settings are global, under `agent.accounts`: `orderMode` (`automatic` or `manual`) and
 `autoSwitchAtLimit`.
 
@@ -403,7 +406,18 @@ limit come next, the one that frees first on top. An account frees when its last
 reset. Accounts that cannot run go last. While any account has room, the top row is the Active one.
 The Order row says it in one line: "Soonest reset first, full accounts last."
 
-A drag or Switch to sets Manual, which keeps the saved order.
+A drag sets Manual, which keeps the saved order. Switch to leaves the order mode alone (task
+#1279). Under Automatic it stores the account as the agent's pick
+(`picked_at`) and leaves the saved positions alone, so a later Manual order is still the user's
+own. `ordered()` puts the pick first while it has room, so the follower, the spawn chooser, the
+continuation, background runs and the tab's Active row all keep it. Once it has none (at its limit,
+refused, signed out or removed) `ordered()` drops the pick rather than skip it, so the account does
+not jump back to the top when its window resets: Automatic order resumes. The pick is kept across a
+restart, and a drag, another Switch to and a save that sets Order to Manual drop it. Manual holds
+no pick, so a trip through Manual and back to Automatic sorts afresh. A drag drops every agent's
+pick, not only its own, since the Manual it sets is global. Under Manual,
+Switch to moves the account to the top of the saved order, as before. The Order row draws nothing
+for a pick: the account shows as the Active top row.
 Saving the accounts settings (Order or the auto-switch switch) pushes `accounts:changed` from
 `CONFIG_SET` (`accounts-config-changed.ts`), so the tab lists again once the write has landed. Lists overlap, because each one detects every
 agent's CLI, so the store applies only the answer to its latest request.
@@ -526,8 +540,13 @@ terminal never arrives closes after 60 seconds, as an end would. A workflow's ag
 conversation id recorded yet waits too, since a restart would begin a new conversation.
 
 A switch to Manual cancels the moves Automatic order asked for that still wait, and keeps the ones
-Switch to asked for, since Switch to itself sets the order to Manual. A newer target that lands
-while a session's restart runs moves the replacement session there too.
+Switch to asked for. Switch to's own request replaces the target of every session still waiting on
+a follow move, and forgets the ones already on its account, so a follow move to another account
+never outlives it. The handler then hands the follower the switched account as the top it has seen
+(`AutomaticOrderFollower.noteTop`), so the next read asks no second move there. That second request
+would raise another Following notice and take the waiting moves over as follow moves, which a later
+switch to Manual would cancel. A newer target that lands while a session's restart runs moves the
+replacement session there too.
 
 ### A moved session is told its account
 
@@ -862,8 +881,25 @@ On 2026-12-01 account #1's Ultra plan expired and Claude refused every turn on i
 kept it Active and kept sending sessions to it (task #1278). Nothing Kangentic reads while idle
 tells a lapsed plan from a working one: `claude auth status` kept answering `loggedIn: true` with
 the old plan from a cached profile, the state file kept the old plan name, and `claude -p /usage`
-exited 0 with the old figures (its cache simply went stale, which a network drop also does). The
-refused turn is the only signal.
+exited 0 with the old figures (its cache simply went stale, which a network drop also does). A
+refused turn is the only proof. A stale usage read is the hint that asks for one (task #1279): after
+#1278 shipped, the same lapsed login read `cache-stale` for hours with no turn run on it, and
+Automatic then ranked it first on the 7d reset it kept and moved running sessions onto it.
+
+**A stale usage read checks the plan.** A read that comes back `cache-stale` runs a check turn on an
+unmarked account before it returns (`checkPlanWhenInDoubt` from `noteEmptyUsageRead`), at most once
+per account per 15 minutes. That covers the startup pass, the 15-minute pass, the tab's refresh and a
+spawn's read before ranking. The read waits for the check, up to 10 seconds
+(`STALE_READ_CHECK_WAIT_MS`). The refresher reads one account at a time and the follower evaluates
+after each read, so whatever ranks next sees a refused account already marked. A refused or
+answered turn returns within that time. With no network every account reads stale and a check can
+run to its own 60 s bound, so past 10 seconds the read returns and the check finishes on its own; a
+mark it sets then re-places the running sessions through `onRefused`. Such a pass takes up to 10
+seconds per stale account, once per account per 15 minutes, and a spawn still waits no longer than
+its own read-before-ranking bound. A check with no answer changes nothing. The stale reading itself does not change how
+the account ranks. It writes nothing to the row, a working plan's reset time is still true, and
+demoting a stale account would let one stale read move the top and the running sessions with it.
+Only a fresh read ends a stale streak, so a demotion would outlast an answered check.
 
 **The signal.** Claude's StopFailure hook names the refusal in its `error` field:
 `oauth_org_not_allowed` for the lapsed plan (measured on 2.1.333). The hooks reference also lists
@@ -911,9 +947,11 @@ since an answered check is the only thing that clears the mark. It runs:
 - On the row's Try again, through `accounts:checkPlan`. A refusal raises the Still no subscription
   toast, which names the agent by its display name; an answer shows on the row, with no toast. A
   check with no answer raises Couldn't check account, with the reason main gave.
-- After a background run on the account failed, at most once per account per 15 minutes
-  (`checkAfterFailedRun`), since a run's own error text is not the hook's code. A run that was
-  stopped (an abort) asks for nothing.
+- After a background run on the account failed, or after a usage read on it came back
+  `cache-stale`, at most once per account per 15 minutes for both together
+  (`checkPlanWhenInDoubt`). A run's own error text is not the hook's code, and a stale cache is how a
+  lapsed plan's read looks. A run that was stopped (an abort) asks for nothing. A report from either
+  carries the stage `plan_check_after_failed_run` or `plan_check_after_stale_usage`.
 
 **Background runs follow the list.** The Automation agent's runs (terminal and task names,
 condition checks, commit and pull request drafts) and the Knowledge Graph's answers and summaries

@@ -398,6 +398,10 @@ does not fail soft: a failed read or write throws to its caller, the account ser
 | `updateStatus(id, status)` | Write `status` alone |
 | `setRefusal(id, refusedAt, text)` | Mark the account refused for its plan (`refused_at`, `refused_text`). The first refusal's time stays; words replace the stored ones, and a mark with none keeps them |
 | `clearRefusal(id)` | Clear `refused_at` and `refused_text`: the provider answered a turn on the account again, or its home took another login |
+| `pickedFor(agent)` | The account Switch to picked for the agent under Automatic order (`picked_at`), or null |
+| `setPick(agent, id)` | Make the account the agent's one pick, clearing any other, in one transaction |
+| `clearPick(agent)` | Clear the agent's pick; true when there was one |
+| `clearAllPicks()` | Clear every agent's pick (Order is Manual, which holds none); true when there was one |
 | `setHistoryPrivate(id, historyPrivate)` | Record whether the account keeps its own prompt history |
 | `updateUsage(id, windows, absentWindowIds?)` | Write the account's last usage windows (`last_usage_json`) and stamp `last_usage_at`. `absentWindowIds`, from an idle read or a live report that brings a window back, replaces `absent_windows_json`; left out, the column keeps its value |
 | `reorder(agent, orderedIds)` | Rewrite one agent's positions to the given order, 1-based, in one transaction. Ids not listed keep their order after the listed ones |

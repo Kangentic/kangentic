@@ -63,7 +63,9 @@ with room first, the one whose longest usage limit resets soonest on top, and ac
 limit after them. A full account shows **Limit reached** in place of **Switch to**, and its row is
 muted until it frees. In Manual, drag a row by its grip to reorder. An agent
 that reports no usage has no reset to sort by, so its list is always in your order and takes a drag
-once it has two accounts. A drag or Switch to on an agent that reports usage sets Manual.
+once it has two accounts. A drag on an agent that reports usage sets Manual. **Switch to** leaves
+Order alone: under Automatic the account you chose stays on top until it reaches its limit, its
+plan is refused, it is signed out or you remove it, then Automatic order takes over again.
 **Automatically switch accounts at the usage limit** (on by default) lets a task's session that
 reaches its usage limit continue on the next account in the list. A resume that starts on a spent
 account moves to the next one too. How accounts share history and usage is in

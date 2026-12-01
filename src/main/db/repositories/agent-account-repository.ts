@@ -184,6 +184,36 @@ export class AgentAccountRepository {
     this.database().prepare('UPDATE agent_accounts SET refused_at = NULL, refused_text = NULL WHERE id = ?').run(id);
   }
 
+  /**
+   * The account Switch to picked for `agent` under Automatic order (task #1279), or null. Read
+   * through its own query, never mapped onto `AgentAccount`: only the service's ranking reads it.
+   */
+  pickedFor(agent: string): string | null {
+    const row = this.database()
+      .prepare('SELECT id FROM agent_accounts WHERE agent = ? AND picked_at IS NOT NULL ORDER BY picked_at DESC LIMIT 1')
+      .get(agent) as { id: string } | undefined;
+    return row?.id ?? null;
+  }
+
+  /** Makes `id` the agent's one picked account. Any earlier pick of the agent goes. */
+  setPick(agent: string, id: string): void {
+    const database = this.database();
+    writeTransaction(database, () => {
+      database.prepare('UPDATE agent_accounts SET picked_at = NULL WHERE agent = ?').run(agent);
+      database.prepare('UPDATE agent_accounts SET picked_at = ? WHERE id = ? AND agent = ?').run(new Date().toISOString(), id, agent);
+    })();
+  }
+
+  /** Drops the agent's pick. True when there was one. */
+  clearPick(agent: string): boolean {
+    return this.database().prepare('UPDATE agent_accounts SET picked_at = NULL WHERE agent = ? AND picked_at IS NOT NULL').run(agent).changes > 0;
+  }
+
+  /** Drops every agent's pick (Order is Manual, which holds none). True when there was one. */
+  clearAllPicks(): boolean {
+    return this.database().prepare('UPDATE agent_accounts SET picked_at = NULL WHERE picked_at IS NOT NULL').run().changes > 0;
+  }
+
   setHistoryPrivate(id: string, historyPrivate: boolean): void {
     this.database().prepare('UPDATE agent_accounts SET history_private = ? WHERE id = ?').run(historyPrivate ? 1 : 0, id);
   }

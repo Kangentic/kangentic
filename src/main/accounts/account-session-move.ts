@@ -33,7 +33,8 @@ export type RestartOutcome = 'moved' | 'deferred' | 'failed';
 
 /**
  * Who asked for a move: Switch to, or Automatic order following its new top account. A switch to
- * Manual cancels only the second: Switch to itself sets the order to Manual.
+ * Manual cancels only the second. Switch to leaves the order mode alone (task #1279), and its own
+ * request replaces whatever target a waiting session had, so a follow move it supersedes is gone.
  */
 export type MoveOrigin = 'switch' | 'follow';
 
