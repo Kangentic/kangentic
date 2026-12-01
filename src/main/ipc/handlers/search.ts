@@ -84,6 +84,7 @@ function takeAnswerSession(chatId: string, run: AnswerRun, endGeneration?: numbe
       model: run.model,
       effort: run.effort,
       retrieval: run.retrieval,
+      accountEnv: run.account?.env,
     }), { endGeneration });
   } catch (error) {
     // report-ok: a session that cannot start costs the warm path, not the answer. The fresh
@@ -560,7 +561,13 @@ export function registerSearchHandlers(context: IpcContext): void {
         // writes what it passes by path into a run directory of its own that
         // goes when it ends. See `answer-run-directory.ts` for why the two differ.
         const runFreshInDirectory = (freshPrompt: string): Promise<string> => withAnswerRunDirectory((runDirectory) => (
-          answerFromContext(freshPrompt, cliPath, resolvedRun.run.answerHome, configuredModel, { retrieval, effort, onEvent, runDirectory })
+          answerFromContext(freshPrompt, cliPath, resolvedRun.run.answerHome, configuredModel, {
+            retrieval,
+            effort,
+            onEvent,
+            runDirectory,
+            accountEnv: resolvedRun.run.account?.env,
+          })
         ));
         // Recorded as the chat's, so ending the chat stops it (`stopCliRunsForChat`),
         // or, when the end lands before the CLI has spawned, keeps it from starting.

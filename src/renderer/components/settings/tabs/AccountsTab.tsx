@@ -49,6 +49,7 @@ export function AccountsTab({ globalConfig }: { globalConfig: AppConfig }) {
   const loaded = useAccountsStore((state) => state.loaded);
   const checked = useAccountsStore((state) => state.checked);
   const readingUsage = useAccountsStore((state) => state.usageReads > 0);
+  const checkingAccountIds = useAccountsStore((state) => state.checkingAccountIds);
   const [now, setNow] = useState(() => Date.now());
   const [draggedAccountId, setDraggedAccountId] = useState<string | null>(null);
   const [accountToRemove, setAccountToRemove] = useState<AgentAccount | null>(null);
@@ -253,6 +254,8 @@ export function AccountsTab({ globalConfig }: { globalConfig: AppConfig }) {
                     onSwitchTo={() => { void useAccountsStore.getState().switchTo(account.id); }}
                     onSignIn={() => { void signInAgain(account); }}
                     onRemove={() => setAccountToRemove(account)}
+                    onTryAgain={() => { void useAccountsStore.getState().checkPlan(account.id); }}
+                    checking={checkingAccountIds.includes(account.id)}
                   />
                 ))}
               </SortableContext>
@@ -268,6 +271,8 @@ export function AccountsTab({ globalConfig }: { globalConfig: AppConfig }) {
                         onSwitchTo={() => undefined}
                         onSignIn={() => undefined}
                         onRemove={() => undefined}
+                        onTryAgain={() => undefined}
+                        checking={checkingAccountIds.includes(dragged.account.id)}
                       />
                     </div>
                   </div>

@@ -300,8 +300,10 @@ is not the session's own login.
 
 Refusals are recoverable and list the accounts that can run: no running session, an agent without
 accounts, an agent whose conversations stay on their account (Codex), an account the list does not
-name, one that cannot run now (signed out, or `replaced`), one at its usage limit (with the time it
-has usage again, task #1247), and the login the session already runs as. The accounts it lists are
+name, one that cannot run now (signed out, or `replaced`), one with no subscription the agent can use
+(its plan lapsed or the provider refuses it, task #1278; the user brings it back with Try again on its
+row), one at its usage limit (with the time it has usage again, task #1247), and the login the
+session already runs as. The accounts it lists are
 the ones with room, so a full account is never offered.
 The phone's board tools do not offer it.
 

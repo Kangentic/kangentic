@@ -755,6 +755,11 @@ msgstr "변경 사항"
 msgid "Checking"
 msgstr "확인 중"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "a check turn on an account is running"
+msgid "Checking"
+msgstr ""
+
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 #, fuzzy
 msgid "Checking..."
@@ -2987,6 +2992,10 @@ msgstr "작업 트리가 생성된 후 실행됩니다. Windows에서는 cmd.exe
 msgid "Runs on this machine unless you choose a cloud refinement."
 msgstr "클라우드 보정을 선택하지 않으면 이 컴퓨터에서 실행됩니다."
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Runs one short turn to see if {agentName} takes this account again"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
@@ -3193,6 +3202,10 @@ msgstr "이 컴퓨터에서 로그인됨"
 #, fuzzy
 msgid "Silences all notifications on this machine until turned off."
 msgstr "끌 때까지 이 컴퓨터의 모든 알림을 음소거합니다."
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Since {refusedSince}."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3714,6 +3727,11 @@ msgstr ""
 #, fuzzy
 msgid "Try a different search term"
 msgstr "다른 검색어를 입력해 보세요."
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "check whether the provider takes an account again"
+msgid "Try again"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy

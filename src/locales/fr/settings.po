@@ -755,6 +755,11 @@ msgstr "Modifications"
 msgid "Checking"
 msgstr "Vérification"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "a check turn on an account is running"
+msgid "Checking"
+msgstr ""
+
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 #, fuzzy
 msgid "Checking..."
@@ -2987,6 +2992,10 @@ msgstr "S'exécute après la création d'une arborescence de travail. Passe par 
 msgid "Runs on this machine unless you choose a cloud refinement."
 msgstr "S'exécute en local, sauf si vous choisissez un affinage cloud."
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Runs one short turn to see if {agentName} takes this account again"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
@@ -3193,6 +3202,10 @@ msgstr "Connecté sur cette machine"
 #, fuzzy
 msgid "Silences all notifications on this machine until turned off."
 msgstr "Coupe toutes les notifications ici jusqu'à désactivation."
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Since {refusedSince}."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3714,6 +3727,11 @@ msgstr ""
 #, fuzzy
 msgid "Try a different search term"
 msgstr "Essayez un autre terme de recherche"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "check whether the provider takes an account again"
+msgid "Try again"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy

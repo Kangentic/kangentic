@@ -3,7 +3,7 @@ import { refreshPinnedStore, sharedModuleState } from './hmr-store-pin';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { useToastStore } from './toast-store';
-import { describeAccountSwitchResult } from '../lib/account-toasts';
+import { describeAccountSwitchResult, describePlanStillRefused } from '../lib/account-toasts';
 import { ipcFailureToastFields } from '../lib/ipc-error';
 import {
   accountDisplayName,
@@ -60,6 +60,10 @@ interface AccountsState {
   /** Moves the account to #1 and its agent's running sessions onto it. */
   switchTo: (accountId: string) => Promise<void>;
   remove: (accountId: string) => Promise<void>;
+  /** Accounts whose Try again check turn is running now (task #1278). Their row reads Checking. */
+  checkingAccountIds: string[];
+  /** Try again on an account with no subscription: one short check turn. A refusal raises a toast. */
+  checkPlan: (accountId: string) => Promise<void>;
 }
 
 /**
@@ -157,6 +161,7 @@ const accountsStoreInitializer: StateCreator<AccountsState> = (set, get) => {
   usageReads: 0,
   login: null,
   loginEnded: null,
+  checkingAccountIds: [],
 
   loadAccounts: async () => {
     // Lists overlap: a drag's, the push after it, an Order change's, the push when main's CLI check
@@ -269,6 +274,31 @@ const accountsStoreInitializer: StateCreator<AccountsState> = (set, get) => {
       });
     }
     await get().loadAccounts();
+  },
+
+  checkPlan: async (accountId) => {
+    if (get().checkingAccountIds.includes(accountId)) return;
+    set({ checkingAccountIds: [...get().checkingAccountIds, accountId] });
+    try {
+      const result = await window.electronAPI.accounts.checkPlan(accountId);
+      await get().loadAccounts();
+      // An answered check shows on the row itself (Active or Switch to again): no toast. Neither
+      // does an account removed while its check ran (no agent): its row is gone from the list.
+      if (result.outcome === 'refused' && result.agent !== null) {
+        useToastStore.getState().addToast({ ...describePlanStillRefused(result), variant: 'warning' });
+      }
+    } catch (error) {
+      // report-ok: main's IPC wrap reports a handler's rejection that is a defect (a check with no
+      // answer is expected and skipped there), and the toast says the check did not run.
+      console.warn('[accounts] Could not check the account:', error);
+      useToastStore.getState().addToast({
+        title: i18n._(msg`Couldn't check account`),
+        ...ipcFailureToastFields(error),
+        variant: 'error',
+      });
+    } finally {
+      set({ checkingAccountIds: get().checkingAccountIds.filter((id) => id !== accountId) });
+    }
   },
   };
 };

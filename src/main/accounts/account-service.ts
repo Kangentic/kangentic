@@ -12,6 +12,7 @@ import { defaultHomeOrigin, type DefaultHomeOrigin } from './inherited-home-env'
 import {
   EmptyUsageReadError,
   IdentityReadError,
+  PlanCheckError,
   UnreadableUsageError,
   sessionsCanMove,
   type AccountIdentity,
@@ -30,6 +31,8 @@ import type { ExecRunFailure } from '../utility-process/off-main-exec';
  * gives it every time, so it still reports, one read later.
  */
 const REPORTED_REPEATS = 2;
+/** How often a failed background run may check its account (task #1278): the usage pass's interval. */
+const FAILED_RUN_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 /** The reasons one moment offline can give, reported only once they repeat. */
 const REPORTED_WHEN_REPEATED: ReadonlySet<EmptyUsageReadReason> = new Set(['run-failed', 'cache-stale']);
@@ -131,6 +134,11 @@ export interface AccountServiceDependencies {
    */
   usesRemoteTarget?: (agent: string, knownCliPath?: string) => Promise<boolean>;
   /**
+   * An account was newly marked refused (task #1278). Automatic order changed, so running sessions
+   * on it can follow the new top account now rather than at the next usage read. Absent: nothing.
+   */
+  onRefused?: (accountId: string) => void;
+  /**
    * The agents the last checked list held, saved between launches, so the tab's first answer after
    * a restart needs no CLI check. Null when nothing is saved or it cannot be read. Absent: nothing is
    * saved, and the tab's first answer is empty until the check lands.
@@ -196,6 +204,10 @@ export class AccountService {
    * usage reads. Any answer, and any other reason, starts it again.
    */
   private readonly identityRunFailures = new Map<string, IdentityRunFailureStreak>();
+  /** When each account was last checked after a failed background run (epoch ms). */
+  private readonly failedRunChecks = new Map<string, number>();
+  /** Each account's check turn while it runs, so every caller that overlaps shares one turn. */
+  private readonly planChecks = new Map<string, Promise<'answered' | 'refused'>>();
 
   /**
    * How many sign-in reads have started, as a number for each one. The Accounts tab reads outside
@@ -213,8 +225,12 @@ export class AccountService {
 
   constructor(private readonly dependencies: AccountServiceDependencies) {}
 
+  private nowMs(): number {
+    return this.dependencies.now?.() ?? Date.now();
+  }
+
   private nowSeconds(): number {
-    return Math.floor((this.dependencies.now?.() ?? Date.now()) / 1000);
+    return Math.floor(this.nowMs() / 1000);
   }
 
   /**
@@ -351,6 +367,152 @@ export class AccountService {
     this.dependencies.repository.updateStatus(accountId, 'signed-out');
     this.changed();
     if (support?.kind === 'folder' && support.unproven) this.reportProblem('session-not-signed-in', account.agent);
+  }
+
+  /**
+   * The provider refused a turn on `accountId` for the account itself (task #1278): its plan
+   * lapsed, its organization no longer allows it, it is on hold. The account is marked, so it reads
+   * `no-subscription` and no spawn, Automatic order or Switch to picks it, whatever a sign-in read
+   * that still reports the old plan says. The first refusal is logged and reported (the code as a
+   * tag, never the provider's words), and a check turn runs at once for those words: a refused one
+   * costs nothing, and one that is answered clears the mark again.
+   */
+  notePlanRefused(accountId: string, rawCode: string): void {
+    // The code is a tag and a latch key: whitespace around a hook's value must not split either.
+    const code = rawCode.trim();
+    const account = this.dependencies.repository.getById(accountId);
+    if (!account || account.kind === 'key-file') return;
+    const support = this.dependencies.getAdapter(account.agent)?.accounts;
+    if (support?.kind !== 'folder') return;
+    if (!this.applyRefusal(accountId, null)) return;
+    console.warn(`[ACCOUNTS] The provider refused account ${accountId} (${code}); it takes no session until a check turn is answered`);
+    this.reportProblem('plan-refused', account.agent, { reason: code.replace(/_/g, '-') }, undefined, { error_code: code });
+    // The check only fills in the provider's words; the 15-minute pass checks again.
+    this.checkInBackground(accountId, 'after_refusal');
+  }
+
+  /**
+   * Runs one short turn on the account to learn whether the provider takes it again (task #1278):
+   * Try again on its row, the 15-minute pass while it is marked, a refused turn, a failed
+   * background run. Calls that overlap for one account share one turn. Answered: the mark is
+   * cleared, the sign-in is read again, and the change listener lets a session waiting on it move.
+   * Refused: it is marked (or stays marked) with the provider's words. Throws `PlanCheckError` when
+   * the run gave no answer, which changes nothing. An account the adapter cannot check, or whose CLI
+   * runs where its home does not reach, has only its sign-in read again.
+   */
+  checkPlan(accountId: string): Promise<'answered' | 'refused'> {
+    const running = this.planChecks.get(accountId);
+    if (running) return running;
+    const check = this.runPlanCheck(accountId).finally(() => {
+      this.planChecks.delete(accountId);
+    });
+    this.planChecks.set(accountId, check);
+    return check;
+  }
+
+  /** `checkPlan`'s one turn, for the one caller that holds no turn for the account already. */
+  private async runPlanCheck(accountId: string): Promise<'answered' | 'refused'> {
+    const account = this.dependencies.repository.getById(accountId);
+    if (!account) return 'refused';
+    const support = this.dependencies.getAdapter(account.agent)?.accounts;
+    const cliPath = support?.kind === 'folder' && support.checkPlan && account.kind !== 'key-file'
+      ? await this.dependencies.resolveCliPath?.(account.agent)
+      : null;
+    const remote = account.kind === 'folder' && (await this.usesRemoteTarget(account.agent));
+    if (!support || support.kind !== 'folder' || !support.checkPlan || !cliPath || remote) {
+      // No check turn reaches this account, so the sign-in read decides alone. It cannot clear a
+      // mark, which is why an adapter that recognizes a refusal also runs `checkPlan`.
+      const read = await this.refreshIdentity(accountId);
+      return read?.status === 'ok' ? 'answered' : 'refused';
+    }
+    const markedBefore = account.refusedAt;
+    const check = await support.checkPlan(cliPath, account.folderPath);
+    if (check.outcome === 'refused') {
+      if (this.applyRefusal(accountId, check.text)) {
+        // Found by a check, not a refused turn: a background run failed on it, or Try again on a
+        // row that a sign-in read alone had said has no plan.
+        console.warn(`[ACCOUNTS] A check turn found account ${accountId} refused; it takes no session until one is answered`);
+      }
+      return 'refused';
+    }
+    const markedNow = this.dependencies.repository.getById(accountId)?.refusedAt ?? null;
+    // A refused turn marked the account while this check ran: the refusal is newer than the answer.
+    if (markedNow !== null && markedNow !== markedBefore) return 'refused';
+    this.dependencies.repository.clearRefusal(accountId);
+    if (markedNow !== null) {
+      console.info(`[ACCOUNTS] The provider answered a check turn on account ${accountId}; it takes sessions again`);
+      // The change listener also lets a session waiting for an account that can take it move.
+      this.changed();
+    }
+    // The turn was answered, so the account takes turns. The sign-in read writes the plan the row
+    // shows again, and only a read that itself says there is no plan keeps it `no-subscription`.
+    const after = await this.refreshIdentity(accountId);
+    return after?.status === 'no-subscription' ? 'refused' : 'answered';
+  }
+
+  /**
+   * Marks the account refused, with the provider's words when known, and tells the listeners.
+   * True when the mark is new: the caller logs it, and the refusal listener has heard of it.
+   */
+  private applyRefusal(accountId: string, text: string | null): boolean {
+    const newlyMarked = !this.dependencies.repository.getById(accountId)?.refusedAt;
+    this.dependencies.repository.setRefusal(accountId, new Date(this.nowMs()).toISOString(), text);
+    this.changed();
+    if (newlyMarked) this.noteRefused(accountId);
+    return newlyMarked;
+  }
+
+  /**
+   * A background run (a name, a condition check, a draft, an answer) failed on `accountId` (task
+   * #1278). A run's own error text is not the provider's code, so one check turn tells a refused
+   * account from any other failure: a refused account is marked, and the next run goes to the next
+   * account with room. At most one check per account per 15 minutes, since an answered check is a
+   * short paid turn; a marked account is left to the scheduled pass.
+   */
+  checkAfterFailedRun(accountId: string): void {
+    const account = this.dependencies.repository.getById(accountId);
+    if (!account || account.refusedAt || account.kind === 'key-file') return;
+    const nowMs = this.nowMs();
+    const last = this.failedRunChecks.get(accountId);
+    if (last !== undefined && nowMs - last < FAILED_RUN_CHECK_INTERVAL_MS) return;
+    this.failedRunChecks.set(accountId, nowMs);
+    this.checkInBackground(accountId, 'after_failed_run');
+  }
+
+  /**
+   * Runs a check turn nobody waits on. A check with no answer (`PlanCheckError`) changes nothing
+   * and is not a defect; anything else is.
+   */
+  private checkInBackground(accountId: string, stage: 'after_refusal' | 'after_failed_run'): void {
+    void this.checkPlan(accountId).catch((error: unknown) => {
+      if (error instanceof PlanCheckError) {
+        console.warn('[ACCOUNTS] A check turn gave no answer; the next pass checks again');
+        return;
+      }
+      console.warn('[ACCOUNTS] A check turn failed:', error instanceof Error ? error.name : 'unknown');
+      accountsReporter.report(error, { tags: { stage: `plan_check_${stage}` } });
+    });
+  }
+
+  /** Tells the refusal listener, which must never break the mark it is told about. */
+  private noteRefused(accountId: string): void {
+    try {
+      this.dependencies.onRefused?.(accountId);
+    } catch (error) {
+      // The mark is already stored; the sessions on the account follow the order at the next read.
+      console.warn('[ACCOUNTS] A refusal listener failed:', error instanceof Error ? error.name : String(error));
+      accountsReporter.report(error, { tags: { stage: 'refusal_listener' } });
+    }
+  }
+
+  /** How the agent's accounts are kept (`folder` or `key-file`), or null when it has none. */
+  agentAccountKind(agent: string): AgentAccountSupport['kind'] | null {
+    return this.dependencies.getAdapter(agent)?.accounts?.kind ?? null;
+  }
+
+  /** True when the CLI at `cliPath` runs where account folders do not reach (a WSL distro). */
+  runsWhereHomesDoNotReach(agent: string, cliPath: string): Promise<boolean> {
+    return this.usesRemoteTarget(agent, cliPath);
   }
 
   /** True when the agent's folder accounts were built without a real second account to run on. */
@@ -594,6 +756,8 @@ export class AccountService {
       case 'unchanged':
       case 'first-read': {
         this.noteStatusDrop(account, status);
+        // A one-account agent's home took another login (`first-read`): a refusal was the old one's.
+        if (account.email && !sameLogin(loginOf(account), found)) repository.clearRefusal(account.id);
         // The email as the CLI spells it now, and an org id a row from before them did not have.
         repository.updateIdentity(account.id, { email: found.email, orgId: found.orgId ?? account.orgId, plan: identity.plan, status });
         // A row set aside whose login is back in its home: its sessions run as it again.
@@ -621,6 +785,8 @@ export class AccountService {
         // The set-aside row that named the new login takes the replaced one instead.
         takeFound(account.id);
         repository.clearUsage(account.id);
+        // The refusal was the old login's; this one has not been refused (task #1278).
+        repository.clearRefusal(account.id);
         this.setAside({ id: decision.replacedId, plan: account.plan }, loginOf(account));
         this.noteIdentityChanged(account, 'merged');
         this.repointSessions(account.id, account.id);
@@ -629,6 +795,9 @@ export class AccountService {
       case 'to-new': {
         takeFound(account.id);
         repository.clearUsage(account.id);
+        // The refusal was the old login's; this one has not been refused (task #1278). The row that
+        // keeps the old login starts unmarked too: it is set aside, and a refused turn marks it again.
+        repository.clearRefusal(account.id);
         await this.keepReplacedLogin(account);
         this.noteIdentityChanged(account, 'to-new');
         this.repointSessions(account.id, account.id);
@@ -669,11 +838,13 @@ export class AccountService {
 
   /**
    * Sets a row aside (`replaced`) naming `login`, the login it keeps, or none, and forgets its
-   * usage, which was read for a login it no longer runs as.
+   * usage and any refusal mark (task #1278), which were read for a login it no longer runs as. A
+   * mark kept here would stay on whatever login its home takes next.
    */
   private setAside(row: Pick<AgentAccount, 'id' | 'plan'>, login: LoginIdentity): void {
     this.dependencies.repository.updateIdentity(row.id, { email: login.email, orgId: login.orgId, plan: row.plan, status: 'replaced' });
     this.dependencies.repository.clearUsage(row.id);
+    this.dependencies.repository.clearRefusal(row.id);
   }
 
   /** Logs a working row that a sign-in read found no longer working. */
@@ -1206,7 +1377,13 @@ export class AccountService {
    * `resume` names the conversation being resumed, whose own files the adapter carries into the
    * chosen home (`carryConversation`).
    */
-  async resolveForSpawn(agent: string, overrideAccountId?: string | null, conversationAccountId?: string | null, resume?: SpawnResume): Promise<ResolvedAccount | null> {
+  async resolveForSpawn(
+    agent: string,
+    overrideAccountId?: string | null,
+    conversationAccountId?: string | null,
+    resume?: SpawnResume,
+    readFirst = true,
+  ): Promise<ResolvedAccount | null> {
     const adapter = this.dependencies.getAdapter(agent);
     if (!adapter?.accounts) return null;
     // The agent's own login is account #1, so its sessions are recorded against it too and its
@@ -1214,7 +1391,7 @@ export class AccountService {
     this.ensureDefaultAccount(agent);
     // A named account needs no ranking. Otherwise what has run out is read first, in either order
     // mode, which also covers a spawn at boot, before the first scheduled read.
-    if (!overrideAccountId) await this.readBeforeRanking(agent);
+    if (!overrideAccountId && readFirst) await this.readBeforeRanking(agent);
     const ordered = this.ordered(agent);
     if (ordered.length === 1 && ordered[0].kind === 'default' && !overrideAccountId) {
       // One account: nothing to choose between.
@@ -1373,6 +1550,33 @@ export async function resolveSpawnAccount(
   } catch (error) {
     // An account that cannot be prepared must not stop the spawn: it runs on the agent's own login.
     console.warn('[ACCOUNTS] Could not resolve an account for the spawn:', error);
+    service?.reportProblem('spawn-account-unresolved', agent, { threw: true }, error);
+    return null;
+  }
+}
+
+/** The account a background run goes on, and the variables that select it. Never a key or token. */
+export interface BackgroundRunAccount {
+  id: string;
+  env: Record<string, string>;
+}
+
+/**
+ * The account a background run (a name, a condition check, a draft, an answer) of `agent` goes
+ * on (task #1278): the top account with room, as a session's spawn picks it, ranked on the
+ * readings already held, so a run never waits on a usage read. Null keeps the run on the agent's
+ * own login: an agent without folder accounts (a key file's variables are keys), a CLI in a WSL
+ * distro (it keeps its one login, as a session's spawn does), no running service, or a lookup that
+ * failed, which is reported here.
+ */
+export async function resolveBackgroundRunAccount(agent: string, cliPath: string): Promise<BackgroundRunAccount | null> {
+  try {
+    if (!service || service.agentAccountKind(agent) !== 'folder') return null;
+    if (await service.runsWhereHomesDoNotReach(agent, cliPath)) return null;
+    const resolved = await service.resolveForSpawn(agent, undefined, undefined, undefined, false);
+    return resolved ? { id: resolved.id, env: resolved.env } : null;
+  } catch (error) {
+    console.warn('[ACCOUNTS] Could not pick an account for a background run:', error instanceof Error ? error.name : 'unknown');
     service?.reportProblem('spawn-account-unresolved', agent, { threw: true }, error);
     return null;
   }

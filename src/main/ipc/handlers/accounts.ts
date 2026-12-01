@@ -10,6 +10,7 @@ import {
   type AgentAccountLoginEnded,
   type AgentAccountLoginRequest,
   type AgentAccountLoginStart,
+  type AgentAccountPlanCheckResult,
   type AgentAccountSwitched,
   type AgentAccountSwitchResult,
   type AgentAccountsAllFull,
@@ -47,6 +48,7 @@ import type { IpcContext } from '../ipc-context';
 import { withTaskLock } from '../task-lifecycle-lock';
 import { restartSessionForSettingsChange } from './session-reconcile';
 import { sendToRenderer } from '../send-to-renderer';
+import { runWithProjectLogContext } from '../../diagnostics/project-log-context';
 
 let usageRefresher: AccountUsageRefresher | null = null;
 let loginRunner: AccountLoginRunner | null = null;
@@ -149,6 +151,9 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
       return (await resolveCliTarget(cliPath, adapter?.supportsWslCli === true)) !== null;
     },
     onChanged: notifyChanged,
+    // A newly refused account changes Automatic order: the agent's running sessions on it follow
+    // the new top account now, not at the next usage read (task #1278).
+    onRefused: () => follower?.evaluate(),
     reportProblem: reportAccountProblem,
     // The refresher is made below; a spawn only asks once registration is done.
     readBeforeRanking: async (accounts) => {
@@ -259,6 +264,20 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     });
   };
 
+  /**
+   * Runs `work` in the project's log context, so its lines land in that project's log rather than
+   * the open project's (task #1278).
+   */
+  const inProjectLog = <Result>(projectId: string, work: () => Result): Result => {
+    const project = context.projectRepo.getById(projectId);
+    return project ? runWithProjectLogContext(project, work) : work();
+  };
+
+  /** One line per session restarted on another account (task #1278): row ids only, never an email. */
+  const logRestart = (cause: string, sessionId: string, fromAccountId: string | null, toAccountId: string, restarted: boolean): void => {
+    console.log(`[ACCOUNTS] ${cause} ${restarted ? 'restarted' : 'could not restart'} session ${sessionId.slice(0, 8)} from account ${fromAccountId ?? 'none'} to ${toAccountId}`);
+  };
+
   /** Restarts a task's session in place on `accountId`, resuming its conversation. */
   const restartTaskOn = (
     session: { sessionId: string; taskId: string; projectId: string },
@@ -362,21 +381,39 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     // A conversation that can only be resumed on its own account is never moved to another.
     canContinue: (agent) => sessionsCanMove(agentRegistry.get(agent)?.accounts) === true,
     isUsageLimitFailure: (agent, detail) => agentRegistry.get(agent)?.accounts?.isUsageLimitFailure?.(detail) ?? false,
+    // The provider refusing the account itself (task #1278): a lapsed plan, in the adapter's words.
+    isPlanRefusal: (agent, detail) => agentRegistry.get(agent)?.accounts?.isPlanRefusal?.(detail) ?? false,
+    markRefused: (session, detail) => service.notePlanRefused(session.accountId, detail),
     ordered: (agent) => service.ordered(agent),
     readUsageNow: (accountId) => refresher.refreshAccount(accountId, true),
-    continueOn: restartTaskOn,
-    notifySwitched: (session, account) => {
+    continueOn: (session, accountId, prompt) => inProjectLog(session.projectId, async () => {
+      const continued = await restartTaskOn(session, accountId, prompt);
+      logRestart('continuation of a task', session.sessionId, session.accountId, accountId, continued);
+      return continued;
+    }),
+    notifySwitched: (session, account, reason) => {
       const switched: AgentAccountSwitched = {
         projectId: session.projectId,
         taskId: session.taskId,
         agent: session.agent,
         accountName: accountDisplayName(account),
+        reason,
       };
       sendToRenderer(context.mainWindow, IPC.ACCOUNTS_SWITCHED, switched);
     },
     notifyAllFull: (agent, firstFree) => {
-      const allFull: AgentAccountsAllFull = { agent, resetsAt: firstFree?.resetsAt ?? null };
+      const allFull: AgentAccountsAllFull = { agent, resetsAt: firstFree?.resetsAt ?? null, reason: 'limit' };
       sendToRenderer(context.mainWindow, IPC.ACCOUNTS_ALL_FULL, allFull);
+    },
+    notifyRefusedWaiting: (session) => {
+      const waiting: AgentAccountsAllFull = {
+        agent: session.agent,
+        resetsAt: null,
+        reason: 'no-subscription',
+        projectId: session.projectId,
+        taskId: session.taskId,
+      };
+      sendToRenderer(context.mainWindow, IPC.ACCOUNTS_ALL_FULL, waiting);
     },
     // A session that cannot take its recap's turn until an account frees: the recap's bound
     // (`RETURN_RECAP_TURN_WAIT_MS`) would otherwise send the column message to it.
@@ -411,6 +448,25 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     }
   };
 
+  /**
+   * A turn the provider refused for the account itself (task #1278) marks the account it ran on,
+   * whatever kind of session it was: a Command Terminal or a workflow agent refused on account #1
+   * must keep new sessions off it too. The continuation then decides a task session's move; the
+   * mark is set once, whoever asks first.
+   */
+  const markIfPlanRefused = (sessionId: string, detail: string): void => {
+    try {
+      const session = context.sessionManager.listSessions().find((candidate) => candidate.id === sessionId);
+      const agent = context.sessionManager.getSessionAgentName(sessionId);
+      if (!session?.accountId || !agent) return;
+      if (agentRegistry.get(agent)?.accounts?.isPlanRefusal?.(detail)) service.notePlanRefused(session.accountId, detail);
+    } catch (error) {
+      // A refused account stays unmarked, and sessions keep going to it.
+      accountsReporter.report(error, { tags: { stage: 'plan_refusal' } });
+      console.warn('[ACCOUNTS] Could not mark a refused account:', error);
+    }
+  };
+
   const activeContinuation = continuation;
   context.sessionManager.on('event', (sessionId: string, event: SessionEvent) => {
     if (event.type === EventType.SessionStart) {
@@ -420,7 +476,10 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
       return;
     }
     if (event.type !== EventType.TurnFailed && event.type !== EventType.TurnRetrying) return;
-    if (event.type === EventType.TurnFailed) reportTurnFailure(sessionId, event.detail ?? '');
+    if (event.type === EventType.TurnFailed) {
+      reportTurnFailure(sessionId, event.detail ?? '');
+      markIfPlanRefused(sessionId, event.detail ?? '');
+    }
     // Off the event's stack: the decision reads usage through the CLI.
     setImmediate(() => { void activeContinuation.onTurnFailure(sessionId, event.detail ?? ''); });
   });
@@ -521,25 +580,29 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     isHandledElsewhere: (sessionId) => activeContinuation.isHandling(sessionId),
     safePoint,
     hasDraft: async (sessionId) => ((await sessionManager.readPendingDraft(sessionId)) ?? '').trim() !== '',
-    restartOn: async (running, accountId, point) => {
+    restartOn: (running, accountId, point) => inProjectLog(running.projectId, async () => {
       // A session cut between two tools is told to continue; one whose turn was over hears nothing.
       const prompt = point === 'between-tools' ? CONTINUE_PROMPT : undefined;
       // Asked again just before the stop, under any lock.
       const toolUseId = lastToolEnd.get(running.sessionId)?.toolUseId;
       const stillSafe = (): boolean => stillAt(running.sessionId, point, toolUseId);
+      let outcome: 'moved' | 'failed' | 'deferred';
       if (running.kind !== 'task') {
         // A task session is told inside `restartTaskInLock`, which the continuation and the switch share.
         const delivery = moveDelivery(running.sessionId, accountId, prompt);
-        return running.kind === 'command-terminal'
-          ? restartCommandTerminalOn(context, running.sessionId, accountId, delivery.prompt, stillSafe, delivery.sessionStartContext)
-          : restartWorkflowAgentOn(context, running.ownerId, accountId, delivery.prompt, stillSafe, delivery.sessionStartContext);
+        outcome = running.kind === 'command-terminal'
+          ? await restartCommandTerminalOn(context, running.sessionId, accountId, delivery.prompt, stillSafe, delivery.sessionStartContext)
+          : await restartWorkflowAgentOn(context, running.ownerId, accountId, delivery.prompt, stillSafe, delivery.sessionStartContext);
+      } else {
+        outcome = await withTaskLock(running.ownerId, async () => {
+          if (!stillSafe()) return 'deferred';
+          const moved = await restartTaskInLock({ sessionId: running.sessionId, taskId: running.ownerId, projectId: running.projectId }, accountId, prompt);
+          return moved ? 'moved' : 'failed';
+        });
       }
-      return withTaskLock(running.ownerId, async () => {
-        if (!stillSafe()) return 'deferred';
-        const moved = await restartTaskInLock({ sessionId: running.sessionId, taskId: running.ownerId, projectId: running.projectId }, accountId, prompt);
-        return moved ? 'moved' : 'failed';
-      });
-    },
+      if (outcome !== 'deferred') logRestart(`move of a ${running.kind}`, running.sessionId, running.accountId, accountId, outcome === 'moved');
+      return outcome;
+    }),
     reportFailure: (error) => { accountsReporter.report(error, { tags: { stage: 'session_move' } }); },
   });
   sessionMover = mover;
@@ -716,6 +779,16 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
       refreshInFlight = null;
     });
     return refreshInFlight;
+  });
+  // Try again on an account with no subscription (task #1278): one short check turn now. A check
+  // already running for the account, whoever started it, is shared (`AccountService.checkPlan`). A
+  // check with no answer rejects (`PlanCheckError`, expected), which the row's caller shows as a
+  // failure. An account that is gone answers with no agent, which the row's caller leaves quiet.
+  ipcMain.handle(IPC.ACCOUNTS_CHECK_PLAN, async (_event, accountId: unknown): Promise<AgentAccountPlanCheckResult> => {
+    if (typeof accountId !== 'string') throw new TypeError('accounts:checkPlan takes an account id');
+    const outcome = await service.checkPlan(accountId);
+    const account = repository.getById(accountId);
+    return { outcome, agent: account?.agent ?? null, accountName: account ? accountDisplayName(account) : null };
   });
 
   return service;

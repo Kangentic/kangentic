@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { GitDraftInput, GitDraftResult } from '../../shared/git-work-state';
-import { resolveAutomationAgent } from '../automations/automation-agent';
+import { noteBackgroundRunFailed, resolveAutomationAgent } from '../automations/automation-agent';
 import { automationAgentDeps } from '../ipc/helpers/automation-agent-deps';
 import { backgroundCallSink } from '../ipc/helpers/background-call-sink';
 import { startRecordedCall } from '../background-calls/record-background-call';
@@ -132,9 +132,11 @@ export async function draftGitText(context: IpcContext, resolved: ResolvedGitTar
       agent.cliPath,
       answerHome,
       agent.model,
-      { effort: agent.effort, runDirectory, onUsage },
+      { effort: agent.effort, runDirectory, onUsage, accountEnv: agent.account?.env },
     ))).done;
-  } catch { // report-ok: the agent's CLI failed or timed out; the dialog opens with the stand-in and the user writes it
+  } catch (error) { // report-ok: the agent's CLI failed or timed out; the dialog opens with the stand-in and the user writes it
+    // The account the draft ran on may be refused (task #1278): one check turn tells.
+    noteBackgroundRunFailed(agent.account, error);
     return fallback;
   }
   const text = cleanDraft(reply);

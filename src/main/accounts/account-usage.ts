@@ -88,6 +88,11 @@ export class AccountUsageRefresher {
   private queue: Promise<void> = Promise.resolve();
   private readonly queued = new Set<string>();
   private readonly identityQueued = new Set<string>();
+  /**
+   * Accounts whose check turn is queued (task #1278). Apart from `identityQueued`: a sign-in read
+   * queued for a refused account cannot clear its mark, so it must not stand in for the check.
+   */
+  private readonly planQueued = new Set<string>();
   /** Queued accounts whose read must run even when their reading is fresh. */
   private readonly forced = new Set<string>();
   /** Each account's latest usage read, queued or running, until it settles. */
@@ -101,7 +106,7 @@ export class AccountUsageRefresher {
   private startupAnnounced = false;
 
   constructor(
-    private readonly service: Pick<AccountService, 'refreshUsage' | 'refreshIdentity' | 'checkHomeIdentity'>,
+    private readonly service: Pick<AccountService, 'refreshUsage' | 'refreshIdentity' | 'checkHomeIdentity' | 'checkPlan'>,
     private readonly options: AccountUsageRefresherOptions,
   ) {}
 
@@ -173,6 +178,33 @@ export class AccountUsageRefresher {
   }
 
   /**
+   * Runs a check turn on an account the provider refused (task #1278), behind any read already
+   * queued. A sign-in read cannot clear the mark (`auth status` keeps reporting the lapsed plan), so
+   * this replaces it for a marked account. A check with no answer keeps the mark for the next pass.
+   */
+  private checkAccountPlan(accountId: string): Promise<void> {
+    if (this.disposed || this.planQueued.has(accountId)) return this.queue;
+    this.planQueued.add(accountId);
+    this.queue = this.queue.then(async () => {
+      this.planQueued.delete(accountId);
+      if (this.disposed) return;
+      try {
+        await this.service.checkPlan(accountId);
+      } catch (error) {
+        if (error instanceof Error && error.name === 'PlanCheckError') {
+          // report-ok: a check turn with no answer (a timeout, no network) is not a defect; the
+          // account stays marked and the next pass checks again.
+          console.warn('[ACCOUNTS] A check turn gave no answer; the account stays marked');
+          return;
+        }
+        console.warn('[ACCOUNTS] A check turn failed:', error instanceof Error ? error.name : 'unknown');
+        this.options.failureReporter?.report(error, { tags: { stage: 'plan_check' } });
+      }
+    });
+    return this.queue;
+  }
+
+  /**
    * Compares an account's home with its row now (a turn ended or a session ended on it, or its
    * login file changed), behind any read already queued. The CLI runs only when they differ.
    */
@@ -227,6 +259,12 @@ export class AccountUsageRefresher {
     const accounts = this.options.listAccounts();
     const multiAccount = multiAccountAgents(accounts);
     for (const account of accounts) {
+      // A refused account is checked on every pass but the tab's, a one-account agent's too: the
+      // check is its only way back, and its usage is not read while it is marked (task #1278).
+      if (account.refusedAt && account.kind !== 'key-file') {
+        if (scope !== 'requested') void this.checkAccountPlan(account.id);
+        continue;
+      }
       if (scope !== 'requested' && !multiAccount.has(account.agent)) continue;
       if (account.kind !== 'key-file') {
         if (scope === 'startup' || (scope === 'scheduled' && account.status !== 'ok')) void this.identifyAccount(account.id);

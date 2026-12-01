@@ -354,6 +354,137 @@ test.describe('Settings > Accounts', () => {
     }
   });
 
+  // Task #1278: a plan that ran out. Claude refuses every turn while `auth status` still reports the
+  // old plan, so the row says No subscription with Claude's words, steps back with no stale plan
+  // name, and offers Try again, which reads Checking while its turn runs.
+  test('an account whose plan ran out: No subscription with Claude\'s words, muted, no plan, and Try again', async () => {
+    const refusal = 'Claude Code can\'t use your Claude subscription, usually because a payment is past due.';
+    const { browser, page } = await launchPage({
+      beforeLoad: seedAccounts([{
+        agent: 'claude',
+        accounts: [
+          { id: 'account-2', kind: 'folder', email: 'work@example.com', plan: 'Max', lastUsage: [sevenDay(0, 5 * DAY)], absentWindowIds: ['five-hour'] },
+          { id: 'account-1', kind: 'default', email: 'own@example.com', plan: 'Max', lastUsage: [fiveHour(1, 4 * HOUR), sevenDay(1, DAY)], refusedAt: '2026-12-01T16:38:46.000Z', refusalText: refusal },
+        ],
+      }]),
+    });
+    try {
+      await openAccounts(page);
+      const row = page.getByTestId('account-row-account-1');
+      await test.step('the pill says No subscription and its tip carries Claude\'s words and since when', async () => {
+        const pill = row.getByTestId('account-status');
+        await expect(pill).toHaveText('No subscription');
+        await expect(pill).toHaveAccessibleDescription(new RegExp(`^${refusal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} Since `));
+        await expect(row.locator('[data-no-plan]')).toHaveCount(1);
+        // The stale plan name is gone, and the work account is the one new sessions start on.
+        await expect(row).not.toContainText('Max');
+        await expect(row).not.toContainText('Active');
+        await expect(page.getByTestId('account-row-account-2')).toContainText('Active');
+      });
+
+      await test.step('the name and bars step back while the pill and Try again stay at full strength', async () => {
+        const opacityOf = (locator: ReturnType<typeof row.getByTestId>) => locator.evaluate((element) => Number(getComputedStyle(element).opacity));
+        expect(await opacityOf(row.getByTestId('account-name'))).toBeLessThan(1);
+        expect(await opacityOf(row.getByTestId('account-usage-line').first().locator('xpath=..'))).toBeLessThan(1);
+        expect(await opacityOf(row.getByTestId('account-status'))).toBe(1);
+        expect(await opacityOf(row.getByTestId('account-try-again'))).toBe(1);
+        await expect(row.getByTestId('account-switch-to')).toHaveCount(0);
+      });
+
+      await test.step('Try again reads Checking while its turn runs, then says it is still refused', async () => {
+        await page.evaluate(() => { (window as unknown as { __mockHoldAccountPlanCheck: boolean }).__mockHoldAccountPlanCheck = true; });
+        await row.getByTestId('account-try-again').click();
+        await expect(row.getByTestId('account-try-again')).toHaveText('Checking');
+        await expect(row.getByTestId('account-try-again')).toBeDisabled();
+        expect((await accountCalls(page, 'checkPlan')).map((call) => call.args)).toEqual([['account-1']]);
+        await page.evaluate(() => { (window as unknown as { __mockReleaseAccountPlanCheck: () => void }).__mockReleaseAccountPlanCheck(); });
+        await expect(page.getByTestId('toast-title').filter({ hasText: 'Still no subscription' })).toBeVisible();
+        await expect(row.getByTestId('account-try-again')).toHaveText('Try again');
+      });
+
+      await test.step('an answered check brings the row back with no toast', async () => {
+        await page.evaluate(() => {
+          const flags = window as unknown as { __mockAccountPlanCheck: string; __mockHoldAccountPlanCheck: boolean };
+          flags.__mockHoldAccountPlanCheck = false;
+          flags.__mockAccountPlanCheck = 'answered';
+        });
+        await row.getByTestId('account-try-again').click();
+        await expect(row.getByTestId('account-status')).toHaveCount(0);
+        await expect(row.getByTestId('account-try-again')).toHaveCount(0);
+        await expect(row).toContainText('Max');
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // Task #1278: what the user sees when the check cannot run, and when main reports a refused task
+  // session out of sight. One boot: the steps only read the toasts each push raises.
+  test('a check that cannot run says so, and a refused task session raises its own toasts', async () => {
+    const { browser, page } = await launchPage({
+      beforeLoad: seedAccounts([{
+        agent: 'claude',
+        accounts: [{ id: 'account-1', kind: 'default', email: 'own@example.com', plan: 'Max', lastUsage: [sevenDay(1, DAY)], refusedAt: '2026-12-01T16:38:46.000Z' }],
+      }]),
+    });
+    try {
+      await openAccounts(page);
+      const row = page.getByTestId('account-row-account-1');
+      const toastWithTitle = (title: string) => page.getByTestId('toast').filter({ has: page.getByTestId('toast-title').filter({ hasText: title }) });
+
+      await test.step('Try again whose call rejects shows the error toast, and the button is Try again again', async () => {
+        await page.evaluate(() => { (window as unknown as { __mockRejectAccountPlanCheck: boolean }).__mockRejectAccountPlanCheck = true; });
+        await row.getByTestId('account-try-again').click();
+        const errorToast = toastWithTitle('Couldn\'t check account');
+        await expect(errorToast).toBeVisible();
+        await expect(errorToast).toHaveAttribute('data-variant', 'error');
+        await expect(row.getByTestId('account-try-again')).toHaveText('Try again');
+        await expect(row.getByTestId('account-try-again')).toBeEnabled();
+      });
+
+      await test.step('a refused session continuing on another account is a No subscription warning', async () => {
+        await page.evaluate(() => {
+          (window as unknown as { __mockFireAccountSwitched: (payload: unknown) => void }).__mockFireAccountSwitched({
+            projectId: 'project-1', taskId: 'task-1', agent: 'claude', accountName: 'work@example.com', reason: 'no-subscription',
+          });
+        });
+        const switchedToast = toastWithTitle('No subscription').filter({ hasText: 'continues on work@example.com' });
+        await expect(switchedToast).toBeVisible();
+        await expect(switchedToast).toHaveAttribute('data-variant', 'warning');
+      });
+
+      await test.step('a refused session with no account to take it is a warning that it waits', async () => {
+        await page.evaluate(() => {
+          (window as unknown as { __mockFireAccountsAllFull: (payload: unknown) => void }).__mockFireAccountsAllFull({
+            agent: 'claude', resetsAt: null, reason: 'no-subscription', projectId: 'project-1', taskId: 'task-1',
+          });
+        });
+        const waitingToast = toastWithTitle('No subscription').filter({ hasText: 'waits until an account can take it' });
+        await expect(waitingToast).toBeVisible();
+        await expect(waitingToast).toHaveAttribute('data-variant', 'warning');
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a one-account agent whose plan ran out still offers Try again, its only way back', async () => {
+    const { browser, page } = await launchPage({
+      beforeLoad: seedAccounts([{
+        agent: 'claude',
+        accounts: [{ id: 'account-1', kind: 'default', email: 'own@example.com', plan: 'Max', lastUsage: [sevenDay(1, DAY)], refusedAt: '2026-12-01T16:38:46.000Z' }],
+      }]),
+    });
+    try {
+      await openAccounts(page);
+      const row = page.getByTestId('account-row-account-1');
+      await expect(row.getByTestId('account-status')).toHaveText('No subscription');
+      await expect(row.getByTestId('account-try-again')).toBeVisible();
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('position is one signal: no numbers, a grip only once the order is Manual, and no outline on the active row', async () => {
     const { browser, page } = await launchPage({ beforeLoad: seedAccounts(THREE_ACCOUNTS) });
     try {

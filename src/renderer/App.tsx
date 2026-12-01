@@ -21,7 +21,7 @@ import { showConversationExpiredNotices } from './lib/conversation-expired-toast
 import { useUpdaterStore } from './stores/updater-store';
 import { useAnnouncementsStore } from './stores/announcements-store';
 import { useAccountsStore } from './stores/accounts-store';
-import { describeAccountSwitched, describeAccountsAllFull, describeAccountsFollowing } from './lib/account-toasts';
+import { describeAccountRefusedWaiting, describeAccountSwitched, describeAccountsAllFull, describeAccountsFollowing } from './lib/account-toasts';
 import { useUsageDashboardStore } from './stores/usage-dashboard-store';
 import { useMonitorStore } from './stores/monitor-store';
 import { useKnowledgeGraphStore } from './stores/knowledge-graph-store';
@@ -1160,11 +1160,23 @@ export function App() {
         const toast = describeAccountSwitched(switched, useBoardStore.getState().tasks.find((task) => task.id === switched.taskId)?.title ?? null);
         useToastStore.getState().addToast({
           ...toast,
-          variant: 'info',
+          // A lapsed plan is something the user may want to fix; a limit is routine (task #1278).
+          variant: switched.reason === 'no-subscription' ? 'warning' : 'info',
           onOpen: () => { openTaskFromNotification(switched.projectId, switched.taskId); },
         });
       }));
       cleanups.push(window.electronAPI.accounts.onAllFull((allFull) => {
+        if (allFull.reason === 'no-subscription') {
+          const { projectId, taskId } = allFull;
+          // One refused task session waits for an account that can take it (task #1278).
+          const taskTitle = useBoardStore.getState().tasks.find((task) => task.id === taskId)?.title ?? null;
+          useToastStore.getState().addToast({
+            ...describeAccountRefusedWaiting(taskTitle),
+            variant: 'warning',
+            onOpen: () => { openTaskFromNotification(projectId, taskId); },
+          });
+          return;
+        }
         useToastStore.getState().addToast({ ...describeAccountsAllFull(allFull, Date.now()), variant: 'warning' });
       }));
       // Automatic order put another account first, and running sessions follow it. Which account a

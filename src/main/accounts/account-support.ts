@@ -288,6 +288,14 @@ interface AccountSupportBase {
    */
   isUsageLimitFailure?(detail: string): boolean;
   /**
+   * Classifies a turn failure as the provider refusing the account itself (its plan lapsed, its
+   * organization no longer allows it, the account is on hold): no turn will run on it until the
+   * owner acts, whatever its usage says (task #1278). Built from the CLI's documented failure
+   * codes and a captured refused run, never guessed. An adapter that declares this declares
+   * `checkPlan` too: an answered check turn is the only thing that clears the mark it leads to.
+   */
+  isPlanRefusal?(detail: string): boolean;
+  /**
    * The usage windows the CLI's plans have, shortest first, including one an account has not
    * opened yet (Claude's 5h window, reported only once the account has run in it). Each account
    * row draws a line per window, an unopened one as Not started, and none for a window its idle
@@ -395,6 +403,28 @@ export interface FolderAccountSupport extends AccountSupportBase {
    * windows the account does not have at all (`IdleUsageReading.absentWindowIds`).
    */
   readIdleUsage?(cliPath: string, home: string | null): Promise<RateLimitWindow[] | IdleUsageReading | null>;
+  /**
+   * Runs one short turn in `home` (null: the agent's own login) to learn whether the provider takes
+   * the account (task #1278). A refused turn costs nothing; an answered one is one short turn, and
+   * writes no conversation. Throws `PlanCheckError` when the run gave no answer either way (a
+   * timeout, no network, a CLI that would not start), so a failed check never changes an account.
+   * Absent for a CLI with no such run.
+   */
+  checkPlan?(cliPath: string, home: string | null): Promise<PlanCheck>;
+}
+
+/**
+ * What a check turn found. `refused` carries the provider's own words, its first sentence, when
+ * the run printed them.
+ */
+export type PlanCheck = { outcome: 'answered' } | { outcome: 'refused'; text: string | null };
+
+/** A check turn gave no answer about the account: it timed out, could not reach the provider, or printed nothing readable. */
+export class PlanCheckError extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super('The check turn gave no answer about the account', options?.cause === undefined ? undefined : { cause: options.cause });
+    this.name = 'PlanCheckError';
+  }
 }
 
 /**

@@ -13,12 +13,16 @@ const mocks = vi.hoisted(() => ({
   answer: vi.fn(async (_prompt: string, ..._rest: unknown[]): Promise<string> => 'feat: drafted'),
   agentOk: true,
   recorded: [] as Array<{ job: string; taskId: string | null }>,
+  account: null as { id: string; env: Record<string, string> } | null,
+  noteFailed: vi.fn(),
 }));
 
 vi.mock('../../src/main/automations/automation-agent', () => ({
   resolveAutomationAgent: async () => (mocks.agentOk
-    ? { ok: true, agentName: 'claude', cliPath: '/cli', model: 'small', effort: null, adapter: { answerFromContext: mocks.answer } }
+    ? { ok: true, agentName: 'claude', cliPath: '/cli', model: 'small', effort: null, account: mocks.account, adapter: { answerFromContext: mocks.answer } }
     : { ok: false, reason: 'none', cause: 'unavailable' }),
+  // A failed draft asks the account service for one check turn (task #1278).
+  noteBackgroundRunFailed: (account: unknown, error: unknown) => mocks.noteFailed(account, error),
 }));
 vi.mock('../../src/main/ipc/helpers/automation-agent-deps', () => ({ automationAgentDeps: () => ({}) }));
 vi.mock('../../src/main/ipc/helpers/background-call-sink', () => ({ backgroundCallSink: () => () => undefined }));
@@ -74,6 +78,8 @@ beforeEach(() => {
   git('commit', '-q', '-m', 'chore: the house style');
   git('checkout', '-q', '-b', 'task-branch');
   mocks.agentOk = true;
+  mocks.account = null;
+  mocks.noteFailed.mockReset();
   mocks.recorded.length = 0;
   mocks.answer.mockReset();
   mocks.answer.mockResolvedValue('feat: drafted');
@@ -126,6 +132,28 @@ describe('a commit message', () => {
     mocks.answer.mockRejectedValueOnce(new Error('timed out'));
     expect(await draft({ kind: 'commit-message' })).toEqual({ text: 'Mark git state', drafted: false });
     expect(await draft({ kind: 'commit-message' })).toEqual({ text: 'feat: drafted', drafted: true });
+  });
+});
+
+describe('a draft on an account', () => {
+  const ACCOUNT = { id: 'account-2', env: { CLAUDE_CONFIG_DIR: '/mock/accounts/claude/2' } };
+
+  it('is written on the account\'s variables, and notes nothing when it succeeds', async () => {
+    fs.writeFileSync(path.join(checkout, 'base.txt'), 'after\n');
+    mocks.account = ACCOUNT;
+    await draft({ kind: 'commit-message' });
+    expect(mocks.answer.mock.calls[0][4]).toMatchObject({ accountEnv: ACCOUNT.env });
+    expect(mocks.noteFailed).not.toHaveBeenCalled();
+  });
+
+  it('notes the failure against the account, and still falls back to the task\'s title', async () => {
+    fs.writeFileSync(path.join(checkout, 'base.txt'), 'after\n');
+    mocks.account = ACCOUNT;
+    const failure = new Error('timed out');
+    mocks.answer.mockRejectedValueOnce(failure);
+    expect(await draft({ kind: 'commit-message' })).toEqual({ text: 'Mark git state', drafted: false });
+    expect(mocks.noteFailed).toHaveBeenCalledTimes(1);
+    expect(mocks.noteFailed).toHaveBeenCalledWith(ACCOUNT, failure);
   });
 });
 

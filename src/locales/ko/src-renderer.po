@@ -152,6 +152,10 @@ msgstr "\"{taskTitle}\"의 {lastActive} 대화가 만료되어 새로 시작되�
 msgid "\"{taskTitle}\" started fresh because its last conversation expired."
 msgstr "\"{taskTitle}\"의 마지막 대화가 만료되어 새로 시작되었습니다."
 
+#: src/renderer/lib/account-toasts.ts
+msgid "\"{taskTitle}\" waits until an account can take it."
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "\"{taskTitle}\" was idle for {timeoutMinutes, plural, one {# minute} other {# minutes}}."
@@ -192,6 +196,10 @@ msgstr ""
 
 #: src/renderer/lib/account-toasts.ts
 msgid "{agentName} sessions continue when the first account resets."
+msgstr ""
+
+#: src/renderer/lib/account-toasts.ts
+msgid "{agentName} still refuses {accountName}."
 msgstr ""
 
 #: src/renderer/utils/worktree-placement.tsx
@@ -395,6 +403,10 @@ msgstr "프로젝트"
 
 #: src/renderer/lib/account-toasts.ts
 msgid "A session continues on {accountName}."
+msgstr ""
+
+#: src/renderer/lib/account-toasts.ts
+msgid "A session waits until an account can take it."
 msgstr ""
 
 #: src/renderer/lib/leftover-processes.ts
@@ -659,6 +671,10 @@ msgstr "계획 승인을 변경할 수 없음"
 #, fuzzy
 msgid "Couldn't change the route"
 msgstr "경로를 변경할 수 없음"
+
+#: src/renderer/stores/accounts-store.ts
+msgid "Couldn't check account"
+msgstr ""
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -1360,6 +1376,11 @@ msgstr "열린 프로젝트 없음"
 msgid "No reason was given."
 msgstr "사유가 제공되지 않았습니다."
 
+#: src/renderer/lib/account-toasts.ts
+msgctxt "an account with no plan the agent can use"
+msgid "No subscription"
+msgstr ""
+
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
 msgid "Not a git repository"
@@ -1738,6 +1759,10 @@ msgstr "Git 리포지토리를 시작함"
 msgid "Starting agent..."
 msgstr "에이전트 시작 중..."
 
+#: src/renderer/lib/account-toasts.ts
+msgid "Still no subscription"
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Still preparing"
@@ -1824,6 +1849,10 @@ msgstr ""
 #, fuzzy
 msgid "The agent runs on a remote server"
 msgstr "에이전트가 원격 서버에서 실행됨"
+
+#: src/renderer/lib/account-toasts.ts
+msgid "The agent still refuses this account."
+msgstr ""
 
 #: src/renderer/App.tsx
 #, fuzzy

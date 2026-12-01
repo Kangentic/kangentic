@@ -21,6 +21,8 @@ interface AgentAccountRow {
   last_usage_json: string | null;
   last_usage_at: string | null;
   absent_windows_json: string | null;
+  refused_at: string | null;
+  refused_text: string | null;
   created_at: string;
 }
 
@@ -35,6 +37,15 @@ function parseJsonArray<T>(text: string | null): T[] | null {
   }
 }
 
+/**
+ * The status a row reads with. A refusal mark (task #1278) makes a signed-in row read
+ * `no-subscription`: a sign-in read keeps writing `ok` while `auth status` reports the lapsed plan
+ * from its cache, and only an answered check turn clears the mark. A worse stored status stays.
+ */
+function effectiveStatus(row: AgentAccountRow): AgentAccountStatus {
+  return row.refused_at && row.status === 'ok' ? 'no-subscription' : row.status;
+}
+
 function toAccount(row: AgentAccountRow): AgentAccount {
   return {
     id: row.id,
@@ -46,13 +57,15 @@ function toAccount(row: AgentAccountRow): AgentAccount {
     email: row.email,
     orgId: row.org_id ?? null,
     plan: row.plan,
-    status: row.status,
+    status: effectiveStatus(row),
     position: row.position,
     historyPrivate: row.history_private === 1,
     lastUsage: parseJsonArray<RateLimitWindow>(row.last_usage_json),
     lastUsageAt: row.last_usage_at,
     // Only window ids: a value that is not a string never reaches the renderer's id compare.
     absentWindowIds: (parseJsonArray<unknown>(row.absent_windows_json) ?? []).filter((id): id is string => typeof id === 'string'),
+    refusedAt: row.refused_at ?? null,
+    refusalText: row.refused_text ?? null,
     createdAt: row.created_at,
   };
 }
@@ -154,6 +167,21 @@ export class AgentAccountRepository {
 
   updateStatus(id: string, status: AgentAccountStatus): void {
     this.database().prepare('UPDATE agent_accounts SET status = ? WHERE id = ?').run(status, id);
+  }
+
+  /**
+   * Marks the account refused for its plan (task #1278). The first refusal's time stays. Words
+   * replace the stored ones, the latest check's first, and a mark with none keeps those stored.
+   */
+  setRefusal(id: string, refusedAt: string, text: string | null): void {
+    this.database()
+      .prepare('UPDATE agent_accounts SET refused_at = COALESCE(refused_at, ?), refused_text = COALESCE(?, refused_text) WHERE id = ?')
+      .run(refusedAt, text, id);
+  }
+
+  /** Clears the refusal mark: the provider answered a turn on the account again. */
+  clearRefusal(id: string): void {
+    this.database().prepare('UPDATE agent_accounts SET refused_at = NULL, refused_text = NULL WHERE id = ?').run(id);
   }
 
   setHistoryPrivate(id: string, historyPrivate: boolean): void {

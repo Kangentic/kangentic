@@ -1,10 +1,11 @@
-import { ArrowLeftRight, Check, EllipsisVertical, GripVertical, KeyRound, LogIn, RotateCcw, Trash2, TriangleExclamationPoint } from 'lucide-react';
+import { ArrowLeftRight, Check, EllipsisVertical, GripVertical, KeyRound, LoaderCircle, LogIn, RotateCcw, Trash2, TriangleExclamationPoint } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { accountFreesAt, isSignedOutStatus, type AgentAccount, type AgentAccountStatus, type AgentUsageWindowShape } from '../../../../shared/agent-accounts';
 import type { RateLimitWindow } from '../../../../shared/types';
 import { formatMonthDayTime } from '../../../lib/datetime';
+import { agentDisplayName } from '../../../utils/agent-display-name';
 import { accountUsageLines, liveRateLimitWindows, windowElapsedPercentage, type AccountUsageLine } from '../../../utils/rate-limit-window';
 import { KebabMenu, KebabMenuItem } from '../../KebabMenu';
 import { Tooltip } from '../../Tooltip';
@@ -59,6 +60,10 @@ export interface AccountRowProps {
   onSwitchTo: () => void;
   onSignIn: () => void;
   onRemove: () => void;
+  /** Try again on an account with no subscription: one short check turn (task #1278). */
+  onTryAgain: () => void;
+  /** That check turn is running now. */
+  checking: boolean;
 }
 
 /** How far through its window a live line is, for the tick's tip. Null when the window has no duration. */
@@ -140,13 +145,23 @@ function isAccountSkipped(account: AgentAccount, now: number): boolean {
  * menu). Under it, one line per usage window the agent has.
  */
 function AccountRowContent({
-  account, active, reorderable, reportsUsage, usageWindows, switchMovesSessions, keyFileAgent, now, onSwitchTo, onSignIn, onRemove, grip,
+  account, active, reorderable, reportsUsage, usageWindows, switchMovesSessions, keyFileAgent, now, onSwitchTo, onSignIn, onRemove, onTryAgain, checking, grip,
 }: AccountRowProps & { grip: React.ReactNode }) {
   const { t } = useLingui();
   const skipped = isAccountSkipped(account, now);
   // Signed in with a plan, and a window at 100%: it takes no session until that window resets.
   const full = account.status === 'ok' && skipped;
-  const muted = full ? MUTED_CLASS : '';
+  // Signed in with no plan the agent can use, by its sign-in read or a refused turn (task #1278).
+  // Its plan name and bars are from before, so they step back too, and Try again checks it.
+  const noPlan = account.status === 'no-subscription';
+  const muted = full || noPlan ? MUTED_CLASS : '';
+  const agentName = agentDisplayName(account.agent);
+  // The provider's own words for the refusal, and since when: the pill's tip. Empty for a row
+  // whose sign-in read alone says there is no plan, so the tip stays shut.
+  const refusedSince = account.refusedAt ? formatMonthDayTime(Date.parse(account.refusedAt)) : null;
+  const refusalTip = noPlan && refusedSince
+    ? [account.refusalText, t`Since ${refusedSince}.`].filter((part): part is string => Boolean(part)).join(' ')
+    : '';
   const freesAt = full ? accountFreesAt(account.lastUsage ?? [], now / 1000) : null;
   const freesAtMoment = freesAt === null ? null : formatMonthDayTime(freesAt * 1000);
   // With no known reset the label already says it all, so the tip stays shut.
@@ -178,12 +193,13 @@ function AccountRowContent({
 
   return (
     <>
-      <div className={ACCOUNT_ROW_TOP_LINE_CLASS} data-skipped={skipped ? '' : undefined} data-full={full ? '' : undefined}>
+      <div className={ACCOUNT_ROW_TOP_LINE_CLASS} data-skipped={skipped ? '' : undefined} data-full={full ? '' : undefined} data-no-plan={noPlan ? '' : undefined}>
         {grip}
         <Tooltip label={name}>
           <span className={`min-w-0 truncate text-xs font-medium text-fg ${muted}`} data-testid="account-name">{name}</span>
         </Tooltip>
-        {account.plan ? (
+        {/* A row with no plan hides the plan name its stale profile still holds (task #1278). */}
+        {account.plan && !noPlan ? (
           <span className={`flex-shrink-0 whitespace-nowrap rounded border border-edge px-1.5 text-[11px] leading-4 text-fg-muted ${muted}`}>
             {account.plan}
           </span>
@@ -197,13 +213,16 @@ function AccountRowContent({
           </Tooltip>
         ) : null}
         {account.status !== 'ok' ? (
-          <span
-            className="inline-flex flex-shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 text-[11px] leading-4 text-warning"
-            style={{ borderColor: tint(50), backgroundColor: tint(12) }}
-          >
-            <TriangleExclamationPoint size={11} strokeWidth={2.5} aria-hidden="true" />
-            {statusLabels[account.status]}
-          </span>
+          <Tooltip label={refusalTip}>
+            <span
+              className="inline-flex flex-shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 text-[11px] leading-4 text-warning"
+              style={{ borderColor: tint(50), backgroundColor: tint(12) }}
+              data-testid="account-status"
+            >
+              <TriangleExclamationPoint size={11} strokeWidth={2.5} aria-hidden="true" />
+              {statusLabels[account.status]}
+            </span>
+          </Tooltip>
         ) : null}
         {account.historyPrivate ? (
           <Tooltip label={t`This account's folder is on another drive, so its prompt history stays its own.`}>
@@ -234,6 +253,29 @@ function AccountRowContent({
               <TriangleExclamationPoint size={12} className="flex-shrink-0" aria-hidden="true" />
               <Trans context="an account with no usage left">Limit reached</Trans>
             </span>
+          </Tooltip>
+        ) : noPlan ? (
+          // The way back from a lapsed plan (task #1278): one short check turn now, which the 15-minute
+          // pass also runs. On a one-account agent too, where it is the only way back.
+          <Tooltip label={checking ? '' : t`Runs one short turn to see if ${agentName} takes this account again`}>
+            <button
+              type="button"
+              onClick={onTryAgain}
+              disabled={checking}
+              className={`${SWITCH_BUTTON_CLASS} disabled:cursor-default disabled:text-fg-muted disabled:hover:bg-transparent`}
+              data-testid="account-try-again"
+            >
+              {checking ? (
+                <span className="flex flex-shrink-0 animate-spin" aria-hidden="true">
+                  <LoaderCircle size={12} />
+                </span>
+              ) : (
+                <RotateCcw size={12} aria-hidden="true" />
+              )}
+              {checking
+                ? <Trans context="a check turn on an account is running">Checking</Trans>
+                : <Trans context="check whether the provider takes an account again">Try again</Trans>}
+            </button>
           </Tooltip>
         ) : reorderable && account.status === 'ok' ? (
           // A deliberate switch: the account goes to the top, and running sessions move to it now

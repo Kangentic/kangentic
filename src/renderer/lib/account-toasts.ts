@@ -1,20 +1,52 @@
 import { i18n } from '@lingui/core';
 import { msg, plural } from '@lingui/core/runtime-macro';
-import type { AgentAccountSwitched, AgentAccountSwitchResult, AgentAccountsAllFull, AgentAccountsFollowing } from '../../shared/agent-accounts';
+import type { AgentAccountPlanCheckResult, AgentAccountSwitched, AgentAccountSwitchResult, AgentAccountsAllFull, AgentAccountsFollowing } from '../../shared/agent-accounts';
 import { agentDisplayName } from '../utils/agent-display-name';
 import { formatDuration } from '../utils/format-session';
 import { formatMonthDayTime } from './datetime';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The toast for a session that reached its usage limit and continues on another account. */
+/**
+ * The toast for a session that reached its usage limit, or whose account has no subscription the
+ * provider takes (task #1278), and continues on another account. The title says which: a limit and
+ * a lapsed plan no longer read the same.
+ */
 export function describeAccountSwitched(switched: AgentAccountSwitched, taskTitle: string | null): { title: string; message: string } {
   const accountName = switched.accountName ?? agentDisplayName(switched.agent);
   return {
-    title: i18n._(msg`Switched account`),
+    title: switched.reason === 'no-subscription'
+      ? i18n._(msg({ message: 'No subscription', context: 'an account with no plan the agent can use' }))
+      : i18n._(msg`Switched account`),
     message: taskTitle
       ? i18n._(msg`"${{ taskTitle }}" continues on ${{ accountName }}.`)
       : i18n._(msg`A session continues on ${{ accountName }}.`),
+  };
+}
+
+/**
+ * The toast for a task session whose account has no subscription and no other account can take
+ * it (task #1278): it waits where it is until one can, the same account included once its plan is
+ * back.
+ */
+export function describeAccountRefusedWaiting(taskTitle: string | null): { title: string; message: string } {
+  return {
+    title: i18n._(msg({ message: 'No subscription', context: 'an account with no plan the agent can use' })),
+    message: taskTitle
+      ? i18n._(msg`"${{ taskTitle }}" waits until an account can take it.`)
+      : i18n._(msg`A session waits until an account can take it.`),
+  };
+}
+
+/** Try again on an account found it still refused (task #1278). */
+export function describePlanStillRefused(result: AgentAccountPlanCheckResult): { title: string; message: string } {
+  const agentName = result.agent ? agentDisplayName(result.agent) : '';
+  const accountName = result.accountName ?? agentName;
+  return {
+    title: i18n._(msg`Still no subscription`),
+    message: agentName
+      ? i18n._(msg`${{ agentName }} still refuses ${{ accountName }}.`)
+      : i18n._(msg`The agent still refuses this account.`),
   };
 }
 

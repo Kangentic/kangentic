@@ -901,7 +901,8 @@ export class ClaudeAdapter implements AgentAdapter {
         cwd,
         extractRaw: createJsonResultExtractor(options?.onUsage),
         outputBudget: SUMMARIZE_JSON_OUTPUT_BUDGET,
-        env: { ...answerEnv(effort).env, ...credentialEnv },
+        // On the account the caller resolved (task #1278); a CLI in a distro keeps its one login.
+        env: { ...answerEnv(effort).env, ...(cliTarget ? {} : options?.accountEnv), ...credentialEnv },
         cliTarget,
       }));
     });
@@ -984,7 +985,7 @@ export class ClaudeAdapter implements AgentAdapter {
         : undefined;
       try {
         return await runWithSubscriptionFallback(
-          (credentialEnv) => this.runAnswer({ cliPath, cliTarget, args, prompt, cwd, effort, credentialEnv, onEvent, onUsage: options?.onUsage }),
+          (credentialEnv) => this.runAnswer({ cliPath, cliTarget, args, prompt, cwd, effort, credentialEnv, accountEnv: options?.accountEnv, onEvent, onUsage: options?.onUsage }),
           () => !streamedEvent,
         );
       } finally {
@@ -1003,10 +1004,12 @@ export class ClaudeAdapter implements AgentAdapter {
     effort: string | null;
     /** Variables this run unsets (`runWithSubscriptionFallback`). */
     credentialEnv: Record<string, undefined>;
+    /** The account the caller resolved (task #1278). A CLI in a distro keeps its one login. */
+    accountEnv: AnswerFromContextOptions['accountEnv'];
     onEvent: AnswerFromContextOptions['onEvent'];
     onUsage: AnswerFromContextOptions['onUsage'];
   }): Promise<string> {
-    const { cliPath, cliTarget, args, prompt, cwd, effort, credentialEnv, onEvent, onUsage } = input;
+    const { cliPath, cliTarget, args, prompt, cwd, effort, credentialEnv, accountEnv, onEvent, onUsage } = input;
     return runCliPrintAnswer({
       cliPath,
       cliTarget,
@@ -1044,7 +1047,7 @@ export class ClaudeAdapter implements AgentAdapter {
       //
       // `MAX_THINKING_TOKENS` is Claude Code's own control, which is why this
       // lives in the Claude adapter rather than in the shared runner.
-      env: { ...answerEnv(effort).env, ...credentialEnv },
+      env: { ...answerEnv(effort).env, ...(cliTarget ? {} : accountEnv), ...credentialEnv },
       prompt,
       cwd,
     });
@@ -1078,7 +1081,8 @@ export class ClaudeAdapter implements AgentAdapter {
         cliTarget,
         args: [...args, '--input-format', 'stream-json'],
         cwd: input.cwd,
-        ...answerEnv(effort),
+        // On the account the caller resolved (task #1278); a CLI in a distro keeps its one login.
+        env: { ...answerEnv(effort).env, ...(cliTarget ? {} : input.accountEnv) },
         formatTurn: (prompt) => JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: prompt }] } }),
         createReducer: createAnswerStreamReducer,
         isTurnEnd: isResultLine,

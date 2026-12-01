@@ -19,6 +19,8 @@ vi.mock('../../src/main/automations/automation-agent', () => ({
   resolveAutomationAgent: async () => ({
     ok: true, agentName: 'claude', cliPath: '/cli', model: 'small', effort: null, adapter: { answerFromContext: mocks.answer },
   }),
+  // A failed draft asks the account service for one check turn (task #1278); there is none here.
+  noteBackgroundRunFailed: () => undefined,
 }));
 vi.mock('../../src/main/ipc/helpers/automation-agent-deps', () => ({ automationAgentDeps: () => ({}) }));
 vi.mock('../../src/main/ipc/helpers/background-call-sink', () => ({ backgroundCallSink: () => () => undefined }));

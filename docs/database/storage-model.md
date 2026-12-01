@@ -276,11 +276,17 @@ path of the user's key file and the variable names in it, never a key. See
 | last_usage_at | TEXT | | NULL |
 | created_at | TEXT | NOT NULL | |
 | absent_windows_json | TEXT | | NULL |
+| refused_at | TEXT | | NULL |
+| refused_text | TEXT | | NULL |
 
 Index: `idx_agent_accounts_agent` on `(agent, position)`. `org_id` is the organization the CLI
 reports for the login, null until a sign-in read fills it. With `email` it names one login. `status`
 is one of `ok`, `signed-out`, `no-subscription`, `not-found`, `link-failed` or `replaced`. A
 `replaced` row keeps its email after another login took its home, and takes no session or usage.
+`refused_at` is the UTC time the provider first refused a turn on the account for its plan (task
+#1278). While it is set, a row whose stored `status` is `ok` reads `no-subscription`, so a sign-in read
+that still reports the lapsed plan cannot clear it. `refused_text` is the provider's first sentence,
+shown on the row. An answered check turn clears both.
 `history_private` is 1 when the account folder's
 `history.jsonl` could not be hard linked to the agent's home, so that account keeps its own prompt
 history. `last_usage_json` holds the account's last usage windows, read when no session runs on it.

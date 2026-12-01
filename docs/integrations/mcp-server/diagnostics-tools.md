@@ -43,7 +43,7 @@ Read recent lines from the kangentic console log at `<projectRoot>/.kangentic/lo
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `date` | string | No | Log date in `YYYY-MM-DD` format. Defaults to today (UTC). |
-| `since` | string | No | Return only entries with `ts >= since` (ISO 8601). |
+| `since` | string | No | Return only entries at or after `since` (ISO 8601). Compared as a time, so a bound with no milliseconds keeps the rest of its second and any offset works; one that is not a time is refused. |
 | `level` | `error` \| `warn` \| `info` \| `debug` \| `log` | No | Filter by log level. |
 | `source` | `main` \| `renderer` \| `preload` | No | Filter by log source process. |
 | `limit` | number | No | Maximum entries to return. Default 200, max 2000. |
@@ -56,7 +56,7 @@ List recent crash records from `<projectRoot>/.kangentic/logs/crashes/` (falling
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `limit` | number | No | Maximum records to return. Default 10, max 50. |
-| `sinceTs` | string | No | Return only crashes with `ts >= sinceTs` (ISO 8601). |
+| `sinceTs` | string | No | Return only crashes at or after `sinceTs` (ISO 8601), compared as a time. One that is not a time is refused. |
 | `project` | string | No | Project selector. |
 
 ## kangentic_get_process_metrics
@@ -70,7 +70,7 @@ Read recent IPC traffic from `<projectRoot>/.kangentic/logs/ipc-<YYYY-MM-DD>.jso
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `date` | string | No | Log date in `YYYY-MM-DD` format. Defaults to today (UTC). |
-| `since` | string | No | Return only entries with `ts >= since` (ISO 8601). |
+| `since` | string | No | Return only entries at or after `since` (ISO 8601), compared as a time. One that is not a time is refused. |
 | `channel` | string | No | Filter to a single IPC channel (e.g. `task:create`). |
 | `limit` | number | No | Maximum entries to return. Default 200, max 2000. |
 | `project` | string | No | Project selector. |

@@ -178,6 +178,24 @@ describe('log-mirror', () => {
     expect(lines.find((entry) => entry.level === 'error')?.args[0]).toBe('no-project');
   });
 
+  // Task #1278: a session restarted in a project that is not open logged into the open one's file,
+  // so `kangentic_tail_logs` for its own project showed nothing of it.
+  it('writes a line made inside a project\'s log context to that project\'s log, whichever is open', async () => {
+    const { startLogMirror } = await import('../../src/main/diagnostics/log-mirror');
+    const { runWithProjectLogContext } = await import('../../src/main/diagnostics/project-log-context');
+    const openProject = path.join(tempDirectory, 'open-project');
+    startLogMirror({ getProjectRoot: () => openProject, getPersistInfoDebug: () => false });
+
+    runWithProjectLogContext({ name: 'other', path: tempDirectory }, () => console.warn('[ACCOUNTS] moved a session'));
+    console.warn('about the open project');
+
+    const ownLines = await readLogLines(todayUtc());
+    expect(ownLines.map((entry) => entry.args[0])).toEqual(['[ACCOUNTS] moved a session']);
+    const openFile = path.join(openProject, '.kangentic', 'logs', `${todayUtc()}.log`);
+    const openLines = fs.readFileSync(openFile, 'utf-8').split(/\r?\n/).filter((line) => line.trim().length > 0);
+    expect(openLines.map((line) => (JSON.parse(line) as { args: string[] }).args[0])).toEqual(['about the open project']);
+  });
+
 });
 
 /**

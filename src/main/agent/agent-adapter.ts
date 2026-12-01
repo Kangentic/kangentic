@@ -433,6 +433,12 @@ export interface AnswerFromContextOptions {
    * still reported usage calls it before throwing, since it was still paid for.
    */
   onUsage?: (usage: AgentCallUsage) => void;
+  /**
+   * The variables that put the run on one of the agent's accounts (its home variable), from
+   * `resolveSpawnAccount` (task #1278). Merged over the adapter's own env by an adapter that
+   * declares `accounts`; absent, the run uses the agent's own login. Never a key or token.
+   */
+  accountEnv?: Record<string, string>;
 }
 
 /**
@@ -450,6 +456,8 @@ export interface SummarizeOptions {
   runDirectory?: string;
   /** As for `AnswerFromContextOptions.onUsage`. */
   onUsage?: (usage: AgentCallUsage) => void;
+  /** As for `AnswerFromContextOptions.accountEnv`. */
+  accountEnv?: Record<string, string>;
 }
 
 /** What an answer session is started with. It is fixed for the session's life:
@@ -463,6 +471,8 @@ export interface AnswerSessionInput {
   model?: string | null;
   effort?: string | null;
   retrieval?: AnswerFromContextOptions['retrieval'];
+  /** As for `AnswerFromContextOptions.accountEnv`. Part of the session key: another account is another session. */
+  accountEnv?: Record<string, string>;
 }
 
 /**

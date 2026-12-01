@@ -36,6 +36,12 @@ export type AccountProblem =
   | 'turn-failed-after-move'
   /** The provider refused a conversation on this account (the adapter knows its words). */
   | 'conversation-refused'
+  /**
+   * The provider refused a turn on the account itself (a lapsed plan, an organization that no
+   * longer allows it), so it takes no session until a check turn is answered (task #1278). Sent
+   * with the hook's error code as a tag, never the provider's words.
+   */
+  | 'plan-refused'
   /** The CLI answered a usage read with something the adapter could not read. */
   | 'usage-read-unreadable'
   /** A usage read gave no windows (the run failed, or its cache was missing or old), so the account kept its last values. */
