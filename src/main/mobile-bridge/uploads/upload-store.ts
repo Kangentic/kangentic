@@ -1,5 +1,5 @@
 /**
- * Files a phone sends in pieces (`upload-attachment`, protocol 0.31.0), held on this computer until the phone
+ * Files a phone sends in pieces (`upload-attachment`, protocol 0.32.0), held on this computer until the phone
  * pastes them into a session or stores them on a task.
  *
  * Bytes come in and nothing is read back. The phone never names a path: the folder is the project's

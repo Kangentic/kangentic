@@ -134,7 +134,7 @@ describe('handleSendUserMessage', () => {
     });
   });
 
-  describe('uploadIds (protocol 0.31.0)', () => {
+  describe('uploadIds (protocol 0.32.0)', () => {
     let projectPath: string;
     let store: UploadStore;
 

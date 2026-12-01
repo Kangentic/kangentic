@@ -1423,7 +1423,7 @@ describe('PasteEngine.pasteAndSubmit submission verifier (per-adapter)', () => {
 });
 
 /**
- * A phone's uploads (protocol 0.31.0) paste one path per packet, as a desktop drop does: Claude's path scan reads
+ * A phone's uploads (protocol 0.32.0) paste one path per packet, as a desktop drop does: Claude's path scan reads
  * one token per packet. The packets go out back to back and the settle runs once, so five files do not cost five
  * one-second floors against the phone's 10 s request timeout.
  */

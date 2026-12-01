@@ -166,7 +166,7 @@ describe('handleBoardTool', () => {
     expect(response.ok).toBe(false);
   });
 
-  describe('files (protocol 0.31.0)', () => {
+  describe('files (protocol 0.32.0)', () => {
     let projectPath: string;
     let store: UploadStore;
 

@@ -1,5 +1,5 @@
 /**
- * `upload-attachment` (protocol 0.31.0): a phone's file arrives in pieces into a folder this desktop chooses,
+ * `upload-attachment` (protocol 0.32.0): a phone's file arrives in pieces into a folder this desktop chooses,
  * bound to the device and project that began it. Runs the real handler over the real UploadStore on a temporary
  * project folder; only the session manager and the paste are faked.
  */

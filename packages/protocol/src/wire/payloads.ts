@@ -458,7 +458,7 @@ export interface ReadBoardSnapshotResponsePayload {
   resumeOnOpenOffered?: boolean;
   /**
    * True when this desktop serves the `upload-attachment` verb AND the device
-   * holds it (protocol 0.31.0): the phone shows its paperclip, and sends
+   * holds it (protocol 0.32.0): the phone shows its paperclip, and sends
    * `uploadIds` on `send-user-message` and the board tools, only on this flag.
    * Absent from an older desktop: treat that as false.
    */
@@ -784,7 +784,7 @@ export interface SendUserMessageRequestPayload {
   /** May be empty when `uploadIds` is not: the uploads are then submitted alone. */
   text: string;
   /**
-   * Finished `upload-attachment` uploads (protocol 0.31.0) to paste into the
+   * Finished `upload-attachment` uploads (protocol 0.32.0) to paste into the
    * session's input before `text` is submitted, each the way a desktop drop
    * pastes a file, in order. Every id must be this device's, in the session's
    * project. A session with no live terminal, where the message would be held,
@@ -1122,7 +1122,7 @@ export const UPLOAD_PIECE_MAX_BYTES = 256 * 1024;
 export const UPLOAD_IDS_PER_REQUEST_MAX = 10;
 
 /**
- * Send a file to the desktop in pieces (protocol 0.31.0). See
+ * Send a file to the desktop in pieces (protocol 0.32.0). See
  * `upload-attachment` in capabilities/verbs.ts for what the verb is.
  *
  * - `begin` names the project, the file's name, its type and its size, and is
@@ -1354,7 +1354,7 @@ function parseInteractiveTerminalRequestPayload(payload: JsonValue): Interactive
 // MCP surface.
 
 /**
- * `params` are the tool's own. From protocol 0.31.0 the desktop refuses
+ * `params` are the tool's own. From protocol 0.32.0 the desktop refuses
  * `attachments` (files named by a desktop path) from a phone on
  * `create_task`, `update_task`, `create_backlog_task` and
  * `update_backlog_item`, and those four take `uploadIds` instead: finished
