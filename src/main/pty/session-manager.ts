@@ -1525,6 +1525,9 @@ export class SessionManager extends EventEmitter {
         // A failure the host handled, relayed by a fixed code for main to report.
         reportPtyHostHandledError(event);
         return;
+      case 'appNapState':
+        // Kept by the utility transport for a stall's report, which never forwards it.
+        return;
       case 'exit':
       case 'rawData':
       case 'rawExit':

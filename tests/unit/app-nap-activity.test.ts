@@ -297,6 +297,51 @@ describe('the App Nap activity on macOS', () => {
   });
 });
 
+describe('the state the activity tells its process (onStateChange)', () => {
+  // A worker posts each change to main, which puts it in that worker's crash or
+  // stall report (DESKTOP-63, DESKTOP-43): the process is not answering then.
+  it('tells its first state at creation, then each change once: held, none', async () => {
+    const runtime = fakeRuntime();
+    const told: string[] = [];
+    const activity = createAppNapActivity({ platform: 'darwin', loadKoffi: async () => runtime.koffi, reporter: fakeReporter(), onStateChange: (state) => told.push(state) });
+    expect(told).toEqual(['none']);
+    activity.begin();
+    await activity.prepare();
+    activity.begin();
+    activity.end();
+    activity.end();
+    expect(told).toEqual(['none', 'held', 'none']);
+  });
+
+  it('tells failed when the load fails, and when a begin throws', async () => {
+    const loadFailed: string[] = [];
+    const failingLoad = createAppNapActivity({
+      platform: 'darwin',
+      loadKoffi: async (): Promise<AppNapKoffi> => { throw new Error('dlopen failed'); },
+      reporter: fakeReporter(),
+      onStateChange: (state) => loadFailed.push(state),
+    });
+    failingLoad.begin();
+    await failingLoad.prepare();
+    expect(loadFailed).toEqual(['none', 'failed']);
+
+    const beginFailed: string[] = [];
+    const runtime = fakeRuntime({ failOn: 'begin', failure: new Error('begin failed') });
+    const failingBegin = createAppNapActivity({ platform: 'darwin', loadKoffi: async () => runtime.koffi, reporter: fakeReporter(), onStateChange: (state) => beginFailed.push(state) });
+    await failingBegin.prepare();
+    failingBegin.begin();
+    expect(beginFailed).toEqual(['none', 'failed']);
+  });
+
+  it('tells unsupported once off macOS', () => {
+    const told: string[] = [];
+    const activity = createAppNapActivity({ platform: 'linux', loadKoffi: async () => fakeRuntime().koffi, reporter: fakeReporter(), onStateChange: (state) => told.push(state) });
+    activity.begin();
+    activity.end();
+    expect(told).toEqual(['unsupported']);
+  });
+});
+
 describe('the SDK check script helpers (scripts/check-ns-activity-options.mjs)', () => {
   it('throws when the source holds no options declaration', () => {
     expect(() => sourceOptionsValue('const x = 1')).toThrow(/No NS_ACTIVITY_USER_INITIATED_ALLOWING_IDLE_SYSTEM_SLEEP declaration/);

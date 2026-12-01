@@ -147,6 +147,11 @@ export const FAILURE_MARKERS = [
     sourceText: '[APP-NAP] pty host activity check failed',
     reason: 'the pty host could not begin and end the macOS App Nap activity through koffi, or did not answer',
   },
+  {
+    pattern: /\[APP-NAP\] retrieval worker activity check failed/,
+    sourceText: '[APP-NAP] retrieval worker activity check failed',
+    reason: 'the retrieval worker could not begin and end the macOS App Nap activity through koffi',
+  },
 ];
 
 /**
@@ -169,6 +174,11 @@ export function requiredLinesFor(platform) {
       text: '[APP-NAP] pty host activity check passed',
       sourceText: '[APP-NAP] pty host activity check passed',
       reason: 'the pty host never reported that it could begin and end the macOS App Nap activity',
+    },
+    {
+      text: '[APP-NAP] retrieval worker activity check passed',
+      sourceText: '[APP-NAP] retrieval worker activity check passed',
+      reason: 'the retrieval worker never reported that it could begin and end the macOS App Nap activity',
     },
   ];
 }

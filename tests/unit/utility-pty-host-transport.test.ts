@@ -535,6 +535,29 @@ describe('UtilityPtyHostTransport', () => {
       expect(reports[0].tags.outcome).toBe('no_answer');
       expect(reports[0].contexts.pty_host).toMatchObject({ answeredAfterMs: null, neverAnswered: true, heldStep: WATCHDOG_LINE });
       expect(reports[0].contexts.utility_process.stderrTail).toBe(HOST_STDERR);
+      // The host never said its App Nap state, which is not the same as holding none.
+      expect(reports[0].contexts.pty_host.hostAppNapActivity).toBe('unreported');
+    });
+
+    // Sentry DESKTOP-43 on 0.66.0: `app_nap_activity` read main's activity only, so the stall
+    // could not say whether the host held its own. The host now says each change, and the
+    // stall carries what it last said when the stall was seen.
+    it('carries the host\'s own App Nap state as it last said, and never hands it to the listener', async () => {
+      const listener = vi.fn();
+      const { transport, child } = await hostWithPingSent();
+      transport.setEventListener(listener);
+      child.emit('message', { type: 'appNapState', state: 'none' });
+      child.emit('message', { type: 'appNapState', state: 'held' });
+      // Not one of the fixed words: dropped, never stored.
+      child.emit('message', { type: 'appNapState', state: '/private/path' });
+      await vi.advanceTimersByTimeAsync(6_000);
+      watchdogWritesDuringStall();
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      const reports = stallReports();
+      expect(reports).toHaveLength(1);
+      expect(reports[0].contexts.pty_host.hostAppNapActivity).toBe('held');
+      expect(listener).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'appNapState' }));
     });
 
     it('says the host exited, with the stderr the exit took from the transport, read once its pipe drained', async () => {

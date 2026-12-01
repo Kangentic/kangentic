@@ -2,6 +2,7 @@ import { trackEvent } from '../analytics/analytics';
 import { reportHandledError } from '../analytics/error-reporting';
 import { redactEventText } from '../analytics/redact-event-paths';
 import type { LateTimerBucket } from './late-timer';
+import type { ProcessAppNapState } from '../platform/app-nap-activity';
 import { summarizeStderrTail, watchdogLine, type StderrSource } from './stderr-tail';
 
 /**
@@ -136,6 +137,13 @@ export interface UtilityCrashDetail {
   /** For a `ready_timeout`: how late main's ready timer fired. A late timer
    *  measured main, not the worker. */
   readyTimerLate?: LateTimerBucket;
+  /** For a `request_timeout`: how late main's call timer last fired. On time,
+   *  the worker was the process that did not run. */
+  requestTimerLate?: LateTimerBucket;
+  /** The worker's own App Nap activity as it last told main, for a worker that
+   *  holds one (the retrieval worker). `unreported`: it never said, which a
+   *  worker that never ran its first task cannot (Sentry DESKTOP-63). */
+  appNapActivity?: ProcessAppNapState;
 }
 
 /** The `utility_process` context every crash report carries. A type alias, not
@@ -145,6 +153,8 @@ type UtilityProcessReportContext = {
   exitCode: number | null;
   crashCount: number;
   stderrTail: string;
+  /** The newest crash's `appNapActivity`, for a service that passes one. */
+  appNapActivity?: ProcessAppNapState;
 };
 
 interface UtilityCrashRecord extends UtilityCrashDetail {
@@ -276,6 +286,8 @@ export class UtilityRestartPolicy {
       pendingMethods: detail?.pendingMethods,
       spawned: detail?.spawned,
       readyTimerLate: detail?.readyTimerLate,
+      requestTimerLate: detail?.requestTimerLate,
+      appNapActivity: detail?.appNapActivity,
       stderr,
     };
     this.crashRecords.push(record);
@@ -375,7 +387,7 @@ export class UtilityRestartPolicy {
 
   /** The tags every utility-process report carries. Each is a fixed
    *  vocabulary or a number, never content, so it is safe as a tag. */
-  private reportTags({ exitCode, cause, spawned, readyTimerLate }: UtilityCrashRecord, crashNumber: number): Record<string, string> {
+  private reportTags({ exitCode, cause, spawned, readyTimerLate, requestTimerLate }: UtilityCrashRecord, crashNumber: number): Record<string, string> {
     const tags: Record<string, string> = {
       source: 'utility_process',
       service: this.service,
@@ -386,6 +398,7 @@ export class UtilityRestartPolicy {
     // Only a client that knows them passes them (the retrieval worker's ready timer).
     if (spawned !== undefined) tags.spawned = yesOrNo(spawned);
     if (readyTimerLate !== undefined) tags.ready_timer_late = readyTimerLate;
+    if (requestTimerLate !== undefined) tags.request_timer_late = requestTimerLate;
     return tags;
   }
 
@@ -393,8 +406,8 @@ export class UtilityRestartPolicy {
    *  content, so it goes in a context, never a tag or the message: a tag would
    *  fragment grouping and a varying message would split the issue. This is
    *  what turns "exit code 1" into the module name or stack that explains it. */
-  private reportContext({ exitCode }: UtilityCrashRecord, crashNumber: number): UtilityProcessReportContext {
-    return {
+  private reportContext({ exitCode, appNapActivity }: UtilityCrashRecord, crashNumber: number): UtilityProcessReportContext {
+    const context: UtilityProcessReportContext = {
       service: this.service,
       exitCode: exitCode ?? null,
       crashCount: crashNumber,
@@ -402,6 +415,8 @@ export class UtilityRestartPolicy {
       // project roots, worktree slugs (task titles) and transcript folders.
       stderrTail: redactEventText(this.latestStderr() ?? '(no stderr captured)'),
     };
+    if (appNapActivity !== undefined) context.appNapActivity = appNapActivity;
+    return context;
   }
 
   /** A worker that could not load a native module (`latchOnLoadFailure`), once
@@ -519,8 +534,8 @@ function yesOrNo(value: boolean): 'yes' | 'no' {
 }
 
 /** One crash as a fixed-format line for the latch report:
- *  `exit code=1`, `ready_timeout spawned=no ready_timer_late=on_time`, or
- *  `request_timeout method=projects.summaries pending=transcript.usage(12),index.rebuild`.
+ *  `exit code=1`, `ready_timeout spawned=no ready_timer_late=on_time app_nap=unreported`, or
+ *  `request_timeout method=projects.summaries pending=transcript.usage(12),index.rebuild request_timer_late=on_time app_nap=held`.
  *  Pending names keep their first-seen order, with a count once one repeats.
  *  A crash whose worker wrote a watchdog line ends with it, as
  *  `watchdog="[retrieval-worker] event loop held 5 s in index:chunk-window"`, read
@@ -538,6 +553,8 @@ function describeCrashRecord(record: UtilityCrashRecord): string {
   }
   if (record.spawned !== undefined) parts.push(`spawned=${yesOrNo(record.spawned)}`);
   if (record.readyTimerLate !== undefined) parts.push(`ready_timer_late=${record.readyTimerLate}`);
+  if (record.requestTimerLate !== undefined) parts.push(`request_timer_late=${record.requestTimerLate}`);
+  if (record.appNapActivity !== undefined) parts.push(`app_nap=${record.appNapActivity}`);
   const held = record.stderr ? watchdogLine(record.stderr.snapshot()) : null;
   if (held) parts.push(`watchdog="${held}"`);
   return parts.join(' ');

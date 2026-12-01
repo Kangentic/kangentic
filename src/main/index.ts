@@ -62,7 +62,7 @@ import { setAppNapActivitySource, setRunStateSource } from './analytics/run-stat
 import { noteAppBlur } from './analytics/focus-clock';
 import { createAppNapActivity, importKoffiForAppNap } from './platform/app-nap-activity';
 import { AppNapHolder, attachToSessionManager } from './platform/app-nap-holder';
-import { appNapReporter, runAppNapSelfChecks } from './platform/app-nap-main';
+import { appNapReporter, mirrorAppNapHold, runAppNapSelfChecks } from './platform/app-nap-main';
 import { createStayAwakeBlocker } from './platform/stay-awake-blocker';
 import { startStayAwakeOnce, stayAwakeReporter } from './platform/stay-awake-main';
 import { readPendingGpuEscalation, clearGpuEscalation, isEscalationFromCurrentRun, gpuEndedPreviousRun, summarizeGpuFaults, shouldReportEscalation, buildGpuProcessContext, createWebglAvailabilityGate, readGpuGraphicsStatus } from './diagnostics/gpu-health';
@@ -117,7 +117,7 @@ import { signInKeepAlive } from './boards/sign-in-keep-alive';
 import { retrievalService } from './retrieval/retrieval-service';
 import { lineCountClient } from './git/line-count/line-count-client';
 import { worktreeCopyClient } from './git/worktree-copy/worktree-copy-client';
-import { retrievalClient } from './retrieval/retrieval-client';
+import { requestRetrievalWorkerAppNapCheck, retrievalClient } from './retrieval/retrieval-client';
 import { attachCheckpointDriver } from './retrieval/checkpoint-driver';
 import { softly, setGlobalDbFailureNotifier } from './db/soft-db';
 import { setDbOpenFailureNotifier } from './db/database';
@@ -1145,8 +1145,9 @@ setRunStateSource({
 app.on('browser-window-blur', () => noteAppBlur());
 // macOS: the App Nap opt-out held while an agent works (Sentry DESKTOP-63,
 // DESKTOP-43). The pty host holds its own on the same activity changes
-// (`pty-host-core.ts`). koffi loads on darwin only, at the first begin or the
-// self-check after the boot settles. Every event says whether it was held.
+// (`pty-host-core.ts`), and the retrieval worker on main's begins and ends
+// (`mirrorAppNapHold` below). koffi loads on darwin only, at the first begin or
+// the self-check after the boot settles. Every event says whether it was held.
 const appNapActivity = createAppNapActivity({
   platform: process.platform,
   loadKoffi: importKoffiForAppNap,
@@ -1581,12 +1582,14 @@ const createWindow = () => {
   // Once per run: a dock re-activation runs createWindow again. Before the
   // speculative project open below, so no session's first activity is missed.
   if (!appNapHolder) {
-    appNapHolder = new AppNapHolder({ activity: appNapActivity, reporter: appNapReporter });
+    // The retrieval worker holds its own on main's edges (Sentry DESKTOP-63).
+    const heldActivity = mirrorAppNapHold(appNapActivity, (held) => retrievalClient.setAppNapHeld(held));
+    appNapHolder = new AppNapHolder({ activity: heldActivity, reporter: appNapReporter });
     attachToSessionManager(appNapHolder, getSessionManager());
-    // One begin and end in main and in the pty host, which the packaged smoke reads.
+    // One begin and end in main, the pty host and the retrieval worker, which the packaged smoke reads.
     if (process.platform === 'darwin') {
       void whenBootSettled()
-        .then(() => runAppNapSelfChecks(appNapActivity))
+        .then(() => runAppNapSelfChecks(appNapActivity, undefined, requestRetrievalWorkerAppNapCheck))
         .catch((error: unknown) => appNapReporter.report(error, { tags: { stage: 'check' } }));
     }
   }

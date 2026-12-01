@@ -85,6 +85,7 @@ describe('main reports what the host relayed', () => {
       inFlight: [],
       stderrTail: '',
       watchdogLinesBefore: 0,
+      hostAppNapActivity: 'unsupported' as const,
     };
     reportPtyHostHeartbeatStall(stall);
     reportPtyHostHeartbeatStall(stall);
@@ -101,6 +102,7 @@ describe('main reports what the host relayed', () => {
       inFlight: [],
       stderrTail: `[pty-host] event loop held 5 s in pty:spawn\nopened ${path.join(os.homedir(), 'fix-acme-billing')}`,
       watchdogLinesBefore: 0,
+      hostAppNapActivity: 'unsupported',
     });
     const contexts = reportHandledError.mock.calls[0][2] as Record<string, Record<string, unknown>>;
     expect(contexts.pty_host).toMatchObject({ outcome: 'no_answer', neverAnswered: true, heldStep: '[pty-host] event loop held 5 s in pty:spawn' });
@@ -154,6 +156,7 @@ describe('a heartbeat stall the last run quit on', () => {
     inFlight: ['spawn'],
     stderrTail: '[pty-host] event loop held 5 s in pty:data',
     watchdogLinesBefore: 0,
+    hostAppNapActivity: 'held' as const,
   };
 
   beforeEach(() => {
@@ -190,6 +193,25 @@ describe('a heartbeat stall the last run quit on', () => {
     fs.writeFileSync(filePath, JSON.stringify({ ...STALL_AT_QUIT, unansweredMs: 'eleven' }));
     reportPtyHostStallFromLastRun(filePath);
     expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('carries the host\'s App Nap state back, and reads unreported from a file 0.66.0 wrote without one', () => {
+    recordPtyHostStallAtQuit(filePath, STALL_AT_QUIT);
+    reportPtyHostStallFromLastRun(filePath);
+    const written = reportHandledError.mock.calls[0][2] as Record<string, Record<string, unknown>>;
+    expect(written.pty_host.hostAppNapActivity).toBe('held');
+
+    const { hostAppNapActivity: _dropped, ...olderStall } = STALL_AT_QUIT;
+    fs.writeFileSync(filePath, JSON.stringify(olderStall));
+    reportPtyHostStallFromLastRun(filePath);
+    expect(reportHandledError).toHaveBeenCalledTimes(2);
+    const older = reportHandledError.mock.calls[1][2] as Record<string, Record<string, unknown>>;
+    expect(older.pty_host.hostAppNapActivity).toBe('unreported');
+
+    fs.writeFileSync(filePath, JSON.stringify({ ...STALL_AT_QUIT, hostAppNapActivity: '/private/path' }));
+    reportPtyHostStallFromLastRun(filePath);
+    const edited = reportHandledError.mock.calls[2][2] as Record<string, Record<string, unknown>>;
+    expect(edited.pty_host.hostAppNapActivity).toBe('unreported');
   });
 
   it('keeps only method names from the in-flight list it reads back', () => {
@@ -236,6 +258,7 @@ describe('the heldStep a heartbeat stall names', () => {
     inFlight: [],
     stderrTail: HELD_LINE,
     watchdogLinesBefore: 0,
+    hostAppNapActivity: 'unsupported' as const,
   };
 
   function contextsOfLastReport(): Record<string, Record<string, unknown>> {

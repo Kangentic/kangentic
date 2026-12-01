@@ -45,8 +45,15 @@ describe('main\'s App Nap wiring in index.ts', () => {
   const indexSource = fs.readFileSync(path.join(__dirname, '../../src/main/index.ts'), 'utf8');
 
   it('feeds main\'s holder from the session manager', () => {
-    expect(indexSource).toMatch(/new AppNapHolder\(\{\s*activity:\s*appNapActivity\b/);
+    expect(indexSource).toMatch(/new AppNapHolder\(\{\s*activity:\s*heldActivity\b/);
     expect(indexSource).toMatch(/attachToSessionManager\(\s*appNapHolder\s*,\s*getSessionManager\(\)\s*\)/);
+  });
+
+  // Sentry DESKTOP-63 on 0.66.0: without this line the retrieval worker never hears main's
+  // begins and ends, and holds no activity of its own.
+  it('mirrors main\'s held activity to the retrieval worker', () => {
+    expect(indexSource).toMatch(/const heldActivity = mirrorAppNapHold\(\s*appNapActivity\s*,\s*\(held\)\s*=>\s*retrievalClient\.setAppNapHeld\(held\)\s*\)/);
+    expect(indexSource).toMatch(/runAppNapSelfChecks\(\s*appNapActivity\s*,\s*undefined\s*,\s*requestRetrievalWorkerAppNapCheck\s*\)/);
   });
 
   it('registers main\'s activity state as the tag\'s source', () => {
@@ -55,11 +62,15 @@ describe('main\'s App Nap wiring in index.ts', () => {
 });
 
 describe('runAppNapSelfChecks', () => {
-  it('logs a pass for main and for the pty host', async () => {
+  it('logs a pass for main, the pty host and the retrieval worker', async () => {
     setPtyHostAppNapCheckRequester(async () => PASSED);
     const lines: string[] = [];
-    await runAppNapSelfChecks(mainActivity(PASSED), (line) => lines.push(line));
-    expect(lines).toEqual([APP_NAP_CHECK_LINES.main.passed, APP_NAP_CHECK_LINES.ptyHost.passed]);
+    await runAppNapSelfChecks(mainActivity(PASSED), (line) => lines.push(line), async () => PASSED);
+    expect(lines).toEqual([
+      APP_NAP_CHECK_LINES.main.passed,
+      APP_NAP_CHECK_LINES.ptyHost.passed,
+      APP_NAP_CHECK_LINES.retrievalWorker.passed,
+    ]);
     expect(runStateTags().app_nap_activity).toBe('none');
   });
 
@@ -67,11 +78,36 @@ describe('runAppNapSelfChecks', () => {
     const requester = vi.fn(async (): Promise<AppNapCheckResult> => ({ outcome: 'failed', errorName: 'TypeError' }));
     setPtyHostAppNapCheckRequester(requester);
     const lines: string[] = [];
-    await runAppNapSelfChecks(mainActivity({ outcome: 'failed', errorName: 'Error' }), (line) => lines.push(line));
-    expect(lines).toEqual([`${APP_NAP_CHECK_LINES.main.failed}: Error`, `${APP_NAP_CHECK_LINES.ptyHost.failed}: TypeError`]);
+    await runAppNapSelfChecks(mainActivity({ outcome: 'failed', errorName: 'Error' }), (line) => lines.push(line), async () => PASSED);
+    expect(lines).toEqual([
+      `${APP_NAP_CHECK_LINES.main.failed}: Error`,
+      `${APP_NAP_CHECK_LINES.ptyHost.failed}: TypeError`,
+      APP_NAP_CHECK_LINES.retrievalWorker.passed,
+    ]);
     expect(requester).toHaveBeenCalledTimes(1);
     // A host that answered failed leaves its terminals uncovered, whatever main holds.
     expect(runStateTags().app_nap_activity).toBe('failed');
+  });
+
+  it('logs the retrieval worker\'s failure by class name, and every event then reads failed', async () => {
+    setPtyHostAppNapCheckRequester(async () => PASSED);
+    const lines: string[] = [];
+    await runAppNapSelfChecks(mainActivity(PASSED), (line) => lines.push(line), async () => ({ outcome: 'failed', errorName: 'TypeError' }));
+    expect(lines[2]).toBe(`${APP_NAP_CHECK_LINES.retrievalWorker.failed}: TypeError`);
+    expect(runStateTags().app_nap_activity).toBe('failed');
+  });
+
+  it('fails the retrieval worker\'s check when asking it throws, and skips it when it cannot answer', async () => {
+    setPtyHostAppNapCheckRequester(async () => PASSED);
+    const thrown: string[] = [];
+    await runAppNapSelfChecks(mainActivity(PASSED), (line) => thrown.push(line), async () => {
+      throw new RangeError('/private/path/that/must/not/leak');
+    });
+    expect(thrown[2]).toBe(`${APP_NAP_CHECK_LINES.retrievalWorker.failed}: RangeError`);
+
+    const unavailable: string[] = [];
+    await runAppNapSelfChecks(mainActivity(PASSED), (line) => unavailable.push(line), async () => null);
+    expect(unavailable[2]).toBe(`${APP_NAP_CHECK_LINES.retrievalWorker.skipped}: no retrieval worker`);
   });
 
   it('fails the host check when the host does not answer, and every event then reads failed', async () => {

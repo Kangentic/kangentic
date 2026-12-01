@@ -203,6 +203,7 @@ describe('package smoke: the log check', () => {
       '{"level":"warn","args":["[PTY-HOST] Toolhelp process listing failed; the watcher falls back to the PowerShell probe:","Error"]}',
       '{"level":"log","args":["[APP-NAP] main activity check failed: Error"]}',
       '{"level":"log","args":["[APP-NAP] pty host activity check failed: PtyHostTimeoutError"]}',
+      '{"level":"log","args":["[APP-NAP] retrieval worker activity check failed: Error"]}',
     ];
     const found = findFailureMarkers(lines);
     expect(found).toHaveLength(FAILURE_MARKERS.length);
@@ -270,10 +271,11 @@ describe('package smoke: the log check', () => {
 describe('package smoke: the lines a platform must print', () => {
   // No smoke step starts an agent, so the self-check is the only proof the
   // packaged Mac app can begin and end the App Nap activity in each process.
-  it('requires a pass from main and from the pty host on macOS only', () => {
+  it('requires a pass from main, the pty host and the retrieval worker on macOS only', () => {
     expect(requiredLinesFor('darwin').map((entry: { text: string }) => entry.text)).toEqual([
       '[APP-NAP] main activity check passed',
       '[APP-NAP] pty host activity check passed',
+      '[APP-NAP] retrieval worker activity check passed',
     ]);
     expect(requiredLinesFor('win32')).toEqual([]);
     expect(requiredLinesFor('linux')).toEqual([]);

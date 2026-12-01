@@ -34,6 +34,7 @@ import { app, utilityProcess, type MessagePortMain, type UtilityProcess } from '
 import { recordRelayedSyncSpan, relayLagRecord } from '../../diagnostics/event-loop-lag';
 import { markPtyHostRunningInMain } from '../../diagnostics/descriptor-table';
 import { MAIN_TIMER_LATE_MS } from '../../utility-process/late-timer';
+import { isProcessAppNapState, type ProcessAppNapState } from '../../platform/app-nap-activity';
 import { unpacked } from '../../utility-process/paths';
 import { STDERR_DRAIN_BOUND_MS, UtilityRestartPolicy } from '../../utility-process/restart-policy';
 import { killChildTreeByPid } from '../../shared/child-tree-stop';
@@ -178,6 +179,8 @@ interface HeartbeatBeat {
   timerLateMs: number;
   /** The other requests waiting on the host when the stall was seen. */
   inFlight: string[];
+  /** The host's own App Nap activity as it last said, read when the stall was seen. */
+  hostAppNapActivity: ProcessAppNapState;
   /** The stall was handed to the report once, whichever way it ended first. */
   ended: boolean;
 }
@@ -240,6 +243,10 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
    *  own. Commands posted straight to it died with it, so the next `ready` is
    *  a restart even when the lost host never said ready itself. */
   private lostSinceReady = false;
+  /** The current host's App Nap activity as it last said (`appNapState`), for a
+   *  stall's report: a host that is not answering cannot be asked then (Sentry
+   *  DESKTOP-43). `unreported` from each fork until the host says. */
+  private hostAppNapState: ProcessAppNapState = 'unreported';
 
   constructor(private readonly options: UtilityPtyHostTransportOptions) {}
 
@@ -505,6 +512,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
       return null;
     }
     this.child = child;
+    this.hostAppNapState = 'unreported';
     const stderrTail = new StderrTail();
     this.childStderr = stderrTail;
     captureWorkerStderr(child, stderrTail, !app.isPackaged);
@@ -562,6 +570,10 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
         return;
       case 'batch-started':
         this.restartBudgets(record.method);
+        return;
+      case 'appNapState':
+        // Checked, since a type does not survive the wire.
+        if (isProcessAppNapState(record.state)) this.hostAppNapState = record.state;
         return;
       default:
         this.listener?.(record);
@@ -673,6 +685,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
         stalled: false,
         timerLateMs: 0,
         inFlight: [],
+        hostAppNapActivity: this.hostAppNapState,
         ended: false,
       };
       this.currentBeat = beat;
@@ -686,6 +699,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
         beat.stalled = true;
         beat.timerLateMs = timerLateMs;
         beat.inFlight = this.pendingMethodsBesidePing();
+        beat.hostAppNapActivity = this.hostAppNapState;
         console.warn(`[pty-host] has not answered a heartbeat for ${HEARTBEAT_UNRESPONSIVE_MS / 1000} s; terminals may be stalled`);
       }, HEARTBEAT_UNRESPONSIVE_MS);
       warnTimer.unref();
@@ -757,6 +771,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
       inFlight: beat.inFlight,
       stderrTail: beat.stderrTail?.snapshot() ?? '',
       watchdogLinesBefore: beat.watchdogLinesBefore,
+      hostAppNapActivity: beat.hostAppNapActivity,
     };
   }
 

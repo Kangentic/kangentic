@@ -418,9 +418,14 @@ in one Sentry org, one triage surface.
   (`focused`, then `<1m`, `1-5m`, `5-30m` or `30m+` since a Kangentic window last lost the focus,
   `never` when none has held it this run, `unknown` when the focus could not be read) and
   `app_nap_activity` (`held`, `none`, `unsupported` off macOS, `failed` when main's native call
-  could not run, or once the pty host, which holds its own, relayed an App Nap failure or failed its
-  self-check), which says whether the App Nap opt-out was held (see
-  [macOS](../platforms/macos.md#app-nap-while-an-agent-works)). For `background_for`, `index.ts`
+  could not run, or once the pty host or the retrieval worker, which each hold their own, relayed
+  an App Nap failure or failed its self-check), which says whether main's App Nap opt-out was held
+  (see [macOS](../platforms/macos.md#app-nap-while-an-agent-works)). It is main's state only. Each
+  worker's own state rides that worker's report: `pty_host.hostAppNapActivity` on a heartbeat stall
+  and `utility_process.appNapActivity` on a retrieval worker crash, each `held`, `none`,
+  `unsupported`, `failed` or `unreported` (the process never said, which a worker that never ran
+  its first task cannot). Sentry DESKTOP-43 on 0.66.0 read `held` and could not say whether the
+  host held one too. For `background_for`, `index.ts`
   stamps the blur from `browser-window-blur` (`src/main/analytics/focus-clock.ts`), and the live
   focus read decides `focused`, so a blur from one Kangentic window to another reads focused. A
   window behind other apps still reads `visible`, so before `background_for` Sentry DESKTOP-63 and
@@ -973,7 +978,8 @@ in one Sentry org, one triage surface.
     agent paused after `spawnAgent` declined that lift, which could not run at all),
     `app_nap` (macOS only: the App Nap activity could not be held; tag `stage`: `load` when koffi,
     libobjc or a class did not load, `begin`, `end`, `check` for the self-check after the boot
-    settles or a host self-check request that threw, `holder` for a session listener that threw; any stage but `holder` turns the opt-out
+    settles or a host or retrieval worker self-check request that threw, `holder` for a session
+    listener that threw or a tell to the retrieval worker that threw; any stage but `holder` turns the opt-out
     off for the rest of the run, `src/main/platform/app-nap-activity.ts`),
     `stay_awake` (the Stay awake hold, `src/main/platform/stay-awake-main.ts`; tag `stage`:
     `load` (koffi or kernel32's power request calls would not bind on Windows), `start`, `stop`,
@@ -1033,7 +1039,10 @@ in one Sentry org, one triage surface.
     `pty-host-stall-at-quit.json` in the config directory, and the next launch reports it, as
     `abandoned-launches.ts` does. Its `pty_host` context lists the other requests in flight and
     `heldStep`. That is the host watchdog's line when one was written during this stall, and null
-    when none was: main's own loop was held, or the watchdog never ran. Its
+    when none was: main's own loop was held, or the watchdog never ran. It also carries
+    `hostAppNapActivity`, the host's own App Nap state as the host last said it (an `appNapState`
+    event on each change), read when the stall was seen, or `unreported` for a host that never
+    said and for a stall file a 0.66.0 run wrote. Its
     `utility_process.stderrTail` is the host's stderr, redacted as a crash report's is. A stall
     in which the OS did not run the host at all shows there as the watchdog's
     `[pty-host] process not scheduled for N s` line (see the watchdog paragraph in the retrieval
@@ -1043,8 +1052,10 @@ in one Sentry org, one triage surface.
     `['utility-process-first-crash', service, cause]`, apart from the five-crash latch.
   - `retrieval_worker`: the worker's reply carries the error's class and code, and a sqlite-vec load
     failure and an embeddings init failure each report once. A worker report is fingerprinted
-    `['retrieval-worker', code, errorCode or errorName or 'none']`; the only worker `code` is
-    `sqlite_vec_load`. A sqlite-vec load failure
+    `['retrieval-worker', code, errorCode or errorName or 'none']`. The worker codes are
+    `sqlite_vec_load` and, on macOS, the worker's own App Nap activity (`app_nap_load`,
+    `app_nap_begin`, `app_nap_end`, `app_nap_check`), each of which also turns
+    `app_nap_activity` to `failed`. A sqlite-vec load failure
     (`sqlite_vec_load`) also carries `load_cause`, the loader's reason as a fixed word (`not_found`,
     `bad_image`, `blocked_by_policy`, `access_denied`, `entry_point` or `other`), and
     `vec_file_exists` (`yes` or `no`). The worker reads both: the cause from SQLite's message
@@ -1450,8 +1461,9 @@ in one Sentry org, one triage surface.
   (`source: history_view`, tags `agent`, `agent_cli_version` (the vetted `cliVersionTag`) and
   `place` (`local`, `wsl`, `ssh`), fingerprinted `['history-view', agent]`), a failed read of
   the global database (`source: global_db_read`, tag `operation`), a Kangentic utility worker that has crashed past its restart cap
-  (`source: utility_process`, with `service`, `exitCode`, `crashCount`, and `cause`, and for a
-  retrieval ready timeout `spawned` and `ready_timer_late`, fingerprinted
+  (`source: utility_process`, with `service`, `exitCode`, `crashCount`, and `cause`, for a
+  retrieval ready timeout `spawned` and `ready_timer_late`, and for a retrieval request timeout
+  `request_timer_late`, fingerprinted
   `['utility-process-latched', service, cause]`, its stderr tail run through `redactEventText`; an embed
   worker that could not load a native module, `ERR_DLOPEN_FAILED`, is reported once a run in its place with
   `code: ERR_DLOPEN_FAILED`, fingerprinted `['handled-env', 'utility-process-load-failed', service, 'ERR_DLOPEN_FAILED']`,
@@ -1534,9 +1546,17 @@ in one Sentry org, one triage surface.
   ready timer runs on main. When it fires it first gives a `ready` queued behind it one turn of the
   loop, and when it fired over 5 s late (`MAIN_TIMER_LATE_MS`, the pty host heartbeat's bound) it
   waits one more `READY_TIMEOUT_MS` instead of counting a crash, since a timer that late measured
-  main, not the worker. A second late firing counts. The latching crash's
-  cause is also a `cause` tag, and for a retrieval ready timeout so are `spawned` (`yes`, `no`) and
-  `ready_timer_late`. Only `exit` is a process exit, so a `request_timeout` latch means the
+  main, not the worker. A second late firing counts. A call's timer does the same: over 5 s late it
+  gets its budget once more. Each crash line keeps the later of the two firings' lateness, as the
+  pty host's requests do, so a held main followed by an on-time wait never reads `on_time`:
+  `request_timeout method=transcript.trailRead request_timer_late=on_time`. Each retrieval crash
+  line also ends with `app_nap=`, the worker's own App Nap state as it last told main
+  (`held`, `none`, `unsupported`, `failed`, or `unreported` for a worker that never said), and the
+  block's `appNapActivity` is the newest crash's. Sentry DESKTOP-63 on 0.66.0 had main's ready
+  timer on time, the worker spawned and silent, and the worker holding no activity, which is why
+  it now holds one. The latching crash's
+  cause is also a `cause` tag, for a retrieval ready timeout so are `spawned` (`yes`, `no`) and
+  `ready_timer_late`, and for a request timeout `request_timer_late`. Only `exit` is a process exit, so a `request_timeout` latch means the
   worker hung; DESKTOP-1Q said only "exit code unknown" and could not tell. Each crash is a string
   because Sentry normalizes contexts to depth 3, which turns an object inside the list into
   `[Object]`. The pending list names every job in flight, since the retrieval worker schedules

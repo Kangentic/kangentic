@@ -19,6 +19,7 @@ import { redactEventText } from '../../analytics/redact-event-paths';
 import { noteAppNapHostFailure } from '../../analytics/run-state-tags';
 import { DEFAULT_STDERR_TAIL_BYTES, watchdogLine, watchdogLineCount } from '../../utility-process/stderr-tail';
 import { APP_NAP_HOST_FAILURE_CODES, fromPtyHostError, type PtyHostEvent } from './protocol';
+import { isProcessAppNapState, type ProcessAppNapState } from '../../platform/app-nap-activity';
 
 const hostFailureReporter = createChokepointReporter('pty_host');
 
@@ -57,6 +58,10 @@ export interface PtyHostHeartbeatStall {
    *  host's life, so its newest line can be a hold long before this stall; it
    *  names this stall's step only when the count grew. */
   watchdogLinesBefore: number;
+  /** The host's own App Nap activity as it last told main, read when the stall
+   *  was seen. The `app_nap_activity` tag is main's, so without this a stall
+   *  could not say whether the host held one (Sentry DESKTOP-43 on 0.66.0). */
+  hostAppNapActivity: ProcessAppNapState;
 }
 
 /**
@@ -94,6 +99,7 @@ function sendHeartbeatStall(stall: PtyHostHeartbeatStall): void {
         timerLateMs: stall.timerLateMs,
         inFlight: stall.inFlight,
         heldStep,
+        hostAppNapActivity: stall.hostAppNapActivity,
       },
       // The shape every utility-process report carries its stderr in.
       utility_process: {
@@ -145,6 +151,8 @@ function parseRecordedStall(value: unknown): PtyHostHeartbeatStall | null {
     inFlight: inFlight.slice(0, MAX_RECORDED_IN_FLIGHT),
     stderrTail: record.stderrTail.slice(-MAX_RECORDED_STDERR_CHARS),
     watchdogLinesBefore: record.watchdogLinesBefore,
+    // A file 0.66.0 wrote has no such field, and anything can edit a file on disk.
+    hostAppNapActivity: isProcessAppNapState(record.hostAppNapActivity) ? record.hostAppNapActivity : 'unreported',
   };
 }
 

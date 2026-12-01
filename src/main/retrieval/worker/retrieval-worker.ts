@@ -27,6 +27,8 @@ import { startEventLoopWatchdog } from '../../utility-process/event-loop-watchdo
 import { installWriteBudget } from '../write-budget';
 import { retrievalHandlers, type WorkerContext } from './methods';
 import { closedProjectFailure, projectClosedError } from './closed-projects';
+import { createWorkerAppNap, type WorkerAppNap } from './worker-app-nap';
+import { createAppNapActivity, importKoffiForAppNap } from '../../platform/app-nap-activity';
 import type { KnowledgeGraphBuildProgress } from '../../../shared/types';
 import type {
   FromWorkerMessage,
@@ -65,12 +67,27 @@ let vecLoadError: string | null = null;
 let vecLoadablePath: string | null = null;
 /** A failed sqlite-vec load is relayed to main once per worker run. */
 let vecLoadFailureSent = false;
+/** macOS: this worker's App Nap activity, held while main holds its own. */
+let workerAppNap: WorkerAppNap | null = null;
 
 function initialize(message: InitMessage): void {
   // First, so a startup that hangs is named too. Production as well as dev:
   // the slow-span relay below is dev-only, and this is what a packaged build
   // has when a call times out.
   startEventLoopWatchdog({ prefix: '[retrieval-worker]' });
+  // Next, so a worker forked while an agent works asks for its activity
+  // before anything else runs (Sentry DESKTOP-63). koffi loads on darwin
+  // only, after this turn, so `ready` below still goes first.
+  workerAppNap = createWorkerAppNap({
+    createActivity: (reporter, onStateChange) => createAppNapActivity({
+      platform: process.platform,
+      loadKoffi: importKoffiForAppNap,
+      reporter,
+      onStateChange,
+    }),
+    post,
+  });
+  if (message.appNapHeld) workerAppNap.applyHeld(true);
   configureProjectDbAccess({ projectsDir: message.projectsDir, migrate: false });
   // Checkpoints are PASSIVE and come from two places only: main's 5 s request
   // (checkpoint-driver.ts), which covers what the pty host writes, and the
@@ -161,6 +178,9 @@ const context: WorkerContext = {
   emit: (event: RetrievalEventName, projectId: string, progress?: KnowledgeGraphBuildProgress) => (
     post(progress ? { type: 'event', event, projectId, progress } : { type: 'event', event, projectId })
   ),
+  appNapSelfCheck: () => (
+    workerAppNap ? workerAppNap.selfCheck() : Promise.resolve({ outcome: 'unsupported', errorName: null })
+  ),
 };
 
 async function dispatch(message: RequestMessage): Promise<void> {
@@ -194,6 +214,10 @@ parentPort.on('message', (event: Electron.MessageEvent) => {
   }
   if (message.type === 'init') {
     initialize(message);
+    return;
+  }
+  if (message.type === 'appNapHeld') {
+    workerAppNap?.applyHeld(message.held === true);
     return;
   }
   if (message.type === 'request') void dispatch(message);

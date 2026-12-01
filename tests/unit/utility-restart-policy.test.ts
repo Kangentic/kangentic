@@ -473,9 +473,13 @@ describe('UtilityRestartPolicy', () => {
       clock.advance(4_000);
       policy.recordCrash(null, undefined, { cause: 'ready_timeout' });
 
-      const [, tags] = mockReportHandledError.mock.calls[0];
+      const [, tags, contexts] = mockReportHandledError.mock.calls[0];
       expect(tags).not.toHaveProperty('spawned');
       expect(tags).not.toHaveProperty('ready_timer_late');
+      expect(tags).not.toHaveProperty('request_timer_late');
+      // A service that holds no App Nap activity says nothing about one.
+      expect(contexts.utility_process).not.toHaveProperty('appNapActivity');
+      expect(contexts.utility_process.crashes.join(' ')).not.toContain('app_nap=');
     });
 
     it('reads a crash with no cause as an exit, with or without a code, so an exit never passes for a fork that threw', () => {
