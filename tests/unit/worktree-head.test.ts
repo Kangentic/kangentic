@@ -566,6 +566,18 @@ describe('readRefsPointingAtSha', () => {
     expect(mockGit.raw.mock.calls[0]).toEqual([['rev-parse', '--verify', '--quiet', `${SHA.slice(0, 7)}^{commit}`]]);
   });
 
+  it('signals a base tip when an abbreviated sha resolves to the commit the base names in full', async () => {
+    // The base is compared with the resolved sha: the 7 characters passed in
+    // cannot start with a 40-character base, and a miss here links a neighbour's PR.
+    mockGit.raw.mockImplementation(async (args: string[]) => (
+      args[0] === 'rev-parse' ? `${SHA}\n` : output('refs/remotes/origin/release/2.4')
+    ));
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA.slice(0, 7), SHA);
+
+    expect(result).toEqual({ remoteBranches: ['release/2.4'], pointsAtBaseTip: true });
+  });
+
   it('matches a full 64-hex SHA-256 object name without resolving it', async () => {
     const sha256 = `${SHA}${SHA.slice(0, 24)}`;
     mockGit.raw.mockImplementation(async (args: string[]) => (
