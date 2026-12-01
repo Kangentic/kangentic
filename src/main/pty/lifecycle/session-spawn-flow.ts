@@ -726,6 +726,8 @@ export async function performSpawn(
     cliTarget: input.cliTarget ?? null,
     lastPtyGrid: { cols: spawnCols, rows: spawnRows },
     typedLineBytes: typedLaunch?.typedLineBytes ?? null,
+    // Not a launcher's line, which runs a file and holds no head to compare a term with.
+    typedLine: typedLaunch && typedLaunch.launcher === null ? typedLaunch.typedLine : null,
     launcherUsed: typedLaunch !== null && typedLaunch.launcher !== null,
     typedRoute: typedLaunch?.route ?? null,
     launcherPath: typedLaunch?.launcher?.filePath ?? null,

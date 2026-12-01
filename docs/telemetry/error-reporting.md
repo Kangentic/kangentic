@@ -1110,8 +1110,18 @@ in one Sentry org, one triage surface.
     showing means that write failed. So does hooks review: it also shows when Kangentic's own hook
     trust did not take, and its screen gives only a count, which cannot tell those hooks from the
     user's. A late id with plain output and no input is a wait Codex awaits on its own (its server
-    start, a required MCP server), and still reports. One late capture sends nothing: a session
-    started with no opening prompt (`opening_prompt` `none`) whose first prompt came no more than
+    start, a required MCP server), and still reports. A never-captured session that is no death at
+    start (below) reads the same window: it sends `output_class` and its detail tags. It sends
+    nothing behind a screen that waits on the user when no prompt had reached the agent by the
+    window and nothing was typed into it either. A key
+    typed, or a command Kangentic typed (a typed opening, a column's command), answers the screen
+    or loses its prompt into it, so a missing id after one is a real miss and still reports. Sentry
+    DESKTOP-36 on 0.66.0 was a board Codex 0.172.0 with its prompt on the command line that drew
+    its TUI, ran no hook for one to five minutes, took no key and was suspended, and its report
+    said nothing of the screen. The migration notice fits it and is not proven.
+
+    One late capture sends nothing: a session started with no opening prompt
+    (`opening_prompt` `none`) whose first prompt came no more than
     30 s before the id, or within 2 s after it. Such an agent may have no conversation, and so no
     id, until someone types, so the capture window is counted from the prompt (Sentry DESKTOP-4C
     was a Codex terminal whose first prompt came minutes in). The id lands first because main
@@ -1132,7 +1142,9 @@ in one Sentry org, one triage surface.
     `agent_life_s`: a seconds bucket from the first sign the agent ran to when it ended by
     `agentEndedAt`, which for a shell the sweep retired is its last output, with `not_run`,
     `running` and `unknown` as for `agent_ran_for_s`. When its output was read (below), it adds
-    `output_class` (with `other_from` and `clear_shape` for `other`), `exit_code` and `exit_by`. An agent that
+    `output_class` (with `other_from` and `clear_shape` for `other`), `exit_code` and `exit_by`. A
+    session that was no death at start instead adds `output_class` and its detail tags from the
+    window's read (above). An agent that
     exited seconds after it started had no conversation to capture, and one still running had one
     the capture missed (the DESKTOP-36 recurrence on 0.60.0 could not say which). The end is the
     PTY's exit, or the removal when that came first, so the bucket is an upper bound on the
@@ -1673,6 +1685,34 @@ in one Sentry org, one triage surface.
   never came and not what came instead. That machine's Windows 10 host sends the blank repaint,
   which now reads `blank_repaint`.
 
+  A `command_not_found` from PowerShell or cmd, which quote the term they could not run, adds
+  `unrecognized_term`. The term is compared on the machine with main's copy of the typed line
+  (`ManagedSession.typedLine`), and only the word leaves, never the term or the line, which holds
+  the task's prompt:
+  - `head`: the term is the command the line runs.
+  - `head_tail`: the head with characters lost from its front.
+  - `line_piece`: a piece of the line after the head, as when the line reached the shell in two
+    pieces.
+  - `other`: none of the line's text.
+
+  A term found after the head reads `line_piece` before a term that ends the head reads
+  `head_tail`, since a split can start a piece at any byte. Only a local spawn keeps its typed line,
+  so a launch on an SSH host and a launch through a launcher file send no `unrecognized_term`.
+  Neither does a term Windows PowerShell 5.1 wraps across two lines, which the one-line match
+  cannot read.
+
+  Sentry DESKTOP-3Q on 0.66.0 said PowerShell did not recognize a term with the head present on
+  disk, and could not say which term. Measured on PowerShell 7.7 and 5.1 on 2026-11-30: the typed
+  line quotes every head, and a front loss that cuts into the quote leaves one open, so PowerShell
+  waits at `>>` or prints a ParserError and names no term. A loss inside `Clear-Host` names that
+  word and then runs the head anyway. So `head_tail` needs an unquoted head, and the lost-front
+  reading of DESKTOP-3Q does not fit a quoted one. PSReadLine's prediction is not it either: a
+  3.7 KB line typed in one write 0 ms, 300 ms or 4 s after PowerShell 7.7 started ran as typed, with
+  prediction on and off, each time naming the head. cmd, measured on Windows 11 the same day, says
+  "cannot find the path" (`no_such_file`) for a quoted head whose folder is missing too. When only
+  the file is missing it is `command_not_found`, and the term it quotes keeps the typed double
+  quotes, which the comparison strips.
+
   A shell refusing the line, an agent that started and left, and an agent waiting at a screen need
   different fixes, and every bash launch of Sentry DESKTOP-2J read `unknown`. A class that names a
   cause has no `other_from`. An ending adds `exit_code`, `exit_signal` and, for `abandoned`, `ended_by`
@@ -1940,8 +1980,9 @@ in one Sentry org, one triage surface.
   app again is not reported.
 
   Nothing inside the quit can read the host's ring, so the record's `output_class` is the class the
-  start bound's read last found (`checkPendingLaunchOutput`, with `other_from` and `clear_shape` for `other` and
-  `startup_screen` for a screen), or
+  start bound's read last found (`checkPendingLaunchOutput`, with `other_from` and `clear_shape`
+  for `other`, `startup_screen` for a screen and `unrecognized_term` for a term PowerShell or cmd
+  could not run), or
   `not_read` when none ran, and it names the cause as a kill's class does
   (`reportRecordedAbandonedLaunch`). The ready ceiling could not carry this: a launch whose typed
   line printed anything marks the agent ready and disarms it, which is DESKTOP-2N's
