@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveDispatchRef } from '../../scripts/verify-dispatch-ref.mjs';
 
-// The guard in front of every checkout of a workflow_dispatch `ref` input (app-nap-probe.yml and
-// deploy-demo.yml). Its one property is that a fork's code never gets built in a run with main's
+// The guard in front of every checkout of a workflow_dispatch `ref` input (deploy-demo.yml). Its one
+// property is that a fork's code never gets built in a run with main's
 // cache scope, and nothing else would notice it gone: CodeQL flags the guarded step either way,
 // because it credits no guard on a dispatch run.
 //

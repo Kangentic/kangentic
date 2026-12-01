@@ -26,7 +26,8 @@ Every step operates on the MAIN checkout, even though the board usually hands th
 own worktree. Git is the easy half: pass `git -C <main> ...` everywhere. The cwd-sensitive commands
 are the trap, because a bare `cd` is reset by the harness between tool calls. Run each of
 `node scripts/verify-node-modules.js`, `npm ci`, `npm run typecheck`, `npx playwright test`,
-`npm version`, and `node scripts/release-changelog.mjs` as one PowerShell call shaped
+`npm version`, `node scripts/release-changelog.mjs` and `node scripts/sweep-orphan-workflow-runs.mjs`
+as one PowerShell call shaped
 `Push-Location <main>; <command>`. `npm ci` is the one
 that does damage rather than nothing: run it bare and it wipes the WORKTREE's `node_modules` while
 the verifier in main still reports stale. Every Read, Glob, Grep, Edit, and Write path is a
@@ -146,6 +147,17 @@ PREVIOUS version. That is why Step 2 reads all three files back.
    cancelled before any platform job uploaded, and torn down; v0.39.1's commit message recorded the
    number as free, and v0.40.0 later shipped normally on it. That declaration lived in a commit
    message and was not self-verifying, so these four checks are what make a reuse safe.
+
+   Then sweep the leftover workflow runs: `node scripts/sweep-orphan-workflow-runs.mjs --repo
+   Kangentic/kangentic`, through PowerShell in main like the other `node scripts/...` calls. It
+   deletes the runs of every workflow whose file is no longer on main, which is what keeps a retired
+   probe workflow listed in the Actions sidebar. It skips a `dynamic/` path (Dependabot), and any
+   workflow with a run on a branch that still exists, on an open pull request's head (a fork's
+   included), or not yet completed. Put its lines in the pre-flight report: each workflow it deleted
+   runs for, each one it skipped and why, and the summary line. A non-zero exit prints a `FAILED:`
+   line that names what failed, such as the `gh` call. Report it and go on. The sweep is
+   housekeeping, and a leftover run cannot harm the release. See
+   `.claude/rules/scratch-probes.md`.
 8. **Verify CI is green on the commit being released.** Run
    `gh run list --repo Kangentic/kangentic --workflow=ci.yml --branch main --limit 1 --json headSha,status,conclusion`
    and compare `headSha` against `git rev-parse HEAD`. The `--json` fields are the point: the
@@ -725,6 +737,8 @@ Use `Read`, `Glob`, `Grep`, `Bash` (for `git`, `gh`, `npm`, `npx`, and `curl` co
 
 `gh` carries the entire GitHub half of the release: the symbol-secret check and the leftover-release
 check in pre-flight, and every Step 7 call that watches the run and verifies what was published.
+The pre-flight run sweep (`node scripts/sweep-orphan-workflow-runs.mjs`) runs through `PowerShell`
+in main, and its own `gh` calls, the run deletes included, go through the user's `gh` login.
 Without `Bash(gh:*)` the release can still tag and push, which is the worst possible failure shape,
 because it ships the build and then cannot confirm what it shipped.
 

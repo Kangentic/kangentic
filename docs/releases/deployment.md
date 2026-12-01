@@ -7,6 +7,7 @@ sources:
   - resource: .github/workflows/release.yml
   - resource: .github/workflows/deploy-demo.yml
   - resource: scripts/verify-dispatch-ref.mjs
+  - resource: scripts/sweep-orphan-workflow-runs.mjs
   - resource: .github/workflows/demo-poster-gate.yml
   - resource: electron-builder.yml
   - resource: src/main/updater.ts
@@ -175,6 +176,17 @@ version. The release task files no tasks. Its doc fixes ride the release commit,
 release is verified it lands its fixes to the release process itself, such as a wrong line in
 `/release` or a release script, on main with `/merge-back`. See
 `.claude/skills/release-workflow/SKILL.md`.
+
+**Sweeping leftover workflow runs.** GitHub lists a workflow in the Actions sidebar while any of its
+runs exist, after its file and its branch are gone. So `/release` pre-flight item 7 runs
+`scripts/sweep-orphan-workflow-runs.mjs`, which deletes the runs of every workflow whose file is not
+on main. It skips a `dynamic/` path such as Dependabot, and any workflow with a run on a branch that
+still exists or on an open pull request's head, a fork's included, or with a run that has not
+completed, which GitHub refuses to delete. A run on main protects nothing,
+since the file is gone from it. It prints each workflow it deleted runs for and each one it skipped
+with the reason, and `--dry-run` deletes nothing. A failure is reported and the release goes on. A
+nightly workflow was rejected because it would cost a CI job and need a token that can delete runs,
+and releases already come every few days. The rule is `.claude/rules/scratch-probes.md`.
 
 ### Commit Conventions
 

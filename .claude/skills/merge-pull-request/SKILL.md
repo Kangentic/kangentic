@@ -250,7 +250,7 @@ below is a hold that ends on `Needs owner: <what it needs>`:
    NOT empty, skip the realign and report - never discard uncommitted work.
 2. `git fetch origin <sourceBranch>` to refresh the merged base. If
    `git rev-list --count origin/<sourceBranch>..HEAD` now reads 0, an earlier turn already realigned
-   the branch: skip to Step 4.
+   the branch: skip to "Delete a pushed worktree branch" below.
 3. Realign by merge method:
    - **rebase merge:** `git rebase --no-keep-empty --force-rebase origin/<sourceBranch>`. Git drops
      the now-merged commits (matched by patch-id) and replays only any genuinely-unmerged local
@@ -274,6 +274,26 @@ below is a hold that ends on `Needs owner: <what it needs>`:
    item 3 as written, then this item again, and do not ask the user. Report any other leftover
    commit. A move to Done keeps the branch but archives the task, and an automated move shows none
    of the warnings a drag does, so this work would sit in Done with nobody told.
+
+### Delete a pushed worktree branch
+
+`--delete-branch` removes only `<prHead>`. The worktree's own `<branch>` reaches GitHub only when an
+agent pushes it, for example to run a probe workflow from it, and nothing deletes it afterwards
+(`fix-desktop-46-recur-cb413737` stayed on GitHub after its fix landed). The rule is
+`.claude/rules/scratch-probes.md`. Skip this for a fork PR, and when `<branch>` equals `<prHead>`.
+
+1. `git ls-remote --heads origin <branch>`. When it prints nothing, the branch is not on origin
+   (never pushed, or an earlier turn deleted it), so there is nothing to delete. Say so in the
+   report and go to Step 4.
+2. `git fetch origin <branch>`, so `origin/<branch>` is current, then
+   `git cherry origin/<sourceBranch> origin/<branch>`.
+3. When no line starts with `+`, every commit on it is on `<sourceBranch>`. Delete it with
+   `git push origin --delete <branch>` and report the deletion.
+4. When any line starts with `+`, keep the branch and report it with the count of `+` lines. After
+   a squash merge every commit reads `+`, because none patch-matches the squash, so a squash always
+   lands here. An empty `chore(review)` ledger commit reads `+` too, since a rebase merge leaves it
+   off `<sourceBranch>`, so a branch pushed after `/code-review` committed one is kept as well. This
+   is a report line only. It is not a hold and does not change the outcome line.
 
 ## Step 4 - Pull back into the local main checkout
 
@@ -318,7 +338,8 @@ Summarize:
 - The source branch that received the changes and the number of commits landed.
 - Branch cleanup status: the remote PR head (`<prHead>`) deleted by `--delete-branch`; the local
   worktree branch (`<branch>`, a different name) realigned to the merged base. The move to Done
-  later removes the worktree and keeps that branch.
+  later removes the worktree and keeps that branch. Then what "Delete a pushed worktree branch"
+  did with `origin/<branch>`: not on origin, deleted, or kept with its unmerged count.
 - Local `main` checkout status (fast-forwarded for HMR, or the divergence you surfaced).
 - Only when Step 4's diff listed files, one line. A file outside `scripts/` other than
   `package-lock.json`: main-process code changed, which HMR cannot load; the dogfood window may

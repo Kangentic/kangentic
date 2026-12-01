@@ -289,6 +289,7 @@ indexes it and Cursor gets no copy.
 - `project-folder-ownership.md` - only a database that proved it owns a folder sweeps it; a missing worktree never deletes a card; a read never copies settings into a project.
 - `linux-package-dependencies.md` - rpm dependencies are soname capabilities, never package names.
 - `release-gates-fail-loudly.md` - a release-path step that guarantees something fails loudly when it cannot.
+- `scratch-probes.md` - a committed `scripts/probe-*` is named where its decision lives, or deleted; probe branches and runs on GitHub are cleaned up at merge and at release.
 - `task-template-vars-parity.md` - promptTemplate keywords are declared once in `TASK_TEMPLATE_VARS`.
 - `settings-tab-scope.md` - a setting's tab must match its persistence scope.
 - `settings-card-design.md` - every settings tab is `SettingsCard`s whose bodies hold only tiles; depth lifts, switches align, descriptions fit one line, short fixed choices are segmented controls.
