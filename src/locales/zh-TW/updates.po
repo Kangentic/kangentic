@@ -23,7 +23,6 @@ msgctxt "updates page header switch"
 msgid "Automatic updates"
 msgstr "自動更新"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -40,7 +39,6 @@ msgstr "無法安裝"
 msgid "Cancel"
 msgstr "取消"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -92,14 +90,12 @@ msgstr "正在下載版本 {version}"
 msgid "Earlier releases"
 msgstr "較早的版本"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
 msgid "Features"
 msgstr "功能"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -141,7 +137,6 @@ msgstr "尚未檢查"
 msgid "Older releases on GitHub"
 msgstr "GitHub 上的舊版本"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"

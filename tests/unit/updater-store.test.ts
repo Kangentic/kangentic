@@ -1,9 +1,10 @@
 /**
  * Unit tests for the updater store (`src/renderer/stores/updater-store.ts`), the
  * Updates page's state (task #1264). The page and the rail read it; these pin
- * what no click path isolates: the release list loads once and again only for
- * a newer release, a failed load never retries in a loop, and a Check for
- * updates the user asked for reports its progress and its failure.
+ * what no click path isolates: the release list loads once and again once per
+ * pending version it lacks, a failed load is tried again only for a different
+ * version or when the page reopens (never in a loop), and a Check for updates
+ * the user asked for reports its progress and its failure.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReleaseHistoryResult, UpdateStatus } from '../../src/shared/types';
@@ -37,6 +38,7 @@ beforeEach(() => {
     status: INITIAL_UPDATE_STATUS,
     pageOpen: false,
     history: { state: 'idle' },
+    historyRequestedFor: undefined,
     expandedVersions: [],
     checking: false,
     newUpdateToastId: null,
@@ -70,10 +72,42 @@ describe('loadHistory', () => {
     expect(useUpdaterStore.getState().history).toEqual({ state: 'ok', releases: HISTORY.ok ? HISTORY.releases : [] });
   });
 
-  it('settles on error for a failed load, which the page does not retry', async () => {
+  it('settles on error for a failed load, which a push with the same version does not retry', async () => {
     updaterApi.getReleaseHistory.mockResolvedValue({ ok: false });
     await useUpdaterStore.getState().loadHistory();
     expect(useUpdaterStore.getState().history).toEqual({ state: 'error' });
+  });
+
+  it('settles on error and reports it when the history call rejects', async () => {
+    updaterApi.getReleaseHistory.mockRejectedValue(new Error('no handler'));
+    await useUpdaterStore.getState().loadHistory();
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'error' });
+    expect(mocks.reportRendererFailure).toHaveBeenCalledWith('updater', 'load_history', expect.any(Error));
+  });
+
+  it('ends idle, not ok, when a newer version arrived while the load was in flight and the list lacks it', async () => {
+    useUpdaterStore.setState({ status: READY });
+    let finish: (result: ReleaseHistoryResult) => void = () => {};
+    updaterApi.getReleaseHistory.mockReturnValue(new Promise<ReleaseHistoryResult>((resolve) => { finish = resolve; }));
+    const loading = useUpdaterStore.getState().loadHistory();
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'loading' });
+    // The push lands mid-flight: the list is loading, so nothing resets it yet.
+    useUpdaterStore.getState().receiveStatus({ ...READY, version: '0.67.0' });
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'loading' });
+    finish(HISTORY);
+    await loading;
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'idle' });
+  });
+
+  it('keeps the loaded list when the version that arrived in flight is in it', async () => {
+    useUpdaterStore.setState({ status: READY });
+    let finish: (result: ReleaseHistoryResult) => void = () => {};
+    updaterApi.getReleaseHistory.mockReturnValue(new Promise<ReleaseHistoryResult>((resolve) => { finish = resolve; }));
+    const loading = useUpdaterStore.getState().loadHistory();
+    useUpdaterStore.getState().receiveStatus({ ...READY, version: '0.65.0' });
+    finish(HISTORY);
+    await loading;
+    expect(useUpdaterStore.getState().history.state).toBe('ok');
   });
 });
 
@@ -91,6 +125,46 @@ describe('receiveStatus', () => {
     useUpdaterStore.getState().receiveStatus(READY);
     expect(useUpdaterStore.getState().history.state).toBe('ok');
   });
+
+  it('keeps the list for an older in-list version that differs from the one it was loaded for', async () => {
+    useUpdaterStore.setState({ status: READY });
+    updaterApi.getReleaseHistory.mockResolvedValue(HISTORY);
+    await useUpdaterStore.getState().loadHistory();
+    // 0.65.0 is in the list but is not the newest, and not the version the load was for.
+    useUpdaterStore.getState().receiveStatus({ ...READY, version: '0.65.0' });
+    expect(useUpdaterStore.getState().history.state).toBe('ok');
+  });
+
+  it('resets the list once for a version it lacks, and not again after a load that still lacks it', async () => {
+    useUpdaterStore.setState({ status: READY });
+    updaterApi.getReleaseHistory.mockResolvedValue(HISTORY);
+    await useUpdaterStore.getState().loadHistory();
+
+    const newer: UpdateStatus = { ...READY, version: '0.67.0' };
+    useUpdaterStore.getState().receiveStatus(newer);
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'idle' });
+
+    // GitHub has not caught up: the reload still lacks 0.67.0.
+    await useUpdaterStore.getState().loadHistory();
+    expect(useUpdaterStore.getState().history.state).toBe('ok');
+    expect(updaterApi.getReleaseHistory).toHaveBeenCalledTimes(2);
+
+    useUpdaterStore.getState().receiveStatus({ ...newer });
+    expect(useUpdaterStore.getState().history.state).toBe('ok');
+  });
+
+  it('keeps a failed load failed for the same version, resets it for a different one', async () => {
+    useUpdaterStore.setState({ status: READY });
+    updaterApi.getReleaseHistory.mockResolvedValue({ ok: false });
+    await useUpdaterStore.getState().loadHistory();
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'error' });
+
+    useUpdaterStore.getState().receiveStatus({ ...READY });
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'error' });
+
+    useUpdaterStore.getState().receiveStatus({ ...READY, version: '0.67.0' });
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'idle' });
+  });
 });
 
 describe('checkNow', () => {
@@ -105,9 +179,27 @@ describe('checkNow', () => {
     await first;
     expect(useUpdaterStore.getState().checking).toBe(false);
   });
+
+  it('reports a check main rejects and stops checking', async () => {
+    updaterApi.checkForUpdate.mockRejectedValue(new Error('offline'));
+    await useUpdaterStore.getState().checkNow();
+    expect(mocks.reportRendererFailure).toHaveBeenCalledWith('updater', 'check', expect.any(Error));
+    expect(useUpdaterStore.getState().checking).toBe(false);
+  });
 });
 
 describe('page and rows', () => {
+  it('reopening the page tries a failed history load again, and leaves a loaded one alone', () => {
+    useUpdaterStore.setState({ history: { state: 'error' } });
+    useUpdaterStore.getState().openPage();
+    expect(useUpdaterStore.getState().history).toEqual({ state: 'idle' });
+
+    useUpdaterStore.getState().closePage();
+    useUpdaterStore.setState({ history: { state: 'ok', releases: [] } });
+    useUpdaterStore.getState().openPage();
+    expect(useUpdaterStore.getState().history.state).toBe('ok');
+  });
+
   it('toggles the page and an earlier release row', () => {
     useUpdaterStore.getState().togglePage();
     expect(useUpdaterStore.getState().pageOpen).toBe(true);
@@ -123,5 +215,11 @@ describe('page and rows', () => {
     updaterApi.installUpdate.mockRejectedValue(new Error('gone'));
     useUpdaterStore.getState().restartToUpdate();
     await vi.waitFor(() => expect(mocks.reportRendererFailure).toHaveBeenCalledWith('updater', 'install', expect.any(Error)));
+  });
+
+  it('reports a Cancel that main rejects', async () => {
+    updaterApi.cancelInstall.mockRejectedValue(new Error('gone'));
+    useUpdaterStore.getState().cancelRestart();
+    await vi.waitFor(() => expect(mocks.reportRendererFailure).toHaveBeenCalledWith('updater', 'cancel_install', expect.any(Error)));
   });
 });

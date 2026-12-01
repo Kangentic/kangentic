@@ -23,7 +23,6 @@ msgctxt "updates page header switch"
 msgid "Automatic updates"
 msgstr "Automatikus frissítések"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -40,7 +39,6 @@ msgstr "Nem telepíthető"
 msgid "Cancel"
 msgstr "Mégse"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -92,14 +90,12 @@ msgstr "A(z) {version} verzió letöltése"
 msgid "Earlier releases"
 msgstr "Korábbi kiadások"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
 msgid "Features"
 msgstr "Funkciók"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -141,7 +137,6 @@ msgstr "Még nincs ellenőrizve"
 msgid "Older releases on GitHub"
 msgstr "Régebbi kiadások a GitHubon"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"

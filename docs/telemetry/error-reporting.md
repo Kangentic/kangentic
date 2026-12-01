@@ -1416,8 +1416,8 @@ in one Sentry org, one triage surface.
     `shortcuts`), `task_detail` (`view_state_parse`), `projects` (`open_missing_row`,
     `open_not_found_listed`), `workflows` (`action`, `agent_open`, `agent_resume`, `agent_pause`,
     `create`, `home_summaries`), `config` (`dismiss_announcement`, `seen_update_version`,
-    `updated_toast_version`), `updater` (`load_status`, `load_history`, `check`, `install`,
-    `cancel_install`, `online_check`), `monitor` (`subscribe`, `snapshot`), `knowledge_graph` (`snapshot`, `scope_snapshot`),
+    `updated_toast_version`, `auto_update`), `updater` (`load_status`, `load_history`, `check`, `install`,
+    `cancel_install`, `online_check`, `open_release_link`, `copy_install_command`), `monitor` (`subscribe`, `snapshot`), `knowledge_graph` (`snapshot`, `scope_snapshot`),
     `backlog` (`load`), `session_sync` (`reconcile_after_refused_suspend`) and
     `command_terminal` (`project_cleanup`). Each is a `try` that runs renderer code after an IPC
     call answered: a list apply, a `JSON.parse`, a store listener. A `try` that holds only the

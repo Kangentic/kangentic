@@ -23,7 +23,6 @@ msgctxt "updates page header switch"
 msgid "Automatic updates"
 msgstr "자동 업데이트"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -40,7 +39,6 @@ msgstr "설치할 수 없음"
 msgid "Cancel"
 msgstr "취소"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -92,14 +90,12 @@ msgstr "버전 {version} 다운로드 중"
 msgid "Earlier releases"
 msgstr "이전 릴리스"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
 msgid "Features"
 msgstr "기능"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"
@@ -141,7 +137,6 @@ msgstr "아직 확인하지 않음"
 msgid "Older releases on GitHub"
 msgstr "GitHub의 이전 릴리스"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
 msgctxt "release notes section"

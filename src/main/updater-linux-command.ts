@@ -14,7 +14,7 @@ import * as path from 'path';
 const BIN_DIRECTORIES = ['/usr/bin', '/bin', '/usr/sbin', '/sbin', '/usr/local/bin'];
 
 /** True when `name` is an executable in one of the usual system bin folders. */
-export function hasSystemCommand(name: string): boolean {
+function hasSystemCommand(name: string): boolean {
   return BIN_DIRECTORIES.some((directory) => {
     try {
       return fs.statSync(path.posix.join(directory, name)).isFile();
@@ -25,9 +25,12 @@ export function hasSystemCommand(name: string): boolean {
   });
 }
 
-/** A path as one shell word: bare when it holds only safe characters, else single-quoted. */
+/**
+ * A path as one shell word: bare when it holds only safe characters, else
+ * single-quoted. `~` is not safe: at a word's start the shell expands it.
+ */
 export function quoteShellPath(filePath: string): string {
-  if (/^[A-Za-z0-9_./~+-]+$/.test(filePath)) return filePath;
+  if (/^[A-Za-z0-9_./+-]+$/.test(filePath)) return filePath;
   return `'${filePath.replace(/'/g, `'\\''`)}'`;
 }
 

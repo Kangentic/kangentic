@@ -12,9 +12,13 @@ describe('shouldShowUpdatedToast', () => {
     expect(shouldShowUpdatedToast({ appVersion: '0.66.0', configLoading: true, lastWhatsNewShownVersion: '' })).toBe('wait');
   });
 
-  it('opens once after the version changes, and records only after that', () => {
+  it('opens once after the version changes, and skips once it is recorded', () => {
     expect(shouldShowUpdatedToast({ appVersion: '0.66.0', configLoading: false, lastWhatsNewShownVersion: '0.63.0' })).toBe('open');
-    expect(shouldShowUpdatedToast({ appVersion: '0.66.0', configLoading: false, lastWhatsNewShownVersion: '0.66.0' })).toBe('record');
+    expect(shouldShowUpdatedToast({ appVersion: '0.66.0', configLoading: false, lastWhatsNewShownVersion: '0.66.0' })).toBe('skip');
+  });
+
+  it('opens once for an install from before the key, which has none recorded', () => {
+    expect(shouldShowUpdatedToast({ appVersion: '0.66.0', configLoading: false, lastWhatsNewShownVersion: '' })).toBe('open');
   });
 });
 
@@ -39,6 +43,7 @@ describe('newUpdateToastDecision', () => {
   it('says nothing before the download is done or while config loads', () => {
     expect(newUpdateToastDecision({ ...base, phase: 'downloading' })).toBe('none');
     expect(newUpdateToastDecision({ ...base, phase: 'checking', pendingVersion: undefined })).toBe('none');
+    expect(newUpdateToastDecision({ ...base, phase: 'blocked' })).toBe('none');
     expect(newUpdateToastDecision({ ...base, configLoading: true })).toBe('none');
   });
 

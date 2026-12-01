@@ -6,11 +6,8 @@ type CountBadgeSize = 'xs' | 'sm' | 'pill';
 type CountBadgeTone = 'accent' | 'danger';
 
 interface CountBadgeProps {
-  /**
-   * The number, or "!" for a state that has no number, in the same solid circle as an
-   * unread count.
-   */
-  count: number | '!';
+  /** The number. A state with no number is `IconBadge`. */
+  count: number;
   /**
    * Visual variant. 'tinted' is the standard count: it sets no text color and takes the tone
    * of whatever it sits in. 'solid' is the unread overlay on the rail's News item. 'outline'

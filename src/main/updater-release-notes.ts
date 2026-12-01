@@ -1,5 +1,5 @@
 // Normalizes electron-updater's release-notes union into the flat string the
-// renderer's release-notes modal expects. Kept standalone (no `electron` /
+// renderer's Updates page expects. Kept standalone (no `electron` /
 // `electron-updater` imports) so it is reachable from the node-env unit
 // tier without dragging in the updater.ts mock bag.
 

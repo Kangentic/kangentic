@@ -495,10 +495,10 @@ Generate a concise, user-friendly summary for the GitHub Release draft body. Thi
 2. **Group into the changelog's sections, in the changelog's order.** The app's Updates page
    renders these notes in exactly these sections, with a count each, so the headings are fixed
    (`src/shared/release-notes-sections.ts` reads them):
-   - `## Breaking changes` -- only if applicable
-   - `## Features` -- features and enhancements
-   - `## Fixes` -- fixes a user would notice
-   - `## Other` -- everything else, in user words: reliability, diagnostics and error reports,
+   - `## Breaking changes`: only if applicable.
+   - `## Features`: features and enhancements.
+   - `## Fixes`: fixes a user would notice.
+   - `## Other`: everything else, in user words: reliability, diagnostics and error reports,
      docs, tests, release tooling. Fold related commits into a few lines a user can read ("Error
      reports from a crashed Browser pane say what the page was doing"); never paste commit
      subjects.

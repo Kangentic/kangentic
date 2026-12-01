@@ -1,0 +1,44 @@
+[
+  {
+    "url": "https://api.github.com/repos/Kangentic/kangentic/releases/463481675",
+    "html_url": "https://github.com/Kangentic/kangentic/releases/tag/v0.66.0",
+    "id": 463481675,
+    "tag_name": "v0.66.0",
+    "target_commitish": "main",
+    "name": "0.66.0",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-11-30T14:24:06Z",
+    "published_at": "2026-11-30T14:47:21Z",
+    "assets": [
+      {
+        "name": "demo-posters-0.66.0.zip",
+        "content_type": "application/zip",
+        "size": 74360504,
+        "browser_download_url": "https://github.com/Kangentic/kangentic/releases/download/v0.66.0/demo-posters-0.66.0.zip"
+      }
+    ],
+    "body": "## Breaking Changes\n\n- The Repository folder import source is removed. A saved Repository folder source stops listing and importing, and the cards it already imported stay on the board. To keep importing, add a Script source in its place. ([#965](https://github.com/Kangentic/kangentic/pull/965))\n\n## What's New\n\n- Agent Monitor, Knowledge Graph, Usage, Find, Announcements and Settings moved from the title bar's icons to a rail on the left that shows each one's name, and Announcements now opens as a page. ([#1005](https://github.com/Kangentic/kangentic/pull/1005))\n"
+  },
+  {
+    "url": "https://api.github.com/repos/Kangentic/kangentic/releases/461309924",
+    "html_url": "https://github.com/Kangentic/kangentic/releases/tag/v0.65.0",
+    "id": 461309924,
+    "tag_name": "v0.65.0",
+    "target_commitish": "main",
+    "name": "0.65.0",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-11-28T04:53:31Z",
+    "published_at": "2026-11-28T05:12:18Z",
+    "assets": [
+      {
+        "name": "demo-posters-0.65.0.zip",
+        "content_type": "application/zip",
+        "size": 72010756,
+        "browser_download_url": "https://github.com/Kangentic/kangentic/releases/download/v0.65.0/demo-posters-0.65.0.zip"
+      }
+    ],
+    "body": "## What's New\n\n- An SSH host now moves to the new version of Kangentic's host program by itself after an app update. It waits until every agent and Command Terminal on the host is idle, then resumes them. ([#977](https://github.com/Kangentic/kangentic/pull/977))\n- Error reports from a low-memory spell or a full descriptor table now say what holds the memory or the descriptors. Settings > Privacy lists what they carry. ([#976](https://github.com/Kangentic/kangentic/pull/976))\n\n## Bug Fixes\n\n- A task did not move to its next column after its agent's plan was approved. ([#967](https://github.com/Kangentic/kangentic/pull/967))\n"
+  }
+]

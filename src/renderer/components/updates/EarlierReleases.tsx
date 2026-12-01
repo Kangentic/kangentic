@@ -1,24 +1,25 @@
 import { useMemo } from 'react';
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Trans } from '@lingui/react/macro';
 import { CountBadge } from '../CountBadge';
 import { formatMonthDay } from '../../lib/datetime';
-import { githubReleaseUrl } from '../../lib/github-release-url';
 import { parseReleaseSections, releaseSectionCounts, type ReleaseSectionKey } from '../../../shared/release-notes-sections';
+import { RELEASES_PAGE_URL, releasePageUrl } from '../../../shared/release-urls';
 import { compareVersions } from '../../../shared/version-compare';
 import type { ReleaseHistoryEntry } from '../../../shared/types';
 import type { ReleaseHistoryState } from '../../stores/updater-store';
-import { ReleaseSections } from './ReleaseSections';
+import { reportRendererFailure } from '../../utils/renderer-failure';
+import { ReleaseSections, useSectionLabels } from './ReleaseSections';
 
 /** How many earlier releases the page lists before Older releases on GitHub. */
-export const EARLIER_RELEASES_LIMIT = 10;
+const EARLIER_RELEASES_LIMIT = 10;
 
-const RELEASES_PAGE_URL = 'https://github.com/Kangentic/kangentic/releases';
+const SECTION_HEADING_CLASS = 'text-xs font-semibold uppercase tracking-wider text-fg-faint';
 
-export const SECTION_HEADING_CLASS = 'text-xs font-semibold uppercase tracking-wider text-fg-faint';
-
-function openExternal(url: string): void {
-  void window.electronAPI.shell.openExternal(url);
+/** Open a GitHub release link in the browser, reporting a failed hand-off. */
+export function openReleaseLink(url: string): void {
+  window.electronAPI.shell.openExternal(url)
+    .catch((error: unknown) => { reportRendererFailure('updater', 'open_release_link', error); });
 }
 
 /** A "Full notes on GitHub" link for a release card's foot. */
@@ -26,7 +27,7 @@ export function FullNotesLink({ version }: { version: string }) {
   return (
     <button
       type="button"
-      onClick={() => openExternal(githubReleaseUrl(version))}
+      onClick={() => openReleaseLink(releasePageUrl(version))}
       className="flex items-center gap-1.5 text-sm text-fg-faint transition-colors hover:text-fg-secondary"
       data-testid="release-full-notes-link"
     >
@@ -37,17 +38,10 @@ export function FullNotesLink({ version }: { version: string }) {
 }
 
 function SectionCount({ sectionKey, count }: { sectionKey: ReleaseSectionKey; count: number }) {
-  const { t } = useLingui();
-  const label = {
-    breaking: t({ message: 'Breaking changes', context: 'release notes section' }),
-    features: t({ message: 'Features', context: 'release notes section' }),
-    fixes: t({ message: 'Fixes', context: 'release notes section' }),
-    other: t({ message: 'Other', context: 'release notes section' }),
-    unknown: t({ message: 'Changes', context: 'release notes section' }),
-  }[sectionKey];
+  const labels = useSectionLabels();
   return (
     <span className="inline-flex items-center gap-1.5 text-[13px] text-fg-muted">
-      {label}
+      {labels[sectionKey]}
       <CountBadge count={count} variant="tinted" size="pill" className="text-fg-muted" />
     </span>
   );
@@ -164,7 +158,7 @@ export function EarlierReleases({ history, shownVersion, runningVersion, expande
       <div className="mt-5 flex justify-center">
         <button
           type="button"
-          onClick={() => openExternal(RELEASES_PAGE_URL)}
+          onClick={() => openReleaseLink(RELEASES_PAGE_URL)}
           className="flex items-center gap-1.5 text-sm text-fg-faint transition-colors hover:text-fg-secondary"
           data-testid="older-releases-link"
         >

@@ -20,14 +20,16 @@ export interface UpdatedToastLaunchState {
  * - `wait`   - state has not settled. `appVersion` is null for the first tick
  *              after mount and `configLoading` starts true, so an eager check
  *              would report a spurious version change on every boot.
- * - `record` - nothing changed since the version last told about.
+ * - `skip`   - nothing changed since the version last told about.
  * - `open`   - the running version changed: toast it, and record it.
  *
- * A fresh install never opens: main seeds the key to the running version.
+ * A fresh install never opens: main seeds the key to the running version. An
+ * empty key on an existing install (one from before the key) opens once, with
+ * no version to name as the previous one.
  */
-export function shouldShowUpdatedToast(state: UpdatedToastLaunchState): 'wait' | 'record' | 'open' {
+export function shouldShowUpdatedToast(state: UpdatedToastLaunchState): 'wait' | 'skip' | 'open' {
   if (state.configLoading || state.appVersion === null) return 'wait';
-  if (state.lastWhatsNewShownVersion === state.appVersion) return 'record';
+  if (state.lastWhatsNewShownVersion === state.appVersion) return 'skip';
   return 'open';
 }
 

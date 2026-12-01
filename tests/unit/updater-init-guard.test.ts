@@ -2,10 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   electronMock: {
-    app: { isPackaged: true },
+    app: { isPackaged: true, getVersion: () => '0.42.0' },
     BrowserWindow: class {},
     ipcMain: { handle: vi.fn() },
+    // The release history's GitHub fetch, and the idle clock Automatic updates reads.
+    net: { fetch: vi.fn() },
+    powerMonitor: { getSystemIdleTime: vi.fn() },
   },
+  historyReport: vi.fn(),
   autoUpdaterMock: {
     on: vi.fn(),
     checkForUpdates: vi.fn(),
@@ -29,8 +33,24 @@ vi.mock('fs', async () => {
   const actual = await vi.importActual<typeof import('fs')>('fs');
   return { ...actual, existsSync: mocks.existsSyncMock };
 });
+// Only the release history's reporter is swapped, so a test can see what it is
+// handed. Every other chokepoint keeps the real one.
+vi.mock('../../src/main/analytics/handled-report', async () => {
+  const actual = await vi.importActual<typeof import('../../src/main/analytics/handled-report')>(
+    '../../src/main/analytics/handled-report',
+  );
+  return {
+    ...actual,
+    createChokepointReporter: (source: string, options?: Parameters<typeof actual.createChokepointReporter>[1]) =>
+      source === 'updater_history'
+        ? ({ report: mocks.historyReport } as unknown as ReturnType<typeof actual.createChokepointReporter>)
+        : actual.createChokepointReporter(source, options),
+  };
+});
 
+import * as fs from 'fs';
 import { initUpdater, updaterLogger } from '../../src/main/updater';
+import { AUTO_RESTART_IDLE_SECONDS, AUTO_RESTART_POLL_MS, RESTART_SETTLE_MS } from '../../src/main/updater-restart-waiter';
 import { IPC } from '../../src/shared/ipc-channels';
 import { filterBreadcrumb } from '../../src/shared/sentry-breadcrumbs';
 
@@ -359,7 +379,7 @@ describe('initUpdater on Linux', () => {
     // DebUpdater/RpmUpdater shell out to the package manager, which always
     // elevates. On the quit path that means a password prompt as the window
     // disappears, racing session teardown. The update stays staged for the
-    // modal's explicit "Restart to update" instead.
+    // Updates page's explicit "Restart to update" instead.
     mocks.existsSyncMock.mockReturnValue(true);
 
     initUpdater(fakeWindow);
@@ -416,6 +436,21 @@ describe('the Updates page flow', () => {
     (call[1] as (info: { version: string; releaseNotes: unknown }) => void)({ version, releaseNotes: '## Fixes\n- a' });
   }
 
+  /** Invoke a registered IPC handler the way Electron does: an event first, then the renderer's arguments. */
+  function ipcInvoke(channel: string, ...args: unknown[]): unknown {
+    const call = mocks.electronMock.ipcMain.handle.mock.calls.find((entry) => entry[0] === channel);
+    if (!call) throw new Error(`No handler for ${channel}`);
+    return (call[1] as (...handlerArgs: unknown[]) => unknown)({}, ...args);
+  }
+
+  function listenerFor(event: string): (...args: unknown[]) => void {
+    const call = mocks.autoUpdaterMock.on.mock.calls.find((entry) => entry[0] === event);
+    if (!call) throw new Error(`${event} handler was not registered`);
+    return call[1] as (...args: unknown[]) => void;
+  }
+
+  const READ_ONLY_ERROR_TEXT = 'Cannot update while running on a read-only volume.';
+
   beforeEach(() => {
     vi.resetModules();
     vi.useFakeTimers();
@@ -423,9 +458,13 @@ describe('the Updates page flow', () => {
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     mocks.electronMock.app.isPackaged = true;
     mocks.electronMock.ipcMain.handle.mockReset();
+    mocks.electronMock.net.fetch.mockReset();
+    mocks.electronMock.powerMonitor.getSystemIdleTime.mockReset();
+    mocks.historyReport.mockReset();
     mocks.autoUpdaterMock.on.mockReset();
     mocks.autoUpdaterMock.checkForUpdates.mockReset();
     mocks.autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined);
+    mocks.autoUpdaterMock.downloadUpdate.mockReset();
     mocks.autoUpdaterMock.quitAndInstall.mockReset();
     mocks.autoUpdaterMock.autoInstallOnAppQuit = false;
     mocks.existsSyncMock.mockReset();
@@ -568,6 +607,330 @@ describe('the Updates page flow', () => {
     expect(updater.getUpdateStatus().phase).toBe('ready');
     updater.stopUpdaterTimers();
   });
+
+  describe('Automatic updates restarts by itself', () => {
+    interface AutoRestartCase {
+      autoUpdateEnabled: boolean;
+      working: number;
+      idleSeconds: number;
+      downloaded: boolean;
+    }
+    const READY_AND_IDLE: AutoRestartCase = {
+      autoUpdateEnabled: true,
+      working: 0,
+      idleSeconds: AUTO_RESTART_IDLE_SECONDS,
+      downloaded: true,
+    };
+
+    async function runPollingMinute(overrides: Partial<AutoRestartCase>): Promise<void> {
+      const scenario = { ...READY_AND_IDLE, ...overrides };
+      const updater = await import('../../src/main/updater');
+      const agents = new FakeAgents();
+      agents.working = scenario.working;
+      mocks.electronMock.powerMonitor.getSystemIdleTime.mockReturnValue(scenario.idleSeconds);
+      updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => scenario.autoUpdateEnabled, agents });
+      // readPasswordRequired is async; let it settle before the update lands.
+      await vi.advanceTimersByTimeAsync(0);
+      if (scenario.downloaded) fireDownloaded();
+      await vi.advanceTimersByTimeAsync(AUTO_RESTART_POLL_MS);
+      updater.stopUpdaterTimers();
+    }
+
+    it('restarts into a ready update once the setting is on, no agent works and the computer has been idle 15 minutes', async () => {
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        await runPollingMinute({});
+        expect(mocks.autoUpdaterMock.quitAndInstall).toHaveBeenCalledWith(true, true);
+      } finally {
+        logSpy.mockRestore();
+      }
+    });
+
+    it.each<[string, Partial<AutoRestartCase>]>([
+      ['an agent is working', { working: 1 }],
+      ['the computer was used a second ago', { idleSeconds: AUTO_RESTART_IDLE_SECONDS - 1 }],
+      ['no update has downloaded', { downloaded: false }],
+    ])('does not restart when %s', async (_label, overrides) => {
+      await runPollingMinute(overrides);
+      expect(mocks.autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
+    });
+
+    it('does not restart with the setting off, and never reads the idle clock to find that out', async () => {
+      await runPollingMinute({ autoUpdateEnabled: false });
+      expect(mocks.autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
+      expect(mocks.electronMock.powerMonitor.getSystemIdleTime).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a blocked install', () => {
+    async function startWaiting() {
+      const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const updater = await import('../../src/main/updater');
+      const agents = new FakeAgents();
+      agents.working = 1;
+      updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => false, agents });
+      fireDownloaded();
+      ipcHandler(IPC.UPDATE_INSTALL)();
+      expect(updater.getUpdateStatus().phase).toBe('waiting');
+      return {
+        updater,
+        agents,
+        restore: () => {
+          consoleLogSpy.mockRestore();
+          consoleErrorSpy.mockRestore();
+        },
+      };
+    }
+
+    it('cancels a restart that was waiting, so the agents going idle installs nothing', async () => {
+      const { updater, agents, restore } = await startWaiting();
+      try {
+        listenerFor('error')(new Error(READ_ONLY_ERROR_TEXT));
+        expect(updater.getUpdateStatus().phase).toBe('blocked');
+
+        agents.working = 0;
+        agents.emit();
+        await vi.advanceTimersByTimeAsync(RESTART_SETTLE_MS + 1_000);
+        expect(mocks.autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
+      } finally {
+        updater.stopUpdaterTimers();
+        restore();
+      }
+    });
+
+    it('makes Restart to update do nothing', async () => {
+      const { updater, agents, restore } = await startWaiting();
+      try {
+        listenerFor('error')(new Error(READ_ONLY_ERROR_TEXT));
+        // No agent works now, so only the block can stop the install.
+        agents.working = 0;
+        mocks.autoUpdaterMock.quitAndInstall.mockClear();
+
+        ipcHandler(IPC.UPDATE_INSTALL)();
+        expect(mocks.autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
+        expect(updater.getUpdateStatus().phase).toBe('blocked');
+      } finally {
+        updater.stopUpdaterTimers();
+        restore();
+      }
+    });
+  });
+
+  it('keeps waiting, on the newer version, when a newer download lands during the wait', async () => {
+    const updater = await import('../../src/main/updater');
+    const agents = new FakeAgents();
+    agents.working = 2;
+    updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => false, agents });
+    fireDownloaded('9.9.9');
+    ipcHandler(IPC.UPDATE_INSTALL)();
+    expect(updater.getUpdateStatus()).toMatchObject({ phase: 'waiting', version: '9.9.9' });
+
+    fireDownloaded('9.9.10');
+    expect(updater.getUpdateStatus()).toMatchObject({ phase: 'waiting', version: '9.9.10', waitingAgentCount: 2 });
+    updater.stopUpdaterTimers();
+  });
+
+  it('goes back to ready when the wait ends in an install, for a host that declines it and keeps running', async () => {
+    const updater = await import('../../src/main/updater');
+    const agents = new FakeAgents();
+    agents.working = 1;
+    updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => false, agents });
+    fireDownloaded();
+    ipcHandler(IPC.UPDATE_INSTALL)();
+    expect(updater.getUpdateStatus().phase).toBe('waiting');
+
+    agents.working = 0;
+    agents.emit();
+    await vi.advanceTimersByTimeAsync(RESTART_SETTLE_MS + 1_000);
+    expect(mocks.autoUpdaterMock.quitAndInstall).toHaveBeenCalledTimes(1);
+    expect(updater.getUpdateStatus().phase).toBe('ready');
+    expect(updater.getUpdateStatus().waitingAgentCount).toBeUndefined();
+    updater.stopUpdaterTimers();
+  });
+
+  it('puts a check that failed both tries back from Checking and stamps when it ended', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const updater = await import('../../src/main/updater');
+      updater.initUpdater(fakeWindow);
+      // The initial scheduled check would join the one under test.
+      updater.stopUpdaterTimers();
+      // electron-updater announces the check, then it fails.
+      mocks.autoUpdaterMock.checkForUpdates.mockImplementation(async () => {
+        listenerFor('checking-for-update')();
+        throw new Error('offline');
+      });
+
+      const settled = updater.requestUpdateCheck('manual');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(updater.getUpdateStatus().phase).toBe('checking');
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settled;
+
+      expect(mocks.autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2);
+      expect(updater.getUpdateStatus().phase).toBe('idle');
+      expect(updater.getUpdateStatus().lastCheckedAt).toEqual(expect.any(String));
+    } finally {
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('leaves a ready update ready when a check finds a newer release', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const updater = await import('../../src/main/updater');
+      updater.initUpdater(fakeWindow);
+      fireDownloaded('9.9.9');
+      mocks.autoUpdaterMock.downloadUpdate.mockResolvedValue(undefined);
+
+      listenerFor('update-available')({ version: '9.9.10' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(updater.getUpdateStatus()).toMatchObject({ phase: 'ready', version: '9.9.9' });
+      updater.stopUpdaterTimers();
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  describe('a download', () => {
+    it('that fails both tries leaves Downloading, back to the phase before and with no version', async () => {
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const updater = await import('../../src/main/updater');
+        updater.initUpdater(fakeWindow);
+        updater.stopUpdaterTimers();
+        mocks.autoUpdaterMock.downloadUpdate.mockRejectedValue(new Error('offline'));
+
+        listenerFor('checking-for-update')();
+        listenerFor('update-available')({ version: '9.9.10', releaseDate: '2026-01-01T00:00:00Z' });
+        expect(updater.getUpdateStatus()).toMatchObject({ phase: 'downloading', version: '9.9.10' });
+
+        await vi.advanceTimersByTimeAsync(30_000);
+
+        expect(mocks.autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(2);
+        expect(updater.getUpdateStatus().phase).toBe('idle');
+        expect(updater.getUpdateStatus().version).toBeUndefined();
+        expect(updater.getUpdateStatus().releaseDate).toBeUndefined();
+      } finally {
+        logSpy.mockRestore();
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('that completes is Ready, not reset', async () => {
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        const updater = await import('../../src/main/updater');
+        updater.initUpdater(fakeWindow);
+        updater.stopUpdaterTimers();
+        mocks.autoUpdaterMock.downloadUpdate.mockImplementation(async () => {
+          fireDownloaded('9.9.10');
+        });
+
+        listenerFor('checking-for-update')();
+        listenerFor('update-available')({ version: '9.9.10' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(updater.getUpdateStatus()).toMatchObject({ phase: 'ready', version: '9.9.10' });
+      } finally {
+        logSpy.mockRestore();
+      }
+    });
+  });
+
+  it('reads the check IPC reason: only a "network" one is deduped, a click or no reason always checks', async () => {
+    const updater = await import('../../src/main/updater');
+    updater.initUpdater(fakeWindow);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(mocks.autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1);
+
+    await (ipcInvoke(IPC.UPDATE_CHECK, 'network') as Promise<void>);
+    expect(mocks.autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1);
+
+    await (ipcInvoke(IPC.UPDATE_CHECK, 'manual') as Promise<void>);
+    expect(mocks.autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2);
+
+    await (ipcInvoke(IPC.UPDATE_CHECK) as Promise<void>);
+    expect(mocks.autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(3);
+    updater.stopUpdaterTimers();
+  });
+
+  describe('whether installing asks for a password', () => {
+    it.each<[NodeJS.Platform, boolean]>([
+      ['darwin', true],
+      ['win32', false],
+      ['linux', true],
+    ])('on %s the pushed status says %s', async (platform, expected) => {
+      const originalExecPath = process.execPath;
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      Object.defineProperty(process, 'execPath', {
+        value: '/Applications/Kangentic.app/Contents/MacOS/Kangentic',
+        configurable: true,
+      });
+      // The app's folder is not writable by this user.
+      const accessSpy = vi.spyOn(fs.promises, 'access').mockRejectedValue(new Error('EACCES'));
+      try {
+        const updater = await import('../../src/main/updater');
+        updater.initUpdater(fakeWindow);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(updater.getUpdateStatus().passwordRequired).toBe(expected);
+        // The renderer is told whenever the answer differs from the status it started with.
+        if (platform === 'darwin') expect(statusPushes().at(-1)).toMatchObject({ passwordRequired: true });
+        // Only macOS asks the folder; Windows never needs a password and Linux always does.
+        expect(accessSpy).toHaveBeenCalledTimes(platform === 'darwin' ? 1 : 0);
+        updater.stopUpdaterTimers();
+      } finally {
+        accessSpy.mockRestore();
+        Object.defineProperty(process, 'execPath', { value: originalExecPath, configurable: true });
+      }
+    });
+  });
+
+  describe('the release history', () => {
+    const releasesJson = [{ tag_name: 'v0.10.0', published_at: '2026-01-01T00:00:00Z', body: 'notes' }];
+
+    it.each([
+      [429, false],
+      [403, false],
+      [500, true],
+    ])('answers %s as a failure and reports it: %s', async (httpStatus, reported) => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        mocks.electronMock.net.fetch.mockResolvedValue({ ok: false, status: httpStatus, json: async () => ({}) });
+        const updater = await import('../../src/main/updater');
+        updater.initUpdater(fakeWindow);
+
+        await expect(ipcInvoke(IPC.UPDATE_RELEASE_HISTORY)).resolves.toEqual({ ok: false });
+
+        // GitHub's rate limit is expected, not a defect: the page says so, Sentry hears nothing.
+        expect(mocks.historyReport).toHaveBeenCalledTimes(reported ? 1 : 0);
+        updater.stopUpdaterTimers();
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('fetches again when the pending update is newer than the newest cached release', async () => {
+      mocks.electronMock.net.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => releasesJson });
+      const updater = await import('../../src/main/updater');
+      updater.initUpdater(fakeWindow);
+
+      await ipcInvoke(IPC.UPDATE_RELEASE_HISTORY);
+      await ipcInvoke(IPC.UPDATE_RELEASE_HISTORY);
+      expect(mocks.electronMock.net.fetch).toHaveBeenCalledTimes(1);
+
+      fireDownloaded('9.9.9');
+      await ipcInvoke(IPC.UPDATE_RELEASE_HISTORY);
+      expect(mocks.electronMock.net.fetch).toHaveBeenCalledTimes(2);
+      updater.stopUpdaterTimers();
+    });
+  });
 });
 
 /**
@@ -576,8 +939,8 @@ describe('the Updates page flow', () => {
  * app.relaunch() with autoInstallOnAppQuit on would let the installer run
  * silently on quit WITHOUT relaunching, and it then closes the instance the
  * relaunch just started, leaving the user with no app at all. This installs
- * and force-relaunches in one step instead - the same call the release-notes
- * modal's "Restart to update" button makes.
+ * and force-relaunches in one step instead - the same call the Updates
+ * page's "Restart to update" button makes.
  *
  * `updateDownloaded` is module-scope state, set only inside the real
  * update-downloaded handler initUpdater wires up. The describe blocks above
@@ -675,7 +1038,7 @@ describe('quitAndInstallIfUpdatePending', () => {
     expect(updater.quitAndInstallIfUpdatePending()).toBe(true);
     expect(mocks.autoUpdaterMock.quitAndInstall).toHaveBeenCalledTimes(1);
     // isSilent, isForceRunAfter: the second flag is what brings the app back
-    // after the install, matching the release-notes modal's own call.
+    // after the install, matching Restart to update's own call.
     expect(mocks.autoUpdaterMock.quitAndInstall).toHaveBeenCalledWith(true, true);
   });
 

@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTO_RESTART_IDLE_SECONDS,
+  RESTART_RECOUNT_MS,
   RESTART_SETTLE_MS,
   RestartWaiter,
   countWorkingLocalAgents,
@@ -56,7 +57,9 @@ describe('RestartWaiter', () => {
     agents.working = 0;
     agents.emit();
     await vi.advanceTimersByTimeAsync(0);
-    expect(counts).toEqual([2, 0]);
+    // Zero is never reported: the page would read "0 agents are still working"
+    // through the settle.
+    expect(counts).toEqual([2]);
     expect(onAllIdle).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(RESTART_SETTLE_MS);
@@ -103,6 +106,74 @@ describe('RestartWaiter', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(countSpy).toHaveBeenCalledTimes(1);
     waiter.cancel();
+  });
+
+  it('recounts on its own while an agent still counts, so a change no session event announces is seen', async () => {
+    const agents = new FakeAgents();
+    agents.working = 1;
+    const onAllIdle = vi.fn();
+    const waiter = new RestartWaiter({ agents, onWorkingCount: () => {}, onAllIdle });
+    waiter.start();
+
+    // An aborted start ends with no event: the count drops and nothing is emitted.
+    agents.working = 0;
+    await vi.advanceTimersByTimeAsync(RESTART_RECOUNT_MS);
+    // The recount runs on the next turn of the event loop (setImmediate).
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onAllIdle).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(RESTART_SETTLE_MS);
+    expect(onAllIdle).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the periodic recount on Cancel', async () => {
+    const agents = new FakeAgents();
+    agents.working = 1;
+    const countSpy = vi.spyOn(agents, 'countWorking');
+    const waiter = new RestartWaiter({ agents, onWorkingCount: () => {}, onAllIdle: () => {} });
+    waiter.start();
+    waiter.cancel();
+    countSpy.mockClear();
+    await vi.advanceTimersByTimeAsync(RESTART_RECOUNT_MS * 3);
+    expect(countSpy).not.toHaveBeenCalled();
+  });
+
+  it('subscribes once when started twice', () => {
+    const agents = new FakeAgents();
+    const waiter = new RestartWaiter({ agents, onWorkingCount: () => {}, onAllIdle: () => {} });
+    waiter.start();
+    waiter.start();
+    expect(agents.listenerCount).toBe(1);
+    waiter.cancel();
+  });
+
+  it('keeps waiting when the final recount at the end of the settle finds an agent working', async () => {
+    const agents = new FakeAgents();
+    const counts: number[] = [];
+    const onAllIdle = vi.fn();
+    const waiter = new RestartWaiter({ agents, onWorkingCount: (count) => counts.push(count), onAllIdle });
+    waiter.start();
+    // A turn starts inside the settle and no event announces it.
+    agents.working = 1;
+    await vi.advanceTimersByTimeAsync(RESTART_SETTLE_MS);
+    expect(onAllIdle).not.toHaveBeenCalled();
+    expect(waiter.isWaiting).toBe(true);
+    expect(counts).toEqual([1]);
+    waiter.cancel();
+  });
+
+  it('never reports a count of zero', async () => {
+    const agents = new FakeAgents();
+    agents.working = 2;
+    const counts: number[] = [];
+    const waiter = new RestartWaiter({ agents, onWorkingCount: (count) => counts.push(count), onAllIdle: () => {} });
+    waiter.start();
+    agents.working = 1;
+    agents.emit();
+    await vi.advanceTimersByTimeAsync(0);
+    agents.working = 0;
+    agents.emit();
+    await vi.advanceTimersByTimeAsync(RESTART_SETTLE_MS);
+    expect(counts).toEqual([2, 1]);
   });
 });
 

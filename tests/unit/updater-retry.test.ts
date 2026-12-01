@@ -28,13 +28,13 @@
  *          blocked status. The same split again for the macOS install path
  *          (DESKTOP-1A), and one of five branches in the handler that say anything to
  *          the user: an app running from a read-only volume never updates again,
- *          silently, until someone moves it. The push is latched for the app run, so
- *          a condition every 4-hour check rediscovers still toasts once.
+ *          silently, until someone moves it. It is state, not a notice, so a
+ *          condition every 15-minute check rediscovers only sets the same status again.
  *       6. isPackageManagerMissingError - trackEvent YES, reportHandledError NO, PLUS the
  *          same blocked status, whose body is the error's own text. A .deb install
  *          on a host with neither dpkg nor apt (DESKTOP-R's second failure shape) refuses
- *          on every "Restart to update" click, so the shared latch is what keeps two
- *          clicks to one toast.
+ *          on every "Restart to update" click, and each click only sets the same
+ *          blocked status again.
  *      6b. isSudoFallbackFailure - a `Command sudo exited with code 1`, which means
  *          electron-updater found no graphical elevator and fell back to sudo, probed with
  *          `sudo -n true`. A failing probe (sudo needs a terminal prompt a GUI app cannot
@@ -153,6 +153,19 @@ vi.mock('../../src/main/utility-process/off-main-exec', async () => {
     '../../src/main/utility-process/off-main-exec',
   );
   return { ...actual, execFileAsync: mocks.execFileAsync };
+});
+
+// Which package managers a host has is a file check, so pin it: this machine
+// may have apt or not, and the blocked status's remedy depends on the answer.
+vi.mock('../../src/main/updater-linux-command', async () => {
+  const actual = await vi.importActual<typeof import('../../src/main/updater-linux-command')>(
+    '../../src/main/updater-linux-command',
+  );
+  return {
+    ...actual,
+    linuxInstallCommand: (downloadedFile: string) =>
+      actual.linuxInstallCommand(downloadedFile, (name) => name === 'apt'),
+  };
 });
 
 vi.mock('fs', async () => {
@@ -955,6 +968,41 @@ describe("autoUpdater.on('error') listener", () => {
       consoleLogSpy.mockRestore();
     });
 
+    // The blocked page offers the one move that fits what the updater has on disk.
+    it('offers the install command when the package is already downloaded', async () => {
+      const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      mocks.execFileAsync.mockRejectedValue(probeExit(1));
+      getRegisteredListener('update-downloaded')({
+        version: '0.43.0',
+        releaseNotes: '',
+        downloadedFile: '/tmp/kangentic_0.43.0_amd64.deb',
+      });
+
+      getRegisteredListener('error')(makeError(SUDO_FALLBACK_MESSAGE));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(getUpdateStatus().phase).toBe('blocked');
+      expect(getUpdateStatus().blocked?.installCommand).toBe('sudo apt install /tmp/kangentic_0.43.0_amd64.deb');
+      expect(getUpdateStatus().blocked?.downloadUrl).toBeUndefined();
+
+      consoleLogSpy.mockRestore();
+    });
+
+    it('offers the release page of the pending version when no package is known', async () => {
+      const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      mocks.execFileAsync.mockRejectedValue(probeExit(1));
+      getRegisteredListener('update-downloaded')({ version: '0.43.0', releaseNotes: '' });
+
+      getRegisteredListener('error')(makeError(SUDO_FALLBACK_MESSAGE));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(getUpdateStatus().phase).toBe('blocked');
+      expect(getUpdateStatus().blocked?.downloadUrl).toMatch(/\/tag\/v0\.43\.0$/);
+      expect(getUpdateStatus().blocked?.installCommand).toBeUndefined();
+
+      consoleLogSpy.mockRestore();
+    });
+
     it('never probes for pkexec, whose exit 1 is the package manager failing', async () => {
       const errorListener = getRegisteredListener('error');
       errorListener(makeError('Command pkexec exited with code 1'));
@@ -1252,7 +1300,7 @@ describe("autoUpdater.on('error') listener", () => {
       expect(calls[0][1]).toEqual({ source: 'updater' });
     });
 
-    it('reports the same code-less error once, however often the 4-hour check rediscovers it', () => {
+    it('reports the same code-less error once, however often the scheduled check rediscovers it', () => {
       const errorListener = getRegisteredListener('error');
       const rediscovered = failInCheck();
       errorListener(rediscovered);

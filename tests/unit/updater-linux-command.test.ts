@@ -32,4 +32,9 @@ describe('quoteShellPath', () => {
     expect(quoteShellPath('/tmp/a_b-1.2.deb')).toBe('/tmp/a_b-1.2.deb');
     expect(quoteShellPath("/home/dev/My Cache/it's.deb")).toBe(`'/home/dev/My Cache/it'\\''s.deb'`);
   });
+
+  it('single-quotes a path with a tilde, which the shell would expand', () => {
+    expect(quoteShellPath('~/Downloads/kangentic.deb')).toBe(`'~/Downloads/kangentic.deb'`);
+    expect(quoteShellPath('/home/dev/a~b.deb')).toBe(`'/home/dev/a~b.deb'`);
+  });
 });

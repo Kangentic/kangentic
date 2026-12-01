@@ -167,6 +167,170 @@ test('a ready update leads from its toast to the Updates page, which shows each 
   }
 });
 
+/** Twelve releases older than 0.2.0, newest first, so the page has more rows than it lists. */
+const TWELVE_OLDER_RELEASES = Array.from({ length: 12 }, (_, index) => ({
+  version: `0.1.${12 - index}`,
+  publishedAt: `2026-11-${String(20 - index).padStart(2, '0')}T12:00:00Z`,
+  body: '## Fixes\n- An older fix.',
+}));
+
+const LONG_HISTORY: ReleaseHistoryResult = {
+  ok: true,
+  releases: [{ version: '0.2.0', publishedAt: '2026-11-30T12:00:00Z', body: PENDING_NOTES }, ...TWELVE_OLDER_RELEASES],
+};
+
+async function bootWith(status: UpdateStatus, history: ReleaseHistoryResult) {
+  return launchPage({
+    beforeLoad: async (target) => {
+      await target.addInitScript((seed) => {
+        window.__mockUpdateStatus = seed.status;
+        window.__mockReleaseHistory = seed.history;
+      }, { status, history });
+    },
+  });
+}
+
+test('a newer ready version updates the one "A new update" toast in place, and opening the page takes it down', async () => {
+  const { browser, page } = await launchPage({});
+  try {
+    const toast = page.getByTestId('toast').filter({ hasText: 'A new update to Kangentic is available' });
+    await fireStatus(page, { ...READY, version: '0.2.0' });
+    await expect(toast).toHaveCount(1);
+    await expect(toast.getByTestId('toast-body')).toHaveText('Version 0.2.0 is ready to install.');
+
+    await fireStatus(page, { ...READY, version: '0.2.1' });
+    await expect(toast.getByTestId('toast-body')).toHaveText('Version 0.2.1 is ready to install.');
+    await expect(toast).toHaveCount(1);
+
+    // Intentional fixed wait: a duplicate toast for the same version cannot be
+    // polled for, so give a latent one a budget to show up before asserting none did.
+    await fireStatus(page, { ...READY, version: '0.2.1' });
+    await page.waitForTimeout(500);
+    await expect(toast).toHaveCount(1);
+
+    await page.getByTestId('update-available-button').click();
+    await expect(page.getByTestId('updates-page')).toBeVisible();
+    await expect(toast).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('the page closes for every other rail page, Escape yields to Settings, and a blocked install copies and links', async () => {
+  test.setTimeout(60000);
+  const { browser, page } = await bootWith(READY, LONG_HISTORY);
+  try {
+    const updatesPage = page.getByTestId('updates-page');
+    const updateItem = page.getByTestId('update-available-button');
+
+    await test.step('opening News, Usage, Monitor and Graph each closes Updates, and Updates closes News', async () => {
+      const others = [
+        { railId: 'announcements-button', pageId: 'announcements-page' },
+        { railId: 'usage-stats-button', pageId: 'stats-page' },
+        { railId: 'agent-monitor-button', pageId: 'monitor-page' },
+        { railId: 'knowledge-graph-button', pageId: 'knowledge-graph-page' },
+      ];
+      for (const { railId, pageId } of others) {
+        await updateItem.click();
+        await expect(updatesPage, `${railId}: Updates opens`).toBeVisible();
+        await page.getByTestId(railId).click();
+        await expect(page.getByTestId(pageId), `${railId} opens its page`).toBeVisible();
+        await expect(updatesPage, `${railId} closes Updates`).toHaveCount(0);
+        // The rail item toggles its page off again, so the next case starts on the board.
+        await page.getByTestId(railId).click();
+        await expect(page.getByTestId(pageId)).toHaveCount(0);
+      }
+      await page.getByTestId('announcements-button').click();
+      await expect(page.getByTestId('announcements-page')).toBeVisible();
+      await updateItem.click();
+      await expect(updatesPage).toBeVisible();
+      await expect(page.getByTestId('announcements-page')).toHaveCount(0);
+    });
+
+    await test.step('Escape leaves the page open under Settings, and closes it once Settings is closed', async () => {
+      await page.getByTestId('settings-button').click();
+      await expect(page.getByTestId('settings-panel').first()).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('settings-panel')).toHaveCount(0);
+      await expect(updatesPage).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(updatesPage).toHaveCount(0);
+      await updateItem.click();
+      await expect(updatesPage).toBeVisible();
+    });
+
+    await test.step('earlier releases list ten rows of the twelve older ones', async () => {
+      await expect(page.getByTestId('earlier-release')).toHaveCount(10);
+    });
+
+    await test.step('the header switch and Settings > Behavior show one Automatic updates value', async () => {
+      const pageSwitch = page.getByTestId('updates-auto-update-switch');
+      const settingsSwitch = page.getByTestId('setting-row-autoUpdate');
+      const openBehavior = async () => {
+        await page.getByTestId('settings-button').click();
+        await page.getByTestId('settings-tab-behavior').click();
+        await expect(settingsSwitch).toBeVisible();
+      };
+      await expect(pageSwitch).toHaveAttribute('aria-checked', 'true');
+      await pageSwitch.click();
+      await expect(pageSwitch).toHaveAttribute('aria-checked', 'false');
+      await openBehavior();
+      await expect(settingsSwitch).toHaveAttribute('aria-checked', 'false');
+      await settingsSwitch.click();
+      await expect(settingsSwitch).toHaveAttribute('aria-checked', 'true');
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('settings-panel')).toHaveCount(0);
+      await expect(updatesPage).toBeVisible();
+      await expect(pageSwitch).toHaveAttribute('aria-checked', 'true');
+    });
+
+    await test.step('a blocked install copies its command and opens its download link', async () => {
+      const installCommand = 'sudo apt install /home/dev/.cache/kangentic-updater/pending/kangentic_0.2.0_amd64.deb';
+      const downloadUrl = 'https://example.invalid/releases/kangentic_0.2.0_amd64.deb';
+      await page.evaluate(() => {
+        const copied = window as unknown as { __copiedText?: string };
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: async (text: string) => { copied.__copiedText = text; } },
+        });
+      });
+      await fireStatus(page, {
+        ...READY,
+        phase: 'blocked',
+        blocked: { message: 'No graphical password prompt is installed.', installCommand, downloadUrl },
+      });
+      await page.getByTestId('updates-copy-command').click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __copiedText?: string }).__copiedText)).toBe(installCommand);
+      await page.getByTestId('updates-download-link').click();
+      await expect.poll(() => page.evaluate(() => window.__openedExternalUrls ?? [])).toContain(downloadUrl);
+    });
+
+    await test.step('Check for updates asks as manual, and the network coming back asks as network', async () => {
+      await fireStatus(page, { phase: 'up-to-date', passwordRequired: false, supported: true });
+      await page.getByTestId('updates-check').click();
+      await expect.poll(() => page.evaluate(() => window.__mockCheckForUpdateCalls ?? [])).toContain('manual');
+      await page.evaluate(() => { window.dispatchEvent(new Event('online')); });
+      await expect.poll(() => page.evaluate(() => window.__mockCheckForUpdateCalls ?? [])).toContain('network');
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a release list that fails to load says so and the page still shows its own notes', async () => {
+  const { browser, page } = await bootWith(READY, { ok: false });
+  try {
+    await page.getByTestId('update-available-button').click();
+    await expect(page.getByTestId('updates-page')).toBeVisible();
+    await expect(page.getByTestId('earlier-releases-error')).toBeVisible();
+    await expect(page.getByTestId('earlier-release')).toHaveCount(0);
+    await expect(page.getByTestId('updates-version')).toHaveText('Kangentic 0.2.0');
+    await expect(page.getByTestId('updates-hero').getByTestId('release-section')).toHaveCount(4);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('after an update the "Updated to" toast and the version pill both open the Updates page', async () => {
   // The config override has to land before the mock builds its config, so this
   // boot adds its own script ahead of the mock rather than through launchPage.

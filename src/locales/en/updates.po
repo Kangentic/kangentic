@@ -20,7 +20,6 @@ msgctxt "updates page header switch"
 msgid "Automatic updates"
 msgstr "Automatic updates"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 msgctxt "release notes section"
 msgid "Breaking changes"
@@ -34,7 +33,6 @@ msgstr "Can't install"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 msgctxt "release notes section"
 msgid "Changes"
@@ -76,13 +74,11 @@ msgstr "Downloading version {version}"
 msgid "Earlier releases"
 msgstr "Earlier releases"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 msgctxt "release notes section"
 msgid "Features"
 msgstr "Features"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 msgctxt "release notes section"
 msgid "Fixes"
@@ -116,7 +112,6 @@ msgstr "Not checked yet"
 msgid "Older releases on GitHub"
 msgstr "Older releases on GitHub"
 
-#: src/renderer/components/updates/EarlierReleases.tsx
 #: src/renderer/components/updates/ReleaseSections.tsx
 msgctxt "release notes section"
 msgid "Other"

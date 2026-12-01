@@ -19,6 +19,12 @@ interface UpdaterState {
   pageOpen: boolean;
   /** Published releases for Earlier releases, loaded when the page opens. */
   history: ReleaseHistoryState;
+  /**
+   * The pending version the last history load was asked for, so a list that
+   * lacks it (GitHub not caught up yet, or a filtered prerelease) is loaded
+   * again once for that version, not on every status push.
+   */
+  historyRequestedFor: string | undefined;
   /** Earlier releases the user opened on the page. */
   expandedVersions: string[];
   /** True while a Check for updates the user asked for is running. */
@@ -32,7 +38,7 @@ interface UpdaterState {
   openPage: () => void;
   closePage: () => void;
   togglePage: () => void;
-  /** Load the release history, unless it is loaded and already holds the newest version known. */
+  /** Load the release history, unless it is loading or loaded. */
   loadHistory: () => Promise<void>;
   toggleExpanded: (version: string) => void;
   checkNow: () => Promise<void>;
@@ -41,21 +47,29 @@ interface UpdaterState {
   setNewUpdateToastId: (toastId: string | null) => void;
 }
 
+/**
+ * Whether a settled history should load again for `version`: once per pending
+ * version it does not hold, and a failed load once per new pending version.
+ */
+function historyNeedsReload(history: ReleaseHistoryState, version: string | undefined, requestedFor: string | undefined): boolean {
+  if (version === undefined || version === requestedFor) return false;
+  if (history.state === 'error') return true;
+  return history.state === 'ok' && !history.releases.some((release) => release.version === version);
+}
+
 const updaterStoreInitializer: StateCreator<UpdaterState> = (set, get) => ({
   status: INITIAL_UPDATE_STATUS,
   pageOpen: false,
   history: { state: 'idle' },
+  historyRequestedFor: undefined,
   expandedVersions: [],
   checking: false,
   newUpdateToastId: null,
 
   receiveStatus: (status) => {
-    const { history } = get();
-    // A newer release than the loaded list holds: load the list again next time.
-    const newest = history.state === 'ok' ? history.releases[0]?.version : undefined;
-    const historyIsStale = history.state === 'ok' && status.version !== undefined && status.version !== newest
-      && !history.releases.some((release) => release.version === status.version);
-    set({ status, ...(historyIsStale ? { history: { state: 'idle' } } : {}) });
+    const { history, historyRequestedFor } = get();
+    const reload = historyNeedsReload(history, status.version, historyRequestedFor);
+    set({ status, ...(reload ? { history: { state: 'idle' } } : {}) });
   },
 
   loadStatus: async () => {
@@ -68,7 +82,8 @@ const updaterStoreInitializer: StateCreator<UpdaterState> = (set, get) => ({
   },
 
   openPage: () => {
-    set({ pageOpen: true });
+    // Reopening the page tries a failed history load again.
+    set({ pageOpen: true, ...(get().history.state === 'error' ? { history: { state: 'idle' } } : {}) });
   },
 
   closePage: () => {
@@ -76,20 +91,26 @@ const updaterStoreInitializer: StateCreator<UpdaterState> = (set, get) => ({
   },
 
   togglePage: () => {
-    set({ pageOpen: !get().pageOpen });
+    if (get().pageOpen) get().closePage();
+    else get().openPage();
   },
 
   loadHistory: async () => {
-    const { history } = get();
+    const { history, status } = get();
     if (history.state === 'loading' || history.state === 'ok') return;
-    set({ history: { state: 'loading' } });
+    const requestedFor = status.version;
+    set({ history: { state: 'loading' }, historyRequestedFor: requestedFor });
+    let loaded: ReleaseHistoryState;
     try {
       const result = await window.electronAPI.updater.getReleaseHistory();
-      set({ history: result.ok ? { state: 'ok', releases: result.releases } : { state: 'error' } });
+      loaded = result.ok ? { state: 'ok', releases: result.releases } : { state: 'error' };
     } catch (error) {
-      set({ history: { state: 'error' } });
+      loaded = { state: 'error' };
       reportRendererFailure('updater', 'load_history', error);
     }
+    // A newer version pushed while this load was in flight gets its own load.
+    const reload = historyNeedsReload(loaded, get().status.version, requestedFor);
+    set({ history: reload ? { state: 'idle' } : loaded });
   },
 
   toggleExpanded: (version) => {
