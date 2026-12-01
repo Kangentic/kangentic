@@ -26,7 +26,7 @@ sources:
 npx kangentic
 ```
 
-This downloads the pre-built binary for your platform, installs it, and launches the app. After the first run, the app updates itself. Windows and macOS install an update when you quit, and Linux installs it when you click **Restart to update**.
+This downloads the pre-built binary for your platform, installs it, and launches the app. After the first run, the app updates itself. While Automatic updates is on (the default), Windows and macOS also install a downloaded update when you quit. On every platform, **Restart to update** on the Updates page installs it.
 
 To open a specific project:
 
