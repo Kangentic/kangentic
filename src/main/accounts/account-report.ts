@@ -1,5 +1,6 @@
 import { reportHandledError, type ErrorReportContexts } from '../analytics/error-reporting';
 import { createChokepointReporter, errorCodeOf, errorNameOf, markReported } from '../analytics/handled-report';
+import { trackEvent } from '../analytics/analytics';
 
 /**
  * Reports an account problem to Sentry (task #1057). Most agents' account support was built from
@@ -144,6 +145,27 @@ export function reportAccountProblem(
     // One issue per problem and agent, whatever call path or reason found it.
     ['agent-accounts', problem, agent],
   );
+}
+
+/** Why an account problem was counted in place of a report. Fixed words only. */
+export type AccountProblemCountReason =
+  /**
+   * Every failed CLI run in the streak timed out while the pty host's watchdog wrote a `process
+   * not scheduled` line: the OS did not run the host (Sentry DESKTOP-4E, a hidden Mac).
+   */
+  'run_timed_out_host_not_scheduled';
+
+/** Sends an account problem to Aptabase as `app_error`, in place of a Sentry report. */
+export function countAccountProblem(problem: AccountProblem, agent: string, reason: AccountProblemCountReason): void {
+  console.log(`[ACCOUNTS] Counting but not reporting ${problem} (${agent}): ${reason}`);
+  trackEvent('app_error', {
+    source: 'agent_accounts',
+    message: 'An agent account read timed out while the OS did not run the pty host',
+    reason,
+    account_problem: problem,
+    agent,
+    platform: process.platform,
+  });
 }
 
 /**

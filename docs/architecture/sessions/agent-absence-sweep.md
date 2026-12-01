@@ -544,7 +544,15 @@ SessionEnd. A shell that exited on its own is `shell_exit`, with its code and si
 end is `abandoned`, for an adapter that reports its start, past `LAUNCH_ABANDON_MS`: the launch
 overlay's 15 s ceiling. A cold Claude reaches its alt screen in about 3 s, so a Stop sooner than
 that is a quick Stop and no failure. `ended_by` reads `pause` for a suspend (a Stop, a move to Done)
-and `kill` for a kill (a move to To Do, a delete), since neither call knows which gesture asked. A
+and `kill` for a kill (a move to To Do, a delete), since neither call knows which gesture asked.
+`paused_by` adds who the pause's record names (`user`, `auto`, `system`, `low_memory`, or `none`
+for a move, a workflow and every kill). The 15 s is not every shell's time to run a line: a zsh
+whose instant prompt draws at once can run it 19 s after the spawn while its profile loads (Sentry
+DESKTOP-2J). So a pause or kill before the typed line ran, sooner than the slowest time an
+earlier launch of the same shell (its path, place and host) took to run its line in this run, is
+counted and not reported (`stoppedBeforeShellsUsualLine`). A line that ran at or past the 120 s
+start ceiling is not kept, so one launch held up for hours cannot silence a shell for the run. A
+launch nobody stops still reaches `never_started`. A
 host loss, a hidden agent and a quit are left out here; a quit goes on disk with what began it
 (`quit_by`: an update's install, an OS shutdown, or the user,
 [Error reporting](../../telemetry/error-reporting.md)).

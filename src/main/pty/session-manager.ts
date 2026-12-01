@@ -103,6 +103,7 @@ import { sessionManagerReporter } from './session-manager-report';
 import {
   LAUNCH_ABANDON_MS,
   classifySessionOutput,
+  countStopBeforeShellsUsualLine,
   hasAgentRunEvidence,
   isIdentifiedFailureClass,
   isLaunchRetryPointless,
@@ -110,10 +111,12 @@ import {
   launchTagsOf,
   logLaunchStep,
   noteSessionIdCaptureWindowPassed,
+  noteTypedLineRan,
   reportLaunchRecovered,
   reportSessionIdCaptureOutcome,
   reportPreflightFailure,
   reportSessionLaunchFailure,
+  stoppedBeforeShellsUsualLine,
   type LaunchEndedBy,
   type LaunchOutputClass,
   type LaunchOutputReader,
@@ -1439,6 +1442,7 @@ export class SessionManager extends EventEmitter {
         if (launchedSession && launchedSession.agentOutputAt == null) {
           launchedSession.agentOutputAt = Date.now();
           logLaunchStep(launchedSession, 'typed_line_ran');
+          noteTypedLineRan(launchedSession);
         }
         this.markAgentReady(event.sessionId);
         return;
@@ -2155,8 +2159,17 @@ export class SessionManager extends EventEmitter {
     }
     if (!this.mayReportAbandoned(session)) return;
     const endedBy: LaunchEndedBy = session.status === 'suspended' ? 'pause' : 'kill';
+    // Stopped while this shell was still loading: sooner than an earlier launch
+    // of it took to run its line (Sentry DESKTOP-2J). Counted, not reported.
+    if (stoppedBeforeShellsUsualLine(session)) {
+      session.launchFailureNoted = true;
+      countStopBeforeShellsUsualLine(session, endedBy);
+      return;
+    }
     this.reportLaunchOf(session, 'abandoned', {
-      extraTags: { ...exitTags, ended_by: endedBy },
+      // `paused_by`: who paused it, as its record says. A Done move, a column
+      // move, a workflow's suspend and every kill name nobody, so read `none`.
+      extraTags: { ...exitTags, ended_by: endedBy, paused_by: endedBy === 'pause' ? (session.suspendedBy ?? 'none') : 'none' },
       // Read when the launch was ended (`noteAgentProcessBeforeEnd`). An ending
       // that posted none, a kill from another path, still carries the tag.
       agentProcess: session.agentProcessAtEnd ?? Promise.resolve('unknown'),

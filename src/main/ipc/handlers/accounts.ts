@@ -1,4 +1,5 @@
-import { accountsReporter, reportAccountProblem, scrubFailureDetail } from '../../accounts/account-report';
+import { accountsReporter, countAccountProblem, reportAccountProblem, scrubFailureDetail } from '../../accounts/account-report';
+import { hostSchedulingGap } from '../../pty/host/host-scheduling-gap';
 import { listedAgentsPath, readListedAgentsFile, writeListedAgentsFile } from '../../accounts/listed-agents-file';
 import { dialog, ipcMain } from 'electron';
 import { onReported } from '../../analytics/ipc-handler-report';
@@ -155,6 +156,10 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     // the new top account now, not at the next usage read (task #1278).
     onRefused: () => follower?.evaluate(),
     reportProblem: reportAccountProblem,
+    // A read's CLI runs in the pty host. One that timed out while the host's watchdog says the
+    // OS did not run it is counted, not reported (Sentry DESKTOP-4E).
+    countProblem: countAccountProblem,
+    hostSchedulingGap,
     // The refresher is made below; a spawn only asks once registration is done.
     readBeforeRanking: async (accounts) => {
       await usageRefresher?.readBeforeRanking(accounts);

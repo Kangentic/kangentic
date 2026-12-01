@@ -397,8 +397,9 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   turning Ended with its toast closing. `win32-reader-gates.test.ts` pins that an exited process
   is marked and read no further, and `task-tagged-reap.test.ts` that a killed root still listed
   exited is reported stopped and a Stop of an exited process answers ended.
-  `leftover-worktree-retry.test.ts` pins the Done move's one delayed removal retry, and
-  `session-leftover-reap-wiring.test.ts` that the Done move schedules it only when its removal failed.
+  `leftover-worktree-retry.test.ts` pins the Done move's scheduled removal retries (each step, the
+  stops, the last step's caller), and `session-leftover-reap-wiring.test.ts` that the Done move
+  schedules them only when its removal failed.
 - **Test (behavior):** `tests/unit/session-reap-real-processes.test.ts` reaps real fast-detached
   processes and spares what it must (a live child, another task, a cleared tag, a process outside
   the project, an opt-out child's parent, a tmux server, a server another task holds a TCP

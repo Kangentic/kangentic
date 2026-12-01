@@ -348,6 +348,67 @@ describe('worktree removal failure report', () => {
       })]);
     });
 
+    // Sentry DESKTOP-3P on 0.64.0: the same pair, on a folder inside the worktree. An rmdir
+    // refused with no holder seen is a working directory or a file manager there, which no
+    // probe sees either. A held file in it (`unlink`) still reports, as a neighbor below.
+    it.each(['done_fallback', 'done_retry_delayed'] as const)('counts %s whose rmdir of a folder inside the worktree was refused', async (caller) => {
+      stubPlatform('win32');
+
+      const subfolderBusy = busyError('rmdir', path.join(worktreePathFor('moderate'), 'src', 'components'));
+      const removed = await removeFailingWorktree('moderate', subfolderBusy, { caller, reapLeftRunning: false });
+
+      expect(removed).toBe(false);
+      expect(hoisted.reportHandledError).not.toHaveBeenCalled();
+      expect(removalCounts()).toEqual([expect.objectContaining({ reason: 'no_holder_seen', caller, errno: 'EBUSY' })]);
+    });
+
+    // The last scheduled retry, 30 minutes on: a folder that outlived every step is what the
+    // owner wants Sentry to hear about, so the no-holder shape reports there, with how long
+    // the folder stayed. A process the reap kept and told the user about stays counted.
+    describe('the last scheduled retry', () => {
+      it.each([
+        ['the folder itself', () => rootBusy()],
+        ['a folder inside it', () => busyError('rmdir', path.join(worktreePathFor('moderate'), 'src'))],
+      ])('reports %s with no holder seen, with how long the folder stayed', async (_name, error) => {
+        stubPlatform('win32');
+
+        const removed = await removeFailingWorktree('moderate', error(), { caller: 'done_retry_final', reapLeftRunning: false, stayedForMs: 30 * 60_000 + 4_000 });
+
+        expect(removed).toBe(false);
+        expect(removalCounts()).toEqual([]);
+        expect(hoisted.reportHandledError).toHaveBeenCalledTimes(1);
+        expect(hoisted.reportHandledError.mock.calls[0][1]).toMatchObject({
+          source: 'worktree_removal',
+          caller: 'done_retry_final',
+          stayed_for: '30m-2h',
+          errno: 'EBUSY',
+          holders: 'none',
+        });
+      });
+
+      // Only the last step carries how long the folder stayed: a report from any other
+      // caller says nothing of it, even when the caller was handed the time.
+      it.each(['cleanup', 'done_retry_stop'] as const)('sends no stayed_for from %s, though it was given how long the folder stayed', async (caller) => {
+        const lockedFile = path.join(worktreePathFor('moderate'), 'node_modules', '.bin', 'vite');
+
+        await removeFailingWorktree('moderate', busyError('unlink', lockedFile), { caller, reapLeftRunning: false, stayedForMs: 30 * 60_000 + 4_000 });
+
+        expect(hoisted.reportHandledError).toHaveBeenCalledTimes(1);
+        const tags = hoisted.reportHandledError.mock.calls[0][1] as Record<string, string>;
+        expect(tags).toMatchObject({ source: 'worktree_removal', caller });
+        expect(tags).not.toHaveProperty('stayed_for');
+      });
+
+      it('still counts a folder the reap kept a process in', async () => {
+        stubPlatform('win32');
+
+        await removeFailingWorktree('moderate', rootBusy(), { caller: 'done_retry_final', reapLeftRunning: true, stayedForMs: 30 * 60_000 });
+
+        expect(hoisted.reportHandledError).not.toHaveBeenCalled();
+        expect(removalCounts()).toEqual([expect.objectContaining({ reason: 'reap_left_running', caller: 'done_retry_final' })]);
+      });
+    });
+
     // The reap-left-running count is checked first. Stubbing win32 makes the shape also
     // match the no-holder count, so swapping the two branches would change the reason.
     it.each(['done_fallback', 'done_retry_delayed'] as const)('counts %s as a reap leftover, not as an unexplained hold', async (caller) => {
@@ -401,7 +462,7 @@ describe('worktree removal failure report', () => {
         tags: { path_class: 'node_modules' },
       },
       {
-        // Only the folder's own rmdir is counted: a held file elsewhere in it names a part to look at.
+        // Only a folder's rmdir is counted: a held file inside the worktree names a part to look at.
         name: 'another file in the folder',
         error: () => busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'index.ts')),
         tags: { path_class: 'other' },

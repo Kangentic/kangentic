@@ -25,6 +25,7 @@ sources:
   - resource: src/main/utility-process/stderr-tail.ts
   - resource: src/main/utility-process/event-loop-watchdog.ts
   - resource: src/main/pty/host/utility-pty-host-transport.ts
+  - resource: src/main/pty/host/host-scheduling-gap.ts
   - resource: src/shared/benign-renderer-errors.ts
   - resource: src/renderer/monaco-error-funnel.ts
   - resource: src/main/diagnostics/gpu-health.ts
@@ -1385,8 +1386,20 @@ in one Sentry org, one triage surface.
     is what tells it. The caught error goes as its class and errno in the `cause` context. A
     failed run is sent from the second read in a row that fails for one account: one failed run
     during a network drop is not a defect, and a flag the CLI does not know fails every time.
-    An `identity-read-failed` whose sign-in run failed carries the same three tags and the same
-    `cause` context. It also waits for a second failed run in a row, counted apart from usage
+    A `timeout` adds `host_gap` (`yes`, `no`, `unknown`): whether the pty host, which runs the CLI
+    on its spawn worker, wrote a `process not scheduled` line during the run. It is read
+    `HOST_STDERR_SETTLE_MS` after the timeout, since on a hidden Mac the watchdog is held too and
+    its line lands as the host runs again. `unknown` is no host stderr (the in-process fallback) or
+    a host that restarted during the run. When every failed run in the streak timed out with
+    `host_gap: yes`, the streak is counted once as `app_error` (`source: agent_accounts`, `reason:
+    run_timed_out_host_not_scheduled`) and never reported. DESKTOP-4E came back on 0.67.0 as two
+    such runs 15 minutes apart on a Mac with no window focused and no agent working, so no App Nap
+    activity was held, and a run that takes about 1.2 s passed its 30 s timeout twice. The watchdog
+    writes at most one such line a minute (`WATCHDOG_NOT_SCHEDULED_REPEAT_MS`), so a run that
+    starts within a minute of an earlier line can miss its gap and still report, with
+    `host_gap: no`.
+    An `identity-read-failed` whose sign-in run failed carries the same tags, `host_gap` and its
+    count included, and the same `cause` context. It also waits for a second failed run in a row, counted apart from usage
     reads, because Sentry DESKTOP-60 was one `claude auth status` that timed out on a host out of
     memory. An `unreadable` sign-in answer is sent on the first read.
     A `cache-stale` read waits for a second in a row the same way, counted apart from failed runs.
@@ -1756,6 +1769,22 @@ in one Sentry org, one triage surface.
   nothing posts no read and still says `not_read`. So does one ended just inside
   `LAUNCH_ABANDON_MS` whose exit lands past it with its row already gone. Its ending posted no read,
   since a quick Stop is no failure, and its exit finds no ring.
+
+  A pause or kill's `abandoned` report also says who paused it, `paused_by`: `user` (the Pause
+  button), `auto` (the idle pause), `system` (a reconcile or a settings restart), `low_memory`, or
+  `none`. A Done move, a column move and a workflow's suspend name nobody, so `none` cannot tell
+  them apart, and a kill is always `none`. A pause or kill before the typed line ran is counted,
+  not reported, when an earlier launch of the same shell in this run took longer than that to run
+  its line (`stoppedBeforeShellsUsualLine`, `agent-launch-report.ts`). Its shell was still loading.
+  Sentry DESKTOP-2J came back on 0.67.0 as a zsh paused at 17 s whose instant prompt drew at once,
+  while an earlier launch of it had run its line at 19 s. That count is `app_error` with `source:
+  agent_launch` and `reason: stopped_before_shells_usual_line`. The slowest time is kept per shell
+  path, place and host, in memory for the run, and never sent. A line that ran at or past the 120 s
+  start ceiling is not kept, since it waited on something other than the profile (a machine asleep
+  after the spawn) and would keep every later stop of that shell from reporting. With no earlier launch of the shell
+  to compare against, the stop reports as before. A launch nobody stops still reaches
+  `never_started` at the 120 s start ceiling, so a shell that never runs its line is not hidden,
+  and a quit is judged as before.
   `never_started` adds `judge` (`sweep`, `timer`). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. An `agent_exited` report with cause
   `no_conversation` carries this list, read when the report is made and before its output is read, with the `agent_session_id` report's
   tags over it, which win where both name a fact (`agent`, `agent_cli_version`, `start_path`,
@@ -2351,12 +2380,12 @@ this".
   process ends. The reap now resolves with its verdict (`ReapVerdict`: the tasks it left a process
   working inside the worktree of), and the removal right after it passes `reapLeftRunning`. A failed
   removal with that set sends `app_error` (`source: worktree_removal`, `reason: reap_left_running`,
-  with `caller`, `profile`, `errno`) instead of an issue. The Done move hands the same verdict to its
-  delayed retry ten seconds later, since the kept process is usually still there. A retry that a
-  Stop, a late reap answer or the row's recheck starts has no verdict of its own. The process it
-  waited for is gone, and any other process the same reap kept in that worktree is not. DESKTOP-3P
-  came back on 0.62.0 from one of these three. So a retry with no verdict that names the task, the
-  delayed one included, first asks whether a process reported as left in that worktree still runs
+  with `caller`, `profile`, `errno`) instead of an issue. The Done move hands the same verdict to the
+  first of its scheduled retries, ten seconds later, since the kept process is usually still there.
+  A later scheduled step, and a retry that a Stop, a late reap answer or the row's recheck starts,
+  has no verdict of its own. The process it waited for may be gone, and any other process the same
+  reap kept in that worktree may not be. DESKTOP-3P came back on 0.62.0 from one of these. So a
+  retry with no verdict that names the task, every scheduled step included, first asks whether a process reported as left in that worktree still runs
   (`leftInWorktree` in `leftover-process-reports.ts`, then `checkReportedProcesses`, by identity and
   never by a scan). If one does, a failure is counted. If none does, or the host cannot say, it is
   reported. What a startup sweep kept is remembered for the same question (`rememberLeft`), and
@@ -2378,8 +2407,8 @@ this".
   known and a failed startup retry still reports. The cost is one event per launch for a user who
   keeps a process in a Done task's worktree with stopping off.
 
-  A Done move's own removal (`done_fallback`) and its delayed retry (`done_retry_delayed`) are also
-  counted when no probe saw anything: on Windows, `EBUSY` on the folder itself (`path_class:
+  A Done move's own removal (`done_fallback`) and its scheduled retries but the last
+  (`done_retry_delayed`) are also counted when no probe saw anything: on Windows, `EBUSY` on the folder itself (`path_class:
   root`), no holder seen, no timeout, no refusal, and nothing the reap left there. A holder scan
   that failed or timed out names no one, so it counts as no holder seen. These send
   `app_error` with `reason: no_holder_seen`. DESKTOP-3P came back on 0.63.0 as exactly this pair,
@@ -2391,15 +2420,39 @@ this".
   and another event cannot point at anything new. No user sees it: the folder stays and the
   startup retry removes it. The owner accepted one cost on 2026-11-25. A future Kangentic
   folder-handle leak inside a worktree would show only as an Aptabase count, not as a Sentry
-  issue. Every other shape still reports: another errno, a holder seen, a timeout, a refusal,
-  another path class, any other caller (the other three Done retries, `startup_retry`, `cleanup`
-  and the rest), and macOS and Linux.
+  issue.
+
+  The `rmdir` of a folder inside the worktree (`path_class: other`, `syscall: rmdir`) is counted the
+  same way, by the owner's decision on 2026-12-01. DESKTOP-3P came back on 0.64.0 as that pair, 29
+  seconds apart on one install, with every other tag the root's. A refused `rmdir` with no holder
+  seen is a process whose working directory is that folder, or a file manager open on it, and no
+  probe sees either. The cost above now covers a handle leak in any folder of a worktree. Every
+  other shape still reports: another errno, a holder seen, a timeout, a refusal, a held file
+  (`unlink` or any other syscall on a path inside it), `.git`, `node_modules`, an EBUSY that names
+  no path, any other caller (the last scheduled retry below, the other three Done retries,
+  `startup_retry`, `cleanup` and the rest), and macOS and Linux.
+
+  Counting decides only whether Sentry hears about a held folder, not whether it goes away. So a
+  Done move whose removal fails retries it while the app runs, 10 s, 1 min, 5 min and 30 min after
+  the failure (`scheduleDoneWorktreeRemovalRetry`, `DONE_REMOVAL_RETRY_SCHEDULE_MS`, the owner's
+  pick on 2026-12-01), instead of leaving the folder, often partly deleted, until the next project
+  open. Each step re-checks under the task lock, and the schedule stops once the folder is removed,
+  the task leaves Done, the project is deleted or relocated, or the app quits. A task has one
+  schedule: a second Done move replaces the first's. Every step but the
+  last is `done_retry_delayed` and keeps the rule above. The last is `done_retry_final`: its failure
+  is a folder that outlived every step, so it reports whatever its shape, the no-holder shape
+  included, with `stayed_for` (`<1m`, `1-5m`, `5-30m`, `30m-2h`, `2h+`, sent with the report and
+  kept out of its latch key). One shape stays counted there by the owner's call: a folder the reap
+  kept a process in and told the user about (`reap_left_running`). DESKTOP-3P's first 15 events
+  were that shape, and the user chose to keep that process running. After the last step the startup
+  retry (`startup_retry`) takes the folder and reports as before.
 
   What still reports carries three more fixed values to split the rest. `caller` names the path
   that asked: `done_fallback` (a Done move's in-place delete after its move aside failed),
-  `done_retry_delayed` (its one retry ten seconds later), `done_retry_stop` (a Stop from the leftover
+  `done_retry_delayed` (its scheduled retries at 10 s, 1 min and 5 min), `done_retry_final` (the
+  last scheduled retry, at 30 min, which also sends `stayed_for`), `done_retry_stop` (a Stop from the leftover
   list, one that finished late included), `done_retry_recheck` (the list found a process had ended),
-  `done_retry_late_reap` (a reap main had stopped waiting for stopped one; 0.62.0 sent all four as
+  `done_retry_late_reap` (a reap main had stopped waiting for stopped one; 0.62.0 sent all of these but `done_retry_final` as
   `done_retry`), `cleanup` (To Do, Backlog, delete), `stale_cleanup` (a failed creation's leftovers),
   `startup_retry`, `mcp_delete`, `project_delete`, `spare`, `create_clear`, or `other`. The stack
   cannot say: DESKTOP-3P's frames were cut at an `await` inside the removal. `path_class` is where

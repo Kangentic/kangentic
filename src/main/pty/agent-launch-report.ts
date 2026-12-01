@@ -57,7 +57,7 @@ import { isAgentAccountKind } from '../../shared/agent-accounts';
 import { isPermissionMode } from '../../shared/workflow-run-settings';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import { classifyLaunchOutput, isLaunchOutputClass, launchOutputDetailTags, type LaunchOutputClass } from './launch-output-class';
-import { AGENT_READY_CEILING_MS } from './lifecycle/agent-output-tracker';
+import { AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS } from './lifecycle/agent-output-tracker';
 import { parseWslShellSpec } from './process-tag/task-process-tag';
 import { AgentBatchShimUnresolvedError, AgentCommandTooLongError, AgentStartRefusedError } from './spawn/agent-start-refused';
 import type { ManagedSession } from './session-registry';
@@ -1720,9 +1720,71 @@ function reportExitedWithNoConversation(
   });
 }
 
+/**
+ * The slowest time from spawn to the typed line running, per shell, in this run.
+ * A zsh whose instant prompt draws at once can run the line 19 s after the spawn
+ * while the rest of its profile loads (Sentry DESKTOP-2J on 0.67.0). Kept in
+ * memory only and never sent: the key holds the shell's configured path. A time
+ * at or past `AGENT_START_CEILING_MS` is not kept: a line that ran that late
+ * waited on something other than the profile (a machine asleep after the
+ * spawn), and as the slowest it would keep every later stop of that shell from
+ * reporting for the rest of the run.
+ */
+const slowestTypedLineMs = new Map<string, number>();
+
+/** One shell on one machine: its configured spec, where it runs, and its host. */
+function typedLineShellKey(session: ManagedSession): string {
+  return `${placeTagOf(session)}\u0000${session.hostId ?? ''}\u0000${session.shell}`;
+}
+
+/** The shell ran this launch's typed line: keep the time if it is this shell's slowest. */
+export function noteTypedLineRan(session: ManagedSession): void {
+  if (typeof session.agentOutputAt !== 'number') return;
+  const elapsedMs = session.agentOutputAt - Date.parse(session.startedAt);
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs >= AGENT_START_CEILING_MS) return;
+  const key = typedLineShellKey(session);
+  const slowest = slowestTypedLineMs.get(key);
+  if (slowest === undefined || elapsedMs > slowest) slowestTypedLineMs.set(key, elapsedMs);
+}
+
+/**
+ * True for a launch stopped before its typed line ran, sooner than this shell
+ * has taken to run one in this run. Its shell was still loading, so nobody gave
+ * up on a launch that did nothing. False with no earlier launch of this shell to
+ * compare against, which keeps reporting. Only a pause or a kill asks: a launch
+ * nobody stops still reaches `never_started` at `AGENT_START_CEILING_MS`.
+ */
+export function stoppedBeforeShellsUsualLine(session: ManagedSession, now: number = Date.now()): boolean {
+  if (typeof session.agentOutputAt === 'number') return false;
+  const slowest = slowestTypedLineMs.get(typedLineShellKey(session));
+  if (slowest === undefined) return false;
+  return now - Date.parse(session.startedAt) < slowest;
+}
+
+/**
+ * Count, not report, a launch `stoppedBeforeShellsUsualLine` says was stopped
+ * while its shell still loaded. Fixed words only.
+ */
+export function countStopBeforeShellsUsualLine(session: ManagedSession, endedBy: LaunchEndedBy): void {
+  const agent = agentTag(session.agentName);
+  const shell = shellLabelOf(session.shell);
+  // breadcrumb-ok: a session id, fixed words, an agent and a shell from fixed lists.
+  console.log(`[AGENT-LAUNCH] session=${session.id.slice(0, 8)} stage=abandoned counted=stopped_before_shells_usual_line ended_by=${endedBy} agent=${agent} shell=${shell}`);
+  trackEvent('app_error', {
+    source: 'agent_launch',
+    message: 'A launch was stopped before its shell had run the typed line, sooner than that shell takes',
+    reason: 'stopped_before_shells_usual_line',
+    agent,
+    shell,
+    ended_by: endedBy,
+    platform: process.platform,
+  });
+}
+
 /** Forget what this run reported. Tests only. */
 export function resetLaunchReports(): void {
   reported.clear();
+  slowestTypedLineMs.clear();
   neverCapturedSessionIdAgents.clear();
   lateSessionIdAgents.clear();
   pendingSessionIdReports.clear();

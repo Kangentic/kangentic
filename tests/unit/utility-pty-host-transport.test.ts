@@ -1403,6 +1403,75 @@ describe('UtilityPtyHostTransport', () => {
     });
   });
 
+  // A usage read whose CLI run timed out is counted, not reported, when the host
+  // wrote a not-scheduled line during the run (Sentry DESKTOP-4E). Only a line
+  // written after the run's mark counts, and only on the tail the mark read.
+  describe('notScheduledSince', () => {
+    const NOT_SCHEDULED_LINE = '[pty-host] process not scheduled for 6 s';
+
+    it('says no until the host writes a not-scheduled line after the mark, then yes', () => {
+      const { transport } = makeTransport();
+      transport.start();
+      const tail = stderrTails[stderrTails.length - 1];
+      tail.text = NOT_SCHEDULED_LINE;
+      const mark = transport.notScheduledMark();
+
+      expect(transport.notScheduledSince(mark)).toBe('no');
+      tail.text = `${NOT_SCHEDULED_LINE}\n${NOT_SCHEDULED_LINE}`;
+      expect(transport.notScheduledSince(mark)).toBe('yes');
+    });
+
+    it('is unknown with no host stderr to read', () => {
+      const { transport } = makeTransport();
+
+      expect(transport.notScheduledSince(transport.notScheduledMark())).toBe('unknown');
+    });
+
+    // The in-process core writes no watchdog line, so a mark from the host before the
+    // give-up cannot be answered once terminals are main's, and a mark taken after it has no tail.
+    it('is unknown, with no tail to mark, once the host has been given up on for the in-process core', async () => {
+      const { transport } = makeTransport();
+      const fallback: PtyHostTransport = {
+        post: vi.fn(),
+        request: vi.fn(async () => 'pong') as unknown as PtyHostTransport['request'],
+        setEventListener: vi.fn(),
+        attachRendererPort: vi.fn(),
+        hostPid: null,
+        shutdown: vi.fn(),
+      };
+      transport.setFallbackFactory(() => fallback);
+      transport.start();
+      stderrTails[stderrTails.length - 1].text = NOT_SCHEDULED_LINE;
+      const markOnTheEarlierHost = transport.notScheduledMark();
+      expect(markOnTheEarlierHost.tail).not.toBeNull();
+      for (let crash = 0; crash < 5; crash++) {
+        latestChild().emit('exit', 1);
+        await vi.advanceTimersByTimeAsync(16_000);
+      }
+      // A restarted host's tail would have answered no or yes. Only the fallback branch says unknown here.
+      stderrTails[stderrTails.length - 1].text = `${NOT_SCHEDULED_LINE}\n${NOT_SCHEDULED_LINE}`;
+
+      expect(transport.notScheduledMark().tail).toBeNull();
+      expect(transport.notScheduledSince(markOnTheEarlierHost)).toBe('unknown');
+      expect(transport.notScheduledSince(transport.notScheduledMark())).toBe('unknown');
+    });
+
+    // The new host's count starts from zero, so comparing it to the old one's says nothing.
+    it('is unknown for a mark taken on a host that has since restarted', async () => {
+      const { transport } = makeTransport();
+      transport.start();
+      latestChild().emit('message', { type: 'ready' });
+      const mark = transport.notScheduledMark();
+
+      latestChild().emit('exit', 1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(forks).toHaveLength(2);
+      stderrTails[stderrTails.length - 1].text = NOT_SCHEDULED_LINE;
+
+      expect(transport.notScheduledSince(mark)).toBe('unknown');
+    });
+  });
+
   // A caller tells a slow host from a lost one by type, never by message: the
   // task reap reports them as `host_timeout` and `host_exited` (DESKTOP-1X).
   describe('typed rejections', () => {

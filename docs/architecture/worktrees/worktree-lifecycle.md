@@ -567,8 +567,8 @@ read-only parent writable before it removes an entry. Measured on Windows over 6
 takes about 1.5 times as long as `fs.promises.rm`, and nothing waits on it.
 
 A rename fails when something still holds the directory (Windows refuses to rename a folder with a
-file open in it). Then the worktree is removed in place as before, with the 10 s retry and the
-startup retry behind it. A quit never waits for the deleter. It stops between batches, and the
+file open in it). Then the worktree is removed in place as before, with the scheduled retries
+(10 s, 1 min, 5 min and 30 min after the Done move) and the startup retry behind it. A quit never waits for the deleter. It stops between batches, and the
 next project open sweeps the folder. Project relocation stops it before the folder moves, and a
 project delete runs it to the end, without the gate, before it removes `.kangentic/`. A Done move
 that lands while the deleter is stopping starts no new one inside that folder; the next open

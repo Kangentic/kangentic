@@ -33,7 +33,7 @@ Twenty event types are tracked, all on critical-path actions only:
 | `app_launch` | App starts (when analytics is enabled) | platform, arch, clientId; from the second launch on, the previous run's lastRunUptimeSeconds, lastRunUptime (`<1m` / `1-5m` / `5-30m` / `30m-2h` / `2-8h` / `8h+`), lastRunExit (`clean` / `failsafe` / `abrupt`) |
 | `settings_snapshot` | Once per app run, right after `app_launch` | one key per global setting that differs from its default (see below), plus deviations (`0` / `1` / `2` / `3-5` / `6+`) |
 | `app_heartbeat` | Every 55 minutes while at least one agent session is active; skipped when idle. Also fires once right before system sleep if a session is active | activeSessions, suspendedSessions, queuedSessions, totalSessions |
-| `app_error` | Uncaught exception, unhandled rejection, renderer crash, React ErrorBoundary, updater failure, PTY spawn failure, a worktree removal a kept process blocked, or a Done move's removal that failed `EBUSY` on the folder with no holder seen | source, message (sanitized); see per-source extras below |
+| `app_error` | Uncaught exception, unhandled rejection, renderer crash, React ErrorBoundary, updater failure, PTY spawn failure, a worktree removal a kept process blocked, a Done move's removal that failed `EBUSY` on the folder or a folder's `rmdir` inside it with no holder seen, a launch stopped while its shell was still loading, or an account read that timed out while the OS did not run the pty host | source, message (sanitized); see per-source extras below |
 | `project_create` | User creates a project, through the New Project dialog or by adding a folder | (none) |
 | `project_relocate` | User re-points a project at another folder, either through the Locate Folder dialog (`repoint`) or the one-step Move in Project Settings > General (`move`) | mode (`repoint` / `move`) |
 | `task_complete` | Task moves to Done | agent, model, permissionMode, durationSeconds, costUsd, inputTokens, outputTokens, toolCalls |
@@ -195,9 +195,18 @@ itself the signal that the defaults are right.
 nothing about the host; a spawn an SSH host's link refused sends
 the fixed message `A remote host link refused the spawn`, because its text names the host), `pty_spawn_cwd_missing` (extra: `platform`),
 `worktree_removal` (a worktree the task's leftover reap had left a process in could not be removed,
-or a Done move's removal on Windows failed `EBUSY` on the folder itself with no holder any probe
-could see, which is counted here and never sent to Sentry; extras: `reason` (`reap_left_running`
-or `no_holder_seen`), `caller`, `profile`, `errno`, `platform`, each a fixed word, never a path),
+or a Done move's removal on Windows failed `EBUSY` on the folder itself, or on the `rmdir` of a
+folder inside it, with no holder any probe could see, which is counted here and never sent to
+Sentry; extras: `reason` (`reap_left_running` or `no_holder_seen`), `caller`, `profile`, `errno`,
+`platform`, each a fixed word, never a path),
+`agent_launch` (a pause or kill before the typed line ran, sooner than an earlier launch of the
+same shell took to run its line, counted in place of an `abandoned` report; extras: `reason`
+(`stopped_before_shells_usual_line`), `agent`, `shell` (a name from a fixed list), `ended_by`
+(`pause`, `kill`), `platform`),
+`agent_accounts` (a usage or sign-in read whose every failed CLI run in a row timed out while the
+pty host's watchdog said the OS did not run it, counted once per streak in place of a report;
+extras: `reason` (`run_timed_out_host_not_scheduled`), `account_problem` (`usage-read-empty`,
+`identity-read-failed`), `agent`, `platform`),
 `secondInstanceNoWindow`, `duplicateCreateWindow`, `createWindowBeforeMcpSettled`,
 `globalDbUnreadable`, and `startupFailure`.
 

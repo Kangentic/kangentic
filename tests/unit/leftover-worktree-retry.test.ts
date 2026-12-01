@@ -52,7 +52,7 @@ vi.mock('../../src/main/git/worktree-manager', () => ({
 vi.mock('../../src/main/git/removed-worktrees', () => ({ scheduleRemovedWorktreeDeletion: vi.fn() }));
 
 import {
-  DONE_REMOVAL_RETRY_DELAY_MS,
+  DONE_REMOVAL_RETRY_SCHEDULE_MS,
   leftoverSweepOptions,
   reapTaskLeftovers,
   retryDoneWorktreeRemoval,
@@ -269,41 +269,162 @@ describe('retryDoneWorktreeRemoval', () => {
   });
 });
 
-// A Done move's removal that failed on a holder already on its way out
-// (measured: a /preview's cleanup helper still deleting inside the worktree
-// for about 3 s) is tried once more a little later, instead of waiting for the
-// next project open.
+// A Done move's removal that failed is tried again on a short schedule while
+// the app runs (10 s, 1 min, 5 min, 30 min after it), instead of leaving the
+// folder, often partly deleted, until the next project open. The first step is
+// for a holder already on its way out (a /preview's cleanup helper still
+// deleting inside the worktree for about 3 s), the later ones for one that
+// takes longer. The last step's failure reports the folder that stayed.
 describe('scheduleDoneWorktreeRemovalRetry', () => {
-  it('retries the removal once, after the delay and not before', async () => {
+  const SCHEDULE = DONE_REMOVAL_RETRY_SCHEDULE_MS;
+
+  /** The in-place removals so far, as the caller and verdict each one passed. */
+  function removalCalls(): Array<{ caller: string; reapLeftRunning: boolean; stayedForMs?: number }> {
+    return removeWorktree.mock.calls.map((call) => (call as unknown[])[1] as { caller: string; reapLeftRunning: boolean; stayedForMs?: number });
+  }
+
+  /** Advance to `atMs` after the schedule began, given where the clock is now. */
+  async function advanceTo(startedAt: number, atMs: number): Promise<void> {
+    await vi.advanceTimersByTimeAsync(startedAt + atMs - Date.now());
+  }
+
+  it('is 10 s, 1 min, 5 min and 30 min after the Done move', () => {
+    expect(SCHEDULE).toEqual([10_000, 60_000, 300_000, 1_800_000]);
+  });
+
+  it('retries the removal after the first delay and not before, and stops once it is removed', async () => {
     vi.useFakeTimers();
     try {
       taskRows.set('task-1', { id: 'task-1', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
       scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-1');
 
-      await vi.advanceTimersByTimeAsync(DONE_REMOVAL_RETRY_DELAY_MS - 1);
+      await vi.advanceTimersByTimeAsync(SCHEDULE[0] - 1);
       expect(moveWorktreeAside).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       await vi.waitFor(() => expect(moveWorktreeAside).toHaveBeenCalledTimes(1));
       expect(updates).toContainEqual(expect.objectContaining({ id: 'task-1', worktree_path: null }));
 
-      // One attempt only.
-      await vi.advanceTimersByTimeAsync(DONE_REMOVAL_RETRY_DELAY_MS * 3);
+      // Removed: no later step runs.
+      await vi.advanceTimersByTimeAsync(SCHEDULE[SCHEDULE.length - 1] * 2);
       expect(moveWorktreeAside).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('passes the reap verdict through to the in-place removal when the timer fires', async () => {
+  it('runs each step while the folder stays, the last as done_retry_final with how long it stayed, then stops', async () => {
+    vi.useFakeTimers();
+    try {
+      taskRows.set('task-stays', { id: 'task-stays', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
+      moveWorktreeAside.mockResolvedValue(false);
+      removeWorktree.mockResolvedValue(false);
+      const startedAt = Date.now();
+      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-stays');
+
+      for (const [step, atMs] of SCHEDULE.entries()) {
+        await advanceTo(startedAt, atMs - 1);
+        expect(removeWorktree).toHaveBeenCalledTimes(step);
+        await advanceTo(startedAt, atMs);
+        await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalledTimes(step + 1));
+      }
+
+      expect(removalCalls().map((call) => call.caller)).toEqual(['done_retry_delayed', 'done_retry_delayed', 'done_retry_delayed', 'done_retry_final']);
+      expect(removalCalls()[3].stayedForMs).toBe(SCHEDULE[3]);
+      // After the last step only the startup retry is left.
+      await vi.advanceTimersByTimeAsync(SCHEDULE[3] * 2);
+      expect(removeWorktree).toHaveBeenCalledTimes(SCHEDULE.length);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(taskRows.get('task-stays')?.worktree_path).toBe(WORKTREE);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops at the step that removes the folder', async () => {
     vi.useFakeTimers();
     try {
       taskRows.set('task-1', { id: 'task-1', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
       moveWorktreeAside.mockResolvedValue(false);
-      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-1', DONE_REMOVAL_RETRY_DELAY_MS, { reapLeftRunning: true });
+      removeWorktree.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-1');
 
-      await vi.advanceTimersByTimeAsync(DONE_REMOVAL_RETRY_DELAY_MS);
+      await vi.advanceTimersByTimeAsync(SCHEDULE[SCHEDULE.length - 1] * 2);
+
+      expect(removeWorktree).toHaveBeenCalledTimes(2);
+      expect(taskRows.get('task-1')?.worktree_path).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops once the task leaves Done', async () => {
+    vi.useFakeTimers();
+    try {
+      taskRows.set('task-1', { id: 'task-1', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
+      moveWorktreeAside.mockResolvedValue(false);
+      removeWorktree.mockResolvedValue(false);
+      const startedAt = Date.now();
+      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-1');
+
+      await advanceTo(startedAt, SCHEDULE[0]);
       await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalledTimes(1));
-      expect(removeWorktree).toHaveBeenCalledWith(WORKTREE, { removalProfile: 'moderate', caller: 'done_retry_delayed', reapLeftRunning: true });
+      // The user moves it back out of Done: its worktree is in use again.
+      taskRows.set('task-1', { id: 'task-1', swimlane_id: 'lane-todo', worktree_path: WORKTREE, branch_name: null });
+      await advanceTo(startedAt, SCHEDULE[1]);
+      // Back in Done later with no schedule of its own (say its removal there was never
+      // tried): the old schedule ended at the step that found it out of Done, so it acts on nothing.
+      taskRows.set('task-1', { id: 'task-1', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
+
+      await vi.advanceTimersByTimeAsync(SCHEDULE[SCHEDULE.length - 1] * 2);
+      expect(removeWorktree).toHaveBeenCalledTimes(1);
+      expect(moveWorktreeAside).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops once the project is deleted, whose database main closed', async () => {
+    vi.useFakeTimers();
+    try {
+      taskRows.set('task-1', { id: 'task-1', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
+      moveWorktreeAside.mockResolvedValue(false);
+      removeWorktree.mockResolvedValue(false);
+      const startedAt = Date.now();
+      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-1');
+
+      await advanceTo(startedAt, SCHEDULE[0]);
+      await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalledTimes(1));
+      getOpenProjectDb.mockReturnValue(null);
+
+      await vi.advanceTimersByTimeAsync(SCHEDULE[SCHEDULE.length - 1] * 2);
+      expect(removeWorktree).toHaveBeenCalledTimes(1);
+      expect(getProjectDb).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives the Done move\'s reap verdict to the first step only, and asks by identity after', async () => {
+    vi.useFakeTimers();
+    try {
+      taskRows.set('task-verdict', { id: 'task-verdict', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
+      moveWorktreeAside.mockResolvedValue(false);
+      removeWorktree.mockResolvedValue(false);
+      const startedAt = Date.now();
+      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-verdict', SCHEDULE, { reapLeftRunning: true });
+
+      await advanceTo(startedAt, SCHEDULE[1]);
+      await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalledTimes(2));
+
+      // The kept process the verdict named has ended by the second step, and nothing else was reported there.
+      expect(removalCalls().map((call) => [call.caller, call.reapLeftRunning])).toEqual([
+        ['done_retry_delayed', true],
+        ['done_retry_delayed', false],
+      ]);
     } finally {
       vi.useRealTimers();
     }
@@ -314,12 +435,68 @@ describe('scheduleDoneWorktreeRemovalRetry', () => {
     try {
       taskRows.set('task-late-named', { id: 'task-late-named', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
       moveWorktreeAside.mockResolvedValue(false);
-      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-late-named', DONE_REMOVAL_RETRY_DELAY_MS, { reapLeftRunning: false });
+      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-late-named', SCHEDULE, { reapLeftRunning: false });
       report({ taskId: 'task-late-named' });
 
-      await vi.advanceTimersByTimeAsync(DONE_REMOVAL_RETRY_DELAY_MS);
+      await vi.advanceTimersByTimeAsync(SCHEDULE[0]);
       await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalledTimes(1));
-      expect(removeWorktree).toHaveBeenCalledWith(WORKTREE, { removalProfile: 'moderate', caller: 'done_retry_delayed', reapLeftRunning: true });
+      expect(removeWorktree).toHaveBeenCalledWith(WORKTREE, expect.objectContaining({ caller: 'done_retry_delayed', reapLeftRunning: true }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps one schedule per task: a second Done move replaces the first', async () => {
+    vi.useFakeTimers();
+    try {
+      taskRows.set('task-twice', { id: 'task-twice', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
+      moveWorktreeAside.mockResolvedValue(false);
+      removeWorktree.mockResolvedValue(false);
+      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-twice');
+      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-twice');
+      expect(vi.getTimerCount()).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(SCHEDULE[SCHEDULE.length - 1] * 2);
+      expect(removeWorktree).toHaveBeenCalledTimes(SCHEDULE.length);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A step of the first schedule still runs when a second Done move replaces it, and the
+  // second schedule's own first step fires and waits behind it on the task lock. When the
+  // old attempt then fails, it must not arm a step of its own: the newer schedule is the
+  // task's. The old chain's next step was already due, so a re-arm would run at once.
+  it('does not re-arm a replaced schedule whose step was still running when its attempt fails', async () => {
+    vi.useFakeTimers();
+    try {
+      taskRows.set('task-overlap', { id: 'task-overlap', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
+      moveWorktreeAside.mockResolvedValue(false);
+      let failStaleAttempt: (removed: boolean) => void = () => {};
+      removeWorktree.mockImplementationOnce(() => new Promise<boolean>((resolve) => { failStaleAttempt = resolve; }));
+      removeWorktree.mockResolvedValue(false);
+      const twoSteps = [10_000, 60_000];
+
+      // The first schedule's step 0 fires and stays pending.
+      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-overlap', twoSteps);
+      await vi.advanceTimersByTimeAsync(twoSteps[0]);
+      await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalledTimes(1));
+
+      // A second Done move replaces it, and its own step 0 fires behind the pending attempt.
+      scheduleDoneWorktreeRemovalRetry(context(), PROJECT_PATH, 'task-overlap', twoSteps);
+      await vi.advanceTimersByTimeAsync(twoSteps[0]);
+      expect(removeWorktree).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+
+      // The stale attempt fails. The newer step then runs, and only the newer schedule arms its next one.
+      failStaleAttempt(false);
+      await vi.waitFor(() => expect(removeWorktree).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+
+      await vi.advanceTimersByTimeAsync(twoSteps[1] * 4);
+      // The stale attempt, then the newer schedule's two steps. A re-armed old chain adds more.
+      expect(removeWorktree).toHaveBeenCalledTimes(3);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }
@@ -334,7 +511,7 @@ describe('scheduleDoneWorktreeRemovalRetry', () => {
       expect(vi.getTimerCount()).toBe(1);
       shutdown.inProgress = true;
 
-      await vi.advanceTimersByTimeAsync(DONE_REMOVAL_RETRY_DELAY_MS * 2);
+      await vi.advanceTimersByTimeAsync(SCHEDULE[0] * 2);
       expect(moveWorktreeAside).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
@@ -353,7 +530,7 @@ describe('scheduleDoneWorktreeRemovalRetry', () => {
       scheduleDoneWorktreeRemovalRetry(context(), null, 'task-1');
       expect(vi.getTimerCount()).toBe(0);
 
-      await vi.advanceTimersByTimeAsync(DONE_REMOVAL_RETRY_DELAY_MS * 2);
+      await vi.advanceTimersByTimeAsync(SCHEDULE[0] * 2);
       expect(moveWorktreeAside).not.toHaveBeenCalled();
       expect(updates).toEqual([]);
     } finally {

@@ -16,6 +16,7 @@ import { SessionManager } from '../pty/session-manager';
 import { setImportScriptShellLookup } from '../boards';
 import { UtilityPtyHostTransport } from '../pty/host/utility-pty-host-transport';
 import { setSqliteBusyContextSource } from '../analytics/error-reporting';
+import { setHostSchedulingGapSource } from '../pty/host/host-scheduling-gap';
 import { buildSqliteBusyContext, SQLITE_BUSY_LOOKBACK_MS } from '../diagnostics/sqlite-busy-holders';
 import { setHostMemoryCensusRequester } from '../diagnostics/host-memory-census';
 import { requestHostMemoryCensus, requestPtyHostAppNapCheck } from '../pty/host/pty-host-client';
@@ -182,6 +183,12 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   setHostMemoryCensusRequester((request, timeoutMs) => requestHostMemoryCensus(ptyHostTransport, request, timeoutMs));
   // macOS: main's App Nap self-check asks the host to begin and end one of its own.
   setPtyHostAppNapCheckRequester((timeoutMs) => requestPtyHostAppNapCheck(ptyHostTransport, timeoutMs));
+  // A usage or sign-in read's CLI runs in the host: one that times out while the
+  // host's watchdog says the OS did not run it is counted, not reported (DESKTOP-4E).
+  setHostSchedulingGapSource({
+    mark: () => ptyHostTransport.notScheduledMark(),
+    since: (mark) => ptyHostTransport.notScheduledSince(mark),
+  });
   // What each agent CLI answered on an earlier launch, so listing the agents
   // starts no CLI nobody is using (agent-probe-store.ts). Main is the only
   // process that turns it on.

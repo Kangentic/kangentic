@@ -200,8 +200,14 @@ export type WorktreeRemovalProfile = 'thorough' | 'moderate' | 'fast';
 export type WorktreeRemovalCaller =
   /** A Done move's in-place delete after its move aside failed (`deleteTaskWorktree`). */
   | 'done_fallback'
-  /** A Done move's one delayed retry of that removal (`scheduleDoneWorktreeRemovalRetry`). */
+  /** A Done move's scheduled retries of that removal but the last (`scheduleDoneWorktreeRemovalRetry`). */
   | 'done_retry_delayed'
+  /**
+   * The last scheduled retry, 30 minutes after the Done move. Its failure is a
+   * folder that outlived every retry, so it reports whatever its shape, unless
+   * the reap kept a process there and told the user.
+   */
+  | 'done_retry_final'
   /** A retry after the user stopped a process from the leftover list, a Stop that finished late included. */
   | 'done_retry_stop'
   /** A retry after the leftover list's recheck found a process had ended on its own. */
@@ -244,6 +250,21 @@ export interface WorktreeRemovalOptions {
    * about it, so a failure is counted and not reported (Sentry DESKTOP-3P).
    */
   reapLeftRunning?: boolean;
+  /**
+   * How long the folder has stayed since the Done move's removal failed, for a
+   * `done_retry_final` failure's `stayed_for` tag.
+   */
+  stayedForMs?: number;
+}
+
+/** How long a folder has stayed after its Done move, as a fixed word. */
+export function stayedForBucket(stayedForMs: number): string {
+  const minutes = stayedForMs / 60_000;
+  if (minutes < 1) return '<1m';
+  if (minutes < 5) return '1-5m';
+  if (minutes < 30) return '5-30m';
+  if (minutes < 120) return '30m-2h';
+  return '2h+';
 }
 
 /** Which part of the worktree the manual removal last failed on. Never the path itself. */
@@ -293,8 +314,9 @@ export function removalPathClassOf(worktreePath: string, failedPath: unknown): R
 const worktreeRemovalReporter = createChokepointReporter('worktree_removal');
 
 /**
- * The Done move's own removal and its one delayed retry. A failure of either
- * leaves a folder the startup retry removes, so no user sees it.
+ * The Done move's own removal and its scheduled retries but the last. A
+ * failure of any leaves a folder a later step or the startup retry removes, so
+ * no user sees it. The last step (`done_retry_final`) is left out on purpose.
  */
 const DONE_MOVE_OWN_REMOVAL_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<WorktreeRemovalCaller>(['done_fallback', 'done_retry_delayed']);
 
@@ -318,6 +340,16 @@ function countWorktreeRemovalFailure(
 }
 
 /**
+ * The worktree folder itself, or a folder inside it that its `rmdir` could not
+ * remove. Either is a working directory or a file manager open there, which no
+ * probe sees. A held file (`unlink`), `.git` and `node_modules` name a part to
+ * look at, so they are not this shape.
+ */
+function isUnexplainedFolderRefusal(attempt: GitRemovalAttempt): boolean {
+  return attempt.pathClass === 'root' || (attempt.pathClass === 'other' && attempt.syscall === 'rmdir');
+}
+
+/**
  * A worktree that could not be removed: the folder stays on disk, retried at the
  * next startup, which can repeat indefinitely. Fixed facts only: the profile,
  * whether it timed out, whether anything was seen holding it, the errno, whether
@@ -329,8 +361,10 @@ function countWorktreeRemovalFailure(
  * - A folder the task's own reap left a process working in. The process holds
  *   it, the leftover-processes toast told the user, and the removal is retried
  *   once the process ends (15 events, every one `EBUSY` on Windows).
- * - A Done move's own removal or its delayed retry, on Windows, refused `EBUSY`
- *   on the folder itself with no holder seen, no timeout and no refusal. Every
+ * - A Done move's own removal or its scheduled retries but the last
+ *   (`done_fallback`, `done_retry_delayed`), on Windows, refused `EBUSY`
+ *   on the folder itself, or on the `rmdir` of a folder inside it (0.64.0, the
+ *   owner's call on 2026-12-01), with no holder seen, no timeout and no refusal. Every
  *   probe came back empty. The reap left nothing of the task there, and the
  *   holder scan found nothing or failed (a failed or timed-out scan names no
  *   one either). The one holder of Kangentic's ever measured, the Changes
@@ -341,6 +375,11 @@ function countWorktreeRemovalFailure(
  *   Kangentic handle leak in a worktree shows only as an Aptabase count. Every
  *   other shape still reports. The history is in docs/telemetry/error-reporting.md,
  *   "Counted, not reported".
+ *
+ * The last scheduled retry (`done_retry_final`, 30 minutes after the Done move)
+ * is not one of those callers, so a folder still there then reports, with
+ * `stayed_for`, whatever held it. Only a process the reap kept there and told
+ * the user about stays counted, by the owner's call on 2026-12-01.
  *
  * `holders: none` is no evidence against a kept process: the holder scan reads
  * command lines, and a process holding the folder only as its working directory
@@ -353,6 +392,7 @@ function reportWorktreeRemovalFailure(input: {
   attempt: GitRemovalAttempt;
   caller: WorktreeRemovalCaller;
   reapLeftRunning: boolean;
+  stayedForMs?: number;
 }): void {
   const errno = input.attempt.errno ?? 'none';
   if (input.reapLeftRunning) {
@@ -362,7 +402,7 @@ function reportWorktreeRemovalFailure(input: {
   if (
     process.platform === 'win32'
     && input.attempt.errno === 'EBUSY'
-    && input.attempt.pathClass === 'root'
+    && isUnexplainedFolderRefusal(input.attempt)
     && !input.holders
     && !input.timedOut
     // A refused attempt carries no errno today, so this guards a future one that does.
@@ -386,6 +426,11 @@ function reportWorktreeRemovalFailure(input: {
       syscall: input.attempt.syscall ?? 'none',
       platform: process.platform,
     },
+    // How long the folder has stayed since the Done move, for the last scheduled retry. One
+    // occurrence's fact, so it stays out of the latch key.
+    ...(input.caller === 'done_retry_final' && input.stayedForMs !== undefined
+      ? { detailTags: { stayed_for: stayedForBucket(input.stayedForMs) } }
+      : {}),
   });
 }
 
@@ -2008,6 +2053,7 @@ export class WorktreeManager {
       attempt: lastAttempt,
       caller: options?.caller ?? 'other',
       reapLeftRunning: options?.reapLeftRunning === true,
+      stayedForMs: options?.stayedForMs,
     });
     return { removed: false, timedOut, holders };
   }
