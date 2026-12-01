@@ -144,6 +144,7 @@ export class AiderAdapter implements AgentAdapter {
   };
   readonly displayName = 'Aider';
   readonly sessionType = 'aider_agent';
+  readonly processNames: readonly string[] = ['aider'];
   /**
    * The engine mints the id, and it names the session's history file
    * (`--chat-history-file`). Aider never sees it as an id.

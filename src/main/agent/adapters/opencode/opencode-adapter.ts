@@ -219,6 +219,8 @@ export class OpenCodeAdapter implements AgentAdapter {
   readonly name = 'opencode';
   readonly displayName = 'OpenCode';
   readonly sessionType = 'opencode_agent';
+  /** The npm package's shim runs its bundled native `opencode.exe`, so one name covers both installs. */
+  readonly processNames: readonly string[] = ['opencode'];
   readonly supportsCallerSessionId = false;
   /**
    * Typed. The TUI lists `--session` and `--prompt` side by side, but neither

@@ -2302,6 +2302,7 @@ app.whenReady().then(async () => {
     platform: process.platform,
     requester: registeredHostMemoryCensusRequester,
     electronPids: () => app.getAppMetrics().map((entry) => entry.pid),
+    agentProcessNames: () => agentRegistry.agentProcessNames(),
     classify: classifyTaskAcrossOpenProjects,
     report: reportHostMemoryCensus,
     failureReporter: { report: reportHostMemoryCensusFailure },

@@ -39,26 +39,29 @@ describe('the low-memory census trigger', () => {
 
   function run(platform: NodeJS.Platform, answer: () => Promise<HostMemoryCensusResult>) {
     const requests: number[][] = [];
+    const sentNames: string[][] = [];
     const reports: Array<Record<string, string>> = [];
     const failures: unknown[] = [];
     const requester: HostMemoryCensusRequester = async (request) => {
       requests.push(request.electronPids);
+      sentNames.push(request.agentProcessNames);
       return answer();
     };
     const census = createHostMemoryCensus({
       platform,
       requester: () => requester,
       electronPids: () => [10, 11],
+      agentProcessNames: () => ['claude', '@anthropic-ai/claude-code'],
       classify: () => 'unknown',
       report: (tags) => reports.push(tags),
       failureReporter: { report: (error) => { failures.push(error); } },
     });
     const dispose = startHostMemorySampler({ intervalMs: 1000, onSpellStart: () => { void census.onSpellStart(); } });
-    return { requests, reports, failures, dispose };
+    return { requests, sentNames, reports, failures, dispose };
   }
 
   it('sends exactly one census for a spell however long it lasts, and one more for the next spell', async () => {
-    const { requests, reports, dispose } = run('win32', async () => ({ ...emptyCensus(true, false), otherSameUser: { bytes: 20 * 1024 ** 3, count: 300 } }));
+    const { requests, sentNames, reports, dispose } = run('win32', async () => ({ ...emptyCensus(true, false), otherSameUser: { bytes: 20 * 1024 ** 3, count: 300 } }));
 
     await vi.advanceTimersByTimeAsync(2000);
     expect(requests).toHaveLength(0);
@@ -66,6 +69,8 @@ describe('the low-memory census trigger', () => {
     reading = LOW;
     await vi.advanceTimersByTimeAsync(5000);
     expect(requests).toEqual([[10, 11]]);
+    // The host imports no adapter: the agent names it matches labels against ride the request.
+    expect(sentNames).toEqual([['claude', '@anthropic-ai/claude-code']]);
     expect(reports).toHaveLength(1);
     expect(reports[0]).toMatchObject({ census: 'ok', other_same_user_gb: '16-32', other_same_user_count: '100+' });
 
@@ -124,10 +129,13 @@ describe('the low-memory census trigger', () => {
           count: 1,
           earlierSession: { bytes: 1024 ** 3, count: 1 },
           parentGone: { bytes: 0, count: 0 },
+          earlierAgent: { bytes: 0, count: 0 },
+          earlierUnlabeled: { bytes: 0, count: 0 },
           detail: [{ label: 'node vite', bytes: 1024 ** 3, predatesSession: true, linkBroken: false }],
         }],
       }),
       electronPids: () => [],
+      agentProcessNames: () => [],
       classify: () => 'unknown',
       report: (tags) => reports.push(tags),
       failureReporter: { report: () => undefined },
@@ -150,6 +158,7 @@ describe('the low-memory census trigger', () => {
       platform: 'linux',
       requester: () => async () => emptyCensus(true, false),
       electronPids: () => [],
+      agentProcessNames: () => [],
       classify: () => 'unknown',
       report: () => undefined,
       failureReporter: { report: () => undefined },
@@ -168,6 +177,7 @@ describe('the low-memory census trigger', () => {
         return new Promise<HostMemoryCensusResult>((resolve) => { release = resolve; });
       },
       electronPids: () => [],
+      agentProcessNames: () => [],
       classify: () => 'unknown',
       report: () => undefined,
       failureReporter: { report: () => undefined },

@@ -90,6 +90,7 @@ export class DroidAdapter implements AgentAdapter {
   };
   readonly displayName = 'Droid';
   readonly sessionType = 'droid_agent';
+  readonly processNames: readonly string[] = ['droid'];
   /**
    * False: Droid generates session UUIDs internally. Kangentic reads the
    * UUID after spawn from the SessionStart hook (`runtime.sessionId.fromHook`),

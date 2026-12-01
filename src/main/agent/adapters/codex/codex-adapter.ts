@@ -53,6 +53,7 @@ export class CodexAdapter implements AgentAdapter {
   readonly reportsRateLimits = true;
   readonly displayName = 'Codex CLI';
   readonly sessionType = 'codex_agent';
+  readonly processNames: readonly string[] = ['codex', '@openai/codex'];
   readonly supportsCallerSessionId = false;
   /** `codex resume <id> [PROMPT]`: "Optional user prompt to start the session" (`codex resume --help`). */
   readonly resumePromptDelivery = 'command-line' as const;

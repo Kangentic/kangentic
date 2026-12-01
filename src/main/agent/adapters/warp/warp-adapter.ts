@@ -47,6 +47,8 @@ export class WarpAdapter implements AgentAdapter {
   };
   readonly displayName = 'Oz CLI';
   readonly sessionType = 'warp_agent';
+  // No processNames: on Windows `oz.cmd` runs `warp.exe`, which is also the
+  // Warp terminal app, so the low-memory census would count the app as an agent.
   readonly supportsCallerSessionId = false;
   /** Warp's oz keeps no session id Kangentic can resume, so every start is fresh. */
   readonly resumePromptDelivery = 'no-resume' as const;

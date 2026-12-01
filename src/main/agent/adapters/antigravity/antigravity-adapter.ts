@@ -91,6 +91,7 @@ export class AntigravityAdapter implements AgentAdapter {
   readonly name = 'antigravity';
   readonly displayName = 'Antigravity CLI';
   readonly sessionType = 'antigravity_agent';
+  readonly processNames: readonly string[] = ['agy'];
   // No flag pre-assigns a NEW conversation id; agy allocates one lazily at
   // the first turn and Kangentic captures it (hooks / PTY scrape).
   readonly supportsCallerSessionId = false;

@@ -389,7 +389,7 @@ describe('PtyHostCore censusHostMemory', () => {
   it('answers a failed census, supported only on Windows, when the host has no reader', async () => {
     const core = coreWith(null, []);
 
-    const result = await core.censusHostMemory({ electronPids: [] });
+    const result = await core.censusHostMemory({ electronPids: [], agentProcessNames: [] });
 
     expect(result).toEqual({
       supported: process.platform === 'win32',
@@ -423,7 +423,7 @@ describe('PtyHostCore censusHostMemory', () => {
     expect(core.spawn({ ...spawnParams(), ptyId: 3, sessionId: 'session-gone' })).toMatchObject({ ok: true, pid: EXITED_ROOT_PID });
     exitedPty.exit(0);
 
-    const result = await core.censusHostMemory({ electronPids: [] });
+    const result = await core.censusHostMemory({ electronPids: [], agentProcessNames: [] });
 
     expect(result).toMatchObject({ supported: true, failed: false });
     // The session's and the raw PTY's roots are live; the exited one is not.

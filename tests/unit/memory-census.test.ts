@@ -7,7 +7,8 @@
  * sent, it leaves the user's machine.
  */
 import { describe, expect, it } from 'vitest';
-import { CENSUS_DETAIL_LIMIT, censusDetailTargets, labelCensusDetail, sumCensus, type HostMemoryCensusResult } from '../../src/main/pty/process-tag/memory-census';
+import { CENSUS_DETAIL_LIMIT, censusDetailTargets, labelCensusDetail, labelIsAgent, sumCensus, type HostMemoryCensusResult } from '../../src/main/pty/process-tag/memory-census';
+import { agentRegistry } from '../../src/main/agent/agent-registry';
 import { censusHostMemory } from '../../src/main/pty/process-tag/tagged-reap';
 import {
   CENSUS_GROUPS,
@@ -24,6 +25,8 @@ const MID_BOARD_TASK = 'aaaaaaaa-1111-4111-8111-111111111111';
 const LIVE_TASK = 'bbbbbbbb-2222-4222-8222-222222222222';
 const DONE_TASK = 'cccccccc-3333-4333-8333-333333333333';
 const UNKNOWN_TASK = 'dddddddd-4444-4444-8444-444444444444';
+/** Claude Code's names: its native `claude.exe`, and its npm package under `node.exe`. */
+const AGENT_NAMES = ['claude', '@anthropic-ai/claude-code'];
 
 /** A Windows process row: a creation time orders parent and child. */
 function row(pid: number, ppid: number, startedAtMs: number, extra: Partial<ScannedProcess> = {}): ScannedProcess {
@@ -276,6 +279,10 @@ describe('bucketCensus', () => {
       // 300 is the live task's own server, started this session, its launcher gone.
       mid_board_beside_session_earlier_session_gb: '0',
       mid_board_beside_session_earlier_session_count: '0',
+      mid_board_beside_session_earlier_agent_gb: '0',
+      mid_board_beside_session_earlier_agent_count: '0',
+      mid_board_beside_session_earlier_unlabeled_gb: '0',
+      mid_board_beside_session_earlier_unlabeled_count: '0',
       mid_board_beside_session_parent_gone_gb: '<0.5',
       mid_board_beside_session_parent_gone_count: '1-4',
     });
@@ -285,6 +292,10 @@ describe('bucketCensus', () => {
       ...CENSUS_GROUPS.flatMap((group) => [`${group}_gb`, `${group}_count`]),
       'mid_board_beside_session_earlier_session_gb',
       'mid_board_beside_session_earlier_session_count',
+      'mid_board_beside_session_earlier_agent_gb',
+      'mid_board_beside_session_earlier_agent_count',
+      'mid_board_beside_session_earlier_unlabeled_gb',
+      'mid_board_beside_session_earlier_unlabeled_count',
       'mid_board_beside_session_parent_gone_gb',
       'mid_board_beside_session_parent_gone_count',
       'unmeasured_count',
@@ -301,7 +312,7 @@ describe('bucketCensus', () => {
 
     expect(line).toMatch(/^ok, kangentic 0\.5-1 GB \(1-4\), live_pty 1-2 GB \(1-4\), kangentic_children 0\.5-1 GB \(1-4\), /);
     for (const group of CENSUS_GROUPS) expect(line).toContain(`${group} `);
-    expect(line).toContain('mid_board_beside_session <0.5 GB (1-4), earlier_session 0 GB (0), parent_gone <0.5 GB (1-4), mid_board_no_session ');
+    expect(line).toContain('mid_board_beside_session <0.5 GB (1-4), earlier_session 0 GB (0), earlier_agent 0 GB (0), earlier_unlabeled 0 GB (0), parent_gone <0.5 GB (1-4), mid_board_no_session ');
     expect(line).not.toContain(MID_BOARD_TASK);
   });
 
@@ -317,6 +328,10 @@ describe('bucketCensus', () => {
     expect(tags).toMatchObject({
       mid_board_beside_session_earlier_session_gb: '0',
       mid_board_beside_session_earlier_session_count: '0',
+      mid_board_beside_session_earlier_agent_gb: '0',
+      mid_board_beside_session_earlier_agent_count: '0',
+      mid_board_beside_session_earlier_unlabeled_gb: '0',
+      mid_board_beside_session_earlier_unlabeled_count: '0',
       mid_board_beside_session_parent_gone_gb: '0',
       mid_board_beside_session_parent_gone_count: '0',
     });
@@ -335,11 +350,11 @@ describe('bucketCensus', () => {
       kangenticChildren: none,
       tagged: [
         // Each alone buckets lower than the pair: 1.5 GB is '1-2', 3 GB is '2-4'; 3 is '1-4', 6 is '5-19'.
-        { taskId: LIVE_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 } },
-        { taskId: MID_BOARD_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 } },
+        { taskId: LIVE_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 }, earlierAgent: { bytes: 0.75 * GB, count: 3 }, earlierUnlabeled: { bytes: 0.75 * GB, count: 3 } },
+        { taskId: MID_BOARD_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 }, earlierAgent: { bytes: 0.75 * GB, count: 3 }, earlierUnlabeled: { bytes: 0.75 * GB, count: 3 } },
         // Another group's sums, large enough to change a bucket if they leaked in.
-        { taskId: DONE_TASK, hasLiveSession: true, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 } },
-        { taskId: UNKNOWN_TASK, hasLiveSession: false, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 } },
+        { taskId: DONE_TASK, hasLiveSession: true, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 }, earlierAgent: { bytes: 40 * GB, count: 200 }, earlierUnlabeled: { bytes: 40 * GB, count: 200 } },
+        { taskId: UNKNOWN_TASK, hasLiveSession: false, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 }, earlierAgent: { bytes: 40 * GB, count: 200 }, earlierUnlabeled: { bytes: 40 * GB, count: 200 } },
       ],
       otherSameUser: none,
       unmeasuredCount: 0,
@@ -350,6 +365,11 @@ describe('bucketCensus', () => {
       mid_board_beside_session_count: '5-19',
       mid_board_beside_session_earlier_session_gb: '2-4',
       mid_board_beside_session_earlier_session_count: '5-19',
+      // 0.75 GB alone is '0.5-1'; the pair is '1-2'.
+      mid_board_beside_session_earlier_agent_gb: '1-2',
+      mid_board_beside_session_earlier_agent_count: '5-19',
+      mid_board_beside_session_earlier_unlabeled_gb: '1-2',
+      mid_board_beside_session_earlier_unlabeled_count: '5-19',
       mid_board_beside_session_parent_gone_gb: '2-4',
       mid_board_beside_session_parent_gone_count: '5-19',
     });
@@ -405,7 +425,7 @@ describe('censusHostMemory in the host', () => {
 
   it('scans with readCommit on Windows and sums the table', async () => {
     const seen: Array<{ readCommit?: boolean } | undefined> = [];
-    const result = await censusHostMemory({ electronPids: [10 + PID_SHIFT, 11 + PID_SHIFT] }, {
+    const result = await censusHostMemory({ electronPids: [10 + PID_SHIFT, 11 + PID_SHIFT], agentProcessNames: AGENT_NAMES }, {
       reader: readerOver(shiftedTable(), seen),
       liveRootPids: () => [100 + PID_SHIFT],
       liveRoots: () => [{ pid: 100 + PID_SHIFT, taskId: LIVE_TASK }],
@@ -419,7 +439,7 @@ describe('censusHostMemory in the host', () => {
     expect(result.kangentic.count).toBe(2);
   });
 
-  it('describes only the detail rows, and answers their labels with no pid', async () => {
+  it('describes no untagged or live-tree process, and answers the detail labels with no pid', async () => {
     const described: number[] = [];
     const reader: TaggedProcessReader = {
       ...readerOver(shiftedTable(), []),
@@ -428,7 +448,7 @@ describe('censusHostMemory in the host', () => {
         return new Map(targets.map((target) => [target.pid, `label-${target.pid - PID_SHIFT}`]));
       },
     };
-    const result = await censusHostMemory({ electronPids: [10 + PID_SHIFT, 11 + PID_SHIFT] }, {
+    const result = await censusHostMemory({ electronPids: [10 + PID_SHIFT, 11 + PID_SHIFT], agentProcessNames: AGENT_NAMES }, {
       reader,
       liveRootPids: () => [100 + PID_SHIFT],
       liveRoots: () => [{ pid: 100 + PID_SHIFT, taskId: LIVE_TASK }],
@@ -450,9 +470,97 @@ describe('censusHostMemory in the host', () => {
     expect(answered).not.toMatch(/"(pid|startKey|process)":/);
   });
 
+  // Sentry DESKTOP-62: 20 to 99 processes an earlier session started sat beside
+  // a live one. An earlier agent copy is a candidate to end; a dev server that
+  // session started is kept by decision. If the two land in the same sum, the
+  // decision to end processes rests on a count that cannot tell them apart. An
+  // agent installed through npm is `node.exe` like the dev server, so only the
+  // label tells them apart.
+  it('counts an earlier session\'s agent apart from the dev server it started, by label', async () => {
+    const shift = (pid: number) => pid + PID_SHIFT;
+    const labelsByPid = new Map([
+      [201, 'node (@anthropic-ai/claude-code)'],
+      [202, 'claude'],
+      [203, 'node (vite)'],
+      [204, 'node (claude-helper)'],
+      // 205 cannot be labeled: it counts as no agent.
+      [301, 'node (@anthropic-ai/claude-code)'],
+      [302, 'claude'],
+    ].map(([pid, label]) => [shift(pid as number), label as string]));
+    const table = [
+      row(10, 1, 1_000, { commitBytes: GB }),
+      row(11, 10, 1_100, { commitBytes: GB }),
+      // An untagged parent still running, so a child of it links normally.
+      row(50, 0, 100, { commitBytes: 0.01 * GB }),
+      // The live session's root.
+      row(100, 11, 2_000, { tagValue: LIVE_TASK, commitBytes: 0.01 * GB }),
+      // The earlier session: its npm-installed agent and a native one, both orphaned...
+      row(201, 4_242, 1_500, { tagValue: LIVE_TASK, commitBytes: 0.6 * GB }),
+      row(202, 4_242, 1_400, { tagValue: LIVE_TASK, commitBytes: 0.3 * GB }),
+      // ...and what its agent started: a dev server, a look-alike name, an unreadable one.
+      row(203, 201, 1_600, { tagValue: LIVE_TASK, commitBytes: 1.5 * GB }),
+      row(204, 201, 1_700, { tagValue: LIVE_TASK, commitBytes: 0.2 * GB }),
+      row(205, 201, 1_650, { tagValue: LIVE_TASK, commitBytes: 0.1 * GB }),
+      // This session's work outside its tree: an agent whose launcher exited, and a linked one.
+      row(301, 4_242, 2_500, { tagValue: LIVE_TASK, commitBytes: 0.4 * GB }),
+      row(302, 50, 2_600, { tagValue: LIVE_TASK, commitBytes: 0.05 * GB }),
+    ].map((processRow) => ({ ...processRow, pid: shift(processRow.pid), ppid: shift(processRow.ppid) }));
+    const reader: TaggedProcessReader = {
+      ...readerOver(table, []),
+      describe: async (targets) => new Map(targets.flatMap((target) => {
+        const label = labelsByPid.get(target.pid);
+        return label === undefined ? [] : [[target.pid, label] as const];
+      })),
+    };
+
+    const result = await censusHostMemory({ electronPids: [shift(10), shift(11)], agentProcessNames: AGENT_NAMES }, {
+      reader,
+      liveRootPids: () => [shift(100)],
+      liveRoots: () => [{ pid: shift(100), taskId: LIVE_TASK }],
+      platform: 'win32',
+    });
+
+    const live = result.tagged.find((tagged) => tagged.taskId === LIVE_TASK);
+    expect(live?.earlierSession.count).toBe(5);
+    expect(live?.earlierSession.bytes).toBeCloseTo(2.7 * GB);
+    // 201 and 202 only: never the dev server, the look-alike, the unlabeled one, or this session's agent.
+    expect(live?.earlierAgent.count).toBe(2);
+    expect(live?.earlierAgent.bytes).toBeCloseTo(0.9 * GB);
+    expect(bucketCensus(result, standingOf)).toMatchObject({
+      mid_board_beside_session_earlier_session_gb: '2-4',
+      mid_board_beside_session_earlier_session_count: '5-19',
+      mid_board_beside_session_earlier_agent_gb: '0.5-1',
+      mid_board_beside_session_earlier_agent_count: '1-4',
+    });
+    // The processes labeled for the count stay in the host: no pid, no candidate list.
+    const answered = JSON.stringify(result);
+    expect(answered).not.toContain('earlierCandidates');
+    expect(answered).not.toMatch(/"(pid|startKey|process)":/);
+    // The other labels the count read stay in the host: only the five largest are answered.
+    expect(live?.detail).toHaveLength(CENSUS_DETAIL_LIMIT);
+  });
+
+  it.each([
+    ['claude', true],
+    ['node (@anthropic-ai/claude-code)', true],
+    ['@anthropic-ai/claude-code', true],
+    ['node (claude-helper)', false],
+    ['claude-helper', false],
+    ['node', false],
+    ['node (vite)', false],
+  ] as const)('reads the label %s as an agent: %s', (label, isAgent) => {
+    expect(labelIsAgent(label, AGENT_NAMES)).toBe(isAgent);
+  });
+
+  // Claude Code on Windows is what the DESKTOP-62 installs run. If its adapter
+  // stopped declaring both forms, the count would read zero and back the wrong decision.
+  it('takes Claude Code\'s native and npm names from the real adapter registry', () => {
+    expect(agentRegistry.agentProcessNames()).toEqual(expect.arrayContaining(AGENT_NAMES));
+  });
+
   it('answers unsupported off Windows without scanning', async () => {
     const seen: Array<{ readCommit?: boolean } | undefined> = [];
-    const result = await censusHostMemory({ electronPids: [] }, { reader: readerOver([], seen), liveRootPids: () => [], platform: 'linux' });
+    const result = await censusHostMemory({ electronPids: [], agentProcessNames: AGENT_NAMES }, { reader: readerOver([], seen), liveRootPids: () => [], platform: 'linux' });
 
     expect(result.supported).toBe(false);
     expect(seen).toEqual([]);
@@ -461,7 +569,7 @@ describe('censusHostMemory in the host', () => {
   it('answers failed, and relays a fixed code, when the scan throws', async () => {
     const relayed: string[] = [];
     const reader: TaggedProcessReader = { scan: async () => { throw new Error('snapshot failed'); }, kill: async () => false, describe: async () => new Map() };
-    const result = await censusHostMemory({ electronPids: [] }, {
+    const result = await censusHostMemory({ electronPids: [], agentProcessNames: AGENT_NAMES }, {
       reader,
       liveRootPids: () => [],
       platform: 'win32',

@@ -89,6 +89,8 @@ export class OllamaAdapter implements AgentAdapter {
   readonly name = 'ollama';
   readonly displayName = 'Ollama';
   readonly sessionType = 'ollama_agent';
+  // No processNames: `ollama` is also the server (`ollama serve`), so the
+  // low-memory census would count the server as an agent.
   readonly supportsCallerSessionId = false;
   /** Ollama keeps no session id Kangentic can resume, so every start is fresh. */
   readonly resumePromptDelivery = 'no-resume' as const;

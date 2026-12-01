@@ -2133,7 +2133,19 @@ in one Sentry org, one triage surface.
     `_count` (its parent pid names no listed process or a younger one, and it is not in the earlier
     sum). The two are disjoint, because an earlier agent that exited leaves everything it started
     without a parent too. What is left of the group is this session's work, still linked. A process
-    with no creation time is never in the earlier sum. Sizes read `0`,
+    with no creation time is never in the earlier sum. Inside the earlier sum,
+    `mid_board_beside_session_earlier_agent_gb` and `_count` are the processes whose label is an
+    agent CLI's own process, so an earlier agent copy reads apart from a dev server that session
+    started. The host labels every earlier-session process and matches the label against the names
+    each adapter declares (`processNames`), which main sends with the request: the executable's
+    name for a native install, the npm package's name for one under node, since an agent installed
+    through npm runs as `node.exe` like the dev server. It counts processes, not copies: an npm shim
+    and the native binary it starts both match. Only the count and size leave the host. A process it
+    could not label (`describe` failed, or skipped it as gone mid-read) is in
+    `mid_board_beside_session_earlier_unlabeled_gb` and `_count` instead, so a zero agent count
+    beside it reads as unknown, not none. A Claude Code background session (`/bg`) is a
+    tagged `claude` process outside the PTY, so one started before the task's newest session counts
+    here too, although it is live work that `claude stop` ends, not a leftover. Sizes read `0`,
     `<0.5`, `0.5-1`, `1-2`, `2-4`, `4-8`, `8-16`, `16-32` or `32+` GB, and counts `0`, `1-4`, `5-19`,
     `20-99` or `100+`. The same tags go on the ambient scope as the `host_memory_census` context, so
     the next crash carries them, and `correctNativeCrashEvent` prunes it with `host_memory`. No pid,
@@ -2145,9 +2157,10 @@ in one Sentry org, one triage surface.
     (`requestHostMemoryCensus`), not through the session manager's client, since a second client on
     the transport would take its events.
   - The sums say how much, not what (Sentry DESKTOP-62: 4-8 GB beside live sessions on one install).
-    So the host also keeps the five largest processes of each task tag. It labels only those through
+    So the host also keeps the five largest processes of each task tag. It labels those through
     the reader's `describe` (`labelProcess`, as the reap's `[TASK-REAP] kept` line does) and answers
-    the labels without pids. The untagged groups get no detail: the Windows reader reads a command
+    the labels without pids. It labels every earlier-session process too, for the agent count above,
+    and answers none of those labels. The untagged groups get no detail: the Windows reader reads a command
     line only for a tagged process, so their rows would all read unnamed. Each row says
     whether a live task's earlier session started it (created before the task's newest live PTY
     root) and whether its parent is gone (the parent pid names no listed process, or a younger
@@ -2155,9 +2168,10 @@ in one Sentry org, one triage surface.
     to this computer's log only. `[host-memory]` is no breadcrumb tag, and nothing of the detail
     reaches Sentry or the event. The installs on DESKTOP-62 reported 20 to 99 processes in that
     group, which five rows cannot stand in for, so the host also sums every tagged process by the
-    same two flags (`earlierSession` and `parentGone` on each tag's sum). Those sums are the
-    `mid_board_beside_session_earlier_session_*` and `_parent_gone_*` buckets above: sizes and
-    counts only, never a label.
+    same two flags (`earlierSession` and `parentGone` on each tag's sum), and splits the earlier sum
+    by label (`earlierAgent` and `earlierUnlabeled`). Those sums are the
+    `mid_board_beside_session_earlier_session_*`, `_earlier_agent_*`, `_earlier_unlabeled_*` and
+    `_parent_gone_*` buckets above: sizes and counts only, never a label.
   - A dev build can take a census on demand with `kangentic_devtools_memory_census`, which logs the
     same lines and reports nothing. It classifies against its own instance's PTYs and database, so
     it measures a dogfood machine only when pointed at the main checkout's instance.
