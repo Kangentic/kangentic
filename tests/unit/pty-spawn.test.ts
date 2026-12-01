@@ -174,6 +174,37 @@ describe('buildSpawnEnv', () => {
     }
   });
 
+  // Sentry DESKTOP-3Y on 0.66.0: a wrapper's own setting, carried into a direct
+  // start of its target, is the user's and not a leak from main.
+  it('keeps a CLAUDE_CODE_* variable a .cmd shim set for what it starts, and still strips one it did not', () => {
+    const shimEnvironment = { CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_SESSION_ID: 'parent' };
+    const kept = buildSpawnEnv(shimEnvironment, 'win32', new Set(['CLAUDE_CODE_USE_BEDROCK']));
+    expect(kept.CLAUDE_CODE_USE_BEDROCK).toBe('1');
+    expect(kept.CLAUDE_CODE_SESSION_ID).toBeUndefined();
+    expect(buildSpawnEnv(shimEnvironment, 'win32').CLAUDE_CODE_USE_BEDROCK).toBeUndefined();
+  });
+
+  // The NO_COLOR strip targets a leak from a parent Claude. A wrapper that sets it for
+  // what it starts is the user's own choice, so the shim's key set spares it.
+  it('keeps a NO_COLOR a .cmd shim set for what it starts, and still strips one inherited from main', () => {
+    const previousClaudeCode = process.env.CLAUDECODE;
+    const previousNoColor = process.env.NO_COLOR;
+    try {
+      // Both only in main's environment: the input names neither.
+      process.env.CLAUDECODE = '1';
+      process.env.NO_COLOR = '1';
+      expect(buildSpawnEnv({ OTHER: 'kept' }, 'win32', new Set(['NO_COLOR'])).NO_COLOR).toBe('1');
+      expect(buildSpawnEnv({ OTHER: 'kept' }, 'win32').NO_COLOR).toBeUndefined();
+      // A shim that set another variable is no reason to keep this one.
+      expect(buildSpawnEnv({ OTHER: 'kept' }, 'win32', new Set(['SOMETHING_ELSE'])).NO_COLOR).toBeUndefined();
+    } finally {
+      if (previousClaudeCode === undefined) delete process.env.CLAUDECODE;
+      else process.env.CLAUDECODE = previousClaudeCode;
+      if (previousNoColor === undefined) delete process.env.NO_COLOR;
+      else process.env.NO_COLOR = previousNoColor;
+    }
+  });
+
   it('keeps a CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN an adapter set for this spawn, and strips it inherited from main', () => {
     const previous = process.env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN;
     try {

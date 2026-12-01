@@ -186,9 +186,21 @@ export const SPAWN_SETTABLE_CLAUDE_CODE_KEYS: ReadonlySet<string> = new Set([
   'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN',
 ]);
 
+/**
+ * A local PTY's environment: main's with `inputEnv` on top, without Crashpad's
+ * pipe name, a `CLAUDE_CODE_*` or `CLAUDECODE` marker inherited from main, or an
+ * inherited `NO_COLOR` under a parent Claude.
+ *
+ * @param shimSetKeys The variables a `.cmd` shim's chain sets for what it
+ * starts, carried here because the launch starts that target directly
+ * (`TypedLaunch.environment`). They are the user's own settings, not a leak from
+ * main's environment, so neither strip touches them. A wrapper's
+ * `CLAUDE_CODE_USE_BEDROCK=1` reaches the agent as it would through the shim.
+ */
 export function buildSpawnEnv(
   inputEnv: Record<string, string> | undefined,
   platform: NodeJS.Platform = process.platform,
+  shimSetKeys: ReadonlySet<string> = new Set(),
 ): Record<string, string> {
   // Without Crashpad's pipe name, which a program the terminal starts would
   // otherwise use to write its crash into our database (child-env.ts).
@@ -196,8 +208,9 @@ export function buildSpawnEnv(
   // Read the parentage signal before the loop strips CLAUDECODE itself. An
   // explicit caller-supplied NO_COLOR survives: the heuristic targets only
   // the inherited leak, never a deliberate per-spawn choice.
-  const stripNoColor = merged.CLAUDECODE !== undefined && inputEnv?.NO_COLOR === undefined;
-  const setForThisSpawn = (key: string): boolean => SPAWN_SETTABLE_CLAUDE_CODE_KEYS.has(key) && inputEnv?.[key] !== undefined;
+  const stripNoColor = merged.CLAUDECODE !== undefined && inputEnv?.NO_COLOR === undefined && !shimSetKeys.has('NO_COLOR');
+  const setForThisSpawn = (key: string): boolean =>
+    (SPAWN_SETTABLE_CLAUDE_CODE_KEYS.has(key) && inputEnv?.[key] !== undefined) || shimSetKeys.has(key);
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(merged)) {
     if (value === undefined) continue;

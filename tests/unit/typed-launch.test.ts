@@ -590,6 +590,20 @@ describe('buildTypedLaunch', () => {
           ]);
         });
 
+        // DESKTOP-3Y on 0.66.0: a shim that sets a variable before its `.ps1`.
+        it('hands back the variables the shim sets for the PTY, and writes no set line for them', () => {
+          const launch = cmdLaunch(command, { batchShimLaunch: () => ({ ...barePwsh(), environment: { FOO: 'bar' } }) });
+          expect(launch.environment).toEqual({ FOO: 'bar' });
+          expect(launch.launcher?.contents).not.toContain('FOO');
+          expect(cmdLaunch(command, { batchShimLaunch: barePwsh }).environment).toBeNull();
+        });
+
+        it('carries nothing for a line typed through the shim, which sets them itself', () => {
+          const launch = cmdLaunch(`"${shim}" --resume abc`, { batchShimLaunch: () => ({ ...barePwsh(), environment: { FOO: 'bar' } }) });
+          expect(launch.route).toBe('typed');
+          expect(launch.environment).toBeNull();
+        });
+
         it('leaves PATHEXT alone for a pwsh.exe named by its path, and puts the script straight after a program given no flags', () => {
           const launch = cmdLaunch(command, { batchShimLaunch: () => ({ program: 'C:\\tools\\npm\\pwsh.exe', script }) });
           expect(launcherLines(launch)).toEqual(['@chcp 65001 >nul', `@"C:\\tools\\npm\\pwsh.exe" "${script}" ${escapedTail}`, '']);
@@ -703,6 +717,17 @@ describe('buildTypedLaunch', () => {
         expect(launch.launcher).toBeNull();
         expect(launch.route).toBe('shim_direct');
         expect(launch.typedLine).toBe(`Clear-Host; & "C:\\tools\\npm\\node.exe" "C:\\tools\\npm\\cli.js" ${longArguments}`);
+        expect(launch.environment).toBeNull();
+      });
+
+      it('hands back the variables the shim sets, for the PTY, and keeps them off the typed line', () => {
+        const launch = cmdLaunch(`"${shim}" ${longArguments}`, {
+          shell: POWERSHELL,
+          batchShimLaunch: () => ({ ...direct(), environment: { ANTHROPIC_BASE_URL: 'https://proxy.invalid' } }),
+        });
+        expect(launch.route).toBe('shim_direct');
+        expect(launch.environment).toEqual({ ANTHROPIC_BASE_URL: 'https://proxy.invalid' });
+        expect(launch.typedLine).not.toContain('proxy.invalid');
       });
 
       it('starts it under Git Bash, with the program as bash reads it and the script as node does', () => {

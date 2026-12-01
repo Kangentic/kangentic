@@ -77,6 +77,7 @@ const PS1_RECEIVER = ['& node "$PSScriptRoot/receiver.js" $args', 'exit $LASTEXI
 const RECEIVER = `const fs = require('node:fs');
 fs.writeFileSync(process.env.KANGENTIC_RECEIVER_OUT, JSON.stringify(process.argv.slice(2)), 'utf8');
 fs.writeFileSync(\`\${process.env.KANGENTIC_RECEIVER_OUT}.tty\`, JSON.stringify({ stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true }), 'utf8');
+fs.writeFileSync(\`\${process.env.KANGENTIC_RECEIVER_OUT}.env\`, JSON.stringify({ shimVariable: process.env.KANGENTIC_SHIM_VARIABLE ?? null }), 'utf8');
 `;
 
 /** How long a shell gets to print a prompt `endsAtPrompt` recognizes before its line is typed anyway. */
@@ -191,6 +192,8 @@ describe.runIf(process.platform === 'win32')('launch.cmd through a real cmd', ()
       cwd: path.dirname(resultFile),
       env: {
         ...process.env,
+        // What a shim's chain sets for its target goes on the PTY, as `performSpawn` puts it there.
+        ...(launch.environment ?? {}),
         KNG_PROBE: 'EXPANDED',
         KANGENTIC_RECEIVER_OUT: resultFile,
         PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ''}`,
@@ -302,6 +305,29 @@ describe.runIf(process.platform === 'win32')('launch.cmd through a real cmd', ()
 
     expect((await argvReceived(resultFile, output)).at(-1)).toBe(delivered);
     expect(fs.existsSync(path.join(directory, INJECTED_FILE))).toBe(false);
+  }, 30_000);
+
+  // DESKTOP-3Y on 0.66.0: a shim that sets a variable before its `.ps1` was refused
+  // past the budget. The variable now rides the PTY's environment to the agent.
+  it('carries a variable the shim sets to the program behind its .ps1, through a real console', async () => {
+    const { directory, resultFile } = folderNamed('ps1-shim-variable');
+    const shimPath = path.join(directory, 'agent.cmd');
+    fs.writeFileSync(shimPath, [
+      '@echo off',
+      'set "KANGENTIC_SHIM_VARIABLE=%~dp0carried"',
+      'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0receiver.ps1" %*',
+      '',
+    ].join('\r\n'));
+    fs.writeFileSync(path.join(directory, 'receiver.ps1'), PS1_RECEIVER);
+    const launch = launchFor(builtCommand(shimPath), directory);
+    expect(launch.launcher?.contents).not.toContain('agent.cmd');
+    expect(launch.environment).toEqual({ KANGENTIC_SHIM_VARIABLE: `${directory}${path.sep}carried` });
+
+    const { output } = run(launch, resultFile);
+
+    expect((await argvReceived(resultFile, output)).at(-1)).toBe(delivered);
+    await waitFor(() => fs.existsSync(`${resultFile}.env`), () => 'the environment report');
+    expect(JSON.parse(fs.readFileSync(`${resultFile}.env`, 'utf8'))).toEqual({ shimVariable: `${directory}${path.sep}carried` });
   }, 30_000);
 
   it('still types a line cmd can take, and that line reaches the shim', async () => {

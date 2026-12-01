@@ -651,7 +651,15 @@ function useGoneWrapperShim(): { shimPath: () => string; setPlatform: (platform:
   };
 }
 
-const SHIM_TAG_NAMES = ['batch_shim', 'batch_shim_shape', 'batch_shim_ps1', 'shim_target', 'shim_target_kind'] as const;
+const SHIM_TAG_NAMES = [
+  'batch_shim',
+  'batch_shim_shape',
+  'batch_shim_ps1',
+  'shim_target',
+  'shim_target_kind',
+  'batch_shim_variable',
+  'batch_shim_variable_name',
+] as const;
 
 describe('reportSessionLaunchFailure', () => {
   const COMMAND = "claude --session-id abc 'ship the Acme secret migration'";
@@ -765,6 +773,32 @@ describe('reportSessionLaunchFailure', () => {
       const tags = await sentShimTags({ agentCliPath: wrapper.shimPath() });
       expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'target_ps1', batch_shim_ps1: 'no_program' });
       expect(tags).not.toHaveProperty('shim_target');
+    });
+
+    // DESKTOP-3Y on 0.66.0: the launch read a shim's `%NAME%` against the spawn's
+    // own environment, so the report must too, or a shim that started fine would
+    // read here as one that could not.
+    it('reads a shim\'s SET against the adapter\'s variables, as its launch did', async () => {
+      existsSync.mockReturnValue(true);
+      realFs.writeFileSync(wrapper.shimPath(), [
+        '@echo off',
+        'set "ANTHROPIC_BASE_URL=%KANGENTIC_TEST_ADAPTER_ONLY_ROOT%/v1"',
+        'powershell -NoProfile -File "%~dp0claude.ps1" %*',
+        '',
+      ].join('\r\n'));
+      const tags = await sentShimTags({ agentCliPath: wrapper.shimPath(), adapterEnv: { KANGENTIC_TEST_ADAPTER_ONLY_ROOT: 'https://proxy.invalid' } });
+      expect(tags).toMatchObject({ output_class: 'no_such_file', batch_shim: 'resolves' });
+
+      resetLaunchReports();
+      reportHandledError.mockClear();
+      const withoutAdapter = await sentShimTags({ agentCliPath: wrapper.shimPath() });
+      expect(withoutAdapter).toMatchObject({
+        batch_shim: 'target_ps1',
+        batch_shim_ps1: 'own_variable',
+        batch_shim_variable: 'unresolved_reference',
+        batch_shim_variable_name: 'other',
+      });
+      expect(JSON.stringify(withoutAdapter)).not.toContain('proxy.invalid');
     });
 
     // The shim is read inside the send, so a head gone by then must cost the
@@ -3219,6 +3253,47 @@ describe('reportPreflightFailure', () => {
   it('names which refusal a .ps1 target was', () => {
     reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'target_ps1', ps1: 'program_missing' }) });
     expect(reportHandledError.mock.calls[0][1]).toMatchObject({ batch_shim: 'target_ps1', batch_shim_ps1: 'program_missing' });
+  });
+
+  // DESKTOP-3Y again, on 0.66.0: `own_variable` could not say which `SET` blocked the start.
+  it('names the shape of a SET it could not carry, and whether it is PATH, never its name or value', () => {
+    const shimPath = path.join(os.tmpdir(), 'shims', 'claude.cmd');
+    const shim = [
+      '@echo off',
+      'if exist "%~dp0secret-proxy" (',
+      '  set "PATH=%~dp0secret-proxy;%PATH%"',
+      ')',
+      'powershell -NoProfile -File "%~dp0claude.ps1" %*',
+      '',
+    ].join('\r\n');
+    const detail = batchShimGiveUpDetailOf(shimPath, { readFile: () => shim, fileExists: () => true, environment: { PATH: 'C:\\Windows' } });
+    expect(detail).not.toBeNull();
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError(detail ?? { gaveUp: 'unreadable' }) });
+
+    const eventTags = reportHandledError.mock.calls[0][1] as Record<string, string>;
+    expect(eventTags).toMatchObject({
+      batch_shim: 'target_ps1',
+      batch_shim_ps1: 'own_variable',
+      batch_shim_variable: 'conditional',
+      batch_shim_variable_name: 'path',
+    });
+    expect(JSON.stringify(reportHandledError.mock.calls[0])).not.toMatch(/secret-proxy|C:\\\\Windows/);
+  });
+
+  it('exposes the shape and PATH-ness of the SET a refusal was built from, and nothing when the detail has none', () => {
+    const withVariable = new AgentBatchShimUnresolvedError({ gaveUp: 'target_ps1', ps1: 'own_variable', variable: 'conditional', variableName: 'path' });
+    expect(withVariable.shimVariable).toBe('conditional');
+    expect(withVariable.shimVariableName).toBe('path');
+
+    const withoutVariable = new AgentBatchShimUnresolvedError({ gaveUp: 'target_ps1', ps1: 'no_program' });
+    expect(withoutVariable.shimVariable).toBeUndefined();
+    expect(withoutVariable.shimVariableName).toBeUndefined();
+  });
+
+  it('sends no variable tags for a shim whose give-up is not a SET', () => {
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'target_ps1', ps1: 'no_program' }) });
+    expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('batch_shim_variable');
+    expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('batch_shim_variable_name');
   });
 
   // Sentry DESKTOP-2P on 0.64.0: a start failed on a pty host request with no

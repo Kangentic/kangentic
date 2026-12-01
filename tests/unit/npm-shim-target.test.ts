@@ -278,7 +278,6 @@ describe('directLaunchOfBatchShim', () => {
         ['two different starts', `"${exeTarget}" %*\r\n"C:\\other\\claude.exe" %*`, 'unparsed', 'exe'],
         ['a Node script behind a named node.exe that is gone', `"${namedNode}" "${scriptTarget}" %*`, 'unparsed', 'script_js'],
         ['a Node script behind another program', `"C:\\tools\\bun.exe" "${scriptTarget}" %*`, 'unparsed', 'script_js'],
-        ['a variable of its own before the program', `set "ANTHROPIC_BASE_URL=http://localhost:8080"\r\n"${exeTarget}" %*`, 'own_setup', 'exe'],
         ['a folder change before the program', `cd /d "C:\\work"\r\n"${exeTarget}" %*`, 'own_setup', 'exe'],
         ['a Node script whose wrapper sets NODE_PATH', `set "NODE_PATH=C:\\lib"\r\nnode "${scriptTarget}" %*`, 'node_path', 'script_js'],
         ['a Python script', 'python "C:\\tools\\claude.py" %*', 'target_other', 'other'],
@@ -349,26 +348,30 @@ describe('directLaunchOfBatchShim', () => {
       });
 
       it.each([
-        ['PATHEXT', 'set "PATHEXT=.EXE"'],
-        ['_prog', 'set "_prog=x"'],
-      ])('counts a hand-written wrapper\'s own %s as a variable of its own', (_name, setLine) => {
-        const dependencies = diskOf(wrapperOf(setLine, `"${exeTarget}" %*`), exeTarget);
+        ['an endpoint', 'set "ANTHROPIC_BASE_URL=http://localhost:8080"', { ANTHROPIC_BASE_URL: 'http://localhost:8080' }],
+        // A hand-written wrapper's PATHEXT or _prog is meant for what it starts, unlike npm's.
+        ['its own PATHEXT', 'set "PATHEXT=.EXE"', { PATHEXT: '.EXE' }],
+        ['its own _prog', 'set "_prog=x"', { _prog: 'x' }],
+      ])('carries %s the wrapper sets into the start', (_label, setLine, environment) => {
+        const dependencies = { ...diskOf(wrapperOf(setLine, `"${exeTarget}" %*`), exeTarget), environment: {} };
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program: exeTarget, script: null, environment });
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toBeNull();
+      });
+
+      it('carries a variable into a Node script\'s start', () => {
+        const dependencies = diskOf(wrapperOf('set "FOO=1"', `node "${scriptTarget}" %*`), scriptTarget);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program: 'node', script: scriptTarget, environment: { FOO: '1' } });
+      });
+
+      it('gives up own_setup, naming the shape, for a variable it cannot carry', () => {
+        const dependencies = diskOf(wrapperOf('set /a COUNT=1', `"${exeTarget}" %*`), exeTarget);
         expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
           gaveUp: 'own_setup',
           shape: 'absolute_path',
           target: 'present',
           targetKind: 'exe',
-        });
-        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
-      });
-
-      it('gives up own_setup for a Node script whose wrapper sets a variable of its own', () => {
-        const dependencies = diskOf(wrapperOf('set "FOO=1"', `node "${scriptTarget}" %*`), scriptTarget);
-        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
-          gaveUp: 'own_setup',
-          shape: 'absolute_path',
-          target: 'present',
-          targetKind: 'script_js',
+          variable: 'switch',
+          variableName: 'other',
         });
         expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
       });
@@ -403,9 +406,25 @@ describe('directLaunchOfBatchShim', () => {
       describe('for a .ps1 target', () => {
         const ps1Detail = { shape: 'absolute_path', target: 'present', targetKind: 'ps1' } as const;
 
-        it('gives up target_ps1 as own_variable when the wrapper sets a variable of its own', () => {
+        it('carries a variable the wrapper sets into the PowerShell start', () => {
           const dependencies = diskOf(wrapperOf('set "X=1"', ps1Line), ps1Target);
-          expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'own_variable', ...ps1Detail });
+          expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({
+            program: 'powershell',
+            programArguments: ['-NoProfile', '-File'],
+            script: ps1Target,
+            environment: { X: '1' },
+          });
+        });
+
+        it('gives up target_ps1 as own_variable, naming the shape, for a variable it cannot carry', () => {
+          const dependencies = diskOf(wrapperOf('set "PATH=!PATH!;C:\\tools"', ps1Line), ps1Target);
+          expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+            gaveUp: 'target_ps1',
+            ps1: 'own_variable',
+            ...ps1Detail,
+            variable: 'delayed_expansion',
+            variableName: 'path',
+          });
           expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
         });
 
@@ -592,7 +611,7 @@ describe('directLaunchOfBatchShim', () => {
         expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('node_path');
       });
 
-      it('gives up as target_ps1 when the outer shim sets a variable of its own, which a direct start would drop', () => {
+      it('carries a variable the outer shim sets into the inner shim\'s PowerShell start', () => {
         const outerShim = [
           '@echo off',
           'set ANTHROPIC_BASE_URL=https://proxy.invalid',
@@ -604,9 +623,33 @@ describe('directLaunchOfBatchShim', () => {
           [innerShimPath]: pnpmPs1CmdShim('..\\some-pkg\\bin\\tool.ps1'),
           [scriptPath]: '',
         });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({
+          program: 'pwsh',
+          script: scriptPath,
+          environment: { ANTHROPIC_BASE_URL: 'https://proxy.invalid' },
+        });
+      });
+
+      it('gives up as target_ps1 when the outer shim sets a variable it cannot carry, which a direct start would drop', () => {
+        const outerShim = [
+          '@echo off',
+          'set /p ANTHROPIC_BASE_URL=Endpoint: ',
+          '"%~dp0node_modules\\.bin\\tool.cmd" %*',
+          '',
+        ].join('\r\n');
+        const dependencies = fakeDisk({
+          [shimPath]: outerShim,
+          [innerShimPath]: pnpmPs1CmdShim('..\\some-pkg\\bin\\tool.ps1'),
+          [scriptPath]: '',
+        });
         expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
         expect(batchShimGiveUpOf(shimPath, dependencies)).toBe('target_ps1');
-        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'own_variable' });
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'target_ps1',
+          ps1: 'own_variable',
+          variable: 'switch',
+          variableName: 'other',
+        });
       });
     });
 
@@ -702,11 +745,6 @@ describe('directLaunchOfBatchShim', () => {
       ],
       ['gives its PowerShell a flag that is not a plain word', powerShellTrampolineCmdShim('@powershell -WindowStyle "Hidden" -File', 'claude.ps1'), 'unquotable_flag'],
       ['adds an argument of its own after the script', ['@echo off', `${trampolineLine} --verbose %*`, ''].join('\r\n'), 'after_script'],
-      [
-        'sets a variable of its own, which a direct start would lose',
-        ['@echo off', 'set ANTHROPIC_BASE_URL=https://proxy.invalid', `${trampolineLine} %*`, ''].join('\r\n'),
-        'own_variable',
-      ],
       ['gives its PowerShell a flag that starts with a slash, which Git Bash would rewrite into a path', powerShellTrampolineCmdShim('@powershell /NoProfile -File', 'claude.ps1'), 'unquotable_flag'],
       [
         'starts the same program with different flags on two lines',
@@ -769,20 +807,259 @@ describe('directLaunchOfBatchShim', () => {
       expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: refusal });
     });
 
-    it.each([
-      ['a quoted set behind an echo-off at sign', '@set "FOO=1"'],
-      ['a set after an ampersand', 'echo x & set FOO=1'],
-      ['a set /p prompt', 'set /p FOO=x'],
-      ['a set /a sum', 'set /a FOO=1'],
-      ['a set in upper case', 'SET foo=1'],
-      ['a set inside a parenthesized block', 'if defined CI (set FOO=1)'],
-      ['a name with a character outside letters, digits and underscore', 'set "MY-VAR=1"'],
-      ['a set straight after a pipe character', 'ver >nul ||set FOO=1'],
-    ])('refuses a shim with %s, as a variable of its own', (_label, setLine) => {
-      const shim = ['@echo off', setLine, `${trampolineLine} %*`, ''].join('\r\n');
-      const dependencies = { readFile: () => shim, fileExists: () => true };
-      expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
-      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'own_variable' });
+    describe('that sets a variable of its own (Sentry DESKTOP-3Y on 0.66.0)', () => {
+      const claudeScript = path.join(directory, 'claude.ps1');
+      const shimFolder = `${directory}${path.sep}`;
+
+      /** The shim's lines around its start, read against `environment` as what it inherits. */
+      function dependenciesOf(lines: string[], environment: Record<string, string> = {}) {
+        const shim = ['@echo off', ...lines, ''].join('\r\n');
+        return { readFile: () => shim, fileExists: () => true, environment };
+      }
+
+      // A bare `"%dp0%\claude.ps1" %*` with no program in front is `no_program`, so
+      // the shape that resolves hands the script to a PowerShell.
+      it('carries a quoted SET into the PowerShell start of a shim that names its folder as dp0', () => {
+        const dependencies = dependenciesOf(['SET dp0=%~dp0', 'SET "FOO=bar"', 'powershell -NoProfile -File "%dp0%\\claude.ps1" %*']);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({
+          program: 'powershell',
+          programArguments: ['-NoProfile', '-File'],
+          script: claudeScript,
+          environment: { FOO: 'bar' },
+        });
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toBeNull();
+      });
+
+      it('carries a PATH prepend built from the shim folder, expanded, in the inherited spelling', () => {
+        const dependencies = dependenciesOf(['SET "PATH=%~dp0bin;%PATH%"', `${trampolineLine} %*`], { Path: 'C:\\Windows' });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ Path: `${shimFolder}bin;C:\\Windows` });
+      });
+
+      it('reads a reference to an earlier SET of the chain, and %dp0% and %% as cmd does', () => {
+        const dependencies = dependenciesOf(['set "ROOT=%dp0%tools"', 'set "CFG=%ROOT%\\cfg 100%%"', `${trampolineLine} %*`]);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({
+          ROOT: `${shimFolder}tools`,
+          CFG: `${shimFolder}tools\\cfg 100%`,
+        });
+      });
+
+      it('keeps a bare SET value exactly, trailing space included, up to the ampersand', () => {
+        const dependencies = dependenciesOf(['echo x & set FOO=1 & echo y', `${trampolineLine} %*`]);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ FOO: '1 ' });
+      });
+
+      it.each([
+        ['a quoted set behind an echo-off at sign', '@set "FOO=1"', { FOO: '1' }],
+        ['a set in upper case', 'SET foo=1', { foo: '1' }],
+        ['a name with a character outside letters, digits and underscore', 'set "MY-VAR=1"', { 'MY-VAR': '1' }],
+      ])('carries %s', (_label, setLine, environment) => {
+        expect(directLaunchOfBatchShim(shimPath, dependenciesOf([setLine, `${trampolineLine} %*`]))?.environment).toEqual(environment);
+      });
+
+      it('ignores a SET after the start, which runs once the program has exited', () => {
+        const dependencies = dependenciesOf([`${trampolineLine} %*`, 'set /a CODE=%ERRORLEVEL%']);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({
+          program: 'powershell',
+          programArguments: ['-NoProfile', '-File'],
+          script: claudeScript,
+        });
+      });
+
+      it('drops what an ENDLOCAL before the start takes back', () => {
+        const dependencies = dependenciesOf(['setlocal', 'set "FOO=1"', 'endlocal', 'set "BAR=2"', `${trampolineLine} %*`]);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ BAR: '2' });
+      });
+
+      it.each([
+        ['a set /p prompt', ['set /p FOO=x'], 'switch', 'other'],
+        ['a set /a sum', ['set /a FOO=1'], 'switch', 'other'],
+        ['a set inside a parenthesized block', ['if defined CI (set FOO=1)'], 'conditional', 'other'],
+        ['a set inside a block over several lines', ['if defined CI (', '  set "FOO=1"', ')'], 'conditional', 'other'],
+        ['a set guarded by an if with no parentheses', ['if defined CI set "FOO=1"'], 'conditional', 'other'],
+        ['a set after an if on its line', ['if defined CI echo x & set "FOO=1"'], 'conditional', 'other'],
+        ['a set straight after a pipe character', ['ver >nul ||set FOO=1'], 'conditional', 'other'],
+        ['a set after a goto', ['goto start', ':start', 'set "FOO=1"'], 'conditional', 'other'],
+        ['a set after a label', [':start', 'set "FOO=1"'], 'conditional', 'other'],
+        ['a set after a call to a label', ['call :setup', 'set "FOO=1"'], 'conditional', 'other'],
+        ['a set after an exit', ['if not exist "%~dp0claude.ps1" exit /b 1', 'set "FOO=1"'], 'conditional', 'other'],
+        ['a delayed-expansion value', ['set "FOO=!BAR!"'], 'delayed_expansion', 'other'],
+        ['a reference to a name set nowhere', ['set "FOO=%NOT_SET_ANYWHERE%"'], 'unresolved_reference', 'other'],
+        ['a reference to an argument', ['set "FOO=%1"'], 'unresolved_reference', 'other'],
+        ['a substitution', ['set "PATH=%PATH:;C:\\old=%"'], 'unresolved_reference', 'path'],
+        ['an empty value, which unsets the variable', ['set FOO='], 'other', 'other'],
+        ['a caret in the value', ['set FOO=a^&b'], 'other', 'other'],
+        ['a PATH prepend inside a block', ['if exist "%~dp0bin" (', '  set "PATH=%~dp0bin;%PATH%"', ')'], 'conditional', 'path'],
+        ['a set after a conditional operator', ['ver >nul && set FOO=1'], 'conditional', 'other'],
+        ['a set a for loop runs', ['for %%f in (a) do set "FOO=%%f"'], 'conditional', 'other'],
+        ['a set on the left of a pipe', ['set FOO=1 | more'], 'other', 'other'],
+        ['a quote inside a bare value', ['set FOO=a"b'], 'other', 'other'],
+        ['a bare value with a redirection', ['set FOO=1>nul'], 'other', 'other'],
+        ['a bare value with a spaced redirection', ['set FOO=1 2>nul'], 'other', 'other'],
+        ['a name with a percent sign', ['set "%X%=1"'], 'other', 'other'],
+        ['a name with a bang', ['set "A!B=1"'], 'other', 'other'],
+        ['a set behind a call', ['call set "FOO=1"'], 'other', 'other'],
+        ['a set with its switch glued to the command', ['set/a FOO=1'], 'switch', 'other'],
+        ['a dp0 set to something other than the shim folder', ['set "dp0=D:\\other\\"'], 'other', 'other'],
+      ])('refuses a shim with %s, naming its shape', (_label, setLines, variable, variableName) => {
+        const dependencies = dependenciesOf([...setLines, `${trampolineLine} %*`], { PATH: 'C:\\Windows' });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'own_variable', variable, variableName });
+      });
+
+      it('refuses a reference to a generator variable that is not a user value', () => {
+        const dependencies = dependenciesOf(['set "X=%PATHEXT%"', `${trampolineLine} %*`], { PATHEXT: '.COM;.EXE' });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'target_ps1',
+          ps1: 'own_variable',
+          variable: 'unresolved_reference',
+          variableName: 'other',
+        });
+      });
+
+      it('refuses a set in a label body that sits after the start, reached by a call before it', () => {
+        const dependencies = dependenciesOf([
+          'call :setenv',
+          `${trampolineLine} %*`,
+          'exit /b',
+          ':setenv',
+          'set "ANTHROPIC_BASE_URL=http://proxy.invalid"',
+        ]);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+          gaveUp: 'target_ps1',
+          ps1: 'own_variable',
+          variable: 'conditional',
+          variableName: 'other',
+        });
+      });
+
+      it('carries a quoted value that holds a greater-than sign', () => {
+        const dependencies = dependenciesOf(['set "FOO=a>b"', `${trampolineLine} %*`]);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ FOO: 'a>b' });
+      });
+
+      it('carries a set made on the start line before the start', () => {
+        const dependencies = dependenciesOf(['set "X=1" & powershell -NoProfile -File "%~dp0claude.ps1" %*']);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ X: '1' });
+      });
+
+      it('reads each line against the variables as the line began, so a same-line reference sees the inherited value', () => {
+        const lines = ['set FOO=1 & set BAR=%FOO%', `${trampolineLine} %*`];
+        const refused = dependenciesOf(lines);
+        expect(directLaunchOfBatchShim(shimPath, refused)).toBeNull();
+        expect(batchShimGiveUpDetailOf(shimPath, refused)).toEqual({
+          gaveUp: 'target_ps1',
+          ps1: 'own_variable',
+          variable: 'unresolved_reference',
+          variableName: 'other',
+        });
+        const inherited = dependenciesOf(lines, { FOO: 'old' });
+        expect(directLaunchOfBatchShim(shimPath, inherited)?.environment).toEqual({ FOO: '1 ', BAR: 'old' });
+      });
+
+      it('lets a value set earlier in the chain win over the inherited one on a later line', () => {
+        const dependencies = dependenciesOf(['set "FOO=new"', 'set "BAR=%FOO%"', `${trampolineLine} %*`], { FOO: 'old' });
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ FOO: 'new', BAR: 'new' });
+      });
+
+      it('keeps one entry, under the first spelling, when a name is set again in another case', () => {
+        const dependencies = dependenciesOf(['set "FOO=1"', 'set "foo=2"', `${trampolineLine} %*`]);
+        expect(directLaunchOfBatchShim(shimPath, dependencies)?.environment).toEqual({ FOO: '2' });
+      });
+
+      it('ignores a set after the start even when a label follows it with no jump before the start', () => {
+        const dependencies = dependenciesOf([`${trampolineLine} %*`, 'exit /b', ':later', 'set "FOO=1"']);
+        const launch = directLaunchOfBatchShim(shimPath, dependencies);
+        expect(launch).not.toBeNull();
+        expect(launch).not.toHaveProperty('environment');
+      });
+
+      describe('under a target that is not a .ps1', () => {
+        const exePath = path.join(directory, 'bin', 'claude.exe');
+        const scriptPath = path.join(directory, 'cli.js');
+
+        it('carries the set into a native program', () => {
+          const dependencies = dependenciesOf(['set "FOO=1"', '"%~dp0\\bin\\claude.exe" %*']);
+          expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({
+            program: exePath,
+            script: null,
+            environment: { FOO: '1' },
+          });
+        });
+
+        it('carries the set into a Node script', () => {
+          const dependencies = dependenciesOf(['set "FOO=1"', 'node "%~dp0\\cli.js" %*']);
+          const launch = directLaunchOfBatchShim(shimPath, dependencies);
+          expect(launch?.script).toBe(scriptPath);
+          expect(launch?.environment).toEqual({ FOO: '1' });
+        });
+
+        it('starts a native program without what it cannot carry, and refuses nothing', () => {
+          const dependencies = dependenciesOf(['set /a FOO=1', '"%~dp0\\bin\\claude.exe" %*']);
+          const launch = directLaunchOfBatchShim(shimPath, dependencies);
+          expect(launch).toEqual({ program: exePath, script: null });
+          expect(launch).not.toHaveProperty('environment');
+        });
+      });
+
+      // The two shims below are the published generator texts (see the headers in
+      // tests/fixtures/npm-shim-fixtures.ts) with one user line added. They stand in for a live
+      // capture of the reporting user's shim, which is not available.
+      describe('over a published generator text with one user line added', () => {
+        it('carries a user SET placed after pnpm\'s SETLOCAL', () => {
+          const [firstLine, ...rest] = pnpmPs1CmdShim(ps1Target).split('\r\n');
+          expect(firstLine).toBe('@SETLOCAL');
+          const shim = [firstLine, '@SET "ANTHROPIC_BASE_URL=https://proxy.invalid"', ...rest].join('\r\n');
+          const launch = directLaunchOfBatchShim(shimPath, { readFile: () => shim, fileExists: () => true, environment: {} });
+          expect(launch?.environment).toEqual({ ANTHROPIC_BASE_URL: 'https://proxy.invalid' });
+        });
+
+        it('refuses a user SET placed after npm\'s find_dp0 call, since npm\'s shim jumps first', () => {
+          const lines = npmCmdShim(ps1Target, { program: 'pwsh' }).split('\r\n');
+          const callIndex = lines.indexOf('CALL :find_dp0');
+          expect(callIndex).toBeGreaterThan(0);
+          lines.splice(callIndex + 1, 0, 'SET "ANTHROPIC_BASE_URL=https://proxy.invalid"');
+          const shim = lines.join('\r\n');
+          const dependencies = { readFile: () => shim, fileExists: () => true, environment: {} };
+          expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+          expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+            gaveUp: 'target_ps1',
+            ps1: 'own_variable',
+            variable: 'conditional',
+            variableName: 'other',
+          });
+        });
+      });
+
+      describe.runIf(process.platform === 'win32')('with the shim in a drive root or named with forward slashes', () => {
+        it('reads the folder of a drive-root shim with one backslash after the drive', () => {
+          const shim = ['@echo off', 'set "PATH=%~dp0bin;%PATH%"', `${trampolineLine} %*`, ''].join('\r\n');
+          const launch = directLaunchOfBatchShim('C:\\claude.cmd', {
+            readFile: () => shim,
+            fileExists: () => true,
+            environment: { Path: 'C:\\Windows' },
+          });
+          expect(launch?.environment).toEqual({ Path: 'C:\\bin;C:\\Windows' });
+        });
+
+        it('reads a forward-slash shim path as backslashes in the folder', () => {
+          const shim = ['@echo off', 'set "HERE=%~dp0"', `${trampolineLine} %*`, ''].join('\r\n');
+          const launch = directLaunchOfBatchShim('C:/tools/claude.cmd', {
+            readFile: () => shim,
+            fileExists: () => true,
+            environment: {},
+          });
+          expect(launch?.environment).toEqual({ HERE: 'C:\\tools\\' });
+        });
+      });
+
+      it('reads the generator\'s own SETs inside blocks as before, carrying nothing', () => {
+        const dependencies = { readFile: () => pnpmPs1CmdShim(ps1Target), fileExists: () => true, environment: {} };
+        const launch = directLaunchOfBatchShim(shimPath, dependencies);
+        expect(launch).not.toBeNull();
+        expect(launch).not.toHaveProperty('environment');
+      });
     });
 
     it('refuses one behind a shim that sets NODE_PATH, since the script may start node', () => {
@@ -885,10 +1162,24 @@ describe('directLaunchOfBatchShim', () => {
       });
     });
 
-    it('drops an inner wrapper\'s direct start when an outer shim sets a variable of its own', () => {
+    it('carries an outer shim\'s variable into an inner wrapper\'s direct start', () => {
       const exeTarget = 'C:\\tools\\claude.exe';
       const dependencies = filesOf({
         [shimPath]: `@echo off\r\nset "CLAUDE_CONFIG_DIR=C:\\cfg"\r\n"%~dp0node_modules\\.bin\\claude.cmd" %*\r\n`,
+        [innerShimPath]: `@echo off\r\n"${exeTarget}" %*\r\n`,
+        [exeTarget]: '',
+      });
+      expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({
+        program: exeTarget,
+        script: null,
+        environment: { CLAUDE_CONFIG_DIR: 'C:\\cfg' },
+      });
+    });
+
+    it('drops an inner wrapper\'s direct start when an outer shim sets a variable it cannot carry', () => {
+      const exeTarget = 'C:\\tools\\claude.exe';
+      const dependencies = filesOf({
+        [shimPath]: `@echo off\r\nif defined CI set "CLAUDE_CONFIG_DIR=C:\\cfg"\r\n"%~dp0node_modules\\.bin\\claude.cmd" %*\r\n`,
         [innerShimPath]: `@echo off\r\n"${exeTarget}" %*\r\n`,
         [exeTarget]: '',
       });
@@ -897,6 +1188,8 @@ describe('directLaunchOfBatchShim', () => {
         shape: 'absolute_path',
         target: 'present',
         targetKind: 'exe',
+        variable: 'conditional',
+        variableName: 'other',
       });
     });
 

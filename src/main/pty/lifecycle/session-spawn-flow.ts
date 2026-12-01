@@ -26,7 +26,7 @@ import { traceTerminal } from '../terminal-trace';
 import { planRemoteSpawn } from '../spawn/remote-spawn';
 import { localPathToHost, placeFromStored } from '../../agent/shared/cli-target';
 import { remoteTranscriptSource, type RemoteSessionRegistration } from '../../remote/remote-session-relay';
-import { batchShimGiveUpDetailOf, directLaunchOfBatchShim } from '../../agent/shared/npm-shim-target';
+import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, directLaunchOfBatchShim } from '../../agent/shared/npm-shim-target';
 import { buildTypedLaunch, launchRefusal, type TypedLaunch, type TypedLaunchInput } from '../spawn/typed-launch';
 import { accountHomeEnvOf } from '../spawn/account-home-env';
 import { sessionManagerReporter } from '../session-manager-report';
@@ -221,17 +221,36 @@ function adapterNameOf(parser: AgentParser): string | null {
 }
 
 /**
+ * The adapter's variables with the ones a `.cmd` head's chain sets on top. A name
+ * the chain sets replaces the adapter's in any case, as Windows matches names, so
+ * the PTY never gets `PATH` and `Path` side by side.
+ */
+function withShimEnvironment(
+  adapterEnv: Record<string, string> | undefined,
+  shimEnvironment: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const shimNames = new Set(Object.keys(shimEnvironment).map((name) => name.toUpperCase()));
+  const result: Record<string, string> = {};
+  for (const [name, value] of Object.entries(adapterEnv ?? {})) {
+    if (!shimNames.has(name.toUpperCase())) result[name] = value;
+  }
+  return { ...result, ...shimEnvironment };
+}
+
+/**
  * What `buildTypedLaunch` needs for this spawn. The session's folder comes from
  * its output paths; a session with neither (a raw `SESSION_SPAWN`) has none.
  */
 function typedLaunchInput(input: SpawnSessionInput, command: string, shell: string): TypedLaunchInput {
   const outputPath = input.statusOutputPath || input.eventsOutputPath;
+  // Built only for a `.cmd` head, and once however often the launch asks.
+  let shimEnvironment: Record<string, string> | null = null;
   return {
     command,
     shell,
     platform: process.platform,
     sessionDirectory: outputPath ? path.dirname(outputPath) : null,
-    batchShimLaunch: directLaunchOfBatchShim,
+    batchShimLaunch: (shimPath) => directLaunchOfBatchShim(shimPath, { environment: (shimEnvironment ??= batchShimEnvironmentOf(input.env)) }),
     // An account's home variable, set again after the shell's startup files (Sentry DESKTOP-4R).
     reassertEnv: accountHomeEnvOf(input),
     // Only an agent's line moves off a `.cmd` head for an operator cmd would act on (DESKTOP-4Z).
@@ -345,7 +364,7 @@ export async function performSpawn(
       shell,
       platform: remotePlan ? 'linux' : process.platform,
       typedLaunch,
-      shimGiveUpDetailOf: batchShimGiveUpDetailOf,
+      shimGiveUpDetailOf: (shimPath) => batchShimGiveUpDetailOf(shimPath, { environment: batchShimEnvironmentOf(input.env) }),
     });
     if (refusal) throw refusal;
   }
@@ -415,7 +434,15 @@ export async function performSpawn(
   // process.env. Setting it universally is harmless: hook-bridge-based
   // adapters ignore the env var. Not for a remote session: the path is a file on THIS computer,
   // and the host's hooks publish into their own inbox, which the helper relays back.
-  let spawnEnv: Record<string, string> = { ...(input.env ?? {}) };
+  // A launch that starts a `.cmd` head's target directly carries the variables
+  // the shim's chain would have set (Sentry DESKTOP-3Y on 0.66.0). After the
+  // adapter's, as through the shim, whose `SET` runs after the PTY's environment;
+  // before the task tag and `buildSpawnEnv`, so the tag still wins and the whole
+  // environment passes through `childProcessEnv`. The shell holds them for the
+  // session, as it holds `launch.cmd`'s `PATHEXT` line. A launcher that cannot
+  // be written below is typed through the shim instead, which sets them again.
+  const shimEnvironment = typedLaunch?.environment ?? {};
+  let spawnEnv = withShimEnvironment(input.env, shimEnvironment);
   if (input.eventsOutputPath && !remotePlan) {
     spawnEnv.KANGENTIC_EVENTS_PATH = input.eventsOutputPath;
   }
@@ -455,7 +482,7 @@ export async function performSpawn(
   // A remote session sends the plan's environment as it is: `buildSpawnEnv` would merge in main's
   // whole environment, and the helper layers a spawn's variables OVER the host's own, so main's
   // PATH, HOME and TEMP would replace the host's.
-  const cleanEnv = remotePlan ? remotePlan.env : buildSpawnEnv(spawnEnv);
+  const cleanEnv = remotePlan ? remotePlan.env : buildSpawnEnv(spawnEnv, process.platform, new Set(Object.keys(shimEnvironment)));
 
   // Validate cwd + resolve any Windows cwd fixup command. See pty-spawn.ts. A remote session's cwd
   // is a folder on the host: tested against this computer's disk it would not exist, and be
@@ -739,6 +766,7 @@ export async function performSpawn(
     ...(input.mintedAgentSessionId && input.agentSessionId ? { mintedAgentSessionId: true } : {}),
     agentCliVersion: input.agentCliVersion ?? null,
     agentCliPath: input.agentCliPath ?? null,
+    adapterEnv: input.env ?? null,
     eventsOutputPath: input.eventsOutputPath || null,
     resumeEvidence: input.resumeEvidence ?? null,
   };

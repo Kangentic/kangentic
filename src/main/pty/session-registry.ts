@@ -243,6 +243,13 @@ export interface ManagedSession {
    */
   agentCliPath?: string | null;
   /**
+   * The adapter's own variables for this spawn (`SpawnSessionInput.env`). Main-side only,
+   * like `agentCliPath`, and never sent: a launch report reads the head's `.cmd` shim
+   * again against main's environment with these on top, the one its launch read
+   * (`batchShimEnvironmentOf`), so a `%NAME%` only the adapter sets is not misread as unknown.
+   */
+  adapterEnv?: Readonly<Record<string, string>> | null;
+  /**
    * The events file the spawn handed the agent's hooks (`KANGENTIC_EVENTS_PATH`).
    * Main-side only: the session-id report asks the adapter whether its hook layer
    * loaded beside it (`sessionId.hookLoadEvidence`), never sends the path.

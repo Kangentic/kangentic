@@ -234,8 +234,12 @@ blocks its `.ps1` or the sibling is missing. So:
    `node_modules\.bin\<name>.cmd`) is read through, up to `MAX_SHIM_HOPS` shims, and the launch
    starts what the last one starts (Sentry DESKTOP-3Y). A shim whose target is a `.ps1` starts the
    PowerShell the shim names, with the shim's own flags, when its text names one such start and no
-   shim of the chain sets `NODE_PATH` or a variable of its own. Any other `.ps1` shim is still
-   refused (the same issue again, on 0.60.0). A wrapper that quotes its target in full (scoop's, or
+   shim of the chain sets `NODE_PATH` or a variable of its own that cannot be carried. Any other
+   `.ps1` shim is still refused (the same issue again, on 0.60.0). A variable the chain sets for what
+   it starts is carried: the launch returns it (`TypedLaunch.environment`), and `performSpawn` puts it
+   on the PTY's environment after the adapter's and before the task tag and `buildSpawnEnv`, which
+   keeps a `CLAUDE_CODE_*` it names (the same issue again, on 0.66.0; what is carried is in
+   [Shells and paths](../../platforms/shells-and-paths.md)). A wrapper that quotes its target in full (scoop's, or
    a hand-written `"C:\tools\claude\claude.exe" %*`) starts that `.exe`, Node script or `.ps1`
    when its line says exactly what it starts, and is refused otherwise (the same issue again, on
    0.65.0; see [Shells and paths](../../platforms/shells-and-paths.md)). The shim refusal is reported, unlike a

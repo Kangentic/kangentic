@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { childProcessEnv } from '../../shared/child-env';
 
 /**
  * Reads the target script out of an npm shim, so detection can tell a live
@@ -161,6 +162,12 @@ export interface BatchShimLaunch {
   programArguments?: string[];
   /** The script the program runs, or null when the target is itself a program. */
   script: string | null;
+  /**
+   * The variables the shim chain sets for what it starts (`chainVariablesAfter`),
+   * with their references expanded, which a direct start must set too. Absent
+   * when the chain sets none of its own.
+   */
+  environment?: Record<string, string>;
 }
 
 /**
@@ -188,8 +195,8 @@ export type BatchShimGiveUp =
   /**
    * The target is a `.ps1` script, and the shim does not hand it to one
    * PowerShell this can start in its place (`powerShellLaunchOf`), or a shim
-   * of the chain sets a variable of its own (`setsVariableOfItsOwn`).
-   * `BatchShimPs1Refusal` says which.
+   * of the chain sets a variable of its own that cannot be carried
+   * (`chainVariablesAfter`). `BatchShimPs1Refusal` says which.
    */
   | 'target_ps1'
   /** The target has no extension, such as the sh script cmd-shim hands to `sh`. */
@@ -204,10 +211,10 @@ export type BatchShimGiveUp =
   | 'node_path'
   /**
    * A wrapper that quotes its program or script in full, and that sets a
-   * variable of its own, or is reached through a shim that sets one, or runs
-   * any other command beside its start (a `call`, a `cd`, an `if`). A direct
-   * start would drop it. A `.ps1` target with a variable set says
-   * `target_ps1` with `own_variable` instead.
+   * variable of its own that cannot be carried, or is reached through a shim
+   * that sets one, or runs any other command beside its start (a `call`, a
+   * `cd`, an `if`). A direct start would drop it. A `.ps1` target with such a
+   * variable says `target_ps1` with `own_variable` instead.
    */
   | 'own_setup';
 
@@ -262,7 +269,10 @@ export type BatchShimShape =
  * PowerShell its shim names.
  */
 export type BatchShimPs1Refusal =
-  /** A shim of the chain sets a variable of its own (`setsVariableOfItsOwn`), which a direct start would drop. */
+  /**
+   * A shim of the chain sets a variable of its own that cannot be carried into
+   * the direct start (`chainVariablesAfter`). `BatchShimVariableShape` says why.
+   */
   | 'own_variable'
   /** No line hands the arguments on to the script. */
   | 'no_start_line'
@@ -286,9 +296,36 @@ export type BatchShimPs1Refusal =
   | 'program_missing';
 
 /**
+ * Why the first `SET` of a shim's own could not be carried into a direct start
+ * (`chainVariablesAfter`), as a fixed word and never the shim's text. Sent as
+ * the `batch_shim_variable` tag: Sentry DESKTOP-3Y recurred on 0.66.0 as
+ * `target_ps1` with `own_variable`, which could not say which `SET` blocked it.
+ */
+export type BatchShimVariableShape =
+  /** In a block, an `IF` or `FOR`, after `&&` or `||`, or after a jump (`GOTO`, `CALL :label`, a label, `EXIT`). */
+  | 'conditional'
+  /** A `SET /A` or `SET /P`. */
+  | 'switch'
+  /** A value with a `!`, which delayed expansion would replace. */
+  | 'delayed_expansion'
+  /** A value with a `%` reference this cannot know: `%1`, `%~f0`, `%NAME:a=b%`, or a name set nowhere. */
+  | 'unresolved_reference'
+  /**
+   * A value with a `^` or an inner `"`, an empty one (which unsets the variable), a bare one with a `<` or
+   * `>` (a redirection) or ended by a block's parenthesis, a pipe, a name with a space, `%`, `!` or `^`, a
+   * `SET` another command runs (`CALL SET`), or a `dp0` set to anything but the shim's folder.
+   */
+  | 'other';
+
+/** Whether the variable that could not be carried is `PATH`, the one thing a report says of its name. */
+export type BatchShimVariableName = 'path' | 'other';
+
+/**
  * Why a shim was not read past, with the shape of one that did not parse and
  * the refusal of a `.ps1`. An `absolute_path` wrapper adds whether the target
  * it quotes is on disk and what kind of file it is, when its path holds no `%`.
+ * A give-up for a `SET` that could not be carried adds its shape and whether
+ * it sets `PATH`.
  */
 export interface BatchShimGiveUpDetail {
   gaveUp: BatchShimGiveUp;
@@ -296,6 +333,8 @@ export interface BatchShimGiveUpDetail {
   ps1?: BatchShimPs1Refusal;
   target?: 'present' | 'missing';
   targetKind?: BatchShimTargetKind;
+  variable?: BatchShimVariableShape;
+  variableName?: BatchShimVariableName;
 }
 
 type BatchShimOutcome = { launch: BatchShimLaunch } | BatchShimGiveUpDetail;
@@ -340,23 +379,360 @@ const GENERATOR_VARIABLES = new Set(['dp0', '_prog', 'pathext', 'node_path']);
  */
 const BATCH_SET = String.raw`(?:^|[\s&|(@])SET\s+(?:\/[AP]\s+)?"?`;
 
-/** Every variable a batch file sets. Group 1 is the name, which may hold anything but `=` (`MY-VAR`). */
-const BATCH_ASSIGNMENT = new RegExp(`${BATCH_SET}([^=\\s"]+)=`, 'gim');
+/**
+ * A `SET` inside another command's text (`if defined X set FOO=1`, `call set
+ * FOO=1`). Group 1 is the name. Unlike `BATCH_SET` it never matches at the start,
+ * since the command it reads is not itself a `SET`.
+ */
+const EMBEDDED_BATCH_SET = /\sSET\s+(?:\/[AP]\s*)?"?([^=\s"]+)=/gi;
+
+/** Every `SET` of a whole shim, wherever it sits. Group 1 is the name. */
+const ANY_BATCH_SET = new RegExp(`${BATCH_SET}([^=\\s"]+)=`, 'gim');
 
 /** A Windows path that names its drive or its share, so it is the same file from any folder on any drive. */
 const FULLY_QUALIFIED_WINDOWS_PATH = /^(?:[a-z]:[\\/]|[\\/]{2})/i;
 
 /**
- * Whether a shim sets a variable its generator would not. A wrapper that sets
- * one (an endpoint, a config folder, pnpm's `PATH` prepend) means it for what
- * it starts, and a direct start would run without it and say nothing. Asked of
- * every shim of a chain, since each inherits the one before it.
+ * The variables a chain of shims has set for what it starts, so far, or the
+ * first `SET` of its own that could not be carried. Each shim inherits the one
+ * before it, so the state passes from hop to hop.
  */
-function setsVariableOfItsOwn(content: string, generatorVariables: ReadonlySet<string> = GENERATOR_VARIABLES): boolean {
-  for (const match of content.matchAll(BATCH_ASSIGNMENT)) {
-    if (!generatorVariables.has(match[1].toLowerCase())) return true;
+type ChainVariables =
+  | { environment: Record<string, string> }
+  | { refused: BatchShimVariableShape; name: BatchShimVariableName };
+
+/** A chain that has set nothing yet. */
+const NO_CHAIN_VARIABLES: ChainVariables = { environment: {} };
+
+/** One command of a batch line, between the characters that end commands. */
+interface BatchCommand {
+  /** The command's text, the separators around it left out. Leading space is kept. */
+  text: string;
+  /** What ended the command before it: nothing at the start of the line, `&`, `&&`, `|`, `||`, `(` or `)`. */
+  after: string;
+  /** What ends this command, the same way, or nothing at the end of the line. */
+  before: string;
+  /** How many parenthesized blocks the command sits inside. */
+  depth: number;
+}
+
+/**
+ * The commands of a batch line, split where cmd ends one: an `&`, `&&`, `|` or
+ * `||`, and a `(` or `)` that opens or closes a block. Nothing inside quotes
+ * ends a command, and neither does a character a `^` escapes. `depth` is the
+ * block depth the line starts at, carried from the line before it.
+ */
+function batchCommandsOf(line: string, depth: number): { commands: BatchCommand[]; depth: number } {
+  const commands: BatchCommand[] = [];
+  let currentDepth = depth;
+  let commandStart = 0;
+  let commandDepth = depth;
+  let after = '';
+  let quoted = false;
+  const endCommand = (end: number, separator: string, nextStart: number): void => {
+    commands.push({ text: line.slice(commandStart, end), after, before: separator, depth: commandDepth });
+    after = separator;
+    commandStart = nextStart;
+  };
+  for (let index = 0; index < line.length; index++) {
+    const character = line[index];
+    if (character === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (quoted) continue;
+    if (character === '^') {
+      index += 1;
+      continue;
+    }
+    if (character === '&' || character === '|') {
+      const doubled = line[index + 1] === character;
+      const separator = doubled ? `${character}${character}` : character;
+      endCommand(index, separator, index + separator.length);
+      commandDepth = currentDepth;
+      if (doubled) index += 1;
+    } else if (character === '(') {
+      endCommand(index, '(', index + 1);
+      currentDepth += 1;
+      commandDepth = currentDepth;
+    } else if (character === ')') {
+      endCommand(index, ')', index + 1);
+      currentDepth = Math.max(0, currentDepth - 1);
+      commandDepth = currentDepth;
+    }
   }
-  return false;
+  commands.push({ text: line.slice(commandStart), after, before: '', depth: commandDepth });
+  return { commands, depth: currentDepth };
+}
+
+/** An entry of `environment` whose name matches without case, as Windows matches names. */
+function entryIgnoringCase(environment: Record<string, string | undefined>, name: string): [string, string] | null {
+  const wanted = name.toLowerCase();
+  for (const [key, value] of Object.entries(environment)) {
+    if (key.toLowerCase() === wanted && value !== undefined) return [key, value];
+  }
+  return null;
+}
+
+/**
+ * A `SET` value with its references replaced as cmd replaces them, or the
+ * shape that stops it. `%~dp0` and `%dp0%` are the shim's folder with its
+ * separator, `%%` is `%`, and a plain `%NAME%` is the value the chain set it to
+ * or, failing that, the inherited one, both matched without case. Anything else
+ * with a `%` (`%1`, `%~f0`, `%PATH:a=b%`, a name set nowhere) cannot be known.
+ */
+function expandedSetValue(
+  value: string,
+  shimFolder: string,
+  lookup: (name: string) => string | null,
+): { value: string } | { refused: BatchShimVariableShape } {
+  if (value.includes('!')) return { refused: 'delayed_expansion' };
+  if (value.includes('^') || value.includes('"')) return { refused: 'other' };
+  let expanded = '';
+  let index = 0;
+  while (index < value.length) {
+    const percent = value.indexOf('%', index);
+    if (percent === -1) {
+      expanded += value.slice(index);
+      break;
+    }
+    expanded += value.slice(index, percent);
+    if (value[percent + 1] === '%') {
+      expanded += '%';
+      index = percent + 2;
+      continue;
+    }
+    if (value.slice(percent, percent + 5).toLowerCase() === '%~dp0') {
+      expanded += shimFolder;
+      index = percent + 5;
+      continue;
+    }
+    const closing = value.indexOf('%', percent + 1);
+    const name = closing === -1 ? '' : value.slice(percent + 1, closing);
+    if (!/^[^\s%:~*\d][^%:]*$/.test(name)) return { refused: 'unresolved_reference' };
+    const resolved = name.toLowerCase() === 'dp0' ? shimFolder : lookup(name);
+    if (resolved === null) return { refused: 'unresolved_reference' };
+    expanded += resolved;
+    index = closing + 1;
+  }
+  return { value: expanded };
+}
+
+/** What a `SET` command assigns, as written. */
+interface SetAssignment {
+  name: string;
+  value: string;
+  /** It has a `/A` or `/P` switch. */
+  switched: boolean;
+  /** It is the `SET "NAME=value"` form, whose value runs to the last quote. */
+  quotedValue: boolean;
+}
+
+/** What a `SET` command assigns, or null when it assigns nothing. */
+function setCommandOf(command: string): SetAssignment | null {
+  const rest = command.replace(/^set\s*/i, '');
+  const switched = rest.startsWith('/');
+  const assignment = switched ? rest.replace(/^\/\w*\s*/, '') : rest;
+  if (assignment.startsWith('"')) {
+    const inner = assignment.slice(1);
+    const equals = inner.indexOf('=');
+    if (equals <= 0) return null;
+    const closing = assignment.lastIndexOf('"');
+    // `equals` counts from after the opening quote, so the value starts past that quote and the `=`.
+    const valueStart = equals + 2;
+    // An opening quote with no closing one: cmd's value runs to the end, which this does not repeat.
+    const value = closing === 0 ? '"' : assignment.slice(valueStart, closing);
+    return { name: inner.slice(0, equals), value, switched, quotedValue: true };
+  }
+  const equals = assignment.indexOf('=');
+  if (equals <= 0) return null;
+  return { name: assignment.slice(0, equals), value: assignment.slice(equals + 1), switched, quotedValue: false };
+}
+
+/**
+ * The variables a shim sets for what it starts, added to what the chain set
+ * before it, or the shape of the first one that cannot be carried. A wrapper
+ * that sets one (an endpoint, a config folder, a `PATH` prepend) means it for
+ * what it starts, so a direct start carries it rather than run without it
+ * (Sentry DESKTOP-3Y on 0.66.0, a Claude `.cmd` that sets one before its `.ps1`).
+ *
+ * Read in the shim's order, up to the command that starts its program; a `SET`
+ * after it runs once the program has exited. A name on the generator's list is
+ * skipped first, whatever its shape, since npm's and pnpm's own sit in blocks.
+ * Carried only where the text says exactly what cmd would set:
+ * - a `SET NAME=value` or `SET "NAME=value"` at the top level: not in a block,
+ *   not in an `IF` or `FOR` (its command or one before it on the line), not
+ *   after `&&` or `||`, and not after a `GOTO`, a `CALL :label`, a label or an
+ *   `EXIT`, since a jump may skip it (`conditional`). npm's shim jumps before
+ *   its own `SET`s, so one a user added there refuses. A text scan cannot
+ *   follow the jump. For the same reason a jump before the start refuses any
+ *   `SET` written after the start, which a `CALL :label` may run first;
+ * - with no `/A` or `/P` (`switch`);
+ * - a value whose references are known (`expandedSetValue`): no `!`
+ *   (`delayed_expansion`), no reference this cannot resolve, a generator's own
+ *   variable included (`unresolved_reference`), no `^` or inner `"`, which cmd
+ *   would rewrite, no `<` or `>` in a bare value, which cmd reads as a
+ *   redirection, and not empty, which unsets the variable (`other`). References
+ *   on one line are read as they stood when the line began, as cmd expands a
+ *   line at once.
+ *
+ * A `SET` run by another command (`CALL SET`) refuses as `other`, and so does a
+ * `dp0` set to anything but `%~dp0`, since `%dp0%` is read as the shim's folder.
+ *
+ * An `ENDLOCAL` drops what was set since its `SETLOCAL`, as cmd does. The name
+ * takes the spelling the inherited environment gives it (`Path`), so it replaces
+ * that variable rather than add a second one beside it.
+ */
+function chainVariablesAfter(
+  shim: { path: string; content: string },
+  before: ChainVariables,
+  generatorVariables: ReadonlySet<string>,
+  inherited: Record<string, string | undefined>,
+): ChainVariables {
+  if ('refused' in before) return before;
+  const environment = { ...before.environment };
+  const shimFolder = batchShimFolderOf(shim.path);
+  const lines = batchLinesOf(shim.content).map((line) => line.trimStart());
+  const programLineIndex = programLinesOf(lines).at(-1)?.index;
+  const lastLine = programLineIndex ?? lines.length - 1;
+  const setlocalStack: Array<Record<string, string>> = [];
+  let depth = 0;
+  let jumped = false;
+
+  for (let lineIndex = 0; lineIndex <= lastLine && lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex];
+    if (COMMENT_LINE.test(line)) continue;
+    if (/^@?\s*:[^\s:]/.test(line)) {
+      jumped = true;
+      continue;
+    }
+    const isProgramLine = lineIndex === programLineIndex;
+    const lineText = isProgramLine ? line.slice(0, line.lastIndexOf('%*')) : line;
+    const split = batchCommandsOf(lineText, depth);
+    depth = split.depth;
+    // The start itself is the program line's last command; only what runs before it counts.
+    const commands = isProgramLine ? split.commands.slice(0, -1) : split.commands;
+    const atLineStart = { ...environment };
+    // A generator's own variable is skipped where it is set, so what it holds is not known.
+    const lookup = (name: string): string | null =>
+      generatorVariables.has(name.toLowerCase())
+        ? null
+        : (entryIgnoringCase(atLineStart, name)?.[1] ?? entryIgnoringCase(inherited, name)?.[1] ?? null);
+    let lineConditional = false;
+
+    for (const command of commands) {
+      const text = command.text.trimStart().replace(/^@+\s*/, '');
+      const word = (/^[^\s]*/.exec(text)?.[0] ?? '').toLowerCase();
+      if (word === 'rem' || text.startsWith('::')) break;
+      if (word === 'if' || word === 'for' || word === 'else') {
+        lineConditional = true;
+        // `if not exist x exit /b 1` may end the shim before what follows.
+        if (/\s(?:goto|exit|call\s+:)/i.test(text)) jumped = true;
+        const embedded = ownEmbeddedSetOf(text, generatorVariables);
+        if (embedded !== null) return { refused: 'conditional', name: variableNameOf(embedded) };
+        continue;
+      }
+      if (word === 'setlocal') {
+        setlocalStack.push({ ...environment });
+        continue;
+      }
+      if (word === 'endlocal') {
+        const restored = setlocalStack.pop();
+        if (restored) {
+          for (const key of Object.keys(environment)) delete environment[key];
+          Object.assign(environment, restored);
+        }
+        continue;
+      }
+      if (word === 'goto' || word === 'exit' || /^call\s+:/i.test(text)) {
+        jumped = true;
+        continue;
+      }
+      // `SET/A` and `SET"NAME=value"` need no space after the word.
+      if (!/^set(?:\s|\/|")/i.test(text)) {
+        // `CALL SET` sets a variable too, after a second expansion this does not repeat. A
+        // `FOR`'s `DO SET` reaches here as the command after its parenthesis, and is conditional.
+        const embedded = ownEmbeddedSetOf(text, generatorVariables);
+        const runsConditionally = lineConditional || jumped || command.depth > 0;
+        if (embedded !== null) return { refused: runsConditionally ? 'conditional' : 'other', name: variableNameOf(embedded) };
+        continue;
+      }
+      const assignment = setCommandOf(text);
+      if (assignment === null) continue;
+      if (generatorVariables.has(assignment.name.toLowerCase())) {
+        if (assignment.name.toLowerCase() === 'dp0' && assignment.value.toLowerCase() !== '%~dp0') return { refused: 'other', name: 'other' };
+        continue;
+      }
+      const name = variableNameOf(assignment.name);
+      const refusal = refusalOfSet(assignment, command, lineConditional || jumped);
+      if (refusal !== null) return { refused: refusal, name };
+      const expanded = expandedSetValue(assignment.value, shimFolder, lookup);
+      if ('refused' in expanded) return { refused: expanded.refused, name };
+      const spelling = entryIgnoringCase(inherited, assignment.name)?.[0] ?? entryIgnoringCase(environment, assignment.name)?.[0] ?? assignment.name;
+      const previous = entryIgnoringCase(environment, assignment.name);
+      if (previous) delete environment[previous[0]];
+      environment[spelling] = expanded.value;
+    }
+  }
+
+  if (jumped && programLineIndex !== undefined) {
+    const afterStart = lines.slice(programLineIndex + 1).filter((line) => !COMMENT_LINE.test(line)).join('\n');
+    for (const match of afterStart.matchAll(ANY_BATCH_SET)) {
+      if (!generatorVariables.has(match[1].toLowerCase())) return { refused: 'conditional', name: variableNameOf(match[1]) };
+    }
+  }
+  return { environment };
+}
+
+/** `%~dp0` as cmd expands it: the shim's folder, ending in exactly one separator (`C:\` at a drive's root). */
+function batchShimFolderOf(shimPath: string): string {
+  const folder = path.normalize(path.dirname(shimPath));
+  return folder.endsWith(path.sep) ? folder : `${folder}${path.sep}`;
+}
+
+/** The first `SET` of the shim's own inside another command's text, by name, or null. */
+function ownEmbeddedSetOf(text: string, generatorVariables: ReadonlySet<string>): string | null {
+  for (const match of text.matchAll(EMBEDDED_BATCH_SET)) {
+    if (!generatorVariables.has(match[1].toLowerCase())) return match[1];
+  }
+  return null;
+}
+
+/**
+ * Why a `SET` of the shim's own cannot be carried, from where it runs and how
+ * it is written, before its value is read, or null when nothing here stops it.
+ * `runsConditionally` says an `IF`, `FOR` or jump before it may skip it.
+ */
+function refusalOfSet(assignment: SetAssignment, command: BatchCommand, runsConditionally: boolean): BatchShimVariableShape | null {
+  if (runsConditionally || command.depth > 0 || command.after === '&&' || command.after === '||') return 'conditional';
+  if (assignment.switched) return 'switch';
+  // A pipe runs each side in a cmd of its own, so the `SET` never reaches this one.
+  if (command.after === '|' || command.before === '|' || command.before === '||') return 'other';
+  if (!assignment.quotedValue) {
+    // A bare value cut short by a block's parenthesis is not the value cmd sets.
+    if (command.before === '(' || command.before === ')') return 'other';
+    // cmd reads a `<` or `>` in a bare value as a redirection and leaves it out of the value.
+    if (/[<>]/.test(assignment.value)) return 'other';
+  }
+  // A name with a `%`, `!` or `^` in it is expanded or escaped by cmd before it is set.
+  if (assignment.value === '' || /[\s%!^"]/.test(assignment.name)) return 'other';
+  return null;
+}
+
+/** The fixed word a report may carry about a variable's name: `path` for `PATH`, else `other`. */
+function variableNameOf(name: string): BatchShimVariableName {
+  return name.toUpperCase() === 'PATH' ? 'path' : 'other';
+}
+
+/** The `environment` field of a launch: present only when the chain set something to carry. */
+function launchEnvironmentOf(variables: ChainVariables): Pick<BatchShimLaunch, 'environment'> {
+  if ('refused' in variables || Object.keys(variables.environment).length === 0) return {};
+  return { environment: variables.environment };
+}
+
+/** The detail a give-up adds for a `SET` that could not be carried. */
+function variableDetailOf(variables: { refused: BatchShimVariableShape; name: BatchShimVariableName }): Pick<BatchShimGiveUpDetail, 'variable' | 'variableName'> {
+  return { variable: variables.refused, variableName: variables.name };
 }
 
 /**
@@ -405,7 +781,13 @@ function commandBeforeArguments(line: string): string {
   return unquotedCommandsOf(line.slice(0, line.lastIndexOf('%*'))).at(-1) ?? '';
 }
 
-/** The commands of a line, split at each `&` or `|` outside quotes, trimmed. */
+/**
+ * The commands of a line, split at each `&` or `|` outside quotes, trimmed.
+ * Narrower than `batchCommandsOf` on purpose: it only finds the program a line
+ * hands `%*` to, and every shim shape `programLineOf` names is pinned against
+ * this split. `chainVariablesAfter`, which must know what runs before the start
+ * and in which block, uses `batchCommandsOf`.
+ */
 function unquotedCommandsOf(text: string): string[] {
   const commands: string[] = [];
   let commandStart = 0;
@@ -420,6 +802,18 @@ function unquotedCommandsOf(text: string): string[] {
   }
   commands.push(text.slice(commandStart).trim());
   return commands;
+}
+
+/** The lines of a batch file as cmd reads them: a `^` at a line's end joins it to the next. */
+function batchLinesOf(content: string): string[] {
+  return content.replace(/\^\r?\n/g, '').split(/\r?\n/);
+}
+
+/** Every line whose command passes the arguments on (`%*`), comments and `echo` aside, with that command. */
+function programLinesOf(lines: string[]): Array<{ line: string; index: number; command: string }> {
+  return lines
+    .flatMap((line, index) => (line.includes('%*') && !COMMENT_LINE.test(line) ? [{ line, index, command: commandBeforeArguments(line) }] : []))
+    .filter(({ command }) => !NON_PROGRAM_COMMAND.test(command));
 }
 
 /**
@@ -458,13 +852,8 @@ interface AbsoluteProgramLine {
  * shape and the wrapper's start cannot disagree.
  */
 function programLineOf(content: string): { shape: BatchShimShape; absolute?: AbsoluteProgramLine } {
-  const lines = content
-    .replace(/\^\r?\n/g, '')
-    .split(/\r?\n/)
-    .map((line) => line.trim());
-  const programLines = lines
-    .flatMap((line, index) => (line.includes('%*') && !COMMENT_LINE.test(line) ? [{ line, index, command: commandBeforeArguments(line) }] : []))
-    .filter(({ command }) => !NON_PROGRAM_COMMAND.test(command));
+  const lines = batchLinesOf(content).map((line) => line.trim());
+  const programLines = programLinesOf(lines);
   const programLine = programLines.at(-1);
   if (programLine === undefined) return { shape: 'no_program_line' };
   const programCommand = programLine.command;
@@ -611,9 +1000,10 @@ function quotedPathPattern(target: string): RegExp {
  * read further. Otherwise the give-up says whether the target is on disk and
  * what kind of file it is. A target that is not a program, a Node script or a
  * `.ps1` gives up with its kind's word. For the three this could start:
- * - a wrapper whose chain sets a variable of its own gives up `own_setup` (a
- *   `.ps1` says `target_ps1` with `own_variable`), since a direct start would
- *   drop it. The wrapper's own `PATHEXT` or `_prog` counts
+ * - a variable the chain sets for what it starts is carried into the launch
+ *   (`chainVariablesAfter`). One that cannot be carried gives up `own_setup`
+ *   (a `.ps1` says `target_ps1` with `own_variable`), with its shape, since a
+ *   direct start would drop it. The wrapper's own `PATHEXT` or `_prog` counts
  *   (`WRAPPER_GENERATOR_VARIABLES`); a shim before it is judged by npm's and
  *   pnpm's list (`GENERATOR_VARIABLES`), whose shims set those themselves;
  * - a line with anything after its `%*`, or a wrapper with two different
@@ -626,7 +1016,7 @@ function quotedPathPattern(target: string): RegExp {
 function absoluteWrapperOutcome(
   shim: { path: string; content: string },
   wrapper: AbsoluteProgramLine,
-  chain: { setsNodePath: boolean; setsOwnVariable: boolean },
+  chain: { setsNodePath: boolean; variables: ChainVariables },
   fileExists: (candidatePath: string) => boolean,
   environment: Record<string, string | undefined>,
 ): BatchShimOutcome {
@@ -637,10 +1027,11 @@ function absoluteWrapperOutcome(
   const present = fileExists(target);
   const targetDetail = { shape, target: present ? 'present' : 'missing', targetKind } as const;
   if (!present) return { gaveUp: 'target_missing', ...targetDetail };
-  const setsOwnVariable = chain.setsOwnVariable || setsVariableOfItsOwn(shim.content, WRAPPER_GENERATOR_VARIABLES);
+  const variables = chainVariablesAfter(shim, chain.variables, WRAPPER_GENERATOR_VARIABLES, environment);
+  const carried = launchEnvironmentOf(variables);
 
   if (targetKind === 'ps1') {
-    if (setsOwnVariable) return { gaveUp: 'target_ps1', ps1: 'own_variable', ...targetDetail };
+    if ('refused' in variables) return { gaveUp: 'target_ps1', ps1: 'own_variable', ...targetDetail, ...variableDetailOf(variables) };
     const targetPattern = quotedPathPattern(target);
     const powerShell = powerShellLaunchOf(
       { path: shim.path, content: shim.content, targetArgumentsIn: (line) => line.matchAll(targetPattern) },
@@ -650,25 +1041,25 @@ function absoluteWrapperOutcome(
     if ('refused' in powerShell) return { gaveUp: 'target_ps1', ps1: powerShell.refused, ...targetDetail };
     if (chain.setsNodePath) return { gaveUp: 'node_path', ...targetDetail };
     if (!wrapper.nothingElseRuns) return { gaveUp: 'own_setup', ...targetDetail };
-    return { launch: { ...powerShell.launch, script: target } };
+    return { launch: { ...powerShell.launch, script: target, ...carried } };
   }
   if (targetKind === 'batch') return { gaveUp: 'target_batch', ...targetDetail };
   if (targetKind === 'extensionless') return { gaveUp: 'target_extensionless', ...targetDetail };
   if (targetKind === 'other') return { gaveUp: 'target_other', ...targetDetail };
 
-  if (setsOwnVariable) return { gaveUp: 'own_setup', ...targetDetail };
+  if ('refused' in variables) return { gaveUp: 'own_setup', ...targetDetail, ...variableDetailOf(variables) };
   if (!wrapper.singleStart || wrapper.textAfterArguments) return { gaveUp: 'unparsed', ...targetDetail };
   if (!wrapper.nothingElseRuns) return { gaveUp: 'own_setup', ...targetDetail };
   const quotedTarget = `"${target}"`;
   const { commandWords } = wrapper;
   if (targetKind === 'exe') {
     const targetIsProgram = commandWords.length === 1 && commandWords[0] === quotedTarget;
-    return targetIsProgram ? { launch: { program: target, script: null } } : { gaveUp: 'unparsed', ...targetDetail };
+    return targetIsProgram ? { launch: { program: target, script: null, ...carried } } : { gaveUp: 'unparsed', ...targetDetail };
   }
   const scriptBehindProgram = commandWords.length === 2 && commandWords[1] === quotedTarget;
   const node = scriptBehindProgram ? wrapperNodeOf(commandWords[0], shim.path, fileExists) : null;
   if (node === null) return { gaveUp: 'unparsed', ...targetDetail };
-  return chain.setsNodePath ? { gaveUp: 'node_path', ...targetDetail } : { launch: { program: node, script: target } };
+  return chain.setsNodePath ? { gaveUp: 'node_path', ...targetDetail } : { launch: { program: node, script: target, ...carried } };
 }
 
 /**
@@ -728,7 +1119,8 @@ function programPathInFull(spelling: string, environment: Record<string, string 
  * quoting or holds a `/`, anything of the shim's own after the script on a
  * line that passes the arguments on (an argument, a second command), and a
  * script inside a longer quoted string. A shim that sets a variable of its own
- * never gets here: the caller refuses it first, for the whole chain.
+ * that cannot be carried never gets here: the caller refuses it first, for the
+ * whole chain (`chainVariablesAfter`).
  */
 function powerShellLaunchOf(
   shim: {
@@ -807,9 +1199,14 @@ function powerShellLaunchOf(
  * the shim gives it (`powerShellLaunchOf`). Sentry DESKTOP-3Y, on 0.60.0, was a
  * `claude.cmd` that runs a `.ps1`: every launch past cmd's typed budget was
  * refused, on each restart. A `NODE_PATH` set ahead of it gives up as for a
- * Node script, since the `.ps1` may start node. A shim of the chain that sets
- * a variable of its own gives up too, which a direct start would drop
- * (`setsVariableOfItsOwn`). That check is for a `.ps1` target only.
+ * Node script, since the `.ps1` may start node.
+ *
+ * A variable a shim of the chain sets for what it starts is carried into the
+ * launch's `environment` (`chainVariablesAfter`), which the spawn puts on the
+ * PTY. Sentry DESKTOP-3Y recurred on 0.66.0 as a Claude `.cmd` that sets one
+ * before its `.ps1`, when any such variable gave up. One that cannot be carried
+ * still gives up for a `.ps1` target, with its shape. Any other target starts
+ * without the chain's variables then, as it always did.
  *
  * A target that is itself a `.cmd` or `.bat` shim is read in turn, up to
  * `MAX_SHIM_HOPS` shims, and the launch is what the last one starts. A batch
@@ -826,19 +1223,19 @@ function batchShimLaunchOutcome(
   shimPath: string,
   dependencies: NpmShimTargetDependencies = {},
 ): BatchShimOutcome {
-  return shimChainOutcome(shimPath, dependencies, { hop: 1, nodePathSet: false, ownVariableSet: false });
+  return shimChainOutcome(shimPath, dependencies, { hop: 1, nodePathSet: false, variables: NO_CHAIN_VARIABLES });
 }
 
 /**
  * One step of `batchShimLaunchOutcome`'s walk down a chain of shims. `hop` is
  * this shim's place in the chain, the outermost being 1. `nodePathSet` says a
- * shim before it set `NODE_PATH`, and `ownVariableSet` that one set a variable
- * of its own.
+ * shim before it set `NODE_PATH`, and `variables` what the shims before it set
+ * for what they start, or the first that could not be carried.
  */
 function shimChainOutcome(
   shimPath: string,
   dependencies: NpmShimTargetDependencies,
-  chain: { hop: number; nodePathSet: boolean; ownVariableSet: boolean },
+  chain: { hop: number; nodePathSet: boolean; variables: ChainVariables },
 ): BatchShimOutcome {
   const fileExists = dependencies.fileExists ?? fs.existsSync;
   const readFile = dependencies.readFile ?? readShimFromDisk;
@@ -850,7 +1247,7 @@ function shimChainOutcome(
     return { gaveUp: 'unreadable' };
   }
   const setsNodePath = chain.nodePathSet || content.toUpperCase().includes('NODE_PATH');
-  const setsOwnVariable = chain.ownVariableSet || setsVariableOfItsOwn(content);
+  const environment = dependencies.environment ?? process.env;
   try {
     const relativeTarget = parseNpmShimTarget(content);
     const target = relativeTarget === null ? null : underShimFolder(shimPath, relativeTarget);
@@ -861,33 +1258,47 @@ function shimChainOutcome(
       return absoluteWrapperOutcome(
         { path: shimPath, content },
         programLine.absolute,
-        { setsNodePath, setsOwnVariable },
+        { setsNodePath, variables: chain.variables },
         fileExists,
-        dependencies.environment ?? process.env,
+        environment,
       );
     }
+    const variables = chainVariablesAfter({ path: shimPath, content }, chain.variables, GENERATOR_VARIABLES, environment);
+    const carried = launchEnvironmentOf(variables);
     if (!fileExists(target)) return { gaveUp: 'target_missing' };
-    if (/\.exe$/i.test(target)) return { launch: { program: target, script: null } };
+    if (/\.exe$/i.test(target)) return { launch: { program: target, script: null, ...carried } };
     if (isWindowsBatchShim(target)) {
       if (chain.hop >= MAX_SHIM_HOPS) return { gaveUp: 'target_batch' };
-      return shimChainOutcome(target, dependencies, { hop: chain.hop + 1, nodePathSet: setsNodePath, ownVariableSet: setsOwnVariable });
+      return shimChainOutcome(target, dependencies, { hop: chain.hop + 1, nodePathSet: setsNodePath, variables });
     }
     if (/\.ps1$/i.test(target)) {
-      if (setsOwnVariable) return { gaveUp: 'target_ps1', ps1: 'own_variable' };
+      if ('refused' in variables) return { gaveUp: 'target_ps1', ps1: 'own_variable', ...variableDetailOf(variables) };
       const targetArgumentsIn = (line: string): RegExpMatchArray[] =>
         Array.from(line.matchAll(ROOTED_BATCH_ARGUMENT)).filter((match) => match[1] === relativeTarget);
-      const powerShell = powerShellLaunchOf({ path: shimPath, content, targetArgumentsIn }, fileExists, dependencies.environment ?? process.env);
+      const powerShell = powerShellLaunchOf({ path: shimPath, content, targetArgumentsIn }, fileExists, environment);
       if ('refused' in powerShell) return { gaveUp: 'target_ps1', ps1: powerShell.refused };
-      return setsNodePath ? { gaveUp: 'node_path' } : { launch: { ...powerShell.launch, script: target } };
+      return setsNodePath ? { gaveUp: 'node_path' } : { launch: { ...powerShell.launch, script: target, ...carried } };
     }
     if (!/\.[cm]?js$/i.test(target)) return { gaveUp: unsupportedTargetOf(target) };
     if (setsNodePath) return { gaveUp: 'node_path' };
     const siblingNode = path.join(path.dirname(shimPath), 'node.exe');
-    return { launch: { program: fileExists(siblingNode) ? siblingNode : 'node', script: target } };
+    return { launch: { program: fileExists(siblingNode) ? siblingNode : 'node', script: target, ...carried } };
   } catch {
     // report-ok: an injected `fileExists` that throws reads as a target not found.
     return { gaveUp: 'target_missing' };
   }
+}
+
+/**
+ * The environment a spawn's `.cmd` head is read against: main's with the
+ * adapter's variables on top, as the PTY gets it. A `%NAME%` in a shim's own
+ * `SET` is read against it (`chainVariablesAfter`), so an account or renderer
+ * variable the shim refers to expands as it would through the shim. The launch,
+ * its refusal and its launch report all read the shim through this one, so they
+ * cannot disagree on what a shim sets.
+ */
+export function batchShimEnvironmentOf(adapterEnv: Readonly<Record<string, string>> | null | undefined): Record<string, string> {
+  return childProcessEnv(adapterEnv ?? undefined);
 }
 
 /**

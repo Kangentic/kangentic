@@ -1773,7 +1773,10 @@ in one Sentry org, one triage surface.
   class is `no_such_file` and whose head is a batch shim (`isWindowsBatchShim`) on this disk (no WSL
   shell, no SSH host, no CLI run on another host through `cliTarget`) reads the shim when it reports (`batchShimReportTagsOf`). `batch_shim` is its give-up word as above, or
   `resolves` for a shim this would start directly, with `batch_shim_shape`, `batch_shim_ps1`,
-  `shim_target` and `shim_target_kind` as for a refusal (below). `target_missing` alone says an
+  `shim_target`, `shim_target_kind`, `batch_shim_variable` and `batch_shim_variable_name` as for a
+  refusal (below). This read expands a shim's `%NAME%` against the environment its launch read it
+  against: main's, with the adapter's variables on top (`ManagedSession.adapterEnv`, kept in main and
+  never sent), so a `SET` that names a variable only the adapter adds reads `resolves` here too. `target_missing` alone says an
   npm-shaped shim's own target is gone, and with `absolute_path` and `shim_target=missing` it says a
   wrapper points at a file that is gone. Fixed words only, never the shim's text or a path.
   On 0.65.0 DESKTOP-4Z said `batch_shim=resolves`, so the shim was readable and its target was on
@@ -1846,8 +1849,8 @@ in one Sentry org, one triage surface.
   the shim gave up (`unreadable`, `unparsed`, `target_missing`, `target_batch` for a chain of
   shims past `MAX_SHIM_HOPS` or a `.cmd` a wrapper hands to another program, `target_ps1`,
   `target_extensionless`, `target_other`, `node_path`, `own_setup` for a wrapper, or a shim before
-  it, that sets a variable of its own, or a wrapper that runs any other command beside its start,
-  such as a `call` or a `cd`).
+  it, that sets a variable of its own that cannot be carried, or a wrapper that runs any other
+  command beside its start, such as a `call` or a `cd`).
   With `unparsed`, `batch_shim_shape` says what the program line of the shim that gave up looked
   like (`batchShimShapeOf`), read from its text and never the text itself: `absolute_path` (a quoted
   target that names its drive or share), `env_var_path` (a quoted target under a `%NAME%` other than
@@ -1861,7 +1864,8 @@ in one Sentry org, one triage surface.
   `shim_target` tags), a runner or a flag in front of the `.exe`, anything after `%*`, two
   different starts, or a named `node.exe` that is not on disk.
   With `target_ps1`, `batch_shim_ps1` says which of `powerShellLaunchOf`'s refusals it was
-  (`BatchShimPs1Refusal`): `own_variable` (a shim of the chain sets a variable of its own),
+  (`BatchShimPs1Refusal`): `own_variable` (a shim of the chain sets a variable of its own that
+  cannot be carried into the direct start),
   `no_start_line` (no line hands the arguments to the script), `after_script` (an argument or a
   second command after it), `inside_quotes`, `no_program` (the script called with no program, npm's
   shim for a `.ps1` with no shebang), `unquotable_flag`, `unset_variable` (a `%NAME%` program the
@@ -1876,7 +1880,22 @@ in one Sentry org, one triage surface.
   as `unparsed` with `absolute_path`: a Claude wrapper that quotes its target in full. Such a
   wrapper now starts an `.exe` that is its program, a Node script behind a node, or a `.ps1` through
   its PowerShell, and one that still cannot be started names its target with `shim_target` and
-  `shim_target_kind`. A
+  `shim_target_kind`.
+  On 0.66.0 it came back as `target_ps1` with `own_variable`: a Claude `.cmd` that sets a variable
+  before its `.ps1`, from the install #1229 described, and that tag could not say which `SET` it
+  was. A variable the chain sets is now carried into the direct start when its value can be known
+  ([Shells and paths](../platforms/shells-and-paths.md)). For one that cannot (an `own_variable`,
+  or an `own_setup` a variable caused), `batch_shim_variable` names the shape of the first such
+  `SET` (`BatchShimVariableShape`): `conditional` (in a block, an `IF`, `FOR` or `ELSE`, after `&&`
+  or `||`, or after a `GOTO`, `CALL :label`, label or `EXIT`), `switch` (`/A` or `/P`),
+  `delayed_expansion` (a `!` in the value), `unresolved_reference` (`%1`, `%~f0`, `%NAME:a=b%`, or a
+  name set nowhere) or `other` (a `^` or inner `"`, an empty value, a `<` or `>` or a block's
+  parenthesis after a bare value, a pipe, a name with a space, `%`, `!`, `^` or `"`, a `CALL SET`, or a
+  `dp0` that is not the shim's folder). `batch_shim_variable_name` is `path` when it sets `PATH`,
+  else `other`. Both are fixed words, and the variable's name and value never leave. `own_variable`
+  was checked before the shim's PowerShell was read, so with the variable carried this install may
+  next report another `batch_shim_ps1` word (`no_program`, `two_starts`). That is the next shape,
+  not this fix failing. A
   Post-Worktree Script failure (`WorktreeSetupScriptError`) adds how the script ended, from
   `spawnWithAbort`'s fields: `script_exit` (its exit code), `script_signal` (a `SIG` name, for a
   script something else killed) and `timed_out` (`yes`, `no`). Sentry DESKTOP-3D had none and could
