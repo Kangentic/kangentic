@@ -803,6 +803,10 @@ msgstr "Drag failed"
 msgid "Drag to reorder"
 msgstr "Drag to reorder"
 
+#: src/renderer/hooks/useTerminalFileDrop.ts
+msgid "Drop it again once the agent's current tool call ends."
+msgstr "Drop it again once the agent's current tool call ends."
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Edit Task"
 msgstr "Edit Task"
@@ -846,6 +850,10 @@ msgstr "Failed to load this task"
 #: src/renderer/components/NumberStepper.tsx
 msgid "Fewer: {ariaLabel}"
 msgstr "Fewer: {ariaLabel}"
+
+#: src/renderer/hooks/useTerminalFileDrop.ts
+msgid "File not sent"
+msgstr "File not sent"
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 msgid "File search unavailable."

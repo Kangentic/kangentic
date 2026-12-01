@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { i18n } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import type { PastedImageCapability } from '../../shared/types';
 import { encodeImageFileAsPng } from '../components/dialogs/image-compress';
+import { useSessionStore } from '../stores/session-store';
+import { useToastStore } from '../stores/toast-store';
 import {
   convertPathForShell,
   needsImageNormalization,
@@ -33,6 +37,31 @@ async function normalizeImageForPaste(file: File): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether the session's agent is held at a permission prompt. A prompt takes a
+ * paste as its answer, and Claude Code was seen leaving bracketed paste on with
+ * one open, so xterm's own paste mode cannot be trusted to keep the path out of
+ * it. The phone's paste of an upload refuses on the same state in main
+ * (`paste-uploads.ts`).
+ */
+function permissionPromptHoldsDrop(sessionId: string): boolean {
+  // activity-state-ok: granular, a permission prompt is the one state a pasted
+  // path would answer; idle and thinking both take a drop.
+  return useSessionStore.getState().sessionActivity[sessionId] === 'permission';
+}
+
+/**
+ * Says the drop was not delivered. Nothing on screen shows it otherwise: the prompt looks the same. The body
+ * names the call's end, not an open prompt, because the state also holds through an approved call's run.
+ */
+function reportDropRefused(): void {
+  useToastStore.getState().addToast({
+    title: i18n._(msg`File not sent`),
+    message: i18n._(msg`Drop it again once the agent's current tool call ends.`),
+    variant: 'warning',
+  });
 }
 
 /**
@@ -150,6 +179,10 @@ export function useTerminalFileDrop(
       if (filePath) dropped.push({ file, filePath });
     }
     if (dropped.length === 0) return;
+    if (permissionPromptHoldsDrop(sessionId)) {
+      reportDropRefused();
+      return;
+    }
 
     const deliver = async (): Promise<void> => {
       const items: string[] = [];
@@ -172,6 +205,12 @@ export function useTerminalFileDrop(
         );
       }
 
+      // Asked again after the PNG copies, which await a decode and an IPC round
+      // trip: a prompt the agent opened meanwhile refuses the drop too.
+      if (permissionPromptHoldsDrop(sessionId)) {
+        reportDropRefused();
+        return;
+      }
       // One paste() per item (see pasteDroppedItems for why). The overlay is
       // mounted a frame before useTerminal's deferred initTerminal has built the
       // xterm, so a drop landing in that frame has nowhere to go; writing the

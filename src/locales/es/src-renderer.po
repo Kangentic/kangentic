@@ -973,6 +973,10 @@ msgstr "Error al arrastrar"
 msgid "Drag to reorder"
 msgstr "Arrastre para reordenar"
 
+#: src/renderer/hooks/useTerminalFileDrop.ts
+msgid "Drop it again once the agent's current tool call ends."
+msgstr ""
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
 msgid "Edit Task"
@@ -1026,6 +1030,10 @@ msgstr ""
 #, fuzzy
 msgid "Fewer: {ariaLabel}"
 msgstr "Menos: {ariaLabel}"
+
+#: src/renderer/hooks/useTerminalFileDrop.ts
+msgid "File not sent"
+msgstr ""
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 #, fuzzy

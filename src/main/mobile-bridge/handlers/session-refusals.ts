@@ -53,7 +53,9 @@ export function pasteOutcomeRefusal(request: CapabilityRequestMessage, outcome: 
     case 'pasted':
       return null;
     case 'paste-mode-off':
-      // The agent has a prompt or dialog open, where nothing is pasted.
+    case 'permission-prompt':
+      // The agent has a prompt or dialog open, where nothing is pasted. One codeless refusal for both signals: the
+      // phone keeps the upload to paste again.
       return { type: 'capability-response', requestId: request.requestId, ok: false, error: 'The agent has a prompt or dialog open; send the files once it closes' };
     case 'not-on-host':
       return refuseWithCode(request, UPLOAD_NOT_ON_HOST_ERROR_CODE, `The upload could not be copied to the session's host: ${outcome.reason}`);

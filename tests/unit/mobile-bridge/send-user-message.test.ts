@@ -156,7 +156,7 @@ describe('handleSendUserMessage', () => {
       return begun.upload;
     }
 
-    function liveContext(writable = true, submitContent = vi.fn(() => Promise.resolve()), bracketedPaste: boolean | null = null): IpcContext {
+    function liveContext(writable = true, submitContent = vi.fn(() => Promise.resolve()), bracketedPaste: boolean | null = null, permissionPrompt = false): IpcContext {
       return {
         sessionManager: {
           getSession: vi.fn(() => ({ id: 'sess-1', status: writable ? 'running' : 'suspended', taskId: 'task-1', projectId: 'proj-1' })),
@@ -164,6 +164,7 @@ describe('handleSendUserMessage', () => {
           getSessionPathContext: vi.fn(() => ({ shell: 'bash', commandCwd: projectPath, cliTarget: null, projectId: 'proj-1' })),
           getSessionAgentName: vi.fn(() => undefined),
           bracketedPasteMode: vi.fn(() => bracketedPaste),
+          permissionPromptOpen: vi.fn(() => permissionPrompt),
         },
         terminalSubmit: { submitContent },
       } as unknown as IpcContext;
@@ -216,6 +217,19 @@ describe('handleSendUserMessage', () => {
       expect(response.ok).toBe(false);
       expect(response.error).toMatch(/prompt or dialog open/);
       expect(submitContent).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing, text included, while a permission prompt is open with bracketed paste unreported', async () => {
+      const upload = await finishedUpload('shot.png');
+      const submitContent = vi.fn(() => Promise.resolve());
+      const response = await handleSendUserMessage(
+        fakeRequest({ sessionId: 'sess-1', text: 'look', uploadIds: [upload.uploadId] }),
+        phone, liveContext(true, submitContent, null, true), store,
+      );
+      expect(response.ok).toBe(false);
+      expect(response.error).toMatch(/prompt or dialog open/);
+      expect(submitContent).not.toHaveBeenCalled();
+      expect(upload.pastedAt).toBeNull();
     });
 
     it('refuses uploads on a held send with upload-needs-live-session, holding nothing', async () => {

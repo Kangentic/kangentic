@@ -46,7 +46,7 @@ Task descriptions support full Markdown rendering with GitHub Flavored Markdown 
 
 ### File Attachments
 
-Paste or drag-and-drop any file type onto a task as an attachment - not limited to images. Drag files from your file manager onto the terminal to insert the file path directly into the active session.
+Paste or drag-and-drop any file type onto a task as an attachment - not limited to images. Drag files from your file manager onto the terminal to insert the file path directly into the active session. A drop while the agent is waiting at a permission prompt inserts nothing and says so ([File Drop to Terminal](task-detail.md#file-drop-to-terminal)).
 
 ### Shareable Board Configuration
 

@@ -40,7 +40,7 @@ function request(payload: Record<string, unknown>): CapabilityRequestMessage {
   return { type: 'capability-request', requestId: `req-${requestCounter}`, verb: 'upload-attachment', payload };
 }
 
-function context(overrides: { writable?: boolean; sessionProjectId?: string; pasteContent?: ReturnType<typeof vi.fn>; bracketedPaste?: boolean | null } = {}): IpcContext {
+function context(overrides: { writable?: boolean; sessionProjectId?: string; pasteContent?: ReturnType<typeof vi.fn>; bracketedPaste?: boolean | null; permissionPrompt?: boolean } = {}): IpcContext {
   return {
     projectRepo: { getById: vi.fn((id: string) => (id === 'proj-1' || id === 'proj-2' ? { id, path: projectPath } : undefined)) },
     sessionManager: {
@@ -49,6 +49,7 @@ function context(overrides: { writable?: boolean; sessionProjectId?: string; pas
       getSessionPathContext: vi.fn(() => ({ shell: 'bash', commandCwd: projectPath, cliTarget: null, projectId: 'proj-1' })),
       getSessionAgentName: vi.fn(() => undefined),
       bracketedPasteMode: vi.fn(() => (overrides.bracketedPaste === undefined ? true : overrides.bracketedPaste)),
+      permissionPromptOpen: vi.fn(() => overrides.permissionPrompt ?? false),
     },
     terminalSubmit: { pasteContent: overrides.pasteContent ?? vi.fn(() => Promise.resolve()) },
   } as unknown as IpcContext;
@@ -275,6 +276,20 @@ describe('upload-attachment: paste', () => {
     expect(store.resolve(own, 'device-1')?.pastedAt).toBeNull();
     // Nothing was pasted, so nothing is kept for an agent: no marker on disk either.
     expect(fs.existsSync(path.join(store.resolve(own, 'device-1')!.folderPath, PASTED_MARKER))).toBe(false);
+  });
+
+  it('pastes nothing while a permission prompt is open, though bracketed paste still reads on', async () => {
+    // Claude Code 2.1.333 kept bracketed paste on with an approval open, and the approval swallowed the paste.
+    const own = await finishedUpload('a.txt');
+    const pasteContent = vi.fn(() => Promise.resolve());
+    const response = await handleUploadAttachment(request({ action: 'paste', sessionId: 'sess-1', uploadIds: [own] }), phone, context({ pasteContent, bracketedPaste: true, permissionPrompt: true }), store);
+    expect(response.ok).toBe(false);
+    expect(response.code).toBeUndefined();
+    expect(response.error).toMatch(/prompt or dialog open/);
+    expect(pasteContent).not.toHaveBeenCalled();
+    const upload = store.resolve(own, 'device-1')!;
+    expect(upload.pastedAt).toBeNull();
+    expect(fs.existsSync(path.join(upload.folderPath, PASTED_MARKER))).toBe(false);
   });
 
   it('refuses with upload-not-on-host when the host copy is not ready, pasting and keeping nothing', async () => {
