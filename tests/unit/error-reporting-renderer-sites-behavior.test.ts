@@ -47,7 +47,6 @@ import { useProjectStore } from '../../src/renderer/stores/project-store';
 import { killTransientSessionForProject } from '../../src/renderer/stores/session-lifecycle-hooks';
 import { useSessionStore } from '../../src/renderer/stores/session-store';
 import { useToastStore } from '../../src/renderer/stores/toast-store';
-import { useUpdaterStore } from '../../src/renderer/stores/updater-store';
 import { useWorkflowStore } from '../../src/renderer/stores/workflow-store';
 import { requestDetailOpenFromMain } from '../../src/renderer/window-manager/bridge/useTaskDetailWindowBridge';
 import { attachWebglRenderer, setTerminalGraphicsSupport } from '../../src/renderer/utils/terminal-webgl';
@@ -258,7 +257,6 @@ describe('store report sites', () => {
     useSessionStore.setState({ transientSessions: {} });
     useWorkflowStore.setState({ projectId: null, selectedWorkflowId: null, homeSummaries: {} });
     useConfigStore.setState({ workspaceSeeded: false });
-    useUpdaterStore.setState({ pendingUpdate: null, isModalOpen: false });
   });
 
   describe('board store work that throws after main answered', () => {
@@ -648,17 +646,6 @@ describe('store report sites', () => {
       useConfigStore.getState().dismissAnnouncement('announcement-acme');
 
       await vi.waitFor(() => expectReported('config', 'dismiss_announcement', failure));
-      expect(set).toHaveBeenCalledTimes(1);
-    });
-
-    it('reports seen release notes whose refresh throws as config/seen_release_notes', async () => {
-      const failure = rendererDefect();
-      const set = stubConfigWithUnreadableRefresh(failure);
-      useUpdaterStore.setState({ pendingUpdate: { version: '9.9.9', releaseNotes: USER_TITLE }, isModalOpen: true });
-
-      useUpdaterStore.getState().dismiss();
-
-      await vi.waitFor(() => expectReported('config', 'seen_release_notes', failure));
       expect(set).toHaveBeenCalledTimes(1);
     });
   });

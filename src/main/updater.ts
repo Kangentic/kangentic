@@ -792,6 +792,7 @@ export function requestUpdateCheck(reason: 'schedule' | 'wake' | 'network' | 'ma
   if (!alwaysChecks && Date.now() - lastCheckSettledAt < CHECK_DEDUPE_MS) {
     return Promise.resolve();
   }
+  // breadcrumb-ok: one of the four fixed words in this function's `reason` union.
   console.log(`[UPDATER] Checking for updates (${reason})...`);
   const phaseBefore = status.phase;
   const phaseAfterFailedCheck: UpdatePhase = phaseBefore === 'checking' ? 'idle' : phaseBefore;

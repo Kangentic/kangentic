@@ -198,6 +198,7 @@ export function UpdatesPage() {
   // when the page reopens or such a version arrives, never in a loop.
   const historyState = history.state;
   useEffect(() => {
+    // activity-state-ok: the release list's load state, not an ActivityState.
     if (historyState === 'idle') void loadHistory();
   }, [loadHistory, historyState]);
 
