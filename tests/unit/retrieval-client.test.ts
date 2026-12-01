@@ -1133,6 +1133,41 @@ describe('RetrievalClient', () => {
       }
     });
 
+    // Red-green: drop `!timing.rearmed` from `onTimeout` and a call on a main that stays held
+    // re-arms forever, so its stuck worker is never killed. Keep only `lateBeforeRearmMs` in the
+    // record and the second firing's longer hold reads as the first's shorter one.
+    it('waits again only once, so a call whose second timer is also late still crashes', async () => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      const policy = new UtilityRestartPolicy({ service: 'test-retrieval', maxCrashes: 5, backoffMs: [0] });
+      const recordCrash = vi.spyOn(policy, 'recordCrash');
+      const client = new RetrievalClient(policy);
+      try {
+        const call = client.call('projects.summaries', { projectIds: [] });
+        call.catch(() => undefined);
+        const child = lastChild();
+        child.emit('message', { type: 'ready' });
+        await flush();
+
+        vi.setSystemTime(Date.now() + MAIN_TIMER_LATE_MS + 1_000);
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+        expect(recordCrash).not.toHaveBeenCalled();
+
+        // Held again, for longer: no third budget, and the record keeps the later of the two.
+        vi.setSystemTime(Date.now() + 31_000);
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+        expect(recordCrash).toHaveBeenCalledTimes(1);
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), expect.objectContaining({ cause: 'request_timeout', requestTimerLate: '30s+' }));
+        expect(child.kill).toHaveBeenCalledTimes(1);
+        await expect(call).rejects.toBeInstanceOf(RetrievalUnavailableError);
+      } finally {
+        client.dispose();
+        warn.mockRestore();
+        info.mockRestore();
+      }
+    });
+
     it('answers a reply that lands inside the second budget', async () => {
       vi.useFakeTimers();
       const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
