@@ -351,6 +351,33 @@ So 11 minutes covered does not stop the hold on this build. This run had no CPU 
 
 So the hold works on both display servers in these venues, and nothing in Kangentic's hiding of a parked window failed to composite. xvfb has no window manager, so its `minimize()` did nothing and the window still read visible. Weston reported the minimize, because the app asked for it. Neither venue can reproduce what a desktop compositor does to a window the USER minimized or moved to another workspace, and none of what follows was measured on one. Electron's own API docs say "minimized" is not a supported state on Wayland, so a window the user minimized there still reads `host_window: visible`. The Wayland protocol says a server "should avoid signaling the frame callbacks if the surface is not visible in any way" (`wl_surface.frame`), and Chromium's Wayland backend draws on those callbacks. So the working hypothesis for the event is a host window the desktop was not presenting. It fits the host's own calls not answering at first and the guest's never answering. If that is the cause, the hold cannot fix it, since no client call makes a compositor present a surface it has hidden. The report now carries `display_server` (`x11`, `wayland`, `other`), read from the `--ozone-platform` switch, which Chromium resolves even when nothing was passed (`x11` under xvfb, `wayland` under Weston). The next Linux event says which of the two it was. Electron 45's automatic backend picked X11 with only `WAYLAND_DISPLAY` set and needed `XDG_SESSION_TYPE=wayland`, which a GNOME session sets. `tests/e2e/browser-parked-capture.spec.ts` keeps the X11 measurement on every pull request's E2E run. The Weston run was a one-off and is not a CI job. macOS stays unmeasured.
 
+*Two shapes came back on Windows, 0.63.0 to 0.67.0, all with the hold armed.* Seven events on three installs timed out on a visible host, a showing or a parked pane, with `cpu_speed_limit=<50`. The host's hold calls answered every time, and the guest's mostly did not. Three more on two installs timed out on a minimized Browser pop-out, one of them at a speed limit of 100.
+
+The efficiency-mode test named above ran on 2026-12-01, Windows 11 build 26300, Electron 45, from a `/preview` with the capture bound raised to 30 s and each side's first settle logged. Efficiency mode is Task Manager's setting: EcoQoS (`SetProcessInformation` with `ProcessPowerThrottling`, execution speed) plus the idle priority class, set per process and read back with `GetProcessInformation`. No power plan or processor state changed. The page repainted every frame, ten captures per row:
+
+| Pane | Throttled | Captures | Tool call, end to end |
+|---|---|---|---|
+| Showing, none (baseline) | none | 5 of 5 | 50 to 97 ms |
+| Showing | guest | 10 of 10 | 76 to 110 ms |
+| Showing | guest, renderer, GPU | 10 of 10 | 74 to 92 ms |
+| Parked | guest, renderer, GPU | 10 of 10 | 52 to 79 ms |
+| Parked, app covered and reporting hidden | guest, renderer, GPU | 10 of 10 | 40 to 75 ms |
+| Showing, app covered and reporting hidden | guest, renderer, GPU | 10 of 10 | 47 to 70 ms |
+
+Both sides of the hold answered in every capture, the first call within 28 ms. On a covered app the read-back found the guest's throttle gone after the first capture: Chromium put the guest back to normal priority with no EcoQoS once the hold made it visible, and the renderer and GPU stayed throttled. So raising the guest's priority for the hold would repeat what Chromium already does, and a longer bound had nothing to wait for here. This machine has NVIDIA and AMD graphics. All ten events ran on Intel integrated graphics (UHD 620 and 630, Iris Xe), mostly with the app unfocused and hours into the run, so the Intel path is untested. What the events report is a machine-wide limit, which only a system setting would reproduce. The owner's decision for a shape the app could not reproduce applies: a timeout on a visible host under a limit below half now tells the agent the computer is limiting the processor, and `withGuest` counts it as `browser_capture_unavailable` (`shape: cpu_limited`) in place of a report (`docs/telemetry/error-reporting.md`).
+
+The minimized pop-out was measured on the same preview with no throttling. `kangentic_browser_pop_out` opened the pane in a Browser window, a Win32 `ShowWindow(SW_SHOWMINNOACTIVE)` minimized it, and `IsIconic` read true throughout. Every capture read `host_window: minimized` with the hold armed:
+
+| Pop-out | Captures | Tool call | Capture | First settle, host / guest |
+|---|---|---|---|---|
+| Showing | 3 of 3 | 49 to 76 ms | 36 to 43 ms | 9 to 13 / 9 to 12 ms |
+| Just minimized | 3 of 3 | 51 to 72 ms | 30 to 40 ms | 10 to 13 / 6 to 9 ms |
+| Minimized for 1 to 12 min, once a minute | 12 of 12 | 47 to 70 ms | | |
+| Main window minimized too | 5 of 5 | 48 to 73 ms | | |
+| After a navigation while minimized | 7 of 7 | 52 to 71 ms, once 5.7 s | 30 to 41 ms | 8 to 14 / 5 to 11 ms |
+
+The one 5.7 s call took its capture in 33 ms, so the time fell outside the capture's bound and could not have raised `ScreenshotNotComposited`. A creation-option diff of the pop-out window against the main window found nothing apart. So the hold keeps a minimized pop-out drawing here, and the fail-fast planned for the case where it does not would have broken every capture above. The pop-out shape got no change. Its three events ran on Intel graphics: one install on UHD 620 with the CPU at 100, 2 to 8 h and 8 h+ into the run, with the host's calls answered and the guest's not, and one on "Intel(R) Graphics", Windows build 26100, under a limit below half with both sides answered. These keep reporting, and `gpu_1.name` and `run_uptime` already ride each event, so the next one arrives tagged with what this machine could not test.
+
 ## 45. Annotations are layers drawn into the page, saved as they are made
 
 Task #1042. A user who saw five problems on a page made five round trips to the agent, because Inspect held one pick and Draw one set of strokes under one note. The design was signed off on a canvas over several rounds of review; these are the parts that constrain the code.

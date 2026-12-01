@@ -3,6 +3,7 @@ import type { QueryAllResult } from './types';
 import { keyboardFocusIsInHost, KeyboardFocusNotInGuestError } from './keyboard-focus';
 import { MODIFIER_FLAGS, chordKeyIdentity, parseKeyCombo } from './key-combo';
 import { holdGuestRendering, type CaptureHoldOutcome, type CaptureHostState, type HoldSettlement } from './guest-capture-hold';
+import { cpuSpeedLimitBucket, type CpuSpeedLimitBucket } from '../cpu-speed-limit';
 import { AMBIGUOUS_CANDIDATE_LIMIT, AmbiguousSelectorError, parseSelectorCandidates } from './ambiguous-selector';
 
 /**
@@ -740,6 +741,24 @@ export interface CaptureHoldDiagnostics {
   hostHold: HoldSettlement;
   /** The same for the guest's. */
   guestHold: HoldSettlement;
+  /** The CPU speed limit the OS last advertised, bucketed, read when the capture timed out. */
+  cpuSpeedLimit: CpuSpeedLimitBucket;
+}
+
+/** The agent's pointer to the tools a timed-out capture leaves working. */
+const NON_PIXEL_TOOLS = 'Tools that do not need pixels, such as query_dom, query_all and click, still work, so verify through them instead.';
+
+/**
+ * A visible host whose OS holds the CPU under half speed. Seven DESKTOP-46 events
+ * on three installs timed out this way on 0.63.0 to 0.67.0, with the host's hold
+ * answered and the guest's mostly not. Efficiency mode on Kangentic's own
+ * processes did not reproduce it on NVIDIA and AMD graphics: a showing, a covered
+ * and a parked pane all captured under 120 ms, and Chromium itself lifted the
+ * guest out of efficiency mode once the hold showed it (decision 44). Every event
+ * ran on Intel integrated graphics, which is untested. The limit is machine-wide.
+ */
+export function isCpuLimitedTimeout(hostState: CaptureHostState, cpuSpeedLimit: CpuSpeedLimitBucket): boolean {
+  return hostState === 'visible' && cpuSpeedLimit === '<50';
 }
 
 export class ScreenshotNotComposited extends Error {
@@ -747,26 +766,31 @@ export class ScreenshotNotComposited extends Error {
   readonly hostState: CaptureHostState;
   readonly hostHold: HoldSettlement;
   readonly guestHold: HoldSettlement;
+  readonly cpuSpeedLimit: CpuSpeedLimitBucket;
 
   constructor(diagnostics: CaptureHoldDiagnostics) {
     // The bound is interpolated, never restated: the agent-facing message, the
     // race below, and the test all have to move together when it changes.
     const seconds = SCREENSHOT_TIMEOUT_MS / 1000;
-    const nonPixelTools = 'Tools that do not need pixels, such as query_dom, query_all and click, still work, so verify through them instead.';
     // On a visible host the message makes no claim about the window. Every
     // Windows event of DESKTOP-46 timed out with the host on screen, and the agent
     // told the user to bring back a window already in front of them. Whether a
     // retry helps there is unknown, so the message promises nothing about one.
-    super(
-      diagnostics.hostState === 'visible'
-        ? `The Browser pane drew no frame within ${seconds}s. ${nonPixelTools}`
-        : `The Browser pane produced no frame within ${seconds}s, which means its window is not being composited. Retrying will not help until Kangentic is showing again. ${nonPixelTools}`,
-    );
+    let message: string;
+    if (isCpuLimitedTimeout(diagnostics.hostState, diagnostics.cpuSpeedLimit)) {
+      message = `The Browser pane drew no frame within ${seconds}s while the computer was limiting the processor to under half its speed. ${NON_PIXEL_TOOLS}`;
+    } else if (diagnostics.hostState === 'visible') {
+      message = `The Browser pane drew no frame within ${seconds}s. ${NON_PIXEL_TOOLS}`;
+    } else {
+      message = `The Browser pane produced no frame within ${seconds}s, which means its window is not being composited. Retrying will not help until Kangentic is showing again. ${NON_PIXEL_TOOLS}`;
+    }
+    super(message);
     this.name = 'ScreenshotNotComposited';
     this.hold = diagnostics.hold;
     this.hostState = diagnostics.hostState;
     this.hostHold = diagnostics.hostHold;
     this.guestHold = diagnostics.guestHold;
+    this.cpuSpeedLimit = diagnostics.cpuSpeedLimit;
   }
 }
 
@@ -795,6 +819,7 @@ export async function captureScreenshot(
           hostState: captureHold.hostState,
           hostHold: settlement.host,
           guestHold: settlement.guest,
+          cpuSpeedLimit: cpuSpeedLimitBucket(),
         }));
       }, SCREENSHOT_TIMEOUT_MS);
     });

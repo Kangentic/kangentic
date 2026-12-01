@@ -52,7 +52,12 @@ import { BrowserWindow, type WebContents } from 'electron';
  * `settled` on both says the hold was answered and CDP's capture hung anyway.
  * The 0.62.0 event read `settled` on the host and `none` on the guest, on a CPU
  * throttled the same way, so the report now also carries the speed limit
- * (`cpu_speed_limit`, `../cpu-speed-limit.ts`).
+ * (`cpu_speed_limit`, `../cpu-speed-limit.ts`). Efficiency mode set on Kangentic's
+ * renderer, GPU and guest did not reproduce it on NVIDIA and AMD graphics: every
+ * capture returned, and on a covered app Chromium reset the guest to normal
+ * priority once the hold counted it visible, so a priority raise of the hold's own
+ * would repeat that. The Intel graphics every event ran on is untested. That shape
+ * is counted, not reported (decision 44).
  */
 
 /** Often enough that one call is still running when the next starts. */

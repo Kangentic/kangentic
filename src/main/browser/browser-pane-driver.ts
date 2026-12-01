@@ -9,6 +9,7 @@ import {
   dismissedBeforeunloadSince,
   ensureFocusEmulation,
   getDialogResponse,
+  isCpuLimitedTimeout,
   isDebuggerAttached,
   waitForDialogInterception,
   type CaptureHoldDiagnostics,
@@ -25,9 +26,10 @@ import { touchLane } from './browser-lane-manager';
 import { armAttachedGuest, markAgentControl } from './passkey-guard';
 import { isLoopbackHost } from './loopback-host';
 import { createChokepointReporter } from '../analytics/handled-report';
+import { trackEvent } from '../analytics/analytics';
 import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
 import { sinceWakeBucket } from './wake-clock';
-import { cpuSpeedLimitBucket } from './cpu-speed-limit';
+import type { CpuSpeedLimitBucket } from './cpu-speed-limit';
 import { readDisplayServer } from './display-server';
 import { isRuntimeDefect } from '../../shared/handled-error-copy';
 import { browserCrashKind } from '../../shared/browser-crash';
@@ -93,6 +95,8 @@ function isOwnKey<Key extends string>(allowed: Record<Key, unknown>, value: unkn
 
 /** Every value a hold settlement may hold. A keyed record, so a new value fails typecheck until it is listed. */
 const HOLD_SETTLEMENTS: Record<HoldSettlement, true> = { settled: true, none: true };
+/** Every CPU speed limit bucket, for the same reason. */
+const CPU_SPEED_LIMITS: Record<CpuSpeedLimitBucket, true> = { '100': true, '75-99': true, '50-74': true, '<50': true, unknown: true };
 
 /** Read structurally, not with `instanceof`: a test may stand in for the whole `cdp` module. */
 function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
@@ -101,7 +105,39 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
   return typeof fields.hold === 'string'
     && typeof fields.hostState === 'string'
     && isOwnKey(HOLD_SETTLEMENTS, fields.hostHold)
-    && isOwnKey(HOLD_SETTLEMENTS, fields.guestHold);
+    && isOwnKey(HOLD_SETTLEMENTS, fields.guestHold)
+    && isOwnKey(CPU_SPEED_LIMITS, fields.cpuSpeedLimit);
+}
+
+/**
+ * A capture the computer stopped, so it is counted and never sent to Sentry
+ * (decision 44 says what was measured). The agent still gets the error's own
+ * answer, which names the cause.
+ */
+export type UnavailableCaptureShape = 'cpu_limited';
+
+function unavailableCaptureShape(error: unknown): UnavailableCaptureShape | null {
+  if (isScreenshotTimeout(error) && isCpuLimitedTimeout(error.hostState, error.cpuSpeedLimit)) return 'cpu_limited';
+  return null;
+}
+
+/**
+ * The shapes and surfaces already counted this run. An agent that retries a
+ * capture the OS keeps throttling would otherwise send one event per retry, and
+ * the count is of runs that hit a shape, not of retries.
+ */
+const countedUnavailableCaptures = new Set<string>();
+
+function countUnavailableCapture(shape: UnavailableCaptureShape, surface: CaptureSurfaceTag): void {
+  const key = `${shape}:${surface}`;
+  if (countedUnavailableCaptures.has(key)) return;
+  countedUnavailableCaptures.add(key);
+  trackEvent('browser_capture_unavailable', { shape, surface });
+}
+
+/** Test-only: forget which capture shapes this run has counted. */
+export function resetUnavailableCaptureCountForTests(): void {
+  countedUnavailableCaptures.clear();
 }
 
 type CaptureRefusalShape = { name: 'CaptureExceedsSurface' } & CaptureRefusalDiagnostics;
@@ -173,7 +209,7 @@ function captureFailureTags(error: unknown, entry: BrowserPaneEntry): Record<str
       guest_hold: error.guestHold,
       since_wake: sinceWakeBucket(),
       display_server: readDisplayServer(),
-      cpu_speed_limit: cpuSpeedLimitBucket(),
+      cpu_speed_limit: error.cpuSpeedLimit,
     };
   }
   if (isCaptureRefusal(error)) {
@@ -545,9 +581,14 @@ export async function withGuest<T>(
           } as DriverResult<T>;
         }
         report('driver-error');
-        browserDriverReporter.report(error, {
-          tags: { capability: options.capability, kind: 'driver-error', ...captureFailureTags(error, target.entry) },
-        });
+        const unavailableShape = unavailableCaptureShape(error);
+        if (unavailableShape) {
+          countUnavailableCapture(unavailableShape, captureSurfaceTag(target.entry));
+        } else {
+          browserDriverReporter.report(error, {
+            tags: { capability: options.capability, kind: 'driver-error', ...captureFailureTags(error, target.entry) },
+          });
+        }
         return {
           ok: false,
           error: {

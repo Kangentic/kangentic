@@ -14,6 +14,8 @@ sources:
   - resource: scripts/aptabase-sink.mjs
   - resource: src/main/diagnostics/gpu-health.ts
   - resource: src/main/diagnostics/async-file-queue.ts
+  - resource: src/main/browser/browser-pane-driver.ts
+    title: browser_capture_unavailable
 ---
 # Usage analytics
 
@@ -24,7 +26,7 @@ switch (`KANGENTIC_TELEMETRY`, below).
 
 ## What We Collect (Aptabase)
 
-Nineteen event types are tracked, all on critical-path actions only:
+Twenty event types are tracked, all on critical-path actions only:
 
 | Event | When | Properties |
 |-------|------|------------|
@@ -46,6 +48,7 @@ Nineteen event types are tracked, all on critical-path actions only:
 | `utility_worker_crashed` | A Kangentic utility process failed unexpectedly (it exited, failed to fork, never said ready, or stopped answering; not an idle recycle, a quit, or a line-count worker stopped because its last waiting request timed out, after which main counts the files itself): at most twice per service per app run, on the first crash and when the restart cap latches | service (`kangentic-embeddings`, `kangentic-line-count`, `kangentic-worktree-copy`, `kangentic-dictation`, `kangentic-retrieval`, `kangentic-pty-host`), exitCode (see below), cause (`exit` / `fork_failed` / `ready_timeout` / `request_timeout`), phase (`first` / `latched`) |
 | `gpu_process_gone` | The GPU process failed (a fault death: not a kill, an OOM, a Windows session-teardown exit, or a death after the quit began): at most twice per app run, on the first fault and when the escalation threshold latches | reason (Electron's `child-process-gone` reason), exitCode, phase (`first` / `latched`) |
 | `leftover_processes` | Once per leftover-process report, the one a toast shows: a terminal transition (Done, To Do, delete) or a burst of them found something a task's agent left running in its folder, or the startup sweep stopped or failed to stop something. Never sent when a task left nothing | stopped, kept, failed (counts of processes stopped, left running on purpose or with stopping off, and still running after the force kill), stoppingEnabled |
+| `browser_capture_unavailable` | An agent's Browser pane screenshot got no frame for a reason the computer caused, sent in place of an error report: at most once per shape and surface per app run | shape (`cpu_limited`: the window was visible while the OS held the CPU below half speed), surface (`pane`, `hidden`, `parked`, `popout`, `lane`) |
 | `mobile_bridge_forced_redial` | The mobile bridge abandoned a relay socket that still read connected but carried nothing (a socket the relay reaped while the network was away; see `docs/integrations/mobile-bridge/relay-transport.md`): at most once per reason per app run | reason (`paired-silent` / `parked-stale`) |
 
 There is no close event. Every quit path exits before a network send can complete, so
