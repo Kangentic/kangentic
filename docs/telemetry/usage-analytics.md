@@ -171,7 +171,7 @@ settings that differ from their default, from a fixed allowlist of sixteen globa
 `browserAutomation.restrictNavigationToLocalhost` (sent as `browserAutomation.localhostOnly`,
 since Aptabase rejects the whole event for a key over 40 characters), `mobileBridge.relayMode`,
 `dictation.language`, `windowLightDismiss`, `animationsEnabled`, and `autoUpdate`. Property keys are the
-settings-registry ids. Every listed setting is global-scoped, so there is always a value to read
+settings-registry ids, except that one renamed key. Every listed setting is global-scoped, so there is always a value to read
 with no project open; `agent.executionMode` is project-scoped and deliberately absent. The
 allowlist is a security control before it is a budget one: the global config also holds server
 URLs and auth, relay URLs, CLI paths, init scripts, and shortcuts, none of which can be read by

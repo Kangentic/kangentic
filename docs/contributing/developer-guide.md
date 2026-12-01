@@ -302,7 +302,7 @@ It writes `Kangentic (dev).lnk` to the checkout root. Double-click it there to s
    absent is how two releases shipped with unreadable stacks.
 1. `tsc --noEmit` (type check)
 2. Vite builds renderer → `.vite/build/renderer/main_window/`
-3. esbuild bundles main + preload + the six utility-process workers (embed, line-count, worktree-copy, dictation, retrieval, pty-host), minified.
+3. esbuild bundles main + preload + the six utility-process workers (embed, line-count, worktree-copy, dictation, retrieval, pty-host) and two worker threads (the pty host's spawn worker and the retrieval worker's checkpoint thread), minified.
    A build that uploads fails on any bundle whose sourcemap did not reach the upload
    (`scripts/sentry-upload-gate.js`, see [Error reporting](../telemetry/error-reporting.md#sourcemaps-and-debug-files)), in step 2 as well as here.
 4. Copies the bridge scripts that `EXTERNAL_SCRIPTS` (`scripts/copy-external-scripts.js`) lists to `.vite/build/`: `status-bridge.js`, `event-bridge.js`, `plan-approval-bridge.js`, `background-shell-hint-bridge.js`, `browser-policy-bridge.js`

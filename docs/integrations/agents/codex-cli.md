@@ -122,6 +122,14 @@ It does not name the home `config.toml` (Kangentic writes trust tables into it a
 
 A session whose launch already reported a failure, and that never got an id, sends no missed-session-id report however late the sweep ended its shell, unless an id store holds a conversation. For a shell the sweep retired, the agent's end is the shell's last output (`ManagedSession.lastOutputAt`), not the sweep's kill, which for a launch with no sign it ran comes at the 120 s start ceiling. See [Agent absence sweep](../../architecture/sessions/agent-absence-sweep.md).
 
+Codex can also stop at one of three screens before its first turn. Each holds a prompt given on the command line, so a session stopped there draws output and runs no SessionStart hook. The adapter names the screen through `namesStartupScreen` (`STARTUP_SCREENS` in `startup-failure.ts`, read from the `rust-v0.172.0` source, not a capture), and the launch report sends it as `startup_screen`:
+
+- `trust_prompt`: folder trust, for a folder with no `trust_level = "trusted"` entry. `trust-manager.ts` writes that entry ahead of every launch, so the screen shows only when that write did not take.
+- `hooks_review`: hooks review, when a hook for the folder is new or changed since it was trusted. `hook-trust.ts` covers Kangentic's own hooks only.
+- `model_migration`: the "Codex just got an upgrade" notice, raised when OpenAI's model list offers an upgrade for the configured model. Nothing Kangentic passes stops it.
+
+`startupScreenWaitsOnUser` answers true for `model_migration` alone, so a late or missed session id behind that screen, with no prompt at the window, is the user's wait and sends no report. The other two still report, since each means a write of Kangentic's did not take (see [Error reporting](../../telemetry/error-reporting.md)).
+
 ## Launch Options
 
 Codex declares one `AgentLaunchOptionInfo` (see [Agent Adapter Interface - Optional Properties](optional-properties.md)): `disableApps`, off by default. When enabled, `--disable apps` is appended to both the new-session and `resume` command forms, skipping Codex's optional cloud ChatGPT Apps MCP connector (`apps` feature, stable and on by default per `codex features list`), which can hang the whole session at `Booting MCP server: codex_apps` (openai/codex#20167, #19284, #16550). The flag is per-invocation only - it never touches the user's `~/.codex/config.toml`. Configured via the Agent settings tab's Launch Options row, stored at `agent.launchOptions.codex.disableApps`.
