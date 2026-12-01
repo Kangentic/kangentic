@@ -418,18 +418,31 @@ describe('git read queue wiring', () => {
 
 /**
  * readRefsPointingAtSha answers "which REMOTE branches have this exact commit as
- * their tip, and is that commit also a base tip?" in ONE `for-each-ref`. It is
- * the last tier of the PR ladder, which rescues a task whose pushed PR branch
- * differs from its local worktree slug - the shape every other tier misses.
+ * their tip, and is that commit also a base tip?" from a listing of every branch
+ * ref with its tip, plus a read of the base's own tag. It is the last tier of
+ * the PR ladder, which rescues a task whose pushed PR branch differs from its
+ * local worktree slug - the shape every other tier misses.
  *
- * Three contract points these tests pin: local refs are a BAIL SIGNAL ONLY and
- * never candidates; `refs/remotes/<remote>/HEAD` is dropped as a candidate AND
- * promoted to a bail signal; and the strict `refs/remotes/` prefix requirement,
- * which is what stops an unparseable line becoming a branch name.
+ * Contract points these tests pin: local refs are a BAIL SIGNAL ONLY and never
+ * candidates; `refs/remotes/<remote>/HEAD` is dropped as a candidate AND
+ * promoted to a bail signal; the strict line shape, which is what stops an
+ * unparseable line becoming a branch name; and the empty pair from any read
+ * that fails. Which reads survive a broken ref is real git's to prove
+ * (`worktree-head-real-git.test.ts`).
  */
 describe('readRefsPointingAtSha', () => {
   const SHA = 'abc1234def5678abc1234def5678abc1234def56';
-  const output = (...refs: string[]) => `${refs.join('\n')}\n`;
+  const OTHER_SHA = '0123456789abcdef0123456789abcdef01234567';
+  /** The branch read's output: every ref listed is at SHA. */
+  const output = (...refs: string[]) => refs.map((ref) => `${SHA} ${ref}\n`).join('');
+  /** The base tag read's output: refname, object name, peeled object name. */
+  const tagOutput = (refname: string, objectName: string, peeledObjectName = '') => `${refname}\t${objectName}\t${peeledObjectName}\n`;
+  /** Answer the branch read with `branchOutput` and the tag read with `tagReadOutput`. */
+  const answerReads = (branchOutput: string, tagReadOutput = '') => {
+    mockGit.raw.mockImplementation(async (args: string[]) => (
+      args.some((arg) => arg.startsWith('refs/tags/')) ? tagReadOutput : branchOutput
+    ));
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -453,26 +466,137 @@ describe('readRefsPointingAtSha', () => {
     expect(result.pointsAtBaseTip).toBe(false);
   });
 
-  it('asks for full refnames over refs/heads/, refs/remotes/ and refs/tags/ in one call', async () => {
-    mockGit.raw.mockResolvedValue('');
+  it('lists branch tips without --points-at, then reads only the base\'s own tag', async () => {
+    // `--points-at` parses every listed ref's object, so one broken ref failed
+    // the whole read (Sentry DESKTOP-6B). No call may list every tag either.
+    answerReads(output('refs/remotes/origin/feature/x'));
 
     await readRefsPointingAtSha('/mock/repo', SHA, 'develop');
 
+    expect(mockGit.raw.mock.calls).toEqual([
+      [['for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads/', 'refs/remotes/']],
+      [['for-each-ref', '--format=%(refname)%09%(objectname)%09%(*objectname)', 'refs/tags/develop']],
+    ]);
+  });
+
+  it('reads no tag when no remote branch is at the sha, since the signal could empty nothing', async () => {
+    answerReads(`${OTHER_SHA} refs/remotes/origin/elsewhere\n`);
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA, 'develop');
+
+    expect(result).toEqual({ remoteBranches: [], pointsAtBaseTip: false });
     expect(mockGit.raw).toHaveBeenCalledTimes(1);
-    expect(mockGit.raw).toHaveBeenCalledWith(
-      ['for-each-ref', '--format=%(refname)', `--points-at=${SHA}`, 'refs/heads/', 'refs/remotes/', 'refs/tags/'],
-    );
+  });
+
+  it('never returns a branch whose tip is another commit', async () => {
+    answerReads(`${OTHER_SHA} refs/remotes/origin/elsewhere\n${SHA} refs/remotes/origin/here\n${OTHER_SHA} refs/heads/develop\n`);
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA, 'develop');
+
+    expect(result).toEqual({ remoteBranches: ['here'], pointsAtBaseTip: false });
+  });
+
+  it('matches the sha whatever its case', async () => {
+    answerReads(output('refs/remotes/origin/feature/x'));
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA.toUpperCase(), 'develop');
+
+    expect(result.remoteBranches).toEqual(['feature/x']);
   });
 
   it('signals a base tip when the base is a tag that points at the sha, and never offers the tag as a candidate', async () => {
     // A worktree cut from tag v2.4.0 sits on its commit, which release/2.4 may
     // also have as its tip. Without the tag read, release/2.4's PR is linked.
-    mockGit.raw.mockResolvedValue(output('refs/tags/v2.4.0', 'refs/remotes/origin/release/2.4'));
+    answerReads(output('refs/remotes/origin/release/2.4'), tagOutput('refs/tags/v2.4.0', SHA));
 
     const result = await readRefsPointingAtSha('/mock/repo', SHA, 'v2.4.0');
 
     expect(result.pointsAtBaseTip).toBe(true);
     expect(result.remoteBranches).toEqual(['release/2.4']);
+  });
+
+  it('signals a base tip when the base is an annotated tag whose commit is the sha', async () => {
+    // An annotated tag's own object is the tag, so only its peeled field names the commit.
+    answerReads(output('refs/remotes/origin/release/2.4'), tagOutput('refs/tags/v2.4.0', OTHER_SHA, SHA));
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA, 'v2.4.0');
+
+    expect(result).toEqual({ remoteBranches: ['release/2.4'], pointsAtBaseTip: true });
+  });
+
+  it('reads no signal from a tag below the base\'s name or at another commit', async () => {
+    // for-each-ref matches a pattern up to a slash, so `refs/tags/v2` also lists `refs/tags/v2/rc`.
+    answerReads(output('refs/remotes/origin/feature/x'), `${tagOutput('refs/tags/v2/rc', SHA)}${tagOutput('refs/tags/v2', OTHER_SHA, OTHER_SHA)}`);
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA, 'v2');
+
+    expect(result).toEqual({ remoteBranches: ['feature/x'], pointsAtBaseTip: false });
+  });
+
+  it('skips the tag read once a branch already signalled the base', async () => {
+    answerReads(output('refs/remotes/origin/develop', 'refs/remotes/origin/sibling'));
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA, 'develop');
+
+    expect(result.pointsAtBaseTip).toBe(true);
+    expect(mockGit.raw).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the empty result when the tag read fails after the branch read worked', async () => {
+    // The branches alone beside a `false` the tag read could not check would turn
+    // the base-tip bail into a fail-open, so the whole pair must come back empty.
+    mockGit.raw
+      .mockResolvedValueOnce(output('refs/remotes/origin/release/2.4'))
+      .mockRejectedValueOnce(new Error('fatal: missing object for refs/tags/v2.4.0'));
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA, 'v2.4.0');
+
+    expect(result).toEqual({ remoteBranches: [], pointsAtBaseTip: false });
+  });
+
+  it('resolves an abbreviated sha to the full one before comparing', async () => {
+    mockGit.raw.mockImplementation(async (args: string[]) => {
+      if (args[0] === 'rev-parse') return `${SHA}\n`;
+      return args.some((arg) => arg.startsWith('refs/tags/')) ? '' : output('refs/remotes/origin/feature/x');
+    });
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA.slice(0, 7), 'develop');
+
+    expect(result.remoteBranches).toEqual(['feature/x']);
+    expect(mockGit.raw.mock.calls[0]).toEqual([['rev-parse', '--verify', '--quiet', `${SHA.slice(0, 7)}^{commit}`]]);
+  });
+
+  it('matches a full 64-hex SHA-256 object name without resolving it', async () => {
+    const sha256 = `${SHA}${SHA.slice(0, 24)}`;
+    mockGit.raw.mockImplementation(async (args: string[]) => (
+      args.some((arg) => arg.startsWith('refs/tags/')) ? '' : `${sha256} refs/remotes/origin/feature/x\n`
+    ));
+
+    const result = await readRefsPointingAtSha('/mock/repo', sha256, 'develop');
+
+    expect(result.remoteBranches).toEqual(['feature/x']);
+    expect(mockGit.raw.mock.calls.some(([args]) => args[0] === 'rev-parse')).toBe(false);
+  });
+
+  it('reads no tag, and never a bare refs/tags/ pattern, when the base is empty', async () => {
+    answerReads(output('refs/remotes/origin/feature/x'));
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA, '');
+
+    expect(result).toEqual({ remoteBranches: ['feature/x'], pointsAtBaseTip: false });
+    const everyArgument = mockGit.raw.mock.calls.flatMap(([args]) => args as string[]);
+    expect(everyArgument.some((arg) => arg.startsWith('refs/tags/'))).toBe(false);
+  });
+
+  it('returns the empty result for an abbreviated sha that names no commit, without listing refs', async () => {
+    // A prefix compare would match refs on any commit that shares the prefix,
+    // and a link made from this tier is permanent.
+    mockGit.raw.mockResolvedValue('');
+
+    const result = await readRefsPointingAtSha('/mock/repo', SHA.slice(0, 7), 'develop');
+
+    expect(result).toEqual({ remoteBranches: [], pointsAtBaseTip: false });
+    expect(mockGit.raw).toHaveBeenCalledTimes(1);
   });
 
   it('signals a base tip when the base is the sha itself, full or abbreviated', async () => {
@@ -483,12 +607,16 @@ describe('readRefsPointingAtSha', () => {
     expect((await readRefsPointingAtSha('/mock/repo', SHA, 'abc9999')).pointsAtBaseTip).toBe(false);
   });
 
-  it('reads another tag on the sha as no signal at all', async () => {
-    mockGit.raw.mockResolvedValue(output('refs/tags/v9.9.9', 'refs/remotes/origin/feature/x'));
+  it('never reads a tag other than the base\'s own', async () => {
+    // Over every tag, one broken tag failed the read. The base here is a branch,
+    // so the only tag pattern is the one its name would have.
+    answerReads(output('refs/remotes/origin/feature/x'));
 
     const result = await readRefsPointingAtSha('/mock/repo', SHA, 'develop');
 
     expect(result).toEqual({ remoteBranches: ['feature/x'], pointsAtBaseTip: false });
+    const tagArguments = mockGit.raw.mock.calls.flatMap(([args]) => args.filter((arg) => arg.startsWith('refs/tags/')));
+    expect(tagArguments).toEqual(['refs/tags/develop']);
   });
 
   it('never promotes a LOCAL branch to a candidate (a sibling worktree slug is not a PR source)', async () => {
@@ -566,7 +694,7 @@ describe('readRefsPointingAtSha', () => {
     // Load-bearing, not defensive: several unit suites mock the git client's `raw`
     // with a single catch-all string, so a lenient parser would read "0" as a
     // branch name and spend a provider round trip on it.
-    mockGit.raw.mockResolvedValue(output('0', 'not-a-ref', 'refs/tags/v1', 'refs/remotes/origin'));
+    mockGit.raw.mockResolvedValue(`0\nnot-a-ref\nrefs/remotes/origin/bare-refname\n${SHA}\n${output('refs/tags/v1', 'refs/remotes/origin')}`);
 
     const result = await readRefsPointingAtSha('/mock/repo', SHA, 'develop');
 
