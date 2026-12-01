@@ -902,7 +902,12 @@ export class Win32TaggedProcessReader implements TaggedProcessReader {
       // reap whose load fails answers reader_load. No label lists a process as unnamed.
       return labels;
     }
-    for (const target of targets) {
+    for (let index = 0; index < targets.length; index += 1) {
+      // A native image's label needs no file check, so a run of them is
+      // synchronous PEB reads back to back. The census labels every
+      // earlier-session process, which can be a hundred.
+      if (index > 0 && index % YIELD_EVERY_PROCESSES === 0) await yieldToEventLoop();
+      const target = targets[index];
       // A tag is read only from a same-user process in this session, so a
       // tagged target is one `scan` already cleared for PROCESS_VM_READ. A
       // start key alone is not: scan sets it before the user check.
