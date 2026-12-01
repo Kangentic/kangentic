@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const cliRun = vi.hoisted(() => ({ runClaudeCli: vi.fn(async (..._runArguments: unknown[]): Promise<string> => '') }));
+// Only the plan-check cases below run the CLI; every other case here reads and writes files.
+vi.mock('../../src/main/agent/adapters/claude/cli-run', () => ({ runClaudeCli: cliRun.runClaudeCli }));
+
 import {
   CLAUDE_ACCOUNT_SUPPORT,
   claudePlanDisplayName,
@@ -10,9 +15,11 @@ import {
   deriveClaudeAccountState,
   deriveClaudeSettings,
   parseClaudeAuthStatus,
+  parseClaudePlanCheck,
   parseSettingsText,
 } from '../../src/main/agent/adapters/claude/accounts';
 import { provisionAccountFolder } from '../../src/main/accounts/account-folder';
+import { PlanCheckError, type PlanCheck } from '../../src/main/accounts/account-support';
 import { parseKeyFileText } from '../../src/main/accounts/key-file';
 
 type ClaudeState = Record<string, unknown> & {
@@ -614,5 +621,113 @@ describe('parseKeyFileText', () => {
   it('takes every name under an allowed prefix, and no other', () => {
     const contents = parseKeyFileText('QWEN_CUSTOM_API_KEY_OPENAI_HOST_1a2b=sk-3\nQWEN_HOME=/elsewhere\nOTHER=1\n', ['OPENAI_API_KEY', 'QWEN_CUSTOM_API_KEY_*']);
     expect(contents.values).toEqual({ QWEN_CUSTOM_API_KEY_OPENAI_HOST_1a2b: 'sk-3' });
+  });
+});
+
+/** A refused check turn's JSON as `claude -p --output-format json` prints it (the measured shape, one field changed per case). */
+function refusedResult(overrides: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    type: 'result',
+    is_error: true,
+    api_error_status: 403,
+    api_error_code: 'oauth_not_allowed_for_organization',
+    api_error_type: 'permission_error',
+    result: 'Claude Code can\'t use your Claude subscription, usually because a payment is past due.',
+    ...overrides,
+  });
+}
+
+describe('parseClaudePlanCheck corners', () => {
+  it('gives no answer for a 403 permission error that carries no refusal code', () => {
+    const withoutCode = JSON.parse(refusedResult()) as Record<string, unknown>;
+    delete withoutCode.api_error_code;
+    expect(parseClaudePlanCheck(JSON.stringify(withoutCode))).toBeNull();
+    // A code that is not one of the measured two is no refusal either.
+    expect(parseClaudePlanCheck(refusedResult({ api_error_code: 'model_not_enabled' }))).toBeNull();
+  });
+
+  it('cuts a refusal text over 300 characters to 297 plus three dots', () => {
+    const check = parseClaudePlanCheck(refusedResult({ result: 'A'.repeat(400) }));
+    expect(check).toEqual({ outcome: 'refused', text: `${'A'.repeat(297)}...` });
+    expect((check as { text: string }).text).toHaveLength(300);
+  });
+
+  it('keeps a refusal text of exactly 300 characters whole', () => {
+    const sentence = `${'B'.repeat(299)}.`;
+    expect(parseClaudePlanCheck(refusedResult({ result: sentence }))).toEqual({ outcome: 'refused', text: sentence });
+  });
+
+  it('ends a first sentence that has no final stop with one', () => {
+    expect(parseClaudePlanCheck(refusedResult({ result: 'Your plan has lapsed' }))).toEqual({ outcome: 'refused', text: 'Your plan has lapsed.' });
+  });
+
+  it('drops the advice and the link after the separator', () => {
+    expect(parseClaudePlanCheck(refusedResult({ result: 'Your plan has lapsed · Renew at https://example.com/billing' }))).toEqual({
+      outcome: 'refused',
+      text: 'Your plan has lapsed.',
+    });
+  });
+
+  it('refuses with no text when the result holds no words', () => {
+    expect(parseClaudePlanCheck(refusedResult({ result: '   ' }))).toEqual({ outcome: 'refused', text: null });
+    expect(parseClaudePlanCheck(refusedResult({ result: 42 }))).toEqual({ outcome: 'refused', text: null });
+  });
+});
+
+describe('Claude\'s plan check turn', () => {
+  const ACCOUNT_FOLDER = '/mock/accounts/claude/2';
+  const CLI_PATH = '/mock/bin/claude';
+
+  function checkPlan(home: string | null): Promise<PlanCheck> {
+    const check = CLAUDE_ACCOUNT_SUPPORT.kind === 'folder' ? CLAUDE_ACCOUNT_SUPPORT.checkPlan : undefined;
+    if (!check) throw new Error('Claude declares no plan check');
+    return check(CLI_PATH, home);
+  }
+
+  beforeEach(() => {
+    cliRun.runClaudeCli.mockReset();
+  });
+
+  it('runs one short json turn that keeps no session, on the account\'s home', async () => {
+    cliRun.runClaudeCli.mockResolvedValue(JSON.stringify({ type: 'result', is_error: false, result: 'Hello' }));
+
+    await expect(checkPlan(ACCOUNT_FOLDER)).resolves.toEqual({ outcome: 'answered' });
+
+    expect(cliRun.runClaudeCli).toHaveBeenCalledTimes(1);
+    expect(cliRun.runClaudeCli).toHaveBeenCalledWith(
+      CLI_PATH,
+      ['-p', 'hi', '--output-format', 'json', '--no-session-persistence', '--safe-mode'],
+      60_000,
+      { CLAUDE_CONFIG_DIR: ACCOUNT_FOLDER },
+    );
+  });
+
+  it('runs on the CLI\'s own home when the account has no folder', async () => {
+    cliRun.runClaudeCli.mockResolvedValue(JSON.stringify({ type: 'result', is_error: false, result: 'Hello' }));
+    await checkPlan(null);
+    expect(cliRun.runClaudeCli.mock.calls[0][3]).toBeUndefined();
+  });
+
+  it('reads the refusal a non-zero exit printed on stdout as refused', async () => {
+    cliRun.runClaudeCli.mockRejectedValue(Object.assign(new Error('Command failed: exit 1'), { stdout: refusedResult() }));
+
+    await expect(checkPlan(ACCOUNT_FOLDER)).resolves.toEqual({
+      outcome: 'refused',
+      text: 'Claude Code can\'t use your Claude subscription, usually because a payment is past due.',
+    });
+  });
+
+  it('throws a plan check error, not a refusal, when the run was killed even though its stdout reads refused', async () => {
+    cliRun.runClaudeCli.mockRejectedValue(Object.assign(new Error('timed out'), { killed: true, stdout: refusedResult() }));
+
+    await expect(checkPlan(ACCOUNT_FOLDER)).rejects.toBeInstanceOf(PlanCheckError);
+  });
+
+  it('throws a plan check error for a failed run that printed no result', async () => {
+    cliRun.runClaudeCli.mockRejectedValue(Object.assign(new Error('spawn failed'), { stdout: '' }));
+    await expect(checkPlan(ACCOUNT_FOLDER)).rejects.toBeInstanceOf(PlanCheckError);
+
+    cliRun.runClaudeCli.mockResolvedValue('not json');
+    await expect(checkPlan(ACCOUNT_FOLDER)).rejects.toBeInstanceOf(PlanCheckError);
   });
 });

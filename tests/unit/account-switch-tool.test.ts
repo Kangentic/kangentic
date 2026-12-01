@@ -59,6 +59,15 @@ describe('handleSwitchAccount', () => {
     expect(response.error).toMatch(/no other account/i);
   });
 
+  it('points an account with no subscription at Try again in Settings > Accounts, and lists the accounts that can run', async () => {
+    setTaskAccountSwitcher(async () => ({ ok: false, reason: 'no-subscription', runnable: ['b@example.com'], current: 'a@example.com' }));
+    const response = await handleSwitchAccount({ account: 'z@example.com' }, contextFor('own-task'));
+    expect(response.success).toBe(false);
+    expect(response.error).toContain('Try again');
+    expect(response.error).toContain('Settings > Accounts');
+    expect(response.error).toContain('Accounts that can run: b@example.com');
+  });
+
   it('points a signed-out account at Sign in rather than at /login', async () => {
     setTaskAccountSwitcher(async () => ({ ok: false, reason: 'not-signed-in', runnable: [], current: null }));
     const response = await handleSwitchAccount({ account: 'b@example.com' }, contextFor('own-task'));
