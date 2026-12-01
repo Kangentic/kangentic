@@ -21,6 +21,10 @@ class RecordingPasteEngine implements PasteEngine {
     this.calls.push({ sessionId, text, options });
     return Promise.resolve();
   }
+
+  paste(): Promise<void> {
+    return Promise.resolve();
+  }
 }
 
 function makeSubmit(recorder: TypedTextRecorder) {

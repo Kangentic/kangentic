@@ -189,6 +189,31 @@ describe('PtyHostCore', () => {
     expect(events).not.toContainEqual({ type: 'data', sessionId: 'session-1', data: 'tapped' });
   });
 
+  it('forwards a bracketed paste mode change as a pasteMode event, and nothing for output that leaves it alone', async () => {
+    const { core, events, fake } = makeCore();
+    core.spawn(spawnParams());
+    const pasteModeEvents = () => events.filter((event) => event.type === 'pasteMode');
+
+    fake.feed('plain output, no mode change');
+    await flush();
+    expect(pasteModeEvents()).toEqual([]);
+
+    fake.feed('\x1b[?2004h');
+    await flush();
+    expect(pasteModeEvents()).toEqual([{ type: 'pasteMode', sessionId: 'session-1', bracketed: true }]);
+
+    fake.feed('more output while the mode stays on');
+    await flush();
+    expect(pasteModeEvents()).toHaveLength(1);
+
+    fake.feed('\x1b[?2004l');
+    await flush();
+    expect(pasteModeEvents()).toEqual([
+      { type: 'pasteMode', sessionId: 'session-1', bracketed: true },
+      { type: 'pasteMode', sessionId: 'session-1', bracketed: false },
+    ]);
+  });
+
   describe('the resetTerminalModes command (Reset terminal)', () => {
     const ENTER_STUCK_MODES = '\x1b[?1049h\x1b[?2004h';
     const LEAVE_ALT_SCREEN = '\x1b[?1049l';

@@ -27,7 +27,7 @@ import {
   type SubmitKeystrokesOptions,
   type SubmitKeystrokesResult,
 } from '../../src/main/pty/terminal-submit';
-import type { PasteEngine, PasteOptions } from '../../src/main/pty/paste-engine';
+import type { PasteEngine, PasteOnlyOptions, PasteOptions } from '../../src/main/pty/paste-engine';
 import type { SessionManager } from '../../src/main/pty/session-manager';
 import { EventType, IdleReason, PromptReason } from '../../src/shared/types';
 import {
@@ -45,6 +45,13 @@ class MockPasteEngine implements PasteEngine {
 
   pasteAndSubmit(sessionId: string, text: string, options?: PasteOptions): Promise<void> {
     this.calls.push({ sessionId, text, options });
+    return Promise.resolve();
+  }
+
+  pasteCalls: Array<{ sessionId: string; packets: readonly string[]; options?: PasteOnlyOptions }> = [];
+
+  paste(sessionId: string, packets: readonly string[], options?: PasteOnlyOptions): Promise<void> {
+    this.pasteCalls.push({ sessionId, packets, options });
     return Promise.resolve();
   }
 }
@@ -81,6 +88,28 @@ describe('TerminalSubmit', () => {
       // the terminal, so an unused Command Terminal stops being replaceable.
       expect(sessionManager.userInputMarks).toEqual([SESSION_ID]);
       // A paste is user input, not a system submit.
+      expect(sessionManager.systemSubmitMarks).toEqual([]);
+      sessionManager.dispose();
+    });
+  });
+
+  describe('pasteContent', () => {
+    it('marks user input and forwards the packets and options to PasteEngine.paste', async () => {
+      const pasteEngine = new MockPasteEngine();
+      const sessionManager = new SimulatedSessionManager(SESSION_ID);
+      const submit = new TerminalSubmit(sessionManager as unknown as SessionManager, pasteEngine);
+      const packets = ['first packet', 'second packet'];
+
+      await submit.pasteContent(SESSION_ID, packets, { bracketed: true, source: 'test' });
+
+      expect(pasteEngine.pasteCalls).toHaveLength(1);
+      expect(pasteEngine.pasteCalls[0].sessionId).toBe(SESSION_ID);
+      expect(pasteEngine.pasteCalls[0].packets).toEqual(packets);
+      expect(pasteEngine.pasteCalls[0].options).toEqual({ bracketed: true, source: 'test' });
+      // A paste adds no Enter and is never a submit.
+      expect(pasteEngine.calls).toHaveLength(0);
+      // A dropped file is a person's input, not the system's.
+      expect(sessionManager.userInputMarks).toEqual([SESSION_ID]);
       expect(sessionManager.systemSubmitMarks).toEqual([]);
       sessionManager.dispose();
     });
