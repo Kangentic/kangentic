@@ -317,10 +317,12 @@ async function reportedProcessStillInWorktree(context: IpcContext, projectPath: 
 }
 
 /**
- * Retry removing a Done task's worktree that is still on disk: once, a little
- * after the Done move failed to (`scheduleDoneWorktreeRemovalRetry`), after the
- * user stopped a leftover process from the list or its recheck found one ended,
- * and after a reap main had stopped waiting for stopped one. `caller` says which.
+ * Retry removing a Done task's worktree that is still on disk: after the user
+ * stopped a leftover process from the list or its recheck found one ended, and
+ * after a reap main had stopped waiting for stopped one. `caller` says which.
+ * The Done move's own schedule (`scheduleDoneWorktreeRemovalRetry`) runs the
+ * same checks through `attemptDoneWorktreeRemoval`, which also says when there
+ * is nothing left to retry.
  * On Windows a process working in a directory blocks its removal, so a window
  * or a server the Done move left running is what kept it; without this, the
  * worktree waits for the next project open (`retryFailedDoneCleanups`).
@@ -342,72 +344,151 @@ export async function retryDoneWorktreeRemoval(
   context: IpcContext,
   projectPath: string | null,
   taskId: string,
-  options: {
-    caller: DoneRetryCaller;
-    /** The Done move's reap left a process in the worktree, and this retry comes before anything says it ended. */
-    reapLeftRunning?: boolean;
-  },
+  options: DoneRetryOptions,
 ): Promise<boolean> {
-  if (!projectPath) return false;
+  return (await attemptDoneWorktreeRemoval(context, projectPath, taskId, options)) === 'removed';
+}
+
+interface DoneRetryOptions {
+  caller: DoneRetryCaller;
+  /** The Done move's reap left a process in the worktree, and this retry comes before anything says it ended. */
+  reapLeftRunning?: boolean;
+  /** How long the folder has stayed since the Done move, for the last scheduled retry's report. */
+  stayedForMs?: number;
+}
+
+/**
+ * What one Done retry found. `nothing_to_retry`: no project at that path any
+ * more (deleted or relocated), its database closed, no Done column, the task
+ * gone, out of Done, or its worktree already removed.
+ */
+type DoneRetryOutcome = 'removed' | 'failed' | 'nothing_to_retry';
+
+async function attemptDoneWorktreeRemoval(
+  context: IpcContext,
+  projectPath: string | null,
+  taskId: string,
+  options: DoneRetryOptions,
+): Promise<DoneRetryOutcome> {
+  if (!projectPath) return 'nothing_to_retry';
   try {
     const project = context.projectRepo.list().find((candidate) => candidate.path === projectPath);
-    if (!project || !getOpenProjectDb(project.id)) return false;
+    if (!project || !getOpenProjectDb(project.id)) return 'nothing_to_retry';
     const { tasks, swimlanes } = getProjectRepos(context, project.id);
     const doneLane = swimlanes.list().find((lane) => lane.role === 'done');
-    if (!doneLane) return false;
-    return await withTaskLock(taskId, async () => {
+    if (!doneLane) return 'nothing_to_retry';
+    return await withTaskLock(taskId, async (): Promise<DoneRetryOutcome> => {
       const task = tasks.getById(taskId);
-      if (!task?.worktree_path || task.swimlane_id !== doneLane.id) return false;
+      if (!task?.worktree_path || task.swimlane_id !== doneLane.id) return 'nothing_to_retry';
       const reapLeftRunning = options.reapLeftRunning === true || await reportedProcessStillInWorktree(context, projectPath, taskId);
-      return deleteTaskWorktree(context, task, tasks, projectPath, { caller: options.caller, reapLeftRunning });
+      const removed = await deleteTaskWorktree(context, task, tasks, projectPath, {
+        caller: options.caller,
+        reapLeftRunning,
+        stayedForMs: options.stayedForMs,
+      });
+      return removed ? 'removed' : 'failed';
     });
   } catch (error) {
-    // report-ok: a retry that cannot run leaves the worktree for the next project open's
-    // retry (retryFailedDoneCleanups). A removal that fails is reported inside
-    // removeWorktree (reportWorktreeRemovalFailure).
+    // report-ok: a retry that cannot run leaves the worktree for the next scheduled step or
+    // the next project open's retry (retryFailedDoneCleanups). A removal that fails is
+    // reported inside removeWorktree (reportWorktreeRemovalFailure).
     console.warn(`[TASK-REAP] Worktree removal retry (${options.caller}) failed for ${taskId.slice(0, 8)} (non-fatal):`, error);
-    return false;
+    return 'failed';
   }
 }
 
 /**
- * How long after a Done move's failed worktree removal its one automatic retry
- * waits. A holder that is already on its way out clears within seconds: a
- * `/preview`'s cleanup helper deleting inside the worktree measured about 3 s.
+ * When a Done move's failed worktree removal is tried again, counted from that
+ * failure. The first is for a holder already on its way out: a `/preview`'s
+ * cleanup helper deleting inside the worktree measured about 3 s. The later
+ * ones are for a holder that takes longer (an editor or Explorer closed later,
+ * an indexer, a build), so the folder goes while the app runs instead of at the
+ * next project open. Four steps, chosen by the owner on 2026-12-01: each failed
+ * attempt runs one orphan scan and one holder scan for that folder, then nothing
+ * more until the startup retry.
  */
-export const DONE_REMOVAL_RETRY_DELAY_MS = 10_000;
+export const DONE_REMOVAL_RETRY_SCHEDULE_MS: readonly number[] = [10_000, 60_000, 5 * 60_000, 30 * 60_000];
+
+/** One Done move's retry schedule. `timer` is its next step's, null while a step runs. */
+interface DoneRetrySchedule {
+  timer: ReturnType<typeof setTimeout> | null;
+}
 
 /**
- * Retry a Done move's worktree removal once, a little later, when it failed.
- * On Windows any process still closing files in the directory fails the
- * removal ("Permission denied"), and one that is on its way out is gone
- * seconds later; without this the worktree waited for the next project open
- * (`retryFailedDoneCleanups`). One attempt, best-effort and quiet: a retry
- * that fails again leaves the worktree to that startup retry, as before. A
- * task that has left Done by then is left alone (`retryDoneWorktreeRemoval`
- * re-checks under the task lock), and nothing is retried during a quit.
+ * Each task's live retry schedule, by project and task, from the Done move until
+ * the schedule ends. A second Done move replaces the entry, and a step of the
+ * first that is still running sees it is no longer the task's and stops.
+ */
+const scheduledDoneRetries = new Map<string, DoneRetrySchedule>();
+
+/**
+ * Retry a Done move's worktree removal on a short schedule while the app runs,
+ * when it failed (`DONE_REMOVAL_RETRY_SCHEDULE_MS`). On Windows any process
+ * still closing files in the directory fails the removal ("Permission
+ * denied"); without this the worktree, often partly deleted, waited for the
+ * next project open (`retryFailedDoneCleanups`). Each step goes through
+ * `retryDoneWorktreeRemoval`'s checks under the task lock. The schedule stops
+ * once the folder is removed, once there is nothing to retry (the task left
+ * Done, the project was deleted or relocated), and at a quit.
  *
- * `reapLeftRunning` is the Done move's reap verdict. A process the reap kept is
- * usually still there ten seconds later, so a retry that fails on it is counted
- * and not reported, as the Done move's own removal was. With a verdict that named
- * nothing the retry still asks, since a reap that answered late may have named a
- * process by now.
+ * Every step but the last reports as `done_retry_delayed`, so a failure with no
+ * holder seen is counted as the Done move's own was. The last is
+ * `done_retry_final`: a folder that outlived every step reports whatever held
+ * it, with how long it stayed, unless the reap kept a process there and told
+ * the user. After it, the startup retry takes the folder, as before.
+ *
+ * `reapLeftRunning` is the Done move's reap verdict, given to the first step
+ * only: a process the reap kept is usually still there ten seconds later. Later
+ * steps ask by identity whether a reported process still runs there.
  */
 export function scheduleDoneWorktreeRemovalRetry(
   context: IpcContext,
   projectPath: string | null,
   taskId: string,
-  delayMs: number = DONE_REMOVAL_RETRY_DELAY_MS,
+  scheduleMs: readonly number[] = DONE_REMOVAL_RETRY_SCHEDULE_MS,
   options: Pick<WorktreeRemovalOptions, 'reapLeftRunning'> = {},
 ): void {
-  if (!projectPath) return;
-  const timer = setTimeout(() => {
-    if (isShuttingDown()) return;
-    void retryDoneWorktreeRemoval(context, projectPath, taskId, { caller: 'done_retry_delayed', reapLeftRunning: options.reapLeftRunning }).then((removed) => {
-      if (removed) console.log(`[TASK_MOVE] Deleted worktree for task ${taskId.slice(0, 8)} on its retry after the Done move`);
-    });
-  }, delayMs);
-  timer.unref?.();
+  if (!projectPath || scheduleMs.length === 0) return;
+  const key = `${projectPath}\u0000${taskId}`;
+  const earlier = scheduledDoneRetries.get(key);
+  if (earlier?.timer) clearTimeout(earlier.timer);
+  const schedule: DoneRetrySchedule = { timer: null };
+  scheduledDoneRetries.set(key, schedule);
+  const isCurrent = (): boolean => scheduledDoneRetries.get(key) === schedule;
+  const end = (): void => {
+    if (isCurrent()) scheduledDoneRetries.delete(key);
+  };
+  const failedAt = Date.now();
+  const armStep = (step: number): void => {
+    schedule.timer = setTimeout(() => {
+      schedule.timer = null;
+      if (isShuttingDown()) {
+        end();
+        return;
+      }
+      const last = step === scheduleMs.length - 1;
+      void attemptDoneWorktreeRemoval(context, projectPath, taskId, {
+        caller: last ? 'done_retry_final' : 'done_retry_delayed',
+        reapLeftRunning: step === 0 ? options.reapLeftRunning : false,
+        stayedForMs: Date.now() - failedAt,
+      }).then((outcome) => {
+        if (outcome === 'removed') {
+          console.log(`[TASK_MOVE] Deleted worktree for task ${taskId.slice(0, 8)} on retry ${step + 1} after the Done move`);
+          end();
+          return;
+        }
+        // A newer Done move of the task replaced this schedule while this step ran.
+        if (!isCurrent()) return;
+        if (outcome === 'nothing_to_retry' || last) {
+          end();
+          return;
+        }
+        armStep(step + 1);
+      });
+    }, Math.max(0, failedAt + scheduleMs[step] - Date.now()));
+    schedule.timer.unref?.();
+  };
+  armStep(0);
 }
 
 /** A project's effective `agent.cliPaths`, or null when it cannot be read. */
@@ -734,7 +815,7 @@ export async function deleteTaskWorktree(
    * reap before it left a process in the worktree. Both reach the in-place
    * removal's failure report, never the move aside, which reports nothing.
    */
-  options: Pick<WorktreeRemovalOptions, 'reapLeftRunning'> & { caller?: 'done_fallback' | DoneRetryCaller } = {},
+  options: Pick<WorktreeRemovalOptions, 'reapLeftRunning' | 'stayedForMs'> & { caller?: 'done_fallback' | DoneRetryCaller } = {},
 ): Promise<boolean> {
   const resolvedProjectPath = projectPath ?? context.currentProjectPath;
   if (!task.worktree_path || !resolvedProjectPath) return false;
@@ -786,6 +867,7 @@ export async function deleteTaskWorktree(
           removalProfile: 'moderate',
           caller: options.caller ?? 'done_fallback',
           reapLeftRunning: options.reapLeftRunning === true,
+          ...(options.stayedForMs !== undefined ? { stayedForMs: options.stayedForMs } : {}),
         }),
         { label: `remove-worktree:${task.id.slice(0, 8)}`, priority: GitQueuePriority.BACKGROUND },
       );

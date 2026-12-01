@@ -26,6 +26,8 @@ import { runGlobalMigrations } from '../../src/main/db/migrations/global-schema'
 import { AgentAccountRepository } from '../../src/main/db/repositories/agent-account-repository';
 import type { AgentAccountsConfig } from '../../src/shared/agent-accounts';
 import type { RateLimitWindow } from '../../src/shared/types';
+import type { HostSchedulingGap } from '../../src/main/pty/host/host-scheduling-gap';
+import { HOST_STDERR_SETTLE_MS } from '../../src/main/pty/host/pty-host-request-errors';
 
 const NOW_MS = 1_800_000_000_000;
 const NOW = NOW_MS / 1000;
@@ -64,6 +66,17 @@ function folderSupport(overrides: Partial<FolderAccountSupport> = {}): FolderAcc
     },
     overridingCredentialEnvVars: [],
     ...overrides,
+  };
+}
+
+/**
+ * A pty host whose watchdog answers `gap` for every run: `yes` is a host the OS did not run
+ * while the CLI ran. No settle wait, since the fake's answer is already in hand.
+ */
+function hostGapAnswering(gap: HostSchedulingGap): Pick<AccountServiceDependencies, 'hostSchedulingGap' | 'hostGapSettleMs'> {
+  return {
+    hostSchedulingGap: { mark: () => ({ tail: {}, seen: 0 }), since: () => gap },
+    hostGapSettleMs: 0,
   };
 }
 
@@ -265,7 +278,76 @@ describe('AccountService.refreshIdentity', () => {
       // The run's own rejection, so the report's cause context gets its class and errno.
       expect(error).toBeInstanceOf(Error);
       expect((error as { killed?: unknown }).killed).toBe(true);
-      expect(tags).toEqual({ run_failure: 'timeout', agent_cli_version: '2.1.300' });
+      // No host to ask in this service, so whether the OS ran the host reads unknown.
+      expect(tags).toEqual({ run_failure: 'timeout', host_gap: 'unknown', agent_cli_version: '2.1.300' });
+    });
+
+    // Sentry DESKTOP-4E: the CLI runs in the pty host, and a hidden Mac can leave the host
+    // unscheduled past the run's 30 s timeout. The host's watchdog says so.
+    it('counts two timed-out runs the host was not scheduled through, and reports neither', async () => {
+      const counts: unknown[][] = [];
+      const accountService = folderService(folderSupport({ identify: async () => { throw timedOut(); } }), {
+        resolveCliVersion: async () => '2.1.300',
+        ...hostGapAnswering('yes'),
+        countProblem: (...countArguments) => { counts.push(countArguments); },
+      });
+      const own = accountService.ensureDefaultAccount(AGENT)!;
+      await accountService.refreshIdentity(own.id);
+      await accountService.refreshIdentity(own.id);
+      await accountService.refreshIdentity(own.id);
+      expect(reports).toEqual([]);
+      expect(counts).toEqual([['identity-read-failed', AGENT, 'run_timed_out_host_not_scheduled']]);
+    });
+
+    // The watchdog's line and a late timeout land in no fixed order on a hidden Mac, so the answer is
+    // asked for only after the default settle delay. `hostGapSettleMs` is left unset on purpose.
+    it('waits the default settle delay before it asks the host, so a line written in that time counts', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      try {
+        const counts: unknown[][] = [];
+        const accountService = folderService(folderSupport({ identify: async () => { throw timedOut(); } }), {
+          resolveCliVersion: async () => '2.1.300',
+          hostSchedulingGap: {
+            mark: () => ({ tail: {}, seen: Date.now() }),
+            // The watchdog's line only exists once the settle delay has passed since the mark.
+            since: (mark) => (Date.now() - (mark as unknown as { seen: number }).seen >= HOST_STDERR_SETTLE_MS ? 'yes' : 'no'),
+          },
+          countProblem: (...countArguments) => { counts.push(countArguments); },
+        });
+        const own = accountService.ensureDefaultAccount(AGENT)!;
+        for (let read = 0; read < 2; read += 1) {
+          let settled = false;
+          const refresh = accountService.refreshIdentity(own.id).then(() => { settled = true; });
+          for (let step = 0; step < 100 && !settled; step += 1) await vi.advanceTimersByTimeAsync(100);
+          await refresh;
+        }
+
+        expect(reports).toEqual([]);
+        expect(counts).toEqual([['identity-read-failed', AGENT, 'run_timed_out_host_not_scheduled']]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each<[string, HostSchedulingGap[], string]>([
+      ['a gap read, then a read the host ran through', ['yes', 'no'], 'no'],
+      ['a read the host ran through, then a gap read', ['no', 'yes'], 'yes'],
+    ])('reports a streak of %s, and counts nothing', async (_name, answers, expectedTag) => {
+      const counts: unknown[][] = [];
+      const remaining = [...answers];
+      const accountService = folderService(folderSupport({ identify: async () => { throw timedOut(); } }), {
+        resolveCliVersion: async () => '2.1.300',
+        hostSchedulingGap: { mark: () => ({ tail: {}, seen: 0 }), since: () => remaining.shift() ?? 'unknown' },
+        hostGapSettleMs: 0,
+        countProblem: (...countArguments) => { counts.push(countArguments); },
+      });
+      const own = accountService.ensureDefaultAccount(AGENT)!;
+      await accountService.refreshIdentity(own.id);
+      await accountService.refreshIdentity(own.id);
+
+      expect(counts).toEqual([]);
+      expect(reports).toHaveLength(1);
+      expect(reports[0][4]).toMatchObject({ run_failure: 'timeout', host_gap: expectedTag });
     });
 
     it('starts the count again after a read that answers', async () => {
@@ -1549,7 +1631,87 @@ describe('AccountService.refreshUsage', () => {
         const [problem, agent, facts, cause, tags] = reports[0];
         expect([problem, agent, facts]).toEqual(['usage-read-empty', AGENT, { kind: 'default', reason: 'run-failed' }]);
         expect(cause).toBe(timedOut);
-        expect(tags).toEqual({ run_failure: 'timeout', agent_cli_version: '2.1.319' });
+        expect(tags).toEqual({ run_failure: 'timeout', host_gap: 'unknown', agent_cli_version: '2.1.319' });
+      });
+
+      // DESKTOP-4E on 0.67.0: a hidden Mac, no agent working, two runs 15 minutes apart each past
+      // the 30 s timeout on a run that takes about 1.2 s. The pty host runs the CLI, and its own
+      // watchdog wrote that the OS did not run it during each.
+      describe('while the pty host was not scheduled', () => {
+        function serviceWithHostGap(gap: HostSchedulingGap, counts: unknown[][], reads?: Array<() => Promise<RateLimitWindow[] | null>>): AccountService {
+          return folderService(
+            folderSupport({ readIdleUsage: reads ? async () => reads.shift()!() : async () => { throw runFailed(); } }),
+            {
+              resolveCliVersion: async () => '2.1.333 (Claude Code)',
+              ...hostGapAnswering(gap),
+              countProblem: (...countArguments) => { counts.push(countArguments); },
+            },
+          );
+        }
+
+        it('counts two timed-out reads in a row once, and reports neither', async () => {
+          const counts: unknown[][] = [];
+          const accountService = serviceWithHostGap('yes', counts);
+          const own = accountService.ensureDefaultAccount(AGENT)!;
+
+          await accountService.refreshUsage(own.id);
+          await accountService.refreshUsage(own.id);
+
+          expect(reports).toEqual([]);
+          expect(counts).toEqual([['usage-read-empty', AGENT, 'run_timed_out_host_not_scheduled']]);
+        });
+
+        it('reports two timed-out reads the host ran through, saying it ran', async () => {
+          const counts: unknown[][] = [];
+          const accountService = serviceWithHostGap('no', counts);
+          const own = accountService.ensureDefaultAccount(AGENT)!;
+
+          await accountService.refreshUsage(own.id);
+          await accountService.refreshUsage(own.id);
+
+          expect(counts).toEqual([]);
+          expect(reports).toHaveLength(1);
+          expect(reports[0][4]).toEqual({ run_failure: 'timeout', host_gap: 'no', agent_cli_version: '2.1.333' });
+        });
+
+        it('counts a streak of its own after a read for another reason, once per streak', async () => {
+          const counts: unknown[][] = [];
+          const reads: Array<() => Promise<RateLimitWindow[] | null>> = [
+            async () => { throw runFailed(); },
+            async () => { throw runFailed(); },
+            async () => { throw new EmptyUsageReadError('cache-stale'); },
+            async () => { throw runFailed(); },
+            async () => { throw runFailed(); },
+          ];
+          const accountService = serviceWithHostGap('yes', counts, reads);
+          const own = accountService.ensureDefaultAccount(AGENT)!;
+          for (let read = 0; read < 5; read += 1) await accountService.refreshUsage(own.id);
+
+          // The first streak counted once. The stale read breaks it, so the next two failed runs
+          // are a streak of two, counted again, and the gap reads before the break do not join them.
+          expect(reports).toEqual([]);
+          expect(counts).toEqual([
+            ['usage-read-empty', AGENT, 'run_timed_out_host_not_scheduled'],
+            ['usage-read-empty', AGENT, 'run_timed_out_host_not_scheduled'],
+          ]);
+        });
+
+        it('reports a streak whose other failed run was not a host gap', async () => {
+          const counts: unknown[][] = [];
+          const reads: Array<() => Promise<RateLimitWindow[] | null>> = [
+            async () => { throw new EmptyUsageReadError('run-failed', { runFailure: { kind: 'exit_code', exitCode: 1 } }); },
+            async () => { throw runFailed(); },
+          ];
+          const accountService = serviceWithHostGap('yes', counts, reads);
+          const own = accountService.ensureDefaultAccount(AGENT)!;
+
+          await accountService.refreshUsage(own.id);
+          await accountService.refreshUsage(own.id);
+
+          expect(counts).toEqual([]);
+          expect(reports).toHaveLength(1);
+          expect(reports[0][4]).toMatchObject({ run_failure: 'timeout', host_gap: 'yes' });
+        });
       });
 
       it('sends the exit code of a run that exited, and unknown for a version it cannot read', async () => {

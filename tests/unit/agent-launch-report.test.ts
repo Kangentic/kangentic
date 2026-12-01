@@ -33,6 +33,7 @@ import {
   logLaunchStep,
   preflightTagsOf,
   noteSessionIdCaptureWindowPassed,
+  noteTypedLineRan,
   placeTagOf,
   reportLaunchFailure,
   reportLaunchRecovered,
@@ -41,9 +42,11 @@ import {
   reportSessionIdCaptureOutcome,
   reportSessionLaunchFailure,
   resetLaunchReports,
+  stoppedBeforeShellsUsualLine,
 } from '../../src/main/pty/agent-launch-report';
 import { trackEvent } from '../../src/main/analytics/analytics';
 import { isReported } from '../../src/main/analytics/handled-report';
+import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
 import { AgentUserSetupError } from '../../src/shared/user-configuration-error';
 import { cliVersionTag } from '../../src/main/agent/shared/cli-version-tag';
 import { AgentCliNotFoundError } from '../../src/main/agent/shared/agent-cli-not-found';
@@ -140,6 +143,52 @@ describe('launchNeverStarted', () => {
   it('takes no evidence from the shell having run the typed line', () => {
     // A shell's "command not found" lands as agentOutput too.
     expect(hasAgentRunEvidence(session({ agentOutputAt: NOW, firstOutputAt: NOW }))).toBe(false);
+  });
+});
+
+// Sentry DESKTOP-2J: a stop is judged against the slowest typed line this shell ran in the run.
+describe('stoppedBeforeShellsUsualLine', () => {
+  const stoppedAt = STARTED_AT_MS + 17_000;
+  const ranLineAt = (ranAtMs: number, overrides: Partial<ManagedSession> = {}): void => {
+    noteTypedLineRan(session({ agentOutputAt: STARTED_AT_MS + ranAtMs, ...overrides }));
+  };
+
+  it('keeps the slowest time, so a fast launch later does not lower it', () => {
+    ranLineAt(19_000);
+    ranLineAt(2_000);
+    expect(stoppedBeforeShellsUsualLine(session(), stoppedAt)).toBe(true);
+  });
+
+  it('keeps a host shell apart from a local one with the same name', () => {
+    ranLineAt(19_000, { hostId: 'host-1' });
+    expect(stoppedBeforeShellsUsualLine(session(), stoppedAt)).toBe(false);
+    expect(stoppedBeforeShellsUsualLine(session({ hostId: 'host-1' }), stoppedAt)).toBe(true);
+  });
+
+  it('never holds for a launch whose line already ran', () => {
+    ranLineAt(19_000);
+    expect(stoppedBeforeShellsUsualLine(session({ agentOutputAt: STARTED_AT_MS + 1_000 }), stoppedAt)).toBe(false);
+  });
+
+  it('keeps a line that ran just under the start ceiling as the shell\'s slowest', () => {
+    ranLineAt(AGENT_START_CEILING_MS - 1);
+    expect(stoppedBeforeShellsUsualLine(session(), stoppedAt)).toBe(true);
+  });
+
+  it('does not keep a line that ran at the start ceiling, so a later stop still reports', () => {
+    ranLineAt(AGENT_START_CEILING_MS);
+    expect(stoppedBeforeShellsUsualLine(session(), stoppedAt)).toBe(false);
+  });
+
+  it('does not keep a line that ran well past the start ceiling', () => {
+    ranLineAt(AGENT_START_CEILING_MS + 60_000);
+    expect(stoppedBeforeShellsUsualLine(session(), stoppedAt)).toBe(false);
+  });
+
+  it('forgets every shell on reset', () => {
+    ranLineAt(19_000);
+    resetLaunchReports();
+    expect(stoppedBeforeShellsUsualLine(session(), stoppedAt)).toBe(false);
   });
 });
 

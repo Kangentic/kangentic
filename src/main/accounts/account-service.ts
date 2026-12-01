@@ -19,9 +19,11 @@ import {
   type AgentAccountSupport,
   type EmptyUsageReadReason,
 } from './account-support';
-import { accountsReporter, type AccountProblem, type AccountProblemFacts, type AccountProblemTags } from './account-report';
+import { accountsReporter, type AccountProblem, type AccountProblemCountReason, type AccountProblemFacts, type AccountProblemTags } from './account-report';
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
 import type { ExecRunFailure } from '../utility-process/off-main-exec';
+import type { HostSchedulingGap, HostSchedulingGapMark, HostSchedulingGapSource } from '../pty/host/host-scheduling-gap';
+import { HOST_STDERR_SETTLE_MS } from '../pty/host/pty-host-request-errors';
 
 /**
  * How many usage reads in a row must give a `REPORTED_WHEN_REPEATED` reason before it is reported,
@@ -50,15 +52,24 @@ const STALE_READ_CHECK_WAIT_MS = 10_000;
 /** The reasons one moment offline can give, reported only once they repeat. */
 const REPORTED_WHEN_REPEATED: ReadonlySet<EmptyUsageReadReason> = new Set(['run-failed', 'cache-stale']);
 
-/** How many usage reads in a row gave no windows for one reason. Another reason starts a new one. */
-interface EmptyUsageStreak {
-  reason: EmptyUsageReadReason;
+/**
+ * How many reads in a streak were a CLI run that timed out while the pty host was not scheduled,
+ * and whether the streak was counted in place of a report (Sentry DESKTOP-4E). When every read in
+ * the streak was one, the streak is counted once and never reported.
+ */
+interface HostGapStreak {
   reads: number;
+  hostGapReads: number;
+  counted: boolean;
+}
+
+/** How many usage reads in a row gave no windows for one reason. Another reason starts a new one. */
+interface EmptyUsageStreak extends HostGapStreak {
+  reason: EmptyUsageReadReason;
 }
 
 /** How many sign-in reads in a row failed their CLI run, and which reads that count has seen. */
-interface IdentityRunFailureStreak {
-  reads: number;
+interface IdentityRunFailureStreak extends HostGapStreak {
   /**
    * The number of the last sign-in read started when this count was last raised. A failed read
    * numbered at or below it ran beside the one counted, so both fell to the same moment.
@@ -170,6 +181,18 @@ export interface AccountServiceDependencies {
   environment?: () => NodeJS.ProcessEnv;
   /** Sends an account problem to error reporting (`account-report.ts`). Absent: nothing is sent. */
   reportProblem?: (problem: AccountProblem, agent: string, facts?: AccountProblemFacts, error?: unknown, tags?: AccountProblemTags) => void;
+  /** Counts an account problem in place of a report (`countAccountProblem`). Absent: nothing is counted. */
+  countProblem?: (problem: AccountProblem, agent: string, reason: AccountProblemCountReason) => void;
+  /**
+   * Whether the pty host, which runs a read's CLI, went unscheduled during the run
+   * (`host-scheduling-gap.ts`). Absent: every timed-out run reads `unknown` and reports as before.
+   */
+  hostSchedulingGap?: HostSchedulingGapSource;
+  /**
+   * How long a timed-out run waits before asking `hostSchedulingGap`, so a watchdog line written
+   * as the host resumed has reached main. Absent: `HOST_STDERR_SETTLE_MS`.
+   */
+  hostGapSettleMs?: number;
   /**
    * Reads the stale or missing readings among an agent's accounts before a spawn ranks them, in
    * either order mode (`AccountUsageRefresher.readBeforeRanking`). Must resolve within its own bound and
@@ -723,6 +746,7 @@ export class AccountService {
     const linked = account.kind === 'default' || (await this.refreshFolder(account));
     this.identityReadsStarted += 1;
     const readNumber = this.identityReadsStarted;
+    const hostMark = this.hostGapMark();
     try {
       const identity = await support.identify(cliPath, account.folderPath);
       this.identityRunFailures.delete(account.id);
@@ -733,9 +757,43 @@ export class AccountService {
       // signed out here parked a working account at the bottom of Automatic for days, since only
       // a sign-in read sets it back.
       console.warn(`[ACCOUNTS] Could not read who is signed in to a ${account.kind} account (${error.reason}); it keeps its status`);
-      await this.noteIdentityReadFailed(account, error, readNumber);
+      const hostGap = await this.hostGapOfTimeout(hostMark, error.runFailure);
+      await this.noteIdentityReadFailed(account, error, readNumber, hostGap);
       return 'no-answer';
     }
+  }
+
+  private hostGapMark(): HostSchedulingGapMark | null {
+    return this.dependencies.hostSchedulingGap?.mark() ?? null;
+  }
+
+  /**
+   * For a CLI run that timed out: whether the pty host, which ran it, wrote a `process not
+   * scheduled` line since `mark`. Null for any other ending, which the host's scheduling cannot
+   * explain. Asked `hostGapSettleMs` after the timeout: on a hidden Mac the watchdog is unscheduled
+   * too, and its line and the late timeout land in no fixed order once the host runs again.
+   */
+  private async hostGapOfTimeout(mark: HostSchedulingGapMark | null, runFailure: ExecRunFailure | null): Promise<HostSchedulingGap | null> {
+    if (runFailure?.kind !== 'timeout') return null;
+    const source = this.dependencies.hostSchedulingGap;
+    if (!source || !mark) return 'unknown';
+    const settleMs = this.dependencies.hostGapSettleMs ?? HOST_STDERR_SETTLE_MS;
+    if (settleMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, settleMs).unref?.());
+    return source.since(mark);
+  }
+
+  /**
+   * Counts a streak due a report in place of that report, and returns true, when every read in it
+   * timed out while the host was not scheduled. The first such call counts it, and later ones send
+   * nothing. False, with nothing counted, for any other streak.
+   */
+  private countInPlaceOfReport(problem: AccountProblem, agent: string, streak: HostGapStreak): boolean {
+    if (streak.hostGapReads !== streak.reads) return false;
+    if (!streak.counted) {
+      streak.counted = true;
+      this.dependencies.countProblem?.(problem, agent, 'run_timed_out_host_not_scheduled');
+    }
+    return true;
   }
 
   /**
@@ -744,7 +802,12 @@ export class AccountService {
    * read's does, and carries the same tags saying how it ended. A failed read that started before
    * the last counted one ended is not counted again: both failed at the same moment.
    */
-  private async noteIdentityReadFailed(account: AgentAccount, error: IdentityReadError, readNumber: number): Promise<void> {
+  private async noteIdentityReadFailed(
+    account: AgentAccount,
+    error: IdentityReadError,
+    readNumber: number,
+    hostGap: HostSchedulingGap | null,
+  ): Promise<void> {
     const facts = { kind: account.kind, reason: error.reason };
     if (error.reason !== 'run-failed') {
       this.identityRunFailures.delete(account.id);
@@ -753,10 +816,16 @@ export class AccountService {
     }
     const previous = this.identityRunFailures.get(account.id);
     if (previous && readNumber <= previous.countedThrough) return;
-    const reads = (previous?.reads ?? 0) + 1;
-    this.identityRunFailures.set(account.id, { reads, countedThrough: this.identityReadsStarted });
-    if (reads < REPORTED_REPEATS) return;
-    const tags = await this.runFailedTags(account.agent, error.runFailure);
+    const streak: IdentityRunFailureStreak = {
+      reads: (previous?.reads ?? 0) + 1,
+      countedThrough: this.identityReadsStarted,
+      hostGapReads: (previous?.hostGapReads ?? 0) + (hostGap === 'yes' ? 1 : 0),
+      counted: previous?.counted ?? false,
+    };
+    this.identityRunFailures.set(account.id, streak);
+    if (streak.reads < REPORTED_REPEATS) return;
+    if (this.countInPlaceOfReport('identity-read-failed', account.agent, streak)) return;
+    const tags = await this.runFailedTags(account.agent, error.runFailure, hostGap);
     this.reportProblem('identity-read-failed', account.agent, facts, error.cause, tags);
   }
 
@@ -991,17 +1060,29 @@ export class AccountService {
    * account marked, never ranked on the reading it kept. The stale reading itself does not change
    * how the account ranks.
    */
-  private async noteEmptyUsageRead(account: AgentAccount, reason: EmptyUsageReadReason, failure: EmptyUsageReadError | null = null): Promise<void> {
+  private async noteEmptyUsageRead(
+    account: AgentAccount,
+    reason: EmptyUsageReadReason,
+    failure: EmptyUsageReadError | null = null,
+    hostGap: HostSchedulingGap | null = null,
+  ): Promise<void> {
     const previous = this.emptyUsageStreaks.get(account.id);
-    const reads = previous?.reason === reason ? previous.reads + 1 : 1;
-    this.emptyUsageStreaks.set(account.id, { reason, reads });
-    if (reads === 1) {
+    const continues = previous?.reason === reason;
+    const streak: EmptyUsageStreak = {
+      reason,
+      reads: continues ? previous.reads + 1 : 1,
+      hostGapReads: (continues ? previous.hostGapReads : 0) + (hostGap === 'yes' ? 1 : 0),
+      counted: continues ? previous.counted : false,
+    };
+    this.emptyUsageStreaks.set(account.id, streak);
+    if (streak.reads === 1) {
       console.warn(`[ACCOUNTS] A usage read for a ${account.kind} account of ${account.agent} gave no windows (${reason}); it keeps its last reading`);
     }
     if (reason === 'cache-stale') await this.waitBounded(this.checkPlanWhenInDoubt(account.id, 'stale-usage'), STALE_READ_CHECK_WAIT_MS);
-    if (REPORTED_WHEN_REPEATED.has(reason) && reads < REPORTED_REPEATS) return;
+    if (REPORTED_WHEN_REPEATED.has(reason) && streak.reads < REPORTED_REPEATS) return;
     if (reason === 'no-cache' && account.lastUsageAt === null) return;
-    const tags = await this.emptyUsageTags(account, reason, failure);
+    if (reason === 'run-failed' && this.countInPlaceOfReport('usage-read-empty', account.agent, streak)) return;
+    const tags = await this.emptyUsageTags(account, reason, failure, hostGap);
     this.reportProblem('usage-read-empty', account.agent, { kind: account.kind, reason }, failure?.cause, tags);
   }
 
@@ -1013,10 +1094,15 @@ export class AccountService {
    * could not be told from a release that changed what it writes). A reason that names its own
    * cause has no tags, and looks up no version.
    */
-  private async emptyUsageTags(account: AgentAccount, reason: EmptyUsageReadReason, failure: EmptyUsageReadError | null): Promise<AccountProblemTags> {
+  private async emptyUsageTags(
+    account: AgentAccount,
+    reason: EmptyUsageReadReason,
+    failure: EmptyUsageReadError | null,
+    hostGap: HostSchedulingGap | null,
+  ): Promise<AccountProblemTags> {
     switch (reason) {
       case 'run-failed':
-        return this.runFailedTags(account.agent, failure?.runFailure ?? null);
+        return this.runFailedTags(account.agent, failure?.runFailure ?? null, hostGap);
       case 'cache-stale':
         return { cache_age: failure?.cacheAge ?? 'unknown', agent_cli_version: await this.cliVersionTagOf(account.agent) };
       case 'no-windows':
@@ -1029,12 +1115,14 @@ export class AccountService {
   /**
    * What a failed CLI run's report says, for a usage read and a sign-in read alike: how the run
    * ended (`unknown` when the adapter did not say), its exit code for an `exit_code`, and the CLI's
-   * version, since a CLI too old for a flag fails every run.
+   * version, since a CLI too old for a flag fails every run. A timeout adds `host_gap`: whether the
+   * pty host, which ran the CLI, wrote a `process not scheduled` line during the run.
    */
-  private async runFailedTags(agent: string, runFailure: ExecRunFailure | null): Promise<AccountProblemTags> {
+  private async runFailedTags(agent: string, runFailure: ExecRunFailure | null, hostGap: HostSchedulingGap | null): Promise<AccountProblemTags> {
     return {
       run_failure: runFailure?.kind ?? 'unknown',
       ...(runFailure?.kind === 'exit_code' ? { run_exit: exitCodeTag(runFailure.exitCode) } : {}),
+      ...(hostGap !== null ? { host_gap: hostGap } : {}),
       agent_cli_version: await this.cliVersionTagOf(agent),
     };
   }
@@ -1073,6 +1161,7 @@ export class AccountService {
     let windows: RateLimitWindow[] | null;
     // Only a reading that says which windows the account lacks replaces that set.
     let absentWindowIds: string[] | undefined;
+    const hostMark = this.hostGapMark();
     try {
       const reading = await support.readIdleUsage(cliPath, account.folderPath);
       if (reading && !Array.isArray(reading)) {
@@ -1083,7 +1172,8 @@ export class AccountService {
       }
     } catch (error) {
       if (error instanceof EmptyUsageReadError) {
-        await this.noteEmptyUsageRead(account, error.reason, error);
+        const hostGap = await this.hostGapOfTimeout(hostMark, error.runFailure);
+        await this.noteEmptyUsageRead(account, error.reason, error, hostGap);
         return false;
       }
       if (!(error instanceof UnreadableUsageError)) throw error;

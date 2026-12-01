@@ -99,6 +99,7 @@ vi.mock('../../src/main/db/database', () => ({
 vi.mock('../../src/main/config/paths', () => ({ PATHS: { get configDir() { return hoisted.configDir; } } }));
 vi.mock('../../src/main/accounts/account-report', () => ({
   reportAccountProblem: hoisted.report,
+  countAccountProblem: vi.fn(),
   accountsReporter: { report: hoisted.defectReport, reset: vi.fn() },
   scrubFailureDetail: (detail: string) => detail,
 }));
@@ -340,6 +341,18 @@ describe('what registration gives the account service and the session manager', 
     const usageReports = hoisted.report.mock.calls.filter((call) => call[0] === 'usage-read-empty');
     expect(usageReports).toHaveLength(1);
     expect(usageReports[0][4]).toMatchObject({ run_failure: 'timeout', agent_cli_version: '2.1.319' });
+  });
+
+  // Sentry DESKTOP-4E: without these two the service never asks the host's watchdog and counts
+  // nothing, so a timeout the OS caused is reported as a defect again.
+  it('gives the service the account-report counter and the pty host scheduling-gap source', async () => {
+    hoisted.adapters = { 'move-agent': adapterFor('move-agent') };
+    const dependencies = (register() as unknown as { dependencies: Record<string, unknown> }).dependencies;
+    const accountReport = await import('../../src/main/accounts/account-report');
+    const gapModule = await import('../../src/main/pty/host/host-scheduling-gap');
+
+    expect(dependencies.countProblem).toBe(accountReport.countAccountProblem);
+    expect(dependencies.hostSchedulingGap).toBe(gapModule.hostSchedulingGap);
   });
 
   it('gives the session manager a resolver of an account\'s home: the folder, null for the own login, undefined for no row', () => {

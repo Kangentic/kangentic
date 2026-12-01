@@ -16,7 +16,7 @@
  *   2. `handleTaskMove`'s Done branch (task-move.ts, REAL, the reap mocked at
  *      the barrel): suspend -> reap -> deleteTaskWorktree, including a Done
  *      move whose session had already ended before the move. A removal that
- *      fails schedules the one delayed retry (`scheduleDoneWorktreeRemovalRetry`),
+ *      fails schedules its retries (`scheduleDoneWorktreeRemovalRetry`),
  *      right after it and for that task; a removal that succeeds schedules none.
  *   3. The deliberate negatives: a move into an auto_spawn=false column and
  *      the Stop / Pause handlers (SESSION_KILL, SESSION_SUSPEND) never reap, and
@@ -217,7 +217,7 @@ const mockDeleteTaskWorktree = vi.fn(async (): Promise<boolean> => {
   callOrder.push('deleteWorktree');
   return true;
 });
-// The Done move's one delayed retry of a failed worktree removal. Mocked, so
+// The Done move's scheduled retries of a failed worktree removal. Mocked, so
 // the test observes the CALL (its arguments and position); the timer and the
 // retry itself are pinned in leftover-worktree-retry.test.ts.
 const mockScheduleDoneWorktreeRemovalRetry = vi.fn((..._retryArguments: unknown[]): void => {

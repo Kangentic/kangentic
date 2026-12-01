@@ -40,6 +40,7 @@ import { STDERR_DRAIN_BOUND_MS, UtilityRestartPolicy } from '../../utility-proce
 import { killChildTreeByPid } from '../../shared/child-tree-stop';
 import { StderrTail, UTILITY_PROCESS_STDIO, captureWorkerStderr } from '../../utility-process/stderr-tail';
 import type { PtyHostLifecycleListener, PtyHostRequestOptions, PtyHostTransport } from './pty-host-client';
+import type { HostSchedulingGap, HostSchedulingGapMark } from './host-scheduling-gap';
 import {
   type FromPtyHostMessage,
   type PtyHostCommand,
@@ -870,6 +871,27 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     if (this.fallback || !this.childStderr) return 'unknown';
     this.noteHostHolds(now);
     return this.hostHoldNotedAt !== null && now - this.hostHoldNotedAt <= windowMs ? 'yes' : 'no';
+  }
+
+  /**
+   * The host's stderr and its `process not scheduled` line count now, for
+   * `notScheduledSince` at the end of some work (`host-scheduling-gap.ts`). No
+   * tail in the in-process fallback or before the host's first fork.
+   */
+  notScheduledMark(): HostSchedulingGapMark {
+    const tail = this.fallback ? null : this.childStderr;
+    return { tail, seen: tail?.notScheduledLinesSeen() ?? 0 };
+  }
+
+  /**
+   * Whether the host's watchdog wrote a `process not scheduled` line since the
+   * mark. `unknown` with no tail at either end, or a host restarted between
+   * them, whose new tail counts from zero.
+   */
+  notScheduledSince(mark: HostSchedulingGapMark): HostSchedulingGap {
+    const tail = this.fallback ? null : this.childStderr;
+    if (mark.tail === null || tail === null || tail !== mark.tail) return 'unknown';
+    return tail.notScheduledLinesSeen() > mark.seen ? 'yes' : 'no';
   }
 
   private noteHostHolds(now: number): void {

@@ -124,6 +124,7 @@ vi.mock('../../src/main/activity-engine/session-telemetry', () => {
 import launchCaptures from '../fixtures/launch-output-captures.json';
 import { SessionManager } from '../../src/main/pty/session-manager';
 import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
+import { trackEvent } from '../../src/main/analytics/analytics';
 import { waitForAutomatedKeysClearance } from '../../src/main/pty/automated-keys-guard';
 import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
 import { PTY_HOST_LOST_EXIT_CODE } from '../../src/main/pty/host/pty-host-client';
@@ -326,6 +327,147 @@ describe('SessionManager agent-absence wiring', () => {
       ended(session, { intentional: true });
       await session.launchOutputRead;
       expect(sentTags()).toMatchObject({ stage: 'abandoned', ended_by: 'pause' });
+    });
+
+    /**
+     * Sentry DESKTOP-2J on 0.67.0: a zsh drew its prompt at once and, in an
+     * earlier launch of the same run, ran the typed line 19 s after the spawn.
+     * A launch of it paused at 17 s was still loading its profile, not a launch
+     * that did nothing, so it is counted. A shell that ran its line at 2 s has no
+     * such excuse at 17 s, and still reports.
+     */
+    describe('a launch stopped while its shell was still loading', () => {
+      const pausedAtMs = 17_000;
+
+      beforeEach(() => {
+        vi.mocked(trackEvent).mockClear();
+      });
+
+      /**
+       * An earlier launch of the same shell whose typed line ran `ranAtMs` after
+       * its spawn, through the host's own `agentOutput` event.
+       */
+      function earlierLaunchRanLineAt(ranAtMs: number, shell = 'zsh'): void {
+        seedSession({ id: 'session-0', shell, startedAt: new Date(Date.now() - ranAtMs).toISOString() });
+        (manager as unknown as { handleHostEvent: (event: { type: 'agentOutput'; sessionId: string }) => void })
+          .handleHostEvent({ type: 'agentOutput', sessionId: 'session-0' });
+      }
+
+      function pausedLoadingLaunch(overrides: Partial<ManagedSession> = {}): ManagedSession {
+        const startedAtMs = Date.now() - pausedAtMs;
+        return seedSession({
+          shell: 'zsh',
+          reportsAgentStart: true,
+          status: 'suspended',
+          suspendedBy: 'user',
+          startedAt: new Date(startedAtMs).toISOString(),
+          // The instant prompt: output at once, and no typed line run yet.
+          firstOutputAt: startedAtMs + 500,
+          ...overrides,
+        });
+      }
+
+      /** A launch killed (still running when ended) while its shell was loading. */
+      function killedLoadingLaunch(): ManagedSession {
+        return pausedLoadingLaunch({ status: 'running', suspendedBy: undefined });
+      }
+
+      function slowShellCounts(): unknown[] {
+        return vi.mocked(trackEvent).mock.calls
+          .filter((call) => call[0] === 'app_error' && (call[1] as Record<string, string>).reason === 'stopped_before_shells_usual_line')
+          .map((call) => call[1]);
+      }
+
+      it('counts the pause and reports nothing when the shell took longer to run its line before', async () => {
+        earlierLaunchRanLineAt(19_000);
+        const session = pausedLoadingLaunch();
+
+        ended(session, { intentional: true });
+        await session.launchOutputRead;
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(slowShellCounts()).toEqual([expect.objectContaining({ source: 'agent_launch', ended_by: 'pause', shell: 'zsh' })]);
+      });
+
+      it('reports the pause when the shell ran its line long before that', async () => {
+        earlierLaunchRanLineAt(2_000);
+        const session = pausedLoadingLaunch();
+
+        ended(session, { intentional: true });
+        await session.launchOutputRead;
+
+        expect(slowShellCounts()).toEqual([]);
+        expect(sentTags()).toMatchObject({ stage: 'abandoned', ended_by: 'pause', paused_by: 'user', shell: 'zsh' });
+      });
+
+      it('reports the pause when no earlier launch of the shell ran its line', async () => {
+        const session = pausedLoadingLaunch();
+
+        ended(session, { intentional: true });
+        await session.launchOutputRead;
+
+        expect(slowShellCounts()).toEqual([]);
+        expect(sentTags()).toMatchObject({ stage: 'abandoned', ended_by: 'pause' });
+      });
+
+      it('counts a kill the same way, as ended_by kill, and reports nothing', async () => {
+        earlierLaunchRanLineAt(19_000);
+        const session = killedLoadingLaunch();
+
+        ended(session, { intentional: true });
+        await session.launchOutputRead;
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(slowShellCounts()).toEqual([expect.objectContaining({ source: 'agent_launch', ended_by: 'kill', shell: 'zsh' })]);
+      });
+
+      it('marks the launch as noted once it is counted', () => {
+        earlierLaunchRanLineAt(19_000);
+        const session = pausedLoadingLaunch();
+
+        ended(session, { intentional: true });
+
+        expect(session.launchFailureNoted).toBe(true);
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      it('names nobody in paused_by for a kill', async () => {
+        const session = killedLoadingLaunch();
+
+        ended(session, { intentional: true });
+        await session.launchOutputRead;
+
+        expect(sentTags()).toMatchObject({ stage: 'abandoned', ended_by: 'kill', paused_by: 'none' });
+      });
+
+      it('names nobody in paused_by for a pause whose record has no suspendedBy', async () => {
+        const session = pausedLoadingLaunch({ suspendedBy: undefined });
+
+        ended(session, { intentional: true });
+        await session.launchOutputRead;
+
+        expect(sentTags()).toMatchObject({ stage: 'abandoned', ended_by: 'pause', paused_by: 'none' });
+      });
+
+      it('passes a non-user suspendedBy through as paused_by', async () => {
+        const session = pausedLoadingLaunch({ suspendedBy: 'auto' });
+
+        ended(session, { intentional: true });
+        await session.launchOutputRead;
+
+        expect(sentTags()).toMatchObject({ stage: 'abandoned', ended_by: 'pause', paused_by: 'auto' });
+      });
+
+      it('judges only against the same shell', async () => {
+        earlierLaunchRanLineAt(19_000, 'bash');
+        const session = pausedLoadingLaunch();
+
+        ended(session, { intentional: true });
+        await session.launchOutputRead;
+
+        expect(slowShellCounts()).toEqual([]);
+        expect(sentTags()).toMatchObject({ stage: 'abandoned' });
+      });
     });
 
     /**
