@@ -515,13 +515,19 @@ export function registerBacklogHandlers(context: IpcContext): void {
     const dataSize = Buffer.byteLength(input.data, 'base64');
     if (dataSize > maxSize) throw new RefusalError(`Attachment exceeds 10MB limit (${(dataSize / 1024 / 1024).toFixed(1)}MB)`);
     const db = getProjectDb(context.currentProjectId);
-    return new BacklogAttachmentRepository(db).add(context.currentProjectPath, input.backlog_task_id, input.filename, input.data, input.media_type);
+    const added = new BacklogAttachmentRepository(db).add(context.currentProjectPath, input.backlog_task_id, input.filename, input.data, input.media_type);
+    // A paired phone reads the item's attachment count off the board snapshot.
+    announceTaskBoardChange(context, context.currentProjectId, { change: 'backlog-changed', ids: [input.backlog_task_id] });
+    return added;
   });
 
   ipcMain.handle(IPC.BACKLOG_ATTACHMENT_REMOVE, (_, id: string) => {
     if (!context.currentProjectId) throw new RefusalError('No project is currently open');
     const db = getProjectDb(context.currentProjectId);
-    new BacklogAttachmentRepository(db).remove(id);
+    const repository = new BacklogAttachmentRepository(db);
+    const itemId = repository.getById(id)?.backlog_task_id;
+    repository.remove(id);
+    if (itemId) announceTaskBoardChange(context, context.currentProjectId, { change: 'backlog-changed', ids: [itemId] });
   });
 
   ipcMain.handle(IPC.BACKLOG_ATTACHMENT_GET_DATA_URL, (_, id: string) => {

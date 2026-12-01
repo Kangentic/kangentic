@@ -16,4 +16,13 @@ describe('base64url', () => {
   it('rejects an invalid character', () => {
     expect(() => base64UrlDecode('!!!not-valid???')).toThrow();
   });
+
+  it('rejects a length no encoding leaves, rather than dropping its last character', () => {
+    // One character past a whole group carries six bits, not a byte: an upload piece of that
+    // length would otherwise lose a character and its byte count would not add up.
+    expect(() => base64UrlDecode('A')).toThrow(/length/);
+    expect(() => base64UrlDecode('AAAAA')).toThrow(/length/);
+    expect(base64UrlDecode('AA')).toHaveLength(1);
+    expect(base64UrlDecode('AAA')).toHaveLength(2);
+  });
 });

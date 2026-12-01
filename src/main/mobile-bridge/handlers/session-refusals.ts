@@ -1,6 +1,22 @@
-import { UNKNOWN_SESSION_ERROR_CODE, type CapabilityRequestMessage, type CapabilityResponseMessage } from '@kangentic/protocol';
+import {
+  UNKNOWN_SESSION_ERROR_CODE,
+  UPLOAD_NOT_ON_HOST_ERROR_CODE,
+  type CapabilityErrorCode,
+  type CapabilityRequestMessage,
+  type CapabilityResponseMessage,
+} from '@kangentic/protocol';
 import type { Session } from '../../../shared/types';
 import { isLiveSessionStatus } from '../../../shared/session-liveness';
+import type { PasteUploadsOutcome } from '../uploads/paste-uploads';
+
+/**
+ * A refusal the phone shows by its code, one plain line per code, never by
+ * parsing `error`. Returned rather than thrown: the router turns a throw into
+ * a response with `error` only (capability-router.ts), which would drop it.
+ */
+export function refuseWithCode(request: CapabilityRequestMessage, code: CapabilityErrorCode, error: string): CapabilityResponseMessage {
+  return { type: 'capability-response', requestId: request.requestId, ok: false, error, code };
+}
 
 /**
  * Refusals for a request whose session is gone. The phone reads `code`, never
@@ -26,4 +42,20 @@ export function notAcceptingInputRefusal(request: CapabilityRequestMessage, sess
     refusal.code = UNKNOWN_SESSION_ERROR_CODE;
   }
   return refusal;
+}
+
+/**
+ * The refusal for a paste of uploads that did not happen, or null when it did. Shared by the `paste` action and
+ * `send-user-message`, so the two answer a failed paste in the same words.
+ */
+export function pasteOutcomeRefusal(request: CapabilityRequestMessage, outcome: PasteUploadsOutcome): CapabilityResponseMessage | null {
+  switch (outcome.kind) {
+    case 'pasted':
+      return null;
+    case 'paste-mode-off':
+      // The agent has a prompt or dialog open, where nothing is pasted.
+      return { type: 'capability-response', requestId: request.requestId, ok: false, error: 'The agent has a prompt or dialog open; send the files once it closes' };
+    case 'not-on-host':
+      return refuseWithCode(request, UPLOAD_NOT_ON_HOST_ERROR_CODE, `The upload could not be copied to the session's host: ${outcome.reason}`);
+  }
 }

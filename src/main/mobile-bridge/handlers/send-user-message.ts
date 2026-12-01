@@ -1,7 +1,19 @@
-import { parseCapabilityRequestPayload, type CapabilityRequestMessage, type CapabilityResponseMessage, type JsonValue, type SendUserMessageResponsePayload } from '@kangentic/protocol';
+import {
+  UPLOAD_NEEDS_LIVE_SESSION_ERROR_CODE,
+  parseCapabilityRequestPayload,
+  type CapabilityRequestMessage,
+  type CapabilityResponseMessage,
+  type JsonValue,
+  type SendUserMessageResponsePayload,
+} from '@kangentic/protocol';
 import type { IpcContext } from '../../ipc/ipc-context';
 import { holdTaskMessage } from '../../held-messages/held-messages';
-import { notAcceptingInputRefusal, unknownSessionRefusal } from './session-refusals';
+import { isLiveSessionStatus } from '../../../shared/session-liveness';
+import type { BridgeSession } from '../session/bridge-session';
+import { mobileUploadStore, type UploadStore } from '../uploads/upload-store';
+import { resolveFinishedUploads } from '../uploads/resolve-uploads';
+import { pasteUploadsIntoSession } from '../uploads/paste-uploads';
+import { notAcceptingInputRefusal, pasteOutcomeRefusal, refuseWithCode, unknownSessionRefusal } from './session-refusals';
 
 function deliveredResponse(request: CapabilityRequestMessage): CapabilityResponseMessage {
   const responsePayload: SendUserMessageResponsePayload = { delivered: true };
@@ -10,7 +22,9 @@ function deliveredResponse(request: CapabilityRequestMessage): CapabilityRespons
 
 export async function handleSendUserMessage(
   request: CapabilityRequestMessage,
+  bridgeSession: Pick<BridgeSession, 'deviceId'>,
   context: IpcContext,
+  store: UploadStore = mobileUploadStore,
 ): Promise<CapabilityResponseMessage> {
   const payload = parseCapabilityRequestPayload('send-user-message', request.payload);
 
@@ -18,6 +32,14 @@ export async function handleSendUserMessage(
   if (!session) {
     return unknownSessionRefusal(request, payload.sessionId);
   }
+
+  // Every upload is checked before anything is held or typed, so a refused id
+  // leaves the session as it was.
+  const uploadIds = payload.uploadIds ?? [];
+  const resolved = uploadIds.length > 0
+    ? resolveFinishedUploads(store, uploadIds, bridgeSession.deviceId, session.projectId)
+    : null;
+  if (resolved?.kind === 'refused') return refuseWithCode(request, resolved.code, resolved.error);
 
   // A suspended/queued/exited session stays in the registry with no PTY. The
   // paste below would drop every byte and fail on its evidence wait about 6 s
@@ -28,6 +50,14 @@ export async function handleSendUserMessage(
   if (!context.sessionManager.isWritable(payload.sessionId)) {
     if (session.transient || !session.taskId || !session.projectId) {
       return notAcceptingInputRefusal(request, session);
+    }
+    // A held message is text the next agent's opening carries. A file pasted
+    // into a prompt has no place there, so the phone dims its paperclip. A
+    // queued session's terminal is moments away, so it gets the plain refusal
+    // and the paperclip stays lit for the send that follows.
+    if (resolved) {
+      if (isLiveSessionStatus(session.status)) return notAcceptingInputRefusal(request, session);
+      return refuseWithCode(request, UPLOAD_NEEDS_LIVE_SESSION_ERROR_CODE, 'Files can be sent only to a running agent');
     }
     // No caller ids: a person sent it, as from the desktop.
     const held = holdTaskMessage(context, { projectId: session.projectId, taskId: session.taskId, message: payload.text });
@@ -45,6 +75,17 @@ export async function handleSendUserMessage(
   // keystroke injection.
   // The person's own words, sent from the phone: a Text match on the user's
   // message reads them as theirs (#1078).
+  if (resolved) {
+    // Each file is pasted as a desktop drop pastes it, one packet per path,
+    // ahead of the text, and the one Enter after the text submits them all.
+    const text = payload.text;
+    const pasted = await pasteUploadsIntoSession(context, store, payload.sessionId, resolved.uploads, async (packets, bracketed) => {
+      const leadingPackets = text === '' ? packets : packets.map((packet, index) => (index === packets.length - 1 ? `${packet} ` : packet));
+      await context.terminalSubmit.submitContent(payload.sessionId, text, { source: 'mobile-bridge', origin: 'person', leadingPackets, bracketed });
+    });
+    return pasteOutcomeRefusal(request, pasted) ?? deliveredResponse(request);
+  }
+
   await context.terminalSubmit.submitContent(payload.sessionId, payload.text, { source: 'mobile-bridge', origin: 'person' });
 
   return deliveredResponse(request);

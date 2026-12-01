@@ -65,6 +65,23 @@ export interface CapabilityRequestMessage {
  * - `conversation-open`: a `command-terminal` resume named a conversation a
  *   live terminal already holds, or that another resume is starting. Nothing
  *   was started.
+ * - `attachment-too-large`: an `upload-attachment` `begin` declared more than
+ *   `UPLOAD_ATTACHMENT_MAX_BYTES`, or a `piece` was larger than
+ *   `UPLOAD_PIECE_MAX_BYTES` or ran past the declared size.
+ * - `upload-out-of-order`: a `piece` did not start at the bytes the desktop
+ *   holds. Ask `status` and send from its `receivedBytes`.
+ * - `unknown-upload`: the upload id is gone, expired, or not this device's or
+ *   this project's. They all read the same, so an id says nothing about
+ *   another device. Begin again.
+ * - `upload-incomplete`: a `finish`, or a use of an upload, came before every
+ *   declared byte arrived.
+ * - `upload-limit`: this device already holds as many uploads, or as many
+ *   bytes, as the desktop keeps for one device. Use or discard one first.
+ * - `upload-needs-live-session`: `send-user-message` carried `uploadIds` to a
+ *   session with no live terminal, where the message would be held. Nothing
+ *   was sent or held.
+ * - `upload-not-on-host`: the session's agent runs on an SSH host and the
+ *   upload could not be copied there. Nothing was pasted.
  *
  * A peer must treat a code it does not know as a generic failure and show
  * `error` or a plain line of its own: a newer desktop may add codes.
@@ -79,7 +96,14 @@ export type CapabilityErrorCode =
   | 'agent-unavailable'
   | 'command-terminal-start-failed'
   | 'conversation-gone'
-  | 'conversation-open';
+  | 'conversation-open'
+  | 'attachment-too-large'
+  | 'upload-out-of-order'
+  | 'unknown-upload'
+  | 'upload-incomplete'
+  | 'upload-limit'
+  | 'upload-needs-live-session'
+  | 'upload-not-on-host';
 
 export interface CapabilityResponseMessage {
   type: 'capability-response';

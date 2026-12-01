@@ -17,6 +17,7 @@ import { handleRegisterPush } from './register-push';
 import { handleStartSession } from './start-session';
 import { handlePauseSession } from './pause-session';
 import { handleCommandTerminal } from './command-terminal';
+import { handleUploadAttachment } from './upload-attachment';
 
 export interface CapabilityHandlerDeps {
   context: IpcContext;
@@ -44,15 +45,16 @@ export function registerCapabilityHandlers(router: CapabilityRouter, deps: Capab
     handleReadBoard(request, session, deps.context, deps.getSubscriptions(session.deviceId), deps.spawnProgressFeed, deps.queuePlaceFeed, deps.pushRegistrations));
   router.register('read-diff', (request, session) =>
     handleReadDiff(request, session, deps.context, deps.getSubscriptions(session.deviceId), deps.diffWatcher));
-  router.register('send-user-message', (request) => handleSendUserMessage(request, deps.context));
+  router.register('send-user-message', (request, session) => handleSendUserMessage(request, session, deps.context));
   router.register('move-task', (request) => handleMoveTask(request, deps.context));
   router.register('interactive-terminal', (request, session) =>
     handleInteractiveTerminal(request, deps.context, deps.getSubscriptions(session.deviceId)));
   router.register('answer-permission-prompt', (request) => handleAnswerPermissionPrompt(request, deps.context));
-  router.register('board-tool-read', (request) => handleBoardTool(request, deps.context));
-  router.register('board-tool-write', (request) => handleBoardTool(request, deps.context));
+  router.register('board-tool-read', (request, session) => handleBoardTool(request, session, deps.context));
+  router.register('board-tool-write', (request, session) => handleBoardTool(request, session, deps.context));
   router.register('register-push', (request, session) => handleRegisterPush(request, session, deps.pushRegistrations));
   router.register('start-session', (request) => handleStartSession(request, deps.context));
   router.register('pause-session', (request) => handlePauseSession(request, deps.context));
   router.register('command-terminal', (request) => handleCommandTerminal(request, deps.context));
+  router.register('upload-attachment', (request, session) => handleUploadAttachment(request, session, deps.context));
 }

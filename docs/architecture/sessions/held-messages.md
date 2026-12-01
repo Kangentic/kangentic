@@ -65,7 +65,10 @@ call it.
   `holdTaskMessage` for the session's task with no caller ids, as a human sends, and answers the
   phone `delivered: true`. A refused hold answers with the refusal the phone got before, with the
   same error code and the hold's reason as its text. A Command Terminal or a workflow's own agent
-  (transient) has no task, so it is refused as before. No rate window applies: that window stops
+  (transient) has no task, so it is refused as before. A send that carries `uploadIds` is never held,
+  because files paste only into a live agent: a paused or exited session refuses it with
+  `upload-needs-live-session`, and a queued one, whose terminal is on its way, with the plain
+  not-accepting refusal. No rate window applies: that window stops
   an agent's send loop, and a person's sends are not one. A pause clears the task's `session_id`,
   so the phone names the paused session by its board row's `paused_session_id`, the registry id
   of the paused row. A restart re-registers that row under a new id, and the phone's next board

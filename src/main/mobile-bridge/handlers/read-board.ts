@@ -296,6 +296,8 @@ export async function handleReadBoard(
     // This desktop resumes a task on open through `start-session` (0.28.0),
     // so the flag is the device's grant of that verb.
     resumeOnOpenOffered: session.capabilities.has('start-session'),
+    // This desktop takes uploads (0.31.0), so the paperclip shows on the grant.
+    attachmentsOffered: session.capabilities.has('upload-attachment'),
     // The scale the cards draw `priority` against. Settings raise no board
     // event, so a change reaches the phone with its next snapshot.
     priorities: priorityScaleWire(effectiveConfig.backlog?.priorities),

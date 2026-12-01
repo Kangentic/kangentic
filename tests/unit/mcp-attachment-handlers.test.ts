@@ -36,8 +36,14 @@ const {
   mockAttachmentRepoRemove,
   mockBacklogAttachmentRepoGetById,
   mockBacklogAttachmentRepoRemove,
+  mockBacklogAttachmentRepoAdd,
+  mockBacklogRepoCreate,
+  mockBacklogRepoGetById,
   mockReadFileAsAttachment,
 } = vi.hoisted(() => ({
+  mockBacklogAttachmentRepoAdd: vi.fn(),
+  mockBacklogRepoCreate: vi.fn(),
+  mockBacklogRepoGetById: vi.fn(),
   mockTaskRepoUpdate: vi.fn(),
   mockTaskRepoGetById: vi.fn(),
   mockTaskRepoGetByDisplayId: vi.fn(),
@@ -67,6 +73,7 @@ vi.mock('../../src/main/db/repositories/attachment-repository', () => ({
 
 vi.mock('../../src/main/db/repositories/backlog-attachment-repository', () => ({
   BacklogAttachmentRepository: class {
+    add = mockBacklogAttachmentRepoAdd;
     getById = mockBacklogAttachmentRepoGetById;
     remove = mockBacklogAttachmentRepoRemove;
   },
@@ -82,7 +89,10 @@ vi.mock('../../src/main/db/repositories/session-repository', () => ({
   SessionRepository: class {},
 }));
 vi.mock('../../src/main/db/repositories/backlog-repository', () => ({
-  BacklogRepository: class {},
+  BacklogRepository: class {
+    create = mockBacklogRepoCreate;
+    getById = mockBacklogRepoGetById;
+  },
 }));
 vi.mock('../../src/main/pr/pr-linking', () => ({
   linkPRForTask: vi.fn(),
@@ -93,6 +103,7 @@ vi.mock('../../src/main/pr/pr-linking', () => ({
 // ---------------------------------------------------------------------------
 
 import { handleUpdateTask, handleRemoveAttachment } from '../../src/main/agent/commands/task-commands';
+import { handleCreateBacklogTask, handleUpdateBacklogItem } from '../../src/main/agent/commands/backlog-commands';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 
 // ---------------------------------------------------------------------------
@@ -226,6 +237,41 @@ describe('handleUpdateTask - attachments (append to an existing task)', () => {
     expect(context.onTaskUpdated).not.toHaveBeenCalled();
   });
 
+  it('stores a phone\'s staged uploads from the context alone, with no attachments param, and announces the update', () => {
+    // The mobile bridge resolves a phone's uploadIds itself and hands the files here on
+    // `stagedAttachments`, as files already read: no path, no host fetch.
+    mockTaskRepoGetById.mockReturnValueOnce(EXISTING_TASK).mockReturnValueOnce({ ...EXISTING_TASK, attachment_count: 1 });
+    const staged = { filePath: 'photo.jpg', read: () => ({ filename: 'photo.jpg', base64Data: 'AQID', mediaType: 'image/jpeg', sizeBytes: 3 }) };
+    const phoneContext = makeContext({ via: 'phone', stagedAttachments: [staged] });
+
+    const result = handleUpdateTask({ taskId: 'task-uuid-1' }, phoneContext);
+
+    expect(mockReadFileAsAttachment).not.toHaveBeenCalled();
+    expect(mockAttachmentRepoAdd).toHaveBeenCalledWith('/mock/project', 'task-uuid-1', 'photo.jpg', 'AQID', 'image/jpeg');
+    expect(phoneContext.onTaskUpdated).toHaveBeenCalledWith(expect.objectContaining({ attachment_count: 1 }));
+    expect(result).toMatchObject({ success: true, data: { attachmentCount: 1, attachmentsAdded: 1 } });
+  });
+
+  it('attachments: [] beside a title still reports attachmentCount and attachmentsAdded of 0', () => {
+    mockTaskRepoUpdate.mockReturnValue({ ...EXISTING_TASK, title: 'New title', attachment_count: 2 });
+
+    const result = handleUpdateTask(updateTaskParams({ title: 'New title', attachments: [] }), context);
+
+    expect(mockAttachmentRepoAdd).not.toHaveBeenCalled();
+    expect(result.success).toBe(true);
+    expect(result.data).toMatchObject({ attachmentCount: 2, attachmentsAdded: 0 });
+  });
+
+  it('a staged upload beside a title reports attachmentCount and attachmentsAdded without an attachments param', () => {
+    mockTaskRepoUpdate.mockReturnValue({ ...EXISTING_TASK, title: 'New title' });
+    mockTaskRepoGetById.mockReturnValueOnce(EXISTING_TASK).mockReturnValueOnce({ ...EXISTING_TASK, title: 'New title', attachment_count: 1 });
+    const staged = { filePath: 'photo.jpg', read: () => ({ filename: 'photo.jpg', base64Data: 'AQID', mediaType: 'image/jpeg', sizeBytes: 3 }) };
+
+    const result = handleUpdateTask({ taskId: 'task-uuid-1', title: 'New title' }, makeContext({ via: 'phone', stagedAttachments: [staged] }));
+
+    expect(result.data).toMatchObject({ attachmentCount: 1, attachmentsAdded: 1 });
+  });
+
   it('attachments call with attachments: [] and no other field returns "No fields provided to update"', () => {
     const result = handleUpdateTask(updateTaskParams({ attachments: [] }), context);
 
@@ -324,5 +370,66 @@ describe('handleRemoveAttachment', () => {
     expect(result).toEqual({ success: false, error: 'Attachment "missing-id" not found' });
     expect(context.onTaskUpdated).not.toHaveBeenCalled();
     expect(context.onBacklogChanged).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Backlog handlers - a phone's staged uploads from the context
+// ---------------------------------------------------------------------------
+
+describe('backlog handlers - staged uploads from the context', () => {
+  const BACKLOG_ITEM = { id: 'item-1', title: 'Idea', description: '', priority: 0, labels: [], attachment_count: 0 };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockBacklogRepoCreate.mockReturnValue(BACKLOG_ITEM);
+    mockBacklogRepoGetById.mockReturnValue(BACKLOG_ITEM);
+  });
+
+  it('create stores a staged file under its name and type when the call names no attachments', () => {
+    const staged = { filePath: 'photo.jpg', read: () => ({ filename: 'photo.jpg', base64Data: 'AQID', mediaType: 'image/jpeg', sizeBytes: 3 }) };
+
+    const result = handleCreateBacklogTask({ title: 'Idea' }, makeContext({ via: 'phone', stagedAttachments: [staged] }));
+
+    expect(mockReadFileAsAttachment).not.toHaveBeenCalled();
+    expect(mockBacklogAttachmentRepoAdd).toHaveBeenCalledOnce();
+    expect(mockBacklogAttachmentRepoAdd).toHaveBeenCalledWith('/mock/project', 'item-1', 'photo.jpg', 'AQID', 'image/jpeg');
+    expect(result).toMatchObject({ success: true });
+  });
+
+  it('create tells the agent when a staged file could not be stored', () => {
+    const staged = { filePath: 'photo.jpg', read: () => { throw new Error('store is full'); } };
+
+    const result = handleCreateBacklogTask({ title: 'Idea' }, makeContext({ stagedAttachments: [staged] }));
+
+    expect(mockBacklogAttachmentRepoAdd).not.toHaveBeenCalled();
+    expect((result as { message: string }).message).toContain('One file was not attached. photo.jpg: store is full');
+  });
+
+  it('an attachments-only update whose staged files store nothing fails and counts what was asked for', () => {
+    const broken = (name: string) => ({ filePath: name, read: () => { throw new Error('unreadable'); } });
+
+    const result = handleUpdateBacklogItem({ itemId: 'item-1' }, makeContext({ stagedAttachments: [broken('a.png'), broken('b.png')] }));
+
+    expect(result).toEqual({
+      success: false,
+      error: 'Failed to attach any of the 2 requested file(s); no other fields were updated. 2 files were not attached. a.png: unreadable; b.png: unreadable',
+    });
+    expect(mockBacklogAttachmentRepoAdd).not.toHaveBeenCalled();
+  });
+
+  it('an attachments-only update stores the staged file and announces the change', () => {
+    mockBacklogRepoGetById.mockReturnValue({ ...BACKLOG_ITEM, attachment_count: 1 });
+    const staged = { filePath: 'notes.txt', read: () => ({ filename: 'notes.txt', base64Data: 'AQID', mediaType: 'text/plain', sizeBytes: 3 }) };
+    const phoneContext = makeContext({ via: 'phone', stagedAttachments: [staged] });
+
+    const result = handleUpdateBacklogItem({ itemId: 'item-1' }, phoneContext);
+
+    expect(mockBacklogAttachmentRepoAdd).toHaveBeenCalledWith('/mock/project', 'item-1', 'notes.txt', 'AQID', 'text/plain');
+    expect(phoneContext.onBacklogChanged).toHaveBeenCalledOnce();
+    // The count comes back for staged files as it does for named ones, matching update_task.
+    expect(result).toMatchObject({ success: true, data: { attachmentCount: 1, attachmentsAdded: 1 } });
   });
 });

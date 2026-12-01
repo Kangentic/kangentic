@@ -1,14 +1,5 @@
 import { Terminal } from '@xterm/xterm';
-import {
-  escapeForDoubleQuotedShell,
-  isBareShellToken,
-  isCmdShell,
-  isFishShell,
-  isNushellShell,
-  isUnixLikeShell,
-  quoteForFish,
-  quoteForNushell,
-} from '../../shared/shell-quote';
+import { convertPathForShell as convertPathForShellOn, dropPastePackets, quoteForShell, resolveImagePasteText } from '../../shared/terminal-paste';
 import type { PastedImageCapability } from '../../shared/types';
 import { useAgentDriveStore } from '../stores/agent-drive-store';
 
@@ -115,141 +106,28 @@ export function copySelectionToClipboard(terminal: Terminal): void {
 }
 
 // ---------------------------------------------------------------------------
-// Shell-aware path helpers (renderer-safe, no node:path dependency)
+// Shell-aware path helpers
 //
-// The shell predicates and the double-quote escaper come from
-// `src/shared/shell-quote.ts`, which is the same code `quoteArg` runs. It is
-// split out of `src/shared/paths.ts` precisely so the renderer can share it:
-// that module imports `node:path` and cannot enter this bundle.
+// The pure parts live in `src/shared/terminal-paste.ts`, which main's paste of
+// a phone's upload shares, so a phone's file reaches the agent exactly as a
+// dropped one does. Only what reads the renderer's own state stays here.
 // ---------------------------------------------------------------------------
 
-/**
- * Convert a Windows path to the format expected by the target shell.
- *
- * - WSL shells:        C:\Users\dev → /mnt/c/Users/dev
- * - Git Bash and other Unix-like: C:\Users\dev → /c/Users/dev
- * - cmd / PowerShell:  no conversion (native paths work)
- * - nushell:           no conversion (nushell on Windows reads native paths,
- *                      and `adaptCommandForShell` leaves its command head alone)
- * - Non-Windows:       no conversion
- */
+export {
+  quoteForShell,
+  formatImageReference,
+  resolveImagePasteText,
+  needsImageNormalization,
+} from '../../shared/terminal-paste';
+
+/** `convertPathForShell` for a terminal on this computer, whose platform the preload reports. */
 export function convertPathForShell(filePath: string, shellName: string): string {
-  if (window.electronAPI.platform !== 'win32') return filePath;
-  if (!isUnixLikeShell(shellName) || isNushellShell(shellName)) return filePath;
-
-  const lower = shellName.toLowerCase();
-  const prefix = lower.startsWith('wsl') ? '/mnt/' : '/';
-
-  return filePath.replace(
-    /^([A-Za-z]):(.*)/,
-    (_match, drive: string, rest: string) =>
-      `${prefix}${drive.toLowerCase()}${rest.replace(/\\/g, '/')}`,
-  );
+  return convertPathForShellOn(filePath, shellName, window.electronAPI.platform);
 }
 
 /**
- * Quote a file path for insertion into a terminal PTY.
- *
- * - POSIX shells: single-quotes (no variable expansion)
- * - nushell and fish: `quoteForNushell` / `quoteForFish`
- * - cmd / PowerShell: double-quotes, escaped by `escapeForDoubleQuotedShell`
- * - No shell provided: simple space-only double-quoting (fallback)
- *
- * Shares the escaping with `quoteArg` (`src/shared/paths.ts`) but deliberately
- * does not call it. `quoteArg` runs `sanitizeForPty`, which collapses runs of
- * whitespace, and that would silently rewrite a legal path under a folder named
- * `My  Docs`. It also reads `process.platform` when no shell is given, which the
- * renderer has no access to, hence the local fallback below.
- */
-export function quoteForShell(filePath: string, shellName?: string): string {
-  // Simple paths need no quoting. The same test quoteArg uses.
-  if (isBareShellToken(filePath)) return filePath;
-
-  if (!shellName) {
-    // Fallback: quote if spaces present (best-effort without shell context)
-    return filePath.includes(' ') ? `"${filePath}"` : filePath;
-  }
-
-  // nushell and fish are unix-like but do not quote like POSIX sh; see the
-  // two escapers in `src/shared/shell-quote.ts`.
-  if (isNushellShell(shellName)) return quoteForNushell(filePath);
-  if (isFishShell(shellName)) return quoteForFish(filePath);
-
-  if (isUnixLikeShell(shellName)) {
-    // Single-quotes, escape embedded single-quotes: ' → '\''
-    return `'${filePath.replace(/'/g, "'\\''")}'`;
-  }
-
-  return `"${escapeForDoubleQuotedShell(filePath, isCmdShell(shellName))}"`;
-}
-
-/**
- * Format the fallback text for a captured (pasted or dropped) image file the
- * agent CLI cannot attach from a bare path. With no template, this is just the
- * bare shell-quoted path (adapters that have not declared
- * `pastedImageReferenceTemplate`). With a template, `{path}` is replaced by
- * the quoted path; a template lacking `{path}` has the quoted path appended.
- */
-export function formatImageReference(quotedPath: string, template?: string): string {
-  if (!template) return quotedPath;
-  return template.includes('{path}')
-    ? template.split('{path}').join(quotedPath)
-    : `${template} ${quotedPath}`;
-}
-
-/** The extension of `filePath` (lowercase, no dot), or '' when it has none. */
-function fileExtension(filePath: string): string {
-  const base = filePath.slice(Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\')) + 1);
-  const dot = base.lastIndexOf('.');
-  return dot > 0 ? base.slice(dot + 1).toLowerCase() : '';
-}
-
-/**
- * The text to paste for a captured image at `filePath` (`quotedPath` is the
- * same path already shell-quoted). An extension the adapter attaches natively
- * (`pastedImageNativeExtensions`) gets the bare quoted path: delivered as a
- * bracketed paste, the CLI's own path scan attaches it. Every other image
- * takes `formatImageReference` with the adapter's fallback template, which is
- * also what an adapter declaring no native set gets for every image.
- */
-export function resolveImagePasteText(
-  quotedPath: string,
-  filePath: string,
-  capability?: PastedImageCapability,
-): string {
-  const nativeExtensions = capability?.pastedImageNativeExtensions;
-  if (nativeExtensions && nativeExtensions.includes(fileExtension(filePath))) return quotedPath;
-  return formatImageReference(quotedPath, capability?.pastedImageReferenceTemplate);
-}
-
-/**
- * Whether a dropped image at `filePath` should be re-encoded as PNG before it
- * is pasted: the adapter attaches PNG natively from a pasted path but not this
- * file's format. Chromium can decode more than any CLI attaches (a bmp, an
- * ico), so handing the agent a PNG copy turns a fallback-text drop into a
- * native attach. False when the format is already native (nothing to gain) or
- * when the adapter declares no native set at all (a PNG copy would be inert
- * text there too, so the original path and template are the better delivery).
- *
- * Only the drop path asks. The Ctrl+V path never needs to: `clipboard:readImage`
- * saves every clipboard capture as PNG, which is in every declared native set.
- */
-export function needsImageNormalization(filePath: string, capability?: PastedImageCapability): boolean {
-  const nativeExtensions = capability?.pastedImageNativeExtensions;
-  if (!nativeExtensions || !nativeExtensions.includes('png')) return false;
-  return !nativeExtensions.includes(fileExtension(filePath));
-}
-
-/**
- * Deliver a file drop's items through the terminal's paste handle: one
- * `pasteText` call per item, so under bracketed-paste mode each path is its own
- * packet and the TUI's path scan sees one token per packet. A single
- * space-joined paste would hand the scan `"a.png" "b.png"` as ONE token (its
- * splitter looks ahead for a drive letter or `/`, never a quote) and attach
- * neither. The separator rides inside the preceding packet (every item but the
- * last carries a trailing space), so a shell prompt still reads
- * `"a.png" "b.png"`. Verified against Claude Code 2.1.276: two packets in one
- * write attach as [Image #1] [Image #2].
+ * Deliver a file drop's items through the terminal's paste handle, one
+ * `pasteText` call per packet (`dropPastePackets` says why one per item).
  *
  * Returns false, and pastes nothing further, when `pasteText` reports it had no
  * terminal to land in, so a caller can skip the focus that follows a delivery.
@@ -258,7 +136,7 @@ export function pasteDroppedItems(
   items: readonly string[],
   pasteText: (text: string) => boolean,
 ): boolean {
-  return items.every((item, index) => pasteText(index < items.length - 1 ? `${item} ` : item));
+  return dropPastePackets(items).every((packet) => pasteText(packet));
 }
 
 /**

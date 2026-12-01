@@ -179,6 +179,9 @@ const RESTORABLE_DEC_PRIVATE_MODES = new Set<number>([
 // without the cursor save. All three flip the same boolean.
 const ALT_SCREEN_MODES = new Set<number>([47, 1047, 1049]);
 
+/** Bracketed paste, one of the restorable modes, mirrored to main on each change. */
+const BRACKETED_PASTE_MODE = 2004;
+
 // DEC synchronized-output framing (mode 2026). Tracked so getScrollback can
 // close a frame left open by a mid-frame sample, which would otherwise stall
 // xterm's renderer for its ~1s safety timeout.
@@ -326,6 +329,10 @@ interface PtyBufferManagerCallbacks {
    *  RIS). With `onAltScreenEnter` it lets a process that does not own this
    *  buffer (main, while the pty host owns it) mirror the current state. */
   onAltScreenExit?(sessionId: string): void;
+  /** Fired when the program turns bracketed paste (mode 2004) on or off, so
+   *  main can bracket a paste only when the program asked for it, as xterm's
+   *  own `paste()` does. */
+  onBracketedPasteMode?(sessionId: string, on: boolean): void;
   /**
    * Whether a flush of this session reaches anyone: a renderer showing it, or
    * a phone streaming it. Such a flush ships MAX_BYTES_PER_FLUSH slices, and
@@ -609,12 +616,15 @@ export class PtyBufferManager {
     if (state.modeParseCarry || data.includes('\x1b')) {
       const combined = state.modeParseCarry + data;
       const wasInAltScreen = state.inAltScreen;
+      const hadBracketedPaste = state.decPrivateModes.has(BRACKETED_PASTE_MODE);
       updateModeState(state, combined);
       if (!wasInAltScreen && state.inAltScreen) {
         this.callbacks.onAltScreenEnter?.(sessionId);
       } else if (wasInAltScreen && !state.inAltScreen) {
         this.callbacks.onAltScreenExit?.(sessionId);
       }
+      const hasBracketedPaste = state.decPrivateModes.has(BRACKETED_PASTE_MODE);
+      if (hasBracketedPaste !== hadBracketedPaste) this.callbacks.onBracketedPasteMode?.(sessionId, hasBracketedPaste);
       // The TUI-takeover clear of a fresh session: the first NORMAL-buffer
       // handoff clear (`findSpawnHandoffClear`, which owns its shapes) PRECEDED by
       // printable output (ConPTY's escape-only startup clear stays armed -

@@ -6,7 +6,8 @@ import { BacklogAttachmentRepository } from '../../db/repositories/backlog-attac
 import {
   addPreparedAttachments,
   attachmentFailureNote,
-  localAttachments,
+  attachmentsOfCall,
+  requestedAttachmentCount,
   withHostAttachments,
   type PreparedAttachments,
 } from './attachment-input';
@@ -121,12 +122,13 @@ function createBacklogItem(
 
   // Process file attachments if provided
   let attachmentNote = '';
-  if (attachments && attachments.length > 0) {
+  const toAttach = attachmentsOfCall(attachments, hostAttachments, context);
+  if (toAttach) {
     const backlogAttachmentRepo = new BacklogAttachmentRepository(db);
     // host-value-ok: the attachment store is on this computer
     const projectPath = context.getProjectPath();
     const { failures } = addPreparedAttachments(
-      hostAttachments ?? localAttachments(attachments),
+      toAttach,
       (file) => backlogAttachmentRepo.add(projectPath, item.id, file.filename, file.base64Data, file.mediaType),
       'create_backlog_task',
     );
@@ -221,12 +223,13 @@ function updateBacklogItem(
   // Attach files if provided (additive - existing attachments are untouched).
   let attachmentsAdded = 0;
   let attachmentNote = '';
-  if (newAttachments && newAttachments.length > 0) {
+  const toAttach = attachmentsOfCall(newAttachments, hostAttachments, context);
+  if (toAttach) {
     const backlogAttachmentRepo = new BacklogAttachmentRepository(db);
     // host-value-ok: the attachment store is on this computer
     const projectPath = context.getProjectPath();
     const { added, failures } = addPreparedAttachments(
-      hostAttachments ?? localAttachments(newAttachments),
+      toAttach,
       (file) => backlogAttachmentRepo.add(projectPath, existing.id, file.filename, file.base64Data, file.mediaType),
       'update_backlog_item',
     );
@@ -236,7 +239,7 @@ function updateBacklogItem(
   }
 
   if (changedFields.length === 0) {
-    const attachmentsRequested = newAttachments?.length ?? 0;
+    const attachmentsRequested = requestedAttachmentCount(toAttach);
     return {
       success: false,
       error: attachmentsRequested > 0
@@ -270,7 +273,7 @@ function updateBacklogItem(
       priority: updated.priority,
       priorityLabel,
       labels: updated.labels,
-      ...(newAttachments !== null ? { attachmentCount: updated.attachment_count, attachmentsAdded } : {}),
+      ...(newAttachments !== null || toAttach !== null ? { attachmentCount: updated.attachment_count, attachmentsAdded } : {}),
     },
   };
 }

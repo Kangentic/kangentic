@@ -49,8 +49,14 @@ describe('capability verbs', () => {
   it('appends command-terminal after pause-session, as the 13th verb', () => {
     expect(isCapabilityVerb('command-terminal')).toBe(true);
     expect(CAPABILITY_VERBS.indexOf('command-terminal')).toBe(CAPABILITY_VERBS.indexOf('pause-session') + 1);
-    expect(CAPABILITY_VERBS).toHaveLength(13);
-    expect(CAPABILITY_VERBS[CAPABILITY_VERBS.length - 1]).toBe('command-terminal');
+    expect(CAPABILITY_VERBS.indexOf('command-terminal')).toBe(12);
+  });
+
+  it('appends upload-attachment after command-terminal, as the 14th and last verb', () => {
+    expect(isCapabilityVerb('upload-attachment')).toBe(true);
+    expect(CAPABILITY_VERBS.indexOf('upload-attachment')).toBe(CAPABILITY_VERBS.indexOf('command-terminal') + 1);
+    expect(CAPABILITY_VERBS).toHaveLength(14);
+    expect(CAPABILITY_VERBS[CAPABILITY_VERBS.length - 1]).toBe('upload-attachment');
   });
 
   it('capabilitySetFromArray drops unrecognized entries (deny-by-default for unknown verbs)', () => {

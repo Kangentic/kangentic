@@ -86,10 +86,28 @@ export interface PasteOptions {
    * send, not hold the sender's turn for as long as the tool runs.
    */
   clearanceTimeoutMs?: number;
+  /**
+   * Packets pasted ahead of the text, each written as its own packet with no
+   * settle between them, the way a file drop pastes one path per packet
+   * (`dropPastePackets`). The settle and the Enter come once, after the text.
+   * With leading packets an empty text writes no packet of its own, so the
+   * Enter submits the packets alone.
+   */
+  leadingPackets?: readonly string[];
 }
+
+/** What `paste` takes: the options that apply to a paste with no Enter. */
+export type PasteOnlyOptions = Pick<PasteOptions, 'bracketed' | 'signal' | 'source' | 'timeoutMs'>;
 
 export interface PasteEngine {
   pasteAndSubmit(sessionId: string, text: string, options?: PasteOptions): Promise<void>;
+  /**
+   * Paste each packet into the session's input and stop: no Enter, the way a
+   * file drop lands in the prompt for the person to send. Each packet is
+   * written as its own packet, back to back, and the settle runs once after
+   * the last, so a caller's next write lands after the agent took them.
+   */
+  paste(sessionId: string, packets: readonly string[], options?: PasteOnlyOptions): Promise<void>;
 }
 
 /** How many bytes a submit window saw after its Enter, as a bucket. Never a count. */
@@ -297,6 +315,29 @@ async function writeChunked(
   }
 }
 
+/** Each packet as written: sanitized, and wrapped in the bracketed-paste markers when `bracketed`. */
+function wirePackets(packets: readonly string[], bracketed: boolean): string[] {
+  return packets.map((packet) => {
+    const safe = sanitizeForPaste(packet);
+    return bracketed ? `${BRACKETED_PASTE_START}${safe}${BRACKETED_PASTE_END}` : safe;
+  });
+}
+
+/** Write each packet in turn, chunked, with no settle between them. */
+async function writePackets(
+  sessionManager: SessionManager,
+  sessionId: string,
+  packets: readonly string[],
+  signal: AbortSignal,
+): Promise<void> {
+  for (const [index, packet] of packets.entries()) {
+    // The same yield as between chunks: ten paths written in one tick would be one 2 to 3 KB burst for ConPTY.
+    if (index > 0) await new Promise<void>((resolve) => setImmediate(resolve));
+    if (signal.aborted) throw new PasteSubmitError('aborted', 'paste-engine: aborted between packets');
+    await writeChunked(sessionManager, sessionId, packet, signal);
+  }
+}
+
 type SettleResult = OutputSettleResult;
 
 /**
@@ -462,9 +503,13 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
       const start = Date.now();
       const bracketed = options.bracketed ?? true;
       const safeText = sanitizeForPaste(text);
-      const packet = bracketed
-        ? `${BRACKETED_PASTE_START}${safeText}${BRACKETED_PASTE_END}`
-        : safeText;
+      const leadingPackets = options.leadingPackets ?? [];
+      // With leading packets an empty text adds no packet: the Enter submits them alone.
+      const packets = wirePackets(
+        leadingPackets.length > 0 && safeText === '' ? leadingPackets : [...leadingPackets, text],
+        bracketed,
+      );
+      const packet = packets.join('');
       // Past about 20 KB the settle cap alone reaches the 15 s default.
       const totalTimeoutMs = options.timeoutMs ?? Math.max(DEFAULT_PASTE_TIMEOUT_MS, settleCapMs(packet.length) + PASTE_TIMEOUT_MARGIN_MS);
       const source = options.source ?? 'unknown';
@@ -534,7 +579,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         if (linkedSignal.aborted) throw new PasteSubmitError('aborted', 'paste-engine: aborted before write');
 
         const writeStart = Date.now();
-        await writeChunked(sessionManager, sessionId, packet, linkedSignal);
+        await writePackets(sessionManager, sessionId, packets, linkedSignal);
         const writeMs = Date.now() - writeStart;
 
         const settleStart = Date.now();
@@ -648,6 +693,37 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         throw caughtError;
       } finally {
         sessionManager.off('data-tap', monitorPasteMode);
+        releaseTap();
+        clearTimeout(timeoutTimer);
+        disposeLink();
+      }
+    },
+
+    async paste(sessionId, rawPackets, options = {}) {
+      if (rawPackets.length === 0) return;
+      const start = Date.now();
+      const packets = wirePackets(rawPackets, options.bracketed ?? true);
+      const totalLength = packets.reduce((total, packet) => total + packet.length, 0);
+      const totalTimeoutMs = options.timeoutMs ?? Math.max(DEFAULT_PASTE_TIMEOUT_MS, settleCapMs(totalLength) + PASTE_TIMEOUT_MARGIN_MS);
+      const source = options.source ?? 'unknown';
+      const timeoutController = new AbortController();
+      const timeoutTimer = setTimeout(() => timeoutController.abort(), totalTimeoutMs);
+      const { signal: linkedSignal, dispose: disposeLink } = linkSignals(options.signal, timeoutController.signal);
+      const releaseTap = sessionManager.subscribeDataTap(sessionId);
+      try {
+        await sessionManager.drain(sessionId);
+        if (linkedSignal.aborted) throw new PasteSubmitError('aborted', 'paste-engine: aborted before write');
+        await writePackets(sessionManager, sessionId, packets, linkedSignal);
+        const settle = await waitForPasteSettle(sessionManager, sessionId, totalLength, linkedSignal);
+        console.log(
+          `[paste-engine] ${source}: pasted ${packets.length} packet(s), ${totalLength}b, no Enter + settle (${settle.reason}, output=${settle.observedOutput}) = ${Date.now() - start}ms total`,
+        );
+      } catch (caughtError) {
+        if (timeoutController.signal.aborted && !options.signal?.aborted) {
+          throw new PasteSubmitError('timeout', `paste-engine: ${source} exceeded ${totalTimeoutMs}ms`);
+        }
+        throw caughtError;
+      } finally {
         releaseTap();
         clearTimeout(timeoutTimer);
         disposeLink();

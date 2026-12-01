@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import { getProjectRepos, openAttachmentFile } from '../helpers';
 import { runAutomationAgain } from '../helpers/automation-run-again';
+import { announceTaskBoardChange, announceToMainWindow } from '../helpers/task-write-announce';
 import { pruneDeletedColumnFromProfiles } from '../../config/board-config/prune-profile-references';
 import { propagateStrategyToLiveSessions, propagateBoardProfileChange, buildColumnStrategyChanges } from './strategy-propagation';
 import { runWithProjectLogContext } from '../../diagnostics/project-log-context';
@@ -27,18 +28,28 @@ export function registerBoardHandlers(context: IpcContext): void {
     return attachments.list(taskId);
   });
 
-  ipcMain.handle(IPC.ATTACHMENT_ADD, (_, input: { task_id: string; filename: string; data: string; media_type: string }) => {
+  ipcMain.handle(IPC.ATTACHMENT_ADD, (event, input: { task_id: string; filename: string; data: string; media_type: string }) => {
     if (!context.currentProjectPath) throw new RefusalError('No project open');
     const maxSize = 10 * 1024 * 1024; // 10MB
     const dataSize = Buffer.byteLength(input.data, 'base64');
     if (dataSize > maxSize) throw new RefusalError(`Attachment exceeds 10MB limit (${(dataSize / 1024 / 1024).toFixed(1)}MB)`);
     const { attachments } = getProjectRepos(context);
-    return attachments.add(context.currentProjectPath, input.task_id, input.filename, input.data, input.media_type);
+    const added = attachments.add(context.currentProjectPath, input.task_id, input.filename, input.data, input.media_type);
+    // A paired phone reads the card's attachment count off the board snapshot, and the main window's card
+    // misses a count changed in the detached Agent Monitor's task details.
+    announceTaskBoardChange(context, context.currentProjectId, { change: 'task-updated', ids: [input.task_id] });
+    announceToMainWindow(context, event, context.currentProjectId);
+    return added;
   });
 
-  ipcMain.handle(IPC.ATTACHMENT_REMOVE, (_, id: string) => {
+  ipcMain.handle(IPC.ATTACHMENT_REMOVE, (event, id: string) => {
     const { attachments } = getProjectRepos(context);
+    const taskId = attachments.getById(id)?.task_id;
     attachments.remove(id);
+    if (taskId) {
+      announceTaskBoardChange(context, context.currentProjectId, { change: 'task-updated', ids: [taskId] });
+      announceToMainWindow(context, event, context.currentProjectId);
+    }
   });
 
   ipcMain.handle(IPC.ATTACHMENT_GET_DATA_URL, (_, id: string) => {

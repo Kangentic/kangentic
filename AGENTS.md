@@ -161,6 +161,7 @@ open):
 - `removed-worktrees/<folder>-<timestamp>-<random>/` - worktrees a Done move set aside, deleted in the background
   while no Post-Worktree Script runs
 - `browser-annotations/<taskId>/` - a Browser pane's unsent annotations (`draft.json`) and their page captures
+- `uploads/<time>-<uploadId>/` - a file a paired phone uploaded, kept a day unused or a week after it is pasted
 - `project-owner.json` - the marker that says which per-project database owns this folder
 - `set-aside/<worktrees|tasks>/<name>-<timestamp>-<random>/` - orphans the sweep moved aside, kept 14 days
 

@@ -173,6 +173,29 @@ describe('the To Do pass and the sweep, in one cold open', () => {
   });
 });
 
+describe('an owner\'s cold-open cleanup', () => {
+  it('removes a phone upload a quit left unused past a day', async () => {
+    const begunAt = Date.now() - 2 * ONE_DAY_MS;
+    const upload = path.join(kangentic, 'uploads', `${begunAt.toString(36)}-AAAAAAAAAAAAAAAAAAAAAA`);
+    fs.mkdirSync(upload, { recursive: true });
+    fs.writeFileSync(path.join(upload, 'photo.jpg'), 'bytes');
+
+    await cleanupStaleResourcesAsync(
+      ownershipOf(projectPath),
+      tasks,
+      new TaskMoveRepository(database),
+      new SwimlaneRepository(database),
+      sessions,
+      { ...sessionManager, kill: () => undefined, awaitExit: async () => undefined, remove: () => undefined } as never,
+      new AutomationRunRepository(database),
+      () => undefined,
+      { stoppingEnabled: () => false, onReport: () => undefined },
+    );
+
+    expect(fs.existsSync(upload)).toBe(false);
+  });
+});
+
 describe('moveIntoSetAside', () => {
   it('keeps the folder and reports null when the move fails', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);

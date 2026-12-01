@@ -6668,7 +6668,8 @@ export interface ImportCheckCliResult {
 // shapes as plain, self-contained types rather than importing them -- keep
 // MOBILE_CAPABILITY_VERBS in sync with packages/protocol/src/capabilities/verbs.ts
 // (CAPABILITY_VERBS) by hand; there is no shell/file/arbitrary-command verb
-// in the protocol, by design (`command-terminal` starts an agent, not a shell).
+// in the protocol, by design (`command-terminal` starts an agent, not a shell;
+// `upload-attachment` carries bytes in, never a path, and reads nothing back).
 export const MOBILE_CAPABILITY_VERBS = [
   'read-stream',
   'read-board',
@@ -6683,6 +6684,7 @@ export const MOBILE_CAPABILITY_VERBS = [
   'start-session',
   'pause-session',
   'command-terminal',
+  'upload-attachment',
 ] as const;
 export type MobileCapabilityVerb = (typeof MOBILE_CAPABILITY_VERBS)[number];
 

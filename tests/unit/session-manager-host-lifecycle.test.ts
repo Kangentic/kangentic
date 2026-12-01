@@ -386,6 +386,40 @@ describe('SessionManager: host events for a session no longer in the registry', 
     expect(altScreenMirror(manager).get(live.id)).toBe(true);
     expect(registryRow(manager, live.id)?.altScreenEnteredAt).toBeTypeOf('number');
   });
+
+  it('mirrors bracketed paste for a session main holds, unknown until the host reports it, and forgets it on removal', async () => {
+    const { manager, transport } = makeManager();
+    const live = await spawnSession(manager, 'task-live', 321);
+    expect(manager.bracketedPasteMode(live.id)).toBeNull();
+
+    transport.emitHostEvent({ type: 'pasteMode', sessionId: live.id, bracketed: true });
+    expect(manager.bracketedPasteMode(live.id)).toBe(true);
+    transport.emitHostEvent({ type: 'pasteMode', sessionId: live.id, bracketed: false });
+    expect(manager.bracketedPasteMode(live.id)).toBe(false);
+
+    manager.remove(live.id);
+    expect(manager.bracketedPasteMode(live.id)).toBeNull();
+    transport.emitHostEvent({ type: 'pasteMode', sessionId: live.id, bracketed: true });
+    expect(manager.bracketedPasteMode(live.id)).toBeNull();
+  });
+
+  // Red-green: drop `bracketedPasteModes.delete(sessionId)` from `setBufferCols`
+  // and the respawned id keeps the previous PTY's `true`, so a send would
+  // paste raw into a fresh PTY that has not turned the mode on.
+  it('forgets the bracketed paste mode when a spawn reuses the id, so the new PTY starts unknown', async () => {
+    const { manager, transport } = makeManager();
+    const live = await spawnSession(manager, 'task-first', 331);
+    transport.emitHostEvent({ type: 'pasteMode', sessionId: live.id, bracketed: true });
+    expect(manager.bracketedPasteMode(live.id)).toBe(true);
+
+    // A queue promotion keeps its placeholder's id, so a spawn that names the
+    // id is the public way to put a new PTY under an id the mirror knows.
+    vi.mocked(pty.spawn).mockReturnValue(createMockPty(332) as unknown as pty.IPty);
+    const respawned = await manager.spawn({ id: live.id, taskId: 'task-second', command: '', cwd: tmpDir });
+
+    expect(respawned.id).toBe(live.id);
+    expect(manager.bracketedPasteMode(live.id)).toBeNull();
+  });
 });
 
 describe('SessionManager: suspend and the last-resort scrollback scan', () => {
