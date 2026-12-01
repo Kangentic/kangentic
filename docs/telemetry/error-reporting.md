@@ -1121,7 +1121,7 @@ in one Sentry org, one triage surface.
     `agent_life_s`: a seconds bucket from the first sign the agent ran to when it ended by
     `agentEndedAt`, which for a shell the sweep retired is its last output, with `not_run`,
     `running` and `unknown` as for `agent_ran_for_s`. When its output was read (below), it adds
-    `output_class`, `other_from`, `exit_code` and `exit_by`. An agent that
+    `output_class` (with `other_from` and `clear_shape` for `other`), `exit_code` and `exit_by`. An agent that
     exited seconds after it started had no conversation to capture, and one still running had one
     the capture missed (the DESKTOP-36 recurrence on 0.60.0 could not say which). The end is the
     PTY's exit, or the removal when that came first, so the bucket is an upper bound on the
@@ -1149,8 +1149,8 @@ in one Sentry org, one triage surface.
     `identifyUserSetupFailure`'s whole-line patterns cannot match it. A never-captured session
     whose agent died at start goes to the launch report instead, as stage `agent_exited` with
     cause `no_conversation`, carrying every tag below, the launch tags every launch report sends,
-    and what the launch printed and how it ended (`output_class`, `other_from`, `exit_code`,
-    `exit_by`). All four must hold: it settled at the
+    and what the launch printed and how it ended (`output_class`, `other_from`, `clear_shape`,
+    `exit_code`, `exit_by`). All four must hold: it settled at the
     ceiling with its PTY exited on its own (`settled_by` `ceiling`, `session_status` `exited`),
     not by a removal and not by a `kill()` that kept its row (`intentionalExit`, such as the
     `cleanup_worktree` action's or a user's stop). The agent-absence sweep's retirement still
@@ -1668,7 +1668,7 @@ in one Sentry org, one triage surface.
   `never_started` adds `judge` (`sweep`, `timer`). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. An `agent_exited` report with cause
   `no_conversation` carries this list, read when the report is made and before its output is read, with the `agent_session_id` report's
   tags over it, which win where both name a fact (`agent`, `agent_cli_version`, `start_path`,
-  `shell`), then `output_class` and `other_from` as above, `exit_code` (`unknown` with
+  `shell`), then `output_class`, `other_from` and `clear_shape` as above, `exit_code` (`unknown` with
   none on the row) and `exit_by` (`pty`, or `sweep` for a shell the agent-absence sweep retired,
   whose code the retirement masks to 0). Until Sentry DESKTOP-4Z it had none of the last four, and
   could not say why the agent left. On 0.63.0 it said `no_such_file`, cmd's "cannot find the path",
@@ -1918,7 +1918,7 @@ in one Sentry org, one triage surface.
   app again is not reported.
 
   Nothing inside the quit can read the host's ring, so the record's `output_class` is the class the
-  start bound's read last found (`checkPendingLaunchOutput`, with `other_from` for `other` and
+  start bound's read last found (`checkPendingLaunchOutput`, with `other_from` and `clear_shape` for `other` and
   `startup_screen` for a screen), or
   `not_read` when none ran, and it names the cause as a kill's class does
   (`reportRecordedAbandonedLaunch`). The ready ceiling could not carry this: a launch whose typed

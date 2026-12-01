@@ -212,8 +212,10 @@ map. It fires once, on the first of:
   shell's own clear in front of the agent command (`buildSpawnClearPrelude`). Under Windows
   PowerShell 5.1, pwsh 7.6 and cmd, ConPTY renders that clear as line erases plus `\x1b[3J`,
   with no `\x1b[2J`. Git Bash, WSL and Linux's ncurses `clear` send `\x1b[H\x1b[2J\x1b[3J`, and a
-  terminfo without the E3 capability sends the `\x1b[2J` alone. ConPTY's own startup clear is a
-  `\x1b[2J` with nothing printable ahead of it. So the first visible text after either clear,
+  terminfo without the E3 capability sends the `\x1b[2J` alone. Windows 10's inbox ConPTY sends
+  neither escape: it draws the clear as a blank repaint, `\x1b[K\r\n` on each row and then
+  `\x1b[K\x1b[H`, which counts as the same clear. ConPTY's own startup clear is a
+  `\x1b[2J` with nothing printable ahead of it. So the first visible text after the shell's clear,
   when printable text came before that clear, is the agent's, or the shell's error when the
   agent could not start. `AgentOutputTracker` in the pty host reports it as `agentOutput`. It
   needs nothing from the adapter, which is why it covers inline agents (Aider, Cursor, Ollama,

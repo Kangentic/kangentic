@@ -316,12 +316,12 @@ spawn 56 to 67 ms with the build inside) to 3 (spawn 51 to 54 ms, React only).
   the command executes - a real clear in the real byte stream that every consumer (live
   terminal, ring, parser, replays, phone) honors natively, immune to pwsh/ConPTY updates
   reshaping their startup bytes. The DETECTION layer: a fresh session's TUI-takeover clear
-  (the first NORMAL-buffer `SPAWN_HANDOFF_CLEAR`, a `\x1b[2J` or `\x1b[3J`, PRECEDED by
-  printable output - ConPTY's own escape-only startup clear must not consume the one-shot)
+  (the first NORMAL-buffer `SPAWN_HANDOFF_CLEAR`, a `\x1b[2J`, a `\x1b[3J` or the blank
+  repaint described below, PRECEDED by printable output - ConPTY's own escape-only startup clear must not consume the one-shot)
   injects an `\x1b[3J` (erase scrollback only) into the HEADLESS PARSER's stream and the LIVE
   FLUSH buffer (never the ring) and stamps `tuiStartIndex` at the same boundary, so neither a
   serialized frame nor a terminal that was already mounted at spawn resurrects the echo. It
-  accepts both shapes because pwsh's `Clear-Host` and cmd's `cls` render through ConPTY as
+  accepts both escapes because pwsh's `Clear-Host` and cmd's `cls` render through ConPTY as
   per-row erases plus `\x1b[3J` with no `\x1b[2J` at all, while a POSIX `clear` sends
   `\x1b[2J\x1b[3J`. Keyed on `\x1b[2J` alone, it never fired under PowerShell or cmd, and the
   byte replay fell back to ConPTY's startup clear and replayed the prompt and the typed

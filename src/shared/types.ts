@@ -8053,7 +8053,7 @@ export interface AdapterRuntimeStrategy {
      * nobody typed into has no conversation to capture, whatever its store
      * says: the store check can find another process's conversation in the same
      * folder (Sentry DESKTOP-36 on 0.65.0). Read only by the session-id capture
-     * report, never by the capture itself. Codex and OpenCode declare it.
+     * report, never by the capture itself. Codex, OpenCode and Antigravity declare it.
      */
     readonly conversationStartsAtFirstPrompt?: boolean;
   };
