@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fixture from '../fixtures/conpty-win10-handoff.json';
 import { AgentOutputTracker } from '../../src/main/pty/lifecycle/agent-output-tracker';
-import { findSpawnHandoffClear, spawnClearShapeOf } from '../../src/main/pty/buffer/spawn-handoff';
+import { findSpawnHandoffClear, hasPrintableOutput, spawnClearShapeOf } from '../../src/main/pty/buffer/spawn-handoff';
 import launchCaptures from '../fixtures/launch-output-captures.json';
 import conptyFailures from '../fixtures/conpty-cmd-failures.json';
 
@@ -122,11 +122,27 @@ describe('the spawn handoff on Windows 10 ConPTY (10.0.19044)', () => {
     expect(fired).not.toContain(true);
   });
 
-  it('never takes the blank repaint shape from POSIX or recorded launch output', () => {
+  // Windows 11's ConPTY draws Clear-Host's rows ahead of its ED3, so these recorded
+  // PowerShell launches (build 26300) take the blank repaint: it is their own clear.
+  const windows11PowerShellCaptures = ['pwsh7MissingHead', 'powershell51MissingHead', 'pwsh7SplitLine', 'powershell51SplitLine'] as const;
+
+  it.each(windows11PowerShellCaptures)('takes Windows 11\'s Clear-Host rows as the clear its ED3 closes (%s)', (name) => {
+    const raw = launchCaptures[name];
+    const handoff = findSpawnHandoffClear(raw, false);
+    if (!handoff) throw new Error('test setup: the capture holds no handoff');
+    expect(spawnClearShapeOf(raw)).toBe('blank_repaint');
+    const afterRows = raw.slice(handoff.index + handoff.length);
+    const erase = afterRows.indexOf('\x1b[3J');
+    expect(erase).toBeGreaterThanOrEqual(0);
+    expect(hasPrintableOutput(afterRows.slice(0, erase))).toBe(false);
+  });
+
+  it('never takes the blank repaint shape from POSIX or other recorded launch output', () => {
+    const excluded = new Set<string>(windows11PowerShellCaptures);
     const streams: string[] = [];
     for (const capture of [launchCaptures, conptyFailures]) {
-      for (const value of Object.values(capture)) {
-        if (typeof value === 'string') streams.push(value);
+      for (const [name, value] of Object.entries(capture)) {
+        if (typeof value === 'string' && !excluded.has(name)) streams.push(value);
       }
     }
     let matched = 0;
