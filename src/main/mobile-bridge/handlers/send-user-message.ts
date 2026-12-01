@@ -7,6 +7,7 @@ import {
   type SendUserMessageResponsePayload,
 } from '@kangentic/protocol';
 import type { IpcContext } from '../../ipc/ipc-context';
+import type { SubmitContentOptions } from '../../pty/terminal-submit';
 import { holdTaskMessage } from '../../held-messages/held-messages';
 import { isLiveSessionStatus } from '../../../shared/session-liveness';
 import type { BridgeSession } from '../session/bridge-session';
@@ -75,18 +76,20 @@ export async function handleSendUserMessage(
   // keystroke injection.
   // The person's own words, sent from the phone: a Text match on the user's
   // message reads them as theirs (#1078).
+  const submit = (uploadPaste: Pick<SubmitContentOptions, 'leadingPackets' | 'bracketed'> = {}): Promise<void> =>
+    context.terminalSubmit.submitContent(payload.sessionId, payload.text, { source: 'mobile-bridge', origin: 'person', ...uploadPaste });
+
   if (resolved) {
     // Each file is pasted as a desktop drop pastes it, one packet per path,
     // ahead of the text, and the one Enter after the text submits them all.
-    const text = payload.text;
     const pasted = await pasteUploadsIntoSession(context, store, payload.sessionId, resolved.uploads, async (packets, bracketed) => {
-      const leadingPackets = text === '' ? packets : packets.map((packet, index) => (index === packets.length - 1 ? `${packet} ` : packet));
-      await context.terminalSubmit.submitContent(payload.sessionId, text, { source: 'mobile-bridge', origin: 'person', leadingPackets, bracketed });
+      const leadingPackets = payload.text === '' ? packets : packets.map((packet, index) => (index === packets.length - 1 ? `${packet} ` : packet));
+      await submit({ leadingPackets, bracketed });
     });
     return pasteOutcomeRefusal(request, pasted) ?? deliveredResponse(request);
   }
 
-  await context.terminalSubmit.submitContent(payload.sessionId, payload.text, { source: 'mobile-bridge', origin: 'person' });
+  await submit();
 
   return deliveredResponse(request);
 }

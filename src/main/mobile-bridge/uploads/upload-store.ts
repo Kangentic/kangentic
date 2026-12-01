@@ -19,7 +19,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import * as path from 'node:path';
+import path from 'node:path';
 import { mediaTypeForFilename } from '../../db/repositories/attachment-utils';
 import { copyAttachmentsToHost } from '../../remote/host-attachments';
 import { agentPathsForProjectPath } from '../../remote/host-paths';
