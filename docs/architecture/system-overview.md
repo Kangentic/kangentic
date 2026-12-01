@@ -77,7 +77,10 @@ with a crash policy and stderr capture:
   A project closed for deletion (`project.close`) stops every running job of that project before
   its next statement on the shut connection. A request of that project that still fails on the
   shut connection replies with the plain closed error (`worker/closed-projects.ts`), which main
-  does not report. Any other failure of that request reaches main as it was.
+  does not report. Any other failure of that request reaches main as it was. On macOS it holds its
+  own App Nap opt-out while main holds one (`appNapHeld`), and answers main's one self-check after
+  the launch settles (`appNap.selfCheck`, see
+  [macOS](../platforms/macos.md#app-nap-while-an-agent-works)).
   See `.claude/rules/retrieval-out-of-process.md`.
 - **`kangentic-embeddings`** (`src/main/retrieval/embedder/embed-worker.ts`) runs ONNX inference,
   driven only by `embed-engine.ts` on main (`.claude/rules/central-embedding-engine.md`).
