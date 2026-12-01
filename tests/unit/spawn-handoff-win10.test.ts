@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, it, expect } from 'vitest';
+import fixture from '../fixtures/conpty-win10-handoff.json';
 import { AgentOutputTracker } from '../../src/main/pty/lifecycle/agent-output-tracker';
-import { findSpawnHandoffClear } from '../../src/main/pty/buffer/spawn-handoff';
+import { findSpawnHandoffClear, spawnClearShapeOf } from '../../src/main/pty/buffer/spawn-handoff';
+import launchCaptures from '../fixtures/launch-output-captures.json';
+import conptyFailures from '../fixtures/conpty-cmd-failures.json';
 
 /**
  * Windows 10's inbox ConPTY (conhost 10.0.19041.x) sends a shell's clear as a blank repaint:
@@ -14,16 +15,6 @@ import { findSpawnHandoffClear } from '../../src/main/pty/buffer/spawn-handoff';
  * stub's first line. The bundled cells (`useConptyDll: true`) are the control: that host sends
  * `\x1b[H\x1b[2J\x1b[3J` as Windows 11 does.
  */
-interface RecordedCell {
-  shell: 'pwsh7' | 'powershell51' | 'cmd';
-  conpty: 'inbox' | 'bundled';
-  chunks: string[];
-}
-
-const fixture = JSON.parse(
-  readFileSync(path.join(__dirname, '..', 'fixtures', 'conpty-win10-handoff.json'), 'utf8'),
-) as { osRelease: string; cells: RecordedCell[] };
-
 describe('the spawn handoff on Windows 10 ConPTY (10.0.19044)', () => {
   for (const cell of fixture.cells) {
     it(`fires on the agent's first line and on nothing the shell drew before it (${cell.shell}, ${cell.conpty} host)`, () => {
@@ -50,5 +41,94 @@ describe('the spawn handoff on Windows 10 ConPTY (10.0.19044)', () => {
   it('does not take a blank repaint before the shell printed anything', () => {
     const startup = '\x1b[2J\x1b[m\x1b[H\x1b[?25l' + '\x1b[K\r\n'.repeat(4) + '\x1b[K\x1b[H\x1b[?25h';
     expect(findSpawnHandoffClear(startup, false)).toBeNull();
+  });
+
+  describe('the blank row run length', () => {
+    const prompt = 'PS C:\\Users\\dev\\project> ';
+    const blankRow = '\x1b[K\r\n';
+    const close = '\x1b[K\x1b[H';
+
+    it('takes three blank rows plus the home, and leaves two', () => {
+      expect(findSpawnHandoffClear(prompt + blankRow.repeat(2) + close, false)).toBeNull();
+      expect(findSpawnHandoffClear(prompt + blankRow.repeat(3) + close, false)).toEqual({
+        index: prompt.length,
+        length: 3 * blankRow.length + close.length,
+      });
+    });
+
+    it('breaks the run on a row with another escape between the erase and the line break', () => {
+      const brokenRow = '\x1b[K\x1b[m\r\n';
+      expect(findSpawnHandoffClear(prompt + blankRow.repeat(2) + brokenRow + close, false)).toBeNull();
+      expect(findSpawnHandoffClear(prompt + blankRow + brokenRow + blankRow + close, false)).toBeNull();
+    });
+  });
+
+  describe('spawnClearShapeOf', () => {
+    const prompt = 'PS C:\\Users\\dev\\project> ';
+    const blankRow = '\x1b[K\r\n';
+
+    it('says none for ConPTY\'s escape-only startup with blank rows and no printable text before them', () => {
+      expect(spawnClearShapeOf('\x1b[2J\x1b[m\x1b[H\x1b[?25l' + blankRow.repeat(4))).toBe('none');
+    });
+
+    it('says row_erases for three blank rows after printable output with no home, and none for two', () => {
+      expect(spawnClearShapeOf(prompt + blankRow.repeat(3) + 'text')).toBe('row_erases');
+      expect(spawnClearShapeOf(prompt + blankRow.repeat(2) + 'text')).toBe('none');
+    });
+
+    it('lets a handoff win over a blank row run that has no home', () => {
+      expect(spawnClearShapeOf(prompt + blankRow.repeat(5) + 'text\x1b[3J')).toBe('ed3');
+      expect(spawnClearShapeOf(prompt + blankRow.repeat(5) + 'text\x1b[2J')).toBe('ed2');
+    });
+
+    it('says blank_repaint for the recorded Windows 10 pwsh7 inbox stream', () => {
+      const inboxCell = fixture.cells.find((cell) => cell.shell === 'pwsh7' && cell.conpty === 'inbox');
+      if (!inboxCell) throw new Error('test setup: pwsh7 inbox cell missing from the fixture');
+      expect(spawnClearShapeOf(inboxCell.chunks.join(''))).toBe('blank_repaint');
+    });
+  });
+
+  // Documented in spawn-handoff.ts under "Known misses": no consumer carries a blank row run
+  // across chunks. Pinned on purpose, so carrying runs across chunks is a deliberate change that
+  // updates this test, and the tracker, the overlay and the strip move together.
+  it('known miss: a blank repaint cut mid-run into two chunks never fires the tracker on the agent line', () => {
+    const inboxCell = fixture.cells.find((cell) => cell.shell === 'pwsh7' && cell.conpty === 'inbox');
+    if (!inboxCell) throw new Error('test setup: pwsh7 inbox cell missing from the fixture');
+    const repaintChunkIndex = inboxCell.chunks.findIndex((chunk) => chunk.includes('\x1b[K\x1b[H'));
+    const repaintChunk = inboxCell.chunks[repaintChunkIndex];
+    // Cut between two rows, leaving only two rows and the home in the second piece. Any cut
+    // that leaves three or more rows plus the home in one piece still matches there.
+    const lastRowStart = repaintChunk.lastIndexOf('\x1b[K\r\n');
+    const rowBoundary = repaintChunk.lastIndexOf('\x1b[K\r\n', lastRowStart - 1);
+    expect(rowBoundary).toBeGreaterThan(0);
+    expect(findSpawnHandoffClear(repaintChunk.slice(rowBoundary), true)).toBeNull();
+    expect(findSpawnHandoffClear(repaintChunk.slice(0, rowBoundary), true)).toBeNull();
+    const splitChunks = [
+      ...inboxCell.chunks.slice(0, repaintChunkIndex),
+      repaintChunk.slice(0, rowBoundary),
+      repaintChunk.slice(rowBoundary),
+      ...inboxCell.chunks.slice(repaintChunkIndex + 1),
+    ];
+
+    const tracker = new AgentOutputTracker();
+    const fired = splitChunks.map((chunk) => tracker.consume('s1', chunk));
+    expect(fired).not.toContain(true);
+  });
+
+  it('never takes the blank repaint shape from POSIX or recorded launch output', () => {
+    const streams: string[] = [];
+    for (const capture of [launchCaptures, conptyFailures]) {
+      for (const value of Object.values(capture)) {
+        if (typeof value === 'string') streams.push(value);
+      }
+    }
+    let matched = 0;
+    for (const raw of streams) {
+      const handoff = findSpawnHandoffClear(raw, false);
+      if (!handoff) continue;
+      matched += 1;
+      expect(['\x1b[2J', '\x1b[3J']).toContain(raw.slice(handoff.index, handoff.index + 4));
+    }
+    expect(matched).toBeGreaterThan(0);
   });
 });
