@@ -755,6 +755,11 @@ msgstr "Değişiklikler"
 msgid "Checking"
 msgstr "Denetleniyor"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "a check turn on an account is running"
+msgid "Checking"
+msgstr ""
+
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 #, fuzzy
 msgid "Checking..."
@@ -2987,6 +2992,10 @@ msgstr "Bir çalışma ağacı oluşturulduktan sonra çalışır. Windows'ta cm
 msgid "Runs on this machine unless you choose a cloud refinement."
 msgstr "Bulut iyileştirmesi seçmezseniz bu makinede çalışır."
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Runs one short turn to see if {agentName} takes this account again"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
@@ -3193,6 +3202,10 @@ msgstr "Bu makinede oturum açıldı"
 #, fuzzy
 msgid "Silences all notifications on this machine until turned off."
 msgstr "Kapatılana dek bu makinedeki tüm bildirimleri susturur."
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Since {refusedSince}."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3714,6 +3727,11 @@ msgstr ""
 #, fuzzy
 msgid "Try a different search term"
 msgstr "Farklı bir arama terimi deneyin"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "check whether the provider takes an account again"
+msgid "Try again"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy

@@ -1,4 +1,4 @@
-import type { AgentAccount, AgentAccountsConfig } from '../../shared/agent-accounts';
+import type { AgentAccount, AgentAccountContinuationReason, AgentAccountsConfig } from '../../shared/agent-accounts';
 import { firstReset, hasRoom, isNearFull, nextAccountWithRoom, topAccountWithRoom } from './account-order';
 import { accountsReporter } from './account-report';
 
@@ -8,7 +8,7 @@ export const CONTINUE_PROMPT = 'Continue.';
 /** How one decision ended: the session moved, it waits for an account to free, or nothing applied. */
 export type ContinuationOutcome = 'continued' | 'waiting' | 'ignored';
 
-/** The session a limit stopped, as the continuation needs it. */
+/** The session a limit or a refusal of its account stopped, as the continuation needs it. */
 export interface LimitedSession {
   sessionId: string;
   taskId: string;
@@ -27,6 +27,19 @@ export interface AccountContinuationDependencies {
   canContinue: (agent: string) => boolean;
   /** The adapter's own reading of a failed turn's detail: is it a usage limit? */
   isUsageLimitFailure: (agent: string, detail: string) => boolean;
+  /**
+   * The adapter's own reading of a failed turn's detail: did the provider refuse the account
+   * itself, its plan lapsed (task #1278)? Absent: no refusal is recognized.
+   */
+  isPlanRefusal?: (agent: string, detail: string) => boolean;
+  /**
+   * Marks the session's account refused, so nothing picks it until a check turn is answered. The
+   * accounts handler has usually marked it already, for every kind of session; this keeps the
+   * continuation right on its own, and a second mark changes nothing (the first time stays).
+   */
+  markRefused?: (session: LimitedSession, detail: string) => void;
+  /** A refused session waits where it is: no other account can take it now. */
+  notifyRefusedWaiting?: (session: LimitedSession) => void;
   /** The agent's accounts in run order. */
   ordered: (agent: string) => AgentAccount[];
   /** Reads one account's usage from its CLI now. Resolves when read; a failed read keeps the last values. */
@@ -41,7 +54,7 @@ export interface AccountContinuationDependencies {
    * when it did not restart.
    */
   continueOn: (session: LimitedSession, accountId: string, prompt: string | undefined) => Promise<boolean>;
-  notifySwitched: (session: LimitedSession, account: AgentAccount) => void;
+  notifySwitched: (session: LimitedSession, account: AgentAccount, reason: AgentAccountContinuationReason) => void;
   notifyAllFull: (agent: string, firstFree: { account: AgentAccount; resetsAt: number } | null) => void;
   /** The session waits where it is, with every account full, until one frees. */
   onWaiting?: (session: LimitedSession) => void;
@@ -66,6 +79,11 @@ export interface AccountContinuationDependencies {
  *
  * A resumed session that starts on a full account is decided the same way, from its SessionStart
  * (`onSessionStarted`), since such a resume can end with no failed turn at all.
+ *
+ * A refusal of the account itself (task #1278: a lapsed plan, an organization that no longer
+ * allows it) is decided by `decideRefused` instead, whatever Automatically switch says: the
+ * session's own account is not read (its mark leaves it no room), and a session with nowhere to go
+ * waits marked `refused`, told once by `notifyRefusedWaiting`.
  */
 export class AccountContinuation {
   /** Sessions being decided or restarted now, so a second failure event does not start a second pass. */
@@ -74,7 +92,7 @@ export class AccountContinuation {
    * Sessions whose every account was full, with the prompt they continue with (none: resumed
    * idle): continued when one frees.
    */
-  private readonly waiting = new Map<string, { session: LimitedSession; prompt: string | undefined }>();
+  private readonly waiting = new Map<string, { session: LimitedSession; prompt: string | undefined; refused?: boolean }>();
   /** Sessions whose start was already checked: a later SessionStart (a compact, a clear) is not a start. */
   private readonly startChecked = new Set<string>();
   /** Agents already told that every account is full, until one has room again. */
@@ -89,8 +107,15 @@ export class AccountContinuation {
   /** A turn failed. Resolves once the session was continued, left waiting, or left alone. */
   async onTurnFailure(sessionId: string, detail: string): Promise<ContinuationOutcome> {
     return this.reportingFailures(() => {
-      if (!this.dependencies.readConfig().autoSwitchAtLimit) return 'ignored';
       const session = this.dependencies.findTaskSession(sessionId);
+      // A refusal of the account itself (task #1278) is decided whatever Automatically switch says:
+      // that setting is about usage limits, and nothing runs on a refused account at all.
+      if (session && this.dependencies.isPlanRefusal?.(session.agent, detail)) {
+        this.dependencies.markRefused?.(session, detail);
+        if (!this.dependencies.canContinue(session.agent)) return 'ignored';
+        return this.decideRefused(session, this.waiting.get(sessionId)?.prompt ?? CONTINUE_PROMPT);
+      }
+      if (!this.dependencies.readConfig().autoSwitchAtLimit) return 'ignored';
       if (!session || !this.dependencies.canContinue(session.agent)) return 'ignored';
       if (!this.dependencies.isUsageLimitFailure(session.agent, detail)) return 'ignored';
       // A session already waiting with its opening prompt keeps it: that prompt was never
@@ -120,6 +145,9 @@ export class AccountContinuation {
       if (!this.dependencies.readConfig().autoSwitchAtLimit) return 'ignored';
       if (!session.resuming || !this.dependencies.canContinue(session.agent)) return 'ignored';
       const sessionAccount = this.accountOf(session);
+      // A resume onto an account the provider refused has no room for that reason, not a limit
+      // (task #1278): it moves, or waits, as a refused turn would, and is told so.
+      if (sessionAccount?.refusedAt) return this.decideRefused(session, this.dependencies.openingPrompt(session) ?? undefined);
       const nowSeconds = this.nowSeconds();
       if (!sessionAccount || (hasRoom(sessionAccount, nowSeconds) && !isNearFull(sessionAccount, nowSeconds))) return 'ignored';
       return this.decide(session, this.dependencies.openingPrompt(session) ?? undefined);
@@ -142,14 +170,16 @@ export class AccountContinuation {
 
   /** Usage changed somewhere. Continues waiting sessions whose agent has an account with room. */
   async recheck(): Promise<void> {
-    for (const { session, prompt } of [...this.waiting.values()]) {
+    for (const { session, prompt, refused } of [...this.waiting.values()]) {
       const live = this.dependencies.findTaskSession(session.sessionId);
       if (!live) {
         this.waiting.delete(session.sessionId);
         continue;
       }
       const ordered = this.dependencies.ordered(live.agent);
-      if (topAccountWithRoom(ordered, this.nowSeconds())) await this.decide(live, prompt);
+      if (!topAccountWithRoom(ordered, this.nowSeconds())) continue;
+      if (refused) await this.decideRefused(live, prompt);
+      else await this.decide(live, prompt);
     }
   }
 
@@ -168,9 +198,60 @@ export class AccountContinuation {
     try {
       return await entry();
     } catch (error) {
-      console.warn('[ACCOUNTS] Could not check a session for its usage limit:', error);
+      console.warn('[ACCOUNTS] Could not check a session for its usage limit or a refused account:', error);
       accountsReporter.report(error, { tags: { stage: 'continuation' } });
       return 'ignored';
+    }
+  }
+
+  /**
+   * Moves a session whose account the provider refused (task #1278) to the next account with room,
+   * restarting it with `prompt`. Its own account is not read first: it is marked, so it has no
+   * room whatever its usage says, and a read would only wait on a CLI run. Each candidate is read
+   * before it is chosen, as at a limit. With no account to take it, the session waits where it is
+   * and is told so once; `recheck` continues it once one has room, the refused one included after
+   * a check turn is answered.
+   */
+  private async decideRefused(session: LimitedSession, prompt: string | undefined): Promise<ContinuationOutcome> {
+    if (this.inFlight.has(session.sessionId)) return 'ignored';
+    this.inFlight.add(session.sessionId);
+    try {
+      // A session waiting on its refused account, whose check turn was since answered: it goes on
+      // where it is.
+      const own = this.accountOf(session);
+      if (own && this.waiting.has(session.sessionId) && hasRoom(own, this.nowSeconds())) {
+        const resumed = await this.dependencies.continueOn(session, own.id, prompt);
+        if (!resumed) return 'ignored';
+        this.waiting.delete(session.sessionId);
+        return 'continued';
+      }
+      const tried = new Set<string>([session.accountId]);
+      for (;;) {
+        const ordered = this.dependencies.ordered(session.agent);
+        const candidate = ordered.find((account) => !tried.has(account.id) && hasRoom(account, this.nowSeconds()));
+        if (!candidate) break;
+        tried.add(candidate.id);
+        await this.dependencies.readUsageNow(candidate.id);
+        const fresh = this.dependencies.ordered(session.agent).find((account) => account.id === candidate.id);
+        if (!fresh || !hasRoom(fresh, this.nowSeconds())) continue;
+        const continued = await this.dependencies.continueOn(session, fresh.id, prompt);
+        if (!continued) return 'ignored';
+        this.waiting.delete(session.sessionId);
+        this.dependencies.notifySwitched(session, fresh, 'no-subscription');
+        return 'continued';
+      }
+      const alreadyWaiting = this.waiting.has(session.sessionId);
+      this.waiting.set(session.sessionId, { session, prompt, refused: true });
+      this.dependencies.onWaiting?.(session);
+      if (!alreadyWaiting) this.dependencies.notifyRefusedWaiting?.(session);
+      return 'waiting';
+    } catch (error) {
+      console.warn('[ACCOUNTS] Could not continue a session its account was refused on:', error);
+      // The session stalls on a refused account with nothing on screen to say why.
+      accountsReporter.report(error, { tags: { stage: 'continuation' } });
+      return 'ignored';
+    } finally {
+      this.inFlight.delete(session.sessionId);
     }
   }
 
@@ -215,7 +296,7 @@ export class AccountContinuation {
         if (!continued) return 'ignored';
         this.waiting.delete(session.sessionId);
         this.allFullNotified.delete(session.agent);
-        this.dependencies.notifySwitched(session, fresh);
+        this.dependencies.notifySwitched(session, fresh, 'limit');
         return 'continued';
       }
 

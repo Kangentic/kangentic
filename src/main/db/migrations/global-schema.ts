@@ -183,6 +183,17 @@ export function runGlobalMigrations(db: Database.Database): void {
     db.exec('ALTER TABLE agent_accounts ADD COLUMN absent_windows_json TEXT DEFAULT NULL');
   }
 
+  // Migration: the provider refused a turn on the account for its plan (task #1278). `refused_at`
+  // is a UTC ISO time; while it is set the account reads `no-subscription`, whatever a sign-in read
+  // that still reports the lapsed plan writes to `status`. `refused_text` is the provider's first
+  // sentence, shown on the row. Both null until a refusal; an answered check turn clears them.
+  if (!accountColumns.some((column) => column.name === 'refused_at')) {
+    db.exec('ALTER TABLE agent_accounts ADD COLUMN refused_at TEXT DEFAULT NULL');
+  }
+  if (!accountColumns.some((column) => column.name === 'refused_text')) {
+    db.exec('ALTER TABLE agent_accounts ADD COLUMN refused_text TEXT DEFAULT NULL');
+  }
+
   // Migration: the name of each account removed from Settings > Accounts (task #1248). A task's
   // artifact links record the account id they were published from, and that id keeps naming the
   // login that can open them after the account's row is gone. Local only, like the accounts.

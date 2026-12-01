@@ -617,6 +617,11 @@ msgstr "Changes"
 msgid "Checking"
 msgstr "Checking"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "a check turn on an account is running"
+msgid "Checking"
+msgstr "Checking"
+
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 msgid "Checking..."
 msgstr "Checking..."
@@ -2446,6 +2451,10 @@ msgstr "Runs after a worktree is created. Runs through cmd.exe on Windows, so PO
 msgid "Runs on this machine unless you choose a cloud refinement."
 msgstr "Runs on this machine unless you choose a cloud refinement."
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Runs one short turn to see if {agentName} takes this account again"
+msgstr "Runs one short turn to see if {agentName} takes this account again"
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Save"
@@ -2614,6 +2623,10 @@ msgstr "Signed in on this machine"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Silences all notifications on this machine until turned off."
 msgstr "Silences all notifications on this machine until turned off."
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Since {refusedSince}."
+msgstr "Since {refusedSince}."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "since {since}"
@@ -3048,6 +3061,11 @@ msgstr "Trust this key and save"
 #: src/renderer/components/settings/shared.tsx
 msgid "Try a different search term"
 msgstr "Try a different search term"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "check whether the provider takes an account again"
+msgid "Try again"
+msgstr "Try again"
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 msgid "Turn on Toast or Desktop to hear a sound"

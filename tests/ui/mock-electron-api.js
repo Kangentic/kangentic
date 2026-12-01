@@ -4234,13 +4234,16 @@
           email: seed.email === undefined ? null : seed.email,
           orgId: seed.orgId === undefined ? null : seed.orgId,
           plan: seed.plan === undefined ? null : seed.plan,
-          status: seed.status || 'ok',
+          status: seed.refusedAt && (seed.status || 'ok') === 'ok' ? 'no-subscription' : (seed.status || 'ok'),
           position: index + 1,
           historyPrivate: !!seed.historyPrivate,
           lastUsage: seed.lastUsage ? seed.lastUsage.map(usageWindow) : null,
           lastUsageAt: seed.lastUsage ? new Date().toISOString() : null,
           // The declared windows the plan does not have (a Claude plan with no 5h limit).
           absentWindowIds: seed.absentWindowIds || [],
+          // A refusal mark (task #1278): a seed's `refusedAt` reads the account no-subscription, as main's repository does.
+          refusedAt: seed.refusedAt || null,
+          refusalText: seed.refusalText || null,
           createdAt: '2026-01-01T00:00:00.000Z',
         };
       }
@@ -4430,6 +4433,30 @@
           record('refreshUsage', []);
           if (!window.__mockHoldAccountUsage) return Promise.resolve();
           return new Promise(function (resolve) { heldUsageReads.push(resolve); });
+        },
+        // Try again on an account with no subscription (task #1278). Main runs one check turn. The
+        // answer is window.__mockAccountPlanCheck ('refused' by default, or 'answered', which clears
+        // the account's mark as main does). A test that sets window.__mockHoldAccountPlanCheck keeps
+        // the check running until it calls window.__mockReleaseAccountPlanCheck(). A test that sets
+        // window.__mockRejectAccountPlanCheck makes the call reject instead.
+        checkPlan: async function (accountId) {
+          record('checkPlan', [accountId]);
+          // A check main could not run: the IPC rejects, as main's handler does on a defect.
+          if (window.__mockRejectAccountPlanCheck) throw new Error('The check could not run.');
+          if (window.__mockHoldAccountPlanCheck) {
+            await new Promise(function (resolve) { window.__mockReleaseAccountPlanCheck = resolve; });
+          }
+          var card = cardOf(accountId);
+          var entry = card ? card.accounts.filter(function (candidate) { return candidate.id === accountId; })[0] : null;
+          if (!entry) return { outcome: 'refused', agent: null, accountName: null };
+          var outcome = window.__mockAccountPlanCheck || 'refused';
+          if (outcome === 'answered') {
+            entry.refusedAt = null;
+            entry.refusalText = null;
+            entry.status = 'ok';
+            fire('changed');
+          }
+          return { outcome: outcome, agent: card.agent, accountName: entry.email || null };
         },
         onChanged: function (callback) { return subscribe('changed', callback); },
         // Main pushes these only when a session reaches its usage limit, so the mock never does

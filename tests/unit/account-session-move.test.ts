@@ -82,6 +82,27 @@ describe('SessionAccountMover', () => {
     expect(BETWEEN_TOOLS_SAFE_FOR_MS).toBeGreaterThan(RECHECK_AFTER_TOOL_END_MS[RECHECK_AFTER_TOOL_END_MS.length - 1]);
   });
 
+  // Task #1278: a Switch to and a follower move restarted five sessions on Dec 1 with no log line,
+  // so the restart burst could only be explained from the saved config afterwards.
+  it('logs one [ACCOUNTS] line per move request, naming who asked and row ids, never an email', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const target = harness();
+      addSession(target, 'idle', 'one');
+      await target.mover.request(AGENT, 'two', 'switch');
+      addSession(target, 'other', 'one');
+      await target.mover.request(AGENT, 'three', 'follow');
+      const lines = log.mock.calls.map((call) => String(call[0])).filter((line) => line.startsWith('[ACCOUNTS]'));
+      expect(lines).toEqual([
+        '[ACCOUNTS] switch move request for test-agent to account two: 1 moved now, 0 wait, 0 failed',
+        '[ACCOUNTS] follow move request for test-agent to account three: 1 moved now, 0 wait, 0 failed',
+      ]);
+      expect(lines.join('\n')).not.toContain('@');
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it('moves an idle session at once, with nothing sent to it', async () => {
     const target = harness();
     const session = addSession(target, 'idle', 'one');

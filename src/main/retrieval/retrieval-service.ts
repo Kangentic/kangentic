@@ -640,7 +640,12 @@ const summaryScheduler = createSummaryScheduler<IpcContext>({
         requestedModel: run.model,
         effort: run.effort,
       }, (onUsage) => withAnswerRunDirectory((runDirectory) => (
-        run.answerFromContext(prompt, run.cliPath, run.answerHome, run.model, { effort: run.effort, runDirectory, onUsage })
+        run.answerFromContext(prompt, run.cliPath, run.answerHome, run.model, {
+          effort: run.effort,
+          runDirectory,
+          onUsage,
+          accountEnv: run.account?.env,
+        })
       ))).done,
     };
   },

@@ -755,6 +755,11 @@ msgstr "変更"
 msgid "Checking"
 msgstr "確認中"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "a check turn on an account is running"
+msgid "Checking"
+msgstr ""
+
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 #, fuzzy
 msgid "Checking..."
@@ -2987,6 +2992,10 @@ msgstr "ワークツリーの作成後に実行されます。Windows では cmd
 msgid "Runs on this machine unless you choose a cloud refinement."
 msgstr "クラウド補正を選択しない限り、このマシン上で実行されます。"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Runs one short turn to see if {agentName} takes this account again"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
@@ -3193,6 +3202,10 @@ msgstr "このマシンでサインイン済み"
 #, fuzzy
 msgid "Silences all notifications on this machine until turned off."
 msgstr "オフにするまで、このマシンのすべての通知を消音します。"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Since {refusedSince}."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3714,6 +3727,11 @@ msgstr ""
 #, fuzzy
 msgid "Try a different search term"
 msgstr "別の検索語句をお試しください"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "check whether the provider takes an account again"
+msgid "Try again"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy

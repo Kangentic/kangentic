@@ -78,10 +78,12 @@ export function registerDiagnosticsTools(server: McpServer, resolver: RequestRes
       // crash directories - see log-mirror.ts's `resolveLogDirectory`.
       const filePath = path.join(projectPath, '.kangentic', 'logs', `${targetDate}.log`);
       const fallbackFilePath = path.join(PATHS.configDir, 'logs', `${targetDate}.log`);
+      const sinceMs = parseSinceMs(since);
+      if (sinceMs === null) return sinceError('since', since ?? '');
       const entries = [...readJsonLines<LogEntry>(filePath), ...readJsonLines<LogEntry>(fallbackFilePath)];
       entries.sort((left, right) => (left.ts < right.ts ? -1 : left.ts > right.ts ? 1 : 0));
       const filtered = entries.filter((entry) => {
-        if (since && entry.ts < since) return false;
+        if (!isAtOrAfter(entry.ts, sinceMs)) return false;
         if (level && entry.level !== level) return false;
         if (source && entry.source !== source) return false;
         return true;
@@ -125,6 +127,8 @@ export function registerDiagnosticsTools(server: McpServer, resolver: RequestRes
       if ('error' in resolved) {
         return errorResult(resolved.error);
       }
+      const sinceMs = parseSinceMs(sinceTs);
+      if (sinceMs === null) return sinceError('sinceTs', sinceTs ?? '');
       // host-value-ok: Kangentic's own logs, on this computer and labeled local
       const projectPath = resolved.context.getProjectPath();
       // Two directories: the per-project one (the normal case), and the
@@ -160,7 +164,7 @@ export function registerDiagnosticsTools(server: McpServer, resolver: RequestRes
         try {
           const raw = fs.readFileSync(path.join(directory, name), 'utf-8');
           const record = JSON.parse(raw) as CrashRecord;
-          if (sinceTs && record.ts < sinceTs) continue;
+          if (!isAtOrAfter(record.ts, sinceMs)) continue;
           records.push(record);
         } catch {
           // Corrupt file - skip.
@@ -225,6 +229,8 @@ export function registerDiagnosticsTools(server: McpServer, resolver: RequestRes
       }
       // host-value-ok: Kangentic's own logs, on this computer and labeled local
       const projectPath = resolved.context.getProjectPath();
+      const sinceMs = parseSinceMs(since);
+      if (sinceMs === null) return sinceError('since', since ?? '');
       const targetDate = date ?? today();
       const filePath = path.join(projectPath, '.kangentic', 'logs', `ipc-${targetDate}.jsonl`);
       // Read the rotated copy (older) before the primary (newer) so a fresh
@@ -234,7 +240,7 @@ export function registerDiagnosticsTools(server: McpServer, resolver: RequestRes
         ...readJsonLines<IpcLogEntry>(filePath),
       ];
       const filtered = entries.filter((entry) => {
-        if (since && entry.ts < since) return false;
+        if (!isAtOrAfter(entry.ts, sinceMs)) return false;
         if (channel && entry.channel !== channel) return false;
         return true;
       });
@@ -288,6 +294,29 @@ export function registerDiagnosticsTools(server: McpServer, resolver: RequestRes
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * A `since` bound as epoch ms: undefined when none was given, null when it is not a time
+ * `Date.parse` reads. Compared as a time, never as text (task #1278): as text, `16:45:40Z` dropped
+ * the entry at `16:45:40.859Z` (`.` sorts before `Z`), and an offset other than `Z` compared wrong.
+ */
+export function parseSinceMs(since: string | undefined): number | undefined | null {
+  if (since === undefined || since.trim() === '') return undefined;
+  const parsed = Date.parse(since.trim());
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+/** Whether an entry's `ts` is at or after the bound. An entry whose own `ts` does not parse is kept. */
+export function isAtOrAfter(ts: string, sinceMs: number | undefined): boolean {
+  if (sinceMs === undefined) return true;
+  const at = Date.parse(ts);
+  return Number.isNaN(at) || at >= sinceMs;
+}
+
+/** The error an unreadable `since` gets, naming the shape a caller can send instead. */
+function sinceError(name: string, value: string): ReturnType<typeof errorResult> {
+  return errorResult(`\`${name}\` "${value}" is not a time. Send an ISO 8601 time, such as 2026-12-01T16:45:40Z or 2026-12-01T11:45:40-05:00.`);
 }
 
 /** What an agent on a host reads first from a tool about Kangentic itself. Nothing for a local project. */

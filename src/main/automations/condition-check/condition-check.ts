@@ -1,6 +1,7 @@
 import { ensureAnswerHomeDirectory, withAnswerRunDirectory } from '../../agent/shared/answer-run-directory';
 import { startRecordedCall, type BackgroundCallSink } from '../../background-calls/record-background-call';
 import {
+  noteBackgroundRunFailed,
   resetAutomationAgentCacheForTests,
   resolveAutomationAgent,
   type AutomationAgentDeps,
@@ -212,8 +213,12 @@ export async function checkAutomationConditions(
             resolved.cliPath,
             answerHome,
             resolved.model,
-            { effort: resolved.effort, runDirectory, onUsage },
+            { effort: resolved.effort, runDirectory, onUsage, accountEnv: resolved.account?.env },
           ));
+        } catch (error) {
+          // The account the check ran on may be refused (task #1278): one check turn tells.
+          noteBackgroundRunFailed(resolved.account, error);
+          throw error;
         } finally {
           releaseCheckSlot();
         }

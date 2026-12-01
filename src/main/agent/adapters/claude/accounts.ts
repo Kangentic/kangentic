@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   EmptyUsageReadError,
   IdentityReadError,
+  PlanCheckError,
   UnreadableUsageError,
   unreadableUsageKeysOf,
   usageCacheAgeOf,
@@ -11,6 +12,7 @@ import {
   type EmptyUsageReadReason,
   type FolderAccountSupport,
   type IdleUsageReading,
+  type PlanCheck,
   type SharedEntry,
   type UsageCacheAge,
 } from '../../../accounts/account-support';
@@ -673,6 +675,81 @@ async function identifyClaudeAccount(cliPath: string, home: string | null): Prom
   return displayName ? { ...identity, plan: displayName } : identity;
 }
 
+/**
+ * The StopFailure `error` values that refuse the account itself rather than one turn: the hooks
+ * reference lists `oauth_org_not_allowed`, `account_on_hold` and `billing_error` (task #1278). A
+ * lapsed plan was measured as `oauth_org_not_allowed` on 2.1.333. None of them clears by waiting,
+ * so the account takes no session until a check turn is answered.
+ */
+const PLAN_REFUSAL_HOOK_ERRORS: readonly string[] = ['oauth_org_not_allowed', 'account_on_hold', 'billing_error'];
+
+/** Whether a failed turn's StopFailure `error` refuses the account itself. */
+export function isClaudePlanRefusal(detail: string): boolean {
+  return PLAN_REFUSAL_HOOK_ERRORS.includes(detail.trim());
+}
+
+/**
+ * The `api_error_code` values of a `claude -p --output-format json` result that refuse the
+ * account. Measured on 2.1.333 with a lapsed plan: exit 1, `is_error: true`, `api_error_status`
+ * 403, `api_error_type` `permission_error`, `api_error_code` `oauth_not_allowed_for_organization`,
+ * and Claude's own message in `result`. The hook names the same refusal `oauth_org_not_allowed`.
+ */
+const PLAN_REFUSAL_API_CODES: readonly string[] = ['oauth_not_allowed_for_organization', 'oauth_org_not_allowed'];
+
+/** The first sentence of Claude's message: it joins a line of advice and a link with ` · `. */
+function refusalFirstSentence(result: unknown): string | null {
+  if (typeof result !== 'string') return null;
+  const first = result.split(' · ')[0]?.trim() ?? '';
+  if (first === '') return null;
+  const sentence = /[.!?]$/.test(first) ? first : `${first}.`;
+  return sentence.length > 300 ? `${sentence.slice(0, 297)}...` : sentence;
+}
+
+/**
+ * Reads a check turn's JSON result. Null when the output holds no result Claude printed, which a
+ * timeout or a CLI that would not start leaves.
+ */
+export function parseClaudePlanCheck(output: string): PlanCheck | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output.trim());
+  } catch {
+    // report-ok: output that is not the JSON result is no answer, which the caller turns into a
+    // `PlanCheckError`.
+    return null;
+  }
+  if (!isPlainRecord(parsed) || parsed.type !== 'result' || typeof parsed.is_error !== 'boolean') return null;
+  if (!parsed.is_error) return { outcome: 'answered' };
+  // Only the measured codes: another 403 (a model the organization has not enabled) is not a
+  // lapsed plan, and marking it would keep the account off every spawn.
+  const code = typeof parsed.api_error_code === 'string' ? parsed.api_error_code : '';
+  return PLAN_REFUSAL_API_CODES.includes(code) ? { outcome: 'refused', text: refusalFirstSentence(parsed.result) } : null;
+}
+
+/**
+ * One short turn on a Claude home, to learn whether Claude takes the account (task #1278). Measured
+ * on 2.1.333: a refused run takes under a second and costs nothing; `--no-session-persistence`
+ * keeps the turn out of the conversations and the shared history. A refused run exits non-zero
+ * and still prints its JSON, which is read the same way. Every argument stays a plain word:
+ * `runClaudeCli` refuses any other, which would read as a check with no answer.
+ */
+async function checkClaudePlan(cliPath: string, home: string | null): Promise<PlanCheck> {
+  let output: string;
+  let runError: unknown;
+  try {
+    output = await runClaudeCli(cliPath, ['-p', 'hi', '--output-format', 'json', '--no-session-persistence', '--safe-mode'], 60_000, homeEnv(home));
+  } catch (error) {
+    // report-ok: a refused run exits non-zero with its answer on stdout, read below; a run with
+    // no answer throws `PlanCheckError` carrying this error, and the caller decides.
+    const timedOut = isPlainRecord(error) && error.killed === true;
+    output = !timedOut && isPlainRecord(error) && typeof error.stdout === 'string' ? error.stdout : '';
+    runError = error;
+  }
+  const check = parseClaudePlanCheck(output);
+  if (!check) throw new PlanCheckError({ cause: runError });
+  return check;
+}
+
 export const CLAUDE_ACCOUNT_SUPPORT: FolderAccountSupport = {
   kind: 'folder',
   accountEnv: (accountFolder) => ({ CLAUDE_CONFIG_DIR: accountFolder }),
@@ -698,6 +775,8 @@ export const CLAUDE_ACCOUNT_SUPPORT: FolderAccountSupport = {
   // momentary 429 it retries by itself. The account layer tells the two apart by reading the
   // account's usage: only a full account is continued elsewhere.
   isUsageLimitFailure: (detail) => detail.includes('rate_limit'),
+  isPlanRefusal: isClaudePlanRefusal,
+  checkPlan: checkClaudePlan,
   // Claude's docs rank these above any stored login.
   overridingCredentialEnvVars: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_PROFILE'],
 };

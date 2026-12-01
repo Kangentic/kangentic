@@ -4,6 +4,7 @@ import { appendAnswerCaller } from '../agent/mcp-http/caller-url';
 import { agentJobChoice, answerSetupGap, resolveAnswerAgent, type AgentJob } from '../../shared/answer-agent';
 import { effortLevelsForModel } from '../../shared/effort-levels';
 import type { IpcContext } from '../ipc/ipc-context';
+import type { BackgroundRunAccount } from '../accounts/account-service';
 
 /** How a question, or a batch of task summaries, is answered: which agent, CLI,
  *  model, effort and search URL. A warm session is started under exactly
@@ -20,6 +21,11 @@ export interface AnswerRun {
   sessionKey: string;
   /** The one working directory every answer run starts in (`answer-run-directory.ts`). */
   answerHome: string;
+  /**
+   * The account the run goes on: the top account with room for an agent with folder accounts
+   * (task #1278), null for the agent's own login.
+   */
+  account: BackgroundRunAccount | null;
 }
 
 export type AnswerRunResolution =
@@ -108,6 +114,11 @@ export async function resolveAnswerRun(
   const retrieval = options.withSearch !== false && context.mcpServerHandle && capabilities?.search
     ? { url: appendAnswerCaller(context.mcpServerHandle.urlForProject(homeProjectId), chatId), token: context.mcpServerHandle.token }
     : undefined;
+  // The top account with room, as a session's spawn picks it (task #1278). Before this every
+  // answer ran on the agent's own login, so a refused or full account #1 failed every question.
+  // Loaded when a run is resolved, as before, so this module's import graph stays as it was.
+  const { resolveBackgroundRunAccount } = await import('../accounts/account-service');
+  const account = await resolveBackgroundRunAccount(agentName, info.path);
   const run = {
     adapter,
     answerFromContext: adapter.answerFromContext.bind(adapter),
@@ -117,6 +128,8 @@ export async function resolveAnswerRun(
     effort,
     retrieval,
     answerHome: await ensureAnswerHomeDirectory(),
+    account,
   };
-  return { ok: true, run: { ...run, sessionKey: JSON.stringify([agentName, info.path, configuredModel, effort, retrieval?.url ?? null]) } };
+  // Another account is another warm session.
+  return { ok: true, run: { ...run, sessionKey: JSON.stringify([agentName, info.path, configuredModel, effort, retrieval?.url ?? null, account?.id ?? null]) } };
 }

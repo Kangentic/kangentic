@@ -146,6 +146,8 @@ export class SessionAccountMover {
           this.scheduleRechecks(sessionId);
         }
       }
+      // One line per move request (task #1278): who asked, the agent, the target row, and how it went.
+      console.log(`[ACCOUNTS] ${origin} move request for ${agent} to account ${targetAccountId}: ${outcome.moved} moved now, ${outcome.pending} wait, ${outcome.failed} failed`);
       return outcome;
     });
   }

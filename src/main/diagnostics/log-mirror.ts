@@ -4,14 +4,15 @@ import type { LogEntry } from '../../shared/types';
 import { resolveLogEntry } from './source-map-resolver';
 import { queueAppend } from './async-file-queue';
 import { timeSyncWork } from './event-loop-lag';
-import { getCurrentProjectLogName } from './project-log-context';
+import { getCurrentProjectLogName, getCurrentProjectLogPath } from './project-log-context';
 import { PATHS } from '../config/paths';
 
 /**
  * Persistent console-output mirror. Patches `console.log/warn/error/info/debug`
  * in the main process, and takes each app window's console output from its
  * `console-message` event (`mirrorRendererConsole`). Lines are appended as NDJSON to
- * `<projectRoot>/.kangentic/logs/<YYYY-MM-DD>.log`, or to
+ * `<projectRoot>/.kangentic/logs/<YYYY-MM-DD>.log` (a main line written inside a
+ * project's log context goes to that project's log, else to the open one's), or to
  * `<configDir>/logs/<YYYY-MM-DD>.log` while no project is open (the Welcome
  * Screen, the gap between projects), the same fallback crash-capture.ts
  * uses. Global subsystems (the mobile bridge, the updater, shutdown) log
@@ -154,7 +155,9 @@ export function startLogMirror(options: LogMirrorOptions): void {
         // here, the echo is what just failed.
       }
       if (!shouldPersist(level, options.getPersistInfoDebug())) return;
-      timeSyncWork(PERSIST_LABEL, () => appendLog(options.getProjectRoot(), {
+      // A line about a project goes to that project's log, whichever project is open (task #1278).
+      const projectRoot = getCurrentProjectLogPath() ?? options.getProjectRoot();
+      timeSyncWork(PERSIST_LABEL, () => appendLog(projectRoot, {
         ts: now.toISOString(),
         level,
         source: 'main',

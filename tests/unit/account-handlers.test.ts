@@ -457,6 +457,122 @@ describe('the failed-turn report', () => {
   });
 });
 
+// Task #1278: a refused account must take no new session whoever ran into the refusal. A Command
+// Terminal or workflow agent on account #1 is not a task session, which the continuation decides,
+// but its refused turn still marks the account.
+describe('a turn the provider refused for the account itself', () => {
+  it('marks the account a Command Terminal ran on, and leaves another failure alone', () => {
+    hoisted.adapters = { 'move-agent': adapterFor('move-agent', { isPlanRefusal: (detail: string) => detail === 'oauth_org_not_allowed' }) };
+    const { own, second } = seedAccounts('move-agent');
+    addSession({ id: 'terminal-1', taskId: 'terminal-task', agentName: 'move-agent', accountId: own.id, transient: true });
+    addSession({ id: 'terminal-2', taskId: 'terminal-task-2', agentName: 'move-agent', accountId: second.id, transient: true });
+    register();
+    fail('terminal-2', 'server_error');
+    fail('terminal-1', 'oauth_org_not_allowed');
+    expect(repository.getById(own.id)).toMatchObject({ status: 'no-subscription' });
+    expect(repository.getById(own.id)?.refusedAt).not.toBeNull();
+    expect(repository.getById(second.id)?.refusedAt).toBeNull();
+    expect(reportedProblems()).toEqual(['plan-refused']);
+  });
+
+  describe('a task session the provider refused', () => {
+    const REFUSAL_CODE = 'oauth_org_not_allowed';
+    const isPlanRefusal = (detail: string): boolean => detail === REFUSAL_CODE;
+
+    beforeEach(() => {
+      vi.mocked(sendToRenderer).mockClear();
+    });
+
+    it('ends with its account marked and, with a second account to take it, pushes a no-subscription switch', async () => {
+      hoisted.adapters = { 'move-agent': adapterFor('move-agent', { isPlanRefusal }) };
+      const { own, second } = seedAccounts('move-agent');
+      addSession({ id: 's-refused', taskId: 't-refused', agentName: 'move-agent', accountId: own.id });
+      register();
+
+      fail('s-refused', REFUSAL_CODE);
+
+      await vi.waitFor(() => expect(sendToRenderer).toHaveBeenCalledWith(expect.anything(), IPC.ACCOUNTS_SWITCHED, expect.anything()));
+      expect(repository.getById(own.id)).toMatchObject({ status: 'no-subscription' });
+      expect(repository.getById(second.id)?.refusedAt).toBeNull();
+      const switchedCall = vi.mocked(sendToRenderer).mock.calls.find((call) => call[1] === IPC.ACCOUNTS_SWITCHED);
+      expect(switchedCall?.[2]).toMatchObject({ projectId: PROJECT_ID, taskId: 't-refused', agent: 'move-agent', reason: 'no-subscription' });
+      expect(hoisted.restart.mock.calls[0][4]).toMatchObject({ accountId: second.id });
+    });
+
+    it('ends with its account marked and, with no other account, pushes an all-full wait for that task', async () => {
+      hoisted.adapters = { 'solo-agent': adapterFor('solo-agent', { isPlanRefusal }) };
+      const own = repository.insert({ agent: 'solo-agent', kind: 'default' });
+      addSession({ id: 's-refused', taskId: 't-refused', agentName: 'solo-agent', accountId: own.id });
+      register();
+
+      fail('s-refused', REFUSAL_CODE);
+
+      await vi.waitFor(() => expect(sendToRenderer).toHaveBeenCalledWith(expect.anything(), IPC.ACCOUNTS_ALL_FULL, expect.anything()));
+      expect(repository.getById(own.id)).toMatchObject({ status: 'no-subscription' });
+      const allFullCall = vi.mocked(sendToRenderer).mock.calls.find((call) => call[1] === IPC.ACCOUNTS_ALL_FULL);
+      expect(allFullCall?.[2]).toEqual({ agent: 'solo-agent', reason: 'no-subscription', projectId: PROJECT_ID, taskId: 't-refused', resetsAt: null });
+      expect(hoisted.restart).not.toHaveBeenCalled();
+    });
+
+    it('pushes a limit switch, not a no-subscription one, for a session moved off a full account', async () => {
+      hoisted.adapters = { 'move-agent': adapterFor('move-agent') };
+      const { own } = seedAccounts('move-agent');
+      const resetsAt = Math.floor(Date.now() / 1000) + 86_400;
+      repository.updateUsage(own.id, [{ id: 'seven-day', label: '7d weekly', iconKind: 'period', usedPercentage: 100, resetsAt }]);
+      addSession({ id: 's-full', taskId: 't-full', agentName: 'move-agent', accountId: own.id, resuming: true });
+      register();
+
+      sessionManager.emit('event', 's-full', { type: EventType.SessionStart });
+
+      await vi.waitFor(() => expect(sendToRenderer).toHaveBeenCalledWith(expect.anything(), IPC.ACCOUNTS_SWITCHED, expect.anything()));
+      const switchedCall = vi.mocked(sendToRenderer).mock.calls.find((call) => call[1] === IPC.ACCOUNTS_SWITCHED);
+      expect(switchedCall?.[2]).toMatchObject({ taskId: 't-full', reason: 'limit' });
+    });
+  });
+});
+
+describe('ACCOUNTS_CHECK_PLAN', () => {
+  const REFUSED_CHECK = { outcome: 'refused', text: 'Your plan lapsed.' };
+
+  function seedCheckableAccounts(checkPlan: (cliPath: string, home: string | null) => Promise<unknown>): AgentAccount {
+    hoisted.adapters = { 'move-agent': adapterFor('move-agent', { checkPlan }) };
+    const second = repository.insert({ agent: 'move-agent', kind: 'folder', folderPath: path.join(root, 'accounts', 'move-agent', '2'), email: 'dev.second@example.com' });
+    register();
+    return second;
+  }
+
+  it('rejects a request whose account id is not a string', async () => {
+    seedCheckableAccounts(async () => REFUSED_CHECK);
+    await expect(invoke(IPC.ACCOUNTS_CHECK_PLAN, 42)).rejects.toBeInstanceOf(TypeError);
+    await expect(invoke(IPC.ACCOUNTS_CHECK_PLAN, undefined)).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it('answers the outcome with the account\'s agent and display name', async () => {
+    const second = seedCheckableAccounts(async () => REFUSED_CHECK);
+    expect(await invoke(IPC.ACCOUNTS_CHECK_PLAN, second.id)).toEqual({ outcome: 'refused', agent: 'move-agent', accountName: 'dev.second@example.com' });
+  });
+
+  it('answers a null agent and name for an account that is gone', async () => {
+    seedCheckableAccounts(async () => REFUSED_CHECK);
+    expect(await invoke(IPC.ACCOUNTS_CHECK_PLAN, 'removed-account')).toEqual({ outcome: 'refused', agent: null, accountName: null });
+  });
+
+  it('shares one check turn between two requests that overlap for one account', async () => {
+    let finishCheck: (check: unknown) => void = () => undefined;
+    const checkPlan = vi.fn(() => new Promise<unknown>((resolve) => { finishCheck = resolve; }));
+    const second = seedCheckableAccounts(checkPlan);
+
+    const first = invoke(IPC.ACCOUNTS_CHECK_PLAN, second.id);
+    const overlapping = invoke(IPC.ACCOUNTS_CHECK_PLAN, second.id);
+    await vi.waitFor(() => expect(checkPlan).toHaveBeenCalledTimes(1));
+    finishCheck(REFUSED_CHECK);
+
+    expect(await first).toMatchObject({ outcome: 'refused' });
+    expect(await overlapping).toMatchObject({ outcome: 'refused' });
+    expect(checkPlan).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('ACCOUNTS_SWITCH_TO restarting sessions', () => {
   it('counts a session whose task moved on as moved when the live session is already on the target', async () => {
     hoisted.adapters = { 'move-agent': adapterFor('move-agent') };

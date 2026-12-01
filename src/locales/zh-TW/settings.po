@@ -648,6 +648,11 @@ msgstr "變更"
 msgid "Checking"
 msgstr "正在檢查"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "a check turn on an account is running"
+msgid "Checking"
+msgstr ""
+
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 msgid "Checking..."
 msgstr "正在檢查..."
@@ -2546,6 +2551,10 @@ msgstr "建立工作樹後執行。Windows 上經由 cmd.exe 執行，僅限 POS
 msgid "Runs on this machine unless you choose a cloud refinement."
 msgstr "除非選擇雲端精修，否則在本機執行。"
 
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Runs one short turn to see if {agentName} takes this account again"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Save"
@@ -2723,6 +2732,10 @@ msgstr "已在此電腦上登入"
 #, fuzzy
 msgid "Silences all notifications on this machine until turned off."
 msgstr "將此電腦上的所有通知設為靜音，直到關閉為止。"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgid "Since {refusedSince}."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3180,6 +3193,11 @@ msgstr "信任此金鑰並儲存"
 #: src/renderer/components/settings/shared.tsx
 msgid "Try a different search term"
 msgstr "請嘗試其他搜尋字詞"
+
+#: src/renderer/components/settings/accounts/AccountRow.tsx
+msgctxt "check whether the provider takes an account again"
+msgid "Try again"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy

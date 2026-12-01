@@ -29,6 +29,7 @@ import {
   type AgentAccountLoginEnded,
   type AgentAccountLoginRequest,
   type AgentAccountLoginStart,
+  type AgentAccountPlanCheckResult,
   type AgentAccountSwitched,
   type AgentAccountSwitchResult,
   type AgentAccountsAllFull,
@@ -10314,6 +10315,11 @@ export interface ElectronAPI {
     switchTo: (accountId: string) => Promise<AgentAccountSwitchResult>;
     /** Reads every account's usage now (the tab opened). Resolves once the reads are done. */
     refreshUsage: () => Promise<void>;
+    /**
+     * Try again on an account with no subscription (task #1278): one short check turn now.
+     * Rejects when the turn gave no answer either way.
+     */
+    checkPlan: (accountId: string) => Promise<AgentAccountPlanCheckResult>;
     /** Something the tab shows changed; re-list. */
     onChanged: (callback: () => void) => () => void;
     /** A task's session reached its usage limit and continues on another account. */

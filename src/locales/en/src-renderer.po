@@ -124,6 +124,10 @@ msgstr "\"{taskTitle}\" started fresh because its conversation from {lastActive}
 msgid "\"{taskTitle}\" started fresh because its last conversation expired."
 msgstr "\"{taskTitle}\" started fresh because its last conversation expired."
 
+#: src/renderer/lib/account-toasts.ts
+msgid "\"{taskTitle}\" waits until an account can take it."
+msgstr "\"{taskTitle}\" waits until an account can take it."
+
 #: src/renderer/App.tsx
 msgid "\"{taskTitle}\" was idle for {timeoutMinutes, plural, one {# minute} other {# minutes}}."
 msgstr "\"{taskTitle}\" was idle for {timeoutMinutes, plural, one {# minute} other {# minutes}}."
@@ -159,6 +163,10 @@ msgstr "{agentName} sessions continue in {duration}, when the first account rese
 #: src/renderer/lib/account-toasts.ts
 msgid "{agentName} sessions continue when the first account resets."
 msgstr "{agentName} sessions continue when the first account resets."
+
+#: src/renderer/lib/account-toasts.ts
+msgid "{agentName} still refuses {accountName}."
+msgstr "{agentName} still refuses {accountName}."
 
 #: src/renderer/utils/worktree-placement.tsx
 msgid "{basePill} will be checked out in the project folder"
@@ -327,6 +335,10 @@ msgstr "A project"
 #: src/renderer/lib/account-toasts.ts
 msgid "A session continues on {accountName}."
 msgstr "A session continues on {accountName}."
+
+#: src/renderer/lib/account-toasts.ts
+msgid "A session waits until an account can take it."
+msgstr "A session waits until an account can take it."
 
 #: src/renderer/lib/leftover-processes.ts
 msgid "A tmux server. Stopping it ends all your tmux sessions."
@@ -543,6 +555,10 @@ msgstr "Couldn't change plan approval"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't change the route"
 msgstr "Couldn't change the route"
+
+#: src/renderer/stores/accounts-store.ts
+msgid "Couldn't check account"
+msgstr "Couldn't check account"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 msgid "Couldn't complete task"
@@ -1120,6 +1136,11 @@ msgstr "No project open"
 msgid "No reason was given."
 msgstr "No reason was given."
 
+#: src/renderer/lib/account-toasts.ts
+msgctxt "an account with no plan the agent can use"
+msgid "No subscription"
+msgstr "No subscription"
+
 #: src/renderer/utils/worktree-placement.tsx
 msgid "Not a git repository"
 msgstr "Not a git repository"
@@ -1431,6 +1452,10 @@ msgstr "Started a git repo"
 msgid "Starting agent..."
 msgstr "Starting agent..."
 
+#: src/renderer/lib/account-toasts.ts
+msgid "Still no subscription"
+msgstr "Still no subscription"
+
 #: src/renderer/App.tsx
 msgid "Still preparing"
 msgstr "Still preparing"
@@ -1502,6 +1527,10 @@ msgstr "That account can't take a session now."
 #: src/renderer/utils/worktree-placement.tsx
 msgid "The agent runs on a remote server"
 msgstr "The agent runs on a remote server"
+
+#: src/renderer/lib/account-toasts.ts
+msgid "The agent still refuses this account."
+msgstr "The agent still refuses this account."
 
 #: src/renderer/App.tsx
 msgid "The automation did not start."

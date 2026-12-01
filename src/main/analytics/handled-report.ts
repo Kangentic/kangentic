@@ -56,6 +56,8 @@ export const EXPECTED_FAILURE_NAMES: ReadonlySet<string> = new Set([
   'CommandTerminalStartError',
   'AgentCwdMissingError',
   'AgentCommandTooLongError',
+  // A check turn on an account that gave no answer: a timeout or no network (task #1278)
+  'PlanCheckError',
   // Automation outcomes the adapter classified
   'AutomationRetryableError',
   'AutomationPermanentError',

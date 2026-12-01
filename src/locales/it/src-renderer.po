@@ -152,6 +152,10 @@ msgstr "L'attività \"{taskTitle}\" è ripartita da zero perché la sua conversa
 msgid "\"{taskTitle}\" started fresh because its last conversation expired."
 msgstr "L'attività \"{taskTitle}\" è ripartita da zero perché la sua ultima conversazione è scaduta."
 
+#: src/renderer/lib/account-toasts.ts
+msgid "\"{taskTitle}\" waits until an account can take it."
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "\"{taskTitle}\" was idle for {timeoutMinutes, plural, one {# minute} other {# minutes}}."
@@ -192,6 +196,10 @@ msgstr ""
 
 #: src/renderer/lib/account-toasts.ts
 msgid "{agentName} sessions continue when the first account resets."
+msgstr ""
+
+#: src/renderer/lib/account-toasts.ts
+msgid "{agentName} still refuses {accountName}."
 msgstr ""
 
 #: src/renderer/utils/worktree-placement.tsx
@@ -395,6 +403,10 @@ msgstr "Un progetto"
 
 #: src/renderer/lib/account-toasts.ts
 msgid "A session continues on {accountName}."
+msgstr ""
+
+#: src/renderer/lib/account-toasts.ts
+msgid "A session waits until an account can take it."
 msgstr ""
 
 #: src/renderer/lib/leftover-processes.ts
@@ -659,6 +671,10 @@ msgstr "Impossibile modificare l'approvazione del piano"
 #, fuzzy
 msgid "Couldn't change the route"
 msgstr "Impossibile modificare il percorso"
+
+#: src/renderer/stores/accounts-store.ts
+msgid "Couldn't check account"
+msgstr ""
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -1360,6 +1376,11 @@ msgstr "Nessun progetto aperto"
 msgid "No reason was given."
 msgstr "Nessun motivo specificato."
 
+#: src/renderer/lib/account-toasts.ts
+msgctxt "an account with no plan the agent can use"
+msgid "No subscription"
+msgstr ""
+
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
 msgid "Not a git repository"
@@ -1738,6 +1759,10 @@ msgstr "Repository git inizializzato"
 msgid "Starting agent..."
 msgstr "Avvio dell'agente..."
 
+#: src/renderer/lib/account-toasts.ts
+msgid "Still no subscription"
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Still preparing"
@@ -1824,6 +1849,10 @@ msgstr ""
 #, fuzzy
 msgid "The agent runs on a remote server"
 msgstr "L'agente viene eseguito su un server remoto"
+
+#: src/renderer/lib/account-toasts.ts
+msgid "The agent still refuses this account."
+msgstr ""
 
 #: src/renderer/App.tsx
 #, fuzzy

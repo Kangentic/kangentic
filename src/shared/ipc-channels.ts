@@ -748,9 +748,11 @@ export const IPC = {
   ACCOUNTS_REORDER: 'accounts:reorder',
   ACCOUNTS_SWITCH_TO: 'accounts:switchTo',
   ACCOUNTS_REFRESH_USAGE: 'accounts:refreshUsage',
+  // Try again on an account with no subscription: one short check turn (task #1278).
+  ACCOUNTS_CHECK_PLAN: 'accounts:checkPlan',
   ACCOUNTS_CHANGED: 'accounts:changed',
-  // Pushes for the continuation at a usage limit: a task's session moved to another account,
-  // or every account of an agent is full and the session waits.
+  // Pushes for the continuation at a usage limit or a refused account (task #1278): a task's
+  // session moved to another account, or it waits for one that can take it.
   ACCOUNTS_SWITCHED: 'accounts:switched',
   ACCOUNTS_ALL_FULL: 'accounts:allFull',
   // Automatic order put another account first and running sessions are moving to it (task #1200).

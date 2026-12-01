@@ -47,6 +47,10 @@ Accounts live in the global database, table `agent_accounts`: one row per accoun
 kind, folder or key file path, the email, organization (`org_id`) and plan the CLI reports, a status
 (`ok`, `signed-out`, `no-subscription`, `not-found`, `link-failed`, `replaced`), its position, and its
 last usage windows. A session records the account whose home it started in, in `sessions.account_id`.
+Two more columns hold a refusal mark (task #1278, "A plan that ran out" below): `refused_at`, the UTC
+time the provider first refused a turn on the account, and `refused_text`, the provider's first
+sentence. While `refused_at` is set, a row whose stored status is `ok` reads `no-subscription`
+(`effectiveStatus` in the repository), so a sign-in read cannot clear it by writing `ok`.
 The two settings are global, under `agent.accounts`: `orderMode` (`automatic` or `manual`) and
 `autoSwitchAtLimit`.
 
@@ -328,8 +332,14 @@ nothing gets no card.
   that notice a replaced login), `loginEmailArgs`, `readIdleUsage`, `isUsageLimitFailure`,
   `carryConversation` (copies a resumed conversation's own files into the home it runs on),
   `accountDataSubfolder`, `loginIsInteractive`, `conversationsStayOnAccount`, `unproven` (built
-  with no second account to run it on, so its sign-in and session failures are reported) and
-  `isConversationRefusal` (the provider's words for a conversation tied to another account).
+  with no second account to run it on, so its sign-in and session failures are reported),
+  `isConversationRefusal` (the provider's words for a conversation tied to another account) and
+  `checkPlan(cliPath, home)` (one short check turn that returns a `PlanCheck`, `answered` or
+  `refused` with the provider's first sentence, or throws `PlanCheckError` when the run gave no
+  answer; see "A plan that ran out").
+  Both kinds may declare `isPlanRefusal(detail)`: whether a failed turn's words are the provider
+  refusing the account itself for its plan, the only signal that sets the refusal mark. An adapter
+  that declares it on a folder agent declares `checkPlan` too, or nothing could clear the mark.
   Claude Code declares it. Codex, Gemini CLI and Grok Build have one built and not enabled (see Per agent).
   A shared entry says what a user configures in it when a replaced change should be reported:
   `reportReplaced` on a copied file, `userParts` on a derived one, whose `derive` is also told
@@ -846,6 +856,86 @@ message goes there once the replacement's recap turn ends, never dropped with th
 restart that resumes idle, with no prompt, takes no recap turn, so the message goes at once. While
 the session waits with every account full, the recap's 20-minute bound is paused.
 
+## A plan that ran out
+
+On 2026-12-01 account #1's Ultra plan expired and Claude refused every turn on it, while Kangentic
+kept it Active and kept sending sessions to it (task #1278). Nothing Kangentic reads while idle
+tells a lapsed plan from a working one: `claude auth status` kept answering `loggedIn: true` with
+the old plan from a cached profile, the state file kept the old plan name, and `claude -p /usage`
+exited 0 with the old figures (its cache simply went stale, which a network drop also does). The
+refused turn is the only signal.
+
+**The signal.** Claude's StopFailure hook names the refusal in its `error` field:
+`oauth_org_not_allowed` for the lapsed plan (measured on 2.1.333). The hooks reference also lists
+`account_on_hold` and `billing_error`, with no meanings given; each refuses the account rather than
+one turn, so `isPlanRefusal` on the adapter reads all three. None of them is a retry word, so the
+event stays `turn_failed`. No refusal string is matched outside the adapter.
+
+**The mark.** A refused turn calls `AccountService.notePlanRefused`, which sets `refused_at` once,
+logs it, and reports `plan-refused` (see "What is reported"). The row then reads `no-subscription`,
+which every check that keys on `status === 'ok'` already passes over: `hasRoom`, Automatic order
+(the row sorts last), `topAccountWithRoom`, the spawn chooser, Switch to, and
+`kangentic_switch_account`, which refuses it with its own reason. Under Automatic the follower then
+moves the agent's other running sessions off it by itself. A marked account is not read for idle
+usage. A sign-in read cannot clear the mark, since it writes only `status`; a sign-in that lands
+another login in the home (`to-new`, `merged`, or a one-account home's first read) clears it, since
+the refusal was the old login's. A row set aside (`replaced`) loses its mark too, so the next login
+its home takes starts unmarked, and the row that keeps a replaced login starts unmarked.
+
+**The continuation.** A refused task session is moved on its own branch (`decideRefused`): its
+account is not read first, since a read finds room and `decide()` would leave the session alone.
+Each candidate is read before it is chosen, as at a limit, and the session restarts on the first
+with room with `Continue.`. The toast is titled No subscription. This branch ignores
+`autoSwitchAtLimit`, which is about usage limits: nothing runs on a refused account at all. With no
+account to take it the session waits where it is, one toast per session says so, and `recheck`
+moves it once an account has room, its own included once the mark clears. A resumed session that
+starts on a marked account takes the same branch from its SessionStart, so its toast names the
+refusal, not a limit.
+
+**The way back.** `checkPlan` runs one short turn on the account (`claude -p hi --output-format
+json --no-session-persistence --safe-mode`). Measured on 2.1.333 against the lapsed plan: exit 1,
+`is_error: true`, `api_error_status` 403, `api_error_type` `permission_error`, `api_error_code`
+`oauth_not_allowed_for_organization`, and Claude's message in `result`. A refused turn costs
+nothing; an answered one is one short turn and writes no conversation. The adapter reads the JSON,
+and only the measured `api_error_code` values count as a refusal: another 403 (a model the
+organization has not enabled) is no answer. Answered clears the mark and the sign-in is read
+again, unless a refused turn marked the account while the check ran; refused keeps the mark and
+stores Claude's first sentence as `refused_text`; a run with no answer (a timeout, no network)
+throws `PlanCheckError`, an expected failure, and changes nothing. Checks that overlap for one
+account share one turn, whoever asked. An adapter that recognizes a refusal also runs `checkPlan`,
+since an answered check is the only thing that clears the mark. It runs:
+
+- Once just after the mark is set, for Claude's words.
+- On every startup and scheduled pass while the mark is set, a one-account agent's too, in place of
+  the sign-in read that cannot clear it.
+- On the row's Try again, through `accounts:checkPlan`. A refusal raises the Still no subscription
+  toast, which names the agent by its display name; an answer shows on the row, with no toast. A
+  check with no answer raises Couldn't check account, with the reason main gave.
+- After a background run on the account failed, at most once per account per 15 minutes
+  (`checkAfterFailedRun`), since a run's own error text is not the hook's code. A run that was
+  stopped (an abort) asks for nothing.
+
+**Background runs follow the list.** The Automation agent's runs (terminal and task names,
+condition checks, commit and pull request drafts) and the Knowledge Graph's answers and summaries
+start on the top account with room, through `resolveBackgroundRunAccount`, for an agent with folder
+accounts. It ranks on the readings already held, so a run never waits on a usage read the way a
+spawn does. The account's home variable reaches the adapter as `accountEnv` on `SummarizeOptions`,
+`AnswerFromContextOptions` and `AnswerSessionInput`; a warm answer session is keyed by its account
+too. A key-file agent's runs stay on its own login, since a key file's variables are keys, and a
+CLI in WSL keeps its one login.
+
+**The row.** Settings > Accounts draws a `no-subscription` row with its warning pill, whose tip is
+`refused_text` and when the refusal started, with the name, plan and bars stepped back
+(`opacity-45`, as a full row) and the plan pill hidden. Its action slot holds Try again, on a
+one-account agent too, ahead of the `reorderable` branch as Limit reached is. While the check runs it
+reads Checking with the spinner the tab uses for a usage read, and takes no click.
+
+**Move log lines.** Each move request writes one `[ACCOUNTS]` line naming who asked (`switch` or
+`follow`), the agent, the target row id and how many moved now, wait or failed, and each restarted
+session writes one more (`move ...` or `continuation ...`). Row ids only, never an email. A line
+written about a session goes to that session's project log (`runWithProjectLogContext` carries the
+project's folder, which the log mirror prefers over the open project's).
+
 ## The tab
 
 Settings > Accounts lays out its agents with the pure helpers in `utils/account-cards.ts`. An agent
@@ -1002,6 +1092,7 @@ run, tagged with the agent and the problem, and grouped as one issue per agent a
 | `session-not-signed-in` | A session on an account read as signed in started signed out. Unproven agents only. |
 | `turn-failed-after-move` | A turn failed within ten minutes of its session being moved to another account. |
 | `conversation-refused` | A turn failed with the adapter's words for a conversation tied to another account (`isConversationRefusal`). |
+| `plan-refused` | The provider refused a turn on the account itself (`isPlanRefusal`: a plan that ran out, an organization that no longer allows it, an account on hold), so it was marked. Sent once per agent and code per run, with the hook's code as the `error_code` tag (`oauth_org_not_allowed`) and as the `reason`. Never the provider's words, which the row shows and nothing sends. A marked account is not read for idle usage, so it stops sending `usage-read-empty`. |
 | `usage-read-unreadable` | The CLI answered a usage read in a shape the adapter does not know, with the answer's field names (`keys`). For Claude, a fresh cache whose `utilization` names none of the known windows, or is missing or not a record. |
 | `usage-read-empty` | A usage read gave no windows, with the account's kind and a fixed reason (`run-failed`, `state-unreadable`, `state-not-record`, `no-cache`, `cache-stale`, `no-windows`, `no-answer`). `no-cache` is not sent for an account that never stored a reading. `run-failed` is sent from the second failed run in a row, with the tags `run_failure`, `run_exit` and `agent_cli_version`. `cache-stale` is sent from the second stale read in a row, with `cache_age` (`under_1h`, `1h_to_1d`, `over_1d` or `unknown`) and `agent_cli_version`. `no-windows` carries `agent_cli_version`. |
 | `identity-read-failed` | A sign-in read gave no answer, with the account's kind and a fixed reason (`run-failed`, `unreadable`). The account kept its status. `unreadable` is sent on the first read. `run-failed` is sent from the second failed run in a row, counted apart from usage reads, with the tags `run_failure`, `run_exit` and `agent_cli_version`. |

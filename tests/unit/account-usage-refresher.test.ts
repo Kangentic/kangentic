@@ -41,12 +41,16 @@ function rig(accounts: AgentAccount[], optionOverrides: Partial<AccountUsageRefr
     reads.push(`home:${accountId}`);
     return null;
   });
-  const refresher = new AccountUsageRefresher({ refreshUsage, refreshIdentity, checkHomeIdentity }, {
+  const checkPlan = vi.fn(async (accountId: string) => {
+    reads.push(`plan:${accountId}`);
+    return 'refused' as const;
+  });
+  const refresher = new AccountUsageRefresher({ refreshUsage, refreshIdentity, checkHomeIdentity, checkPlan }, {
     listAccounts: () => accounts,
     now: () => NOW_MS,
     ...optionOverrides,
   });
-  return { refresher, refreshUsage, refreshIdentity, checkHomeIdentity, reads };
+  return { refresher, refreshUsage, refreshIdentity, checkHomeIdentity, checkPlan, reads };
 }
 
 beforeEach(() => {
@@ -210,6 +214,61 @@ describe('AccountUsageRefresher.refreshAll', () => {
     const { refresher, reads } = rig([parked, account('other', 'multi', null)]);
     await refresher.refreshAll('scheduled');
     expect(reads).toEqual(['identity:own', 'usage:own', 'home:other', 'usage:other']);
+  });
+
+  // Task #1278: `auth status` keeps answering ok for a lapsed plan, so a sign-in read cannot bring a
+  // refused account back. A check turn replaces it, on a one-account agent too, and its usage is
+  // not read while it is marked.
+  it('runs a check turn for a refused account on a scheduled pass, in place of its reads', async () => {
+    const refused = { ...account('own', 'solo-agent', null), kind: 'default' as const, status: 'no-subscription' as const, refusedAt: '2026-12-01T16:38:46.000Z' };
+    const { refresher, reads, refreshIdentity } = rig([refused]);
+    await refresher.refreshAll('scheduled');
+    expect(reads).toEqual(['plan:own']);
+    expect(refreshIdentity).not.toHaveBeenCalled();
+    // The tab's pass reads sign-ins itself and runs no check turn.
+    reads.length = 0;
+    await refresher.refreshAll('requested');
+    expect(reads).toEqual([]);
+  });
+
+  it('queues a check turn for a refused account while a sign-in read of the same account is already queued', async () => {
+    const refused = { ...account('own', 'solo-agent', null), kind: 'default' as const, status: 'no-subscription' as const, refusedAt: '2026-12-01T16:38:46.000Z' };
+    const { refresher, reads } = rig([refused]);
+    // The sign-in read is queued first and holds the identity slot for the same account.
+    const identity = refresher.checkHome('own');
+    await refresher.refreshAll('scheduled');
+    await identity;
+    expect(reads).toEqual(['home:own', 'plan:own']);
+  });
+
+  it('runs no check turn for a key-file account that has a refusal mark', async () => {
+    const keyFile = { ...account('key', 'solo-agent', null), kind: 'key-file' as const, refusedAt: '2026-12-01T16:38:46.000Z' };
+    const { refresher, checkPlan } = rig([keyFile]);
+    await refresher.refreshAll('scheduled');
+    expect(checkPlan).not.toHaveBeenCalled();
+  });
+
+  it('does not report a check turn that gave no answer, and reports any other failure with the plan_check stage', async () => {
+    const refused = { ...account('own', 'solo-agent', null), kind: 'default' as const, status: 'no-subscription' as const, refusedAt: '2026-12-01T16:38:46.000Z' };
+    const failureReporter = { report: vi.fn() };
+    const { refresher, checkPlan } = rig([refused], { failureReporter });
+
+    class PlanCheckError extends Error {
+      constructor() {
+        super('no answer');
+        this.name = 'PlanCheckError';
+      }
+    }
+    checkPlan.mockRejectedValueOnce(new PlanCheckError());
+    await refresher.refreshAll('scheduled');
+    expect(checkPlan).toHaveBeenCalledTimes(1);
+    expect(failureReporter.report).not.toHaveBeenCalled();
+
+    const defect = new TypeError('a defect');
+    checkPlan.mockRejectedValueOnce(defect);
+    await refresher.refreshAll('scheduled');
+    expect(failureReporter.report).toHaveBeenCalledTimes(1);
+    expect(failureReporter.report).toHaveBeenCalledWith(defect, { tags: { stage: 'plan_check' } });
   });
 
   it('reads every sign-in at startup, and no key file', async () => {

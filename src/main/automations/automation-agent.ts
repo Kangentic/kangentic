@@ -5,6 +5,8 @@ import { ensureAnswerHomeDirectory, withAnswerRunDirectory } from '../agent/shar
 import { startRecordedCall, type BackgroundCallSink } from '../background-calls/record-background-call';
 import type { AgentAdapter } from '../agent/agent-adapter';
 import type { AppConfig, BackgroundCallJob } from '../../shared/types';
+import { getAccountService, type BackgroundRunAccount } from '../accounts/account-service';
+import { isAbortError } from '../../shared/abort-utils';
 
 /**
  * Which agent the Automation agent setting (`AppConfig.automation`) resolves to,
@@ -25,7 +27,15 @@ import type { AppConfig, BackgroundCallJob } from '../../shared/types';
 export interface AutomationAgentDeps {
   loadConfig: () => AppConfig;
   listAgents: () => Promise<ReadonlyArray<{ name: string; adapter: AgentAdapter }>>;
+  /**
+   * The account a run of `agent` goes on: the top account with room, as a session's spawn picks it
+   * (task #1278). Absent, or null: the agent's own login, as before accounts.
+   */
+  resolveAccount?: (agent: string, cliPath: string) => Promise<AutomationRunAccount | null>;
 }
+
+/** The account a background run goes on, and the variables that select it. */
+export type AutomationRunAccount = BackgroundRunAccount;
 
 /** What the agent is resolved for: a Condition check and a draft run
  *  `answerFromContext`, naming runs `summarize`. */
@@ -39,7 +49,16 @@ export type AutomationAgentJob = 'check' | 'naming' | 'drafting';
 export type AutomationAgentGapCause = 'unavailable' | 'failed';
 
 export type ResolvedAutomationAgent =
-  | { ok: true; adapter: AgentAdapter; agentName: string; cliPath: string; model: string | null; effort: string | null }
+  | {
+      ok: true;
+      adapter: AgentAdapter;
+      agentName: string;
+      cliPath: string;
+      model: string | null;
+      effort: string | null;
+      /** The account the run goes on, or null for the agent's own login (task #1278). */
+      account: AutomationRunAccount | null;
+    }
   | { ok: false; reason: string; cause: AutomationAgentGapCause };
 
 const DETECTION_TTL_MS = 5 * 60_000;
@@ -153,7 +172,39 @@ async function resolveAutomationAgentOrThrow(deps: AutomationAgentDeps, job: Aut
     if (choice.effort && levels.includes(choice.effort)) effort = choice.effort;
     else if (capabilities.defaultEffort && levels.includes(capabilities.defaultEffort)) effort = capabilities.defaultEffort;
   }
-  return { ok: true, adapter, agentName, cliPath: cached.path, model: choice.model, effort };
+  return { ok: true, adapter, agentName, cliPath: cached.path, model: choice.model, effort, account: await runAccountFor(deps, adapter, agentName, cached.path) };
+}
+
+/**
+ * The account a background run of an agent with folder accounts goes on: the top account with
+ * room (task #1278). Before this every run started on the agent's own login, so a refused or full
+ * account #1 failed every name, check and draft while sessions ran fine elsewhere. Key-file agents
+ * keep their own login: a key file's variables are keys. A lookup that throws is the own login.
+ */
+async function runAccountFor(deps: AutomationAgentDeps, adapter: AgentAdapter, agentName: string, cliPath: string): Promise<AutomationRunAccount | null> {
+  if (adapter.accounts?.kind !== 'folder' || !deps.resolveAccount) return null;
+  try {
+    return await deps.resolveAccount(agentName, cliPath);
+  } catch (error) {
+    // report-ok: the app's resolver (`resolveBackgroundRunAccount`) reports a lookup it could not
+    // make (`spawn-account-unresolved`) and never throws; the run goes on the agent's own login.
+    console.warn('[AUTOMATION] Could not pick an account for a background run:', error instanceof Error ? error.name : String(error));
+    return null;
+  }
+}
+
+/**
+ * A background run on `account` failed. The provider may have refused the account itself, which a
+ * run's own error text cannot be trusted to say, so the account service runs one check turn on it
+ * (rate-limited there): a refusal costs nothing and marks the account, so the next run goes to the
+ * next account with room (task #1278). A run that was stopped (an abort) says nothing about its
+ * account, so it asks for nothing: an answered check is a short paid turn.
+ */
+export function noteBackgroundRunFailed(account: AutomationRunAccount | null, error: unknown): void {
+  // A DOMException abort, or Node's own `AbortError` (`fs`, `fetch`, a child process's signal).
+  const stopped = isAbortError(error) || (error instanceof Error && error.name === 'AbortError');
+  if (!account || stopped) return;
+  getAccountService()?.checkAfterFailedRun(account.id);
 }
 
 /** Where a naming call is recorded: the project whose ledger takes it, and for what. */
@@ -192,8 +243,11 @@ export async function runNamingCall(
     prompt,
     agent.cliPath,
     answerHome,
-    { model: agent.model, effort: agent.effort, runDirectory, onUsage },
-  ))).done;
+    { model: agent.model, effort: agent.effort, runDirectory, onUsage, accountEnv: agent.account?.env },
+  ))).done.catch((error: unknown) => {
+    noteBackgroundRunFailed(agent.account, error);
+    throw error;
+  });
 }
 
 /** For tests: forget cached CLI detections. */

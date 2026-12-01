@@ -126,6 +126,10 @@ msgstr "「{taskTitle}」已重新开始，因为它在 {lastActive} 时的对�
 msgid "\"{taskTitle}\" started fresh because its last conversation expired."
 msgstr "「{taskTitle}」已重新开始，因为上次对话已过期。"
 
+#: src/renderer/lib/account-toasts.ts
+msgid "\"{taskTitle}\" waits until an account can take it."
+msgstr ""
+
 #: src/renderer/App.tsx
 msgid "\"{taskTitle}\" was idle for {timeoutMinutes, plural, one {# minute} other {# minutes}}."
 msgstr "{timeoutMinutes, plural, other {「{taskTitle}」已空闲 # 分钟。}}"
@@ -166,6 +170,10 @@ msgstr "{agentName} 会话将在 {duration} 后继续，即第一个账户重置
 #: src/renderer/lib/account-toasts.ts
 msgid "{agentName} sessions continue when the first account resets."
 msgstr "{agentName} 会话将在第一个账户重置时继续。"
+
+#: src/renderer/lib/account-toasts.ts
+msgid "{agentName} still refuses {accountName}."
+msgstr ""
 
 #: src/renderer/utils/worktree-placement.tsx
 msgid "{basePill} will be checked out in the project folder"
@@ -337,6 +345,10 @@ msgstr "某个项目"
 #: src/renderer/lib/account-toasts.ts
 msgid "A session continues on {accountName}."
 msgstr "会话将在 {accountName} 上继续。"
+
+#: src/renderer/lib/account-toasts.ts
+msgid "A session waits until an account can take it."
+msgstr ""
 
 #: src/renderer/lib/leftover-processes.ts
 msgid "A tmux server. Stopping it ends all your tmux sessions."
@@ -556,6 +568,10 @@ msgstr "无法更改计划审批"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't change the route"
 msgstr "无法更改路由"
+
+#: src/renderer/stores/accounts-store.ts
+msgid "Couldn't check account"
+msgstr ""
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 msgid "Couldn't complete task"
@@ -1135,6 +1151,11 @@ msgstr "未打开项目"
 msgid "No reason was given."
 msgstr "未提供原因。"
 
+#: src/renderer/lib/account-toasts.ts
+msgctxt "an account with no plan the agent can use"
+msgid "No subscription"
+msgstr ""
+
 #: src/renderer/utils/worktree-placement.tsx
 msgid "Not a git repository"
 msgstr "不是 Git 仓库"
@@ -1451,6 +1472,10 @@ msgstr "已初始化 Git 仓库"
 msgid "Starting agent..."
 msgstr "正在启动智能体..."
 
+#: src/renderer/lib/account-toasts.ts
+msgid "Still no subscription"
+msgstr ""
+
 #: src/renderer/App.tsx
 msgid "Still preparing"
 msgstr "仍在准备"
@@ -1523,6 +1548,10 @@ msgstr ""
 #: src/renderer/utils/worktree-placement.tsx
 msgid "The agent runs on a remote server"
 msgstr "智能体在远程服务器上运行"
+
+#: src/renderer/lib/account-toasts.ts
+msgid "The agent still refuses this account."
+msgstr ""
 
 #: src/renderer/App.tsx
 msgid "The automation did not start."

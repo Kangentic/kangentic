@@ -35,7 +35,10 @@ export function isAgentAccountKind(value: unknown): value is AgentAccountKind {
 /**
  * What the last check found. Only `ok` accounts take new sessions.
  * - `signed-out`: the folder exists but its login is gone or expired.
- * - `no-subscription`: signed in, but the CLI reports no plan.
+ * - `no-subscription`: signed in, but with no plan the CLI can use. The sign-in read says so, or
+ *   the provider refused a turn on it (`refusedAt`, task #1278): `auth status` can keep reporting a
+ *   lapsed plan from a cached profile, so the refusal is stored apart and a read that answers `ok`
+ *   does not clear it. A check turn that is answered does.
  * - `not-found`: a key file or folder that no longer exists or cannot be read.
  * - `link-failed`: a conversation-bearing link could not be made, so a session there could write
  *   history Kangentic cannot read. Skipped until the link is made.
@@ -84,6 +87,13 @@ export interface AgentAccount {
    * says so; a window the account has but has not opened yet is not one.
    */
   absentWindowIds: string[];
+  /**
+   * UTC ISO time the provider first refused a turn on this account for its plan (task #1278), or
+   * null. While set the account reads `no-subscription` and takes no session.
+   */
+  refusedAt: string | null;
+  /** The provider's own words for that refusal, its first sentence, when one was read. */
+  refusalText: string | null;
   createdAt: string;
 }
 
@@ -192,20 +202,50 @@ export interface AgentAccountsFollowing {
   accountName: string | null;
 }
 
-/** A task's session reached its account's usage limit and continues on another account. */
+/**
+ * Why a task's session left its account: a usage limit, or the provider refusing the account's
+ * plan (task #1278).
+ */
+export type AgentAccountContinuationReason = 'limit' | 'no-subscription';
+
+/** A task's session reached its account's usage limit, or was refused, and continues on another account. */
 export interface AgentAccountSwitched {
   projectId: string;
   taskId: string;
   agent: string;
   /** The account it continues on, as its row names it. */
   accountName: string | null;
+  reason: AgentAccountContinuationReason;
 }
 
-/** Every account of an agent is at its limit, so a session waits for the first reset. */
-export interface AgentAccountsAllFull {
-  agent: string;
-  /** Epoch seconds of the reset that frees the first account, when one is known. */
-  resetsAt: number | null;
+/**
+ * A session waits where it is. `limit`: every account of an agent is at its limit, so a session
+ * waits for the first reset. `no-subscription`: one refused task session waits for an account that
+ * can take it (task #1278), named so its toast opens the task.
+ */
+export type AgentAccountsAllFull =
+  | {
+      reason: 'limit';
+      agent: string;
+      /** Epoch seconds of the reset that frees the first account, when one is known. */
+      resetsAt: number | null;
+    }
+  | {
+      reason: 'no-subscription';
+      agent: string;
+      /** No reset frees a refused account. */
+      resetsAt: null;
+      projectId: string;
+      taskId: string;
+    };
+
+/** What a check turn on an account found (task #1278): Claude answered, or refused its plan again. */
+export interface AgentAccountPlanCheckResult {
+  outcome: 'answered' | 'refused';
+  /** The account's agent, null when the account is gone. */
+  agent: string | null;
+  /** The account as its row names it. */
+  accountName: string | null;
 }
 
 /**

@@ -13,7 +13,8 @@ export type TaskAccountSwitchResult =
   | { ok: true; accountName: string; agent: string }
   | {
       ok: false;
-      reason: 'unavailable' | 'no-session' | 'no-accounts' | 'stays-on-account' | 'unknown-account' | 'not-signed-in' | 'already-on-account';
+      /** `no-subscription`: signed in with no plan the CLI can use, or refused by the provider (task #1278). */
+      reason: 'unavailable' | 'no-session' | 'no-accounts' | 'stays-on-account' | 'unknown-account' | 'not-signed-in' | 'no-subscription' | 'already-on-account';
       /** The accounts that can run, as the Accounts tab names them, so the agent can pick one. */
       runnable: string[];
       /** The account the session runs as now, when known. */
@@ -113,6 +114,7 @@ export function createTaskAccountSwitcher(dependencies: TaskAccountSwitcherDepen
       ?? named.find((account) => account.status === 'ok' && !isCurrentLogin(account))
       ?? named.find((account) => account.status === 'ok')
       ?? named[0];
+    if (target.status === 'no-subscription') return { ok: false, reason: 'no-subscription', runnable, current };
     if (target.status !== 'ok') return { ok: false, reason: 'not-signed-in', runnable, current };
     if (isCurrentLogin(target)) {
       // Asked to stay: a switch still waiting for this task is dropped.

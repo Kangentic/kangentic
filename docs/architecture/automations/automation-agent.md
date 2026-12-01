@@ -99,6 +99,15 @@ minutes, keyed by agent name plus its CLI path override, so a changed override i
 discovery that threw is retried after 30 seconds. Checks run at turn ends, which a busy board
 produces many of, so probing on every call would cost a CLI launch each time.
 
+A run goes on the agent's top account with room, as a session's spawn picks it but on the readings
+already held (`resolveBackgroundRunAccount` through `AutomationAgentDeps.resolveAccount`, task
+#1278), and reaches the adapter as `accountEnv`.
+Before that every run started on the agent's own login, so a refused or full account #1 failed every
+name, check and draft while sessions ran fine on another account. A key-file agent and a CLI in a
+WSL distro keep their own login. A run that fails asks the account service for one check turn on its
+account (`noteBackgroundRunFailed`), which marks a refused account so the next run moves on; see
+[Agent accounts](../../integrations/accounts.md), "A plan that ran out".
+
 ## Model and effort
 
 The model is the CLI's own id, and the Model row lists the agent's floating aliases first, so a

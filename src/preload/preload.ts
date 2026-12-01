@@ -530,6 +530,7 @@ const api: ElectronAPI = {
     reorder: (agent, orderedIds) => ipcRenderer.invoke(IPC.ACCOUNTS_REORDER, agent, orderedIds),
     switchTo: (accountId) => ipcRenderer.invoke(IPC.ACCOUNTS_SWITCH_TO, accountId),
     refreshUsage: () => ipcRenderer.invoke(IPC.ACCOUNTS_REFRESH_USAGE),
+    checkPlan: (accountId) => ipcRenderer.invoke(IPC.ACCOUNTS_CHECK_PLAN, accountId),
     onChanged: (callback) => {
       const handler = () => callback();
       ipcRenderer.on(IPC.ACCOUNTS_CHANGED, handler);

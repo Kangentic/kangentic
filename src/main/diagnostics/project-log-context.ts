@@ -31,21 +31,42 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  */
 interface ProjectLogContext {
   projectName: string;
+  /**
+   * The project's folder, when the caller holds it. The log mirror writes a line from inside the
+   * run to that project's log rather than the open project's (task #1278): a session restarted in
+   * a project that is not open logged into whichever one was.
+   */
+  projectPath: string | null;
+}
+
+/** A project as a run names it: its name, and its folder when the caller has it. */
+export interface ProjectLogTarget {
+  name: string;
+  path?: string | null;
 }
 
 const storage = new AsyncLocalStorage<ProjectLogContext>();
 
 /**
- * Run `fn` with `projectName` as the ambient log-tag context. Nested calls
- * shadow the outer name (ALS is re-entrant). Callers that cannot resolve a
- * name should NOT call this - they should call `fn()` directly so any ambient
- * context set by an outer boundary is preserved rather than clobbered.
+ * Run `fn` with the project as the ambient log context. Nested calls shadow
+ * the outer one (ALS is re-entrant). Callers that cannot resolve a name should
+ * NOT call this - they should call `fn()` directly so any ambient context set
+ * by an outer boundary is preserved rather than clobbered. Pass the project
+ * itself where the caller holds it, so its lines go to its own log.
  */
-export function runWithProjectLogContext<T>(projectName: string, fn: () => T): T {
-  return storage.run({ projectName }, fn);
+export function runWithProjectLogContext<T>(project: string | ProjectLogTarget, fn: () => T): T {
+  const context: ProjectLogContext = typeof project === 'string'
+    ? { projectName: project, projectPath: null }
+    : { projectName: project.name, projectPath: project.path ?? null };
+  return storage.run(context, fn);
 }
 
 /** The current ambient project name, or null when outside any run. */
 export function getCurrentProjectLogName(): string | null {
   return storage.getStore()?.projectName ?? null;
+}
+
+/** The current ambient project's folder, or null when outside any run or when the run named none. */
+export function getCurrentProjectLogPath(): string | null {
+  return storage.getStore()?.projectPath ?? null;
 }
