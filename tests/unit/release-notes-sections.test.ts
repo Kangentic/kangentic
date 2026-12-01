@@ -62,6 +62,29 @@ describe('parseReleaseSections', () => {
     ]);
   });
 
+  it('strips a comment that removing an inner comment rebuilds', () => {
+    const sections = parseReleaseSections('## Fixes\n- A fix.\n<!<!-- a -->-- b -->\n- Another.');
+    expect(sections).toEqual([{ key: 'fixes', title: 'Fixes', items: ['A fix.', 'Another.'] }]);
+  });
+
+  it('drops an unclosed comment that opens a line and everything after it', () => {
+    const sections = parseReleaseSections('## Fixes\n- A fix.\n<!-- draft notes\n## Features\n- Hidden.');
+    expect(sections).toEqual([{ key: 'fixes', title: 'Fixes', items: ['A fix.'] }]);
+  });
+
+  it('drops only the opener of an unclosed comment inside a line, keeping the notes after it', () => {
+    const sections = parseReleaseSections('## Fixes\n- Fixed a stray `<!--` in notes.\n- Odd <!<!---- token.\n## Features\n- A feature.');
+    expect(sections).toEqual([
+      { key: 'features', title: 'Features', items: ['A feature.'] },
+      { key: 'fixes', title: 'Fixes', items: ['Fixed a stray `` in notes.', 'Odd  token.'] },
+    ]);
+  });
+
+  it('keeps the text around a closed comment and after a stray closer', () => {
+    const sections = parseReleaseSections('## Fixes\n- A <!-- note --> fix.\n<!-- hidden -->\n- B --> still here.');
+    expect(sections).toEqual([{ key: 'fixes', title: 'Fixes', items: ['A  fix.', 'B --> still here.'] }]);
+  });
+
   it('counts each section for a collapsed release row', () => {
     const counts = releaseSectionCounts(parseReleaseSections("## What's New\n- a\n- b\n## Bug Fixes\n- c"));
     expect(counts).toEqual({ features: 2, fixes: 1 });

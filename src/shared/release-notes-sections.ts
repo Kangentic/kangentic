@@ -45,9 +45,37 @@ export function sectionKeyForHeading(heading: string): ReleaseSectionKey {
 // A closing `#` run counts only after a space, as in CommonMark, so `## C#` keeps its `#`.
 const HEADING_PATTERN = /^#{1,6}\s+(.*?)(?:\s+#+)?\s*$/;
 const ITEM_PATTERN = /^\s{0,3}[-*+]\s+(.*)$/;
+const COMMENT_PATTERN = /<!--[\s\S]*?-->/g;
+const COMMENT_OPEN_PATTERN = /<!--/g;
+// A line that opens with `<!--` starts a CommonMark HTML block, and with no `-->` after it the
+// block runs to the end of the notes, so GitHub shows nothing past it either.
+const UNCLOSED_BLOCK_COMMENT_PATTERN = /^ {0,3}<!--/m;
+
+/**
+ * Drop HTML comments, so no `<!--` reaches the rendered notes. Each removal repeats until nothing
+ * changes, because removing one comment or opener can join the text around it into another.
+ * An unclosed comment that opens a line hides everything after it, as on GitHub. Any other
+ * unclosed `<!--` loses only those four characters, so a note that mentions it keeps the rest.
+ */
+function stripHtmlComments(markdown: string): string {
+  let previous: string;
+  let current = markdown;
+  do {
+    previous = current;
+    current = current.replace(COMMENT_PATTERN, '');
+  } while (current !== previous);
+  // Every `<!--` left has no `-->` after it, or the pattern would have matched it.
+  const blockStart = current.search(UNCLOSED_BLOCK_COMMENT_PATTERN);
+  if (blockStart !== -1) current = current.slice(0, blockStart);
+  do {
+    previous = current;
+    current = current.replace(COMMENT_OPEN_PATTERN, '');
+  } while (current !== previous);
+  return current;
+}
 
 export function parseReleaseSections(markdown: string): ReleaseSection[] {
-  const withoutComments = markdown.replace(/<!--[\s\S]*?-->/g, '');
+  const withoutComments = stripHtmlComments(markdown);
   const sections: ReleaseSection[] = [];
   let current: ReleaseSection | null = null;
   let lastItemIndex = -1;
