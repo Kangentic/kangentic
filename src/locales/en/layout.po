@@ -312,6 +312,10 @@ msgstr "Reads your project's setup"
 msgid "Refresh"
 msgstr "Refresh"
 
+#: src/renderer/components/layout/StatusBar.tsx
+msgid "Release notes for v{appVersion}"
+msgstr "Release notes for v{appVersion}"
+
 #: src/renderer/components/layout/DevRestartController.tsx
 msgctxt "Action"
 msgid "Restart"
@@ -364,8 +368,8 @@ msgid "Update"
 msgstr "Update"
 
 #: src/renderer/components/layout/AppRail.tsx
-msgid "Update available"
-msgstr "Update available"
+msgid "Updates"
+msgstr "Updates"
 
 #: src/renderer/components/layout/AppRail.tsx
 msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
@@ -385,17 +389,9 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/AppRail.tsx
-msgid "Version {pendingVersion} is ready to install"
-msgstr "Version {pendingVersion} is ready to install"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Watch an agent work and type back to steer it"
 msgstr "Watch an agent work and type back to steer it"
-
-#: src/renderer/components/layout/StatusBar.tsx
-msgid "What's new in v{appVersion}"
-msgstr "What's new in v{appVersion}"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "When you open a project"

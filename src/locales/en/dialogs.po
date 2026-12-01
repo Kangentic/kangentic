@@ -715,7 +715,6 @@ msgstr "Clear"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/LeftoverProcessesDialog.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#: src/renderer/components/dialogs/WhatsNewDialog.tsx
 msgctxt "button"
 msgid "Close"
 msgstr "Close"
@@ -1627,10 +1626,6 @@ msgstr "Labels"
 msgid "Last message"
 msgstr "Last message"
 
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-msgid "Later"
-msgstr "Later"
-
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 msgctxt "column header"
 msgid "Lines"
@@ -2421,10 +2416,6 @@ msgstr "Resize history"
 msgid "Resolve the conflicts first"
 msgstr "Resolve the conflicts first"
 
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-msgid "Restart to update"
-msgstr "Restart to update"
-
 #: src/renderer/components/dialogs/completed-tasks/BulkToolbar.tsx
 msgctxt "task action"
 msgid "Restore"
@@ -3164,10 +3155,6 @@ msgstr "Usage"
 #: src/renderer/components/dialogs/BranchPicker.tsx
 msgid "Use <0>{trimmedQuery}</0>"
 msgstr "Use <0>{trimmedQuery}</0>"
-
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-msgid "Version {updateVersion} is ready to install"
-msgstr "Version {updateVersion} is ready to install"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View conversation"

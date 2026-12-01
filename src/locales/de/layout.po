@@ -387,6 +387,11 @@ msgstr "Liest die Projekteinrichtung"
 msgid "Refresh"
 msgstr "Aktualisieren"
 
+#: src/renderer/components/layout/StatusBar.tsx
+#, fuzzy
+msgid "Release notes for v{appVersion}"
+msgstr "Versionshinweise für v{appVersion}"
+
 #: src/renderer/components/layout/DevRestartController.tsx
 #, fuzzy
 msgctxt "Action"
@@ -452,8 +457,8 @@ msgstr "Update"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
-msgid "Update available"
-msgstr "Update verfügbar"
+msgid "Updates"
+msgstr "Updates"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
@@ -477,20 +482,10 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/AppRail.tsx
-#, fuzzy
-msgid "Version {pendingVersion} is ready to install"
-msgstr "Version {pendingVersion} ist bereit zur Installation"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Watch an agent work and type back to steer it"
 msgstr "Agenten bei der Arbeit zusehen und per Eingabe steuern"
-
-#: src/renderer/components/layout/StatusBar.tsx
-#, fuzzy
-msgid "What's new in v{appVersion}"
-msgstr "Neuerungen in v{appVersion}"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

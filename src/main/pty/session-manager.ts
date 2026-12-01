@@ -5577,6 +5577,21 @@ export class SessionManager extends EventEmitter {
     return this.registry.getSession(sessionId);
   }
 
+  /**
+   * Ids of the running sessions whose agent runs on this computer, the ones an
+   * app restart would stop. A session on an SSH host is left out: a quit leaves
+   * it running and the next launch takes it back. So is one hidden until adopted.
+   */
+  localRunningSessionIds(): string[] {
+    const sessionIds: string[] = [];
+    for (const session of this.registry.values()) {
+      if (session.status !== 'running') continue;
+      if (isOnSshHost(session) || this.isHiddenUntilAdopted(session.id)) continue;
+      sessionIds.push(session.id);
+    }
+    return sessionIds;
+  }
+
   listSessions(): Session[] {
     const sessions = this.registry.listSessions();
     if (this.hiddenUntilAdopted.size === 0) return sessions;

@@ -182,6 +182,11 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'mcpServer.enabled', tabId: 'mcpServer', label: msg`MCP server`, description: msg`Give agents tools to work with your board.`, scope: 'global', keywords: ['mcp', 'tools', 'create task', 'agent', 'board', 'query', 'session', 'stats', 'kangentic', 'available tools', 'how it works'] },
   { id: 'mcpServer.connection', tabId: 'mcpServer', label: msg`MCP connection`, description: msg`Whether agents can reach the MCP server, here and from any WSL distro a CLI path points into.`, scope: 'global', keywords: ['test connection', 'connected', 'failed', 'reach', 'wsl', 'distro', 'mcp'] },
 
+  // ── Behavior > Updates ──
+  // The Updates page header shows the same switch (task #1264, decision 11A);
+  // this card is its home, where search finds it.
+  { id: 'autoUpdate', tabId: 'behavior', label: msg`Automatic updates`, description: msg`Install new versions on their own while no agent is working.`, scope: 'global', keywords: ['update', 'upgrade', 'auto update', 'install', 'restart', 'new version', 'release', 'download'] },
+
   // ── Behavior > Sessions ──
   { id: 'agent.maxConcurrentSessions', tabId: 'behavior', label: msg`Max concurrent sessions`, description: msg`Limit how many agents can run at the same time`, scope: 'global', section: msg`Sessions`, keywords: ['parallel', 'limit', 'queue', 'memory'] },
   { id: 'autoFocusIdleSession', tabId: 'behavior', label: msg`Auto-focus idle sessions`, description: msg`Automatically switch the bottom panel to idle sessions. Idle tabs stay highlighted either way.`, scope: 'global', section: msg`Sessions`, keywords: ['switch', 'panel', 'attention'] },

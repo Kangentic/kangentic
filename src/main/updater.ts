@@ -1,15 +1,16 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, net, powerMonitor } from 'electron';
 import { autoUpdater, type Logger } from 'electron-updater';
 import { msg } from '@lingui/core/runtime-macro';
 import { IPC } from '../shared/ipc-channels';
 import appleTeam from '../shared/apple-team-id.json';
 import type { LocalizedText } from '../shared/i18n/text';
+import type { UpdatePhase, UpdateStatus } from '../shared/types';
 import { trackEvent, sanitizeErrorMessage } from './analytics/analytics';
 import { reportHandledError } from './analytics/error-reporting';
 import { noteQuitBy } from './quit-cause';
-import { errorCodeOf, errorNameOf, firstFrameOf, markReported } from './analytics/handled-report';
+import { createChokepointReporter, errorCodeOf, errorNameOf, firstFrameOf, markReported } from './analytics/handled-report';
 import { translateText } from './i18n/main-i18n';
 import { normalizeReleaseNotes } from './updater-release-notes';
 import { execFileAsync, execRunFailureOf, type ExecFailureKind } from './utility-process/off-main-exec';
@@ -18,20 +19,121 @@ import {
   readRunningAppSigning,
   type RunningAppSigning,
 } from './updater-mac-signing';
+import {
+  AUTO_RESTART_POLL_MS,
+  RestartWaiter,
+  shouldAutoRestart,
+  type AgentActivitySource,
+} from './updater-restart-waiter';
+import { linuxInstallCommand } from './updater-linux-command';
+import { createReleaseHistory, type ReleaseHistory } from './updater-release-history';
+import { setAutoUpdateSettingListener } from './updater-setting';
 
-const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
+/** How often a running app looks for a release (task #1264, decision 1A). */
+export const CHECK_INTERVAL_MS = 15 * 60 * 1000;
 const INITIAL_DELAY_MS = 5000; // 5 seconds after launch
 const RETRY_DELAY_MS = 30_000; // 30 seconds before retry
+/**
+ * A wake, an unlock or the network coming back within this long of the last
+ * check asks for none: a resume and an unlock usually land together.
+ */
+export const CHECK_DEDUPE_MS = 60_000;
+
+const RELEASES_PAGE_URL = 'https://github.com/Kangentic/kangentic/releases';
 
 let checkTimeout: ReturnType<typeof setTimeout> | null = null;
 let checkInterval: ReturnType<typeof setInterval> | null = null;
+let autoRestartInterval: ReturnType<typeof setInterval> | null = null;
 let updaterWindow: BrowserWindow | null = null;
 let checkRetrying = false;
 let downloadRetrying = false;
-/** Set once `notifyUpdateBlocked` has told the user, for this app run only. */
-let updateBlockedNoticeSent = false;
 /** The running bundle's signing, read once per run for the DESKTOP-2R report. */
 let runningAppSigning: Promise<RunningAppSigning> | null = null;
+
+/** What `initUpdater` reads from the rest of main. */
+export interface UpdaterDeps {
+  /** The global `autoUpdate` setting, read live. */
+  isAutoUpdateEnabled(): boolean;
+  /** Agents a restart would cut off, and their changes. */
+  agents: AgentActivitySource;
+}
+
+let updaterDeps: UpdaterDeps | null = null;
+
+/** The updater's state as the Updates page and the rail draw it. */
+let status: UpdateStatus = {
+  phase: 'idle',
+  passwordRequired: process.platform === 'linux',
+  supported: false,
+};
+
+/** The package the last download left, for the Linux install command. */
+let downloadedFile: string | null = null;
+/** The check in flight, so a second ask joins it. */
+let checkInFlight: Promise<void> | null = null;
+/** When the last check settled, for `CHECK_DEDUPE_MS`. */
+let lastCheckSettledAt = 0;
+/** Restart to update's wait for working agents. */
+let restartWaiter: RestartWaiter | null = null;
+
+/** @internal Exported for testing. */
+export function getUpdateStatus(): UpdateStatus {
+  return status;
+}
+
+/** Merge `patch` into the status and push the result to the main window. */
+function setStatus(patch: Partial<UpdateStatus>): void {
+  status = { ...status, ...patch };
+  if (updaterWindow && !updaterWindow.isDestroyed()) {
+    updaterWindow.webContents.send(IPC.UPDATE_STATUS, status);
+  }
+}
+
+/** Phases a check may draw over: nothing found yet, or nothing newer last time. */
+const CHECK_PHASES: ReadonlySet<UpdatePhase> = new Set(['idle', 'up-to-date', 'checking']);
+
+const releaseHistoryReporter = createChokepointReporter('updater_history');
+
+/** GitHub's answers to an address over its unauthenticated rate limit. */
+const RATE_LIMITED_STATUSES: ReadonlySet<number> = new Set([403, 429]);
+const RELEASE_HISTORY_RATE_LIMITED = 'ReleaseHistoryRateLimited';
+
+let releaseHistory: ReleaseHistory | null = null;
+
+function getReleaseHistory(): ReleaseHistory {
+  releaseHistory ??= createReleaseHistory({
+    runningVersion: app.getVersion(),
+    fetchJson: async (url) => {
+      const response = await net.fetch(url, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Kangentic' },
+      });
+      if (!response.ok) {
+        const failure = new Error(`Release history answered ${response.status}`);
+        // GitHub allows an unauthenticated address 60 requests an hour, so a
+        // shared office or VPN address hits 403 or 429: expected, not a defect.
+        failure.name = RATE_LIMITED_STATUSES.has(response.status) ? RELEASE_HISTORY_RATE_LIMITED : 'ReleaseHistoryHttpError';
+        throw failure;
+      }
+      return response.json();
+    },
+    onFailure: (error) => {
+      console.warn('[UPDATER] Could not load the release history:', error);
+      if (error instanceof Error && error.name === RELEASE_HISTORY_RATE_LIMITED) return;
+      releaseHistoryReporter.report(error);
+    },
+  });
+  return releaseHistory;
+}
+
+/**
+ * The handlers every path registers, the dev and no-manifest ones included, so
+ * the Updates page's invokes always resolve. The release history needs no
+ * updater, so a dev run lists the real releases too.
+ */
+function registerStatusHandlers(): void {
+  ipcMain.handle(IPC.UPDATE_GET_STATUS, () => status);
+  ipcMain.handle(IPC.UPDATE_RELEASE_HISTORY, () => getReleaseHistory().get(status.version));
+}
 
 /**
  * Path to the auto-updater manifest, generated by electron-builder when
@@ -393,7 +495,7 @@ async function readOwnSigning(): Promise<RunningAppSigning> {
 async function handleSignatureRequirement(error: Error): Promise<void> {
   runningAppSigning ??= readOwnSigning();
   const signing = await runningAppSigning;
-  if (signing !== 'our-team') notifyUpdateBlocked(SIGNATURE_REQUIREMENT_MESSAGE);
+  if (signing !== 'our-team') notifyUpdateBlocked(SIGNATURE_REQUIREMENT_MESSAGE, { downloadUrl: `${RELEASES_PAGE_URL}/latest` });
   const report = signatureRequirementReport(error);
   reportHandledError(report.error, { source: 'updater', running_signing: signing }, {}, report.fingerprint);
 }
@@ -433,7 +535,13 @@ async function handleSudoFallbackFailure(
   }
   console.log('[UPDATER] Counting but not reporting a sudo fallback that cannot prompt:',
     errorPreview);
-  notifyUpdateBlocked(NO_GRAPHICAL_ELEVATION_MESSAGE);
+  // The package is already on disk, so the page offers the one command that
+  // installs it from a terminal, where sudo can ask (task #1264, decision 6A).
+  const installCommand = downloadedFile ? linuxInstallCommand(downloadedFile) : null;
+  notifyUpdateBlocked(
+    NO_GRAPHICAL_ELEVATION_MESSAGE,
+    installCommand ? { installCommand } : { downloadUrl: releasePageUrl(status.version) },
+  );
 }
 
 /** The opening clause of the error DebUpdater dispatches when it finds no package manager. */
@@ -645,39 +753,133 @@ const NO_GRAPHICAL_ELEVATION_MESSAGE = msg`No graphical password prompt, such as
  */
 const AUTHORIZATION_DENIED_MESSAGE = msg`macOS needs an administrator to install this update.`;
 
+/** What a blocked install offers beside its message. */
+interface BlockedRemedy {
+  installCommand?: string;
+  downloadUrl?: string;
+}
+
 /**
- * Tell the user, once per app run, that this install can never update itself.
- * `message` is the toast's body, which the renderer shows verbatim, so a
- * descriptor is translated here, after the latch and window guards.
+ * Mark this install as unable to update itself until the user acts. The Updates
+ * page header shows `message` in place of Restart to update (task #1264,
+ * decision 7A), with `remedy` beside it; nothing toasts it.
  *
- * Latched for the reason write-failure-notice.ts latches: the condition is
- * permanent, so the rest of the run rediscovers it. On a read-only volume every
- * check does, and DESKTOP-1A produced 11 events from one install, which without
- * this flag would be 11 toasts. With no package manager, or with only a sudo that
- * cannot prompt (DESKTOP-44), every "Restart to update" click does, and the second
- * fires twice per click. A refused signature (DESKTOP-2R) comes back on every
- * check, and a denied administrator prompt (DESKTOP-4M) on every click. One latch
- * covers all five. The two Linux cases never meet each other or the macOS ones: a
- * host with no package manager fails before any elevation. The macOS cases can be
- * true of one copy together, and then the first one sent in a run
- * is the one the user reads; the next launch tells them the other once the first
- * is fixed. The latch is in memory and not persisted on purpose - a
- * later launch of the same install still cannot update, and the person who missed
- * one toast deserves to be told again rather than left wondering why the app
- * stopped updating.
+ * It is state, not a notice, so a condition the updater rediscovers on every
+ * check or click (a read-only volume, DESKTOP-1A, produced 11 events from one
+ * install) only sets the same state again. A descriptor is translated here; a
+ * plain string (the Linux branch's raw error text) passes through as is.
  */
-function notifyUpdateBlocked(message: LocalizedText): void {
-  if (updateBlockedNoticeSent) return;
-  // Latch on the SEND, not on reaching this function. On macOS every window can
-  // be closed while the app keeps running, and a scheduled check landing in that
-  // gap would otherwise consume the one notice this run gets and deliver it
-  // nowhere. Arming only after a window actually received it means the next
-  // check, once the dock icon has brought a window back, still tells the user.
-  if (!updaterWindow || updaterWindow.isDestroyed()) return;
-  // Translated here, past both guards, so a latched or windowless run skips it.
-  // A plain string (the Linux branch's raw error text) passes through as is.
-  updaterWindow.webContents.send(IPC.UPDATE_BLOCKED, translateText(message));
-  updateBlockedNoticeSent = true;
+function notifyUpdateBlocked(message: LocalizedText, remedy: BlockedRemedy = {}): void {
+  restartWaiter?.cancel();
+  setStatus({
+    phase: 'blocked',
+    waitingAgentCount: undefined,
+    blocked: { message: translateText(message), ...remedy },
+  });
+}
+
+/** The release page for `version`, or the releases list when none is known. */
+function releasePageUrl(version: string | undefined): string {
+  return version ? `${RELEASES_PAGE_URL}/tag/v${version}` : RELEASES_PAGE_URL;
+}
+
+/**
+ * Check now, unless a check is in flight (join it) or one settled under
+ * `CHECK_DEDUPE_MS` ago and this ask is not the user's own.
+ */
+export function requestUpdateCheck(reason: 'schedule' | 'wake' | 'network' | 'manual'): Promise<void> {
+  if (!status.supported) return Promise.resolve();
+  if (checkInFlight) return checkInFlight;
+  if (reason !== 'manual' && reason !== 'schedule' && Date.now() - lastCheckSettledAt < CHECK_DEDUPE_MS) {
+    return Promise.resolve();
+  }
+  console.log(`[UPDATER] Checking for updates (${reason})...`);
+  const phaseBefore = status.phase;
+  checkInFlight = checkWithRetry().finally(() => {
+    checkInFlight = null;
+    lastCheckSettledAt = Date.now();
+    // A check that failed both tries leaves no event behind, so put the phase back.
+    setStatus({
+      lastCheckedAt: new Date().toISOString(),
+      ...(status.phase === 'checking' ? { phase: phaseBefore === 'checking' ? 'idle' : phaseBefore } : {}),
+    });
+  });
+  return checkInFlight;
+}
+
+/**
+ * Restart to update: at once when no agent works, else once none does
+ * (task #1264, decision 4A). The page shows the wait, with Cancel.
+ */
+function requestRestart(): void {
+  if (!updateDownloaded || status.phase === 'blocked') return;
+  const agents = updaterDeps?.agents;
+  if (!agents || agents.countWorking() === 0) {
+    installAndQuit();
+    return;
+  }
+  restartWaiter ??= new RestartWaiter({
+    agents,
+    onWorkingCount: (count) => setStatus({ phase: 'waiting', waitingAgentCount: count }),
+    onAllIdle: () => installAndQuit(),
+  });
+  restartWaiter.start();
+}
+
+/** Stop a waiting Restart to update. */
+function cancelRestart(): void {
+  restartWaiter?.cancel();
+  if (status.phase === 'waiting') setStatus({ phase: 'ready', waitingAgentCount: undefined });
+}
+
+/**
+ * Automatic updates' restart (task #1264, decision 9A): with the setting on, an
+ * update ready, no password to ask for, no input for 15 minutes and no agent
+ * working, restart into the update. Looked at once a minute.
+ */
+function autoRestartIfIdle(): void {
+  if (!updaterDeps || !updateDownloaded) return;
+  const restart = shouldAutoRestart({
+    phase: status.phase,
+    autoUpdateEnabled: updaterDeps.isAutoUpdateEnabled(),
+    passwordRequired: status.passwordRequired,
+    systemIdleSeconds: powerMonitor.getSystemIdleTime(),
+    workingAgents: updaterDeps.agents.countWorking(),
+  });
+  if (!restart) return;
+  console.log('[UPDATER] Automatic updates: restarting into the downloaded update while idle.');
+  installAndQuit();
+}
+
+/**
+ * Follow the `autoUpdate` setting. On Windows and macOS a normal quit installs a
+ * downloaded update only while it is on; Linux never installs on quit (see
+ * initUpdater). Called at init and, through `updater-setting.ts`, by
+ * `applyRuntimeConfig` on every config save.
+ * @internal Exported for testing.
+ */
+export function followAutoUpdateSetting(enabled: boolean): void {
+  if (!status.supported) return;
+  autoUpdater.autoInstallOnAppQuit = enabled && process.platform !== 'linux';
+}
+
+/**
+ * Whether installing asks for a password: always on Linux (the package manager
+ * elevates), and on macOS when the user cannot write the folder the app is in,
+ * where Squirrel asks for an administrator.
+ */
+async function readPasswordRequired(): Promise<boolean> {
+  if (process.platform === 'linux') return true;
+  if (process.platform !== 'darwin') return false;
+  const bundlePath = bundlePathFromExecutable(process.execPath);
+  if (!bundlePath) return false;
+  try {
+    await fs.promises.access(path.dirname(bundlePath), fs.constants.W_OK);
+    return false;
+  } catch {
+    // report-ok: an unwritable Applications folder is the expected answer for a standard user
+    return true;
+  }
 }
 
 /** @internal Exported for testing. */
@@ -727,6 +929,9 @@ let updateDownloaded = false;
  * (`autoInstallOnAppQuit`) does not come through here, and reads as the user's.
  */
 function installAndQuit(): void {
+  // A Linux install the user declines, or one that fails, leaves the app running,
+  // so the page goes back to Restart to update rather than staying on the wait.
+  if (status.phase === 'waiting') setStatus({ phase: 'ready', waitingAgentCount: undefined });
   noteQuitBy('update');
   autoUpdater.quitAndInstall(true, true);
 }
@@ -755,8 +960,10 @@ export function quitAndInstallIfUpdatePending(): boolean {
  * with `No handler registered` and surfaces as an unhandled rejection.
  */
 function registerNoOpUpdaterHandlers(): void {
+  registerStatusHandlers();
   ipcMain.handle(IPC.UPDATE_CHECK, () => {});
   ipcMain.handle(IPC.UPDATE_INSTALL, () => {});
+  ipcMain.handle(IPC.UPDATE_CANCEL_INSTALL, () => {});
 }
 
 /**
@@ -769,24 +976,26 @@ function registerNoOpUpdaterHandlers(): void {
  * supportsAutoUpdate list, so each packaged Linux build already carries that
  * marker AND an app-update.yml, exactly like the NSIS and DMG builds.
  */
-export function initUpdater(mainWindow: BrowserWindow): void {
+export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void {
+  updaterDeps = deps ?? null;
+  // The status's lifetime is the updater's, and this is where it starts. In
+  // production initUpdater runs once per app run, so this is a no-op there.
+  status = { phase: 'idle', passwordRequired: process.platform === 'linux', supported: false };
   if (!app.isPackaged) {
-    // The renderer's release-notes modal reaches `installUpdate()` from its
-    // primary button, and the Developer tab can open that modal with fixture
-    // notes in dev. Register no-ops so the invoke resolves instead of
-    // rejecting with `No handler registered` (an unhandled rejection).
+    // The Updates page reaches every updater invoke, and the Developer tab can
+    // drive its states in dev. Register no-ops so each invoke resolves instead
+    // of rejecting with `No handler registered` (an unhandled rejection).
     // Dev only now - a packaged Linux build takes the real path below.
     registerNoOpUpdaterHandlers();
     return;
   }
 
   updaterWindow = mainWindow;
-  // The updates-blocked notice is latched for the updater's lifetime, and
-  // this is where that lifetime starts. In production initUpdater runs once
-  // per app run, so this line is a no-op; it matters only in that it ties the
-  // latch's scope to the thing that owns it rather than to the module.
-  updateBlockedNoticeSent = false;
   runningAppSigning = null;
+  updateDownloaded = false;
+  downloadedFile = null;
+  restartWaiter?.cancel();
+  restartWaiter = null;
 
   // electron-builder generates app-update.yml only when `--publish` is set,
   // so a misbuilt release (or a locally-packaged DMG/EXE without --publish)
@@ -808,10 +1017,12 @@ export function initUpdater(mainWindow: BrowserWindow): void {
   }
 
   autoUpdater.logger = updaterLogger;
+  setStatus({ supported: true });
 
   // We control the download -- don't auto-download on check
   autoUpdater.autoDownload = false;
-  // Install pending updates silently when the user quits normally
+  // Install pending updates silently when the user quits normally, while
+  // Automatic updates is on (applyAutoUpdateSetting follows the setting).
   autoUpdater.autoInstallOnAppQuit = true;
 
   // Except on Linux, where "silently" is not available: DebUpdater and
@@ -820,13 +1031,24 @@ export function initUpdater(mainWindow: BrowserWindow): void {
   // kdesudo, falling back to sudo). On the quit path that surfaces a
   // password prompt as the window is disappearing, and the install races
   // the session teardown that is killing the process. Leave the update
-  // staged instead: the release-notes modal's "Restart to update" is an
+  // staged instead: the Updates page's "Restart to update" is an
   // explicit, foreground moment where an auth prompt makes sense.
   // Upstream reached the same conclusion and made deferral the default for
   // these targets in a later major.
   if (process.platform === 'linux') {
     autoUpdater.autoInstallOnAppQuit = false;
   }
+  if (updaterDeps) followAutoUpdateSetting(updaterDeps.isAutoUpdateEnabled());
+  setAutoUpdateSettingListener(followAutoUpdateSetting);
+
+  void readPasswordRequired()
+    .then((passwordRequired) => {
+      if (passwordRequired !== status.passwordRequired) setStatus({ passwordRequired });
+    })
+    .catch((error: unknown) => {
+      // report-ok: readPasswordRequired catches its own access failure, so this is a defect of ours
+      console.warn('[UPDATER] Could not read whether installing needs a password:', error);
+    });
 
   // macOS differential download reads a cached update.zip from
   // ~/Library/Caches/<appId>-updater/pending/, which macOS evicts under
@@ -840,30 +1062,61 @@ export function initUpdater(mainWindow: BrowserWindow): void {
   }
 
   // IPC handlers for renderer
-  ipcMain.handle(IPC.UPDATE_CHECK, () => checkWithRetry());
-
+  registerStatusHandlers();
+  // The renderer's network-return check names itself so it is deduped; a
+  // click on Check for updates never is.
+  ipcMain.handle(IPC.UPDATE_CHECK, (_event, reason: unknown) => requestUpdateCheck(reason === 'network' ? 'network' : 'manual'));
   ipcMain.handle(IPC.UPDATE_INSTALL, () => {
-    installAndQuit();
+    requestRestart();
+  });
+  ipcMain.handle(IPC.UPDATE_CANCEL_INSTALL, () => {
+    cancelRestart();
+  });
+
+  // A check draws over the rail only while nothing is waiting on the user: an
+  // update that is ready, waiting or blocked keeps its state through a check.
+  autoUpdater.on('checking-for-update', () => {
+    if (CHECK_PHASES.has(status.phase)) setStatus({ phase: 'checking' });
+  });
+
+  autoUpdater.on('update-not-available', () => {
+    if (CHECK_PHASES.has(status.phase)) {
+      setStatus({ phase: 'up-to-date', version: undefined, releaseNotes: undefined, releaseDate: undefined });
+    }
   });
 
   // When an update is available, start downloading immediately (with retry).
-  autoUpdater.on('update-available', () => {
+  autoUpdater.on('update-available', (info) => {
+    // Every check finds the version already downloaded again. Downloading it
+    // again would hit the cache and fire update-downloaded, which would put a
+    // blocked install back on Restart to update (and repeat its Squirrel
+    // handoff) every 15 minutes. Leave the status as it is.
+    if (updateDownloaded && info.version === status.version) return;
     console.log('[UPDATER] Update available, downloading...');
+    if (CHECK_PHASES.has(status.phase)) {
+      setStatus({ phase: 'downloading', version: info.version, releaseDate: info.releaseDate });
+    }
     void downloadWithRetry();
   });
 
-  // When download completes, notify the renderer
+  // When download completes, show it: the rail turns, the toast and the page follow.
   autoUpdater.on('update-downloaded', (info) => {
     // In the template, not a second argument: the breadcrumb policy drops
     // every string argument after the first.
     console.log(`[UPDATER] Update downloaded: ${info.version}`);
     updateDownloaded = true;
-    if (updaterWindow && !updaterWindow.isDestroyed()) {
-      updaterWindow.webContents.send(IPC.UPDATE_DOWNLOADED, {
-        version: info.version,
-        releaseNotes: normalizeReleaseNotes(info.releaseNotes),
-      });
-    }
+    downloadedFile = info.downloadedFile ?? null;
+    // The same version again keeps a blocked install blocked: nothing about
+    // the reason changed.
+    if (status.phase === 'blocked' && info.version === status.version) return;
+    setStatus({
+      // A newer release landing during the wait keeps waiting, on the newer version.
+      phase: status.phase === 'waiting' ? 'waiting' : 'ready',
+      version: info.version,
+      releaseNotes: normalizeReleaseNotes(info.releaseNotes),
+      releaseDate: info.releaseDate,
+      blocked: undefined,
+    });
   });
 
   /** `name:code` of each structural updater failure reported since this init. */
@@ -1003,7 +1256,7 @@ export function initUpdater(mainWindow: BrowserWindow): void {
     if (isPackageManagerMissingError(error)) {
       console.log('[UPDATER] Counting but not reporting a missing package manager:',
         errorPreview);
-      notifyUpdateBlocked(error.message);
+      notifyUpdateBlocked(error.message, { downloadUrl: releasePageUrl(status.version) });
       return;
     }
     // A Linux install whose elevation fell back to bare sudo because none of the
@@ -1045,16 +1298,20 @@ export function initUpdater(mainWindow: BrowserWindow): void {
     reportStructuralFailure(error);
   });
 
-  // Schedule checks
+  // Schedule checks: shortly after launch, then every 15 minutes. A wake, an
+  // unlock and the network coming back ask for one too (`requestUpdateCheck`).
   checkTimeout = setTimeout(() => {
-    console.log('[UPDATER] Checking for updates...');
-    checkWithRetry();
+    void requestUpdateCheck('schedule');
 
     checkInterval = setInterval(() => {
-      console.log('[UPDATER] Checking for updates...');
-      checkWithRetry();
+      void requestUpdateCheck('schedule');
     }, CHECK_INTERVAL_MS);
   }, INITIAL_DELAY_MS);
+
+  // Automatic updates' idle restart, looked at once a minute.
+  if (updaterDeps) {
+    autoRestartInterval = setInterval(autoRestartIfIdle, AUTO_RESTART_POLL_MS);
+  }
 }
 
 /**
@@ -1077,4 +1334,23 @@ export function stopUpdaterTimers(): void {
     clearInterval(checkInterval);
     checkInterval = null;
   }
+  if (autoRestartInterval) {
+    clearInterval(autoRestartInterval);
+    autoRestartInterval = null;
+  }
+  restartWaiter?.cancel();
+}
+
+/** @internal Test-only: put the module's status and timers back to a fresh run. */
+export function resetUpdaterStateForTests(): void {
+  stopUpdaterTimers();
+  restartWaiter = null;
+  updaterDeps = null;
+  updaterWindow = null;
+  updateDownloaded = false;
+  downloadedFile = null;
+  checkInFlight = null;
+  lastCheckSettledAt = 0;
+  releaseHistory = null;
+  status = { phase: 'idle', passwordRequired: process.platform === 'linux', supported: false };
 }

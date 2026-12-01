@@ -1,0 +1,219 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-11-30 23:52-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: es\n"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "{count, plural, one {# agent is still working. Kangentic restarts when it finishes.} other {# agents are still working. Kangentic restarts when they finish.}}"
+msgstr "{count, plural, one {# agente sigue trabajando. Kangentic se reiniciará cuando termine.} many {# de agentes siguen trabajando. Kangentic se reiniciará cuando terminen.} other {# agentes siguen trabajando. Kangentic se reiniciará cuando terminen.}}"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Asks for your password"
+msgstr "Solicita tu contraseña"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgctxt "updates page header switch"
+msgid "Automatic updates"
+msgstr "Actualizaciones automáticas"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgctxt "release notes section"
+msgid "Breaking changes"
+msgstr "Cambios incompatibles"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Can't install"
+msgstr "No se puede instalar"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgctxt "release notes section"
+msgid "Changes"
+msgstr "Cambios"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Check for updates"
+msgstr "Buscar actualizaciones"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Checking"
+msgstr "Comprobando"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Checking for updates"
+msgstr "Buscando actualizaciones"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Copy"
+msgstr "Copiar"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "Couldn't load earlier releases."
+msgstr "No se pudieron cargar las versiones anteriores."
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Download from GitHub"
+msgstr "Descargar desde GitHub"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Downloading"
+msgstr "Descargando"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Downloading version {version}"
+msgstr "Descargando la versión {version}"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "Earlier releases"
+msgstr "Versiones anteriores"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgctxt "release notes section"
+msgid "Features"
+msgstr "Funciones"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgctxt "release notes section"
+msgid "Fixes"
+msgstr "Correcciones"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "Full notes on GitHub"
+msgstr "Notas completas en GitHub"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Install it from a terminal:"
+msgstr "Instálala desde un terminal:"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Kangentic is up to date"
+msgstr "Kangentic está actualizado"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "Loading earlier releases"
+msgstr "Cargando versiones anteriores"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "New to you"
+msgstr "Novedades para ti"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Not checked yet"
+msgstr "Aún no se ha comprobado"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "Older releases on GitHub"
+msgstr "Versiones más antiguas en GitHub"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgctxt "release notes section"
+msgid "Other"
+msgstr "Otros"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Release notes and updates"
+msgstr "Notas de la versión y actualizaciones"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Released {date}"
+msgstr "Publicada el {date}"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Restart to update"
+msgstr "Reiniciar para actualizar"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Restarts into version {version} once agents finish"
+msgstr "Se reiniciará con la versión {version} cuando terminen los agentes"
+
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgid "Show {hiddenCount} more"
+msgstr "Mostrar {hiddenCount} más"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "This build does not update itself"
+msgstr "Esta compilación no se actualiza automáticamente"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "This install cannot update itself"
+msgstr "Esta instalación no puede actualizarse automáticamente"
+
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgid "This release has no notes."
+msgstr "Esta versión no tiene notas."
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Up to date"
+msgstr "Actualizado"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Update ready"
+msgstr "Actualización lista"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Updates"
+msgstr "Actualizaciones"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Updates off in this build"
+msgstr "Actualizaciones desactivadas en esta compilación"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Version {version} is ready to install"
+msgstr "La versión {version} está lista para instalarse"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Waiting for agents"
+msgstr "Esperando a los agentes"

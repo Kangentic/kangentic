@@ -492,11 +492,10 @@
     },
     hasCompletedFirstRun: true,
     lastSeenReleaseNotesVersion: '',
-    // Matches the mocked app.getVersion() below, so WhatsNewDialog stays closed
-    // by default. An empty marker would not match and would auto-open a
-    // `fixed inset-0` backdrop over every spec in the tier. Like
-    // hasCompletedFirstRun above, the mock models an ESTABLISHED install; a spec
-    // that wants the dialog seeds a different version via __mockPreConfigure.
+    // Matches the mocked app.getVersion() below, so no "Updated to" toast shows
+    // by default. Like hasCompletedFirstRun above, the mock models an
+    // ESTABLISHED install; a spec that wants the toast seeds a different version
+    // via __mockPreConfigure.
     lastWhatsNewShownVersion: '0.1.0',
     skipDeleteConfirm: false,
     // Mirrors DEFAULT_CONFIG.skipBoardConfigConfirm. The board-config-change demo
@@ -505,6 +504,7 @@
     autoFocusIdleSession: false,
     stopLeftoverProcesses: true,
     stayAwake: true,
+    autoUpdate: true,
     // Mirrors DEFAULT_CONFIG.windowLightDismiss in src/shared/types.ts. This is an
     // independent literal, so a change there does not turn this red on its own - keep
     // them in step or every UI test silently runs under the wrong policy.
@@ -1129,26 +1129,21 @@
   //   - window.__mockDefaultAgentOverride: default_agent for the next project created
   //     via projects.create() or projects.openByPath(); cleared after first use
   //     (used by agent-tab-auth-warning.spec.ts to seed projects with kimi/opencode/etc.)
-  // Release-notes modal test hooks: installed eagerly here (not lazily inside
-  // updater.onUpdateDownloaded) so `__mockFireUpdateDownloaded` exists even
-  // before any renderer subscriber has registered. A spec that calls it too
-  // early throws loudly instead of silently no-op'ing into a confusing
-  // "dialog never appeared" failure.
-  window.__mockUpdateDownloadedListeners = [];
-  window.__mockFireUpdateDownloaded = function (info) {
-    var listeners = window.__mockUpdateDownloadedListeners.slice();
-    listeners.forEach(function (fn) { fn(info); });
+  // Updater test hooks (task #1264): installed eagerly here (not lazily inside
+  // updater.onStatus) so `__mockFireUpdateStatus` exists even before any
+  // renderer subscriber has registered. `__mockUpdateStatus` is what
+  // updater.getStatus() answers, kept in step with every fire, as main's is.
+  // The quiet default is an install that checked and found nothing newer.
+  window.__mockUpdateStatus = window.__mockUpdateStatus || { phase: 'up-to-date', passwordRequired: false, supported: true };
+  window.__mockUpdateStatusListeners = [];
+  window.__mockFireUpdateStatus = function (status) {
+    window.__mockUpdateStatus = status;
+    var listeners = window.__mockUpdateStatusListeners.slice();
+    listeners.forEach(function (fn) { fn(status); });
   };
-
-  // Update-blocked test hooks (Sentry DESKTOP-1A, DESKTOP-R), same eager pattern
-  // as the update-downloaded hooks above. Main latches this push, so a spec that
-  // wants the "already toasted" case fires once and asserts on the toast
-  // count rather than expecting the mock to deduplicate.
-  window.__mockUpdateBlockedListeners = [];
-  window.__mockFireUpdateBlocked = function (message) {
-    var listeners = window.__mockUpdateBlockedListeners.slice();
-    listeners.forEach(function (fn) { fn(message); });
-  };
+  // What updater.getReleaseHistory() answers. A spec seeds releases (newest
+  // first, { version, publishedAt, body }) or sets `{ ok: false }` for a failed load.
+  window.__mockReleaseHistory = window.__mockReleaseHistory || { ok: true, releases: [] };
 
   // Announcements test hooks: installed eagerly for the same reason as the
   // update-downloaded hooks above. `__mockFireAnnouncementsChanged(active,
@@ -6913,32 +6908,35 @@
     },
 
     updater: {
-      checkForUpdate: async function () {},
+      getStatus: async function () {
+        return window.__mockUpdateStatus;
+      },
+      checkForUpdate: async function (reason) {
+        // Records each call's reason ('manual' for a click, 'network' for the
+        // online event) so a spec can tell the two apart.
+        if (!window.__mockCheckForUpdateCalls) window.__mockCheckForUpdateCalls = [];
+        window.__mockCheckForUpdateCalls.push(reason || 'manual');
+      },
       installUpdate: async function () {
         // Record calls so UI tests can assert "Restart to update" wired
         // through to the IPC layer.
         if (!window.__mockInstallUpdateCalls) window.__mockInstallUpdateCalls = [];
         window.__mockInstallUpdateCalls.push(true);
       },
-      onUpdateDownloaded: function (callback) {
-        // Tests can fire the update-downloaded push via
-        // `window.__mockFireUpdateDownloaded({ version, releaseNotes })`. The
-        // listener array and the fire hook itself are installed eagerly at
-        // mock-bootstrap time (see top of file), not lazily here.
-        window.__mockUpdateDownloadedListeners.push(callback);
-        return function () {
-          var listeners = window.__mockUpdateDownloadedListeners || [];
-          var idx = listeners.indexOf(callback);
-          if (idx >= 0) listeners.splice(idx, 1);
-        };
+      cancelInstall: async function () {
+        if (!window.__mockCancelInstallCalls) window.__mockCancelInstallCalls = [];
+        window.__mockCancelInstallCalls.push(true);
       },
-      onUpdateBlocked: function (callback) {
-        // Fired via `window.__mockFireUpdateBlocked('<toast body>')`; the
-        // listener array and the fire hook are installed eagerly at
-        // mock-bootstrap time (see top of file), not lazily here.
-        window.__mockUpdateBlockedListeners.push(callback);
+      getReleaseHistory: async function () {
+        return window.__mockReleaseHistory;
+      },
+      onStatus: function (callback) {
+        // Fired via `window.__mockFireUpdateStatus(status)`; the listener array
+        // and the fire hook are installed eagerly at mock-bootstrap time (see
+        // top of file), not lazily here.
+        window.__mockUpdateStatusListeners.push(callback);
         return function () {
-          var listeners = window.__mockUpdateBlockedListeners || [];
+          var listeners = window.__mockUpdateStatusListeners || [];
           var idx = listeners.indexOf(callback);
           if (idx >= 0) listeners.splice(idx, 1);
         };

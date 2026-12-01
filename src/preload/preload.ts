@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { BrowserPaneOpenPurpose, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
-import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateDownloadedInfo, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind } from '../shared/types';
+import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind } from '../shared/types';
 import type { AnnouncementsChangedPayload } from '../shared/announcements';
 import type { BrowserCrashKind } from '../shared/browser-crash';
 import { POPOUT_ARG_PREFIX } from '../shared/pop-out-arg';
@@ -744,17 +744,15 @@ const api: ElectronAPI = {
   },
 
   updater: {
-    checkForUpdate: () => ipcRenderer.invoke(IPC.UPDATE_CHECK),
+    getStatus: () => ipcRenderer.invoke(IPC.UPDATE_GET_STATUS),
+    checkForUpdate: (reason) => ipcRenderer.invoke(IPC.UPDATE_CHECK, reason ?? 'manual'),
     installUpdate: () => ipcRenderer.invoke(IPC.UPDATE_INSTALL),
-    onUpdateDownloaded: (callback) => {
-      const handler = (_event: Electron.IpcRendererEvent, info: UpdateDownloadedInfo) => callback(info);
-      ipcRenderer.on(IPC.UPDATE_DOWNLOADED, handler);
-      return () => ipcRenderer.removeListener(IPC.UPDATE_DOWNLOADED, handler);
-    },
-    onUpdateBlocked: (callback) => {
-      const handler = (_event: Electron.IpcRendererEvent, message: string) => callback(message);
-      ipcRenderer.on(IPC.UPDATE_BLOCKED, handler);
-      return () => ipcRenderer.removeListener(IPC.UPDATE_BLOCKED, handler);
+    cancelInstall: () => ipcRenderer.invoke(IPC.UPDATE_CANCEL_INSTALL),
+    getReleaseHistory: () => ipcRenderer.invoke(IPC.UPDATE_RELEASE_HISTORY),
+    onStatus: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, status: UpdateStatus) => callback(status);
+      ipcRenderer.on(IPC.UPDATE_STATUS, handler);
+      return () => ipcRenderer.removeListener(IPC.UPDATE_STATUS, handler);
     },
   },
 

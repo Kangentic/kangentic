@@ -594,6 +594,10 @@ msgid "Automatic"
 msgstr "자동"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Automatic updates"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "사용량 한도에 도달하면 자동으로 계정 전환"
@@ -1808,6 +1812,10 @@ msgstr "검사 브리지"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "로그인하는 에이전트를 설치하면 계정이 여기에 표시됩니다."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Install new versions on their own while no agent is working."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy

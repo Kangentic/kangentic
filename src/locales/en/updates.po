@@ -1,0 +1,179 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-11-30 23:52-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "{count, plural, one {# agent is still working. Kangentic restarts when it finishes.} other {# agents are still working. Kangentic restarts when they finish.}}"
+msgstr "{count, plural, one {# agent is still working. Kangentic restarts when it finishes.} other {# agents are still working. Kangentic restarts when they finish.}}"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Asks for your password"
+msgstr "Asks for your password"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgctxt "updates page header switch"
+msgid "Automatic updates"
+msgstr "Automatic updates"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+msgctxt "release notes section"
+msgid "Breaking changes"
+msgstr "Breaking changes"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Can't install"
+msgstr "Can't install"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Cancel"
+msgstr "Cancel"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+msgctxt "release notes section"
+msgid "Changes"
+msgstr "Changes"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Check for updates"
+msgstr "Check for updates"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Checking"
+msgstr "Checking"
+
+#: src/renderer/components/updates/update-state.tsx
+msgid "Checking for updates"
+msgstr "Checking for updates"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Copy"
+msgstr "Copy"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+msgid "Couldn't load earlier releases."
+msgstr "Couldn't load earlier releases."
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Download from GitHub"
+msgstr "Download from GitHub"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Downloading"
+msgstr "Downloading"
+
+#: src/renderer/components/updates/update-state.tsx
+msgid "Downloading version {version}"
+msgstr "Downloading version {version}"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+msgid "Earlier releases"
+msgstr "Earlier releases"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+msgctxt "release notes section"
+msgid "Features"
+msgstr "Features"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+msgctxt "release notes section"
+msgid "Fixes"
+msgstr "Fixes"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+msgid "Full notes on GitHub"
+msgstr "Full notes on GitHub"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Install it from a terminal:"
+msgstr "Install it from a terminal:"
+
+#: src/renderer/components/updates/update-state.tsx
+msgid "Kangentic is up to date"
+msgstr "Kangentic is up to date"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+msgid "Loading earlier releases"
+msgstr "Loading earlier releases"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+msgid "New to you"
+msgstr "New to you"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Not checked yet"
+msgstr "Not checked yet"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+msgid "Older releases on GitHub"
+msgstr "Older releases on GitHub"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+msgctxt "release notes section"
+msgid "Other"
+msgstr "Other"
+
+#: src/renderer/components/updates/update-state.tsx
+msgid "Release notes and updates"
+msgstr "Release notes and updates"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Released {date}"
+msgstr "Released {date}"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Restart to update"
+msgstr "Restart to update"
+
+#: src/renderer/components/updates/update-state.tsx
+msgid "Restarts into version {version} once agents finish"
+msgstr "Restarts into version {version} once agents finish"
+
+#: src/renderer/components/updates/ReleaseSections.tsx
+msgid "Show {hiddenCount} more"
+msgstr "Show {hiddenCount} more"
+
+#: src/renderer/components/updates/update-state.tsx
+msgid "This build does not update itself"
+msgstr "This build does not update itself"
+
+#: src/renderer/components/updates/update-state.tsx
+msgid "This install cannot update itself"
+msgstr "This install cannot update itself"
+
+#: src/renderer/components/updates/ReleaseSections.tsx
+msgid "This release has no notes."
+msgstr "This release has no notes."
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Up to date"
+msgstr "Up to date"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Update ready"
+msgstr "Update ready"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Updates"
+msgstr "Updates"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Updates off in this build"
+msgstr "Updates off in this build"
+
+#: src/renderer/components/updates/update-state.tsx
+msgid "Version {version} is ready to install"
+msgstr "Version {version} is ready to install"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+msgid "Waiting for agents"
+msgstr "Waiting for agents"

@@ -3,9 +3,10 @@
 // Why inlined rather than fetched or persisted:
 //   - RELEASE_NOTES.md is NOT in the packaged app (electron-builder.yml's
 //     `files:` is a whitelist), so it cannot be read from disk at runtime.
-//   - Persisting the markdown from the UPDATE_DOWNLOADED payload cannot work for
-//     the release that introduces it: that payload arrives in the OLD client, so
+//   - Persisting the markdown from the update-downloaded status cannot work for
+//     the release that introduces it: that status arrives in the OLD client, so
 //     there would be nothing to read back on the first upgrade into this code.
+//     The Updates page shows these when the GitHub release list cannot be read.
 //   - Inlining also covers the paths the in-app updater never reaches at all -
 //     a fresh install, a manual NSIS/DMG/deb/rpm install, and an `npx kangentic`
 //     upgrade, which replaces the package from outside the app.
@@ -20,8 +21,6 @@ import rawReleaseNotes from '../../../RELEASE_NOTES.md?raw';
 
 /**
  * The running version's release notes as markdown, or an empty string when the
- * file is empty or whitespace only. Callers treat empty as "no notes to show":
- * there is no toast fallback here (unlike the pre-restart flow), because after a
- * restart there is no pending action to offer.
+ * file is empty or whitespace only. Callers treat empty as "no notes to show".
  */
 export const bakedReleaseNotes: string = rawReleaseNotes.trim();

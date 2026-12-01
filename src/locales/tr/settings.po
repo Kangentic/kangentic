@@ -594,6 +594,10 @@ msgid "Automatic"
 msgstr "Otomatik"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Automatic updates"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "Kullanım sınırında hesapları otomatik değiştir"
@@ -1808,6 +1812,10 @@ msgstr "İnceleme köprüsü"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Oturum açan bir ajan yükleyin, hesapları burada görünür."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Install new versions on their own while no agent is working."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy

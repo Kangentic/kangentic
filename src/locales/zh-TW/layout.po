@@ -325,6 +325,11 @@ msgstr "讀取專案的設定"
 msgid "Refresh"
 msgstr "重新整理"
 
+#: src/renderer/components/layout/StatusBar.tsx
+#, fuzzy
+msgid "Release notes for v{appVersion}"
+msgstr "v{appVersion} 版本資訊"
+
 #: src/renderer/components/layout/DevRestartController.tsx
 msgctxt "Action"
 msgid "Restart"
@@ -382,8 +387,9 @@ msgid "Update"
 msgstr "更新"
 
 #: src/renderer/components/layout/AppRail.tsx
-msgid "Update available"
-msgstr "有可用的更新"
+#, fuzzy
+msgid "Updates"
+msgstr "更新"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
@@ -404,17 +410,9 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/AppRail.tsx
-msgid "Version {pendingVersion} is ready to install"
-msgstr "版本 {pendingVersion} 已可安裝"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Watch an agent work and type back to steer it"
 msgstr "觀看代理運作，並輸入回覆來引導它"
-
-#: src/renderer/components/layout/StatusBar.tsx
-msgid "What's new in v{appVersion}"
-msgstr "v{appVersion} 的新功能"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "When you open a project"

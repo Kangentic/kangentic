@@ -5400,23 +5400,24 @@ export interface AppConfig {
   };
 
   hasCompletedFirstRun: boolean;
-  /** The version whose release-notes modal has already been auto-shown, so it does
-   *  not reopen on every relaunch. Empty string until the first update lands. */
+  /** The newest PENDING version whose "A new update to Kangentic is available"
+   *  toast has been shown, so it shows once per version and not on every relaunch.
+   *  Empty string until the first update lands. (The name predates the Updates
+   *  page, when it recorded the auto-shown release-notes modal.) */
   lastSeenReleaseNotesVersion: string;
-  /** The version whose post-update "What's New" dialog has already been shown.
+  /** The running version whose "Updated to vX" toast has already been shown after
+   *  the restart that installed it.
    *
    *  Deliberately NOT `lastSeenReleaseNotesVersion`, which records the PENDING
-   *  version when the pre-restart modal is dismissed. A user who clicks "Later"
-   *  and then quits normally has the update installed by
-   *  `autoUpdater.autoInstallOnAppQuit`, and would relaunch with the new version
-   *  already marked seen and the notes never read - exactly the case the
-   *  post-update surface exists to cover.
+   *  version when its toast shows. A user who quits normally has the update
+   *  installed by `autoUpdater.autoInstallOnAppQuit`, and would relaunch with the
+   *  new version already marked seen - exactly the case the after-restart toast
+   *  exists to cover. Its previous value is the version the user came from, which
+   *  the toast names.
    *
    *  Seeded to the running version on a fresh install (src/main/index.ts) so a
-   *  first-time user is not shown notes for software they have never run, and so
-   *  it does not collide with the onboarding walkthrough on that same boot.
-   *  Empty string on an existing install that has not yet upgraded past the
-   *  release this key was added in. */
+   *  first-time user is not told about an update they never had. (The name
+   *  predates the Updates page, when it recorded the What's New dialog.) */
   lastWhatsNewShownVersion: string;
   /** Ids of in-app announcements the user has dismissed from the banner
    *  (src/shared/announcements.ts). Auto-set on dismissal, not shown in the
@@ -5470,6 +5471,13 @@ export interface AppConfig {
    *  session does not count. A closed lid, the Sleep command and critical battery
    *  still sleep the computer. Settings > Performance. Default true. Global-only. */
   stayAwake: boolean;
+  /** Automatic updates. On: Kangentic restarts into a downloaded update by itself
+   *  once no agent is working and the computer has had no input for 15 minutes,
+   *  except where the install asks for a password (Linux, a Mac app folder the user
+   *  cannot write), and a normal quit installs it on Windows and macOS. Off: it still
+   *  checks and downloads, and installs only on Restart to update. Settings >
+   *  Behavior and the Updates page header. Default true. Global-only. */
+  autoUpdate: boolean;
   /** Click-outside dismiss policy for modeless task-detail windows. Default `focused`. */
   windowLightDismiss: WindowLightDismiss;
   /**
@@ -5895,6 +5903,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   autoFocusIdleSession: false,
   stopLeftoverProcesses: true,
   stayAwake: true,
+  autoUpdate: true,
   windowLightDismiss: 'focused',
   linkClickTarget: 'default',
   hasMigratedWindowLightDismissDefault: false,
@@ -5969,11 +5978,61 @@ export interface AgentCommand {
 
 // === Updater ===
 
-export interface UpdateDownloadedInfo {
-  version: string;
-  /** Markdown release notes for this version, normalized to a flat string. Empty if none. */
-  releaseNotes: string;
+/**
+ * Where the updater stands, as the Updates page and the rail's Update item draw it.
+ * - `idle`: no check has finished yet this run.
+ * - `checking`: a check is in flight.
+ * - `downloading`: a newer version was found and is downloading.
+ * - `ready`: a newer version is downloaded and installs on Restart to update.
+ * - `waiting`: Restart to update was asked for while agents work; it restarts once they stop.
+ * - `up-to-date`: the last check found nothing newer.
+ * - `blocked`: this install cannot update itself until the user acts (`blocked` says why).
+ */
+export type UpdatePhase = 'idle' | 'checking' | 'downloading' | 'ready' | 'waiting' | 'up-to-date' | 'blocked';
+
+/** Why an install cannot update itself, and the one thing the user can do about it. */
+export interface UpdateBlockedInfo {
+  /** Main's message, translated, shown as written. */
+  message: string;
+  /** A terminal command that installs the package already downloaded (Linux with no graphical password prompt). */
+  installCommand?: string;
+  /** The release page to download from by hand, when no command applies. */
+  downloadUrl?: string;
 }
+
+export interface UpdateStatus {
+  phase: UpdatePhase;
+  /** The newer version found, downloading, downloaded or blocked. Absent when there is none. */
+  version?: string;
+  /** Markdown release notes for `version`, normalized to a flat string. Empty if none. */
+  releaseNotes?: string;
+  /** When `version` was published, an ISO 8601 string. */
+  releaseDate?: string;
+  /** When the last check finished, an ISO 8601 string. */
+  lastCheckedAt?: string;
+  /** While `waiting`: how many agents are still working. */
+  waitingAgentCount?: number;
+  /** While `blocked`. */
+  blocked?: UpdateBlockedInfo;
+  /** The install asks for a password (Linux, or a Mac app folder the user cannot write). */
+  passwordRequired: boolean;
+  /** False for a build that cannot update itself at all (a dev run, a build with no update manifest). */
+  supported: boolean;
+}
+
+/** One published release, as the Updates page lists it. */
+export interface ReleaseHistoryEntry {
+  /** Without a leading `v`. */
+  version: string;
+  /** ISO 8601. */
+  publishedAt: string;
+  /** The release's markdown notes. */
+  body: string;
+}
+
+export type ReleaseHistoryResult =
+  | { ok: true; releases: ReleaseHistoryEntry[] }
+  | { ok: false };
 
 // === Host memory pressure (Sentry DESKTOP-16) ===
 
@@ -10446,16 +10505,24 @@ export interface ElectronAPI {
 
   // Updater
   updater: {
-    checkForUpdate: () => Promise<void>;
-    installUpdate: () => Promise<void>;
-    onUpdateDownloaded: (callback: (info: UpdateDownloadedInfo) => void) => () => void;
+    /** The updater's current status, for a renderer that mounts or hot-reloads after the last push. */
+    getStatus: () => Promise<UpdateStatus>;
     /**
-     * This install cannot update itself until the user acts (DESKTOP-1A, DESKTOP-R).
-     * Carries the whole body to toast: main chooses and latches it, so the
-     * renderer neither formats nor deduplicates. The updater's only other push
-     * is `onUpdateDownloaded`; ordinary update failures stay silent.
+     * Check now. Resolves once the check settles; the outcome arrives as a status
+     * push. `network` (the connection came back) is skipped within a minute of
+     * the last check; the default, a click, always checks.
      */
-    onUpdateBlocked: (callback: (message: string) => void) => () => void;
+    checkForUpdate: (reason?: 'manual' | 'network') => Promise<void>;
+    /**
+     * Restart into the downloaded update. With agents working it waits for them
+     * (status `waiting`) and restarts once none is; `cancelInstall` stops the wait.
+     */
+    installUpdate: () => Promise<void>;
+    cancelInstall: () => Promise<void>;
+    /** Published releases, newest first, fetched once per run from GitHub. */
+    getReleaseHistory: () => Promise<ReleaseHistoryResult>;
+    /** Every status change. Ordinary update failures stay silent; a blocked install arrives as phase `blocked`. */
+    onStatus: (callback: (status: UpdateStatus) => void) => () => void;
   };
 
   // Graphics state for THIS launch (Sentry DESKTOP-18/DESKTOP-W).

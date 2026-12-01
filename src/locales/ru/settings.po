@@ -594,6 +594,10 @@ msgid "Automatic"
 msgstr "Автоматически"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Automatic updates"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Automatically switch accounts at the usage limit"
 msgstr "Автоматически переключать аккаунты при достижении лимита"
@@ -1808,6 +1812,10 @@ msgstr "Мост инспекции"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Установите агента со входом, и его учётные записи появятся здесь."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Install new versions on their own while no agent is working."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy

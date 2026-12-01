@@ -325,6 +325,11 @@ msgstr "读取项目的环境配置"
 msgid "Refresh"
 msgstr "刷新"
 
+#: src/renderer/components/layout/StatusBar.tsx
+#, fuzzy
+msgid "Release notes for v{appVersion}"
+msgstr "v{appVersion} 的发行说明"
+
 #: src/renderer/components/layout/DevRestartController.tsx
 msgctxt "Action"
 msgid "Restart"
@@ -382,8 +387,9 @@ msgid "Update"
 msgstr "更新"
 
 #: src/renderer/components/layout/AppRail.tsx
-msgid "Update available"
-msgstr "有可用更新"
+#, fuzzy
+msgid "Updates"
+msgstr "更新"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
@@ -404,17 +410,9 @@ msgstr "v{appVersion}"
 msgid "v{version}"
 msgstr "v{version}"
 
-#: src/renderer/components/layout/AppRail.tsx
-msgid "Version {pendingVersion} is ready to install"
-msgstr "版本 {pendingVersion} 已可安装"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Watch an agent work and type back to steer it"
 msgstr "观察智能体工作，输入回复即可引导它"
-
-#: src/renderer/components/layout/StatusBar.tsx
-msgid "What's new in v{appVersion}"
-msgstr "v{appVersion} 的新功能"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "When you open a project"

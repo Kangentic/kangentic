@@ -30,11 +30,11 @@ import { ProjectPathMissingDialog } from '../dialogs/ProjectPathMissingDialog';
 import { AddProjectDialogs } from '../dialogs/AddProjectDialogs';
 import { HostDegradedStrip } from '../board/HostDegradedStrip';
 import { LeftoverProcessesDialog } from '../dialogs/LeftoverProcessesDialog';
-import { ReleaseNotesDialog } from '../dialogs/ReleaseNotesDialog';
-import { WhatsNewDialog } from '../dialogs/WhatsNewDialog';
 import { LanguageSuggestion } from '../language/LanguageSuggestion';
 import { AnnouncementBanner } from '../announcements/AnnouncementBanner';
 import { AnnouncementsPage } from '../announcements/AnnouncementsPage';
+import { UpdatesPage } from '../updates/UpdatesPage';
+import { useUpdaterStore } from '../../stores/updater-store';
 import { useAnnouncementsStore } from '../../stores/announcements-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
@@ -91,6 +91,7 @@ export function AppLayout() {
   const knowledgeGraphOpen = useKnowledgeGraphStore((s) => s.graphOpen);
   const knowledgeGraphPopOut = usePopOut('knowledge-graph', {});
   const announcementsOpen = useAnnouncementsStore((s) => s.pageOpen);
+  const updatesOpen = useUpdaterStore((s) => s.pageOpen);
   const setSettingsOpen = useConfigStore((s) => s.setSettingsOpen);
   const openProjectSettings = useConfigStore((s) => s.openProjectSettings);
   // Only the values this layout reads, never the whole config. The store rebuilds
@@ -336,8 +337,20 @@ export function AppLayout() {
     useSessionStore.getState().requestHideCommandBar();
   }, [announcementsOpen]);
   useEffect(() => {
-    if (statsOpen || monitorOpen || knowledgeGraphOpen) useAnnouncementsStore.getState().closePage();
-  }, [statsOpen, monitorOpen, knowledgeGraphOpen]);
+    if (statsOpen || monitorOpen || knowledgeGraphOpen || updatesOpen) useAnnouncementsStore.getState().closePage();
+  }, [statsOpen, monitorOpen, knowledgeGraphOpen, updatesOpen]);
+
+  // The Updates page (task #1264) is the fifth page in the slot, on the same terms.
+  useEffect(() => {
+    if (!updatesOpen) return;
+    useUsageDashboardStore.getState().close();
+    useMonitorStore.getState().close();
+    useKnowledgeGraphStore.getState().close();
+    useSessionStore.getState().requestHideCommandBar();
+  }, [updatesOpen]);
+  useEffect(() => {
+    if (statsOpen || monitorOpen || knowledgeGraphOpen || announcementsOpen) useUpdaterStore.getState().closePage();
+  }, [statsOpen, monitorOpen, knowledgeGraphOpen, announcementsOpen]);
 
   // App-level shortcuts wired here, where the layout owns the relevant state and
   // resize controllers. Combos come from the central keybinding registry.
@@ -376,7 +389,8 @@ export function AppLayout() {
     overlayShowing: (statsOpen && !statsPopOut.isOpen)
       || (monitorOpen && !monitorPopOut.isOpen)
       || (knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen)
-      || announcementsOpen,
+      || announcementsOpen
+      || updatesOpen,
   });
 
   // Bring the checklist back once the user is done with the surface a step sent them to.
@@ -757,6 +771,7 @@ export function AppLayout() {
       {monitorOpen && !monitorPopOut.isOpen && <MonitorPage />}
       {knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen && <KnowledgeGraphPage />}
       {announcementsOpen && <AnnouncementsPage />}
+      {updatesOpen && <UpdatesPage />}
       {settingsOpen && (
         <SurfaceBoundary surface="settings" onDismiss={() => useConfigStore.getState().setSettingsOpen(false)}>
           <SettingsPanel />
@@ -782,8 +797,6 @@ export function AppLayout() {
       <ProjectPathMissingDialog />
       <AddProjectDialogs />
       <LeftoverProcessesDialog />
-      <ReleaseNotesDialog />
-      <WhatsNewDialog />
       {onboardingChecklistOpen && <WelcomeChecklistDialog />}
       <WalkthroughLayer />
       {/* The first-launch language toast and its restart prompt (main window only). */}

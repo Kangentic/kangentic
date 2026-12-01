@@ -122,6 +122,7 @@ const NAMED_ITEMS = [
   { testId: 'knowledge-graph-button', name: 'Graph' },
   { testId: 'usage-stats-button', name: 'Usage' },
   { testId: 'open-search-button', name: 'Find' },
+  { testId: 'update-available-button', name: 'Update' },
   { testId: 'announcements-button', name: 'News' },
   { testId: 'settings-button', name: 'Settings' },
 ];
@@ -221,8 +222,6 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       for (const { testId, name } of NAMED_ITEMS) {
         await expect(item(page, testId), `${testId} shows "${name}"`).toContainText(name);
       }
-      // The Update item exists only while an update with notes waits.
-      await expect(item(page, 'update-available-button')).toHaveCount(0);
       // A hovered item does not look lit: on Projects, pointing at Monitor used to
       // draw Monitor with the lit item's own fill and name colour.
       const look = (testId: string) => item(page, testId).evaluate((element) => {
@@ -519,24 +518,23 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(page.locator('[data-testid="announcements-page"]')).toHaveCount(0);
     });
 
-    await test.step('the Update item appears only with a pending update, and opens its notes', async () => {
-      await expect(item(page, 'update-available-button')).toHaveCount(0);
-      await page.evaluate(() => {
-        const hook = (window as unknown as { __mockFireUpdateDownloaded?: (info: { version: string; releaseNotes: string }) => void }).__mockFireUpdateDownloaded;
-        if (!hook) throw new Error('window.__mockFireUpdateDownloaded is not installed by the mock');
-        hook({ version: '9.9.9', releaseNotes: 'Some notes' });
-      });
-      const dialog = page.locator('[data-testid="release-notes-dialog"]');
-      await expect(dialog).toBeVisible();
-      await dialog.getByRole('button', { name: 'Later' }).click();
-      await expect(dialog).toBeHidden();
-
+    await test.step('the Update item is always there, its cloud follows the update, and it opens the Updates page', async () => {
       const update = item(page, 'update-available-button');
+      const icon = page.locator('[data-testid="update-state-icon"]');
       await expect(update).toBeVisible();
-      await expect(update).toContainText('Update');
-      await expect(page.locator('[data-testid="update-available-badge"]')).toBeVisible();
+      await expect(icon).toHaveAttribute('data-phase', 'up-to-date');
+      await page.evaluate(() => {
+        const hook = window.__mockFireUpdateStatus;
+        if (!hook) throw new Error('window.__mockFireUpdateStatus is not installed by the mock');
+        hook({ phase: 'ready', version: '9.9.9', releaseNotes: '## Fixes\n- Some notes', passwordRequired: false, supported: true });
+      });
+      await expect(icon).toHaveAttribute('data-phase', 'ready');
+      await expect(update).toHaveAccessibleDescription(/Version 9\.9\.9 is ready to install/);
       await update.click();
-      await expect(page.locator('[data-testid="release-notes-dialog"]')).toBeVisible();
+      await expect(page.locator('[data-testid="updates-page"]')).toBeVisible();
+      await expect(update).toHaveAttribute('data-active', 'true');
+      await item(page, 'app-rail-projects').click();
+      await expect(page.locator('[data-testid="updates-page"]')).toHaveCount(0);
     });
 
     await test.step('in a window shorter than its items the rail scrolls inside itself, and the app shell does not', async () => {

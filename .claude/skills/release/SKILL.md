@@ -487,20 +487,27 @@ Generate a concise, user-friendly summary for the GitHub Release draft body. Thi
    **Fixes from error reports.** A commit whose body names a Sentry shortId (`DESKTOP-`) is a fix
    for a failure users hit. When it also carries a `Release-Note:` line, that line is the symptom
    in the words the user saw ("Restart to update did nothing on Linux computers without a graphical
-   password prompt"), and it becomes an ordinary Bug Fixes entry worded from it. Never write the
+   password prompt"), and it becomes an ordinary Fixes entry worded from it. Never write the
    shortId into the notes: nobody outside the team can open it. A `DESKTOP-` commit with no
-   `Release-Note:` line only improved diagnostics (a tag, a breadcrumb, a count) and stays out of
-   the notes. There is no separate section for these fixes: they are bug fixes.
-2. **Group into sections:**
-   - **What's New** -- features and enhancements
-   - **Bug Fixes** -- fixes
-   - **Breaking Changes** -- only if applicable
-   - Omit any section that has no entries. Do not include an "Other" section -- skip chores, docs, refactors, CI, and build commits.
+   `Release-Note:` line only improved diagnostics (a tag, a breadcrumb, a count) and goes in Other
+   with the rest of the under-the-hood work. There is no separate section for these fixes: they
+   are fixes.
+2. **Group into the changelog's sections, in the changelog's order.** The app's Updates page
+   renders these notes in exactly these sections, with a count each, so the headings are fixed
+   (`src/shared/release-notes-sections.ts` reads them):
+   - `## Breaking changes` -- only if applicable
+   - `## Features` -- features and enhancements
+   - `## Fixes` -- fixes a user would notice
+   - `## Other` -- everything else, in user words: reliability, diagnostics and error reports,
+     docs, tests, release tooling. Fold related commits into a few lines a user can read ("Error
+     reports from a crashed Browser pane say what the page was doing"); never paste commit
+     subjects.
+   - Omit any section that has no entries.
 3. **Link what shipped each entry.** Every entry ends with the number of what shipped it, as
    a Markdown link: `([#123](https://github.com/Kangentic/kangentic/issues/123))` for an issue,
    `.../pull/123` for a pull request. The number is the closing issue when the PR closed one (a
    fix from error reports whose issue the /sentry sweep opened), otherwise the PR itself. An
-   entry folded from several PRs lists each: `([#120](...), [#124](...))`. What's New renders
+   entry folded from several PRs lists each: `([#120](...), [#124](...))`. The Updates page renders
    the notes as Markdown and links nothing on its own, so write the link; the GitHub Release
    page shows the same text.
    - Our merges are rebase merges, so a commit subject carries no `(#N)`. Find each commit's PR,
@@ -522,14 +529,17 @@ Generate a concise, user-friendly summary for the GitHub Release draft body. Thi
 4. **Write the release notes** to `RELEASE_NOTES.md` at the repo root using the Write tool:
 
 ```markdown
-## What's New
+## Features
 - Dark mode support ([#118](https://github.com/Kangentic/kangentic/pull/118))
 - Desktop notifications for background tasks ([#121](https://github.com/Kangentic/kangentic/pull/121))
 
-## Bug Fixes
+## Fixes
 - Restart to update did nothing on Linux computers without a graphical password prompt. ([#998](https://github.com/Kangentic/kangentic/issues/998))
 - Fixed crash when opening an empty board ([#124](https://github.com/Kangentic/kangentic/pull/124))
-- Fixed the release notes link on the update dialog ([a1b2c3d](https://github.com/Kangentic/kangentic/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678))
+- Fixed the release notes link on the Updates page ([a1b2c3d](https://github.com/Kangentic/kangentic/commit/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678))
+
+## Other
+- Error reports from the updater say which install step failed. ([#130](https://github.com/Kangentic/kangentic/pull/130))
 ```
 
 5. This file is committed in Step 4 and used by CI to populate the draft GitHub Release body automatically.

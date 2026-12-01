@@ -227,10 +227,9 @@ export async function launchApp(options?: {
   // "Session crashed" desktop notifications on the developer's machine. Tests
   // may pre-write their own config.json (e.g. with mock Claude CLI paths), so
   // merge rather than overwrite.
-  // Also record the running version as already having shown its "What's New"
-  // dialog. Without this the marker merges in as '' from DEFAULT_CONFIG, which
-  // does not match app.getVersion(), and WhatsNewDialog auto-opens a
-  // `fixed inset-0` backdrop over the spec and swallows every click. A test
+  // Also record the running version as already told about. Without this the
+  // marker merges in as '' from DEFAULT_CONFIG, which does not match
+  // app.getVersion(), and an "Updated to" toast lands over the spec. A test
   // fixture is an ESTABLISHED install, not a user who just upgraded. Read from
   // package.json so it tracks the version the launched app actually reports.
   // The display language is pinned to English through config, and the

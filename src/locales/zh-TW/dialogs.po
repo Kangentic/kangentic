@@ -720,7 +720,6 @@ msgstr "清除"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/LeftoverProcessesDialog.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#: src/renderer/components/dialogs/WhatsNewDialog.tsx
 msgctxt "button"
 msgid "Close"
 msgstr "關閉"
@@ -1636,10 +1635,6 @@ msgstr "標籤"
 msgid "Last message"
 msgstr "最後一則訊息"
 
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-msgid "Later"
-msgstr "稍後"
-
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 msgctxt "column header"
 msgid "Lines"
@@ -2437,10 +2432,6 @@ msgstr "調整歷程記錄大小"
 msgid "Resolve the conflicts first"
 msgstr ""
 
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-msgid "Restart to update"
-msgstr "重新啟動以更新"
-
 #: src/renderer/components/dialogs/completed-tasks/BulkToolbar.tsx
 msgctxt "task action"
 msgid "Restore"
@@ -3186,10 +3177,6 @@ msgstr "使用量"
 #: src/renderer/components/dialogs/BranchPicker.tsx
 msgid "Use <0>{trimmedQuery}</0>"
 msgstr "使用 <0>{trimmedQuery}</0>"
-
-#: src/renderer/components/dialogs/ReleaseNotesDialog.tsx
-msgid "Version {updateVersion} is ready to install"
-msgstr "版本 {updateVersion} 已可安裝"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View conversation"

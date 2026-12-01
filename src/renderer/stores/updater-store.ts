@@ -1,125 +1,130 @@
 import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore } from './hmr-store-pin';
-import { i18n } from '@lingui/core';
-import { msg } from '@lingui/core/runtime-macro';
-import type { UpdateDownloadedInfo } from '../../shared/types';
-import { useConfigStore } from './config-store';
-import { useToastStore } from './toast-store';
+import type { ReleaseHistoryEntry, UpdateStatus } from '../../shared/types';
 import { reportRendererFailure } from '../utils/renderer-failure';
 
+/** The status before main's first answer: nothing to show yet. */
+export const INITIAL_UPDATE_STATUS: UpdateStatus = { phase: 'idle', passwordRequired: false, supported: false };
+
+export type ReleaseHistoryState =
+  | { state: 'idle' }
+  | { state: 'loading' }
+  | { state: 'ok'; releases: ReleaseHistoryEntry[] }
+  | { state: 'error' };
+
 interface UpdaterState {
-  pendingUpdate: UpdateDownloadedInfo | null;
-  isModalOpen: boolean;
-  /** True when the modal opened itself (a fresh version landed) rather than
-   *  from the user clicking the title-bar indicator. Drives whether the
-   *  dialog traps focus - an unbidden modal must not steal focus from a PTY
-   *  mid-keystroke. */
-  autoOpened: boolean;
+  /** Main's updater status, kept current by the `updater.onStatus` push. */
+  status: UpdateStatus;
+  /** True while the Updates page is showing (task #1264). Never persisted. */
+  pageOpen: boolean;
+  /** Published releases for Earlier releases, loaded when the page opens. */
+  history: ReleaseHistoryState;
+  /** Earlier releases the user opened on the page. */
+  expandedVersions: string[];
+  /** True while a Check for updates the user asked for is running. */
+  checking: boolean;
+  /** The "A new update" toast still up, so a newer version updates it in place. */
+  newUpdateToastId: string | null;
 
-  /** True while the post-update "What's New" dialog is showing. Deliberately
-   *  independent of `isModalOpen`, which belongs to the pre-restart flow: the
-   *  two dialogs have different triggers, lifecycles, and footers. */
-  whatsNewOpen: boolean;
-  /** The what's-new counterpart to `autoOpened`: gates focus trapping so the
-   *  once-per-version auto-open never steals focus from a PTY mid-keystroke,
-   *  while a click on the status-bar version pill traps normally. */
-  whatsNewAutoOpened: boolean;
-
-  /** Called from the update-downloaded IPC push. Auto-opens the modal once
-   *  per version; a version already seen (or a relaunch after "Later") does
-   *  not reopen it. Falls back to the legacy persistent toast when there are
-   *  no notes to show. */
-  receiveUpdate: (info: UpdateDownloadedInfo) => void;
-  /** Opens the modal for the pending update. Used by the title-bar indicator
-   *  to reopen a dismissed modal. */
-  openModal: () => void;
-  /** Closes the modal and records the version as seen. The title-bar
-   *  indicator stays available for the rest of the session, and after a
-   *  relaunch the re-delivered update re-shows the indicator without
-   *  auto-opening the modal again. */
-  dismiss: () => void;
-
-  /** Opens the post-update "What's New" dialog. `autoOpened` is true for the
-   *  once-per-version launch check and false for the status-bar version pill. */
-  openWhatsNew: (options: { autoOpened: boolean }) => void;
-  /** Closes the what's-new dialog. Does NOT write the config marker: that is
-   *  written when the dialog opens, so quitting without closing it still counts
-   *  as shown. See useWhatsNewOnLaunch. */
-  closeWhatsNew: () => void;
+  receiveStatus: (status: UpdateStatus) => void;
+  /** Re-read main's status (boot, and the HMR re-sync). */
+  loadStatus: () => Promise<void>;
+  openPage: () => void;
+  closePage: () => void;
+  togglePage: () => void;
+  /** Load the release history, unless it is loaded and already holds the newest version known. */
+  loadHistory: () => Promise<void>;
+  toggleExpanded: (version: string) => void;
+  checkNow: () => Promise<void>;
+  restartToUpdate: () => void;
+  cancelRestart: () => void;
+  setNewUpdateToastId: (toastId: string | null) => void;
 }
 
 const updaterStoreInitializer: StateCreator<UpdaterState> = (set, get) => ({
-  pendingUpdate: null,
-  isModalOpen: false,
-  autoOpened: false,
-  whatsNewOpen: false,
-  whatsNewAutoOpened: false,
+  status: INITIAL_UPDATE_STATUS,
+  pageOpen: false,
+  history: { state: 'idle' },
+  expandedVersions: [],
+  checking: false,
+  newUpdateToastId: null,
 
-  receiveUpdate: (info) => {
-    if (!info.releaseNotes?.trim()) {
-      // No notes to show: keep today's toast behavior verbatim rather than
-      // opening an empty modal. Clear any pending update first - a SECOND
-      // update can land in a long-lived session (the updater re-checks every
-      // 4 hours), and leaving an earlier version's `pendingUpdate` in place
-      // would keep the title-bar indicator offering notes for a version that
-      // is no longer the one `installUpdate()` would install.
-      set({ pendingUpdate: null, isModalOpen: false, autoOpened: false });
-      const version = info.version;
-      useToastStore.getState().addToast({
-        title: i18n._(msg`Update ready`),
-        message: i18n._(msg`Version ${{ version }} is ready to install.`),
-        variant: 'info',
-        persistent: true, // the user must act or dismiss
-        action: {
-          label: i18n._(msg`Restart to update`),
-          icon: 'update',
-          onClick: () => window.electronAPI.updater.installUpdate(),
-        },
-      });
-      return;
+  receiveStatus: (status) => {
+    const { history } = get();
+    // A newer release than the loaded list holds: load the list again next time.
+    const newest = history.state === 'ok' ? history.releases[0]?.version : undefined;
+    const historyIsStale = history.state === 'ok' && status.version !== undefined && status.version !== newest
+      && !history.releases.some((release) => release.version === status.version);
+    set({ status, ...(historyIsStale ? { history: { state: 'idle' } } : {}) });
+  },
+
+  loadStatus: async () => {
+    try {
+      const status = await window.electronAPI.updater.getStatus();
+      get().receiveStatus(status);
+    } catch (error) {
+      reportRendererFailure('updater', 'load_status', error);
     }
+  },
 
-    const alreadySeen = useConfigStore.getState().config.lastSeenReleaseNotesVersion === info.version;
+  openPage: () => {
+    set({ pageOpen: true });
+  },
+
+  closePage: () => {
+    set({ pageOpen: false });
+  },
+
+  togglePage: () => {
+    set({ pageOpen: !get().pageOpen });
+  },
+
+  loadHistory: async () => {
+    const { history } = get();
+    if (history.state === 'loading' || history.state === 'ok') return;
+    set({ history: { state: 'loading' } });
+    try {
+      const result = await window.electronAPI.updater.getReleaseHistory();
+      set({ history: result.ok ? { state: 'ok', releases: result.releases } : { state: 'error' } });
+    } catch (error) {
+      set({ history: { state: 'error' } });
+      reportRendererFailure('updater', 'load_history', error);
+    }
+  },
+
+  toggleExpanded: (version) => {
+    const { expandedVersions } = get();
     set({
-      pendingUpdate: info,
-      isModalOpen: !alreadySeen,
-      autoOpened: !alreadySeen,
-      // A downloaded update awaiting restart outranks notes for the version
-      // already running, so when this modal auto-opens it takes over rather than
-      // stacking on the what's-new dialog. Those notes stay reachable from the
-      // status-bar version pill. When the modal does NOT auto-open (already
-      // seen), leave what's-new exactly as it was.
-      whatsNewOpen: alreadySeen ? get().whatsNewOpen : false,
-      whatsNewAutoOpened: alreadySeen ? get().whatsNewAutoOpened : false,
+      expandedVersions: expandedVersions.includes(version)
+        ? expandedVersions.filter((expanded) => expanded !== version)
+        : [...expandedVersions, version],
     });
   },
 
-  openModal: () => {
-    if (!get().pendingUpdate) return;
-    set({ isModalOpen: true, autoOpened: false });
-  },
-
-  dismiss: () => {
-    const { pendingUpdate } = get();
-    set({ isModalOpen: false });
-    if (pendingUpdate) {
-      // Fire-and-forget, matching the other incidental config writes in
-      // config-store.ts: failing to record "seen" must not break dismissal.
-      // The release notes then open again at the next launch, so the failure
-      // is reported: a throw from updateConfig's own refresh is the renderer's.
-      void useConfigStore
-        .getState()
-        .updateConfig({ lastSeenReleaseNotesVersion: pendingUpdate.version })
-        .catch((error: unknown) => { reportRendererFailure('config', 'seen_release_notes', error); });
+  checkNow: async () => {
+    if (get().checking) return;
+    set({ checking: true });
+    try {
+      await window.electronAPI.updater.checkForUpdate();
+    } catch (error) {
+      reportRendererFailure('updater', 'check', error);
+    } finally {
+      set({ checking: false });
     }
   },
 
-  openWhatsNew: ({ autoOpened }) => {
-    set({ whatsNewOpen: true, whatsNewAutoOpened: autoOpened });
+  restartToUpdate: () => {
+    void window.electronAPI.updater.installUpdate()
+      .catch((error: unknown) => { reportRendererFailure('updater', 'install', error); });
   },
 
-  closeWhatsNew: () => {
-    set({ whatsNewOpen: false, whatsNewAutoOpened: false });
+  cancelRestart: () => {
+    void window.electronAPI.updater.cancelInstall()
+      .catch((error: unknown) => { reportRendererFailure('updater', 'cancel_install', error); });
+  },
+
+  setNewUpdateToastId: (toastId) => {
+    set({ newUpdateToastId: toastId });
   },
 });
 
@@ -129,7 +134,7 @@ const createUpdaterStore = () => create<UpdaterState>(updaterStoreInitializer);
 // module's only runtime export is the non-component `useUpdaterStore`, so it
 // is not a React Fast Refresh boundary. Pin the instance in
 // `import.meta.hot.data` so a Fast Refresh cannot hand a second store to the
-// title bar while the release-notes modal stays subscribed to the first.
+// rail while the Updates page stays subscribed to the first.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 const preservedUpdaterStore: ReturnType<typeof createUpdaterStore> | undefined = import.meta.hot?.data?.updaterStore;
 if (preservedUpdaterStore) refreshPinnedStore(preservedUpdaterStore, updaterStoreInitializer);

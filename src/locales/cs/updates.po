@@ -1,0 +1,219 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-11-30 23:52-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: cs\n"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "{count, plural, one {# agent is still working. Kangentic restarts when it finishes.} other {# agents are still working. Kangentic restarts when they finish.}}"
+msgstr "{count, plural, one {# agent stále pracuje. Kangentic se restartuje, až skončí.} few {# agenti stále pracují. Kangentic se restartuje, až skončí.} many {# agenta stále pracuje. Kangentic se restartuje, až skončí.} other {# agentů stále pracuje. Kangentic se restartuje, až skončí.}}"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Asks for your password"
+msgstr "Vyžádá si heslo"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgctxt "updates page header switch"
+msgid "Automatic updates"
+msgstr "Automatické aktualizace"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgctxt "release notes section"
+msgid "Breaking changes"
+msgstr "Zásadní změny"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Can't install"
+msgstr "Nelze nainstalovat"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Cancel"
+msgstr "Zrušit"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgctxt "release notes section"
+msgid "Changes"
+msgstr "Změny"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Check for updates"
+msgstr "Zkontrolovat aktualizace"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Checking"
+msgstr "Ověřování"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Checking for updates"
+msgstr "Hledání aktualizací"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Copy"
+msgstr "Kopírovat"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "Couldn't load earlier releases."
+msgstr "Starší verze se nepodařilo načíst."
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Download from GitHub"
+msgstr "Stáhnout z GitHubu"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Downloading"
+msgstr "Stahování"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Downloading version {version}"
+msgstr "Stahování verze {version}"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "Earlier releases"
+msgstr "Starší verze"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgctxt "release notes section"
+msgid "Features"
+msgstr "Funkce"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgctxt "release notes section"
+msgid "Fixes"
+msgstr "Opravy"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "Full notes on GitHub"
+msgstr "Úplné poznámky na GitHub"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Install it from a terminal:"
+msgstr "Nainstalujte ji z terminálu:"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Kangentic is up to date"
+msgstr "Kangentic je aktuální"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "Loading earlier releases"
+msgstr "Načítání starších verzí"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "New to you"
+msgstr "Nové pro vás"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Not checked yet"
+msgstr "Zatím nezkontrolováno"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#, fuzzy
+msgid "Older releases on GitHub"
+msgstr "Starší verze na GitHub"
+
+#: src/renderer/components/updates/EarlierReleases.tsx
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgctxt "release notes section"
+msgid "Other"
+msgstr "Ostatní"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Release notes and updates"
+msgstr "Poznámky k verzi a aktualizace"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Released {date}"
+msgstr "Vydáno {date}"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Restart to update"
+msgstr "Restartovat a aktualizovat"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Restarts into version {version} once agents finish"
+msgstr "Po dokončení agentů se restartuje do verze {version}"
+
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgid "Show {hiddenCount} more"
+msgstr "Zobrazit další ({hiddenCount})"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "This build does not update itself"
+msgstr "Toto sestavení se neaktualizuje samo"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "This install cannot update itself"
+msgstr "Tuto instalaci nelze aktualizovat automaticky"
+
+#: src/renderer/components/updates/ReleaseSections.tsx
+#, fuzzy
+msgid "This release has no notes."
+msgstr "Tato verze nemá žádné poznámky."
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Up to date"
+msgstr "Aktuální"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Update ready"
+msgstr "Aktualizace připravena"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Updates"
+msgstr "Aktualizace"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Updates off in this build"
+msgstr "Aktualizace v tomto sestavení vypnuty"
+
+#: src/renderer/components/updates/update-state.tsx
+#, fuzzy
+msgid "Version {version} is ready to install"
+msgstr "Verze {version} je připravena k instalaci"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
+msgid "Waiting for agents"
+msgstr "Čeká se na agenty"

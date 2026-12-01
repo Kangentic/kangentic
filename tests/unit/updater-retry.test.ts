@@ -22,16 +22,16 @@
  *      4b. isAuthorizationRefusedError - trackEvent YES, reportHandledError NO. The macOS
  *          twin of branch 4 (DESKTOP-4M): ShipIt's administrator prompt was refused
  *          (OSStatus -60005) or cancelled (-60006). A denial also gets the
- *          updater:blocked push, since it repeats on every "Restart to update"; a Cancel
+ *          blocked status, since it repeats on every "Restart to update"; a Cancel
  *          is the user's own answer and says nothing.
  *       5. isReadOnlyVolumeError - trackEvent YES, reportHandledError NO, PLUS one
- *          updater:blocked push. The same split again for the macOS install path
+ *          blocked status. The same split again for the macOS install path
  *          (DESKTOP-1A), and one of five branches in the handler that say anything to
  *          the user: an app running from a read-only volume never updates again,
  *          silently, until someone moves it. The push is latched for the app run, so
  *          a condition every 4-hour check rediscovers still toasts once.
  *       6. isPackageManagerMissingError - trackEvent YES, reportHandledError NO, PLUS the
- *          same updater:blocked push, whose body is the error's own text. A .deb install
+ *          same blocked status, whose body is the error's own text. A .deb install
  *          on a host with neither dpkg nor apt (DESKTOP-R's second failure shape) refuses
  *          on every "Restart to update" click, so the shared latch is what keeps two
  *          clicks to one toast.
@@ -39,7 +39,7 @@
  *          electron-updater found no graphical elevator and fell back to sudo, probed with
  *          `sudo -n true`. A failing probe (sudo needs a terminal prompt a GUI app cannot
  *          show, DESKTOP-44) is trackEvent YES, reportHandledError NO, PLUS the
- *          updater:blocked push. A passing or inconclusive probe reports as structural,
+ *          blocked status. A passing or inconclusive probe reports as structural,
  *          tagged `sudo_probe` (`can-elevate`, `unknown`), and an inconclusive one also
  *          `sudo_probe_failure`, how the probe failed.
  *       7. isResourceUnavailableError - trackEvent YES, reportHandledError NO. EAGAIN
@@ -50,7 +50,7 @@
  *          publish (DESKTOP-17) is its normal state; the identical error on a STABLE
  *          build means our releases feed is empty and still reports. Both pinned here.
  *       9. isSignatureRequirementError - trackEvent YES, reportHandledError YES, PLUS the
- *          updater:blocked push unless the running copy is signed by our team. Squirrel.Mac refused the download because its signature
+ *          blocked status unless the running copy is signed by our team. Squirrel.Mac refused the download because its signature
  *          does not satisfy the running copy's designated requirement (DESKTOP-2R, -2T).
  *          Still reported, because a release signed by the wrong identity looks the same,
  *          but under a fixed fingerprint with ShipIt's staging folder scrubbed, and tagged
@@ -176,7 +176,8 @@ Object.defineProperty(process, 'resourcesPath', {
 });
 
 // Import after mocks are registered.
-import { checkWithRetry, downloadWithRetry, initUpdater, updateUpdaterWindow } from '../../src/main/updater';
+import { checkWithRetry, downloadWithRetry, getUpdateStatus, initUpdater, updateUpdaterWindow } from '../../src/main/updater';
+import type { UpdateStatus } from '../../src/shared/types';
 import { BrowserWindow } from 'electron';
 import { PtyHostTimeoutError } from '../../src/main/pty/host/pty-host-request-errors';
 import appleTeamId from '../../src/shared/apple-team-id.json';
@@ -197,6 +198,19 @@ function makeError(message: string, code?: string): Error {
  * After initUpdater() has been called, extract the callback registered for
  * a specific autoUpdater event name from mocks.autoUpdaterOn.mock.calls.
  */
+/**
+ * The blocked message each status push carried, in order, with a repeat of the
+ * one before it collapsed. A blocked install is a status the Updates page header
+ * shows, not a toast (task #1264), and any later status change (a check that
+ * settles) pushes the same blocked state again.
+ */
+function blockedMessages(): string[] {
+  const messages = mocks.webContentsSend.mock.calls
+    .filter(([channel, payload]) => channel === 'updater:status' && (payload as UpdateStatus).phase === 'blocked')
+    .map(([, payload]) => (payload as UpdateStatus).blocked?.message ?? '');
+  return messages.filter((message, index) => index === 0 || messages[index - 1] !== message);
+}
+
 function getRegisteredListener(eventName: string): ((...args: unknown[]) => void) {
   const callEntry = mocks.autoUpdaterOn.mock.calls.find(
     (callArgs) => callArgs[0] === eventName,
@@ -352,10 +366,11 @@ describe("autoUpdater.on('error') listener", () => {
     // here: every test that is not about DESKTOP-17 must take the reporting
     // branch, and that depends on the version NOT being a prerelease.
     mocks.getVersion.mockReturnValue('0.42.0');
-    // Wire up listeners fresh for each test. This also re-arms the
-    // read-only-volume notice latch, which initUpdater owns.
+    // Wire up listeners fresh for each test. This also resets the updater's
+    // status, which initUpdater owns, and drops init's own status push.
     const window = new BrowserWindow();
     initUpdater(window as unknown as import('electron').BrowserWindow);
+    mocks.webContentsSend.mockClear();
   });
 
   afterEach(() => {
@@ -571,7 +586,7 @@ describe("autoUpdater.on('error') listener", () => {
     return error;
   };
 
-  it('counts a denied macOS authorization, never reports it, and tells the user once', () => {
+  it('counts a denied macOS authorization, never reports it, and shows it as blocked', () => {
     const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     mocks.sanitizeErrorMessage.mockReturnValue('sanitized authorization failure');
 
@@ -589,9 +604,9 @@ describe("autoUpdater.on('error') listener", () => {
       expect.stringContaining('[UPDATER] Counting but not reporting a refused macOS authorization:'),
       expect.any(String),
     );
-    // Every "Restart to update" fails the same way, so the user hears it, once.
-    expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
-    expect(mocks.webContentsSend.mock.calls[0]).toEqual(['updater:blocked', 'macOS needs an administrator to install this update.']);
+    // Every "Restart to update" fails the same way, so the page says why.
+    expect(new Set(blockedMessages())).toEqual(new Set(['macOS needs an administrator to install this update.']));
+    expect(getUpdateStatus().phase).toBe('blocked');
 
     consoleLogSpy.mockRestore();
   });
@@ -605,12 +620,12 @@ describe("autoUpdater.on('error') listener", () => {
     expect(mocks.trackEvent).toHaveBeenCalledTimes(1);
     expect(mocks.reportHandledError).not.toHaveBeenCalled();
     // The user pressed Cancel themselves.
-    expect(mocks.webContentsSend).not.toHaveBeenCalled();
+    expect(blockedMessages()).toEqual([]);
 
     consoleLogSpy.mockRestore();
   });
 
-  it('counts a read-only volume but does NOT report it, and tells the user once', () => {
+  it('counts a read-only volume but does NOT report it, and shows it as blocked', () => {
     const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     mocks.sanitizeErrorMessage.mockReturnValue('sanitized read-only volume');
 
@@ -641,42 +656,37 @@ describe("autoUpdater.on('error') listener", () => {
     );
 
     // Unlike every other suppressed branch, this one is also told to the user,
-    // because the install silently never updates again until someone acts.
-    expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
-    const [channel, message] = mocks.webContentsSend.mock.calls[0];
-    expect(channel).toBe('updater:blocked');
-    // The body under the renderer's "Updates blocked" title: the one move that fixes it.
-    expect(message).toBe('Move Kangentic to Applications to keep it updated.');
+    // because the install silently never updates again until someone acts. The
+    // Updates page header shows the one move that fixes it.
+    expect(blockedMessages()).toEqual(['Move Kangentic to Applications to keep it updated.']);
 
     consoleLogSpy.mockRestore();
   });
 
-  it('tells the user about a read-only volume only once per app run', () => {
+  it('keeps one blocked state however often the checks rediscover a read-only volume', () => {
     const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     const errorListener = getRegisteredListener('error');
     const readOnly = makeError('Cannot update while running on a read-only volume.');
-    // A 4-hour check interval rediscovers a permanent condition forever;
-    // DESKTOP-1A produced 11 events from one install. Without the latch that
-    // is 11 toasts.
+    // Every check rediscovers a permanent condition; DESKTOP-1A produced 11
+    // events from one install. It is page state, so each only sets it again.
     errorListener(readOnly);
     errorListener(readOnly);
     errorListener(readOnly);
 
     // Counted every time - the volume signal is the honest one.
     expect(mocks.trackEvent).toHaveBeenCalledTimes(3);
-    // Told once.
-    expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
+    expect(new Set(blockedMessages())).toEqual(new Set(['Move Kangentic to Applications to keep it updated.']));
     expect(mocks.reportHandledError).not.toHaveBeenCalled();
 
     consoleLogSpy.mockRestore();
   });
 
-  // One latch spans every blocked cause, so a denial and a read-only volume never stack two toasts.
+  // The page shows one blocked reason at a time: the latest cause the updater met.
   it.each([
     ['a denied authorization, then a read-only volume', true],
     ['a read-only volume, then a denied authorization', false],
-  ])('tells the user once for %s', (_label, denialFirst) => {
+  ])('shows the latest cause for %s', (_label, denialFirst) => {
     const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const errorListener = getRegisteredListener('error');
     const readOnly = makeError('Cannot update while running on a read-only volume.');
@@ -690,9 +700,9 @@ describe("autoUpdater.on('error') listener", () => {
       errorListener(denial);
     }
 
-    const blockedPushes = mocks.webContentsSend.mock.calls.filter((call) => call[0] === 'updater:blocked');
-    expect(blockedPushes).toHaveLength(1);
-    expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
+    expect(getUpdateStatus().blocked?.message).toBe(denialFirst
+      ? 'Move Kangentic to Applications to keep it updated.'
+      : 'macOS needs an administrator to install this update.');
     // Both are still counted, and neither is filed.
     expect(mocks.trackEvent).toHaveBeenCalledTimes(2);
     expect(mocks.reportHandledError).not.toHaveBeenCalled();
@@ -700,48 +710,35 @@ describe("autoUpdater.on('error') listener", () => {
     consoleLogSpy.mockRestore();
   });
 
-  it('does not burn the read-only notice when there is no window to receive it', () => {
+  it('keeps the blocked state for a window that opens later', () => {
     const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     // On macOS every window can be closed while the app keeps running, and a
-    // scheduled check can land in that gap. Latching on reaching the notifier
-    // rather than on the send would spend this run's one notice on nobody.
+    // scheduled check can land in that gap. The status is kept in main, so the
+    // next window reads it on load (`updater.getStatus`).
     const destroyed = { isDestroyed: () => true, webContents: { send: mocks.webContentsSend } };
     initUpdater(destroyed as unknown as import('electron').BrowserWindow);
+    mocks.webContentsSend.mockClear();
 
     const errorListener = getRegisteredListener('error');
     const readOnly = makeError('Cannot update while running on a read-only volume.');
     errorListener(readOnly);
-    expect(mocks.webContentsSend).not.toHaveBeenCalled();
-
-    // The dock icon brings a window back; the next check must still tell them.
-    initUpdater(new BrowserWindow() as unknown as import('electron').BrowserWindow);
-    getRegisteredListener('error')(readOnly);
-    expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
+    expect(blockedMessages()).toEqual([]);
+    expect(getUpdateStatus()).toMatchObject({
+      phase: 'blocked',
+      blocked: { message: 'Move Kangentic to Applications to keep it updated.' },
+    });
 
     consoleLogSpy.mockRestore();
   });
 
-  it('keeps the once-per-app-run latch armed across a window rebuild via updateUpdaterWindow', () => {
-    // rebuildMainWindow() (src/main/index.ts) - macOS dock-icon reactivation
-    // with no live window, and a second-instance arrival that finds the same -
-    // re-points the updater at the new window through updateUpdaterWindow, NOT
-    // initUpdater. The process never restarted, so this is not the "later
-    // launch" the latch comment on notifyUpdateBlocked reserves a fresh
-    // notice for: the user already saw this run's one notice, and a rebuilt
-    // window must not repeat it. A refactor that folds updateUpdaterWindow and
-    // initUpdater's window assignment into one shared setter, and carries the
-    // latch reset along with it, would turn every dock-icon click during a
-    // read-only-volume failure back into a fresh toast - the exact spam
-    // DESKTOP-1A's 11 events were.
+  it('pushes the blocked state to a window rebuilt via updateUpdaterWindow', () => {
+    // rebuildMainWindow() (src/main/index.ts) re-points the updater at a new
+    // window through updateUpdaterWindow, NOT initUpdater, so a status change
+    // after the rebuild must reach the new window.
     const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const errorListener = getRegisteredListener('error');
     const readOnly = makeError('Cannot update while running on a read-only volume.');
 
-    // App run 1's window (from beforeEach) gets the notice.
-    errorListener(readOnly);
-    expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
-
-    // All windows close and macOS rebuilds one, in the SAME app run.
     const rebuiltWindowSend = vi.fn();
     const rebuiltWindow = {
       isDestroyed: () => false,
@@ -750,20 +747,13 @@ describe("autoUpdater.on('error') listener", () => {
     updateUpdaterWindow(rebuiltWindow);
 
     errorListener(readOnly);
-    // Latch held across the rebuild: no second toast on the new window.
-    expect(rebuiltWindowSend).not.toHaveBeenCalled();
-
-    // Positive control: the rebuilt window IS the live target, so the silence
-    // above is the latch holding, not a dead reference the error can't reach.
-    // Only a genuine new app run (initUpdater) re-arms the latch.
-    initUpdater(rebuiltWindow);
-    getRegisteredListener('error')(readOnly);
-    expect(rebuiltWindowSend).toHaveBeenCalledTimes(1);
+    expect(rebuiltWindowSend).toHaveBeenCalledWith('updater:status', expect.objectContaining({ phase: 'blocked' }));
+    expect(blockedMessages()).toEqual([]);
 
     consoleLogSpy.mockRestore();
   });
 
-  it('counts a host with no dpkg or apt per click, never reports it, and tells the user once with the raw error', () => {
+  it('counts a host with no dpkg or apt per click, never reports it, and shows the raw error with a download link', () => {
     const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     const errorListener = getRegisteredListener('error');
@@ -781,9 +771,9 @@ describe("autoUpdater.on('error') listener", () => {
       expect.stringContaining('[UPDATER] Counting but not reporting a missing package manager:'),
       expect.any(String),
     );
-    // One toast for two clicks, and the body is the error word for word.
-    expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
-    expect(mocks.webContentsSend).toHaveBeenCalledWith('updater:blocked', message);
+    // The page shows the error word for word, and a way to install by hand.
+    expect(new Set(blockedMessages())).toEqual(new Set([message]));
+    expect(getUpdateStatus().blocked?.downloadUrl).toBe('https://github.com/Kangentic/kangentic/releases');
 
     consoleLogSpy.mockRestore();
   });
@@ -806,7 +796,7 @@ describe("autoUpdater.on('error') listener", () => {
       mocks.execFileAsync.mockReset();
     });
 
-    it('counts it, never reports it, and tells the user once when sudo needs a terminal prompt', async () => {
+    it('counts it, never reports it, and shows it as blocked when sudo needs a terminal prompt', async () => {
       const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       mocks.execFileAsync.mockRejectedValue(probeExit(1));
 
@@ -826,9 +816,8 @@ describe("autoUpdater.on('error') listener", () => {
         expect.stringContaining('[UPDATER] Counting but not reporting a sudo fallback that cannot prompt:'),
         expect.any(String),
       );
-      // The latch keeps two failed calls, or two clicks, to one toast.
-      expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
-      expect(mocks.webContentsSend).toHaveBeenCalledWith('updater:blocked', NO_ELEVATOR_TEXT);
+      // Two failed calls, or two clicks, leave one blocked state.
+      expect(new Set(blockedMessages())).toEqual(new Set([NO_ELEVATOR_TEXT]));
       expect(mocks.reportHandledError).not.toHaveBeenCalled();
 
       consoleLogSpy.mockRestore();
@@ -850,7 +839,7 @@ describe("autoUpdater.on('error') listener", () => {
         {},
         undefined,
       );
-      expect(mocks.webContentsSend).not.toHaveBeenCalled();
+      expect(blockedMessages()).toEqual([]);
     });
 
     it('still reports it when the probe was killed, since that answers nothing, and says so', async () => {
@@ -866,7 +855,7 @@ describe("autoUpdater.on('error') listener", () => {
         sudo_probe: 'unknown',
         sudo_probe_failure: 'timeout',
       });
-      expect(mocks.webContentsSend).not.toHaveBeenCalled();
+      expect(blockedMessages()).toEqual([]);
     });
 
     // DESKTOP-44 on v0.60.0: the gate shipped, the report still came, and it
@@ -888,7 +877,7 @@ describe("autoUpdater.on('error') listener", () => {
         undefined,
       );
       // Unchanged for the user: an inconclusive probe shows no notice.
-      expect(mocks.webContentsSend).not.toHaveBeenCalled();
+      expect(blockedMessages()).toEqual([]);
     });
 
     // Chosen shape: two distinct error objects from the same makeError site, so they share a
@@ -947,8 +936,7 @@ describe("autoUpdater.on('error') listener", () => {
       const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       const toastFailure = new Error('send failed');
       mocks.execFileAsync.mockRejectedValue(probeExit(1));
-      // initUpdater in the outer beforeEach re-armed the notice latch, so the
-      // send is reached here.
+      // The blocked status push is the first send after the outer beforeEach.
       mocks.webContentsSend.mockImplementationOnce(() => {
         throw toastFailure;
       });
@@ -1001,7 +989,7 @@ describe("autoUpdater.on('error') listener", () => {
       expect.any(String),
     );
     // Transient, not permanent: nothing for the user to do, so nothing is said.
-    expect(mocks.webContentsSend).not.toHaveBeenCalled();
+    expect(blockedMessages()).toEqual([]);
 
     consoleLogSpy.mockRestore();
   });
@@ -1048,7 +1036,7 @@ describe("autoUpdater.on('error') listener", () => {
       expect(mocks.readRunningAppSigning.mock.calls[0][1]).toBe(appleTeamId.teamId);
     });
 
-    it('tells the user once per app run, whatever the 4-hour checks rediscover', async () => {
+    it('shows one blocked state, with a download link, whatever the checks rediscover', async () => {
       const errorListener = getRegisteredListener('error');
       errorListener(signatureFailure('update.aaaaaaa'));
       errorListener(signatureFailure('update.bbbbbbb'));
@@ -1056,11 +1044,8 @@ describe("autoUpdater.on('error') listener", () => {
       await vi.advanceTimersByTimeAsync(0);
 
       expect(mocks.trackEvent).toHaveBeenCalledTimes(3);
-      expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
-      expect(mocks.webContentsSend).toHaveBeenCalledWith(
-        'updater:blocked',
-        'Download Kangentic again to keep it updated.',
-      );
+      expect(new Set(blockedMessages())).toEqual(new Set(['Download Kangentic again to keep it updated.']));
+      expect(getUpdateStatus().blocked?.downloadUrl).toBe('https://github.com/Kangentic/kangentic/releases/latest');
     });
 
     it('still reports when the signing cannot be read', async () => {
@@ -1078,7 +1063,7 @@ describe("autoUpdater.on('error') listener", () => {
     const SIGNATURE_TEXT = 'Download Kangentic again to keep it updated.';
 
     // A user on a copy we signed gets a pointless "download again" nag, and a later real read-only warning is lost.
-    it('reports but does not toast a copy signed by our team, and leaves the latch unarmed', async () => {
+    it('reports but does not block a copy signed by our team, and a later read-only volume still shows', async () => {
       mocks.readRunningAppSigning.mockResolvedValue('our-team');
       getRegisteredListener('error')(signatureFailure('update.1VC5jWG'));
       await vi.advanceTimersByTimeAsync(0);
@@ -1086,12 +1071,11 @@ describe("autoUpdater.on('error') listener", () => {
       expect(mocks.reportHandledError).toHaveBeenCalledTimes(1);
       const tags = mocks.reportHandledError.mock.calls[0][1] as unknown as Record<string, string>;
       expect(tags).toEqual({ source: 'updater', running_signing: 'our-team' });
-      expect(mocks.webContentsSend).not.toHaveBeenCalled();
+      expect(blockedMessages()).toEqual([]);
 
       const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       getRegisteredListener('error')(readOnlyFailure());
-      expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
-      expect(mocks.webContentsSend).toHaveBeenCalledWith('updater:blocked', READ_ONLY_TEXT);
+      expect(blockedMessages()).toEqual([READ_ONLY_TEXT]);
       consoleLogSpy.mockRestore();
     });
 
@@ -1115,45 +1099,40 @@ describe("autoUpdater.on('error') listener", () => {
 
       mocks.translateText.mockImplementationOnce(marker);
       getRegisteredListener('error')(readOnlyFailure());
-      expect(mocks.webContentsSend).toHaveBeenCalledWith('updater:blocked', `translated:${READ_ONLY_TEXT}`);
+      expect(blockedMessages()).toEqual([`translated:${READ_ONLY_TEXT}`]);
 
-      // Fresh run so the latch is armed again.
       mocks.webContentsSend.mockClear();
-      initUpdater(new BrowserWindow() as unknown as import('electron').BrowserWindow);
       mocks.translateText.mockImplementationOnce(marker);
       getRegisteredListener('error')(signatureFailure('update.1VC5jWG'));
       await vi.advanceTimersByTimeAsync(0);
-      expect(mocks.webContentsSend).toHaveBeenCalledWith('updater:blocked', `translated:${SIGNATURE_TEXT}`);
+      expect(blockedMessages()).toEqual([`translated:${SIGNATURE_TEXT}`]);
 
       consoleLogSpy.mockRestore();
     });
 
-    // Two toasts stacking would bury the first fix; the latch must span both blocked causes.
-    it('shares one toast between a signature refusal and a read-only volume, signature first', async () => {
+    // The page shows one reason at a time, the latest the updater met.
+    it('shows the read-only volume after a signature refusal, and files only the refusal', async () => {
       const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       const errorListener = getRegisteredListener('error');
       errorListener(signatureFailure('update.1VC5jWG'));
       await vi.advanceTimersByTimeAsync(0);
       errorListener(readOnlyFailure());
 
-      expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
-      expect(mocks.webContentsSend).toHaveBeenCalledWith('updater:blocked', SIGNATURE_TEXT);
+      expect(blockedMessages()).toEqual([SIGNATURE_TEXT, READ_ONLY_TEXT]);
+      expect(getUpdateStatus().blocked?.message).toBe(READ_ONLY_TEXT);
       // Only the signature refusal is filed.
       expect(mocks.reportHandledError).toHaveBeenCalledTimes(1);
       consoleLogSpy.mockRestore();
     });
 
-    // The reverse order must keep the first message the user already read.
-    it('shares one toast between a read-only volume and a signature refusal, read-only first', async () => {
+    it('shows the signature refusal after a read-only volume, and still files it', async () => {
       const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       const errorListener = getRegisteredListener('error');
       errorListener(readOnlyFailure());
       errorListener(signatureFailure('update.1VC5jWG'));
       await vi.advanceTimersByTimeAsync(0);
 
-      expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
-      expect(mocks.webContentsSend).toHaveBeenCalledWith('updater:blocked', READ_ONLY_TEXT);
-      // The signature error is still filed even though it did not toast.
+      expect(blockedMessages()).toEqual([READ_ONLY_TEXT, SIGNATURE_TEXT]);
       expect(mocks.reportHandledError).toHaveBeenCalledTimes(1);
       consoleLogSpy.mockRestore();
     });
@@ -1186,7 +1165,7 @@ describe("autoUpdater.on('error') listener", () => {
     );
     // A prerelease build asking for a channel we do not publish is that
     // build's normal state; there is nothing to tell its user.
-    expect(mocks.webContentsSend).not.toHaveBeenCalled();
+    expect(blockedMessages()).toEqual([]);
 
     consoleLogSpy.mockRestore();
   });
@@ -1343,8 +1322,7 @@ describe("autoUpdater.on('error') listener", () => {
 
     // The emit beat the flag, so the error was classified rather than dropped.
     expect(mocks.trackEvent).toHaveBeenCalledTimes(1);
-    expect(mocks.webContentsSend).toHaveBeenCalledTimes(1);
-    expect(mocks.webContentsSend.mock.calls[0][0]).toBe('updater:blocked');
+    expect(blockedMessages()).toEqual(['Move Kangentic to Applications to keep it updated.']);
 
     consoleLogSpy.mockRestore();
     consoleErrorSpy.mockRestore();

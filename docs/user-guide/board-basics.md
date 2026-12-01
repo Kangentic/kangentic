@@ -132,7 +132,7 @@ The app rail runs down the left edge of the window, beside the sidebar. Each ite
 | **Monitor** | Opens the [Agent Monitor](agent-monitor.md#agent-monitor). |
 | **Graph** | Opens the [Knowledge Graph](knowledge-graph.md#knowledge-graph). |
 | **Usage** | Opens [Usage Stats](agent-monitor.md#usage-stats-dashboard). |
-| **Update** | Opens the release notes of an update that is ready to install. It shows only while one waits. |
+| **Update** | Opens the Updates page: the update status, Restart to update or Check for updates, and the release notes. Always there; its cloud shows the status, and turns blue once an update is ready. |
 | **News** | Opens [Announcements](#announcements). Its badge counts the ones you have not read. |
 | **Settings** | Opens [Settings](settings.md). |
 

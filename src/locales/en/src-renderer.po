@@ -316,6 +316,10 @@ msgstr "#{displayId} stays in To Do. {reason}"
 msgid "A check or build failed as of the last PR refresh"
 msgstr "A check or build failed as of the last PR refresh"
 
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "A new update to Kangentic is available"
+msgstr "A new update to Kangentic is available"
+
 #: src/renderer/App.tsx
 msgid "A project"
 msgstr "A project"
@@ -1293,10 +1297,6 @@ msgctxt "Action"
 msgid "Restart"
 msgstr "Restart"
 
-#: src/renderer/stores/updater-store.ts
-msgid "Restart to update"
-msgstr "Restart to update"
-
 #: src/renderer/App.tsx
 msgid "Resume now follows the agent's new conversation."
 msgstr "Resume now follows the agent's new conversation."
@@ -1362,6 +1362,18 @@ msgstr "Save changes before closing?"
 #: src/renderer/hooks/useDescriptionMentions.ts
 msgid "Searching files and folders..."
 msgstr "Searching files and folders..."
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See update"
+msgstr "See update"
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See what changed in this release."
+msgstr "See what changed in this release."
+
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "See what changed since v{previousVersion}."
+msgstr "See what changed since v{previousVersion}."
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Session"
@@ -1604,15 +1616,11 @@ msgstr "Unknown"
 msgid "Unknown error"
 msgstr "Unknown error"
 
-#: src/renderer/stores/updater-store.ts
-msgid "Update ready"
-msgstr "Update ready"
+#: src/renderer/hooks/useUpdateToasts.ts
+msgid "Updated to v{version}"
+msgstr "Updated to v{version}"
 
-#: src/renderer/App.tsx
-msgid "Updates blocked"
-msgstr "Updates blocked"
-
-#: src/renderer/stores/updater-store.ts
+#: src/renderer/hooks/useUpdateToasts.ts
 msgid "Version {version} is ready to install."
 msgstr "Version {version} is ready to install."
 

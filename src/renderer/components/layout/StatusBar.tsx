@@ -9,7 +9,6 @@ import { useUpdaterStore } from '../../stores/updater-store';
 import { DEFAULT_AGENT } from '../../../shared/types';
 import { Pill } from '../Pill';
 import { Tooltip } from '../Tooltip';
-import { bakedReleaseNotes } from '../../lib/baked-release-notes';
 
 /**
  * Bottom status bar: agents/queued/tasks counts, agent-not-found warning, and
@@ -26,8 +25,7 @@ export function StatusBar() {
   const currentProject = useProjectStore((s) => s.currentProject);
   const agentEntry = useConfigStore((s) =>
     s.agentList.find((agent) => agent.name === (currentProject?.default_agent ?? DEFAULT_AGENT)));
-  const openWhatsNewAction = useUpdaterStore((s) => s.openWhatsNew);
-  const openWhatsNew = () => openWhatsNewAction({ autoOpened: false });
+  const openUpdatesPage = useUpdaterStore((s) => s.openPage);
 
   // A workflow's own agent lives only in the Workflows view, so it is not counted here.
   const projectSessions = allSessions.filter((s) => s.projectId === currentProject?.id && !s.workflowId);
@@ -78,22 +76,17 @@ export function StatusBar() {
           <span className="text-red-400" data-testid="agent-not-found"><Trans>{agentName} not found</Trans></span>
         )}
         {appVersion && (
-          // Passing `onClick` makes Pill render a real <button> with
-          // `cursor-pointer`, which is what keeps this from also light-dismissing
-          // an open task window (see the data-dismiss-layer note above).
-          // `undefined` when the build has no notes leaves it a plain <span>: a
-          // clickable pill that opens an empty dialog is worse than a static one -
-          // and a static one correctly reads as dead space that dismisses.
-          // Tooltip adds no click to a child without one, so the span survives
-          // the wrap, and its empty label shows nothing.
-          <Tooltip label={bakedReleaseNotes ? t`What's new in v${appVersion}` : ''}>
+          // Opens the Updates page (task #1264), which lists this version's
+          // notes and the releases around it. Passing `onClick` makes Pill render
+          // a real <button> with `cursor-pointer`, which is what keeps this from
+          // also light-dismissing an open task window (see the data-dismiss-layer
+          // note above).
+          <Tooltip label={t`Release notes for v${appVersion}`}>
             <Pill
               size="sm"
-              onClick={bakedReleaseNotes ? openWhatsNew : undefined}
+              onClick={openUpdatesPage}
               data-testid="status-bar-version-pill"
-              className={`border border-edge text-fg-muted${
-                bakedReleaseNotes ? ' hover:text-fg-secondary hover:border-fg-faint transition-colors' : ''
-              }`}
+              className="border border-edge text-fg-muted hover:text-fg-secondary hover:border-fg-faint transition-colors"
             >
               <Trans>v{appVersion}</Trans>
             </Pill>
