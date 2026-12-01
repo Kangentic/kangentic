@@ -4777,7 +4777,7 @@ export class SessionManager extends EventEmitter {
         if (this.registry.get(sessionId) !== session || !this.awaitsLaunchStart(session)) return;
         const outputClass = classifySessionOutput(session, rawScrollback);
         // Kept for a quit, which cannot read the ring (`abandonedLaunchTags`, Sentry DESKTOP-2N).
-        session.launchOutputSeen = { outputClass, detailTags: launchOutputDetailTags(rawScrollback, outputClass, session.agentParser) };
+        session.launchOutputSeen = { outputClass, detailTags: launchOutputDetailTags(rawScrollback, outputClass, session.agentParser, session.typedLine) };
         if (!isIdentifiedFailureClass(outputClass)) return;
         session.launchFailureIdentifiedAt = Date.now();
         if (this.judgesByIdentifiedOutput(session)) {

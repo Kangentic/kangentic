@@ -206,6 +206,14 @@ export interface ManagedSession {
   launchOutputSeen?: { outputClass: LaunchOutputClass; detailTags: Readonly<Record<string, string>> };
   /** Bytes the spawn typed into the shell, its Enter included; null with no command. */
   typedLineBytes?: number | null;
+  /**
+   * The line the spawn typed into a local shell, without its Enter; null with no
+   * command or when the line sources a launcher file instead of carrying the
+   * command. It holds the task's prompt, so it is main-side only, like
+   * `launcherPath`: a launch report compares a term the shell could not run with
+   * it (`unrecognized_term`) and sends only that word, never the line.
+   */
+  typedLine?: string | null;
   /** The typed line sourced a launcher file instead of carrying the command. */
   launcherUsed?: boolean;
   /**

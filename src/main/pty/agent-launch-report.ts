@@ -843,7 +843,7 @@ function batchShimReportTagsOf(session: ManagedSession): Record<string, string> 
  */
 function classifiedOutputOf(session: ManagedSession, rawScrollback: string): { outputClass: LaunchOutputClass; readTags: LaunchTags } {
   const outputClass = classifySessionOutput(session, rawScrollback);
-  return { outputClass, readTags: launchOutputDetailTags(rawScrollback, outputClass, session.agentParser) };
+  return { outputClass, readTags: launchOutputDetailTags(rawScrollback, outputClass, session.agentParser, session.typedLine) };
 }
 
 /** What `reportSessionLaunchFailure` takes. */
@@ -1179,11 +1179,12 @@ function isAgentStartupScreen(value: string | undefined): value is AgentStartupS
 }
 
 /**
- * The screen a late id waited behind, when it explains the wait: the window's
- * output names a startup screen, no prompt had reached the agent by then, and the
- * adapter says the screen waits on the user and is none Kangentic tries to stop
- * (`startupScreenWaitsOnUser`). Codex's model migration notice is the one there
- * is (Sentry DESKTOP-4C). Null for anything else, which still reports.
+ * The screen a late or missing id waited behind, when it explains the wait: the
+ * window's output names a startup screen, no prompt had reached the agent by then,
+ * and the adapter says the screen waits on the user and is none Kangentic tries to
+ * stop (`startupScreenWaitsOnUser`). Codex's model migration notice is the one
+ * there is (Sentry DESKTOP-4C late, DESKTOP-36 never on 0.66.0). Null for anything
+ * else, which still reports.
  */
 function screenWaitingOnUser(session: ManagedSession, print: ClassifiedPrint, promptAtWindow: boolean): AgentStartupScreen | null {
   if (promptAtWindow || print.outputClass !== 'startup_screen') return null;
@@ -1496,6 +1497,11 @@ function classifiedPrintOf(session: ManagedSession, output: PrintedOutput): Clas
  * failure (`isIdentifiedFailureClass`) with a store not `present` sends it to the
  * launch report the same way, and anything else files the capture report with
  * `output_class` and the exit facts.
+ *
+ * Every other session, late or never captured, files with what it had printed by
+ * the window (`printAtWindow`) as `output_class`, and sends nothing when that was
+ * a screen waiting on its user (`screenWaitingOnUser`) that, for a never-captured
+ * one, no key and no command of Kangentic's reached.
  */
 export function reportSessionIdCaptureOutcome(
   sessionId: string,
@@ -1615,23 +1621,28 @@ export function reportSessionIdCaptureOutcome(
       reportExitedWithNoConversation(session, captureTags, classified);
       return;
     }
-    if (!mayBeDeathAtStart && outcome.kind === 'late') {
+    if (!mayBeDeathAtStart) {
       // What was on screen at the window, which tells a screen that waited on the
-      // user from a hook that ran late (Sentry DESKTOP-4C could not say).
+      // user from a hook that ran late (Sentry DESKTOP-4C could not say), and a
+      // session that never got past one from a missed capture (DESKTOP-36 on
+      // 0.66.0 sent neither). The window's read, since a removed row has no ring.
       void pending.printAtWindow.then((print) => {
         if (isShuttingDown()) return;
-        const waitingScreen = screenWaitingOnUser(session, print, pending.promptAtWindow);
+        // A never-captured session someone typed into, or Kangentic typed a command
+        // into (a typed opening, a column's command), had its screen answered or its
+        // prompt lost into it, so its missing id is a real miss. A late id behind an
+        // answered screen is the usual shape of the wait. Read off the tags the
+        // report would carry, so the drop and the report agree on what was typed.
+        const typedPastScreen = outcome.kind === 'never' && (captureTags.user_input === 'yes' || captureTags.system_submit === 'yes');
+        const waitingScreen = typedPastScreen ? null : screenWaitingOnUser(session, print, pending.promptAtWindow);
         if (waitingScreen) {
           // The local log still says so: the agent waited on its user at a screen, and no event will.
-          console.warn(`[session-manager] ${pending.agent} gave its session ID late for session ${sessionId.slice(0, 8)}: it waited on a ${waitingScreen} screen before its first turn, so nothing is reported.`);
+          const gave = outcome.kind === 'late' ? 'gave its session ID late' : 'gave no session ID';
+          console.warn(`[session-manager] ${pending.agent} ${gave} for session ${sessionId.slice(0, 8)}: it waited on a ${waitingScreen} screen before its first turn, so nothing is reported.`);
           return;
         }
         sendCaptureReport({ ...captureTags, output_class: print.outputClass, ...print.readTags }, idStore);
       });
-      return;
-    }
-    if (!mayBeDeathAtStart) {
-      sendCaptureReport(captureTags, idStore);
       return;
     }
     // One the minute missed waits for what it printed: output that names a

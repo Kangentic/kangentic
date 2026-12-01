@@ -574,6 +574,8 @@ describe('session id not captured', () => {
       login: 'unknown',
       node_on_path: 'yes',
       hook_load: 'unknown',
+      // What the window read: nothing here hands the report a reader.
+      output_class: 'not_read',
     });
   });
 

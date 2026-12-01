@@ -11,6 +11,7 @@
 import type { UserSetupFailure } from '../../shared/user-configuration-error';
 import type { AgentParser } from '../../shared/types';
 import { readableTerminalText } from '../../shared/ansi-strip';
+import { buildSpawnClearPrelude } from '../../shared/paths';
 import { FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf } from '../agent/shared/user-setup-failure';
 import { DESIGNATION_ESCAPE, findSpawnHandoffClear, spawnClearShapeOf } from './buffer/spawn-handoff';
 
@@ -81,6 +82,18 @@ export function isLaunchOutputClass(value: string): value is LaunchOutputClass {
   return Object.hasOwn(LAUNCH_OUTPUT_CLASSES, value);
 }
 
+/**
+ * The `command_not_found` lines that quote the term the shell could not run, the
+ * term as their first group. cmd: `'claude' is not recognized as an internal or
+ * external command,`. PowerShell 7: `&: The term 'C:\...\claude.exe' is not
+ * recognized as a name of a cmdlet, ...`; Windows PowerShell 5.1 puts a space
+ * before the colon. Each one shared with `OUTPUT_SHAPES`, so the class and the
+ * term are read off the same line (`tests/fixtures/launch-output-captures.json`).
+ */
+const CMD_UNRECOGNIZED_TERM = /^'([^']+)' is not recognized as an internal or external command/;
+const POWERSHELL_UNRECOGNIZED_TERM = /^[^:]+\s?: The term '([^']+)' is not recognized/;
+const QUOTED_TERM_SHAPES: readonly RegExp[] = [CMD_UNRECOGNIZED_TERM, POWERSHELL_UNRECOGNIZED_TERM];
+
 const LINE_TOO_LONG_SENTENCES: readonly RegExp[] = [
   /^The input line is too long\.$/,
   /^The command line is too long\.$/,
@@ -131,9 +144,9 @@ const OUTPUT_SHAPES: ReadonlyArray<{ outputClass: LaunchOutputClass; shapes: rea
       // bash, dash: `bash: claude: command not found`, `sh: 1: claude: not found`
       /^(?:[\w./-]*\/)?[a-z]*sh:\s(?:line \d+:\s)?(?:\d+:\s)?[^:]+:\s(?:command )?not found$/,
       // cmd
-      /^'[^']+' is not recognized as an internal or external command/,
+      CMD_UNRECOGNIZED_TERM,
       // PowerShell
-      /^[^:]+\s?: The term '[^']+' is not recognized/,
+      POWERSHELL_UNRECOGNIZED_TERM,
       // fish
       /^fish: Unknown command/,
       // nushell
@@ -380,17 +393,103 @@ export function otherFromOf(rawScrollback: string): OtherFrom {
 }
 
 /**
+ * Where in the typed line the term a shell could not run came from, for a
+ * `command_not_found` from PowerShell or cmd, which quote it. Sentry DESKTOP-3Q
+ * could not say, with the head present on disk.
+ *
+ * - `head`: the term is the command the line runs, whole.
+ * - `head_tail`: the head with characters lost from its front.
+ * - `line_piece`: a piece of the line after the head, as when the line reached
+ *   the shell split in two.
+ * - `other`: none of the line's text.
+ *
+ * Measured on PowerShell 7.7 and 5.1: the line quotes every head, and a front
+ * loss that cuts into the quote leaves one open, so PowerShell waits at `>>` or
+ * prints a ParserError and names no term. A loss inside `Clear-Host` names that
+ * word and then runs the head anyway. So `head_tail` takes an unquoted head.
+ */
+export type UnrecognizedTerm = 'head' | 'head_tail' | 'line_piece' | 'other';
+
+/** The clear preludes a PowerShell or cmd line opens with (`buildSpawnClearPrelude`). */
+const WINDOWS_CLEAR_PRELUDES: readonly string[] = [buildSpawnClearPrelude('powershell'), buildSpawnClearPrelude('cmd.exe')];
+
+/**
+ * The term the newest line that decides the class quotes, or null when that line
+ * quotes none (a POSIX shell's, fish's, nushell's) or no line decides it.
+ */
+function quotedTermOf(rawScrollback: string): string | null {
+  for (const line of finalLinesOf(rawScrollback)) {
+    for (const shape of QUOTED_TERM_SHAPES) {
+      const quoted = shape.exec(line);
+      // cmd can quote the term inside the double quotes it was typed in
+      // (`'"C:\...\claude.exe"' is not recognized`), which the head's text has not.
+      if (quoted) return quoted[1].replace(/^"+|"+$/g, '');
+    }
+    if (OUTPUT_SHAPES.some(({ shapes }) => shapes.some((shape) => shape.test(line)))) return null;
+  }
+  return null;
+}
+
+/**
+ * The program a PowerShell or cmd typed line runs, unquoted, and where it ends in
+ * the line. After the clear prelude and PowerShell's `&`. A Windows path holds no
+ * `"`, so a double-quoted head ends at the next one. A single-quoted head is
+ * PowerShell's, whose apostrophe is `''`.
+ */
+function typedLineHeadOf(typedLine: string): { text: string; end: number } | null {
+  const prelude = WINDOWS_CLEAR_PRELUDES.find((candidate) => typedLine.startsWith(candidate)) ?? '';
+  let start = prelude.length;
+  const callOperator = /^&\s+/.exec(typedLine.slice(start));
+  if (callOperator) start += callOperator[0].length;
+  const quote = typedLine[start];
+  if (quote === '"') {
+    const closing = typedLine.indexOf('"', start + 1);
+    return closing === -1 ? null : { text: typedLine.slice(start + 1, closing), end: closing + 1 };
+  }
+  if (quote === "'") {
+    const quoted = /^'((?:[^']|'')*)'/.exec(typedLine.slice(start));
+    return quoted ? { text: quoted[1].replaceAll("''", "'"), end: start + quoted[0].length } : null;
+  }
+  const bare = /^\S+/.exec(typedLine.slice(start));
+  return bare ? { text: bare[0], end: start + bare[0].length } : null;
+}
+
+/**
+ * Compare the term a shell could not run with the line that was typed, here on
+ * the machine. Only the word leaves: the line holds the task's prompt. Null when
+ * the output quotes no term or there is no typed line to compare with.
+ */
+export function unrecognizedTermOf(rawScrollback: string, typedLine: string | null | undefined): UnrecognizedTerm | null {
+  if (!typedLine) return null;
+  const term = quotedTermOf(rawScrollback);
+  if (!term) return null;
+  const head = typedLineHeadOf(typedLine);
+  if (head && term === head.text) return 'head';
+  // Found after the head before read as its tail: a split can start a piece at
+  // any byte, so a short piece (`e` of `--permission-mode`) may also end the head.
+  if (typedLine.indexOf(term, head?.end ?? 0) !== -1) return 'line_piece';
+  return head && head.text.endsWith(term) ? 'head_tail' : 'other';
+}
+
+/**
  * The tags a launch's class adds, read from the same output: `other_from` and
- * `clear_shape` (`spawnClearShapeOf`) for output that named no cause, and
- * `startup_screen` for the screen a launch stopped at. Fixed words only.
+ * `clear_shape` (`spawnClearShapeOf`) for output that named no cause,
+ * `startup_screen` for the screen a launch stopped at, and `unrecognized_term`
+ * for a term PowerShell or cmd could not run, against `typedLine` (main's copy of
+ * what the spawn typed, never sent). Fixed words only.
  */
 export function launchOutputDetailTags(
   rawScrollback: string,
   outputClass: LaunchOutputClass,
   agentParser?: AgentParser,
+  typedLine?: string | null,
 ): Record<string, string> {
   if (outputClass === 'other') {
     return { other_from: otherFromOf(rawScrollback), clear_shape: spawnClearShapeOf(rawScrollback) };
+  }
+  if (outputClass === 'command_not_found') {
+    const unrecognizedTerm = unrecognizedTermOf(rawScrollback, typedLine);
+    return unrecognizedTerm ? { unrecognized_term: unrecognizedTerm } : {};
   }
   if (outputClass === 'startup_screen') {
     const screen = agentParser?.namesStartupScreen?.(rawScrollback);

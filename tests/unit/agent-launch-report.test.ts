@@ -60,7 +60,7 @@ import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapt
 import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { AntigravityAdapter } from '../../src/main/agent/adapters/antigravity/antigravity-adapter';
-import { otherFromOf } from '../../src/main/pty/launch-output-class';
+import { launchOutputDetailTags, otherFromOf, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
 import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';
@@ -799,6 +799,84 @@ describe('reportSessionLaunchFailure', () => {
   // `output_class=other`, and a shell refusing the typed line reads the same as
   // an agent that started and left. Only the shell's own error record tells them
   // apart, and only a fixed word leaves.
+  // Sentry DESKTOP-3Q on 0.66.0: PowerShell said a term was not recognized with the
+  // head present on disk, and the report could not say which term. The captures are
+  // real PowerShell 7.7, 5.1 and cmd output (`tests/fixtures/launch-output-captures.json`).
+  describe('a term PowerShell or cmd could not run', () => {
+    const typedLines = launchCaptures.windowsTermTypedLines;
+
+    it.each([
+      { label: 'PowerShell 7 missing its head', output: launchCaptures.pwsh7MissingHead, typedLine: typedLines.pwsh7MissingHead, word: 'head' },
+      { label: 'PowerShell 5.1 missing its head, its error wrapped', output: launchCaptures.powershell51MissingHead, typedLine: typedLines.powershell51MissingHead, word: 'head' },
+      { label: 'cmd missing a bare head', output: launchCaptures.cmdMissingBareHead, typedLine: typedLines.cmdMissingBareHead, word: 'head' },
+      { label: 'PowerShell 7 given the head with its front lost', output: launchCaptures.pwsh7BareHeadFrontLost, typedLine: typedLines.pwsh7BareHeadFrontLost, word: 'head_tail' },
+      { label: 'PowerShell 7 given the line in two pieces', output: launchCaptures.pwsh7SplitLine, typedLine: typedLines.pwsh7SplitLine, word: 'line_piece' },
+      { label: 'PowerShell 5.1 given the line in two pieces', output: launchCaptures.powershell51SplitLine, typedLine: typedLines.powershell51SplitLine, word: 'line_piece' },
+      {
+        label: 'a term none of the typed line holds',
+        output: launchCaptures.pwsh7MissingHead,
+        typedLine: 'Clear-Host; & "C:\\Program Files\\Agent\\agent.exe" --permission-mode auto "Fix the export button on the invoices page"',
+        word: 'other',
+      },
+    ])('says $word for $label', ({ output, typedLine, word }) => {
+      expect(classifyLaunchOutput(output)).toBe('command_not_found');
+      expect(unrecognizedTermOf(output, typedLine)).toBe(word);
+      expect(launchOutputDetailTags(output, 'command_not_found', undefined, typedLine)).toEqual({ unrecognized_term: word });
+    });
+
+    it('reads a single-quoted head the way it reads a double-quoted one', () => {
+      const output = "&: The term 'C:\\Users\\dev\\agent\\claude.exe' is not recognized as a name of a cmdlet.\r\n";
+      expect(unrecognizedTermOf(output, "Clear-Host; & 'C:\\Users\\dev\\agent\\claude.exe' --x")).toBe('head');
+      expect(unrecognizedTermOf(output, "Clear-Host; & 'D:\\C:\\Users\\dev\\agent\\claude.exe' --x")).toBe('head_tail');
+    });
+
+    const POWERSHELL_TERM = (term: string): string =>
+      `${term}: The term '${term}' is not recognized as a name of a cmdlet, function, script file, or executable program.\r\n`;
+
+    it('reads a piece of a line whose double-quoted head never closes as a line piece, and a stranger as other', () => {
+      const typedLine = 'Clear-Host; & "C:\\Users\\dev\\agent\\claude.exe --x auto';
+      expect(unrecognizedTermOf(POWERSHELL_TERM('auto'), typedLine)).toBe('line_piece');
+      expect(unrecognizedTermOf(POWERSHELL_TERM('nothere'), typedLine)).toBe('other');
+    });
+
+    it('reads a cmd term that carries the double quotes it was typed in as the head', () => {
+      const output = '\'"C:\\Users\\dev\\agent\\claude.exe"\' is not recognized as an internal or external command,\r\noperable program or batch file.\r\n';
+      expect(unrecognizedTermOf(output, 'cls & "C:\\Users\\dev\\agent\\claude.exe" --x')).toBe('head');
+    });
+
+    it('reads a short piece that also ends the head as a line piece, not a tail of the head', () => {
+      const typedLine = 'Clear-Host; & "C:\\Users\\dev\\agent\\claude.exe" --permission-mode auto';
+      expect(unrecognizedTermOf(POWERSHELL_TERM('e'), typedLine)).toBe('line_piece');
+    });
+
+    it('reads a term found only inside the head as other', () => {
+      expect(unrecognizedTermOf(POWERSHELL_TERM('agent'), 'Clear-Host; & "C:\\Users\\dev\\agent\\claude.exe" --x')).toBe('other');
+    });
+
+    it('adds nothing for a shell that does not quote the term, with no typed line, or for a cmd head in a missing folder', () => {
+      expect(unrecognizedTermOf('zsh: command not found: claude\r\n', 'clear; claude --x')).toBeNull();
+      expect(unrecognizedTermOf(launchCaptures.pwsh7MissingHead, null)).toBeNull();
+      expect(launchOutputDetailTags(launchCaptures.pwsh7MissingHead, 'command_not_found')).toEqual({});
+      // cmd says "cannot find the path" when the head's folder is missing too, which is another class.
+      expect(classifyLaunchOutput(launchCaptures.cmdMissingQuotedHead)).toBe('no_such_file');
+      expect(launchOutputDetailTags(launchCaptures.cmdMissingQuotedHead, 'no_such_file', undefined, typedLines.cmdMissingQuotedHead)).toEqual({});
+    });
+
+    it('sends the word from a never-started launch, and nothing of the term or the line', async () => {
+      const typedLine = typedLines.pwsh7MissingHead;
+      reportSessionLaunchFailure({
+        session: session({ shell: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', typedLine, agentCliPath: null }),
+        stage: 'never_started',
+        readOutput: async () => launchCaptures.pwsh7MissingHead,
+      });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      const tags = reportHandledError.mock.calls[0][1];
+      expect(tags).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'head' });
+      const sent = JSON.stringify(reportHandledError.mock.calls[0]);
+      for (const piece of ['claude.exe', '.local', 'invoices', '6f1d7c2e']) expect(sent).not.toContain(piece);
+    });
+  });
+
   describe('output that named no cause', () => {
     const POWERSHELL_PARSER_ERROR = [
       '$ claude --resume Acme-migration-token',
@@ -1243,6 +1321,8 @@ describe('the session id capture reports', () => {
       login: 'unknown',
       node_on_path: 'yes',
       hook_load: 'unknown',
+      // No reader was given, so the window had nothing to read.
+      output_class: 'not_read',
     });
     expect(contexts).toEqual({});
     expect(fingerprint).toEqual(['agent-session-id-not-captured', 'codex']);
@@ -2866,6 +2946,25 @@ describe('the session id capture reports', () => {
         }
       });
 
+      // A late id is dropped behind the screen even when something was typed: the
+      // typed input is only a reason to send a never-captured id.
+      it.each([
+        { label: 'a user typed', overrides: { hasUserInput: true } },
+        { label: 'Kangentic typed a command', overrides: { hasSystemSubmit: true } },
+      ])('sends nothing for a late id behind the screen when $label', async ({ overrides }) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+          const typedPast = session({ resuming: false, ...codexSession, ...overrides });
+          noteSessionIdCaptureWindowPassed(typedPast, null, null, null, { readOutput: async () => migrationScreen });
+          reportSessionIdCaptureOutcome(typedPast.id, lateByHook, 'running');
+          await flushReportChain();
+          expect(reportHandledError).not.toHaveBeenCalled();
+          expect(warn).toHaveBeenCalledWith(expect.stringMatching(/gave its session ID late .*waited on a model_migration screen/));
+        } finally {
+          warn.mockRestore();
+        }
+      });
+
       it('still sends one whose prompt had reached the agent by the window', async () => {
         await settle({ ...codexSession, promptObservedAt: STARTED_AT_MS + 2_000 }, lateByHook, null, { readOutput: async () => migrationScreen });
         expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'startup_screen', startup_screen: 'model_migration' });
@@ -2898,6 +2997,105 @@ describe('the session id capture reports', () => {
         );
         expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'startup_screen', startup_screen: 'trust_prompt' });
       });
+    });
+  });
+
+  // Sentry DESKTOP-36 on 0.66.0: a board Codex 0.172.0 with its prompt on the
+  // command line drew its TUI, ran no hook for one to five minutes, nobody typed,
+  // and it was suspended. The never-captured report past the minute said nothing
+  // of the screen, so whether a startup screen held it could not be told.
+  describe('a never-captured id with what the window showed', () => {
+    const codex = new CodexAdapter();
+    /** Codex 0.172.0's model migration notice, drawn a row at a time (`codex-startup-failure.test.ts`). */
+    const migrationScreen = '\x1b[?1049h\x1b[2;3HCodex just got an upgrade. Introducing GPT New.\x1b[3;3H› 1. Try new model\x1b[4;3H  2. Use existing model\x1b[5;3Henter/esc confirm · ctrl + c quit';
+    /** Codex's folder trust prompt, drawn a row at a time (`codex-startup-failure.test.ts`). */
+    const trustScreen = '\x1b[?1049h\x1b[2;3HFolder access\x1b[3;3HC:\\Users\\dev\\repo\x1b[4;3HTrust this folder? Codex can read, edit, and run files\x1b[5;3Hhere, subject to your permission settings.\x1b[6;3H› 1. Trust and continue\x1b[7;3H  2. Quit';
+    /** The event's facts: a board Codex, prompt on the command line, drawn and running, suspended. */
+    const desktop36Session: Partial<ManagedSession> = {
+      agentName: 'codex',
+      agentCliVersion: '0.172.0 (Codex CLI)',
+      agentParser: codex as unknown as AgentParser,
+      resuming: false,
+      openingPrompt: 'command_line',
+      firstOutputAt: STARTED_AT_MS + 900,
+      agentRanAt: STARTED_AT_MS + 1_200,
+      agentRanBy: 'alt_screen',
+    };
+
+    /** The session past the window, then its never-captured outcome, suspended with no store. */
+    function settleNever(overrides: Partial<ManagedSession>, readOutput: (() => Promise<string>) | undefined): void {
+      const pastWindow = session({ ...desktop36Session, ...overrides });
+      noteSessionIdCaptureWindowPassed(pastWindow, async () => 'absent', null, null, readOutput ? { readOutput } : {});
+      reportSessionIdCaptureOutcome(pastWindow.id, never, 'suspended');
+    }
+
+    it('sends nothing for one held at a screen nothing of ours stops, and keeps the agent\'s report', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      settleNever({}, async () => migrationScreen);
+      await flushReportChain();
+      expect(reportHandledError).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/gave no session ID .*waited on a model_migration screen/));
+
+      // The drop spent no report: the next one with plain output still sends.
+      settleNever({ id: 'session-2-long-id' }, async () => 'Ready.\r\n');
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent: 'codex', output_class: 'other' });
+    });
+
+    it('sends a screen Kangentic\'s own trust write exists to stop, and names it', async () => {
+      settleNever({}, async () => trustScreen);
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      const [error, eventTags] = reportHandledError.mock.calls[0];
+      expect((error as Error).name).toBe('AgentSessionIdNotCapturedError');
+      expect(eventTags).toMatchObject({
+        settled_by: 'removed',
+        session_status: 'suspended',
+        opening_prompt: 'command_line',
+        id_store: 'absent',
+        output_class: 'startup_screen',
+        startup_screen: 'trust_prompt',
+      });
+    });
+
+    it('still sends one held at the migration screen when someone typed past it', async () => {
+      settleNever({ hasUserInput: true }, async () => migrationScreen);
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ user_input: 'yes', output_class: 'startup_screen', startup_screen: 'model_migration' });
+    });
+
+    // A typed opening or a column's command reaches the screen as a key would.
+    it('still sends one held at the migration screen when Kangentic typed a command into it', async () => {
+      settleNever({ hasSystemSubmit: true }, async () => migrationScreen);
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ system_submit: 'yes', output_class: 'startup_screen', startup_screen: 'model_migration' });
+    });
+
+    it('sends nothing when the quit starts while the window\'s print is still being read', async () => {
+      let answer: (text: string) => void = () => undefined;
+      try {
+        settleNever({}, () => new Promise<string>((resolve) => { answer = resolve; }));
+        // Past the evidence waits, so only the window's print is outstanding.
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+        shuttingDown.value = true;
+        answer('Ready.\r\n');
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      } finally {
+        shuttingDown.value = false;
+      }
+
+      // The same flow with no quit does send, so the silence above is the quit's.
+      let answerControl: (text: string) => void = () => undefined;
+      settleNever({ id: 'session-2-long-id' }, () => new Promise<string>((resolve) => { answerControl = resolve; }));
+      answerControl('Ready.\r\n');
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+    });
+
+    it('says not_read for a session that had printed nothing by the window', async () => {
+      settleNever({}, undefined);
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'not_read' });
     });
   });
 
