@@ -2,7 +2,7 @@
 
 <!-- releases -->
 
-## [Unreleased]
+## [protocol-v0.32.0] - 2026-12-01
 
 Lets a phone send a photo or file to the desktop, then paste it into a running
 agent the way a desktop drop does, or store it on a task from New task and Edit
@@ -28,7 +28,10 @@ gains `attachment-too-large`, `upload-out-of-order`, `unknown-upload`,
 encoding leaves instead of dropping its last character.
 
 ### Features
-- Upload files from the phone into a running agent or onto a task
+- Upload files from the phone into a running agent or onto a task (fdf29eb27)
+
+### Other
+- Label the upload verb 0.32.0 in the package's comments (c93e5985c)
 
 ## [protocol-v0.31.0] - 2026-12-01
 
