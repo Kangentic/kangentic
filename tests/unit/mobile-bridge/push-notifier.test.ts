@@ -1592,6 +1592,172 @@ describe('PushNotifier', () => {
       expect(clearBodies()).toHaveLength(0);
     });
 
+    /**
+     * With Stay connected the backgrounded app keeps its channel for up to 5
+     * minutes and posts the alert itself, so the desktop sends no push. It still
+     * records the alert, or a task closed at the desk after the channel drops
+     * would leave that alert on the phone until the app is opened.
+     */
+    describe('a device connected when the alert is due', () => {
+      const STAY_CONNECTED_WINDOW_MS = 5 * 60_000;
+
+      function connect(): void {
+        fakeSessions.set('device-1', { connectionState: 'connected' });
+      }
+
+      function disconnect(): void {
+        fakeSessions.set('device-1', { connectionState: 'offline' });
+      }
+
+      it('gets no push, and a move to Done after its channel closes clears the alert it posted itself', async () => {
+        listRegistrations = vi.fn(() => [ANDROID_CLEARS]);
+        buildClearingNotifier();
+        connect();
+        await settleTurn('sess-1');
+        expect(sealSpy).not.toHaveBeenCalled();
+        expect(fetchImpl).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(STAY_CONNECTED_WINDOW_MS);
+        disconnect();
+        readTaskPlacement.mockReturnValue({ swimlaneId: 'lane-done', archived: true, lastMoveOrigin: null });
+        const resolvedAt = Date.now();
+        emitTaskUpdated();
+        await vi.advanceTimersByTimeAsync(EXPECTED_COALESCE_MS);
+
+        const [clearBody] = clearBodies();
+        // Bounded by the resolution, so it covers the phone's alert whatever
+        // `at` it was stamped with before the move.
+        expect(openedClears(clearBody)).toEqual([
+          { category: 'turn-complete', projectId: TASK_CONTEXT.projectId, taskId: TASK_CONTEXT.taskId, sessionId: 'sess-1', notifiedAt: resolvedAt },
+        ]);
+      });
+
+      it('covers a later prompt the phone re-posted inside the same permission stretch', async () => {
+        listRegistrations = vi.fn(() => [ANDROID_CLEARS]);
+        buildClearingNotifier();
+        connect();
+        await promptAndNotify();
+        // The phone posts again for a second prompt 40s later. That alert is
+        // stamped with the change's `at`, and the desktop records nothing new.
+        await vi.advanceTimersByTimeAsync(40_000);
+        const secondPromptAt = Date.now();
+
+        disconnect();
+        const resolvedAt = Date.now();
+        sessionManager.emit('activity', 'sess-1', 'thinking', { kind: 'turn-active' });
+        await vi.advanceTimersByTimeAsync(EXPECTED_COALESCE_MS);
+
+        const [entry] = clearBodies().flatMap(openedClears);
+        expect(entry.category).toBe('input-required');
+        expect(entry.notifiedAt).toBe(resolvedAt);
+        expect(entry.notifiedAt).toBeGreaterThanOrEqual(secondPromptAt);
+      });
+
+      it('does not stamp the cooldown, so a prompt right after the channel closes is pushed', async () => {
+        listRegistrations = vi.fn(() => [ANDROID_CLEARS]);
+        buildClearingNotifier();
+        connect();
+        await promptAndNotify();
+        disconnect();
+        sessionManager.emit('activity', 'sess-1', 'thinking', { kind: 'turn-active' });
+
+        await promptAndNotify();
+
+        expect(visibleBodies()).toHaveLength(1);
+        expect(sealedCategories()).toEqual(['input-required']);
+      });
+
+      it('queues nothing when the alert resolves while the channel is still up', async () => {
+        listRegistrations = vi.fn(() => [ANDROID_CLEARS]);
+        buildClearingNotifier();
+        connect();
+        await promptAndNotify();
+        sessionManager.emit('activity', 'sess-1', 'thinking', { kind: 'turn-active' });
+        disconnect();
+        await vi.advanceTimersByTimeAsync(EXPECTED_COALESCE_MS);
+        expect(clearBodies()).toHaveLength(0);
+      });
+
+      it('records nothing for a device without acceptsClears, or one whose categories leave the alert out', async () => {
+        listRegistrations = vi.fn(() => [
+          { ...REGISTRATION },
+          { ...IOS_CLEARS, categories: ['turn-complete'] },
+        ]);
+        fakeSessions.set(REGISTRATION.deviceId, { connectionState: 'connected' });
+        fakeSessions.set(IOS_CLEARS.deviceId, { connectionState: 'connected' });
+        buildClearingNotifier();
+        await promptAndNotify();
+
+        fakeSessions.clear();
+        sessionManager.emit('activity', 'sess-1', 'thinking', { kind: 'turn-active' });
+        await vi.advanceTimersByTimeAsync(EXPECTED_COALESCE_MS);
+        expect(fetchImpl).not.toHaveBeenCalled();
+      });
+
+      it('records a Command Terminal\'s alert as the phone routes it: no task id, its session kind', async () => {
+        listRegistrations = vi.fn(() => [ANDROID_CLEARS]);
+        buildClearingNotifier({
+          resolveTaskContext: () => ({ projectId: TASK_CONTEXT.projectId, taskId: 'terminal-task', taskTitle: 'Audit', sessionKind: 'command-terminal' as const }),
+        });
+        connect();
+        await promptAndNotify('term-1');
+
+        disconnect();
+        const resolvedAt = Date.now();
+        sessionManager.emit('activity', 'term-1', 'thinking', { kind: 'turn-active' });
+        await vi.advanceTimersByTimeAsync(EXPECTED_COALESCE_MS);
+
+        expect(clearBodies().flatMap(openedClears)).toEqual([
+          { category: 'input-required', projectId: TASK_CONTEXT.projectId, taskId: '', sessionId: 'term-1', sessionKind: 'command-terminal', notifiedAt: resolvedAt },
+        ]);
+      });
+
+      it('records no workflow-complete alert, so nothing resolves it once the channel closes', async () => {
+        listRegistrations = vi.fn(() => [ANDROID_CLEARS]);
+        buildClearingNotifier();
+        connect();
+        // A workflow alert has no task and no session, so a record would carry an empty taskId.
+        notifier.notifyWorkflowComplete({ projectId: TASK_CONTEXT.projectId, workflowId: 'wf-1', title: 'Usage budgets', taskCount: 2 });
+        expect(fetchImpl).not.toHaveBeenCalled();
+
+        disconnect();
+        // Resolves every record the project holds for that empty task id, were one recorded.
+        boardEvents.emit({ projectId: TASK_CONTEXT.projectId, change: 'task-deleted', ids: [''] });
+        await vi.advanceTimersByTimeAsync(EXPECTED_COALESCE_MS);
+
+        expect(clearBodies()).toHaveLength(0);
+      });
+
+      it('a connected record never reads the cooldown a real push stamped, so its clear is bounded at the resolution', async () => {
+        listRegistrations = vi.fn(() => [ANDROID_CLEARS]);
+        buildClearingNotifier();
+        // Offline, a real push goes out and stamps the 30s cooldown for this session and category.
+        await promptAndNotify();
+        expect(visibleBodies()).toHaveLength(1);
+        const pushSentAt = sealedSentAt(0);
+
+        // Connected, the prompt is answered and raised again, well inside the cooldown.
+        connect();
+        sessionManager.emit('activity', 'sess-1', 'thinking', { kind: 'turn-active' });
+        await promptAndNotify();
+        expect(visibleBodies()).toHaveLength(1); // the phone posts this one itself
+
+        await vi.advanceTimersByTimeAsync(1000);
+        disconnect();
+        const resolvedAt = Date.now();
+        sessionManager.emit('activity', 'sess-1', 'thinking', { kind: 'turn-active' });
+        await vi.advanceTimersByTimeAsync(EXPECTED_COALESCE_MS);
+
+        // Only the connected record exists for the second prompt, and it is bounded by the
+        // resolution. Had the cooldown been read first, no record would exist and nothing would clear.
+        const entries = clearBodies().flatMap(openedClears);
+        expect(entries).toHaveLength(1);
+        expect(entries[0].category).toBe('input-required');
+        expect(entries[0].notifiedAt).toBe(resolvedAt);
+        expect(entries[0].notifiedAt).toBeGreaterThan(pushSentAt);
+      });
+    });
+
     it('sends nothing when the Mobile bridge switch is off at flush time', async () => {
       let bridgeEnabled = true;
       listRegistrations = vi.fn(() => [ANDROID_CLEARS]);

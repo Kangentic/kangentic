@@ -35,10 +35,11 @@
  * between a notification and a device: presence, the device's categories and
  * the cooldown. It is never recorded for clears either (see CLEARS).
  *
- * Per registered device: presence suppression (a bridge session reporting
- * 'connected' means the user is already watching from that device), then
- * the device's own category preferences (registered via register-push;
- * absent means every category), then a 30s per (device, session,
+ * Per registered device, three checks run in order. The device's own category
+ * preferences come first (registered via register-push; absent means every
+ * category). Presence suppression is next. A bridge session reporting
+ * 'connected' means the app is running and posts the alert itself, and CLEARS
+ * says what is recorded for it. Last is a 30s per (device, session,
  * category) cooldown - stamped before the send so a synchronous burst of
  * the same category cannot double up, but released again if the send
  * itself fails, so a genuine delivery failure never spends a real
@@ -99,8 +100,18 @@
  *   at the desk resolves, and an exit row fires as its task leaves the lane,
  *   so a recorded one would be cleared by the very move that sent it.
  *
- * A device connected at that moment is skipped: the app is running and
- * reconciles its own notifications. Otherwise the clear waits a short
+ * A device connected when a notification is due gets no push: with Stay
+ * connected the backgrounded app keeps its channel and posts the alert
+ * itself, stamped with the desktop's `at` for the change. It is still
+ * recorded under the same rules, so a clear can take that alert back once
+ * the channel closes (recordConnectedAlert). Its clear is bounded by when it
+ * resolves rather than when it was recorded, and it neither reads nor stamps
+ * the cooldown, so a real push right after the channel closes is not held
+ * back.
+ *
+ * A device connected when a notification RESOLVES is skipped: the app is
+ * running and its reconciler dismisses its own notifications, in the
+ * background keepalive too. Otherwise the clear waits a short
  * coalescing window and goes out as one sealed message under data.clear:
  * data-only at NORMAL priority on Android (FCM deprioritizes an app whose
  * high-priority messages show nothing), and a background push on iOS
@@ -352,6 +363,28 @@ function fitAutomationText(
 /** A thrown send's stack (or message), redacted: a replacement WakeChannel may put the token in its error text. */
 function describeThrownSend(error: unknown): string {
   return redactPushTokens(error instanceof Error ? (error.stack ?? error.message) : String(error));
+}
+
+/**
+ * Whether a notification to this device is recorded for clears. Only a device
+ * that registered with acceptsClears takes part. The phone has nothing to clear
+ * a workflow's completion against until it opens the Board, so that one is
+ * never recorded, and nothing at the desk resolves a notification the user
+ * asked for.
+ */
+function isRecordedForClears(registration: PushRegistration, category: PushCategory, userRequested: boolean): boolean {
+  return registration.acceptsClears === true && category !== 'workflow-complete' && !userRequested;
+}
+
+/** A clear's identity, built the same way for a pushed alert and one a connected phone posted itself. */
+function toClearIdentity(
+  category: PushCategory,
+  projectId: string,
+  taskId: string,
+  sessionId: string,
+  sessionKind: PushClearIdentity['sessionKind'],
+): PushClearIdentity {
+  return { category, projectId, taskId, sessionId, ...(sessionKind ? { sessionKind } : {}) };
 }
 
 function isRunningTaskSession(session: Session): boolean {
@@ -635,10 +668,17 @@ export class PushNotifier {
     this.clearLedger.prune(now);
 
     for (const registration of this.options.registrationStore.list()) {
+      const clearKey = isRecordedForClears(registration, category, userRequested) ? `${cooldownSubject}|${category}` : null;
       if (!userRequested) {
-        if (connectedDeviceIds.has(registration.deviceId)) continue;
         // undefined categories means every category (the device's default / an older registration).
+        // Read before presence: the phone gates its own alerts by the same toggle.
         if (registration.categories && !registration.categories.includes(category)) continue;
+        if (connectedDeviceIds.has(registration.deviceId)) {
+          // The phone posts this alert itself; record it so a clear can take
+          // it back once the channel closes. No cooldown: the phone's own governs.
+          if (clearKey !== null) this.recordConnectedAlert(registration.deviceId, clearKey, taskContext, envelopeSessionId, category, now);
+          continue;
+        }
       }
 
       const cooldownKey = `${registration.deviceId}|${cooldownSubject}|${category}`;
@@ -678,21 +718,11 @@ export class PushNotifier {
         continue; // a malformed stored key must not take down the other devices' sends
       }
       if (!userRequested) this.cooldowns.set(cooldownKey, now);
-      // The phone has nothing to clear a workflow's completion against until
-      // it opens the Board, so that one is never recorded, and nothing at the
-      // desk resolves a notification the user asked for.
-      const clearKey = acceptsClears && category !== 'workflow-complete' && !userRequested ? `${cooldownSubject}|${category}` : null;
       let replacedRecord: OutstandingNotification | undefined;
       if (clearKey !== null) {
         // Copied from the sealed plaintext, never from the cooldown subject:
         // the phone matches a clear against the envelope it decrypted.
-        const identity: PushClearIdentity = {
-          category,
-          projectId: plaintext.projectId,
-          taskId: plaintext.taskId,
-          sessionId: plaintext.sessionId,
-          ...(plaintext.sessionKind ? { sessionKind: plaintext.sessionKind } : {}),
-        };
+        const identity = toClearIdentity(category, plaintext.projectId, plaintext.taskId, plaintext.sessionId, plaintext.sessionKind);
         replacedRecord = this.clearLedger.recordDispatched(registration.deviceId, clearKey, identity, now, taskContext.swimlaneId);
       }
       void this.deliver({
@@ -708,6 +738,27 @@ export class PushNotifier {
         piggybacked,
       });
     }
+  }
+
+  /**
+   * Records an alert a connected phone posts itself, under the key a pushed
+   * one would use, so the two replace each other. Its identity is the one the
+   * phone's local alert carries: a Command Terminal's has `taskId: ''`, as the
+   * phone knows no task for it. The clear's bound is the resolution time (see
+   * PushClearLedger's header). Nothing is sealed or sent.
+   */
+  private recordConnectedAlert(
+    deviceId: string,
+    clearKey: string,
+    taskContext: PushTaskContext,
+    sessionId: string,
+    category: PushCategory,
+    now: number,
+  ): void {
+    const isCommandTerminal = taskContext.sessionKind === 'command-terminal';
+    const taskId = isCommandTerminal ? '' : taskContext.taskId;
+    const identity = toClearIdentity(category, taskContext.projectId, taskId, sessionId, taskContext.sessionKind);
+    this.clearLedger.recordDispatched(deviceId, clearKey, identity, now, taskContext.swimlaneId, { boundAtResolution: true });
   }
 
   private async deliver(delivery: VisibleDelivery): Promise<void> {

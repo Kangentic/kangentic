@@ -128,6 +128,65 @@ describe('PushClearLedger.resolve with a key already pending', () => {
   });
 });
 
+/**
+ * A connected phone posts its own alert, stamped with the desktop's `at`,
+ * which can land after the desktop's record (a second prompt in one
+ * permission stretch). Its clear is bounded by the resolution time, or that
+ * alert would outlive the clear meant for it.
+ */
+describe('PushClearLedger.resolve with a record bounded at resolution', () => {
+  function recordConnected(ledger: PushClearLedger, deviceId: string, taskId: string, notifiedAt: number): void {
+    ledger.recordDispatched(deviceId, keyFor(taskId), identityFor(taskId), notifiedAt, 'lane-1', { boundAtResolution: true });
+  }
+
+  it('queues a clear bounded by the resolution time, not the record time', () => {
+    const ledger = new PushClearLedger();
+    recordConnected(ledger, DEVICE_A, 'task-1', 1000);
+
+    ledger.resolve(matchesTask('task-1'), noConnectedDevices, 5000);
+
+    expect(pickedEntries(ledger, DEVICE_A)).toEqual([entryFor('task-1', 5000)]);
+  });
+
+  it('keeps the record time as the bound when the clock reads earlier at resolution', () => {
+    const ledger = new PushClearLedger();
+    recordConnected(ledger, DEVICE_A, 'task-1', 5000);
+
+    ledger.resolve(matchesTask('task-1'), noConnectedDevices, 4000);
+
+    expect(pickedEntries(ledger, DEVICE_A)).toEqual([entryFor('task-1', 5000)]);
+  });
+
+  it('leaves a dispatched record bounded by its own sentAt', () => {
+    const ledger = new PushClearLedger();
+    dispatch(ledger, DEVICE_A, 'task-1', 1000);
+
+    ledger.resolve(matchesTask('task-1'), noConnectedDevices, 5000);
+
+    expect(pickedEntries(ledger, DEVICE_A)).toEqual([entryFor('task-1', 1000)]);
+  });
+
+  it('replaces a pending clear with the later resolution bound', () => {
+    const ledger = new PushClearLedger();
+    queueClear(ledger, DEVICE_A, 'task-1', 2000, 3000);
+    recordConnected(ledger, DEVICE_A, 'task-1', 1000);
+
+    const devicesWithNewClears = ledger.resolve(matchesTask('task-1'), noConnectedDevices, 6000);
+
+    expect(devicesWithNewClears).toEqual([DEVICE_A]);
+    expect(pickedEntries(ledger, DEVICE_A)).toEqual([entryFor('task-1', 6000)]);
+  });
+
+  it('keeps the record time on the outstanding record, for prune and the plan-complete matcher', () => {
+    const ledger = new PushClearLedger();
+    recordConnected(ledger, DEVICE_A, 'task-1', 1000);
+
+    expect(ledger.outstandingForTask(PROJECT_ID, 'task-1')).toEqual([
+      { identity: identityFor('task-1'), notifiedAt: 1000, swimlaneId: 'lane-1', boundAtResolution: true },
+    ]);
+  });
+});
+
 describe('PushClearLedger.resolve with connected devices', () => {
   it('drops the outstanding record of a connected device, queues nothing for it, and returns only devices that gained a clear', () => {
     const ledger = new PushClearLedger();

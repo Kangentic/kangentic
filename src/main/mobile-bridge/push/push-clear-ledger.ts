@@ -19,6 +19,16 @@
  * Both are compared by notifiedAt before anything is taken out, so a send
  * that settles late never removes a newer record written for the same key
  * while it was in flight.
+ *
+ * An outstanding record is either a push the desktop sent, whose clear is
+ * bounded by that envelope's sentAt, or an alert the phone posted itself while
+ * its channel was up (boundAtResolution), whose clear is bounded by the moment
+ * it resolves. The phone stamps such an alert with the desktop's `at` for the
+ * change behind it, and that can come after the record: a second prompt inside
+ * one permission stretch, a prompt event sent after its option probe, or the
+ * same exit read by two listeners. Every alert a resolution makes stale was
+ * raised before it, so the resolution time bounds them all, and an alert
+ * raised after it carries a later `at` and survives.
  */
 import { PUSH_ENVELOPE_MAX_AGE_MS, type PushClearEntry } from '@kangentic/protocol';
 
@@ -27,10 +37,15 @@ export type PushClearIdentity = Omit<PushClearEntry, 'notifiedAt'>;
 
 export interface OutstandingNotification {
   identity: PushClearIdentity;
-  /** The dispatched envelope's sentAt. */
+  /** The dispatched envelope's sentAt, or when a connected device's record was made. */
   notifiedAt: number;
   /** The task's lane when notified. Absent for a Command Terminal, whose taskId names no task row. */
   swimlaneId?: string;
+  /**
+   * Set for an alert the phone posted itself while connected: its clear is
+   * bounded by the resolution time, not notifiedAt (see the header).
+   */
+  boundAtResolution?: true;
 }
 
 interface PendingClear {
@@ -52,8 +67,10 @@ export interface ClearPick {
   unsentLeft: boolean;
 }
 
-function toEntry(notification: OutstandingNotification): PushClearEntry {
-  return { ...notification.identity, notifiedAt: notification.notifiedAt };
+/** The clear owed for a notification resolved at `resolvedAt`. */
+function toEntry(notification: OutstandingNotification, resolvedAt: number): PushClearEntry {
+  const notifiedAt = notification.boundAtResolution ? Math.max(notification.notifiedAt, resolvedAt) : notification.notifiedAt;
+  return { ...notification.identity, notifiedAt };
 }
 
 export class PushClearLedger {
@@ -85,10 +102,16 @@ export class PushClearLedger {
     identity: PushClearIdentity,
     notifiedAt: number,
     swimlaneId: string | undefined,
+    options: Pick<OutstandingNotification, 'boundAtResolution'> = {},
   ): OutstandingNotification | undefined {
     const notifications = this.outstandingFor(deviceId);
     const replaced = notifications.get(key);
-    notifications.set(key, { identity, notifiedAt, ...(swimlaneId !== undefined ? { swimlaneId } : {}) });
+    notifications.set(key, {
+      identity,
+      notifiedAt,
+      ...(swimlaneId !== undefined ? { swimlaneId } : {}),
+      ...(options.boundAtResolution ? { boundAtResolution: true } : {}),
+    });
     return replaced;
   }
 
@@ -122,9 +145,10 @@ export class PushClearLedger {
         connectedDeviceIds ??= getConnectedDeviceIds();
         if (connectedDeviceIds.has(deviceId)) continue;
         const clears = this.pendingFor(deviceId);
+        const entry = toEntry(notification, now);
         const existing = clears.get(key);
-        if (existing && existing.entry.notifiedAt >= notification.notifiedAt) continue;
-        clears.set(key, { entry: toEntry(notification), queuedAt: now });
+        if (existing && existing.entry.notifiedAt >= entry.notifiedAt) continue;
+        clears.set(key, { entry, queuedAt: now });
         gainedClear = true;
       }
       if (gainedClear) devicesWithNewClears.push(deviceId);
