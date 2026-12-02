@@ -101,6 +101,17 @@ describe('Claude refusing a bypass flag as root', () => {
     expect(describeClaudeStartupFailure(echoed, 0)).toBeNull();
   });
 
+  // A ring can hold both lines: a signed-out Claude run as root. The login is what the user fixes first.
+  it.each([
+    ['ahead of', (login: string, refusal: string) => `${login}\r\n${refusal}`],
+    ['after', (login: string, refusal: string) => `${refusal}${login}\r\n`],
+  ])('names the login line when it sits %s the root refusal', (_order, build) => {
+    const loginLine = 'Not logged in · Please run /login';
+    const ring = hostRing(build(loginLine, dangerouslySkipPermissions.output));
+    expect(ring).toContain(refusalLine);
+    expect(identifyClaudeUserSetupFailure(ring)?.failure).toBe('login_required');
+  });
+
   it('is what the adapter exposes through the generic capabilities', () => {
     const adapter = new ClaudeAdapter();
     expect(adapter.identifyUserSetupFailure(hostRing(dangerouslySkipPermissions.output))?.failure).toBe('bad_configuration');

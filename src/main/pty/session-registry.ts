@@ -270,6 +270,12 @@ export interface ManagedSession {
    * launch: a shell still starting it looks the same as one whose agent left.
    */
   launchFailureIdentifiedAt?: number | null;
+  /**
+   * How `launchFailureIdentifiedAt` was stamped: the output named a cause, or a
+   * host launch's shell showed its bare prompt back (`prompt_back`), which its
+   * never-started report carries as `judge`.
+   */
+  launchFailureIdentifiedBy?: 'named_cause' | 'prompt_back';
   /** Epoch ms of the first output of any kind, the shell's own included. */
   firstOutputAt?: number | null;
   /**

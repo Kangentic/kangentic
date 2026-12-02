@@ -124,7 +124,7 @@ import {
   type LaunchTags,
   type SessionLaunchFailure,
 } from './agent-launch-report';
-import { launchOutputDetailTags, otherFromOf } from './launch-output-class';
+import { launchOutputDetailTags, shellAtBarePrompt } from './launch-output-class';
 import { agentProcessPresenceOf, type AgentProcessPresence } from './host/agent-process-presence';
 import { leftoverLogLine, type LeftoverProcessEntry, type StopProcessOutcome, type StopProcessRequest, type StopProcessResult, type TaggedReapResult, type TaskProbeEntry } from './process-tag/tagged-reap';
 
@@ -1359,9 +1359,13 @@ export class SessionManager extends EventEmitter {
     // A host launch whose output named a cause while its link went down was
     // stamped and not retired (`isHostLaunchFailureIdentified` refuses a down
     // link), and the stamp stops any further read, so nothing else would ever
-    // retire it. The retirement re-checks the candidate guard itself.
+    // retire it. The retirement re-checks the candidate guard itself. A stamped
+    // launch already reported (`launchFailureNoted`) was retired before the drop,
+    // and the `agent-never-started` listener owns its pause: a second retirement
+    // here would kill the agent under that pause.
     for (const sessionId of sessionIds) {
-      if (typeof this.registry.get(sessionId)?.launchFailureIdentifiedAt === 'number') this.retireAgentlessSession(sessionId);
+      const session = this.registry.get(sessionId);
+      if (typeof session?.launchFailureIdentifiedAt === 'number' && session.launchFailureNoted !== true) this.retireAgentlessSession(sessionId);
     }
   }
 
@@ -4804,11 +4808,13 @@ export class SessionManager extends EventEmitter {
         if (!isIdentifiedFailureClass(outputClass)) {
           if (this.isHostPromptBack(session, outputClass, rawScrollback)) {
             session.launchFailureIdentifiedAt = Date.now();
+            session.launchFailureIdentifiedBy = 'prompt_back';
             this.retireAgentlessSession(sessionId);
           }
           return;
         }
         session.launchFailureIdentifiedAt = Date.now();
+        session.launchFailureIdentifiedBy = 'named_cause';
         if (this.judgesByIdentifiedOutput(session)) {
           // Its report carries `judge: sweep` though no sweep ran: the path is
           // the sweep's own retirement. A host session shows in Sentry by
@@ -4859,17 +4865,22 @@ export class SessionManager extends EventEmitter {
 
   /**
    * A host launch whose agent exited at start in words no class matched: the
-   * output read `other`, and after the typed line the shell's own prompt is the
-   * newest line again (`otherFromOf` answers `agent_exited`), with no sign the
-   * agent ran and the link up. The prompt coming back is the shell's word that the
-   * command ended, so it is judged like a named cause (Sentry DESKTOP-2E: a Claude
-   * on a host exited in under a second and the task kept a bare remote shell).
-   * `agent_running` and `unknown` say nothing of the agent, so they keep waiting.
+   * output read `other`, and after the typed line the shell's own bare prompt is
+   * the newest line again (`other_from=agent_exited` and `shellAtBarePrompt`),
+   * with no sign the agent ran and the link up. The prompt coming back is the
+   * shell's word that the command ended, so it is judged like a named cause
+   * (Sentry DESKTOP-2E: a Claude on a host exited in under a second and the task
+   * kept a bare remote shell). `agent_running` and `unknown` say nothing of the
+   * agent, so they keep waiting, and so does a newest line that only starts with
+   * the prompt, which a live agent's own output can do.
    */
   private isHostPromptBack(session: ManagedSession, outputClass: LaunchOutputClass, rawScrollback: string): boolean {
     if (outputClass !== 'other' || !this.judgesByIdentifiedOutput(session)) return false;
     if (this.isOnHostWithLinkDown(session) || !launchNeverStarted(session)) return false;
-    return otherFromOf(rawScrollback) === 'agent_exited';
+    // Read off the detail tags just taken from the same output, so the common
+    // `agent_running` read scans the ring once.
+    if (session.launchOutputSeen?.detailTags.other_from !== 'agent_exited') return false;
+    return shellAtBarePrompt(rawScrollback);
   }
 
   /**
@@ -5011,10 +5022,8 @@ export class SessionManager extends EventEmitter {
       this.reportLaunchOf(session, 'never_started', { extraTags: { judge: 'sweep' }, onlyWhenIdentified: true });
     }
     if (launchNeverStarted(session) && session.launchFailureNoted !== true) {
-      // A host launch retired on an unclassified read was judged by its prompt
-      // coming back (`isHostPromptBack`): no later read overwrites that class,
-      // since a stamped launch no longer awaits its start.
-      const promptBack = this.judgesByIdentifiedOutput(session) && session.launchOutputSeen?.outputClass === 'other';
+      // A host launch judged by its prompt coming back (`isHostPromptBack`) says so.
+      const promptBack = session.launchFailureIdentifiedBy === 'prompt_back';
       this.reportLaunchOf(session, 'never_started', { extraTags: { judge: promptBack ? 'prompt_back' : 'sweep' } });
       // A task keeps its way back: it pauses rather than exits, so its Resume
       // stands, and the conversation does not read as one the user ended. A

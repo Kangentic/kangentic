@@ -383,13 +383,31 @@ function posixLaunchOf(rawScrollback: string): { prompt: string; printed: string
  * zsh (`tests/fixtures/launch-output-captures.json`).
  */
 export function otherFromOf(rawScrollback: string): OtherFrom {
-  if (finalLinesOf(rawScrollback).some((line) => POWERSHELL_ERROR_RECORD_FIELD.test(line))) return 'shell';
+  return otherFromOfLaunch(rawScrollback).otherFrom;
+}
+
+/**
+ * Is a POSIX shell sitting at its bare prompt after the typed line? The newest
+ * line is the prompt drawn before the line and nothing else, where `agent_exited`
+ * asks only that it start with it. What ends a live agent on an SSH host needs this:
+ * an agent's own line that opens with the prompt's text (a transcript it prints)
+ * would pass the prefix test. A prompt with text drawn to its right (zsh's
+ * `RPROMPT`) reads false and keeps waiting.
+ */
+export function shellAtBarePrompt(rawScrollback: string): boolean {
+  const { otherFrom, launch } = otherFromOfLaunch(rawScrollback);
+  return otherFrom === 'agent_exited' && launch !== null && launch.printed.at(-1) === launch.prompt;
+}
+
+/** `otherFromOf`'s answer, with the prompt and lines it was read from. */
+function otherFromOfLaunch(rawScrollback: string): { otherFrom: OtherFrom; launch: { prompt: string; printed: string[] } | null } {
+  if (finalLinesOf(rawScrollback).some((line) => POWERSHELL_ERROR_RECORD_FIELD.test(line))) return { otherFrom: 'shell', launch: null };
   const launch = posixLaunchOf(rawScrollback);
-  if (!launch) return 'unknown';
+  if (!launch) return { otherFrom: 'unknown', launch: null };
   const newest = launch.printed.at(-1);
-  if (newest === undefined || !newest.startsWith(launch.prompt)) return 'agent_running';
+  if (newest === undefined || !newest.startsWith(launch.prompt)) return { otherFrom: 'agent_running', launch };
   const shellRefused = launch.printed.slice(0, -1).some((line) => POSIX_SHELL_DIAGNOSTICS.some((shape) => shape.test(line)));
-  return shellRefused ? 'shell' : 'agent_exited';
+  return { otherFrom: shellRefused ? 'shell' : 'agent_exited', launch };
 }
 
 /**
