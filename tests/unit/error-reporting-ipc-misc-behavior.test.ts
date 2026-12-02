@@ -1267,6 +1267,7 @@ describe('registerAllIpc closures', () => {
             kill = vi.fn();
             enableTranscripts = vi.fn();
             setRemoteSessionRelay = vi.fn();
+            setLiveSpawnRefusalSettler = vi.fn();
             remoteHostRequest = vi.fn();
             setEarlierRunsSource = vi.fn();
             setTaskWindowLookup = vi.fn();

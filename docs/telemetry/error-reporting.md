@@ -1691,7 +1691,7 @@ in one Sentry org, one triage surface.
   | `stage` | Fires when | Error name |
   |---|---|---|
   | `preflight` | A worktree, checkout, session folder or adapter step failed before any PTY, or a Command Terminal, workflow agent or startup recovery start threw | `AgentLaunchPreflightError` |
-  | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError` or `PtyHostExitedError` (below), or the plain `Error` every earlier issue was grouped on |
+  | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError`, `PtyHostExitedError`, `RemoteSpawnRefusedLiveError` or `RemoteSpawnRefusedRetiringError` (below), or the plain `Error` every earlier issue was grouped on |
   | `shell_exit` | The shell exited on its own with no sign the agent ran | `AgentLaunchShellExitError` |
   | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause | `AgentLaunchNeverStartedError` |
   | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure, with no prompt, no session store and no deliberate kill (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
@@ -2145,6 +2145,19 @@ in one Sentry org, one triage surface.
   nobody noted: a POSIX signal cannot say whether a person or the OS sent it, and an app quitting
   with a downloaded update installs on the way out (`autoInstallOnAppQuit`) without going through
   the updater's install, so both read `user`.
+- **A start an SSH host refused is its own issue, under a fixed message.** The host's program
+  refuses a start beside a task's live PTY (`SPAWN_REFUSED_LIVE`) and a start while it exits for
+  the app's own version (`SPAWN_REFUSED_RETIRING`). The first's sentence names the task's id and a pid
+  on the host, and the second's names neither. Sentry DESKTOP-6M filed the first as `cause=other` with that sentence as its
+  message. `recordSpawnFailure` now reports each from its own line, as
+  `RemoteSpawnRefusedLiveError` (cause `remote-refused-live`) and `RemoteSpawnRefusedRetiringError`
+  (cause `remote-refused-retiring`), and sends a fixed sentence as the message, to Sentry and in the
+  `app_error` count alike. The terminal's scrollback keeps the host's own sentence, which stays on
+  this computer. A refusal beside a live PTY reaches the report only when settling it did not clear
+  it (`remote/live-spawn-refusal.ts`), and adds `live_refusal`: what became of it (`still_live`,
+  `pending_take_back`, `hangup_failed`, `could_not_ask`, `retry_refused`, `retry_skipped` when the
+  start was ended or the app began to quit before its one retry, or `not_settled` when nothing
+  could look), with `ran_for` for how long the settle took. Neither is in the latch key.
 - **A ConPTY whose output never connected is its own issue.** Sentry groups a `pty_spawn` report
   by the error's type and the code line of each in-app frame, and ignores the message (DESKTOP-23's
   grouping info). So `recordSpawnFailure` (`src/main/pty/spawn/pty-spawn.ts`) reports that shape

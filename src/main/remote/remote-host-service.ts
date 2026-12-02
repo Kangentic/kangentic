@@ -378,13 +378,16 @@ export class RemoteHostService {
   async endSessionsLeftRunning(
     hostId: string,
     projectIds: ReadonlySet<string>,
-    options: { timeoutMs?: number; pollMs?: number; keepSessionIds?: ReadonlySet<string> } = {},
+    options: { timeoutMs?: number; pollMs?: number; keepSessionIds?: ReadonlySet<string>; onlySessionIds?: ReadonlySet<string> } = {},
   ): Promise<number> {
     const heldHere = new Set((this.deps.liveSessions?.(hostId) ?? []).map((route) => route.sessionId));
     // `keepSessionIds`: sessions a record still names as running, whose agent is not taken back yet (#913).
     const kept = options.keepSessionIds;
+    // `onlySessionIds`: a start the host refused beside one task's PTY ends that one and nothing else (DESKTOP-6M).
+    const only = options.onlySessionIds;
     const leftRunning = async (): Promise<HelperSessionRecord[]> => (await this.helper(hostId, 'snapshot', {})).sessions
-      .filter((record) => record.alive && projectIds.has(record.projectId) && !heldHere.has(record.sessionId) && !kept?.has(record.sessionId));
+      .filter((record) => record.alive && projectIds.has(record.projectId) && !heldHere.has(record.sessionId) && !kept?.has(record.sessionId)
+        && (only === undefined || only.has(record.sessionId)));
     const sessions = await leftRunning();
     if (sessions.length === 0) return 0;
     // `kill` reads 0 as the script's own process group and -1 as everything the user owns on the host.

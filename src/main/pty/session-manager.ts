@@ -47,6 +47,7 @@ import { SessionRegistry, toSession, filterCacheByProject, isSyntheticSessionEve
 import { AgentBatchShimUnresolvedError, AgentStartRefusedError } from './spawn/pty-spawn';
 import type { RemoteHostRequest, RemoteSessionRoute } from '../remote/protocol/messages';
 import type { RemoteSessionRelay } from '../remote/remote-session-relay';
+import type { LiveSpawnRefusalSettler } from '../remote/live-spawn-refusal';
 import type { WriteOrigin } from './prompt-draft-ledger';
 import type { RendererPort } from './host/protocol';
 import type { ScrollbackInvokeResult } from '../../shared/pty-port-protocol';
@@ -617,6 +618,7 @@ export class SessionManager extends EventEmitter {
   private hostExitWaitMs: number | undefined;
   /** Keeps a remote session's folder in step with its host's (#913); null until startup sets it. */
   private remoteSessionRelay: RemoteSessionRelay | null = null;
+  private liveSpawnRefusalSettler: LiveSpawnRefusalSettler | null = null;
   /** Main's mirror of each session's alternate-screen state, from the host. */
   private inAltScreen = new Map<string, boolean>();
   /** Main's mirror of whether each session's program turned on bracketed paste (mode 2004), from the host. */
@@ -1599,6 +1601,15 @@ export class SessionManager extends EventEmitter {
     this.on('remote-file-chunk', (event: Extract<PtyHostEvent, { type: 'fileChunk' }>) => relay.deliverChunk(event));
     // An id a CLI's index names comes back as `onAgentSessionId`, like any other, and stays open to the agent's own report.
     relay.onSessionIdFound((sessionId, agentSessionId) => this.telemetry.notifyInferredAgentSessionId(sessionId, agentSessionId));
+  }
+
+  /**
+   * Give the manager what settles a start a host refused because the task's earlier PTY is still alive there
+   * (`live-spawn-refusal.ts`, Sentry DESKTOP-6M). Set once at startup beside the relay; without it the refusal
+   * stands and the start fails with the host's words.
+   */
+  setLiveSpawnRefusalSettler(settler: LiveSpawnRefusalSettler): void {
+    this.liveSpawnRefusalSettler = settler;
   }
 
   /**
@@ -3531,6 +3542,7 @@ export class SessionManager extends EventEmitter {
         this.endCommandTerminalAfterPtyExit(sessionId);
       },
       ...(this.remoteSessionRelay ? { remoteSessions: this.remoteSessionRelay } : {}),
+      ...(this.liveSpawnRefusalSettler ? { liveSpawnRefusal: this.liveSpawnRefusalSettler } : {}),
     }, rejoin);
   }
 

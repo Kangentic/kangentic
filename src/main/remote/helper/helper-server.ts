@@ -48,6 +48,8 @@ import {
   HOST_LOGIN_SHELL,
   joinPortMessage,
   parseLinkMessage,
+  SPAWN_REFUSED_LIVE_CODE,
+  SPAWN_REFUSED_RETIRING_CODE,
   splitPortMessage,
   type HelperMethod,
   type HelperRequestMap,
@@ -138,6 +140,11 @@ interface LedgerEntry {
   exitCode: number | null;
   /** The adapter's keys, from the spawn, for a quit that names no plan for this session. */
   exitSequence: ExitSequenceStep[];
+  /**
+   * The app removed this session while its PTY was still alive. It stays in the ledger, so the one-PTY-per-task
+   * guard and the snapshot still see it, and leaves at its exit (Sentry DESKTOP-6M).
+   */
+  removed: boolean;
 }
 
 /** How long an agent that is typed into gets, after its keys, before it is killed. The young-session grace. */
@@ -342,6 +349,7 @@ export class HelperServer {
       if (entry && entry.corePtyId === hostEvent.ptyId) {
         entry.alive = false;
         entry.exitCode = hostEvent.exitCode;
+        if (entry.removed) this.ledger.delete(hostEvent.sessionId);
       }
       // The agent's last hook records (a SessionEnd published as it exited) go first: the app flushes
       // the session's events file on the exit, so they must have reached it by then.
@@ -387,8 +395,22 @@ export class HelperServer {
       this.core.handleCommand({ ...command, ptyId: corePtyId });
       return;
     }
-    if (command.type === 'removeSession') this.ledger.delete(command.sessionId);
+    if (command.type === 'removeSession') this.forgetSession(command.sessionId);
     this.core.handleCommand(command);
+  }
+
+  /**
+   * The app is done with a session. One whose PTY has exited leaves the ledger now. One still alive stays until
+   * its exit: a start the host refused drains its siblings' rows too, and deleting a live entry there disarmed
+   * the one-PTY-per-task guard, so the next start ran a second agent beside it (Sentry DESKTOP-6M).
+   */
+  private forgetSession(sessionId: string): void {
+    const entry = this.ledger.get(sessionId);
+    if (entry?.alive) {
+      entry.removed = true;
+      return;
+    }
+    this.ledger.delete(sessionId);
   }
 
   private async answerRequest(id: number, method: string, params: unknown, raw: Buffer): Promise<void> {
@@ -476,7 +498,7 @@ export class HelperServer {
     if (this.retiring) {
       return {
         ok: false,
-        error: { message: 'refused: this program is exiting so the app can start its own version', code: 'SPAWN_REFUSED_RETIRING' },
+        error: { message: 'refused: this program is exiting so the app can start its own version', code: SPAWN_REFUSED_RETIRING_CODE },
         previousScrollback: '',
       };
     }
@@ -494,7 +516,7 @@ export class HelperServer {
           message: live
             ? `refused: task ${params.taskId} already has a live PTY here (pid ${live.pid})`
             : `refused: task ${params.taskId} already has a PTY starting here`,
-          code: 'SPAWN_REFUSED_LIVE',
+          code: SPAWN_REFUSED_LIVE_CODE,
         },
         previousScrollback: '',
       };
@@ -525,6 +547,7 @@ export class HelperServer {
         alive: true,
         exitCode: null,
         exitSequence: params.exitSequence ?? [],
+        removed: false,
       });
     }
     return result;

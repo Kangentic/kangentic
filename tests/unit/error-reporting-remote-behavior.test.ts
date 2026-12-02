@@ -813,6 +813,7 @@ describe('connecting a host', () => {
     const { createRemoteHosting } = await import('../../src/main/remote/remote-hosting');
     const sessionManager = Object.assign(new EventEmitter(), {
       setRemoteSessionRelay: () => undefined,
+      setLiveSpawnRefusalSettler: () => undefined,
       remoteHostRequest: async () => (options.addHost ? options.addHost() : undefined),
       liveRemotePtys: () => [],
     });
@@ -937,6 +938,7 @@ describe('the update of a host\'s program', () => {
     const { createRemoteHosting } = await import('../../src/main/remote/remote-hosting');
     const sessionManager = Object.assign(new EventEmitter(), {
       setRemoteSessionRelay: () => undefined,
+      setLiveSpawnRefusalSettler: () => undefined,
       remoteHostRequest: async (request: { op: string; method?: string }) => {
         if (request.method === 'programInfo') return { version: '0.62.0', startedAt: '', liveSessions: 0, installedVersions: [] };
         if (request.method === 'snapshot') return { ownerEpoch: 1, daemonPid: 4000, daemonStartedAt: '', sessions: [] };

@@ -137,6 +137,10 @@ msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit existuje 
 msgid "{workflowCount, plural, one {Workflows, # workflow} other {Workflows, # workflows}}"
 msgstr "{workflowCount, plural, one {Pracovní postupy, # postup} few {Pracovní postupy, # postupy} many {Pracovní postupy, # postupu} other {Pracovní postupy, # postupů}}"
 
+#: src/renderer/components/board/task-card-view.tsx
+msgid "A terminal for this task is still running on its host."
+msgstr ""
+
 #: src/renderer/components/board/ViewToggle.tsx
 #, fuzzy
 msgid "Add column"

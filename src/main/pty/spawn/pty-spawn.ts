@@ -10,6 +10,9 @@ import { childProcessEnv } from '../../shared/child-env';
 import { PTY_OUTPUT_NOT_CONNECTED_CODE } from '../host/root-pid-gate';
 import { claimLaunchReport, ptyHostRequestTags, sendAtOutcome, settledPtyHostTimeoutTags, shellLabelOf, type LaunchTags } from '../agent-launch-report';
 import { hostRequestCauseOf } from '../host/pty-host-request-errors';
+import { SPAWN_REFUSED_LIVE_CODE, SPAWN_REFUSED_RETIRING_CODE } from '../../remote/protocol/messages';
+import { liveRefusalOf } from '../../remote/live-spawn-refusal';
+import { ranForBucket } from '../../analytics/handled-report';
 
 /** Shell executable + args, split from a user-facing shell spec. */
 export interface ShellInvocation {
@@ -292,10 +295,13 @@ export function resolveSpawnCwd(input: {
 
 /**
  * The spawn failures with a known shape: node-pty's spawn-helper missing its
- * execute bit (`posix_spawnp`), and a ConPTY whose output never connected, so
- * its process never started (`root-pid-gate.ts`).
+ * execute bit (`posix_spawnp`), a ConPTY whose output never connected, so its
+ * process never started (`root-pid-gate.ts`), and two refusals by an SSH host.
+ * `remote-refused-live`: the host refused the start because the task's earlier
+ * PTY is alive there (DESKTOP-6M). `remote-refused-retiring`: the host refused it
+ * because its program is exiting for the app's own version.
  */
-export type SpawnFailureKind = 'posix-spawnp' | 'output-not-connected' | 'other';
+export type SpawnFailureKind = 'posix-spawnp' | 'output-not-connected' | 'remote-refused-live' | 'remote-refused-retiring' | 'other';
 
 /**
  * Diagnostic payload for a PTY spawn failure. Callers print the scrollback
@@ -366,6 +372,8 @@ export function diagnoseSpawnFailure(params: {
   const shellExists = params.remote === true ? null : fs.existsSync(params.shellExe);
   let kind: SpawnFailureKind = 'other';
   if (errnoCode === PTY_OUTPUT_NOT_CONNECTED_CODE) kind = 'output-not-connected';
+  else if (errnoCode === SPAWN_REFUSED_LIVE_CODE) kind = 'remote-refused-live';
+  else if (errnoCode === SPAWN_REFUSED_RETIRING_CODE) kind = 'remote-refused-retiring';
   else if (errorMessage.includes('posix_spawnp')) kind = 'posix-spawnp';
 
   const scrollbackSuffix = `\r\n\x1b[1;31mError: ${errorMessage.replace(/\r?\n/g, '\r\n')}\x1b[0m\r\n`;
@@ -375,6 +383,15 @@ export function diagnoseSpawnFailure(params: {
 
 /** The `pty_spawn` count's message for a spawn an SSH host's link refused. */
 export const REMOTE_LINK_REFUSAL_MESSAGE = 'A remote host link refused the spawn';
+
+/**
+ * The fixed message of a spawn an SSH host refused. The host's own sentence names the task's id and a pid on
+ * the host, so neither the count nor the report carries it (DESKTOP-6M). The terminal still shows it.
+ */
+const HOST_REFUSAL_MESSAGES: Partial<Record<SpawnFailureKind, { message: string; errorName: string }>> = {
+  'remote-refused-live': { message: 'The host refused the start: the task already has a terminal alive there', errorName: 'RemoteSpawnRefusedLiveError' },
+  'remote-refused-retiring': { message: 'The host refused the start: its program is exiting for the app\'s own version', errorName: 'RemoteSpawnRefusedRetiringError' },
+};
 
 /**
  * Emit the spawn-failure analytics event. Split from diagnose so tests
@@ -394,13 +411,14 @@ export function recordSpawnFailure(params: {
 }): void {
   // A host spawn's file is the host-login placeholder, which the shell list would read as `other`.
   const shell = params.remoteStep ? 'host_login' : shellLabelOf(params.shellExe);
+  const hostRefusal = HOST_REFUSAL_MESSAGES[params.diagnostic.kind];
   trackEvent('app_error', {
     source: 'pty_spawn',
     // A link refusal's text names the host and can carry ssh's own words (a user, an address), which
-    // the path scrub does not touch, so it is sent as a fixed sentence.
+    // the path scrub does not touch, so it is sent as a fixed sentence. So is a host's refusal.
     message: params.remoteLinkRefusal === true
       ? REMOTE_LINK_REFUSAL_MESSAGE
-      : sanitizeErrorMessage(params.diagnostic.errorMessage),
+      : hostRefusal?.message ?? sanitizeErrorMessage(params.diagnostic.errorMessage),
     // The label, never the setting: a configured shell's path names a home folder.
     shell,
     cwdExists: existsTag(params.diagnostic.cwdExists),
@@ -423,6 +441,9 @@ export function recordSpawnFailure(params: {
   // A pty host that did not answer the spawn, or exited first, is not a spawn
   // node-pty refused, so it gets its own cause (Sentry DESKTOP-69 read `other`).
   const hostCause = hostRequestCauseOf(params.error);
+  // What became of a refusal beside a live PTY: whether a wait or a hangup cleared it, and for how long it was
+  // settled. Only a refusal that still stood reaches here.
+  const liveRefusal = params.diagnostic.kind === 'remote-refused-live' ? liveRefusalOf(params.error) : null;
   const tags = claimLaunchReport({
     stage: 'pty_spawn',
     cause: hostCause ?? params.diagnostic.kind,
@@ -434,9 +455,18 @@ export function recordSpawnFailure(params: {
       cwdExists: existsTag(params.diagnostic.cwdExists),
       ...(params.remoteStep ? { remote_step: params.remoteStep } : {}),
       ...ptyHostRequestTags(params.error),
+      ...(params.diagnostic.kind === 'remote-refused-live' ? { live_refusal: liveRefusal?.outcome ?? 'not_settled' } : {}),
+      ...(liveRefusal ? { ran_for: ranForBucket(liveRefusal.ranForMs) } : {}),
     },
   });
   if (!tags) return;
+  if (hostRefusal) {
+    // Its own type and line, so it opens its own issue, with a fixed message (see HOST_REFUSAL_MESSAGES).
+    const refused = new Error(hostRefusal.message);
+    refused.name = hostRefusal.errorName;
+    reportHandledError(refused, tags);
+    return;
+  }
   // `redactPaths` runs first: `sanitizeErrorMessage` stops a Windows path at its
   // first space (`C:\Users\First Last\...` left `Last\...`) and knows only a few
   // POSIX roots, and once a path's prefix is cut `beforeSend` cannot match the rest.

@@ -52,6 +52,7 @@ function makeSessionManager() {
   const emitter = new EventEmitter();
   return Object.assign(emitter, {
     setRemoteSessionRelay: vi.fn(),
+    setLiveSpawnRefusalSettler: vi.fn(),
     remoteHostRequest: vi.fn(async (_request: unknown) => undefined),
     liveRemotePtys: vi.fn(() => []),
   });
