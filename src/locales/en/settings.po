@@ -2691,11 +2691,6 @@ msgstr "ssh found"
 msgid "ssh not found"
 msgstr "ssh not found"
 
-#: src/renderer/components/settings/tabs/ChangesTab.tsx
-msgctxt "diff scope"
-msgid "Staged"
-msgstr "Staged"
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Stall profiler"
 msgstr "Stall profiler"
@@ -3266,8 +3261,8 @@ msgid "Which browser a click opens. Ctrl+Click opens the other."
 msgstr "Which browser a click opens. Ctrl+Click opens the other."
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Which changes a freshly opened Changes panel shows: working (uncommitted edits), staged (index), or the full branch vs its base."
-msgstr "Which changes a freshly opened Changes panel shows: working (uncommitted edits), staged (index), or the full branch vs its base."
+msgid "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."
+msgstr "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Which features get used, as daily counts (never their content)"

@@ -75,13 +75,11 @@ function isSameDirectory(first: string, second: string): boolean {
 }
 
 /**
- * Refuse a checkout an action must not touch. An agent mid-turn in that folder
- * is writing files: committing then takes half of them. Any agent in the folder
- * counts, since a task with no worktree shares the project's checkout with the
- * Command Terminals and with other tasks. The folder is the one its command was
- * built for: a host session's own `cwd` is the host's path, and a UNC one's is home.
+ * Refuse a checkout no git action may touch: its folder is gone, nothing is
+ * checked out, or a task's worktree is on another branch. Staging stops here;
+ * a commit or push also waits for the agent (assertTargetReady).
  */
-export function assertTargetReady(context: IpcContext, resolved: ResolvedGitTarget, work: GitWorkDetail): void {
+export function assertTargetUsable(resolved: ResolvedGitTarget, work: Pick<GitWorkDetail, 'branch'>): void {
   if (!remoteGitRunnerFor(resolved.directory) && !fs.existsSync(resolved.directory)) {
     throw new RefusalError('The folder is gone');
   }
@@ -90,6 +88,17 @@ export function assertTargetReady(context: IpcContext, resolved: ResolvedGitTarg
   if (task?.worktree_path && task.branch_name && work.branch !== task.branch_name) {
     throw new RefusalError(`The worktree is on '${work.branch}', not this task's branch`);
   }
+}
+
+/**
+ * Refuse a checkout an action must not touch. An agent mid-turn in that folder
+ * is writing files: committing then takes half of them. Any agent in the folder
+ * counts, since a task with no worktree shares the project's checkout with the
+ * Command Terminals and with other tasks. The folder is the one its command was
+ * built for: a host session's own `cwd` is the host's path, and a UNC one's is home.
+ */
+export function assertTargetReady(context: IpcContext, resolved: ResolvedGitTarget, work: GitWorkDetail): void {
+  assertTargetUsable(resolved, work);
   const busy = context.sessionManager.listSessions().some((session) => {
     if (session.status !== 'running' || session.workflowId) return false;
     const folder = context.sessionManager.getSessionCommandCwd(session.id) ?? session.cwd;
@@ -102,6 +111,11 @@ export function assertTargetReady(context: IpcContext, resolved: ResolvedGitTarg
 
 /** One action per folder at a time: two would race on the same index. */
 const runningDirectories = new Set<string>();
+
+/** Whether a commit, push or pull request holds the folder right now. */
+export function isDirectoryActionRunning(directory: string): boolean {
+  return runningDirectories.has(path.resolve(directory));
+}
 
 export async function withDirectoryAction<T>(directory: string, run: () => Promise<T>): Promise<T> {
   const key = path.resolve(directory);

@@ -169,8 +169,6 @@ test.describe('Changes panel: a persisted selection missing from the diff', () =
     // The one surviving message names its SCOPE, so it explains itself instead
     // of reading as a broken panel next to a History section full of commits.
     await expect(noChanges).toContainText('No uncommitted changes');
-    await page.locator('[data-testid="changes-scope-staged"]').click();
-    await expect(noChanges).toContainText('No staged changes', { timeout: 10000 });
     await page.locator('[data-testid="changes-scope-branch"]').click();
     await expect(noChanges).toContainText('No changes vs main', { timeout: 10000 });
     await page.locator('[data-testid="changes-scope-working"]').click();

@@ -3283,12 +3283,6 @@ msgstr "ssh trovato"
 msgid "ssh not found"
 msgstr "ssh non trovato"
 
-#: src/renderer/components/settings/tabs/ChangesTab.tsx
-#, fuzzy
-msgctxt "diff scope"
-msgid "Staged"
-msgstr "In stage"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Stall profiler"
@@ -3978,9 +3972,8 @@ msgid "Which browser a click opens. Ctrl+Click opens the other."
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Which changes a freshly opened Changes panel shows: working (uncommitted edits), staged (index), or the full branch vs its base."
-msgstr "Quali modifiche mostra il pannello Modifiche appena aperto: di lavoro (modifiche non sottoposte a commit), in stage (indice) o l'intero ramo rispetto alla base."
+msgid "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

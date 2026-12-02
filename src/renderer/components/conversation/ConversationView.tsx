@@ -1230,7 +1230,7 @@ function AssistantRow({ model, blocks, uuid, agentName, ts, resultsByUseId, expa
 
 function ThinkingBlock({ text, expanded, onToggle }: { text: string; expanded: boolean; onToggle: () => void }) {
   return (
-    <div className="border-l-2 border-edge/60 pl-2" data-testid="conversation-thinking">
+    <div className="rounded bg-surface-hover/30 px-2 py-1" data-testid="conversation-thinking">
       <button
         type="button"
         onClick={onToggle}

@@ -1,9 +1,9 @@
 /**
  * UI test for the Changes panel diff-scope selector (PR 2).
  *
- * Verifies the scope Select switches the file list between working / staged /
- * branch fixtures, driven by window.__mockGitDiffByScope. The default scope is
- * the global diffDefaultScope ('branch' in the mock config).
+ * Verifies the scope control switches the file list between the Working view
+ * (Staged Changes above Changes) and the branch, driven by
+ * window.__mockGitDiffByScope. The default scope is the global diffDefaultScope.
  */
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
@@ -118,7 +118,7 @@ test.afterAll(async () => {
 });
 
 test.describe('Changes panel: diff scope selector', () => {
-  test('switches the file list between branch, working, and staged scopes', async () => {
+  test('Working shows Staged Changes above Changes, and Branch shows one list', async () => {
     const card = page
       .locator('[data-swimlane-name="Code Review"]')
       .locator('text=Scope Task')
@@ -138,11 +138,14 @@ test.describe('Changes panel: diff scope selector', () => {
     const scopeGroup = page.locator('[data-testid="changes-scope-select"]');
     await scopeGroup.waitFor({ state: 'visible', timeout: 8000 });
     const workingTab = page.locator('[data-testid="changes-scope-working"]');
-    const stagedTab = page.locator('[data-testid="changes-scope-staged"]');
     const branchTab = page.locator('[data-testid="changes-scope-branch"]');
+    const sections = fileTree.locator('[data-testid="changes-section-row"]');
 
-    // Reset scope to 'working' if a previous failed attempt left it on 'branch'
-    // or 'staged'; the initial assertion below expects 'working' to be active.
+    // Staged is a group inside Working now, not a scope of its own.
+    await expect(page.locator('[data-testid="changes-scope-staged"]')).toHaveCount(0);
+
+    // Reset scope to 'working' if a previous failed attempt left it on 'branch';
+    // the initial assertion below expects 'working' to be active.
     if ((await workingTab.getAttribute('aria-checked')) !== 'true') {
       await workingTab.click();
       await expect(workingTab).toHaveAttribute('aria-checked', 'true', { timeout: 3000 });
@@ -151,22 +154,27 @@ test.describe('Changes panel: diff scope selector', () => {
     // Scope assertions are confined to the file tree so they do not match the
     // selected file's path echoed in the diff viewer toolbar.
 
-    // Default scope is 'working' (the global default) - only the active edit shows.
+    // Default scope is 'working' (the global default): Staged Changes above
+    // Changes, each holding its own file, and nothing from the branch.
     await expect(workingTab).toHaveAttribute('aria-checked', 'true');
-    await expect(fileTree.locator('text=shared.ts')).toBeVisible();
+    await expect(sections).toHaveCount(2);
+    await expect(sections.nth(0)).toHaveAttribute('data-group', 'staged');
+    await expect(sections.nth(1)).toHaveAttribute('data-group', 'changes');
+    await expect(fileTree.locator('[data-testid="changes-file-row"][data-path="src/staged-only.ts"]')).toHaveAttribute('data-group', 'staged');
+    await expect(fileTree.locator('[data-testid="changes-file-row"][data-path="src/shared.ts"]')).toHaveAttribute('data-group', 'changes');
     await expect(fileTree.locator('text=branch-only.ts')).toBeHidden();
 
-    // Switch to full branch: both PR files are listed.
+    // Switch to full branch: both PR files are listed, in one list with no groups.
     await branchTab.click();
     await expect(branchTab).toHaveAttribute('aria-checked', 'true');
     await expect(fileTree.locator('text=branch-only.ts')).toBeVisible();
     await expect(fileTree.locator('text=shared.ts')).toBeVisible();
+    await expect(fileTree.locator('text=staged-only.ts')).toBeHidden();
+    await expect(sections).toHaveCount(0);
 
-    // Switch to staged: a different single file is listed.
-    await stagedTab.click();
-    await expect(stagedTab).toHaveAttribute('aria-checked', 'true');
-    await expect(fileTree.locator('text=staged-only.ts')).toBeVisible();
-    await expect(fileTree.locator('text=shared.ts')).toBeHidden();
+    // Back to Working, the scope the next tests expect.
+    await workingTab.click();
+    await expect(workingTab).toHaveAttribute('aria-checked', 'true');
 
     // Close panel + dialog so state does not leak to other tests.
     await page.locator('[data-testid="changes-toggle"]').click();
@@ -257,7 +265,7 @@ test.describe('Changes panel: diff scope selector', () => {
       await handle.dblclick();
 
       // Narrower still, the rail stops at its 160px floor and the pane pays the
-      // rest. All three scope labels have to fit at the floor.
+      // rest. Both scope labels have to fit at the floor.
       await setRowWidth('370px');
       await expect.poll(async () => (await measure()).rail).toBe(160);
       expect((await measure()).scopeFits).toBe(true);

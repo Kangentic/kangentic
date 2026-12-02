@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Git actions
-description: The state behind the Changes button's badge and the Changes panel's line (what counts as not pushed, where a push goes), Commit, Push and Create pull request run by Kangentic, which failures go to the agent and which to a toast, and how the Automation agent drafts a message.
+description: The state behind the Changes button's badge and the Changes panel's line (what counts as not pushed, where a push goes), Commit, Push and Create pull request run by Kangentic, whole-file stage, unstage and discard, which failures go to the agent and which to a toast, and how the Automation agent drafts a message.
 tags: [git, worktrees, commit, push, pull-requests]
 sources:
   - resource: src/shared/git-work-state.ts
@@ -78,6 +78,25 @@ worktree on another branch than its task's, and a folder where any agent is mid-
   After a failed create it looks once more, since a create that timed out may have landed. A branch
   that pushes to another remote than the primary one is offered none, because that is where the
   connector creates it.
+
+## Staging
+
+`git:stageFiles`, `git:fileSnapshot` and `git:discardFile` (`src/main/git-actions/stage-files.ts`)
+take the same target, and back the Changes panel's Staged Changes and Changes groups. They skip
+`assertTargetReady`'s mid-turn refusal: staging moves only the index, so it works while the agent
+runs. `assertTargetUsable` keeps the rest of that check (a missing folder, a detached HEAD, another
+branch), and a commit or push running in the folder refuses them.
+
+- **Stage** is `add -A` and **unstage** is `restore --staged`, or `rm -r --cached` before the first
+  commit. Named paths go through `--literal-pathspecs`, so `app/[id]/page.tsx` is that file and not a
+  glob, and a path outside the checkout is refused before git runs. All is `:/`.
+- **Discard** is checked twice. The confirm takes the file's `hash-object` id when it opens, and the
+  discard reads it again and refuses when it differs, so an edit the agent made while the user read
+  the confirm is never thrown away. A tracked file is `restore --worktree`, which puts back its
+  staged version. An untracked file is `clean -f` on that one path.
+
+One change per folder runs at a time, in click order. Each run gets 30 seconds, and git's first
+line of output is the refusal the toast shows.
 
 No task lock and no project git lock is held across a step: a hook can run for minutes, and both
 would hold every move and worktree meanwhile. `withDirectoryAction` allows one action per folder, and

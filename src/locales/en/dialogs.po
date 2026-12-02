@@ -138,6 +138,14 @@ msgstr "{contextLabel} context window"
 msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}"
 msgstr "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{count, plural, one {Stage # file} other {Stage # files}}"
+msgstr "{count, plural, one {Stage # file} other {Stage # files}}"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{count, plural, one {Unstage # file} other {Unstage # files}}"
+msgstr "{count, plural, one {Unstage # file} other {Unstage # files}}"
+
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 msgid "{elapsedText}, {startedText} to {endedText}"
 msgstr "{elapsedText}, {startedText} to {endedText}"
@@ -226,6 +234,18 @@ msgstr "{passedCount} passed"
 msgid "{patterns}: {rule}."
 msgstr "{patterns}: {rule}."
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} goes back to its staged version. This can't be undone."
+msgstr "{pendingName} goes back to its staged version. This can't be undone."
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} goes back to the last commit. This can't be undone."
+msgstr "{pendingName} goes back to the last commit. This can't be undone."
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} is a new file, so it is deleted. This can't be undone."
+msgstr "{pendingName} is a new file, so it is deleted. This can't be undone."
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 msgid "{percent}% of pixels changed"
 msgstr "{percent}% of pixels changed"
@@ -280,6 +300,10 @@ msgstr "{sentence}."
 msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount} of {totalCount}"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{stagedCount} of {changedCount, plural, one {# file staged} other {# files staged}}"
+msgstr "{stagedCount} of {changedCount, plural, one {# file staged} other {# files staged}}"
+
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 msgid "{statusLabel}: {filePath}"
 msgstr "{statusLabel}: {filePath}"
@@ -291,6 +315,14 @@ msgstr "{subagentName} subagent"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
 msgstr "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
+msgstr "{targetCount, plural, one {Stage # file} other {Stage # files}}"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "{targetCount, plural, one {Unstage # file} other {Unstage # files}}"
+msgstr "{targetCount, plural, one {Unstage # file} other {Unstage # files}}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "{taskCount, plural, one {Move or delete its task first.} other {Move or delete all # tasks first.}}"
@@ -377,6 +409,7 @@ msgid "A folder inside your home on the host, such as ~/code/api"
 msgstr "A folder inside your home on the host, such as ~/code/api"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
 msgid "A git action is running"
 msgstr "A git action is running"
 
@@ -596,10 +629,6 @@ msgid "Back to Branch"
 msgstr "Back to Branch"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-msgid "Back to Staged"
-msgstr "Back to Staged"
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Back to Working"
 msgstr "Back to Working"
 
@@ -726,6 +755,10 @@ msgstr "Change in Settings"
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 msgid "Changed pixels"
 msgstr "Changed pixels"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Changes"
+msgstr "Changes"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 msgctxt "completed task metric"
@@ -1072,6 +1105,10 @@ msgstr "Couldn't delete \"{deletedColumnName}\""
 msgid "Couldn't delete \"{deletedColumnName}\": {reasonText}"
 msgstr "Couldn't delete \"{deletedColumnName}\": {reasonText}"
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't discard changes"
+msgstr "Couldn't discard changes"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Couldn't fetch {baseBranch}"
 msgstr "Couldn't fetch {baseBranch}"
@@ -1133,6 +1170,10 @@ msgid "Couldn't save task"
 msgstr "Couldn't save task"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+msgid "Couldn't send the comment"
+msgstr "Couldn't send the comment"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Couldn't send the failed checks"
 msgstr "Couldn't send the failed checks"
 
@@ -1140,9 +1181,17 @@ msgstr "Couldn't send the failed checks"
 msgid "Couldn't send to backlog"
 msgstr "Couldn't send to backlog"
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't stage changes"
+msgstr "Couldn't stage changes"
+
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 msgid "Couldn't switch branch"
 msgstr "Couldn't switch branch"
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't unstage changes"
+msgstr "Couldn't unstage changes"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Counts tasks whose agent is working or waiting on you. Max concurrent sessions in Settings still applies."
@@ -1263,9 +1312,18 @@ msgid "Directory"
 msgstr "Directory"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 msgid "Discard"
 msgstr "Discard"
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Discard changes to {pendingName}?"
+msgstr "Discard changes to {pendingName}?"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Discard changes..."
+msgstr "Discard changes..."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
@@ -1750,6 +1808,14 @@ msgctxt "commit message"
 msgid "Message"
 msgstr "Message"
 
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Message the agent"
+msgstr "Message the agent"
+
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Message the agent about the picked lines"
+msgstr "Message the agent about the picked lines"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Model"
@@ -1970,10 +2036,6 @@ msgstr "No profiles yet - create one in Edit Columns"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 msgid "No pull request"
 msgstr "No pull request"
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-msgid "No staged changes"
-msgstr "No staged changes"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 msgid "No tasks match \"{searchQuery}\""
@@ -2520,10 +2582,6 @@ msgstr "Resuming agent..."
 msgid "Retry"
 msgstr "Retry"
 
-#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
-msgid "Reveal in file manager"
-msgstr "Reveal in file manager"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 msgctxt "completed task card"
 msgid "Route"
@@ -2637,6 +2695,10 @@ msgstr "Send to agent"
 msgid "Send to Backlog"
 msgstr "Send to Backlog"
 
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Send to the agent"
+msgstr "Send to the agent"
+
 #: src/renderer/components/dialogs/image-compress.ts
 msgid "Sending the original instead."
 msgstr "Sending the original instead."
@@ -2719,6 +2781,18 @@ msgstr "Show description"
 msgid "Show diff"
 msgstr "Show diff"
 
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in Explorer"
+msgstr "Show in Explorer"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in Finder"
+msgstr "Show in Finder"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in folder"
+msgstr "Show in folder"
+
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "Show less"
@@ -2791,9 +2865,21 @@ msgid "Stacked"
 msgstr "Stacked"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
-msgctxt "git area"
-msgid "Staged"
-msgstr "Staged"
+msgctxt "git action"
+msgid "Stage"
+msgstr "Stage"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Stage all"
+msgstr "Stage all"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Stage file"
+msgstr "Stage file"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Staged Changes"
+msgstr "Staged Changes"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 msgctxt "board overview column header"
@@ -3085,6 +3171,10 @@ msgstr "This task is archived. It does not appear on the board."
 msgid "This task's commits are not in this clone"
 msgstr "This task's commits are not in this clone"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+msgid "This task's next agent gets your comment first."
+msgstr "This task's next agent gets your comment first."
+
 #: src/renderer/components/dialogs/board-manager/AutomationTypePicker.tsx
 msgid "This type is retired and cannot be chosen."
 msgstr "This type is retired and cannot be chosen."
@@ -3203,6 +3293,19 @@ msgstr "Unsaved"
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 msgid "unsaved changes"
 msgstr "unsaved changes"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgctxt "git action"
+msgid "Unstage"
+msgstr "Unstage"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Unstage all"
+msgstr "Unstage all"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Unstage file"
+msgstr "Unstage file"
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx

@@ -157,6 +157,7 @@ const api: ElectronAPI = {
     resolvePr: (taskId, projectId) => ipcRenderer.invoke(IPC.TASK_RESOLVE_PR, taskId, projectId),
     listPrChecks: (taskId, projectId) => ipcRenderer.invoke(IPC.TASK_PR_CHECKS, taskId, projectId),
     sendPrChecks: (taskId, projectId) => ipcRenderer.invoke(IPC.TASK_PR_SEND_CHECKS, taskId, projectId),
+    sendChangesComment: (taskId, input, projectId) => ipcRenderer.invoke(IPC.TASK_CHANGES_COMMENT, taskId, input, projectId),
     setDetailViewState: (taskId, state, projectId) => ipcRenderer.invoke(IPC.TASK_SET_DETAIL_VIEW_STATE, taskId, state, projectId),
     onAutoMoved: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, taskId: string, targetSwimlaneId: string, taskTitle: string, projectId?: string) =>
@@ -612,6 +613,9 @@ const api: ElectronAPI = {
     push: (target, projectId) => ipcRenderer.invoke(IPC.GIT_PUSH, target, projectId ?? null),
     createPullRequest: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_CREATE_PULL_REQUEST, target, input, projectId ?? null),
     draftText: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_DRAFT_TEXT, target, input, projectId ?? null),
+    stageFiles: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_STAGE_FILES, target, input, projectId ?? null),
+    fileSnapshot: (target, path, projectId) => ipcRenderer.invoke(IPC.GIT_FILE_SNAPSHOT, target, path, projectId ?? null),
+    discardFile: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_DISCARD_FILE, target, input, projectId ?? null),
     onDiffChanged: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, worktreePath: string) => callback(worktreePath);
       ipcRenderer.on(IPC.GIT_DIFF_CHANGED, handler);

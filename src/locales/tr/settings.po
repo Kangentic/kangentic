@@ -3283,12 +3283,6 @@ msgstr "ssh bulundu"
 msgid "ssh not found"
 msgstr "ssh bulunamadı"
 
-#: src/renderer/components/settings/tabs/ChangesTab.tsx
-#, fuzzy
-msgctxt "diff scope"
-msgid "Staged"
-msgstr "Hazırlanan"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Stall profiler"
@@ -3978,9 +3972,8 @@ msgid "Which browser a click opens. Ctrl+Click opens the other."
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Which changes a freshly opened Changes panel shows: working (uncommitted edits), staged (index), or the full branch vs its base."
-msgstr "Yeni açılan Değişiklikler panelinin gösterdiği değişiklikler: çalışma (commit edilmemiş düzenlemeler), hazırlanan (index) veya temel dala göre tüm dal."
+msgid "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -121,7 +121,7 @@ Machine-global like the mobile bridge, so none takes a trailing `projectId`: a h
 ## Fonts (no channel)
 The Terminal tab's Font Family picker has no channel. `font.getAvailable` on the bridge reads Chromium's own font list in the window (`window.queryLocalFonts()`, in `src/preload/local-fonts.ts`) and keeps the families that measure fixed width, so listing fonts never reaches main and starts no process. The default session grants the app window the `local-fonts` permission for it (`src/main/permission-policy.ts`), and the Browser pane's session does not.
 
-## Git (22 channels)
+## Git (25 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `git:detect` | invoke | Detect git installation (path, version, minimum version check) |
@@ -145,6 +145,9 @@ The Terminal tab's Font Family picker has no channel. `font.getAvailable` on the
 | `git:commit` | invoke | Commit a checkout, and push it with `pushAfter`. Takes a `GitActionTarget` (a task id or a Command Terminal's slot, never a folder), the message, and a trailing `projectId`. Returns a `GitActionResult`. See [Git actions](../worktrees/git-actions.md) |
 | `git:push` | invoke | Push a checkout's commits to its branch on the remote, with `-u` on the first push. Same target, result and `projectId` |
 | `git:createPullRequest` | invoke | Push when needed, then create the pull request through the PR connector and link it to the task. Same target, result and `projectId` |
+| `git:stageFiles` | invoke | Stage (`staged: true`) or unstage whole files, named or `'all'`, in a checkout. Same target and `projectId`. Runs while the agent works; refused when the folder is gone or on another branch |
+| `git:fileSnapshot` | invoke | A file's `git hash-object` id (or none for a missing file), taken when the Discard confirm opens. A read, not a stamped mutation |
+| `git:discardFile` | invoke | Discard one file's unstaged changes, checked against the snapshot id first: a file that changed since is refused. A tracked file goes back to its staged or committed version, an untracked one is deleted. Same target and `projectId` |
 | `git:draftText` | invoke | A commit message or pull request description drafted by the Automation agent, or the stand-in with `drafted: false` |
 
 ## Dialog (2 channels)

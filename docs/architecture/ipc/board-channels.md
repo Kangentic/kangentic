@@ -45,7 +45,7 @@ sources:
 | `projectGroup:reorder` | invoke | Reorder groups by ID array |
 | `projectGroup:setCollapsed` | invoke | Toggle group collapsed state |
 
-## Tasks (37 channels)
+## Tasks (38 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `task:list` | invoke | Fetch tasks, optionally by swimlane |
@@ -65,6 +65,7 @@ sources:
 | `task:resolvePr` | invoke | Authoritatively resolve and link a task's PR through the repository's PR connector (GitHub via `gh`, Azure DevOps via `az`), walking the confidence ladder in [PR linking](../../integrations/pull-requests/pr-linking.md#the-confidence-ladder) (number, worktree branch, commit, stored branch, pushed branch, remote tip); refreshes `pr_state`, `pr_merge_readiness`, `pr_url`, `pr_number`. Returns `no-anchor` only when the task has nothing to search by |
 | `task:prChecks` | invoke | The linked PR's CI checks (`PRChecks`) from the owning connector's `listChecks`, for the Changes panel's Pull request section and the Changes button's badge. A read, so it carries the project but is not a stamped mutation. Null when the task has no PR or its host lists no checks |
 | `task:prSendChecks` | invoke | Send to agent: re-lists the checks in main, fetches each failed check's log tail (`fetchCheckLog`), and pastes one message into the task's running agent, or holds it for the next one. Returns `{ outcome: 'sent' \| 'held', count }`; throws when nothing needs fixing. Forwards the interaction-time `projectId` ([project-scoped IPC](../../../.claude/rules/project-scoped-ipc.md)) |
+| `task:changesComment` | invoke | A comment on lines picked in the Changes panel's diff: the comment, then a `<changes_context>` naming the branch, the view and the picked lines as a small diff. Pasted into the task's running agent (a long diff goes to a captures file the message names), or held for the next one. Returns `{ outcome: 'sent' \| 'held' }`; refused for a Done or archived task. Forwards the interaction-time `projectId` |
 | `task:autoMoved` | on | Event: task was auto-moved by transition engine. Sent once, when the move settles, with its toast. The move's commit point sends the quiet `task:sessionResync` instead |
 | `task:createdByAgent` | on | Event: task was created by an agent via MCP tool call |
 | `task:updatedByAgent` | on | Event: task was updated by an agent via MCP tool call. An agent's move sends it once, when the move settles, with its toast. The move's commit point sends the quiet `task:sessionResync` instead |

@@ -7,6 +7,7 @@ sources:
   - resource: src/renderer/components/browser/
   - resource: src/main/ipc/handlers/browser.ts
   - resource: src/main/ipc/handlers/browser-payload.ts
+  - resource: src/main/ipc/helpers/session-captures.ts
   - resource: src/main/browser/annotation-drafts.ts
   - resource: src/main/pty/paste-engine.ts
   - resource: src/main/pty/terminal-submit.ts
@@ -128,7 +129,7 @@ The webview runs in its own renderer process. The host renderer cannot reach int
 `src/main/ipc/handlers/browser.ts` (`BROWSER_CAPTURE_SEND`):
 
 1. Validates `sessionId` is a UUID (defense-in-depth against malformed IPC).
-2. Writes the PNG to `<projectRoot>/.kangentic/sessions/<sessionId>/captures/capture-<timestamp>.png` via `fs.promises.writeFile` (async so libuv flushes before the agent's Read tool opens the file - avoids Windows AV sharing-violation races). `projectRoot` is the TASK's project (`input.projectId`), so a pane in a backgrounded project writes into its own.
+2. Writes the PNG to `<projectRoot>/.kangentic/sessions/<sessionId>/captures/capture-<timestamp>.png` via `fs.promises.writeFile` (async so libuv flushes before the agent's Read tool opens the file - avoids Windows AV sharing-violation races). `projectRoot` is the TASK's project (`input.projectId`), so a pane in a backgrounded project writes into its own. The folder and the agent-relative path come from `ipc/helpers/session-captures.ts`, which a Changes panel comment's long diff shares.
 3. Computes the @-mention path with `path.relative(cwd, absolutePngPath)`, where `cwd` is the folder main recorded for the session's agent (`getSessionCommandCwd`), and the pane's own value only for a session main does not know. Worktree-cwd tasks see `../../sessions/<sid>/captures/foo.png`; project-cwd tasks see the in-tree relative path. Cross-drive on Windows falls back to the absolute path with a console warning.
 4. With no annotations, builds today's prompt (`buildPromptPayload`): the note, a top-level `Screenshot: @<path>` for bare-token @-parsers (Claude Code, Gemini CLI), then a `<browser_context>` envelope with `<url>` and optional `<selected_text>`.
 5. With annotations (`buildAnnotationsPayload`): two plain sentences (each number matches a badge in the screenshot; coordinates are CSS px of the whole page), the screenshot, one `@` line per capture of an annotation the screenshot does not show (copied from the draft folder next to the screenshot; annotations sharing a capture are named together), then one block:

@@ -945,7 +945,7 @@ The pill reads its map entry's `branch`, and one layer bridge (`useTrackHeadBran
 with the pill.
 
 The Changes panel embed passes the effective default base as `baseBranch`, never `"HEAD"`.
-Working and Staged ignore it, and the Branch tab, the ahead/behind, and the base badge all
+Working (both its groups) ignores it, and the Branch tab, the ahead/behind, and the base badge all
 measure against it.
 
 ## Geometry is global, population is per-project

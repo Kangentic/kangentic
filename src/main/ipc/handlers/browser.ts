@@ -46,9 +46,9 @@ import {
   buildAnnotationsPayload,
   buildPromptPayload,
   isValidSessionId,
-  isCrossDrivePath,
   validAnnotationInputs,
 } from './browser-payload';
+import { pathForAgent, sessionCaptureDir } from '../helpers/session-captures';
 import {
   annotationCapturePath,
   discardAnnotationDraft,
@@ -247,7 +247,7 @@ export function registerBrowserHandlers(context: IpcContext): void {
     // backgrounded project writes into its own. Falls back to cwd when no
     // project is open (transient case).
     const projectRoot = resolveProjectContext(context, input.projectId).projectPath ?? input.cwd;
-    const captureDir = path.join(projectRoot, '.kangentic', 'sessions', input.sessionId, 'captures');
+    const captureDir = sessionCaptureDir(projectRoot, input.sessionId);
     await fs.promises.mkdir(captureDir, { recursive: true });
 
     const stamp = Date.now();
@@ -271,18 +271,12 @@ export function registerBrowserHandlers(context: IpcContext): void {
     // `worktree_path` yet gave a path from the project root, the agent running in
     // the worktree found no file, and the drawing never reached it.
     const agentCwd = context.sessionManager.getSessionCommandCwd(input.sessionId) ?? input.cwd;
-    let relativePngPath = path.relative(agentCwd, absolutePngPath);
-    // Windows cross-drive guard: when projectRoot and cwd live on different
-    // drives, path.relative returns the absolute target instead of a
-    // walked-up path. Falling back to the absolute path keeps the file
-    // reachable; the agent's @-mention parser handles either form.
-    const agentRelative = (absolutePath: string): string => {
-      const relative = path.relative(agentCwd, absolutePath);
-      return isCrossDrivePath(relative) ? absolutePath : relative;
-    };
-    if (isCrossDrivePath(relativePngPath)) {
+    // A capture on another drive than the agent's folder keeps its absolute
+    // path; the agent's @-mention parser takes either form.
+    const agentRelative = (absolutePath: string): string => pathForAgent(agentCwd, absolutePath);
+    const relativePngPath = agentRelative(absolutePngPath);
+    if (relativePngPath === absolutePngPath) {
       console.warn(`[browser] capture path crosses drives (cwd=${agentCwd}); using absolute path`);
-      relativePngPath = absolutePngPath;
     }
 
     let payload: string;
@@ -337,9 +331,8 @@ export function registerBrowserHandlers(context: IpcContext): void {
       });
     } catch (caught) {
       if (caught instanceof PasteSubmitError) {
-        const error = new RefusalError(translatePasteSubmitError(caught));
-        (error as Error & { cause?: unknown }).cause = caught;
-        throw error;
+        // refusal-wrap-ok: classified as the paste engine's own refusal just above.
+        throw new RefusalError(translatePasteSubmitError(caught), { cause: caught });
       }
       throw caught;
     }

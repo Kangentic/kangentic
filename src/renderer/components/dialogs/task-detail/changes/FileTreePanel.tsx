@@ -1,8 +1,10 @@
-import { useMemo, useState, useRef, useCallback, useEffect, memo, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { Search, Copy, ChevronRight, ChevronDown, GitBranch, ArrowUp, ArrowDown, ArrowDownUp, ListTree, List, ArrowsToAxisDashedHorizontal, ArrowsFromAxisDashedHorizontal, FolderOpen, ExternalLink, Check, History, LoaderCircle, AppWindow } from 'lucide-react';
+import { useMemo, useState, useRef, useCallback, useEffect, useLayoutEffect, memo, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { Search, Copy, ChevronRight, ChevronDown, GitBranch, ArrowUp, ArrowDown, ArrowDownUp, ListTree, List, ArrowsToAxisDashedHorizontal, ArrowsFromAxisDashedHorizontal, FolderOpen, ExternalLink, Check, History, LoaderCircle, AppWindow, Plus, Minus, Undo2 } from 'lucide-react';
 import { useConfigStore } from '../../../../stores/config-store';
 import { BaseKindIcon } from './BaseKindIcon';
-import type { AppConfig, GitBranchSummaryResult, GitDiffFileEntry, GitDiffScope, GitDiffStatus, GitFileHistoryCommit } from '../../../../../shared/types';
+import type { AppConfig, ChangesFileGroup, GitBranchSummaryResult, GitDiffFileEntry, GitDiffStatus, GitFileHistoryCommit } from '../../../../../shared/types';
+import type { LiveChangesScope } from './changes-scope';
+import type { DiscardRestoresTo } from '../../git/useStagingActions';
 import { formatRelativeTime } from '../../../../lib/datetime';
 import { useToastStore } from '../../../../stores/toast-store';
 import { OverlayPopover } from '../../../OverlayPopover';
@@ -17,17 +19,56 @@ import { msg } from '@lingui/core/runtime-macro';
 import { translateText } from '../../../../i18n/translate';
 import type { LocalizedText } from '../../../../../shared/i18n/text';
 
-/** Diff scope options for the segmented control (single-select among 3 fixed values). */
-const SCOPE_OPTIONS: { value: GitDiffScope; label: LocalizedText }[] = [
+/** Diff scope options for the segmented control. Staged is a group inside Working, not a scope. */
+const SCOPE_OPTIONS: { value: LiveChangesScope; label: LocalizedText }[] = [
   { value: 'working', label: msg({ message: 'Working', context: 'git area' }) },
-  { value: 'staged', label: msg({ message: 'Staged', context: 'git area' }) },
   { value: 'branch', label: msg({ message: 'Branch', context: 'git area' }) },
 ];
 
-interface FileTreePanelProps {
+/** The Working groups' headers, Staged Changes first. */
+const GROUP_LABELS: Record<ChangesFileGroup, LocalizedText> = {
+  staged: msg`Staged Changes`,
+  changes: msg`Changes`,
+};
+
+/** Rows picked with Ctrl/Cmd-click or Shift-click, all in one Working group. */
+export interface PickedFiles {
+  group: ChangesFileGroup;
+  paths: readonly string[];
+}
+
+/** What the file list can do to the checkout. Absent where nothing can be staged (Branch, history, a completed task). */
+export interface FileTreeStaging {
+  busy: boolean;
+  disabledReason: string | null;
+  stage: (paths: readonly string[] | 'all', staged: boolean) => void;
+  requestDiscard: (path: string, restoresTo: DiscardRestoresTo) => void;
+}
+
+/** One list the tree draws: the whole diff (no group), or one Working group. */
+interface FileSection {
+  group: ChangesFileGroup | null;
   files: GitDiffFileEntry[];
+}
+
+interface FileTreePanelProps {
+  /** The diff's files. In the Working view these are the Changes group. */
+  files: GitDiffFileEntry[];
+  /**
+   * The Staged Changes group, which turns on the Working view's two groups.
+   * Null for every other view (Branch, a commit, a completed task).
+   */
+  stagedFiles?: GitDiffFileEntry[] | null;
   selectedFile: string | null;
-  onSelect: (filePath: string) => void;
+  /** The group the selected file was picked from, in the Working view. */
+  selectedGroup?: ChangesFileGroup;
+  /** `group` is the Working group the row is in, absent outside the Working view. */
+  onSelect: (filePath: string, group?: ChangesFileGroup) => void;
+  /** Rows picked for a stage or unstage of several files. Working view only. */
+  pickedFiles?: PickedFiles | null;
+  onPickFiles?: (picked: PickedFiles | null) => void;
+  /** Stage, unstage and discard. Working view only. */
+  staging?: FileTreeStaging | null;
   totalInsertions: number;
   totalDeletions: number;
   /** Live branch context (name, ahead/behind) shown in the header. */
@@ -48,10 +89,10 @@ interface FileTreePanelProps {
   viewedFiles: Set<string>;
   /** Toggle a file's "viewed" mark. */
   onToggleViewed: (filePath: string) => void;
-  /** Current diff scope (working / staged / branch). */
-  scope?: GitDiffScope;
+  /** Current diff scope (working / branch). */
+  scope?: LiveChangesScope;
   /** Change the diff scope. */
-  onScopeChange?: (scope: GitDiffScope) => void;
+  onScopeChange?: (scope: LiveChangesScope) => void;
   /** Base branch name, shown beside the branch name as a badge (the full
    *  "based on" / "off" sentence lives in the badge's hover tooltip, not the
    *  visible text). Only meaningful alongside `branchSummary`. */
@@ -208,6 +249,8 @@ interface FlatDirectoryRow {
   key: string;
   name: string;
   fullPath: string;
+  /** The folder's open state key: its path within its group, so each group folds on its own. */
+  expansionKey: string;
   depth: number;
   hasChildren: boolean;
 }
@@ -217,6 +260,21 @@ interface FlatFileRow {
   key: string;
   file: GitDiffFileEntry;
   depth: number;
+  /** The Working group the row is in; null outside the Working view. */
+  group: ChangesFileGroup | null;
+}
+
+/** A Working group's header: "Staged Changes" or "Changes", its count, and Stage all / Unstage all. */
+interface FlatSectionRow {
+  kind: 'section';
+  key: string;
+  group: ChangesFileGroup;
+  count: number;
+}
+
+/** A folder's open state key within its group. */
+function expansionKeyOf(group: ChangesFileGroup | null, fullPath: string): string {
+  return `${group ?? ''}:${fullPath}`;
 }
 
 /** Status group header (flat mode + status sort only): "Modified (12)" section
@@ -228,27 +286,35 @@ interface FlatGroupRow {
   count: number;
 }
 
-type FlatRow = FlatDirectoryRow | FlatFileRow | FlatGroupRow;
+type FlatRow = FlatDirectoryRow | FlatFileRow | FlatGroupRow | FlatSectionRow;
+
+/** A file row's key, unique across the two Working groups (a file can be in both). */
+function fileRowKey(group: ChangesFileGroup | null, filePath: string): string {
+  return group ? `file:${group}:${filePath}` : `file:${filePath}`;
+}
 
 function flattenTree(
   node: DirectoryNode,
   depth: number,
   expandedPaths: Set<string>,
   result: FlatRow[],
+  group: ChangesFileGroup | null,
 ): void {
   // Render directory header (skip root which has no name)
   if (node.name) {
+    const expansionKey = expansionKeyOf(group, node.fullPath);
     result.push({
       kind: 'directory',
-      key: `dir:${node.fullPath}`,
+      key: group ? `dir:${group}:${node.fullPath}` : `dir:${node.fullPath}`,
       name: node.name,
       fullPath: node.fullPath,
+      expansionKey,
       depth,
       hasChildren: node.children.length > 0 || node.files.length > 0,
     });
 
     // If not expanded, skip children
-    if (!expandedPaths.has(node.fullPath)) return;
+    if (!expandedPaths.has(expansionKey)) return;
   }
 
   const childDepth = node.name ? depth + 1 : depth;
@@ -256,14 +322,15 @@ function flattenTree(
   for (const file of node.files) {
     result.push({
       kind: 'file',
-      key: `file:${file.path}`,
+      key: fileRowKey(group, file.path),
       file,
       depth: childDepth,
+      group,
     });
   }
 
   for (const child of node.children) {
-    flattenTree(child, childDepth, expandedPaths, result);
+    flattenTree(child, childDepth, expandedPaths, result, group);
   }
 }
 
@@ -298,6 +365,52 @@ const GroupRowView = memo(function GroupRowView({ row, first }: { row: FlatGroup
   );
 });
 
+/** A Working group's header: the same label look as a status section, with
+ *  its whole-group action at the right edge, always visible. */
+const SectionRowView = memo(function SectionRowView({
+  row,
+  first,
+  staging,
+}: {
+  row: FlatSectionRow;
+  first: boolean;
+  staging: FileTreeStaging | null;
+}) {
+  const { t } = useLingui();
+  const staged = row.group === 'staged';
+  const actionLabel = staged ? t`Unstage all` : t`Stage all`;
+  const disabledReason = staging?.disabledReason ?? null;
+  return (
+    <div
+      className={`flex w-full items-end gap-1.5 pl-2 pr-1 pb-0.5 select-none ${first ? '' : 'border-t border-edge-subtle'}`}
+      style={{ height: ROW_HEIGHT }}
+      data-testid="changes-section-row"
+      data-group={row.group}
+    >
+      <span className="inline-flex min-w-0 items-center gap-1.5 pb-0.5 text-fg-faint">
+        <span className="truncate text-[11px] font-semibold uppercase tracking-wider leading-none">
+          {translateText(GROUP_LABELS[row.group])}
+        </span>
+        <CountBadge count={row.count} variant="tinted" size="pill" testId="changes-section-count" />
+      </span>
+      {staging && (
+        <Tooltip label={tipLabel({ disabled: disabledReason !== null, disabledReason, tip: actionLabel })}>
+          <button
+            type="button"
+            onClick={() => staging.stage('all', !staged)}
+            disabled={disabledReason !== null || staging.busy}
+            aria-label={actionLabel}
+            data-testid={staged ? 'changes-unstage-all' : 'changes-stage-all'}
+            className="ml-auto flex-shrink-0 rounded p-1 text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+          >
+            {staged ? <Minus size={14} /> : <Plus size={14} />}
+          </button>
+        </Tooltip>
+      )}
+    </div>
+  );
+});
+
 const DirectoryRowView = memo(function DirectoryRowView({
   row,
   expanded,
@@ -305,11 +418,12 @@ const DirectoryRowView = memo(function DirectoryRowView({
 }: {
   row: FlatDirectoryRow;
   expanded: boolean;
-  onToggle: (fullPath: string) => void;
+  onToggle: (expansionKey: string) => void;
 }) {
   return (
     <button
-      onClick={() => onToggle(row.fullPath)}
+      onClick={() => onToggle(row.expansionKey)}
+      data-testid="changes-directory-row"
       className="flex items-center gap-1 w-full px-2 text-xs text-fg-muted hover:bg-surface-raised/50 transition-colors"
       style={{ paddingLeft: `${row.depth * 12 + 8}px`, height: ROW_HEIGHT }}
     >
@@ -322,20 +436,23 @@ const DirectoryRowView = memo(function DirectoryRowView({
 const FileRowView = memo(function FileRowView({
   row,
   isSelected,
+  isPicked,
   viewed,
   flat,
-  onSelect,
+  onRowClick,
   onToggleViewed,
   onContextMenu,
   onOpenInNewWindow,
 }: {
   row: FlatFileRow;
   isSelected: boolean;
+  /** Picked with Ctrl/Cmd-click or Shift-click for a stage of several files. */
+  isPicked: boolean;
   viewed: boolean;
   flat: boolean;
-  onSelect: (filePath: string) => void;
+  onRowClick: (row: FlatFileRow, event: ReactMouseEvent) => void;
   onToggleViewed: (filePath: string) => void;
-  onContextMenu: (file: GitDiffFileEntry, event: ReactMouseEvent) => void;
+  onContextMenu: (row: FlatFileRow, event: ReactMouseEvent) => void;
   onOpenInNewWindow?: (filePath: string) => void;
 }) {
   const { t } = useLingui();
@@ -350,22 +467,24 @@ const FileRowView = memo(function FileRowView({
   return (
     <div
       className={`group flex items-stretch w-full transition-colors ${
-        isSelected ? 'bg-accent/15' : 'hover:bg-surface-raised/50'
+        isSelected ? 'bg-accent/15' : isPicked ? 'bg-accent/10' : 'hover:bg-surface-raised/50'
       }`}
       style={{ height: ROW_HEIGHT }}
       data-testid="changes-file-row"
       data-path={row.file.path}
+      data-group={row.group ?? undefined}
       data-selected={isSelected}
+      data-picked={isPicked}
     >
       <Tooltip label={translateText(msg`${{ statusLabel }}: ${{ filePath }}`)}>
         <button
-          onClick={() => onSelect(row.file.path)}
+          onClick={(event) => onRowClick(row, event)}
           // Detach this one file's diff into its own OS window. Both clicks of the
           // double fire onSelect first - selection is idempotent, so that is fine.
           // On the file button only, never the row div (the viewed toggle beside it
           // must not detach).
           onDoubleClick={onOpenInNewWindow ? () => onOpenInNewWindow(row.file.path) : undefined}
-          onContextMenu={(event) => onContextMenu(row.file, event)}
+          onContextMenu={(event) => onContextMenu(row, event)}
           className={`flex items-center gap-1.5 min-w-0 flex-1 px-2 text-xs transition-opacity duration-150 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent ${
             isSelected ? 'text-fg' : 'text-fg-secondary'
           } ${viewed ? 'opacity-45' : ''}`}
@@ -415,43 +534,56 @@ const FileRowView = memo(function FileRowView({
 // ---------------------------------------------------------------------------
 
 function VirtualizedFileTree({
-  files,
+  sections,
   selectedFile,
+  selectedGroup,
+  pickedFiles,
   viewedFiles,
   sort,
   flat,
   expansionCommand,
-  onSelect,
+  onRowClick,
   onToggleViewed,
   onContextMenu,
   onOpenInNewWindow,
   defaultExpanded,
+  staging,
 }: {
-  files: GitDiffFileEntry[];
+  /** One section with no group (the whole diff), or the Working view's groups. */
+  sections: FileSection[];
   selectedFile: string | null;
+  selectedGroup: ChangesFileGroup;
+  pickedFiles: PickedFiles | null;
   viewedFiles: Set<string>;
   sort: FileSortMode;
   flat: boolean;
   /** Bump `nonce` to expand (expand: true) or collapse (false) every directory. */
   expansionCommand: { expand: boolean; nonce: number };
-  onSelect: (filePath: string) => void;
+  onRowClick: (row: FlatFileRow, event: ReactMouseEvent, orderedRows: FlatFileRow[]) => void;
   onToggleViewed: (filePath: string) => void;
-  onContextMenu: (file: GitDiffFileEntry, event: ReactMouseEvent) => void;
+  onContextMenu: (row: FlatFileRow, event: ReactMouseEvent) => void;
   onOpenInNewWindow?: (filePath: string) => void;
   defaultExpanded: boolean;
+  staging: FileTreeStaging | null;
 }) {
-  const tree = useMemo(() => sortDirectoryTree(buildDirectoryTree(files), sort), [files, sort]);
+  const trees = useMemo(
+    () => sections.map((section) => ({ group: section.group, files: section.files, tree: sortDirectoryTree(buildDirectoryTree(section.files), sort) })),
+    [sections, sort],
+  );
 
-  // Collect all directory paths for default expansion
+  // Every directory's open-state key, for default expansion. Keyed per group,
+  // so a folder in Staged Changes folds apart from the same folder in Changes.
   const allDirectoryPaths = useMemo(() => {
     const paths = new Set<string>();
-    function collect(node: DirectoryNode) {
-      if (node.fullPath) paths.add(node.fullPath);
-      node.children.forEach(collect);
+    for (const { group, tree } of trees) {
+      const collect = (node: DirectoryNode) => {
+        if (node.fullPath) paths.add(expansionKeyOf(group, node.fullPath));
+        node.children.forEach(collect);
+      };
+      collect(tree);
     }
-    collect(tree);
     return paths;
-  }, [tree]);
+  }, [trees]);
 
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(
     () => defaultExpanded ? new Set(allDirectoryPaths) : new Set<string>(),
@@ -487,47 +619,65 @@ function VirtualizedFileTree({
     setExpandedPaths(expansionCommand.expand ? new Set(allDirectoryPaths) : new Set<string>());
   }
 
-  const toggleDirectory = useCallback((fullPath: string) => {
+  const toggleDirectory = useCallback((expansionKey: string) => {
     setExpandedPaths((previous) => {
       const next = new Set(previous);
-      if (next.has(fullPath)) {
-        next.delete(fullPath);
+      if (next.has(expansionKey)) {
+        next.delete(expansionKey);
       } else {
-        next.add(fullPath);
+        next.add(expansionKey);
       }
       return next;
     });
   }, []);
 
   const flatRows = useMemo(() => {
-    if (flat) {
-      const sorted = [...files].sort((a, b) => compareFiles(a, b, sort));
-      // Flat + status sort: interleave "Modified (12)"-style group headers at
-      // each status boundary - the scanning value of TortoiseGit's status
-      // column without a table.
-      if (sort === 'status') {
-        const grouped: FlatRow[] = [];
-        let lastStatus: GitDiffStatus | null = null;
-        for (const file of sorted) {
-          if (file.status !== lastStatus) {
-            lastStatus = file.status;
-            grouped.push({
-              kind: 'group',
-              key: `group:${file.status}`,
-              status: file.status,
-              count: sorted.filter((candidate) => candidate.status === file.status).length,
-            });
-          }
-          grouped.push({ kind: 'file', key: `file:${file.path}`, file, depth: 0 });
-        }
-        return grouped;
-      }
-      return sorted.map((file): FlatRow => ({ kind: 'file', key: `file:${file.path}`, file, depth: 0 }));
-    }
     const result: FlatRow[] = [];
-    flattenTree(tree, 0, expandedPaths, result);
+    for (const { group, files, tree } of trees) {
+      if (group) {
+        if (files.length === 0) continue;
+        result.push({ kind: 'section', key: `section:${group}`, group, count: files.length });
+      }
+      if (flat) {
+        const sorted = [...files].sort((a, b) => compareFiles(a, b, sort));
+        // Flat + status sort: interleave "Modified (12)"-style group headers at
+        // each status boundary - the scanning value of TortoiseGit's status
+        // column without a table. Not inside a Working group, whose own header
+        // already splits the list.
+        if (sort === 'status' && !group) {
+          let lastStatus: GitDiffStatus | null = null;
+          for (const file of sorted) {
+            if (file.status !== lastStatus) {
+              lastStatus = file.status;
+              result.push({
+                kind: 'group',
+                key: `group:${file.status}`,
+                status: file.status,
+                count: sorted.filter((candidate) => candidate.status === file.status).length,
+              });
+            }
+            result.push({ kind: 'file', key: fileRowKey(group, file.path), file, depth: 0, group });
+          }
+          continue;
+        }
+        for (const file of sorted) result.push({ kind: 'file', key: fileRowKey(group, file.path), file, depth: 0, group });
+        continue;
+      }
+      flattenTree(tree, 0, expandedPaths, result, group);
+    }
     return result;
-  }, [flat, files, sort, tree, expandedPaths]);
+  }, [flat, trees, sort, expandedPaths]);
+
+  // The file rows in screen order, for a Shift-click range.
+  const orderedFileRows = useMemo(
+    () => flatRows.filter((row): row is FlatFileRow => row.kind === 'file'),
+    [flatRows],
+  );
+  const handleRowClick = useCallback(
+    (row: FlatFileRow, event: ReactMouseEvent) => onRowClick(row, event, orderedFileRows),
+    [onRowClick, orderedFileRows],
+  );
+  const pickedSet = useMemo(() => new Set(pickedFiles?.paths ?? []), [pickedFiles]);
 
   // Virtualization state
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -571,19 +721,22 @@ function VirtualizedFileTree({
               <DirectoryRowView
                 key={row.key}
                 row={row}
-                expanded={expandedPaths.has(row.fullPath)}
+                expanded={expandedPaths.has(row.expansionKey)}
                 onToggle={toggleDirectory}
               />
             ) : row.kind === 'group' ? (
               <GroupRowView key={row.key} row={row} first={startIndex + index === 0} />
+            ) : row.kind === 'section' ? (
+              <SectionRowView key={row.key} row={row} first={startIndex + index === 0} staging={staging} />
             ) : (
               <FileRowView
                 key={row.key}
                 row={row}
-                isSelected={selectedFile === row.file.path}
+                isSelected={selectedFile === row.file.path && (row.group === null || row.group === selectedGroup)}
+                isPicked={pickedFiles !== null && row.group === pickedFiles.group && pickedSet.has(row.file.path)}
                 viewed={viewedFiles.has(row.file.path)}
                 flat={flat}
-                onSelect={onSelect}
+                onRowClick={handleRowClick}
                 onToggleViewed={onToggleViewed}
                 onContextMenu={onContextMenu}
                 onOpenInNewWindow={onOpenInNewWindow}
@@ -602,18 +755,41 @@ function VirtualizedFileTree({
 
 interface FileContextMenuState {
   file: GitDiffFileEntry;
+  /** The Working group the row is in; null outside the Working view. */
+  group: ChangesFileGroup | null;
   x: number;
   y: number;
 }
 
-/** Right-click menu for a changed file: open in the OS default app, reveal in
- *  the file manager, copy the repo-relative path, or detach the file's diff
- *  into its own OS window. Positioned at the cursor, clamped to the viewport;
+/** The file manager's own name for the reveal item. */
+const REVEAL_LABELS: Record<'win32' | 'darwin' | 'other', LocalizedText> = {
+  win32: msg`Show in Explorer`,
+  darwin: msg`Show in Finder`,
+  other: msg`Show in folder`,
+};
+
+function revealLabel(): string {
+  const platform = window.electronAPI.platform;
+  return translateText(REVEAL_LABELS[platform === 'win32' || platform === 'darwin' ? platform : 'other']);
+}
+
+const MENU_ITEM_LAYOUT = 'w-full px-3 py-1.5 text-sm text-left hover:bg-surface-hover/40 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-2';
+const MENU_ITEM_CLASS = `${MENU_ITEM_LAYOUT} text-fg-secondary`;
+const DANGER_MENU_ITEM_CLASS = `${MENU_ITEM_LAYOUT} text-red-400`;
+const MENU_SEPARATOR = <div className="my-1 h-px bg-edge-subtle" role="separator" />;
+
+/** Right-click menu for a changed file, in four groups: open it (in the OS
+ *  default app, or its diff in its own window), stage or unstage it and its
+ *  history, copy or reveal its path, and last, in red, discard its changes.
+ *  Positioned at the cursor and clamped to the viewport by its measured size;
  *  closes on outside click or Escape. */
 function FileContextMenu({
   state,
   worktreePath,
   projectPath,
+  staging,
+  stageTargets,
+  hasStagedEdits,
   onOpenInNewWindow,
   onViewHistory,
   onClose,
@@ -621,13 +797,20 @@ function FileContextMenu({
   state: FileContextMenuState;
   worktreePath?: string;
   projectPath?: string;
+  /** Stage, unstage and discard, offered in the Working view only. */
+  staging: FileTreeStaging | null;
+  /** The files Stage or Unstage acts on: the picked rows when the clicked row is one of them. */
+  stageTargets: readonly string[];
+  /** The file also has staged edits, so a discard goes back to those. */
+  hasStagedEdits: boolean;
   onOpenInNewWindow?: () => void;
   onViewHistory?: () => void;
   onClose: () => void;
 }) {
   const { t } = useLingui();
   const menuRef = useRef<HTMLDivElement>(null);
-  const { file } = state;
+  const { file, group } = state;
+  const [menuSize, setMenuSize] = useState<{ width: number; height: number } | null>(null);
 
   useEffect(() => {
     const handleClick = (event: globalThis.MouseEvent) => {
@@ -644,16 +827,36 @@ function FileContextMenu({
     };
   }, [onClose]);
 
+  // Measured once it renders, so a menu opened low in the window moves up by its real height.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (menu) setMenuSize({ width: menu.offsetWidth, height: menu.offsetHeight });
+  }, []);
+
   // git paths use '/'; the main process normalizes separators for the OS.
   const base = worktreePath ?? projectPath;
   const absolutePath = base ? `${base}/${file.path}` : file.path;
   // A deleted file no longer exists on disk, so open / reveal are unavailable.
   const existsOnDisk = base !== undefined && file.status !== 'D';
 
+  const margin = 4;
   const menuStyle: CSSProperties = {
-    left: Math.min(state.x, window.innerWidth - 220),
-    top: Math.min(state.y, window.innerHeight - 200),
+    left: Math.max(margin, Math.min(state.x, window.innerWidth - (menuSize?.width ?? 220) - margin)),
+    top: Math.max(margin, Math.min(state.y, window.innerHeight - (menuSize?.height ?? 240) - margin)),
   };
+
+  const staged = group === 'staged';
+  const canStage = staging !== null && group !== null;
+  const stageDisabled = staging === null || staging.disabledReason !== null || staging.busy;
+  const targetCount = stageTargets.length;
+  const stageLabel = targetCount > 1
+    ? (staged
+      ? t`${plural(targetCount, { one: 'Unstage # file', other: 'Unstage # files' })}`
+      : t`${plural(targetCount, { one: 'Stage # file', other: 'Stage # files' })}`)
+    : (staged ? t({ message: 'Unstage', context: 'git action' }) : t({ message: 'Stage', context: 'git action' }));
+  // Discard puts back what is on disk, so only a file in Changes has something to discard.
+  const canDiscard = canStage && group === 'changes';
+  const restoresTo: DiscardRestoresTo = file.status === 'U' ? 'deleted' : hasStagedEdits ? 'staged' : 'commit';
 
   return (
     <div
@@ -667,22 +870,48 @@ function FileContextMenu({
         type="button"
         disabled={!existsOnDisk}
         onClick={() => { window.electronAPI.shell.openPath(absolutePath); onClose(); }}
-        className="w-full px-3 py-1.5 text-sm text-fg-secondary text-left hover:bg-surface-hover/40 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-2"
+        className={MENU_ITEM_CLASS}
         data-testid="context-open-file"
       >
         <ExternalLink size={14} className="text-fg-faint" />
         <Trans>Open in editor</Trans>
       </button>
-      <button
-        type="button"
-        disabled={!existsOnDisk}
-        onClick={() => { window.electronAPI.shell.showItemInFolder(absolutePath); onClose(); }}
-        className="w-full px-3 py-1.5 text-sm text-fg-secondary text-left hover:bg-surface-hover/40 disabled:opacity-40 disabled:hover:bg-transparent flex items-center gap-2"
-        data-testid="context-reveal-file"
-      >
-        <FolderOpen size={14} className="text-fg-faint" />
-        <Trans>Reveal in file manager</Trans>
-      </button>
+      {onOpenInNewWindow && (
+        <button
+          type="button"
+          onClick={onOpenInNewWindow}
+          className={MENU_ITEM_CLASS}
+          data-testid="context-open-new-window"
+        >
+          <AppWindow size={14} className="text-fg-faint" />
+          <Trans>Open in new window</Trans>
+        </button>
+      )}
+      {(canStage || onViewHistory) && MENU_SEPARATOR}
+      {canStage && (
+        <button
+          type="button"
+          disabled={stageDisabled}
+          onClick={() => { staging?.stage(stageTargets, !staged); onClose(); }}
+          className={MENU_ITEM_CLASS}
+          data-testid={staged ? 'context-unstage' : 'context-stage'}
+        >
+          {staged ? <Minus size={14} className="text-fg-faint" /> : <Plus size={14} className="text-fg-faint" />}
+          {stageLabel}
+        </button>
+      )}
+      {onViewHistory && (
+        <button
+          type="button"
+          onClick={onViewHistory}
+          className={MENU_ITEM_CLASS}
+          data-testid="context-file-history"
+        >
+          <History size={14} className="text-fg-faint" />
+          <Trans>View history</Trans>
+        </button>
+      )}
+      {MENU_SEPARATOR}
       <button
         type="button"
         onClick={() => {
@@ -690,33 +919,36 @@ function FileContextMenu({
           useToastStore.getState().addToast({ title: t`Path copied`, message: file.path, variant: 'info' });
           onClose();
         }}
-        className="w-full px-3 py-1.5 text-sm text-fg-secondary text-left hover:bg-surface-hover/40 flex items-center gap-2"
+        className={MENU_ITEM_CLASS}
         data-testid="context-copy-path"
       >
         <Copy size={14} className="text-fg-faint" />
         <Trans>Copy path</Trans>
       </button>
-      {onOpenInNewWindow && (
-        <button
-          type="button"
-          onClick={onOpenInNewWindow}
-          className="w-full px-3 py-1.5 text-sm text-fg-secondary text-left hover:bg-surface-hover/40 flex items-center gap-2"
-          data-testid="context-open-new-window"
-        >
-          <AppWindow size={14} className="text-fg-faint" />
-          <Trans>Open in new window</Trans>
-        </button>
-      )}
-      {onViewHistory && (
-        <button
-          type="button"
-          onClick={onViewHistory}
-          className="w-full px-3 py-1.5 text-sm text-fg-secondary text-left hover:bg-surface-hover/40 flex items-center gap-2"
-          data-testid="context-file-history"
-        >
-          <History size={14} className="text-fg-faint" />
-          <Trans>View history</Trans>
-        </button>
+      <button
+        type="button"
+        disabled={!existsOnDisk}
+        onClick={() => { window.electronAPI.shell.showItemInFolder(absolutePath); onClose(); }}
+        className={MENU_ITEM_CLASS}
+        data-testid="context-reveal-file"
+      >
+        <FolderOpen size={14} className="text-fg-faint" />
+        {revealLabel()}
+      </button>
+      {canDiscard && (
+        <>
+          {MENU_SEPARATOR}
+          <button
+            type="button"
+            disabled={stageDisabled}
+            onClick={() => { staging?.requestDiscard(file.path, restoresTo); onClose(); }}
+            className={DANGER_MENU_ITEM_CLASS}
+            data-testid="context-discard"
+          >
+            <Undo2 size={14} />
+            <Trans>Discard changes...</Trans>
+          </button>
+        </>
       )}
     </div>
   );
@@ -921,8 +1153,13 @@ function BranchHeader({
 
 export function FileTreePanel({
   files,
+  stagedFiles = null,
   selectedFile,
+  selectedGroup = 'changes',
   onSelect,
+  pickedFiles = null,
+  onPickFiles,
+  staging = null,
   totalInsertions,
   totalDeletions,
   branchSummary,
@@ -948,7 +1185,13 @@ export function FileTreePanel({
 
   const sort = useConfigStore((state) => state.config.diffFileSort);
   const sortTip = translateText(SORT_TIPS[sort] ?? SORT_TIPS.name);
-  const fileCount = files.length;
+  // Every changed file once, a file in both Working groups included.
+  const allFiles = useMemo(() => {
+    if (!stagedFiles) return files;
+    const seen = new Set(files.map((file) => file.path));
+    return [...files, ...stagedFiles.filter((file) => !seen.has(file.path))];
+  }, [files, stagedFiles]);
+  const fileCount = allFiles.length;
   const flat = useConfigStore((state) => state.config.diffFlatList);
   const updateConfig = useConfigStore((state) => state.updateConfig);
 
@@ -1003,20 +1246,74 @@ export function FileTreePanel({
   }, []);
 
   const viewedCount = useMemo(
-    () => files.reduce((count, file) => (viewedFiles.has(file.path) ? count + 1 : count), 0),
-    [files, viewedFiles],
+    () => allFiles.reduce((count, file) => (viewedFiles.has(file.path) ? count + 1 : count), 0),
+    [allFiles, viewedFiles],
   );
 
-  const filteredFiles = useMemo(() => {
-    if (!searchQuery) return files;
+  // The lists the tree draws: Staged Changes above Changes in the Working
+  // view, else the one diff. The filter applies to every list.
+  const sections = useMemo<FileSection[]>(() => {
     const query = searchQuery.toLowerCase();
-    return files.filter((file) => file.path.toLowerCase().includes(query));
-  }, [files, searchQuery]);
+    const filter = (list: GitDiffFileEntry[]) => (query ? list.filter((file) => file.path.toLowerCase().includes(query)) : list);
+    if (!stagedFiles) return [{ group: null, files: filter(files) }];
+    return [{ group: 'staged', files: filter(stagedFiles) }, { group: 'changes', files: filter(files) }];
+  }, [files, stagedFiles, searchQuery]);
 
-  const handleFileContextMenu = useCallback((file: GitDiffFileEntry, event: ReactMouseEvent) => {
+  // A plain click opens a file. Ctrl/Cmd-click picks or drops a row and
+  // Shift-click picks a run of rows, within one Working group, for a stage or
+  // unstage of several files. Outside the Working view every click is plain.
+  const pickAnchorRef = useRef<{ group: ChangesFileGroup; path: string } | null>(null);
+  // Read at click time, so a new pick or selection does not hand every row a new handler.
+  const clickStateRef = useRef({ pickedFiles, selectedFile, selectedGroup });
+  useLayoutEffect(() => {
+    clickStateRef.current = { pickedFiles, selectedFile, selectedGroup };
+  });
+  const handleRowClick = useCallback((row: FlatFileRow, event: ReactMouseEvent, orderedRows: FlatFileRow[]) => {
+    const { pickedFiles, selectedFile, selectedGroup } = clickStateRef.current;
+    const group = row.group;
+    const toggle = event.ctrlKey || event.metaKey;
+    if (!group || !onPickFiles || (!toggle && !event.shiftKey)) {
+      pickAnchorRef.current = group ? { group, path: row.file.path } : null;
+      onPickFiles?.(null);
+      onSelect(row.file.path, group ?? undefined);
+      return;
+    }
+    // What is picked now in this group: the picked rows, or the open file.
+    const current = pickedFiles?.group === group
+      ? pickedFiles.paths
+      : selectedFile && selectedGroup === group ? [selectedFile] : [];
+    if (toggle) {
+      const next = current.includes(row.file.path)
+        ? current.filter((path) => path !== row.file.path)
+        : [...current, row.file.path];
+      pickAnchorRef.current = { group, path: row.file.path };
+      onPickFiles(next.length > 0 ? { group, paths: next } : null);
+      return;
+    }
+    const groupRows = orderedRows.filter((candidate) => candidate.group === group);
+    const anchorPath = pickAnchorRef.current?.group === group
+      ? pickAnchorRef.current.path
+      : selectedGroup === group ? selectedFile : null;
+    const anchorIndex = anchorPath ? groupRows.findIndex((candidate) => candidate.file.path === anchorPath) : -1;
+    const targetIndex = groupRows.findIndex((candidate) => candidate.file.path === row.file.path);
+    const from = anchorIndex === -1 ? targetIndex : Math.min(anchorIndex, targetIndex);
+    const to = anchorIndex === -1 ? targetIndex : Math.max(anchorIndex, targetIndex);
+    onPickFiles({ group, paths: groupRows.slice(from, to + 1).map((candidate) => candidate.file.path) });
+  }, [onPickFiles, onSelect]);
+
+  const handleFileContextMenu = useCallback((row: FlatFileRow, event: ReactMouseEvent) => {
     event.preventDefault();
-    setContextMenu({ file, x: event.clientX, y: event.clientY });
+    setContextMenu({ file: row.file, group: row.group, x: event.clientX, y: event.clientY });
   }, []);
+
+  // Stage or Unstage acts on the picked rows when the clicked row is one of them.
+  const contextStageTargets = useMemo<readonly string[]>(() => {
+    if (!contextMenu) return [];
+    const clicked = contextMenu.file.path;
+    if (pickedFiles && pickedFiles.group === contextMenu.group && pickedFiles.paths.includes(clicked)) return pickedFiles.paths;
+    return [clicked];
+  }, [contextMenu, pickedFiles]);
+  const contextHasStagedEdits = contextMenu !== null && (stagedFiles ?? []).some((file) => file.path === contextMenu.file.path);
 
   const handleViewHistory = useCallback(() => {
     if (!contextMenu) return;
@@ -1032,13 +1329,11 @@ export function FileTreePanel({
         <BranchHeader branchSummary={branchSummary} baseLabel={baseLabel} baseLabelCustom={baseLabelCustom} baseLabelKind={baseLabelKind} />
       )}
 
-      {/* Diff scope: working changes / staged / full branch. A segmented control
-          (single-select among 3 fixed options) rather than a dropdown. Its
-          labels need ~172px at full padding; below a 200px rail (it gives
-          ground down to 160px, see RAIL_DEFAULT_WIDTH_CLAMP in ChangesPanel.tsx)
-          the padding and type step down so all three still fit. Budgeted for
-          DejaVu Sans, Linux's usual system-ui and ~12% wider than Segoe UI:
-          ~139px of 146px at the floor. flex-1 hands any spare width back as
+      {/* Diff scope: working changes (with its Staged Changes and Changes
+          groups) or the full branch. A segmented control rather than a
+          dropdown. Below a 200px rail (it gives ground down to 160px, see
+          RAIL_DEFAULT_WIDTH_CLAMP in ChangesPanel.tsx) the padding and type
+          step down, a margin sized when it held three options. flex-1 hands any spare width back as
           padding, so the tight padding only shows when space is short. The query
           container wraps this row alone: the row and history menus below are
           `position: fixed` at the cursor, and nothing that can become their
@@ -1114,11 +1409,11 @@ export function FileTreePanel({
             aria-hidden
             data-testid="changes-viewed-progress"
             className="absolute left-0 bottom-0 h-[2px] w-full origin-left bg-accent/60 transition-transform duration-300 motion-reduce:transition-none [.no-motion_&]:transition-none"
-            style={{ transform: `scaleX(${viewedCount / Math.max(files.length, 1)})` }}
+            style={{ transform: `scaleX(${viewedCount / Math.max(fileCount, 1)})` }}
           />
         )}
         <div className="ml-auto flex items-center gap-1.5">
-          {files.length > 0 && (
+          {fileCount > 0 && (
             // Always visible once there are files (0/n included), so the
             // review-marks feature is discoverable before the first mark.
             // Bare n/m - the word lives in the tooltip; the rail cannot
@@ -1133,12 +1428,12 @@ export function FileTreePanel({
                   className={
                     viewedCount === 0
                       ? 'text-fg-disabled' // nothing reviewed yet: the chip is a label, not a signal
-                      : viewedCount === files.length
+                      : viewedCount === fileCount
                         ? 'text-green-400'
                         : 'text-accent'
                   }
                 />
-                {viewedCount}/{files.length}
+                {viewedCount}/{fileCount}
               </span>
             </Tooltip>
           )}
@@ -1236,7 +1531,7 @@ export function FileTreePanel({
       </div>
 
       {/* File tree */}
-      {!loaded && files.length === 0 ? (
+      {!loaded && allFiles.length === 0 ? (
         // Initial fetch in flight: pulse rows, never a premature "No changes
         // found" (the false negative this branch exists to prevent).
         <div className="flex-1 p-2 space-y-1.5" data-testid="changes-file-tree-skeleton">
@@ -1244,8 +1539,8 @@ export function FileTreePanel({
             <div key={index} className="h-4 rounded bg-surface-hover animate-pulse" style={{ opacity: 1 - index * 0.15 }} />
           ))}
         </div>
-      ) : filteredFiles.length === 0 ? (
-        files.length === 0 ? (
+      ) : sections.every((section) => section.files.length === 0) ? (
+        allFiles.length === 0 ? (
           // An empty diff is ONE fact, so it gets ONE sentence. The list
           // header above already reads "0 files", and the diff pane carries
           // the surface's "No changes to review"; a third statement here just
@@ -1262,17 +1557,20 @@ export function FileTreePanel({
         )
       ) : (
         <VirtualizedFileTree
-          files={filteredFiles}
+          sections={sections}
           selectedFile={selectedFile}
+          selectedGroup={selectedGroup}
+          pickedFiles={pickedFiles}
           viewedFiles={viewedFiles}
           sort={sort}
           flat={flat}
           expansionCommand={expansion}
-          onSelect={onSelect}
+          onRowClick={handleRowClick}
           onToggleViewed={onToggleViewed}
           onContextMenu={handleFileContextMenu}
           onOpenInNewWindow={onOpenInNewWindow}
           defaultExpanded
+          staging={stagedFiles ? staging : null}
         />
       )}
 
@@ -1281,6 +1579,9 @@ export function FileTreePanel({
           state={contextMenu}
           worktreePath={worktreePath}
           projectPath={projectPath}
+          staging={stagedFiles ? staging : null}
+          stageTargets={contextStageTargets}
+          hasStagedEdits={contextHasStagedEdits}
           onOpenInNewWindow={onOpenInNewWindow ? () => { onOpenInNewWindow(contextMenu.file.path); setContextMenu(null); } : undefined}
           onViewHistory={onSelectHistoryCommit ? handleViewHistory : undefined}
           onClose={() => setContextMenu(null)}

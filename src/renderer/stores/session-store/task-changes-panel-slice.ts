@@ -1,6 +1,6 @@
 import { type StateCreator } from 'zustand';
 import { useProjectStore } from '../project-store';
-import type { ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
+import type { ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
 import type { SessionStore } from './types';
 import type { BrowserCrashKind } from '../../../shared/browser-crash';
 import { sharedModuleState } from '../hmr-store-pin';
@@ -28,8 +28,10 @@ export interface TaskChangesPanelSlice {
   changesOpenTasks: Set<string>;
   /** Last selected file in the Changes panel, keyed by task ID. */
   changesSelectedFile: Record<string, string>;
+  /** The Working group the selected file was picked from, keyed by task ID. Absent means Changes. */
+  changesSelectedGroup: Record<string, ChangesFileGroup>;
   /**
-   * Live diff scope (working / staged / branch) for the Changes panel, keyed by
+   * Live diff scope (working / branch; a saved 'staged' reads as working) for the Changes panel, keyed by
    * task ID. Absent means "use the global `diffDefaultScope` default". This is
    * panel state, not config: only the default is persisted in config.
    */
@@ -199,7 +201,8 @@ export interface TaskChangesPanelSlice {
    * other setter here.
    */
   setChangesOpen: (taskId: string, open: boolean, projectId?: string) => void;
-  setChangesSelectedFile: (taskId: string, filePath: string | null) => void;
+  /** A file and the Working group it was picked from. Leaving `group` out picks it from Changes. */
+  setChangesSelectedFile: (taskId: string, filePath: string | null, group?: ChangesFileGroup) => void;
   setChangesScope: (taskId: string, scope: GitDiffScope) => void;
   /** null clears the stored width (double-click-to-reset on the resizer), so
    *  the panel returns to its proportional default. */
@@ -332,6 +335,8 @@ function buildDetailViewBlob(state: SessionStore, taskId: string): TaskDetailVie
   if (viewMode !== undefined) blob.changesViewMode = viewMode;
   const selectedFile = state.changesSelectedFile[taskId];
   if (selectedFile !== undefined) blob.changesSelectedFile = selectedFile;
+  const selectedGroup = state.changesSelectedGroup[taskId];
+  if (selectedGroup !== undefined) blob.changesSelectedGroup = selectedGroup;
   const viewed = state.changesViewedFiles[taskId];
   if (viewed && viewed.size > 0) blob.changesViewedFiles = [...viewed];
   const scope = state.changesScope[taskId];
@@ -416,6 +421,7 @@ import.meta.hot?.dispose(() => {
 export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], TaskChangesPanelSlice> = (set, get) => ({
   changesOpenTasks: new Set<string>(),
   changesSelectedFile: {},
+  changesSelectedGroup: {},
   changesScope: {},
   changesFileTreeWidth: {},
   changesViewedFiles: {},
@@ -654,14 +660,20 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     scheduleDetailViewSave(taskId, get);
   },
 
-  setChangesSelectedFile: (taskId, filePath) => {
+  setChangesSelectedFile: (taskId, filePath, group) => {
     const current = get().changesSelectedFile;
+    const currentGroups = get().changesSelectedGroup;
+    // Changes is the default, so only Staged Changes is stored.
+    const nextGroup: ChangesFileGroup | undefined = filePath !== null && group === 'staged' ? 'staged' : undefined;
+    if (filePath === null && !(taskId in current) && !(taskId in currentGroups)) return;
+    if (filePath !== null && current[taskId] === filePath && currentGroups[taskId] === nextGroup) return;
+    const { [taskId]: _removedGroup, ...otherGroups } = currentGroups;
+    const changesSelectedGroup: Record<string, ChangesFileGroup> = nextGroup ? { ...otherGroups, [taskId]: nextGroup } : otherGroups;
     if (filePath === null) {
-      if (!(taskId in current)) return;
       const { [taskId]: _removed, ...rest } = current;
-      set({ changesSelectedFile: rest });
+      set({ changesSelectedFile: rest, changesSelectedGroup });
     } else {
-      set({ changesSelectedFile: { ...current, [taskId]: filePath } });
+      set({ changesSelectedFile: { ...current, [taskId]: filePath }, changesSelectedGroup });
     }
     scheduleDetailViewSave(taskId, get);
   },
@@ -687,6 +699,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     const changesHistoryHeight = { ...get().changesHistoryHeight };
     const changesViewMode = { ...get().changesViewMode };
     const changesSelectedFile = { ...get().changesSelectedFile };
+    const changesSelectedGroup = { ...get().changesSelectedGroup };
     const changesViewedFiles = { ...get().changesViewedFiles };
     const changesScope = { ...get().changesScope };
     const changesFileTreeWidth = { ...get().changesFileTreeWidth };
@@ -709,6 +722,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       if (blob.changesHistoryHeight !== undefined) changesHistoryHeight[task.id] = blob.changesHistoryHeight;
       if (blob.changesViewMode !== undefined) changesViewMode[task.id] = blob.changesViewMode;
       if (blob.changesSelectedFile !== undefined) changesSelectedFile[task.id] = blob.changesSelectedFile;
+      if (blob.changesSelectedGroup === 'staged') changesSelectedGroup[task.id] = 'staged';
       if (blob.changesViewedFiles && blob.changesViewedFiles.length > 0) {
         changesViewedFiles[task.id] = new Set(blob.changesViewedFiles);
       }
@@ -724,6 +738,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       changesHistoryHeight,
       changesViewMode,
       changesSelectedFile,
+      changesSelectedGroup,
       changesViewedFiles,
       changesScope,
       changesFileTreeWidth,

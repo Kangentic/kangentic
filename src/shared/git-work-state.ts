@@ -121,6 +121,27 @@ export interface GitCreatePullRequestInput {
   draft: boolean;
 }
 
+/**
+ * Stage (`staged: true`) or unstage whole files. `'all'` is every change, the
+ * Changes panel's Stage all and Unstage all. Paths are repo-relative.
+ */
+export interface GitStageFilesInput {
+  paths: string[] | 'all';
+  staged: boolean;
+}
+
+/** A file as it was when the Discard confirm opened: git's object id for it, or null when absent. */
+export interface GitFileSnapshot {
+  path: string;
+  objectId: string | null;
+}
+
+/** Discard one file's unstaged changes, refused when it changed since `expectedObjectId` was read. */
+export interface GitDiscardFileInput {
+  path: string;
+  expectedObjectId: string | null;
+}
+
 export type GitDraftKind = 'commit-message' | 'pull-request-description';
 
 export interface GitDraftInput {

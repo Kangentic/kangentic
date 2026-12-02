@@ -95,6 +95,7 @@ export const IPC = {
   TASK_RESOLVE_PR: 'task:resolvePr',
   TASK_PR_CHECKS: 'task:prChecks',
   TASK_PR_SEND_CHECKS: 'task:prSendChecks',
+  TASK_CHANGES_COMMENT: 'task:changesComment',
   TASK_SET_DETAIL_VIEW_STATE: 'task:setDetailViewState',
 
   // Attachments
@@ -280,6 +281,9 @@ export const IPC = {
   GIT_PUSH: 'git:push',
   GIT_CREATE_PULL_REQUEST: 'git:createPullRequest',
   GIT_DRAFT_TEXT: 'git:draftText',
+  GIT_STAGE_FILES: 'git:stageFiles',
+  GIT_FILE_SNAPSHOT: 'git:fileSnapshot',
+  GIT_DISCARD_FILE: 'git:discardFile',
 
   // Dialog
   DIALOG_SELECT_FOLDER: 'dialog:selectFolder',

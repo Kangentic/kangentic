@@ -480,7 +480,7 @@ export function DictationTab({
                     {/* The cloud refinement needs its endpoint. Only the final clip
                         is sent; the live preview always runs on this machine. */}
                     {isCloud ? (
-                      <div className="mt-1 space-y-2 border-l-2 border-edge pl-3" data-testid="dictation-cloud-fields">
+                      <div className="mt-1 space-y-2 pl-3" data-testid="dictation-cloud-fields">
                         <p className="text-xs text-fg-muted">
                           <Trans>Only the final clip is sent. The live preview stays on this machine.</Trans>
                         </p>

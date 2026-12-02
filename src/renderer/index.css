@@ -1246,6 +1246,28 @@
   user-select: none;
 }
 
+/* Lines picked in the Changes panel diff to comment on (line-pick.ts,
+   useLineComments.tsx): a whole-row tint and a bright, bold number. No side
+   bar (ui-conventions.md, no colored edge stripes). The inline view's removed
+   rows are view-zone DOM, so they take a class instead of a decoration. */
+.line-pick-line,
+.monaco-editor .view-zones .line-pick-deleted {
+  background: color-mix(in srgb, var(--kng-accent) 30%, transparent);
+}
+.monaco-editor .line-numbers.line-pick-number {
+  /* Toward the theme's text colour, so the number stays readable on a light theme too. */
+  color: color-mix(in srgb, var(--kng-accent) 30%, var(--color-fg));
+  font-weight: 700;
+}
+.monaco-editor .margin-view-zones .line-pick-deleted-margin {
+  background: color-mix(in srgb, var(--kng-accent) 30%, transparent);
+}
+/* A line number picks a line, so it shows a pointer while comments are on. */
+.line-pick-enabled .monaco-editor .line-numbers,
+.line-pick-enabled .monaco-editor .inline-deleted-margin-view-zone {
+  cursor: pointer;
+}
+
 /* Transparent pixels in the Changes panel's image view (ImageDiffView.tsx),
    drawn as the background of each image element so it covers exactly the
    image's area. Two of the theme's own surfaces, so every theme, light or

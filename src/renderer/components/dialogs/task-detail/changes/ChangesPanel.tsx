@@ -8,13 +8,16 @@ import { Tooltip } from '../../../Tooltip';
 import { translateText } from '../../../../i18n/translate';
 import type { LocalizedText } from '../../../../../shared/i18n/text';
 import { DetachableSurfaceHeader } from '../../../../pop-out/DetachableSurfaceHeader';
-import { FileTreePanel } from './FileTreePanel';
+import { FileTreePanel, type FileTreeStaging, type PickedFiles } from './FileTreePanel';
+import { scopeForGroup, stagingPaths, toLiveScope, type LiveChangesScope } from './changes-scope';
+import { useStagingActions } from '../../git/useStagingActions';
 import { DiffViewer, type DiffLinkedFiles } from './DiffViewer';
+import type { LineCommentsHandler } from './useLineComments';
 import { DiffViewOptionsMenu } from './DiffViewOptionsMenu';
 import { DiffErrorBoundary } from './DiffErrorBoundary';
 import { ChangesHistorySection } from './ChangesHistorySection';
 import { RAIL_SECTION_HEADER_PX } from './ChangesRailSection';
-import { ChangesNextStep } from './ChangesNextStep';
+import { ChangesNextStep, type ChangesStageTarget } from './ChangesNextStep';
 import { useGitActions, type GitCheckout } from '../../git/useGitActions';
 import { taskGitBase, type GitActionTarget } from '../../../../../shared/git-work-state';
 import { ChangesPullRequestSection } from './ChangesPullRequestSection';
@@ -31,13 +34,14 @@ import { useKeybinding, useFormattedCombo } from '../../../../hooks/useKeybindin
 import { MousePointerClick } from 'lucide-react';
 import { shortRefLabel, useBaseRefKind } from '../../../../hooks/useBaseRefKind';
 import { BaseKindIcon } from './BaseKindIcon';
-import type { GitBranchSummaryResult, GitCommitGraphCommit, GitDiffFileEntry, GitDiffFilesResult, GitDiffScope, GitFileHistoryCommit, GitTaskChangesResult, Task } from '../../../../../shared/types';
+import type { ChangesCommentView, ChangesFileGroup, GitBranchSummaryResult, GitCommitGraphCommit, GitDiffFileEntry, GitDiffFilesResult, GitDiffScope, GitFileHistoryCommit, GitTaskChangesResult, Task } from '../../../../../shared/types';
 import { DiffContentCache, EMPTY_DIFF_CONTENT, diffContentEqual, fetchDiffContent, type DiffContent, type DiffContentScope } from './diff-content';
 
 // Stable empty set so a task with no viewed files keeps a referentially-constant
 // prop (avoids re-rendering the file tree every render).
 // hmr-safe: never mutated; a referential-identity sentinel for "no viewed files".
 const EMPTY_VIEWED_FILES = new Set<string>();
+const EMPTY_FILES: GitDiffFileEntry[] = [];
 
 // Rail (file-tree column) width constraints. The DEFAULT is proportional:
 // clamp(220px, 25%, 420px) of the panel row, pure CSS, so a split<->expanded
@@ -63,9 +67,8 @@ const HISTORY_DEFAULT_HEIGHT = 200;
 const HISTORY_DRAG_MIN = 120;
 
 /** The selection bar's way back to the scope the commit was picked from ("Back to Working"). */
-const BACK_TO_SCOPE: Record<GitDiffScope, LocalizedText> = {
+const BACK_TO_SCOPE: Record<LiveChangesScope, LocalizedText> = {
   working: msg`Back to Working`,
-  staged: msg`Back to Staged`,
   branch: msg`Back to Branch`,
 };
 
@@ -180,12 +183,23 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
         </button>
       </Tooltip>
     ) : null;
+  // The diff's files. In the Working view these are the Changes group, and
+  // `stagedFiles` holds Staged Changes; every other view leaves it empty.
   const [files, setFiles] = useState<GitDiffFileEntry[]>([]);
+  const [stagedFiles, setStagedFiles] = useState<GitDiffFileEntry[]>([]);
   const [totalInsertions, setTotalInsertions] = useState(0);
   const [totalDeletions, setTotalDeletions] = useState(0);
   const selectedFile = useSessionStore((state) => state.changesSelectedFile[entityId] ?? null);
+  const storedSelectedGroup = useSessionStore((state) => state.changesSelectedGroup[entityId] ?? 'changes');
   const setChangesSelectedFile = useSessionStore((state) => state.setChangesSelectedFile);
-  const setSelectedFile = useCallback((filePath: string | null) => setChangesSelectedFile(entityId, filePath), [entityId, setChangesSelectedFile]);
+  // Keeps the open file's group unless told otherwise, so a next-file jump stays in its group.
+  const selectedGroupRef = useRef<ChangesFileGroup>(storedSelectedGroup);
+  const setSelectedFile = useCallback(
+    (filePath: string | null, group?: ChangesFileGroup) => setChangesSelectedFile(entityId, filePath, group ?? selectedGroupRef.current),
+    [entityId, setChangesSelectedFile],
+  );
+  // Rows picked with Ctrl/Cmd-click or Shift-click for a stage of several files.
+  const [pickedFiles, setPickedFiles] = useState<PickedFiles | null>(null);
   // Selected commit in the history browser. null (the default) means the
   // scope's diff on a live task, and the task's whole change on a completed one.
   // Only offered when a `task` is provided (the history browser needs the
@@ -222,14 +236,16 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
   // the choice sticks across every diff, all mount points, and restarts.
   const viewMode = useConfigStore((state) => state.config.diffViewMode);
   const updateConfig = useConfigStore((state) => state.updateConfig);
-  // Diff scope (working / staged / branch). Live selection is per-task panel
+  // Diff scope (working / branch; a saved 'staged' reads as working). Live selection is per-task panel
   // state; config holds only the default a freshly opened panel starts from.
   const diffDefaultScope = useConfigStore((state) => state.config.diffDefaultScope);
   const scopeForTask = useSessionStore((state) => state.changesScope[entityId]);
   const setChangesScope = useSessionStore((state) => state.setChangesScope);
-  const scope = scopeForTask ?? diffDefaultScope;
-  const handleScopeChange = useCallback((nextScope: GitDiffScope) => {
+  // A saved Staged scope (from before Staged became a group) opens Working.
+  const scope = toLiveScope(scopeForTask ?? diffDefaultScope);
+  const handleScopeChange = useCallback((nextScope: LiveChangesScope) => {
     setChangesScope(entityId, nextScope);
+    setPickedFiles(null);
   }, [entityId, setChangesScope]);
 
   // Read once from the completed result. A completed task has no scope, only
@@ -239,6 +255,11 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
   const isCompleted = completed !== null;
   const liveScope = completed ? undefined : scope;
   const noRangeRest = completed !== null && !completed.range && !changesSelectedCommit;
+  // The Working view of a live checkout shows Staged Changes above Changes.
+  const showGroups = liveScope === 'working' && !changesSelectedCommit;
+  const selectedGroup: ChangesFileGroup = showGroups ? storedSelectedGroup : 'changes';
+  // The scope the open file's diff is read in: the Staged Changes group reads the index.
+  const fileScope: GitDiffScope | undefined = liveScope ? scopeForGroup(liveScope, selectedGroup) : undefined;
 
   // Per-file "viewed" marks (per task, session-scoped).
   const viewedFiles = useSessionStore((state) => state.changesViewedFiles[entityId] ?? EMPTY_VIEWED_FILES);
@@ -251,11 +272,16 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
   // and subscription churn on every file selection or re-render. Written on
   // commit (a layout effect, ahead of every passive effect and handler that
   // reads them), never during render, which the compiler rules forbid.
+  // `filesRef` is the open file's own list: the Staged Changes group while a
+  // file there is open, so content lookups and next-file jumps stay in it.
   const selectedFileRef = useRef(selectedFile);
   const filesRef = useRef(files);
+  const fileScopeRef = useRef(fileScope);
   useLayoutEffect(() => {
     selectedFileRef.current = selectedFile;
-    filesRef.current = files;
+    selectedGroupRef.current = selectedGroup;
+    filesRef.current = selectedGroup === 'staged' ? stagedFiles : files;
+    fileScopeRef.current = fileScope;
   });
 
   // Stale-while-revalidate content cache. Each entry stores the fetch result
@@ -291,6 +317,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     if (completed && !changesSelectedCommit) {
       filesFetchGenerationRef.current += 1;
       setFiles(completed.files);
+      setStagedFiles(EMPTY_FILES);
       setTotalInsertions(completed.totals?.insertions ?? completed.files.reduce((sum, file) => sum + file.insertions, 0));
       setTotalDeletions(completed.totals?.deletions ?? completed.files.reduce((sum, file) => sum + file.deletions, 0));
       setError(null);
@@ -308,17 +335,25 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
       if (!initialFetchDoneRef.current) {
         setError(null);
       }
-      const result: GitDiffFilesResult = await window.electronAPI.git.diffFiles({
-        worktreePath,
-        projectPath,
-        baseBranch,
-        scope: liveScope,
-        commitOid: changesSelectedCommit ?? undefined,
-      });
+      // The Working view reads both groups as one fetch: both lists land in
+      // the same render, so a file staged between them never shows in neither.
+      const [result, stagedResult]: [GitDiffFilesResult, GitDiffFilesResult | null] = await Promise.all([
+        window.electronAPI.git.diffFiles({
+          worktreePath,
+          projectPath,
+          baseBranch,
+          scope: liveScope,
+          commitOid: changesSelectedCommit ?? undefined,
+        }),
+        showGroups
+          ? window.electronAPI.git.diffFiles({ worktreePath, projectPath, baseBranch, scope: 'staged' })
+          : Promise.resolve(null),
+      ]);
       if (generation !== filesFetchGenerationRef.current) return;
       setFiles(result.files);
-      setTotalInsertions(result.totalInsertions);
-      setTotalDeletions(result.totalDeletions);
+      setStagedFiles(stagedResult?.files ?? EMPTY_FILES);
+      setTotalInsertions(result.totalInsertions + (stagedResult?.totalInsertions ?? 0));
+      setTotalDeletions(result.totalDeletions + (stagedResult?.totalDeletions ?? 0));
       initialFetchDoneRef.current = true;
       setLoaded(true);
     } catch (fetchError) {
@@ -335,7 +370,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
         void fetchFilesRef.current();
       }
     }
-  }, [worktreePath, projectPath, baseBranch, liveScope, changesSelectedCommit, completed, t]);
+  }, [worktreePath, projectPath, baseBranch, liveScope, changesSelectedCommit, completed, showGroups, t]);
 
   // What one file's content is read against: the selected commit, else a
   // completed task's range, else the live scope. One value for the diff fetch
@@ -345,10 +380,10 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     worktreePath,
     projectPath,
     baseBranch,
-    scope: liveScope,
+    scope: fileScope,
     commitOid: changesSelectedCommit ?? undefined,
     range: contentRange,
-  }), [worktreePath, projectPath, baseBranch, liveScope, changesSelectedCommit, contentRange]);
+  }), [worktreePath, projectPath, baseBranch, fileScope, changesSelectedCommit, contentRange]);
 
   const fetchFileContent = useCallback(async (filePath: string) => {
     // Key the cache by selection (commit OID, range or scope) so a file's diffs
@@ -357,7 +392,11 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
       ? `commit:${changesSelectedCommit}:${filePath}`
       : contentRange
         ? `range:${contentRange.base}..${contentRange.head}:${filePath}`
-        : `scope:${scope}:${filePath}`;
+        : `scope:${fileScope}:${filePath}`;
+    // The open file's scope at the ask. A reply for the same path in the other
+    // Working group (the user switched groups meanwhile) is not shown.
+    const requestScope = fileScope;
+    const stillShowing = () => selectedFileRef.current === filePath && fileScopeRef.current === requestScope;
     const cached = contentCache.get(cacheKey);
     if (cached) {
       // Always serve cached content immediately (stale-while-revalidate)
@@ -380,7 +419,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
         // Only update UI if this file is still selected and content actually
         // changed. Images compare byte for byte (diffContentEqual), so a
         // regenerated screenshot repaints even when its text is empty both times.
-        if (selectedFileRef.current === filePath && !diffContentEqual(freshResult, cached.result)) {
+        if (stillShowing() && !diffContentEqual(freshResult, cached.result)) {
           setFileContent({ result: freshResult, filePath });
         }
       }).catch(() => {
@@ -405,17 +444,17 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
       // Guard against a slow fetch resolving after the user switched away: only
       // display this result if its file is still selected, mirroring the
       // background-refetch path above.
-      if (selectedFileRef.current === filePath) {
+      if (stillShowing()) {
         setFileContent({ result, filePath });
       }
     } catch {
       // report-ok: main's IPC wrap reports a handler's rejection, and the pane shows the
       // selected file with empty content.
-      if (selectedFileRef.current === filePath) {
+      if (stillShowing()) {
         setFileContent({ result: EMPTY_DIFF_CONTENT, filePath });
       }
     }
-  }, [changesSelectedCommit, contentCache, contentRange, contentScope, scope]);
+  }, [changesSelectedCommit, contentCache, contentRange, contentScope, fileScope]);
 
   // Lightweight, local-only branch context for the header (name, ahead/behind).
   // Cheap enough to re-run on every fs.watch fire and manual refresh, unlike
@@ -507,9 +546,23 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
   // fetchFiles completes and flips initialFetchDoneRef (refs don't trigger renders).
   const restoredRef = useRef(false);
   useEffect(() => {
+    // The open file's own list, and the other Working group's.
+    const groupFiles = selectedGroup === 'staged' ? stagedFiles : files;
+    const otherGroup: ChangesFileGroup = selectedGroup === 'staged' ? 'changes' : 'staged';
+    const otherFiles = showGroups ? (otherGroup === 'staged' ? stagedFiles : files) : EMPTY_FILES;
+    // A stage or unstage moved the open file to the other group: follow it.
+    // The group change refetches its content (the effect below).
+    if (loaded && selectedFile && !groupFiles.some((file) => file.path === selectedFile) && otherFiles.some((file) => file.path === selectedFile)) {
+      setSelectedFile(selectedFile, otherGroup);
+      return;
+    }
+    // A discard took the open file out of the Working view altogether: open the first file left.
+    if (showGroups && loaded && restoredRef.current && selectedFile && !groupFiles.some((file) => file.path === selectedFile)) {
+      restoredRef.current = false;
+    }
     // A commit empties the diff under an open panel. Start over, or the file
     // that left stays selected and shows as modified beside the next change.
-    if (files.length === 0 && loaded) restoredRef.current = false;
+    if (files.length === 0 && stagedFiles.length === 0 && loaded) restoredRef.current = false;
     if (restoredRef.current || !initialFetchDoneRef.current) return;
     // A file opens through the newest commit that touched it
     // (handleSelectFile), so nothing auto-selects at a no-range rest.
@@ -517,15 +570,20 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     // Honor the persisted selection only if that file still exists in the
     // current diff. Otherwise fall through to auto-select the first file so
     // the diff viewer isn't blank on open (and isn't stuck on a deleted path).
-    if (selectedFile && files.some((file) => file.path === selectedFile)) {
+    if (selectedFile && groupFiles.some((file) => file.path === selectedFile)) {
       restoredRef.current = true;
       fetchFileContentRef.current(selectedFile);
       return;
     }
-    if (files.length > 0) {
+    // The first file on screen: Staged Changes is drawn above Changes.
+    const first = showGroups && stagedFiles.length > 0
+      ? { path: stagedFiles[0].path, group: 'staged' as const }
+      : files.length > 0 ? { path: files[0].path, group: 'changes' as const } : null;
+    if (first) {
       restoredRef.current = true;
-      setSelectedFile(files[0].path);
-      fetchFileContentRef.current(files[0].path);
+      setSelectedFile(first.path, first.group);
+      // In the open group already, nothing else refetches it.
+      if (first.group === selectedGroup) fetchFileContentRef.current(first.path);
       return;
     }
     // The diff is EMPTY (a clean worktree, or a scope/commit with no files)
@@ -540,7 +598,17 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     // in this same effect flush while `files` still holds its first empty
     // value, and clearing here dropped the file a Summary row had just picked.
     if (selectedFile && loaded) setSelectedFile(null);
-  }, [files, selectedFile, setSelectedFile, noRangeRest, loaded]);
+  }, [files, stagedFiles, selectedFile, selectedGroup, showGroups, setSelectedFile, noRangeRest, loaded]);
+
+  // The open file's group changed (a click in the other group, or the file
+  // following a stage): its diff is read in the other scope, so read it again.
+  const previousGroupRef = useRef(selectedGroup);
+  useEffect(() => {
+    if (previousGroupRef.current === selectedGroup) return;
+    previousGroupRef.current = selectedGroup;
+    const current = selectedFileRef.current;
+    if (current) fetchFileContentRef.current(current);
+  }, [selectedGroup]);
 
   // On a scope change, allow the restore effect to re-run so it re-selects the
   // current file (if it still exists in the new scope) or the first file, and
@@ -595,7 +663,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     };
   }, [worktreePath, projectPath, isCompleted]);
 
-  const handleSelectFile = useCallback((filePath: string) => {
+  const handleSelectFile = useCallback((filePath: string, group?: ChangesFileGroup) => {
     // A completed task with no range has no whole-change diff: a file opens
     // through the newest of its commits that touched it, as the Summary's
     // Files card does.
@@ -609,19 +677,28 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
       }
       return;
     }
-    setSelectedFile(filePath);
-    fetchFileContentRef.current(filePath);
+    const nextGroup = group ?? selectedGroupRef.current;
+    setSelectedFile(filePath, nextGroup);
+    // A file in the other group is read in its scope once the group changes (the group effect).
+    if (nextGroup === selectedGroupRef.current) fetchFileContentRef.current(filePath);
   }, [setSelectedFile, handleSelectCommit]);
 
   // What a link in the markdown preview can open: a file in this list, through
   // the same path a tree click takes. Keyed on the paths rather than the list,
   // so a refresh that changed only a file's counts does not re-render the
   // preview. NUL joins them because it is the one character no git path holds.
+  // With the groups showing, a file only in Staged Changes is listed too, and
+  // opens in that group.
   const listedPathsKey = useMemo(() => files.map((file) => file.path).join('\0'), [files]);
+  const stagedPathsKey = useMemo(() => (showGroups ? stagedFiles.map((file) => file.path).join('\0') : ''), [showGroups, stagedFiles]);
   const linkedFiles = useMemo<DiffLinkedFiles>(() => {
     const listedPaths = new Set(listedPathsKey.split('\0'));
-    return { isListed: (path) => listedPaths.has(path), open: handleSelectFile };
-  }, [listedPathsKey, handleSelectFile]);
+    const stagedPaths = new Set(stagedPathsKey ? stagedPathsKey.split('\0') : []);
+    return {
+      isListed: (path) => listedPaths.has(path) || stagedPaths.has(path),
+      open: (path) => handleSelectFile(path, stagedPaths.has(path) && !listedPaths.has(path) ? 'staged' : undefined),
+    };
+  }, [listedPathsKey, stagedPathsKey, handleSelectFile]);
 
   // Escape lets go of a selected commit, as the selection bar's x does. Only
   // while one is selected and this panel's window is focused, in the capture
@@ -669,7 +746,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
       taskId: filePopOutTaskId,
       projectId: filePopOutProjectId,
       filePath,
-      scope: changesSelectedCommit ? undefined : liveScope,
+      scope: changesSelectedCommit ? undefined : fileScope,
       commitOid: changesSelectedCommit ?? undefined,
       range: contentRange,
       projectPath,
@@ -681,7 +758,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
       taskDisplayId: currentTask.display_id,
       taskTitle: currentTask.title,
     });
-  }, [filePopOutTaskId, filePopOutProjectId, changesSelectedCommit, liveScope, projectPath, worktreePath, baseBranch, contentRange]);
+  }, [filePopOutTaskId, filePopOutProjectId, changesSelectedCommit, fileScope, projectPath, worktreePath, baseBranch, contentRange]);
 
   const markChangesFileViewed = useSessionStore((state) => state.markChangesFileViewed);
 
@@ -794,7 +871,10 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     fileTreeWidthRef.current = FILE_TREE_DEFAULT_WIDTH;
   }, [setChangesFileTreeWidth, entityId]);
 
-  const selectedFileEntry = useMemo(() => files.find((file) => file.path === selectedFile), [files, selectedFile]);
+  const selectedFileEntry = useMemo(
+    () => (selectedGroup === 'staged' ? stagedFiles : files).find((file) => file.path === selectedFile),
+    [files, stagedFiles, selectedGroup, selectedFile],
+  );
 
   // Rendered rail width: local px while dragging (1:1 pointer tracking), the
   // stored px render-clamped when a drag has ever set one, else the
@@ -835,11 +915,9 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     ? t`This commit changed no files`
     : completed
       ? t`No files changed`
-      : scope === 'staged'
-        ? t`No staged changes`
-        : scope === 'branch'
-          ? t`No changes vs ${baseLabel}`
-          : t`No uncommitted changes`;
+      : scope === 'branch'
+        ? t`No changes vs ${baseLabel}`
+        : t`No uncommitted changes`;
 
   // The selected commit's metadata, for the selection bar: set by a click this
   // session, else read from History's commits once they load (a restored
@@ -927,6 +1005,45 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
       refreshPrChecks();
     });
   }, [task, checksProjectId, t, refreshPrChecks]);
+  // A comment on picked diff lines goes to this task's agent, or is held for its
+  // next one. A completed task and a Command Terminal have no agent to send to.
+  const commentView: ChangesCommentView = changesSelectedCommit ? 'commit' : fileScope === 'branch' ? 'branch' : fileScope === 'staged' ? 'staged' : 'working';
+  const lineComments = useMemo<LineCommentsHandler | null>(() => {
+    if (!task || completed || !selectedFile) return null;
+    const taskId = task.id;
+    const file = selectedFile;
+    return {
+      onSend: async (picked, comment) => {
+        try {
+          const result = await window.electronAPI.tasks.sendChangesComment(taskId, {
+            file,
+            lines: picked.lines,
+            view: commentView,
+            commit: changesSelectedCommit,
+            diff: picked.diff,
+            comment,
+          }, checksProjectId);
+          // Sent: the message shows in the agent's terminal, so no toast (toast-shape.md).
+          if (result.outcome === 'held') {
+            useToastStore.getState().addToast({
+              title: t`Held for the next agent`,
+              message: t`This task's next agent gets your comment first.`,
+              variant: 'info',
+            });
+          }
+          return true;
+        } catch (caught) {
+          // report-ok: main's IPC wrap reports a handler's rejection, and the toast shows the reason.
+          useToastStore.getState().addToast({
+            title: t`Couldn't send the comment`,
+            ...ipcFailureToastFields(caught),
+            variant: 'error',
+          });
+          return false;
+        }
+      },
+    };
+  }, [task, completed, selectedFile, commentView, changesSelectedCommit, checksProjectId, t]);
   // Commit count for the section header, reported by the (possibly hidden)
   // graph panel so the collapsed header stays informative.
   const [historyCommitCount, setHistoryCommitCount] = useState<number | null>(null);
@@ -1084,6 +1201,51 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     return gitTarget ? { ...gitTarget, projectPath, worktreePath, baseBranch, task: null } : null;
   }, [isCompleted, projectPath, task, checksProjectId, worktreePath, baseBranch, taskSessionId, gitTarget]);
   const git = useGitActions(checkout, showing);
+  // Whole-file stage, unstage and discard, in the Working view of a live checkout.
+  const refetchFilesAfterStaging = useCallback(() => {
+    cacheGenerationRef.current += 1;
+    void fetchFilesRef.current();
+    const current = selectedFileRef.current;
+    if (current) fetchFileContentRef.current(current);
+  }, []);
+  const stagingActions = useStagingActions(showGroups ? checkout : null, git.busy !== null, refetchFilesAfterStaging);
+  const stageFromGroups = stagingActions.stage;
+  const stageRows = useCallback((paths: readonly string[] | 'all', staged: boolean) => {
+    // Unstaging reads the Staged Changes rows, where a rename carries its old path.
+    stageFromGroups(paths === 'all' ? 'all' : stagingPaths(paths, staged ? files : stagedFiles), staged);
+  }, [stageFromGroups, files, stagedFiles]);
+  const staging = useMemo<FileTreeStaging | null>(() => (stagingActions.available ? {
+    busy: stagingActions.busy,
+    disabledReason: stagingActions.disabledReason,
+    stage: stageRows,
+    requestDiscard: stagingActions.requestDiscard,
+  } : null), [stagingActions.available, stagingActions.busy, stagingActions.disabledReason, stageRows, stagingActions.requestDiscard]);
+  // The picked rows still listed in their group. A refresh can move a picked
+  // file to the other group (the agent staged it) or drop it (committed), and a
+  // stale pick must not stage or unstage what the user no longer sees there.
+  const livePickedFiles = useMemo<PickedFiles | null>(() => {
+    if (!showGroups || !pickedFiles) return null;
+    const listed = new Set((pickedFiles.group === 'staged' ? stagedFiles : files).map((file) => file.path));
+    const paths = pickedFiles.paths.filter((filePath) => listed.has(filePath));
+    if (paths.length === 0) return null;
+    return paths.length === pickedFiles.paths.length ? pickedFiles : { ...pickedFiles, paths };
+  }, [showGroups, pickedFiles, stagedFiles, files]);
+  // What the next-step row's Stage file button acts on: the picked rows, else the open file.
+  const stageTarget = useMemo<ChangesStageTarget | null>(() => {
+    if (!staging) return null;
+    if (livePickedFiles) {
+      return { paths: livePickedFiles.paths, staged: livePickedFiles.group === 'staged' };
+    }
+    if (!selectedFile) return null;
+    const inGroup = (selectedGroup === 'staged' ? stagedFiles : files).some((file) => file.path === selectedFile);
+    return inGroup ? { paths: [selectedFile], staged: selectedGroup === 'staged' } : null;
+  }, [staging, livePickedFiles, selectedFile, selectedGroup, stagedFiles, files]);
+  const stagedCount = showGroups ? stagedFiles.length : 0;
+  const changedCount = useMemo(() => {
+    const paths = new Set(files.map((file) => file.path));
+    for (const file of stagedFiles) paths.add(file.path);
+    return paths.size;
+  }, [files, stagedFiles]);
 
   // The detail pane (error / empty / two-pane), scoped to the current
   // selection (the scope, a completed task's change, or a commit). Rendered as
@@ -1124,7 +1286,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     );
   }
 
-  if (emptyMessage && loaded && files.length === 0) {
+  if (emptyMessage && loaded && files.length === 0 && stagedFiles.length === 0) {
     return (
       <div className="flex flex-col h-full">
         {standaloneSelectionBar}
@@ -1145,8 +1307,13 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
           <div className="flex-1 min-h-0">
             <FileTreePanel
               files={files}
+              stagedFiles={showGroups ? stagedFiles : null}
               selectedFile={selectedFile}
+              selectedGroup={selectedGroup}
               onSelect={handleSelectFile}
+              pickedFiles={livePickedFiles}
+              onPickFiles={showGroups && staging ? setPickedFiles : undefined}
+              staging={staging}
               totalInsertions={totalInsertions}
               totalDeletions={totalDeletions}
               // The top bar does not change with the selection.
@@ -1300,7 +1467,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
                   <GitCommitHorizontal size={22} className="text-fg-disabled" />
                   <span className="text-sm text-fg-muted"><Trans>Select a commit to see its changes</Trans></span>
                 </div>
-              ) : files.length === 0 ? (
+              ) : files.length === 0 && stagedFiles.length === 0 ? (
                 loaded ? (
                   <div className="flex flex-col items-center justify-center flex-1 gap-2 p-4 text-center" data-testid="diff-no-changes">
                     <Check size={22} className="text-fg-disabled" />
@@ -1337,7 +1504,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
                 // scope, so each review context remembers its own position
                 // instead of restoring one context's offset against another's
                 // text.
-                scrollKey={`${effectiveScrollKey}:${changesSelectedCommit ?? (completed ? 'range' : scope)}`}
+                scrollKey={`${effectiveScrollKey}:${changesSelectedCommit ?? (completed ? 'range' : fileScope)}`}
                 status={selectedFileEntry?.status ?? 'M'}
                 viewMode={viewMode}
                 onViewModeChange={(mode) => updateConfig({ diffViewMode: mode })}
@@ -1349,11 +1516,12 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
                 worktreePath={worktreePath}
                 projectPath={projectPath}
                 // Blame reads the working tree's file, so never for a commit,
-                // a completed task, or the staged scope.
-                blameEligible={!changesSelectedCommit && !completed && scope !== 'staged'}
+                // a completed task, or a file in Staged Changes.
+                blameEligible={!changesSelectedCommit && !completed && fileScope !== 'staged'}
                 contentScope={contentScope}
                 linkedFiles={linkedFiles}
                 paneSettleCount={paneSettleCount}
+                lineComments={lineComments}
               />
             </DiffErrorBoundary>
           )}
@@ -1366,8 +1534,22 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
   return (
     <div className="flex flex-col h-full min-h-0">
       {surfaceHeader}
-      <ChangesNextStep git={git} />
+      <ChangesNextStep
+        git={git}
+        staging={staging ? {
+          target: stageTarget,
+          stagedCount,
+          changedCount,
+          busy: staging.busy,
+          disabledReason: staging.disabledReason,
+          onStage: (target) => {
+            staging.stage(target.paths, !target.staged);
+            setPickedFiles(null);
+          },
+        } : null}
+      />
       {git.dialogs}
+      {stagingActions.dialogs}
       {/* The review surface: rail (tree + History section) beside the diff. */}
       <div className="flex-1 min-h-0">
         {renderFilesBody()}

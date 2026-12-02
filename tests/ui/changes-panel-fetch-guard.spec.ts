@@ -10,17 +10,15 @@
  * LATEST scope/selection rather than the params captured when it was queued.
  * See src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx.
  *
- * fetchFiles is the panel's ONLY `diffFiles` call site: the separate count of
- * uncommitted files that used to ride the History section's Uncommitted row
- * is gone with that row, so a scope switch adds no traffic of its own. The
- * mock's `hasCommitOidKey` flag (tests/ui/mock-electron-api.js) still marks
- * fetchFiles's calls, which always carry a `commitOid` key (even when its
- * value is undefined), so the helpers below can tell them apart.
+ * fetchFiles is the panel's ONLY `diffFiles` call site. In the Working view
+ * one fetch is a pair: the scope's own call, which always carries a
+ * `commitOid` key (even when its value is undefined, the mock's
+ * `hasCommitOidKey` flag), and a 'staged' call for the Staged Changes group,
+ * which carries none. Every other view is the one call.
  *
- * This spec locks two properties, using only fetchFiles-origin calls
- * (`hasCommitOidKey === true`):
- *   1. Coalescing - two `onDiffChanged` triggers that land while a diffFiles
- *      call is in flight produce zero extra calls (not one call per trigger).
+ * This spec locks two properties:
+ *   1. Coalescing - two `onDiffChanged` triggers that land while a fetch is
+ *      in flight produce zero extra calls (not one call per trigger).
  *   2. Latest params - when scope changes while the initial call is still in
  *      flight, the queued rerun fires with the NEW scope, not the one
  *      captured when fetchFiles was first invoked; the panel settles on the
@@ -55,7 +53,12 @@ const WORKING_FIXTURE = {
 const STAGED_FIXTURE = {
   files: [
     { path: 'src/staged-only.ts', status: 'M', insertions: 2, deletions: 0, original: 'c', modified: 'd', language: 'typescript' },
-    { path: 'src/staged-second.ts', status: 'A', insertions: 3, deletions: 0, original: '', modified: 'e', language: 'typescript' },
+  ],
+};
+const BRANCH_FIXTURE = {
+  files: [
+    { path: 'src/branch-only.ts', status: 'M', insertions: 2, deletions: 0, original: 'c', modified: 'd', language: 'typescript' },
+    { path: 'src/branch-second.ts', status: 'A', insertions: 3, deletions: 0, original: '', modified: 'e', language: 'typescript' },
   ],
 };
 
@@ -69,14 +72,13 @@ async function getAllCalls(page: Page): Promise<MockDiffFilesCall[]> {
   return page.evaluate(() => (window as unknown as { __mockGitDiffFilesCalls?: MockDiffFilesCall[] }).__mockGitDiffFilesCalls ?? []);
 }
 
-/** Only the calls that came from fetchFiles's own guarded call site (see
- *  file header: fetchUncommittedCount never sends a `commitOid` key). */
+/** One call per fetch: the scope's own, not the Working view's 'staged' partner
+ *  (see file header: only the scope's call sends a `commitOid` key). */
 async function getFetchFilesCalls(page: Page): Promise<MockDiffFilesCall[]> {
   return (await getAllCalls(page)).filter((call) => call.hasCommitOidKey);
 }
 
-/** Resolve the Nth (0-indexed, across ALL diffFiles calls - fetchFiles and
- *  fetchUncommittedCount share the same resolver queue in call order). */
+/** Resolve the Nth diffFiles call (0-indexed, across every call in call order). */
 async function resolveDiffFilesCall(page: Page, index: number): Promise<void> {
   await page.evaluate((callIndex) => {
     const resolvers = (window as unknown as { __mockGitDiffFilesResolvers?: Array<() => void> }).__mockGitDiffFilesResolvers ?? [];
@@ -105,6 +107,7 @@ async function launchWithFetchGuardTask(): Promise<{ browser: Browser; page: Pag
     window.__mockGitDiffByScope = {
       working: ${JSON.stringify(WORKING_FIXTURE)},
       staged: ${JSON.stringify(STAGED_FIXTURE)},
+      branch: ${JSON.stringify(BRANCH_FIXTURE)},
     };
     window.__mockPreConfigure(function (state) {
       var ts = new Date().toISOString();
@@ -212,14 +215,15 @@ test.describe('ChangesPanel - fetchFiles overlapping-fetch guard', () => {
     await changesToggle.click();
 
     // Opening Changes mounts ChangesPanel, whose mount effect fires the
-    // initial fetchFiles() - the first diffFiles call, held open by the
-    // deferred hook above.
-    await expect.poll(async () => (await getFetchFilesCalls(page)).length, { timeout: 8000 }).toBe(1);
-    expect((await getFetchFilesCalls(page))[0].scope).toBe('working'); // diffDefaultScope
+    // initial fetchFiles(): in the Working view, one 'working' call and its
+    // 'staged' partner, both held open by the deferred hook above.
+    await expect.poll(async () => (await getAllCalls(page)).length, { timeout: 8000 }).toBe(2);
+    expect((await getFetchFilesCalls(page)).map((call) => call.scope)).toEqual(['working']); // diffDefaultScope
+    expect((await getAllCalls(page)).map((call) => call.scope).sort()).toEqual(['staged', 'working']);
 
-    // Fire two rapid fs.watch triggers while that call is still in flight.
+    // Fire two rapid fs.watch triggers while that fetch is still in flight.
     // Both must just mark a pending re-fetch (fetchFilesRef.current() hits
-    // the in-flight guard) - neither should start a second diffFiles call.
+    // the in-flight guard) - neither should start another diffFiles call.
     await page.evaluate(() => {
       const fire = (window as unknown as { __mockFireDiffChanged?: () => void }).__mockFireDiffChanged;
       fire?.();
@@ -232,56 +236,49 @@ test.describe('ChangesPanel - fetchFiles overlapping-fetch guard', () => {
     // be recorded synchronously within the same task-queue turn the trigger
     // ran in, well under this window.
     await page.waitForTimeout(500);
-    expect((await getFetchFilesCalls(page)).length).toBe(1);
-    // And no other diffFiles traffic of any kind.
-    expect((await getAllCalls(page)).length).toBe(1);
+    expect((await getAllCalls(page)).length).toBe(2);
 
-    // Now change scope while the ORIGINAL fetchFiles call is still in
-    // flight - a third trigger of fetchFiles's call site, again just
-    // coalesced into the same pending flag.
+    // Now change scope while the ORIGINAL fetch is still in flight - a third
+    // trigger of fetchFiles's call site, again just coalesced into the same
+    // pending flag.
     const scopeSelect = page.locator('[data-testid="changes-scope-select"]');
     await scopeSelect.waitFor({ state: 'visible', timeout: 8000 });
-    await page.locator('[data-testid="changes-scope-staged"]').click();
-    await expect(page.locator('[data-testid="changes-scope-staged"]')).toHaveAttribute('aria-checked', 'true');
+    await page.locator('[data-testid="changes-scope-branch"]').click();
+    await expect(page.locator('[data-testid="changes-scope-branch"]')).toHaveAttribute('aria-checked', 'true');
     await settleFrames(page);
-    // Still exactly one diffFiles call outstanding - the scope change did not
-    // spawn a second one despite being the third trigger received while the
-    // first call was in flight, and nothing else asks for one.
-    expect((await getAllCalls(page)).length).toBe(1);
-    expect((await getFetchFilesCalls(page)).length).toBe(1);
+    // Still only the first pair outstanding - the scope change did not spawn
+    // another call despite being the third trigger received while the first
+    // fetch was in flight, and nothing else asks for one.
+    expect((await getAllCalls(page)).length).toBe(2);
 
-    // Resolve the in-flight (first, 'working') fetchFiles call. Its `finally`
-    // block sees the pending flag and fires exactly ONE rerun - through
-    // fetchFilesRef, so it picks up the CURRENT (staged) scope, not the
-    // 'working' scope captured when the original call was queued - despite
-    // THREE triggers (two watch fires + the scope change) having landed
-    // while it was in flight.
-    const allCallsBeforeResolve = await getAllCalls(page);
-    const originalFetchFilesIndex = allCallsBeforeResolve.findIndex((call) => call.hasCommitOidKey);
-    await resolveDiffFilesCall(page, originalFetchFilesIndex);
-    await expect.poll(async () => (await getFetchFilesCalls(page)).length, { timeout: 8000 }).toBe(2);
+    // Resolve the in-flight pair. The fetch's `finally` sees the pending flag
+    // and fires exactly ONE rerun - through fetchFilesRef, so it picks up the
+    // CURRENT (branch) scope, not the 'working' scope captured when the
+    // original call was queued - despite THREE triggers (two watch fires + the
+    // scope change) having landed while it was in flight. Branch has no
+    // groups, so the rerun is a single call.
+    await resolveDiffFilesCall(page, 0);
+    await resolveDiffFilesCall(page, 1);
+    await expect.poll(async () => (await getAllCalls(page)).length, { timeout: 8000 }).toBe(3);
     const fetchFilesCalls = await getFetchFilesCalls(page);
-    expect(fetchFilesCalls[1].scope).toBe('staged');
+    expect(fetchFilesCalls.map((call) => call.scope)).toEqual(['working', 'branch']);
+    await resolveDiffFilesCall(page, 2);
 
-    // Resolve every remaining outstanding call (the coalesced fetchFiles
-    // rerun) so the panel settles fully.
-    const resolverCount = await page.evaluate(() => ((window as unknown as { __mockGitDiffFilesResolvers?: unknown[] }).__mockGitDiffFilesResolvers ?? []).length);
-    for (let index = 0; index < resolverCount; index++) {
-      if (index === originalFetchFilesIndex) continue; // already resolved above
-      await resolveDiffFilesCall(page, index);
-    }
+    // Final state reflects the branch fixture (the scope actually selected),
+    // not a stale Working result from the coalesced race. The tree groups
+    // files under a shared "src/" directory node and shows each leaf name once
+    // (no repeated "src/" prefix per file), so match on leaf names.
+    const tree = page.locator('[data-testid="changes-file-tree"]');
+    await expect(tree).toContainText('branch-only.ts', { timeout: 8000 });
+    await expect(tree).toContainText('branch-second.ts');
+    const treeText = await tree.textContent();
+    expect(treeText).not.toContain('working-only.ts');
+    expect(treeText).not.toContain('staged-only.ts');
 
-    // Final state reflects the staged fixture (the scope actually selected),
-    // not a stale working-scope result from the coalesced race. The tree
-    // groups files under a shared "src/" directory node and shows each leaf
-    // name once (no repeated "src/" prefix per file), so match on leaf names.
-    await expect(page.locator('[data-testid="changes-file-tree"]')).toContainText('staged-only.ts', { timeout: 8000 });
-    await expect(page.locator('[data-testid="changes-file-tree"]')).toContainText('staged-second.ts');
-    expect(await page.locator('[data-testid="changes-file-tree"]').textContent()).not.toContain('working-only.ts');
-
-    // Across the whole sequence (initial call + 2 watch fires + 1 scope
+    // Across the whole sequence (initial fetch + 2 watch fires + 1 scope
     // change = 4 total triggers of fetchFiles's call site), the guard
-    // coalesced them into exactly 2 real diffFiles calls - never 3 or 4.
+    // coalesced them into exactly 2 fetches - never 3 or 4.
     expect((await getFetchFilesCalls(page)).length).toBe(2);
+    expect((await getAllCalls(page)).length).toBe(3);
   });
 });
