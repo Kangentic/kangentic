@@ -25,7 +25,8 @@ export type FocusedForBucket = 'background' | '<1m' | '1-5m' | '5-30m' | '30m+' 
 /**
  * A focus this soon after a blur is the focus moving between two Kangentic
  * windows, not the app coming back: Electron blurs the one window before it
- * focuses the next.
+ * focuses the next, as measured on Windows. On a platform that delivers the
+ * focus first, a hand-off restarts the count, and the docs say so.
  */
 const WINDOW_HANDOFF_MS = 1_000;
 

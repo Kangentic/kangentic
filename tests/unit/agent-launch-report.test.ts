@@ -63,7 +63,7 @@ import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapt
 import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { AntigravityAdapter } from '../../src/main/agent/adapters/antigravity/antigravity-adapter';
-import { launchOutputDetailTags, otherFromOf, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
+import { launchOutputDetailTags, otherFromOf, shellAtBarePrompt, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
 import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';
@@ -1074,6 +1074,29 @@ describe('reportSessionLaunchFailure', () => {
       expect(otherFromOf(printedAndExited)).toBe('agent_exited');
       expect(otherFromOf(refusedLine)).toBe('shell');
       expect(otherFromOf(holding)).toBe('agent_running');
+    });
+
+    // `shellAtBarePrompt` is the stricter read a host launch is judged on, so it must
+    // hold for every real capture of a command that ended, and for no other.
+    describe('shellAtBarePrompt on the captured launches', () => {
+      const captures = Object.entries(launchCaptures).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
+
+      it('is true for every capture whose agent exited and the shell drew its bare prompt back', () => {
+        const exited = captures.filter(([, output]) => otherFromOf(output) === 'agent_exited');
+        expect(exited.length).toBeGreaterThan(0);
+        expect(exited.map(([name, output]) => [name, shellAtBarePrompt(output)])).toEqual(exited.map(([name]) => [name, true]));
+      });
+
+      it('is false for every capture that does not read agent_exited', () => {
+        const others = captures.filter(([, output]) => otherFromOf(output) !== 'agent_exited');
+        expect(others.map(([name, output]) => [name, shellAtBarePrompt(output)])).toEqual(others.map(([name]) => [name, false]));
+      });
+
+      it('is false when the newest line only starts with the prompt, though the agent still reads as exited', () => {
+        const withText = `${launchCaptures.bashCommandPrintedAndExited}whoami`;
+        expect(otherFromOf(withText)).toBe('agent_exited');
+        expect(shellAtBarePrompt(withText)).toBe(false);
+      });
     });
 
     // What `otherFromOf` reads out of the captured launches, with one part swapped
@@ -2109,6 +2132,14 @@ describe('the session id capture reports', () => {
         expect(sentTags()).toMatchObject({ exit_code: 'unknown', exit_by: 'pty' });
       });
 
+      // A death at start whose store is present is not a launch failure, so it files the
+      // capture report with the output the outcome read, and says when it was read.
+      it('files a capture report for a death at start whose store is present, read at the outcome', async () => {
+        await settleAtCeiling({ exitCode: 1 }, { store: 'present', readOutput: async () => '$ codex\r\nReady.\r\n$ ' });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(sentTags()).toMatchObject({ output_read: 'at_outcome', output_class: 'other' });
+      });
+
       // Sentry DESKTOP-4Z printed cmd's "cannot find the path" and could not say
       // whether the path was the CLI's own or one the CLI runs. Every other
       // launch report says that with these tags.
@@ -3082,6 +3113,229 @@ describe('the session id capture reports', () => {
         const eventTags = await lateIdAfterLine(2_000);
         expect(eventTags).toMatchObject({ output_read: 'window', typed_line_s: '1-5' });
         expect(eventTags.clear_shape).not.toBe('none');
+      });
+
+      /** Codex 0.172.0's model migration notice, drawn a row at a time (`codex-startup-failure.test.ts`). */
+      const migrationScreen = '\x1b[?1049h\x1b[2;3HCodex just got an upgrade. Introducing GPT New.\x1b[3;3H› 1. Try new model\x1b[4;3H  2. Use existing model\x1b[5;3Henter/esc confirm · ctrl + c quit';
+      const lateAt150s = { kind: 'late', capturedAfterMs: 150_000, capturedAt: STARTED_AT_MS + 150_000, capturedBy: 'hook', filesystemScan: 'empty' } as const;
+      const removedAt95s = { kind: 'never', settledBy: 'removed', settledAt: STARTED_AT_MS + 95_000, filesystemScan: 'empty' } as const;
+
+      async function withFakeTimers(body: () => Promise<void>): Promise<void> {
+        vi.useFakeTimers();
+        try {
+          await body();
+        } finally {
+          vi.useRealTimers();
+        }
+      }
+
+      /** A Codex session held at the 30 s capture window, its output read once. */
+      function holdAtWindow(readOutput: () => Promise<string>, overrides: Partial<ManagedSession> = {}): ManagedSession {
+        vi.setSystemTime(STARTED_AT_MS + 30_000);
+        const held = session({ agentName: 'codex', agentParser: codex as unknown as AgentParser, resuming: false, firstOutputAt: STARTED_AT_MS + 900, ...overrides });
+        noteSessionIdCaptureWindowPassed(held, null, null, null, { readOutput });
+        return held;
+      }
+
+      /** Move the clock to `lineAtMs` after the spawn, and say the shell ran the typed line then. */
+      async function runLineAt(held: ManagedSession, lineAtMs: number): Promise<void> {
+        await vi.advanceTimersByTimeAsync(STARTED_AT_MS + lineAtMs - Date.now());
+        held.agentOutputAt = STARTED_AT_MS + lineAtMs;
+        noteTypedLineRan(held);
+      }
+
+      describe('the timer of the read after the line', () => {
+        it('reads once for a line noted twice, and again for none after it has read', async () => {
+          await withFakeTimers(async () => {
+            const readOutput = vi.fn(async () => codexRunning);
+            const held = holdAtWindow(readOutput);
+            await runLineAt(held, 58_000);
+            noteTypedLineRan(held);
+            await vi.advanceTimersByTimeAsync(31_000);
+            // The window's read and one read after the line.
+            expect(readOutput).toHaveBeenCalledTimes(2);
+            noteTypedLineRan(held);
+            await vi.advanceTimersByTimeAsync(31_000);
+            expect(readOutput).toHaveBeenCalledTimes(2);
+          });
+        });
+
+        it('is gone once the report settles through the quit', async () => {
+          await withFakeTimers(async () => {
+            const quitting = holdAtWindow(async () => codexRunning, { id: 'session-quit-long-id' });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(vi.getTimerCount()).toBe(0);
+            await runLineAt(quitting, 58_000);
+            expect(vi.getTimerCount()).toBe(1);
+            shuttingDown.value = true;
+            reportSessionIdCaptureOutcome(quitting.id, lateAt150s, 'running');
+            expect(vi.getTimerCount()).toBe(0);
+          });
+        });
+
+        it('is gone once the report settles through the latch', async () => {
+          await withFakeTimers(async () => {
+            // A first late report spends the agent's kind, so the next settles at once.
+            const first = holdAtWindow(async () => 'Ready.\r\n', { id: 'session-first-long-id' });
+            reportSessionIdCaptureOutcome(first.id, lateAt150s, 'running');
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(reportHandledError).toHaveBeenCalledTimes(1);
+            const latched = holdAtWindow(async () => codexRunning, { id: 'session-latched-long-id' });
+            await vi.advanceTimersByTimeAsync(0);
+            await runLineAt(latched, 60_000);
+            expect(vi.getTimerCount()).toBe(1);
+            reportSessionIdCaptureOutcome(latched.id, lateAt150s, 'running');
+            expect(vi.getTimerCount()).toBe(0);
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(reportHandledError).toHaveBeenCalledTimes(1);
+          });
+        });
+
+        it('is gone once the report settles as a death at start', async () => {
+          await withFakeTimers(async () => {
+            // It exited at the ceiling on its own, with no prompt.
+            const died = holdAtWindow(async () => codexRunning, { id: 'session-died-long-id', status: 'exited', exitedAt: STARTED_AT_MS + 34_000 });
+            await vi.advanceTimersByTimeAsync(0);
+            await runLineAt(died, 62_000);
+            expect(vi.getTimerCount()).toBe(1);
+            reportSessionIdCaptureOutcome(
+              died.id,
+              { kind: 'never', settledBy: 'ceiling', settledAt: STARTED_AT_MS + 300_000, filesystemScan: 'empty' },
+              'exited',
+              () => async () => codexRunning,
+            );
+            expect(vi.getTimerCount()).toBe(0);
+          });
+        });
+
+        it('is cancelled when a second report for the same session replaces the held one', async () => {
+          await withFakeTimers(async () => {
+            const readOutput = vi.fn(async () => codexRunning);
+            const held = holdAtWindow(readOutput);
+            await vi.advanceTimersByTimeAsync(0);
+            await runLineAt(held, 58_000);
+            expect(vi.getTimerCount()).toBe(1);
+            noteSessionIdCaptureWindowPassed(held, null, null, null, { readOutput });
+            // Past the new report's own `node` lookup timer, so only a left-over after-line timer remains.
+            await vi.advanceTimersByTimeAsync(0);
+            expect(vi.getTimerCount()).toBe(0);
+          });
+        });
+      });
+
+      // The prompt flag is read with the screen, so a prompt typed after the read does not
+      // make a screen that waited look answered.
+      describe('a screen read after the line, and the prompt at the moment of the read', () => {
+        type PromptMoment = 'none' | 'before_read' | 'after_read';
+
+        async function settleAfterLine(promptMoment: PromptMoment): Promise<void> {
+          await withFakeTimers(async () => {
+            let screen = zshLoading;
+            const held = holdAtWindow(async () => screen);
+            await vi.advanceTimersByTimeAsync(28_000);
+            screen = migrationScreen;
+            held.agentOutputAt = STARTED_AT_MS + 58_000;
+            noteTypedLineRan(held);
+            if (promptMoment === 'before_read') held.promptObservedAt = STARTED_AT_MS + 70_000;
+            // The read after the line runs at 88 s.
+            await vi.advanceTimersByTimeAsync(32_000);
+            if (promptMoment === 'after_read') held.promptObservedAt = STARTED_AT_MS + 90_000;
+            await vi.advanceTimersByTimeAsync(STARTED_AT_MS + 150_000 - Date.now());
+            reportSessionIdCaptureOutcome(held.id, lateAt150s, 'running');
+            await vi.advanceTimersByTimeAsync(5_000);
+          });
+        }
+
+        it('sends nothing for a screen no prompt had reached', async () => {
+          await settleAfterLine('none');
+          expect(reportHandledError).not.toHaveBeenCalled();
+          expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(/waited on a model_migration screen/));
+        });
+
+        it('sends the screen a prompt had reached by the read', async () => {
+          await settleAfterLine('before_read');
+          expect(reportHandledError).toHaveBeenCalledTimes(1);
+          expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'after_line', output_class: 'startup_screen', startup_screen: 'model_migration' });
+        });
+
+        it('sends nothing when the prompt came only after the read', async () => {
+          await settleAfterLine('after_read');
+          expect(reportHandledError).not.toHaveBeenCalled();
+          expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(/waited on a model_migration screen/));
+        });
+      });
+
+      // A later read that finds no ring (the host restarted since) or cannot reach it
+      // must not replace what the window saw with nothing.
+      describe('a later read that comes back empty or fails', () => {
+        const windowText = 'plain text the window saw\r\n';
+        type LaterRead = 'empty' | 'rejects';
+
+        function laterReader(laterRead: LaterRead): () => Promise<string> {
+          let reads = 0;
+          return async () => {
+            reads += 1;
+            if (reads === 1) return windowText;
+            if (laterRead === 'empty') return '';
+            throw new Error('the host is restarting');
+          };
+        }
+
+        it.each<LaterRead>(['empty', 'rejects'])('keeps the window\'s print when the read after the line is %s', async (laterRead) => {
+          await withFakeTimers(async () => {
+            const held = holdAtWindow(laterReader(laterRead));
+            await runLineAt(held, 58_000);
+            await vi.advanceTimersByTimeAsync(STARTED_AT_MS + 150_000 - Date.now());
+            reportSessionIdCaptureOutcome(held.id, lateAt150s, 'running');
+            await vi.advanceTimersByTimeAsync(5_000);
+          });
+          expect(reportHandledError).toHaveBeenCalledTimes(1);
+          const eventTags = reportHandledError.mock.calls[0][1] as Record<string, string>;
+          expect(eventTags).toMatchObject({ output_read: 'window', output_class: 'other' });
+        });
+
+        it.each<LaterRead>(['empty', 'rejects'])('keeps the window\'s print when the read at the outcome is %s', async (laterRead) => {
+          await withFakeTimers(async () => {
+            const held = holdAtWindow(laterReader(laterRead));
+            await runLineAt(held, 80_000);
+            await vi.advanceTimersByTimeAsync(STARTED_AT_MS + 95_000 - Date.now());
+            reportSessionIdCaptureOutcome(held.id, removedAt95s, null);
+            await vi.advanceTimersByTimeAsync(5_000);
+          });
+          expect(reportHandledError).toHaveBeenCalledTimes(1);
+          const eventTags = reportHandledError.mock.calls[0][1] as Record<string, string>;
+          expect(eventTags).toMatchObject({ output_read: 'window', output_class: 'other', settled_by: 'removed' });
+        });
+      });
+
+      describe('a line that did not run, or ran before the window', () => {
+        it('arms no read for a line noted with no output from the shell, and the report keeps the window\'s read', async () => {
+          await withFakeTimers(async () => {
+            const readOutput = vi.fn(async () => 'plain text the window saw\r\n');
+            const held = holdAtWindow(readOutput);
+            await vi.advanceTimersByTimeAsync(0);
+            noteTypedLineRan(held);
+            expect(vi.getTimerCount()).toBe(0);
+            await vi.advanceTimersByTimeAsync(STARTED_AT_MS + 150_000 - Date.now());
+            reportSessionIdCaptureOutcome(held.id, lateAt150s, 'running');
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(readOutput).toHaveBeenCalledTimes(1);
+          });
+          expect(reportHandledError).toHaveBeenCalledTimes(1);
+          expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'window', typed_line_s: 'not_run' });
+        });
+
+        it('arms no read when the line ran before the window', async () => {
+          await withFakeTimers(async () => {
+            const readOutput = vi.fn(async () => codexRunning);
+            const held = holdAtWindow(readOutput, { agentOutputAt: STARTED_AT_MS + 2_000 });
+            await vi.advanceTimersByTimeAsync(0);
+            noteTypedLineRan(held);
+            expect(vi.getTimerCount()).toBe(0);
+            await vi.advanceTimersByTimeAsync(40_000);
+            expect(readOutput).toHaveBeenCalledTimes(1);
+          });
+        });
       });
     });
 

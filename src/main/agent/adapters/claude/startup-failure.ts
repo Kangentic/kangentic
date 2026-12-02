@@ -84,7 +84,7 @@ const LOGIN_SENTENCES: readonly RegExp[] = [
  * `--dangerously-skip-permissions` and `--allow-dangerously-skip-permissions`
  * print this one line through `console.error`, unwrapped, and exit 1 before any
  * request. Anchored to the line's start, as Codex's `PROJECT_CONFIG_REFUSED` is,
- * so a typed prompt that quotes it does not match. Its first 72 characters fit an
+ * so a typed prompt that quotes it does not match. The 71 characters it reads fit an
  * 80-column row, so a terminal that did hard-wrap it still matches.
  */
 const ROOT_BYPASS_REFUSED = /^--dangerously-skip-permissions cannot be used with root\/sudo privileges/;

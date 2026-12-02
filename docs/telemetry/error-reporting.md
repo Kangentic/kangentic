@@ -438,22 +438,28 @@ in one Sentry org, one triage surface.
   focus read decides `focused`, so a blur from one Kangentic window to another reads focused. A
   window behind other apps still reads `visible`, so before `background_for` Sentry DESKTOP-63 and
   DESKTOP-43 could say only that the app was in the background, not for how long, which is what
-  decides whether the OS was throttling it. For `focused_for`, `index.ts` stamps the focus from
-  `browser-window-focus`, and a focus within 1 s of a blur keeps the earlier stamp, so the focus
-  moving between two Kangentic windows does not restart it. Sentry DESKTOP-4C on 0.67.0: a Codex
-  hook and a Claude start both landed within 3 s of the window coming back after 2.5 minutes away,
-  and `background_for=focused` could not say the window had only just come back. Measured in a
-  preview on Windows on 2026-12-02 (Claude Code 2.1.334 under PowerShell), a board Claude started
-  with the window minimized and left minimized for 2 minutes. Its hook wrote `SessionStart` 4.1 s
-  after the spawn and `idle` 3 s later. Main recorded the session's idle interval 0.46 s after that
-  `idle` line, the activity engine's stability wait, so main read the hook's events as they were
-  written. Main logged `agent_ran` from the agent's screen before the hook line. Nothing in main
-  waited for the window. DESKTOP-4C's events came from macOS, where no such run has been made, and
-  the 1 s hand-off rule assumes the blur reaches main before the focus, as it does on Windows. Sentry DESKTOP-46 took
-  three releases to collect three of these for one reporter, one tag at a time, because its first
-  event could not say whether the machine had just woken, the window was covered or the CPU was
-  held down. They are read when the event is sent, and renderer events get them too, since the SDK
-  re-captures a renderer event through main's client. An event's own tag of the same name wins, so
+  decides whether the OS was throttling it. Sentry DESKTOP-46 took three releases to collect three
+  of these for one reporter, one tag at a time, because its first event could not say whether the
+  machine had just woken, the window was covered or the CPU was held down.
+
+  For `focused_for`, `index.ts` stamps the focus from `browser-window-focus`. A focus within 1 s
+  of a blur keeps the earlier stamp, so the focus moving between two Kangentic windows does not
+  restart it. That rule assumes the blur reaches main before the focus, as it does on Windows; on
+  a platform that delivers the focus first, a hand-off restarts the count. A native
+  dialog, such as a file picker, takes the focus from the window too, so closing one more than 1 s
+  after it opened restarts the count. Sentry DESKTOP-4C on 0.67.0: a Codex hook and a Claude start
+  both landed within 3 s of the window coming back after 2.5 minutes away, and
+  `background_for=focused` could not say the window had only just come back.
+
+  Main does not wait for the window to read a hook. Measured in a preview on Windows on 2026-12-02
+  (Claude Code 2.1.334 under PowerShell), a board Claude started with the window minimized and
+  left minimized for 2 minutes. Its hook wrote `SessionStart` 4.1 s after the spawn and `idle` 3 s
+  later, and main recorded the session's idle interval 0.46 s after that `idle` line, the activity
+  engine's stability wait. Main logged `agent_ran` from the agent's screen before the hook line.
+  DESKTOP-4C's events came from macOS, where no such run has been made.
+
+  The run-state tags are read when the event is sent, and renderer events get them too, since the
+  SDK re-captures a renderer event through main's client. An event's own tag of the same name wins, so
   a reporter that read the state at the moment its failure happened (`browser_driver`) keeps its
   value. A native crash event gets none: its dump can be one the next launch found, and the state
   read then would describe the uploading run, not the crashed one. A throw while reading is caught,
@@ -1133,7 +1139,8 @@ in one Sentry org, one triage surface.
     the outcome: by the time a late id arrives the agent has drawn over whatever held it. A shell
     that had not run the typed line by the window is read again a capture window after it does
     (`noteTypedLineRan` arms the read), or at the outcome if that comes first, and that read
-    replaces the window's. `output_read` says which read the report carries: `window`,
+    replaces the window's, unless it found no ring (the host restarted since), which keeps the
+    window's. `output_read` says which read the report carries: `window`,
     `after_line` or `at_outcome`. `typed_line_s` buckets the time from the spawn to the shell
     running the typed line, on the `after_output_s` edges, or `not_run`. Sentry DESKTOP-4C on
     0.67.0 was a zsh on macOS that ran the line 58 s after the spawn, so the window's read saw the

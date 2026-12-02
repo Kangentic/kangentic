@@ -1826,6 +1826,113 @@ describe('SessionManager agent-absence wiring', () => {
         expect(session.status).toBe('running');
       });
 
+      it('records which judge stamped the launch: the prompt coming back, or a line that named a cause', async () => {
+        const neverStarted = vi.fn();
+        manager.on('agent-never-started', neverStarted);
+        const promptBack = seedHostLaunch();
+        vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(PROMPT_BACK);
+        outputSeen();
+        await vi.waitFor(() => expect(neverStarted).toHaveBeenCalledTimes(1));
+        expect(promptBack.launchFailureIdentifiedBy).toBe('prompt_back');
+        await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ judge: 'prompt_back' });
+      });
+
+      it('reports a host launch a named cause stamped as judged by the sweep', async () => {
+        const neverStarted = vi.fn();
+        manager.on('agent-never-started', neverStarted);
+        const named = seedHostResume();
+        vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(MISSING_CONVERSATION_OUTPUT);
+        outputSeen();
+        await vi.waitFor(() => expect(neverStarted).toHaveBeenCalledTimes(1));
+        expect(named.launchFailureIdentifiedBy).toBe('named_cause');
+        await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ stage: 'never_started', judge: 'sweep' });
+      });
+
+      describe('what keeps a prompt that came back from judging the launch', () => {
+        /** Read the output through the real check, then let it settle. */
+        async function readThroughCheck(output: string): Promise<void> {
+          const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(output);
+          outputSeen();
+          await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+
+        function judgesPromptBack(session: ManagedSession, rawScrollback: string): boolean {
+          return (manager as unknown as { isHostPromptBack(session: ManagedSession, outputClass: string, rawScrollback: string): boolean })
+            .isHostPromptBack(session, 'other', rawScrollback);
+        }
+
+        it('judges the prompt back when nothing else holds it, so the cases below are not vacuous', () => {
+          const session = seedHostLaunch();
+          session.launchOutputSeen = { outputClass: 'other', detailTags: { other_from: 'agent_exited' } };
+          expect(judgesPromptBack(session, PROMPT_BACK)).toBe(true);
+        });
+
+        it('does not judge a launch whose agent already started', () => {
+          const session = seedHostLaunch({ agentStartObservedAt: Date.now() - 10_000 });
+          session.launchOutputSeen = { outputClass: 'other', detailTags: { other_from: 'agent_exited' } };
+          expect(judgesPromptBack(session, PROMPT_BACK)).toBe(false);
+        });
+
+        it('does not judge while the host\'s link is down', async () => {
+          const neverStarted = vi.fn();
+          manager.on('agent-never-started', neverStarted);
+          const session = seedHostLaunch();
+          setLinkDown('host-1');
+          await readThroughCheck(PROMPT_BACK);
+
+          expect(session.launchOutputSeen?.detailTags.other_from).toBe('agent_exited');
+          expect(session.launchFailureIdentifiedAt).toBeUndefined();
+          expect(neverStarted).not.toHaveBeenCalled();
+        });
+
+        it('does not judge a ring where the line was never found, which reads unknown', async () => {
+          const neverStarted = vi.fn();
+          manager.on('agent-never-started', neverStarted);
+          const session = seedHostLaunch();
+          await readThroughCheck('[dev@host project]$ ');
+
+          expect(session.launchOutputSeen?.detailTags.other_from).toBe('unknown');
+          expect(session.launchFailureIdentifiedAt).toBeUndefined();
+          expect(neverStarted).not.toHaveBeenCalled();
+        });
+
+        it('does not judge a newest line that only starts with the prompt, which an agent\'s own line can do', async () => {
+          const neverStarted = vi.fn();
+          manager.on('agent-never-started', neverStarted);
+          const session = seedHostLaunch();
+          await readThroughCheck(`${ECHO_AND_CLEAR}something the agent printed\r\nroot@host:~# whoami\r\n`);
+
+          // The looser read says the agent exited, and only the bare-prompt test holds it back.
+          expect(session.launchOutputSeen?.detailTags.other_from).toBe('agent_exited');
+          expect(session.launchFailureIdentifiedAt).toBeUndefined();
+          expect(neverStarted).not.toHaveBeenCalled();
+          expect(session.status).toBe('running');
+        });
+      });
+
+      // The listener of `agent-never-started` owns the pause once the report is out. A link
+      // that drops and returns before it lands must not retire the session a second time.
+      it('does not retire a prompt-back launch again when its link drops and returns', async () => {
+        const neverStarted = vi.fn();
+        manager.on('agent-never-started', neverStarted);
+        const session = seedHostLaunch();
+        vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(PROMPT_BACK);
+        outputSeen();
+        await vi.waitFor(() => expect(neverStarted).toHaveBeenCalledTimes(1));
+        expect(session.launchFailureNoted).toBe(true);
+
+        setLinkDown('host-1');
+        (manager as unknown as { handleHostEvent(event: { type: 'remoteLink'; hostId: string; state: 'connected' }): void })
+          .handleHostEvent({ type: 'remoteLink', hostId: 'host-1', state: 'connected' });
+
+        expect(neverStarted).toHaveBeenCalledTimes(1);
+        expect(hostKills).toBe(0);
+        expect(session.status).toBe('running');
+      });
+
       it('leaves a local launch with the same output to the tree', async () => {
         const neverStarted = vi.fn();
         manager.on('agent-never-started', neverStarted);
@@ -2035,6 +2142,17 @@ describe('SessionManager agent-absence wiring', () => {
         // Only host-2's link dropped and returned; host-1's launch is no business of that restore.
         setLinkDown('host-2');
         linkConnected('host-2');
+
+        expect(neverStarted).not.toHaveBeenCalled();
+        expect(session.status).toBe('running');
+        expect(hostKills).toBe(0);
+      });
+
+      it('does not retire a stamped launch whose report already went out, which its pause owns', () => {
+        const session = seedHostResume({ launchFailureIdentifiedAt: Date.now(), launchFailureNoted: true });
+        setLinkDown('host-1');
+
+        linkConnected('host-1');
 
         expect(neverStarted).not.toHaveBeenCalled();
         expect(session.status).toBe('running');

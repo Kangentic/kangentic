@@ -425,17 +425,21 @@ shape below.
 Claude on a host that exited in under a second (`other_from=agent_exited`), and the task kept a bare
 remote shell for two minutes until the timer below reported it, with nothing on its card. So a read
 whose class is `other` is judged too when, after the typed line, the shell's own prompt is the newest
-line again (`otherFromOf` answers `agent_exited`, `isHostPromptBack`). The prompt coming back is
-the shell's word that the command ended, which is as close to a process check as a host offers. It
-needs the same adapter, link and evidence guards, and it stamps `launchFailureIdentifiedAt` and
-retires through the same path. Its report says `judge: prompt_back`. A newest line that is not the
-prompt (`agent_running`) or a ring with nothing to compare (`unknown`) keeps waiting. The cause is
+line again, bare (`otherFromOf` answers `agent_exited` and `shellAtBarePrompt` holds,
+`isHostPromptBack`). The prompt coming back is the shell's word that the command ended, which is as
+close to a process check as a host offers. It needs the same adapter, link and evidence guards, and
+it stamps `launchFailureIdentifiedAt` and retires through the same path. Its report says
+`judge: prompt_back`, from `launchFailureIdentifiedBy`, set with the stamp. A newest line that is
+not the prompt (`agent_running`), one that only starts with it, as a live agent's own line can, and
+a ring with nothing to compare (`unknown`) keep waiting. The cause is
 not identified, so the launch keeps its one retry, and the "The agent never reported that it started."
 notice comes only when the retry exits the same way.
 
 A link that drops while that output is read leaves the stamp in place and the retirement refused,
 and the stamp stops any further read. `noteLinkRestored` retires such a session when its link
-returns, through the same candidate check.
+returns, through the same candidate check. A launch already reported (`launchFailureNoted`) was
+retired before the drop, and the `agent-never-started` listener owns its pause, so a restore
+leaves it alone rather than kill the agent under that pause.
 
 **Known gaps.** A host launch from an adapter that reports its start, whose output names no cause
 and whose prompt never came back, is reported at the ceiling and left running. An adapter with no start signal is neither judged nor

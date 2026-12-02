@@ -1098,18 +1098,17 @@ function cancelAfterLineRead(pending: PendingSessionIdReport): void {
 
 /**
  * The print a capture report carries, settled at the outcome. The read after the
- * line if it ran. For a line that ran after the window but whose read is still
- * waiting, a read now (`at_outcome`): what the agent drew since beats a shell
- * still loading. Otherwise the window's read, which is also the answer for a
- * shell whose handoff clear is never recognized, where `agentOutputAt` is never
- * set and the window is the moment #1260 picked.
+ * line if it ran. For a line that ran after the window but whose read was still
+ * waiting (`waitingForLineRead`), a read now (`at_outcome`): what the agent drew
+ * since beats a shell still loading. Otherwise the window's read, which is also
+ * the answer for a shell whose handoff clear is never recognized, where
+ * `agentOutputAt` is never set and the window is the moment #1260 picked. A later
+ * read that found no ring (the host restarted since) falls back to the window's.
  */
-function settledSessionIdPrint(pending: PendingSessionIdReport): Promise<SessionIdPrint> {
-  const waitingForLineRead = pending.afterLineTimer !== null;
-  cancelAfterLineRead(pending);
-  if (pending.afterLine) return pending.afterLine;
-  if (waitingForLineRead) return readSessionIdPrint(pending.session, pending.readOutput, 'at_outcome');
-  return pending.printAtWindow;
+function settledSessionIdPrint(pending: PendingSessionIdReport, waitingForLineRead: boolean): Promise<SessionIdPrint> {
+  const laterRead = pending.afterLine ?? (waitingForLineRead ? readSessionIdPrint(pending.session, pending.readOutput, 'at_outcome') : null);
+  if (!laterRead) return pending.printAtWindow;
+  return laterRead.then((print) => (print.outputClass === 'not_read' || print.outputClass === 'unreadable' ? pending.printAtWindow : print));
 }
 
 /** From the spawn to the shell running the typed line, as a bucket, or `not_run`. */
@@ -1230,6 +1229,9 @@ export function noteSessionIdCaptureWindowPassed(
   const agent = agentTag(session.agentName);
   if (neverCapturedSessionIdAgents.has(agent) && lateSessionIdAgents.has(agent)) return;
   const readOutput = options.readOutput ?? null;
+  // A report this one replaces never settles, so its after-line read never runs.
+  const replaced = pendingSessionIdReports.get(session.id);
+  if (replaced) cancelAfterLineRead(replaced);
   pendingSessionIdReports.set(session.id, {
     // Posted now: by a late id's outcome the agent has drawn over whatever held it.
     // A shell that has not run the typed line yet is read again after it does.
@@ -1299,14 +1301,15 @@ function isAgentStartupScreen(value: string | undefined): value is AgentStartupS
 
 /**
  * The screen a late or missing id waited behind, when it explains the wait: the
- * window's output names a startup screen, no prompt had reached the agent by then,
+ * output the report carries names a startup screen, no prompt had reached the
+ * agent by that read (`promptAtRead`),
  * and the adapter says the screen waits on the user and is none Kangentic tries to
  * stop (`startupScreenWaitsOnUser`). Codex's model migration notice is the one
  * there is (Sentry DESKTOP-4C late, DESKTOP-36 never on 0.66.0). Null for anything
  * else, which still reports.
  */
-function screenWaitingOnUser(session: ManagedSession, print: ClassifiedPrint, promptAtWindow: boolean): AgentStartupScreen | null {
-  if (promptAtWindow || print.outputClass !== 'startup_screen') return null;
+function screenWaitingOnUser(session: ManagedSession, print: ClassifiedPrint, promptAtRead: boolean): AgentStartupScreen | null {
+  if (promptAtRead || print.outputClass !== 'startup_screen') return null;
   const screen = print.readTags.startup_screen;
   if (!isAgentStartupScreen(screen)) return null;
   return session.agentParser?.startupScreenWaitsOnUser?.(screen) === true ? screen : null;
@@ -1634,27 +1637,24 @@ export function reportSessionIdCaptureOutcome(
   const pending = pendingSessionIdReports.get(sessionId);
   pendingSessionIdReports.delete(sessionId);
   if (!pending) return;
-  if (isShuttingDown()) {
-    cancelAfterLineRead(pending);
-    return;
-  }
+  // The report is settled now on every path below, so a read still waiting on its
+  // timer is stopped here once, and read now instead where the report needs it.
+  const waitingForLineRead = pending.afterLineTimer !== null;
+  cancelAfterLineRead(pending);
+  if (isShuttingDown()) return;
   const outcomeReport = SESSION_ID_OUTCOME_REPORTS[outcome.kind];
   const session = pending.session;
   const untouchedFacts = { session, conversationStartsAtFirstPrompt: pending.conversationStartsAtFirstPrompt };
   // Asked here too, so an agent that already sent this kind waits on nothing,
   // unless the session may still be a death at start, which is not that kind.
   const mayBeDeathAtStart = mayHaveDiedAtStart(session, outcome, sessionStatus);
-  if (outcomeReport.latch.has(pending.agent) && !mayBeDeathAtStart) {
-    cancelAfterLineRead(pending);
-    return;
-  }
+  if (outcomeReport.latch.has(pending.agent) && !mayBeDeathAtStart) return;
   // Posted now, so a row removed during the waits below cannot lose it. Read for
   // every death at start, however long the clock says it ran (DESKTOP-36). Any
   // other session settles its print now too: the read after its line, a read now
   // for a line whose read is still waiting, or the window's.
   const printed = mayBeDeathAtStart ? readPrintedOutput(readOutputOf(session)) : Promise.resolve(null);
-  if (mayBeDeathAtStart) cancelAfterLineRead(pending);
-  const settledPrint = mayBeDeathAtStart ? null : settledSessionIdPrint(pending);
+  const settledPrint = mayBeDeathAtStart ? null : settledSessionIdPrint(pending, waitingForLineRead);
 
   function sendCaptureReport(captureTags: Record<string, string>, idStore: SessionIdStoreEvidence | 'unknown'): void {
     const agent = captureTags.agent;

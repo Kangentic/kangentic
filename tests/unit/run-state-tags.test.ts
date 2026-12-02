@@ -180,6 +180,49 @@ describe('runStateTags', () => {
       expect(runStateTags(NOW).focused_for).toBe('5-30m');
     });
 
+    describe('what counts as a hand-off between windows', () => {
+      function focusedFor(): string {
+        setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => true });
+        return runStateTags(NOW).focused_for;
+      }
+
+      it('keeps the earlier stamp for a focus 999 ms after a blur', () => {
+        noteAppFocus(NOW - 20 * 60_000);
+        noteAppBlur(NOW - 3_000);
+        noteAppFocus(NOW - 3_000 + 999);
+        expect(focusedFor()).toBe('5-30m');
+      });
+
+      it('restamps for a focus 1000 ms after a blur, which is the app coming back', () => {
+        noteAppFocus(NOW - 20 * 60_000);
+        noteAppBlur(NOW - 3_000);
+        noteAppFocus(NOW - 3_000 + 1_000);
+        expect(focusedFor()).toBe('<1m');
+      });
+
+      it('stamps the first focus of the run, with no blur before it', () => {
+        expect(focusedFor()).toBe('unknown');
+        noteAppFocus(NOW - 3_000);
+        expect(focusedFor()).toBe('<1m');
+      });
+
+      it('restamps a second focus with no blur between, whatever blur came before the first', () => {
+        const blurredAt = NOW - 60_350;
+        noteAppBlur(blurredAt);
+        noteAppFocus(blurredAt + 200);
+        // The blur is older than the focus it led to, so this focus is not a hand-off.
+        expect(focusedFor()).toBe('1-5m');
+        noteAppFocus(blurredAt + 500);
+        expect(focusedFor()).toBe('<1m');
+      });
+
+      it('restamps a focus with no blur since the last one, with none ever', () => {
+        noteAppFocus(NOW - 20 * 60_000);
+        noteAppFocus(NOW - 2_000);
+        expect(focusedFor()).toBe('<1m');
+      });
+    });
+
     it('restarts when the app comes back from the background', () => {
       noteAppFocus(NOW - 20 * 60_000);
       noteAppBlur(NOW - 150_000);
