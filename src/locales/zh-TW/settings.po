@@ -2806,11 +2806,6 @@ msgstr "已找到 ssh"
 msgid "ssh not found"
 msgstr "找不到 ssh"
 
-#: src/renderer/components/settings/tabs/ChangesTab.tsx
-msgctxt "diff scope"
-msgid "Staged"
-msgstr "已暫存"
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Stall profiler"
 msgstr "停滯分析工具"
@@ -3408,8 +3403,8 @@ msgid "Which browser a click opens. Ctrl+Click opens the other."
 msgstr "點一下開啟哪個瀏覽器。Ctrl+Click 開啟另一個。"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Which changes a freshly opened Changes panel shows: working (uncommitted edits), staged (index), or the full branch vs its base."
-msgstr "變更面板預設顯示：工作區（未提交）、已暫存（索引）或分支與基底比較。"
+msgid "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Which features get used, as daily counts (never their content)"

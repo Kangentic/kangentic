@@ -31,6 +31,7 @@ import { readAttachedViewModel, type DisposableViewModel } from '../../../../mon
 import { monacoThemeForTheme, selectDiffAlgorithmOptions } from './diff-render-options';
 import { snapshotDiffViewer } from './diff-viewer-snapshot';
 import { ImageDiffView } from './ImageDiffView';
+import { useLineComments, type LineCommentsHandler } from './useLineComments';
 import {
   diffScopeKey,
   fetchDocumentImage,
@@ -106,6 +107,12 @@ interface DiffViewerProps {
    * a host that never animates it.
    */
   paneSettleCount?: number;
+  /**
+   * Comments on picked lines, sent to the task's agent. Null where there is no
+   * agent to send to (a Command Terminal, a task in Done): line numbers then
+   * pick nothing.
+   */
+  lineComments?: LineCommentsHandler | null;
 }
 
 /** How the markdown preview's links reach the host's file list. */
@@ -265,6 +272,7 @@ export function DiffViewer({
   contentScope,
   linkedFiles,
   paneSettleCount,
+  lineComments = null,
 }: DiffViewerProps) {
   // The SHOWN theme, so a Theme tab hover preview re-skins the diff pane with the rest
   // of the app instead of leaving it on the committed theme for the hover's duration.
@@ -499,6 +507,16 @@ export function DiffViewer({
   const diffEditorRef = useRef<MonacoDiffEditor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
+  const editorAreaRef = useRef<HTMLDivElement | null>(null);
+  const lineCommentPick = useLineComments({
+    handler: lineComments,
+    diffEditorRef,
+    areaRef: editorAreaRef,
+    contentIdentity: `${filePath}\n${contentScope ? diffScopeKey(contentScope) : ''}`,
+    originalText: original,
+    modifiedText: modified,
+  });
+  const attachLineCommentPick = lineCommentPick.attach;
 
   // Live diff-rendering options derived from the global config. ignoreTrimWhitespace
   // is a diff-COMPUTATION option, so it applies when the diff loads. The diff
@@ -1164,7 +1182,8 @@ export function DiffViewer({
     if (!consumePendingChangeFocus()) consumePendingReveal(true);
     applyCollapseFold();
     applyBlameDecorations();
-  }, [swapDiffContent, consumePendingReveal, consumePendingChangeFocus, applyCollapseFold, applyBlameDecorations]);
+    attachLineCommentPick(diffEditor, monacoInstance);
+  }, [swapDiffContent, consumePendingReveal, consumePendingChangeFocus, applyCollapseFold, applyBlameDecorations, attachLineCommentPick]);
 
   // Arm on entering a file; on leaving, commit the tracked scroll under the
   // outgoing key. One cleanup path covers file switch, panel close, dialog
@@ -1559,7 +1578,12 @@ export function DiffViewer({
       </div>
 
       {/* Editor area - Monaco stays mounted to avoid expensive re-initialization */}
-      <div className="flex-1 min-h-0 relative" data-testid="diff-editor-area" data-diff-state={diffLaidOut ? 'laid-out' : 'pending'}>
+      <div
+        ref={editorAreaRef}
+        className={`flex-1 min-h-0 relative${lineCommentPick.enabled ? ' line-pick-enabled' : ''}`}
+        data-testid="diff-editor-area"
+        data-diff-state={diffLaidOut ? 'laid-out' : 'pending'}
+      >
         {imageViewActive ? (
           // Unlike Monaco, which keeps the previous file's text while the next
           // loads, the image view waits for THIS file's content, so a previous
@@ -1696,6 +1720,7 @@ export function DiffViewer({
             />
           </div>
         )}
+        {!diffEditorHidden && lineCommentPick.field}
       </div>
     </div>
   );

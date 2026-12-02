@@ -110,8 +110,9 @@ function commitRowSelect(page: Page, subject: string): Locator {
 }
 
 /** The top of the file list's first row: what would move if the slot above it changed height. */
+/** The list's first row of any kind: the Working view's Changes header, a folder, or a file. */
 async function firstFileRowTop(page: Page): Promise<number> {
-  const box = await page.locator('[data-testid="changes-file-row"]').first().boundingBox();
+  const box = await page.locator('[data-testid="changes-section-row"], [data-testid="changes-directory-row"], [data-testid="changes-file-row"]').first().boundingBox();
   if (!box) throw new Error('no file row rendered');
   return box.y;
 }
@@ -146,9 +147,9 @@ test.describe('Changes rail: commit selection bar', () => {
   test('the bar names the commit, and its x says which scope it goes back to', async () => {
     const { browser, page } = await launchWithChangesOpen();
     try {
-      // Pick Staged first, so the x's tip names the scope the user was on, not a default.
-      await page.locator('[data-testid="changes-scope-staged"]').click();
-      await expect(page.locator('[data-testid="changes-scope-staged"]')).toHaveAttribute('aria-checked', 'true');
+      // Pick Branch first, so the x's tip names the scope the user was on, not a default.
+      await page.locator('[data-testid="changes-scope-branch"]').click();
+      await expect(page.locator('[data-testid="changes-scope-branch"]')).toHaveAttribute('aria-checked', 'true');
 
       await commitRowSelect(page, 'wire the selection bar').click();
       const bar = page.locator('[data-testid="commit-selection-bar"]');
@@ -157,10 +158,10 @@ test.describe('Changes rail: commit selection bar', () => {
 
       const close = page.locator('[data-testid="commit-selection-close"]');
       await expect(close).toHaveAccessibleName('Deselect commit');
-      await expect(close).toHaveAccessibleDescription('Back to Staged');
+      await expect(close).toHaveAccessibleDescription('Back to Branch');
 
       await close.click();
-      await expect(page.locator('[data-testid="changes-scope-staged"]')).toHaveAttribute('aria-checked', 'true');
+      await expect(page.locator('[data-testid="changes-scope-branch"]')).toHaveAttribute('aria-checked', 'true');
     } finally {
       await browser.close();
     }

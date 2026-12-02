@@ -23,6 +23,8 @@ export const PROJECT_SCOPED_MUTATION_CHANNELS: ReadonlySet<string> = new Set([
   'TASK_RESOLVE_PR',
   // Pastes into the task's agent or holds a message for its next one.
   'TASK_PR_SEND_CHECKS',
+  // Pastes a Changes panel comment into the task's agent or holds it for its next one.
+  'TASK_CHANGES_COMMENT',
   'TASK_SET_DETAIL_VIEW_STATE',
   // Deletes a board task as it creates the backlog item, and the Agent Monitor
   // demotes a task of a project the board is not on.
@@ -32,6 +34,9 @@ export const PROJECT_SCOPED_MUTATION_CHANNELS: ReadonlySet<string> = new Set([
   'GIT_COMMIT',
   'GIT_PUSH',
   'GIT_CREATE_PULL_REQUEST',
+  // Stage, unstage and discard: they write the checkout of the project they name.
+  'GIT_STAGE_FILES',
+  'GIT_DISCARD_FILE',
   'SESSION_SPAWN',
   'SESSION_SUSPEND',
   'SESSION_RESUME',

@@ -1406,7 +1406,9 @@ const changesFile = (path: string): string => `[data-testid="changes-file-row"][
 const diffPainted = (ready: string, also = ''): string =>
   `html:has([data-testid="diff-editor-area"][data-diff-state="laid-out"] .monaco-editor .view-line span[class*="mtk"]:not(.mtk1))${also ? `:has(${also})` : ''} ${ready}`;
 const changesViewed = (path: string): string => `[data-testid="changes-viewed-toggle"][data-path="${path}"]`;
-const changesScope = (scope: 'working' | 'staged' | 'branch'): string => `[data-testid="changes-scope-${scope}"]`;
+/** A file's row in one of the Working view's groups, open or not. */
+const changesRow = (path: string, group: 'staged' | 'changes', selected: boolean): string =>
+  `[data-testid="changes-file-row"][data-path="${path}"][data-group="${group}"][data-selected="${selected}"]`;
 /** A commit in the Changes panel's History, by its place in the list: 1 is the newest. */
 const commitRow = (position: number): string => `[data-testid="commit-graph-row"]:nth-of-type(${position})`;
 const BOARD_MANAGER = '[data-testid="board-manager-dialog"]';
@@ -1956,30 +1958,30 @@ export const SCENES: Record<string, SceneDefinition> = {
   'changes-working': {
     name: 'changes-working',
     reach: 'state',
-    description: 'The same window on the Working tab: the agent\'s unstaged edits. The seed splits the recorded diff by status (modified files unstaged, the new file staged), so Working and Staged show different files and Branch shows both.',
-    alt: 'The Changes panel on the Working tab: the agent\'s unstaged edit to server/routes.ts, open in the diff pane, with the new middleware file listed under Staged instead.',
+    description: 'The same window on the Working tab: the agent\'s uncommitted edits in two groups. The seed splits the recorded diff by status (modified files unstaged, the new file staged), so Staged Changes holds the new file and Changes holds the edit, and Branch shows both in one list.',
+    alt: 'The Changes panel on the Working tab: the new middleware file under Staged Changes, and the agent\'s unstaged edit to server/routes.ts under Changes, open in the diff pane.',
     config: { workspaceByProject: { [PROJECT_CONTOSO]: middlewareWindowWorkspace('maximized') } },
     tasks: [{ id: TASK_MIDDLEWARE, detail_view_state: middlewareChangesStateWith({ changesScope: 'working' }) }],
-    ready: diffPainted('[data-testid="changes-scope-working"][aria-checked="true"]'),
-    // The Staged tab looked at, where the new middleware file is, and Working again. The scope is
-    // the task's own view state, which the cycle leaves as it found it.
+    ready: diffPainted('[data-testid="changes-scope-working"][aria-checked="true"]', changesRow('server/routes.ts', 'changes', true)),
+    // The staged middleware file opened, and routes.ts again. The selection is the task's own view
+    // state, which the cycle leaves as it found it.
     choreography: [
-      { click: changesScope('staged'), waitFor: `${changesScope('staged')}[aria-checked="true"]`, ms: 3000 },
-      { click: changesScope('working'), waitFor: `${changesScope('working')}[aria-checked="true"]`, ms: 1400 },
+      { click: changesFile('server/middleware/auth.ts'), waitFor: changesRow('server/middleware/auth.ts', 'staged', true), ms: 3000 },
+      { click: changesFile('server/routes.ts'), waitFor: changesRow('server/routes.ts', 'changes', true), ms: 1400 },
     ],
   },
   'changes-staged': {
     name: 'changes-staged',
     reach: 'state',
-    description: 'The same window on the Staged tab: the new file the agent added (git add makes a new file tracked, which is what stages it).',
-    alt: 'The Changes panel on the Staged tab: the new server/middleware/auth.ts the agent added, shown as an all-new file in the diff pane.',
+    description: 'The same window with the Staged Changes file open: the new file the agent added (git add makes a new file tracked, which is what stages it).',
+    alt: 'The Changes panel on the Working tab with server/middleware/auth.ts open from Staged Changes, shown as an all-new file in the diff pane.',
     config: { workspaceByProject: { [PROJECT_CONTOSO]: middlewareWindowWorkspace('maximized') } },
-    tasks: [{ id: TASK_MIDDLEWARE, detail_view_state: middlewareChangesStateWith({ changesScope: 'staged', changesSelectedFile: 'server/middleware/auth.ts' }) }],
-    ready: diffPainted('[data-testid="changes-scope-staged"][aria-checked="true"]'),
-    // The Working tab looked at, where the edit to routes.ts is, and Staged again.
+    tasks: [{ id: TASK_MIDDLEWARE, detail_view_state: middlewareChangesStateWith({ changesScope: 'working', changesSelectedFile: 'server/middleware/auth.ts', changesSelectedGroup: 'staged' }) }],
+    ready: diffPainted('[data-testid="changes-scope-working"][aria-checked="true"]', changesRow('server/middleware/auth.ts', 'staged', true)),
+    // The edit to routes.ts under Changes opened, and the staged file again.
     choreography: [
-      { click: changesScope('working'), waitFor: `${changesScope('working')}[aria-checked="true"]`, ms: 3000 },
-      { click: changesScope('staged'), waitFor: `${changesScope('staged')}[aria-checked="true"]`, ms: 1400 },
+      { click: changesFile('server/routes.ts'), waitFor: changesRow('server/routes.ts', 'changes', true), ms: 3000 },
+      { click: changesFile('server/middleware/auth.ts'), waitFor: changesRow('server/middleware/auth.ts', 'staged', true), ms: 1400 },
     ],
   },
   'changes-history': {

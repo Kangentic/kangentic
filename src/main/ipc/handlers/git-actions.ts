@@ -7,10 +7,14 @@ import type {
   GitCreatePullRequestInput,
   GitDraftInput,
   GitDraftResult,
+  GitDiscardFileInput,
+  GitFileSnapshot,
+  GitStageFilesInput,
 } from '../../../shared/git-work-state';
 import { resolveGitTarget } from '../../git-actions/action-target';
 import { commitTarget, createPullRequestForTarget, pushTarget } from '../../git-actions/git-actions';
 import { draftGitText } from '../../git-actions/draft-text';
+import { discardFileInTarget, snapshotFileInTarget, stageFilesInTarget } from '../../git-actions/stage-files';
 import { announceTaskWrite } from '../helpers/task-write-announce';
 import type { IpcContext } from '../ipc-context';
 
@@ -45,6 +49,21 @@ export function registerGitActionHandlers(context: IpcContext): void {
     } finally {
       announceTaskWrite(context, event, resolved.projectId, { change: 'task-updated', ids: writtenTaskIds(target) });
     }
+  });
+
+  // Stage, unstage and discard write the index or a working-tree file, never a
+  // task row, so nothing to announce: the diff watcher shows the change.
+  ipcMain.handle(IPC.GIT_STAGE_FILES, async (_event, target: GitActionTarget, input: GitStageFilesInput, projectId?: string | null): Promise<void> => {
+    await stageFilesInTarget(resolveGitTarget(context, target, projectId), input);
+  });
+
+  // A read, taken when the Discard confirm opens.
+  ipcMain.handle(IPC.GIT_FILE_SNAPSHOT, async (_event, target: GitActionTarget, filePath: string, projectId?: string | null): Promise<GitFileSnapshot> => {
+    return snapshotFileInTarget(resolveGitTarget(context, target, projectId), filePath);
+  });
+
+  ipcMain.handle(IPC.GIT_DISCARD_FILE, async (_event, target: GitActionTarget, input: GitDiscardFileInput, projectId?: string | null): Promise<void> => {
+    await discardFileInTarget(resolveGitTarget(context, target, projectId), input);
   });
 
   // A read: it runs an agent but writes no task row.

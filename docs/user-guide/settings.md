@@ -171,7 +171,7 @@ Applies to every project (Settings > Changes, not a per-project override). These
 | Setting | Description |
 |---------|-------------|
 | Layout | Side by side (default) or inline |
-| Default diff scope | What a freshly opened panel shows: uncommitted edits (default), staged changes, or the whole branch against its base. The panel's scope control changes it for that panel only |
+| Default diff scope | What a freshly opened panel shows: Working (staged and unstaged edits, the default) or Branch (the whole branch against its base). The panel's scope control changes it for that panel only |
 | Ignore whitespace | Hide whitespace-only changes (off by default) |
 | Collapse unchanged regions | Fold large unchanged spans so only the changed hunks show, with a little context (off by default) |
 | Wrap long lines | Wrap long lines instead of scrolling the diff sideways (off by default) |

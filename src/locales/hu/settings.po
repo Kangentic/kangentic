@@ -3283,12 +3283,6 @@ msgstr "ssh megtalálva"
 msgid "ssh not found"
 msgstr "ssh nem található"
 
-#: src/renderer/components/settings/tabs/ChangesTab.tsx
-#, fuzzy
-msgctxt "diff scope"
-msgid "Staged"
-msgstr "Előkészített"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Stall profiler"
@@ -3978,9 +3972,8 @@ msgid "Which browser a click opens. Ctrl+Click opens the other."
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Which changes a freshly opened Changes panel shows: working (uncommitted edits), staged (index), or the full branch vs its base."
-msgstr "Mely módosításokat mutassa az újonnan megnyitott Módosítások panel: munkaverziót (nem véglegesített módosítások), előkészítettet (index) vagy a teljes ágat az alapjához képest."
+msgid "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

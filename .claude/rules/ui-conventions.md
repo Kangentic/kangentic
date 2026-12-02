@@ -130,6 +130,12 @@ chrome unless these are stated.
   dimmer name (`hover:bg-surface-hover/50 hover:text-fg-tertiary`). A selected item needs no hover
   change of its own. A keyboard highlight that is meant to match hover (the current option of a
   listbox) is the one exception, marked `// hover-selected-ok: <reason>`.
+- **No colored edge stripes.** No colored bar down one side of a row, card, note, callout or
+  picked line: a left or right border 2px or wider with a color, or a one-side inset box-shadow
+  bar. It reads as a machine-made design tell. Mark state with a full-row tint, brighter or bolder
+  text, a full outline, or a small badge instead. Rendered Markdown blockquotes and GitHub alerts
+  keep their bar, because that is Markdown's own convention, and they are styled in `index.css`.
+  A site that needs a stripe anyway is marked `// edge-stripe-ok: <reason>`.
 - **A persistent chrome row stays usable at the 964x600 floor.** The title bar, the app rail, the
   board and backlog toolbar, and the status bar are always on screen, so every one of them has to
   hold at `minWidth: 964` / `minHeight: 600` (`src/main/index.ts`) with the project panel at BOTH
@@ -224,6 +230,13 @@ chrome unless these are stated.
   known-bad source. It cannot see a selected state kept in a lookup table or built from several
   expressions, so those are review's. `tests/ui/app-rail.spec.ts` hovers an unlit rail item and
   asserts its settled look differs from the lit item's. Runs in CI via `npm run test:unit`.
+- **Test (no edge stripes):** `tests/unit/no-edge-stripes.test.ts` parses every renderer `.ts`
+  and `.tsx` and fails on a string or template literal that pairs a left or right border 2px or
+  wider with a border color, on a one-side inset shadow bar (inline or `shadow-[inset_...]`), and
+  on an inline `borderLeft` / `borderRight` style 2px or wider, naming each `file:line`. A
+  template is read whole, so a width in its text and a color in a nested ternary count together.
+  It drives its detector over the three pre-rule sites and known-good rings and dividers. It does
+  not read `index.css`. Runs in CI via `npm run test:unit`.
 - **Test (chrome rows at the floor):** `tests/ui/toolbar-narrow-window.spec.ts` seeds a 400px
   project panel, drives the board and backlog toolbars at 964x600 with the panel both open and
   closed, and sweeps every width across the ladder. It asserts four things, all read inside

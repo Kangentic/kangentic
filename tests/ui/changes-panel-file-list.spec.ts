@@ -308,12 +308,17 @@ test.describe('Changes panel: file-list controls', () => {
     await expect(sortMenu).toBeVisible({ timeout: 5000 });
     await expect(sortMenu.locator('[data-testid="changes-sort-option-name"]')).toHaveAttribute('aria-checked', 'true');
 
-    // Status: additions, modifications, then deletions last - and in the flat
-    // list, group headers appear at each status boundary.
+    // Status: additions, modifications, then deletions last. In the Working
+    // view the Changes header already splits the list, so no status headers.
     await sortMenu.locator('[data-testid="changes-sort-option-status"]').click();
     await expect(sortMenu).not.toBeVisible({ timeout: 5000 });
     await expect.poll(() => rowOrder(page)).toEqual(['src/added.ts', 'src/modified.ts', 'src/deleted.ts']);
     const groupRows = fileTree.locator('[data-testid="changes-group-row"]');
+    await expect(groupRows).toHaveCount(0);
+
+    // On the Branch view's one list, a header appears at each status boundary.
+    await fileTree.locator('[data-testid="changes-scope-branch"]').click();
+    await expect.poll(() => rowOrder(page)).toEqual(['src/added.ts', 'src/modified.ts', 'src/deleted.ts']);
     await expect(groupRows).toHaveCount(3);
     // GitHub-style section headers: uppercase-styled label + count badge, in
     // status-rank order (the label casing is CSS, so text stays title-case).
@@ -331,10 +336,11 @@ test.describe('Changes panel: file-list controls', () => {
     await expect.poll(() => rowOrder(page)).toEqual(['src/modified.ts', 'src/deleted.ts', 'src/added.ts']);
     await expect(fileTree.locator('[data-testid="changes-group-row"]')).toHaveCount(0);
 
-    // Restore defaults (name sort, tree view) so config does not leak to other tests.
+    // Restore defaults (name sort, tree view, Working) so state does not leak to other tests.
     await sortButton.click();
     await sortMenu.locator('[data-testid="changes-sort-option-name"]').click();
     await fileTree.locator('[data-testid="changes-tree-flat"]').click(); // flat -> tree
+    await fileTree.locator('[data-testid="changes-scope-working"]').click();
 
     await page.locator('[data-testid="changes-toggle"]').click();
     await page.keyboard.press('Control+Shift+W');

@@ -63,8 +63,10 @@ export function GroupHeader({
       onClick={handleRowClick}
       onContextMenu={(event) => onContextMenu(event, group)}
       data-testid={`project-group-${group.id}`}
-      className={`group flex items-center gap-1.5 px-3 py-2 border-l-2 border-t cursor-pointer bg-surface-hover/20 hover:bg-surface-hover/40 transition-colors ${
-        isOver ? 'border-l-accent bg-accent/10 border-t-accent/50' : 'border-l-transparent border-t-edge/50'
+      className={`group flex items-center gap-1.5 px-3 py-2 border-t cursor-pointer transition-colors ${
+        isOver
+          ? 'bg-accent/10 ring-1 ring-inset ring-accent/50 border-t-accent/50'
+          : 'bg-surface-hover/20 hover:bg-surface-hover/40 border-t-edge/50'
       }`}
     >
       {/* Chevron indicator */}

@@ -4,6 +4,7 @@ import type { AppConfig } from '../../../../shared/types';
 import { useScopedUpdate } from '../shared';
 import { SettingsCard, CardToggleRow, CardChoiceRow } from '../settings-card';
 import { settingProps } from '../settings-registry';
+import { toLiveScope } from '../../dialogs/task-detail/changes/changes-scope';
 
 export function ChangesTab({ globalConfig }: { globalConfig: AppConfig }) {
   const { t } = useLingui();
@@ -30,10 +31,10 @@ export function ChangesTab({ globalConfig }: { globalConfig: AppConfig }) {
           {...settingProps('diffDefaultScope')}
           options={[
             { value: 'working', label: t({ message: 'Working', context: 'diff scope' }) },
-            { value: 'staged', label: t({ message: 'Staged', context: 'diff scope' }) },
             { value: 'branch', label: t({ message: 'Branch', context: 'diff scope' }) },
           ]}
-          value={globalConfig.diffDefaultScope}
+          // A saved Staged (from before Staged became a group in Working) reads as Working.
+          value={toLiveScope(globalConfig.diffDefaultScope)}
           onChange={(value) => updateGlobal({ diffDefaultScope: value })}
           testId="diff-default-scope-choice"
         />

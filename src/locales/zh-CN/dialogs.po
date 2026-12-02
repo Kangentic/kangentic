@@ -140,6 +140,14 @@ msgstr "{contextLabel} 上下文窗口"
 msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}"
 msgstr "{count, plural, other {# 次工具调用（按工具分类）}}"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{count, plural, one {Stage # file} other {Stage # files}}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{count, plural, one {Unstage # file} other {Unstage # files}}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 msgid "{elapsedText}, {startedText} to {endedText}"
 msgstr ""
@@ -228,6 +236,18 @@ msgstr "{passedCount} 项已通过"
 msgid "{patterns}: {rule}."
 msgstr "{patterns}：{rule}。"
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} goes back to its staged version. This can't be undone."
+msgstr ""
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} goes back to the last commit. This can't be undone."
+msgstr ""
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} is a new file, so it is deleted. This can't be undone."
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 msgid "{percent}% of pixels changed"
 msgstr "{percent}% 的像素已更改"
@@ -282,6 +302,10 @@ msgstr "{sentence}。"
 msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount} / {totalCount}"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{stagedCount} of {changedCount, plural, one {# file staged} other {# files staged}}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 msgid "{statusLabel}: {filePath}"
 msgstr "{statusLabel}：{filePath}"
@@ -293,6 +317,14 @@ msgstr "{subagentName} 子智能体"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
 msgstr "领先基础分支 {surfaceHeaderAhead} 个提交，落后 {surfaceHeaderBehind} 个提交"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "{targetCount, plural, one {Unstage # file} other {Unstage # files}}"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "{taskCount, plural, one {Move or delete its task first.} other {Move or delete all # tasks first.}}"
@@ -379,6 +411,7 @@ msgid "A folder inside your home on the host, such as ~/code/api"
 msgstr "主机上你主目录里的文件夹，例如 ~/code/api"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
 msgid "A git action is running"
 msgstr ""
 
@@ -600,10 +633,6 @@ msgid "Back to Branch"
 msgstr "返回分支"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-msgid "Back to Staged"
-msgstr "返回暂存区"
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Back to Working"
 msgstr "返回工作区"
 
@@ -730,6 +759,10 @@ msgstr "在设置中更改"
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 msgid "Changed pixels"
 msgstr "已更改的像素"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Changes"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 msgctxt "completed task metric"
@@ -1080,6 +1113,10 @@ msgstr "无法删除「{deletedColumnName}」"
 msgid "Couldn't delete \"{deletedColumnName}\": {reasonText}"
 msgstr "无法删除「{deletedColumnName}」：{reasonText}"
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't discard changes"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Couldn't fetch {baseBranch}"
 msgstr "无法拉取 {baseBranch}"
@@ -1141,6 +1178,10 @@ msgid "Couldn't save task"
 msgstr "无法保存任务"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+msgid "Couldn't send the comment"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Couldn't send the failed checks"
 msgstr "无法发送失败的检查"
 
@@ -1148,9 +1189,17 @@ msgstr "无法发送失败的检查"
 msgid "Couldn't send to backlog"
 msgstr "无法移至待办列表"
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't stage changes"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 msgid "Couldn't switch branch"
 msgstr "无法切换分支"
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't unstage changes"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1272,9 +1321,18 @@ msgid "Directory"
 msgstr "目录"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 msgid "Discard"
 msgstr "丢弃"
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Discard changes to {pendingName}?"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Discard changes..."
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
@@ -1760,6 +1818,14 @@ msgctxt "commit message"
 msgid "Message"
 msgstr ""
 
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Message the agent"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Message the agent about the picked lines"
+msgstr ""
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Model"
@@ -1981,10 +2047,6 @@ msgstr "暂无配置方案，请在「编辑列」中创建"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 msgid "No pull request"
 msgstr ""
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-msgid "No staged changes"
-msgstr "无暂存的更改"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 msgid "No tasks match \"{searchQuery}\""
@@ -2536,10 +2598,6 @@ msgstr "正在恢复智能体..."
 msgid "Retry"
 msgstr "重试"
 
-#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
-msgid "Reveal in file manager"
-msgstr "在文件管理器中显示"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 msgctxt "completed task card"
 msgid "Route"
@@ -2654,6 +2712,10 @@ msgstr "发送给智能体"
 msgid "Send to Backlog"
 msgstr "移至待办列表"
 
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Send to the agent"
+msgstr ""
+
 #: src/renderer/components/dialogs/image-compress.ts
 msgid "Sending the original instead."
 msgstr "将改为发送原图。"
@@ -2736,6 +2798,18 @@ msgstr "显示描述"
 msgid "Show diff"
 msgstr "显示差异"
 
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in Explorer"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in Finder"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in folder"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "Show less"
@@ -2808,9 +2882,21 @@ msgid "Stacked"
 msgstr "堆叠"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
-msgctxt "git area"
-msgid "Staged"
-msgstr "已暂存"
+msgctxt "git action"
+msgid "Stage"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Stage all"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Stage file"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Staged Changes"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 msgctxt "board overview column header"
@@ -3105,6 +3191,10 @@ msgstr "此任务已归档，不会显示在看板上。"
 msgid "This task's commits are not in this clone"
 msgstr "此任务的提交不在此克隆中"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+msgid "This task's next agent gets your comment first."
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/AutomationTypePicker.tsx
 msgid "This type is retired and cannot be chosen."
 msgstr "此类型已停用，无法选择。"
@@ -3224,6 +3314,19 @@ msgstr "未保存"
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 msgid "unsaved changes"
 msgstr "未保存的更改"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgctxt "git action"
+msgid "Unstage"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Unstage all"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Unstage file"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx

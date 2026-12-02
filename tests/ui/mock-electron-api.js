@@ -347,6 +347,9 @@
     var byWorktree = (typeof window !== 'undefined' && window.__mockGitDiffByWorktree) || null;
     var forWorktree = resolveByWorktree(byWorktree, (request && request.worktreePath) || '');
     if (forWorktree && forWorktree[scope]) return forWorktree[scope];
+    // Nothing is staged unless a test seeds it: the Working view reads `staged` beside `working`,
+    // and the flat fixture answering both would list every file in both groups.
+    if (scope === 'staged') return null;
     return (typeof window !== 'undefined' && window.__mockGitDiff) || null;
   }
 
@@ -2497,6 +2500,18 @@
           return { outcome: 'sent', count: failed };
         }
         return { outcome: 'sent', count: 0 };
+      },
+      // A comment on picked Changes lines. Calls are recorded in
+      // window.__mockChangesCommentCalls as { taskId, input, projectId };
+      // window.__mockChangesCommentResult (an object, or a function that may
+      // throw) overrides the default, which reports it sent to a running agent.
+      sendChangesComment: async function (taskId, input, projectId) {
+        window.__mockChangesCommentCalls = window.__mockChangesCommentCalls || [];
+        window.__mockChangesCommentCalls.push({ taskId: taskId, input: input, projectId: projectId === undefined ? null : projectId });
+        var commentOverride = window.__mockChangesCommentResult;
+        if (typeof commentOverride === 'function') return commentOverride(taskId, input, projectId);
+        if (commentOverride) return commentOverride;
+        return { outcome: 'sent' };
       },
       resolvePr: async function (taskId, projectId) {
         // Test hook: spec can override the response by setting
@@ -5509,6 +5524,65 @@
           await new Promise(function (resolve) { window.__mockGitDraftResolve = resolve; });
         }
         return window.__mockGitDraft || { text: '', drafted: false };
+      },
+      // Stage and unstage whole files. Calls are recorded in window.__mockGitStageCalls
+      // as { target, input, projectId }. window.__mockGitStageError = 'text' rejects the
+      // next call with that text. When window.__mockGitDiffByScope seeds `working` and
+      // `staged`, the named files move between them the way git's index would, and
+      // stagedFileCount on window.__mockGitWorkState follows.
+      stageFiles: async function (target, input, projectId) {
+        window.__mockGitStageCalls = window.__mockGitStageCalls || [];
+        window.__mockGitStageCalls.push({ target: target, input: input, projectId: projectId === undefined ? null : projectId });
+        if (window.__mockGitStageError) {
+          var stageError = window.__mockGitStageError;
+          window.__mockGitStageError = null;
+          throw new Error(stageError);
+        }
+        var byScope = window.__mockGitDiffByScope;
+        if (!byScope) return;
+        byScope.working = byScope.working || { files: [] };
+        byScope.staged = byScope.staged || { files: [] };
+        var from = input.staged ? byScope.working : byScope.staged;
+        var to = input.staged ? byScope.staged : byScope.working;
+        var named = input.paths === 'all' ? from.files.map(function (entry) { return entry.path; }) : input.paths;
+        from.files = from.files.filter(function (entry) {
+          if (named.indexOf(entry.path) === -1) return true;
+          var existing = to.files.filter(function (other) { return other.path === entry.path; })[0];
+          if (input.staged) {
+            if (existing) existing.modified = entry.modified;
+            else to.files.push(Object.assign({}, entry));
+          } else if (existing) {
+            existing.original = entry.original;
+          } else {
+            to.files.push(Object.assign({}, entry));
+          }
+          return false;
+        });
+        if (window.__mockGitWorkState) window.__mockGitWorkState.stagedFileCount = byScope.staged.files.length;
+      },
+      // A file's snapshot for the Discard confirm: window.__mockGitFileSnapshot
+      // = { objectId } overrides; the default names the file by its path.
+      fileSnapshot: async function (target, filePath, projectId) {
+        window.__mockGitSnapshotCalls = window.__mockGitSnapshotCalls || [];
+        window.__mockGitSnapshotCalls.push({ target: target, path: filePath, projectId: projectId === undefined ? null : projectId });
+        var seededSnapshot = window.__mockGitFileSnapshot;
+        return { path: filePath, objectId: seededSnapshot ? seededSnapshot.objectId : 'mock-' + filePath };
+      },
+      // Discard one file. Calls are recorded in window.__mockGitDiscardCalls;
+      // window.__mockGitDiscardError = 'text' rejects the next call. The file
+      // leaves the seeded `working` list.
+      discardFile: async function (target, input, projectId) {
+        window.__mockGitDiscardCalls = window.__mockGitDiscardCalls || [];
+        window.__mockGitDiscardCalls.push({ target: target, input: input, projectId: projectId === undefined ? null : projectId });
+        if (window.__mockGitDiscardError) {
+          var discardError = window.__mockGitDiscardError;
+          window.__mockGitDiscardError = null;
+          throw new Error(discardError);
+        }
+        var byScope = window.__mockGitDiffByScope;
+        if (byScope && byScope.working) {
+          byScope.working.files = byScope.working.files.filter(function (entry) { return entry.path !== input.path; });
+        }
       },
       worktreeHead: async function () {
         // Test hook: window.__mockWorktreeHead = { branch, sha } drives the

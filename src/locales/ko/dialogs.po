@@ -159,6 +159,14 @@ msgstr "{contextLabel} 컨텍스트 창"
 msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}"
 msgstr "{count, plural, other {도구별 도구 호출 #회}}"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{count, plural, one {Stage # file} other {Stage # files}}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{count, plural, one {Unstage # file} other {Unstage # files}}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 msgid "{elapsedText}, {startedText} to {endedText}"
 msgstr ""
@@ -261,6 +269,18 @@ msgstr ""
 msgid "{patterns}: {rule}."
 msgstr ""
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} goes back to its staged version. This can't be undone."
+msgstr ""
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} goes back to the last commit. This can't be undone."
+msgstr ""
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} is a new file, so it is deleted. This can't be undone."
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgid "{percent}% of pixels changed"
@@ -326,6 +346,10 @@ msgstr "{sentence}."
 msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount}/{totalCount}"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{stagedCount} of {changedCount, plural, one {# file staged} other {# files staged}}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
 msgid "{statusLabel}: {filePath}"
@@ -340,6 +364,14 @@ msgstr "{subagentName} 서브에이전트"
 #, fuzzy
 msgid "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
 msgstr "기본 분기보다 {surfaceHeaderAhead}개 앞섬, {surfaceHeaderBehind}개 뒤처짐"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "{targetCount, plural, one {Unstage # file} other {Unstage # files}}"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -433,6 +465,7 @@ msgid "A folder inside your home on the host, such as ~/code/api"
 msgstr ""
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
 msgid "A git action is running"
 msgstr ""
 
@@ -691,11 +724,6 @@ msgstr "분기로 돌아가기"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
-msgid "Back to Staged"
-msgstr "스테이징됨으로 돌아가기"
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-#, fuzzy
 msgid "Back to Working"
 msgstr "작업 중으로 돌아가기"
 
@@ -844,6 +872,10 @@ msgstr "설정에서 변경"
 #, fuzzy
 msgid "Changed pixels"
 msgstr "변경된 픽셀"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Changes"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -1258,6 +1290,10 @@ msgstr "\"{deletedColumnName}\"을(를) 삭제할 수 없음"
 msgid "Couldn't delete \"{deletedColumnName}\": {reasonText}"
 msgstr "\"{deletedColumnName}\"을(를) 삭제할 수 없음: {reasonText}"
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't discard changes"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't fetch {baseBranch}"
@@ -1332,6 +1368,10 @@ msgid "Couldn't save task"
 msgstr "작업을 저장할 수 없음"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+msgid "Couldn't send the comment"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Couldn't send the failed checks"
 msgstr ""
 
@@ -1340,10 +1380,18 @@ msgstr ""
 msgid "Couldn't send to backlog"
 msgstr "백로그로 보낼 수 없음"
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't stage changes"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
 msgid "Couldn't switch branch"
 msgstr "분기를 전환할 수 없음"
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't unstage changes"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1487,10 +1535,19 @@ msgid "Directory"
 msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #, fuzzy
 msgid "Discard"
 msgstr "삭제"
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Discard changes to {pendingName}?"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Discard changes..."
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
@@ -2068,6 +2125,14 @@ msgctxt "commit message"
 msgid "Message"
 msgstr ""
 
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Message the agent"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Message the agent about the picked lines"
+msgstr ""
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2335,11 +2400,6 @@ msgstr "프로필 없음 - 열 편집에서 만드세요"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 msgid "No pull request"
 msgstr ""
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-#, fuzzy
-msgid "No staged changes"
-msgstr "스테이징된 변경 사항 없음"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -2984,11 +3044,6 @@ msgstr "에이전트 재개 중..."
 msgid "Retry"
 msgstr "다시 시도"
 
-#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
-#, fuzzy
-msgid "Reveal in file manager"
-msgstr "파일 관리자에서 표시"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgctxt "completed task card"
@@ -3123,6 +3178,10 @@ msgstr "에이전트에 보내기"
 msgid "Send to Backlog"
 msgstr "백로그로 보내기"
 
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Send to the agent"
+msgstr ""
+
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy
 msgid "Sending the original instead."
@@ -3222,6 +3281,18 @@ msgstr "설명 표시"
 msgid "Show diff"
 msgstr "diff 표시"
 
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in Explorer"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in Finder"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in folder"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -3310,10 +3381,21 @@ msgid "Stacked"
 msgstr "위아래로"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
-#, fuzzy
-msgctxt "git area"
-msgid "Staged"
-msgstr "스테이징됨"
+msgctxt "git action"
+msgid "Stage"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Stage all"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Stage file"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Staged Changes"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -3657,6 +3739,10 @@ msgstr "이 작업은 보관되었습니다. 보드에 표시되지 않습니다
 msgid "This task's commits are not in this clone"
 msgstr "이 작업의 커밋이 이 클론에 없습니다"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+msgid "This task's next agent gets your comment first."
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/AutomationTypePicker.tsx
 #, fuzzy
 msgid "This type is retired and cannot be chosen."
@@ -3798,6 +3884,19 @@ msgstr "저장 안 됨"
 #, fuzzy
 msgid "unsaved changes"
 msgstr "저장되지 않은 변경 사항"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgctxt "git action"
+msgid "Unstage"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Unstage all"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Unstage file"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx

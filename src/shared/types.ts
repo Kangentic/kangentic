@@ -17,6 +17,9 @@ import type {
   GitCreatePullRequestInput,
   GitDraftInput,
   GitDraftResult,
+  GitDiscardFileInput,
+  GitFileSnapshot,
+  GitStageFilesInput,
   GitWorkState,
   GitWorkStateInput,
 } from './git-work-state';
@@ -744,6 +747,29 @@ export interface PrChecksSendResult {
   count: number;
 }
 
+/** Which diff a Changes panel comment was written on. */
+export type ChangesCommentView = 'working' | 'staged' | 'branch' | 'commit';
+
+/**
+ * A comment on picked diff lines, sent to the task's agent (`tasks.sendChangesComment`).
+ * `diff` is the picked range as a small diff (lines prefixed `-`, `+` or a space),
+ * `lines` its label (`12` or `12-14`, with `old ` before a range on the old side).
+ */
+export interface ChangesCommentInput {
+  file: string;
+  lines: string;
+  view: ChangesCommentView;
+  /** The commit's short hash, for a History commit. */
+  commit?: string | null;
+  diff: string;
+  comment: string;
+}
+
+/** `sent` pasted into the task's running agent; `held` waits for its next one. */
+export interface ChangesCommentResult {
+  outcome: 'sent' | 'held';
+}
+
 /**
  * Outcome of an on-demand PR resolve. `linked`/`unchanged` mean a PR is associated;
  * `not-found`/`no-anchor` mean none was found; `resolver-unavailable` means the
@@ -1122,6 +1148,8 @@ export interface TaskDetailViewState {
   changesViewMode?: 'split' | 'expanded';
   /** Selected diff file path in the Changes panel. */
   changesSelectedFile?: string;
+  /** Which Working group the selected file was picked from. Absent means Changes. */
+  changesSelectedGroup?: ChangesFileGroup;
   /** Reviewed (viewed) diff file paths. */
   changesViewedFiles?: string[];
   /** Live diff scope (working / staged / branch). */
@@ -3922,6 +3950,13 @@ export interface GitTaskChangesResult {
  *   live default the panel opens with is the global `diffDefaultScope` setting.
  */
 export type GitDiffScope = 'working' | 'staged' | 'branch';
+
+/**
+ * The two lists the Changes panel's Working view shows: Staged Changes (the
+ * `staged` scope, index vs HEAD) above Changes (the `working` scope, worktree
+ * vs index). A file with edits in both shows in both.
+ */
+export type ChangesFileGroup = 'staged' | 'changes';
 
 export interface GitDiffFilesInput {
   worktreePath?: string;
@@ -9847,6 +9882,8 @@ export interface ElectronAPI {
     /** Send the PR's failed checks (with log tails) and any conflict to the task's agent: pasted
      *  into a running agent, else held for its next one. Throws when there is nothing to send. */
     sendPrChecks: (taskId: string, projectId?: string | null) => Promise<PrChecksSendResult>;
+    /** Send a comment on picked Changes panel lines to the task's agent, or hold it for the next one. */
+    sendChangesComment: (taskId: string, input: ChangesCommentInput, projectId?: string | null) => Promise<ChangesCommentResult>;
     /** Persist the task-detail dialog's layout blob (debounced from the renderer) so it restores across restarts. Pass null to clear. */
     setDetailViewState: (taskId: string, state: TaskDetailViewState | null, projectId?: string | null) => Promise<void>;
     onAutoMoved: (callback: (taskId: string, targetSwimlaneId: string, taskTitle: string, projectId?: string) => void) => () => void;
@@ -10481,6 +10518,12 @@ export interface ElectronAPI {
     createPullRequest: (target: GitActionTarget, input: GitCreatePullRequestInput, projectId?: string | null) => Promise<GitActionResult>;
     /** Draft a commit message or a pull request description on the Automation agent. */
     draftText: (target: GitActionTarget, input: GitDraftInput, projectId?: string | null) => Promise<GitDraftResult>;
+    /** Stage or unstage whole files. Works while the agent runs. */
+    stageFiles: (target: GitActionTarget, input: GitStageFilesInput, projectId?: string | null) => Promise<void>;
+    /** A file as it is now, read when the Discard confirm opens. */
+    fileSnapshot: (target: GitActionTarget, path: string, projectId?: string | null) => Promise<GitFileSnapshot>;
+    /** Discard one file's unstaged changes, refused when the file changed since its snapshot. */
+    discardFile: (target: GitActionTarget, input: GitDiscardFileInput, projectId?: string | null) => Promise<void>;
     checkPendingChanges: (input: GitPendingChangesInput) => Promise<GitPendingChangesResult>;
     /**
      * Warm the throttled all-remotes fetch for a worktree, so a `checkPendingChanges`

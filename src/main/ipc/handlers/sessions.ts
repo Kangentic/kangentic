@@ -18,6 +18,7 @@ import { isUserSetupFailureClass, lineTooLongSentence, reportPtyPortFailure } fr
 import { linkPR, autoLinkPRForTask, recordPushedBranchForSession } from '../../pr/pr-linking';
 import { prReporter } from '../../pr/pr-report';
 import { listTaskPrChecks, sendFailedPrChecks } from '../../pr/failed-checks-delivery';
+import { sendChangesComment } from '../../changes-comments/send-comment';
 import { planExitTargetFor } from '../helpers/plan-exit-target';
 import { markResumeMiss } from '../helpers/resume-miss';
 import { readTaskLastMessage, readTaskReport, readTaskRoute } from '../helpers/task-report';
@@ -41,7 +42,7 @@ import { resumeTaskOnOpen } from './session-resume-on-open';
 import { pauseTaskSession, type PauseTaskSessionOutcome } from './session-pause';
 import { startParkedStop } from '../../stop-script/parked-stop-service';
 import { isSessionInOwnCall } from './own-call-turn-wait';
-import type { ActivityReason, ActivityState, AssistantMessageTrailEntry, PtyResizeOrigin, Session, StartBlockedReason, TaskResolvePrResult, PRChecks, PrChecksSendResult } from '../../../shared/types';
+import type { ActivityReason, ActivityState, AssistantMessageTrailEntry, PtyResizeOrigin, Session, StartBlockedReason, TaskResolvePrResult, PRChecks, PrChecksSendResult, ChangesCommentInput, ChangesCommentResult } from '../../../shared/types';
 import type { AgentStartRefusedError } from '../../pty/spawn/pty-spawn';
 import { agentRegistry } from '../../agent/agent-registry';
 import { parseStoredCliTarget } from '../../agent/shared/cli-target';
@@ -1317,6 +1318,12 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
   // nothing to announce; a held message is its own row the next spawn claims.
   ipcMain.handle(IPC.TASK_PR_SEND_CHECKS, async (_event, taskId: string, projectId?: string | null): Promise<PrChecksSendResult> => {
     return sendFailedPrChecks(context, taskId, projectId);
+  });
+
+  // A comment on picked Changes panel lines, pasted into the task's running agent
+  // or held for its next one. Writes no task row, so nothing to announce.
+  ipcMain.handle(IPC.TASK_CHANGES_COMMENT, async (_event, taskId: string, input: ChangesCommentInput, projectId?: string | null): Promise<ChangesCommentResult> => {
+    return sendChangesComment(context, taskId, input, projectId);
   });
 
   // Auto-move task once the user APPROVES the plan (ExitPlanMode completes).

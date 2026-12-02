@@ -159,6 +159,14 @@ msgstr "Kontextfenster: {contextLabel}"
 msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}"
 msgstr "{count, plural, one {# Tool-Aufruf, nach Tool} other {# Tool-Aufrufe, nach Tool}}"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{count, plural, one {Stage # file} other {Stage # files}}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{count, plural, one {Unstage # file} other {Unstage # files}}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 msgid "{elapsedText}, {startedText} to {endedText}"
 msgstr ""
@@ -261,6 +269,18 @@ msgstr ""
 msgid "{patterns}: {rule}."
 msgstr ""
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} goes back to its staged version. This can't be undone."
+msgstr ""
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} goes back to the last commit. This can't be undone."
+msgstr ""
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "{pendingName} is a new file, so it is deleted. This can't be undone."
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgid "{percent}% of pixels changed"
@@ -326,6 +346,10 @@ msgstr "{sentence}."
 msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount} von {totalCount}"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "{stagedCount} of {changedCount, plural, one {# file staged} other {# files staged}}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
 msgid "{statusLabel}: {filePath}"
@@ -340,6 +364,14 @@ msgstr "Subagent {subagentName}"
 #, fuzzy
 msgid "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
 msgstr "{surfaceHeaderAhead} voraus, {surfaceHeaderBehind} hinter Basis-Branch"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "{targetCount, plural, one {Unstage # file} other {Unstage # files}}"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -433,6 +465,7 @@ msgid "A folder inside your home on the host, such as ~/code/api"
 msgstr ""
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
 msgid "A git action is running"
 msgstr ""
 
@@ -691,11 +724,6 @@ msgstr "Zurück zu Branch"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
-msgid "Back to Staged"
-msgstr "Zurück zu Staged"
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-#, fuzzy
 msgid "Back to Working"
 msgstr "Zurück zu Working"
 
@@ -844,6 +872,10 @@ msgstr "In Einstellungen ändern"
 #, fuzzy
 msgid "Changed pixels"
 msgstr "Geänderte Pixel"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Changes"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -1258,6 +1290,10 @@ msgstr "„{deletedColumnName}“ konnte nicht gelöscht werden"
 msgid "Couldn't delete \"{deletedColumnName}\": {reasonText}"
 msgstr "„{deletedColumnName}“ konnte nicht gelöscht werden: {reasonText}"
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't discard changes"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't fetch {baseBranch}"
@@ -1332,6 +1368,10 @@ msgid "Couldn't save task"
 msgstr "Aufgabe konnte nicht gespeichert werden"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+msgid "Couldn't send the comment"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Couldn't send the failed checks"
 msgstr ""
 
@@ -1340,10 +1380,18 @@ msgstr ""
 msgid "Couldn't send to backlog"
 msgstr "Verschieben in den Backlog fehlgeschlagen"
 
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't stage changes"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
 msgid "Couldn't switch branch"
 msgstr "Branch konnte nicht gewechselt werden"
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Couldn't unstage changes"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1487,10 +1535,19 @@ msgid "Directory"
 msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #, fuzzy
 msgid "Discard"
 msgstr "Verwerfen"
+
+#: src/renderer/components/dialogs/git/useStagingActions.tsx
+msgid "Discard changes to {pendingName}?"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Discard changes..."
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
@@ -2068,6 +2125,14 @@ msgctxt "commit message"
 msgid "Message"
 msgstr ""
 
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Message the agent"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Message the agent about the picked lines"
+msgstr ""
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2335,11 +2400,6 @@ msgstr "Noch keine Profile – unter „Spalten bearbeiten“ erstellen"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 msgid "No pull request"
 msgstr ""
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-#, fuzzy
-msgid "No staged changes"
-msgstr "Keine gestageten Änderungen"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -2984,11 +3044,6 @@ msgstr "Agent wird fortgesetzt..."
 msgid "Retry"
 msgstr "Wiederholen"
 
-#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
-#, fuzzy
-msgid "Reveal in file manager"
-msgstr "Im Dateimanager anzeigen"
-
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgctxt "completed task card"
@@ -3123,6 +3178,10 @@ msgstr "An Agent senden"
 msgid "Send to Backlog"
 msgstr "In Backlog verschieben"
 
+#: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+msgid "Send to the agent"
+msgstr ""
+
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy
 msgid "Sending the original instead."
@@ -3222,6 +3281,18 @@ msgstr "Beschreibung anzeigen"
 msgid "Show diff"
 msgstr "Diff anzeigen"
 
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in Explorer"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in Finder"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Show in folder"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -3310,10 +3381,21 @@ msgid "Stacked"
 msgstr "Untereinander"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
-#, fuzzy
-msgctxt "git area"
-msgid "Staged"
-msgstr "Gestaged"
+msgctxt "git action"
+msgid "Stage"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Stage all"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Stage file"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Staged Changes"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -3657,6 +3739,10 @@ msgstr "Diese Aufgabe ist archiviert. Sie wird nicht auf dem Board angezeigt."
 msgid "This task's commits are not in this clone"
 msgstr "Die Commits dieser Aufgabe sind nicht in diesem Klon"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+msgid "This task's next agent gets your comment first."
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/AutomationTypePicker.tsx
 #, fuzzy
 msgid "This type is retired and cannot be chosen."
@@ -3798,6 +3884,19 @@ msgstr "Nicht gespeichert"
 #, fuzzy
 msgid "unsaved changes"
 msgstr "Ungespeicherte Änderungen"
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgctxt "git action"
+msgid "Unstage"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+msgid "Unstage all"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Unstage file"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
