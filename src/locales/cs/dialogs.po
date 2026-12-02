@@ -4169,7 +4169,7 @@ msgstr "Čekání {waitingText}"
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
 msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
-msgstr "S čím se otevře první agent úlohy; úloha s workflow potřebuje proměnnou Workflow, aby se spustila sama."
+msgstr "S čím se otevře první agent úlohy; úloha pracovního postupu potřebuje proměnnou Workflow, aby se spustila sama."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy

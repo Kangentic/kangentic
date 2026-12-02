@@ -694,7 +694,7 @@ msgstr "Не удалось изменить маршрут"
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
 msgid "Couldn't check account"
-msgstr "Не удалось проверить учетную запись"
+msgstr "Не удалось проверить аккаунт"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -807,7 +807,7 @@ msgstr "Не удалось прочитать папку"
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
 msgid "Couldn't remove account"
-msgstr "Не удалось удалить учетную запись"
+msgstr "Не удалось удалить аккаунт"
 
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy

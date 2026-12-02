@@ -35,7 +35,7 @@ msgstr "{blurb}. Belgeler sayfasını açar."
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "{clearCount, plural, one {Stop the running agents of this project and delete its boards, tasks and history for good? Its files on the host stay.} other {Stop the running agents of these # projects and delete their boards, tasks and history for good? Their files on the host stay.}}"
-msgstr "{clearCount, plural, one {Bu projenin çalışan aracıları durdurulup panoları, görevleri ve geçmişi kalıcı olarak silinsin mi? Ana bilgisayardaki dosyaları kalır.} other {Bu # projenin çalışan aracıları durdurulup panoları, görevleri ve geçmişi kalıcı olarak silinsin mi? Ana bilgisayardaki dosyaları kalır.}}"
+msgstr "{clearCount, plural, one {Bu projenin çalışan ajanları durdurulup panoları, görevleri ve geçmişi kalıcı olarak silinsin mi? Ana bilgisayardaki dosyaları kalır.} other {Bu # projenin çalışan ajanları durdurulup panoları, görevleri ve geçmişi kalıcı olarak silinsin mi? Ana bilgisayardaki dosyaları kalır.}}"
 
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 #, fuzzy
@@ -2912,7 +2912,7 @@ msgstr "\"{removeName}\" kaldırıldığında bağlantı unutulur ve hiçbir şe
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Removing \"{removeName}\" hides its projects and suspends their agents until it is added again, and nothing is deleted."
-msgstr "\"{removeName}\" kaldırıldığında projeleri gizlenir ve yeniden eklenene kadar aracıları askıya alınır; hiçbir şey silinmez."
+msgstr "\"{removeName}\" kaldırıldığında projeleri gizlenir ve yeniden eklenene kadar ajanları askıya alınır; hiçbir şey silinmez."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -3046,7 +3046,7 @@ msgstr "Bulut iyileştirmesi seçmezseniz bu makinede çalışır."
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgid "Runs one short turn to see if {agentName} takes this account again"
-msgstr "{agentName} aracının bu hesabı yeniden kabul edip etmediğini görmek için kısa bir tur çalıştırır"
+msgstr "{agentName} ajanının bu hesabı yeniden kabul edip etmediğini görmek için kısa bir tur çalıştırır"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx

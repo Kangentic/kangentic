@@ -1773,7 +1773,7 @@ msgstr "Installieren und koppeln"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "How wide a column with tasks is, or Fill to share the window's width between the columns."
-msgstr "Wie breit eine Spalte mit Aufgaben ist, oder „Füllen“, um die Fensterbreite auf die Spalten aufzuteilen."
+msgstr "Wie breit eine Spalte mit Aufgaben ist, oder „Ausfüllen“, um die Fensterbreite auf die Spalten aufzuteilen."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

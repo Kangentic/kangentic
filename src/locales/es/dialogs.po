@@ -2990,7 +2990,7 @@ msgstr "Extraído de {baseBranch}"
 #, fuzzy
 msgctxt "git action"
 msgid "Push"
-msgstr "Insertar"
+msgstr "Hacer push"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 #, fuzzy

@@ -474,7 +474,7 @@ msgstr "*: 任意のテキスト。どこでも使用できます。* がない�
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "#{number} is open on its host."
-msgstr "#{number} がホストで作成されました。"
+msgstr "#{number} はホストで開かれています。"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
 #, fuzzy
@@ -679,7 +679,7 @@ msgstr "この列ですでに使用されています。"
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
 msgid "Always first and never deleted; turn it off to let the column's own message go first."
-msgstr "常に最初に実行され、削除できません。オフにするとカラム独自のメッセージが最初に送信されます。"
+msgstr "常に最初に実行され、削除できません。オフにすると列独自のメッセージが最初に送信されます。"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -727,7 +727,7 @@ msgstr "アーカイブ済み"
 #, fuzzy
 msgctxt "completed task metric"
 msgid "Artifacts"
-msgstr "成果物"
+msgstr "アーティファクト"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1223,12 +1223,12 @@ msgstr "確認"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
 msgid "Conflicts with {base}"
-msgstr "{base} とのコンフリクト"
+msgstr "{base} との競合"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
 msgid "Conflicts with the base branch"
-msgstr "ベースブランチとのコンフリクト"
+msgstr "ベースブランチとの競合"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy

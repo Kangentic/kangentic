@@ -1773,7 +1773,7 @@ msgstr "Jak zainstalować i sparować"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "How wide a column with tasks is, or Fill to share the window's width between the columns."
-msgstr "Szerokość kolumny z zadaniami lub Wypełnij, aby podzielić szerokość okna między kolumny."
+msgstr "Szerokość kolumny z zadaniami lub Pełna, aby podzielić szerokość okna między kolumny."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

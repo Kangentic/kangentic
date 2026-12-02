@@ -177,7 +177,7 @@ msgstr "Készült: {madeOn}. Ettől még elküldésre kerül, az ott készült f
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 #, fuzzy
 msgid "Move the annotation bar"
-msgstr "Jegyzetsáv áthelyezése"
+msgstr "Annotációsáv áthelyezése"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #, fuzzy

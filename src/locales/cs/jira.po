@@ -102,17 +102,17 @@ msgstr "Otevřete <0>Personal Access Tokens</0>, klikněte na <1>Create token</1
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Open id.atlassian.com"
-msgstr "Otevřete id.atlassian.com"
+msgstr "Otevřít id.atlassian.com"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Open your Atlassian API tokens"
-msgstr "Otevřete své tokeny API Atlassian"
+msgstr "Otevřít své tokeny API Atlassian"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Open your Jira profile"
-msgstr "Otevřete svůj profil Jira"
+msgstr "Otevřít svůj profil Jira"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy

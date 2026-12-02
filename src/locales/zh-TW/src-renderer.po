@@ -849,7 +849,7 @@ msgstr "拖曳以重新排序"
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
 msgid "Drop it again once the agent's current tool call ends."
-msgstr "請在代理程式目前的工具呼叫結束後再拖放一次。"
+msgstr "請在代理目前的工具呼叫結束後再拖放一次。"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Edit Task"
@@ -1576,7 +1576,7 @@ msgstr "代理在遠端伺服器上執行"
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "The agent still refuses this account."
-msgstr "代理程式仍拒絕使用此帳戶。"
+msgstr "代理仍拒絕使用此帳戶。"
 
 #: src/renderer/App.tsx
 msgid "The automation did not start."

@@ -3569,7 +3569,7 @@ msgstr "Az alapértelmezett ág forráskódja és dokumentációja, naprakészen
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "The domain of an artifact link we do not recognise, once (never the rest of the link)"
-msgstr "Egy általunk nem ismert műtermék-hivatkozás domainje, egyszer (soha nem a hivatkozás többi része)"
+msgstr "Egy általunk nem ismert artefaktumhivatkozás domainje, egyszer (soha nem a hivatkozás többi része)"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
@@ -4050,7 +4050,7 @@ msgstr "Melyik böngészőt nyitja meg a kattintás. A Ctrl+kattintás a másika
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."
-msgstr "Mely változásokat mutatja az újonnan megnyitott Változások panel: a munkapéldányét (előkészített és nem véglegesített módosítások) vagy a teljes ágat az alapjához képest."
+msgstr "Mely változásokat mutatja az újonnan megnyitott Változások panel: a munkapéldányét (előkészített és nem commitolt módosítások) vagy a teljes ágat az alapjához képest."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -202,7 +202,7 @@ msgstr "{fileCount, plural, one {# fájl itt: {branch}} other {# fájl itt: {bra
 #: src/renderer/components/dialogs/git/git-badge.tsx
 #, fuzzy
 msgid "{fileCount, plural, one {# uncommitted file} other {# uncommitted files}}"
-msgstr "{fileCount, plural, one {# nem véglegesített fájl} other {# nem véglegesített fájl}}"
+msgstr "{fileCount, plural, one {# nem commitolt fájl} other {# nem commitolt fájl}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -474,7 +474,7 @@ msgstr "*: bármilyen szöveg. Bárhol használható. Enélkül a mintának a te
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "#{number} is open on its host."
-msgstr "A(z) #{number} megnyílt a szolgáltatónál."
+msgstr "A(z) #{number} nyitva van a gazdagépén."
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
 #, fuzzy
@@ -626,7 +626,7 @@ msgstr "Ágens"
 #, fuzzy
 msgctxt "condition group"
 msgid "Agent"
-msgstr "Ágens"
+msgstr "Ügynök"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -684,7 +684,7 @@ msgstr "Mindig az első, és nem törölhető; kapcsold ki, ha az oszlop saját 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
 msgid "An agent checks your statement"
-msgstr "Egy ágens ellenőrzi az állítást"
+msgstr "Egy ügynök ellenőrzi az állítást"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -694,7 +694,7 @@ msgstr "Oszloponkénti ügynök-, modell- és erőfeszítés-beállítások alte
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
 msgid "An Automation agent reads this statement against the turn and answers yes or no, after the variables are filled in."
-msgstr "A változók kitöltése után egy automatizálási ágens a körre vonatkoztatva kiértékeli ezt az állítást, és igennel vagy nemmel válaszol."
+msgstr "A változók kitöltése után egy automatizálási ügynök a körre vonatkoztatva kiértékeli ezt az állítást, és igennel vagy nemmel válaszol."
 
 #: src/renderer/components/dialogs/IconPickerDialog.tsx
 #, fuzzy
@@ -764,7 +764,7 @@ msgstr "{savedAutomationColumns, plural, one {# oszlop automatizálásai} other 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "Available when the agent finishes its turn"
-msgstr "Elérhető, amint az ágens befejezi a körét"
+msgstr "Elérhető, amint az ügynök befejezi a körét"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -799,7 +799,7 @@ msgstr "Alapág: {displayBranch}"
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
 msgid "Base commit: {baseCommitSha}"
-msgstr "Alapvéglegesítés: {baseCommitSha}"
+msgstr "Alap commit: {baseCommitSha}"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
@@ -1145,12 +1145,12 @@ msgstr "Parancsok"
 #, fuzzy
 msgctxt "git action"
 msgid "Commit"
-msgstr "Véglegesítés"
+msgstr "Commit"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 #, fuzzy
 msgid "Commit changes"
-msgstr "Módosítások véglegesítése"
+msgstr "Módosítások commitolása"
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphSvg.tsx
 #, fuzzy
@@ -1160,7 +1160,7 @@ msgstr "Commitgráf"
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Commit..."
-msgstr "Véglegesítés..."
+msgstr "Commit..."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
@@ -1492,7 +1492,7 @@ msgstr "Pull request létrehozása"
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Create pull request..."
-msgstr "Lekéréses kérelem létrehozása..."
+msgstr "Pull request létrehozása..."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1967,7 +1967,7 @@ msgstr "Átadási lánc"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
 msgid "Held for the next agent"
-msgstr "Megőrizve a következő ágensnek"
+msgstr "Megőrizve a következő ügynöknek"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2230,12 +2230,12 @@ msgstr "Üzenet"
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
 #, fuzzy
 msgid "Message the agent"
-msgstr "Üzenet az ágensnek"
+msgstr "Üzenet az ügynöknek"
 
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
 #, fuzzy
 msgid "Message the agent about the picked lines"
-msgstr "Üzenet az ágensnek a kijelölt sorokról"
+msgstr "Üzenet az ügynöknek a kijelölt sorokról"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -2302,7 +2302,7 @@ msgstr "A név, a leírás, a szín és az ikon minden profilban közös. Szerke
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
 msgid "Needs an Automation agent."
-msgstr "Automatizálási ágens szükséges."
+msgstr "Automatizálási ügynök szükséges."
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -2539,7 +2539,7 @@ msgstr "Ehhez a tárolóhoz nem érhető el ilyen."
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
 msgid "Not a branch, tag or commit SHA"
-msgstr "Nem ág, címke vagy véglegesítés-SHA"
+msgstr "Nem ág, címke vagy commit SHA"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -2990,12 +2990,12 @@ msgstr "Pull megtörtént innen: {baseBranch}"
 #, fuzzy
 msgctxt "git action"
 msgid "Push"
-msgstr "Leküldés"
+msgstr "Push"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 #, fuzzy
 msgid "Push after committing"
-msgstr "Küldés a véglegesítés után"
+msgstr "Push a commit után"
 
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
@@ -3296,7 +3296,7 @@ msgstr "Feladatok keresése..."
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
 msgid "Search, or type a tag or commit"
-msgstr "Keressen, vagy írjon be egy címkét vagy véglegesítést"
+msgstr "Keressen, vagy írjon be egy címkét vagy commitot"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -3327,7 +3327,7 @@ msgstr "Küldés a Backlogba"
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
 #, fuzzy
 msgid "Send to the agent"
-msgstr "Küldés az ágensnek"
+msgstr "Küldés az ügynöknek"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy
@@ -3760,7 +3760,7 @@ msgstr "A feladatot futtató ügynök CLI"
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
 msgid "The agent's last line"
-msgstr "Az ágens utolsó sora"
+msgstr "Az ügynök utolsó sora"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3810,7 +3810,7 @@ msgstr "A feladat következő ügynöke az első üzenetében megkapja a sikerte
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "The next agent on this task gets the failure in its first message."
-msgstr "A feladat következő ágense az első üzenetében megkapja a hibát."
+msgstr "A feladat következő ügynöke az első üzenetében megkapja a hibát."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3890,7 +3890,7 @@ msgstr "Ezt most már az oszlop beállításai kezelik. Távolítsd el, hogy azo
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
 msgid "This project is not a git repository"
-msgstr "Ez a projekt nem git-adattár"
+msgstr "Ez a projekt nem git-tároló"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedConversationTab.tsx
 #, fuzzy
@@ -4040,7 +4040,7 @@ msgstr "Típus"
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
 msgid "Type a branch, tag or commit"
-msgstr "Írjon be egy ágat, címkét vagy véglegesítést"
+msgstr "Írjon be egy ágat, címkét vagy commitot"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
