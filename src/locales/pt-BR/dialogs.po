@@ -874,8 +874,9 @@ msgid "Changed pixels"
 msgstr "Pixels alterados"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Changes"
-msgstr ""
+msgstr "Alterações"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
