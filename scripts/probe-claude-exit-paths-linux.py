@@ -634,7 +634,6 @@ def cell_env(renderer, extra_env, fake_api_port=None):
     env['DISABLE_AUTOUPDATER'] = '1'
     env['TERM'] = 'xterm-256color'
     env['COLORTERM'] = 'truecolor'
-    env['CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT'] = '1'
     if renderer == 'no-flicker':
         env['CLAUDE_CODE_NO_FLICKER'] = '1'
     for pair in extra_env:

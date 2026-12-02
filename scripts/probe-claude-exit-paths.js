@@ -637,7 +637,6 @@ function cellEnv(renderer) {
   const insideClaude = env.CLAUDECODE !== undefined;
   for (const key of Object.keys(env)) if (/^CLAUDE_?CODE/i.test(key)) delete env[key];
   if (insideClaude) delete env.NO_COLOR;
-  env.CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT = '1';
   if (renderer === 'no-flicker') env.CLAUDE_CODE_NO_FLICKER = '1';
   for (const pair of argumentsAll('env')) {
     const separator = pair.indexOf('=');
