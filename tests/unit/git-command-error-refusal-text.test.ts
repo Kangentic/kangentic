@@ -5,7 +5,7 @@
  * null for every other failure.
  */
 import { describe, it, expect } from 'vitest';
-import { GitCommandError, dubiousOwnershipRefusalText } from '../../src/main/git/git-command-error';
+import { GitCommandError, dubiousOwnershipRefusalText, isNotARepositoryError } from '../../src/main/git/git-command-error';
 
 const DUBIOUS_STDERR = [
   "fatal: detected dubious ownership in repository at '//wsl.localhost/Ubuntu/home/dev/project'",
@@ -56,5 +56,22 @@ describe('dubiousOwnershipRefusalText', () => {
     expect(dubiousOwnershipRefusalText(new Error('boom'))).toBeNull();
     expect(dubiousOwnershipRefusalText(null)).toBeNull();
     expect(dubiousOwnershipRefusalText(undefined)).toBeNull();
+  });
+});
+
+describe('isNotARepositoryError', () => {
+  const NOT_A_REPOSITORY_STDERR = 'fatal: not a git repository (or any of the parent directories): .git\n';
+
+  it('is true for a git command that failed because the folder is no repository', () => {
+    const error = new GitCommandError({ stdout: '', stderr: NOT_A_REPOSITORY_STDERR, exitCode: 128 });
+    expect(isNotARepositoryError(error)).toBe(true);
+  });
+
+  it('is false for a plain error with the same message, another git cause, null and undefined', () => {
+    expect(isNotARepositoryError(new Error(NOT_A_REPOSITORY_STDERR))).toBe(false);
+    expect(isNotARepositoryError(new GitCommandError({ stdout: '', stderr: REF_LOCK_STDERR, exitCode: 128 }))).toBe(false);
+    expect(isNotARepositoryError(dubiousError())).toBe(false);
+    expect(isNotARepositoryError(null)).toBe(false);
+    expect(isNotARepositoryError(undefined)).toBe(false);
   });
 });
