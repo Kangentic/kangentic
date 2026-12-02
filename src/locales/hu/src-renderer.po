@@ -1022,7 +1022,7 @@ msgstr "Húzza az átrendezéshez"
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
 msgid "Drop it again once the agent's current tool call ends."
-msgstr "Húzd ide újra, amint az ügynök aktuális eszközhívása befejeződik."
+msgstr "Húzza ide újra, amint az ügynök aktuális eszközhívása befejeződik."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy

@@ -1773,7 +1773,7 @@ msgstr "インストールとペアリングの方法"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "How wide a column with tasks is, or Fill to share the window's width between the columns."
-msgstr "タスクのある列の幅。「フィル」を選ぶと、ウィンドウの幅を列間で分け合います。"
+msgstr "タスクのある列の幅。「全幅」を選ぶと、ウィンドウの幅を列間で分け合います。"
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -3482,7 +3482,7 @@ msgstr "ターミナルのカーソルの外観"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Terminal links, the PR pill and a task's artifacts open here, and Ctrl or Cmd click opens the other browser."
-msgstr "ターミナルのリンク、PR ピル、タスクの成果物はここで開きます。Ctrl または Cmd を押しながらクリックすると、もう一方のブラウザーで開きます。"
+msgstr "ターミナルのリンク、PR ピル、タスクのアーティファクトはここで開きます。Ctrl または Cmd を押しながらクリックすると、もう一方のブラウザーで開きます。"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #, fuzzy
@@ -3569,7 +3569,7 @@ msgstr "デフォルトブランチのソースとドキュメントを常に最
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "The domain of an artifact link we do not recognise, once (never the rest of the link)"
-msgstr "認識できない成果物リンクのドメイン (1 回のみ、リンクのそれ以外の部分は含みません)"
+msgstr "認識できないアーティファクトリンクのドメイン (1 回のみ、リンクのそれ以外の部分は含みません)"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy

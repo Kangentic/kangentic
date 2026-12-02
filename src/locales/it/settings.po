@@ -1773,7 +1773,7 @@ msgstr "Come installare e associare"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "How wide a column with tasks is, or Fill to share the window's width between the columns."
-msgstr "Larghezza di una colonna con attività, oppure Riempi per dividere la larghezza della finestra tra le colonne."
+msgstr "Larghezza di una colonna con attività, oppure Piena per dividere la larghezza della finestra tra le colonne."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -3767,7 +3767,7 @@ msgstr "Effetti di transizione e movimento."
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Trust it only if it matches the host. Kangentic records it once, and refuses the host if its key ever changes."
-msgstr "Consideralo attendibile solo se corrisponde all'host. Kangentic la registra una volta e rifiuta l'host se la sua chiave dovesse cambiare."
+msgstr "Considerala attendibile solo se corrisponde all'host. Kangentic la registra una volta e rifiuta l'host se la sua chiave dovesse cambiare."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy

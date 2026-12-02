@@ -346,7 +346,7 @@ msgstr "A promptja túl hosszú ahhoz, hogy ez az ügynök elinduljon vele."
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Its worktree folder is gone. Resume makes it again from the branch."
-msgstr "A worktree mappája eltűnt. A folytatás újra létrehozza az ágból."
+msgstr "A munkafa mappája eltűnt. A folytatás újra létrehozza az ágból."
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -698,7 +698,7 @@ msgstr "Munkafolyamatok, {workflowCount, plural, one {# munkafolyamat} other {# 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Worktree missing"
-msgstr "Hiányzó worktree"
+msgstr "Hiányzó munkafa"
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 #, fuzzy

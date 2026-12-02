@@ -1849,7 +1849,7 @@ msgstr "Instale um agente com login e as contas dele aparecem aqui."
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Install new versions on their own while no agent is working."
-msgstr "Instala novas versões enquanto nenhum agente trabalha."
+msgstr "Instala novas versões automaticamente enquanto nenhum agente estiver trabalhando."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -4050,7 +4050,7 @@ msgstr "Qual navegador um clique abre. Ctrl+Clique abre o outro."
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."
-msgstr "Quais alterações o painel Alterações mostra ao ser aberto: de trabalho (edições preparadas e sem commit) ou a branch inteira em relação à base."
+msgstr "Quais alterações o painel Alterações mostra ao ser aberto: de trabalho (edições preparadas e sem commit) ou o branch inteiro em relação à base."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

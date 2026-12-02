@@ -2907,7 +2907,7 @@ msgstr "이 계정을 제거하시겠습니까?"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Removing \"{removeName}\" forgets the connection, and nothing is deleted."
-msgstr "\"{removeName}\"을(를) 제거하면 연결 정보가 삭제되며, 다른 항목은 삭제되지 않습니다."
+msgstr "\"{removeName}\"을(를) 제거하면 연결만 잊으며, 아무것도 삭제되지 않습니다."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy

@@ -177,7 +177,7 @@ msgstr "{count, plural, one {Preparar # arquivo} many {Preparar # de arquivos} o
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "{count, plural, one {Unstage # file} other {Unstage # files}}"
-msgstr "{count, plural, one {Cancelar preparo de # arquivo} many {Cancelar preparo de # de arquivos} other {Cancelar preparo de # arquivos}}"
+msgstr "{count, plural, one {Remover # arquivo da preparação} many {Remover # de arquivos da preparação} other {Remover # arquivos da preparação}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -1228,7 +1228,7 @@ msgstr "Conflitos com {base}"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
 msgid "Conflicts with the base branch"
-msgstr "Conflitos com a branch base"
+msgstr "Conflitos com o branch base"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -2990,7 +2990,7 @@ msgstr "Pull feito de {baseBranch}"
 #, fuzzy
 msgctxt "git action"
 msgid "Push"
-msgstr "Enviar por push"
+msgstr "Fazer push"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 #, fuzzy
@@ -4077,7 +4077,7 @@ msgstr "Remover tudo da preparação"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "Unstage file"
-msgstr "Cancelar preparo do arquivo"
+msgstr "Remover arquivo da preparação"
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx

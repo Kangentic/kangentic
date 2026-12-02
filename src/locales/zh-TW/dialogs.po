@@ -94,7 +94,7 @@ msgstr "{columnName}，{timeText}：作用中，{lengthText}"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "{columnName}, {timeText}: no agent, {lengthText}"
-msgstr "{columnName}，{timeText}：無代理程式，{lengthText}"
+msgstr "{columnName}，{timeText}：無代理，{lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
@@ -361,7 +361,7 @@ msgstr "{timeText}：作用中，{lengthText}"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "{timeText}: no agent, {lengthText}"
-msgstr "{timeText}：無代理程式，{lengthText}"
+msgstr "{timeText}：無代理，{lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
@@ -1990,7 +1990,7 @@ msgstr "沒有作用中的工作階段。請將此任務拖曳到會啟動代理
 #, fuzzy
 msgctxt "route timeline legend"
 msgid "No agent {noAgentText}"
-msgstr "無代理程式 {noAgentText}"
+msgstr "無代理 {noAgentText}"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 msgid "No agent CLI detected yet"
@@ -1999,7 +1999,7 @@ msgstr "尚未偵測到代理 CLI"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "No agent for {lengthText}, {fromText} to {toText}"
-msgstr "無代理程式 {lengthText}，{fromText} 至 {toText}"
+msgstr "無代理 {lengthText}，{fromText} 至 {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "No agent runs on record"
@@ -3195,7 +3195,7 @@ msgstr "該任務的下一個代理會在第一則訊息中收到失敗的檢查
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "The next agent on this task gets the failure in its first message."
-msgstr "此工作的下一個代理會在其第一則訊息中收到此失敗。"
+msgstr "此任務的下一個代理會在其第一則訊息中收到此失敗。"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "The PR host returned an error."
@@ -3294,7 +3294,7 @@ msgstr "這會永久刪除此任務、其工作階段記錄，以及任何相關
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgid "Timeline: active {activeText}, waiting {waitingText}, no agent {noAgentText}"
-msgstr "時間軸：作用中 {activeText}，等待中 {waitingText}，無代理程式 {noAgentText}"
+msgstr "時間軸：作用中 {activeText}，等待中 {waitingText}，無代理 {noAgentText}"
 
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 msgctxt "column header"

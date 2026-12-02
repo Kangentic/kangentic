@@ -1773,7 +1773,7 @@ msgstr "Как установить и выполнить сопряжение"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "How wide a column with tasks is, or Fill to share the window's width between the columns."
-msgstr "Ширина столбца с задачами или «Заполнить», чтобы распределить ширину окна между столбцами."
+msgstr "Ширина столбца с задачами или «На всю ширину», чтобы распределить ширину окна между столбцами."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -3293,7 +3293,7 @@ msgstr "Переносить длинные строки на следующую
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Soonest reset first, full accounts last"
-msgstr "Сначала ближайший сброс, исчерпанные учётные записи — в конце"
+msgstr "Сначала ближайший сброс, исчерпанные аккаунты — в конце"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4093,7 +4093,7 @@ msgstr "При ошибке на Mac — было ли отключено App Na
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
-msgstr "При ошибке — состояние приложения в виде фиксированных диапазонов: время работы, время с момента выхода компьютера из спящего режима, из какого окна она пришла, было ли окно видимым или активным, сколько времени прошло с момента его последней активации и было ли замедлено процессор"
+msgstr "При ошибке — состояние приложения в виде фиксированных диапазонов: время работы, время с момента выхода компьютера из спящего режима, из какого окна она пришла, было ли окно видимым или активным, сколько времени прошло с момента его последней активации и был ли замедлен процессор"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

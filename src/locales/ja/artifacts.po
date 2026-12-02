@@ -10,7 +10,7 @@ msgstr ""
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #, fuzzy
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
-msgstr "{count, plural, other {# 件の成果物}}"
+msgstr "{count, plural, other {# 件のアーティファクト}}"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy
@@ -37,7 +37,7 @@ msgstr "アーティファクト名"
 #: src/renderer/components/artifacts/ArtifactsKebabItems.tsx
 #, fuzzy
 msgid "Artifacts"
-msgstr "成果物"
+msgstr "アーティファクト"
 
 #: src/renderer/components/artifacts/ArtifactsMenu.tsx
 #, fuzzy
@@ -47,7 +47,7 @@ msgstr "アーティファクトを編集"
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #, fuzzy
 msgid "Open artifact"
-msgstr "成果物を開く"
+msgstr "アーティファクトを開く"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy

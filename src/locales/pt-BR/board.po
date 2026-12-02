@@ -346,7 +346,7 @@ msgstr "O prompt é longo demais para este agente iniciar."
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Its worktree folder is gone. Resume makes it again from the branch."
-msgstr "A pasta da árvore de trabalho não existe mais. Retomar a recria a partir da branch."
+msgstr "A pasta da árvore de trabalho não existe mais. Retomar a recria a partir do branch."
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy

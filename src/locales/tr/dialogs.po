@@ -474,7 +474,7 @@ msgstr "*: herhangi bir metin. Her yerde kullanılabilir. Yoksa desen tüm satı
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "#{number} is open on its host."
-msgstr "#{number} sunucusunda açık."
+msgstr "#{number}, ana bilgisayarında açık."
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
 #, fuzzy
@@ -2990,7 +2990,7 @@ msgstr "{baseBranch} dalından çekildi"
 #, fuzzy
 msgctxt "git action"
 msgid "Push"
-msgstr "Gönder"
+msgstr "Push et"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 #, fuzzy

@@ -215,7 +215,7 @@ msgstr "Átlagosan {averageTime} hívásonként."
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
-msgstr "Az átlagos idő munkamenetenként, amíg az ágens rád várt. Csak a tevékenységkövetéssel rendelkező munkameneteket tartalmazza."
+msgstr "Az átlagos idő munkamenetenként, amíg az ügynök rád várt. Csak a tevékenységkövetéssel rendelkező munkameneteket tartalmazza."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy

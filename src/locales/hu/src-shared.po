@@ -634,7 +634,7 @@ msgstr "Manuális, mert a Kangentic nem tudja jóváhagyni a(z) {agentName} terv
 #: src/shared/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
-msgstr "Az üzenetillesztés csak az ágens körének végén fut le."
+msgstr "Az üzenetillesztés csak az ügynök körének végén fut le."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1089,7 +1089,7 @@ msgstr "egyiket sem tartalmazza ezek közül: {patterns}"
 #: src/shared/keybindings.ts
 #, fuzzy
 msgid "Rebuild main and preload, then restart. Agents pause and resume."
-msgstr "A main és a preload újraépítése, majd újraindítás. Az ágensek szünetelnek, majd folytatódnak."
+msgstr "A main és a preload újraépítése, majd újraindítás. Az ügynökök szünetelnek, majd folytatódnak."
 
 #: src/shared/relay.ts
 #, fuzzy

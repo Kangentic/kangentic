@@ -172,12 +172,12 @@ msgstr "{count, plural, one {# Tool-Aufruf, nach Tool} other {# Tool-Aufrufe, na
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "{count, plural, one {Stage # file} other {Stage # files}}"
-msgstr "{count, plural, one {# Datei bereitstellen} other {# Dateien bereitstellen}}"
+msgstr "{count, plural, one {# Datei stagen} other {# Dateien stagen}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "{count, plural, one {Unstage # file} other {Unstage # files}}"
-msgstr "{count, plural, one {Bereitstellung von # Datei aufheben} other {Bereitstellung von # Dateien aufheben}}"
+msgstr "{count, plural, one {Staging für # Datei aufheben} other {Staging für # Dateien aufheben}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -374,7 +374,7 @@ msgstr "{shownCount} von {totalCount}"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "{stagedCount} of {changedCount, plural, one {# file staged} other {# files staged}}"
-msgstr "{changedCount, plural, one {{stagedCount} von # Datei bereitgestellt} other {{stagedCount} von # Dateien bereitgestellt}}"
+msgstr "{changedCount, plural, one {{stagedCount} von # Datei gestagt} other {{stagedCount} von # Dateien gestagt}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -459,12 +459,12 @@ msgstr "{fileCount, plural, one {{viewedCount} von # Datei angesehen} other {{vi
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
 msgid "{waitingText} waiting on you"
-msgstr "{waitingText} auf dich gewartet"
+msgstr "{waitingText} auf Sie gewartet"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
 msgid "{waitingText} waiting on you, {approvalText} of it on an approval"
-msgstr "{waitingText} auf dich gewartet, davon {approvalText} auf eine Genehmigung"
+msgstr "{waitingText} auf Sie gewartet, davon {approvalText} auf eine Genehmigung"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
 #, fuzzy
@@ -764,7 +764,7 @@ msgstr "{savedAutomationColumns, plural, one {Automatisierungen in # Spalte} oth
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "Available when the agent finishes its turn"
-msgstr "Verfügbar, wenn der Agent seinen Zug beendet hat"
+msgstr "Verfügbar, wenn der Agent seinen Durchgang beendet hat"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -3016,7 +3016,7 @@ msgstr "Ausgeführt"
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
 #, fuzzy
 msgid "Read once each time the agent ends its turn, from its final message."
-msgstr "Wird einmal gelesen, wenn der Agent seinen Zug beendet, aus seiner letzten Nachricht."
+msgstr "Wird einmal gelesen, wenn der Agent seinen Durchgang beendet, aus seiner letzten Nachricht."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3546,7 +3546,7 @@ msgstr "Alle stagen"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "Stage file"
-msgstr "Datei bereitstellen"
+msgstr "Datei stagen"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -3915,7 +3915,7 @@ msgstr "Die Commits dieser Aufgabe sind nicht in diesem Klon"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
 msgid "This task's next agent gets your comment first."
-msgstr "Der nächste Agent dieser Aufgabe erhält zuerst deinen Kommentar."
+msgstr "Der nächste Agent dieser Aufgabe erhält zuerst Ihren Kommentar."
 
 #: src/renderer/components/dialogs/board-manager/AutomationTypePicker.tsx
 #, fuzzy
@@ -4077,7 +4077,7 @@ msgstr "Staging für alle aufheben"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "Unstage file"
-msgstr "Bereitstellung der Datei aufheben"
+msgstr "Staging für Datei aufheben"
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
