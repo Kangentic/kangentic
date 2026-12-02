@@ -29,7 +29,9 @@ function column(swimlaneId: string, name: string, visitStarts: number[]): TaskRe
     icon: null,
     role: null,
     totalMs: 0,
-    visits: visitStarts.map((minutes) => ({ startedAt: iso(minutes), durationMs: 0 })),
+    activeMs: null,
+    waitingMs: null,
+    visits: visitStarts.map((minutes) => ({ startedAt: iso(minutes), durationMs: 0, activeMs: null, waitingMs: null })),
   };
 }
 
@@ -346,7 +348,7 @@ describe('sliceConversationByRoute: where a stay begins', () => {
 describe('sliceConversationByRoute: unparseable and unmatched input', () => {
   const unparseableVisit = (): TaskReportRouteColumn => ({
     ...column('broken', 'Broken', []),
-    visits: [{ startedAt: 'not a date', durationMs: 0 }],
+    visits: [{ startedAt: 'not a date', durationMs: 0, activeMs: null, waitingMs: null }],
   });
   const turnsIn = (slice: ReturnType<typeof sliceConversationByRoute>) =>
     uuids(slice.entries).filter((uuid) => !slice.dividerColumns.has(uuid));
@@ -368,8 +370,8 @@ describe('sliceConversationByRoute: unparseable and unmatched input', () => {
       ...column('executing', 'Executing', []),
       // The broken visit is LAST, where a start that sorts as NaN would take over every later entry.
       visits: [
-        { startedAt: iso(0), durationMs: 0 },
-        { startedAt: 'garbage', durationMs: 0 },
+        { startedAt: iso(0), durationMs: 0, activeMs: null, waitingMs: null },
+        { startedAt: 'garbage', durationMs: 0, activeMs: null, waitingMs: null },
       ],
     };
     const slice = sliceConversationByRoute([say('exec-1', 1)], [mixed], 'executing');

@@ -10,7 +10,17 @@ import { prefersDarkText, readableTextOn } from '../../../../utils/readable-text
 import { ToolBreakdownPopover } from '../../../terminal/ToolBreakdownPopover';
 import { Tooltip } from '../../../Tooltip';
 import { IsolatedIcon } from '../../../IsolatedBadge';
-import type { PerToolStat, TaskReportColumn } from '../../../../../shared/types';
+import type { PerToolStat, TaskReport, TaskReportColumn } from '../../../../../shared/types';
+
+/**
+ * How long the task took, start to end: the header strip's Elapsed and the
+ * total the Route legend splits. Null when either end is missing or unparseable.
+ */
+export function elapsedMsOf(report: Pick<TaskReport, 'startedAt' | 'endedAt'>): number | null {
+  if (!report.startedAt || !report.endedAt) return null;
+  const elapsedMs = Date.parse(report.endedAt) - Date.parse(report.startedAt);
+  return Number.isFinite(elapsedMs) && elapsedMs >= 0 ? elapsedMs : null;
+}
 
 /** One card on a completed task's tab: lifted one step above the window, never recessed. */
 export function ReportCard({
