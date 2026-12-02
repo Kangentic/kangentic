@@ -1778,6 +1778,77 @@ describe('SessionManager agent-absence wiring', () => {
       expect(hostKills).toBe(0);
     });
 
+    describe('an agent that exited at start in words no class matched (DESKTOP-2E)', () => {
+      // bash's echo of the typed line, the handoff clear (`clear_shape=ed2`), the
+      // agent's own line, then what is newest: the shell's prompt back, or the agent.
+      const ECHO_AND_CLEAR = 'root@host:~# clear; claude --dangerously-skip-permissions\r\n\x1b[H\x1b[2J\x1b[3J';
+      const PROMPT_BACK = `${ECHO_AND_CLEAR}something the agent printed before it left\r\nroot@host:~# `;
+      const AGENT_LAST = `${ECHO_AND_CLEAR}something the agent printed\r\nstill working on it\r\n`;
+      const plainParser = {} as unknown as AgentParser;
+
+      function seedHostLaunch(overrides: Partial<ManagedSession> = {}): ManagedSession {
+        return seedHostResume({ resuming: false, agentParser: plainParser, ...overrides });
+      }
+
+      it('pauses a host launch whose shell prompt came back, and reports it as judged by that', async () => {
+        const neverStarted = vi.fn();
+        manager.on('agent-never-started', neverStarted);
+        const session = seedHostLaunch();
+        vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(PROMPT_BACK);
+
+        outputSeen();
+
+        await vi.waitFor(() => expect(neverStarted).toHaveBeenCalledTimes(1));
+        expect(session.launchOutputSeen?.outputClass).toBe('other');
+        expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+          stage: 'never_started',
+          judge: 'prompt_back',
+          output_class: 'other',
+          other_from: 'agent_exited',
+        });
+      });
+
+      it('keeps waiting when the agent\'s own line is newest', async () => {
+        const neverStarted = vi.fn();
+        manager.on('agent-never-started', neverStarted);
+        const session = seedHostLaunch();
+        const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(AGENT_LAST);
+
+        outputSeen();
+        await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(session.launchFailureIdentifiedAt).toBeUndefined();
+        expect(neverStarted).not.toHaveBeenCalled();
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(session.status).toBe('running');
+      });
+
+      it('leaves a local launch with the same output to the tree', async () => {
+        const neverStarted = vi.fn();
+        manager.on('agent-never-started', neverStarted);
+        const session = seedSession({
+          shell: '/bin/bash',
+          reportsAgentStart: true,
+          agentParser: plainParser,
+          startedAt: insideStartBound(),
+          firstOutputAt: Date.now() - (SPAWN_GRACE_MS + 3_000),
+        });
+        const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(PROMPT_BACK);
+
+        outputSeen();
+        await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(session.launchFailureIdentifiedAt).toBeUndefined();
+        expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+        expect(neverStarted).not.toHaveBeenCalled();
+        expect(session.status).toBe('running');
+      });
+    });
+
     it('never judges a host launch past the ceiling on silence, where a local one is judged by the tree', async () => {
       const neverStarted = vi.fn();
       manager.on('agent-never-started', neverStarted);

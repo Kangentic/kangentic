@@ -7,7 +7,7 @@ sources:
   - resource: src/main/activity-engine/background-shell/watcher.ts
   - resource: src/main/activity-engine/background-shell/process-tree.ts
   - resource: src/main/pty/session-manager.ts
-    title: isAgentAbsenceCandidate, retireAgentlessSession, armLaunchStartBound, checkPendingLaunchOutput, canTreeJudgeAgent, judgesByIdentifiedOutput, isHostLaunchFailureIdentified, isOnSshHost, armUnjudgedLaunchCheck, noteLinkRestored, getLaunchOutput and noteAgentProcessBeforeEnd
+    title: isAgentAbsenceCandidate, retireAgentlessSession, armLaunchStartBound, checkPendingLaunchOutput, canTreeJudgeAgent, judgesByIdentifiedOutput, isHostLaunchFailureIdentified, isHostPromptBack, isOnSshHost, armUnjudgedLaunchCheck, noteLinkRestored, getLaunchOutput and noteAgentProcessBeforeEnd
   - resource: src/main/pty/session-registry.ts
     title: launchFailureIdentifiedAt, agentCliPath and agentProcessAtEnd
   - resource: src/main/pty/agent-launch-report.ts
@@ -418,14 +418,27 @@ its link up, an adapter that reports its start and no evidence its agent ran, an
 adapter with no start signal is never judged this way: a line the classifier names can be its live
 agent's own output, and no tree would catch the mistake. Silence never makes a host session a
 candidate, and neither does the ceiling. This is the direction the rest of this page calls severe,
-since no process check backs it, so it is limited to a line the classifier names.
+since no process check backs it, so it is limited to a line the classifier names, and to one more
+shape below.
+
+**The prompt back.** An agent can exit at start in words no class matches. Sentry DESKTOP-2E was a
+Claude on a host that exited in under a second (`other_from=agent_exited`), and the task kept a bare
+remote shell for two minutes until the timer below reported it, with nothing on its card. So a read
+whose class is `other` is judged too when, after the typed line, the shell's own prompt is the newest
+line again (`otherFromOf` answers `agent_exited`, `isHostPromptBack`). The prompt coming back is
+the shell's word that the command ended, which is as close to a process check as a host offers. It
+needs the same adapter, link and evidence guards, and it stamps `launchFailureIdentifiedAt` and
+retires through the same path. Its report says `judge: prompt_back`. A newest line that is not the
+prompt (`agent_running`) or a ring with nothing to compare (`unknown`) keeps waiting. The cause is
+not identified, so the launch keeps its one retry, and the "The agent never reported that it started."
+notice comes only when the retry exits the same way.
 
 A link that drops while that output is read leaves the stamp in place and the retirement refused,
 and the stamp stops any further read. `noteLinkRestored` retires such a session when its link
 returns, through the same candidate check.
 
-**Known gaps.** A host launch from an adapter that reports its start, whose output names no cause,
-is reported at the ceiling and left running. An adapter with no start signal is neither judged nor
+**Known gaps.** A host launch from an adapter that reports its start, whose output names no cause
+and whose prompt never came back, is reported at the ceiling and left running. An adapter with no start signal is neither judged nor
 reported there. A host agent that exits after it ran keeps a `running` row, since only the sweep notices
 that. The host's own pty core can list its processes (`listProcesses`, `ps`), but nothing routes
 that request to a host (`REQUEST_ROUTES.listProcesses` is `core`), the handle drops the host's pid

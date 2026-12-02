@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Claude Code
-description: Claude Code detection that skips dead npm shims, the merged --settings file with 18 event-bridge hooks and mcp__kangentic allow rules, how every CLI's hook command paths are quoted per shell, the locked single write to ~/.claude.json for trust and diffSidebarOpen, the removal of a deleted worktree's entry from it, the bypass warning and trust prompt a launch can stop at, and the one retry of a headless run on the stored login when Claude refuses an inherited API key.
+description: Claude Code detection that skips dead npm shims, the merged --settings file with 18 event-bridge hooks and mcp__kangentic allow rules, how every CLI's hook command paths are quoted per shell, the locked single write to ~/.claude.json for trust and diffSidebarOpen, the removal of a deleted worktree's entry from it, the bypass warning and trust prompt a launch can stop at, the refusal of both bypass flags as root, and the one retry of a headless run on the stored login when Claude refuses an inherited API key.
 tags: [agents, adapter, claude]
 sources:
   - resource: src/main/agent/adapters/claude/claude-adapter.ts
@@ -138,6 +138,27 @@ Kangentic does not answer the screen for the user. The launch report names it
 (`namesStartupScreen`, `startup_screen: bypass_warning`), and the trust prompt the same way
 (`trust_prompt`). Measured with `scripts/probe-claude-startup-screens.js` on 2.1.332 (Windows) and
 by the same cells under bash on 2.1.328 (Linux).
+
+### Root refuses both bypass flags
+
+Run as root, Claude Code refuses both bypass flags before the warning screen, before any request:
+it prints "--dangerously-skip-permissions cannot be used with root/sudo privileges for security
+reasons" and exits 1. Measured on 2.1.328 as uid 0 on Linux, under an 80-column pty
+(`tests/fixtures/claude-root-bypass-refusal.json`). `--allow-dangerously-skip-permissions` prints
+the same line. The line is one `console.error` write, so the raw output holds it unwrapped. A new
+SSH host is often entered as root, which is the shape of Sentry DESKTOP-2E.
+
+The adapter names it in both of its startup-failure readers. `identifyUserSetupFailure` returns
+`bad_configuration` with Claude's line, anchored to the line's start so a typed prompt that quotes it
+does not match. The account on the host is the user's setup, so the launch gets no retry and sends
+no event. `describeStartupFailure` gives the card's notice: "Claude Code will not allow skipping
+permission checks when it runs as root. Use a permission mode other than Bypass here, or connect to
+the host as another user." A Plan column whose approved plan continues in Bypass gets the allow flag
+and the same refusal, so the sentence names Bypass rather than the column's own mode. On a host the
+grace read finds it and the launch pauses with that notice
+([agent-absence sweep](../../architecture/sessions/agent-absence-sweep.md#a-session-on-an-ssh-host)).
+Kangentic does not set `IS_SANDBOX` or anything else to get past the check: that turns off Claude's
+own guard.
 
 ### Permission Mode Resolution (Priority Order)
 

@@ -1796,7 +1796,7 @@ in one Sentry org, one triage surface.
   to compare against, the stop reports as before. A launch nobody stops still reaches
   `never_started` at the 120 s start ceiling, so a shell that never runs its line is not hidden,
   and a quit is judged as before.
-  `never_started` adds `judge` (`sweep`, `timer`). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. An `agent_exited` report with cause
+  `never_started` adds `judge` (`sweep`, `timer`, `prompt_back`). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. One judged because its output read `other` and the shell's prompt came back after the typed line (`other_from=agent_exited`, Sentry DESKTOP-2E) sends `prompt_back`. An `agent_exited` report with cause
   `no_conversation` carries this list, read when the report is made and before its output is read, with the `agent_session_id` report's
   tags over it, which win where both name a fact (`agent`, `agent_cli_version`, `start_path`,
   `shell`), then `output_class`, `other_from` and `clear_shape` as above, `exit_code` (`unknown` with

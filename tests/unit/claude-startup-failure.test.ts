@@ -32,6 +32,7 @@ import {
 } from '../../src/main/agent/adapters/claude/startup-failure';
 import conptyCaptures from '../fixtures/conpty-cmd-failures.json';
 import launchCaptures from '../fixtures/launch-output-captures.json';
+import rootRefusal from '../fixtures/claude-root-bypass-refusal.json';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 
 const MISSING_ID = '2451ea6b-0035-47a3-bf0c-d2371074312c';
@@ -68,6 +69,42 @@ describe('real ConPTY output under cmd', () => {
   it('identifies a login line on a repainted row', () => {
     const repainted = asRepaintedRow(claudeNotLoggedIn, 'Not logged in · Please run /login');
     expect(identifyClaudeUserSetupFailure(repainted)?.line).toBe('Not logged in · Please run /login');
+  });
+});
+
+// Real pty bytes of Claude Code 2.1.328 run as root on Linux with each bypass flag
+// (`tests/fixtures/claude-root-bypass-refusal.json`). Sentry DESKTOP-2E: a Claude on an
+// SSH host exited at start with words no class matched, and its card said nothing.
+describe('Claude refusing a bypass flag as root', () => {
+  const { dangerouslySkipPermissions, allowDangerouslySkipPermissions } = rootRefusal.captures;
+  const refusalLine = '--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons';
+  // The ring a host launch holds: bash's echo of the typed line, the handoff clear,
+  // Claude's refusal, and bash's prompt back.
+  const hostRing = (output: string): string => `root@host:~# clear; claude --dangerously-skip-permissions\r\n\x1b[H\x1b[2J\x1b[3J${output}root@host:~# `;
+
+  it('identifies either flag\'s refusal as the user\'s configuration, with Claude\'s line', () => {
+    for (const capture of [dangerouslySkipPermissions, allowDangerouslySkipPermissions]) {
+      expect(identifyClaudeUserSetupFailure(hostRing(capture.output))).toEqual({ failure: 'bad_configuration', line: refusalLine });
+    }
+  });
+
+  it('names it in a notice under the 200-character cap, with the remedy last', () => {
+    const description = describeClaudeStartupFailure(hostRing(dangerouslySkipPermissions.output), dangerouslySkipPermissions.exitCode);
+    expect(description).toContain('when it runs as root');
+    expect(description).toMatch(/connect to the host as another user\.$/);
+    expect((description ?? '').length).toBeLessThanOrEqual(200);
+  });
+
+  it('matches nothing in a typed prompt that quotes the refusal inside a longer line', () => {
+    const echoed = `$ claude "why does it print ${refusalLine}"\r\n$ `;
+    expect(identifyClaudeUserSetupFailure(echoed)).toBeNull();
+    expect(describeClaudeStartupFailure(echoed, 0)).toBeNull();
+  });
+
+  it('is what the adapter exposes through the generic capabilities', () => {
+    const adapter = new ClaudeAdapter();
+    expect(adapter.identifyUserSetupFailure(hostRing(dangerouslySkipPermissions.output))?.failure).toBe('bad_configuration');
+    expect(adapter.describeStartupFailure?.(hostRing(dangerouslySkipPermissions.output), 1)).toContain('runs as root');
   });
 });
 

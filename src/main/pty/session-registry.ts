@@ -263,7 +263,9 @@ export interface ManagedSession {
   /**
    * Epoch ms the output of a launch that has not shown its agent ran was found
    * to name its cause (`isIdentifiedFailureClass`), read by
-   * `SessionManager.checkPendingLaunchOutput`. Until then, or until
+   * `SessionManager.checkPendingLaunchOutput`. On an SSH host it is also stamped
+   * when an unclassified read shows the shell's prompt back after the typed line
+   * (`isHostPromptBack`), the agent's exit at start. Until then, or until
    * `AGENT_START_CEILING_MS`, the agent-absence sweep does not judge such a
    * launch: a shell still starting it looks the same as one whose agent left.
    */
