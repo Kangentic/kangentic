@@ -451,6 +451,14 @@ test.describe('usage dashboard', () => {
       const firstRow = page.locator('[data-testid="per-project-row"]').first();
       await expect(firstRow).toContainText('Mock Project');
       await expect(firstRow.locator('td').nth(6)).toHaveText('47');
+
+      // Avg Waiting sits beside Avg Active: Mock Project's 20 minutes over its 4 covered sessions.
+      const headers = page.locator('[data-testid="per-project-table"] th');
+      const headerTexts = await headers.allTextContents();
+      const waitingIndex = headerTexts.findIndex((text) => text.includes('Avg Waiting'));
+      expect(waitingIndex).toBe(headerTexts.findIndex((text) => text.includes('Avg Active')) + 1);
+      await expect(headers.nth(waitingIndex)).toHaveAccessibleDescription(/Average time the agent waited on you per session/);
+      await expect(firstRow.locator('td').nth(waitingIndex)).toHaveText('5m 0s');
     } finally {
       await browser.close();
     }
@@ -517,7 +525,7 @@ test.describe('usage dashboard', () => {
               sessionCount: 4, toolCallCount: 20,
               linesAdded: 0, linesRemoved: 0, filesChanged: 0,
               compactionCount: 0, totalDurationMs: 100000,
-              activeMs: 0, activeSessionsCovered: 0,
+              activeMs: 0, waitingMs: 0, activeSessionsCovered: 0,
               turnInputTokens: 900, turnOutputTokens: 150,
               cacheCreationTokens: 10, cacheReadTokens: 50,
               subagentInputTokens: 0, subagentOutputTokens: 0,
@@ -576,13 +584,15 @@ test.describe('usage dashboard', () => {
         const tile = page.locator('[data-testid="kpi-avg-session"]');
         // 90 minutes of active time over 6 covered sessions = 15m each.
         await expect(tile).toContainText('15m', { timeout: 10000 });
-        // The denominator is on the tile: it is a different population from the
+        // Under it, the time the agent waited on you over the same sessions:
+        // 30 minutes over 6 = 5m each.
+        await expect(tile).toContainText('5m 0s waiting');
+        // The denominator moved into the tip: it is a different population from the
         // Sessions tile two cards to the left, and a reader comparing the two
         // deserves to see why.
-        await expect(tile).toContainText('over 6 sessions');
         await expect(tile).toHaveAccessibleDescription(
-          'Time the agent was working, per session, excluding idle. Covers the 6 session(s) with '
-          + 'activity tracking in this range, which is fewer than the Sessions tile counts.',
+          'Time the agent was working per session, and under it the time it waited on you. Covers the 6 '
+          + 'session(s) with activity tracking in this range, which is fewer than the Sessions tile counts.',
         );
       });
 
@@ -623,6 +633,79 @@ test.describe('usage dashboard', () => {
         await expect(card).toContainText('review-finder');
         await expect(card).toContainText('test-builder');
         await expect(card).toContainText('Explore');
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // One boot for the three payloads the Avg Active tile reads differently. Each step swaps the
+  // fixture's activity fields and refetches, since the tile's own fields are the only thing that differs.
+  test('the Avg Active sub-line falls back to the session count, goes away with no coverage, and reads the wait when present', async () => {
+    const activityFixture = `
+      window.__activityFields = { activeMs: 3600000, activeSessionsCovered: 4 };
+      window.electronAPI.usage.__dashboardStatsFixture = function (scope, period) {
+        var now = Date.now();
+        var kpis = {
+          totalCostUsd: 5, costKnown: true,
+          totalInputTokens: 1000, totalOutputTokens: 200, totalTokens: 1200,
+          sessionCount: 6, toolCallCount: 3,
+          linesAdded: 0, linesRemoved: 0, filesChanged: 0,
+          compactionCount: 0, totalDurationMs: 1000,
+          turnInputTokens: 900, turnOutputTokens: 150,
+          cacheCreationTokens: 10, cacheReadTokens: 50,
+          subagentInputTokens: 0, subagentOutputTokens: 0,
+          subagentCacheCreationTokens: 0, subagentCacheReadTokens: 0,
+          subagentTurnCount: 0, subagentCount: 0, subagentNestedCount: 0,
+          burnRateTokensPerHour: 100, burnRateUsdPerHour: 1,
+        };
+        Object.assign(kpis, window.__activityFields);
+        return {
+          scope: scope, period: period,
+          rangeStartMs: now - 3600000, rangeEndMs: now,
+          bucketSizeMs: 3600000, costBucketSizeMs: 86400000, generatedAtMs: now,
+          kpis: kpis, previousKpis: null,
+          tokenSeries: [], costSeries: [],
+          byModel: [], byAgent: [], byEffort: [], bySubagentType: [],
+          subagentBlindAgents: [],
+        };
+      };
+    `;
+    const { browser, page } = await launchWithState(twoProjectPreConfig() + activityFixture);
+    const useActivityFields = (fields: Record<string, number>) => page.evaluate(async (nextFields) => {
+      const scope = window as unknown as {
+        __activityFields: Record<string, number>;
+        __zustandStores: { usageDashboard: { getState: () => { loadDashboardStats: (options: { force: boolean }) => Promise<void> } } };
+      };
+      scope.__activityFields = nextFields;
+      await scope.__zustandStores.usageDashboard.getState().loadDashboardStats({ force: true });
+    }, fields);
+    try {
+      await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+      await openDashboard(page);
+      await page.locator('[data-testid="stats-period-group"] button:has-text("This Week")').click();
+      const tile = page.locator('[data-testid="kpi-avg-session"]');
+      const value = page.locator('[data-testid="kpi-avg-session-value"]');
+
+      await test.step('a payload with no waiting figure keeps the covered-session count under the average', async () => {
+        await expect(value).toHaveText('15m 0s', { timeout: 10000 });
+        await expect(tile).toContainText('over 4 sessions');
+        await expect(tile).not.toContainText('waiting');
+      });
+
+      await test.step('no covered session shows a dash with no sub-line', async () => {
+        await useActivityFields({ activeMs: 0, waitingMs: 0, activeSessionsCovered: 0 });
+        await expect(value).toHaveText('-');
+        await expect(tile).not.toContainText('waiting');
+        await expect(tile).not.toContainText('over');
+        await expect(tile).toHaveAccessibleDescription('No activity tracking recorded in this range');
+      });
+
+      await test.step('a payload with the waiting figure reads the average wait under the average', async () => {
+        await useActivityFields({ activeMs: 3600000, waitingMs: 2400000, activeSessionsCovered: 4 });
+        await expect(value).toHaveText('15m 0s');
+        await expect(tile).toContainText('10m 0s waiting');
+        await expect(tile).not.toContainText('over 4 sessions');
       });
     } finally {
       await browser.close();

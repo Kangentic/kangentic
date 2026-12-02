@@ -94,7 +94,9 @@
     var modelFallback = [];
     // The totals main computes (assembleTaskReport), here over the one run: none
     // without a summary, and no ledger or background call to total.
-    var runsTotal = { runCount: 0, runtimeMs: null, costUsd: null, toolCallCount: 0, compactionCount: 0 };
+    // No activity intervals: a derived report has none, so the run's split and
+    // the totals' Active and Waiting stay null, as main's are for such a task.
+    var runsTotal = { runCount: 0, runtimeMs: null, activeMs: null, waitingMs: null, costUsd: null, toolCallCount: 0, compactionCount: 0 };
     if (summary) {
       var run = {
         recordId: summary.sessionId,
@@ -106,6 +108,8 @@
         permissionMode: facts.permissionMode || null,
         costUsd: summary.totalCostUsd,
         runtimeMs: summary.durationMs,
+        activeMs: null,
+        waitingMs: null,
         toolCallCount: summary.toolCallCount,
         compactionCount: summary.compactionCount || 0,
         toolBreakdown: summary.toolBreakdown || [],
@@ -119,6 +123,8 @@
       runsTotal = {
         runCount: 1,
         runtimeMs: run.runtimeMs,
+        activeMs: null,
+        waitingMs: null,
         costUsd: run.costUsd,
         toolCallCount: run.toolCallCount,
         compactionCount: run.compactionCount,
@@ -134,6 +140,7 @@
       startedAt: summary ? summary.startedAt : null,
       endedAt: summary ? summary.exitedAt : null,
       route: [],
+      activity: null,
       conversations: conversations,
       models: null,
       modelFallback: modelFallback,
@@ -1087,6 +1094,9 @@
       conversation.runs.forEach(function (run) { run.startedAt = shift(run.startedAt); });
     });
     report.backgroundCalls.forEach(function (call) { call.startedAt = shift(call.startedAt); });
+    if (report.activity) {
+      report.activity.bands.forEach(function (band) { band.startedAt = shift(band.startedAt); });
+    }
     if (report.knowledge) {
       report.knowledge.commits.forEach(function (commit) { commit.committedAt = shift(commit.committedAt); });
     }
@@ -3722,6 +3732,7 @@
             compactionCount: 2,
             totalDurationMs: 4 * hourMs,
             activeMs: 90 * 60 * 1000,
+            waitingMs: 30 * 60 * 1000,
             activeSessionsCovered: 6,
             turnInputTokens: 60000,
             turnOutputTokens: 20000,
@@ -3751,6 +3762,7 @@
             compactionCount: 1,
             totalDurationMs: 3 * hourMs,
             activeMs: 72 * 60 * 1000,
+            waitingMs: 24 * 60 * 1000,
             activeSessionsCovered: 5,
             turnInputTokens: 50000,
             turnOutputTokens: 16000,
@@ -3804,8 +3816,8 @@
           earliestTurnMs: nowMs - 30 * dayMs,
           perProject: scope.kind === 'all'
             ? [
-                { projectId: 'mock-project-1', projectName: 'Mock Project', inputTokens: 100000, outputTokens: 30000, cacheReadTokens: 400000, costUsd: 9.0, sessionCount: 5, toolCallCount: 220, linesAdded: 900, linesRemoved: 250, filesChanged: 47, totalDurationMs: 3 * hourMs, activeMs: 55 * 60 * 1000, activeSessionsCovered: 4, lastActiveMs: nowMs - hourMs, topAgent: 'claude' },
-                { projectId: 'mock-project-2', projectName: 'Other Project', inputTokens: 50000, outputTokens: 12000, cacheReadTokens: 2500000, costUsd: 3.34, sessionCount: 2, toolCallCount: 95, linesAdded: 300, linesRemoved: 90, filesChanged: 12, totalDurationMs: hourMs, activeMs: 20 * 60 * 1000, activeSessionsCovered: 2, lastActiveMs: nowMs - 26 * hourMs, topAgent: 'codex' },
+                { projectId: 'mock-project-1', projectName: 'Mock Project', inputTokens: 100000, outputTokens: 30000, cacheReadTokens: 400000, costUsd: 9.0, sessionCount: 5, toolCallCount: 220, linesAdded: 900, linesRemoved: 250, filesChanged: 47, totalDurationMs: 3 * hourMs, activeMs: 55 * 60 * 1000, waitingMs: 20 * 60 * 1000, activeSessionsCovered: 4, lastActiveMs: nowMs - hourMs, topAgent: 'claude' },
+                { projectId: 'mock-project-2', projectName: 'Other Project', inputTokens: 50000, outputTokens: 12000, cacheReadTokens: 2500000, costUsd: 3.34, sessionCount: 2, toolCallCount: 95, linesAdded: 300, linesRemoved: 90, filesChanged: 12, totalDurationMs: hourMs, activeMs: 20 * 60 * 1000, waitingMs: 10 * 60 * 1000, activeSessionsCovered: 2, lastActiveMs: nowMs - 26 * hourMs, topAgent: 'codex' },
               ]
             : undefined,
         };

@@ -58,6 +58,10 @@ msgstr "（{deleteFailureCount} 个失败）"
 msgid "{0} does not exist on {1}."
 msgstr "{0} 在 {1} 上不存在。"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{activeText} working, out of {runningText} with an agent running"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
@@ -79,6 +83,22 @@ msgstr "{totalPixels, plural, other {# 个像素中有 {changedCount} 个不同}
 #, fuzzy
 msgid "{columnName} runs {maxAgents, plural, one {one agent} other {# agents}} at a time"
 msgstr "{maxAgents, plural, other {{columnName} 一次运行 # 个代理}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: active, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: no agent, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: waiting on an approval, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: waiting on you, {lengthText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AddAutomationPicker.tsx
 msgid "{columnName}, {triggerPhrase}"
@@ -120,6 +140,10 @@ msgstr "{contextLabel} 上下文窗口"
 msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}"
 msgstr "{count, plural, other {# 次工具调用（按工具分类）}}"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{elapsedText}, {startedText} to {endedText}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 msgid "{fileCount, plural, one {# changed file} other {# changed files}}"
 msgstr ""
@@ -151,6 +175,10 @@ msgstr "{filteredCount, plural, other {# 个任务}}"
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 msgid "{filteredCount} of {archivedTotalCount, plural, one {# task} other {# tasks}}"
 msgstr "{archivedTotalCount, plural, other {# 个任务中的 {filteredCount} 个}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgid "{lead}. Active {activeText}, waiting {waitingText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "{leadingParts} and {lastPart}"
@@ -254,10 +282,6 @@ msgstr "{sentence}。"
 msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount} / {totalCount}"
 
-#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
-msgid "{startedText} to {endedText}"
-msgstr "{startedText} 至 {endedText}"
-
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 msgid "{statusLabel}: {filePath}"
 msgstr "{statusLabel}：{filePath}"
@@ -273,6 +297,22 @@ msgstr "领先基础分支 {surfaceHeaderAhead} 个提交，落后 {surfaceHeade
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "{taskCount, plural, one {Move or delete its task first.} other {Move or delete all # tasks first.}}"
 msgstr "{taskCount, plural, other {请先移动或删除全部 # 个任务。}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: active, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: no agent, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: waiting on an approval, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: waiting on you, {lengthText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 msgid "{tokenCountText} tokens"
@@ -297,6 +337,14 @@ msgstr "{fileCount, plural, other {# 个文件中已标记查看 {viewedCount} �
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 msgid "{viewedCount} of {fileCount, plural, one {# file viewed} other {# files viewed}}"
 msgstr "{fileCount, plural, other {# 个文件中已查看 {viewedCount} 个}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{waitingText} waiting on you"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{waitingText} waiting on you, {approvalText} of it on an approval"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
 msgid "*: any text. Use it anywhere. Without one, a pattern must match the whole line."
@@ -349,6 +397,21 @@ msgstr "关于 {label}"
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "Action"
 msgstr "操作"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Active"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task metric"
+msgid "Active"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "Active {activeText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -1794,9 +1857,18 @@ msgstr "无活动会话"
 msgid "No active session. Drag this task into a column that starts an agent."
 msgstr "无活跃会话。请将此任务拖到会启动智能体的列中。"
 
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "No agent {noAgentText}"
+msgstr ""
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 msgid "No agent CLI detected yet"
 msgstr "尚未检测到智能体 CLI"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "No agent for {lengthText}, {fromText} to {toText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "No agent runs on record"
@@ -2508,6 +2580,10 @@ msgctxt "column header"
 msgid "Runtime"
 msgstr "运行时长"
 
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgid "Runtime: no activity was recorded for this run"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Same-agent moves (e.g. Claude to Claude) resume natively via the agent's own session id and ignore this setting."
 msgstr "同一智能体的移动（如 Claude 到 Claude）会通过智能体自身的会话 ID 原生恢复，并忽略此设置。"
@@ -3037,6 +3113,10 @@ msgstr "此类型已停用，无法选择。"
 msgid "This will permanently delete the task, its session history, and any associated worktree."
 msgstr "这将永久删除该任务、其会话历史以及所有关联的工作树。"
 
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgid "Timeline: active {activeText}, waiting {waitingText}, no agent {noAgentText}"
+msgstr ""
+
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 msgctxt "column header"
 msgid "Title"
@@ -3196,6 +3276,25 @@ msgstr "视图选项"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View pull request #{prNumber}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "Waited {lengthText} on you, {fromText} to {toText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Waiting"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task metric"
+msgid "Waiting"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "Waiting {waitingText}"
 msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx

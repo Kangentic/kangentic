@@ -13,6 +13,7 @@
 import type { AppConfig, TaskLastMessage, TaskReport, TaskReportRouteColumn, TaskReportSummaryState } from '../../../shared/types';
 import { taskSummariesOn } from '../../../shared/answer-agent';
 import { SessionRepository } from '../../db/repositories/session-repository';
+import { ActivityIntervalStore } from '../../activity-engine/activity-interval-store';
 import { getProjectDb } from '../../db/database';
 import { retrievalClient } from '../../retrieval/retrieval-client';
 import { collectRemoteTargets } from '../../retrieval/remote-targets';
@@ -73,8 +74,10 @@ export async function readTaskReport(context: IpcContext, projectId: string, tas
   const commitLimit = options.commitLimit ?? DEFAULT_COMMIT_LIMIT;
   const includeLedger = options.includeLedger ?? true;
   const repos = getProjectRepos(context, projectId);
-  const sessionRepo = new SessionRepository(getProjectDb(projectId));
+  const projectDb = getProjectDb(projectId);
+  const sessionRepo = new SessionRepository(projectDb);
   const sessions = sessionRepo.listTaskReportRecords(taskId);
+  const intervals = new ActivityIntervalStore(projectDb).getForTask(taskId);
   const automationRuns = repos.automationRuns.listForTask(taskId, AUTOMATION_RUNS_READ);
   const conditionsByAutomationId = new Map<string, string>();
   for (const automation of repos.automations.listAll()) {
@@ -112,6 +115,7 @@ export async function readTaskReport(context: IpcContext, projectId: string, tas
     sessions,
     swimlanes: repos.swimlanes.list(),
     moves: repos.taskMoves.listForTask(taskId),
+    intervals,
     summary: sessionRepo.getSummaryForTask(taskId),
     automationRuns,
     conditionsByAutomationId,

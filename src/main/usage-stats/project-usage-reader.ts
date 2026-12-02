@@ -71,11 +71,12 @@ export interface ProjectUsageReader {
   /** Oldest turn timestamp in this project's turn ledger, or null when empty. */
   getEarliestTurnMs(): number | null;
   /**
-   * Active (non-idle) milliseconds in the window and how many sessions the
-   * interval ledger covers there. Feeds the Avg Active tile.
+   * Active and waiting milliseconds in the window and how many sessions the
+   * interval ledger covers there. Feeds the Avg Active tile and its sub-line.
    */
-  getActiveTotals(sinceMs: number | null, untilMs: number | null): {
+  getActivityTotals(sinceMs: number | null, untilMs: number | null): {
     activeMs: number;
+    waitingMs: number;
     sessionsCovered: number;
   };
   /**
@@ -111,7 +112,7 @@ export function localUsageReader(db: Database.Database): ProjectUsageReader {
       usageHistory.sumSessionsRepresented(sinceIso, untilIso, sessionRecordIds),
     listSubagentTotals: (sinceMs, untilMs) => turnUsage.getSubagentTotalsByType(sinceMs, untilMs),
     getEarliestTurnMs: () => turnUsage.getEarliestTurnMs(),
-    getActiveTotals: (sinceMs, untilMs) => new ActivityIntervalStore(db).getActiveTotals(sinceMs, untilMs),
+    getActivityTotals: (sinceMs, untilMs) => new ActivityIntervalStore(db).getActivityTotals(sinceMs, untilMs),
     listBackgroundCallGroups: (sinceIso, untilIso, groupMs) =>
       new BackgroundCallRepository(db).listGroups(sinceIso, untilIso, groupMs),
   };

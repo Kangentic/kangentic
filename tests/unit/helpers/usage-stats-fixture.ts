@@ -26,6 +26,7 @@ export function makeUsageKpis(overrides: Partial<UsageKpis> = {}): UsageKpis {
     compactionCount: 0,
     totalDurationMs: 60000,
     activeMs: 0,
+    waitingMs: 0,
     activeSessionsCovered: 0,
     turnInputTokens: 1000,
     turnOutputTokens: 500,

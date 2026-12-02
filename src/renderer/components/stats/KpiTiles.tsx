@@ -34,7 +34,7 @@ import { formatDate } from '../../lib/datetime';
 import { KngSparkline } from './charts/KngSparkline';
 import {
   deltaPercent,
-  resolveAvgActiveMs,
+  resolveCoveredAverageMs,
   resolveCacheReadShare,
   resolveDisplayCost,
   resolveTokenBuckets,
@@ -374,11 +374,22 @@ export function KpiTiles({
   const activeCoveredSessions = kpis?.activeSessionsCovered ?? 0;
   const coveredSessionsCompact = formatTokenCount(activeCoveredSessions);
   const coveredSessionsText = activeCoveredSessions.toLocaleString();
-  const avgActiveMs = resolveAvgActiveMs(kpis?.activeMs ?? 0, activeCoveredSessions);
+  const avgActiveMs = resolveCoveredAverageMs(kpis?.activeMs ?? 0, activeCoveredSessions);
   const previousAvgActiveMs = previous
-    ? resolveAvgActiveMs(previous.activeMs, previous.activeSessionsCovered)
+    ? resolveCoveredAverageMs(previous.activeMs, previous.activeSessionsCovered)
     : null;
   const avgActiveDelta = deltaPercent(avgActiveMs ?? 0, previousAvgActiveMs);
+  // Waiting on you, averaged over the same covered sessions. A payload from an
+  // older build has no waiting figure, and its tile keeps the session count.
+  const avgWaitingMs = typeof kpis?.waitingMs === 'number'
+    ? resolveCoveredAverageMs(kpis.waitingMs, activeCoveredSessions)
+    : null;
+  const avgWaitingText = avgWaitingMs !== null ? formatDuration(avgWaitingMs) : '';
+  // The Avg Active tile's sub-line: the average wait on you, over the same
+  // sessions, or the covered-session count from a payload with no waiting
+  // figure. None with no coverage, where the value is '-'.
+  let avgActiveSub: string | undefined;
+  if (avgActiveMs !== null) avgActiveSub = avgWaitingMs !== null ? t`${avgWaitingText} waiting` : t`over ${coveredSessionsCompact} sessions`;
 
   // Context identity for the pulse rebaseline: scope, project, range, AND the
   // drilled day (payload rangeStart pins it) - any of these changing is a
@@ -531,17 +542,16 @@ export function KpiTiles({
           label={t`Avg Active`}
           icon={<Timer size={14} />}
           value={avgActiveMs !== null ? formatDuration(avgActiveMs) : '-'}
-          // The covered-session count is on the tile, not buried in the
-          // tooltip: it is a different population from the Sessions tile two
-          // cards to the left, and a reader comparing them deserves to see why.
-          sub={avgActiveMs !== null ? t`over ${coveredSessionsCompact} sessions` : undefined}
+          // The covered-session count moves to the tip, which says why it is
+          // fewer than the Sessions tile counts. Waiting has no delta of its own.
+          sub={avgActiveSub}
           tip={avgActiveMs !== null
-            ? t`Time the agent was working, per session, excluding idle. Covers the ${coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts.`
+            ? t`Time the agent was working per session, and under it the time it waited on you. Covers the ${coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts.`
             : t`No activity tracking recorded in this range`}
           // Gated like the subagent and compaction tiles above: with no
           // coverage this range the value renders '-', and an ungated delta
           // would put a -100% pill beside it. "Not measured" is not "measured
-          // as nothing", which is the whole reason resolveAvgActiveMs returns
+          // as nothing", which is the whole reason resolveCoveredAverageMs returns
           // null rather than 0.
           delta={avgActiveMs !== null ? avgActiveDelta : null}
           deltaBaseline={deltaBaseline}

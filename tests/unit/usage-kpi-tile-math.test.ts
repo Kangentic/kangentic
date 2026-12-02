@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import type { SessionStatus, UsageKpis } from '../../src/shared/types';
 import {
-  resolveAvgActiveMs,
+  resolveCoveredAverageMs,
   resolveCacheReadShare,
   resolveDisplayCost,
   resolveTokenBuckets,
@@ -34,6 +34,7 @@ function makeKpis(overrides: Partial<UsageKpis> = {}): UsageKpis {
     compactionCount: 0,
     totalDurationMs: 0,
     activeMs: 0,
+    waitingMs: 0,
     activeSessionsCovered: 0,
     turnInputTokens: 0,
     turnOutputTokens: 0,
@@ -168,19 +169,19 @@ describe('resolveCacheReadShare', () => {
   });
 });
 
-describe('resolveAvgActiveMs', () => {
+describe('resolveCoveredAverageMs', () => {
   it('divides by the interval ledger own session count, not the Sessions tile', () => {
     // The two ledgers cover different populations: per-interval recording
     // shipped later, so 1,205 of 2,433 records had coverage on the dogfooding
     // install. Dividing by the larger count under-reports every old range.
-    expect(resolveAvgActiveMs(600_000, 4)).toBe(150_000);
+    expect(resolveCoveredAverageMs(600_000, 4)).toBe(150_000);
   });
 
   it('returns null when the interval ledger does not reach the range', () => {
     // "Not measured" and "measured as nothing" are different; the tile shows
     // "-" for the first.
-    expect(resolveAvgActiveMs(0, 0)).toBeNull();
-    expect(resolveAvgActiveMs(600_000, 0)).toBeNull();
+    expect(resolveCoveredAverageMs(0, 0)).toBeNull();
+    expect(resolveCoveredAverageMs(600_000, 0)).toBeNull();
   });
 });
 

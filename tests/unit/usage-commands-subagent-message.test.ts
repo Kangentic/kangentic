@@ -89,6 +89,16 @@ describe('handleGetUsageStats subagent message section', () => {
     expect(response.message).toContain('Not counted: codex does not report subagent usage');
   });
 
+  it('gives an agent the time waiting on you beside the active time, over the same covered sessions', async () => {
+    mockGetDashboardStats.mockReturnValue(makeStats({
+      kpis: makeKpis({ activeMs: 90 * 60_000, waitingMs: 30 * 60_000, activeSessionsCovered: 3 }),
+    }));
+
+    const response = await handleGetUsageStats({ allProjects: true }, makeContext());
+
+    expect(response.message).toContain('Active time: 90 min total, 30 min avg; waiting on you: 30 min total, 10 min avg; over 3 session(s) with activity tracking');
+  });
+
   it('pluralizes the caveat for several blind agents', async () => {
     mockGetDashboardStats.mockReturnValue(makeStats({ subagentBlindAgents: ['codex', 'gemini'] }));
 

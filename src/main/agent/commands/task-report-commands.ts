@@ -104,6 +104,15 @@ export function toTaskReportWire(
   };
 }
 
+/**
+ * The task's Active and Waiting totals for an agent, without the timeline's
+ * bands. Null when the task has no recorded activity intervals.
+ */
+function activityWire(activity: TaskReport['activity']): { activeMs: number; waitingMs: number; approvalMs: number } | null {
+  if (!activity) return null;
+  return { activeMs: activity.activeMs, waitingMs: activity.waitingMs, approvalMs: activity.approvalMs };
+}
+
 export const handleGetTaskReport: CommandHandler = async (
   params: Record<string, unknown>,
   context: CommandContext,
@@ -141,5 +150,8 @@ export const handleGetTaskReport: CommandHandler = async (
   // No `message`: MCP's `callHandler` sends `data` as JSON text when there is
   // none, and the phone reads `data`, so a second copy would be thrown away.
   const wire = toTaskReportWire(task.id, report, changesRead.changes, changesRead.error);
-  return { success: true, data: wire };
+  // The agent time split rides beside the wire, not in it: `TaskReportWire`
+  // is the published protocol, and `parseTaskReportWire` ignores a field it
+  // does not know, so the phone reads the report as before.
+  return { success: true, data: { ...wire, activity: activityWire(report.activity) } };
 };

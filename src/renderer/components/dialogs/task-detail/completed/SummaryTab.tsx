@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Clock, Settings } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { msg } from '@lingui/core/runtime-macro';
@@ -13,16 +14,19 @@ import { useConfigStore } from '../../../../stores/config-store';
 import { agentJobChoice, answerSetupGap } from '../../../../../shared/answer-agent';
 import { formatSpan, formatSpanCompact } from '../../../../utils/format-session';
 import { formatDateTime, formatMonthDayTime, formatTimeAgo } from '../../../../lib/datetime';
-import { ColumnPill, LinkButton, OPENS_CONVERSATION_DETAIL, ReportCard } from './report-parts';
+import { ColumnPill, elapsedMsOf, LinkButton, OPENS_CONVERSATION_DETAIL, ReportCard } from './report-parts';
 import { useTaskLastMessage } from './useTaskReport';
+import { RouteTimeline, TimelineSwatch } from './RouteTimeline';
+import type { TimelineKind } from './route-timeline-layout';
 import { FILE_STATUS_CONFIG } from '../changes/file-status';
 import type {
   ConversationTabRequest,
   GitTaskChangesFile,
   GitTaskChangesResult,
   TaskReport,
+  TaskReportActivity,
+  TaskReportActivitySplit,
   TaskReportKnowledge,
-  TaskReportRouteColumn,
   TaskReportSummaryState,
 } from '../../../../../shared/types';
 
@@ -52,7 +56,7 @@ export function SummaryTab({ report, projectId, taskId, taskChanges, taskChanges
   return (
     <div className="flex flex-col gap-4">
       <TaskSummaryCard state={report.summaryState} projectId={projectId} taskId={taskId} />
-      {report.route.length > 0 && <RouteCard route={report.route} onOpenConversation={onOpenConversation} />}
+      {report.route.length > 0 && <RouteCard report={report} onOpenConversation={onOpenConversation} />}
       {report.knowledge && report.knowledge.commits.length > 0 && (
         <CommitsCard knowledge={report.knowledge} taskChanges={taskChanges} onOpenCommit={onOpenCommit} />
       )}
@@ -185,14 +189,30 @@ function ClampedMarkdown({ text }: { text: string }) {
  *
  * A pill opens the Conversation tab on that column's tab, and a stay row on
  * that tab scrolled to the stay.
+ *
+ * With recorded activity, a timeline lane above the pills shows where the
+ * agent worked and where it waited, the header's legend gives the three
+ * totals, and each pill's and stay's tip adds its own split.
  */
-function RouteCard({ route, onOpenConversation }: {
-  route: TaskReportRouteColumn[];
+function RouteCard({ report, onOpenConversation }: {
+  report: TaskReport;
   onOpenConversation: (target: ConversationTabRequest) => void;
 }) {
   const { t } = useLingui();
+  const { route, activity } = report;
+  const legend = useRouteLegend(report, activity);
+  /** A span's tip, with the agent's split after it when one was measured. */
+  const withSplit = (lead: string, split: TaskReportActivitySplit): string => {
+    if (split.activeMs === null || split.waitingMs === null) return lead;
+    const activeText = formatSpan(split.activeMs);
+    const waitingText = formatSpan(split.waitingMs);
+    return t`${lead}. Active ${activeText}, waiting ${waitingText}`;
+  };
   return (
-    <ReportCard title={t({ message: 'Route', context: 'completed task card' })} testId="completed-route">
+    <ReportCard title={t({ message: 'Route', context: 'completed task card' })} action={legend?.node} testId="completed-route">
+      {activity && legend && (
+        <RouteTimeline activity={activity} route={route} startedAt={report.startedAt} endedAt={report.endedAt} ariaLabel={legend.label} />
+      )}
       <div className="flex items-start gap-[3px] overflow-x-auto">
         {route.map((column) => {
           const stays = column.visits.filter((visit) => visit.durationMs >= VISIT_CARD_MIN_MS);
@@ -201,13 +221,13 @@ function RouteCard({ route, onOpenConversation }: {
               <ColumnPill
                 column={column}
                 label={formatSpanCompact(column.totalMs)}
-                tip={`${column.name}: ${formatSpan(column.totalMs)}`}
+                tip={withSplit(`${column.name}: ${formatSpan(column.totalMs)}`, column)}
                 onClick={() => onOpenConversation({ swimlaneId: column.swimlaneId })}
               />
               {stays.length >= 2 && stays.map((visit) => (
                 <Tooltip
                   key={visit.startedAt}
-                  label={`${formatDateTime(visit.startedAt)}: ${formatSpan(visit.durationMs)}`}
+                  label={withSplit(`${formatDateTime(visit.startedAt)}: ${formatSpan(visit.durationMs)}`, visit)}
                   detail={translateText(OPENS_CONVERSATION_DETAIL)}
                 >
                   <button
@@ -228,6 +248,39 @@ function RouteCard({ route, onOpenConversation }: {
       </div>
     </ReportCard>
   );
+}
+
+/**
+ * The Route card's legend: the three totals the timeline draws, each with its
+ * swatch. No agent is the rest of Elapsed. Returned with the same totals as
+ * one sentence, which names the lane for a screen reader.
+ */
+function useRouteLegend(report: TaskReport, activity: TaskReportActivity | null): { node: ReactNode; label: string } | null {
+  const { t } = useLingui();
+  if (!activity) return null;
+  const elapsedMs = elapsedMsOf(report);
+  const noAgentMs = elapsedMs === null ? 0 : Math.max(0, elapsedMs - activity.activeMs - activity.waitingMs);
+  const activeText = formatSpan(activity.activeMs);
+  const waitingText = formatSpan(activity.waitingMs);
+  const noAgentText = formatSpan(noAgentMs);
+  const entries: Array<{ kind: TimelineKind; label: string; testId: string }> = [
+    { kind: 'active', label: t({ message: `Active ${activeText}`, context: 'route timeline legend' }), testId: 'route-legend-active' },
+    { kind: 'waiting', label: t({ message: `Waiting ${waitingText}`, context: 'route timeline legend' }), testId: 'route-legend-waiting' },
+    { kind: 'none', label: t({ message: `No agent ${noAgentText}`, context: 'route timeline legend' }), testId: 'route-legend-no-agent' },
+  ];
+  return {
+    label: t`Timeline: active ${activeText}, waiting ${waitingText}, no agent ${noAgentText}`,
+    node: (
+      <span className="flex items-center gap-3.5 text-xs tabular-nums text-fg-muted">
+        {entries.map((entry) => (
+          <span key={entry.kind} className="flex items-center gap-1.5 whitespace-nowrap" data-testid={entry.testId}>
+            <TimelineSwatch kind={entry.kind} />
+            {entry.label}
+          </span>
+        ))}
+      </span>
+    ),
+  };
 }
 
 /**

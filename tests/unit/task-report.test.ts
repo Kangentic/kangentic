@@ -31,6 +31,7 @@ const hoisted = vi.hoisted(() => ({
   getSummaryForTask: vi.fn<(taskId: string) => unknown>(),
   collectRemoteTargets: vi.fn<() => unknown>(),
   loadConfig: vi.fn<() => unknown>(),
+  getIntervalsForTask: vi.fn<(taskId: string) => unknown[]>(() => []),
 }));
 
 vi.mock('../../src/main/retrieval/retrieval-client', () => ({
@@ -45,6 +46,11 @@ vi.mock('../../src/main/db/repositories/session-repository', async (importOrigin
     listTaskReportRecords = hoisted.listTaskReportRecords;
     getLatestAgentSessionForTask = hoisted.getLatestAgentSessionForTask;
     getSummaryForTask = hoisted.getSummaryForTask;
+  },
+}));
+vi.mock('../../src/main/activity-engine/activity-interval-store', () => ({
+  ActivityIntervalStore: class {
+    getForTask = hoisted.getIntervalsForTask;
   },
 }));
 vi.mock('../../src/main/retrieval/remote-targets', () => ({ collectRemoteTargets: hoisted.collectRemoteTargets }));
@@ -151,6 +157,7 @@ beforeEach(() => {
     backgroundCalls: { listForTask: () => [] },
   });
   hoisted.listTaskReportRecords.mockReturnValue([]);
+  hoisted.getIntervalsForTask.mockReturnValue([]);
   hoisted.getLatestAgentSessionForTask.mockReturnValue(undefined);
   hoisted.getSummaryForTask.mockReturnValue(null);
   hoisted.collectRemoteTargets.mockReturnValue(REMOTE_TARGETS_SENTINEL);
@@ -249,6 +256,28 @@ describe('readTaskReport session records', () => {
       conversationId: 'conversation-a',
       runs: [expect.objectContaining({ recordId: 'record-1', costUsd: 0.5, runtimeMs: 600_000, toolCallCount: 7 })],
     })]);
+  });
+
+  it('reads the task\'s activity intervals into the report\'s split', async () => {
+    const record: TaskReportSessionRecord = {
+      id: 'record-1', session_type: 'claude', isolated_swimlane_id: null, agent_session_id: 'conversation-a', permission_mode: 'plan',
+      started_at: '2026-10-13T03:00:00.000Z', suspended_at: '2026-10-13T03:10:00.000Z', exited_at: null, exit_code: null,
+      total_cost_usd: 0.5, total_input_tokens: 100, total_output_tokens: 10, total_duration_ms: 600_000,
+      model_id: 'claude-opus-5-5', model_display_name: 'Opus 5.5', applied_effort: 'high',
+      tool_call_count: 7, compaction_count: 0, tool_breakdown: null,
+    };
+    const startedMs = Date.parse('2026-10-13T03:01:00.000Z');
+    hoisted.listTaskReportRecords.mockReturnValue([record]);
+    hoisted.getIntervalsForTask.mockReturnValue([{
+      id: 1, sessionId: 'record-1', taskId: TASK_ID, disposition: 'active', state: 'thinking', previousState: 'idle', enterTrigger: 'event:prompt',
+      startedMs, startedAt: new Date(startedMs).toISOString(), endedMs: startedMs + 120_000, endedAt: new Date(startedMs + 120_000).toISOString(),
+      durationMs: 120_000, exitTrigger: 'event:idle', recordedAt: new Date(startedMs).toISOString(), reasonKind: null,
+    }]);
+
+    const report = await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
+
+    expect(hoisted.getIntervalsForTask).toHaveBeenCalledWith(TASK_ID);
+    expect(report.activity).toMatchObject({ activeMs: 120_000, waitingMs: 0, approvalMs: 0 });
   });
 });
 

@@ -427,8 +427,8 @@ export function resolveCacheReadShare(buckets: TokenBuckets): number | null {
 }
 
 /**
- * Average ACTIVE time per session, or null when the interval ledger does not
- * reach this range.
+ * Average time per session from the interval ledger (Avg Active, and the
+ * waiting sub-line under it), or null when that ledger does not reach this range.
  *
  * The denominator is that ledger's OWN session count, never the Sessions
  * tile's: per-interval recording shipped later than the usage ledger, so the
@@ -436,8 +436,8 @@ export function resolveCacheReadShare(buckets: TokenBuckets): number | null {
  * historical range. Null rather than 0 keeps "not measured" distinct from
  * "measured as nothing".
  */
-export function resolveAvgActiveMs(activeMs: number, activeSessionsCovered: number): number | null {
-  return activeSessionsCovered > 0 ? activeMs / activeSessionsCovered : null;
+export function resolveCoveredAverageMs(totalMs: number, activeSessionsCovered: number): number | null {
+  return activeSessionsCovered > 0 ? totalMs / activeSessionsCovered : null;
 }
 
 /**

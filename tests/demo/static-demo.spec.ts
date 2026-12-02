@@ -536,13 +536,20 @@ const SCENE_MARKERS: Record<string, (page: Page) => Promise<void>> = {
     for (const task of contosoArchived) expect(summarized.has(task.id), `${task.id} has no summary`).toBe(true);
   },
   'completed-task': async (page) => {
-    // The header strip reads the Completed Tasks row's own summary, so it shows the cost and agent
-    // runtime the completed-tasks scene's row shows for this task.
+    // The header strip reads the Completed Tasks row's own summary for its cost. The seeded report
+    // carries the run's authored activity split, so Active and Waiting replace Agent runtime, each
+    // the report's own figure (their sum is the row's runtime, held in demo-archived-summaries).
     const rowSummary = DEMO_COMPLETED_TASK_SUMMARY;
+    const activity = DEMO_COMPLETED_TASK_REPORT.activity;
+    expect(activity, 'the seeded report carries no activity split').not.toBeNull();
     const strip = page.locator('[data-testid="completed-header-strip"]');
     await expect(strip.locator('[data-testid="completed-metric-cost"]')).toContainText(formatCost(rowSummary.costUsd));
-    await expect(strip.locator('[data-testid="completed-metric-agent-runtime"]')).toContainText(formatSpan(rowSummary.durationMs));
+    await expect(strip.locator('[data-testid="completed-metric-agent-runtime"]')).toHaveCount(0);
+    await expect(strip.locator('[data-testid="completed-metric-active"]')).toContainText(formatSpan(activity?.activeMs ?? 0));
+    await expect(strip.locator('[data-testid="completed-metric-waiting"]')).toContainText(formatSpan(activity?.waitingMs ?? 0));
     await expect(page.locator('[data-testid="completed-panel-summary"]')).toBeVisible();
+    // The Route card's timeline draws over the route.
+    await expect(page.locator('[data-testid="route-timeline-lane"]')).toBeVisible();
     // The seeded report, not the one the mock derives: a written summary, a route whose repeated
     // columns draw a card per visit, the commits, and the run's own changed files.
     await expect(page.locator('[data-testid="completed-task-summary-text"]')).toBeVisible();

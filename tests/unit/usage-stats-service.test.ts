@@ -272,13 +272,13 @@ interface FakeProject {
   /** Active-time ledger totals for this project (window-independent in the
    *  fixture; the service only sums whatever the reader returns). Ignored
    *  when `activeIntervals` is set. */
-  activeTotals?: { activeMs: number; sessionsCovered: number };
+  activeTotals?: { activeMs: number; waitingMs?: number; sessionsCovered: number };
   /** Windowed active-time fixture, mirroring the real interval-ledger SQL: each
    *  entry contributes only when its `tsMs` falls inside the requested
    *  [sinceMs, untilMs) window, letting a test give the CURRENT and PREVIOUS
    *  windows genuinely different totals (the static `activeTotals` above
    *  cannot, since it answers every window identically). */
-  activeIntervals?: Array<{ tsMs: number; activeMs: number; sessionId: string }>;
+  activeIntervals?: Array<{ tsMs: number; activeMs: number; waitingMs?: number; sessionId: string }>;
   earliestTurnMs?: number | null;
   /** Background call groups this project's ledger returns, whatever the window. */
   backgroundGroups?: BackgroundCallGroupRow[];
@@ -304,7 +304,7 @@ interface ReaderCall {
     | 'listTurnGroups'
     | 'countSessionsRepresented'
     | 'sumSessionsRepresented'
-    | 'getActiveTotals'
+    | 'getActivityTotals'
     | 'getEarliestTurnMs'
     | 'listSubagentTotals'
     | 'listBackgroundCallGroups';
@@ -366,17 +366,19 @@ function makeService(projects: FakeProject[], nowMs = Date.now()) {
             { costUsd: 0, inputTokens: 0, outputTokens: 0 },
           );
       },
-      getActiveTotals: (sinceMs, untilMs) => {
-        readerCalls.push({ projectId, method: 'getActiveTotals', sinceMs, untilMs });
+      getActivityTotals: (sinceMs, untilMs) => {
+        readerCalls.push({ projectId, method: 'getActivityTotals', sinceMs, untilMs });
         if (project.activeIntervals) {
           const matching = project.activeIntervals.filter((interval) =>
             (sinceMs === null || interval.tsMs >= sinceMs) && (untilMs === null || interval.tsMs < untilMs));
           return {
             activeMs: matching.reduce((sum, interval) => sum + interval.activeMs, 0),
+            waitingMs: matching.reduce((sum, interval) => sum + (interval.waitingMs ?? 0), 0),
             sessionsCovered: new Set(matching.map((interval) => interval.sessionId)).size,
           };
         }
-        return project.activeTotals ?? { activeMs: 0, sessionsCovered: 0 };
+        const totals = project.activeTotals ?? { activeMs: 0, sessionsCovered: 0 };
+        return { activeMs: totals.activeMs, waitingMs: totals.waitingMs ?? 0, sessionsCovered: totals.sessionsCovered };
       },
       getEarliestTurnMs: () => {
         readerCalls.push({ projectId, method: 'getEarliestTurnMs' });
@@ -702,8 +704,8 @@ describe('usage-stats service: app-wide rollup', () => {
         ],
         subagents: [subagentRow(), subagentRow({ tsMs: previousMs, inputTokens: 40 })],
         activeIntervals: [
-          { tsMs: nowMs, activeMs: 600_000, sessionId: 'a' },
-          { tsMs: previousMs, activeMs: 300_000, sessionId: 'a-yesterday' },
+          { tsMs: nowMs, activeMs: 600_000, waitingMs: 120_000, sessionId: 'a' },
+          { tsMs: previousMs, activeMs: 300_000, waitingMs: 60_000, sessionId: 'a-yesterday' },
         ],
         // p1's is the larger one, p2's the smaller: the fold is a min, so a
         // leaked p2 value changes the answer.
@@ -726,9 +728,9 @@ describe('usage-stats service: app-wide rollup', () => {
           subagentRow({ tsMs: previousMs, agentType: 'planner', inputTokens: 60 }),
         ],
         activeIntervals: [
-          { tsMs: nowMs, activeMs: 400_000, sessionId: 'b-1' },
+          { tsMs: nowMs, activeMs: 400_000, waitingMs: 200_000, sessionId: 'b-1' },
           { tsMs: nowMs, activeMs: 500_000, sessionId: 'b-2' },
-          { tsMs: previousMs, activeMs: 450_000, sessionId: 'b-yesterday' },
+          { tsMs: previousMs, activeMs: 450_000, waitingMs: 90_000, sessionId: 'b-yesterday' },
         ],
         earliestTurnMs: 2000,
         backgroundGroups: [backgroundGroup({ job: 'task_title', calls: 5 })],
@@ -761,6 +763,7 @@ describe('usage-stats service: app-wide rollup', () => {
         sessionCount: 2,
         totalCostUsd: 2,
         activeMs: 600_000,
+        waitingMs: 120_000,
         activeSessionsCovered: 1,
         subagentInputTokens: 100,
       });
@@ -768,6 +771,7 @@ describe('usage-stats service: app-wide rollup', () => {
         sessionCount: 1,
         totalCostUsd: 1.5,
         activeMs: 300_000,
+        waitingMs: 60_000,
         activeSessionsCovered: 1,
         turnInputTokens: 50,
         subagentInputTokens: 40,
@@ -783,6 +787,7 @@ describe('usage-stats service: app-wide rollup', () => {
         sessionCount: 4,
         totalCostUsd: 5,
         activeMs: 1_500_000,
+        waitingMs: 320_000,
         activeSessionsCovered: 3,
         subagentInputTokens: 300,
       });
@@ -790,6 +795,7 @@ describe('usage-stats service: app-wide rollup', () => {
         sessionCount: 2,
         totalCostUsd: 8.5,
         activeMs: 750_000,
+        waitingMs: 150_000,
         activeSessionsCovered: 2,
         turnInputTokens: 140,
         subagentInputTokens: 100,
@@ -812,9 +818,9 @@ describe('usage-stats service: app-wide rollup', () => {
         readError: { method: 'countSessionsRepresented', error: new Error('database disk image is malformed') },
       },
       {
-        label: 'the previous window getActiveTotals, after the current one answered',
+        label: 'the previous window getActivityTotals, after the current one answered',
         readError: {
-          method: 'getActiveTotals',
+          method: 'getActivityTotals',
           error: new Error('database disk image is malformed'),
           when: (callArguments) => callArguments[1] !== null,
         },
@@ -982,14 +988,14 @@ describe('usage-stats service: app-wide rollup', () => {
             cacheReadTokens: 700,
           }),
         ],
-        activeTotals: { activeMs: 600_000, sessionsCovered: 3 },
+        activeTotals: { activeMs: 600_000, waitingMs: 240_000, sessionsCovered: 3 },
       },
       {
         id: 'p2',
         name: 'Two',
         rows: [makeRow({ sessionRecordId: 'b', totalInputTokens: 200, totalOutputTokens: 80 })],
         groups: [makeGroup({ sessionId: 'b', inputTokens: 70, outputTokens: 35, cacheReadTokens: 40 })],
-        activeTotals: { activeMs: 900_000, sessionsCovered: 5 },
+        activeTotals: { activeMs: 900_000, waitingMs: 100_000, sessionsCovered: 5 },
       },
     ]);
     const stats = await service.getDashboardStats({ kind: 'all' }, 'today');
@@ -1005,8 +1011,10 @@ describe('usage-stats service: app-wide rollup', () => {
     expect(p2.cacheReadTokens).toBe(40);
     expect(p1.activeMs).toBe(600_000);
     expect(p1.activeSessionsCovered).toBe(3);
+    expect(p1.waitingMs).toBe(240_000);
     expect(p2.activeMs).toBe(900_000);
     expect(p2.activeSessionsCovered).toBe(5);
+    expect(p2.waitingMs).toBe(100_000);
   });
 
   it("All Time buckets adapt to the data span: a two-week history renders DAILY, not three weekly bars", async () => {
@@ -1190,7 +1198,7 @@ describe('usage-stats service: app-wide rollup', () => {
     expect(stats.previousKpis!.activeMs).toBe(300_000);
     expect(stats.previousKpis!.activeSessionsCovered).toBe(1);
     // Two windows, two reads.
-    expect(readerCalls.filter((call) => call.method === 'getActiveTotals')).toHaveLength(2);
+    expect(readerCalls.filter((call) => call.method === 'getActivityTotals')).toHaveLength(2);
   });
 
   it('keeps subagent tokens OUT of the main-thread KPI fields and series', async () => {

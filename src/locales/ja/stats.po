@@ -28,6 +28,10 @@ msgid "{agents} reported no usage for these calls, so their tokens and cost are 
 msgstr "{agents} はこれらの呼び出しの使用量を報告しなかったため、トークン数とコストは不明です。"
 
 #: src/renderer/components/stats/KpiTiles.tsx
+msgid "{avgWaitingText} waiting"
+msgstr ""
+
+#: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{blindAgentCount, plural, one {{blindLabel} does not report subagent usage, so fan-outs in this range cannot be counted.} other {{blindLabel} do not report subagent usage, so fan-outs in this range cannot be counted.}}"
 msgstr "{blindAgentCount, plural, other {{blindLabel} はサブエージェントの使用量を報告しないため、この期間のファンアウトはカウントできません。}}"
@@ -208,6 +212,10 @@ msgid "Average {averageTime} per call."
 msgstr "1 回の呼び出しあたり平均 {averageTime}。"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
+msgstr ""
+
+#: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Average time the agent was working per session, excluding idle. Covers only sessions with activity tracking, which is fewer than the Sessions column counts."
 msgstr "セッションあたりのエージェントの平均作業時間 (アイドルを除く)。アクティビティ追跡があるセッションのみが対象のため、セッション列の数より少なくなります。"
@@ -232,6 +240,10 @@ msgstr "平均アクティブ時間は、エージェントが作業していた
 #, fuzzy
 msgid "Avg time"
 msgstr "平均時間"
+
+#: src/renderer/components/stats/PerProjectTable.tsx
+msgid "Avg Waiting"
+msgstr ""
 
 #: src/renderer/components/stats/StatsFilterRow.tsx
 #, fuzzy
@@ -722,9 +734,8 @@ msgid "This Week"
 msgstr "今週"
 
 #: src/renderer/components/stats/KpiTiles.tsx
-#, fuzzy
-msgid "Time the agent was working, per session, excluding idle. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr "エージェントが作業していたセッションごとの時間 (アイドル時間を除く)。この期間でアクティビティ追跡がある {coveredSessionsText} 件のセッションが対象で、セッション タイルの件数より少なくなります。"
+msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
+msgstr ""
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 #, fuzzy

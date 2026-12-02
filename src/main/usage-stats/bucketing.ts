@@ -406,6 +406,20 @@ export function mergeUsageTotals(totalsList: UsageWindowTotals[]): UsageWindowTo
   return merged;
 }
 
+/** The interval ledger's totals for a window: the Avg Active tile's numerators and their shared denominator. */
+export interface ActivityTotals {
+  activeMs: number;
+  waitingMs: number;
+  sessionsCovered: number;
+}
+
+/** Adds one project's activity totals into a running total. */
+export function addActivityTotals(total: ActivityTotals, addend: ActivityTotals): void {
+  total.activeMs += addend.activeMs;
+  total.waitingMs += addend.waitingMs;
+  total.sessionsCovered += addend.sessionsCovered;
+}
+
 /**
  * KPI totals over the selected range. The cost/token/session/tool/line fields
  * come from the SQL-aggregated `usage_history` window totals (snapshot-token
@@ -419,7 +433,7 @@ export function computeKpis(
   groups: GroupedTurnUsageRow[],
   elapsedMs: number,
   subagentTotals: SubagentUsageTotals[] = [],
-  activeTotals: { activeMs: number; sessionsCovered: number } = { activeMs: 0, sessionsCovered: 0 },
+  activityTotals: ActivityTotals = { activeMs: 0, waitingMs: 0, sessionsCovered: 0 },
 ): UsageKpis {
   const costKnown = totals.costKnownCount > 0;
 
@@ -501,8 +515,9 @@ export function computeKpis(
     filesChanged: totals.filesChanged,
     compactionCount: totals.compactionCount,
     totalDurationMs: totals.totalDurationMs,
-    activeMs: activeTotals.activeMs,
-    activeSessionsCovered: activeTotals.sessionsCovered,
+    activeMs: activityTotals.activeMs,
+    waitingMs: activityTotals.waitingMs,
+    activeSessionsCovered: activityTotals.sessionsCovered,
     turnInputTokens,
     turnOutputTokens,
     cacheCreationTokens,

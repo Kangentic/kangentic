@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { parseTaskReportWire, type JsonValue, type TaskReportWire } from '@kangentic/protocol';
 import { assembleTaskReport, type TaskReportInput } from '../../src/main/ipc/helpers/task-report-assemble';
 import type { TaskReportSessionRecord } from '../../src/main/db/repositories/session-repository';
+import type { SessionActivityInterval } from '../../src/main/activity-engine/activity-interval-store';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { GitTaskChangesFile, GitTaskChangesResult, Swimlane, Task, TaskMoveRecord, TaskReport } from '../../src/shared/types';
 import { RefusalError } from '../../src/shared/refusal';
@@ -133,11 +134,14 @@ function stubContext(taskReport: TaskReport, taskChanges: GitTaskChangesResult |
   return { context, reads };
 }
 
-/** The wire result, after checking it survives JSON and the phone's guard unchanged. */
+/**
+ * The wire result, after checking it survives JSON and the phone's guard unchanged. `activity`
+ * rides beside the wire for agents only: the phone's guard drops it, so it is set aside first.
+ */
 function wireOf(data: unknown): TaskReportWire {
-  const wire = data as TaskReportWire;
-  expect(parseTaskReportWire(JSON.parse(JSON.stringify(wire)) as JsonValue)).toEqual(wire);
-  return wire;
+  const { activity: _activity, ...wire } = data as TaskReportWire & { activity?: unknown };
+  expect(parseTaskReportWire(JSON.parse(JSON.stringify(data)) as JsonValue)).toEqual(wire);
+  return wire as TaskReportWire;
 }
 
 beforeEach(() => {
@@ -214,6 +218,28 @@ describe('get_task_report', () => {
     // The phone's read lists more commits than the view's card and skips the ledger.
     expect(reads.readTaskReport).toHaveBeenCalledWith(TASK_UUID, { commitLimit: TASK_REPORT_MAX_COMMITS, includeLedger: false });
     expect(reads.readTaskChanges).toHaveBeenCalledWith(TASK_UUID);
+  });
+
+  it('gives an agent the task\'s active and waiting time beside the wire, and null with no recorded activity', async () => {
+    const interval = (disposition: 'active' | 'idle', state: 'thinking' | 'permission', startMinutes: number, endMinutes: number): SessionActivityInterval => ({
+      id: startMinutes, sessionId: 'record-1', taskId: TASK_UUID, disposition, state, previousState: 'idle', enterTrigger: 'event:prompt',
+      startedMs: T0 + startMinutes * MINUTE, startedAt: at(startMinutes), endedMs: T0 + endMinutes * MINUTE, endedAt: at(endMinutes),
+      durationMs: (endMinutes - startMinutes) * MINUTE, exitTrigger: 'event:idle', recordedAt: at(endMinutes), reasonKind: null,
+    });
+    const moves = [move(0, 'todo', 0), move(1, 'executing', 10), move(2, 'done', 70)];
+    const tracked = stubContext(
+      report({ moves, sessions: [session('record-1', 10, 60)], intervals: [interval('active', 'thinking', 12, 30), interval('idle', 'permission', 30, 35)] }),
+      changes({ emptyReason: 'indexing-off' }),
+    );
+    const untracked = stubContext(report({ moves }), changes({ emptyReason: 'indexing-off' }));
+
+    const trackedData = (await handleGetTaskReport({ taskId: TASK_UUID }, tracked.context)).data as { activity: unknown };
+    const untrackedData = (await handleGetTaskReport({ taskId: TASK_UUID }, untracked.context)).data as { activity: unknown };
+
+    wireOf(trackedData);
+    // The three totals only: the bands are the view's, and would cost an agent hundreds of rows.
+    expect(trackedData.activity).toEqual({ activeMs: 18 * MINUTE, waitingMs: 5 * MINUTE, approvalMs: 5 * MINUTE });
+    expect(untrackedData.activity).toBeNull();
   });
 
   it('reports a task with no sessions from its moves alone', async () => {

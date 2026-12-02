@@ -22,6 +22,8 @@ import {
   COST_GROUP_MS,
   NOMINAL_BUCKET_MS,
   TURN_GROUP_MS,
+  addActivityTotals,
+  type ActivityTotals,
   buildAgentBreakdown,
   buildBucketStarts,
   buildEffortBreakdown,
@@ -125,7 +127,7 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
     rollupRows: UsageRollupRow[],
     liveSessionCount: number,
     turnGroups: GroupedTurnUsageRow[],
-    activeTotals: { activeMs: number; sessionsCovered: number },
+    activityTotals: ActivityTotals,
   ): ProjectUsageSummary {
     // topAgent: the agent with the most fresh tokens. Rollup rows arrive
     // ordered by earliest session, and the strict > keeps the first-inserted
@@ -170,8 +172,9 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
       linesRemoved: totals.linesRemoved,
       filesChanged: totals.filesChanged,
       totalDurationMs: totals.totalDurationMs,
-      activeMs: activeTotals.activeMs,
-      activeSessionsCovered: activeTotals.sessionsCovered,
+      activeMs: activityTotals.activeMs,
+      waitingMs: activityTotals.waitingMs,
+      activeSessionsCovered: activityTotals.sessionsCovered,
       lastActiveMs: Number.isNaN(lastActiveParsed) ? null : lastActiveParsed,
       topAgent,
     };
@@ -257,12 +260,10 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
     const skippedProjects: Array<{ projectId: string; projectName: string }> = [];
     let liveSessionCountTotal = 0;
     let earliestTurnMs: number | null = null;
-    let activeMsTotal = 0;
     // Summed across projects: session ids are unique per project DB, so no
     // session can be counted twice.
-    let activeSessionsCovered = 0;
-    let previousActiveMsTotal = 0;
-    let previousActiveSessionsCovered = 0;
+    const activityTotal: ActivityTotals = { activeMs: 0, waitingMs: 0, sessionsCovered: 0 };
+    const previousActivityTotal: ActivityTotals = { activeMs: 0, waitingMs: 0, sessionsCovered: 0 };
     const liveLedgerBaseline = { costUsd: 0 };
     let indexRestarting = false;
 
@@ -281,7 +282,7 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
         // Background calls: their own ledger, never folded into the session
         // figures this loop gathers.
         const projectBackgroundGroups = await reader.listBackgroundCallGroups(sinceIso, untilIso, COST_GROUP_MS);
-        const projectActive = await reader.getActiveTotals(sinceMs, untilMs);
+        const projectActivity = await reader.getActivityTotals(sinceMs, untilMs);
         const projectEarliestTurnMs = await reader.getEarliestTurnMs();
         // The previous window feeds previousKpis only (no breakdowns or
         // series), so totals + turn groups suffice, plus two more:
@@ -301,7 +302,7 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
                 previousWindow.sinceIso, previousWindow.untilIso,
               ),
               subagentTotals: await reader.listSubagentTotals(previousWindow.sinceMs, previousWindow.untilMs),
-              active: await reader.getActiveTotals(previousWindow.sinceMs, previousWindow.untilMs),
+              activity: await reader.getActivityTotals(previousWindow.sinceMs, previousWindow.untilMs),
             }
           : null;
         const liveForProject = liveSessions.filter((live) => live.projectId === project.id);
@@ -328,8 +329,7 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
         combinedGroups.push(...groups);
         subagentTotalsList.push(subagentTotals);
         backgroundGroups.push(...projectBackgroundGroups);
-        activeMsTotal += projectActive.activeMs;
-        activeSessionsCovered += projectActive.sessionsCovered;
+        addActivityTotals(activityTotal, projectActivity);
         // Earliest across projects: the app-wide token coverage starts when
         // the FIRST project began capturing turns.
         if (projectEarliestTurnMs !== null
@@ -340,14 +340,13 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
           previousTotalsList.push(previous.totals);
           previousGroups.push(...previous.groups);
           previousSubagentTotalsList.push(previous.subagentTotals);
-          previousActiveMsTotal += previous.active.activeMs;
-          previousActiveSessionsCovered += previous.active.sessionsCovered;
+          addActivityTotals(previousActivityTotal, previous.activity);
         }
         liveSessionCountTotal += projectLiveCount;
         liveLedgerBaseline.costUsd += projectLiveBaselineCostUsd;
         if (scope.kind === 'all') {
           perProject.push(
-            summarizeProject(project, totals, rollup, projectLiveCount, groups, projectActive),
+            summarizeProject(project, totals, rollup, projectLiveCount, groups, projectActivity),
           );
         }
       } catch (error) {
@@ -419,7 +418,7 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
       combinedGroups,
       rangeEndMs - reportedRangeStartMs,
       bySubagentType,
-      { activeMs: activeMsTotal, sessionsCovered: activeSessionsCovered },
+      activityTotal,
     );
     // See the file-level JSDoc: live sessions are added to sessionCount only,
     // never to cost/tokens (those get instant client-side live layering from
@@ -441,7 +440,7 @@ export function createUsageStatsService(deps: UsageStatsDeps): UsageStatsService
             previousGroups,
             previousWindow.untilMs - previousWindow.sinceMs,
             mergeSubagentTotals(previousSubagentTotalsList),
-            { activeMs: previousActiveMsTotal, sessionsCovered: previousActiveSessionsCovered },
+            previousActivityTotal,
           )
         : null,
       // Main-thread only, by construction and deliberately: see the UsageKpis
@@ -497,7 +496,7 @@ function workerUsageReader(projectId: string): AsyncProjectUsageReader {
     sumSessionsRepresented: read('sumSessionsRepresented'),
     listSubagentTotals: read('listSubagentTotals'),
     getEarliestTurnMs: read('getEarliestTurnMs'),
-    getActiveTotals: read('getActiveTotals'),
+    getActivityTotals: read('getActivityTotals'),
     listBackgroundCallGroups: read('listBackgroundCallGroups'),
   };
 }

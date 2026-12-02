@@ -414,7 +414,7 @@ describe('UsageHistoryRepository aggregate reads (real DB)', () => {
     });
   });
 
-  describe('ActivityIntervalStore.getActiveTotals (the Avg Active tile)', () => {
+  describe('ActivityIntervalStore.getActivityTotals (the Avg Active tile and its waiting line)', () => {
     // Lives in this file rather than with the other interval-store tests
     // because those run against a hand-rolled fake `Database`, where an
     // aggregate test would only re-assert the fake's own arithmetic. This one
@@ -444,7 +444,7 @@ describe('UsageHistoryRepository aggregate reads (real DB)', () => {
 
     const BASE = Date.parse('2026-01-02T12:00:00.000Z');
 
-    it('sums only active, closed intervals and counts the sessions they cover', () => {
+    it('sums closed active and idle intervals apart and counts the sessions they cover', () => {
       insertInterval('s1', 'active', BASE, 60_000);
       insertInterval('s1', 'idle', BASE + 60_000, 600_000);
       insertInterval('s2', 'active', BASE + 100_000, 30_000);
@@ -452,9 +452,21 @@ describe('UsageHistoryRepository aggregate reads (real DB)', () => {
       // Its duration is unknowable, so it contributes neither time nor a
       // session - matching the MCP reader in activity-interval-commands.ts.
       insertInterval('s3', 'active', BASE + 200_000, null);
+      insertInterval('s3', 'idle', BASE + 300_000, null);
 
-      const totals = new ActivityIntervalStore(db).getActiveTotals(null, null);
+      const totals = new ActivityIntervalStore(db).getActivityTotals(null, null);
       expect(totals.activeMs).toBe(90_000);
+      expect(totals.waitingMs).toBe(600_000);
+      expect(totals.sessionsCovered).toBe(2);
+    });
+
+    it('covers a session that only waited, so both averages share one population', () => {
+      insertInterval('s1', 'active', BASE, 60_000);
+      insertInterval('s2', 'idle', BASE + 10_000, 40_000);
+
+      const totals = new ActivityIntervalStore(db).getActivityTotals(null, null);
+      expect(totals.activeMs).toBe(60_000);
+      expect(totals.waitingMs).toBe(40_000);
       expect(totals.sessionsCovered).toBe(2);
     });
 
@@ -463,7 +475,7 @@ describe('UsageHistoryRepository aggregate reads (real DB)', () => {
       insertInterval('s1', 'active', BASE + 20_000, 10_000);
       insertInterval('s1', 'active', BASE + 40_000, 10_000);
 
-      const totals = new ActivityIntervalStore(db).getActiveTotals(null, null);
+      const totals = new ActivityIntervalStore(db).getActivityTotals(null, null);
       expect(totals.activeMs).toBe(30_000);
       expect(totals.sessionsCovered).toBe(1);
     });
@@ -473,7 +485,7 @@ describe('UsageHistoryRepository aggregate reads (real DB)', () => {
       insertInterval('s2', 'active', BASE, 7_000);
       insertInterval('s3', 'active', BASE + 1_000, 11_000);
 
-      const totals = new ActivityIntervalStore(db).getActiveTotals(BASE, BASE + 1_000);
+      const totals = new ActivityIntervalStore(db).getActivityTotals(BASE, BASE + 1_000);
       expect(totals.activeMs).toBe(7_000);
       expect(totals.sessionsCovered).toBe(1);
     });
@@ -484,7 +496,7 @@ describe('UsageHistoryRepository aggregate reads (real DB)', () => {
       // The tile renders "-" on this rather than "0s": per-interval recording
       // shipped later than the usage ledger, so an old range has no data
       // rather than no activity.
-      const totals = new ActivityIntervalStore(db).getActiveTotals(BASE + 1_000_000, null);
+      const totals = new ActivityIntervalStore(db).getActivityTotals(BASE + 1_000_000, null);
       expect(totals.activeMs).toBe(0);
       expect(totals.sessionsCovered).toBe(0);
     });

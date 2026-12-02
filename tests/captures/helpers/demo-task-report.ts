@@ -22,7 +22,8 @@
  *
  * What is authored, since no recording holds it: which column each phase ran in, the second
  * conversation (one headless run is one conversation), the time between runs, the moves, the two
- * commits (the run committed nothing), the three background calls, and the summary's wording.
+ * commits (the run committed nothing), the three background calls, each run's active and waiting
+ * spans (a headless run records no activity interval), and the summary's wording.
  * Because the commits are authored, git has neither, so the view's Changes tab shows main's answer
  * for that (`DEMO_COMPLETED_TASK_CHANGES`, not in this clone) rather than a diff nobody committed.
  *
@@ -36,7 +37,8 @@ import type { TaskReportSessionRecord } from '../../../src/main/db/repositories/
 import type { TaskBackgroundCallRow } from '../../../src/main/db/repositories/background-call-repository';
 import type { TaskModelUsageRow } from '../../../src/main/retrieval/conversation/conversation-usage-store';
 import type { TaskKnowledge } from '../../../src/main/retrieval/task-knowledge';
-import type { AutomationRun, GitTaskChangesResult, Swimlane, TaskMoveRecord, TaskReport } from '../../../src/shared/types';
+import type { SessionActivityInterval } from '../../../src/main/activity-engine/activity-interval-store';
+import type { ActivityState, AutomationRun, GitTaskChangesResult, Swimlane, TaskMoveRecord, TaskReport } from '../../../src/shared/types';
 import contosoHistory from '../fixtures/demo/history/contoso-web.json';
 import {
   DEMO_ARCHIVED_RUNS, DEMO_ARCHIVED_SUMMARIES, DEMO_LANES_BY_PROJECT, PROJECT_CONTOSO,
@@ -227,6 +229,35 @@ const COMMITS: TaskKnowledge['commits'] = [
   { sha: '4e2b9d17c0a85f3361e7b9a2d4c08f51e6a3b7d9', subject: 'Add the CI/CD workflow, pin Node 24, and add the lockfile npm ci needs', committedAt: timestampAt(236_000) },
 ];
 
+/**
+ * Each run's activity, authored: the activity engine records no interval for a headless run. Each
+ * phase's active and waiting seconds add to its recorded runtime (131 + 30, 113 + 80, 16 + 6 and
+ * 50 + 26, to the second), the first review waits 40 s of its 80 on an approval, and the final
+ * review's working turn ends at its passed check. Together 5m 10s active and 2m 22s waiting.
+ */
+type AuthoredSpan = [kind: 'active' | 'waiting' | 'approval', startMs: number, endMs: number];
+const ACTIVITY_BY_PHASE: AuthoredSpan[][] = [
+  [['active', 7_000, 75_000], ['waiting', 75_000, 90_000], ['active', 90_000, 153_000], ['waiting', 153_000, 168_000]],
+  [['active', 246_000, 306_000], ['approval', 306_000, 346_000], ['active', 346_000, 399_000], ['waiting', 399_000, 439_000]],
+  [['active', 452_000, 468_000], ['waiting', 468_000, 474_000]],
+  [['active', 622_000, PASSED_CHECK_MS], ['waiting', PASSED_CHECK_MS, PASSED_CHECK_MS + 26_000]],
+];
+
+function activityIntervals(): SessionActivityInterval[] {
+  let nextId = 1;
+  return PHASES.flatMap((phase, phaseIndex) => ACTIVITY_BY_PHASE[phaseIndex].map(([kind, startMs, endMs]): SessionActivityInterval => {
+    const state: ActivityState = kind === 'active' ? 'thinking' : kind === 'approval' ? 'permission' : 'idle';
+    return {
+      id: nextId++, sessionId: phase.recordId, taskId: DEMO_COMPLETED_TASK_ID,
+      disposition: kind === 'active' ? 'active' : 'idle', state, previousState: kind === 'active' ? 'idle' : 'thinking',
+      enterTrigger: kind === 'active' ? 'event:prompt' : 'event:idle',
+      startedMs: ANCHOR_MS + startMs, startedAt: timestampAt(startMs),
+      endedMs: ANCHOR_MS + endMs, endedAt: timestampAt(endMs), durationMs: endMs - startMs,
+      exitTrigger: kind === 'active' ? 'event:idle' : 'event:prompt', recordedAt: timestampAt(endMs), reasonKind: null,
+    };
+  }));
+}
+
 /** The clone's git status, most-changed first (2,929, 107, 32 and 1 lines; together the row's 3,069). */
 const CHANGED_FILES = ['package-lock.json', '.github/workflows/ci.yml', 'README.md', '.nvmrc'];
 
@@ -238,6 +269,7 @@ export function demoCompletedTaskReportInput(): Parameters<typeof assembleTaskRe
     sessions: sessionRecords(),
     swimlanes: SWIMLANES,
     moves: MOVES,
+    intervals: activityIntervals(),
     // The mock hands the report the Completed Tasks row's own summary when it serves it.
     summary: null,
     automationRuns: AUTOMATION_RUNS,

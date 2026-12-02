@@ -101,6 +101,23 @@ export function formatTime(value: DateLike): string {
   return getDateTimeFormatter({ timeStyle: 'medium' }).format(date);
 }
 
+/** Short time only ("11:38 AM", "11:38"), with no seconds. */
+export function formatShortTime(value: DateLike): string {
+  const date = toDate(value);
+  if (!date) return '';
+  return getDateTimeFormatter({ timeStyle: 'short' }).format(date);
+}
+
+/** Whether two moments fall on the same day in the user's local time. */
+export function isSameLocalDay(first: DateLike, second: DateLike): boolean {
+  const firstDate = toDate(first);
+  const secondDate = toDate(second);
+  if (!firstDate || !secondDate) return false;
+  return firstDate.getFullYear() === secondDate.getFullYear()
+    && firstDate.getMonth() === secondDate.getMonth()
+    && firstDate.getDate() === secondDate.getDate();
+}
+
 /**
  * A recent moment by the clock: "10:44" today, "yesterday 18:20" the day
  * before, and a short date and time before that. Day boundaries are the
