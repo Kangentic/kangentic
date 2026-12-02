@@ -3574,7 +3574,7 @@ export interface BackgroundCallTotals {
   durationMs: number;
 }
 
-/** One job's calls across the range (a Background card cell). */
+/** One job's calls across the range (a Background card band and legend entry). */
 export interface BackgroundJobUsage extends BackgroundCallTotals {
   job: BackgroundCallJob;
   /** Most calls first. */
