@@ -628,6 +628,7 @@ describe('session id not captured', () => {
       agent_ran_for_s: 'not_run',
       agent_life_s: 'not_run',
       agent_ran_by: 'not_run',
+      typed_line_s: 'not_run',
       user_input: 'no',
       system_submit: 'no',
       fs_scan: 'none',
@@ -637,6 +638,7 @@ describe('session id not captured', () => {
       hook_load: 'unknown',
       // What the window read: nothing here hands the report a reader.
       output_class: 'not_read',
+      output_read: 'window',
     });
   });
 
