@@ -1036,11 +1036,87 @@ interface PendingSessionIdReport {
    * What the session had printed by the window, read and classified then. A late
    * id arrives minutes on, when the screen that held the agent is gone (Sentry
    * DESKTOP-4C). Only the class and its tags are kept, never the ring's text, which
-   * is up to the scrollback cap for every session until its outcome.
+   * is up to the scrollback cap for every session until its outcome. It is the
+   * answer unless the shell ran the typed line after the window (`afterLine`).
    */
-  printAtWindow: Promise<ClassifiedPrint>;
-  /** A prompt had reached the agent by the window. A screen shown after one held no opening. */
-  promptAtWindow: boolean;
+  printAtWindow: Promise<SessionIdPrint>;
+  /** The shell had run the typed line by the window (`agentOutputAt`), so its read saw the agent. */
+  lineRanByWindow: boolean;
+  /** The session's output, for a read after the line ran. */
+  readOutput: LaunchOutputReader;
+  /**
+   * The read a capture window after the typed line ran, for a shell that ran it
+   * after the window (`noteTypedLineRan`). A zsh that took 58 s to run the line
+   * was read at 30 s as a shell still loading, and the agent's screen was never
+   * looked at (Sentry DESKTOP-4C on 0.67.0).
+   */
+  afterLine: Promise<SessionIdPrint> | null;
+  afterLineTimer: ReturnType<typeof setTimeout> | null;
+}
+
+/** When the output a capture report carries was read (`output_read`). */
+type OutputReadMoment = 'window' | 'after_line' | 'at_outcome';
+
+/** A classified print, with when it was read and whether a prompt had reached the agent by then. */
+interface SessionIdPrint extends ClassifiedPrint {
+  outputRead: OutputReadMoment;
+  /** A screen shown after a prompt held no opening (`screenWaitingOnUser`). */
+  promptAtRead: boolean;
+}
+
+/** Read and classify the session's output now. Never rejects. */
+function readSessionIdPrint(session: ManagedSession, readOutput: LaunchOutputReader, outputRead: OutputReadMoment): Promise<SessionIdPrint> {
+  const promptAtRead = typeof session.promptObservedAt === 'number';
+  return readPrintedOutput(readOutput).then((output) => ({ ...classifiedPrintOf(session, output), outputRead, promptAtRead }));
+}
+
+/**
+ * For a session held past the window before its shell ran the typed line, read
+ * its output a capture window after the line ran, when the agent has had as long
+ * to draw as the window gives any launch. Once per held report. The timer is
+ * unref'd and checks the report is still held, since the outcome may come first
+ * (`settledSessionIdPrint` cancels it).
+ */
+function armAfterLineRead(session: ManagedSession, lineRanAt: number): void {
+  const pending = pendingSessionIdReports.get(session.id);
+  if (!pending || pending.lineRanByWindow || pending.afterLine || pending.afterLineTimer !== null) return;
+  const timer = setTimeout(() => {
+    pending.afterLineTimer = null;
+    if (pendingSessionIdReports.get(session.id) !== pending || isShuttingDown()) return;
+    pending.afterLine = readSessionIdPrint(session, pending.readOutput, 'after_line');
+  }, Math.max(0, lineRanAt + SESSION_ID_CAPTURE_WINDOW_MS - Date.now()));
+  timer.unref?.();
+  pending.afterLineTimer = timer;
+}
+
+/** Stop a pending after-line read that has not started. */
+function cancelAfterLineRead(pending: PendingSessionIdReport): void {
+  if (pending.afterLineTimer === null) return;
+  clearTimeout(pending.afterLineTimer);
+  pending.afterLineTimer = null;
+}
+
+/**
+ * The print a capture report carries, settled at the outcome. The read after the
+ * line if it ran. For a line that ran after the window but whose read is still
+ * waiting, a read now (`at_outcome`): what the agent drew since beats a shell
+ * still loading. Otherwise the window's read, which is also the answer for a
+ * shell whose handoff clear is never recognized, where `agentOutputAt` is never
+ * set and the window is the moment #1260 picked.
+ */
+function settledSessionIdPrint(pending: PendingSessionIdReport): Promise<SessionIdPrint> {
+  const waitingForLineRead = pending.afterLineTimer !== null;
+  cancelAfterLineRead(pending);
+  if (pending.afterLine) return pending.afterLine;
+  if (waitingForLineRead) return readSessionIdPrint(pending.session, pending.readOutput, 'at_outcome');
+  return pending.printAtWindow;
+}
+
+/** From the spawn to the shell running the typed line, as a bucket, or `not_run`. */
+function typedLineTag(session: ManagedSession): string {
+  const startedAtMs = Date.parse(session.startedAt);
+  if (typeof session.agentOutputAt !== 'number' || !Number.isFinite(startedAtMs)) return 'not_run';
+  return secondsBucket(Math.max(0, session.agentOutputAt - startedAtMs));
 }
 
 const pendingSessionIdReports = new Map<string, PendingSessionIdReport>();
@@ -1139,8 +1215,10 @@ function boundedEvidence<Evidence extends string>(
  * check (`sessionId.storeEvidence`) and login check (`sessionId.loginEvidence`)
  * start now too, as close to the miss as can be. Its hook-load check
  * (`sessionId.hookLoadEvidence`) runs now and again at the outcome, whose answer
- * wins unless it is `unknown`. An agent that already sent both kinds this run is
- * not held, and no check runs: neither outcome could send anything.
+ * wins unless it is `unknown`. Its output is read now too, and read again after
+ * the typed line runs when the shell has not run it yet (`armAfterLineRead`). An
+ * agent that already sent both kinds this run is not held, and no check runs:
+ * neither outcome could send anything.
  */
 export function noteSessionIdCaptureWindowPassed(
   session: ManagedSession,
@@ -1151,10 +1229,15 @@ export function noteSessionIdCaptureWindowPassed(
 ): void {
   const agent = agentTag(session.agentName);
   if (neverCapturedSessionIdAgents.has(agent) && lateSessionIdAgents.has(agent)) return;
+  const readOutput = options.readOutput ?? null;
   pendingSessionIdReports.set(session.id, {
     // Posted now: by a late id's outcome the agent has drawn over whatever held it.
-    printAtWindow: readPrintedOutput(options.readOutput ?? null).then((output) => classifiedPrintOf(session, output)),
-    promptAtWindow: typeof session.promptObservedAt === 'number',
+    // A shell that has not run the typed line yet is read again after it does.
+    printAtWindow: readSessionIdPrint(session, readOutput, 'window'),
+    lineRanByWindow: typeof session.agentOutputAt === 'number',
+    readOutput,
+    afterLine: null,
+    afterLineTimer: null,
     agent,
     tags: {
       agent_cli_version: cliVersionTag(session.agentCliVersion),
@@ -1534,8 +1617,11 @@ function classifiedPrintOf(session: ManagedSession, output: PrintedOutput): Clas
  * launch report the same way, and anything else files the capture report with
  * `output_class` and the exit facts.
  *
- * Every other session, late or never captured, files with what it had printed by
- * the window (`printAtWindow`) as `output_class`, and sends nothing when that was
+ * Every other session, late or never captured, files with what it had printed as
+ * `output_class`, and when that was read as `output_read`: at the window
+ * (`printAtWindow`), or, for a shell that ran the typed line after the window, a
+ * capture window after the line ran or at the outcome if that came first
+ * (`settledSessionIdPrint`). It sends nothing when that was
  * a screen waiting on its user (`screenWaitingOnUser`) that, for a never-captured
  * one, no key and no command of Kangentic's reached.
  */
@@ -1547,17 +1633,28 @@ export function reportSessionIdCaptureOutcome(
 ): void {
   const pending = pendingSessionIdReports.get(sessionId);
   pendingSessionIdReports.delete(sessionId);
-  if (!pending || isShuttingDown()) return;
+  if (!pending) return;
+  if (isShuttingDown()) {
+    cancelAfterLineRead(pending);
+    return;
+  }
   const outcomeReport = SESSION_ID_OUTCOME_REPORTS[outcome.kind];
   const session = pending.session;
   const untouchedFacts = { session, conversationStartsAtFirstPrompt: pending.conversationStartsAtFirstPrompt };
   // Asked here too, so an agent that already sent this kind waits on nothing,
   // unless the session may still be a death at start, which is not that kind.
   const mayBeDeathAtStart = mayHaveDiedAtStart(session, outcome, sessionStatus);
-  if (outcomeReport.latch.has(pending.agent) && !mayBeDeathAtStart) return;
+  if (outcomeReport.latch.has(pending.agent) && !mayBeDeathAtStart) {
+    cancelAfterLineRead(pending);
+    return;
+  }
   // Posted now, so a row removed during the waits below cannot lose it. Read for
-  // every death at start, however long the clock says it ran (DESKTOP-36).
+  // every death at start, however long the clock says it ran (DESKTOP-36). Any
+  // other session settles its print now too: the read after its line, a read now
+  // for a line whose read is still waiting, or the window's.
   const printed = mayBeDeathAtStart ? readPrintedOutput(readOutputOf(session)) : Promise.resolve(null);
+  if (mayBeDeathAtStart) cancelAfterLineRead(pending);
+  const settledPrint = mayBeDeathAtStart ? null : settledSessionIdPrint(pending);
 
   function sendCaptureReport(captureTags: Record<string, string>, idStore: SessionIdStoreEvidence | 'unknown'): void {
     const agent = captureTags.agent;
@@ -1641,6 +1738,9 @@ export function reportSessionIdCaptureOutcome(
       // Which sign said the agent ran: `synthetic_event` is a stand-in for any shell output,
       // which a cmd error line that ran nothing also feeds (DESKTOP-4Z).
       agent_ran_by: session.agentRanBy ?? (typeof session.agentRanAt === 'number' ? 'unknown' : 'not_run'),
+      // How long the shell took to run the typed line: two zsh launches took 58 s and
+      // 103 s for a line the same machine ran in 2 s minutes before (DESKTOP-4C).
+      typed_line_s: typedLineTag(session),
       ...outcomeTags,
       fs_scan: outcome.filesystemScan,
       id_store: idStore,
@@ -1657,12 +1757,12 @@ export function reportSessionIdCaptureOutcome(
       reportExitedWithNoConversation(session, captureTags, classified);
       return;
     }
-    if (!mayBeDeathAtStart) {
-      // What was on screen at the window, which tells a screen that waited on the
-      // user from a hook that ran late (Sentry DESKTOP-4C could not say), and a
-      // session that never got past one from a missed capture (DESKTOP-36 on
-      // 0.66.0 sent neither). The window's read, since a removed row has no ring.
-      void pending.printAtWindow.then((print) => {
+    if (settledPrint) {
+      // What was on screen once the agent had it, which tells a screen that waited
+      // on the user from a hook that ran late (Sentry DESKTOP-4C could not say),
+      // and a session that never got past one from a missed capture (DESKTOP-36 on
+      // 0.66.0 sent neither). Settled at the top, since a removed row has no ring.
+      void settledPrint.then((print) => {
         if (isShuttingDown()) return;
         // A never-captured session someone typed into, or Kangentic typed a command
         // into (a typed opening, a column's command), had its screen answered or its
@@ -1670,14 +1770,14 @@ export function reportSessionIdCaptureOutcome(
         // answered screen is the usual shape of the wait. Read off the tags the
         // report would carry, so the drop and the report agree on what was typed.
         const typedPastScreen = outcome.kind === 'never' && (captureTags.user_input === 'yes' || captureTags.system_submit === 'yes');
-        const waitingScreen = typedPastScreen ? null : screenWaitingOnUser(session, print, pending.promptAtWindow);
+        const waitingScreen = typedPastScreen ? null : screenWaitingOnUser(session, print, print.promptAtRead);
         if (waitingScreen) {
           // The local log still says so: the agent waited on its user at a screen, and no event will.
           const gave = outcome.kind === 'late' ? 'gave its session ID late' : 'gave no session ID';
           console.warn(`[session-manager] ${pending.agent} ${gave} for session ${sessionId.slice(0, 8)}: it waited on a ${waitingScreen} screen before its first turn, so nothing is reported.`);
           return;
         }
-        sendCaptureReport({ ...captureTags, output_class: print.outputClass, ...print.readTags }, idStore);
+        sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: print.outputRead, ...print.readTags }, idStore);
       });
       return;
     }
@@ -1690,7 +1790,7 @@ export function reportSessionIdCaptureOutcome(
         return;
       }
       // What still files here says what it printed and how it ended (DESKTOP-36 sent neither).
-      sendCaptureReport({ ...captureTags, output_class: print.outputClass, ...print.readTags, ...exitFactTags(session) }, idStore);
+      sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: 'at_outcome', ...print.readTags, ...exitFactTags(session) }, idStore);
     });
   });
 }
@@ -1766,9 +1866,14 @@ function typedLineShellKey(session: ManagedSession): string {
   return `${placeTagOf(session)}\u0000${session.hostId ?? ''}\u0000${session.shell}`;
 }
 
-/** The shell ran this launch's typed line: keep the time if it is this shell's slowest. */
+/**
+ * The shell ran this launch's typed line: keep the time if it is this shell's
+ * slowest, and read again, a capture window on, a session-id report whose window
+ * read came before the line ran.
+ */
 export function noteTypedLineRan(session: ManagedSession): void {
   if (typeof session.agentOutputAt !== 'number') return;
+  armAfterLineRead(session, session.agentOutputAt);
   const elapsedMs = session.agentOutputAt - Date.parse(session.startedAt);
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs >= AGENT_START_CEILING_MS) return;
   const key = typedLineShellKey(session);

@@ -1,7 +1,8 @@
 /**
- * The seven run-state tags every Sentry event carries (`run-state-tags.ts`): how
+ * The eight run-state tags every Sentry event carries (`run-state-tags.ts`): how
  * long ago the machine woke, the CPU speed limit, this run's uptime, the main
- * window's state, whether the app is focused and for how long it has not been,
+ * window's state, whether the app is focused, for how long it has not been and
+ * for how long it has been,
  * and whether the App Nap opt-out was held. They exist so a timeout, a stall
  * or a missing frame says what the machine was doing on its first event
  * (Sentry DESKTOP-46 needed three releases to collect three of them). A wrong
@@ -16,7 +17,7 @@ import { noteAppNapProcessFailure, runStateTags, setAppNapActivitySource, setRun
 import { initRunUptimeTracking, resetRunUptimeForTests } from '../../src/main/analytics/run-uptime';
 import { noteCpuSpeedLimit, resetCpuSpeedLimitForTests } from '../../src/main/browser/cpu-speed-limit';
 import { noteWake, resetWakeClockForTests } from '../../src/main/browser/wake-clock';
-import { noteAppBlur, resetFocusClockForTests } from '../../src/main/analytics/focus-clock';
+import { noteAppBlur, noteAppFocus, resetFocusClockForTests } from '../../src/main/analytics/focus-clock';
 
 const NOW = Date.UTC(2026, 10, 25, 12, 0, 0);
 
@@ -55,6 +56,7 @@ describe('runStateTags', () => {
       main_window: 'unknown',
       app_focused: 'unknown',
       background_for: 'unknown',
+      focused_for: 'unknown',
       app_nap_activity: 'unsupported',
     });
   });
@@ -73,6 +75,7 @@ describe('runStateTags', () => {
       main_window: 'minimized',
       app_focused: 'yes',
       background_for: 'focused',
+      focused_for: 'unknown',
       app_nap_activity: 'held',
     });
   });
@@ -147,6 +150,56 @@ describe('runStateTags', () => {
     });
   });
 
+  // Sentry DESKTOP-4C: a Codex hook and a Claude start both landed within 3 s of the
+  // window coming back after 2.5 minutes away, and `background_for=focused` hid that.
+  describe('focused_for', () => {
+    it('reads background while no window holds the focus, whatever the last focus', () => {
+      noteAppFocus(NOW - 10_000);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => false });
+      expect(runStateTags(NOW).focused_for).toBe('background');
+    });
+
+    it.each([
+      [3_000, '<1m'],
+      [59_999, '<1m'],
+      [60_000, '1-5m'],
+      [5 * 60_000, '5-30m'],
+      [30 * 60_000, '30m+'],
+    ] as const)('buckets a focus %i ms ago as %s', (sinceFocusMs, expected) => {
+      noteAppFocus(NOW - sinceFocusMs);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => true });
+      expect(runStateTags(NOW).focused_for).toBe(expected);
+    });
+
+    it('counts from the app coming back, not from the focus moving between its own windows', () => {
+      noteAppFocus(NOW - 20 * 60_000);
+      // The main window blurs and a pop-out takes the focus in the same moment.
+      noteAppBlur(NOW - 5 * 60_000);
+      noteAppFocus(NOW - 5 * 60_000 + 20);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => true });
+      expect(runStateTags(NOW).focused_for).toBe('5-30m');
+    });
+
+    it('restarts when the app comes back from the background', () => {
+      noteAppFocus(NOW - 20 * 60_000);
+      noteAppBlur(NOW - 150_000);
+      noteAppFocus(NOW - 3_000);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => true });
+      expect(runStateTags(NOW).focused_for).toBe('<1m');
+    });
+
+    it('reads unknown when the focus cannot be read, or a focused app has no stamp', () => {
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => true });
+      expect(runStateTags(NOW).focused_for).toBe('unknown');
+      noteAppFocus(NOW - 10_000);
+      setRunStateSource({
+        mainWindow: () => windowIn('visible'),
+        appFocused: () => { throw new Error('Object has been destroyed'); },
+      });
+      expect(runStateTags(NOW).focused_for).toBe('unknown');
+    });
+  });
+
   it.each(['held', 'none', 'failed'] as const)('reads a registered App Nap state of %s as is', (state) => {
     setAppNapActivitySource(() => state);
     expect(runStateTags(NOW).app_nap_activity).toBe(state);
@@ -186,5 +239,11 @@ describe('runStateTags', () => {
   it('registers noteAppBlur on browser-window-blur in main, or background_for reads never on every report', () => {
     const indexSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'main', 'index.ts'), 'utf8');
     expect(indexSource).toMatch(/app\.on\(\s*'browser-window-blur'\s*,\s*\(\)\s*=>\s*noteAppBlur\(\)\s*\)/);
+  });
+
+  // Without it every focused report reads `focused_for: unknown`.
+  it('registers noteAppFocus on browser-window-focus in main, or focused_for reads unknown on every report', () => {
+    const indexSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'main', 'index.ts'), 'utf8');
+    expect(indexSource).toMatch(/app\.on\(\s*'browser-window-focus'\s*,\s*\(\)\s*=>\s*noteAppFocus\(\)\s*\)/);
   });
 });

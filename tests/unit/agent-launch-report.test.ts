@@ -1408,6 +1408,7 @@ describe('the session id capture reports', () => {
       agent_ran_for_s: 'not_run',
       agent_life_s: 'not_run',
       agent_ran_by: 'not_run',
+      typed_line_s: 'not_run',
       user_input: 'no',
       system_submit: 'no',
       fs_scan: 'empty',
@@ -1417,6 +1418,7 @@ describe('the session id capture reports', () => {
       hook_load: 'unknown',
       // No reader was given, so the window had nothing to read.
       output_class: 'not_read',
+      output_read: 'window',
     });
     expect(contexts).toEqual({});
     expect(fingerprint).toEqual(['agent-session-id-not-captured', 'codex']);
@@ -2019,6 +2021,7 @@ describe('the session id capture reports', () => {
         first_output_s: '<1',
         session_age_s: '>300',
         typed_line_bytes: '1024',
+        typed_line_s: 'not_run',
         overlay_ceiling: 'no',
         permission_mode: 'none',
         account_kind: 'none',
@@ -3014,6 +3017,72 @@ describe('the session id capture reports', () => {
       await flushReportChain();
       answerSecond('the working screen, minutes later\r\n');
       await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+    });
+
+    // Sentry DESKTOP-4C on 0.67.0: a zsh ran the typed line 58 s after the spawn,
+    // so the read at the 30 s window saw the shell still loading (`clear_shape=none`,
+    // `other_from=unknown`) and the late report never looked at Codex's screen.
+    describe('a shell that ran the typed line after the window', () => {
+      const codex = new CodexAdapter();
+      /** zsh still loading its profile: no echo of the typed line, no handoff clear. */
+      const zshLoading = 'Last login: Wed Dec  2 12:52:41 on ttys004\r\n';
+      /** zsh's echo of the typed line, its handoff clear, then Codex drawing and working. */
+      const codexRunning = 'dev@mac project % clear; codex "fix the build"\r\n\x1b[H\x1b[2J\x1b[3JOpenAI Codex (v0.172.0)\r\n> Working on the build fix\r\n';
+      /**
+       * Hold a Codex session at the window, run its line at `lineAtMs`, and settle it
+       * at `outcomeAtMs`: a late id by hook, or with `removed`, a removal with no id.
+       */
+      async function lateIdAfterLine(lineAtMs: number, outcomeAtMs = 150_000, removed = false): Promise<Record<string, string>> {
+        const outcome: Parameters<typeof reportSessionIdCaptureOutcome>[1] = removed
+          ? { kind: 'never', settledBy: 'removed', settledAt: STARTED_AT_MS + outcomeAtMs, filesystemScan: 'empty' }
+          : { kind: 'late', capturedAfterMs: outcomeAtMs, capturedAt: STARTED_AT_MS + outcomeAtMs, capturedBy: 'hook', filesystemScan: 'empty' };
+        vi.useFakeTimers();
+        try {
+          vi.setSystemTime(STARTED_AT_MS + 30_000);
+          let screen = zshLoading;
+          const held = session({ agentName: 'codex', agentParser: codex as unknown as AgentParser, resuming: false, firstOutputAt: STARTED_AT_MS + 900 });
+          if (lineAtMs <= 30_000) {
+            screen = codexRunning;
+            held.agentOutputAt = STARTED_AT_MS + lineAtMs;
+          }
+          noteSessionIdCaptureWindowPassed(held, null, null, null, { readOutput: async () => screen });
+          if (lineAtMs > 30_000) {
+            await vi.advanceTimersByTimeAsync(lineAtMs - 30_000);
+            screen = codexRunning;
+            held.agentOutputAt = STARTED_AT_MS + lineAtMs;
+            noteTypedLineRan(held);
+          }
+          await vi.advanceTimersByTimeAsync(STARTED_AT_MS + outcomeAtMs - Date.now());
+          reportSessionIdCaptureOutcome(held.id, outcome, removed ? null : 'running');
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(reportHandledError).toHaveBeenCalledTimes(1);
+          return reportHandledError.mock.calls[0][1] as Record<string, string>;
+        } finally {
+          vi.useRealTimers();
+        }
+      }
+
+      it('reads the agent\'s output a capture window after the line ran, not the shell\'s at the window', async () => {
+        const eventTags = await lateIdAfterLine(58_000);
+        expect(eventTags).toMatchObject({ output_read: 'after_line', typed_line_s: '30-60', after_output_s: '60-300', output_class: 'other' });
+        // The read saw the handoff and Codex after it, not a zsh still loading.
+        expect(eventTags.clear_shape).not.toBe('none');
+        expect(eventTags.other_from).not.toBe('unknown');
+      });
+
+      // A late id this soon after the line is on time by the agent's output and sends
+      // nothing, so the case is a session removed with no id.
+      it('reads at the outcome when it comes before a capture window has passed since the line', async () => {
+        const eventTags = await lateIdAfterLine(80_000, 95_000, true);
+        expect(eventTags).toMatchObject({ output_read: 'at_outcome', typed_line_s: '60-300', settled_by: 'removed' });
+        expect(eventTags.clear_shape).not.toBe('none');
+      });
+
+      it('keeps the window read for a shell that ran the line before the window', async () => {
+        const eventTags = await lateIdAfterLine(2_000);
+        expect(eventTags).toMatchObject({ output_read: 'window', typed_line_s: '1-5' });
+        expect(eventTags.clear_shape).not.toBe('none');
+      });
     });
 
     describe('behind a screen that waits on the user', () => {
