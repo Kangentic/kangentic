@@ -159,7 +159,7 @@ on demand.
 fullscreen agent's scroll from the wheel to the painted frame. It arms two
 rings that live in shipped code with dev-gated writes, since the pty host
 may not import this tree: the renderer's
-(`src/renderer/utils/scroll-latency-probe.ts`: wheel, report, paced send,
+(`src/renderer/utils/scroll-latency-probe.ts`: wheel, report, send,
 arrival, parse, paint) and the host's
 (`src/main/diagnostics/pty-round-trip-probe.ts`: PTY write, first output,
 flush, and how late each flush timer fired). It then drives trusted wheel

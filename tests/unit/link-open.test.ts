@@ -9,6 +9,8 @@
  * bottom-panel link that opens nothing, a drag across a URL that opens a
  * browser, or the click that only brought a terminal forward opening one.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 const configState = vi.hoisted(() => ({ linkClickTarget: undefined as 'default' | 'kangentic' | undefined }));
@@ -18,7 +20,7 @@ vi.mock('../../src/renderer/stores/config-store', () => ({
 
 import { isLinkOpenGesture, isPlainClick, planLinkActions } from '../../src/renderer/utils/link-open';
 import { createTerminalLinkTargets, readLinkClickTarget } from '../../src/renderer/utils/terminal-links/link-targets';
-import { createTerminalLinkGesture, heldPressAfterReport, LINK_CLICK_DRAG_THRESHOLD_PX } from '../../src/renderer/utils/terminal-links/link-gesture';
+import { createTerminalLinkGesture, heldPressAfterReport, isButtonReport, LINK_CLICK_DRAG_THRESHOLD_PX } from '../../src/renderer/utils/terminal-links/link-gesture';
 import { formatComboSegments } from '../../src/renderer/utils/keybindings';
 import { comboToAccelerator, KEYBINDINGS } from '../../src/shared/keybindings';
 
@@ -180,6 +182,83 @@ describe('heldPressAfterReport', () => {
     const x10Release = '\x1b[M' + '#' + '*' + '%';
     expect(heldPressAfterReport(x10Release, X10_PRESS_ROW_77)).toBeNull();
     expect(heldPressAfterReport(X10_PRESS_ROW_77, X10_PRESS_ROW_77)).toBeNull();
+  });
+});
+
+// The link-click hold keeps back exactly these reports, so a wheel tick or a
+// pointer move over a link must still reach the TUI while a click is decided,
+// and a release must never be read as anything but a button report.
+describe('isButtonReport', () => {
+  it.each([
+    ['SGR left press', '\x1b[<0;10;5M', true],
+    ['SGR left release', '\x1b[<0;10;5m', true],
+    ['SGR right press with ctrl', '\x1b[<18;10;5M', true],
+    ['X10 left press', '\x1b[M' + ' ' + '*' + '%', true],
+    ['X10 release', '\x1b[M' + '#' + '*' + '%', true],
+    ['SGR wheel up', '\x1b[<64;10;5M', false],
+    ['SGR wheel down with ctrl', '\x1b[<81;10;5M', false],
+    ['SGR motion (drift)', '\x1b[<35;10;5M', false],
+    ['SGR drag (left held)', '\x1b[<32;10;5M', false],
+    ['X10 wheel up (byte 96)', '\x1b[M' + '`' + '*' + '%', false],
+    ['X10 motion (byte 67)', '\x1b[M' + 'C' + '*' + '%', false],
+    // Nonstandard: both bits. Held rather than passed, as before the move.
+    ['SGR code with wheel and motion bits', '\x1b[<96;10;5M', true],
+    // Only a synthetic chunk makes one; its bits would wrap through ToInt32.
+    ['SGR code past 255', '\x1b[<4294967360;10;5M', true],
+    ['typed text', 'a', false],
+    ['focus report', '\x1b[I', false],
+    ['two reports joined', '\x1b[<0;10;5M\x1b[<0;10;5m', false],
+    ['SGR report with trailing bytes', '\x1b[<0;10;5Mx', false],
+  ])('%s -> %s', (_name, data, expected) => {
+    expect(isButtonReport(data)).toBe(expected);
+  });
+});
+
+// useTerminal cannot be mounted in the unit tier, so its onData wiring is pinned
+// as source text (the one place `isButtonReport` and `heldPressAfterReport` are
+// joined to the batcher). What a user loses if it goes: a wheel tick or motion
+// report held back while a link click is decided, a held press that never
+// reaches the TUI after a drag, or a round-trip timer that reads no input.
+describe('useTerminal onData wiring (source pin)', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../src/renderer/hooks/useTerminal.ts'), 'utf8');
+  const wiringStart = source.indexOf('linkGesture.onClaimReleased(');
+  const wiringEnd = source.indexOf('terminal.onResize(', wiringStart);
+  const wiring = source.slice(wiringStart, wiringEnd);
+  const onDataStart = wiring.indexOf('terminal.onData(');
+  const onData = wiring.slice(onDataStart);
+
+  it('finds the wiring block', () => {
+    expect(wiringStart).toBeGreaterThan(-1);
+    expect(wiringEnd).toBeGreaterThan(wiringStart);
+    expect(onDataStart).toBeGreaterThan(-1);
+  });
+
+  it('holds only button reports: the hold sits inside an isButtonReport(data) guard', () => {
+    expect(onData).toMatch(
+      /if\s*\(\s*isButtonReport\(\s*data\s*\)\s*\)\s*\{\s*if\s*\(\s*linkGesture\.isClickingLink\(\)\s*\)\s*\{[\s\S]*?heldLinkPress\s*=\s*heldPressAfterReport\(\s*data\s*,\s*heldLinkPress\s*\)\s*;\s*return\s*;\s*\}\s*heldLinkPress\s*=\s*null\s*;\s*\}\s*batcher\.schedule\(\s*data\s*\)/,
+    );
+    // The hold is the only place the press is kept, so no second path can hold a wheel report.
+    expect(onData.match(/heldPressAfterReport\(/g)).toHaveLength(1);
+    expect(onData.match(/isClickingLink\(\)/g)).toHaveLength(1);
+  });
+
+  it('releases the held press through the batcher when the claim is released', () => {
+    const release = wiring.slice(0, onDataStart);
+    expect(release).toMatch(
+      /linkGesture\.onClaimReleased\(\s*\(\)\s*=>\s*\{\s*if\s*\(\s*heldLinkPress\s*===\s*null\s*\)\s*return\s*;\s*batcher\.schedule\(\s*heldLinkPress\s*\)\s*;\s*heldLinkPress\s*=\s*null\s*;\s*\}\s*\)/,
+    );
+  });
+
+  it('stamps the onData report on a single mouse report only', () => {
+    expect(onData).toMatch(
+      /if\s*\(\s*__KANGENTIC_DEV__\s*&&\s*options\.sessionId\s*&&\s*isSingleMouseReport\(\s*data\s*\)\s*\)\s*\{\s*noteScrollLatencyStage\(\s*options\.sessionId\s*,\s*'report'/,
+    );
+  });
+
+  it('stamps the send as a key for a single keystroke and as a mouse for a single mouse report', () => {
+    expect(source).toMatch(
+      /if\s*\(\s*isSingleKeystroke\(\s*payload\s*\)\s*\)\s*\{\s*noteScrollLatencyStage\(\s*probedSessionId\s*,\s*'send'\s*,\s*\{[^}]*input:\s*'key'[^}]*\}\s*\)\s*;\s*\}\s*else\s+if\s*\(\s*isSingleMouseReport\(\s*payload\s*\)\s*\)\s*\{\s*noteScrollLatencyStage\(\s*probedSessionId\s*,\s*'send'\s*,\s*\{[^}]*input:\s*'mouse'[^}]*\}\s*\)/,
+    );
   });
 });
 

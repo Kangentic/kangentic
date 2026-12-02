@@ -1,7 +1,7 @@
 /**
  * Dev-only timer for the renderer's half of a terminal round trip: a wheel
- * tick over a terminal, the mouse report xterm makes of it, the paced write
- * that sends it (or a typed character's write), the output that comes back,
+ * tick over a terminal, the mouse report xterm makes of it, the write that
+ * sends it (or a typed character's write), the output that comes back,
  * xterm's parse of it, and the frame that paints it.
  *
  * A fullscreen agent (Claude Code under `CLAUDE_CODE_NO_FLICKER`) owns
@@ -25,8 +25,11 @@ import { sessionIdOfTerminalTarget } from './terminal-grid-registry';
 /** `wheel`: a DOM wheel event over a session's terminal. `key`: a keydown in a
  *  session's terminal, stamped with the event's own time, when the browser
  *  received the key, so time it waited behind a long frame before any handler
- *  ran counts. `report`: the mouse report xterm made of input. `send`: a paced
- *  report or a keystroke leaving for the pty host. `arrive`: output for the
+ *  ran counts. `report`: the mouse report xterm made of input. `send`: a write
+ *  of exactly one report or one keystroke leaving for the pty host (a burst the
+ *  write batcher joined into one write is neither, on this side or the host's,
+ *  so a fast high-resolution wheel loses those ticks from the pairing).
+ *  `arrive`: output for the
  *  session reaching the renderer. `parsed`: xterm finished parsing a slice of
  *  it. `painted`: the next animation frame after a parse, the frame xterm's own
  *  render was scheduled into. */
@@ -38,9 +41,7 @@ export interface RendererRoundTripEvent {
   sessionId: string;
   stage: RendererRoundTripStage;
   chars?: number;
-  /** `send` only: how long the report waited in the paced queue. */
-  queuedMs?: number;
-  /** `send` only: a paced mouse report, or one typed character or Backspace. */
+  /** `send` only: one mouse report, or one typed character or Backspace. */
   input?: RoundTripInput;
 }
 
@@ -125,7 +126,7 @@ export function armScrollLatencyProbe(durationMs: number): { armedAt: number; ar
 export function noteScrollLatencyStage(
   sessionId: string,
   stage: Exclude<RendererRoundTripStage, 'wheel' | 'key' | 'parsed' | 'painted'>,
-  detail?: { chars?: number; queuedMs?: number; input?: RoundTripInput },
+  detail?: { chars?: number; input?: RoundTripInput },
 ): void {
   if (!__KANGENTIC_DEV__) return;
   const at = performance.now();

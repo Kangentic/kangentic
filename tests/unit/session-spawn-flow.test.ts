@@ -429,7 +429,7 @@ describe('performSpawn - a command too long to type', () => {
     const spawnEnv = vi.mocked(context.host.spawn).mock.calls[0][0].env;
     expect(spawnEnv).toMatchObject({ ANTHROPIC_BASE_URL: 'https://proxy.invalid/v1', CLAUDE_CODE_USE_BEDROCK: '1' });
     // Named to buildSpawnEnv as the shim's own, so its strip of inherited CLAUDE_CODE_* leaks keeps them.
-    const shimSetKeys = vi.mocked(buildSpawnEnv).mock.calls.at(-1)?.[2];
+    const shimSetKeys = vi.mocked(buildSpawnEnv).mock.calls.at(-1)?.[1];
     expect([...(shimSetKeys ?? [])].sort()).toEqual(['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_USE_BEDROCK']);
     // Kept on the row, so a later launch report reads the shim against the same variables.
     expect(context.registry.get('sess-own-variable')?.adapterEnv).toEqual({ PROXY_ROOT: 'https://proxy.invalid' });

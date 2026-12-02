@@ -12,13 +12,13 @@ import { resolveTerminalFontSize, resolveTerminalLineHeight } from '../utils/ter
 import { scheduleFontApply, terminalFontMoved } from '../utils/terminal-font-apply';
 import { copySelectionToClipboard, enableTerminalClipboard, stripOsc52Sequences } from '../utils/terminal-clipboard';
 import { createTerminalLinkHandler } from '../utils/terminal-link-handler';
-import { createTerminalLinkGesture, heldPressAfterReport } from '../utils/terminal-links/link-gesture';
+import { createTerminalLinkGesture, heldPressAfterReport, isButtonReport } from '../utils/terminal-links/link-gesture';
 import { createTerminalLinkTargets, type TerminalLinkBrowser } from '../utils/terminal-links/link-targets';
 import { linkOpensOn, registerTerminalLinks } from '../utils/terminal-links/register-terminal-links';
 import { createWriteBatcher, type WriteBatcher } from '../utils/write-batcher';
 import { createIncomingWriteQueue, writeChunkedToTerminal } from '../utils/incoming-write-queue';
 import { noteScrollLatencyParsed, noteScrollLatencyStage } from '../utils/scroll-latency-probe';
-import { isSingleKeystroke } from '../../shared/round-trip-input';
+import { isSingleKeystroke, isSingleMouseReport } from '../../shared/round-trip-input';
 import { isTerminalParked, onTerminalReveal } from '../utils/parked-terminals';
 import { onTerminalRefocus } from '../utils/focused-terminals';
 import { noteTerminalFocus } from '../utils/dictation-target';
@@ -26,11 +26,9 @@ import { noteTerminalKeydown } from '../utils/terminal-typing';
 import { readViewportLines, registerTerminalCapture, unregisterTerminalCapture, type TerminalCaptureReader } from '../utils/terminal-capture-registry';
 import {
   readSessionScrollRegion,
-  readSessionViewportRows,
   registerDevtoolsTerminal,
   traceTerminalRenderer,
 } from '../utils/terminal-grid-registry';
-import { createRepaintNudge, isUserInputData, isMouseReport, mouseReportLane, type RepaintNudgeController } from '../utils/repaint-nudge';
 import { useKeybinding } from './useKeybinding';
 import { registerMountedTerminal } from '../utils/terminal-mount-registry';
 import { registerTerminalAnchor } from '../utils/terminal-anchor-registry';
@@ -768,9 +766,6 @@ export function useTerminal(options: UseTerminalOptions) {
    *  replay paths the moment a fresh scrollback sample arrives - see the
    *  stale-held-byte note at that call site. */
   const incomingResetRef = useRef<(() => number) | null>(null);
-  /** Post-interaction repaint nudge, owned by the queue effect below but armed
-   *  from initTerminal's onData handler, which is declared above it. */
-  const repaintNudgeRef = useRef<RepaintNudgeController | null>(null);
   const isAtBottomRef = useRef(true);
   /** When true, onData writes are suppressed. Controlled by the caller
    *  (e.g. TerminalTab) to gate PTY output while a loading overlay is shown. */
@@ -1812,25 +1807,22 @@ export function useTerminal(options: UseTerminalOptions) {
     // host avoids N crossings of the process boundary. PTY byte order is
     // preserved for sequential pty.write calls, so concatenation is safe.
     const probedSessionId = options.sessionId;
-    const batcher = createWriteBatcher(
-      (payload) => {
-        // Dev only: a typed character's send, for the keystroke-to-echo timer.
-        // Classified on the payload the host receives, not on each onData, so
-        // two keys joined into one write count as the host counts them.
-        if (__KANGENTIC_DEV__ && probedSessionId && isSingleKeystroke(payload)) {
-          noteScrollLatencyStage(probedSessionId, 'send', { chars: payload.length, queuedMs: 0, input: 'key' });
+    const batcher = createWriteBatcher((payload) => {
+      // Dev only: a typed character's or a mouse report's send, for the
+      // round-trip timers. Classified on the payload the host receives, not on
+      // each onData, so two inputs joined into one write count as the host
+      // counts them: as neither.
+      if (__KANGENTIC_DEV__ && probedSessionId) {
+        if (isSingleKeystroke(payload)) {
+          noteScrollLatencyStage(probedSessionId, 'send', { chars: payload.length, input: 'key' });
+        } else if (isSingleMouseReport(payload)) {
+          noteScrollLatencyStage(probedSessionId, 'send', { chars: payload.length, input: 'mouse' });
         }
-        if (options.sessionId) {
-          window.electronAPI.sessions.write(options.sessionId, payload);
-        }
-      },
-      undefined,
-      undefined,
-      // Dev only: the scroll-latency probe times each paced report's queue wait.
-      __KANGENTIC_DEV__ && probedSessionId
-        ? (data, queuedMs) => noteScrollLatencyStage(probedSessionId, 'send', { chars: data.length, queuedMs, input: 'mouse' })
-        : undefined,
-    );
+      }
+      if (options.sessionId) {
+        window.electronAPI.sessions.write(options.sessionId, payload);
+      }
+    });
     writeBatcherRef.current = batcher;
 
     // Enable Ctrl+C copy (when text selected), Ctrl+V paste, and Ctrl+Enter newline
@@ -1895,15 +1887,15 @@ export function useTerminal(options: UseTerminalOptions) {
       // then, ahead of the first motion report (link-gesture.ts).
       linkGesture.onClaimReleased(() => {
         if (heldLinkPress === null) return;
-        batcher.writePaced(heldLinkPress, undefined);
+        batcher.schedule(heldLinkPress);
         heldLinkPress = null;
       });
       terminal.onData((data) => {
         // The press and release of a click that opens a link are this
         // terminal's, or a TUI that opens links itself opens it a second time.
         // The press is held, not dropped: a plain press may still become a drag.
-        // Wheel and motion reports carry a lane and still go through.
-        if (isMouseReport(data) && mouseReportLane(data) === undefined) {
+        // Wheel and motion reports still go through.
+        if (isButtonReport(data)) {
           if (linkGesture.isClickingLink()) {
             // Both the press and the release stay here. Which of the two this
             // report is, SGR or X10, is `heldPressAfterReport`'s to say.
@@ -1912,43 +1904,10 @@ export function useTerminal(options: UseTerminalOptions) {
           }
           heldLinkPress = null;
         }
-        // Arms the repaint nudge. Any REAL input counts:
-        // wheel-scroll-then-stop is the primary real-world repro of the
-        // missing-rows family, and the keyboard jump (Ctrl+End / Ctrl+Home) is
-        // the secondary one, so neither a wheel-only nor a keys-only trigger
-        // would cover it. But `onData` also carries xterm's own focus and
-        // mouse-motion reports, which are not input at all and would otherwise
-        // self-arm the nudge on every replay - see isUserInputData.
-        if (isUserInputData(data)) repaintNudgeRef.current?.noteInput();
-        // UNWIND(claude-code#83714): revert to plain batcher.schedule(data)
-        // for all input when upstream fixes the fullscreen renderer.
-        // A mouse report must reach the TUI as its OWN small jump. Joined
-        // into one chunk (or read-coalesced from a fast burst - a pipe keeps
-        // no message boundaries), a run of reports becomes one multi-line
-        // jump whose differential frame intermittently splices stale rows
-        // (the missing-entries family). So reports are PACED, not just
-        // unbatched: one write per MOUSE_REPORT_PACE_MS restores the
-        // physical-wheel cadence a native terminal delivers. Wheel reports
-        // additionally carry a direction lane (mouseReportLane) so the
-        // batcher can cap their pending depth (a high-resolution flick
-        // otherwise queues far past the hand stopping) and drop pending
-        // opposite-direction reports on a same-axis, same-modifier reversal;
-        // motion reports carry a self-superseding lane keeping only the
-        // newest position (motion generates at display refresh rate, above
-        // the pace floor's drain rate, and everything queued behind a
-        // motion backlog waits it out); clicks and releases are laneless,
-        // never capped or superseded (teardown flush still drops them like
-        // any pending paced item). The jump each
-        // single report produces is CLAUDE_CODE_SCROLL_SPEED's territory, not
-        // this path's - see write-batcher.ts for the schemes tried and
-        // rejected. Ordering against typed bytes holds.
-        if (isMouseReport(data)) {
-          batcher.writePaced(data, mouseReportLane(data));
-          // Dev only. This stamp dates the report for the wheel-to-report leg;
-          // the queue wait comes from the batcher's own observer.
-          if (__KANGENTIC_DEV__ && options.sessionId) noteScrollLatencyStage(options.sessionId, 'report', { chars: data.length });
-        } else {
-          batcher.schedule(data);
+        batcher.schedule(data);
+        // Dev only. This stamp dates the report for the wheel-to-report leg.
+        if (__KANGENTIC_DEV__ && options.sessionId && isSingleMouseReport(data)) {
+          noteScrollLatencyStage(options.sessionId, 'report', { chars: data.length });
         }
       });
 
@@ -2180,39 +2139,9 @@ export function useTerminal(options: UseTerminalOptions) {
     incomingResetRef.current = () => queue.reset();
     incomingSettledRef.current = () => queue.settled();
 
-    // Post-interaction repaint nudge (see repaint-nudge.ts). Created alongside
-    // the queue so it shares the session's lifetime, and reached from the input
-    // side through a ref because that hook lives in initTerminal.
-    // UNWIND(claude-code#83714): delete this block and the onData noteInput
-    // arm when upstream fixes the fullscreen renderer.
-    const repaintNudge = createRepaintNudge({
-      readGate: () => {
-        const terminal = xtermRef.current;
-        return {
-          altScreen: terminal?.buffer.active.type === 'alternate',
-          focusReportingEnabled: terminal?.modes.sendFocusMode === true,
-          parked: isTerminalParked(sessionId),
-          replayPending: scrollbackPendingRef.current,
-        };
-      },
-      // Dev-gated: the comparison exists to REPORT whether a nudge repaired
-      // anything, and the trace that records it is itself dev-only. Returning
-      // null in production skips the row walk while the nudge still fires.
-      snapshotViewport: () => (__KANGENTIC_DEV__ ? readSessionViewportRows(sessionId) : null),
-      // The rejection is swallowed on purpose: a nudge landing after the bridge
-      // is torn down (window closing, session killed) is a no-op worth exactly
-      // nothing, and letting it float would surface as an unhandled rejection.
-      send: (data) => {
-        void window.electronAPI.sessions.write(sessionId, data).catch(() => {});
-      },
-      trace: (event, detail) => traceTerminalRenderer(sessionId, event, detail),
-    });
-    repaintNudgeRef.current = repaintNudge;
-
     const cleanup = window.electronAPI.sessions.onData((incomingSessionId, data) => {
       if (incomingSessionId !== sessionId) return;
       if (__KANGENTIC_DEV__) noteScrollLatencyStage(sessionId, 'arrive', { chars: data.length });
-      repaintNudge.noteOutput();
       repaintWaitRef.current?.noteOutput(data);
       queue.push(data);
     });
@@ -2226,8 +2155,6 @@ export function useTerminal(options: UseTerminalOptions) {
       // A frame hold belongs to this session's grid; its held output goes with the queue.
       dropFrameHold('session-change');
       queue.reset();
-      repaintNudge.dispose();
-      repaintNudgeRef.current = null;
     };
   }, [options.sessionId, dropFrameHold]);
 

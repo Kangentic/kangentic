@@ -47,9 +47,7 @@ export interface SessionScrollLatency {
   renderer: {
     /** xterm turning a DOM wheel event into a mouse report. */
     wheelToReport: LatencyStats;
-    /** A report waiting in the paced input queue (`write-batcher.ts`). */
-    pacedQueue: LatencyStats;
-    /** A send (a paced mouse report, or a keystroke) to the first output after
+    /** A send (a mouse report, or a keystroke) to the first output after
      *  it: the whole round trip as the renderer sees it. */
     sendToFirstArrival: LatencyStats;
     isolatedSendToFirstArrival: LatencyStats;
@@ -118,7 +116,6 @@ export interface SessionScrollLatency {
   pairing: string;
   /** Medians of each leg, in round-trip order, and the end-to-end median they should add up to. */
   breakdownMs: {
-    pacedQueue: number | null;
     transport: number | null;
     agent: number | null;
     hostFlushWait: number | null;
@@ -360,7 +357,6 @@ function rendererRoundTrips(legs: RendererLegs): Array<RendererRoundTrip | null>
     const parsed = parsedIndex === -1 ? null : legs.parsed[parsedIndex];
     const paintedIndex = parsed === null ? -1 : firstIndexFrom(legs.painted, parsed, false);
     const painted = paintedIndex === -1 ? null : legs.painted[paintedIndex];
-    const reportedAt = send.at - (send.queuedMs ?? 0);
     const keyAt = keyTimes[index];
     return {
       sendAt: send.at,
@@ -369,7 +365,7 @@ function rendererRoundTrips(legs: RendererLegs): Array<RendererRoundTrip | null>
       isolated: nextSend === undefined || nextSend.at > firstArrival.at,
       arrivalToParsed: parsed === null ? null : parsed - frame.at,
       parsedToPainted: parsed === null || painted === null ? null : painted - parsed,
-      reportToPainted: painted === null ? null : painted - reportedAt,
+      reportToPainted: painted === null ? null : painted - send.at,
       keyToSend: keyAt === null ? null : send.at - keyAt,
       keyToPainted: keyAt === null || painted === null ? null : painted - keyAt,
       answerArrivals: answer.length,
@@ -518,7 +514,6 @@ function describe(
   const total = breakdown.reportToPainted;
   if (total === null) return `${sessionId.slice(0, 8)}: no input was answered and painted in the window.`;
   const legs: Array<[string, number | null]> = [
-    ['paced queue', breakdown.pacedQueue],
     ['transport', breakdown.transport],
     ['host flush wait', breakdown.hostFlushWait],
     ['parse', breakdown.rendererParse],
@@ -620,7 +615,6 @@ export function buildScrollLatencyReport(
       : null;
     const rendererStats = {
       wheelToReport: latencyStats(wheelToReport),
-      pacedQueue: latencyStats(present(legs.sends.map((send) => send.queuedMs))),
       sendToFirstArrival: latencyStats(answered.map((trip) => trip.sendToFirstArrival)),
       isolatedSendToFirstArrival: latencyStats(answered.filter((trip) => trip.isolated).map((trip) => trip.sendToFirstArrival)),
       arrivalToParsed: latencyStats(present(answered.map((trip) => trip.arrivalToParsed))),
@@ -640,7 +634,6 @@ export function buildScrollLatencyReport(
       ? hostStats.isolatedAgentResponse.p50Ms ?? hostStats.agentResponse.p50Ms
       : null;
     const breakdownMs = {
-      pacedQueue: rendererStats.pacedQueue.p50Ms,
       transport: transport?.p50Ms ?? null,
       agent: agentMedian,
       hostFlushWait: hostStats?.firstOutputToFlush.p50Ms ?? null,
