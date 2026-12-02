@@ -6,6 +6,7 @@ tags: [git, worktrees, commit, push, pull-requests]
 sources:
   - resource: src/shared/git-work-state.ts
   - resource: src/main/git/work-state.ts
+  - resource: src/main/git/branch-adds-nothing.ts
   - resource: src/main/git-actions/
   - resource: src/main/ipc/handlers/git-actions.ts
   - resource: src/main/shared/temp-text-file.ts
@@ -41,6 +42,22 @@ parsed there either.
 pushes it under another name (`git push origin HEAD:<branch>`), so the upstream count would never
 clear after a push. A merged PR reads as pushed, since a squash or a rebase merge with a deleted
 branch leaves its commits on no remote.
+
+**A branch that adds nothing to its base has nothing to push.** A squash-merged branch keeps its
+commits on no remote, and a merge of the base back into it adds more, so the count never clears.
+When a checkout that is not on its base branch has commits not pushed or ahead of the base, `branchAddsNothing`
+(`src/main/git/branch-adds-nothing.ts`) asks whether its content is already in the base, without a
+fetch: HEAD's tree equals the base's tree or the fork point's tree (the base merged back in), or
+`git merge-tree --write-tree <base> HEAD` gives the base's own tree (a squash merge with nothing
+merged back). A conflict, a missing base or a git older than 2.38 answers no, so a doubtful branch
+keeps its actions. The full check is four git calls, about 330 ms on Windows for a diverged branch
+in this repository, so the answer is kept per pair of base and HEAD commits, and a repeat read costs
+the one `rev-parse` that names them. A conflict or an old git is kept as "adds something" too. The
+answer is `addsNothingToBase`. The counts stay as git reports them, and
+`pushableCommitCount` reads 0 for such a branch, so the not-pushed badge, its tooltip row, the
+line, Push, Publish branch and Create pull request all go away together. Uncommitted files still
+show and still offer Commit, and a commit with real content brings the rest back. The panel header
+reads the same check through `git:branchSummary` (`addsNothing`) and draws the behind count alone.
 
 **The base** is `taskGitBase`: the base the user chose, else the branch the worktree was cut from
 (`resolved_base_branch`), else the project's default. Main and every surface that shows the state

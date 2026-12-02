@@ -157,6 +157,8 @@ test.describe('Changes panel: branch header', () => {
     // Ahead/behind from the same summary: 3 up, 1 down.
     const aheadBehind = surfaceHeader.locator('[data-testid="changes-ahead-behind"]');
     await expect(aheadBehind).toHaveText(/3\s*1/, { timeout: 3000 });
+    // The task has a worktree of its own, so the row names no project folder.
+    await expect(page.locator('[data-testid="changes-project-folder"]')).toHaveCount(0);
 
     // The summary carries a last commit, and the header leaves it out: the
     // History section below already lists it with every other commit.

@@ -79,7 +79,7 @@ msgstr "{activeText} в работе из {runningText} работы агент�
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
 msgstr "{ahead, plural, one {Впереди # задача} few {Впереди # задачи} many {Впереди # задач} other {Впереди # задачи}}"
 
-#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
 #, fuzzy
 msgid "{ahead} ahead, {behind} behind base branch"
 msgstr "Опережает базовую ветвь на {ahead}, отстаёт на {behind}"
@@ -88,6 +88,11 @@ msgstr "Опережает базовую ветвь на {ahead}, отстаё�
 #, fuzzy
 msgid "{automationCount, plural, one {# automation runs here} other {# automations run here}}"
 msgstr "{automationCount, plural, one {Здесь выполняется # автоматизация} few {Здесь выполняются # автоматизации} many {Здесь выполняется # автоматизаций} other {Здесь выполняется # автоматизации}}"
+
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
+#, fuzzy
+msgid "{behind} behind base branch"
+msgstr "Отстаёт от базовой ветви на {behind}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -385,11 +390,6 @@ msgstr "{statusLabel}: {filePath}"
 #, fuzzy
 msgid "{subagentName} subagent"
 msgstr "Субагент {subagentName}"
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-#, fuzzy
-msgid "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
-msgstr "Опережает базовую ветвь на {surfaceHeaderAhead}, отстает на {surfaceHeaderBehind}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -2936,6 +2936,11 @@ msgctxt "placement option"
 msgid "Project"
 msgstr "Проект"
 
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
+#, fuzzy
+msgid "Project folder"
+msgstr "Папка проекта"
+
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
 msgid "Project Folder Not Found"
@@ -3901,6 +3906,11 @@ msgstr "У этой задачи нет истории диалога"
 #, fuzzy
 msgid "This task has no conversation history."
 msgstr "У этой задачи нет истории диалога."
+
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
+#, fuzzy
+msgid "This task has no worktree of its own"
+msgstr "У этой задачи нет собственного рабочего дерева"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
