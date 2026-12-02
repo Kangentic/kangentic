@@ -23,6 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IPC } from '../../src/shared/ipc-channels';
+import type { RemoteGitRunner } from '../../src/main/git/remote-git';
 import { reportedFailures, reportedText, type ReportedFailure } from './helpers/reported-failures';
 
 const reportHandledError = vi.hoisted(() => vi.fn());
@@ -428,7 +429,11 @@ describe('Command Terminal browser cleanup', () => {
 // The project's MCP config file
 // ---------------------------------------------------------------------------
 
-describe('project MCP config', () => {
+// Each case imports the projects handler module cold (`vi.resetModules`), which
+// alone takes about 2.5 s and passed the default 5 s with other files running.
+// A timed-out case's import finished into the next case and its report landed
+// there, so one slow import failed two tests.
+describe('project MCP config', { timeout: 30_000 }, () => {
   async function loadSync(unlinkError: NodeJS.ErrnoException | null, writeError: Error | null) {
     installMocks({
       'node:fs': () => {
@@ -674,6 +679,71 @@ describe('System handlers', () => {
     // git's stderr only: stdout, which can hold file text, never rides along.
     expect((rejection as Error).message).not.toContain(USER_TEXT);
     expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  // Sentry DESKTOP-67's second cause: the project's folder on its SSH host is a plain
+  // folder. `isProjectGitRepo` says yes for every remote project, so git is asked.
+  const NOT_A_REPOSITORY = 'fatal: not a git repository (or any of the parent directories): .git\n';
+
+  it('opens the picker empty and reports nothing for a remote project whose host folder has no repository', async () => {
+    const projectFolder = makeTemporaryFolder('kangentic-branches-');
+    const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
+    // The real resolver, WorktreeManager and git client: the host's answer becomes the
+    // GitCommandError through the same chain production runs.
+    const { setRemoteGitResolver } = await import('../../src/main/git/remote-git');
+    const runner: Pick<RemoteGitRunner, 'run'> = {
+      run: vi.fn(async () => ({ code: 128, stdout: Buffer.alloc(0), stderr: NOT_A_REPOSITORY })),
+    };
+    // Only `run` is reached on this path; the cast fills the rest of the interface.
+    setRemoteGitResolver((directory) => (directory === projectFolder ? (runner as RemoteGitRunner) : null));
+    try {
+      await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
+
+      expect(runner.run).toHaveBeenCalled();
+      expect(reportHandledError).not.toHaveBeenCalled();
+    } finally {
+      setRemoteGitResolver(null);
+    }
+  });
+
+  it('still reports a remote project whose host git fails for any other reason than no repository', async () => {
+    const projectFolder = makeTemporaryFolder('kangentic-branches-');
+    const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
+    const { setRemoteGitResolver } = await import('../../src/main/git/remote-git');
+    const runner: Pick<RemoteGitRunner, 'run'> = {
+      run: vi.fn(async () => ({ code: 128, stdout: Buffer.alloc(0), stderr: 'fatal: something else went wrong\n' })),
+    };
+    setRemoteGitResolver((directory) => (directory === projectFolder ? (runner as RemoteGitRunner) : null));
+    try {
+      await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
+
+      expect(runner.run).toHaveBeenCalled();
+      expectOnlyStepReport('system', 'branch_list', 'GitCommandError');
+    } finally {
+      setRemoteGitResolver(null);
+    }
+  });
+
+  it('still reports git calling a local project\'s folder no repository, since its own check saw a .git', async () => {
+    const projectFolder = makeTemporaryFolder('kangentic-branches-');
+    installMocks({
+      '../../src/main/git/worktree-manager': () => ({
+        WorktreeManager: class {
+          async listBranchChoices(): Promise<never> {
+            const { GitCommandError } = await import('../../src/main/git/git-command-error');
+            throw new GitCommandError({ stdout: '', stderr: NOT_A_REPOSITORY, exitCode: 128 });
+          }
+          static withGitLock = vi.fn();
+        },
+      }),
+      '../../src/main/git/git-checks': () => ({ isGitRepo: vi.fn(() => true), isProjectGitRepo: vi.fn(() => true) }),
+    });
+    const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
+
+    await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
+
+    expectOnlyStepReport('system', 'branch_list', 'GitCommandError');
+    expect(stepReports()[0].tags).toMatchObject({ git_cause: 'not_a_repository' });
   });
 
   it('lists the branches and reports nothing when git answers', async () => {

@@ -9,7 +9,8 @@ import { resolveRefForDisplay } from '../../git/base-ref';
 import type { GitResolveRefResult } from '../../../shared/types';
 import { gitFetchScheduler } from '../../git/git-fetch-scheduler';
 import { isGitRepo, isProjectGitRepo } from '../../git/git-checks';
-import { dubiousOwnershipRefusalText } from '../../git/git-command-error';
+import { dubiousOwnershipRefusalText, isNotARepositoryError } from '../../git/git-command-error';
+import { remoteGitRunnerFor } from '../../git/remote-git';
 import { deepMergeConfig } from '../../../shared/object-utils';
 import { getProjectDb } from '../../db/database';
 import { HandoffRepository } from '../../db/repositories/handoff-repository';
@@ -762,6 +763,11 @@ export function registerSystemHandlers(context: IpcContext): void {
       const worktreeManager = new WorktreeManager(projectPath);
       return await worktreeManager.listBranchChoices();
     } catch (error) {
+      // A remote project's folder on its host may be a plain folder with no repository.
+      // `isProjectGitRepo` cannot see that from here, so git's answer is the host's form
+      // of the `.git` gate above: no branches, nothing to report (Sentry DESKTOP-67). A
+      // local project keeps reporting, since there the gate saw a `.git` git then rejected.
+      if (remoteGitRunnerFor(projectPath) !== null && isNotARepositoryError(error)) return [];
       // The reporter skips a host that is unreachable and a folder git does not trust.
       handlerStepReporter.report(error, { tags: { area: 'system', step: 'branch_list' } });
       // git refuses every command in a folder another user owns (Sentry DESKTOP-67), so
