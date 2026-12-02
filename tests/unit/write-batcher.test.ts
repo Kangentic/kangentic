@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createWriteBatcher } from '../../src/renderer/utils/write-batcher';
+import { isSingleKeystroke, isSingleMouseReport } from '../../src/shared/round-trip-input';
 
 /** Wait for all pending microtasks to drain. */
 const drainMicrotasks = () => new Promise<void>((resolve) => queueMicrotask(resolve));
@@ -85,6 +86,29 @@ describe('createWriteBatcher', () => {
 
     // The scheduled microtask fires but finds an empty queue, so no second write.
     expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not pace mouse reports: a burst joins into one write that is not a single report, a lone one stays single', async () => {
+    const writes: string[] = [];
+    const batcher = createWriteBatcher((payload) => writes.push(payload));
+    const wheelUp = '\x1b[<64;10;5M';
+
+    // A fast high-resolution wheel: three reports in one tick.
+    batcher.schedule(wheelUp);
+    batcher.schedule(wheelUp);
+    batcher.schedule(wheelUp);
+    await drainMicrotasks();
+
+    expect(writes).toEqual([wheelUp + wheelUp + wheelUp]);
+    // The dev send stamp keys on this: a joined burst is neither a single report nor a keystroke.
+    expect(isSingleMouseReport(writes[0])).toBe(false);
+    expect(isSingleKeystroke(writes[0])).toBe(false);
+
+    batcher.schedule(wheelUp);
+    await drainMicrotasks();
+
+    expect(writes).toHaveLength(2);
+    expect(isSingleMouseReport(writes[1])).toBe(true);
   });
 
   it('preserves chunk order across the concatenated payload', async () => {
