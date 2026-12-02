@@ -36,8 +36,9 @@ msgid "{label} has started. Removing the link changes nothing."
 msgstr "{label} 已開始。移除連結不會有任何改變。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is already in a workflow."
-msgstr ""
+msgstr "{label} 已在工作流程中。"
 
 #: src/shared/workflow-refusals.ts
 msgid "{label} is done and stays with its workflow."
@@ -48,8 +49,9 @@ msgid "{label} is done. Its plan approval can no longer change."
 msgstr "{label} 已完成。其計畫核准已無法再變更。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is done. Only a task not yet in Done can join a workflow."
-msgstr ""
+msgstr "{label} 已完成。只有尚未進入「完成」的任務能加入工作流程。"
 
 #: src/shared/workflow-refusals.ts
 msgid "{label} is done. Removing the link changes nothing."
@@ -405,8 +407,9 @@ msgid "Git branch name (empty if the task has none)."
 msgstr "Git 分支名稱（任務沒有分支時為空白）。"
 
 #: src/shared/background-call-jobs.ts
+#, fuzzy
 msgid "Git drafts"
-msgstr ""
+msgstr "Git 草稿"
 
 #: src/shared/automation-manifest.ts
 msgid "Give up after"

@@ -8,17 +8,20 @@ msgstr ""
 "Language: cs\n"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid ", then "
-msgstr ""
+msgstr ", pak "
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "! at the very start: not. The row runs only when the last line does not match."
-msgstr ""
+msgstr "! na úplném začátku: negace. Pravidlo se spustí, jen když poslední řádek neodpovídá."
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #: src/renderer/components/dialogs/task-detail/useAttachments.ts
+#, fuzzy
 msgid "\"{fileName}\" could not be read."
-msgstr ""
+msgstr "„{fileName}“ nelze načíst."
 
 #: src/renderer/components/dialogs/task-detail/useAttachments.ts
 #, fuzzy
@@ -67,8 +70,9 @@ msgid "{0} does not exist on {1}."
 msgstr "{0} na hostiteli {1} neexistuje."
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{activeText} working, out of {runningText} with an agent running"
-msgstr ""
+msgstr "{activeText} práce z {runningText} s běžícím agentem"
 
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
@@ -96,20 +100,24 @@ msgid "{columnName} runs {maxAgents, plural, one {one agent} other {# agents}} a
 msgstr "{maxAgents, plural, one {{columnName} spouští jednoho agenta najednou} few {{columnName} spouští # agenty najednou} many {{columnName} spouští # agenta najednou} other {{columnName} spouští # agentů najednou}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: active, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: aktivní, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: no agent, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: bez agenta, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: waiting on an approval, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: čeká na schválení, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: waiting on you, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: čeká na vás, {lengthText}"
 
 #: src/renderer/components/dialogs/board-manager/AddAutomationPicker.tsx
 #, fuzzy
@@ -137,8 +145,9 @@ msgid "{commitCount, plural, one {# commit for this task} other {# commits for t
 msgstr "{commitCount, plural, one {# commit pro tento úkol} few {# commity pro tento úkol} many {# commitu pro tento úkol} other {# commitů pro tento úkol}}"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "{commitCount, plural, one {# commit not pushed} other {# commits not pushed}}"
-msgstr ""
+msgstr "{commitCount, plural, one {# neodeslaný commit} few {# neodeslané commity} many {# neodeslaného commitu} other {# neodeslaných commitů}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesHistorySection.tsx
 #, fuzzy
@@ -146,8 +155,9 @@ msgid "{commitCount, plural, one {# commit on this branch} other {# commits on t
 msgstr "{commitCount, plural, one {# commit v této větvi} few {# commity v této větvi} many {# commitu v této větvi} other {# commitů v této větvi}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{commitCount, plural, one {# local commit} other {# local commits}}"
-msgstr ""
+msgstr "{commitCount, plural, one {# místní commit} few {# místní commity} many {# místního commitu} other {# místních commitů}}"
 
 #: src/renderer/components/dialogs/ModelCombobox.tsx
 #, fuzzy
@@ -160,20 +170,24 @@ msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}
 msgstr "{count, plural, one {# volání nástroje, podle nástrojů} few {# volání nástrojů, podle nástrojů} many {# volání nástrojů, podle nástrojů} other {# volání nástrojů, podle nástrojů}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{count, plural, one {Stage # file} other {Stage # files}}"
-msgstr ""
+msgstr "{count, plural, one {Připravit # soubor} few {Připravit # soubory} many {Připravit # souboru} other {Připravit # souborů}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{count, plural, one {Unstage # file} other {Unstage # files}}"
-msgstr ""
+msgstr "{count, plural, one {Zrušit přípravu # souboru} few {Zrušit přípravu # souborů} many {Zrušit přípravu # souboru} other {Zrušit přípravu # souborů}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{elapsedText}, {startedText} to {endedText}"
-msgstr ""
+msgstr "{elapsedText}, od {startedText} do {endedText}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{fileCount, plural, one {# changed file} other {# changed files}}"
-msgstr ""
+msgstr "{fileCount, plural, one {# změněný soubor} few {# změněné soubory} many {# změněného souboru} other {# změněných souborů}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -181,12 +195,14 @@ msgid "{fileCount, plural, one {# file} other {# files}}"
 msgstr "{fileCount, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "{fileCount, plural, one {# file} other {# files}} on {branch}"
-msgstr ""
+msgstr "{fileCount, plural, one {# soubor ve větvi {branch}} few {# soubory ve větvi {branch}} many {# souboru ve větvi {branch}} other {# souborů ve větvi {branch}}}"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "{fileCount, plural, one {# uncommitted file} other {# uncommitted files}}"
-msgstr ""
+msgstr "{fileCount, plural, one {# necommitnutý soubor} few {# necommitnuté soubory} many {# necommitnutého souboru} other {# necommitnutých souborů}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -209,8 +225,9 @@ msgid "{filteredCount} of {archivedTotalCount, plural, one {# task} other {# tas
 msgstr "{archivedTotalCount, plural, one {{filteredCount} z # úkolu} few {{filteredCount} z # úkolů} many {{filteredCount} z # úkolu} other {{filteredCount} z # úkolů}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgid "{lead}. Active {activeText}, waiting {waitingText}"
-msgstr ""
+msgstr "{lead}. Aktivní {activeText}, čekání {waitingText}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -258,28 +275,34 @@ msgid "{oldPath} to {newPath}"
 msgstr "{oldPath} na {newPath}"
 
 #: src/renderer/components/dialogs/DescriptionLimitNote.tsx
+#, fuzzy
 msgid "{overage, plural, one {# character over the limit} other {# characters over the limit}}"
-msgstr ""
+msgstr "{overage, plural, one {# znak nad limit} few {# znaky nad limit} many {# znaku nad limit} other {# znaků nad limit}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "{passedCount} passed"
-msgstr ""
+msgstr "Úspěšné: {passedCount}"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "{patterns}: {rule}."
-msgstr ""
+msgstr "{patterns}: {rule}."
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "{pendingName} goes back to its staged version. This can't be undone."
-msgstr ""
+msgstr "Soubor {pendingName} se vrátí do připravené verze. Tuto akci nelze vrátit zpět."
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "{pendingName} goes back to the last commit. This can't be undone."
-msgstr ""
+msgstr "Soubor {pendingName} se vrátí do stavu posledního commitu. Tuto akci nelze vrátit zpět."
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "{pendingName} is a new file, so it is deleted. This can't be undone."
-msgstr ""
+msgstr "{pendingName} je nový soubor, proto bude odstraněn. Tuto akci nelze vrátit zpět."
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -298,12 +321,14 @@ msgid "{position} of {total}"
 msgstr "{position} z {total}"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "{prFixCount, plural, one {# problem on the PR} other {# problems on the PR}}"
-msgstr ""
+msgstr "{prFixCount, plural, one {# problém v PR} few {# problémy v PR} many {# problému v PR} other {# problémů v PR}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "{prFixes, plural, one {# problem on the PR} other {# problems on the PR}}"
-msgstr ""
+msgstr "{prFixes, plural, one {# problém v PR} few {# problémy v PR} many {# problému v PR} other {# problémů v PR}}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -347,8 +372,9 @@ msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount} z {totalCount}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{stagedCount} of {changedCount, plural, one {# file staged} other {# files staged}}"
-msgstr ""
+msgstr "{changedCount, plural, one {Připraveno {stagedCount} z # souboru} few {Připraveno {stagedCount} z # souborů} many {Připraveno {stagedCount} z # souboru} other {Připraveno {stagedCount} z # souborů}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -366,12 +392,14 @@ msgid "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
 msgstr "{surfaceHeaderAhead} napřed, {surfaceHeaderBehind} pozadu oproti základní větvi"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
-msgstr ""
+msgstr "{targetCount, plural, one {Připravit # soubor} few {Připravit # soubory} many {Připravit # souboru} other {Připravit # souborů}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "{targetCount, plural, one {Unstage # file} other {Unstage # files}}"
-msgstr ""
+msgstr "{targetCount, plural, one {Zrušit přípravu # souboru} few {Zrušit přípravu # souborů} many {Zrušit přípravu # souboru} other {Zrušit přípravu # souborů}}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -379,20 +407,24 @@ msgid "{taskCount, plural, one {Move or delete its task first.} other {Move or d
 msgstr "{taskCount, plural, one {Nejprve přesuňte nebo smažte jeho úlohu.} few {Nejprve přesuňte nebo smažte všechny # úlohy.} many {Nejprve přesuňte nebo smažte všechny úlohy (#).} other {Nejprve přesuňte nebo smažte všech # úloh.}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: active, {lengthText}"
-msgstr ""
+msgstr "{timeText}: aktivní, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: no agent, {lengthText}"
-msgstr ""
+msgstr "{timeText}: bez agenta, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: waiting on an approval, {lengthText}"
-msgstr ""
+msgstr "{timeText}: čeká na schválení, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: waiting on you, {lengthText}"
-msgstr ""
+msgstr "{timeText}: čeká na vás, {lengthText}"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -425,49 +457,60 @@ msgid "{viewedCount} of {fileCount, plural, one {# file viewed} other {# files v
 msgstr "{fileCount, plural, one {Zobrazeno {viewedCount} z # souboru} few {Zobrazeno {viewedCount} z # souborů} many {Zobrazeno {viewedCount} z # souboru} other {Zobrazeno {viewedCount} z # souborů}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{waitingText} waiting on you"
-msgstr ""
+msgstr "{waitingText} čekání na vás"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{waitingText} waiting on you, {approvalText} of it on an approval"
-msgstr ""
+msgstr "{waitingText} čekání na vás, z toho {approvalText} na schválení"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "*: any text. Use it anywhere. Without one, a pattern must match the whole line."
-msgstr ""
+msgstr "*: libovolný text. Použijte ho kdekoli. Bez něj musí vzor odpovídat celému řádku."
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "#{number} is open on its host."
-msgstr ""
+msgstr "#{number} je otevřen na svém hostiteli."
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgid "<0>{headBranch}</0> into <1/>"
-msgstr ""
+msgstr "<0>{headBranch}</0> do <1/>"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>Any case.</0> Punctuation is ignored too, so \"READY for review.\" matches."
-msgstr ""
+msgstr "<0>Na velikosti písmen nezáleží.</0> Interpunkce se také ignoruje, takže „READY for review.“ odpovídá."
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>Any text.</0> Use it anywhere. Without one, a pattern must match the whole line."
-msgstr ""
+msgstr "<0>Libovolný text.</0> Použijte ho kdekoli. Bez něj musí vzor odpovídat celému řádku."
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>Not.</0> At the very start, the row runs only when the last line does not match."
-msgstr ""
+msgstr "<0>Negace.</0> Na úplném začátku: pravidlo se spustí, jen když poslední řádek neodpovídá."
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>One per line.</0> Runs on any plain line, never on a ! line."
-msgstr ""
+msgstr "<0>Jeden na řádek.</0> Spustí se na libovolném běžném řádku, nikdy na řádku s !."
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "A folder inside your home on the host, such as ~/code/api"
-msgstr ""
+msgstr "Složka ve vašem domovském adresáři na hostiteli, například ~/code/api"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "A git action is running"
-msgstr ""
+msgstr "Probíhá akce gitu"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 #, fuzzy
@@ -490,19 +533,22 @@ msgid "Action"
 msgstr "Akce"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgctxt "column header"
 msgid "Active"
-msgstr ""
+msgstr "Aktivní"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Active"
-msgstr ""
+msgstr "Aktivní"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgctxt "route timeline legend"
 msgid "Active {activeText}"
-msgstr ""
+msgstr "Aktivní {activeText}"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -516,8 +562,9 @@ msgid "Add column"
 msgstr "Přidat sloupec"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Add condition"
-msgstr ""
+msgstr "Přidat podmínku"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -576,9 +623,10 @@ msgid "Agent"
 msgstr "Agent"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition group"
 msgid "Agent"
-msgstr ""
+msgstr "Agent"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -629,12 +677,14 @@ msgid "Already used on this column."
 msgstr "V tomto sloupci už použito."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off to let the column's own message go first."
-msgstr ""
+msgstr "Vždy první a nelze ji odstranit; vypněte ji, aby šla jako první vlastní zpráva sloupce."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "An agent checks your statement"
-msgstr ""
+msgstr "Agent ověří vaše tvrzení"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -642,8 +692,9 @@ msgid "An alternate set of per-column agent, model, and effort settings"
 msgstr "Alternativní sada nastavení agenta, modelu a úsilí pro jednotlivé sloupce"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "An Automation agent reads this statement against the turn and answers yes or no, after the variables are filled in."
-msgstr ""
+msgstr "Po doplnění proměnných agent automatizace porovná toto tvrzení s tahem a odpoví ano, nebo ne."
 
 #: src/renderer/components/dialogs/IconPickerDialog.tsx
 #, fuzzy
@@ -651,8 +702,9 @@ msgid "Another column uses this icon"
 msgstr "Tuto ikonu používá jiný sloupec"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Any case. Punctuation is ignored too."
-msgstr ""
+msgstr "Na velikosti písmen nezáleží. Interpunkce se také ignoruje."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -672,9 +724,10 @@ msgid "Archived"
 msgstr "Archivováno"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Artifacts"
-msgstr ""
+msgstr "Artefakty"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -709,8 +762,9 @@ msgid "automations on {savedAutomationColumns, plural, one {# column} other {# c
 msgstr "{savedAutomationColumns, plural, one {automatizace u # sloupce} few {automatizace u # sloupců} many {automatizace u # sloupce} other {automatizace u # sloupců}}"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Available when the agent finishes its turn"
-msgstr ""
+msgstr "Dostupné, až agent dokončí svůj tah"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -743,12 +797,14 @@ msgid "Base branch: {displayBranch}"
 msgstr "Základní větev: {displayBranch}"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Base commit: {baseCommitSha}"
-msgstr ""
+msgstr "Základní commit: {baseCommitSha}"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Base tag: {displayBranch}"
-msgstr ""
+msgstr "Základní tag: {displayBranch}"
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
@@ -810,17 +866,20 @@ msgid "Branch"
 msgstr "Větev"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Branch not published"
-msgstr ""
+msgstr "Větev není publikovaná"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Browse"
-msgstr ""
+msgstr "Procházet"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Built-in"
-msgstr ""
+msgstr "Vestavěná"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -846,8 +905,9 @@ msgid "Can't fast-forward"
 msgstr "Nelze provést fast-forward"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Can't pull from {baseBranch}"
-msgstr ""
+msgstr "Nelze provést pull z {baseBranch}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -902,12 +962,14 @@ msgid "Changes are open in their own window"
 msgstr "Změny jsou otevřené ve vlastním okně"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Checking <0>{trimmedQuery}</0>..."
-msgstr ""
+msgstr "Kontrola <0>{trimmedQuery}</0>..."
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Choose"
-msgstr ""
+msgstr "Vybrat"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -961,8 +1023,9 @@ msgid "Close dropdown"
 msgstr "Zavřít rozevírací seznam"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Close find"
-msgstr ""
+msgstr "Zavřít hledání"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #, fuzzy
@@ -1079,13 +1142,15 @@ msgstr "Příkazy"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Commit"
-msgstr ""
+msgstr "Commitnout"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Commit changes"
-msgstr ""
+msgstr "Commitnout změny"
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphSvg.tsx
 #, fuzzy
@@ -1093,8 +1158,9 @@ msgid "Commit graph"
 msgstr "Graf commitů"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
+#, fuzzy
 msgid "Commit..."
-msgstr ""
+msgstr "Commit..."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
@@ -1155,12 +1221,14 @@ msgid "Confirm"
 msgstr "Potvrdit"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Conflicts with {base}"
-msgstr ""
+msgstr "Konflikty s {base}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Conflicts with the base branch"
-msgstr ""
+msgstr "Konflikty se základní větví"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -1260,12 +1328,14 @@ msgstr "Úlohu nelze archivovat"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #: src/renderer/components/dialogs/task-detail/useAttachments.ts
+#, fuzzy
 msgid "Couldn't attach file"
-msgstr ""
+msgstr "Soubor se nepodařilo připojit"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Couldn't commit"
-msgstr ""
+msgstr "Commit se nezdařil"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy
@@ -1273,8 +1343,9 @@ msgid "Couldn't compress image"
 msgstr "Obrázek nelze komprimovat"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Couldn't create pull request"
-msgstr ""
+msgstr "Pull request se nepodařilo vytvořit"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #, fuzzy
@@ -1292,8 +1363,9 @@ msgid "Couldn't delete \"{deletedColumnName}\": {reasonText}"
 msgstr "Nelze smazat „{deletedColumnName}“: {reasonText}"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Couldn't discard changes"
-msgstr ""
+msgstr "Změny se nepodařilo zahodit"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -1311,12 +1383,14 @@ msgid "Couldn't open file diff"
 msgstr "Rozdíl souboru nelze otevřít"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Couldn't pull"
-msgstr ""
+msgstr "Pull se nezdařil"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Couldn't push"
-msgstr ""
+msgstr "Push se nezdařil"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -1369,12 +1443,14 @@ msgid "Couldn't save task"
 msgstr "Úkol nelze uložit"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "Couldn't send the comment"
-msgstr ""
+msgstr "Komentář se nepodařilo odeslat"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "Couldn't send the failed checks"
-msgstr ""
+msgstr "Neúspěšné kontroly se nepodařilo odeslat"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -1382,8 +1458,9 @@ msgid "Couldn't send to backlog"
 msgstr "Nelze přesunout do backlogu"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Couldn't stage changes"
-msgstr ""
+msgstr "Změny se nepodařilo připravit"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -1391,8 +1468,9 @@ msgid "Couldn't switch branch"
 msgstr "Větev nelze přepnout"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Couldn't unstage changes"
-msgstr ""
+msgstr "Přípravu změn se nepodařilo zrušit"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1407,12 +1485,14 @@ msgstr "Vytvořit"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Create pull request"
-msgstr ""
+msgstr "Vytvořit pull request"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
+#, fuzzy
 msgid "Create pull request..."
-msgstr ""
+msgstr "Vytvořit pull request..."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1532,8 +1612,9 @@ msgid "Diff scope"
 msgstr "Rozsah rozdílů"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Directory"
-msgstr ""
+msgstr "Adresář"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
@@ -1543,12 +1624,14 @@ msgid "Discard"
 msgstr "Zahodit"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Discard changes to {pendingName}?"
-msgstr ""
+msgstr "Zahodit změny v souboru {pendingName}?"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Discard changes..."
-msgstr ""
+msgstr "Zahodit změny..."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
@@ -1580,29 +1663,35 @@ msgid "Double-click to reset"
 msgstr "Dvojitým kliknutím obnovíte"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgid "Draft a description"
-msgstr ""
+msgstr "Navrhnout popis"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Draft again"
-msgstr ""
+msgstr "Navrhnout znovu"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgid "Draft commit or PR text"
-msgstr ""
+msgstr "Návrh textu commitu nebo PR"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgctxt "pull request state"
 msgid "Draft PR"
-msgstr ""
+msgstr "Koncept PR"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgid "Drafting a description..."
-msgstr ""
+msgstr "Navrhování popisu..."
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Drafting a message..."
-msgstr ""
+msgstr "Navrhování zprávy..."
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #, fuzzy
@@ -1709,8 +1798,9 @@ msgid "Ended"
 msgstr "Ukončeno"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Enter"
-msgstr ""
+msgstr "Enter"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -1719,17 +1809,20 @@ msgid "Error"
 msgstr "Chyba"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Evaluation"
-msgstr ""
+msgstr "Vyhodnocení"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Examples"
-msgstr ""
+msgstr "Příklady"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Examples: {examples}"
-msgstr ""
+msgstr "Příklady: {examples}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
@@ -1809,8 +1902,9 @@ msgid "Filter files..."
 msgstr "Filtrovat soubory..."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "Hledat v terminálu"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -1871,8 +1965,9 @@ msgstr "Řetězec předání"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "Held for the next agent"
-msgstr ""
+msgstr "Uloženo pro dalšího agenta"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1915,8 +2010,9 @@ msgid "History: {historyFileName}"
 msgstr "Historie: {historyFileName}"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "How Evaluation works"
-msgstr ""
+msgstr "Jak funguje vyhodnocení"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
@@ -1970,8 +2066,9 @@ msgid "Image sent at lower quality"
 msgstr "Obrázek odeslán v nižší kvalitě"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "In a git repository, each task gets its own worktree on the host. Otherwise tasks share the folder."
-msgstr ""
+msgstr "V úložišti git dostane každá úloha na hostiteli vlastní pracovní strom. Jinak úlohy sdílejí složku."
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedChangesEmpty.tsx
 #, fuzzy
@@ -2045,9 +2142,10 @@ msgid "Labels"
 msgstr "Štítky"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Labels"
-msgstr ""
+msgstr "Štítky"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
@@ -2071,9 +2169,10 @@ msgid "Loading icons"
 msgstr "Načítání ikon"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgctxt "a branch only this machine has"
 msgid "local"
-msgstr ""
+msgstr "místní"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -2118,21 +2217,25 @@ msgid "Maximum runs"
 msgstr "Maximální počet spuštění"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Message"
-msgstr ""
+msgstr "Zpráva"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgctxt "commit message"
 msgid "Message"
-msgstr ""
+msgstr "Zpráva"
 
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+#, fuzzy
 msgid "Message the agent"
-msgstr ""
+msgstr "Napište agentovi"
 
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+#, fuzzy
 msgid "Message the agent about the picked lines"
-msgstr ""
+msgstr "Napište agentovi o vybraných řádcích"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -2197,8 +2300,9 @@ msgid "Name, description, color, and icon are shared by every profile. Switch to
 msgstr "Název, popis, barva a ikona jsou společné pro všechny profily. Pro jejich úpravu přepněte na Výchozí."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Needs an Automation agent."
-msgstr ""
+msgstr "Vyžaduje agenta automatizace."
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -2251,9 +2355,10 @@ msgid "No active session. Drag this task into a column that starts an agent."
 msgstr "Žádná aktivní relace. Přetáhněte tento úkol do sloupce, který spouští agenta."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgctxt "route timeline legend"
 msgid "No agent {noAgentText}"
-msgstr ""
+msgstr "Bez agenta {noAgentText}"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2261,8 +2366,9 @@ msgid "No agent CLI detected yet"
 msgstr "Zatím nebylo zjištěno žádné CLI agenta"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "No agent for {lengthText}, {fromText} to {toText}"
-msgstr ""
+msgstr "Bez agenta {lengthText}, od {fromText} do {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2335,8 +2441,9 @@ msgid "No files changed"
 msgstr "Žádné změněné soubory"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "No folders here."
-msgstr ""
+msgstr "Nejsou zde žádné složky."
 
 #: src/renderer/components/dialogs/FontCombobox.tsx
 #, fuzzy
@@ -2399,8 +2506,9 @@ msgid "No profiles yet - create one in Edit Columns"
 msgstr "Zatím žádné profily – vytvořte je v Úpravě sloupců"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "No pull request"
-msgstr ""
+msgstr "Žádný pull request"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -2429,8 +2537,9 @@ msgid "None is available for this repository."
 msgstr "Pro toto úložiště není žádný k dispozici."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Not a branch, tag or commit SHA"
-msgstr ""
+msgstr "Není větev, tag ani SHA commitu"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -2473,8 +2582,9 @@ msgid "Nothing runs at a turn end in {terminalName}."
 msgstr "Na konci tahu v {terminalName} se nic nespustí."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Nothing to pull"
-msgstr ""
+msgstr "Není co stáhnout"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -2492,8 +2602,9 @@ msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one 
 msgstr "{exitBudgetSeconds, plural, one {Při odchodu ze sloupce mají jeho automatizace celkem # sekundu. Delší práci dejte na vstup.} few {Při odchodu ze sloupce mají jeho automatizace celkem # sekundy. Delší práci dejte na vstup.} many {Při odchodu ze sloupce mají jeho automatizace celkem # sekundy. Delší práci dejte na vstup.} other {Při odchodu ze sloupce mají jeho automatizace celkem # sekund. Delší práci dejte na vstup.}}"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "On task enter, a task's first agent only"
-msgstr ""
+msgstr "Při vstupu úlohy, jen první agent úlohy"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -2507,8 +2618,9 @@ msgid "One at a time"
 msgstr "Po jednom"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "One pattern per line. Runs on any plain line, never on a ! line."
-msgstr ""
+msgstr "Jeden vzor na řádek. Spustí se na libovolném běžném řádku, nikdy na řádku s !."
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2516,8 +2628,9 @@ msgid "Only one agent CLI detected - install another to choose"
 msgstr "Zjištěno jen jedno CLI agenta – pro výběr nainstalujte další"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Only the first folders are shown. Type the rest in the Directory field."
-msgstr ""
+msgstr "Zobrazují se jen první složky. Zbytek zadejte do pole Adresář."
 
 #: src/renderer/components/dialogs/board-manager/ProfileNameDialog.tsx
 #, fuzzy
@@ -2531,8 +2644,9 @@ msgid "open"
 msgstr "otevřený"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Open {name} in browser"
-msgstr ""
+msgstr "Otevřít {name} v prohlížeči"
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
@@ -2540,8 +2654,9 @@ msgid "Open {shortHash} on {providerName}"
 msgstr "Otevřít {shortHash} na {providerName}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Open all checks in browser"
-msgstr ""
+msgstr "Otevřít všechny kontroly v prohlížeči"
 
 #: src/renderer/components/dialogs/Combobox.tsx
 #: src/renderer/components/dialogs/FontCombobox.tsx
@@ -2596,8 +2711,9 @@ msgid "Open the board to change this"
 msgstr "Chcete-li to změnit, otevřete nástěnku"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Open the pull request in browser"
-msgstr ""
+msgstr "Otevřít pull request v prohlížeči"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2620,9 +2736,10 @@ msgid "Opens this part of the conversation"
 msgstr "Otevře tuto část konverzace"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgctxt "pull request description"
 msgid "Optional"
-msgstr ""
+msgstr "Volitelné"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2653,8 +2770,9 @@ msgid "Overview"
 msgstr "Přehled"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Page crashed"
-msgstr ""
+msgstr "Stránka spadla"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2662,12 +2780,14 @@ msgid "Page kept"
 msgstr "Stránka zachována"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Page ran out of memory"
-msgstr ""
+msgstr "Stránce došla paměť"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Path"
-msgstr ""
+msgstr "Cesta"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -2675,12 +2795,14 @@ msgid "Path copied"
 msgstr "Cesta zkopírována"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Patterns"
-msgstr ""
+msgstr "Vzory"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Patterns. {plain}"
-msgstr ""
+msgstr "Vzory. {plain}"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2688,8 +2810,9 @@ msgid "Pause session"
 msgstr "Pozastavit relaci"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+#, fuzzy
 msgid "Paused while idle."
-msgstr ""
+msgstr "Pozastaveno při nečinnosti."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
 #, fuzzy
@@ -2725,8 +2848,9 @@ msgid "Permissions"
 msgstr "Oprávnění"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Pick levels..."
-msgstr ""
+msgstr "Vyberte úrovně..."
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2795,9 +2919,10 @@ msgid "Priority"
 msgstr "Priorita"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Priority"
-msgstr ""
+msgstr "Priorita"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/board-manager/ProfileBar.tsx
@@ -2822,23 +2947,27 @@ msgid "Project relocated"
 msgstr "Projekt byl přesunut"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Prompt"
-msgstr ""
+msgstr "Prompt"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Publish branch"
-msgstr ""
+msgstr "Publikovat větev"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Pull from {pullBaseLabel}"
-msgstr ""
+msgstr "Provést pull z {pullBaseLabel}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
+#, fuzzy
 msgid "Pull request"
-msgstr ""
+msgstr "Pull request"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -2847,22 +2976,26 @@ msgid "Pull request"
 msgstr "Pull request"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Pull request created"
-msgstr ""
+msgstr "Pull request byl vytvořen"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Pulled from {baseBranch}"
-msgstr ""
+msgstr "Pull z {baseBranch} proveden"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Push"
-msgstr ""
+msgstr "Push"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Push after committing"
-msgstr ""
+msgstr "Po commitu provést push"
 
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
@@ -2881,8 +3014,9 @@ msgid "Ran"
 msgstr "Spuštěno"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Read once each time the agent ends its turn, from its final message."
-msgstr ""
+msgstr "Načte se jednou pokaždé, když agent ukončí svůj tah, z jeho poslední zprávy."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2895,8 +3029,9 @@ msgid "Reconnecting…"
 msgstr "Opětovné připojování…"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Refresh pull request"
-msgstr ""
+msgstr "Obnovit pull request"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2924,8 +3059,9 @@ msgid "Remove column \"{removeTargetName}\""
 msgstr "Odebrat sloupec „{removeTargetName}“"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Remove condition"
-msgstr ""
+msgstr "Odebrat podmínku"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2954,9 +3090,10 @@ msgid "Renamed"
 msgstr "Přejmenováno"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Reply"
-msgstr ""
+msgstr "Odpověď"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2979,8 +3116,9 @@ msgid "Reset to default"
 msgstr "Obnovit výchozí"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Reset to default message"
-msgstr ""
+msgstr "Obnovit výchozí zprávu"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3003,8 +3141,9 @@ msgid "Resize history"
 msgstr "Změnit velikost historie"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Resolve the conflicts first"
-msgstr ""
+msgstr "Nejprve vyřešte konflikty"
 
 #: src/renderer/components/dialogs/completed-tasks/BulkToolbar.tsx
 #, fuzzy
@@ -3052,8 +3191,9 @@ msgid "Route"
 msgstr "Trasa"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Rules"
-msgstr ""
+msgstr "Pravidla"
 
 #: src/renderer/components/dialogs/WorktreePlacementControl.tsx
 #, fuzzy
@@ -3077,12 +3217,14 @@ msgid "Runs"
 msgstr "Spuštění"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Runs for every task."
-msgstr ""
+msgstr "Spouští se pro každý úkol."
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Runs only when all match."
-msgstr ""
+msgstr "Spustí se jen při splnění všech."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -3091,8 +3233,9 @@ msgid "Runtime"
 msgstr "Doba běhu"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgid "Runtime: no activity was recorded for this run"
-msgstr ""
+msgstr "Doba běhu: pro toto spuštění nebyla zaznamenána žádná aktivita"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3151,8 +3294,9 @@ msgid "Search tasks..."
 msgstr "Hledat úkoly..."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Search, or type a tag or commit"
-msgstr ""
+msgstr "Hledejte, nebo zadejte tag či commit"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -3166,8 +3310,9 @@ msgstr "Vyberte soubor k zobrazení změn"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Send first message"
-msgstr ""
+msgstr "Odeslat první zprávu"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
@@ -3180,8 +3325,9 @@ msgid "Send to Backlog"
 msgstr "Přesunout do backlogu"
 
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+#, fuzzy
 msgid "Send to the agent"
-msgstr ""
+msgstr "Odeslat agentovi"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy
@@ -3194,8 +3340,9 @@ msgid "Sending..."
 msgstr "Odesílání..."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Sends the task's title, description and attachments"
-msgstr ""
+msgstr "Odešle název, popis a přílohy úkolu"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -3239,8 +3386,9 @@ msgid "Sessions don't run in {terminalName} columns."
 msgstr "Ve sloupcích {terminalName} se relace nespouštějí."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Set up"
-msgstr ""
+msgstr "Nastavit"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3283,16 +3431,19 @@ msgid "Show diff"
 msgstr "Zobrazit rozdíly"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Show in Explorer"
-msgstr ""
+msgstr "Zobrazit v Průzkumníkovi"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Show in Finder"
-msgstr ""
+msgstr "Zobrazit ve Finderu"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Show in folder"
-msgstr ""
+msgstr "Zobrazit ve složce"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
@@ -3382,21 +3533,25 @@ msgid "Stacked"
 msgstr "Pod sebou"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Stage"
-msgstr ""
+msgstr "Připravit"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Stage all"
-msgstr ""
+msgstr "Připravit vše"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Stage file"
-msgstr ""
+msgstr "Připravit soubor"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Staged Changes"
-msgstr ""
+msgstr "Připravené změny"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -3447,8 +3602,9 @@ msgid "Starts over when you move the task or it leaves Done, not when an agent o
 msgstr "Počítání začne znovu, když úlohu přesunete vy nebo když opustí sloupec Hotovo, ne když ji jinam přesune agent nebo automatizace."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Starts with a dash, so git would read it as an option"
-msgstr ""
+msgstr "Začíná pomlčkou, takže by ji git považoval za přepínač"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -3457,8 +3613,9 @@ msgid "Status"
 msgstr "Stav"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+#, fuzzy
 msgid "Stays paused until resumed."
-msgstr ""
+msgstr "Zůstane pozastaveno až do obnovení."
 
 #: src/renderer/components/dialogs/LeftoverProcessesDialog.tsx
 #, fuzzy
@@ -3527,9 +3684,10 @@ msgid "Switch to tree"
 msgstr "Přepnout na strom"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition group"
 msgid "Task"
-msgstr ""
+msgstr "Úkol"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -3584,13 +3742,15 @@ msgid "Text match"
 msgstr "Shoda textu"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition group"
 msgid "Text match"
-msgstr ""
+msgstr "Shoda textu"
 
 #: src/renderer/components/dialogs/board-manager/PatternLinesField.tsx
+#, fuzzy
 msgid "Text match, line {lineNumber}"
-msgstr ""
+msgstr "Shoda textu, řádek {lineNumber}"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -3598,28 +3758,34 @@ msgid "The agent CLI this task runs on"
 msgstr "CLI agenta, na kterém tento úkol běží"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "The agent's last line"
-msgstr ""
+msgstr "Poslední řádek agenta"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the commit {baseLabel}, which does not move."
-msgstr ""
+msgstr "Základem je commit {baseLabel}, který se nemění."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the commit {shortBase}, which does not move"
-msgstr ""
+msgstr "Základem je commit {shortBase}, který se nemění"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the tag {baseLabel}, which does not move."
-msgstr ""
+msgstr "Základem je tag {baseLabel}, který se nemění."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the tag {shortBase}, which does not move"
-msgstr ""
+msgstr "Základem je tag {shortBase}, který se nemění"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
+#, fuzzy
 msgid "The description is too long to start an agent with."
-msgstr ""
+msgstr "Popis je příliš dlouhý ke spuštění agenta."
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -3637,12 +3803,14 @@ msgid "The new agent picks up the previous agent's conversation instead of start
 msgstr "Nový agent převezme konverzaci předchozího agenta, místo aby začínal od popisu úkolu."
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "The next agent on this task gets the failed checks in its first message."
-msgstr ""
+msgstr "Další agent této úlohy dostane neúspěšné kontroly ve své první zprávě."
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "The next agent on this task gets the failure in its first message."
-msgstr ""
+msgstr "Další agent u tohoto úkolu dostane chybu ve své první zprávě."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3660,12 +3828,14 @@ msgid "The task's changes could not be read."
 msgstr "Změny úlohy nebylo možné načíst."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "The task's labels"
-msgstr ""
+msgstr "Štítky úkolu"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "The task's priority level"
-msgstr ""
+msgstr "Úroveň priority úkolu"
 
 #: src/renderer/components/dialogs/task-detail/changes/open-file-window.ts
 #, fuzzy
@@ -3708,8 +3878,9 @@ msgid "This computer"
 msgstr "Tento počítač"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "This directory is not on the host."
-msgstr ""
+msgstr "Tento adresář není na hostiteli."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
@@ -3717,8 +3888,9 @@ msgid "This is handled by the column's settings now. Remove it to use them."
 msgstr "Toto nyní řídí nastavení sloupce. Chcete-li je použít, odeberte to."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "This project is not a git repository"
-msgstr ""
+msgstr "Tento projekt není úložiště git"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedConversationTab.tsx
 #, fuzzy
@@ -3741,8 +3913,9 @@ msgid "This task's commits are not in this clone"
 msgstr "Commity této úlohy nejsou v tomto klonu"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "This task's next agent gets your comment first."
-msgstr ""
+msgstr "Další agent této úlohy dostane jako první váš komentář."
 
 #: src/renderer/components/dialogs/board-manager/AutomationTypePicker.tsx
 #, fuzzy
@@ -3755,8 +3928,9 @@ msgid "This will permanently delete the task, its session history, and any assoc
 msgstr "Tímto trvale odstraníte úlohu, historii její relace a případný přidružený pracovní strom."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgid "Timeline: active {activeText}, waiting {waitingText}, no agent {noAgentText}"
-msgstr ""
+msgstr "Časová osa: aktivní {activeText}, čekání {waitingText}, bez agenta {noAgentText}"
 
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 #, fuzzy
@@ -3765,9 +3939,10 @@ msgid "Title"
 msgstr "Název"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgctxt "pull request"
 msgid "Title"
-msgstr ""
+msgstr "Název"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -3842,8 +4017,9 @@ msgid "Try again in a moment."
 msgstr "Zkuste to znovu za chvíli."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Turn end only"
-msgstr ""
+msgstr "Jen na konci tahu"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3862,8 +4038,9 @@ msgid "Type"
 msgstr "Typ"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Type a branch, tag or commit"
-msgstr ""
+msgstr "Zadejte větev, tag nebo commit"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -3887,17 +4064,20 @@ msgid "unsaved changes"
 msgstr "neuložené změny"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Unstage"
-msgstr ""
+msgstr "Zrušit přípravu"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Unstage all"
-msgstr ""
+msgstr "Zrušit přípravu všech"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Unstage file"
-msgstr ""
+msgstr "Zrušit přípravu souboru"
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
@@ -3934,8 +4114,9 @@ msgid "Usage"
 msgstr "Využití"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Use <0>{trimmedQuery}</0>"
-msgstr ""
+msgstr "Použít <0>{trimmedQuery}</0>"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3958,31 +4139,37 @@ msgid "View options"
 msgstr "Možnosti zobrazení"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "View pull request #{prNumber}"
-msgstr ""
+msgstr "Zobrazit pull request #{prNumber}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "Waited {lengthText} on you, {fromText} to {toText}"
-msgstr ""
+msgstr "Čekalo se na vás {lengthText}, od {fromText} do {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgctxt "column header"
 msgid "Waiting"
-msgstr ""
+msgstr "Čekání"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Waiting"
-msgstr ""
+msgstr "Čekání"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgctxt "route timeline legend"
 msgid "Waiting {waitingText}"
-msgstr ""
+msgstr "Čekání {waitingText}"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
-msgstr ""
+msgstr "S čím se otevře první agent úlohy; úloha s workflow potřebuje proměnnou Workflow, aby se spustila sama."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
@@ -4000,8 +4187,9 @@ msgid "What runs. Each type brings its own fields."
 msgstr "Co se spustí. Každý typ má vlastní pole."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "What you sent this turn"
-msgstr ""
+msgstr "Co jste odeslali v tomto tahu"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy

@@ -178,9 +178,10 @@ msgid "Could not open the browser for Atlassian sign-in."
 msgstr "Atlassian へのサインイン用のブラウザーを開けませんでした。"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab connect error"
 msgid "Could not open the browser for GitLab sign-in."
-msgstr ""
+msgstr "GitLab サインイン用のブラウザーを開けませんでした。"
 
 #: src/main/boards/adapters/linear/oauth.ts
 #, fuzzy
@@ -205,14 +206,16 @@ msgid "Free system memory (commit) at the time: {remainingMb} MB."
 msgstr "当時の空きシステムメモリ (コミット): {remainingMb} MB。"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab sign-in browser page"
 msgid "GitLab sign-in did not finish. Return to Kangentic to try again."
-msgstr ""
+msgstr "GitLab サインインが完了しませんでした。Kangentic に戻ってもう一度お試しください。"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab connect error"
 msgid "GitLab sign-in timed out."
-msgstr ""
+msgstr "GitLab サインインがタイムアウトしました。"
 
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
@@ -254,8 +257,9 @@ msgid "Linear sign-in timed out."
 msgstr "Linear へのサインインがタイムアウトしました。"
 
 #: src/main/updater.ts
+#, fuzzy
 msgid "macOS needs an administrator to install this update."
-msgstr ""
+msgstr "このアップデートをインストールするには、macOS の管理者権限が必要です。"
 
 #: src/main/updater.ts
 #, fuzzy
@@ -268,9 +272,10 @@ msgid "No graphical password prompt, such as pkexec, is installed."
 msgstr "pkexec などのグラフィカルなパスワード入力画面がインストールされていません。"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab connect error"
 msgid "No local port was free for GitLab sign-in."
-msgstr ""
+msgstr "GitLab サインインに使用できるローカルポートがありません。"
 
 #: src/main/boards/adapters/jira/oauth.ts
 #, fuzzy
@@ -355,9 +360,10 @@ msgid "Sign in with Atlassian is not available in this build."
 msgstr "このビルドでは Atlassian でのサインインを利用できません。"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab connect error"
 msgid "Sign in with GitLab is not available in this build."
-msgstr ""
+msgstr "このビルドでは GitLab でのサインインを利用できません。"
 
 #: src/main/boards/adapters/linear/oauth.ts
 #, fuzzy
@@ -431,9 +437,10 @@ msgid "Unknown site"
 msgstr "不明なサイト"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab sign-in browser page"
 msgid "You can close this tab and return to Kangentic."
-msgstr ""
+msgstr "このタブを閉じて Kangentic に戻ってください。"
 
 #: src/main/boards/adapters/jira/oauth.ts
 #, fuzzy

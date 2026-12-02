@@ -126,12 +126,14 @@ msgid "Invalid URL: {target}"
 msgstr "無效的 URL：{target}"
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
+#, fuzzy
 msgid "It crashed."
-msgstr ""
+msgstr "頁面已當機。"
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
+#, fuzzy
 msgid "It ran out of memory."
-msgstr ""
+msgstr "記憶體不足。"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 msgid "Local dev server, staging, production, or any http(s) page. This task remembers where you were; other tasks keep their own."
@@ -271,8 +273,9 @@ msgid "The Kangentic browser opens it for this project."
 msgstr "Kangentic 瀏覽器會在此專案中開啟它。"
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
+#, fuzzy
 msgid "This page stopped"
-msgstr ""
+msgstr "此頁面已停止運作"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "This URL is the project default"

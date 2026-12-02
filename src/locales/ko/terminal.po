@@ -108,8 +108,9 @@ msgid "Board Profile - the per-column agent, model, and effort this task follows
 msgstr "보드 프로필 - 이 작업이 따르는 열별 에이전트, 모델 및 노력 수준"
 
 #: src/renderer/components/terminal/TerminalFindBar.tsx
+#, fuzzy
 msgid "Close find"
-msgstr ""
+msgstr "찾기 닫기"
 
 #: src/renderer/components/terminal/TerminalPanel.tsx
 #, fuzzy
@@ -175,8 +176,9 @@ msgid "Find"
 msgstr "찾기"
 
 #: src/renderer/components/terminal/TerminalFindBar.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "터미널에서 찾기"
 
 #: src/renderer/components/terminal/TerminalFindBar.tsx
 #, fuzzy

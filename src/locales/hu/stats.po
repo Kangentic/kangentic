@@ -28,8 +28,9 @@ msgid "{agents} reported no usage for these calls, so their tokens and cost are 
 msgstr "{agents} nem jelentett használatot ezekhez a hívásokhoz, így a tokenek száma és a költség nem ismert."
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr ""
+msgstr "{avgWaitingText} várakozás"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -212,8 +213,9 @@ msgid "Average {averageTime} per call."
 msgstr "Átlagosan {averageTime} hívásonként."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
-msgstr ""
+msgstr "Az átlagos idő munkamenetenként, amíg az ágens rád várt. Csak a tevékenységkövetéssel rendelkező munkameneteket tartalmazza."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
@@ -242,8 +244,9 @@ msgid "Avg time"
 msgstr "Átl. idő"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Avg Waiting"
-msgstr ""
+msgstr "Átlagos várakozás"
 
 #: src/renderer/components/stats/StatsFilterRow.tsx
 #, fuzzy
@@ -734,8 +737,9 @@ msgid "This Week"
 msgstr "Ezen a héten"
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr ""
+msgstr "Munkamenetenként az az idő, amíg az ügynök dolgozott, alatta pedig az, amíg rád várt. Az ebben az időszakban aktivitáskövetéssel rendelkező {coveredSessionsText} munkamenetre vonatkozik, ami kevesebb, mint amennyit a Munkamenetek csempe mutat."
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 #, fuzzy

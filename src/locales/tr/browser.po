@@ -8,8 +8,9 @@ msgstr ""
 "Language: tr\n"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "{strokeCount, plural, one {Drawing, # stroke} other {Drawing, # strokes}}"
-msgstr ""
+msgstr "{strokeCount, plural, one {Çizim, # çizgi} other {Çizim, # çizgi}}"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -17,17 +18,20 @@ msgid "{viewportWidth} x {viewportHeight}"
 msgstr "{viewportWidth} x {viewportHeight}"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "20 annotations is the most one send carries. Send these, then start again."
-msgstr ""
+msgstr "Tek gönderimde en fazla 20 açıklama gönderilebilir. Bunları gönderin, sonra yeniden başlayın."
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Add a note or a mark to send"
-msgstr ""
+msgstr "Göndermek için bir not veya işaret ekleyin"
 
 #. reason is the agent's own words, in English, written to follow 'Agent is'
 #: src/renderer/components/browser/BrowserPane.tsx
+#, fuzzy
 msgid "Agent is {driveReason}"
-msgstr ""
+msgstr "Ajan: {driveReason}"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -50,12 +54,14 @@ msgid "An agent set this page to render at {viewportWidth} x {viewportHeight} CS
 msgstr "Bir ajan bu sayfayı {viewportWidth} x {viewportHeight} CSS pikselinde işlenecek şekilde ayarladı. Bölmenin kendi boyutunu yeniden kullanmak için sıfırlayın."
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Annotation {number}"
-msgstr ""
+msgstr "Açıklama {number}"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Annotations"
-msgstr ""
+msgstr "Açıklamalar"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -104,8 +110,9 @@ msgid "Draw"
 msgstr "Çiz"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Draw on the page"
-msgstr ""
+msgstr "Sayfaya çiz"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -123,8 +130,9 @@ msgid "Failed to load: {finalUrl}"
 msgstr "Yüklenemedi: {finalUrl}"
 
 #: src/renderer/components/browser/BrowserPane.tsx
+#, fuzzy
 msgid "Failed to load: {url}"
-msgstr ""
+msgstr "Yüklenemedi: {url}"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -147,12 +155,14 @@ msgid "Invalid URL: {target}"
 msgstr "Geçersiz URL: {target}"
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
+#, fuzzy
 msgid "It crashed."
-msgstr ""
+msgstr "Çöktü."
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
+#, fuzzy
 msgid "It ran out of memory."
-msgstr ""
+msgstr "Belleği tükendi."
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -160,16 +170,19 @@ msgid "Local dev server, staging, production, or any http(s) page. This task rem
 msgstr "Yerel geliştirme sunucusu, hazırlık, üretim veya herhangi bir http(s) sayfası. Bu görev nerede kaldığınızı hatırlar; diğer görevler kendi konumlarını korur."
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
-msgstr ""
+msgstr "{madeOn} üzerinde oluşturuldu. Oradaki yakalamayla yine de gönderilir."
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Move the annotation bar"
-msgstr ""
+msgstr "Açıklama çubuğunu taşı"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "New annotation"
-msgstr ""
+msgstr "Yeni açıklama"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -182,16 +195,19 @@ msgid "No forward page"
 msgstr "Sonraki sayfa yok"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Not on page"
-msgstr ""
+msgstr "Sayfada değil"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Note for annotation {number}"
-msgstr ""
+msgstr "Açıklama {number} için not"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Nothing marked yet"
-msgstr ""
+msgstr "Henüz işaretlenen bir şey yok"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -237,16 +253,19 @@ msgid "Reload"
 msgstr "Yeniden yükle"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Remove {itemLabel}"
-msgstr ""
+msgstr "Kaldır: {itemLabel}"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Remove annotation {number}"
-msgstr ""
+msgstr "Açıklama {number} öğesini kaldır"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Remove this annotation"
-msgstr ""
+msgstr "Bu açıklamayı kaldır"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -285,8 +304,9 @@ msgid "Save as project default for all tasks"
 msgstr "Tüm görevler için proje varsayılanı olarak kaydet"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Select element"
-msgstr ""
+msgstr "Öğe seç"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx
@@ -295,8 +315,9 @@ msgid "Send"
 msgstr "Gönder"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Send every annotation"
-msgstr ""
+msgstr "Tüm açıklamaları gönder"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -304,16 +325,19 @@ msgid "Send to agent"
 msgstr "Ajana gönder"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Start the next annotation. Enter in a note does the same."
-msgstr ""
+msgstr "Sonraki açıklamayı başlat. Notta Enter'a basmak da aynısını yapar."
 
 #: src/renderer/components/browser/BrowserPane.tsx
+#, fuzzy
 msgid "The Kangentic browser opens it for this project."
-msgstr ""
+msgstr "Kangentic tarayıcısı bu proje için bu URL'yi açar."
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
+#, fuzzy
 msgid "This page stopped"
-msgstr ""
+msgstr "Bu sayfa durdu"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -326,8 +350,9 @@ msgid "Undo"
 msgstr "Geri al"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Undo the last mark"
-msgstr ""
+msgstr "Son işareti geri al"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -335,12 +360,14 @@ msgid "Webpack, generic"
 msgstr "Webpack, genel"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "What annotation {number} holds"
-msgstr ""
+msgstr "Açıklama {number} içeriği"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "What should change here?"
-msgstr ""
+msgstr "Burada ne değişmeli?"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy

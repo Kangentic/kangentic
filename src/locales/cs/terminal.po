@@ -108,8 +108,9 @@ msgid "Board Profile - the per-column agent, model, and effort this task follows
 msgstr "Profil nástěnky – agent, model a úsilí pro jednotlivé sloupce, kterými se tato úloha řídí"
 
 #: src/renderer/components/terminal/TerminalFindBar.tsx
+#, fuzzy
 msgid "Close find"
-msgstr ""
+msgstr "Zavřít hledání"
 
 #: src/renderer/components/terminal/TerminalPanel.tsx
 #, fuzzy
@@ -175,8 +176,9 @@ msgid "Find"
 msgstr "Hledat"
 
 #: src/renderer/components/terminal/TerminalFindBar.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "Hledat v terminálu"
 
 #: src/renderer/components/terminal/TerminalFindBar.tsx
 #, fuzzy

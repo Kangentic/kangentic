@@ -178,9 +178,10 @@ msgid "Could not open the browser for Atlassian sign-in."
 msgstr "Nem sikerült megnyitni a böngészőt az Atlassian-bejelentkezéshez."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab connect error"
 msgid "Could not open the browser for GitLab sign-in."
-msgstr ""
+msgstr "Nem sikerült megnyitni a böngészőt a GitLab-bejelentkezéshez."
 
 #: src/main/boards/adapters/linear/oauth.ts
 #, fuzzy
@@ -205,14 +206,16 @@ msgid "Free system memory (commit) at the time: {remainingMb} MB."
 msgstr "Szabad rendszermemória (commit) akkor: {remainingMb} MB."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab sign-in browser page"
 msgid "GitLab sign-in did not finish. Return to Kangentic to try again."
-msgstr ""
+msgstr "A GitLab-bejelentkezés nem fejeződött be. Térjen vissza a Kangentic alkalmazásba, és próbálja újra."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab connect error"
 msgid "GitLab sign-in timed out."
-msgstr ""
+msgstr "A GitLab-bejelentkezés túllépte az időkorlátot."
 
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
@@ -254,8 +257,9 @@ msgid "Linear sign-in timed out."
 msgstr "A Linear-bejelentkezés időtúllépés miatt megszakadt."
 
 #: src/main/updater.ts
+#, fuzzy
 msgid "macOS needs an administrator to install this update."
-msgstr ""
+msgstr "A frissítés telepítéséhez a macOS rendszergazdai jogosultságot igényel."
 
 #: src/main/updater.ts
 #, fuzzy
@@ -268,9 +272,10 @@ msgid "No graphical password prompt, such as pkexec, is installed."
 msgstr "Nincs telepítve grafikus jelszókérő, például a pkexec."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab connect error"
 msgid "No local port was free for GitLab sign-in."
-msgstr ""
+msgstr "Nem volt szabad helyi port a GitLab-bejelentkezéshez."
 
 #: src/main/boards/adapters/jira/oauth.ts
 #, fuzzy
@@ -355,9 +360,10 @@ msgid "Sign in with Atlassian is not available in this build."
 msgstr "Az Atlassian-bejelentkezés nem érhető el ebben a buildben."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab connect error"
 msgid "Sign in with GitLab is not available in this build."
-msgstr ""
+msgstr "A GitLab-bejelentkezés nem érhető el ebben a buildben."
 
 #: src/main/boards/adapters/linear/oauth.ts
 #, fuzzy
@@ -431,9 +437,10 @@ msgid "Unknown site"
 msgstr "Ismeretlen webhely"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
+#, fuzzy
 msgctxt "GitLab sign-in browser page"
 msgid "You can close this tab and return to Kangentic."
-msgstr ""
+msgstr "Bezárhatja ezt a lapot, és visszatérhet a Kangentic alkalmazásba."
 
 #: src/main/boards/adapters/jira/oauth.ts
 #, fuzzy

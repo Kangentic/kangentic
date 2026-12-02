@@ -33,8 +33,9 @@ msgid "{blurb}. Opens the docs page."
 msgstr "{blurb}. Otevře stránku dokumentace."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "{clearCount, plural, one {Stop the running agents of this project and delete its boards, tasks and history for good? Its files on the host stay.} other {Stop the running agents of these # projects and delete their boards, tasks and history for good? Their files on the host stay.}}"
-msgstr ""
+msgstr "{clearCount, plural, one {Zastavit spuštěné agenty tohoto projektu a trvale smazat jeho nástěnky, úkoly a historii? Jeho soubory na hostiteli zůstanou.} few {Zastavit spuštěné agenty těchto # projektů a trvale smazat jejich nástěnky, úkoly a historii? Jejich soubory na hostiteli zůstanou.} many {Zastavit spuštěné agenty těchto # projektu a trvale smazat jejich nástěnky, úkoly a historii? Jejich soubory na hostiteli zůstanou.} other {Zastavit spuštěné agenty těchto # projektů a trvale smazat jejich nástěnky, úkoly a historii? Jejich soubory na hostiteli zůstanou.}}"
 
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 #, fuzzy
@@ -127,8 +128,9 @@ msgid "{eventName} toast"
 msgstr "{eventName}: oznámení v aplikaci"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "{hostname} now presents a different key."
-msgstr ""
+msgstr "{hostname} nyní nabízí jiný klíč."
 
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
@@ -141,8 +143,9 @@ msgid "{label}, always on"
 msgstr "{label}, vždy zapnuto"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "{liveSessions, plural, one {# terminal running} other {# terminals running}}"
-msgstr ""
+msgstr "{liveSessions, plural, one {Běží # terminál} few {Běží # terminály} many {Běží # terminálu} other {Běží # terminálů}}"
 
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
@@ -205,8 +208,9 @@ msgid "A call failed"
 msgstr "Volání selhalo"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "A column with no tasks shrinks to the width of its name and opens again when a task arrives."
-msgstr ""
+msgstr "Sloupec bez úloh se zúží na šířku svého názvu a znovu se rozbalí, jakmile do něj přibude úloha."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -214,8 +218,9 @@ msgid "A floating panel of each session's activity state and last transitions, a
 msgstr "Plovoucí panel se stavem aktivity každé relace a posledními přechody, zapisovaný také do .kangentic/debug."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "A key with a passphrase must be in your SSH agent."
-msgstr ""
+msgstr "Klíč chráněný heslovou frází musí být ve vašem agentovi SSH."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -233,8 +238,9 @@ msgid "A private key file; Kangentic keeps a copy in its own folder"
 msgstr "Soubor privátního klíče; Kangentic si ponechá kopii ve vlastní složce"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "A random id for each mobile relay connection attempt, which the relay's own log also keeps for about a week"
-msgstr ""
+msgstr "Náhodný identifikátor každého pokusu o připojení k mobilnímu relay serveru, který si i vlastní protokol relay serveru uchovává zhruba týden"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -550,8 +556,9 @@ msgid "Auto"
 msgstr "Automaticky"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Auto-apply changes"
-msgstr ""
+msgstr "Automaticky použít změny"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -594,8 +601,9 @@ msgid "Automatic"
 msgstr "Automaticky"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Automatic updates"
-msgstr ""
+msgstr "Automatické aktualizace"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -629,8 +637,9 @@ msgid "Basic accuracy"
 msgstr "Základní přesnost"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Before"
-msgstr ""
+msgstr "Dříve"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -756,9 +765,10 @@ msgid "Checking"
 msgstr "Ověřování"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgctxt "a check turn on an account is running"
 msgid "Checking"
-msgstr ""
+msgstr "Probíhá kontrola"
 
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 #, fuzzy
@@ -782,8 +792,9 @@ msgid "Choose an agent"
 msgstr "Vyberte agenta"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Choose…"
-msgstr ""
+msgstr "Vybrat…"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -822,8 +833,9 @@ msgid "Click empty space outside a task window to close it. Controls, task cards
 msgstr "Kliknutím na prázdné místo mimo okno úlohy jej zavřete. Ovládací prvky, karty úloh a spuštěné terminály reagují už na první kliknutí. Agent dál běží a po opětovném otevření úlohy se znovu připojí."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Click opens links in"
-msgstr ""
+msgstr "Kliknutí otevře odkazy v"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1071,8 +1083,9 @@ msgid "Couldn't clear browser data"
 msgstr "Data prohlížeče nelze vymazat"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
+#, fuzzy
 msgid "Couldn't rebuild the index"
-msgstr ""
+msgstr "Index se nepodařilo znovu sestavit"
 
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
@@ -1216,9 +1229,10 @@ msgid "Default base branch"
 msgstr "Výchozí základní větev"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
 msgctxt "click opens links in"
 msgid "Default browser"
-msgstr ""
+msgstr "Výchozí prohlížeč"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1353,9 +1367,10 @@ msgid "Each agent session gets a local MCP server and discovers these tools on i
 msgstr "Každá relace agenta získá místní server MCP a tyto nástroje si najde sama. Úlohy vytvořené agentem se zobrazí na tabuli s oznámením."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgctxt "host row action"
 msgid "Edit"
-msgstr ""
+msgstr "Upravit"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
@@ -1473,9 +1488,10 @@ msgid "Files, folders and glob patterns copied into each new worktree before its
 msgstr "Soubory, složky a vzory glob zkopírované do každého nového pracovního stromu před spuštěním jeho agenta."
 
 #: src/renderer/components/settings/tabs/BoardTab.tsx
+#, fuzzy
 msgctxt "column width"
 msgid "Fill"
-msgstr ""
+msgstr "Vyplnit"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1534,16 +1550,19 @@ msgid "For a failed automation, its trigger and, for a pasted message, fixed cod
 msgstr "U neúspěšné automatizace její spouštěč a u vložené zprávy pevné kódy toho, co vložení zaznamenalo, a rozsah velikosti výstupu po něm (nikdy samotný výstup)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed git step, fixed codes for what git refused and the reason the system gave (never git's own text)"
-msgstr ""
+msgstr "U neúspěšného kroku gitu pevné kódy toho, co git odmítl, a důvodu uvedeného systémem (nikdy samotný text gitu)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"
-msgstr ""
+msgstr "U ošetřené chyby její typ, pevný kód selhání a u pádu rozhraní názvy komponent, ve kterých nastala (nikdy samotný text chyby)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr ""
+msgstr "U načtení pull requestu, jehož výstup nešlo přečíst, pevný kód jeho podoby a rozsah velikosti (nikdy samotný výstup)"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -1752,8 +1771,9 @@ msgid "How to install and pair"
 msgstr "Jak nainstalovat a spárovat"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "How wide a column with tasks is, or Fill to share the window's width between the columns."
-msgstr ""
+msgstr "Šířka sloupce s úlohami, nebo Vyplnit pro rozdělení šířky okna mezi sloupce."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -1827,8 +1847,9 @@ msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Nainstalujte agenta s přihlášením a jeho účty se zobrazí zde."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Install new versions on their own while no agent is working."
-msgstr ""
+msgstr "Instalovat nové verze samočinně, když agenti nepracují."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1836,8 +1857,9 @@ msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "Instalace aplikace, spárování telefonu a push oznámení."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Judges conditions and steps, names tasks, drafts commits."
-msgstr ""
+msgstr "Posuzuje podmínky a kroky, pojmenovává úlohy, navrhuje commity."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1845,9 +1867,10 @@ msgid "Kangentic browser"
 msgstr "Prohlížeč Kangentic"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
 msgctxt "click opens links in"
 msgid "Kangentic browser"
-msgstr ""
+msgstr "Prohlížeč Kangentic"
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 #, fuzzy
@@ -1891,12 +1914,14 @@ msgstr "Relay provozovaný Kangentic"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/BoardTab.tsx
+#, fuzzy
 msgid "kangentic.json"
-msgstr ""
+msgstr "kangentic.json"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Keep"
-msgstr ""
+msgstr "Ponechat"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1909,12 +1934,14 @@ msgid "Keep editing"
 msgstr "Pokračovat v úpravách"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Keep signing in the way the host does now"
-msgstr ""
+msgstr "Ponechat přihlašování, jaké hostitel používá nyní"
 
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
+#, fuzzy
 msgid "Keeps your computer awake while any agent is running."
-msgstr ""
+msgstr "Zabrání uspání počítače, dokud běží některý agent."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -2020,9 +2047,10 @@ msgid "Limit how many agents can run at the same time"
 msgstr "Omezit, kolik agentů může běžet současně"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgctxt "an account with no usage left"
 msgid "Limit reached"
-msgstr ""
+msgstr "Dosažen limit"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2036,9 +2064,10 @@ msgstr "Propojit node_modules"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
 msgctxt "settings card"
 msgid "Links"
-msgstr ""
+msgstr "Odkazy"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2196,8 +2225,9 @@ msgid "Name"
 msgstr "Název"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Names the heaviest functions of each main-process stall in the event-loop report."
-msgstr ""
+msgstr "Uvede nejnáročnější funkce každého zaseknutí hlavního procesu v hlášení smyčky událostí."
 
 #: src/renderer/components/settings/tabs/BoardTab.tsx
 #, fuzzy
@@ -2237,8 +2267,9 @@ msgid "New account"
 msgstr "Nový účet"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "New host key"
-msgstr ""
+msgstr "Nový klíč hostitele"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
@@ -2291,8 +2322,9 @@ msgid "No subscription"
 msgstr "Bez předplatného"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgid "No usage left until {freesAtMoment}"
-msgstr ""
+msgstr "Žádné využití k dispozici do {freesAtMoment}"
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -2306,8 +2338,9 @@ msgid "None"
 msgstr "Žádný"
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
+#, fuzzy
 msgid "Not checked"
-msgstr ""
+msgstr "Nezkontrolováno"
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -2315,8 +2348,9 @@ msgid "Not found"
 msgstr "Nenalezeno"
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
+#, fuzzy
 msgid "Not on hosts yet"
-msgstr ""
+msgstr "Zatím není na hostitelích"
 
 #: src/renderer/components/settings/keybindings/KeyCombo.tsx
 #, fuzzy
@@ -2352,8 +2386,9 @@ msgid "Notifications"
 msgstr "Oznámení"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Now"
-msgstr ""
+msgstr "Nyní"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -2492,8 +2527,9 @@ msgid "Path to the private key"
 msgstr "Cesta k privátnímu klíči"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Pause an agent waiting on you this long, unless its task is open."
-msgstr ""
+msgstr "Pozastavit agenta, který na vás čeká takto dlouho, pokud jeho úloha není otevřená."
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
@@ -2606,20 +2642,24 @@ msgid "Privacy"
 msgstr "Soukromí"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Private key"
-msgstr ""
+msgstr "Privátní klíč"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Program {version}"
-msgstr ""
+msgstr "Program {version}"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Program {version} (this app is {appVersion})"
-msgstr ""
+msgstr "Program {version} (tato aplikace: {appVersion})"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Program version unknown"
-msgstr ""
+msgstr "Verze programu neznámá"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2695,8 +2735,9 @@ msgid "Reachable, {relayLatencyMs} ms"
 msgstr "Dostupný, {relayLatencyMs} ms"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "Reading usage"
-msgstr ""
+msgstr "Načítání využití"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
@@ -2864,12 +2905,14 @@ msgid "Remove this account?"
 msgstr "Odebrat tento účet?"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Removing \"{removeName}\" forgets the connection, and nothing is deleted."
-msgstr ""
+msgstr "Odebráním „{removeName}“ se zapomene připojení a nic se nesmaže."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Removing \"{removeName}\" hides its projects and suspends their agents until it is added again, and nothing is deleted."
-msgstr ""
+msgstr "Odebráním „{removeName}“ se skryjí jeho projekty a pozastaví jejich agenti, dokud nebude znovu přidán, a nic se nesmaže."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -3001,8 +3044,9 @@ msgid "Runs on this machine unless you choose a cloud refinement."
 msgstr "Běží na tomto počítači, pokud nezvolíte zpřesnění v cloudu."
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgid "Runs one short turn to see if {agentName} takes this account again"
-msgstr ""
+msgstr "Spustí jeden krátký tah a ověří, zda {agentName} tento účet znovu přijme"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
@@ -3145,12 +3189,14 @@ msgid "Show each task's #N number on its card"
 msgstr "Zobrazit na kartě číslo úlohy #N"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's labels on its card"
-msgstr ""
+msgstr "Zobrazit na kartě štítky úlohy"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's priority meter on its card"
-msgstr ""
+msgstr "Zobrazit na kartě ukazatel priority úlohy"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3173,8 +3219,9 @@ msgid "Shows how many agents need you, on the taskbar or dock."
 msgstr "Ukazuje na liště či v Docku, kolik agentů vás potřebuje."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Shrink empty columns"
-msgstr ""
+msgstr "Zužovat prázdné sloupce"
 
 #: src/renderer/components/settings/tabs/ChangesTab.tsx
 #, fuzzy
@@ -3212,8 +3259,9 @@ msgid "Silences all notifications on this machine until turned off."
 msgstr "Ztlumí všechna oznámení na tomto počítači až do vypnutí."
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgid "Since {refusedSince}."
-msgstr ""
+msgstr "Od {refusedSince}."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3243,12 +3291,14 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "Zalamovat dlouhé řádky na další řádek místo vodorovného posouvání rozdílu."
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "Soonest reset first, full accounts last"
-msgstr ""
+msgstr "Nejdříve nejbližší obnovení, vyčerpané účty nakonec"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Soonest reset first, full accounts last."
-msgstr ""
+msgstr "Nejdříve účty s nejbližším resetem, plné účty nakonec."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -3308,8 +3358,9 @@ msgid "Status bar"
 msgstr "Stavový řádek"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Stay awake"
-msgstr ""
+msgstr "Bránit uspání"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3333,8 +3384,9 @@ msgid "Stopped"
 msgstr "Zastaveno"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
-msgstr ""
+msgstr "Brání uspání při nečinnosti, dokud běží některý agent; zavřené víko nebo příkaz Spánek počítač přesto uspí."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3428,8 +3480,9 @@ msgid "Terminal cursor appearance"
 msgstr "Vzhled kurzoru terminálu"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Terminal links, the PR pill and a task's artifacts open here, and Ctrl or Cmd click opens the other browser."
-msgstr ""
+msgstr "Zde se otevírají odkazy z terminálu, štítek PR a artefakty úlohy; Ctrl nebo Cmd + kliknutí otevře druhý prohlížeč."
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #, fuzzy
@@ -3489,8 +3542,9 @@ msgid "The agent's recent messages, one line each"
 msgstr "Nedávné zprávy agenta, každá na jednom řádku"
 
 #: src/renderer/components/settings/tabs/BoardTab.tsx
+#, fuzzy
 msgid "The board your team shares: columns, automations and shortcuts."
-msgstr ""
+msgstr "Nástěnka, kterou sdílí váš tým: sloupce, automatizace a zkratky."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3498,8 +3552,9 @@ msgid "The branch new worktrees start from."
 msgstr "Větev, ze které nové pracovní stromy vycházejí."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
 msgid "The browser beside the task's terminal"
-msgstr ""
+msgstr "Prohlížeč vedle terminálu úlohy"
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 #, fuzzy
@@ -3512,8 +3567,9 @@ msgid "The default branch's source and docs, kept current; tests, data files and
 msgstr "Zdrojový kód a dokumentace výchozí větve, průběžně aktualizované; testy, datové soubory a soubory nad 256 KB se přeskakují."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "The domain of an artifact link we do not recognise, once (never the rest of the link)"
-msgstr ""
+msgstr "Doména odkazu na artefakt, který nerozpoznáme, jednou (nikdy zbytek odkazu)"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
@@ -3536,8 +3592,9 @@ msgid "The Kangentic relay"
 msgstr "Relay Kangentic"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "The key Kangentic made was added to the old address, so choose how to sign in to the new one."
-msgstr ""
+msgstr "Klíč, který Kangentic vytvořil, byl přidán na starou adresu, zvolte tedy, jak se přihlásit k nové."
 
 #: src/renderer/components/settings/tabs/LanguageTab.tsx
 #, fuzzy
@@ -3550,12 +3607,14 @@ msgid "The language you speak. The models adapt to your choice."
 msgstr "Jazyk, kterým mluvíte. Modely se přizpůsobí vaší volbě."
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
+#, fuzzy
 msgid "The local model could not load on this computer - showing keyword matches until Kangentic restarts."
-msgstr ""
+msgstr "Lokální model se na tomto počítači nepodařilo načíst – až do restartu Kangentic se zobrazují shody klíčových slov."
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
+#, fuzzy
 msgid "The local model could not load on this computer - showing keyword matches until Kangentic restarts. ({workerError})"
-msgstr ""
+msgstr "Lokální model se na tomto počítači nepodařilo načíst – až do restartu Kangentic se zobrazují shody klíčových slov. ({workerError})"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
@@ -3637,8 +3696,9 @@ msgstr "Tato klávesová zkratka je pevná a nelze ji přemapovat"
 #. placeholder {0}: editProbe.hostname
 #. placeholder {0}: probe.hostname
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "This is the key {0} presents."
-msgstr ""
+msgstr "Toto je klíč, který nabízí {0}."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3705,16 +3765,19 @@ msgid "Transition and motion effects."
 msgstr "Efekty přechodů a pohybu."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Trust it only if it matches the host. Kangentic records it once, and refuses the host if its key ever changes."
-msgstr ""
+msgstr "Důvěřujte mu, jen pokud odpovídá hostiteli. Kangentic si ho jednou zaznamená a hostitele odmítne, pokud se jeho klíč někdy změní."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Trust it only if you know the host was rebuilt or reinstalled. Kangentic records it once and connects."
-msgstr ""
+msgstr "Důvěřujte mu, jen pokud víte, že byl hostitel znovu sestaven nebo přeinstalován. Kangentic si ho jednou zaznamená a připojí se."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Trust new key"
-msgstr ""
+msgstr "Důvěřovat novému klíči"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3722,8 +3785,9 @@ msgid "Trust this key"
 msgstr "Důvěřovat tomuto klíči"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+#, fuzzy
 msgid "Trust this key and save"
-msgstr ""
+msgstr "Důvěřovat tomuto klíči a uložit"
 
 #: src/renderer/components/settings/shared.tsx
 #, fuzzy
@@ -3731,9 +3795,10 @@ msgid "Try a different search term"
 msgstr "Zkuste jiný hledaný výraz"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgctxt "check whether the provider takes an account again"
 msgid "Try again"
-msgstr ""
+msgstr "Zkusit znovu"
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -3953,8 +4018,9 @@ msgid "Whether agents can reach the MCP server, here and from any WSL distro a C
 msgstr "Zda se agenti mohou připojit k serveru MCP zde i z každé distribuce WSL, do které vede cesta k CLI."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Which agent answers Conditions, names tasks and Command Terminals, and drafts commit messages; nothing runs until one is chosen."
-msgstr ""
+msgstr "Který agent vyhodnocuje podmínky, pojmenovává úlohy a příkazové terminály a navrhuje zprávy commitů; nic se nespustí, dokud není vybrán."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3972,16 +4038,19 @@ msgid "Which agent plans each workflow, in the Workflows view's left pane. No wo
 msgstr "Který agent plánuje každé workflow v levém panelu zobrazení Workflow. Žádný agent workflow se nespustí, dokud není vybrán."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
 msgid "Which browser a click opens. Cmd+Click opens the other."
-msgstr ""
+msgstr "Prohlížeč, který otevře kliknutí. Cmd+kliknutí otevře druhý."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
 msgid "Which browser a click opens. Ctrl+Click opens the other."
-msgstr ""
+msgstr "Prohlížeč, který otevře kliknutí. Ctrl+kliknutí otevře druhý."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."
-msgstr ""
+msgstr "Které změny zobrazí nově otevřený panel Změny: pracovní (připravené a necommitnuté úpravy), nebo celou větev oproti její základně."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -4017,12 +4086,14 @@ msgid "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth cac
 msgstr "Vymaže soubory cookie, localStorage, IndexedDB, service workery a mezipaměti HTTP/ověření prohlížeče Kangentic. Uložené URL zůstanou."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "With an error on a Mac, whether App Nap was held off"
-msgstr ""
+msgstr "U chyby na Macu, zda byl potlačen režim App Nap"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
-msgstr ""
+msgstr "U chyby stav aplikace v pevných rozsazích: doba běhu, doba od probuzení počítače, ze kterého okna chyba pochází, zda bylo okno zobrazené nebo aktivní, jak dlouho od jeho poslední aktivace uplynulo a zda byl procesor zpomalen"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4103,5 +4174,6 @@ msgid "Your phone shows this code too. Confirm there to finish pairing."
 msgstr "Tento kód se zobrazuje i v telefonu. Párování dokončíte potvrzením v telefonu."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
 msgid "Your system's default browser"
-msgstr ""
+msgstr "Výchozí prohlížeč systému"

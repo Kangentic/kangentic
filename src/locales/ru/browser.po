@@ -8,8 +8,9 @@ msgstr ""
 "Language: ru\n"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "{strokeCount, plural, one {Drawing, # stroke} other {Drawing, # strokes}}"
-msgstr ""
+msgstr "{strokeCount, plural, one {Рисунок, # штрих} few {Рисунок, # штриха} many {Рисунок, # штрихов} other {Рисунок, # штриха}}"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -17,17 +18,20 @@ msgid "{viewportWidth} x {viewportHeight}"
 msgstr "{viewportWidth} × {viewportHeight}"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "20 annotations is the most one send carries. Send these, then start again."
-msgstr ""
+msgstr "За одну отправку можно передать не более 20 аннотаций. Отправьте эти и начните заново."
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Add a note or a mark to send"
-msgstr ""
+msgstr "Добавьте заметку или пометку для отправки"
 
 #. reason is the agent's own words, in English, written to follow 'Agent is'
 #: src/renderer/components/browser/BrowserPane.tsx
+#, fuzzy
 msgid "Agent is {driveReason}"
-msgstr ""
+msgstr "Агент: {driveReason}"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -50,12 +54,14 @@ msgid "An agent set this page to render at {viewportWidth} x {viewportHeight} CS
 msgstr "Агент задал для этой страницы размер {viewportWidth} × {viewportHeight} CSS-пикселей. Сбросьте, чтобы снова использовать размер панели."
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Annotation {number}"
-msgstr ""
+msgstr "Аннотация {number}"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Annotations"
-msgstr ""
+msgstr "Аннотации"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -104,8 +110,9 @@ msgid "Draw"
 msgstr "Рисовать"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Draw on the page"
-msgstr ""
+msgstr "Рисовать на странице"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -123,8 +130,9 @@ msgid "Failed to load: {finalUrl}"
 msgstr "Не удалось загрузить: {finalUrl}"
 
 #: src/renderer/components/browser/BrowserPane.tsx
+#, fuzzy
 msgid "Failed to load: {url}"
-msgstr ""
+msgstr "Не удалось загрузить: {url}"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -147,12 +155,14 @@ msgid "Invalid URL: {target}"
 msgstr "Недопустимый URL: {target}"
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
+#, fuzzy
 msgid "It crashed."
-msgstr ""
+msgstr "Произошёл сбой."
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
+#, fuzzy
 msgid "It ran out of memory."
-msgstr ""
+msgstr "Не хватило памяти."
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -160,16 +170,19 @@ msgid "Local dev server, staging, production, or any http(s) page. This task rem
 msgstr "Локальный сервер разработки, тестовая среда, рабочая среда или любая страница http(s). Эта задача запоминает, где вы остановились; у других задач — свои адреса."
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
-msgstr ""
+msgstr "Создана на {madeOn}. Всё равно будет отправлена со снимком, сделанным там."
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Move the annotation bar"
-msgstr ""
+msgstr "Переместить панель аннотаций"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "New annotation"
-msgstr ""
+msgstr "Новая аннотация"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -182,16 +195,19 @@ msgid "No forward page"
 msgstr "Нет следующей страницы"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Not on page"
-msgstr ""
+msgstr "Нет на странице"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Note for annotation {number}"
-msgstr ""
+msgstr "Заметка к аннотации {number}"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Nothing marked yet"
-msgstr ""
+msgstr "Пока ничего не отмечено"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -237,16 +253,19 @@ msgid "Reload"
 msgstr "Перезагрузить"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Remove {itemLabel}"
-msgstr ""
+msgstr "Удалить {itemLabel}"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Remove annotation {number}"
-msgstr ""
+msgstr "Удалить аннотацию {number}"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Remove this annotation"
-msgstr ""
+msgstr "Удалить эту аннотацию"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -285,8 +304,9 @@ msgid "Save as project default for all tasks"
 msgstr "Сохранить как URL проекта по умолчанию для всех задач"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Select element"
-msgstr ""
+msgstr "Выбрать элемент"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx
@@ -295,8 +315,9 @@ msgid "Send"
 msgstr "Отправить"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Send every annotation"
-msgstr ""
+msgstr "Отправить все аннотации"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -304,16 +325,19 @@ msgid "Send to agent"
 msgstr "Отправить агенту"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "Start the next annotation. Enter in a note does the same."
-msgstr ""
+msgstr "Начать следующую аннотацию. Enter в заметке делает то же самое."
 
 #: src/renderer/components/browser/BrowserPane.tsx
+#, fuzzy
 msgid "The Kangentic browser opens it for this project."
-msgstr ""
+msgstr "Браузер Kangentic будет открывать его для этого проекта."
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
+#, fuzzy
 msgid "This page stopped"
-msgstr ""
+msgstr "Работа страницы прервана"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -326,8 +350,9 @@ msgid "Undo"
 msgstr "Отменить"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Undo the last mark"
-msgstr ""
+msgstr "Отменить последнюю отметку"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -335,12 +360,14 @@ msgid "Webpack, generic"
 msgstr "Webpack, общий"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "What annotation {number} holds"
-msgstr ""
+msgstr "Содержимое аннотации {number}"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
+#, fuzzy
 msgid "What should change here?"
-msgstr ""
+msgstr "Что здесь нужно изменить?"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy

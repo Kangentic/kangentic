@@ -48,8 +48,9 @@ msgid "\"{taskTitle}\""
 msgstr "„{taskTitle}”"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "\"{taskTitle}\" continues on {accountName}."
-msgstr ""
+msgstr "„{taskTitle}” działa dalej na koncie {accountName}."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -153,8 +154,9 @@ msgid "\"{taskTitle}\" started fresh because its last conversation expired."
 msgstr "„{taskTitle}” rozpoczęto od nowa, ponieważ jego ostatnia rozmowa wygasła."
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "\"{taskTitle}\" waits until an account can take it."
-msgstr ""
+msgstr "„{taskTitle}” czeka, aż któreś konto będzie mogło je przyjąć."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -187,20 +189,24 @@ msgid "\"{taskTitle}\": timed out after {seconds, plural, one {# second} other {
 msgstr "{seconds, plural, one {„{taskTitle}”: przekroczono limit czasu po # sekundzie.} few {„{taskTitle}”: przekroczono limit czasu po # sekundach.} many {„{taskTitle}”: przekroczono limit czasu po # sekundach.} other {„{taskTitle}”: przekroczono limit czasu po # sekundy.}}"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{agentName} sessions continue {resetMoment}, when the first account resets."
-msgstr ""
+msgstr "Sesje {agentName} zostaną wznowione {resetMoment}, gdy zresetuje się pierwsze konto."
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{agentName} sessions continue in {duration}, when the first account resets."
-msgstr ""
+msgstr "Sesje {agentName} zostaną wznowione za {duration}, gdy zresetuje się pierwsze konto."
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{agentName} sessions continue when the first account resets."
-msgstr ""
+msgstr "Sesje {agentName} zostaną wznowione, gdy zresetuje się pierwsze konto."
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{agentName} still refuses {accountName}."
-msgstr ""
+msgstr "{agentName} nadal odrzuca konto {accountName}."
 
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
@@ -238,8 +244,9 @@ msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent a
 msgstr "{count, plural, one {Nieznana zmienna: {variableNames}. Zostanie wysłana bez zmian.} few {Nieznane zmienne: {variableNames}. Zostaną wysłane bez zmian.} many {Nieznane zmienne: {variableNames}. Zostaną wysłane bez zmian.} other {Nieznane zmienne: {variableNames}. Zostaną wysłane bez zmian.}}"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
-msgstr ""
+msgstr "{failed, plural, one {# uruchomiona sesja nie mogła zostać przeniesiona.} few {# uruchomione sesje nie mogły zostać przeniesione.} many {# uruchomionych sesji nie mogło zostać przeniesionych.} other {# uruchomionej sesji nie mogło zostać przeniesione.}}"
 
 #: src/renderer/lib/leftover-processes.ts
 #, fuzzy
@@ -292,12 +299,14 @@ msgid "{minutes}m {seconds}s"
 msgstr "{minutes} min {seconds} s"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{moved, plural, one {# running session} other {# running sessions}} moved to {accountName}."
-msgstr ""
+msgstr "{moved, plural, one {Przeniesiono # uruchomioną sesję na konto {accountName}.} few {Przeniesiono # uruchomione sesje na konto {accountName}.} many {Przeniesiono # uruchomionych sesji na konto {accountName}.} other {Przeniesiono # uruchomionej sesji na konto {accountName}.}}"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{moved, plural, one {# session moved} other {# sessions moved}} to {accountName}, {pending} more at the next pause."
-msgstr ""
+msgstr "{moved, plural, one {Przeniesiono # sesję na konto {accountName}, kolejne {pending} przy następnej pauzie.} few {Przeniesiono # sesje na konto {accountName}, kolejne {pending} przy następnej pauzie.} many {Przeniesiono # sesji na konto {accountName}, kolejne {pending} przy następnej pauzie.} other {Przeniesiono # sesji na konto {accountName}, kolejne {pending} przy następnej pauzie.}}"
 
 #: src/renderer/components/MarkdownRenderer.tsx
 #, fuzzy
@@ -305,8 +314,9 @@ msgid "{path} has no changes in this view"
 msgstr "{path} nie ma zmian w tym widoku"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{pending, plural, one {# working session moves} other {# working sessions move}} to {accountName} at the next pause."
-msgstr ""
+msgstr "{pending, plural, one {# pracująca sesja zostanie przeniesiona na konto {accountName} przy następnej pauzie.} few {# pracujące sesje zostaną przeniesione na konto {accountName} przy następnej pauzie.} many {# pracujących sesji zostanie przeniesionych na konto {accountName} przy następnej pauzie.} other {# pracującej sesji zostanie przeniesione na konto {accountName} przy następnej pauzie.}}"
 
 #: src/renderer/lib/leftover-processes.ts
 #, fuzzy
@@ -389,12 +399,14 @@ msgid "#{displayId} stays in To Do. {reason}"
 msgstr "#{displayId} pozostaje w kolumnie Do zrobienia. {reason}"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgid "A check or build failed as of the last PR refresh"
-msgstr ""
+msgstr "Kontrola lub kompilacja nie powiodła się według ostatniego odświeżenia PR"
 
 #: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
 msgid "A new update to Kangentic is available"
-msgstr ""
+msgstr "Dostępna jest nowa aktualizacja Kangentic"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -402,12 +414,14 @@ msgid "A project"
 msgstr "Projekt"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "A session continues on {accountName}."
-msgstr ""
+msgstr "Sesja działa dalej na koncie {accountName}."
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "A session waits until an account can take it."
-msgstr ""
+msgstr "Sesja czeka, aż któreś konto będzie mogło ją przyjąć."
 
 #: src/renderer/lib/leftover-processes.ts
 #, fuzzy
@@ -466,12 +480,14 @@ msgid "Agent started"
 msgstr "Agent uruchomiony"
 
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgid "Agents pause during a restart and resume after."
-msgstr ""
+msgstr "Agenty wstrzymują pracę na czas ponownego uruchomienia i wznawiają ją po nim."
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "All accounts at their limit"
-msgstr ""
+msgstr "Wszystkie konta osiągnęły limit"
 
 #: src/renderer/components/ErrorBoundary.tsx
 #, fuzzy
@@ -525,8 +541,9 @@ msgid "Change not saved to disk"
 msgstr "Nie zapisano zmiany na dysku"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgid "checks failing"
-msgstr ""
+msgstr "kontrole nieudane"
 
 #: src/renderer/hooks/useAddProject.ts
 #, fuzzy
@@ -555,9 +572,10 @@ msgid "Clear search"
 msgstr "Wyczyść wyszukiwanie"
 
 #: src/renderer/utils/keybindings.ts
+#, fuzzy
 msgctxt "mouse button, drawn as a key chip after Ctrl or Cmd"
 msgid "Click"
-msgstr ""
+msgstr "Kliknięcie"
 
 #: src/renderer/pop-out/PopOutWindowFrame.tsx
 #, fuzzy
@@ -565,9 +583,10 @@ msgid "Close"
 msgstr "Zamknij"
 
 #: src/renderer/components/PanelErrorBoundary.tsx
+#, fuzzy
 msgctxt "Action"
 msgid "Close"
-msgstr ""
+msgstr "Zamknij"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
@@ -673,8 +692,9 @@ msgid "Couldn't change the route"
 msgstr "Nie udało się zmienić trasy"
 
 #: src/renderer/stores/accounts-store.ts
+#, fuzzy
 msgid "Couldn't check account"
-msgstr ""
+msgstr "Nie udało się sprawdzić konta"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -714,8 +734,9 @@ msgid "Couldn't link the tasks"
 msgstr "Nie udało się powiązać zadań"
 
 #: src/renderer/stores/workflow-store.ts
+#, fuzzy
 msgid "Couldn't list the board's tasks"
-msgstr ""
+msgstr "Nie udało się wyświetlić listy zadań tablicy"
 
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 #, fuzzy
@@ -723,8 +744,9 @@ msgid "Couldn't load the terminals for this window."
 msgstr "Nie udało się wczytać terminali dla tego okna."
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "Couldn't move every session"
-msgstr ""
+msgstr "Nie udało się przenieść wszystkich sesji"
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #: src/renderer/stores/project-store.ts
@@ -783,8 +805,9 @@ msgid "Couldn't read that folder"
 msgstr "Nie udało się odczytać tego folderu"
 
 #: src/renderer/stores/accounts-store.ts
+#, fuzzy
 msgid "Couldn't remove account"
-msgstr ""
+msgstr "Nie udało się usunąć konta"
 
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
@@ -797,8 +820,9 @@ msgid "Couldn't remove the task"
 msgstr "Nie udało się usunąć zadania"
 
 #: src/renderer/stores/project-store.ts
+#, fuzzy
 msgid "Couldn't rename project"
-msgstr ""
+msgstr "Nie udało się zmienić nazwy projektu"
 
 #: src/renderer/lib/auto-name-scheduler.ts
 #, fuzzy
@@ -816,12 +840,14 @@ msgid "Couldn't reorder columns"
 msgstr "Nie udało się zmienić kolejności kolumn"
 
 #: src/renderer/stores/project-store.ts
+#, fuzzy
 msgid "Couldn't reorder groups"
-msgstr ""
+msgstr "Nie udało się zmienić kolejności grup"
 
 #: src/renderer/stores/project-store.ts
+#, fuzzy
 msgid "Couldn't reorder projects"
-msgstr ""
+msgstr "Nie udało się zmienić kolejności projektów"
 
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
@@ -829,8 +855,9 @@ msgid "Couldn't reorder task"
 msgstr "Nie udało się zmienić kolejności zadania"
 
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgid "Couldn't restart Kangentic"
-msgstr ""
+msgstr "Nie udało się ponownie uruchomić Kangentic"
 
 #: src/renderer/stores/board-store/archived-tasks-slice.ts
 #, fuzzy
@@ -883,8 +910,9 @@ msgid "Couldn't save the task"
 msgstr "Nie udało się zapisać zadania"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
+#, fuzzy
 msgid "Couldn't show file"
-msgstr ""
+msgstr "Nie można wyświetlić pliku"
 
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
@@ -907,12 +935,14 @@ msgid "Couldn't stop processes"
 msgstr "Nie udało się zatrzymać procesów"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "Couldn't switch account"
-msgstr ""
+msgstr "Nie udało się przełączyć konta"
 
 #: src/renderer/stores/project-store.ts
+#, fuzzy
 msgid "Couldn't update group"
-msgstr ""
+msgstr "Nie udało się zaktualizować grupy"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -990,8 +1020,9 @@ msgid "Drag to reorder"
 msgstr "Przeciągnij, aby zmienić kolejność"
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
+#, fuzzy
 msgid "Drop it again once the agent's current tool call ends."
-msgstr ""
+msgstr "Upuść go ponownie, gdy agent zakończy bieżące wywołanie narzędzia."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -1039,8 +1070,9 @@ msgid "Failed to load the panel"
 msgstr "Nie udało się załadować panelu"
 
 #: src/renderer/window-manager/components/WindowContent.tsx
+#, fuzzy
 msgid "Failed to load this task"
-msgstr ""
+msgstr "Nie udało się załadować tego zadania"
 
 #: src/renderer/components/NumberStepper.tsx
 #, fuzzy
@@ -1048,8 +1080,9 @@ msgid "Fewer: {ariaLabel}"
 msgstr "Mniej: {ariaLabel}"
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
+#, fuzzy
 msgid "File not sent"
-msgstr ""
+msgstr "Plik nie został wysłany"
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 #, fuzzy
@@ -1168,8 +1201,9 @@ msgid "Kangentic can't write to that folder."
 msgstr "Kangentic nie może zapisywać w tym folderze."
 
 #: src/renderer/utils/crash-notice.ts
+#, fuzzy
 msgid "Kangentic crashed"
-msgstr ""
+msgstr "Kangentic uległ awarii"
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
@@ -1217,8 +1251,9 @@ msgid "Leftover processes stopped"
 msgstr "Zatrzymano pozostałe procesy"
 
 #: src/renderer/utils/dev-restart.ts
+#, fuzzy
 msgid "Main process changed"
-msgstr ""
+msgstr "Zmieniono proces główny"
 
 #: src/renderer/hooks/useAddProject.ts
 #, fuzzy
@@ -1231,8 +1266,9 @@ msgid "Maximize"
 msgstr "Maksymalizuj"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgid "Merge blocked by reviews or branch rules as of the last PR refresh"
-msgstr ""
+msgstr "Scalanie zablokowane przez recenzje lub reguły gałęzi według ostatniego odświeżenia PR"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1300,16 +1336,19 @@ msgid "Moving project folder..."
 msgstr "Przenoszenie folderu projektu..."
 
 #: src/renderer/hooks/useBranchSettings.ts
+#, fuzzy
 msgid "Name a branch to start from a commit in the project folder"
-msgstr ""
+msgstr "Podaj nazwę gałęzi, aby zacząć od commita w folderze projektu"
 
 #: src/renderer/hooks/useBranchSettings.ts
+#, fuzzy
 msgid "Name a branch to start from a tag in the project folder"
-msgstr ""
+msgstr "Podaj nazwę gałęzi, aby zacząć od tagu w folderze projektu"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "New {agentName} sessions start on {accountName}."
-msgstr ""
+msgstr "Nowe sesje {agentName} będą uruchamiane na koncie {accountName}."
 
 #: src/renderer/lib/conversation-expired-toast.ts
 #, fuzzy
@@ -1377,9 +1416,10 @@ msgid "No reason was given."
 msgstr "Nie podano przyczyny."
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgctxt "an account with no plan the agent can use"
 msgid "No subscription"
-msgstr ""
+msgstr "Brak subskrypcji"
 
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
@@ -1423,8 +1463,9 @@ msgid "Open in default browser"
 msgstr "Otwórz w domyślnej przeglądarce"
 
 #: src/renderer/utils/link-open.ts
+#, fuzzy
 msgid "Open in Kangentic browser"
-msgstr ""
+msgstr "Otwórz w przeglądarce Kangentic"
 
 #: src/renderer/pop-out/PopOutButton.tsx
 #, fuzzy
@@ -1432,8 +1473,9 @@ msgid "Open in new window"
 msgstr "Otwórz w nowym oknie"
 
 #: src/renderer/components/PrLink.tsx
+#, fuzzy
 msgid "Open pull request"
-msgstr ""
+msgstr "Otwórz pull request"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1536,8 +1578,9 @@ msgid "Project not available"
 msgstr "Projekt niedostępny"
 
 #: src/renderer/components/PrLink.tsx
+#, fuzzy
 msgid "Pull request"
-msgstr ""
+msgstr "Pull request"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1582,8 +1625,9 @@ msgid "Reload"
 msgstr "Załaduj ponownie"
 
 #: src/renderer/components/LabelInput.tsx
+#, fuzzy
 msgid "Remove {text}"
-msgstr ""
+msgstr "Usuń {text}"
 
 #: src/renderer/utils/gpu-notice.ts
 #, fuzzy
@@ -1640,8 +1684,9 @@ msgid "running"
 msgstr "w toku"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "Running {agentName} sessions move to {accountName}."
-msgstr ""
+msgstr "Uruchomione sesje {agentName} zostaną przeniesione na konto {accountName}."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1689,16 +1734,19 @@ msgid "Searching files and folders..."
 msgstr "Wyszukiwanie plików i folderów..."
 
 #: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
 msgid "See update"
-msgstr ""
+msgstr "Zobacz aktualizację"
 
 #: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
 msgid "See what changed in this release."
-msgstr ""
+msgstr "Zobacz, co zmieniło się w tej wersji."
 
 #: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
 msgid "See what changed since v{previousVersion}."
-msgstr ""
+msgstr "Zobacz, co zmieniło się od v{previousVersion}."
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
@@ -1726,8 +1774,9 @@ msgid "Shift+Click adds a secondary sort"
 msgstr "Shift+kliknięcie dodaje sortowanie dodatkowe"
 
 #: src/renderer/utils/terminal-links/link-tip.ts
+#, fuzzy
 msgid "Show in folder"
-msgstr ""
+msgstr "Pokaż w folderze"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -1760,8 +1809,9 @@ msgid "Starting agent..."
 msgstr "Uruchamianie agenta..."
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "Still no subscription"
-msgstr ""
+msgstr "Nadal brak subskrypcji"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1784,12 +1834,14 @@ msgid "Stop script failed"
 msgstr "Skrypt zatrzymania nie powiódł się"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "Switched account"
-msgstr ""
+msgstr "Przełączono konto"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "Switching account"
-msgstr ""
+msgstr "Przełączanie konta"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -1842,8 +1894,9 @@ msgid "Terminals restarted"
 msgstr "Terminale uruchomione ponownie"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "That account can't take a session now."
-msgstr ""
+msgstr "To konto nie może teraz przyjąć sesji."
 
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
@@ -1851,8 +1904,9 @@ msgid "The agent runs on a remote server"
 msgstr "Agent działa na serwerze zdalnym"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "The agent still refuses this account."
-msgstr ""
+msgstr "Agent nadal odrzuca to konto."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1860,16 +1914,19 @@ msgid "The automation did not start."
 msgstr "Automatyzacja nie została uruchomiona."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
+#, fuzzy
 msgid "The description is too long to start an agent with."
-msgstr ""
+msgstr "Opis jest za długi, aby uruchomić z nim agenta."
 
 #: src/renderer/utils/crash-notice.ts
+#, fuzzy
 msgid "The last run ended in a crash at {crashedAt}."
-msgstr ""
+msgstr "Ostatnie uruchomienie zakończyło się awarią o {crashedAt}."
 
 #: src/renderer/utils/crash-notice.ts
+#, fuzzy
 msgid "The last run ended in a crash."
-msgstr ""
+msgstr "Ostatnie uruchomienie zakończyło się awarią."
 
 #: src/renderer/stores/project-store.ts
 #, fuzzy
@@ -1917,8 +1974,9 @@ msgid "The task's changes could not be read"
 msgstr "Nie można odczytać zmian zadania"
 
 #: src/renderer/utils/crash-notice.ts
+#, fuzzy
 msgid "The window crashed and reloaded"
-msgstr ""
+msgstr "Okno uległo awarii i zostało ponownie załadowane"
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
@@ -2002,8 +2060,9 @@ msgid "Unknown error"
 msgstr "Nieznany błąd"
 
 #: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
 msgid "Updated to v{version}"
-msgstr ""
+msgstr "Zaktualizowano do v{version}"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 #, fuzzy
@@ -2047,8 +2106,9 @@ msgid "Write"
 msgstr "Pisanie"
 
 #: src/renderer/utils/crash-notice.ts
+#, fuzzy
 msgid "Your agents kept running."
-msgstr ""
+msgstr "Twoi agenci nadal działali."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy

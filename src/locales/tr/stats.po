@@ -28,8 +28,9 @@ msgid "{agents} reported no usage for these calls, so their tokens and cost are 
 msgstr "{agents} bu çağrılar için kullanım bildirmedi, bu nedenle token ve maliyetleri bilinmiyor."
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr ""
+msgstr "{avgWaitingText} bekleme"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -212,8 +213,9 @@ msgid "Average {averageTime} per call."
 msgstr "Çağrı başına ortalama {averageTime}."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
-msgstr ""
+msgstr "Oturum başına ajanın sizi beklediği ortalama süre. Yalnızca etkinlik takibi olan oturumları kapsar."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
@@ -242,8 +244,9 @@ msgid "Avg time"
 msgstr "Ort. süre"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Avg Waiting"
-msgstr ""
+msgstr "Ort. bekleme süresi"
 
 #: src/renderer/components/stats/StatsFilterRow.tsx
 #, fuzzy
@@ -734,8 +737,9 @@ msgid "This Week"
 msgstr "Bu hafta"
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr ""
+msgstr "Ajanın oturum başına çalıştığı süre ve altında sizi beklediği süre. Bu aralıkta etkinlik takibi olan {coveredSessionsText} oturumu kapsar; bu sayı Oturumlar kutucuğundakinden azdır."
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 #, fuzzy

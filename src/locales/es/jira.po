@@ -8,8 +8,9 @@ msgstr ""
 "Language: es\n"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "API token"
-msgstr ""
+msgstr "Token de API"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -22,78 +23,96 @@ msgid "Atlassian sign-in did not finish."
 msgstr "No se completó el inicio de sesión de Atlassian."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Check the site address."
-msgstr ""
+msgstr "Compruebe la dirección del sitio."
 
 #. The highlighted phrase is a button label in Atlassian's own English interface. Keep it as written.
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Click <0>Create API token</0>, name it \"Kangentic\", and copy it."
-msgstr ""
+msgstr "Haga clic en <0>Create API token</0>, asígnele el nombre \"Kangentic\" y cópielo."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Connect Jira"
-msgstr ""
+msgstr "Conectar Jira"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Couldn't reach {shownSite}: {detail}."
-msgstr ""
+msgstr "No se pudo acceder a {shownSite}: {detail}."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Couldn't reach {shownSite}."
-msgstr ""
+msgstr "No se pudo acceder a {shownSite}."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Create a personal access token"
-msgstr ""
+msgstr "Cree un token de acceso personal"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Create an API token"
-msgstr ""
+msgstr "Cree un token de API"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Create one in your Jira profile"
-msgstr ""
+msgstr "Cree uno en su perfil de Jira"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Email"
-msgstr ""
+msgstr "Correo electrónico"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Jira rejected this email and token."
-msgstr ""
+msgstr "Jira rechazó este correo electrónico y token."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Jira rejected this token."
-msgstr ""
+msgstr "Jira rechazó este token."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Jira rejected this username and password."
-msgstr ""
+msgstr "Jira rechazó este nombre de usuario y contraseña."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Jira wants a CAPTCHA before password sign-in."
-msgstr ""
+msgstr "Jira requiere un CAPTCHA antes de iniciar sesión con contraseña."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Open {shownSite}"
-msgstr ""
+msgstr "Abrir {shownSite}"
 
 #. The highlighted phrases are labels in Jira's own English interface. Keep them as written.
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Open <0>Personal Access Tokens</0>, click <1>Create token</1>, and copy it."
-msgstr ""
+msgstr "Abra <0>Personal Access Tokens</0>, haga clic en <1>Create token</1> y cópielo."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Open id.atlassian.com"
-msgstr ""
+msgstr "Abrir id.atlassian.com"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Open your Atlassian API tokens"
-msgstr ""
+msgstr "Abrir sus tokens de API de Atlassian"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Open your Jira profile"
-msgstr ""
+msgstr "Abrir su perfil de Jira"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -116,8 +135,9 @@ msgid "Paste your token"
 msgstr "Pegue su token"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Personal access token"
-msgstr ""
+msgstr "Token de acceso personal"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -125,16 +145,19 @@ msgid "Sign in with Atlassian"
 msgstr "Iniciar sesión con Atlassian"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Site"
-msgstr ""
+msgstr "Sitio"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "This site turned off password sign-in."
-msgstr ""
+msgstr "Este sitio desactivó el inicio de sesión con contraseña."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Use a personal access token"
-msgstr ""
+msgstr "Usar un token de acceso personal"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -142,8 +165,9 @@ msgid "Use an API token"
 msgstr "Usar un token de API"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Use your password"
-msgstr ""
+msgstr "Usar su contraseña"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -156,13 +180,16 @@ msgid "Waiting for Atlassian in your browser"
 msgstr "Esperando a Atlassian en su navegador"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Your Jira password"
-msgstr ""
+msgstr "Su contraseña de Jira"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Your Jira username"
-msgstr ""
+msgstr "Su nombre de usuario de Jira"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Your Jira username and password"
-msgstr ""
+msgstr "Su nombre de usuario y contraseña de Jira"

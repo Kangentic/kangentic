@@ -168,8 +168,9 @@ msgid "Branch <0>{displayBranch}</0> will be kept"
 msgstr "分支 <0>{displayBranch}</0> 将被保留"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Browser page stopped"
-msgstr ""
+msgstr "浏览器页面已停止"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Browser running"
@@ -273,8 +274,9 @@ msgid "If this task is resumed, the worktree will be recreated from the branch's
 msgstr "如果恢复此任务，将根据分支的最新提交重新创建工作树。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Its launcher could not be read, so it could not start safely from this shell."
-msgstr ""
+msgstr "无法读取其启动器，因此无法从此 shell 安全启动。"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Its prompt is too long for this agent to start with."
@@ -487,20 +489,24 @@ msgid "The folder this agent starts in is gone."
 msgstr "该智能体的启动文件夹已不在。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The page in this task's browser crashed. Open the task to reload it."
-msgstr ""
+msgstr "此任务浏览器中的页面已崩溃。打开任务以重新加载。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The page in this task's browser ran out of memory. Open the task to reload it."
-msgstr ""
+msgstr "此任务浏览器中的页面内存不足。打开任务以重新加载。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The page in this terminal's browser crashed. Open the terminal to reload it."
-msgstr ""
+msgstr "此终端浏览器中的页面已崩溃。打开终端以重新加载。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The page in this terminal's browser ran out of memory. Open the terminal to reload it."
-msgstr ""
+msgstr "此终端浏览器中的页面内存不足。打开终端以重新加载。"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "The terminal could not start. Its window shows why."

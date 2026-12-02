@@ -8,8 +8,9 @@ msgstr ""
 "Language: hu\n"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "API token"
-msgstr ""
+msgstr "API-token"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -22,78 +23,96 @@ msgid "Atlassian sign-in did not finish."
 msgstr "Az Atlassian-bejelentkezés nem fejeződött be."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Check the site address."
-msgstr ""
+msgstr "Ellenőrizze a webhely címét."
 
 #. The highlighted phrase is a button label in Atlassian's own English interface. Keep it as written.
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Click <0>Create API token</0>, name it \"Kangentic\", and copy it."
-msgstr ""
+msgstr "Kattintson a <0>Create API token</0> gombra, nevezze el „Kangentic” néven, és másolja ki."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Connect Jira"
-msgstr ""
+msgstr "Jira csatlakoztatása"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Couldn't reach {shownSite}: {detail}."
-msgstr ""
+msgstr "Nem sikerült elérni: {shownSite}: {detail}."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Couldn't reach {shownSite}."
-msgstr ""
+msgstr "Nem sikerült elérni: {shownSite}."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Create a personal access token"
-msgstr ""
+msgstr "Hozzon létre egy személyes hozzáférési tokent"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Create an API token"
-msgstr ""
+msgstr "Hozzon létre egy API-tokent"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Create one in your Jira profile"
-msgstr ""
+msgstr "Hozzon létre egyet a Jira-profiljában"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Email"
-msgstr ""
+msgstr "E-mail-cím"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Jira rejected this email and token."
-msgstr ""
+msgstr "A Jira elutasította ezt az e-mail-címet és tokent."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Jira rejected this token."
-msgstr ""
+msgstr "A Jira elutasította ezt a tokent."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Jira rejected this username and password."
-msgstr ""
+msgstr "A Jira elutasította ezt a felhasználónevet és jelszót."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Jira wants a CAPTCHA before password sign-in."
-msgstr ""
+msgstr "A Jira CAPTCHA-ellenőrzést kér a jelszavas bejelentkezés előtt."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Open {shownSite}"
-msgstr ""
+msgstr "{shownSite} megnyitása"
 
 #. The highlighted phrases are labels in Jira's own English interface. Keep them as written.
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Open <0>Personal Access Tokens</0>, click <1>Create token</1>, and copy it."
-msgstr ""
+msgstr "Nyissa meg a <0>Personal Access Tokens</0> oldalt, kattintson a <1>Create token</1> gombra, és másolja ki a tokent."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Open id.atlassian.com"
-msgstr ""
+msgstr "Nyissa meg az id.atlassian.com oldalt"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Open your Atlassian API tokens"
-msgstr ""
+msgstr "Nyissa meg az Atlassian API-tokenjeit"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Open your Jira profile"
-msgstr ""
+msgstr "Nyissa meg a Jira-profilját"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -116,8 +135,9 @@ msgid "Paste your token"
 msgstr "Illessze be a tokent"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Personal access token"
-msgstr ""
+msgstr "Személyes hozzáférési token"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -125,16 +145,19 @@ msgid "Sign in with Atlassian"
 msgstr "Bejelentkezés Atlassian-fiókkal"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Site"
-msgstr ""
+msgstr "Webhely"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "This site turned off password sign-in."
-msgstr ""
+msgstr "Ez a webhely kikapcsolta a jelszavas bejelentkezést."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Use a personal access token"
-msgstr ""
+msgstr "Személyes hozzáférési token használata"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -142,8 +165,9 @@ msgid "Use an API token"
 msgstr "API-token használata"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Use your password"
-msgstr ""
+msgstr "Jelszó használata"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -156,13 +180,16 @@ msgid "Waiting for Atlassian in your browser"
 msgstr "Várakozás az Atlassianre a böngészőben"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Your Jira password"
-msgstr ""
+msgstr "Jira-jelszava"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Your Jira username"
-msgstr ""
+msgstr "Jira-felhasználóneve"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
+#, fuzzy
 msgid "Your Jira username and password"
-msgstr ""
+msgstr "Jira-felhasználóneve és jelszava"

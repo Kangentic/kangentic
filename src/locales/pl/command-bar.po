@@ -63,8 +63,9 @@ msgid "Close browser"
 msgstr "Zamknij przeglądarkę"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#, fuzzy
 msgid "Close find"
-msgstr ""
+msgstr "Zamknij wyszukiwanie"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
@@ -158,8 +159,9 @@ msgstr "Nie udało się załadować panelu Zmiany"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "Znajdź w terminalu"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
@@ -256,8 +258,9 @@ msgid "Open project folder"
 msgstr "Otwórz folder projektu"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page crashed"
-msgstr ""
+msgstr "Strona uległa awarii"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
@@ -265,8 +268,9 @@ msgid "Page kept"
 msgstr "Strona zachowana"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page ran out of memory"
-msgstr ""
+msgstr "Stronie zabrakło pamięci"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

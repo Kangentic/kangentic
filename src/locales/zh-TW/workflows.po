@@ -255,8 +255,9 @@ msgid "Failed to load the workflows"
 msgstr "載入工作流程失敗"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Find a task"
-msgstr ""
+msgstr "尋找任務"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Find in terminal"
@@ -352,8 +353,9 @@ msgid "No task matches the search."
 msgstr "沒有符合搜尋條件的任務。"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "No task matches."
-msgstr ""
+msgstr "沒有符合的任務。"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "No tasks yet."

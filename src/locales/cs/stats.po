@@ -28,8 +28,9 @@ msgid "{agents} reported no usage for these calls, so their tokens and cost are 
 msgstr "{agents}: u těchto volání nebylo nahlášeno využití, takže jejich tokeny a náklady nejsou známy."
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr ""
+msgstr "{avgWaitingText} čekání"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -212,8 +213,9 @@ msgid "Average {averageTime} per call."
 msgstr "Průměrně {averageTime} na volání."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
-msgstr ""
+msgstr "Průměrná doba, po kterou na vás agent v relaci čekal. Zahrnuje jen relace se sledováním aktivity."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
@@ -242,8 +244,9 @@ msgid "Avg time"
 msgstr "Prům. čas"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Avg Waiting"
-msgstr ""
+msgstr "Prům. doba čekání"
 
 #: src/renderer/components/stats/StatsFilterRow.tsx
 #, fuzzy
@@ -734,8 +737,9 @@ msgid "This Week"
 msgstr "Tento týden"
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr ""
+msgstr "Doba, po kterou agent v relaci pracoval, a pod ní doba, po kterou čekal na vás. Zahrnuje relace se sledováním aktivity v tomto rozsahu (počet: {coveredSessionsText}), kterých je méně, než uvádí dlaždice Relace."
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 #, fuzzy

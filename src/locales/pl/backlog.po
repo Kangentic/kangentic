@@ -8,8 +8,9 @@ msgstr ""
 "Language: pl\n"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
+#, fuzzy
 msgid "\"{fileName}\" could not be read."
-msgstr ""
+msgstr "Nie można odczytać pliku „{fileName}”."
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -42,8 +43,9 @@ msgid "{loadedCount, plural, one {# item loaded} other {# items loaded}}"
 msgstr "{loadedCount, plural, one {Załadowano # element} few {Załadowano # elementy} many {Załadowano # elementów} other {Załadowano # elementu}}"
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
+#, fuzzy
 msgid "{maxPriorityLevels, plural, one {Up to # level} other {Up to # levels}}"
-msgstr ""
+msgstr "{maxPriorityLevels, plural, one {Do # poziomu} few {Do # poziomów} many {Do # poziomów} other {Do # poziomu}}"
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
 #, fuzzy
@@ -89,9 +91,10 @@ msgid "{summary}."
 msgstr "{summary}."
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import source type"
 msgid "A command that prints JSON tasks"
-msgstr ""
+msgstr "Polecenie wypisujące zadania w formacie JSON"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #, fuzzy
@@ -258,8 +261,9 @@ msgid "Connect GitLab"
 msgstr "Połącz z GitLab"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
+#, fuzzy
 msgid "Couldn't attach file"
-msgstr ""
+msgstr "Nie można dołączyć pliku"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -288,8 +292,9 @@ msgid "Couldn't save backlog task"
 msgstr "Nie można zapisać zadania w backlogu"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgid "Couldn't save the source"
-msgstr ""
+msgstr "Nie udało się zapisać źródła"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -298,8 +303,9 @@ msgid "Create"
 msgstr "Utwórz"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
+#, fuzzy
 msgid "Create a personal access token"
-msgstr ""
+msgstr "Utwórz osobisty token dostępu"
 
 #: src/renderer/components/backlog/BacklogView.tsx
 #, fuzzy
@@ -413,8 +419,9 @@ msgid "Edit Backlog Task"
 msgstr "Edytuj zadanie w backlogu"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgid "Edit source"
-msgstr ""
+msgstr "Edytuj źródło"
 
 #: src/renderer/components/backlog/view/BacklogRowActions.tsx
 #, fuzzy
@@ -443,12 +450,14 @@ msgid "Filter by ID, title, label, or assignee..."
 msgstr "Filtruj wg ID, tytułu, etykiety lub osoby przypisanej..."
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgid "From the folder name. Put on every task it imports."
-msgstr ""
+msgstr "Z nazwy folderu. Dodawana do każdego importowanego zadania."
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgid "From the link. Put on every task it imports."
-msgstr ""
+msgstr "Z linku. Dodawana do każdego importowanego zadania."
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
@@ -601,9 +610,10 @@ msgid "Label"
 msgstr "Etykieta"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "Label"
-msgstr ""
+msgstr "Etykieta"
 
 #: src/renderer/components/backlog/manage-labels/LabelsPopover.tsx
 #, fuzzy
@@ -656,9 +666,10 @@ msgid "Move to Board"
 msgstr "Przenieś na tablicę"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "Name"
-msgstr ""
+msgstr "Nazwa"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -801,8 +812,9 @@ msgid "Paste your token"
 msgstr "Wklej swój token"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
+#, fuzzy
 msgid "Personal access token"
-msgstr ""
+msgstr "Osobisty token dostępu"
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
 #, fuzzy
@@ -840,8 +852,9 @@ msgid "Projects"
 msgstr "Projekty"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgid "Put on every task it imports."
-msgstr ""
+msgstr "Dodawana do każdego importowanego zadania."
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -849,9 +862,10 @@ msgid "Refresh to check for new items"
 msgstr "Odśwież, aby sprawdzić nowe elementy"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgctxt "import source menu"
 msgid "Remove"
-msgstr ""
+msgstr "Usuń"
 
 #: src/renderer/components/backlog/manage-labels/LabelsPopover.tsx
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
@@ -866,9 +880,10 @@ msgid "Retry"
 msgstr "Ponów"
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import source type"
 msgid "Runs in the project folder with your terminal's shell and prints a JSON array of items with id and title."
-msgstr ""
+msgstr "Uruchamiane w folderze projektu w powłoce terminala; wypisuje tablicę JSON elementów z polami id i title."
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -878,14 +893,16 @@ msgid "Save"
 msgstr "Zapisz"
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import provider"
 msgid "Script"
-msgstr ""
+msgstr "Skrypt"
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "Script"
-msgstr ""
+msgstr "Skrypt"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -913,8 +930,9 @@ msgid "Sign in with GitLab"
 msgstr "Zaloguj się przez GitLab"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgid "Source actions"
-msgstr ""
+msgstr "Akcje źródła"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -996,13 +1014,15 @@ msgid "Urgent"
 msgstr "Pilny"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "URL"
-msgstr ""
+msgstr "URL"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
+#, fuzzy
 msgid "Use a personal access token"
-msgstr ""
+msgstr "Użyj osobistego tokenu dostępu"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy

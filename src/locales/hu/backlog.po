@@ -8,8 +8,9 @@ msgstr ""
 "Language: hu\n"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
+#, fuzzy
 msgid "\"{fileName}\" could not be read."
-msgstr ""
+msgstr "„{fileName}” nem olvasható be."
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -42,8 +43,9 @@ msgid "{loadedCount, plural, one {# item loaded} other {# items loaded}}"
 msgstr "{loadedCount, plural, one {# elem betöltve} other {# elem betöltve}}"
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
+#, fuzzy
 msgid "{maxPriorityLevels, plural, one {Up to # level} other {Up to # levels}}"
-msgstr ""
+msgstr "{maxPriorityLevels, plural, one {Legfeljebb # szint} other {Legfeljebb # szint}}"
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
 #, fuzzy
@@ -89,9 +91,10 @@ msgid "{summary}."
 msgstr "{summary}."
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import source type"
 msgid "A command that prints JSON tasks"
-msgstr ""
+msgstr "JSON-feladatokat kiíró parancs"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #, fuzzy
@@ -258,8 +261,9 @@ msgid "Connect GitLab"
 msgstr "GitLab csatlakoztatása"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
+#, fuzzy
 msgid "Couldn't attach file"
-msgstr ""
+msgstr "Nem sikerült csatolni a fájlt"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -288,8 +292,9 @@ msgid "Couldn't save backlog task"
 msgstr "Nem sikerült menteni a backlog-feladatot"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgid "Couldn't save the source"
-msgstr ""
+msgstr "Nem sikerült menteni a forrást"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -298,8 +303,9 @@ msgid "Create"
 msgstr "Létrehozás"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
+#, fuzzy
 msgid "Create a personal access token"
-msgstr ""
+msgstr "Hozzon létre egy személyes hozzáférési tokent"
 
 #: src/renderer/components/backlog/BacklogView.tsx
 #, fuzzy
@@ -413,8 +419,9 @@ msgid "Edit Backlog Task"
 msgstr "Backlog-feladat szerkesztése"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgid "Edit source"
-msgstr ""
+msgstr "Forrás szerkesztése"
 
 #: src/renderer/components/backlog/view/BacklogRowActions.tsx
 #, fuzzy
@@ -443,12 +450,14 @@ msgid "Filter by ID, title, label, or assignee..."
 msgstr "Szűrés azonosító, cím, címke vagy felelős szerint..."
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgid "From the folder name. Put on every task it imports."
-msgstr ""
+msgstr "A mappa nevéből. Minden importált feladatra rákerül."
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgid "From the link. Put on every task it imports."
-msgstr ""
+msgstr "A hivatkozásból. Minden importált feladatra rákerül."
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
@@ -601,9 +610,10 @@ msgid "Label"
 msgstr "Címke"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "Label"
-msgstr ""
+msgstr "Címke"
 
 #: src/renderer/components/backlog/manage-labels/LabelsPopover.tsx
 #, fuzzy
@@ -656,9 +666,10 @@ msgid "Move to Board"
 msgstr "Áthelyezés a táblára"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "Name"
-msgstr ""
+msgstr "Név"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -801,8 +812,9 @@ msgid "Paste your token"
 msgstr "Illessze be a tokent"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
+#, fuzzy
 msgid "Personal access token"
-msgstr ""
+msgstr "Személyes hozzáférési token"
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
 #, fuzzy
@@ -840,8 +852,9 @@ msgid "Projects"
 msgstr "Projektek"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgid "Put on every task it imports."
-msgstr ""
+msgstr "Minden importált feladatra rákerül."
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -849,9 +862,10 @@ msgid "Refresh to check for new items"
 msgstr "Frissítsen az új elemek kereséséhez"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgctxt "import source menu"
 msgid "Remove"
-msgstr ""
+msgstr "Eltávolítás"
 
 #: src/renderer/components/backlog/manage-labels/LabelsPopover.tsx
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
@@ -866,9 +880,10 @@ msgid "Retry"
 msgstr "Újra"
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import source type"
 msgid "Runs in the project folder with your terminal's shell and prints a JSON array of items with id and title."
-msgstr ""
+msgstr "A projektmappában fut a terminál shelljével, és id és title mezőket tartalmazó elemek JSON-tömbjét írja ki."
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -878,14 +893,16 @@ msgid "Save"
 msgstr "Mentés"
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import provider"
 msgid "Script"
-msgstr ""
+msgstr "Szkript"
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "Script"
-msgstr ""
+msgstr "Szkript"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -913,8 +930,9 @@ msgid "Sign in with GitLab"
 msgstr "Bejelentkezés GitLabbal"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgid "Source actions"
-msgstr ""
+msgstr "Forrásműveletek"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -996,13 +1014,15 @@ msgid "Urgent"
 msgstr "Sürgős"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "URL"
-msgstr ""
+msgstr "URL"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
+#, fuzzy
 msgid "Use a personal access token"
-msgstr ""
+msgstr "Személyes hozzáférési token használata"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy

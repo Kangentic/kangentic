@@ -8,8 +8,9 @@ msgstr ""
 "Language: cs\n"
 
 #: src/shared/task-artifacts.ts
+#, fuzzy
 msgid "{baseName}, frame {frame}"
-msgstr ""
+msgstr "{baseName}, snímek {frame}"
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -42,8 +43,9 @@ msgid "{label} has started. Removing the link changes nothing."
 msgstr "Úloha {label} už začala. Odebrání vazby nic nezmění."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is already in a workflow."
-msgstr ""
+msgstr "Úloha {label} už je v pracovním postupu."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -56,8 +58,9 @@ msgid "{label} is done. Its plan approval can no longer change."
 msgstr "Úloha {label} je hotová. Její schválení plánu už nelze změnit."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is done. Only a task not yet in Done can join a workflow."
-msgstr ""
+msgstr "Úloha {label} je hotová. Do pracovního postupu se může připojit jen úloha, která ještě není ve sloupci Done."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -70,8 +73,9 @@ msgid "{label} is done. Waiting for it changes nothing."
 msgstr "Úloha {label} je hotová. Čekání na ni nic nezmění."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is in {workflowTitle}, so its automations cannot be paused. To review its plan, set planApproval to manual. To wait on something outside, end a turn on the \"Needs owner:\" line. If it must never start on its own, leave it out of the workflow. To stop work, pause the workflow."
-msgstr ""
+msgstr "Úloha {label} je v pracovním postupu {workflowTitle}, takže její automatizace nelze pozastavit. Pro kontrolu jejího plánu nastavte planApproval na manual. Pro čekání na něco mimo ukončete tah řádkem „Needs owner:“. Pokud se nikdy nemá spustit sama, nezařazujte ji do pracovního postupu. Pro zastavení práce pracovní postup pozastavte."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -134,8 +138,9 @@ msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task 
 msgstr "{value, select, automatic {Automaticky} other {Ručně}}, nastaveno pro tuto úlohu (sloupec {columnName} na nástěnce {boardName}: {columnValue, select, automatic {automaticky} other {ručně}})."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
-msgstr ""
+msgstr "Pracovní postup {workflowTitle} má úlohy na nástěnkách {boards}, jejichž hostitel SSH byl odebrán. Pro obnovení postupu hostitele znovu přidejte."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -143,8 +148,9 @@ msgid "A task cannot wait for itself."
 msgstr "Úloha nemůže čekat sama na sebe."
 
 #: src/shared/automation-manifest.ts
+#, fuzzy
 msgid "A task in {columnName} has no worktree to run in."
-msgstr ""
+msgstr "Úkol ve sloupci {columnName} nemá pracovní strom, ve kterém by mohl běžet."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -162,8 +168,9 @@ msgid "Agent Monitor"
 msgstr "Monitor agentů"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Any line but this one"
-msgstr ""
+msgstr "Jakýkoli řádek kromě tohoto"
 
 #: src/shared/transcript-format.ts
 #, fuzzy
@@ -310,8 +317,9 @@ msgid "Condition checks"
 msgstr "Kontroly podmínek"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "Condition: {clauses}."
-msgstr ""
+msgstr "Podmínka: {clauses}."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -356,8 +364,9 @@ msgid "Dismiss dialog"
 msgstr "Zavřít dialog"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "does not read {pattern}"
-msgstr ""
+msgstr "neodpovídá {pattern}"
 
 #: src/shared/knowledge-graph-task-fields.ts
 #, fuzzy
@@ -366,8 +375,9 @@ msgid "Done"
 msgstr "Hotovo"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Draw on the page"
-msgstr ""
+msgstr "Kreslit na stránku"
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -416,8 +426,9 @@ msgid "Empty until the task has a worktree."
 msgstr "Prázdné, dokud úloha nemá pracovní strom."
 
 #: src/shared/task-template-vars.ts
+#, fuzzy
 msgid "Empty until the task has an artifact."
-msgstr ""
+msgstr "Prázdné, dokud úloha nemá artefakt."
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
@@ -446,8 +457,9 @@ msgid "Find in conversation"
 msgstr "Hledat v konverzaci"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "Hledat v terminálu"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -460,12 +472,14 @@ msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Přejde do vyhledávání na nástěnce, nebo otevře Rychlé hledání, pokud nejste na nástěnce."
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "for label {labels}"
-msgstr ""
+msgstr "pro štítek {labels}"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "for priority {levels}"
-msgstr ""
+msgstr "pro prioritu {levels}"
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -485,8 +499,9 @@ msgid "Git branch name (empty if the task has none)."
 msgstr "Název větve Git (prázdné, pokud ji úloha nemá)."
 
 #: src/shared/background-call-jobs.ts
+#, fuzzy
 msgid "Git drafts"
-msgstr ""
+msgstr "Koncepty Git"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -617,8 +632,9 @@ msgid "Manual, because Kangentic can't approve {agentName}'s plans."
 msgstr "Ručně, protože Kangentic nemůže schvalovat plány agenta {agentName}."
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Matching a message runs on agent turn end only."
-msgstr ""
+msgstr "Porovnání se zprávou probíhá jen na konci tahu agenta."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -740,8 +756,9 @@ msgid "Next terminal in this project"
 msgstr "Další terminál v tomto projektu"
 
 #: src/shared/automation-manifest.ts
+#, fuzzy
 msgid "No agent runs in {columnName}."
-msgstr ""
+msgstr "Ve sloupci {columnName} neběží žádný agent."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -829,8 +846,9 @@ msgid "On task exit"
 msgstr "Při odchodu úkolu"
 
 #: src/shared/task-template-vars.ts
+#, fuzzy
 msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr ""
+msgstr "Jeden řádek na každý sloupec mezi To Do a Done: co spouští, jeho účel, případné schválení a nedávné použití."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -848,20 +866,24 @@ msgid "Only if {condition}."
 msgstr "Pouze pokud {condition}."
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "only if the last line {rule}"
-msgstr ""
+msgstr "pouze pokud poslední řádek {rule}"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "Only if the last line {rule}."
-msgstr ""
+msgstr "Pouze pokud poslední řádek {rule}."
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "only if your message {rule}"
-msgstr ""
+msgstr "pouze pokud vaše zpráva {rule}"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "Only if your message {rule}."
-msgstr ""
+msgstr "Pouze pokud vaše zpráva {rule}."
 
 #: src/shared/knowledge-graph-task-fields.ts
 #, fuzzy
@@ -1045,24 +1067,29 @@ msgid "Quick Find"
 msgstr "Rychlé hledání"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads {patterns}"
-msgstr ""
+msgstr "odpovídá {patterns}"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads {patterns}, but not {excluded}"
-msgstr ""
+msgstr "odpovídá {patterns}, ale ne {excluded}"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads neither {first} nor {second}"
-msgstr ""
+msgstr "neodpovídá ani {first}, ani {second}"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads none of {patterns}"
-msgstr ""
+msgstr "neodpovídá žádnému z {patterns}"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Rebuild main and preload, then restart. Agents pause and resume."
-msgstr ""
+msgstr "Znovu sestavit main a preload a restartovat. Agenti se pozastaví a poté obnoví."
 
 #: src/shared/relay.ts
 #, fuzzy
@@ -1105,8 +1132,9 @@ msgid "Reset zoom"
 msgstr "Obnovit přiblížení"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Restart Kangentic"
-msgstr ""
+msgstr "Restartovat Kangentic"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1166,12 +1194,14 @@ msgid "Script"
 msgstr "Skript"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
-msgstr ""
+msgstr "Prohledat výstup aktivního terminálu. Klávesa se přitom nepředá žádnému programu v něm, který ji čte."
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Select element"
-msgstr ""
+msgstr "Vybrat prvek"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1184,8 +1214,9 @@ msgid "Select the previous file in the Changes panel."
 msgstr "Vybrat předchozí soubor v panelu Změny."
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Send every annotation"
-msgstr ""
+msgstr "Odeslat všechny anotace"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1233,12 +1264,14 @@ msgid "Show or hide the description panel inside the task detail dialog."
 msgstr "Zobrazí nebo skryje panel popisu v dialogu s podrobnostmi úkolu."
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Show or hide the focused Command Terminal's Kangentic browser."
-msgstr ""
+msgstr "Zobrazí nebo skryje prohlížeč Kangentic v aktivním příkazovém terminálu."
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Show or hide the Kangentic browser in the task window."
-msgstr ""
+msgstr "Zobrazí nebo skryje prohlížeč Kangentic v okně úkolu."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1317,16 +1350,19 @@ msgid "Starts the agent."
 msgstr "Spustí agenta."
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Starts with \"Ready for\""
-msgstr ""
+msgstr "Začíná na „Ready for“"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Starts with \"Ready for\", but is not \"Ready for review\""
-msgstr ""
+msgstr "Začíná na „Ready for“, ale není „Ready for review“"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Starts with \"Ready for\", or is \"Done\""
-msgstr ""
+msgstr "Začíná na „Ready for“ nebo je „Done“"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1429,8 +1465,9 @@ msgid "The task's #N, the number people say out loud."
 msgstr "Číslo #N úlohy, které lidé říkají nahlas."
 
 #: src/shared/task-template-vars.ts
+#, fuzzy
 msgid "The task's artifact links, one per line with its name. '{{task_xml}}' already includes them."
-msgstr ""
+msgstr "Odkazy na artefakty úlohy, jeden na řádek s názvem. '{{task_xml}}' je již obsahuje."
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
@@ -1443,8 +1480,9 @@ msgid "This column's agent can't report when it finishes a turn."
 msgstr "Agent tohoto sloupce nedokáže oznámit dokončení tahu."
 
 #: src/shared/automation-manifest.ts
+#, fuzzy
 msgid "This column's agent doesn't report the messages you send."
-msgstr ""
+msgstr "Agent tohoto sloupce neoznamuje zprávy, které odešlete."
 
 #: src/shared/session-resume-eligibility.ts
 #, fuzzy
@@ -1488,8 +1526,9 @@ msgid "Toggle Command Terminal"
 msgstr "Přepnout příkazový terminál"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle Command Terminal browser"
-msgstr ""
+msgstr "Přepnout prohlížeč příkazového terminálu"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1502,8 +1541,9 @@ msgid "Toggle description peek"
 msgstr "Přepnout náhled popisu"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle Kangentic browser"
-msgstr ""
+msgstr "Přepnout prohlížeč Kangentic"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1543,8 +1583,9 @@ msgid "Ukrainian"
 msgstr "Ukrajinština"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Undo the last mark"
-msgstr ""
+msgstr "Vrátit poslední značku"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy

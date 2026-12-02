@@ -512,8 +512,9 @@ msgid "Automatic"
 msgstr "自动"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Automatic updates"
-msgstr ""
+msgstr "自动更新"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -649,9 +650,10 @@ msgid "Checking"
 msgstr "正在检查"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgctxt "a check turn on an account is running"
 msgid "Checking"
-msgstr ""
+msgstr "正在检查"
 
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 msgid "Checking..."
@@ -912,8 +914,9 @@ msgid "Couldn't clear browser data"
 msgstr "无法清除浏览器数据"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
+#, fuzzy
 msgid "Couldn't rebuild the index"
-msgstr ""
+msgstr "无法重建索引"
 
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 msgid "Couldn't restart"
@@ -1302,16 +1305,18 @@ msgid "For a failed automation, its trigger and, for a pasted message, fixed cod
 msgstr "失败的自动化的触发方式；对于粘贴的消息，还包括描述粘贴所见情况的固定代码，以及之后输出的大小范围（绝不包含输出内容）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed git step, fixed codes for what git refused and the reason the system gave (never git's own text)"
-msgstr ""
+msgstr "失败的 git 步骤中，表示 git 拒绝了什么及系统给出的原因的固定代码（绝不包含 git 原文）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"
 msgstr "已处理错误的类型、固定失败码；界面崩溃时还会有所在组件名（从不包含错误原文）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr ""
+msgstr "无法读取输出的拉取请求读取操作，其输出形态的固定代码和大小范围（绝不包含输出内容）"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Foreground"
@@ -1551,16 +1556,18 @@ msgid "Install an agent that signs in, and its accounts show here."
 msgstr "安装需要登录的智能体后，其账户将显示在此处。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Install new versions on their own while no agent is working."
-msgstr ""
+msgstr "无智能体工作时自动安装新版本。"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "安装应用、配对手机和推送通知。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Judges conditions and steps, names tasks, drafts commits."
-msgstr ""
+msgstr "判断条件和步骤、命名任务、起草提交。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1628,8 +1635,9 @@ msgid "Keep signing in the way the host does now"
 msgstr "继续用主机现在的方式登录"
 
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
+#, fuzzy
 msgid "Keeps your computer awake while any agent is running."
-msgstr ""
+msgstr "有智能体运行时，保持电脑不休眠。"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -1721,9 +1729,10 @@ msgid "Limit how many agents can run at the same time"
 msgstr "限制同时运行的智能体数量"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgctxt "an account with no usage left"
 msgid "Limit reached"
-msgstr ""
+msgstr "已达上限"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1874,8 +1883,9 @@ msgid "Name"
 msgstr "名称"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Names the heaviest functions of each main-process stall in the event-loop report."
-msgstr ""
+msgstr "在事件循环报告中列出每次主进程停滞中开销最大的函数。"
 
 #: src/renderer/components/settings/tabs/BoardTab.tsx
 msgctxt "column width"
@@ -1956,8 +1966,9 @@ msgid "No subscription"
 msgstr "无订阅"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgid "No usage left until {freesAtMoment}"
-msgstr ""
+msgstr "{freesAtMoment} 前无剩余用量"
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgid "No WSL support"
@@ -2130,8 +2141,9 @@ msgid "Path to the private key"
 msgstr "私钥路径"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Pause an agent waiting on you this long, unless its task is open."
-msgstr ""
+msgstr "智能体等待你达到此时长后将其暂停，除非其任务已打开。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
@@ -2301,8 +2313,9 @@ msgid "Reachable, {relayLatencyMs} ms"
 msgstr "可连接，{relayLatencyMs} ms"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "Reading usage"
-msgstr ""
+msgstr "正在读取用量"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Reads every source again, in every project."
@@ -2560,8 +2573,9 @@ msgid "Runs on this machine unless you choose a cloud refinement."
 msgstr "除非选择云端精修，否则在本机运行。"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgid "Runs one short turn to see if {agentName} takes this account again"
-msgstr ""
+msgstr "运行一个简短轮次，检查 {agentName} 是否重新接受此账户"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
@@ -2742,8 +2756,9 @@ msgid "Silences all notifications on this machine until turned off."
 msgstr "在此设备上静音所有通知，直到关闭此选项。"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgid "Since {refusedSince}."
-msgstr ""
+msgstr "自 {refusedSince} 起。"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -2769,12 +2784,14 @@ msgid "Soft-wrap long lines onto the next row instead of scrolling the diff hori
 msgstr "长行软换行到下一行，而不是水平滚动差异视图。"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "Soonest reset first, full accounts last"
-msgstr ""
+msgstr "最早重置的优先，已满账户最后"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Soonest reset first, full accounts last."
-msgstr ""
+msgstr "最快重置的排在前面，已满账户排在最后。"
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -2828,8 +2845,9 @@ msgid "Status bar"
 msgstr "状态栏"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Stay awake"
-msgstr ""
+msgstr "保持唤醒"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Stop leftover processes"
@@ -2851,8 +2869,9 @@ msgid "Stopped"
 msgstr "已停止"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Stops idle sleep while any agent is running, but a closed lid or the Sleep command still sleeps."
-msgstr ""
+msgstr "有智能体运行时阻止空闲睡眠，但合上盖子或使用睡眠命令仍会进入睡眠。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3198,9 +3217,10 @@ msgid "Try a different search term"
 msgstr "请尝试其他搜索词"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#, fuzzy
 msgctxt "check whether the provider takes an account again"
 msgid "Try again"
-msgstr ""
+msgstr "重试"
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -3387,8 +3407,9 @@ msgid "Whether agents can reach the MCP server, here and from any WSL distro a C
 msgstr "智能体能否访问 MCP 服务器，包括本机和 CLI 路径指向的任何 WSL 发行版。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Which agent answers Conditions, names tasks and Command Terminals, and drafts commit messages; nothing runs until one is chosen."
-msgstr ""
+msgstr "由哪个智能体判断条件、命名任务和命令终端并起草提交消息；选择之前不会运行任何内容。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Which agent answers your questions and writes the task summaries."
@@ -3411,8 +3432,9 @@ msgid "Which browser a click opens. Ctrl+Click opens the other."
 msgstr "单击打开哪个浏览器。Ctrl+Click 打开另一个。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."
-msgstr ""
+msgstr "新打开的更改面板显示哪些更改：工作区（已暂存和未提交的编辑）或整个分支与其基准的对比。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Which features get used, as daily counts (never their content)"
@@ -3443,12 +3465,14 @@ msgid "Wipe cookies, localStorage, IndexedDB, service workers, and HTTP/auth cac
 msgstr "清除 Kangentic 浏览器的 Cookie、localStorage、IndexedDB、Service Worker 及 HTTP/身份验证缓存。已保存的 URL 会保留。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "With an error on a Mac, whether App Nap was held off"
-msgstr ""
+msgstr "在 Mac 上出错时，App Nap 是否被阻止"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "With an error, the app's state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed"
-msgstr ""
+msgstr "出错时以固定范围表示的应用状态：运行时长、距计算机唤醒的时长、来自哪个窗口、窗口是否显示或获得焦点、距上次获得焦点的时长，以及处理器是否降频"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Workflow agent"

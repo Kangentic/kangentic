@@ -24,8 +24,9 @@ msgid "{agents} reported no usage for these calls, so their tokens and cost are 
 msgstr "{agents} 未报告这些调用的用量，因此其 token 数和费用未知。"
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr ""
+msgstr "等待 {avgWaitingText}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 msgid "{blindAgentCount, plural, one {{blindLabel} does not report subagent usage, so fan-outs in this range cannot be counted.} other {{blindLabel} do not report subagent usage, so fan-outs in this range cannot be counted.}}"
@@ -175,8 +176,9 @@ msgid "Average {averageTime} per call."
 msgstr "每次调用平均耗时 {averageTime}。"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
-msgstr ""
+msgstr "每个会话中智能体等待你的平均时长。仅统计启用了活动跟踪的会话。"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 msgid "Average time the agent was working per session, excluding idle. Covers only sessions with activity tracking, which is fewer than the Sessions column counts."
@@ -200,8 +202,9 @@ msgid "Avg time"
 msgstr "平均耗时"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Avg Waiting"
-msgstr ""
+msgstr "平均等待"
 
 #: src/renderer/components/stats/StatsFilterRow.tsx
 msgid "Back to the full range"
@@ -598,8 +601,9 @@ msgid "This Week"
 msgstr "本周"
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr ""
+msgstr "每个会话中智能体工作的时间，下方为其等待你的时间。涵盖此范围内启用活动跟踪的 {coveredSessionsText} 个会话，少于会话磁贴中的计数。"
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 msgid "To"

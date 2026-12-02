@@ -8,8 +8,9 @@ msgstr ""
 "Language: zh-CN\n"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
+#, fuzzy
 msgid "\"{fileName}\" could not be read."
-msgstr ""
+msgstr "无法读取「{fileName}」。"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgid "\"{fileName}\" is over the 10 MB limit."
@@ -225,8 +226,9 @@ msgid "Connect GitLab"
 msgstr "连接 GitLab"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
+#, fuzzy
 msgid "Couldn't attach file"
-msgstr ""
+msgstr "无法附加文件"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 msgid "Couldn't delete backlog task"

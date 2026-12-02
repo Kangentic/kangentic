@@ -312,12 +312,14 @@ msgid "Failed to load the workflows"
 msgstr "워크플로를 불러오지 못했습니다."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Find a task"
-msgstr ""
+msgstr "작업 찾기"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "터미널에서 찾기"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -430,8 +432,9 @@ msgid "No task matches the search."
 msgstr "검색과 일치하는 작업이 없습니다."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "No task matches."
-msgstr ""
+msgstr "일치하는 작업이 없습니다."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -511,8 +514,9 @@ msgid "Paused {pausedTime}"
 msgstr "{pausedTime} 일시 중지됨"
 
 #: src/renderer/components/workflows/WorkflowPicker.tsx
+#, fuzzy
 msgid "Paused: {boards} is on a removed host"
-msgstr ""
+msgstr "일시 중지됨: {boards}이(가) 제거된 호스트에 있음"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
