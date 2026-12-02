@@ -1,5 +1,5 @@
 /**
- * Only the three paths that carry a PERSON's own words pass `origin: 'person'` (#1078).
+ * Only the four paths that carry a PERSON's own words pass `origin: 'person'` (#1078).
  *
  * `TerminalSubmit` records every text it types so a Text match on the user's message can leave out
  * Kangentic's own words. The default origin is Kangentic's. What a user loses if this goes:
@@ -24,6 +24,7 @@ const PERSON_CALLERS = [
   'mobile-bridge/handlers/send-user-message.ts',
   'ipc/handlers/transcription.ts',
   'ipc/handlers/browser.ts',
+  'changes-comments/send-comment.ts',
 ];
 
 function listSourceFiles(directory: string): string[] {
