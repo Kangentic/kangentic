@@ -453,9 +453,9 @@ function expectNumericallyEqual(actual: unknown, expected: unknown, path: string
 }
 
 /**
- * KPI fields added after the refactor this oracle freezes: active time and the
- * subagent rollup. The legacy fold never computed them, so there is nothing to
- * compare them against. They are named here rather than skipped, so a KPI field
+ * KPI fields added after the refactor this oracle freezes: active and waiting time
+ * and the subagent rollup. The legacy fold never computed them, so there is nothing
+ * to compare them against. They are named here rather than skipped, so a KPI field
  * added later fails the KPI test until someone classifies it.
  */
 const KPI_FIELDS_NEWER_THAN_ORACLE = [
@@ -468,6 +468,7 @@ const KPI_FIELDS_NEWER_THAN_ORACLE = [
   'subagentNestedCount',
   'subagentOutputTokens',
   'subagentTurnCount',
+  'waitingMs',
 ];
 
 /** Splits the production KPIs into the fields the oracle covers and the newer ones. */
