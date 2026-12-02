@@ -1534,6 +1534,10 @@ msgid "For a failed automation, its trigger and, for a pasted message, fixed cod
 msgstr "Para uma automação que falhou, o seu gatilho e, para uma mensagem colada, códigos fixos do que a colagem observou e uma faixa de tamanho da saída seguinte (nunca a saída)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For a failed git step, fixed codes for what git refused and the reason the system gave (never git's own text)"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"
 msgstr ""
 

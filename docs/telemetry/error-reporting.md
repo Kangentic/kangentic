@@ -64,6 +64,10 @@ sources:
   - resource: src/main/agent/mcp-http/tool-reporting.ts
   - resource: src/main/ipc/helpers/recovery-report.ts
   - resource: src/main/ipc/helpers/spawn-failure.ts
+  - resource: src/main/ipc/helpers/task-git.ts
+    title: ensureTaskWorktree's project_folder_missing refusal
+  - resource: src/main/ipc/handlers/git-diff.ts
+    title: refusalForMissingFolder, the git reads' missing-folder refusal
   - resource: src/main/pty/host/pty-host-report.ts
   - resource: src/main/pty/host/host-handled-error.ts
   - resource: src/main/pr/pr-report.ts
@@ -1999,9 +2003,13 @@ in one Sentry org, one triage surface.
   `src/main/git/worktree-errors.ts`): `worktree_branch_checked_out`, `worktree_branch_exists`,
   `worktree_path_registered`, `worktree_path_exists`, `worktree_invalid_reference`,
   `worktree_invalid_branch_name`, `worktree_ref_lock`, `worktree_not_a_repository`,
-  `worktree_permission`, `worktree_no_space`, or `worktree_other`. Two come from a type instead:
-  `stale_directory` (a folder that would not clear) and `worktree_setup_script` (the Post-Worktree
-  Script failed, `WorktreeSetupScriptError`). Each phrase was read off real git, and
+  `worktree_permission`, `worktree_no_space`, or `worktree_other`. Three come from a type instead:
+  `stale_directory` (a folder that would not clear), `worktree_setup_script` (the Post-Worktree
+  Script failed, `WorktreeSetupScriptError`) and `project_folder_missing`. That last one is a
+  project folder that was moved, deleted or is on a drive that is not connected
+  (`ProjectFolderMissingError`, Sentry DESKTOP-4N). It is a `UserConfigurationError`, so it counts
+  `spawn_failed` with that reason and sends no event. A local project only: a host project's folder
+  here is a stand-in, which never proves the host's folder gone. Each phrase was read off real git, and
   `tests/unit/worktree-failure-cause-real-git.test.ts` produces each one, except the full disk,
   which no test can make. Every other failed git command the git client runs (`runGitCommand`,
   local or on an SSH host) throws a `GitCommandError` (`src/main/git/git-command-error.ts`), whose
@@ -2014,12 +2022,28 @@ in one Sentry org, one triage surface.
   `index_lock`, `corrupt_index`, `permission`, `no_space`, or `other`. It is read from git's
   stderr only, since a failed `show` can print file text first, and
   `tests/unit/git-failure-cause-real-git.test.ts` produces each phrase but the full disk.
+  A preflight event sends `git_cause` too, read from the error or the one it wraps
+  (`errorShapeTags`, `src/main/pty/agent-launch-report.ts`), along with `git_os_reason`: the
+  reason the OS gave, read off the end of git's own `error:` or `fatal:` line (`gitOsReason`), with
+  `error:` lines read first because git puts the OS reason there and a summary on the `fatal:`
+  after it. Its values are `filename_too_long`, `no_such_file`, `not_a_directory`,
+  `is_a_directory`, `file_exists`, `directory_not_empty`, `invalid_argument`, `read_only`, `busy`,
+  `too_many_open_files`, `io_error`, or `other`. A Windows `git worktree add` that read
+  `worktree_other` with nothing else (Sentry DESKTOP-4N) now says which. Both tags stay out of the
+  latch key and the fingerprint.
   `permission` and `worktree_permission` match git's own `fatal:` or `error:` line ending in the
   OS's "Permission denied", so ssh's refused login and a `warning:` about a file git skipped read
   `other`. A git
   that prints another language reads `other`. Sentry DESKTOP-4A was `git:diffFiles` failing with
   only `Error` to go on. Its cause turned out to be a repository with no commits, where the
-  Changes panel now diffs against the empty tree. One git runner is not named this way yet:
+  Changes panel now diffs against the empty tree. Sentry DESKTOP-6E was `git:taskChanges` and
+  `git:diffFiles` meeting a folder that was gone. Those two reads, along with `git:fileContent`
+  and `git:fileImage`, now catch `gitAt`'s `GitDirectoryMissingError` at each call site
+  (`refusalForMissingFolder`, `src/main/ipc/handlers/git-diff.ts`) and refuse with a sentence that
+  names the folder: the project folder when it is gone, else the task's worktree folder. Only
+  absence refuses (ENOENT or ENOTDIR, `isFolderGoneError`, the test a start uses too). A folder
+  git could not read for another reason, such as EACCES, still reports. The class
+  stays out of `EXPECTED_FAILURE_NAMES`, so the same error anywhere else still reports. One git runner is not named this way yet:
   `spawnWithAbort` (fetch, prune, `branch -D`). Blame, the branch summary, the commit graph and
   file history read through `gitAt` now, so their failures are `GitCommandError`s too. No preflight report sends an error's message: the event is the stage's
   built error (`Agent launch failed: preflight (<cause>)`) carrying the original's frames, with

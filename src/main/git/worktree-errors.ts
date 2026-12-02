@@ -8,6 +8,60 @@ import { UserConfigurationError } from '../../shared/user-configuration-error';
 import { GIT_NO_SPACE, GIT_NOT_A_REPOSITORY, GIT_PERMISSION_DENIED, GIT_REF_LOCK } from './git-command-error';
 
 /**
+ * What a start or a git read tells the user when the project's own folder is
+ * gone. Kept in one place so the move's toast and the Changes view say the same.
+ */
+export const PROJECT_FOLDER_MISSING_MESSAGE = 'The project folder is missing. It was moved, deleted, or is on a drive that is not connected.';
+
+/**
+ * A start refused because the project's folder is gone: moved, deleted, or on a
+ * drive that is not connected. The user's environment, not a defect, so it stays
+ * out of Sentry and counts as `project_folder_missing` (Sentry DESKTOP-4N, which
+ * read it as `worktree_other`). A missing WORKTREE is not this: the agent's own
+ * start reports that (`AgentCwdMissingError`), since the folder can be our leak.
+ */
+export class ProjectFolderMissingError extends UserConfigurationError {
+  constructor(options?: ErrorOptions) {
+    super(PROJECT_FOLDER_MISSING_MESSAGE);
+    this.name = 'ProjectFolderMissingError';
+    if (options?.cause !== undefined) this.cause = options.cause;
+  }
+}
+
+/** The stat failures that mean the folder is not there. Any other (EACCES) is not "moved, deleted, or unplugged". */
+const FOLDER_GONE_CODES: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR']);
+
+/** True when a failed stat's code says the folder is not there: ENOENT or ENOTDIR, never EACCES or EIO. */
+export function isFolderGoneCode(code: string | undefined): boolean {
+  return code !== undefined && FOLDER_GONE_CODES.has(code);
+}
+
+/**
+ * True for `gitAt`'s `GitDirectoryMissingError` when the folder it read is not
+ * there: its stat failed ENOENT or ENOTDIR, or found no directory (no cause). An
+ * EACCES or any other code is false, so that error still reports. Matched by
+ * name: tests replace the git client with partial mocks. The one test of "gone"
+ * that a start and a git read share, so the two cannot disagree on a folder.
+ */
+export function isFolderGoneError(error: unknown): boolean {
+  if (!(error instanceof Error) || error.name !== 'GitDirectoryMissingError') return false;
+  const statCode = (error.cause as NodeJS.ErrnoException | undefined)?.code;
+  return statCode === undefined || FOLDER_GONE_CODES.has(statCode);
+}
+
+/**
+ * The error to throw for a git client the project folder could not give: `gitAt`'s
+ * `GitDirectoryMissingError` becomes `ProjectFolderMissingError` when the folder is
+ * not there (`isFolderGoneError`). Anything else comes back as it was, an EACCES
+ * included, so it still reports. The caller passes a project on an SSH host
+ * through unchanged, since its folder here is a stand-in (`ssh-remote.md`: only
+ * the host proves a path absent).
+ */
+export function projectFolderMissingOr(error: unknown): unknown {
+  return isFolderGoneError(error) ? new ProjectFolderMissingError({ cause: error }) : error;
+}
+
+/**
  * A git step refused because of the repository's own state: the user's to
  * resolve, and nothing a release can fix, so it stays out of Sentry
  * (`user-configuration-error.ts`). The message is unchanged. It reads as it did.
@@ -91,6 +145,7 @@ export function isRepositoryStateRefusal(message: string): boolean {
 
 /** The fixed cause a launch report sends for a failed worktree step. */
 export type WorktreeFailureCause =
+  | 'project_folder_missing'
   | 'stale_directory'
   | 'worktree_setup_script'
   | 'worktree_branch_checked_out'
@@ -134,18 +189,23 @@ const WORKTREE_REFUSALS: ReadonlyArray<readonly [WorktreeFailureCause, RegExp]> 
   ['worktree_no_space', GIT_NO_SPACE],
 ];
 
-/** How far down a `cause` chain `messagesOf` reads, so a cycle cannot loop. */
+/** How far down a `cause` chain `causeChain` reads, so a cycle cannot loop. */
 const MAX_CAUSE_DEPTH = 5;
 
-/** Every message in an error's `cause` chain, outermost first. */
-function messagesOf(error: unknown): string[] {
-  const messages: string[] = [];
+/** An error and every error in its `cause` chain, outermost first. */
+function causeChain(error: unknown): Error[] {
+  const chain: Error[] = [];
   let current: unknown = error;
   for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth += 1) {
-    messages.push(current.message);
+    chain.push(current);
     current = current.cause;
   }
-  return messages;
+  return chain;
+}
+
+/** True when `error` or one in its `cause` chain is `ProjectFolderMissingError`: a move wraps it (`wrapWorktreeSetupError`). */
+export function isProjectFolderMissing(error: unknown): boolean {
+  return causeChain(error).some((link) => link instanceof ProjectFolderMissingError);
 }
 
 /**
@@ -155,9 +215,10 @@ function messagesOf(error: unknown): string[] {
  * said only `worktree`).
  */
 export function worktreeFailureCause(error: unknown): WorktreeFailureCause {
+  if (isProjectFolderMissing(error)) return 'project_folder_missing';
   if (error instanceof StaleWorktreeDirectoryError) return 'stale_directory';
   if (error instanceof WorktreeSetupScriptError) return 'worktree_setup_script';
-  const messages = messagesOf(error);
+  const messages = causeChain(error).map((link) => link.message);
   for (const [cause, phrase] of WORKTREE_REFUSALS) {
     if (messages.some((message) => phrase.test(message))) return cause;
   }
