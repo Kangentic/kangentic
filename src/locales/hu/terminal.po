@@ -108,8 +108,9 @@ msgid "Board Profile - the per-column agent, model, and effort this task follows
 msgstr "Táblaprofil - az oszloponkénti ügynök, modell és erőfeszítés, amelyet ez a feladat követ"
 
 #: src/renderer/components/terminal/TerminalFindBar.tsx
+#, fuzzy
 msgid "Close find"
-msgstr ""
+msgstr "Keresés bezárása"
 
 #: src/renderer/components/terminal/TerminalPanel.tsx
 #, fuzzy
@@ -175,8 +176,9 @@ msgid "Find"
 msgstr "Keresés"
 
 #: src/renderer/components/terminal/TerminalFindBar.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "Keresés a terminálban"
 
 #: src/renderer/components/terminal/TerminalFindBar.tsx
 #, fuzzy

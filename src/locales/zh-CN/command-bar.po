@@ -227,16 +227,18 @@ msgid "Open project folder"
 msgstr "打开项目文件夹"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page crashed"
-msgstr ""
+msgstr "页面已崩溃"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 msgid "Page kept"
 msgstr "页面已保留"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page ran out of memory"
-msgstr ""
+msgstr "页面内存不足"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

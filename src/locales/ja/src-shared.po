@@ -8,8 +8,9 @@ msgstr ""
 "Language: ja\n"
 
 #: src/shared/task-artifacts.ts
+#, fuzzy
 msgid "{baseName}, frame {frame}"
-msgstr ""
+msgstr "{baseName}、フレーム {frame}"
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -42,8 +43,9 @@ msgid "{label} has started. Removing the link changes nothing."
 msgstr "{label} は開始済みです。リンクを削除しても何も変わりません。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is already in a workflow."
-msgstr ""
+msgstr "{label} はすでにワークフローに含まれています。"
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -56,8 +58,9 @@ msgid "{label} is done. Its plan approval can no longer change."
 msgstr "{label} は完了済みです。プラン承認はもう変更できません。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is done. Only a task not yet in Done can join a workflow."
-msgstr ""
+msgstr "{label} は完了済みです。ワークフローに追加できるのは Done にないタスクのみです。"
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -70,8 +73,9 @@ msgid "{label} is done. Waiting for it changes nothing."
 msgstr "{label} は完了済みです。待機しても何も変わりません。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is in {workflowTitle}, so its automations cannot be paused. To review its plan, set planApproval to manual. To wait on something outside, end a turn on the \"Needs owner:\" line. If it must never start on its own, leave it out of the workflow. To stop work, pause the workflow."
-msgstr ""
+msgstr "{label} は {workflowTitle} に含まれているため、オートメーションを一時停止できません。プランを確認するには、planApproval を manual に設定してください。外部の事柄を待機するには、\"Needs owner:\" 行でターンを終了してください。自動で開始させたくない場合は、ワークフローに含めないでください。作業を停止するには、ワークフローを一時停止してください。"
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -134,8 +138,9 @@ msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task 
 msgstr "{value, select, automatic {自動} other {手動}}、このタスクで設定されています（{boardName} の {columnName} 列は{columnValue, select, automatic {自動} other {手動}}）。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
-msgstr ""
+msgstr "{workflowTitle} には {boards} 上のタスクがありますが、その SSH ホストは削除されています。再開するにはホストを再度追加してください。"
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -143,8 +148,9 @@ msgid "A task cannot wait for itself."
 msgstr "タスクは自分自身を待機できません。"
 
 #: src/shared/automation-manifest.ts
+#, fuzzy
 msgid "A task in {columnName} has no worktree to run in."
-msgstr ""
+msgstr "{columnName} のタスクには実行するワークツリーがありません。"
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -162,8 +168,9 @@ msgid "Agent Monitor"
 msgstr "エージェントモニター"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Any line but this one"
-msgstr ""
+msgstr "この行以外のすべての行"
 
 #: src/shared/transcript-format.ts
 #, fuzzy
@@ -310,8 +317,9 @@ msgid "Condition checks"
 msgstr "条件チェック"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "Condition: {clauses}."
-msgstr ""
+msgstr "条件: {clauses}。"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -356,8 +364,9 @@ msgid "Dismiss dialog"
 msgstr "ダイアログを閉じる"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "does not read {pattern}"
-msgstr ""
+msgstr "{pattern} に一致しない"
 
 #: src/shared/knowledge-graph-task-fields.ts
 #, fuzzy
@@ -366,8 +375,9 @@ msgid "Done"
 msgstr "完了"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Draw on the page"
-msgstr ""
+msgstr "ページに描画"
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -416,8 +426,9 @@ msgid "Empty until the task has a worktree."
 msgstr "タスクにワークツリーができるまでは空です。"
 
 #: src/shared/task-template-vars.ts
+#, fuzzy
 msgid "Empty until the task has an artifact."
-msgstr ""
+msgstr "タスクにアーティファクトが追加されるまでは空です。"
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
@@ -446,8 +457,9 @@ msgid "Find in conversation"
 msgstr "会話内を検索"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "ターミナル内を検索"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -460,12 +472,14 @@ msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "ボードの検索にフォーカスします。ボード以外ではクイック検索を開きます。"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "for label {labels}"
-msgstr ""
+msgstr "ラベルが {labels}"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "for priority {levels}"
-msgstr ""
+msgstr "優先度が {levels}"
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -485,8 +499,9 @@ msgid "Git branch name (empty if the task has none)."
 msgstr "Git ブランチ名 (タスクにない場合は空)。"
 
 #: src/shared/background-call-jobs.ts
+#, fuzzy
 msgid "Git drafts"
-msgstr ""
+msgstr "Git の下書き"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -617,8 +632,9 @@ msgid "Manual, because Kangentic can't approve {agentName}'s plans."
 msgstr "手動（Kangentic は {agentName} のプランを承認できないため）。"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Matching a message runs on agent turn end only."
-msgstr ""
+msgstr "メッセージの照合はエージェントのターン終了時にのみ実行されます。"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -740,8 +756,9 @@ msgid "Next terminal in this project"
 msgstr "このプロジェクトの次のターミナル"
 
 #: src/shared/automation-manifest.ts
+#, fuzzy
 msgid "No agent runs in {columnName}."
-msgstr ""
+msgstr "{columnName} ではエージェントが実行されません。"
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -829,8 +846,9 @@ msgid "On task exit"
 msgstr "タスク退出時"
 
 #: src/shared/task-template-vars.ts
+#, fuzzy
 msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr ""
+msgstr "To Do と Done の間の各カラムを 1 行ずつ: 実行内容、目的、承認ゲートの有無、最近の使用状況。"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -848,20 +866,24 @@ msgid "Only if {condition}."
 msgstr "{condition} の場合のみ。"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "only if the last line {rule}"
-msgstr ""
+msgstr "最終行が {rule} 場合のみ"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "Only if the last line {rule}."
-msgstr ""
+msgstr "最終行が {rule} 場合のみ。"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "only if your message {rule}"
-msgstr ""
+msgstr "メッセージが {rule} 場合のみ"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "Only if your message {rule}."
-msgstr ""
+msgstr "メッセージが {rule} 場合のみ。"
 
 #: src/shared/knowledge-graph-task-fields.ts
 #, fuzzy
@@ -1045,24 +1067,29 @@ msgid "Quick Find"
 msgstr "Quick Find"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads {patterns}"
-msgstr ""
+msgstr "{patterns} に一致する"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads {patterns}, but not {excluded}"
-msgstr ""
+msgstr "{patterns} に一致し、{excluded} には一致しない"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads neither {first} nor {second}"
-msgstr ""
+msgstr "{first} にも {second} にも一致しない"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads none of {patterns}"
-msgstr ""
+msgstr "{patterns} のいずれにも一致しない"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Rebuild main and preload, then restart. Agents pause and resume."
-msgstr ""
+msgstr "main と preload を再ビルドして再起動します。エージェントは一時停止後に再開されます。"
 
 #: src/shared/relay.ts
 #, fuzzy
@@ -1105,8 +1132,9 @@ msgid "Reset zoom"
 msgstr "ズームをリセット"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Restart Kangentic"
-msgstr ""
+msgstr "Kangentic を再起動"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1166,12 +1194,14 @@ msgid "Script"
 msgstr "スクリプト"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
-msgstr ""
+msgstr "フォーカス中のターミナルの出力を検索します。このキーを読み取るプログラムが実行中でも、このキーが優先されます。"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Select element"
-msgstr ""
+msgstr "要素を選択"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1184,8 +1214,9 @@ msgid "Select the previous file in the Changes panel."
 msgstr "変更パネルで前のファイルを選択します。"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Send every annotation"
-msgstr ""
+msgstr "すべての注釈を送信"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1233,12 +1264,14 @@ msgid "Show or hide the description panel inside the task detail dialog."
 msgstr "タスク詳細ダイアログ内の説明パネルを表示または非表示にします。"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Show or hide the focused Command Terminal's Kangentic browser."
-msgstr ""
+msgstr "フォーカス中のコマンド ターミナルの Kangentic ブラウザーを表示または非表示にします。"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Show or hide the Kangentic browser in the task window."
-msgstr ""
+msgstr "タスク ウィンドウ内の Kangentic ブラウザーを表示または非表示にします。"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1317,16 +1350,19 @@ msgid "Starts the agent."
 msgstr "エージェントを開始します。"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Starts with \"Ready for\""
-msgstr ""
+msgstr "「Ready for」で始まる"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Starts with \"Ready for\", but is not \"Ready for review\""
-msgstr ""
+msgstr "「Ready for」で始まり、「Ready for review」ではない"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Starts with \"Ready for\", or is \"Done\""
-msgstr ""
+msgstr "「Ready for」で始まる、または「Done」である"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1429,8 +1465,9 @@ msgid "The task's #N, the number people say out loud."
 msgstr "タスクの #N (口頭で呼ぶときの番号)。"
 
 #: src/shared/task-template-vars.ts
+#, fuzzy
 msgid "The task's artifact links, one per line with its name. '{{task_xml}}' already includes them."
-msgstr ""
+msgstr "タスクのアーティファクトのリンク (1 行に 1 つ、名前付き)。'{{task_xml}}' には既に含まれています。"
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
@@ -1443,8 +1480,9 @@ msgid "This column's agent can't report when it finishes a turn."
 msgstr "このカラムのエージェントはターンの終了を報告できません。"
 
 #: src/shared/automation-manifest.ts
+#, fuzzy
 msgid "This column's agent doesn't report the messages you send."
-msgstr ""
+msgstr "このカラムのエージェントは送信したメッセージを報告しません。"
 
 #: src/shared/session-resume-eligibility.ts
 #, fuzzy
@@ -1488,8 +1526,9 @@ msgid "Toggle Command Terminal"
 msgstr "コマンド ターミナルの切り替え"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle Command Terminal browser"
-msgstr ""
+msgstr "コマンド ターミナル ブラウザーの切り替え"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1502,8 +1541,9 @@ msgid "Toggle description peek"
 msgstr "説明のプレビューの切り替え"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle Kangentic browser"
-msgstr ""
+msgstr "Kangentic ブラウザーの切り替え"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1543,8 +1583,9 @@ msgid "Ukrainian"
 msgstr "ウクライナ語"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Undo the last mark"
-msgstr ""
+msgstr "最後のマークを元に戻す"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy

@@ -63,8 +63,9 @@ msgid "Close browser"
 msgstr "Закрыть браузер"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#, fuzzy
 msgid "Close find"
-msgstr ""
+msgstr "Закрыть поиск"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
@@ -158,8 +159,9 @@ msgstr "Не удалось загрузить панель «Изменения
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "Найти в терминале"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
@@ -256,8 +258,9 @@ msgid "Open project folder"
 msgstr "Открыть папку проекта"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page crashed"
-msgstr ""
+msgstr "Сбой страницы"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
@@ -265,8 +268,9 @@ msgid "Page kept"
 msgstr "Страница сохранена"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page ran out of memory"
-msgstr ""
+msgstr "Странице не хватило памяти"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

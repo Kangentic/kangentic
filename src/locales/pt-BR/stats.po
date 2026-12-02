@@ -28,8 +28,9 @@ msgid "{agents} reported no usage for these calls, so their tokens and cost are 
 msgstr "{agents} não informou o uso dessas chamadas, então os tokens e o custo são desconhecidos."
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr ""
+msgstr "{avgWaitingText} aguardando"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -212,8 +213,9 @@ msgid "Average {averageTime} per call."
 msgstr "Média de {averageTime} por chamada."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
-msgstr ""
+msgstr "Tempo médio em que o agente esperou por você por sessão. Inclui apenas sessões com rastreamento de atividade."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
@@ -242,8 +244,9 @@ msgid "Avg time"
 msgstr "Tempo médio"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Avg Waiting"
-msgstr ""
+msgstr "Média em espera"
 
 #: src/renderer/components/stats/StatsFilterRow.tsx
 #, fuzzy
@@ -734,8 +737,9 @@ msgid "This Week"
 msgstr "Esta semana"
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr ""
+msgstr "Tempo em que o agente trabalhou por sessão e, abaixo, o tempo em que aguardou você. Abrange as {coveredSessionsText} sessões com rastreamento de atividade neste período, menos do que o bloco Sessões contabiliza."
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 #, fuzzy

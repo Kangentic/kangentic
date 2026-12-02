@@ -28,8 +28,9 @@ msgid "{agents} reported no usage for these calls, so their tokens and cost are 
 msgstr "{agents}: нет данных об использовании для этих вызовов, поэтому их токены и стоимость неизвестны."
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr ""
+msgstr "ожидание: {avgWaitingText}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -212,8 +213,9 @@ msgid "Average {averageTime} per call."
 msgstr "В среднем {averageTime} на вызов."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
-msgstr ""
+msgstr "Среднее время ожидания агентом вашего ответа за сеанс. Учитываются только сеансы с отслеживанием активности."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
@@ -242,8 +244,9 @@ msgid "Avg time"
 msgstr "Ср. время"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+#, fuzzy
 msgid "Avg Waiting"
-msgstr ""
+msgstr "Ср. ожидание"
 
 #: src/renderer/components/stats/StatsFilterRow.tsx
 #, fuzzy
@@ -734,8 +737,9 @@ msgid "This Week"
 msgstr "Эта неделя"
 
 #: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
 msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr ""
+msgstr "Время работы агента за сеанс, а под ним — время, когда он ждал вас. Учитываются сеансы с отслеживанием активности за этот период (их {coveredSessionsText}), поэтому их меньше, чем на плитке «Сеансы»."
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 #, fuzzy

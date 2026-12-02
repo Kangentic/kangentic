@@ -127,8 +127,9 @@ msgid "\"{taskTitle}\" started fresh because its last conversation expired."
 msgstr "「{taskTitle}」已重新开始，因为上次对话已过期。"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "\"{taskTitle}\" waits until an account can take it."
-msgstr ""
+msgstr "「{taskTitle}」将等待可用账户接手。"
 
 #: src/renderer/App.tsx
 msgid "\"{taskTitle}\" was idle for {timeoutMinutes, plural, one {# minute} other {# minutes}}."
@@ -172,8 +173,9 @@ msgid "{agentName} sessions continue when the first account resets."
 msgstr "{agentName} 会话将在第一个账户重置时继续。"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{agentName} still refuses {accountName}."
-msgstr ""
+msgstr "{agentName} 仍拒绝 {accountName}。"
 
 #: src/renderer/utils/worktree-placement.tsx
 msgid "{basePill} will be checked out in the project folder"
@@ -204,8 +206,9 @@ msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent a
 msgstr "{count, plural, other {未知变量：{variableNames}。将按原样发送。}}"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
-msgstr ""
+msgstr "{failed, plural, other {# 个运行中的会话无法移动。}}"
 
 #: src/renderer/lib/leftover-processes.ts
 msgid "{failedCount, plural, one {Couldn't stop # process from \"{taskTitle}\", and {keptCount, plural, one {# more is still running.} other {# more are still running.}}} other {Couldn't stop # processes from \"{taskTitle}\", and {keptCount, plural, one {# more is still running.} other {# more are still running.}}}}"
@@ -252,16 +255,18 @@ msgid "{moved, plural, one {# running session} other {# running sessions}} moved
 msgstr "{moved, plural, other {# 个运行中的会话}}已移至 {accountName}。"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{moved, plural, one {# session moved} other {# sessions moved}} to {accountName}, {pending} more at the next pause."
-msgstr ""
+msgstr "{moved, plural, other {已将 # 个会话移至 {accountName}，另有 {pending} 个将在下次暂停时移动。}}"
 
 #: src/renderer/components/MarkdownRenderer.tsx
 msgid "{path} has no changes in this view"
 msgstr "{path} 在此视图中没有更改"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "{pending, plural, one {# working session moves} other {# working sessions move}} to {accountName} at the next pause."
-msgstr ""
+msgstr "{pending, plural, other {# 个工作中的会话将在下次暂停时移至 {accountName}。}}"
 
 #: src/renderer/lib/leftover-processes.ts
 msgid "{processCount, plural, one {\"{taskTitle}\" left # process running.} other {\"{taskTitle}\" left # processes running.}}"
@@ -335,8 +340,9 @@ msgid "A check or build failed as of the last PR refresh"
 msgstr "上次刷新拉取请求时，有检查或构建失败"
 
 #: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
 msgid "A new update to Kangentic is available"
-msgstr ""
+msgstr "Kangentic 有新的更新可用"
 
 #: src/renderer/App.tsx
 msgid "A project"
@@ -347,8 +353,9 @@ msgid "A session continues on {accountName}."
 msgstr "会话将在 {accountName} 上继续。"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "A session waits until an account can take it."
-msgstr ""
+msgstr "会话将等待可用账户接手。"
 
 #: src/renderer/lib/leftover-processes.ts
 msgid "A tmux server. Stopping it ends all your tmux sessions."
@@ -570,8 +577,9 @@ msgid "Couldn't change the route"
 msgstr "无法更改路由"
 
 #: src/renderer/stores/accounts-store.ts
+#, fuzzy
 msgid "Couldn't check account"
-msgstr ""
+msgstr "无法检查账户"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 msgid "Couldn't complete task"
@@ -604,8 +612,9 @@ msgid "Couldn't link the tasks"
 msgstr "无法关联任务"
 
 #: src/renderer/stores/workflow-store.ts
+#, fuzzy
 msgid "Couldn't list the board's tasks"
-msgstr ""
+msgstr "无法列出看板的任务"
 
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 msgid "Couldn't load the terminals for this window."
@@ -661,8 +670,9 @@ msgid "Couldn't read that folder"
 msgstr "无法读取该文件夹"
 
 #: src/renderer/stores/accounts-store.ts
+#, fuzzy
 msgid "Couldn't remove account"
-msgstr ""
+msgstr "无法移除账户"
 
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't remove the link"
@@ -673,8 +683,9 @@ msgid "Couldn't remove the task"
 msgstr "无法移除任务"
 
 #: src/renderer/stores/project-store.ts
+#, fuzzy
 msgid "Couldn't rename project"
-msgstr ""
+msgstr "无法重命名项目"
 
 #: src/renderer/lib/auto-name-scheduler.ts
 msgid "Couldn't rename task"
@@ -689,12 +700,14 @@ msgid "Couldn't reorder columns"
 msgstr "无法重新排序列"
 
 #: src/renderer/stores/project-store.ts
+#, fuzzy
 msgid "Couldn't reorder groups"
-msgstr ""
+msgstr "无法重新排序分组"
 
 #: src/renderer/stores/project-store.ts
+#, fuzzy
 msgid "Couldn't reorder projects"
-msgstr ""
+msgstr "无法重新排序项目"
 
 #: src/renderer/stores/board-store/task-slice.ts
 msgid "Couldn't reorder task"
@@ -769,8 +782,9 @@ msgid "Couldn't switch account"
 msgstr "无法切换账户"
 
 #: src/renderer/stores/project-store.ts
+#, fuzzy
 msgid "Couldn't update group"
-msgstr ""
+msgstr "无法更新分组"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Delete"
@@ -833,8 +847,9 @@ msgid "Drag to reorder"
 msgstr "拖动以重新排序"
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
+#, fuzzy
 msgid "Drop it again once the agent's current tool call ends."
-msgstr ""
+msgstr "请在代理当前的工具调用结束后重新拖放。"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Edit Task"
@@ -881,8 +896,9 @@ msgid "Fewer: {ariaLabel}"
 msgstr "减少：{ariaLabel}"
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
+#, fuzzy
 msgid "File not sent"
-msgstr ""
+msgstr "文件未发送"
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 msgid "File search unavailable."
@@ -1152,9 +1168,10 @@ msgid "No reason was given."
 msgstr "未提供原因。"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgctxt "an account with no plan the agent can use"
 msgid "No subscription"
-msgstr ""
+msgstr "无订阅"
 
 #: src/renderer/utils/worktree-placement.tsx
 msgid "Not a git repository"
@@ -1371,8 +1388,9 @@ msgid "running"
 msgstr "运行中"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "Running {agentName} sessions move to {accountName}."
-msgstr ""
+msgstr "运行中的 {agentName} 会话将移至 {accountName}。"
 
 #: src/renderer/App.tsx
 msgid "Running agents are resuming."
@@ -1411,16 +1429,19 @@ msgid "Searching files and folders..."
 msgstr "正在搜索文件和文件夹..."
 
 #: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
 msgid "See update"
-msgstr ""
+msgstr "查看更新"
 
 #: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
 msgid "See what changed in this release."
-msgstr ""
+msgstr "查看此版本的更改内容。"
 
 #: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
 msgid "See what changed since v{previousVersion}."
-msgstr ""
+msgstr "查看自 v{previousVersion} 以来的更改内容。"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Session"
@@ -1473,8 +1494,9 @@ msgid "Starting agent..."
 msgstr "正在启动智能体..."
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "Still no subscription"
-msgstr ""
+msgstr "仍无订阅"
 
 #: src/renderer/App.tsx
 msgid "Still preparing"
@@ -1498,8 +1520,9 @@ msgid "Switched account"
 msgstr "已切换账户"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "Switching account"
-msgstr ""
+msgstr "正在切换账户"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 msgid "Task completed"
@@ -1542,16 +1565,18 @@ msgid "Terminals restarted"
 msgstr "终端已重启"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "That account can't take a session now."
-msgstr ""
+msgstr "该账户当前无法接手会话。"
 
 #: src/renderer/utils/worktree-placement.tsx
 msgid "The agent runs on a remote server"
 msgstr "智能体在远程服务器上运行"
 
 #: src/renderer/lib/account-toasts.ts
+#, fuzzy
 msgid "The agent still refuses this account."
-msgstr ""
+msgstr "代理仍拒绝此账户。"
 
 #: src/renderer/App.tsx
 msgid "The automation did not start."
@@ -1678,8 +1703,9 @@ msgid "Unknown error"
 msgstr "未知错误"
 
 #: src/renderer/hooks/useUpdateToasts.ts
+#, fuzzy
 msgid "Updated to v{version}"
-msgstr ""
+msgstr "已更新到 v{version}"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 msgid "Version {version} is ready to install."

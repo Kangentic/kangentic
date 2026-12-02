@@ -8,8 +8,9 @@ msgstr ""
 "Language: ja\n"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
+#, fuzzy
 msgid "\"{fileName}\" could not be read."
-msgstr ""
+msgstr "「{fileName}」を読み込めませんでした。"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -42,8 +43,9 @@ msgid "{loadedCount, plural, one {# item loaded} other {# items loaded}}"
 msgstr "{loadedCount, plural, other {# 件を読み込みました}}"
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
+#, fuzzy
 msgid "{maxPriorityLevels, plural, one {Up to # level} other {Up to # levels}}"
-msgstr ""
+msgstr "{maxPriorityLevels, plural, other {最大 # レベル}}"
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
 #, fuzzy
@@ -89,9 +91,10 @@ msgid "{summary}."
 msgstr "{summary}。"
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import source type"
 msgid "A command that prints JSON tasks"
-msgstr ""
+msgstr "JSON 形式のタスクを出力するコマンド"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #, fuzzy
@@ -258,8 +261,9 @@ msgid "Connect GitLab"
 msgstr "GitLab に接続"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
+#, fuzzy
 msgid "Couldn't attach file"
-msgstr ""
+msgstr "ファイルを添付できませんでした"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -288,8 +292,9 @@ msgid "Couldn't save backlog task"
 msgstr "バックログタスクを保存できませんでした"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgid "Couldn't save the source"
-msgstr ""
+msgstr "ソースを保存できませんでした"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -298,8 +303,9 @@ msgid "Create"
 msgstr "作成"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
+#, fuzzy
 msgid "Create a personal access token"
-msgstr ""
+msgstr "個人用アクセストークンを作成"
 
 #: src/renderer/components/backlog/BacklogView.tsx
 #, fuzzy
@@ -413,8 +419,9 @@ msgid "Edit Backlog Task"
 msgstr "バックログタスクの編集"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgid "Edit source"
-msgstr ""
+msgstr "ソースを編集"
 
 #: src/renderer/components/backlog/view/BacklogRowActions.tsx
 #, fuzzy
@@ -443,12 +450,14 @@ msgid "Filter by ID, title, label, or assignee..."
 msgstr "ID、タイトル、ラベル、担当者でフィルター..."
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgid "From the folder name. Put on every task it imports."
-msgstr ""
+msgstr "フォルダー名から取得します。インポートするすべてのタスクに付けられます。"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgid "From the link. Put on every task it imports."
-msgstr ""
+msgstr "リンクから取得します。インポートするすべてのタスクに付けられます。"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
@@ -601,9 +610,10 @@ msgid "Label"
 msgstr "ラベル"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "Label"
-msgstr ""
+msgstr "ラベル"
 
 #: src/renderer/components/backlog/manage-labels/LabelsPopover.tsx
 #, fuzzy
@@ -656,9 +666,10 @@ msgid "Move to Board"
 msgstr "ボードへ移動"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "Name"
-msgstr ""
+msgstr "名前"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
@@ -801,8 +812,9 @@ msgid "Paste your token"
 msgstr "トークンを貼り付け"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
+#, fuzzy
 msgid "Personal access token"
-msgstr ""
+msgstr "個人用アクセストークン"
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
 #, fuzzy
@@ -840,8 +852,9 @@ msgid "Projects"
 msgstr "プロジェクト"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgid "Put on every task it imports."
-msgstr ""
+msgstr "インポートするすべてのタスクに付けられます。"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -849,9 +862,10 @@ msgid "Refresh to check for new items"
 msgstr "更新して新しい項目を確認"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgctxt "import source menu"
 msgid "Remove"
-msgstr ""
+msgstr "削除"
 
 #: src/renderer/components/backlog/manage-labels/LabelsPopover.tsx
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
@@ -866,9 +880,10 @@ msgid "Retry"
 msgstr "再試行"
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import source type"
 msgid "Runs in the project folder with your terminal's shell and prints a JSON array of items with id and title."
-msgstr ""
+msgstr "ターミナルのシェルでプロジェクト フォルダー内で実行され、id と title を持つ項目の JSON 配列を出力します。"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -878,14 +893,16 @@ msgid "Save"
 msgstr "保存"
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import provider"
 msgid "Script"
-msgstr ""
+msgstr "スクリプト"
 
 #: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "Script"
-msgstr ""
+msgstr "スクリプト"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -913,8 +930,9 @@ msgid "Sign in with GitLab"
 msgstr "GitLab でサインイン"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
 msgid "Source actions"
-msgstr ""
+msgstr "ソースの操作"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -996,13 +1014,15 @@ msgid "Urgent"
 msgstr "緊急"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
+#, fuzzy
 msgctxt "import source field"
 msgid "URL"
-msgstr ""
+msgstr "URL"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
+#, fuzzy
 msgid "Use a personal access token"
-msgstr ""
+msgstr "個人用アクセストークンを使用"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy

@@ -63,8 +63,9 @@ msgid "Close browser"
 msgstr "Chiudi browser"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#, fuzzy
 msgid "Close find"
-msgstr ""
+msgstr "Chiudi ricerca"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
@@ -158,8 +159,9 @@ msgstr "Impossibile caricare il pannello Modifiche"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "Trova nel terminale"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
@@ -256,8 +258,9 @@ msgid "Open project folder"
 msgstr "Apri cartella del progetto"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page crashed"
-msgstr ""
+msgstr "Arresto anomalo della pagina"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
@@ -265,8 +268,9 @@ msgid "Page kept"
 msgstr "Pagina mantenuta"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page ran out of memory"
-msgstr ""
+msgstr "Memoria esaurita nella pagina"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

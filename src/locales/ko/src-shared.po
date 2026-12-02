@@ -8,8 +8,9 @@ msgstr ""
 "Language: ko\n"
 
 #: src/shared/task-artifacts.ts
+#, fuzzy
 msgid "{baseName}, frame {frame}"
-msgstr ""
+msgstr "{baseName}, 프레임 {frame}"
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -42,8 +43,9 @@ msgid "{label} has started. Removing the link changes nothing."
 msgstr "{label}이(가) 시작되었습니다. 연결을 제거해도 달라지는 것이 없습니다."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is already in a workflow."
-msgstr ""
+msgstr "{label}은(는) 이미 워크플로에 속해 있습니다."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -56,8 +58,9 @@ msgid "{label} is done. Its plan approval can no longer change."
 msgstr "{label}이(가) 완료되었습니다. 계획 승인을 더 이상 변경할 수 없습니다."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is done. Only a task not yet in Done can join a workflow."
-msgstr ""
+msgstr "{label}이(가) 완료되었습니다. 아직 Done에 있지 않은 작업만 워크플로에 참여할 수 있습니다."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -70,8 +73,9 @@ msgid "{label} is done. Waiting for it changes nothing."
 msgstr "{label}이(가) 완료되었습니다. 이 작업을 기다려도 달라지는 것이 없습니다."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is in {workflowTitle}, so its automations cannot be paused. To review its plan, set planApproval to manual. To wait on something outside, end a turn on the \"Needs owner:\" line. If it must never start on its own, leave it out of the workflow. To stop work, pause the workflow."
-msgstr ""
+msgstr "{label}은(는) {workflowTitle}에 속해 있으므로 자동화를 일시 중지할 수 없습니다. 계획을 검토하려면 planApproval을 manual로 설정하세요. 외부 요인을 기다리려면 \"Needs owner:\" 줄로 턴을 끝내세요. 절대 스스로 시작하면 안 되는 작업이면 워크플로에서 제외하세요. 작업을 중단하려면 워크플로를 일시 중지하세요."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -134,8 +138,9 @@ msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task 
 msgstr "{value, select, automatic {자동} other {수동}}, 이 작업에 설정됨({boardName}의 {columnName} 열은 {columnValue, select, automatic {자동} other {수동}})."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
-msgstr ""
+msgstr "{workflowTitle}에 SSH 호스트가 제거된 {boards}의 작업이 있습니다. 다시 시작하려면 호스트를 다시 추가하세요."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -143,8 +148,9 @@ msgid "A task cannot wait for itself."
 msgstr "작업은 자기 자신을 기다릴 수 없습니다."
 
 #: src/shared/automation-manifest.ts
+#, fuzzy
 msgid "A task in {columnName} has no worktree to run in."
-msgstr ""
+msgstr "{columnName}의 작업에는 실행할 작업 트리가 없습니다."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -162,8 +168,9 @@ msgid "Agent Monitor"
 msgstr "에이전트 모니터"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Any line but this one"
-msgstr ""
+msgstr "이 줄을 제외한 모든 줄"
 
 #: src/shared/transcript-format.ts
 #, fuzzy
@@ -310,8 +317,9 @@ msgid "Condition checks"
 msgstr "조건 확인"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "Condition: {clauses}."
-msgstr ""
+msgstr "조건: {clauses}."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -356,8 +364,9 @@ msgid "Dismiss dialog"
 msgstr "대화 상자 닫기"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "does not read {pattern}"
-msgstr ""
+msgstr "{pattern}이(가) 아닌"
 
 #: src/shared/knowledge-graph-task-fields.ts
 #, fuzzy
@@ -366,8 +375,9 @@ msgid "Done"
 msgstr "완료"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Draw on the page"
-msgstr ""
+msgstr "페이지에 그리기"
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -416,8 +426,9 @@ msgid "Empty until the task has a worktree."
 msgstr "작업에 작업 트리가 생길 때까지 비어 있습니다."
 
 #: src/shared/task-template-vars.ts
+#, fuzzy
 msgid "Empty until the task has an artifact."
-msgstr ""
+msgstr "작업에 아티팩트가 생길 때까지 비어 있습니다."
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
@@ -446,8 +457,9 @@ msgid "Find in conversation"
 msgstr "대화에서 찾기"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "터미널에서 찾기"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -460,12 +472,14 @@ msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "보드 검색에 포커스를 두거나, 보드가 아닌 경우 빠른 찾기를 엽니다."
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "for label {labels}"
-msgstr ""
+msgstr "레이블 {labels} 대상"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "for priority {levels}"
-msgstr ""
+msgstr "우선순위 {levels} 대상"
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -485,8 +499,9 @@ msgid "Git branch name (empty if the task has none)."
 msgstr "Git 분기 이름(작업에 없으면 비어 있음)."
 
 #: src/shared/background-call-jobs.ts
+#, fuzzy
 msgid "Git drafts"
-msgstr ""
+msgstr "Git 초안"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -617,8 +632,9 @@ msgid "Manual, because Kangentic can't approve {agentName}'s plans."
 msgstr "수동, Kangentic이 {agentName}의 계획을 승인할 수 없기 때문입니다."
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Matching a message runs on agent turn end only."
-msgstr ""
+msgstr "메시지 일치 검사는 에이전트 턴이 끝날 때만 실행됩니다."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -740,8 +756,9 @@ msgid "Next terminal in this project"
 msgstr "이 프로젝트의 다음 터미널"
 
 #: src/shared/automation-manifest.ts
+#, fuzzy
 msgid "No agent runs in {columnName}."
-msgstr ""
+msgstr "{columnName}에서 실행되는 에이전트가 없습니다."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -829,8 +846,9 @@ msgid "On task exit"
 msgstr "작업 이탈 시"
 
 #: src/shared/task-template-vars.ts
+#, fuzzy
 msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr ""
+msgstr "할 일과 완료 사이의 열마다 한 줄: 실행 내용, 목적, 승인 게이트, 최근 사용 내역."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -848,20 +866,24 @@ msgid "Only if {condition}."
 msgstr "{condition}인 경우에만 실행됩니다."
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "only if the last line {rule}"
-msgstr ""
+msgstr "마지막 줄이 {rule} 경우에만"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "Only if the last line {rule}."
-msgstr ""
+msgstr "마지막 줄이 {rule} 경우에만 실행됩니다."
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "only if your message {rule}"
-msgstr ""
+msgstr "메시지가 {rule} 경우에만"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "Only if your message {rule}."
-msgstr ""
+msgstr "메시지가 {rule} 경우에만 실행됩니다."
 
 #: src/shared/knowledge-graph-task-fields.ts
 #, fuzzy
@@ -1045,24 +1067,29 @@ msgid "Quick Find"
 msgstr "빠른 찾기"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads {patterns}"
-msgstr ""
+msgstr "{patterns}인"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads {patterns}, but not {excluded}"
-msgstr ""
+msgstr "{patterns}이되 {excluded}은(는) 아닌"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads neither {first} nor {second}"
-msgstr ""
+msgstr "{first}도 {second}도 아닌"
 
 #: src/shared/automation-describe.ts
+#, fuzzy
 msgid "reads none of {patterns}"
-msgstr ""
+msgstr "{patterns} 중 어느 것도 아닌"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Rebuild main and preload, then restart. Agents pause and resume."
-msgstr ""
+msgstr "main과 preload를 다시 빌드한 후 다시 시작합니다. 에이전트는 일시 중지되었다가 재개됩니다."
 
 #: src/shared/relay.ts
 #, fuzzy
@@ -1105,8 +1132,9 @@ msgid "Reset zoom"
 msgstr "확대/축소 초기화"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Restart Kangentic"
-msgstr ""
+msgstr "Kangentic 다시 시작"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1166,12 +1194,14 @@ msgid "Script"
 msgstr "스크립트"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
-msgstr ""
+msgstr "포커스된 터미널의 출력을 검색합니다. 터미널에서 실행 중인 프로그램이 이 키를 읽더라도 검색에 사용됩니다."
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Select element"
-msgstr ""
+msgstr "요소 선택"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1184,8 +1214,9 @@ msgid "Select the previous file in the Changes panel."
 msgstr "변경 사항 패널에서 이전 파일을 선택합니다."
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Send every annotation"
-msgstr ""
+msgstr "모든 주석 보내기"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1233,12 +1264,14 @@ msgid "Show or hide the description panel inside the task detail dialog."
 msgstr "작업 세부 정보 대화 상자에서 설명 패널을 표시하거나 숨깁니다."
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Show or hide the focused Command Terminal's Kangentic browser."
-msgstr ""
+msgstr "포커스된 명령 터미널의 Kangentic 브라우저를 표시하거나 숨깁니다."
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Show or hide the Kangentic browser in the task window."
-msgstr ""
+msgstr "작업 창에서 Kangentic 브라우저를 표시하거나 숨깁니다."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1317,16 +1350,19 @@ msgid "Starts the agent."
 msgstr "에이전트를 시작합니다."
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Starts with \"Ready for\""
-msgstr ""
+msgstr "\"Ready for\"로 시작"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Starts with \"Ready for\", but is not \"Ready for review\""
-msgstr ""
+msgstr "\"Ready for\"로 시작하지만 \"Ready for review\"는 아님"
 
 #: src/shared/final-line-match.ts
+#, fuzzy
 msgid "Starts with \"Ready for\", or is \"Done\""
-msgstr ""
+msgstr "\"Ready for\"로 시작하거나 \"Done\"과 일치"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1429,8 +1465,9 @@ msgid "The task's #N, the number people say out loud."
 msgstr "작업의 #N, 사람들이 부르는 번호."
 
 #: src/shared/task-template-vars.ts
+#, fuzzy
 msgid "The task's artifact links, one per line with its name. '{{task_xml}}' already includes them."
-msgstr ""
+msgstr "작업의 아티팩트 링크(줄당 하나, 이름 포함). '{{task_xml}}'에 이미 포함되어 있습니다."
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
@@ -1443,8 +1480,9 @@ msgid "This column's agent can't report when it finishes a turn."
 msgstr "이 열의 에이전트는 턴 완료를 보고할 수 없습니다."
 
 #: src/shared/automation-manifest.ts
+#, fuzzy
 msgid "This column's agent doesn't report the messages you send."
-msgstr ""
+msgstr "이 열의 에이전트는 사용자가 보낸 메시지를 보고하지 않습니다."
 
 #: src/shared/session-resume-eligibility.ts
 #, fuzzy
@@ -1488,8 +1526,9 @@ msgid "Toggle Command Terminal"
 msgstr "명령 터미널 토글"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle Command Terminal browser"
-msgstr ""
+msgstr "명령 터미널 브라우저 토글"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1502,8 +1541,9 @@ msgid "Toggle description peek"
 msgstr "설명 미리 보기 토글"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle Kangentic browser"
-msgstr ""
+msgstr "Kangentic 브라우저 토글"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1543,8 +1583,9 @@ msgid "Ukrainian"
 msgstr "우크라이나어"
 
 #: src/shared/keybindings.ts
+#, fuzzy
 msgid "Undo the last mark"
-msgstr ""
+msgstr "마지막 표시 실행 취소"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy

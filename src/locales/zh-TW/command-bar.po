@@ -227,16 +227,18 @@ msgid "Open project folder"
 msgstr "開啟專案資料夾"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page crashed"
-msgstr ""
+msgstr "頁面已當機"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 msgid "Page kept"
 msgstr "頁面已保留"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page ran out of memory"
-msgstr ""
+msgstr "頁面記憶體不足"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

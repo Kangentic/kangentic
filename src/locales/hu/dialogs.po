@@ -8,17 +8,20 @@ msgstr ""
 "Language: hu\n"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid ", then "
-msgstr ""
+msgstr ", majd "
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "! at the very start: not. The row runs only when the last line does not match."
-msgstr ""
+msgstr "! a legelején: tagadás. A szabálysor csak akkor fut, ha az utolsó sor nem illeszkedik."
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #: src/renderer/components/dialogs/task-detail/useAttachments.ts
+#, fuzzy
 msgid "\"{fileName}\" could not be read."
-msgstr ""
+msgstr "„{fileName}” nem olvasható be."
 
 #: src/renderer/components/dialogs/task-detail/useAttachments.ts
 #, fuzzy
@@ -67,8 +70,9 @@ msgid "{0} does not exist on {1}."
 msgstr "{0} nem létezik itt: {1}."
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{activeText} working, out of {runningText} with an agent running"
-msgstr ""
+msgstr "{activeText} aktív munka, a(z) {runningText} ügynökfutási időből"
 
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
@@ -96,20 +100,24 @@ msgid "{columnName} runs {maxAgents, plural, one {one agent} other {# agents}} a
 msgstr "{maxAgents, plural, one {{columnName} egyszerre egy ügynököt futtat} other {{columnName} egyszerre # ügynököt futtat}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: active, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: aktív, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: no agent, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: nincs ügynök, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: waiting on an approval, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: jóváhagyásra vár, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: waiting on you, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: rád vár, {lengthText}"
 
 #: src/renderer/components/dialogs/board-manager/AddAutomationPicker.tsx
 #, fuzzy
@@ -137,8 +145,9 @@ msgid "{commitCount, plural, one {# commit for this task} other {# commits for t
 msgstr "{commitCount, plural, one {# commit ehhez a feladathoz} other {# commit ehhez a feladathoz}}"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "{commitCount, plural, one {# commit not pushed} other {# commits not pushed}}"
-msgstr ""
+msgstr "{commitCount, plural, one {# commit nincs leküldve} other {# commit nincs leküldve}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesHistorySection.tsx
 #, fuzzy
@@ -146,8 +155,9 @@ msgid "{commitCount, plural, one {# commit on this branch} other {# commits on t
 msgstr "{commitCount, plural, one {# commit ezen az ágon} other {# commit ezen az ágon}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{commitCount, plural, one {# local commit} other {# local commits}}"
-msgstr ""
+msgstr "{commitCount, plural, one {# helyi commit} other {# helyi commit}}"
 
 #: src/renderer/components/dialogs/ModelCombobox.tsx
 #, fuzzy
@@ -160,20 +170,24 @@ msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}
 msgstr "{count, plural, one {# eszközhívás, eszközönként} other {# eszközhívás, eszközönként}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{count, plural, one {Stage # file} other {Stage # files}}"
-msgstr ""
+msgstr "{count, plural, one {# fájl előkészítése} other {# fájl előkészítése}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{count, plural, one {Unstage # file} other {Unstage # files}}"
-msgstr ""
+msgstr "{count, plural, one {# fájl kivétele az előkészítésből} other {# fájl kivétele az előkészítésből}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{elapsedText}, {startedText} to {endedText}"
-msgstr ""
+msgstr "{elapsedText}, {startedText} – {endedText}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{fileCount, plural, one {# changed file} other {# changed files}}"
-msgstr ""
+msgstr "{fileCount, plural, one {# módosított fájl} other {# módosított fájl}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -181,12 +195,14 @@ msgid "{fileCount, plural, one {# file} other {# files}}"
 msgstr "{fileCount, plural, one {# fájl} other {# fájl}}"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "{fileCount, plural, one {# file} other {# files}} on {branch}"
-msgstr ""
+msgstr "{fileCount, plural, one {# fájl itt: {branch}} other {# fájl itt: {branch}}}"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "{fileCount, plural, one {# uncommitted file} other {# uncommitted files}}"
-msgstr ""
+msgstr "{fileCount, plural, one {# nem véglegesített fájl} other {# nem véglegesített fájl}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -209,8 +225,9 @@ msgid "{filteredCount} of {archivedTotalCount, plural, one {# task} other {# tas
 msgstr "{archivedTotalCount, plural, one {{filteredCount} / # feladat} other {{filteredCount} / # feladat}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgid "{lead}. Active {activeText}, waiting {waitingText}"
-msgstr ""
+msgstr "{lead}. Aktív: {activeText}, várakozás: {waitingText}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -258,28 +275,34 @@ msgid "{oldPath} to {newPath}"
 msgstr "{oldPath} → {newPath}"
 
 #: src/renderer/components/dialogs/DescriptionLimitNote.tsx
+#, fuzzy
 msgid "{overage, plural, one {# character over the limit} other {# characters over the limit}}"
-msgstr ""
+msgstr "{overage, plural, one {# karakterrel túllépi a korlátot} other {# karakterrel túllépi a korlátot}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "{passedCount} passed"
-msgstr ""
+msgstr "{passedCount} sikeres"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "{patterns}: {rule}."
-msgstr ""
+msgstr "{patterns}: {rule}."
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "{pendingName} goes back to its staged version. This can't be undone."
-msgstr ""
+msgstr "A(z) {pendingName} fájl visszaáll az előkészített változatára. Ez nem vonható vissza."
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "{pendingName} goes back to the last commit. This can't be undone."
-msgstr ""
+msgstr "A(z) {pendingName} fájl visszaáll az utolsó commit állapotára. Ez nem vonható vissza."
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "{pendingName} is a new file, so it is deleted. This can't be undone."
-msgstr ""
+msgstr "A(z) {pendingName} új fájl, ezért törlődik. Ez nem vonható vissza."
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -298,12 +321,14 @@ msgid "{position} of {total}"
 msgstr "{position}/{total}"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "{prFixCount, plural, one {# problem on the PR} other {# problems on the PR}}"
-msgstr ""
+msgstr "{prFixCount, plural, one {# probléma a PR-ben} other {# probléma a PR-ben}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "{prFixes, plural, one {# problem on the PR} other {# problems on the PR}}"
-msgstr ""
+msgstr "{prFixes, plural, one {# probléma a PR-ben} other {# probléma a PR-ben}}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -347,8 +372,9 @@ msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount} / {totalCount}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{stagedCount} of {changedCount, plural, one {# file staged} other {# files staged}}"
-msgstr ""
+msgstr "{changedCount, plural, one {# fájlból {stagedCount} előkészítve} other {# fájlból {stagedCount} előkészítve}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -366,12 +392,14 @@ msgid "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
 msgstr "{surfaceHeaderAhead} előrébb, {surfaceHeaderBehind} lemaradva az alapághoz képest"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
-msgstr ""
+msgstr "{targetCount, plural, one {# fájl előkészítése} other {# fájl előkészítése}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "{targetCount, plural, one {Unstage # file} other {Unstage # files}}"
-msgstr ""
+msgstr "{targetCount, plural, one {# fájl előkészítésének visszavonása} other {# fájl előkészítésének visszavonása}}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -379,20 +407,24 @@ msgid "{taskCount, plural, one {Move or delete its task first.} other {Move or d
 msgstr "{taskCount, plural, one {Előbb helyezd át vagy töröld a feladatát.} other {Előbb helyezd át vagy töröld mind a(z) # feladatát.}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: active, {lengthText}"
-msgstr ""
+msgstr "{timeText}: aktív, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: no agent, {lengthText}"
-msgstr ""
+msgstr "{timeText}: nincs ügynök, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: waiting on an approval, {lengthText}"
-msgstr ""
+msgstr "{timeText}: jóváhagyásra vár, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: waiting on you, {lengthText}"
-msgstr ""
+msgstr "{timeText}: rád vár, {lengthText}"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -425,49 +457,60 @@ msgid "{viewedCount} of {fileCount, plural, one {# file viewed} other {# files v
 msgstr "{fileCount, plural, one {{viewedCount}/# fájl megtekintve} other {{viewedCount}/# fájl megtekintve}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{waitingText} waiting on you"
-msgstr ""
+msgstr "{waitingText} a felhasználóra várva"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{waitingText} waiting on you, {approvalText} of it on an approval"
-msgstr ""
+msgstr "{waitingText} a felhasználóra várva, ebből {approvalText} jóváhagyásra"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "*: any text. Use it anywhere. Without one, a pattern must match the whole line."
-msgstr ""
+msgstr "*: bármilyen szöveg. Bárhol használható. Enélkül a mintának a teljes sorra illeszkednie kell."
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "#{number} is open on its host."
-msgstr ""
+msgstr "A(z) #{number} megnyílt a szolgáltatónál."
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgid "<0>{headBranch}</0> into <1/>"
-msgstr ""
+msgstr "<0>{headBranch}</0> egyesítése ebbe: <1/>"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>Any case.</0> Punctuation is ignored too, so \"READY for review.\" matches."
-msgstr ""
+msgstr "<0>Kis- és nagybetű mindegy.</0> Az írásjelek sem számítanak, így a „READY for review.” is illeszkedik."
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>Any text.</0> Use it anywhere. Without one, a pattern must match the whole line."
-msgstr ""
+msgstr "<0>Bármilyen szöveg.</0> Bárhol használható. Enélkül a mintának a teljes sorra illeszkednie kell."
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>Not.</0> At the very start, the row runs only when the last line does not match."
-msgstr ""
+msgstr "<0>Tagadás.</0> A legelején állva a szabálysor csak akkor fut, ha az utolsó sor nem illeszkedik."
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>One per line.</0> Runs on any plain line, never on a ! line."
-msgstr ""
+msgstr "<0>Soronként egy.</0> Bármely egyszerű sorra lefut, ! kezdetű sorra soha."
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "A folder inside your home on the host, such as ~/code/api"
-msgstr ""
+msgstr "Egy mappa a gazdagépen lévő saját könyvtáradban, pl. ~/code/api"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "A git action is running"
-msgstr ""
+msgstr "Egy git művelet folyamatban van"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 #, fuzzy
@@ -490,19 +533,22 @@ msgid "Action"
 msgstr "Művelet"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgctxt "column header"
 msgid "Active"
-msgstr ""
+msgstr "Aktív"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Active"
-msgstr ""
+msgstr "Aktív"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgctxt "route timeline legend"
 msgid "Active {activeText}"
-msgstr ""
+msgstr "Aktív: {activeText}"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -516,8 +562,9 @@ msgid "Add column"
 msgstr "Oszlop hozzáadása"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Add condition"
-msgstr ""
+msgstr "Feltétel hozzáadása"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -576,9 +623,10 @@ msgid "Agent"
 msgstr "Ágens"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition group"
 msgid "Agent"
-msgstr ""
+msgstr "Ágens"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -629,12 +677,14 @@ msgid "Already used on this column."
 msgstr "Ebben az oszlopban már használatban van."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off to let the column's own message go first."
-msgstr ""
+msgstr "Mindig az első, és nem törölhető; kapcsold ki, ha az oszlop saját üzenete menjen elsőként."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "An agent checks your statement"
-msgstr ""
+msgstr "Egy ágens ellenőrzi az állítást"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -642,8 +692,9 @@ msgid "An alternate set of per-column agent, model, and effort settings"
 msgstr "Oszloponkénti ügynök-, modell- és erőfeszítés-beállítások alternatív készlete"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "An Automation agent reads this statement against the turn and answers yes or no, after the variables are filled in."
-msgstr ""
+msgstr "A változók kitöltése után egy automatizálási ágens a körre vonatkoztatva kiértékeli ezt az állítást, és igennel vagy nemmel válaszol."
 
 #: src/renderer/components/dialogs/IconPickerDialog.tsx
 #, fuzzy
@@ -651,8 +702,9 @@ msgid "Another column uses this icon"
 msgstr "Egy másik oszlop már használja ezt az ikont"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Any case. Punctuation is ignored too."
-msgstr ""
+msgstr "Kis- és nagybetű mindegy. Az írásjelek sem számítanak."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -672,9 +724,10 @@ msgid "Archived"
 msgstr "Archiválva"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Artifacts"
-msgstr ""
+msgstr "Artefaktumok"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -709,8 +762,9 @@ msgid "automations on {savedAutomationColumns, plural, one {# column} other {# c
 msgstr "{savedAutomationColumns, plural, one {# oszlop automatizálásai} other {# oszlop automatizálásai}}"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Available when the agent finishes its turn"
-msgstr ""
+msgstr "Elérhető, amint az ágens befejezi a körét"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -743,12 +797,14 @@ msgid "Base branch: {displayBranch}"
 msgstr "Alapág: {displayBranch}"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Base commit: {baseCommitSha}"
-msgstr ""
+msgstr "Alapvéglegesítés: {baseCommitSha}"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Base tag: {displayBranch}"
-msgstr ""
+msgstr "Alapcímke: {displayBranch}"
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
@@ -810,17 +866,20 @@ msgid "Branch"
 msgstr "Ág"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Branch not published"
-msgstr ""
+msgstr "Az ág nincs közzétéve"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Browse"
-msgstr ""
+msgstr "Tallózás"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Built-in"
-msgstr ""
+msgstr "Beépített"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -846,8 +905,9 @@ msgid "Can't fast-forward"
 msgstr "A fast-forward nem lehetséges"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Can't pull from {baseBranch}"
-msgstr ""
+msgstr "Nem sikerült a pull innen: {baseBranch}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -902,12 +962,14 @@ msgid "Changes are open in their own window"
 msgstr "A módosítások külön ablakban vannak megnyitva"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Checking <0>{trimmedQuery}</0>..."
-msgstr ""
+msgstr "<0>{trimmedQuery}</0> ellenőrzése..."
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Choose"
-msgstr ""
+msgstr "Kiválasztás"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -961,8 +1023,9 @@ msgid "Close dropdown"
 msgstr "Legördülő lista bezárása"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Close find"
-msgstr ""
+msgstr "Keresés bezárása"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #, fuzzy
@@ -1079,13 +1142,15 @@ msgstr "Parancsok"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Commit"
-msgstr ""
+msgstr "Véglegesítés"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Commit changes"
-msgstr ""
+msgstr "Módosítások véglegesítése"
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphSvg.tsx
 #, fuzzy
@@ -1093,8 +1158,9 @@ msgid "Commit graph"
 msgstr "Commitgráf"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
+#, fuzzy
 msgid "Commit..."
-msgstr ""
+msgstr "Véglegesítés..."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
@@ -1155,12 +1221,14 @@ msgid "Confirm"
 msgstr "Megerősítés"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Conflicts with {base}"
-msgstr ""
+msgstr "Ütközik ezzel: {base}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Conflicts with the base branch"
-msgstr ""
+msgstr "Ütközik az alapággal"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -1260,12 +1328,14 @@ msgstr "Nem sikerült archiválni a feladatot"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #: src/renderer/components/dialogs/task-detail/useAttachments.ts
+#, fuzzy
 msgid "Couldn't attach file"
-msgstr ""
+msgstr "Nem sikerült csatolni a fájlt"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Couldn't commit"
-msgstr ""
+msgstr "Nem sikerült a commit"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy
@@ -1273,8 +1343,9 @@ msgid "Couldn't compress image"
 msgstr "Nem sikerült tömöríteni a képet"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Couldn't create pull request"
-msgstr ""
+msgstr "Nem sikerült létrehozni a pull requestet"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #, fuzzy
@@ -1292,8 +1363,9 @@ msgid "Couldn't delete \"{deletedColumnName}\": {reasonText}"
 msgstr "A(z) „{deletedColumnName}” nem törölhető: {reasonText}"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Couldn't discard changes"
-msgstr ""
+msgstr "Nem sikerült elvetni a módosításokat"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -1311,12 +1383,14 @@ msgid "Couldn't open file diff"
 msgstr "A fájlösszehasonlítás nem nyitható meg"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Couldn't pull"
-msgstr ""
+msgstr "Nem sikerült a pull"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Couldn't push"
-msgstr ""
+msgstr "Nem sikerült a push"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -1369,12 +1443,14 @@ msgid "Couldn't save task"
 msgstr "Nem sikerült menteni a feladatot"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "Couldn't send the comment"
-msgstr ""
+msgstr "Nem sikerült elküldeni a megjegyzést"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "Couldn't send the failed checks"
-msgstr ""
+msgstr "Nem sikerült elküldeni a sikertelen ellenőrzéseket"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -1382,8 +1458,9 @@ msgid "Couldn't send to backlog"
 msgstr "Nem sikerült a backlogba küldeni"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Couldn't stage changes"
-msgstr ""
+msgstr "Nem sikerült előkészíteni a módosításokat"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -1391,8 +1468,9 @@ msgid "Couldn't switch branch"
 msgstr "Nem sikerült ágat váltani"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Couldn't unstage changes"
-msgstr ""
+msgstr "Nem sikerült visszavonni a módosítások előkészítését"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1407,12 +1485,14 @@ msgstr "Létrehozás"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Create pull request"
-msgstr ""
+msgstr "Pull request létrehozása"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
+#, fuzzy
 msgid "Create pull request..."
-msgstr ""
+msgstr "Lekéréses kérelem létrehozása..."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1532,8 +1612,9 @@ msgid "Diff scope"
 msgstr "Diff hatóköre"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Directory"
-msgstr ""
+msgstr "Könyvtár"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
@@ -1543,12 +1624,14 @@ msgid "Discard"
 msgstr "Elvetés"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Discard changes to {pendingName}?"
-msgstr ""
+msgstr "Elveti a(z) {pendingName} fájl módosításait?"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Discard changes..."
-msgstr ""
+msgstr "Módosítások elvetése..."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
@@ -1580,29 +1663,35 @@ msgid "Double-click to reset"
 msgstr "Kattintson duplán a visszaállításhoz"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgid "Draft a description"
-msgstr ""
+msgstr "Leírásvázlat készítése"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Draft again"
-msgstr ""
+msgstr "Újrafogalmazás"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgid "Draft commit or PR text"
-msgstr ""
+msgstr "Commit- vagy PR-szöveg vázlata"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgctxt "pull request state"
 msgid "Draft PR"
-msgstr ""
+msgstr "Piszkozat PR"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgid "Drafting a description..."
-msgstr ""
+msgstr "Leírásvázlat készítése..."
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Drafting a message..."
-msgstr ""
+msgstr "Üzenet megfogalmazása..."
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #, fuzzy
@@ -1709,8 +1798,9 @@ msgid "Ended"
 msgstr "Befejeződött"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Enter"
-msgstr ""
+msgstr "Enter"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -1719,17 +1809,20 @@ msgid "Error"
 msgstr "Hiba"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Evaluation"
-msgstr ""
+msgstr "Kiértékelés"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Examples"
-msgstr ""
+msgstr "Példák"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Examples: {examples}"
-msgstr ""
+msgstr "Példák: {examples}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
@@ -1809,8 +1902,9 @@ msgid "Filter files..."
 msgstr "Fájlok szűrése..."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "Keresés a terminálban"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -1871,8 +1965,9 @@ msgstr "Átadási lánc"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "Held for the next agent"
-msgstr ""
+msgstr "Megőrizve a következő ágensnek"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1915,8 +2010,9 @@ msgid "History: {historyFileName}"
 msgstr "Előzmények: {historyFileName}"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "How Evaluation works"
-msgstr ""
+msgstr "Hogyan működik a kiértékelés"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
@@ -1970,8 +2066,9 @@ msgid "Image sent at lower quality"
 msgstr "A kép gyengébb minőségben lett elküldve"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "In a git repository, each task gets its own worktree on the host. Otherwise tasks share the folder."
-msgstr ""
+msgstr "Git-tárolóban minden feladat saját munkafát kap a gazdagépen. Egyébként a feladatok közösen használják a mappát."
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedChangesEmpty.tsx
 #, fuzzy
@@ -2045,9 +2142,10 @@ msgid "Labels"
 msgstr "Címkék"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Labels"
-msgstr ""
+msgstr "Címkék"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
@@ -2071,9 +2169,10 @@ msgid "Loading icons"
 msgstr "Ikonok betöltése"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgctxt "a branch only this machine has"
 msgid "local"
-msgstr ""
+msgstr "helyi"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -2118,21 +2217,25 @@ msgid "Maximum runs"
 msgstr "Futások maximális száma"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Message"
-msgstr ""
+msgstr "Üzenet"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgctxt "commit message"
 msgid "Message"
-msgstr ""
+msgstr "Üzenet"
 
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+#, fuzzy
 msgid "Message the agent"
-msgstr ""
+msgstr "Üzenet az ágensnek"
 
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+#, fuzzy
 msgid "Message the agent about the picked lines"
-msgstr ""
+msgstr "Üzenet az ágensnek a kijelölt sorokról"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -2197,8 +2300,9 @@ msgid "Name, description, color, and icon are shared by every profile. Switch to
 msgstr "A név, a leírás, a szín és az ikon minden profilban közös. Szerkesztésükhöz váltson az Alapértelmezettre."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Needs an Automation agent."
-msgstr ""
+msgstr "Automatizálási ágens szükséges."
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -2251,9 +2355,10 @@ msgid "No active session. Drag this task into a column that starts an agent."
 msgstr "Nincs aktív munkamenet. Húzd ezt a feladatot egy olyan oszlopba, amely elindít egy ügynököt."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgctxt "route timeline legend"
 msgid "No agent {noAgentText}"
-msgstr ""
+msgstr "Nincs ügynök: {noAgentText}"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2261,8 +2366,9 @@ msgid "No agent CLI detected yet"
 msgstr "Még nem található ügynök CLI"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "No agent for {lengthText}, {fromText} to {toText}"
-msgstr ""
+msgstr "{lengthText} ideig nem volt ügynök, {fromText} – {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2335,8 +2441,9 @@ msgid "No files changed"
 msgstr "Nincs módosított fájl"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "No folders here."
-msgstr ""
+msgstr "Itt nincsenek mappák."
 
 #: src/renderer/components/dialogs/FontCombobox.tsx
 #, fuzzy
@@ -2399,8 +2506,9 @@ msgid "No profiles yet - create one in Edit Columns"
 msgstr "Még nincsenek profilok - hozzon létre egyet az Oszlopok szerkesztése nézetben"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "No pull request"
-msgstr ""
+msgstr "Nincs pull request"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -2429,8 +2537,9 @@ msgid "None is available for this repository."
 msgstr "Ehhez a tárolóhoz nem érhető el ilyen."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Not a branch, tag or commit SHA"
-msgstr ""
+msgstr "Nem ág, címke vagy véglegesítés-SHA"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -2473,8 +2582,9 @@ msgid "Nothing runs at a turn end in {terminalName}."
 msgstr "A kör végén semmi sem fut itt: {terminalName}."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Nothing to pull"
-msgstr ""
+msgstr "Nincs mit lekérni"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -2492,8 +2602,9 @@ msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one 
 msgstr "{exitBudgetSeconds, plural, one {Kilépéskor az oszlop automatizálásainak összesen # másodperc áll rendelkezésére. A hosszabb munkát belépéskor futtasd.} other {Kilépéskor az oszlop automatizálásainak összesen # másodperc áll rendelkezésére. A hosszabb munkát belépéskor futtasd.}}"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "On task enter, a task's first agent only"
-msgstr ""
+msgstr "Feladat belépésekor, csak a feladat első ügynökénél"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -2507,8 +2618,9 @@ msgid "One at a time"
 msgstr "Egyszerre egy"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "One pattern per line. Runs on any plain line, never on a ! line."
-msgstr ""
+msgstr "Soronként egy minta. Bármely egyszerű sorra lefut, ! kezdetű sorra soha."
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2516,8 +2628,9 @@ msgid "Only one agent CLI detected - install another to choose"
 msgstr "Csak egy ügynök CLI található - a választáshoz telepítsen egy másikat"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Only the first folders are shown. Type the rest in the Directory field."
-msgstr ""
+msgstr "Csak az első mappák láthatók. A többit írd be a Könyvtár mezőbe."
 
 #: src/renderer/components/dialogs/board-manager/ProfileNameDialog.tsx
 #, fuzzy
@@ -2531,8 +2644,9 @@ msgid "open"
 msgstr "nyitott"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Open {name} in browser"
-msgstr ""
+msgstr "{name} megnyitása böngészőben"
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
@@ -2540,8 +2654,9 @@ msgid "Open {shortHash} on {providerName}"
 msgstr "{shortHash} megnyitása itt: {providerName}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Open all checks in browser"
-msgstr ""
+msgstr "Az összes ellenőrzés megnyitása böngészőben"
 
 #: src/renderer/components/dialogs/Combobox.tsx
 #: src/renderer/components/dialogs/FontCombobox.tsx
@@ -2596,8 +2711,9 @@ msgid "Open the board to change this"
 msgstr "A módosításhoz nyissa meg a táblát"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Open the pull request in browser"
-msgstr ""
+msgstr "A pull request megnyitása böngészőben"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2620,9 +2736,10 @@ msgid "Opens this part of the conversation"
 msgstr "Megnyitja a beszélgetés ezen részét"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgctxt "pull request description"
 msgid "Optional"
-msgstr ""
+msgstr "Nem kötelező"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2653,8 +2770,9 @@ msgid "Overview"
 msgstr "Áttekintés"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Page crashed"
-msgstr ""
+msgstr "Az oldal összeomlott"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2662,12 +2780,14 @@ msgid "Page kept"
 msgstr "Oldal megtartva"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Page ran out of memory"
-msgstr ""
+msgstr "Az oldalnak elfogyott a memóriája"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Path"
-msgstr ""
+msgstr "Elérési út"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -2675,12 +2795,14 @@ msgid "Path copied"
 msgstr "Elérési út másolva"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Patterns"
-msgstr ""
+msgstr "Minták"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Patterns. {plain}"
-msgstr ""
+msgstr "Minták. {plain}"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2688,8 +2810,9 @@ msgid "Pause session"
 msgstr "Munkamenet szüneteltetése"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+#, fuzzy
 msgid "Paused while idle."
-msgstr ""
+msgstr "Tétlenség miatt szüneteltetve."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
 #, fuzzy
@@ -2725,8 +2848,9 @@ msgid "Permissions"
 msgstr "Engedélyek"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Pick levels..."
-msgstr ""
+msgstr "Szintek kiválasztása..."
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2795,9 +2919,10 @@ msgid "Priority"
 msgstr "Prioritás"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Priority"
-msgstr ""
+msgstr "Prioritás"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/board-manager/ProfileBar.tsx
@@ -2822,23 +2947,27 @@ msgid "Project relocated"
 msgstr "Projekt áthelyezve"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Prompt"
-msgstr ""
+msgstr "Prompt"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Publish branch"
-msgstr ""
+msgstr "Ág közzététele"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Pull from {pullBaseLabel}"
-msgstr ""
+msgstr "Pull innen: {pullBaseLabel}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
+#, fuzzy
 msgid "Pull request"
-msgstr ""
+msgstr "Pull request"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -2847,22 +2976,26 @@ msgid "Pull request"
 msgstr "Pull request"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Pull request created"
-msgstr ""
+msgstr "Pull request létrehozva"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Pulled from {baseBranch}"
-msgstr ""
+msgstr "Pull megtörtént innen: {baseBranch}"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Push"
-msgstr ""
+msgstr "Leküldés"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Push after committing"
-msgstr ""
+msgstr "Küldés a véglegesítés után"
 
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
@@ -2881,8 +3014,9 @@ msgid "Ran"
 msgstr "Lefutott"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Read once each time the agent ends its turn, from its final message."
-msgstr ""
+msgstr "Az ügynök minden körének végén egyszer olvassuk be, a záró üzenetéből."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2895,8 +3029,9 @@ msgid "Reconnecting…"
 msgstr "Újracsatlakozás…"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Refresh pull request"
-msgstr ""
+msgstr "Pull request frissítése"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2924,8 +3059,9 @@ msgid "Remove column \"{removeTargetName}\""
 msgstr "„{removeTargetName}” oszlop eltávolítása"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Remove condition"
-msgstr ""
+msgstr "Feltétel eltávolítása"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2954,9 +3090,10 @@ msgid "Renamed"
 msgstr "Átnevezve"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Reply"
-msgstr ""
+msgstr "Válasz"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2979,8 +3116,9 @@ msgid "Reset to default"
 msgstr "Visszaállítás alapértelmezettre"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Reset to default message"
-msgstr ""
+msgstr "Alapértelmezett üzenet visszaállítása"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3003,8 +3141,9 @@ msgid "Resize history"
 msgstr "Előzmények átméretezése"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Resolve the conflicts first"
-msgstr ""
+msgstr "Előbb oldja fel az ütközéseket"
 
 #: src/renderer/components/dialogs/completed-tasks/BulkToolbar.tsx
 #, fuzzy
@@ -3052,8 +3191,9 @@ msgid "Route"
 msgstr "Útvonal"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Rules"
-msgstr ""
+msgstr "Szabályok"
 
 #: src/renderer/components/dialogs/WorktreePlacementControl.tsx
 #, fuzzy
@@ -3077,12 +3217,14 @@ msgid "Runs"
 msgstr "Futtatások"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Runs for every task."
-msgstr ""
+msgstr "Minden feladatnál lefut."
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Runs only when all match."
-msgstr ""
+msgstr "Csak akkor fut, ha mindegyik teljesül."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -3091,8 +3233,9 @@ msgid "Runtime"
 msgstr "Futásidő"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgid "Runtime: no activity was recorded for this run"
-msgstr ""
+msgstr "Futásidő: ehhez a futtatáshoz nem rögzült tevékenység"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3151,8 +3294,9 @@ msgid "Search tasks..."
 msgstr "Feladatok keresése..."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Search, or type a tag or commit"
-msgstr ""
+msgstr "Keressen, vagy írjon be egy címkét vagy véglegesítést"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -3166,8 +3310,9 @@ msgstr "Válasszon egy fájlt a módosítások megtekintéséhez"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Send first message"
-msgstr ""
+msgstr "Első üzenet küldése"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
@@ -3180,8 +3325,9 @@ msgid "Send to Backlog"
 msgstr "Küldés a Backlogba"
 
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+#, fuzzy
 msgid "Send to the agent"
-msgstr ""
+msgstr "Küldés az ágensnek"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy
@@ -3194,8 +3340,9 @@ msgid "Sending..."
 msgstr "Küldés..."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Sends the task's title, description and attachments"
-msgstr ""
+msgstr "Elküldi a feladat címét, leírását és mellékleteit"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -3239,8 +3386,9 @@ msgid "Sessions don't run in {terminalName} columns."
 msgstr "A(z) {terminalName} oszlopokban nem futnak munkamenetek."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Set up"
-msgstr ""
+msgstr "Beállítás"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3283,16 +3431,19 @@ msgid "Show diff"
 msgstr "Diff megjelenítése"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Show in Explorer"
-msgstr ""
+msgstr "Megjelenítés az Intézőben"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Show in Finder"
-msgstr ""
+msgstr "Megjelenítés a Finderben"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Show in folder"
-msgstr ""
+msgstr "Megjelenítés mappában"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
@@ -3382,21 +3533,25 @@ msgid "Stacked"
 msgstr "Egymás alatt"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Stage"
-msgstr ""
+msgstr "Előkészítés"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Stage all"
-msgstr ""
+msgstr "Összes előkészítése"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Stage file"
-msgstr ""
+msgstr "Fájl előkészítése"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Staged Changes"
-msgstr ""
+msgstr "Előkészített módosítások"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -3447,8 +3602,9 @@ msgid "Starts over when you move the task or it leaves Done, not when an agent o
 msgstr "Újraindul, ha te helyezed át a feladatot, vagy az kikerül a Kész oszlopból, de nem, ha egy ügynök vagy automatizálás helyezi át máshová."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Starts with a dash, so git would read it as an option"
-msgstr ""
+msgstr "Kötőjellel kezdődik, így a git kapcsolóként értelmezné"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -3457,8 +3613,9 @@ msgid "Status"
 msgstr "Állapot"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+#, fuzzy
 msgid "Stays paused until resumed."
-msgstr ""
+msgstr "Folytatásig szüneteltetve marad."
 
 #: src/renderer/components/dialogs/LeftoverProcessesDialog.tsx
 #, fuzzy
@@ -3527,9 +3684,10 @@ msgid "Switch to tree"
 msgstr "Váltás fanézetre"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition group"
 msgid "Task"
-msgstr ""
+msgstr "Feladat"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -3584,13 +3742,15 @@ msgid "Text match"
 msgstr "Szövegegyezés"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition group"
 msgid "Text match"
-msgstr ""
+msgstr "Szövegegyezés"
 
 #: src/renderer/components/dialogs/board-manager/PatternLinesField.tsx
+#, fuzzy
 msgid "Text match, line {lineNumber}"
-msgstr ""
+msgstr "Szövegegyezés, {lineNumber}. sor"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -3598,28 +3758,34 @@ msgid "The agent CLI this task runs on"
 msgstr "A feladatot futtató ügynök CLI"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "The agent's last line"
-msgstr ""
+msgstr "Az ágens utolsó sora"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the commit {baseLabel}, which does not move."
-msgstr ""
+msgstr "Az alap a(z) {baseLabel} commit, amely nem mozdul."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the commit {shortBase}, which does not move"
-msgstr ""
+msgstr "Az alap a(z) {shortBase} commit, amely nem mozdul"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the tag {baseLabel}, which does not move."
-msgstr ""
+msgstr "Az alap a(z) {baseLabel} címke, amely nem mozdul."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the tag {shortBase}, which does not move"
-msgstr ""
+msgstr "Az alap a(z) {shortBase} címke, amely nem mozdul"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
+#, fuzzy
 msgid "The description is too long to start an agent with."
-msgstr ""
+msgstr "A leírás túl hosszú egy ügynök indításához."
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -3637,12 +3803,14 @@ msgid "The new agent picks up the previous agent's conversation instead of start
 msgstr "Az új ügynök az előző ügynök beszélgetését folytatja ahelyett, hogy a feladat leírásából indulna."
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "The next agent on this task gets the failed checks in its first message."
-msgstr ""
+msgstr "A feladat következő ügynöke az első üzenetében megkapja a sikertelen ellenőrzéseket."
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "The next agent on this task gets the failure in its first message."
-msgstr ""
+msgstr "A feladat következő ágense az első üzenetében megkapja a hibát."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3660,12 +3828,14 @@ msgid "The task's changes could not be read."
 msgstr "A feladat módosításai nem olvashatók be."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "The task's labels"
-msgstr ""
+msgstr "A feladat címkéi"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "The task's priority level"
-msgstr ""
+msgstr "A feladat prioritási szintje"
 
 #: src/renderer/components/dialogs/task-detail/changes/open-file-window.ts
 #, fuzzy
@@ -3708,8 +3878,9 @@ msgid "This computer"
 msgstr "Ez a számítógép"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "This directory is not on the host."
-msgstr ""
+msgstr "Ez a könyvtár nincs a gazdagépen."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
@@ -3717,8 +3888,9 @@ msgid "This is handled by the column's settings now. Remove it to use them."
 msgstr "Ezt most már az oszlop beállításai kezelik. Távolítsd el, hogy azok érvényesüljenek."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "This project is not a git repository"
-msgstr ""
+msgstr "Ez a projekt nem git-adattár"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedConversationTab.tsx
 #, fuzzy
@@ -3741,8 +3913,9 @@ msgid "This task's commits are not in this clone"
 msgstr "A feladat commitjai nincsenek ebben a klónban"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "This task's next agent gets your comment first."
-msgstr ""
+msgstr "A feladat következő ügynöke elsőként a megjegyzésedet kapja meg."
 
 #: src/renderer/components/dialogs/board-manager/AutomationTypePicker.tsx
 #, fuzzy
@@ -3755,8 +3928,9 @@ msgid "This will permanently delete the task, its session history, and any assoc
 msgstr "Ez véglegesen törli a feladatot, a munkamenet előzményeit és a hozzá tartozó munkafát."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgid "Timeline: active {activeText}, waiting {waitingText}, no agent {noAgentText}"
-msgstr ""
+msgstr "Idővonal: aktív: {activeText}, várakozás: {waitingText}, nincs ügynök: {noAgentText}"
 
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 #, fuzzy
@@ -3765,9 +3939,10 @@ msgid "Title"
 msgstr "Cím"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgctxt "pull request"
 msgid "Title"
-msgstr ""
+msgstr "Cím"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -3842,8 +4017,9 @@ msgid "Try again in a moment."
 msgstr "Próbálja újra egy kis idő múlva."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Turn end only"
-msgstr ""
+msgstr "Csak a kör végén"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3862,8 +4038,9 @@ msgid "Type"
 msgstr "Típus"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Type a branch, tag or commit"
-msgstr ""
+msgstr "Írjon be egy ágat, címkét vagy véglegesítést"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -3887,17 +4064,20 @@ msgid "unsaved changes"
 msgstr "nem mentett módosítások"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Unstage"
-msgstr ""
+msgstr "Előkészítés visszavonása"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Unstage all"
-msgstr ""
+msgstr "Összes előkészítésének visszavonása"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Unstage file"
-msgstr ""
+msgstr "Fájl kivétele az előkészítésből"
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
@@ -3934,8 +4114,9 @@ msgid "Usage"
 msgstr "Használat"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Use <0>{trimmedQuery}</0>"
-msgstr ""
+msgstr "<0>{trimmedQuery}</0> használata"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3958,31 +4139,37 @@ msgid "View options"
 msgstr "Nézetbeállítások"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "View pull request #{prNumber}"
-msgstr ""
+msgstr "#{prNumber} pull request megtekintése"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "Waited {lengthText} on you, {fromText} to {toText}"
-msgstr ""
+msgstr "{lengthText} ideig várt rád, {fromText} – {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgctxt "column header"
 msgid "Waiting"
-msgstr ""
+msgstr "Várakozás"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Waiting"
-msgstr ""
+msgstr "Várakozás"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgctxt "route timeline legend"
 msgid "Waiting {waitingText}"
-msgstr ""
+msgstr "Várakozás: {waitingText}"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
-msgstr ""
+msgstr "Amivel a feladat első ügynöke indul; egy munkafolyamat-feladatnak szüksége van a Workflow változóra, hogy önállóan fusson."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
@@ -4000,8 +4187,9 @@ msgid "What runs. Each type brings its own fields."
 msgstr "Mi fut. Minden típusnak saját mezői vannak."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "What you sent this turn"
-msgstr ""
+msgstr "Amit ebben a körben küldött"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy

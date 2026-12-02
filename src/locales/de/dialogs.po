@@ -8,17 +8,20 @@ msgstr ""
 "Language: de\n"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid ", then "
-msgstr ""
+msgstr ", dann "
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "! at the very start: not. The row runs only when the last line does not match."
-msgstr ""
+msgstr "! ganz am Anfang: nicht. Der Eintrag wird nur ausgeführt, wenn die letzte Zeile nicht passt."
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #: src/renderer/components/dialogs/task-detail/useAttachments.ts
+#, fuzzy
 msgid "\"{fileName}\" could not be read."
-msgstr ""
+msgstr "„{fileName}“ konnte nicht gelesen werden."
 
 #: src/renderer/components/dialogs/task-detail/useAttachments.ts
 #, fuzzy
@@ -67,8 +70,9 @@ msgid "{0} does not exist on {1}."
 msgstr "{0} ist auf {1} nicht vorhanden."
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{activeText} working, out of {runningText} with an agent running"
-msgstr ""
+msgstr "{activeText} aktiv, von {runningText} mit laufendem Agent"
 
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
@@ -96,20 +100,24 @@ msgid "{columnName} runs {maxAgents, plural, one {one agent} other {# agents}} a
 msgstr "{maxAgents, plural, one {{columnName} führt jeweils einen Agenten aus} other {{columnName} führt jeweils # Agenten aus}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: active, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: aktiv, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: no agent, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: kein Agent, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: waiting on an approval, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: wartet auf Genehmigung, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{columnName}, {timeText}: waiting on you, {lengthText}"
-msgstr ""
+msgstr "{columnName}, {timeText}: wartet auf Sie, {lengthText}"
 
 #: src/renderer/components/dialogs/board-manager/AddAutomationPicker.tsx
 #, fuzzy
@@ -137,8 +145,9 @@ msgid "{commitCount, plural, one {# commit for this task} other {# commits for t
 msgstr "{commitCount, plural, one {# Commit für diese Aufgabe} other {# Commits für diese Aufgabe}}"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "{commitCount, plural, one {# commit not pushed} other {# commits not pushed}}"
-msgstr ""
+msgstr "{commitCount, plural, one {# Commit nicht gepusht} other {# Commits nicht gepusht}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesHistorySection.tsx
 #, fuzzy
@@ -146,8 +155,9 @@ msgid "{commitCount, plural, one {# commit on this branch} other {# commits on t
 msgstr "{commitCount, plural, one {# Commit auf diesem Branch} other {# Commits auf diesem Branch}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{commitCount, plural, one {# local commit} other {# local commits}}"
-msgstr ""
+msgstr "{commitCount, plural, one {# lokaler Commit} other {# lokale Commits}}"
 
 #: src/renderer/components/dialogs/ModelCombobox.tsx
 #, fuzzy
@@ -160,20 +170,24 @@ msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}
 msgstr "{count, plural, one {# Tool-Aufruf, nach Tool} other {# Tool-Aufrufe, nach Tool}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{count, plural, one {Stage # file} other {Stage # files}}"
-msgstr ""
+msgstr "{count, plural, one {# Datei bereitstellen} other {# Dateien bereitstellen}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{count, plural, one {Unstage # file} other {Unstage # files}}"
-msgstr ""
+msgstr "{count, plural, one {Bereitstellung von # Datei aufheben} other {Bereitstellung von # Dateien aufheben}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{elapsedText}, {startedText} to {endedText}"
-msgstr ""
+msgstr "{elapsedText}, {startedText} bis {endedText}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{fileCount, plural, one {# changed file} other {# changed files}}"
-msgstr ""
+msgstr "{fileCount, plural, one {# geänderte Datei} other {# geänderte Dateien}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -181,12 +195,14 @@ msgid "{fileCount, plural, one {# file} other {# files}}"
 msgstr "{fileCount, plural, one {# Datei} other {# Dateien}}"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "{fileCount, plural, one {# file} other {# files}} on {branch}"
-msgstr ""
+msgstr "{fileCount, plural, one {# Datei auf {branch}} other {# Dateien auf {branch}}}"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "{fileCount, plural, one {# uncommitted file} other {# uncommitted files}}"
-msgstr ""
+msgstr "{fileCount, plural, one {# Datei nicht committet} other {# Dateien nicht committet}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -209,8 +225,9 @@ msgid "{filteredCount} of {archivedTotalCount, plural, one {# task} other {# tas
 msgstr "{archivedTotalCount, plural, one {{filteredCount} von # Aufgabe} other {{filteredCount} von # Aufgaben}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgid "{lead}. Active {activeText}, waiting {waitingText}"
-msgstr ""
+msgstr "{lead}. Aktiv {activeText}, wartend {waitingText}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -258,28 +275,34 @@ msgid "{oldPath} to {newPath}"
 msgstr "{oldPath} nach {newPath}"
 
 #: src/renderer/components/dialogs/DescriptionLimitNote.tsx
+#, fuzzy
 msgid "{overage, plural, one {# character over the limit} other {# characters over the limit}}"
-msgstr ""
+msgstr "{overage, plural, one {# Zeichen über dem Limit} other {# Zeichen über dem Limit}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "{passedCount} passed"
-msgstr ""
+msgstr "{passedCount} bestanden"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "{patterns}: {rule}."
-msgstr ""
+msgstr "{patterns}: {rule}."
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "{pendingName} goes back to its staged version. This can't be undone."
-msgstr ""
+msgstr "{pendingName} wird auf die gestagte Version zurückgesetzt. Dies kann nicht rückgängig gemacht werden."
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "{pendingName} goes back to the last commit. This can't be undone."
-msgstr ""
+msgstr "{pendingName} wird auf den letzten Commit zurückgesetzt. Dies kann nicht rückgängig gemacht werden."
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "{pendingName} is a new file, so it is deleted. This can't be undone."
-msgstr ""
+msgstr "{pendingName} ist eine neue Datei und wird daher gelöscht. Dies kann nicht rückgängig gemacht werden."
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -298,12 +321,14 @@ msgid "{position} of {total}"
 msgstr "{position} von {total}"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "{prFixCount, plural, one {# problem on the PR} other {# problems on the PR}}"
-msgstr ""
+msgstr "{prFixCount, plural, one {# Problem im PR} other {# Probleme im PR}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "{prFixes, plural, one {# problem on the PR} other {# problems on the PR}}"
-msgstr ""
+msgstr "{prFixes, plural, one {# Problem im PR} other {# Probleme im PR}}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -347,8 +372,9 @@ msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount} von {totalCount}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "{stagedCount} of {changedCount, plural, one {# file staged} other {# files staged}}"
-msgstr ""
+msgstr "{changedCount, plural, one {{stagedCount} von # Datei bereitgestellt} other {{stagedCount} von # Dateien bereitgestellt}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -366,12 +392,14 @@ msgid "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
 msgstr "{surfaceHeaderAhead} voraus, {surfaceHeaderBehind} hinter Basis-Branch"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
-msgstr ""
+msgstr "{targetCount, plural, one {# Datei stagen} other {# Dateien stagen}}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "{targetCount, plural, one {Unstage # file} other {Unstage # files}}"
-msgstr ""
+msgstr "{targetCount, plural, one {Staging für # Datei aufheben} other {Staging für # Dateien aufheben}}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -379,20 +407,24 @@ msgid "{taskCount, plural, one {Move or delete its task first.} other {Move or d
 msgstr "{taskCount, plural, one {Zuerst die zugehörige Aufgabe verschieben oder löschen.} other {Zuerst alle # Aufgaben verschieben oder löschen.}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: active, {lengthText}"
-msgstr ""
+msgstr "{timeText}: aktiv, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: no agent, {lengthText}"
-msgstr ""
+msgstr "{timeText}: kein Agent, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: waiting on an approval, {lengthText}"
-msgstr ""
+msgstr "{timeText}: wartet auf Genehmigung, {lengthText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "{timeText}: waiting on you, {lengthText}"
-msgstr ""
+msgstr "{timeText}: wartet auf Sie, {lengthText}"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -425,49 +457,60 @@ msgid "{viewedCount} of {fileCount, plural, one {# file viewed} other {# files v
 msgstr "{fileCount, plural, one {{viewedCount} von # Datei angesehen} other {{viewedCount} von # Dateien angesehen}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{waitingText} waiting on you"
-msgstr ""
+msgstr "{waitingText} auf dich gewartet"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgid "{waitingText} waiting on you, {approvalText} of it on an approval"
-msgstr ""
+msgstr "{waitingText} auf dich gewartet, davon {approvalText} auf eine Genehmigung"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "*: any text. Use it anywhere. Without one, a pattern must match the whole line."
-msgstr ""
+msgstr "*: beliebiger Text. Überall verwendbar. Ohne * muss ein Muster die ganze Zeile treffen."
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "#{number} is open on its host."
-msgstr ""
+msgstr "#{number} ist auf dem Host geöffnet."
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgid "<0>{headBranch}</0> into <1/>"
-msgstr ""
+msgstr "<0>{headBranch}</0> in <1/>"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>Any case.</0> Punctuation is ignored too, so \"READY for review.\" matches."
-msgstr ""
+msgstr "<0>Groß-/Kleinschreibung egal.</0> Auch Satzzeichen werden ignoriert, daher passt „READY for review.“."
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>Any text.</0> Use it anywhere. Without one, a pattern must match the whole line."
-msgstr ""
+msgstr "<0>Beliebiger Text.</0> Überall verwendbar. Ohne * muss ein Muster die ganze Zeile treffen."
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>Not.</0> At the very start, the row runs only when the last line does not match."
-msgstr ""
+msgstr "<0>Nicht.</0> Ganz am Anfang wird der Eintrag nur ausgeführt, wenn die letzte Zeile nicht passt."
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "<0>One per line.</0> Runs on any plain line, never on a ! line."
-msgstr ""
+msgstr "<0>Eins pro Zeile.</0> Greift bei jeder normalen Zeile, nie bei einer !-Zeile."
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "A folder inside your home on the host, such as ~/code/api"
-msgstr ""
+msgstr "Ein Ordner in Ihrem Home-Verzeichnis auf dem Host, z. B. ~/code/api"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "A git action is running"
-msgstr ""
+msgstr "Eine Git-Aktion wird ausgeführt"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 #, fuzzy
@@ -490,19 +533,22 @@ msgid "Action"
 msgstr "Aktion"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgctxt "column header"
 msgid "Active"
-msgstr ""
+msgstr "Aktiv"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Active"
-msgstr ""
+msgstr "Aktiv"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgctxt "route timeline legend"
 msgid "Active {activeText}"
-msgstr ""
+msgstr "Aktiv {activeText}"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -516,8 +562,9 @@ msgid "Add column"
 msgstr "Spalte hinzufügen"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Add condition"
-msgstr ""
+msgstr "Bedingung hinzufügen"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -576,9 +623,10 @@ msgid "Agent"
 msgstr "Agent"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition group"
 msgid "Agent"
-msgstr ""
+msgstr "Agent"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -629,12 +677,14 @@ msgid "Already used on this column."
 msgstr "In dieser Spalte bereits verwendet."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off to let the column's own message go first."
-msgstr ""
+msgstr "Immer zuerst und nie gelöscht; deaktivieren Sie sie, damit die eigene Nachricht der Spalte zuerst gesendet wird."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "An agent checks your statement"
-msgstr ""
+msgstr "Ein Agent prüft Ihre Aussage"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -642,8 +692,9 @@ msgid "An alternate set of per-column agent, model, and effort settings"
 msgstr "Alternative spaltenweise Einstellungen für Agent, Modell und Aufwand"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "An Automation agent reads this statement against the turn and answers yes or no, after the variables are filled in."
-msgstr ""
+msgstr "Ein Automatisierungs-Agent prüft diese Aussage anhand des Durchgangs und antwortet mit Ja oder Nein, nachdem die Variablen eingesetzt wurden."
 
 #: src/renderer/components/dialogs/IconPickerDialog.tsx
 #, fuzzy
@@ -651,8 +702,9 @@ msgid "Another column uses this icon"
 msgstr "Eine andere Spalte verwendet dieses Symbol"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Any case. Punctuation is ignored too."
-msgstr ""
+msgstr "Groß-/Kleinschreibung egal. Auch Satzzeichen werden ignoriert."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -672,9 +724,10 @@ msgid "Archived"
 msgstr "Archiviert"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Artifacts"
-msgstr ""
+msgstr "Artefakte"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -709,8 +762,9 @@ msgid "automations on {savedAutomationColumns, plural, one {# column} other {# c
 msgstr "{savedAutomationColumns, plural, one {Automatisierungen in # Spalte} other {Automatisierungen in # Spalten}}"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Available when the agent finishes its turn"
-msgstr ""
+msgstr "Verfügbar, wenn der Agent seinen Zug beendet hat"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -743,12 +797,14 @@ msgid "Base branch: {displayBranch}"
 msgstr "Basis-Branch: {displayBranch}"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Base commit: {baseCommitSha}"
-msgstr ""
+msgstr "Basis-Commit: {baseCommitSha}"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Base tag: {displayBranch}"
-msgstr ""
+msgstr "Basis-Tag: {displayBranch}"
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
@@ -810,17 +866,20 @@ msgid "Branch"
 msgstr "Branch"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Branch not published"
-msgstr ""
+msgstr "Branch nicht veröffentlicht"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Browse"
-msgstr ""
+msgstr "Durchsuchen"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Built-in"
-msgstr ""
+msgstr "Integriert"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -846,8 +905,9 @@ msgid "Can't fast-forward"
 msgstr "Fast-Forward nicht möglich"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Can't pull from {baseBranch}"
-msgstr ""
+msgstr "Pull von {baseBranch} nicht möglich"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -902,12 +962,14 @@ msgid "Changes are open in their own window"
 msgstr "Änderungen sind in einem eigenen Fenster geöffnet"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Checking <0>{trimmedQuery}</0>..."
-msgstr ""
+msgstr "<0>{trimmedQuery}</0> wird geprüft..."
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Choose"
-msgstr ""
+msgstr "Auswählen"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -961,8 +1023,9 @@ msgid "Close dropdown"
 msgstr "Dropdown schließen"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Close find"
-msgstr ""
+msgstr "Suche schließen"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #, fuzzy
@@ -1079,13 +1142,15 @@ msgstr "Befehle"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Commit"
-msgstr ""
+msgstr "Commit"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Commit changes"
-msgstr ""
+msgstr "Änderungen committen"
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphSvg.tsx
 #, fuzzy
@@ -1093,8 +1158,9 @@ msgid "Commit graph"
 msgstr "Commit-Graph"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
+#, fuzzy
 msgid "Commit..."
-msgstr ""
+msgstr "Commit..."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
@@ -1155,12 +1221,14 @@ msgid "Confirm"
 msgstr "Bestätigen"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Conflicts with {base}"
-msgstr ""
+msgstr "Konflikte mit {base}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Conflicts with the base branch"
-msgstr ""
+msgstr "Konflikte mit dem Basis-Branch"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -1260,12 +1328,14 @@ msgstr "Aufgabe konnte nicht archiviert werden"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #: src/renderer/components/dialogs/task-detail/useAttachments.ts
+#, fuzzy
 msgid "Couldn't attach file"
-msgstr ""
+msgstr "Datei konnte nicht angehängt werden"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Couldn't commit"
-msgstr ""
+msgstr "Commit fehlgeschlagen"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy
@@ -1273,8 +1343,9 @@ msgid "Couldn't compress image"
 msgstr "Bild konnte nicht komprimiert werden"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Couldn't create pull request"
-msgstr ""
+msgstr "Pull Request konnte nicht erstellt werden"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #, fuzzy
@@ -1292,8 +1363,9 @@ msgid "Couldn't delete \"{deletedColumnName}\": {reasonText}"
 msgstr "„{deletedColumnName}“ konnte nicht gelöscht werden: {reasonText}"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Couldn't discard changes"
-msgstr ""
+msgstr "Änderungen konnten nicht verworfen werden"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -1311,12 +1383,14 @@ msgid "Couldn't open file diff"
 msgstr "Datei-Diff konnte nicht geöffnet werden"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Couldn't pull"
-msgstr ""
+msgstr "Pull fehlgeschlagen"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Couldn't push"
-msgstr ""
+msgstr "Push fehlgeschlagen"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -1369,12 +1443,14 @@ msgid "Couldn't save task"
 msgstr "Aufgabe konnte nicht gespeichert werden"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "Couldn't send the comment"
-msgstr ""
+msgstr "Kommentar konnte nicht gesendet werden"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "Couldn't send the failed checks"
-msgstr ""
+msgstr "Fehlgeschlagene Checks konnten nicht gesendet werden"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -1382,8 +1458,9 @@ msgid "Couldn't send to backlog"
 msgstr "Verschieben in den Backlog fehlgeschlagen"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Couldn't stage changes"
-msgstr ""
+msgstr "Änderungen konnten nicht gestagt werden"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -1391,8 +1468,9 @@ msgid "Couldn't switch branch"
 msgstr "Branch konnte nicht gewechselt werden"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Couldn't unstage changes"
-msgstr ""
+msgstr "Staging der Änderungen konnte nicht aufgehoben werden"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1407,12 +1485,14 @@ msgstr "Erstellen"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Create pull request"
-msgstr ""
+msgstr "Pull Request erstellen"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
+#, fuzzy
 msgid "Create pull request..."
-msgstr ""
+msgstr "Pull Request erstellen..."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1532,8 +1612,9 @@ msgid "Diff scope"
 msgstr "Diff-Bereich"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Directory"
-msgstr ""
+msgstr "Verzeichnis"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
@@ -1543,12 +1624,14 @@ msgid "Discard"
 msgstr "Verwerfen"
 
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
+#, fuzzy
 msgid "Discard changes to {pendingName}?"
-msgstr ""
+msgstr "Änderungen an {pendingName} verwerfen?"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Discard changes..."
-msgstr ""
+msgstr "Änderungen verwerfen..."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
@@ -1580,29 +1663,35 @@ msgid "Double-click to reset"
 msgstr "Doppelklicken zum Zurücksetzen"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgid "Draft a description"
-msgstr ""
+msgstr "Beschreibung entwerfen"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Draft again"
-msgstr ""
+msgstr "Neu entwerfen"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgid "Draft commit or PR text"
-msgstr ""
+msgstr "Commit- oder PR-Text entwerfen"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgctxt "pull request state"
 msgid "Draft PR"
-msgstr ""
+msgstr "Entwurfs-PR"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgid "Drafting a description..."
-msgstr ""
+msgstr "Beschreibung wird entworfen..."
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Drafting a message..."
-msgstr ""
+msgstr "Nachricht wird entworfen..."
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #, fuzzy
@@ -1709,8 +1798,9 @@ msgid "Ended"
 msgstr "Beendet"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Enter"
-msgstr ""
+msgstr "Eingabe"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -1719,17 +1809,20 @@ msgid "Error"
 msgstr "Fehler"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Evaluation"
-msgstr ""
+msgstr "Bewertung"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Examples"
-msgstr ""
+msgstr "Beispiele"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Examples: {examples}"
-msgstr ""
+msgstr "Beispiele: {examples}"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
@@ -1809,8 +1902,9 @@ msgid "Filter files..."
 msgstr "Dateien filtern..."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "Im Terminal suchen"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -1871,8 +1965,9 @@ msgstr "Übergabekette"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "Held for the next agent"
-msgstr ""
+msgstr "Für den nächsten Agent vorgemerkt"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1915,8 +2010,9 @@ msgid "History: {historyFileName}"
 msgstr "Verlauf: {historyFileName}"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "How Evaluation works"
-msgstr ""
+msgstr "So funktioniert die Bewertung"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
@@ -1970,8 +2066,9 @@ msgid "Image sent at lower quality"
 msgstr "Bild in geringerer Qualität gesendet"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "In a git repository, each task gets its own worktree on the host. Otherwise tasks share the folder."
-msgstr ""
+msgstr "In einem Git-Repository erhält jede Aufgabe ein eigenes Worktree auf dem Host. Andernfalls teilen sich die Aufgaben den Ordner."
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedChangesEmpty.tsx
 #, fuzzy
@@ -2045,9 +2142,10 @@ msgid "Labels"
 msgstr "Labels"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Labels"
-msgstr ""
+msgstr "Labels"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
@@ -2071,9 +2169,10 @@ msgid "Loading icons"
 msgstr "Symbole werden geladen"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgctxt "a branch only this machine has"
 msgid "local"
-msgstr ""
+msgstr "lokal"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -2118,21 +2217,25 @@ msgid "Maximum runs"
 msgstr "Maximale Ausführungen"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Message"
-msgstr ""
+msgstr "Nachricht"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgctxt "commit message"
 msgid "Message"
-msgstr ""
+msgstr "Nachricht"
 
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+#, fuzzy
 msgid "Message the agent"
-msgstr ""
+msgstr "Nachricht an den Agenten"
 
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+#, fuzzy
 msgid "Message the agent about the picked lines"
-msgstr ""
+msgstr "Nachricht an den Agenten zu den ausgewählten Zeilen"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -2197,8 +2300,9 @@ msgid "Name, description, color, and icon are shared by every profile. Switch to
 msgstr "Name, Beschreibung, Farbe und Symbol gelten für alle Profile. Wechseln Sie zu Standard, um sie zu bearbeiten."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Needs an Automation agent."
-msgstr ""
+msgstr "Erfordert einen Automatisierungs-Agent."
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -2251,9 +2355,10 @@ msgid "No active session. Drag this task into a column that starts an agent."
 msgstr "Keine aktive Sitzung. Ziehen Sie diese Aufgabe in eine Spalte, die einen Agenten startet."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgctxt "route timeline legend"
 msgid "No agent {noAgentText}"
-msgstr ""
+msgstr "Kein Agent {noAgentText}"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2261,8 +2366,9 @@ msgid "No agent CLI detected yet"
 msgstr "Noch keine Agent-CLI erkannt"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "No agent for {lengthText}, {fromText} to {toText}"
-msgstr ""
+msgstr "{lengthText} lang kein Agent, {fromText} bis {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2335,8 +2441,9 @@ msgid "No files changed"
 msgstr "Keine Dateien geändert"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "No folders here."
-msgstr ""
+msgstr "Hier sind keine Ordner vorhanden."
 
 #: src/renderer/components/dialogs/FontCombobox.tsx
 #, fuzzy
@@ -2399,8 +2506,9 @@ msgid "No profiles yet - create one in Edit Columns"
 msgstr "Noch keine Profile – unter „Spalten bearbeiten“ erstellen"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "No pull request"
-msgstr ""
+msgstr "Kein Pull Request"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -2429,8 +2537,9 @@ msgid "None is available for this repository."
 msgstr "Für dieses Repository ist keiner verfügbar."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Not a branch, tag or commit SHA"
-msgstr ""
+msgstr "Kein Branch, Tag oder Commit-SHA"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -2473,8 +2582,9 @@ msgid "Nothing runs at a turn end in {terminalName}."
 msgstr "Am Ende eines Durchgangs wird in {terminalName} nichts ausgeführt."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Nothing to pull"
-msgstr ""
+msgstr "Nichts zu pullen"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -2492,8 +2602,9 @@ msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one 
 msgstr "{exitBudgetSeconds, plural, one {Beim Verlassen teilen sich die Automatisierungen dieser Spalte insgesamt # Sekunde. Längere Vorgänge beim Betreten ausführen.} other {Beim Verlassen teilen sich die Automatisierungen dieser Spalte insgesamt # Sekunden. Längere Vorgänge beim Betreten ausführen.}}"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "On task enter, a task's first agent only"
-msgstr ""
+msgstr "Beim Betreten einer Aufgabe, nur erster Agent der Aufgabe"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -2507,8 +2618,9 @@ msgid "One at a time"
 msgstr "Einzeln nacheinander"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "One pattern per line. Runs on any plain line, never on a ! line."
-msgstr ""
+msgstr "Ein Muster pro Zeile. Greift bei jeder normalen Zeile, nie bei einer !-Zeile."
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2516,8 +2628,9 @@ msgid "Only one agent CLI detected - install another to choose"
 msgstr "Nur eine Agent-CLI erkannt – weitere installieren, um zu wählen"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Only the first folders are shown. Type the rest in the Directory field."
-msgstr ""
+msgstr "Nur die ersten Ordner werden angezeigt. Geben Sie den Rest im Feld „Verzeichnis“ ein."
 
 #: src/renderer/components/dialogs/board-manager/ProfileNameDialog.tsx
 #, fuzzy
@@ -2531,8 +2644,9 @@ msgid "open"
 msgstr "offen"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Open {name} in browser"
-msgstr ""
+msgstr "{name} im Browser öffnen"
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
@@ -2540,8 +2654,9 @@ msgid "Open {shortHash} on {providerName}"
 msgstr "{shortHash} auf {providerName} öffnen"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Open all checks in browser"
-msgstr ""
+msgstr "Alle Checks im Browser öffnen"
 
 #: src/renderer/components/dialogs/Combobox.tsx
 #: src/renderer/components/dialogs/FontCombobox.tsx
@@ -2596,8 +2711,9 @@ msgid "Open the board to change this"
 msgstr "Zum Ändern das Board öffnen"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
 msgid "Open the pull request in browser"
-msgstr ""
+msgstr "Pull Request im Browser öffnen"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2620,9 +2736,10 @@ msgid "Opens this part of the conversation"
 msgstr "Öffnet diesen Teil der Unterhaltung"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgctxt "pull request description"
 msgid "Optional"
-msgstr ""
+msgstr "Optional"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2653,8 +2770,9 @@ msgid "Overview"
 msgstr "Übersicht"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Page crashed"
-msgstr ""
+msgstr "Seite abgestürzt"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2662,12 +2780,14 @@ msgid "Page kept"
 msgstr "Seite beibehalten"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Page ran out of memory"
-msgstr ""
+msgstr "Seite hat keinen Speicher mehr"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "Path"
-msgstr ""
+msgstr "Pfad"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -2675,12 +2795,14 @@ msgid "Path copied"
 msgstr "Pfad kopiert"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Patterns"
-msgstr ""
+msgstr "Muster"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Patterns. {plain}"
-msgstr ""
+msgstr "Muster. {plain}"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2688,8 +2810,9 @@ msgid "Pause session"
 msgstr "Sitzung pausieren"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+#, fuzzy
 msgid "Paused while idle."
-msgstr ""
+msgstr "Bei Inaktivität pausiert."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
 #, fuzzy
@@ -2725,8 +2848,9 @@ msgid "Permissions"
 msgstr "Berechtigungen"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Pick levels..."
-msgstr ""
+msgstr "Stufen auswählen..."
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2795,9 +2919,10 @@ msgid "Priority"
 msgstr "Priorität"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Priority"
-msgstr ""
+msgstr "Priorität"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #: src/renderer/components/dialogs/board-manager/ProfileBar.tsx
@@ -2822,23 +2947,27 @@ msgid "Project relocated"
 msgstr "Projekt verschoben"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Prompt"
-msgstr ""
+msgstr "Prompt"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Publish branch"
-msgstr ""
+msgstr "Branch veröffentlichen"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Pull from {pullBaseLabel}"
-msgstr ""
+msgstr "Pull von {pullBaseLabel}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
+#, fuzzy
 msgid "Pull request"
-msgstr ""
+msgstr "Pull Request"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -2847,22 +2976,26 @@ msgid "Pull request"
 msgstr "Pull Request"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Pull request created"
-msgstr ""
+msgstr "Pull Request erstellt"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Pulled from {baseBranch}"
-msgstr ""
+msgstr "Pull von {baseBranch} durchgeführt"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Push"
-msgstr ""
+msgstr "Push"
 
 #: src/renderer/components/dialogs/git/CommitDialog.tsx
+#, fuzzy
 msgid "Push after committing"
-msgstr ""
+msgstr "Nach dem Commit pushen"
 
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
@@ -2881,8 +3014,9 @@ msgid "Ran"
 msgstr "Ausgeführt"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Read once each time the agent ends its turn, from its final message."
-msgstr ""
+msgstr "Wird einmal gelesen, wenn der Agent seinen Zug beendet, aus seiner letzten Nachricht."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2895,8 +3029,9 @@ msgid "Reconnecting…"
 msgstr "Verbindung wird wiederhergestellt…"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Refresh pull request"
-msgstr ""
+msgstr "Pull Request aktualisieren"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2924,8 +3059,9 @@ msgid "Remove column \"{removeTargetName}\""
 msgstr "Spalte „{removeTargetName}“ entfernen"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Remove condition"
-msgstr ""
+msgstr "Bedingung entfernen"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -2954,9 +3090,10 @@ msgid "Renamed"
 msgstr "Umbenannt"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition kind"
 msgid "Reply"
-msgstr ""
+msgstr "Antwort"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2979,8 +3116,9 @@ msgid "Reset to default"
 msgstr "Auf Standard zurücksetzen"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Reset to default message"
-msgstr ""
+msgstr "Auf Standardnachricht zurücksetzen"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3003,8 +3141,9 @@ msgid "Resize history"
 msgstr "Größe des Verlaufs ändern"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Resolve the conflicts first"
-msgstr ""
+msgstr "Zuerst die Konflikte lösen"
 
 #: src/renderer/components/dialogs/completed-tasks/BulkToolbar.tsx
 #, fuzzy
@@ -3052,8 +3191,9 @@ msgid "Route"
 msgstr "Route"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
+#, fuzzy
 msgid "Rules"
-msgstr ""
+msgstr "Regeln"
 
 #: src/renderer/components/dialogs/WorktreePlacementControl.tsx
 #, fuzzy
@@ -3077,12 +3217,14 @@ msgid "Runs"
 msgstr "Ausführungen"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Runs for every task."
-msgstr ""
+msgstr "Gilt für jede Aufgabe."
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Runs only when all match."
-msgstr ""
+msgstr "Wird nur ausgeführt, wenn alle zutreffen."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -3091,8 +3233,9 @@ msgid "Runtime"
 msgstr "Laufzeit"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgid "Runtime: no activity was recorded for this run"
-msgstr ""
+msgstr "Laufzeit: Für diese Ausführung wurde keine Aktivität erfasst"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3151,8 +3294,9 @@ msgid "Search tasks..."
 msgstr "Aufgaben suchen..."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Search, or type a tag or commit"
-msgstr ""
+msgstr "Suchen oder Tag bzw. Commit eingeben"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -3166,8 +3310,9 @@ msgstr "Datei auswählen, um Änderungen anzuzeigen"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Send first message"
-msgstr ""
+msgstr "Erste Nachricht senden"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
@@ -3180,8 +3325,9 @@ msgid "Send to Backlog"
 msgstr "In Backlog verschieben"
 
 #: src/renderer/components/dialogs/task-detail/changes/LineCommentField.tsx
+#, fuzzy
 msgid "Send to the agent"
-msgstr ""
+msgstr "An den Agenten senden"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy
@@ -3194,8 +3340,9 @@ msgid "Sending..."
 msgstr "Wird gesendet..."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Sends the task's title, description and attachments"
-msgstr ""
+msgstr "Sendet Titel, Beschreibung und Anhänge der Aufgabe"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -3239,8 +3386,9 @@ msgid "Sessions don't run in {terminalName} columns."
 msgstr "In {terminalName}-Spalten laufen keine Sitzungen."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Set up"
-msgstr ""
+msgstr "Einrichten"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3283,16 +3431,19 @@ msgid "Show diff"
 msgstr "Diff anzeigen"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Show in Explorer"
-msgstr ""
+msgstr "Im Explorer anzeigen"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Show in Finder"
-msgstr ""
+msgstr "Im Finder anzeigen"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Show in folder"
-msgstr ""
+msgstr "Im Ordner anzeigen"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
@@ -3382,21 +3533,25 @@ msgid "Stacked"
 msgstr "Untereinander"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Stage"
-msgstr ""
+msgstr "Stagen"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Stage all"
-msgstr ""
+msgstr "Alle stagen"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Stage file"
-msgstr ""
+msgstr "Datei bereitstellen"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Staged Changes"
-msgstr ""
+msgstr "Gestagte Änderungen"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -3447,8 +3602,9 @@ msgid "Starts over when you move the task or it leaves Done, not when an agent o
 msgstr "Wird zurückgesetzt, wenn Sie die Aufgabe verschieben oder sie Done verlässt, nicht wenn ein Agent oder eine Automatisierung sie verschiebt."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Starts with a dash, so git would read it as an option"
-msgstr ""
+msgstr "Beginnt mit Bindestrich und würde von git als Option gelesen"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -3457,8 +3613,9 @@ msgid "Status"
 msgstr "Status"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+#, fuzzy
 msgid "Stays paused until resumed."
-msgstr ""
+msgstr "Bleibt pausiert, bis fortgesetzt."
 
 #: src/renderer/components/dialogs/LeftoverProcessesDialog.tsx
 #, fuzzy
@@ -3527,9 +3684,10 @@ msgid "Switch to tree"
 msgstr "Zur Baumansicht wechseln"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition group"
 msgid "Task"
-msgstr ""
+msgstr "Aufgabe"
 
 #: src/renderer/components/dialogs/task-detail/useTaskActions.ts
 #, fuzzy
@@ -3584,13 +3742,15 @@ msgid "Text match"
 msgstr "Textabgleich"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition group"
 msgid "Text match"
-msgstr ""
+msgstr "Textabgleich"
 
 #: src/renderer/components/dialogs/board-manager/PatternLinesField.tsx
+#, fuzzy
 msgid "Text match, line {lineNumber}"
-msgstr ""
+msgstr "Textabgleich, Zeile {lineNumber}"
 
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
@@ -3598,28 +3758,34 @@ msgid "The agent CLI this task runs on"
 msgstr "Die Agent-CLI, mit der diese Aufgabe ausgeführt wird"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "The agent's last line"
-msgstr ""
+msgstr "Letzte Zeile des Agents"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the commit {baseLabel}, which does not move."
-msgstr ""
+msgstr "Die Basis ist der Commit {baseLabel}, der sich nicht ändert."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the commit {shortBase}, which does not move"
-msgstr ""
+msgstr "Die Basis ist der Commit {shortBase}, der sich nicht ändert"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the tag {baseLabel}, which does not move."
-msgstr ""
+msgstr "Die Basis ist das Tag {baseLabel}, das sich nicht ändert."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "The base is the tag {shortBase}, which does not move"
-msgstr ""
+msgstr "Die Basis ist das Tag {shortBase}, das sich nicht ändert"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
+#, fuzzy
 msgid "The description is too long to start an agent with."
-msgstr ""
+msgstr "Die Beschreibung ist zu lang, um damit einen Agent zu starten."
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -3637,12 +3803,14 @@ msgid "The new agent picks up the previous agent's conversation instead of start
 msgstr "Der neue Agent übernimmt die Unterhaltung des vorherigen Agents, statt mit der Aufgabenbeschreibung zu beginnen."
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "The next agent on this task gets the failed checks in its first message."
-msgstr ""
+msgstr "Der nächste Agent dieser Aufgabe erhält die fehlgeschlagenen Checks in seiner ersten Nachricht."
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "The next agent on this task gets the failure in its first message."
-msgstr ""
+msgstr "Der nächste Agent für diese Aufgabe erhält den Fehler in seiner ersten Nachricht."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3660,12 +3828,14 @@ msgid "The task's changes could not be read."
 msgstr "Die Änderungen der Aufgabe konnten nicht gelesen werden."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "The task's labels"
-msgstr ""
+msgstr "Labels der Aufgabe"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "The task's priority level"
-msgstr ""
+msgstr "Prioritätsstufe der Aufgabe"
 
 #: src/renderer/components/dialogs/task-detail/changes/open-file-window.ts
 #, fuzzy
@@ -3708,8 +3878,9 @@ msgid "This computer"
 msgstr "Dieser Computer"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
+#, fuzzy
 msgid "This directory is not on the host."
-msgstr ""
+msgstr "Dieses Verzeichnis befindet sich nicht auf dem Host."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
@@ -3717,8 +3888,9 @@ msgid "This is handled by the column's settings now. Remove it to use them."
 msgstr "Dies wird jetzt über die Spalteneinstellungen gesteuert. Entfernen Sie es, um diese zu verwenden."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "This project is not a git repository"
-msgstr ""
+msgstr "Dieses Projekt ist kein git-Repository"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedConversationTab.tsx
 #, fuzzy
@@ -3741,8 +3913,9 @@ msgid "This task's commits are not in this clone"
 msgstr "Die Commits dieser Aufgabe sind nicht in diesem Klon"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
+#, fuzzy
 msgid "This task's next agent gets your comment first."
-msgstr ""
+msgstr "Der nächste Agent dieser Aufgabe erhält zuerst deinen Kommentar."
 
 #: src/renderer/components/dialogs/board-manager/AutomationTypePicker.tsx
 #, fuzzy
@@ -3755,8 +3928,9 @@ msgid "This will permanently delete the task, its session history, and any assoc
 msgstr "Dadurch werden die Aufgabe, ihr Sitzungsverlauf und ein zugehöriger Worktree dauerhaft gelöscht."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgid "Timeline: active {activeText}, waiting {waitingText}, no agent {noAgentText}"
-msgstr ""
+msgstr "Zeitachse: aktiv {activeText}, wartend {waitingText}, kein Agent {noAgentText}"
 
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 #, fuzzy
@@ -3765,9 +3939,10 @@ msgid "Title"
 msgstr "Titel"
 
 #: src/renderer/components/dialogs/git/CreatePullRequestDialog.tsx
+#, fuzzy
 msgctxt "pull request"
 msgid "Title"
-msgstr ""
+msgstr "Titel"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -3842,8 +4017,9 @@ msgid "Try again in a moment."
 msgstr "Versuche es gleich noch einmal."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "Turn end only"
-msgstr ""
+msgstr "Nur am Ende des Durchgangs"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3862,8 +4038,9 @@ msgid "Type"
 msgstr "Typ"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Type a branch, tag or commit"
-msgstr ""
+msgstr "Branch, Tag oder Commit eingeben"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -3887,17 +4064,20 @@ msgid "unsaved changes"
 msgstr "Ungespeicherte Änderungen"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Unstage"
-msgstr ""
+msgstr "Staging aufheben"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#, fuzzy
 msgid "Unstage all"
-msgstr ""
+msgstr "Staging für alle aufheben"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Unstage file"
-msgstr ""
+msgstr "Bereitstellung der Datei aufheben"
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
@@ -3934,8 +4114,9 @@ msgid "Usage"
 msgstr "Nutzung"
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
+#, fuzzy
 msgid "Use <0>{trimmedQuery}</0>"
-msgstr ""
+msgstr "<0>{trimmedQuery}</0> verwenden"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3958,31 +4139,37 @@ msgid "View options"
 msgstr "Ansichtsoptionen"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "View pull request #{prNumber}"
-msgstr ""
+msgstr "Pull Request #{prNumber} anzeigen"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+#, fuzzy
 msgid "Waited {lengthText} on you, {fromText} to {toText}"
-msgstr ""
+msgstr "{lengthText} auf Sie gewartet, {fromText} bis {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+#, fuzzy
 msgctxt "column header"
 msgid "Waiting"
-msgstr ""
+msgstr "Wartend"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Waiting"
-msgstr ""
+msgstr "Wartend"
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+#, fuzzy
 msgctxt "route timeline legend"
 msgid "Waiting {waitingText}"
-msgstr ""
+msgstr "Wartend {waitingText}"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
-msgstr ""
+msgstr "Womit der erste Agent einer Aufgabe startet; eine Workflow-Aufgabe benötigt die Workflow-Variable, um selbstständig ausgeführt zu werden."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
@@ -4000,8 +4187,9 @@ msgid "What runs. Each type brings its own fields."
 msgstr "Was ausgeführt wird. Jeder Typ hat eigene Felder."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgid "What you sent this turn"
-msgstr ""
+msgstr "Ihre Eingabe in diesem Durchgang"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy

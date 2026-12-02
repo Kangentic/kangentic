@@ -63,8 +63,9 @@ msgid "Close browser"
 msgstr "브라우저 닫기"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#, fuzzy
 msgid "Close find"
-msgstr ""
+msgstr "찾기 닫기"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
@@ -158,8 +159,9 @@ msgstr "변경 사항 패널을 로드하지 못했습니다"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "터미널에서 찾기"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
@@ -256,8 +258,9 @@ msgid "Open project folder"
 msgstr "프로젝트 폴더 열기"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page crashed"
-msgstr ""
+msgstr "페이지 충돌"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
@@ -265,8 +268,9 @@ msgid "Page kept"
 msgstr "페이지 유지됨"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
 msgid "Page ran out of memory"
-msgstr ""
+msgstr "페이지 메모리 부족"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

@@ -312,12 +312,14 @@ msgid "Failed to load the workflows"
 msgstr "Workflows konnten nicht geladen werden"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Find a task"
-msgstr ""
+msgstr "Aufgabe suchen"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
+#, fuzzy
 msgid "Find in terminal"
-msgstr ""
+msgstr "Im Terminal suchen"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -430,8 +432,9 @@ msgid "No task matches the search."
 msgstr "Keine Aufgabe entspricht der Suche."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "No task matches."
-msgstr ""
+msgstr "Keine passende Aufgabe."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -511,8 +514,9 @@ msgid "Paused {pausedTime}"
 msgstr "Pausiert {pausedTime}"
 
 #: src/renderer/components/workflows/WorkflowPicker.tsx
+#, fuzzy
 msgid "Paused: {boards} is on a removed host"
-msgstr ""
+msgstr "Pausiert: {boards} liegt auf einem gelöschten Host"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy

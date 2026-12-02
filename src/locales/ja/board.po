@@ -58,8 +58,9 @@ msgid "{count, plural, one {# tool in flight} other {# tools in flight}}"
 msgstr "{count, plural, other {ツール # 個を実行中}}"
 
 #: src/renderer/components/board/CollapsedLane.tsx
+#, fuzzy
 msgid "{count, plural, one {Expand {columnName} column, # task} other {Expand {columnName} column, # tasks}}"
-msgstr ""
+msgstr "{count, plural, other {{columnName} 列を展開 (# 件のタスク)}}"
 
 #: src/renderer/components/board/HostDegradedStrip.tsx
 #, fuzzy
@@ -203,8 +204,9 @@ msgid "Branch <0>{displayBranch}</0> will be kept"
 msgstr "ブランチ <0>{displayBranch}</0> は保持されます"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Browser page stopped"
-msgstr ""
+msgstr "ブラウザー ページ停止"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -237,12 +239,14 @@ msgid "Changes detected in kangentic.json. Apply the updated board configuration
 msgstr "kangentic.json で変更が検出されました。更新されたボード構成を適用しますか?"
 
 #: src/renderer/components/board/CollapseColumnButton.tsx
+#, fuzzy
 msgid "Collapse {columnName} column"
-msgstr ""
+msgstr "{columnName} 列を折りたたむ"
 
 #: src/renderer/components/board/CollapseColumnButton.tsx
+#, fuzzy
 msgid "Collapse column"
-msgstr ""
+msgstr "列を折りたたむ"
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 #, fuzzy
@@ -273,8 +277,9 @@ msgid "Delete task"
 msgstr "タスクを削除"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Didn't start"
-msgstr ""
+msgstr "起動できませんでした"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -308,8 +313,9 @@ msgid "Edit {columnName} column"
 msgstr "{columnName} 列を編集"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Folder missing"
-msgstr ""
+msgstr "フォルダーが見つかりません"
 
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
@@ -328,16 +334,19 @@ msgid "If this task is resumed, the worktree will be recreated from the branch's
 msgstr "このタスクを再開すると、ブランチの最新のコミットからワークツリーが再作成されます。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Its launcher could not be read, so it could not start safely from this shell."
-msgstr ""
+msgstr "ランチャーを読み取れなかったため、このシェルから安全に起動できませんでした。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Its prompt is too long for this agent to start with."
-msgstr ""
+msgstr "プロンプトが長すぎるため、このエージェントを起動できません。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Its worktree folder is gone. Resume makes it again from the branch."
-msgstr ""
+msgstr "ワークツリー フォルダーが見つかりません。再開するとブランチから再作成されます。"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -412,9 +421,10 @@ msgid "Paused"
 msgstr "一時停止中"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgctxt "Agent status"
 msgid "Paused while idle"
-msgstr ""
+msgstr "アイドル中のため一時停止"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -573,32 +583,39 @@ msgid "Task moved"
 msgstr "タスクを移動しました"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The agent never reported that it started."
-msgstr ""
+msgstr "エージェントから起動の報告がありませんでした。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The folder this agent starts in is gone."
-msgstr ""
+msgstr "このエージェントの起動フォルダーが見つかりません。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The page in this task's browser crashed. Open the task to reload it."
-msgstr ""
+msgstr "このタスクのブラウザーでページがクラッシュしました。再読み込みするには、タスクを開いてください。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The page in this task's browser ran out of memory. Open the task to reload it."
-msgstr ""
+msgstr "このタスクのブラウザーでページのメモリが不足しました。再読み込みするには、タスクを開いてください。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The page in this terminal's browser crashed. Open the terminal to reload it."
-msgstr ""
+msgstr "このターミナルのブラウザーでページがクラッシュしました。再読み込みするには、ターミナルを開いてください。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The page in this terminal's browser ran out of memory. Open the terminal to reload it."
-msgstr ""
+msgstr "このターミナルのブラウザーでページのメモリが不足しました。再読み込みするには、ターミナルを開いてください。"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "The terminal could not start. Its window shows why."
-msgstr ""
+msgstr "ターミナルを起動できませんでした。理由はウィンドウに表示されています。"
 
 #: src/renderer/components/board/activity-reason-text.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
@@ -679,8 +696,9 @@ msgid "Workflows, {workflowCount, plural, one {# workflow} other {# workflows}},
 msgstr "ワークフロー、{workflowCount, plural, other {# 件}}、{runningWorkflowCount, plural, other {# 件実行中}}"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "Worktree missing"
-msgstr ""
+msgstr "ワークツリーが見つかりません"
 
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 #, fuzzy
