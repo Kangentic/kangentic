@@ -1,7 +1,8 @@
 import { useMemo, useState, useRef, useCallback, useEffect, useLayoutEffect, memo, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { Search, Copy, ChevronRight, ChevronDown, GitBranch, ArrowUp, ArrowDown, ArrowDownUp, ListTree, List, ArrowsToAxisDashedHorizontal, ArrowsFromAxisDashedHorizontal, FolderOpen, ExternalLink, Check, History, LoaderCircle, AppWindow, Plus, Minus, Undo2 } from 'lucide-react';
+import { Search, Copy, ChevronRight, ChevronDown, GitBranch, ArrowDownUp, ListTree, List, ArrowsToAxisDashedHorizontal, ArrowsFromAxisDashedHorizontal, FolderOpen, ExternalLink, Check, History, LoaderCircle, AppWindow, Plus, Minus, Undo2 } from 'lucide-react';
 import { useConfigStore } from '../../../../stores/config-store';
 import { BaseKindIcon } from './BaseKindIcon';
+import { AheadBehindCounts, ProjectFolderChip } from './BranchContextParts';
 import type { AppConfig, ChangesFileGroup, GitBranchSummaryResult, GitDiffFileEntry, GitDiffStatus, GitFileHistoryCommit } from '../../../../../shared/types';
 import type { LiveChangesScope } from './changes-scope';
 import type { DiscardRestoresTo } from '../../git/useStagingActions';
@@ -78,6 +79,8 @@ interface FileTreePanelProps {
    *  header instead, so it passes false to avoid duplicating the row. Default true
    *  (standalone dialog / command-terminal embed, which have no surface header). */
   showBranchHeader?: boolean;
+  /** The checkout is a task's project folder, since the task has no worktree: the branch row leads with a chip saying so. */
+  showsProjectFolder?: boolean;
   /**
    * The selected commit's bar, shown in the slot the scope control holds, in
    * its own wrapper and padding: while a commit is selected the scope control
@@ -1086,16 +1089,16 @@ function BranchHeader({
   baseLabel,
   baseLabelCustom,
   baseLabelKind = 'branch',
+  showsProjectFolder = false,
 }: {
   branchSummary?: GitBranchSummaryResult | null;
   baseLabel?: string;
   baseLabelCustom?: boolean;
   baseLabelKind?: 'branch' | 'tag' | 'commit';
+  showsProjectFolder?: boolean;
 }) {
   const { t } = useLingui();
   const branch = branchSummary?.currentBranch;
-  const ahead = branchSummary?.ahead ?? 0;
-  const behind = branchSummary?.behind ?? 0;
 
   // Nothing known yet (or no branch context at all) - render nothing.
   if (!branchSummary) return null;
@@ -1103,6 +1106,7 @@ function BranchHeader({
   return (
     <div className="border-b border-edge flex-shrink-0">
       <div className="flex items-center gap-1.5 px-3 py-2 text-xs">
+        {showsProjectFolder && <ProjectFolderChip />}
         <GitBranch size={12} className="text-fg-muted flex-shrink-0" />
         <Tooltip label={branch ?? ''}>
           <span className="text-fg-secondary font-medium truncate" data-testid="changes-branch-name">
@@ -1124,24 +1128,7 @@ function BranchHeader({
             </span>
           </Tooltip>
         )}
-        {(ahead > 0 || behind > 0) && (
-          <Tooltip label={t`${ahead} ahead, ${behind} behind base branch`}>
-            <span className="flex items-center gap-1.5 text-fg-muted flex-shrink-0">
-              {ahead > 0 && (
-                <span className="flex items-center gap-0.5 tabular-nums">
-                  <ArrowUp size={11} className="text-green-400" />
-                  {ahead}
-                </span>
-              )}
-              {behind > 0 && (
-                <span className="flex items-center gap-0.5 tabular-nums">
-                  <ArrowDown size={11} className="text-red-400" />
-                  {behind}
-                </span>
-              )}
-            </span>
-          </Tooltip>
-        )}
+        <AheadBehindCounts summary={branchSummary} className="flex items-center gap-1.5 text-fg-muted flex-shrink-0" />
       </div>
     </div>
   );
@@ -1164,6 +1151,7 @@ export function FileTreePanel({
   totalDeletions,
   branchSummary,
   showBranchHeader = true,
+  showsProjectFolder = false,
   viewedFiles,
   onToggleViewed,
   scope,
@@ -1326,7 +1314,7 @@ export function FileTreePanel({
       {/* Branch context + refresh. Suppressed in the task-detail embed, where the
           shared surface header owns this context (see showBranchHeader). */}
       {showBranchHeader && (
-        <BranchHeader branchSummary={branchSummary} baseLabel={baseLabel} baseLabelCustom={baseLabelCustom} baseLabelKind={baseLabelKind} />
+        <BranchHeader branchSummary={branchSummary} baseLabel={baseLabel} baseLabelCustom={baseLabelCustom} baseLabelKind={baseLabelKind} showsProjectFolder={showsProjectFolder} />
       )}
 
       {/* Diff scope: working changes (with its Staged Changes and Changes

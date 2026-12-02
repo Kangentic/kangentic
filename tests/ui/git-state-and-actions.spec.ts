@@ -15,6 +15,7 @@ const SESSION_ID = 'sess-git';
 
 interface Seed {
   workState?: Record<string, unknown>;
+  branchSummary?: Record<string, unknown>;
   task?: Record<string, unknown>;
   config?: Record<string, unknown>;
   activity?: string;
@@ -25,6 +26,7 @@ interface Seed {
 function preConfig(seed: Seed): string {
   return `
     window.__mockGitWorkState = ${JSON.stringify(seed.workState ?? {})};
+    ${seed.branchSummary ? `window.__mockBranchSummary = ${JSON.stringify(seed.branchSummary)};` : ''}
     ${seed.prChecks ? `window.__mockPrChecks = ${JSON.stringify(seed.prChecks)};` : ''}
     window.__mockPreConfigure(function (state) {
       var ts = new Date().toISOString();
@@ -364,6 +366,77 @@ test.describe('the window menu', () => {
   });
 });
 
+test('a task with no worktree, on a branch that adds nothing, offers nothing to push and says it shows the project folder', async () => {
+  // The reported case: the project folder sits on a squash-merged branch with
+  // the base merged back in. Its commits are on no remote and never will be.
+  const noWorktree: Seed = {
+    task: { worktree_path: null, use_worktree: 0, branch_name: null },
+    workState: { branch: 'fix/login-redirect', unpushedCommitCount: 3, aheadOfBaseCount: 3, pushTarget: null, canCreatePullRequest: true, addsNothingToBase: true },
+    branchSummary: { currentBranch: 'fix/login-redirect', ahead: 3, behind: 4, addsNothing: true, lastCommit: null },
+  };
+  const page = await boot(noWorktree);
+  const dialog = await openTask(page);
+
+  await test.step('the Changes button has no badge and its tip no commit row', async () => {
+    await expect(dialog.getByTestId('changes-toggle')).toBeVisible();
+    await expect(dialog.getByTestId('changes-toggle-badge')).toHaveCount(0);
+    await dialog.getByTestId('changes-toggle').hover();
+    const tip = page.getByRole('tooltip');
+    await expect(tip).toContainText('Show changes');
+    await expect(tip.locator('[data-tooltip-row]')).toHaveCount(0);
+  });
+
+  await test.step('the panel draws no next step, the behind count alone, and the Project folder chip', async () => {
+    await dialog.getByTestId('changes-toggle').click();
+    const header = dialog.getByTestId('surface-header-changes');
+    await expect(header.getByTestId('changes-branch-name')).toHaveText('fix/login-redirect');
+    await expect(header.getByTestId('changes-project-folder')).toHaveText('Project folder');
+    await expect(header.getByTestId('changes-behind-count')).toHaveText('4');
+    await expect(header.getByTestId('changes-ahead-count')).toHaveCount(0);
+    await expect(header.getByTestId('changes-ahead-behind')).toHaveAccessibleDescription('4 behind base branch');
+    await expect(header.getByTestId('changes-project-folder')).toHaveAccessibleDescription('This task has no worktree of its own');
+    await expect(dialog.getByTestId('changes-next-step')).toHaveCount(0);
+  });
+
+  await test.step('the window menu offers no Push, Publish branch or Create pull request', async () => {
+    const menu = await openMenu(dialog);
+    // The menu has drawn its rows, so a missing git row is a decision, not a race.
+    await expect(menu).toContainText('Hide changes');
+    await expect(menu).not.toContainText(/Push|Publish branch|Create pull request/);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  });
+
+  await page.context().close();
+
+  // Ahead only, on a branch that adds nothing: the up count is not drawn, and
+  // with no behind count either the whole ahead/behind element is absent.
+  const aheadOnly = await boot({
+    ...noWorktree,
+    branchSummary: { currentBranch: 'fix/login-redirect', ahead: 3, behind: 0, addsNothing: true, lastCommit: null },
+  });
+  const aheadOnlyDialog = await openTask(aheadOnly);
+  await aheadOnlyDialog.getByTestId('changes-toggle').click();
+  const aheadOnlyHeader = aheadOnlyDialog.getByTestId('surface-header-changes');
+  await expect(aheadOnlyHeader.getByTestId('changes-branch-name')).toHaveText('fix/login-redirect');
+  await expect(aheadOnlyHeader.getByTestId('changes-ahead-behind')).toHaveCount(0);
+  await aheadOnly.context().close();
+
+  // The detached Changes window draws the file tree's own branch row, which
+  // has to say the same. The board's Changes dialog is the other host of that
+  // row, and the board offers it only to a task with a worktree.
+  const detached = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
+  await detached.addInitScript({ path: MOCK_SCRIPT });
+  await detached.addInitScript(preConfig(noWorktree));
+  await detached.addInitScript(`window.electronAPI.popOut.descriptor = ${JSON.stringify({ kind: 'changes', params: { taskId: 'task-git', projectId: PROJECT_ID } })};`);
+  await gotoVite(detached, VITE_URL);
+  await expect(detached.getByTestId('changes-branch-name')).toHaveText('fix/login-redirect', { timeout: 15000 });
+  await expect(detached.getByTestId('changes-project-folder')).toBeVisible();
+  await expect(detached.getByTestId('changes-behind-count')).toHaveText('4');
+  await expect(detached.getByTestId('changes-ahead-count')).toHaveCount(0);
+  await detached.context().close();
+});
+
 test('a Command Terminal marks its checkout and pushes as its own terminal', async () => {
   const page = await boot({ workState: { branch: 'main', onBaseBranch: true, unpushedCommitCount: 2, pushTarget: 'main' } });
   await page.keyboard.press('Control+Shift+P');
@@ -372,6 +445,8 @@ test('a Command Terminal marks its checkout and pushes as its own terminal', asy
   await expect(terminal.getByTestId('command-bar-changes-badge')).toHaveAttribute('data-badge', 'unpushed');
   await terminal.getByTestId('command-bar-changes-toggle').click();
   await expect(terminal.getByTestId('changes-next-step')).toContainText('2 local commits');
+  // A Command Terminal always shows the project folder, so it has no chip to say so.
+  await expect(terminal.getByTestId('changes-project-folder')).toHaveCount(0);
   await expect(terminal.getByTestId('changes-next-step-button')).toBeEnabled();
   await terminal.getByTestId('changes-next-step-button').click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __mockGitActionCalls?: unknown[] }).__mockGitActionCalls ?? []))

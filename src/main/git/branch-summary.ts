@@ -1,11 +1,13 @@
 import { gitAt } from './git-client';
 import { readWorktreeHeadUnqueued } from './worktree-head';
 import { RemoteGitUnavailableError } from './remote-git';
+import { branchAddsNothing } from './branch-adds-nothing';
 import type { GitBranchSummaryInput, GitBranchSummaryResult } from '../../shared/types';
 
 /**
  * Compute the Changes panel header context for a worktree (or project): the live
- * HEAD branch, ahead/behind counts vs the base branch, and the tip commit.
+ * HEAD branch, ahead/behind counts vs the base branch, whether the commits
+ * ahead add anything (`branchAddsNothing`), and the tip commit.
  *
  * Deliberately local and cheap (no remote fetch, no `gh` lookup): it runs on
  * every panel open, fs.watch fire, and manual refresh, so it must not pay the
@@ -27,7 +29,7 @@ import type { GitBranchSummaryInput, GitBranchSummaryResult } from '../../shared
  */
 export async function getBranchSummary(input: GitBranchSummaryInput): Promise<GitBranchSummaryResult> {
   const workingDirectory = input.worktreePath ?? input.projectPath;
-  const emptySummary: GitBranchSummaryResult = { currentBranch: null, ahead: 0, behind: 0, lastCommit: null };
+  const emptySummary: GitBranchSummaryResult = { currentBranch: null, ahead: 0, behind: 0, addsNothing: false, lastCommit: null };
 
   try {
     const git = gitAt(workingDirectory);
@@ -67,7 +69,20 @@ export async function getBranchSummary(input: GitBranchSummaryInput): Promise<Gi
       // Unborn branch (no commits yet) - leave lastCommit null.
     }
 
-    return { currentBranch, ahead, behind, lastCommit };
+    // Asked only when there are commits ahead: the header draws no up count for
+    // a branch whose content is already in the base.
+    const addsNothing = ahead > 0
+      ? await branchAddsNothing(async (args) => {
+        try {
+          return await git.raw([...args]);
+        } catch (error) { // report-ok: a refused ref or a conflicting merge is an answer here, and a down host is rethrown
+          if (error instanceof RemoteGitUnavailableError) throw error;
+          return null;
+        }
+      }, input.baseBranch)
+      : false;
+
+    return { currentBranch, ahead, behind, addsNothing, lastCommit };
   } catch (error) {
     if (error instanceof RemoteGitUnavailableError) throw error;
     return emptySummary;

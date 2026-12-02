@@ -4,6 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { Tooltip } from '../../../Tooltip';
 import type { GitActions } from '../../git/useGitActions';
+import { pushableCommitCount } from '../../../../../shared/git-work-state';
 
 /** The panel's muted action button. Never an accent fill, which read as the whole window's primary action. */
 const BUTTON_CLASS = 'inline-flex h-[26px] flex-shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-edge/50 bg-surface-hover/30 px-2.5 text-xs text-fg-secondary transition-colors hover:border-edge hover:bg-surface-hover hover:text-fg disabled:cursor-default disabled:opacity-60 disabled:hover:border-edge/50 disabled:hover:bg-surface-hover/30 disabled:hover:text-fg-secondary';
@@ -38,7 +39,7 @@ export function ChangesNextStep({ git, staging = null }: { git: GitActions; stag
   if (!state || nextStep === null) return null;
 
   const fileCount = state.uncommittedFileCount;
-  const commitCount = state.unpushedCommitCount;
+  const commitCount = pushableCommitCount(state);
   let text: string;
   let label: string;
   let icon: ReactNode;

@@ -43,12 +43,26 @@ export interface GitWorkState {
   unpushedCommitCount: number;
   /** Commits on HEAD and not on the base branch. */
   aheadOfBaseCount: number;
+  /**
+   * HEAD's content is already in the base: a squash-merged branch, or one with
+   * the base merged back in. Its commits stay counted above, but there is
+   * nothing to push or to open a pull request for (`pushableCommitCount`).
+   */
+  addsNothingToBase: boolean;
   /** The repository has a remote to push to. */
   hasRemote: boolean;
   /** The remote branch a push updates, or null when the branch was never published. */
   pushTarget: string | null;
   /** The repository's host can have a pull request created for it. */
   canCreatePullRequest: boolean;
+}
+
+/**
+ * Commits worth pushing: none on a branch whose content is already in its base,
+ * since pushing them, or a pull request for them, would carry no change.
+ */
+export function pushableCommitCount(state: Pick<GitWorkState, 'unpushedCommitCount' | 'addsNothingToBase'>): number {
+  return state.addsNothingToBase ? 0 : state.unpushedCommitCount;
 }
 
 /** What the Changes button's badge marks, most important first. */
@@ -59,7 +73,7 @@ export function gitWorkBadge(input: { prFixCount: number; state: GitWorkState | 
   if (input.prFixCount > 0) return 'pr-problems';
   if (!input.state) return null;
   if (input.state.uncommittedFileCount > 0) return 'uncommitted';
-  if (input.state.unpushedCommitCount > 0) return 'unpushed';
+  if (pushableCommitCount(input.state) > 0) return 'unpushed';
   return null;
 }
 
@@ -77,13 +91,15 @@ const NO_ACTIONS: GitActionsAvailable = { commit: false, push: null, createPullR
 export function availableGitActions(input: { state: GitWorkState | null; hasPullRequest: boolean }): GitActionsAvailable {
   const { state } = input;
   if (!state || state.branch === null) return NO_ACTIONS;
-  const pushable = state.hasRemote && state.unpushedCommitCount > 0;
+  const pushable = state.hasRemote && pushableCommitCount(state) > 0;
   return {
     commit: state.uncommittedFileCount > 0,
     push: !pushable ? null : state.pushTarget === null ? 'publish' : 'push',
+    // Gated on content too: no pull request for a branch whose content is already in the base, whatever its commit count.
     createPullRequest: state.canCreatePullRequest
       && !input.hasPullRequest
       && !state.onBaseBranch
+      && !state.addsNothingToBase
       && state.aheadOfBaseCount > 0,
   };
 }

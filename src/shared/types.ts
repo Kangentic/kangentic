@@ -3793,6 +3793,12 @@ export interface GitBranchSummaryResult {
   ahead: number;
   /** Commits reachable from the base branch but not HEAD (this branch is behind). */
   behind: number;
+  /**
+   * HEAD's content is already in the base (a squash-merged branch, or one with
+   * the base merged back in), so its `ahead` commits carry no change and the
+   * header draws no up count (`src/main/git/branch-adds-nothing.ts`).
+   */
+  addsNothing: boolean;
   /** The HEAD tip commit, or null on an unborn branch / probe failure. */
   lastCommit: GitLastCommit | null;
 }

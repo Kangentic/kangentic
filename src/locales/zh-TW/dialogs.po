@@ -69,13 +69,18 @@ msgstr "{activeText} 處理中，共 {runningText} 有代理在執行"
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
 msgstr "{ahead, plural, other {前面還有 # 個工作}}"
 
-#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
 msgid "{ahead} ahead, {behind} behind base branch"
 msgstr "領先基礎分支 {ahead}，落後 {behind}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 msgid "{automationCount, plural, one {# automation runs here} other {# automations run here}}"
 msgstr "{automationCount, plural, other {此處執行 # 項自動化}}"
+
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
+#, fuzzy
+msgid "{behind} behind base branch"
+msgstr "落後基礎分支 {behind}"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 msgid "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# pixels differ}}"
@@ -334,10 +339,6 @@ msgstr "{statusLabel}：{filePath}"
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "{subagentName} subagent"
 msgstr "{subagentName} 子代理"
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-msgid "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
-msgstr "領先基礎分支 {surfaceHeaderAhead}，落後 {surfaceHeaderBehind}"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -2465,6 +2466,11 @@ msgctxt "placement option"
 msgid "Project"
 msgstr "專案"
 
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
+#, fuzzy
+msgid "Project folder"
+msgstr "專案資料夾"
+
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 msgid "Project Folder Not Found"
 msgstr "找不到專案資料夾"
@@ -3269,6 +3275,11 @@ msgstr "此任務沒有對話記錄"
 #: src/renderer/components/dialogs/task-detail/open-task-conversation.ts
 msgid "This task has no conversation history."
 msgstr "此任務沒有對話記錄。"
+
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
+#, fuzzy
+msgid "This task has no worktree of its own"
+msgstr "此工作沒有自己的工作樹"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "This task is archived. It does not appear on the board."

@@ -63,6 +63,48 @@ function setDefaultWorktreeHead(branch: string | null = 'feat/my-feature') {
 describe('getBranchSummary', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // A call past the ones a test queues answers empty. With commits ahead, the
+    // summary asks branchAddsNothing after the log read, and an empty answer
+    // reads as "no base ref", so those cases keep addsNothing false.
+    mockGit.raw.mockResolvedValue('');
+  });
+
+  describe('addsNothing: whether the commits ahead add anything to the base', () => {
+    it('reads a branch whose tree is its fork point\'s as adding nothing, with ahead and behind unchanged', async () => {
+      setDefaultWorktreeHead();
+      mockGit.raw
+        .mockResolvedValueOnce('4\t3\n') // rev-list origin/main...HEAD
+        .mockResolvedValueOnce('\n') // log -1
+        .mockResolvedValueOnce(`${'b'.repeat(40)}\n${'c'.repeat(40)}\n`) // rev-parse origin/main^{commit} HEAD
+        .mockResolvedValueOnce('fork-sha\n') // merge-base origin/main HEAD
+        .mockResolvedValueOnce('fork-tree\nbase-tree\nfork-tree\n'); // HEAD, base and fork point trees
+
+      const result = await getBranchSummary({ projectPath: '/mock/project', baseBranch: 'main' });
+
+      expect(result).toMatchObject({ ahead: 3, behind: 4, addsNothing: true });
+      expect(mockGit.raw).toHaveBeenCalledWith(['merge-base', 'origin/main', 'HEAD']);
+
+      // The same two commits answer from memory: one call names them, and no merge-base runs.
+      mockGit.raw.mockClear();
+      mockGit.raw
+        .mockResolvedValueOnce('4\t3\n')
+        .mockResolvedValueOnce('\n')
+        .mockResolvedValueOnce(`${'b'.repeat(40)}\n${'c'.repeat(40)}\n`);
+      expect((await getBranchSummary({ projectPath: '/mock/project', baseBranch: 'main' })).addsNothing).toBe(true);
+      expect(mockGit.raw).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not ask when nothing is ahead', async () => {
+      setDefaultWorktreeHead();
+      mockGit.raw
+        .mockResolvedValueOnce('3\t0\n')
+        .mockResolvedValueOnce('\n');
+
+      const result = await getBranchSummary({ projectPath: '/mock/project', baseBranch: 'main' });
+
+      expect(result.addsNothing).toBe(false);
+      expect(mockGit.raw).toHaveBeenCalledTimes(2);
+    });
   });
 
   // ── ahead/behind parsing ─────────────────────────────────────────────────
@@ -321,6 +363,7 @@ describe('getBranchSummary', () => {
         currentBranch: null,
         ahead: 0,
         behind: 0,
+        addsNothing: false,
         lastCommit: null,
       });
     });
@@ -339,6 +382,7 @@ describe('getBranchSummary', () => {
         currentBranch: null,
         ahead: 0,
         behind: 0,
+        addsNothing: false,
         lastCommit: null,
       });
     });
@@ -361,18 +405,29 @@ describe('getBranchSummary', () => {
       await expect(getBranchSummary({ projectPath: '/mock/project', baseBranch: 'main' })).rejects.toBeInstanceOf(RemoteGitUnavailableError);
     });
 
+    it('rejects, rather than reading as adding something, when a host cannot be asked whether the commits ahead add anything', async () => {
+      setDefaultWorktreeHead('feat/ahead');
+      mockGit.raw
+        .mockResolvedValueOnce('0\t2\n') // rev-list: two commits ahead, so the check runs
+        .mockResolvedValueOnce('\n') // log -1
+        .mockRejectedValueOnce(new RemoteGitUnavailableError('The link to the host is down.')); // rev-parse naming the pair
+
+      await expect(getBranchSummary({ projectPath: '/mock/project', baseBranch: 'unavailable-base' })).rejects.toBeInstanceOf(RemoteGitUnavailableError);
+    });
+
     it('all-empty summary shape matches GitBranchSummaryResult exactly', async () => {
       mockReadWorktreeHead.mockRejectedValue(new Error('error'));
 
       const result = await getBranchSummary({ projectPath: '/mock/project', baseBranch: 'main' });
 
-      // All four fields present with their zero/null defaults.
+      // All five fields present with their zero/null/false defaults.
       expect(Object.keys(result).sort()).toEqual(
-        ['ahead', 'behind', 'currentBranch', 'lastCommit'].sort(),
+        ['addsNothing', 'ahead', 'behind', 'currentBranch', 'lastCommit'].sort(),
       );
       expect(result.currentBranch).toBeNull();
       expect(result.ahead).toBe(0);
       expect(result.behind).toBe(0);
+      expect(result.addsNothing).toBe(false);
       expect(result.lastCommit).toBeNull();
     });
   });

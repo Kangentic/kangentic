@@ -196,6 +196,96 @@ describe('readGitWorkDetail', () => {
   });
 });
 
+/**
+ * Land the task branch's files on origin/main as one squash commit, the way a
+ * merged pull request does, then `later` commits of the base's own, and return
+ * to the task branch. The squash has its own message, so it is never the
+ * branch's own commit under another name.
+ */
+function squashOntoMain(names: readonly string[], later: readonly string[] = []): void {
+  git(checkout, 'checkout', '-q', 'main');
+  if (names.length > 0) {
+    for (const name of names) write(name, name);
+    git(checkout, 'add', '-A');
+    git(checkout, 'commit', '-q', '-m', `Squash ${names.join(', ')}`);
+  }
+  for (const laterName of later) commit(laterName);
+  git(checkout, 'push', '-q', 'origin', 'main');
+  git(checkout, 'checkout', '-q', 'task-branch');
+}
+
+describe('a branch that adds nothing to its base', () => {
+  it('reads a squash-merged branch with the base merged back in as adding nothing, and offers nothing to push', async () => {
+    commit('one');
+    commit('two');
+    squashOntoMain(['one', 'two']);
+    git(checkout, 'merge', '-q', '--no-edit', 'origin/main');
+    // The base moves on, so the branch is behind it and its tree matches only its fork point.
+    squashOntoMain([], ['later']);
+
+    const state = await read();
+    expect(state).toMatchObject({ unpushedCommitCount: 3, addsNothingToBase: true });
+    expect(state.aheadOfBaseCount).toBeGreaterThan(0);
+    expect(gitWorkBadge({ prFixCount: 0, state })).toBeNull();
+    expect(availableGitActions({ state, hasPullRequest: false })).toEqual({ commit: false, push: null, createPullRequest: false });
+  });
+
+  it('reads a squash-merged branch before any merge back as adding nothing', async () => {
+    commit('one');
+    squashOntoMain(['one'], ['later']);
+    expect(await read()).toMatchObject({ unpushedCommitCount: 1, aheadOfBaseCount: 1, addsNothingToBase: true });
+  });
+
+  it('keeps the uncommitted badge and Commit on a branch that adds nothing', async () => {
+    commit('one');
+    squashOntoMain(['one']);
+    write('fresh.txt', 'a');
+    const state = await read();
+    expect(state.addsNothingToBase).toBe(true);
+    expect(gitWorkBadge({ prFixCount: 0, state })).toBe('uncommitted');
+    expect(gitNextStep({ state, hasPullRequest: false })).toBe('commit');
+    // The answer is kept per pair of commits, so a commit with content asks again.
+    git(checkout, 'add', '-A');
+    git(checkout, 'commit', '-q', '-m', 'fresh');
+    const committed = await read();
+    expect(committed.addsNothingToBase).toBe(false);
+    expect(gitWorkBadge({ prFixCount: 0, state: committed })).toBe('unpushed');
+  });
+
+  it('reads a branch with a change the base lacks as adding something', async () => {
+    commit('one');
+    const state = await read();
+    expect(state.addsNothingToBase).toBe(false);
+    expect(gitNextStep({ state, hasPullRequest: false })).toBe('publish');
+  });
+
+  it('reads a branch that conflicts with its base as adding something', async () => {
+    write('base', 'ours');
+    git(checkout, 'commit', '-q', '-am', 'ours');
+    git(checkout, 'checkout', '-q', 'main');
+    write('base', 'theirs');
+    git(checkout, 'commit', '-q', '-am', 'theirs');
+    git(checkout, 'push', '-q', 'origin', 'main');
+    git(checkout, 'checkout', '-q', 'task-branch');
+    expect((await read()).addsNothingToBase).toBe(false);
+  });
+
+  it('keeps Push on the base branch when an unpushed commit and its revert leave the tree equal to the remote base', async () => {
+    git(checkout, 'checkout', '-q', 'main');
+    commit('temporary');
+    git(checkout, 'revert', '--no-edit', 'HEAD');
+    const state = await read();
+    expect(state).toMatchObject({ onBaseBranch: true, unpushedCommitCount: 2, addsNothingToBase: false });
+    expect(availableGitActions({ state, hasPullRequest: false }).push).not.toBeNull();
+  });
+
+  it('reads a base that does not exist, or reads as an option, as adding something', async () => {
+    commit('one');
+    expect((await read({ baseBranch: 'no-such-base' })).addsNothingToBase).toBe(false);
+    expect((await read({ baseBranch: '--output=x' })).addsNothingToBase).toBe(false);
+  });
+});
+
 describe('parsePorcelainStatus', () => {
   it('skips a rename\'s old path and takes an upstream only when its ref exists', () => {
     const gone = ['# branch.oid abc', '# branch.head topic', '# branch.upstream origin/topic', '2 R. N... 100644 100644 100644 a b R100 new.txt', '? not-a-file.txt', ''].join('\0');
@@ -205,7 +295,7 @@ describe('parsePorcelainStatus', () => {
 
 const CLEAN: GitWorkState = {
   branch: 'topic', onBaseBranch: false, uncommittedFileCount: 0, stagedFileCount: 0, conflictedFileCount: 0,
-  unpushedCommitCount: 0, aheadOfBaseCount: 0, hasRemote: true, pushTarget: 'topic', canCreatePullRequest: true,
+  unpushedCommitCount: 0, aheadOfBaseCount: 0, addsNothingToBase: false, hasRemote: true, pushTarget: 'topic', canCreatePullRequest: true,
 };
 
 describe('taskGitBase', () => {
@@ -223,6 +313,7 @@ describe('gitWorkBadge', () => {
     expect(gitWorkBadge({ prFixCount: 0, state: everything })).toBe('uncommitted');
     expect(gitWorkBadge({ prFixCount: 0, state: { ...CLEAN, unpushedCommitCount: 1 } })).toBe('unpushed');
     expect(gitWorkBadge({ prFixCount: 0, state: { ...CLEAN, aheadOfBaseCount: 3 } })).toBeNull();
+    expect(gitWorkBadge({ prFixCount: 0, state: { ...CLEAN, unpushedCommitCount: 3, addsNothingToBase: true } })).toBeNull();
     expect(gitWorkBadge({ prFixCount: 1, state: null })).toBe('pr-problems');
     expect(gitWorkBadge({ prFixCount: 0, state: null })).toBeNull();
   });
@@ -239,6 +330,8 @@ describe('gitNextStep', () => {
     ['on the base branch', { onBaseBranch: true, aheadOfBaseCount: 0 }, false, null],
     ['a host that cannot create one', { aheadOfBaseCount: 1, canCreatePullRequest: false }, false, null],
     ['commits with no remote', { unpushedCommitCount: 1, hasRemote: false, pushTarget: null, canCreatePullRequest: false }, false, null],
+    ['a never-published branch that adds nothing', { unpushedCommitCount: 3, aheadOfBaseCount: 3, pushTarget: null, addsNothingToBase: true }, false, null],
+    ['a published branch that adds nothing', { aheadOfBaseCount: 3, addsNothingToBase: true }, false, null],
   ])('%s', (_name, change, hasPullRequest, expected) => {
     expect(gitNextStep({ state: { ...CLEAN, ...change }, hasPullRequest })).toBe(expected);
   });

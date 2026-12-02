@@ -5489,7 +5489,7 @@
           ? resolveByWorktree(window.__mockBranchSummaryByWorktree, (request && request.worktreePath) || '')
           : null;
         if (summaryForWorktree) return summaryForWorktree;
-        return { currentBranch: null, ahead: 0, behind: 0, lastCommit: null };
+        return { currentBranch: null, ahead: 0, behind: 0, addsNothing: false, lastCommit: null };
       },
       // Test hook: window.__mockGitWorkState = a GitWorkState (any field left out
       // takes the default below), or { '<worktree folder name>': GitWorkState } under
@@ -5502,8 +5502,8 @@
           || resolveByWorktree(window.__mockGitWorkStateByWorktree, (request && request.worktreePath) || '');
         return Object.assign({
           branch: 'task-branch', onBaseBranch: false, uncommittedFileCount: 0, stagedFileCount: 0,
-          conflictedFileCount: 0, unpushedCommitCount: 0, aheadOfBaseCount: 0, hasRemote: true,
-          pushTarget: 'task-branch', canCreatePullRequest: false,
+          conflictedFileCount: 0, unpushedCommitCount: 0, aheadOfBaseCount: 0, addsNothingToBase: false,
+          hasRemote: true, pushTarget: 'task-branch', canCreatePullRequest: false,
         }, seeded || {});
       },
       // Git actions. Test hooks: window.__mockGitActionResult = a GitActionResult for

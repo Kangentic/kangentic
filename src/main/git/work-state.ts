@@ -6,13 +6,15 @@
  * remote-tracking branch, not `@{upstream}..HEAD`. A task branch is cut from
  * `origin/<base>` and tracks it, and agents push under another name
  * (`git push origin HEAD:<branch>`), so the upstream count never clears after
- * a push.
+ * a push. A squash merge leaves its commits on no remote ref either, so
+ * `addsNothingToBase` says by content whether any of them is worth pushing.
  */
 
 import { runGitWithTimeout } from './git-spawn';
 import { readRemotes, type GitRemote } from './git-remotes';
 import { remoteGitRunnerFor, RemoteGitUnavailableError } from './remote-git';
 import { isOptionShapedRef } from './base-ref';
+import { branchAddsNothing } from './branch-adds-nothing';
 import { canCreatePullRequest } from '../pr/pr-registry';
 import type { GitWorkState, GitWorkStateInput } from '../../shared/git-work-state';
 
@@ -180,14 +182,20 @@ export async function readGitWorkDetail(input: GitWorkStateInput): Promise<GitWo
     // PR linking is local-only for a project on a host (docs/platforms/ssh-remote.md).
     isRemoteProject ? false : canCreatePullRequest(directory),
   ]);
+  const unpushedCommitCount = parseCount(unpushed);
+  // Asked only of a branch with commits to offer, so a clean checkout pays no extra git calls.
+  const addsNothingToBase = status.hasCommit && !onBaseBranch && (unpushedCommitCount > 0 || aheadOfBaseCount > 0)
+    ? await branchAddsNothing((args) => tryGit(directory, args), input.baseBranch)
+    : false;
   return {
     branch: status.branch,
     onBaseBranch,
     uncommittedFileCount: status.uncommittedFileCount,
     stagedFileCount: status.stagedFileCount,
     conflictedFileCount: status.conflictedFileCount,
-    unpushedCommitCount: parseCount(unpushed),
+    unpushedCommitCount,
     aheadOfBaseCount,
+    addsNothingToBase,
     hasRemote: remotes.length > 0,
     pushTarget: pushTarget.branch,
     pushRemote: pushTarget.remote,

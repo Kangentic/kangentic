@@ -2,7 +2,7 @@ import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import type { TooltipFact } from '../../Tooltip';
 import { IconBadge, type IconBadgeKind } from '../../IconBadge';
-import { gitWorkBadge, type GitWorkBadge, type GitWorkState } from '../../../../shared/git-work-state';
+import { gitWorkBadge, pushableCommitCount, type GitWorkBadge, type GitWorkState } from '../../../../shared/git-work-state';
 
 const BADGE_KIND: Record<GitWorkBadge, IconBadgeKind> = {
   'pr-problems': 'problems',
@@ -35,7 +35,7 @@ export function useChangesFacts(prFixCount: number, state: GitWorkState | null):
       label: t`${plural(fileCount, { one: '# uncommitted file', other: '# uncommitted files' })}`,
     });
   }
-  const commitCount = state?.unpushedCommitCount ?? 0;
+  const commitCount = state ? pushableCommitCount(state) : 0;
   if (commitCount > 0) {
     facts.push({
       id: 'unpushed',
