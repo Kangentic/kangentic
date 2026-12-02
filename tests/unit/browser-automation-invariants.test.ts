@@ -60,4 +60,53 @@ describe('browser-automation invariants', () => {
     );
     expect(offenders.map(relative)).toEqual([]);
   });
+
+  it('guards every page-acting CDP send in cdp.ts with assertMayActOnPage', () => {
+    // Task #1290: an observe-tier tool takes no lock from the user, which is
+    // only safe while an observe body sends nothing that acts on the page. The
+    // input primitives refuse under observe through `assertMayActOnPage`, and
+    // this scan makes a NEW input or scroll send in cdp.ts take the same guard:
+    // its enclosing top-level function must call it before the send.
+    const content = fs.readFileSync(path.join(SRC_DIR, 'main/browser/cdp/cdp.ts'), 'utf-8');
+    // `\r?\n`, so a CRLF checkout strips comments exactly as an LF one does.
+    const lines = content.split(/\r?\n/);
+    const lineStarts: number[] = [];
+    let offset = 0;
+    for (const line of lines) {
+      lineStarts.push(offset);
+      offset += line.length + 1;
+    }
+    const normalized = lines.join('\n');
+    const lineOfOffset = (position: number): number => {
+      let lineIndex = 0;
+      while (lineIndex + 1 < lineStarts.length && lineStarts[lineIndex + 1] <= position) lineIndex++;
+      return lineIndex;
+    };
+    // Matched over the whole file, so a send whose method name sits on the
+    // line after `sendCommand(` is still found.
+    const pageActingSend = /sendCommand\(\s*['"](Input\.[A-Za-z]+|DOM\.scrollIntoViewIfNeeded)['"]/g;
+    // A top-level function declaration or a top-level arrow bound to a const.
+    const functionStart = /^(?:export\s+)?(?:(?:async\s+)?function\s+([A-Za-z0-9_]+)|const\s+([A-Za-z0-9_]+)\s*=\s*(?:async\s*)?\()/;
+    const functionStarts = lines.flatMap((line, index) => {
+      const start = functionStart.exec(line);
+      return start ? [{ name: start[1] ?? start[2], startLine: index }] : [];
+    });
+    const sends: string[] = [];
+    const unguarded: string[] = [];
+    for (const send of normalized.matchAll(pageActingSend)) {
+      const sendLine = lineOfOffset(send.index);
+      const owner = functionStarts.filter((start) => start.startLine <= sendLine).at(-1);
+      const label = `${owner?.name ?? '(top level)'} sends ${send[1]} at line ${sendLine + 1}`;
+      sends.push(label);
+      // Comments stripped, so a commented-out guard does not count as one.
+      const body = owner
+        ? lines.slice(owner.startLine, sendLine).map((bodyLine) => bodyLine.replace(/\/\/.*$/, '')).join('\n')
+        : '';
+      if (!/\bassertMayActOnPage\(/.test(body)) unguarded.push(label);
+    }
+    // The three Input sends and the scroll that exist today, so a scan that
+    // stopped matching cannot pass on an empty list.
+    expect(sends.length).toBeGreaterThanOrEqual(4);
+    expect(unguarded).toEqual([]);
+  });
 });

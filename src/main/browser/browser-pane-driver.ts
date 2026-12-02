@@ -19,6 +19,7 @@ import type { HoldSettlement } from './cdp/guest-capture-hold';
 import { KeyboardFocusNotInGuestError } from './cdp/keyboard-focus';
 import { AmbiguousSelectorError, ambiguousSelectorDetail, type SelectorCandidate } from './cdp/ambiguous-selector';
 import { beginAgentInput, endAgentInput } from './agent-input-signal';
+import { runWithDriveTier } from './cdp/drive-tier-context';
 import type { ResolvedBrowserAutomationConfig } from './browser-automation-config';
 import { withGuestDriveLock, GuestBusyError, guestDriveDepth } from './guest-drive-queue';
 import { logDrive } from './drive-telemetry';
@@ -39,10 +40,10 @@ import { guestCrashReason, isGuestCrashed } from './guest-crash-state';
  * The single chokepoint every `kangentic_browser_*` MCP tool routes through to
  * drive the embedded Browser pane. It (1) gates the call against the global
  * automation policy, (2) resolves the target pane to a live guest webContents,
- * (3) lazily attaches the CDP debugger, (4) announces the drive to the pane's
- * renderer so no agent action can take the user's keyboard focus, then (5) runs
- * the operation and wraps the outcome in a structured
- * `{ ok, data } | { ok: false, error }` envelope.
+ * (3) lazily attaches the CDP debugger, (4) for a tier that takes the pane,
+ * announces the drive to the pane's renderer so no agent action can take the
+ * user's keyboard focus, then (5) runs the operation under its tier and wraps
+ * the outcome in a structured `{ ok, data } | { ok: false, error }` envelope.
  *
  * Centralizing attach + gating + focus signalling + error shaping here keeps the
  * tools thin and guarantees no tool can bypass capability checks, the attach
@@ -52,6 +53,26 @@ import { guestCrashReason, isGuestCrashed } from './guest-crash-state';
  */
 
 export type BrowserCapability = 'observe' | 'interact' | 'navigate' | 'eval';
+
+/**
+ * Whether a call at this tier takes the pane from the user while it runs.
+ *
+ * A tier that does raises the agent-input signal, and that one signal drives
+ * three locks: the renderer's veil and pointer block, main routing the user's
+ * keys to their terminal (`isAgentDriving`), and passkeys going to the virtual
+ * authenticator. `observe` reads the page and does not act on it, so it takes
+ * none of them: an agent that asked the user to sign in can poll
+ * `kangentic_browser_wait` while the user types their password into the page.
+ * Every observe call used to lock the pane, and a 250 ms wait loop held it
+ * for a whole minute (decision 50 in the embedded-browser decision log).
+ *
+ * `eval` stays a locking tier: arbitrary JavaScript can focus, click and type.
+ * That an observe body really sends no input is enforced at the CDP primitives
+ * (`cdp/drive-tier-context.ts`), not assumed here.
+ */
+export function capabilityTakesPane(capability: BrowserCapability): boolean {
+  return capability !== 'observe';
+}
 
 /**
  * The driver's two failures that should never happen, reported by name: the
@@ -66,6 +87,8 @@ const REPORTED_DRIVER_ERROR_NAMES: ReadonlySet<string> = new Set([
   'CaptureExceedsSurface',
   'ScreenshotNotComposited',
   'CdpAttachFailedError',
+  // An observe tool reached a primitive that acts on the page: always our defect.
+  'ObserveTierInputError',
 ]);
 
 export const browserDriverReporter = createChokepointReporter('browser_driver', {
@@ -368,6 +391,12 @@ export interface WithGuestOptions {
   selector: ResolveTargetSelector;
   capability: BrowserCapability;
   config: ResolvedBrowserAutomationConfig;
+  /**
+   * How long to queue for the guest before refusing with `pane-busy`. Defaults
+   * to `GUEST_DRIVE_WAIT_TIMEOUT_MS`. `kangentic_browser_wait` passes what is
+   * left of its own deadline, so a poll queued late cannot carry the call past it.
+   */
+  lockWaitMs?: number;
 }
 
 /**
@@ -470,11 +499,16 @@ export async function withGuest<T>(
   ensureFocusEmulation(webContents);
 
   // Passkeys go to a virtual authenticator while the agent controls the guest.
-  // Marked on EVERY call, so a guest the person took back is covered again from
-  // the agent's next call, and awaited so a `navigate` never loads unarmed. It
-  // resolves at once after the first call. See `passkey-guard.ts`.
-  markAgentControl(target.entry.projectId, target.entry.taskId);
-  await armAttachedGuest(webContents, 'drive');
+  // Marked on every call that takes the pane, so a guest the person took back is
+  // covered again from the agent's next drive, and awaited so a `navigate` never
+  // loads unarmed. It resolves at once after the first call. An observe call
+  // leaves the pane to the user, so it neither marks nor arms: the user signing
+  // in while the agent waits must reach their own passkeys. See `passkey-guard.ts`.
+  const takesPane = capabilityTakesPane(options.capability);
+  if (takesPane) {
+    markAgentControl(target.entry.projectId, target.entry.taskId);
+    await armAttachedGuest(webContents, 'drive');
+  }
 
   // Serialize from here down, so only ONE drive touches this guest at a time.
   // Taken AFTER resolution and the compositing precondition, so a call refused
@@ -484,10 +518,13 @@ export async function withGuest<T>(
   //
   // Inside the lock, `beginAgentInput` announces the drive so the pane can put
   // the user's keyboard focus back if Chromium moved it (see
-  // `.claude/rules/agent-driven-focus.md`). Deliberately fired for EVERY
-  // capability tier, not just `interact` and `eval`: `observe` dispatches no
-  // input today, but a tier list here would go stale the first time a new
-  // primitive lands, and the cost is one IPC push per tool call.
+  // `.claude/rules/agent-driven-focus.md`). Only for a tier that takes the pane:
+  // an `observe` call announces nothing, so the pane stays the user's. It used
+  // to fire for every tier on the argument that a tier list would go stale once
+  // a new primitive landed. The body now runs under its tier
+  // (`runWithDriveTier`), and every primitive that acts on the page refuses to
+  // run under `observe`, so a stale list fails loudly instead of locking out a
+  // user mid sign-in.
   //
   // The announcement is INSIDE the lock, not around it: a call that is still
   // queued has not begun driving, so announcing it would light the pane up and
@@ -519,7 +556,7 @@ export async function withGuest<T>(
   try {
     return await withGuestDriveLock(webContents.id, async () => {
       startedAt = Date.now();
-      beginAgentInput(webContents);
+      if (takesPane) beginAgentInput(webContents);
       try {
         // NOT DONE HERE: taking the guest's keyboard focus.
         //
@@ -546,7 +583,7 @@ export async function withGuest<T>(
         // couple a product decision to a Chromium implementation detail; the
         // registry already knows, so it says. Existing one-argument callbacks
         // are assignable, so this costs no call site.
-        const data = await fn(webContents, target.entry);
+        const data = await runWithDriveTier(options.capability, () => fn(webContents, target.entry));
         report('ok');
         return { ok: true, data } as DriverResult<T>;
       } catch (error) {
@@ -600,9 +637,9 @@ export async function withGuest<T>(
       } finally {
         // `finally`, so a throwing tool still ends the guard. A guard that never ends
         // would keep restoring focus out of the pane for the rest of the session.
-        endAgentInput(webContents);
+        if (takesPane) endAgentInput(webContents);
       }
-    });
+    }, options.lockWaitMs);
   } catch (error) {
     // Only a failure to ACQUIRE lands here - the body above never rethrows.
     // `pane-busy` is its own kind rather than a `driver-error` so the agent can
