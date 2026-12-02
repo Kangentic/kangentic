@@ -325,6 +325,8 @@ test.describe('Completed task: Changes tab over a landed range', () => {
       }
       // No working tree, so no Working / Staged / Branch.
       await expect(panel.locator('[data-testid="changes-scope-select"]')).toHaveCount(0);
+      // The task has no worktree but is completed, so the panel does not claim to show the project folder.
+      await expect(panel.locator('[data-testid="changes-project-folder"]')).toHaveCount(0);
 
       // History arrives open with the task's commits, counted for the task.
       const historyToggle = panel.locator('[data-testid="changes-history-toggle"]');
