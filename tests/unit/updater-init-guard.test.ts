@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
     // The release history's GitHub fetch, and the idle clock Automatic updates reads.
     net: { fetch: vi.fn() },
     powerMonitor: { getSystemIdleTime: vi.fn() },
+    // Electron's own updater (Squirrel.Mac), whose update-downloaded ends a
+    // block for disk space on macOS.
+    autoUpdater: { on: vi.fn() },
   },
   historyReport: vi.fn(),
   autoUpdaterMock: {
@@ -112,6 +115,7 @@ describe('initUpdater manifest guard', () => {
     mocks.electronMock.app.isPackaged = true;
     mocks.electronMock.ipcMain.handle.mockReset();
     mocks.autoUpdaterMock.on.mockReset();
+    mocks.electronMock.autoUpdater.on.mockReset();
     mocks.autoUpdaterMock.checkForUpdates.mockReset();
     mocks.autoUpdaterMock.autoDownload = true;
     mocks.autoUpdaterMock.autoInstallOnAppQuit = false;
@@ -334,6 +338,7 @@ describe('initUpdater on Linux', () => {
     mocks.electronMock.app.isPackaged = true;
     mocks.electronMock.ipcMain.handle.mockReset();
     mocks.autoUpdaterMock.on.mockReset();
+    mocks.electronMock.autoUpdater.on.mockReset();
     mocks.autoUpdaterMock.checkForUpdates.mockReset();
     mocks.autoUpdaterMock.autoDownload = true;
     mocks.autoUpdaterMock.autoInstallOnAppQuit = false;
@@ -462,6 +467,7 @@ describe('the Updates page flow', () => {
     mocks.electronMock.powerMonitor.getSystemIdleTime.mockReset();
     mocks.historyReport.mockReset();
     mocks.autoUpdaterMock.on.mockReset();
+    mocks.electronMock.autoUpdater.on.mockReset();
     mocks.autoUpdaterMock.checkForUpdates.mockReset();
     mocks.autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined);
     mocks.autoUpdaterMock.downloadUpdate.mockReset();
@@ -640,6 +646,210 @@ describe('the Updates page flow', () => {
       consoleLogSpy.mockRestore();
       consoleErrorSpy.mockRestore();
     }
+  });
+
+  // DESKTOP-6P: a full disk can clear, unlike every other block, so the scheduled
+  // check hands the update to Squirrel again and the install goes ahead once it fits.
+  describe('a block for disk space', () => {
+    const DITTO_OUT_OF_SPACE = 'ditto: /Users/dev/Library/Caches/com.kangentic.app.ShipIt/update.4kPqZ2/Kangentic.app/Contents/Info.plist:'
+      + ' No space left on device\nditto: Couldn’t read pkzip signature.';
+
+    function nativeListenerFor(event: string): () => void {
+      const call = mocks.electronMock.autoUpdater.on.mock.calls.find((entry) => entry[0] === event);
+      if (!call) throw new Error(`native ${event} handler was not registered`);
+      return call[1] as () => void;
+    }
+
+    /** Init on `platform` with the console quiet and no timers; `restore` puts the console back. */
+    async function initQuietly(platform: NodeJS.Platform, autoUpdateEnabled: boolean) {
+      const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      const updater = await import('../../src/main/updater');
+      updater.initUpdater(fakeWindow, { isAutoUpdateEnabled: () => autoUpdateEnabled, agents: new FakeAgents() });
+      updater.stopUpdaterTimers();
+      mocks.autoUpdaterMock.downloadUpdate.mockReset();
+      mocks.autoUpdaterMock.downloadUpdate.mockResolvedValue(undefined);
+      return {
+        updater,
+        restore: () => {
+          consoleLogSpy.mockRestore();
+          consoleErrorSpy.mockRestore();
+        },
+      };
+    }
+
+    /** Init, download 9.9.9, then fail its unpack for disk space. */
+    async function initBlockedForDiskSpace(platform: NodeJS.Platform, autoUpdateEnabled: boolean) {
+      const setup = await initQuietly(platform, autoUpdateEnabled);
+      fireDownloaded('9.9.9');
+      listenerFor('error')(new Error(DITTO_OUT_OF_SPACE));
+      expect(setup.updater.getUpdateStatus()).toMatchObject({
+        phase: 'blocked',
+        blocked: { message: 'Free up disk space to install this update.' },
+      });
+      return setup;
+    }
+
+    it('on a Mac that unpacks on download, retries on the next check and installs once Squirrel unpacked it', async () => {
+      const { updater, restore } = await initBlockedForDiskSpace('darwin', true);
+      try {
+        // Restart to update cannot work yet.
+        ipcHandler(IPC.UPDATE_INSTALL)();
+        expect(mocks.autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
+
+        // The scheduled check finds the same version and hands it to Squirrel again.
+        listenerFor('update-available')({ version: '9.9.9' });
+        expect(mocks.autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(1);
+        // electron-updater re-dispatches before Squirrel unpacks: still blocked.
+        fireDownloaded('9.9.9');
+        expect(updater.getUpdateStatus().phase).toBe('blocked');
+
+        // Squirrel unpacked it.
+        nativeListenerFor('update-downloaded')();
+        expect(updater.getUpdateStatus()).toMatchObject({ phase: 'ready', blocked: undefined });
+        ipcHandler(IPC.UPDATE_INSTALL)();
+        expect(mocks.autoUpdaterMock.quitAndInstall).toHaveBeenCalledWith(true, true);
+      } finally {
+        restore();
+      }
+    });
+
+    it.each<[string, NodeJS.Platform, boolean]>([
+      ['a Mac that unpacks on the Restart click', 'darwin', false],
+      ['Windows, after a cached download', 'win32', true],
+    ])('on %s, a re-dispatched download ends the block and Restart installs', async (_label, platform, autoUpdateEnabled) => {
+      const { updater, restore } = await initBlockedForDiskSpace(platform, autoUpdateEnabled);
+      try {
+        listenerFor('update-available')({ version: '9.9.9' });
+        expect(mocks.autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(1);
+        fireDownloaded('9.9.9');
+        expect(updater.getUpdateStatus()).toMatchObject({ phase: 'ready', blocked: undefined });
+
+        ipcHandler(IPC.UPDATE_INSTALL)();
+        expect(mocks.autoUpdaterMock.quitAndInstall).toHaveBeenCalledWith(true, true);
+      } finally {
+        restore();
+      }
+    });
+
+    it('on Windows, where the download write itself fails, stays blocked through the next check and installs once one finishes', async () => {
+      const { updater, restore } = await initQuietly('win32', true);
+      try {
+        mocks.trackEventMock.mockClear();
+        const writeFailed = Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+
+        listenerFor('update-available')({ version: '9.9.9' });
+        listenerFor('error')(writeFailed);
+        expect(updater.getUpdateStatus()).toMatchObject({
+          phase: 'blocked',
+          blocked: { message: 'Free up disk space to install this update.' },
+        });
+
+        // Nothing downloaded, so the next check takes the normal download path,
+        // which leaves a blocked status as it is, and the disk is still full.
+        listenerFor('checking-for-update')();
+        listenerFor('update-available')({ version: '9.9.9' });
+        listenerFor('error')(writeFailed);
+        await Promise.resolve();
+        expect(updater.getUpdateStatus()).toMatchObject({
+          phase: 'blocked',
+          blocked: { message: 'Free up disk space to install this update.' },
+        });
+        expect(mocks.trackEventMock).toHaveBeenCalledTimes(1);
+
+        fireDownloaded('9.9.9');
+        expect(updater.getUpdateStatus()).toMatchObject({ phase: 'ready', blocked: undefined });
+        ipcHandler(IPC.UPDATE_INSTALL)();
+        expect(mocks.autoUpdaterMock.quitAndInstall).toHaveBeenCalledWith(true, true);
+      } finally {
+        restore();
+      }
+    });
+
+    it('stays blocked, counted once, while the retry still finds the disk full', async () => {
+      const { updater, restore } = await initBlockedForDiskSpace('darwin', true);
+      try {
+        mocks.trackEventMock.mockClear();
+        listenerFor('update-available')({ version: '9.9.9' });
+        fireDownloaded('9.9.9');
+        listenerFor('error')(new Error(DITTO_OUT_OF_SPACE));
+
+        expect(updater.getUpdateStatus().phase).toBe('blocked');
+        expect(mocks.trackEventMock).not.toHaveBeenCalled();
+      } finally {
+        restore();
+      }
+    });
+
+    it('on a Mac, a Squirrel unpack does not clear a block that is not for disk space', async () => {
+      const { updater, restore } = await initQuietly('darwin', true);
+      try {
+        fireDownloaded('9.9.9');
+        listenerFor('error')(new Error(READ_ONLY_ERROR_TEXT));
+        const blockedStatus = updater.getUpdateStatus();
+        expect(blockedStatus.phase).toBe('blocked');
+        expect(blockedStatus.blocked?.message).not.toBe('Free up disk space to install this update.');
+
+        nativeListenerFor('update-downloaded')();
+        expect(updater.getUpdateStatus()).toMatchObject({
+          phase: 'blocked',
+          blocked: { message: blockedStatus.blocked?.message },
+        });
+      } finally {
+        restore();
+      }
+    });
+
+    it.each<NodeJS.Platform>(['win32', 'linux'])('on %s, never listens for Squirrel unpacking the update', async (platform) => {
+      const { restore } = await initQuietly(platform, true);
+      try {
+        const nativeEvents = mocks.electronMock.autoUpdater.on.mock.calls.map((entry) => entry[0]);
+        expect(nativeEvents).not.toContain('update-downloaded');
+      } finally {
+        restore();
+      }
+    });
+
+    it('downloads a newer version found while blocked for disk space, and counts a full disk again once it lands', async () => {
+      const { updater, restore } = await initBlockedForDiskSpace('win32', true);
+      try {
+        listenerFor('update-available')({ version: '9.9.10' });
+        expect(mocks.autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(1);
+        expect(updater.getUpdateStatus()).toMatchObject({ phase: 'blocked', version: '9.9.9' });
+
+        fireDownloaded('9.9.10');
+        expect(updater.getUpdateStatus()).toMatchObject({ phase: 'ready', version: '9.9.10', blocked: undefined });
+
+        // The block ended, so a full disk is a new episode and is counted.
+        mocks.trackEventMock.mockClear();
+        listenerFor('error')(new Error(DITTO_OUT_OF_SPACE));
+        expect(mocks.trackEventMock).toHaveBeenCalledTimes(1);
+      } finally {
+        restore();
+      }
+    });
+
+    it('swallows the rejection of the retry, since the error handler already classified it', async () => {
+      const { updater, restore } = await initBlockedForDiskSpace('darwin', true);
+      try {
+        // A mock that returns a real rejected promise cannot show this: vitest attaches
+        // its own handler to every returned promise, so the rejection is never unhandled.
+        // This stand-in has no `then`, so only the updater's own `.catch` can handle it.
+        const catchHandlerRegistered = vi.fn();
+        mocks.autoUpdaterMock.downloadUpdate.mockReturnValue({ catch: catchHandlerRegistered });
+
+        listenerFor('update-available')({ version: '9.9.9' });
+        expect(mocks.autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(catchHandlerRegistered).toHaveBeenCalledTimes(1);
+        expect(catchHandlerRegistered).toHaveBeenCalledWith(expect.any(Function));
+        expect(updater.getUpdateStatus().phase).toBe('blocked');
+      } finally {
+        restore();
+      }
+    });
   });
 
   it('shows a check, then up to date, without drawing over an update that is ready', async () => {

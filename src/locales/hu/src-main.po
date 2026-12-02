@@ -205,6 +205,11 @@ msgstr "Töltse le újra a Kangenticet, hogy naprakész maradjon."
 msgid "Free system memory (commit) at the time: {remainingMb} MB."
 msgstr "Szabad rendszermemória (commit) akkor: {remainingMb} MB."
 
+#: src/main/updater.ts
+#, fuzzy
+msgid "Free up disk space to install this update."
+msgstr "Szabadítson fel lemezterületet a frissítés telepítéséhez."
+
 #: src/main/boards/adapters/gitlab/oauth.ts
 #, fuzzy
 msgctxt "GitLab sign-in browser page"

@@ -26,10 +26,14 @@
  *          is the user's own answer and says nothing.
  *       5. isReadOnlyVolumeError - trackEvent YES, reportHandledError NO, PLUS one
  *          blocked status. The same split again for the macOS install path
- *          (DESKTOP-1A), and one of five branches in the handler that say anything to
+ *          (DESKTOP-1A), and one of six branches in the handler that say anything to
  *          the user: an app running from a read-only volume never updates again,
  *          silently, until someone moves it. It is state, not a notice, so a
  *          condition every 15-minute check rediscovers only sets the same status again.
+ *      5b. isNoSpaceError - trackEvent YES (once per episode), reportHandledError NO,
+ *          PLUS the blocked status. Squirrel.Mac's unpack, or a Node download write,
+ *          ran out of disk (DESKTOP-6P). A repeat while still blocked for it is not
+ *          counted again; how the block ends is in updater-init-guard.test.ts.
  *       6. isPackageManagerMissingError - trackEvent YES, reportHandledError NO, PLUS the
  *          same blocked status, whose body is the error's own text. A .deb install
  *          on a host with neither dpkg nor apt (DESKTOP-R's second failure shape) refuses
@@ -672,6 +676,66 @@ describe("autoUpdater.on('error') listener", () => {
     // because the install silently never updates again until someone acts. The
     // Updates page header shows the one move that fixes it.
     expect(blockedMessages()).toEqual(['Move Kangentic to Applications to keep it updated.']);
+
+    consoleLogSpy.mockRestore();
+  });
+
+  // DESKTOP-6P: Squirrel.Mac's unpack ran out of room. It was filed as a defect
+  // and the page kept offering a Restart to update that did nothing.
+  const NO_SPACE_TEXT = 'Free up disk space to install this update.';
+  const dittoOutOfSpace = (): Error => makeError(
+    'ditto: /Users/dev/Library/Caches/com.kangentic.app.ShipIt/update.4kPqZ2/Kangentic.app/Contents/Info.plist:'
+      + ' No space left on device\nditto: Couldn’t read pkzip signature.',
+  );
+
+  it('counts a full disk but does NOT report it, and shows it as blocked', () => {
+    const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    mocks.sanitizeErrorMessage.mockReturnValue('sanitized full disk');
+
+    getRegisteredListener('error')(dittoOutOfSpace());
+
+    expect(mocks.trackEvent).toHaveBeenCalledTimes(1);
+    expect(mocks.trackEvent).toHaveBeenCalledWith('app_error', {
+      source: 'updater',
+      message: 'sanitized full disk',
+    });
+    expect(mocks.reportHandledError).not.toHaveBeenCalled();
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining('[UPDATER] Counting but not reporting a full disk:'),
+      expect.any(String),
+    );
+    expect(getUpdateStatus()).toMatchObject({ phase: 'blocked', blocked: { message: NO_SPACE_TEXT } });
+
+    consoleLogSpy.mockRestore();
+  });
+
+  it('counts one full disk once, though electron-updater dispatches it twice', () => {
+    const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errorListener = getRegisteredListener('error');
+
+    // MacUpdater re-emits Squirrel's error, then the download's rejection
+    // dispatches it again. A Node write on Windows carries ENOSPC instead.
+    errorListener(dittoOutOfSpace());
+    errorListener(dittoOutOfSpace());
+    errorListener(makeError('write failed', 'ENOSPC'));
+
+    expect(mocks.trackEvent).toHaveBeenCalledTimes(1);
+    expect(mocks.reportHandledError).not.toHaveBeenCalled();
+    expect(blockedMessages()).toEqual([NO_SPACE_TEXT]);
+
+    consoleLogSpy.mockRestore();
+  });
+
+  it('counts a full disk again once a different cause replaced it', () => {
+    const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errorListener = getRegisteredListener('error');
+
+    errorListener(dittoOutOfSpace());
+    errorListener(makeError('Cannot update while running on a read-only volume.'));
+    errorListener(dittoOutOfSpace());
+
+    expect(mocks.trackEvent).toHaveBeenCalledTimes(3);
+    expect(getUpdateStatus().blocked?.message).toBe(NO_SPACE_TEXT);
 
     consoleLogSpy.mockRestore();
   });
