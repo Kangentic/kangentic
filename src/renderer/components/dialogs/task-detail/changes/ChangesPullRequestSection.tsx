@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Check, CircleX, ExternalLink, GitMergeConflict, LoaderCircle, Send } from 'lucide-react';
+import { Check, CircleX, Clock, ExternalLink, GitMergeConflict, LoaderCircle, Send } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { Tooltip } from '../../../Tooltip';
@@ -68,11 +68,13 @@ function CheckRow({ check, glyph }: { check: PRCheck; glyph: ReactNode }) {
  * The section header's check progress, shown while nothing needs fixing:
  * passed of total (skipped checks count in neither), drawn in CountBadge's
  * tinted-pill fill and edge but not through CountBadge, which takes a number,
- * not a glyph and a ratio. One glyph says the result without colour: a spinner
- * while checks run and none failed, a cross the moment any fails (even
- * mid-run), a check when all passed.
+ * not a glyph and a ratio. One glyph says the result without colour: a cross
+ * the moment any check fails (even mid-run), a check when all passed, and while
+ * checks run, a spinner or a clock. It spins only while the section is
+ * collapsed: open, the running rows below it spin, and one spinner on screen is
+ * enough. The clock is the spinner's width, so the badge never shifts on toggle.
  */
-export function ChecksProgressBadge({ checks }: { checks: PRCheck[] }) {
+export function ChecksProgressBadge({ checks, open }: { checks: PRCheck[]; open: boolean }) {
   const counted = checks.filter((check) => check.status !== 'skipped');
   if (counted.length === 0) return null;
   const passed = counted.filter((check) => check.status === 'passed').length;
@@ -80,6 +82,9 @@ export function ChecksProgressBadge({ checks }: { checks: PRCheck[] }) {
   const pending = counted.some((check) => check.status === 'pending');
   const tone = failed ? 'text-red-400' : pending ? 'text-fg-muted' : 'text-green-400';
   const state = failed ? 'failed' : pending ? 'pending' : 'passed';
+  const pendingGlyph = open
+    ? <Clock size={10} className="flex-shrink-0" aria-hidden="true" />
+    : <LoaderCircle size={10} className="flex-shrink-0 animate-spin" aria-hidden="true" />;
   return (
     <span
       className={`inline-flex h-[18px] flex-shrink-0 items-center gap-[3px] rounded-full border px-1.5 text-[11px] font-semibold leading-none tabular-nums select-none ${tone}`}
@@ -90,7 +95,7 @@ export function ChecksProgressBadge({ checks }: { checks: PRCheck[] }) {
       {failed
         ? <CircleX size={10} className="flex-shrink-0" aria-hidden="true" />
         : pending
-          ? <LoaderCircle size={10} className="flex-shrink-0 animate-spin" aria-hidden="true" />
+          ? pendingGlyph
           : <Check size={10} className="flex-shrink-0" aria-hidden="true" />}
       <span className="[text-box:trim-both_cap_alphabetic]">{passed}/{counted.length}</span>
     </span>
@@ -150,7 +155,7 @@ export function ChangesPullRequestSection({ task, checks, open, onToggle, sendin
           </span>
           <span className="sr-only">{t`${plural(prFixes, { one: '# problem on the PR', other: '# problems on the PR' })}`}</span>
         </>
-      ) : <ChecksProgressBadge checks={all} />}
+      ) : <ChecksProgressBadge checks={all} open={open} />}
       actions={task.pr_url ? (
         <PrOpenButton
           prUrl={task.pr_url}
