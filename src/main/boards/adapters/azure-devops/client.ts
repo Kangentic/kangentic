@@ -267,19 +267,9 @@ export class AzProjectNotFoundError extends UserConfigurationError {
  * `permission` alternative, or a missing repo reads as an auth failure.
  */
 function classifyAzError(error: unknown): 'unavailable' | 'transient' | 'not-found' {
-  // THIS MODULE's own failure to read az's answer, not a failure az reported:
-  // empty or non-JSON stdout throws SyntaxError out of `JSON.parse`, and a
-  // projected field that is not the string this code assumes throws TypeError
-  // out of `stripRefsHeads`. Such an error carries neither `stderr` nor `code`,
-  // so every pattern below misses it and the not-found default would report
-  // that the PR simply is not there. That is a CLEAN MISS from an owning,
-  // capable connector, which is exactly what makes `pr-linking.ts` CLEAR the
-  // task's PR link - and `resolveFailed` cannot catch it, because the throw is
-  // absorbed here and never escapes the ladder. An answer we could not read is
-  // "could not check", so it degrades instead. Kept ahead of every pattern
-  // below: the message is our own text, so matching it against az's vocabulary
-  // is meaningless.
-  if (error instanceof SyntaxError || error instanceof TypeError) return 'unavailable';
+  // This classifies az's own answer. An answer this module could not read (a
+  // SyntaxError from `JSON.parse`, a TypeError from `stripRefsHeads`) never
+  // reaches it on a PR read: `azReadFailureToThrow` takes those first.
   const failure = error as { message?: string; stderr?: string; code?: string; killed?: boolean };
   const text = `${failure.message ?? ''}\n${failure.stderr ?? ''}`;
   // execFile kills on timeout (killed=true / ETIMEDOUT) -> transient.
@@ -323,11 +313,6 @@ function createPrAzErrorToThrow(error: unknown): Error {
 /** Map a classified az failure to the throw the resolvers use (null = swallow as not-found). */
 function azErrorToThrow(error: unknown): AzUnavailableError | AzTransientError | null {
   const message = error instanceof Error ? error.message : String(error);
-  // See the head of classifyAzError. This degrades exactly like an unavailable
-  // CLI, but the remedy is not `az login`, so the message must not say so.
-  if (error instanceof SyntaxError || error instanceof TypeError) {
-    return new AzUnavailableError(`Could not read the Azure DevOps CLI response for this PR lookup.\n${message}`);
-  }
   switch (classifyAzError(error)) {
     case 'unavailable':
       return new AzUnavailableError(`Azure CLI unavailable for PR lookup. Check: az login, az extension add --name azure-devops\n${message}`);
@@ -336,6 +321,33 @@ function azErrorToThrow(error: unknown): AzUnavailableError | AzTransientError |
     default:
       return null;
   }
+}
+
+/**
+ * What a PR read throws when az's answer was unreadable. Fixed: the `SyntaxError` behind it
+ * quotes az's output, and this message reaches the Refresh PR toast and an agent's paste.
+ */
+const AZ_OUTPUT_UNREADABLE = 'The Azure DevOps CLI answered with output Kangentic could not read. Try again.';
+
+/**
+ * The throw for a failed PR read (null = az ran cleanly and found nothing).
+ *
+ * What az never said comes first: empty or non-JSON stdout throws SyntaxError out of
+ * `JSON.parse`, and a projected field that is not the string this code assumes throws
+ * TypeError out of `stripRefsHeads`. Such an error carries neither `stderr` nor `code`, so
+ * `classifyAzError`'s not-found default would call it a CLEAN MISS from an owning, capable
+ * connector, which is exactly what makes `pr-linking.ts` CLEAR the task's PR link. It is
+ * reported (`unclassified-defect.ts`) and thrown as transient, the "could not check" the
+ * GitHub client gives the same failure, so the link stays. Then az's own failure classifies
+ * as before. `output` is the stdout the read tried to parse, when it got that far.
+ */
+function azReadFailureToThrow(
+  error: unknown,
+  stage: string,
+  output?: string,
+): AzUnavailableError | AzTransientError | null {
+  if (reportUnclassifiedDefect(error, 'azure_devops', stage, output)) return new AzTransientError(AZ_OUTPUT_UNREADABLE);
+  return azErrorToThrow(error);
 }
 
 /** The fields of a failed exec that the import classifier reads, checked rather than cast. */
@@ -891,8 +903,9 @@ export class AzureDevOpsImporter {
     // option-shaped ref rejection in worktree-head.ts.
     if (!sourceBranch || sourceBranch.startsWith('-')) return [];
     await this.requireAz();
+    let stdout: string | undefined;
     try {
-      const { stdout } = await execAz(
+      ({ stdout } = await execAz(
         [
           'repos', 'pr', 'list',
           '--organization', azureOrgUrl(organization),
@@ -905,13 +918,11 @@ export class AzureDevOpsImporter {
           '--query', `[].${AZ_PR_FIELDS}`,
         ],
         { timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
-      );
+      ));
       return parseAzurePrList(stdout);
     } catch (error) {
-      const toThrow = azErrorToThrow(error);
+      const toThrow = azReadFailureToThrow(error, 'pr_by_branch', stdout);
       if (toThrow) throw toThrow;
-      // Unless az never said it: output that will not parse, or a throw of ours.
-      reportUnclassifiedDefect(error, 'azure_devops', 'pr_by_branch');
       return [];
     }
   }
@@ -923,8 +934,9 @@ export class AzureDevOpsImporter {
    */
   async resolvePRByNumber(organization: string, prNumber: number): Promise<AzurePrItem | null> {
     await this.requireAz();
+    let stdout: string | undefined;
     try {
-      const { stdout } = await execAz(
+      ({ stdout } = await execAz(
         [
           'repos', 'pr', 'show',
           '--organization', azureOrgUrl(organization),
@@ -934,13 +946,12 @@ export class AzureDevOpsImporter {
           '--query', AZ_PR_FIELDS,
         ],
         { timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
-      );
+      ));
       const parsed = JSON.parse(stdout) as AzurePrRaw | null;
       return parsed ? normalizeAzurePr(parsed) : null;
     } catch (error) {
-      const toThrow = azErrorToThrow(error);
+      const toThrow = azReadFailureToThrow(error, 'pr_by_number', stdout);
       if (toThrow) throw toThrow;
-      reportUnclassifiedDefect(error, 'azure_devops', 'pr_by_number');
       return null;
     }
   }
@@ -1102,9 +1113,9 @@ export class AzureDevOpsImporter {
       );
       return stdout;
     } catch (error) {
-      const toThrow = azErrorToThrow(error);
+      // Raw text, so nothing here parses: only a throw of ours is never az's answer.
+      const toThrow = azReadFailureToThrow(error, 'build_read');
       if (toThrow) throw toThrow;
-      reportUnclassifiedDefect(error, 'azure_devops', 'build_read');
       return null;
     }
   }
@@ -1137,8 +1148,9 @@ export class AzureDevOpsImporter {
       `${azureOrgUrl(organization)}/${encodeURIComponent(project)}` +
       `/_apis/git/repositories/${encodeURIComponent(repository)}/pullrequestquery?api-version=7.0`;
     const body = JSON.stringify({ queries: [{ type: 'commit', items: [commitSha] }] });
+    let stdout: string | undefined;
     try {
-      const { stdout } = await execAz(
+      ({ stdout } = await execAz(
         [
           'rest', '--method', 'post',
           '--resource', AZURE_DEVOPS_RESOURCE_ID,
@@ -1151,12 +1163,11 @@ export class AzureDevOpsImporter {
           '--query', `results[0].*[][].${AZ_PR_FIELDS_NO_FORK}`,
         ],
         { timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
-      );
+      ));
       return parseAzurePrList(stdout);
     } catch (error) {
-      const toThrow = azErrorToThrow(error);
+      const toThrow = azReadFailureToThrow(error, 'pr_by_commit', stdout);
       if (toThrow) throw toThrow;
-      reportUnclassifiedDefect(error, 'azure_devops', 'pr_by_commit');
       return [];
     }
   }

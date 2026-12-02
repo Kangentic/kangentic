@@ -1,5 +1,6 @@
 import which from 'which';
 import { execFileAsync } from '../../../utility-process/off-main-exec';
+import { childProcessEnv } from '../../../shared/child-env';
 import type { ExternalIssue } from '../../../../shared/types';
 import {
   type DownloadedAttachment,
@@ -48,6 +49,32 @@ interface GitHubProjectItemRaw {
 }
 
 const COMMAND_TIMEOUT = 15_000;
+
+/**
+ * Variables that make gh write terminal output into a pipe. With either set,
+ * gh colors `--json` output, which no reader here can parse, so every PR read
+ * fails until the variable goes (measured with `GH_FORCE_TTY=1`, Sentry
+ * DESKTOP-6J). Matched case-insensitively, as Windows names are.
+ */
+const GH_TERMINAL_OUTPUT_ENV_KEYS: ReadonlySet<string> = new Set(['GH_FORCE_TTY', 'CLICOLOR_FORCE']);
+
+/** Main's environment for gh, without the variables that make it color piped output. */
+function ghChildEnv(): Record<string, string> {
+  const environment = childProcessEnv();
+  for (const key of Object.keys(environment)) {
+    if (GH_TERMINAL_OUTPUT_ENV_KEYS.has(key.toUpperCase())) delete environment[key];
+  }
+  return environment;
+}
+
+/** Every gh run in this file: `execFileAsync` with gh's environment. */
+function execGh(
+  ghPath: string,
+  args: string[],
+  options: { cwd?: string; timeout: number; maxBuffer?: number },
+): Promise<{ stdout: string; stderr: string }> {
+  return execFileAsync(ghPath, args, { ...options, env: ghChildEnv() });
+}
 
 /**
  * GitHub's raw mergeability vocabularies, as `gh pr list --json` renders them.
@@ -500,6 +527,31 @@ function ghErrorToThrow(error: unknown): GhUnavailableError | GhTransientError |
 }
 
 /**
+ * What a PR read throws when gh's answer was unreadable. Fixed: the `SyntaxError` behind it
+ * quotes gh's output, and this message reaches the Refresh PR toast and an agent's paste.
+ */
+const GH_OUTPUT_UNREADABLE = 'The GitHub CLI answered with output Kangentic could not read. Try again.';
+
+/**
+ * The throw for a failed PR read (null = gh ran cleanly and found nothing). What gh never
+ * said (output that will not parse, a throw of this client's own) is reported, then thrown as
+ * transient, so the linker keeps the task's link rather than reading it as "no PR"
+ * (`unclassified-defect.ts`). It is taken FIRST: `ghErrorToThrow` matches words like "login"
+ * and "network" in the error's message, and a `SyntaxError`'s message quotes gh's output, so
+ * output that happened to say one read as a signed-out gh and carried the output into the
+ * thrown message. Then gh's own failure classifies as before. `output` is the stdout the read
+ * tried to parse, when it got that far.
+ */
+function ghReadFailureToThrow(
+  error: unknown,
+  stage: string,
+  output?: string,
+): GhUnavailableError | GhTransientError | null {
+  if (reportUnclassifiedDefect(error, 'github', stage, output)) return new GhTransientError(GH_OUTPUT_UNREADABLE);
+  return ghErrorToThrow(error);
+}
+
+/**
  * gh's own words for a refused sign-in: a 401, a signed-out gh, or a token
  * missing a scope. Read only on the import path; see `importGhErrorToThrow`.
  */
@@ -566,7 +618,7 @@ function importGhErrorToThrow(error: unknown): unknown {
 }
 
 /**
- * `execFileAsync` for the import fetch: a gh failure leaves as the classified
+ * `execGh` for the import fetch: a gh failure leaves as the classified
  * throw. Wraps the exec only, so a `JSON.parse` failure on gh's output still
  * reaches the reporter.
  */
@@ -576,7 +628,7 @@ async function execGhForImport(
   options: { timeout: number },
 ): Promise<{ stdout: string; stderr: string }> {
   try {
-    return await execFileAsync(ghPath, args, options);
+    return await execGh(ghPath, args, options);
   } catch (error: unknown) {
     throw importGhErrorToThrow(error);
   }
@@ -689,7 +741,7 @@ export class GitHubImporter {
       return { authenticated: false, error: 'gh CLI not found. Install it from https://cli.github.com' };
     }
     try {
-      await execFileAsync(ghPath, ['auth', 'status'], { timeout: COMMAND_TIMEOUT });
+      await execGh(ghPath, ['auth', 'status'], { timeout: COMMAND_TIMEOUT });
       return { authenticated: true };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -702,15 +754,17 @@ export class GitHubImporter {
    * inside the repo/worktree at `cwd` so `gh` auto-detects the owner/repo.
    *
    * Returns the raw list (caller disambiguates). Throws GhUnavailableError when
-   * gh is missing/unauthenticated; returns [] when the query runs but finds no PR.
+   * gh is missing/unauthenticated, GhTransientError when gh failed transiently or
+   * its answer could not be read; returns [] when the query runs but finds no PR.
    */
   async resolvePRByBranch(cwd: string, branchName: string): Promise<GhPrListItem[]> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
     }
+    let stdout: string | undefined;
     try {
-      const { stdout } = await execFileAsync(
+      ({ stdout } = await execGh(
         ghPath,
         [
           'pr', 'list',
@@ -720,16 +774,15 @@ export class GitHubImporter {
           '--limit', '30',
         ],
         { cwd, timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
-      );
+      ));
       const parsed = JSON.parse(stdout) as GhPrListItem[];
       return Array.isArray(parsed) ? parsed : [];
     } catch (error: unknown) {
-      // Auth/missing -> degrade to scraper; transient (network/5xx/timeout) ->
-      // preserve link; anything else is a genuine "no PR / not a gh repo" -> [].
-      const toThrow = ghErrorToThrow(error);
+      // Auth/missing -> degrade to scraper; transient (network/5xx/timeout) or an
+      // answer gh never gave (unparseable output, a throw of ours) -> preserve
+      // link; anything else is a genuine "no PR / not a gh repo" -> [].
+      const toThrow = ghReadFailureToThrow(error, 'pr_by_branch', stdout);
       if (toThrow) throw toThrow;
-      // Unless gh never said it: output that will not parse, or a throw of ours.
-      reportUnclassifiedDefect(error, 'github', 'pr_by_branch');
       return [];
     }
   }
@@ -738,7 +791,8 @@ export class GitHubImporter {
    * Resolve a single PR by its number via `gh pr view`. The exact, branch-independent
    * anchor used to refresh an already-linked PR's state.
    *
-   * Throws GhUnavailableError when gh is missing/unauthenticated; returns null when
+   * Throws GhUnavailableError when gh is missing/unauthenticated, GhTransientError
+   * when gh failed transiently or its answer could not be read; returns null when
    * the number no longer resolves (deleted/wrong repo).
    */
   async resolvePRByNumber(cwd: string, prNumber: number): Promise<GhPrListItem | null> {
@@ -746,45 +800,46 @@ export class GitHubImporter {
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
     }
+    let stdout: string | undefined;
     try {
-      const { stdout } = await execFileAsync(
+      ({ stdout } = await execGh(
         ghPath,
         [
           'pr', 'view', String(prNumber),
           '--json', PR_JSON_FIELDS,
         ],
         { cwd, timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
-      );
+      ));
       return JSON.parse(stdout) as GhPrListItem;
     } catch (error: unknown) {
-      const toThrow = ghErrorToThrow(error);
+      const toThrow = ghReadFailureToThrow(error, 'pr_by_number', stdout);
       if (toThrow) throw toThrow;
-      reportUnclassifiedDefect(error, 'github', 'pr_by_number');
       return null;
     }
   }
 
   /**
    * PR `prNumber`'s page and full check rollup, for the Checks list. Raw GitHub
-   * vocabulary; the PR connector normalizes it. Throws like `resolvePRByNumber`;
-   * null when the number no longer resolves.
+   * vocabulary; the PR connector normalizes it. Throws like `resolvePRByNumber`,
+   * so an answer that could not be read keeps the list the user last saw; null
+   * when the number no longer resolves.
    */
   async viewPullRequestChecks(cwd: string, prNumber: number): Promise<GhPrChecks | null> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
     }
+    let stdout: string | undefined;
     try {
-      const { stdout } = await execFileAsync(
+      ({ stdout } = await execGh(
         ghPath,
         ['pr', 'view', String(prNumber), '--json', 'url,statusCheckRollup'],
         { cwd, timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
-      );
+      ));
       return JSON.parse(stdout) as GhPrChecks;
     } catch (error: unknown) {
-      const toThrow = ghErrorToThrow(error);
+      const toThrow = ghReadFailureToThrow(error, 'pr_checks', stdout);
       if (toThrow) throw toThrow;
-      reportUnclassifiedDefect(error, 'github', 'pr_checks');
       return null;
     }
   }
@@ -807,7 +862,7 @@ export class GitHubImporter {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
     }
     try {
-      const { stdout } = await execFileAsync(
+      const { stdout } = await execGh(
         ghPath,
         [
           'pr', 'create',
@@ -832,7 +887,8 @@ export class GitHubImporter {
    * documents that it may name the step `UNKNOWN STEP` and return the whole job
    * log, so the caller keys on error markers, never step names. A failed job's
    * log runs to about 100 KB; the buffer and timeout leave room for far more.
-   * Null when gh cannot read it (expired logs, a job it cannot find).
+   * Null when gh cannot read it (expired logs, a job it cannot find). A throw of
+   * this client's own is reported and thrown as transient, like the PR reads.
    */
   async viewJobFailedLog(cwd: string, jobId: string): Promise<string | null> {
     const ghPath = await this.detect();
@@ -840,16 +896,16 @@ export class GitHubImporter {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
     }
     try {
-      const { stdout } = await execFileAsync(
+      const { stdout } = await execGh(
         ghPath,
         ['run', 'view', '--job', jobId, '--log-failed'],
         { cwd, timeout: JOB_LOG_TIMEOUT, maxBuffer: JOB_LOG_MAX_BUFFER },
       );
       return stdout;
     } catch (error: unknown) {
-      const toThrow = ghErrorToThrow(error);
+      // Raw text, so nothing here parses: only a throw of ours is never gh's answer.
+      const toThrow = ghReadFailureToThrow(error, 'job_log');
       if (toThrow) throw toThrow;
-      reportUnclassifiedDefect(error, 'github', 'job_log');
       return null;
     }
   }
@@ -875,7 +931,7 @@ export class GitHubImporter {
     const ghPath = await this.detect();
     if (!ghPath) return null;
     try {
-      const { stdout } = await execFileAsync(
+      const { stdout } = await execGh(
         ghPath,
         [
           'api', 'graphql',
@@ -917,7 +973,7 @@ export class GitHubImporter {
     const ghPath = await this.detect();
     if (!ghPath) return null;
     try {
-      const { stdout } = await execFileAsync(
+      const { stdout } = await execGh(
         ghPath,
         [
           'api', 'graphql',
@@ -954,7 +1010,7 @@ export class GitHubImporter {
     const ghPath = await this.detect();
     if (!ghPath) return null;
     try {
-      const { stdout } = await execFileAsync(
+      const { stdout } = await execGh(
         ghPath,
         ['api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(baseRefName)}?per_page=${BRANCH_RULES_PAGE_SIZE}`],
         { cwd, timeout: COMMAND_TIMEOUT },
@@ -982,7 +1038,7 @@ export class GitHubImporter {
     const ghPath = await this.detect();
     if (!ghPath) return null;
     try {
-      const { stdout } = await execFileAsync(
+      const { stdout } = await execGh(
         ghPath,
         ['api', `repos/{owner}/{repo}/rulesets/${rulesetId}`],
         { cwd, timeout: COMMAND_TIMEOUT },
@@ -1003,25 +1059,26 @@ export class GitHubImporter {
    * task's worktree has been reclaimed - an immutable anchor immune to branch renames.
    *
    * Returns the list normalized to GhPrListItem (caller disambiguates). Throws
-   * GhUnavailableError when gh is missing/unauthenticated; returns [] otherwise.
+   * GhUnavailableError when gh is missing/unauthenticated, GhTransientError when
+   * gh failed transiently or its answer could not be read; returns [] otherwise.
    */
   async resolvePRByCommit(cwd: string, commitSha: string): Promise<GhPrListItem[]> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
     }
+    let stdout: string | undefined;
     try {
-      const { stdout } = await execFileAsync(
+      ({ stdout } = await execGh(
         ghPath,
         ['api', `repos/{owner}/{repo}/commits/${commitSha}/pulls`],
         { cwd, timeout: COMMAND_TIMEOUT },
-      );
+      ));
       const parsed = JSON.parse(stdout) as GhCommitPullRaw[];
       return Array.isArray(parsed) ? parsed.map(normalizeCommitPull) : [];
     } catch (error: unknown) {
-      const toThrow = ghErrorToThrow(error);
+      const toThrow = ghReadFailureToThrow(error, 'pr_by_commit', stdout);
       if (toThrow) throw toThrow;
-      reportUnclassifiedDefect(error, 'github', 'pr_by_commit');
       return [];
     }
   }
@@ -1125,7 +1182,7 @@ export class GitHubImporter {
     if (!ghPath) return { hasScope: false, error: 'gh CLI not found' };
     try {
       // Try listing projects for current user - will fail if no project scope
-      await execFileAsync(ghPath, ['project', 'list', '--owner', '@me', '--limit', '1', '--format', 'json'], { timeout: COMMAND_TIMEOUT });
+      await execGh(ghPath, ['project', 'list', '--owner', '@me', '--limit', '1', '--format', 'json'], { timeout: COMMAND_TIMEOUT });
       return { hasScope: true };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);

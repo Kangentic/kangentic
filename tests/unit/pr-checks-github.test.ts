@@ -96,6 +96,13 @@ describe('GitHubImporter check reads (stubbed gh)', () => {
     await expect(new GitHubImporter().viewPullRequestChecks('/repo', 784)).resolves.toBeNull();
   });
 
+  // Null here reads as "this PR lists no checks" and replaced the list the user saw.
+  // A rejection keeps it, which is the Changes panel's failed-read path.
+  it('listing checks rejects as transient when gh answers with output that is not JSON', async () => {
+    state.respond = () => 'not json';
+    await expect(listPRChecks('/repo', 784)).rejects.toBeInstanceOf(PRResolverTransientError);
+  });
+
   it('viewJobFailedLog runs gh run view --job <id> --log-failed and returns the raw log', async () => {
     const raw = await new GitHubImporter().viewJobFailedLog('/repo', LOG_JOB_ID);
     expect(state.calls).toEqual([{ args: ['run', 'view', '--job', LOG_JOB_ID, '--log-failed'], cwd: '/repo' }]);

@@ -531,33 +531,34 @@ describe('AzureDevOpsImporter PR resolvers (mocked az)', () => {
    * CLEAN MISS ([] / null). A clean miss from an owning, capable connector is
    * exactly what makes pr-linking.ts CLEAR the task's pr_url / pr_number /
    * pr_state - so an unreadable `az` response silently wiped a task's PR
-   * link. `classifyAzError` and `azErrorToThrow` now check
-   * `error instanceof SyntaxError || error instanceof TypeError` ahead of
-   * every other pattern and degrade instead.
+   * link. `azReadFailureToThrow` now takes a SyntaxError or a runtime defect
+   * ahead of az's own classification, reports it, and throws AzTransientError,
+   * the same "could not check" the GitHub client gives the same failure.
    */
   describe('an unreadable az response degrades instead of reporting a clean miss', () => {
-    it('resolvePRByBranch rejects with AzUnavailableError on empty stdout (SyntaxError from JSON.parse)', async () => {
+    it('resolvePRByBranch rejects with AzTransientError on empty stdout (SyntaxError from JSON.parse)', async () => {
       state.azStdout = '';
-      await expect(importer().resolvePRByBranch(ORG, PROJECT, REPO, 'b')).rejects.toBeInstanceOf(AzUnavailableError);
+      await expect(importer().resolvePRByBranch(ORG, PROJECT, REPO, 'b')).rejects.toBeInstanceOf(AzTransientError);
     });
 
-    it('resolvePRByNumber rejects with AzUnavailableError on empty stdout, rather than resolving null', async () => {
+    it('resolvePRByNumber rejects with AzTransientError on empty stdout, rather than resolving null', async () => {
       state.azStdout = '';
-      await expect(importer().resolvePRByNumber(ORG, 1343)).rejects.toBeInstanceOf(AzUnavailableError);
+      await expect(importer().resolvePRByNumber(ORG, 1343)).rejects.toBeInstanceOf(AzTransientError);
     });
 
-    it('resolvePRByCommit rejects with AzUnavailableError on empty stdout, rather than resolving []', async () => {
+    it('resolvePRByCommit rejects with AzTransientError on empty stdout, rather than resolving []', async () => {
       state.azStdout = '';
       await expect(
         importer().resolvePRByCommit(ORG, PROJECT, REPO, 'f7d613cc5a74b784bb258da4dae0d1032c7d484f'),
-      ).rejects.toBeInstanceOf(AzUnavailableError);
+      ).rejects.toBeInstanceOf(AzTransientError);
     });
 
-    it('the degrade message names the real cause, not the az-login remedy', async () => {
-      state.azStdout = '';
-      await expect(importer().resolvePRByBranch(ORG, PROJECT, REPO, 'b')).rejects.toMatchObject({
-        message: expect.stringContaining('Could not read the Azure DevOps CLI response'),
-      });
+    it('the degrade message names the real cause, not the az-login remedy, and quotes none of the output', async () => {
+      state.azStdout = 'WARNING: secret-project-name';
+      const outcome = await importer().resolvePRByBranch(ORG, PROJECT, REPO, 'b').then(() => null, (error: unknown) => error);
+      expect(outcome).toBeInstanceOf(AzTransientError);
+      expect((outcome as Error).message).toContain('could not read');
+      expect((outcome as Error).message).not.toMatch(/az login|secret-project-name/);
     });
 
     // A non-string projected `src` field (e.g. a numeric work-item-like value)
@@ -565,7 +566,7 @@ describe('AzureDevOpsImporter PR resolvers (mocked az)', () => {
     // TypeError. That must degrade too, not silently drop the row.
     it('a non-string src field (TypeError from stripRefsHeads) degrades rather than dropping the row', async () => {
       state.azStdout = JSON.stringify([row({ src: 12345 })]);
-      await expect(importer().resolvePRByBranch(ORG, PROJECT, REPO, 'b')).rejects.toBeInstanceOf(AzUnavailableError);
+      await expect(importer().resolvePRByBranch(ORG, PROJECT, REPO, 'b')).rejects.toBeInstanceOf(AzTransientError);
     });
 
     // REGRESSION GUARD: a genuine "not found" from az itself must still
