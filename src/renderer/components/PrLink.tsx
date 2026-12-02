@@ -136,7 +136,10 @@ export function PrOpenButton({ prUrl, prNumber, prState, prMergeReadiness, taskI
         data-pr-state={prState ?? 'unknown'}
         data-pr-readiness={prMergeReadiness ?? ''}
       >
-        <ExternalLink size={11} className="flex-shrink-0" aria-hidden="true" />
+        {/* The section header chevron's size. Keep it even: an odd size
+            centred in the 28px header lands on a half pixel and draws below
+            the chevron's line. */}
+        <ExternalLink size={14} className="flex-shrink-0" aria-hidden="true" />
       </button>
     </Tooltip>
   );

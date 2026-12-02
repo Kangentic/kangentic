@@ -245,12 +245,47 @@ test.describe('Changes panel: the pull request section', () => {
   });
 
   test('a running check shows progress and no Send; a PR with no checks shows the header alone, which opens it; no PR shows no section', async () => {
+    await setRememberedOpen(false);
     await openTask('Running PR Task');
     // Nothing to fix: the header's one count is the check progress.
-    await expect(page.locator('[data-testid="changes-pr-progress"]')).toHaveAttribute('data-progress-state', 'pending');
-    await expect(page.locator('[data-testid="changes-pr-progress"]')).toHaveText('1/2');
+    const progress = page.locator('[data-testid="changes-pr-progress"]');
+    await expect(progress).toHaveAttribute('data-progress-state', 'pending');
+    await expect(progress).toHaveText('1/2');
     await expect(page.locator('[data-testid="changes-pr-fix-count"]')).toHaveCount(0);
     await expect(page.locator('[data-testid="changes-pr-send"]')).toHaveCount(0);
+
+    // One spinner on screen: the badge's while collapsed, the running row's while open.
+    const toggle = page.locator('[data-testid="changes-pr-toggle"]');
+    const section = page.locator('[data-testid="changes-pr-section"]');
+    const runningRow = page.locator('[data-testid="changes-pr-row"][data-check-status="pending"]');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(progress.locator('.animate-spin')).toHaveCount(1);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(progress.locator('svg')).toHaveCount(1);
+    await expect(progress.locator('svg.lucide-clock')).toHaveCount(1);
+    await expect(progress.locator('.animate-spin')).toHaveCount(0);
+    await expect(runningRow.locator('.animate-spin')).toHaveCount(1);
+    await expect(section.locator('.animate-spin')).toHaveCount(1);
+    await expect(progress).toHaveAttribute('data-progress-state', 'pending');
+    // The open icon is the chevron's size and sits on its line. Polled: the
+    // chevron turns on a transform transition, and mid-turn its bounding box is
+    // taller than the icon.
+    await expect.poll(() => page.evaluate(() => {
+      const boxOf = (selector: string) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        return rect ? { height: rect.height, centerY: rect.top + rect.height / 2 } : null;
+      };
+      const chevron = boxOf('[data-testid="changes-pr-toggle"] svg');
+      const open = boxOf('[data-testid="changes-pr-open"] svg');
+      if (!chevron || !open) return null;
+      return {
+        heightMatches: Math.abs(open.height - chevron.height) < 0.5,
+        centerMatches: Math.abs(open.centerY - chevron.centerY) < 0.5,
+      };
+    })).toEqual({ heightMatches: true, centerMatches: true });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await closeTask();
 
     await openTask('No Checks PR Task');
