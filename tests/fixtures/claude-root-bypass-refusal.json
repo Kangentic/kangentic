@@ -1,0 +1,18 @@
+{
+  "description": "Claude Code run as root on Linux with each bypass flag, in an 80-column pty under script(1), with a sandboxed HOME. Raw terminal bytes as the PTY gave them, script's own header and footer lines removed. Both flags print the same line through console.error, unwrapped (the terminal only soft-wraps it), and exit 1 before any request.",
+  "claudeVersion": "2.1.328",
+  "platform": "linux (WSL2 Ubuntu, uid 0)",
+  "columns": 80,
+  "captures": {
+    "dangerouslySkipPermissions": {
+      "flag": "--dangerously-skip-permissions",
+      "exitCode": 1,
+      "output": "\u001b[0m\u001b[31m--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons\u001b[0m\r\n\u001b[?25h"
+    },
+    "allowDangerouslySkipPermissions": {
+      "flag": "--allow-dangerously-skip-permissions",
+      "exitCode": 1,
+      "output": "\u001b[0m\u001b[31m--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons\u001b[0m\r\n\u001b[?25h"
+    }
+  }
+}

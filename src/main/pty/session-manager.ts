@@ -124,7 +124,7 @@ import {
   type LaunchTags,
   type SessionLaunchFailure,
 } from './agent-launch-report';
-import { launchOutputDetailTags } from './launch-output-class';
+import { launchOutputDetailTags, otherFromOf } from './launch-output-class';
 import { agentProcessPresenceOf, type AgentProcessPresence } from './host/agent-process-presence';
 import { leftoverLogLine, type LeftoverProcessEntry, type StopProcessOutcome, type StopProcessRequest, type StopProcessResult, type TaggedReapResult, type TaskProbeEntry } from './process-tag/tagged-reap';
 
@@ -4654,8 +4654,8 @@ export class SessionManager extends EventEmitter {
    *   its first two minutes, is counted until the ceiling.
    * - a session on an SSH host: the watcher has no tree for it, so it is a
    *   candidate only when its adapter reports its start and showed none, and
-   *   its output names a cause, past the grace, with its link up
-   *   (`isHostLaunchFailureIdentified`). Its silence never makes it one, so an
+   *   its output names a cause or shows the shell's prompt back, past the
+   *   grace, with its link up (`isHostLaunchFailureIdentified`). Its silence never makes it one, so an
    *   agent there that exits after it ran keeps a `running` row.
    */
   private isAgentAbsenceCandidate(sessionId: string): boolean {
@@ -4768,10 +4768,11 @@ export class SessionManager extends EventEmitter {
    * never registers it (its PTY has no pid here), so a request to the sweep
    * would go nowhere and the task would keep a bare remote shell (DESKTOP-4Y).
    * It is judged here instead, through the sweep's own retirement and its
-   * `agent-never-started` pause. Only a line that names a cause does this,
-   * never silence, since nothing here saw the agent's process gone. A link
-   * that drops during the read leaves the stamp unretired, and
-   * `noteLinkRestored` retires it when the link returns.
+   * `agent-never-started` pause. A line that names a cause does this, and so
+   * does the shell's prompt coming back after an unclassified line
+   * (`isHostPromptBack`), never silence, since nothing here saw the agent's
+   * process gone. A link that drops during the read leaves the stamp
+   * unretired, and `noteLinkRestored` retires it when the link returns.
    */
   private checkPendingLaunchOutput(sessionId: string): void {
     const session = this.registry.get(sessionId);
@@ -4800,14 +4801,20 @@ export class SessionManager extends EventEmitter {
         const outputClass = classifySessionOutput(session, rawScrollback);
         // Kept for a quit, which cannot read the ring (`abandonedLaunchTags`, Sentry DESKTOP-2N).
         session.launchOutputSeen = { outputClass, detailTags: launchOutputDetailTags(rawScrollback, outputClass, session.agentParser, session.typedLine) };
-        if (!isIdentifiedFailureClass(outputClass)) return;
+        if (!isIdentifiedFailureClass(outputClass)) {
+          if (this.isHostPromptBack(session, outputClass, rawScrollback)) {
+            session.launchFailureIdentifiedAt = Date.now();
+            this.retireAgentlessSession(sessionId);
+          }
+          return;
+        }
         session.launchFailureIdentifiedAt = Date.now();
         if (this.judgesByIdentifiedOutput(session)) {
           // Its report carries `judge: sweep` though no sweep ran: the path is
-          // the sweep's own retirement, and the launch report takes no new tag
-          // value here. A host session shows in Sentry by `typed_line_bytes=0`
-          // (a host launch builds no typed line) and by having no
-          // `agent_process` tag, which only a launch ended by a pause or kill sends.
+          // the sweep's own retirement. A host session shows in Sentry by
+          // `typed_line_bytes=0` (a host launch builds no typed line) and by
+          // having no `agent_process` tag, which only a launch ended by a pause
+          // or kill sends. The prompt-back case above carries `judge: prompt_back`.
           this.retireAgentlessSession(sessionId);
           return;
         }
@@ -4851,8 +4858,24 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * A host launch whose agent exited at start in words no class matched: the
+   * output read `other`, and after the typed line the shell's own prompt is the
+   * newest line again (`otherFromOf` answers `agent_exited`), with no sign the
+   * agent ran and the link up. The prompt coming back is the shell's word that the
+   * command ended, so it is judged like a named cause (Sentry DESKTOP-2E: a Claude
+   * on a host exited in under a second and the task kept a bare remote shell).
+   * `agent_running` and `unknown` say nothing of the agent, so they keep waiting.
+   */
+  private isHostPromptBack(session: ManagedSession, outputClass: LaunchOutputClass, rawScrollback: string): boolean {
+    if (outputClass !== 'other' || !this.judgesByIdentifiedOutput(session)) return false;
+    if (this.isOnHostWithLinkDown(session) || !launchNeverStarted(session)) return false;
+    return otherFromOf(rawScrollback) === 'agent_exited';
+  }
+
+  /**
    * The one way a host session is a candidate: a launch past its grace whose
-   * output named a cause (`launchFailureIdentifiedAt`), from an adapter that
+   * output named a cause, or showed the shell's prompt back after an
+   * unclassified line (`launchFailureIdentifiedAt`), from an adapter that
    * reports its start and showed none (`launchNeverStarted`), with its link up. Never silence and never the ceiling, since no process
    * check backs it: a wrong read here would end a live agent on the host.
    * Its running, evidence and grace guards mirror the tree arm of
@@ -4988,7 +5011,11 @@ export class SessionManager extends EventEmitter {
       this.reportLaunchOf(session, 'never_started', { extraTags: { judge: 'sweep' }, onlyWhenIdentified: true });
     }
     if (launchNeverStarted(session) && session.launchFailureNoted !== true) {
-      this.reportLaunchOf(session, 'never_started', { extraTags: { judge: 'sweep' } });
+      // A host launch retired on an unclassified read was judged by its prompt
+      // coming back (`isHostPromptBack`): no later read overwrites that class,
+      // since a stamped launch no longer awaits its start.
+      const promptBack = this.judgesByIdentifiedOutput(session) && session.launchOutputSeen?.outputClass === 'other';
+      this.reportLaunchOf(session, 'never_started', { extraTags: { judge: promptBack ? 'prompt_back' : 'sweep' } });
       // A task keeps its way back: it pauses rather than exits, so its Resume
       // stands, and the conversation does not read as one the user ended. A
       // Command Terminal ends below, and a workflow's agent keeps the exited row

@@ -23,6 +23,13 @@ const RESUME_NOT_FOUND = /No conversation found with session ID:?\s*([0-9a-fA-F-
  * seen to end the CLI with code 0 while a missing one ends it with code 1.
  */
 export function describeClaudeStartupFailure(finalOutput: string, _exitCode: number): string | null {
+  if (rootBypassRefusalLine(finalOutput) !== null) {
+    // Two sentences under the notice's 200-character cap, the remedy last. It
+    // holds for a Plan column too: Claude refuses the allow flag a Plan session
+    // gets when its plan continues in Bypass with the same line.
+    return 'Claude Code will not allow skipping permission checks when it runs as root. '
+      + 'Use a permission mode other than Bypass here, or connect to the host as another user.';
+  }
   const text = readableTerminalText(finalOutput.slice(-FINAL_OUTPUT_TAIL_CHARACTERS));
   const resumeMiss = RESUME_NOT_FOUND.exec(text);
   if (resumeMiss) {
@@ -56,9 +63,9 @@ export function claudeNamesMissingConversation(finalOutput: string, agentSession
  * An interactive launch with a bad key opens a dialog and keeps running (the header
  * of `claude-startup-failure.test.ts`), so this only ever reads a run that ended.
  *
- * Nothing for configuration. A bad settings file opens a dialog, and the `--settings`
- * errors that do exit name the file Kangentic wrote moments before launch, which
- * is ours.
+ * Configuration has one line of its own, below (`ROOT_BYPASS_REFUSED`). A bad
+ * settings file opens a dialog, and the `--settings` errors that do exit name the
+ * file Kangentic wrote moments before launch, which is ours.
  */
 const LOGIN_SENTENCES: readonly RegExp[] = [
   /^Not logged in · Please run \/login$/,
@@ -70,9 +77,32 @@ const LOGIN_SENTENCES: readonly RegExp[] = [
   /^Authentication required · Sign in again to continue$/,
 ];
 
-/** See `AgentAdapter.identifyUserSetupFailure`. */
+/**
+ * Claude Code's refusal to skip permission checks as root (Sentry DESKTOP-2E: a
+ * new SSH host is often entered as root). Measured on 2.1.328, run as uid 0 on
+ * Linux (`tests/fixtures/claude-root-bypass-refusal.json`): both
+ * `--dangerously-skip-permissions` and `--allow-dangerously-skip-permissions`
+ * print this one line through `console.error`, unwrapped, and exit 1 before any
+ * request. Anchored to the line's start, as Codex's `PROJECT_CONFIG_REFUSED` is,
+ * so a typed prompt that quotes it does not match. Its first 72 characters fit an
+ * 80-column row, so a terminal that did hard-wrap it still matches.
+ */
+const ROOT_BYPASS_REFUSED = /^--dangerously-skip-permissions cannot be used with root\/sudo privileges/;
+
+/** The root refusal line in the final output, or null. */
+function rootBypassRefusalLine(finalOutput: string): string | null {
+  return finalLinesOf(finalOutput).find((line) => ROOT_BYPASS_REFUSED.test(line)) ?? null;
+}
+
+/**
+ * See `AgentAdapter.identifyUserSetupFailure`. The root refusal is the user's
+ * host account, so it is `bad_configuration`: no retry and no event.
+ */
 export function identifyClaudeUserSetupFailure(finalOutput: string): UserSetupMatch | null {
-  return identifyLoginFailure(finalOutput, LOGIN_SENTENCES);
+  const login = identifyLoginFailure(finalOutput, LOGIN_SENTENCES);
+  if (login) return login;
+  const refused = rootBypassRefusalLine(finalOutput);
+  return refused === null ? null : { failure: 'bad_configuration', line: refused };
 }
 
 /**
