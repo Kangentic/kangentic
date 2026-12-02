@@ -237,6 +237,79 @@ describe('HelperServer spawns that are still starting', () => {
   });
 });
 
+/**
+ * Sentry DESKTOP-6M: a start for a task whose earlier PTY the host still held alive was refused. The fake
+ * PTY's kill emits no exit until `exit` is called, so a kill whose exit has not landed yet is the default.
+ */
+describe('HelperServer refuses a start while the task\'s earlier PTY is alive', () => {
+  async function connectedLink(helper: HelperRig, bootId = 'boot-1'): Promise<RemoteLink> {
+    const link = new RemoteLink({ identity: identity(bootId), connect: async () => dialHelper(helper), reconnect: FAST });
+    teardown.push(() => link.stop());
+    link.start();
+    await settle();
+    return link;
+  }
+
+  function spawnOver(link: RemoteLink, sessionId: string, taskId: string, ptyId: number) {
+    return link.request('spawn', { ...spawnParams(sessionId, taskId), ptyId, sentAtMs: Date.now() });
+  }
+
+  it('(a) refuses while a killed PTY is still exiting, and starts once its exit lands', async () => {
+    const helper = makeHelperRig(2);
+    teardown.push(() => helper.helper.dispose());
+    const link = await connectedLink(helper);
+    expect((await spawnOver(link, 's1', 'task-1', 1)).ok).toBe(true);
+
+    link.post({ type: 'kill', ptyId: 1 });
+    await settle();
+    expect(helper.fakes[0].kill).toHaveBeenCalledTimes(1);
+    const refused = await spawnOver(link, 's2', 'task-1', 2);
+    expect(refused.ok === false && refused.error.code).toBe('SPAWN_REFUSED_LIVE');
+
+    helper.fakes[0].exit(0);
+    await settle();
+    expect((await spawnOver(link, 's3', 'task-1', 3)).ok).toBe(true);
+  });
+
+  it('(b) refuses while a PTY a new boot never rebound is alive, since its old wire id reaches nothing', async () => {
+    const helper = makeHelperRig(2);
+    teardown.push(() => helper.helper.dispose());
+    const first = await connectedLink(helper, 'boot-1');
+    expect((await spawnOver(first, 's1', 'task-1', 1)).ok).toBe(true);
+    first.stop();
+    await settle();
+
+    const second = await connectedLink(helper, 'boot-2');
+    second.post({ type: 'kill', ptyId: 1 });
+    await settle();
+    expect(helper.fakes[0].kill).not.toHaveBeenCalled();
+    const refused = await spawnOver(second, 's2', 'task-1', 1);
+    expect(refused.ok === false && refused.error.code).toBe('SPAWN_REFUSED_LIVE');
+    expect(helper.helper.snapshot().sessions).toEqual([expect.objectContaining({ sessionId: 's1', alive: true, wirePtyId: null })]);
+  });
+
+  it('(c) keeps guarding a live PTY whose session main removed, until it exits', async () => {
+    const helper = makeHelperRig(2);
+    teardown.push(() => helper.helper.dispose());
+    const link = await connectedLink(helper);
+    expect((await spawnOver(link, 's1', 'task-1', 1)).ok).toBe(true);
+
+    // A refused start's sibling drain posts this for the row the live PTY belongs to.
+    link.post({ type: 'removeSession', sessionId: 's1' });
+    await settle();
+    const refused = await spawnOver(link, 's2', 'task-1', 2);
+    expect(refused.ok === false && refused.error.code).toBe('SPAWN_REFUSED_LIVE');
+    expect(helper.spawnPty).toHaveBeenCalledTimes(1);
+    expect(helper.helper.snapshot().sessions).toEqual([expect.objectContaining({ sessionId: 's1', alive: true })]);
+
+    // Its exit lets the entry go, so the next start runs and the ledger holds only the new one.
+    helper.fakes[0].exit(0);
+    await settle();
+    expect((await spawnOver(link, 's3', 'task-1', 3)).ok).toBe(true);
+    expect(helper.helper.snapshot().sessions.map((record) => record.sessionId)).toEqual(['s3']);
+  });
+});
+
 describe('RemoteLink state reports and a link that was stopped', () => {
   async function connectedLink(helper: HelperRig): Promise<{ link: RemoteLink; states: string[] }> {
     const states: string[] = [];

@@ -12,6 +12,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+// The real flag only ever goes one way, so a test that needs the quit to begin mid-start drives this one.
+const shutdownState = vi.hoisted(() => ({ shuttingDown: false }));
+vi.mock('../../src/main/shutdown-state', () => ({
+  isShuttingDown: () => shutdownState.shuttingDown,
+  setShuttingDown: () => { shutdownState.shuttingDown = true; },
+}));
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('../../src/main/pty/spawn/shell-resolver', () => {
   class MockShellResolver {
@@ -37,6 +43,7 @@ import { RemoteSessionRelay } from '../../src/main/remote/remote-session-relay';
 import { prepareWslHookTransport } from '../../src/main/agent/shared/wsl-hook-transport';
 import { toStoredCliTarget, type SshCliPlace } from '../../src/main/agent/shared/cli-target';
 import { dialHelper, makeHelperRig, type HelperRig } from './helpers/remote-link-rig';
+import { createLiveSpawnRefusalSettler, type LiveSpawnRefusalDeps } from '../../src/main/remote/live-spawn-refusal';
 
 const teardown: Array<() => void> = [];
 let scratch: string;
@@ -55,6 +62,7 @@ async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs = 
 interface Rig {
   manager: SessionManager;
   router: HostRouter;
+  service: RemoteHostService;
   postedCommands: PtyHostCommand[];
   helperRig: HelperRig;
   relay: RemoteSessionRelay;
@@ -85,8 +93,8 @@ function routedTransport(
 }
 
 /** `existing`: the host a first app process left running, which a second process (a new boot) attaches to. */
-async function makeRig(existing?: HelperRig): Promise<Rig> {
-  const helperRig = existing ?? makeHelperRig(1, { homeDirectory: hostHome, baseEnv: { SHELL: '/bin/zsh' } });
+async function makeRig(existing?: HelperRig, fakeCount = 1): Promise<Rig> {
+  const helperRig = existing ?? makeHelperRig(fakeCount, { homeDirectory: hostHome, baseEnv: { SHELL: '/bin/zsh' } });
   const listenerRef: { current: ((event: PtyHostEvent) => void) | null } = { current: null };
   const emit = (event: PtyHostEvent): void => listenerRef.current?.(event);
   const core = new PtyHostCore({ emit, resolveAgent: () => undefined, transcriptSinkFor: () => null, coalesceMs: 0, platform: 'linux', spawnPty: vi.fn() as never });
@@ -135,6 +143,7 @@ async function makeRig(existing?: HelperRig): Promise<Rig> {
   return {
     manager,
     router,
+    service,
     postedCommands,
     helperRig,
     relay,
@@ -745,5 +754,242 @@ describe('taking back an agent a host kept running while the app was closed', ()
     // The agent is still there for the next attempt, which takes it back.
     const retried = await second.manager.adoptRemoteSession(adoptInput(second));
     expect(retried?.status).toBe('running');
+  });
+});
+
+// Sentry DESKTOP-6M: the host refused a task's start because its earlier PTY was still alive there, and the
+// card showed a start that failed for no reason it named. What a user loses if these break: a task on a host
+// that never starts its agent after a quick drag out and back, a second agent beside the first in one worktree,
+// or an agent waiting to be taken back hung up.
+describe('a start the host refused because the task\'s earlier terminal is still alive there', () => {
+  // The console spies each test reads are restored even when an assertion fails before its own restore.
+  afterEach(() => {
+    vi.restoreAllMocks();
+    shutdownState.shuttingDown = false;
+  });
+
+  /** A removeSession main posted to the host for this session. */
+  function removalPosted(rig: Rig, sessionId: string): boolean {
+    return rig.postedCommands.some((command) => command.type === 'removeSession' && command.sessionId === sessionId);
+  }
+
+  const agentParser = {
+    detectFirstOutput: () => false,
+    removeHooks: vi.fn(),
+    runtime: { activity: { kind: 'pty' as const, detectIdle: () => false }, sessionId: { fromOutput: () => null } },
+  } as unknown as AgentParser;
+
+  /** A start of task-1 under its own session id, with that session's folder ready to push. */
+  function spawnTaskOne(rig: Rig, id: string, parser?: AgentParser) {
+    const localSession = path.join(shellFolder, '.kangentic', 'sessions', id);
+    fs.mkdirSync(localSession, { recursive: true });
+    prepareWslHookTransport(localSession);
+    fs.writeFileSync(path.join(localSession, 'settings.json'), '{"hooks":{}}');
+    return rig.manager.spawn({
+      id,
+      taskId: 'task-1',
+      projectId: 'project-1',
+      command: 'claude --session-id abc',
+      cwd: shellFolder,
+      statusOutputPath: path.join(localSession, 'status.json'),
+      eventsOutputPath: path.join(localSession, 'events.jsonl'),
+      exitSequence: ['\x03'],
+      shell: 'zsh',
+      ...(parser ? { agentParser: parser } : {}),
+      cliTarget: toStoredCliTarget(rig.place),
+      remote: { hostId: 'host-a', cwd: hostProject.replace(/\\/g, '/'), shellName: 'zsh' },
+    });
+  }
+
+  /**
+   * The settler `remote-hosting.ts` wires, over this rig's real host service and manager. The hangup is always
+   * a stub: the fake PTYs' pids could name real processes on this machine, so `HANG_UP_SCRIPT` never runs here.
+   */
+  function wireSettler(
+    rig: Rig,
+    overrides: Partial<Omit<LiveSpawnRefusalDeps, 'hangUp'>> & { hangUp?: ReturnType<typeof vi.fn<LiveSpawnRefusalDeps['hangUp']>> } = {},
+  ) {
+    const hangUp = overrides.hangUp ?? vi.fn<LiveSpawnRefusalDeps['hangUp']>(async () => 0);
+    rig.manager.setLiveSpawnRefusalSettler(createLiveSpawnRefusalSettler({
+      snapshot: (hostId) => rig.service.snapshot(hostId),
+      heldHere: (hostId) => new Set(rig.manager.liveRemotePtys(hostId).map((route) => route.sessionId)),
+      runningRecordIds: () => new Set<string>(),
+      waitMs: 1_500,
+      pollMs: 20,
+      ...overrides,
+      hangUp,
+    }));
+    return { hangUp };
+  }
+
+  /**
+   * What the failed start's report says became of the refusal, read off its local `[AGENT-LAUNCH]` line. The
+   * settlement rides the refused error through `handleSpawnFailure` to `recordSpawnFailure`, so this pins that
+   * the outcome reaches the report and does not fall back to `not_settled`.
+   */
+  function reportedLiveRefusal(warned: { mock: { calls: unknown[][] } }): string | null {
+    const line = warned.mock.calls.map((call) => String(call[0])).find((text) => text.includes('cause=remote-refused-live'));
+    return line?.match(/live_refusal=(\S+)/)?.[1] ?? null;
+  }
+
+  async function aliveOnHost(rig: Rig): Promise<string[]> {
+    return (await rig.service.snapshot('host-a')).sessions.filter((record) => record.alive).map((record) => record.sessionId);
+  }
+
+  /** A first app process starts s1 and lets go; a second one (a new boot) holds nothing of it. */
+  async function afterRelaunch(): Promise<{ first: Rig; second: Rig }> {
+    const first = await makeRig(undefined, 2);
+    await spawnTaskOne(first, 's1');
+    await first.router.handleRequest('remote', { op: 'removeHost', hostId: 'host-a' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return { first, second: await makeRig(first.helperRig) };
+  }
+
+  it('waits for its own exiting terminal, then starts the agent with no failed start (lead a)', async () => {
+    const rig = await makeRig(undefined, 2);
+    const logged = vi.spyOn(console, 'log');
+    let released = false;
+    const { hangUp } = wireSettler(rig, {
+      // The old PTY's exit lands during the wait, as a kill the host is still carrying out does.
+      sleep: async (milliseconds) => {
+        if (!released) {
+          released = true;
+          rig.helperRig.fakes[0].exit(0);
+        }
+        await new Promise((resolve) => setTimeout(resolve, milliseconds));
+      },
+    });
+    await spawnTaskOne(rig, 's1');
+
+    // The fake's kill emits no exit, so the host still counts s1 alive when s2's start reaches it.
+    const second = await spawnTaskOne(rig, 's2');
+
+    expect(second.status).toBe('running');
+    expect(rig.helperRig.spawnPty).toHaveBeenCalledTimes(2);
+    expect(hangUp).not.toHaveBeenCalled();
+    // The retry succeeded, so no refusal stands and the old row's host state is dropped.
+    expect(removalPosted(rig, 's1')).toBe(true);
+    // The refusal's code reached the spawn flow, and the PTY still exiting was read as this app's own.
+    expect(logged.mock.calls.some((call) => String(call[0]).includes('(cleared_by_wait)'))).toBe(true);
+    logged.mockRestore();
+  });
+
+  it('hangs up a terminal nothing holds and no record names, then starts the agent (lead b)', async () => {
+    const { first, second } = await afterRelaunch();
+    const logged = vi.spyOn(console, 'log');
+    const { hangUp } = wireSettler(second, {
+      hangUp: vi.fn<LiveSpawnRefusalDeps['hangUp']>(async (_hostId, _projectId, sessionIds) => {
+        first.helperRig.fakes[0].exit(0);
+        return sessionIds.size;
+      }),
+    });
+
+    const session = await spawnTaskOne(second, 's2');
+
+    expect(session.status).toBe('running');
+    expect(hangUp).toHaveBeenCalledTimes(1);
+    expect([...hangUp.mock.calls[0][2]]).toEqual(['s1']);
+    expect(logged.mock.calls.some((call) => String(call[0]).includes('(ended_unowned)'))).toBe(true);
+    logged.mockRestore();
+  });
+
+  it('ends nothing a running record names, and the card says why the start was refused', async () => {
+    const { first, second } = await afterRelaunch();
+    const { hangUp } = wireSettler(second, { runningRecordIds: () => new Set(['s1']) });
+    const warned = vi.spyOn(console, 'warn');
+
+    const session = await spawnTaskOne(second, 's2', agentParser);
+
+    expect(session.status).toBe('exited');
+    expect(session.startBlockedReason).toBe('host-terminal-live');
+    expect(reportedLiveRefusal(warned)).toBe('pending_take_back');
+    warned.mockRestore();
+    expect(hangUp).not.toHaveBeenCalled();
+    expect(first.helperRig.spawnPty).toHaveBeenCalledTimes(1);
+    expect(await aliveOnHost(second)).toEqual(['s1']);
+  });
+
+  // An older host program deletes a live entry on `removeSession`, which disarms its one-PTY-per-task guard:
+  // the next start would run a second agent beside the first. A refused start leaves the live one's entry.
+  it('posts no removeSession for the live terminal when the refusal stands', async () => {
+    const rig = await makeRig(undefined, 2);
+    wireSettler(rig, { waitMs: 100 });
+    await spawnTaskOne(rig, 's1');
+    const warned = vi.spyOn(console, 'warn');
+
+    const second = await spawnTaskOne(rig, 's2', agentParser);
+
+    expect(second.status).toBe('exited');
+    expect(second.startBlockedReason).toBe('host-terminal-live');
+    expect(reportedLiveRefusal(warned)).toBe('still_live');
+    warned.mockRestore();
+    expect(rig.postedCommands.some((command) => command.type === 'removeSession' && command.sessionId === 's1')).toBe(false);
+    expect(await aliveOnHost(rig)).toEqual(['s1']);
+
+    // The row was kept on the host while its PTY ran. Its exit lands later, and only then does the host drop it.
+    rig.helperRig.fakes[0].exit(0);
+    await waitFor(() => removalPosted(rig, 's1'));
+    await waitFor(async () => !(await rig.service.snapshot('host-a')).sessions.some((record) => record.sessionId === 's1'));
+  });
+
+  // A host whose snapshot reads clear while its guard still refuses: the one retry is all it gets, and the report
+  // says the retry was refused rather than the first ask's outcome.
+  it('tries once more after a clear answer, and reports a second refusal as retry_refused', async () => {
+    const rig = await makeRig(undefined, 2);
+    wireSettler(rig, { snapshot: async () => ({ sessions: [] }) });
+    await spawnTaskOne(rig, 's1');
+    const warned = vi.spyOn(console, 'warn');
+    const asked = vi.spyOn(rig.router, 'handleRequest');
+
+    const second = await spawnTaskOne(rig, 's2', agentParser);
+
+    expect(second.status).toBe('exited');
+    expect(second.startBlockedReason).toBe('host-terminal-live');
+    expect(reportedLiveRefusal(warned)).toBe('retry_refused');
+    expect(asked.mock.calls.filter((call) => call[0] === 'spawn')).toHaveLength(2);
+    warned.mockRestore();
+    // The stale empty list must not let the live sibling's host state go.
+    expect(removalPosted(rig, 's1')).toBe(false);
+    expect(await aliveOnHost(rig)).toEqual(['s1']);
+  });
+
+  it('starts nothing more when the quit begins during the settle, and reports retry_skipped', async () => {
+    const rig = await makeRig(undefined, 2);
+    wireSettler(rig, {
+      snapshot: async () => {
+        shutdownState.shuttingDown = true;
+        return { sessions: [] };
+      },
+    });
+    await spawnTaskOne(rig, 's1');
+    const warned = vi.spyOn(console, 'warn');
+    const asked = vi.spyOn(rig.router, 'handleRequest');
+
+    const second = await spawnTaskOne(rig, 's2', agentParser);
+
+    expect(second.status).toBe('exited');
+    expect(reportedLiveRefusal(warned)).toBe('retry_skipped');
+    expect(asked.mock.calls.filter((call) => call[0] === 'spawn')).toHaveLength(1);
+    warned.mockRestore();
+    expect(removalPosted(rig, 's1')).toBe(false);
+  });
+
+  it('ends nothing and tries no second start when the host cannot be asked', async () => {
+    const rig = await makeRig(undefined, 2);
+    const { hangUp } = wireSettler(rig, { snapshot: () => Promise.reject(new Error('the link dropped')) });
+    await spawnTaskOne(rig, 's1');
+    const warned = vi.spyOn(console, 'warn');
+    const asked = vi.spyOn(rig.router, 'handleRequest');
+
+    const second = await spawnTaskOne(rig, 's2', agentParser);
+
+    expect(second.status).toBe('exited');
+    expect(second.startBlockedReason).toBe('host-terminal-live');
+    // A retry would read `retry_refused` and send the host a second spawn.
+    expect(reportedLiveRefusal(warned)).toBe('could_not_ask');
+    expect(asked.mock.calls.filter((call) => call[0] === 'spawn')).toHaveLength(1);
+    warned.mockRestore();
+    expect(hangUp).not.toHaveBeenCalled();
+    expect(removalPosted(rig, 's1')).toBe(false);
   });
 });

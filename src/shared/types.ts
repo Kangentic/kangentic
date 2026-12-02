@@ -1886,8 +1886,11 @@ export type SuspendedBy = 'user' | 'system' | 'auto' | 'low_memory';
  *     shim the launch could not read past.
  *   - `shim-unreadable`: a `.cmd` shim the launch could not read past, whose
  *     arguments hold an operator cmd would act on (Sentry DESKTOP-4Z).
+ *   - `host-terminal-live`: an SSH host refused the start because a terminal of the
+ *     task is still running there, and this app could neither wait it out nor
+ *     end it, or could not ask the host (Sentry DESKTOP-6M).
  */
-export type StartBlockedReason = 'never-started' | 'folder-missing' | 'worktree-missing' | 'spawn-failed' | 'prompt-too-long' | 'shim-unreadable';
+export type StartBlockedReason = 'never-started' | 'folder-missing' | 'worktree-missing' | 'spawn-failed' | 'prompt-too-long' | 'shim-unreadable' | 'host-terminal-live';
 
 export interface SessionRecord {
   id: string;

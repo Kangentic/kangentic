@@ -641,6 +641,8 @@ export interface BoardTaskWire {
    *   agent to start with."
    * - `shim-unreadable`: "Didn't start", tip "Its launcher could not be read,
    *   so it could not start safely from this shell."
+   * - `host-terminal-live`: "Didn't start", tip "A terminal for this task is
+   *   still running on its host." (an SSH host refused the start)
    *
    * A value a client does not know draws as plain "Paused". Null when the last
    * start reached its agent, or the task has no paused or ended session. Null

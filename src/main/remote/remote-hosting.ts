@@ -37,6 +37,9 @@ import type { ProjectRemote } from '../../shared/types';
 import { isRuntimeDefect } from '../../shared/handled-error-copy';
 import { remoteHostReporter, remoteProgramUpdateReporter } from './remote-report';
 import { RemoteSessionRelay } from './remote-session-relay';
+import { createLiveSpawnRefusalSettler } from './live-spawn-refusal';
+import { getExistingProjectDb } from '../db/database';
+import { SessionRepository } from '../db/repositories/session-repository';
 import { createProgramUpdater, programUpdateReportTags, type ProgramUpdater } from './program-update';
 import type { ProgramUpdateSessionDeps } from '../ipc/helpers/program-update-sessions';
 
@@ -168,6 +171,21 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
   });
   const relay = new RemoteSessionRelay({ files: hostService, log });
   deps.sessionManager.setRemoteSessionRelay(relay);
+  deps.sessionManager.setLiveSpawnRefusalSettler(createLiveSpawnRefusalSettler({
+    snapshot: (hostId) => hostService.snapshot(hostId),
+    heldHere: (hostId) => new Set(deps.sessionManager.liveRemotePtys(hostId).map((route) => route.sessionId)),
+    runningRecordIds: (projectId) => {
+      // No database open for the project means its records cannot be read, which is never "none running".
+      const database = getExistingProjectDb(projectId);
+      if (!database) throw new Error('the project\'s records are not open');
+      return new Set(new SessionRepository(database).getRunningRemote().map((record) => record.id));
+    },
+    hangUp: (hostId, projectId, sessionIds, keepSessionIds, waitMs) => hostService.endSessionsLeftRunning(hostId, new Set([projectId]), {
+      onlySessionIds: sessionIds,
+      keepSessionIds,
+      timeoutMs: waitMs,
+    }),
+  }));
   const status = new HostStatusBook({ onChange: (hostId) => deps.onHostsChanged?.(hostId) });
   const firstConnected = new Set<string>();
   const startsHeld = new Set<string>();

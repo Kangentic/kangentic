@@ -92,6 +92,7 @@ vi.mock('../../src/main/pty/session-manager', () => {
       enableTranscripts = vi.fn();
       // registerAllIpc builds the SSH hosting (#913), which hands the session manager its relay and sends its host requests.
       setRemoteSessionRelay = vi.fn();
+      setLiveSpawnRefusalSettler = vi.fn();
       remoteHostRequest = vi.fn();
       // registerAllIpc wires where a resumed session's earlier runs come from.
       setEarlierRunsSource = vi.fn();

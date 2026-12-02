@@ -26,6 +26,15 @@ import { traceTerminal } from '../terminal-trace';
 import { planRemoteSpawn } from '../spawn/remote-spawn';
 import { localPathToHost, placeFromStored } from '../../agent/shared/cli-target';
 import { remoteTranscriptSource, type RemoteSessionRegistration } from '../../remote/remote-session-relay';
+import {
+  isClearedRefusal,
+  isLiveSpawnRefusal,
+  noteLiveRefusal,
+  siblingHostRemoval,
+  unsettledRefusal,
+  type LiveRefusalSettlement,
+  type LiveSpawnRefusalSettler,
+} from '../../remote/live-spawn-refusal';
 import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, directLaunchOfBatchShim } from '../../agent/shared/npm-shim-target';
 import { buildTypedLaunch, launchRefusal, type TypedLaunch, type TypedLaunchInput } from '../spawn/typed-launch';
 import { accountHomeEnvOf } from '../spawn/account-home-env';
@@ -147,6 +156,12 @@ export interface SpawnFlowContext {
     register(registration: RemoteSessionRegistration): Promise<void>;
     release(sessionId: string): Promise<void>;
   };
+  /**
+   * Settles a start a host refused because the task's earlier PTY is still alive there (Sentry DESKTOP-6M):
+   * waits for one this app holds, hangs up one nothing owns, and says which. A context built without this
+   * leaves the refusal as the spawn's failure.
+   */
+  liveSpawnRefusal?: LiveSpawnRefusalSettler;
   /**
    * The session's PTY exited, before anything of the exit was applied. Every
    * ending but a quit passes here (`killAllSessions` detaches the listener), so
@@ -648,7 +663,39 @@ export async function performSpawn(
       ...(remotePlan ? { hostId: remotePlan.hostId } : {}),
     });
   };
-  const spawnOutcome = await spawnPty();
+  let spawnOutcome = await spawnPty();
+
+  // The host refused the start because the task's earlier PTY is still alive there (Sentry DESKTOP-6M): one
+  // still exiting after its kill, or one nothing here holds any more. Settle it, then start once more, while
+  // the registration is still held and before the siblings are drained. The task lock is held for the settle's
+  // one wait budget (`LIVE_REFUSAL_WAIT_MS`) plus its asks of the host, each bounded by the link.
+  let liveRefusal: LiveRefusalSettlement | null = null;
+  if (remotePlan && !rejoin && !spawnOutcome.ok && isLiveSpawnRefusal(spawnOutcome.error) && input.taskId) {
+    liveRefusal = context.liveSpawnRefusal
+      ? await context.liveSpawnRefusal.settle({ hostId: remotePlan.hostId, taskId: input.taskId, projectId: input.projectId, sessionId: id })
+      : unsettledRefusal();
+    if (isClearedRefusal(liveRefusal.outcome)) {
+      if (context.isSpawnCancelled?.(id) || isShuttingDown()) {
+        // A teardown or the quit during the settle starts nothing more: the refused outcome goes on to the checks
+        // below, which release the registration and abandon or fail the start as for any refused spawn.
+        liveRefusal = { ...liveRefusal, outcome: 'retry_skipped' };
+      } else {
+        const retried = await spawnPty();
+        if (retried.ok) {
+          console.log(`[PTY] start on host succeeded after the task's earlier terminal cleared (${liveRefusal.outcome}) session=${id.slice(0, 8)}`);
+          liveRefusal = null;
+        } else if (isLiveSpawnRefusal(retried.error)) {
+          // What the settle last saw read clear, and the host refused anyway, so it no longer says which sessions are
+          // alive there: drop it, and the drain keeps every sibling it cannot hear the exit of.
+          liveRefusal = { outcome: 'retry_refused', ranForMs: liveRefusal.ranForMs };
+        } else {
+          liveRefusal = null;
+        }
+        spawnOutcome = retried;
+      }
+    }
+    if (liveRefusal && !spawnOutcome.ok) noteLiveRefusal(spawnOutcome.error, liveRefusal);
+  }
 
   // A remote session whose PTY did not start has no use for the host's watcher.
   if (!spawnOutcome.ok) releaseRemote();
@@ -686,12 +733,22 @@ export async function performSpawn(
   // successor hop (mobile-bridge/handlers/read-stream.ts) relies on both to
   // name the resumed session to a paired phone; session-spawn-flow.test.ts
   // pins them. Change the two together.
+  //
+  // A start the host refused beside a live PTY leaves that PTY's session on the host while it runs: an older
+  // host program deletes even a live ledger entry on `removeSession`, which disarms the one-PTY-per-task
+  // guard, so the next start would run a second agent beside it (Sentry DESKTOP-6M). `siblingHostRemoval`
+  // says, per sibling, whether its session goes now, at its PTY's exit, or stays.
+  const heldOnHost = liveRefusal && remotePlan
+    ? new Set(context.host.liveRemotePtys(remotePlan.hostId).map((route) => route.sessionId))
+    : null;
   for (const sibling of siblings) {
     context.registry.delete(sibling.id);
     context.telemetry.removeSession(sibling.id);
     context.sessionFiles.removeSession(sibling.id);
     if (sibling.id !== id) {
-      context.host.post({ type: 'removeSession', sessionId: sibling.id });
+      const hostRemoval = liveRefusal && heldOnHost ? siblingHostRemoval(sibling.id, heldOnHost, liveRefusal.liveSessionIds) : 'now';
+      if (hostRemoval === 'now') context.host.post({ type: 'removeSession', sessionId: sibling.id });
+      else if (hostRemoval === 'at_exit') sibling.removeFromHostAtExit = true;
       context.forgetSessionGrid?.(sibling.id);
       context.forgetTranscriptAnchors?.(sibling.id);
     }
@@ -994,6 +1051,9 @@ export async function performSpawn(
     context.statusFileReader.flushPendingEvents(id);
     // The host sent the session's last hook files ahead of this exit; its watcher is done.
     releaseRemote();
+    // A refused start's drain left this session on its host while the PTY ran (Sentry DESKTOP-6M). Its exit has
+    // landed, so the host's ledger entry and ring go now, unless a later start took the id back.
+    if (session.removeFromHostAtExit && !context.registry.get(id)) context.host.post({ type: 'removeSession', sessionId: id });
 
     // Release this session's hold on what its adapter wrote, so hooks don't
     // accumulate across sessions. Keyed by this session's id: a late exit of a

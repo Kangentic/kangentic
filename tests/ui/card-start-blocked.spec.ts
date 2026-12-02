@@ -33,6 +33,7 @@ const ROWS = [
   { taskId: 'task-spawn', status: 'exited', reason: 'spawn-failed', exitCode: -1, pausedBy: null },
   { taskId: 'task-prompt', status: 'suspended', reason: 'prompt-too-long', exitCode: null, pausedBy: null },
   { taskId: 'task-shim', status: 'suspended', reason: 'shim-unreadable', exitCode: null, pausedBy: null },
+  { taskId: 'task-host-live', status: 'exited', reason: 'host-terminal-live', exitCode: -1, pausedBy: null },
   { taskId: 'task-paused', status: 'suspended', reason: undefined, exitCode: null, pausedBy: 'user' },
   { taskId: 'task-idle', status: 'suspended', reason: undefined, exitCode: null, pausedBy: 'auto' },
   { taskId: 'task-resume-hang', status: 'suspended', reason: undefined, exitCode: null, pausedBy: 'user' },
@@ -125,6 +126,7 @@ test.describe('A start that never reached an agent', () => {
           ['task-spawn', 'Didn\'t start', 'The terminal could not start. Its window shows why.'],
           ['task-prompt', 'Didn\'t start', 'Its prompt is too long for this agent to start with.'],
           ['task-shim', 'Didn\'t start', 'Its launcher could not be read, so it could not start safely from this shell.'],
+          ['task-host-live', 'Didn\'t start', 'A terminal for this task is still running on its host.'],
         ]) {
           const footer = footerOf(page, taskId);
           await expect(footer).toHaveText(label);

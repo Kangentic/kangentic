@@ -261,6 +261,14 @@ export interface HelperRequestMap {
 }
 
 /**
+ * The code of a spawn the helper refused because the task already has a PTY alive, or starting, on the host.
+ * Every program sends it, so main reads it from any (Sentry DESKTOP-6M, `live-spawn-refusal.ts`).
+ */
+export const SPAWN_REFUSED_LIVE_CODE = 'SPAWN_REFUSED_LIVE';
+/** The code of a spawn the helper refused because it is exiting so the app can start its own version. */
+export const SPAWN_REFUSED_RETIRING_CODE = 'SPAWN_REFUSED_RETIRING';
+
+/**
  * The oldest program the app still talks to: the first release with SSH hosts, and with `programInfo`, so
  * every program it meets can say its version. `remote-helper-version-gate.test.ts` pins it.
  */

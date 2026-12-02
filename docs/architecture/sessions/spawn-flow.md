@@ -121,6 +121,16 @@ chokepoint: the sign-in terminal (`src/main/accounts/account-login.ts`), a raw P
        the second attempt started waits it out, because node-pty holds a kill until a ConPTY's first
        output. A spawn that still fails gets an exited placeholder whose terminal says why
        (`handleSpawnFailure`).
+     - A start an SSH host refused because the task's earlier PTY is still alive there
+       (`SPAWN_REFUSED_LIVE`) is settled before the siblings' host rings are dropped
+       (`remote/live-spawn-refusal.ts`, see [SSH remote hosts](../../platforms/ssh-remote.md)): a wait for
+       this app's own exiting PTY, or a hangup of one nothing here holds and no `running` record names.
+       Only a settle that cleared the refusal is followed by one more start. A refusal that still stands
+       carries its outcome to the report and sets the card's reason to `host-terminal-live`. The drain
+       then treats each sibling's host session by `siblingHostRemoval`: one whose PTY this app holds is
+       removed when that PTY's exit lands here (unless a later start has taken the id back), one the host
+       may hold alive that nothing here holds is kept, and every other one is removed now. An older host
+       program deletes even a live entry on `removeSession`, which would disarm its one-terminal-per-task guard.
      - Start status file watcher (100ms debounce)
      - Start events file watcher (50ms debounce)
      - The host runs the output handler (16ms batched flush, 512KB scrollback)

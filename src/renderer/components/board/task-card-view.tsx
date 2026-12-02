@@ -130,6 +130,8 @@ function useStartBlockedCopy(reason: StartBlockedReason): { label: string; tip: 
       return { label: t`Didn't start`, tip: t`Its prompt is too long for this agent to start with.` };
     case 'shim-unreadable':
       return { label: t`Didn't start`, tip: t`Its launcher could not be read, so it could not start safely from this shell.` };
+    case 'host-terminal-live':
+      return { label: t`Didn't start`, tip: t`A terminal for this task is still running on its host.` };
   }
 }
 

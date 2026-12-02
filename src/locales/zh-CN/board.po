@@ -113,6 +113,10 @@ msgstr "{unpushedCommitCount, plural, other {<2>{commitCountText} 个提交仅�
 msgid "{workflowCount, plural, one {Workflows, # workflow} other {Workflows, # workflows}}"
 msgstr "{workflowCount, plural, other {工作流，# 个工作流}}"
 
+#: src/renderer/components/board/task-card-view.tsx
+msgid "A terminal for this task is still running on its host."
+msgstr ""
+
 #: src/renderer/components/board/ViewToggle.tsx
 msgid "Add column"
 msgstr "添加列"

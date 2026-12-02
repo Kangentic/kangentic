@@ -121,7 +121,11 @@ export function handleSpawnFailure(
     exitSequence: input.exitSequence ?? ['\x03'],
     agentParser: input.agentParser,
     permissionMode: input.permissionMode ?? null,
-    startBlockedReason: input.agentParser ? 'spawn-failed' : null,
+    // A host that refused the start beside the task's live terminal is its own reason: Resume is
+    // refused the same way while that terminal runs (DESKTOP-6M).
+    startBlockedReason: input.agentParser
+      ? (diagnostic.kind === 'remote-refused-live' ? 'host-terminal-live' : 'spawn-failed')
+      : null,
   };
   context.registry.set(id, failedSession);
   // Seed the host's ring with the diagnostic scrollback, so the failed

@@ -33,6 +33,8 @@ import { fromPtyHostError, toPtyHostError } from '../../src/main/pty/host/protoc
 import { buildSpawnClearPrelude } from '../../src/shared/paths';
 import { HOST_NOT_CONNECTED_SENTENCE, HOST_UNREACHABLE_ERROR_NAME, HostUnreachableError } from '../../src/main/remote/link/host-unreachable-error';
 import { parseWslShellSpec } from '../../src/main/pty/process-tag/task-process-tag';
+import { SPAWN_REFUSED_LIVE_CODE, SPAWN_REFUSED_RETIRING_CODE } from '../../src/main/remote/protocol/messages';
+import { noteLiveRefusal } from '../../src/main/remote/live-spawn-refusal';
 
 describe('buildSpawnClearPrelude', () => {
   // The prelude makes the SHELL erase its own startup preamble and command
@@ -878,6 +880,67 @@ describe('recordSpawnFailure', () => {
     expect(sent).toContain(REMOTE_LINK_REFUSAL_MESSAGE);
     expect(sent).not.toContain('Lab box');
     expect(sent).not.toContain('lab.example.test');
+  });
+
+  // Sentry DESKTOP-6M: the helper's refusal names the task's id and a pid on the host, and was filed as
+  // `cause=other` with that sentence as its message. Each refusal is its own issue, under a fixed message.
+  describe('a spawn an SSH host refused', () => {
+    const HELPER_LIVE_SENTENCE = 'refused: task 0f3c9a7e-1d2b-4c5e-9f80-1a2b3c4d5e6f already has a live PTY here (pid 48213)';
+
+    function recordHostRefusal(wire: { message: string; code: string }, settle?: (error: Error) => void): void {
+      const error = fromPtyHostError(wire);
+      settle?.(error);
+      const diagnostic = diagnoseSpawnFailure({ err: error, shellExe: 'host-login', effectiveCwd: '/srv/api', originalCwd: '/srv/api', remote: true });
+      recordSpawnFailure({ diagnostic, shellExe: 'host-login', launchTags, remoteStep: 'spawn', error });
+    }
+
+    it('files a refusal beside a live terminal under its own name and cause, with no task id or pid in either message', () => {
+      recordHostRefusal({ message: HELPER_LIVE_SENTENCE, code: SPAWN_REFUSED_LIVE_CODE }, (error) => {
+        noteLiveRefusal(error, { outcome: 'still_live', ranForMs: 5_200 });
+      });
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      const [error, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
+      expect(error.name).toBe('RemoteSpawnRefusedLiveError');
+      expect(tags).toMatchObject({ cause: 'remote-refused-live', live_refusal: 'still_live', ran_for: '5-30s', remote_step: 'spawn' });
+      const counted = vi.mocked(trackEvent).mock.calls[0][1] as Record<string, unknown>;
+      for (const sent of [error.message, String(counted.message), JSON.stringify(tags)]) {
+        expect(sent).not.toContain('0f3c9a7e');
+        expect(sent).not.toContain('48213');
+      }
+      // The fixed sentence, in both the report and the count.
+      expect(error.message).toBe('The host refused the start: the task already has a terminal alive there');
+      expect(counted.message).toBe('The host refused the start: the task already has a terminal alive there');
+    });
+
+    it('tags a refusal whose one retry was skipped as retry_skipped', () => {
+      recordHostRefusal({ message: HELPER_LIVE_SENTENCE, code: SPAWN_REFUSED_LIVE_CODE }, (error) => {
+        noteLiveRefusal(error, { outcome: 'retry_skipped', ranForMs: 300 });
+      });
+
+      const [, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
+      expect(tags.live_refusal).toBe('retry_skipped');
+    });
+
+    it('tags a refusal nothing settled as not_settled, with no ran_for', () => {
+      recordHostRefusal({ message: HELPER_LIVE_SENTENCE, code: SPAWN_REFUSED_LIVE_CODE });
+
+      const [, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
+      expect(tags.live_refusal).toBe('not_settled');
+      expect(tags).not.toHaveProperty('ran_for');
+    });
+
+    it('files a refusal by a retiring program apart from one beside a live terminal', () => {
+      recordHostRefusal({ message: 'refused: this program is exiting so the app can start its own version', code: SPAWN_REFUSED_RETIRING_CODE });
+
+      const [error, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
+      expect(error.name).toBe('RemoteSpawnRefusedRetiringError');
+      expect(tags.cause).toBe('remote-refused-retiring');
+      expect(tags).not.toHaveProperty('live_refusal');
+      const counted = vi.mocked(trackEvent).mock.calls[0][1] as Record<string, unknown>;
+      expect(error.message).toBe('The host refused the start: its program is exiting for the app\'s own version');
+      expect(counted.message).toBe('The host refused the start: its program is exiting for the app\'s own version');
+    });
   });
 
   it('still files a pty host that timed out on a spawn, which is ours to look at', () => {
