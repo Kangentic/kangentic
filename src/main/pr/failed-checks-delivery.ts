@@ -173,9 +173,8 @@ export async function sendFailedPrChecks(
     await context.terminalSubmit.submitContent(sessionId, message, { bracketed: true, source: 'pr-checks', verifier });
   } catch (caught) {
     if (caught instanceof PasteSubmitError) {
-      const error = new RefusalError(translatePasteSubmitError(caught));
-      (error as Error & { cause?: unknown }).cause = caught;
-      throw error;
+      // refusal-wrap-ok: classified as the paste engine's own refusal just above.
+      throw new RefusalError(translatePasteSubmitError(caught), { cause: caught });
     }
     throw caught;
   }
