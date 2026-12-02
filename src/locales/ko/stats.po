@@ -77,6 +77,16 @@ msgstr "새 입력 {freshInput}, 출력 {output}, 캐시 쓰기 {cacheWrite}, �
 msgid "{freshInputText} in / {outputText} out"
 msgstr "입력 {freshInputText} / 출력 {outputText}"
 
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}, {modelLine}."
+msgstr "{jobName}, {modelLine}."
+
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}."
+msgstr "{jobName}."
+
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{liveSessionCount} active now"
@@ -146,6 +156,11 @@ msgstr "토큰 {tokenCount}개"
 #, fuzzy
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} 토큰/시간"
+
+#: src/renderer/components/stats/BackgroundCard.tsx
+#, fuzzy
+msgid "About background calls"
+msgstr "백그라운드 호출 정보"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy

@@ -1,6 +1,7 @@
 import { i18n } from '@lingui/core';
 import { msg, plural } from '@lingui/core/runtime-macro';
-import type { BackgroundCallTotals, BackgroundModelCount } from '../../../shared/types';
+import type { BackgroundCallTotals, BackgroundJobUsage, BackgroundModelCount } from '../../../shared/types';
+import { BACKGROUND_CALL_JOBS } from '../../../shared/background-call-jobs';
 import { baseModelLabel, parseModelId } from '../../../shared/model-id';
 import type { UsageMetricMode } from '../../stores/usage-dashboard-store';
 import { agentShortName } from '../../utils/agent-display-name';
@@ -102,4 +103,87 @@ export function backgroundCallsTitle(totals: BackgroundCallTotals, models: reado
   const averageTime = formatAverageCallTime(totals.durationMs, totals.calls);
   parts.push(i18n._(msg`Average ${{ averageTime }} per call.`));
   return parts.join(' ');
+}
+
+/** One job's hover text: the job and the models it ran on, then the calls
+ *  text every set of calls carries. The card shows only the job's value, so
+ *  its call count and model live here. */
+export function backgroundJobTitle(
+  jobName: string,
+  totals: BackgroundCallTotals,
+  models: readonly BackgroundModelCount[],
+): string {
+  const modelLine = backgroundModelLine(models);
+  const head = modelLine
+    ? i18n._(msg`${{ jobName }}, ${{ modelLine }}.`)
+    : i18n._(msg`${{ jobName }}.`);
+  return `${head} ${backgroundCallsTitle(totals, models)}`;
+}
+
+/** The metric's value for a set of calls as a number, for sizing and
+ *  ranking, or null when no call in the set reported it. */
+function backgroundMetricValue(totals: BackgroundCallTotals, metric: UsageMetricMode): number | null {
+  if (metric === 'cost') return totals.costUsd;
+  return totals.reportedCalls === 0 ? null : backgroundTokens(totals);
+}
+
+export interface RankedBackgroundJob {
+  usage: BackgroundJobUsage;
+  /** The selected metric's value, or null when the agent reported none. */
+  value: number | null;
+}
+
+/**
+ * The jobs the Background card draws, in the order it draws them. A job with
+ * no calls in the range is left out. The rest rank largest first in the
+ * selected metric, so the Cost/Tokens toggle can reorder them, and a job
+ * whose agent reported nothing goes last. Ties fall to the call count, then
+ * to `BACKGROUND_CALL_JOBS` order, so the order never flickers between
+ * renders.
+ */
+export function rankBackgroundJobs(
+  byJob: readonly BackgroundJobUsage[],
+  metric: UsageMetricMode,
+): RankedBackgroundJob[] {
+  return byJob
+    .filter((usage) => usage.calls > 0)
+    .map((usage) => ({ usage, value: backgroundMetricValue(usage, metric) }))
+    .sort((first, second) => {
+      if (first.value !== second.value) {
+        if (first.value === null) return 1;
+        if (second.value === null) return -1;
+        return second.value - first.value;
+      }
+      if (first.usage.calls !== second.usage.calls) return second.usage.calls - first.usage.calls;
+      return BACKGROUND_CALL_JOBS.indexOf(first.usage.job) - BACKGROUND_CALL_JOBS.indexOf(second.usage.job);
+    });
+}
+
+export interface LegendColumnStep {
+  columns: number;
+  rows: number;
+}
+
+/**
+ * How the Background card's legend lays out in the width it has. Null when
+ * every entry fits on one line, which keeps the plain row. Otherwise columns
+ * filled top to bottom: as many columns as the widest entry allows, then as
+ * few rows as that needs, then as few columns as those rows need. Four entries
+ * split two and two and six split three and three, where wrapping would have
+ * left one entry alone under a row of three. Measured rather than set at fixed
+ * widths, because the entries are as wide as their translated names.
+ */
+export function legendColumns(
+  itemWidths: readonly number[],
+  availableWidth: number,
+  columnGap: number,
+): LegendColumnStep | null {
+  const count = itemWidths.length;
+  if (count === 0) return null;
+  const oneLine = itemWidths.reduce((sum, width) => sum + width, 0) + columnGap * (count - 1);
+  if (oneLine <= availableWidth) return null;
+  const widest = Math.max(...itemWidths);
+  const fitting = Math.max(1, Math.floor((availableWidth + columnGap) / (widest + columnGap)));
+  const rows = Math.ceil(count / Math.min(fitting, count));
+  return { columns: Math.ceil(count / rows), rows };
 }

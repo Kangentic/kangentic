@@ -3,8 +3,10 @@ import { msg } from '@lingui/core/runtime-macro';
 import type { BackgroundCallJob } from './types';
 
 /**
- * The background call jobs in the one order every surface lists them: the
- * usage dashboard's Background card and history table, and the MCP usage line.
+ * The background call jobs in the order the usage dashboard's history table
+ * and the MCP usage line list them. The Background card ranks its jobs by the
+ * selected metric instead (`rankBackgroundJobs`) and falls back to this order
+ * only to break a tie.
  */
 export const BACKGROUND_CALL_JOBS: readonly BackgroundCallJob[] = [
   'condition_check',
@@ -16,7 +18,7 @@ export const BACKGROUND_CALL_JOBS: readonly BackgroundCallJob[] = [
 ];
 
 /**
- * Each job as a plural noun, for a card cell or a table row. Resolved where
+ * Each job as a plural noun, for a legend entry or a table row. Resolved where
  * they show: `translateText` on the stats page, `englishText` for an agent.
  */
 export const BACKGROUND_CALL_JOB_LABELS: Record<BackgroundCallJob, MessageDescriptor> = {

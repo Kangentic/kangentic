@@ -63,6 +63,14 @@ msgstr "{freshInput} fresh input, {output} output, {cacheWrite} cache write, {ca
 msgid "{freshInputText} in / {outputText} out"
 msgstr "{freshInputText} in / {outputText} out"
 
+#: src/renderer/components/stats/background-display.ts
+msgid "{jobName}, {modelLine}."
+msgstr "{jobName}, {modelLine}."
+
+#: src/renderer/components/stats/background-display.ts
+msgid "{jobName}."
+msgstr "{jobName}."
+
 #: src/renderer/components/stats/KpiTiles.tsx
 msgid "{liveSessionCount} active now"
 msgstr "{liveSessionCount} active now"
@@ -118,6 +126,10 @@ msgstr "{tokenCount} tokens"
 #: src/renderer/components/stats/KpiTiles.tsx
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} tokens/hr"
+
+#: src/renderer/components/stats/BackgroundCard.tsx
+msgid "About background calls"
+msgstr "About background calls"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 msgid "About these numbers"
