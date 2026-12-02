@@ -373,4 +373,68 @@ describe('mcp browser tool capability-tier annotation parity', () => {
         + `MUTATING_ANNOTATIONS:\n${mismatched.join('\n')}`,
     ).toEqual([]);
   });
+
+  /**
+   * Task #1290: every description says whether the tool locks the pane, and the
+   * note matches the tier the driver gates the lock on (`capabilityTakesPane`).
+   * An observe or non-driving tool must say it leaves the pane to the user; an
+   * interact, navigate or eval tool must say it locks it. A tool that says
+   * neither, or the wrong one, fails here, so an agent that asked the user to
+   * sign in can trust the description when it picks its next call.
+   */
+  function expectedLockNote(capability: string): 'PANE_LOCK_NOTE' | 'PANE_FREE_NOTE' {
+    return capability === 'observe' || capability === 'discovery' ? 'PANE_FREE_NOTE' : 'PANE_LOCK_NOTE';
+  }
+
+  it('every browser tool description says whether it locks the pane, per its tier', () => {
+    const content = fs.readFileSync(BROWSER_TOOLS_PATH, 'utf-8');
+    const namePattern = /registerTool\(\s*(['"])([^'"]+)\1/g;
+    const matches = [...content.matchAll(namePattern)];
+    const capabilities = new Map(collectBrowserToolCapabilities().map((tool) => [tool.name, tool.capability]));
+    const wrong: string[] = [];
+    for (let index = 0; index < matches.length; index += 1) {
+      const start = matches[index].index ?? 0;
+      const end = index + 1 < matches.length ? (matches[index + 1].index ?? content.length) : content.length;
+      const segment = content.slice(start, end);
+      // The note is appended to the description, which ends at inputSchema.
+      const descriptionPart = segment.slice(0, Math.max(0, segment.indexOf('inputSchema')));
+      const name = matches[index][2];
+      const expected = expectedLockNote(capabilities.get(name) ?? 'discovery');
+      const carriesLock = /\+\s*PANE_LOCK_NOTE\b/.test(descriptionPart);
+      const carriesFree = /\+\s*PANE_FREE_NOTE\b/.test(descriptionPart);
+      const correct = expected === 'PANE_LOCK_NOTE' ? carriesLock && !carriesFree : carriesFree && !carriesLock;
+      if (!correct) wrong.push(`${name} (capability=${capabilities.get(name)}, expected ${expected})`);
+    }
+    expect(matches.length).toBeGreaterThan(0);
+    expect(
+      wrong.sort(),
+      `These kangentic_browser_* descriptions do not end with the lock note their tier earns. `
+        + `observe and non-driving tools append PANE_FREE_NOTE; interact, navigate and eval append PANE_LOCK_NOTE:\n`
+        + wrong.join('\n'),
+    ).toEqual([]);
+  });
+
+  it('the docs list each browser tool under the lock heading its tier earns', () => {
+    // docs/integrations/mcp-server/browser-panes.md has two lists, "Lock the
+    // pane" and "Leave the pane to the user", each a line of backticked tool
+    // names. They are what the website docs show, so they cannot drift from
+    // the tiers the driver gates on.
+    const docs = fs.readFileSync(path.join(DOCS_DIR, 'browser-panes.md'), 'utf-8');
+    function namesUnder(label: string): string[] {
+      const line = docs.split('\n').find((candidate) => candidate.startsWith(`- **${label}.**`));
+      if (!line) return [];
+      return [...line.matchAll(/`(kangentic_browser_[a-z_]+)`/g)].map((match) => match[1]).sort();
+    }
+    const tools = collectBrowserToolCapabilities();
+    const expectedLocking = tools
+      .filter((tool) => expectedLockNote(tool.capability) === 'PANE_LOCK_NOTE')
+      .map((tool) => tool.name)
+      .sort();
+    const expectedFree = tools
+      .filter((tool) => expectedLockNote(tool.capability) === 'PANE_FREE_NOTE')
+      .map((tool) => tool.name)
+      .sort();
+    expect(namesUnder('Lock the pane')).toEqual(expectedLocking);
+    expect(namesUnder('Leave the pane to the user')).toEqual(expectedFree);
+  });
 });

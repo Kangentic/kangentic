@@ -30,12 +30,26 @@ vi.mock('../../src/main/browser/passkey-guard', async (importOriginal) => ({
 // The passkey guard's reporter is module-private, so its reports are observed by wrapping the
 // factory. Every other reporter (the driver's own) is the real one.
 const passkeyReportTags: unknown[] = [];
+const driverReportedErrors: unknown[] = [];
 vi.mock('../../src/main/analytics/handled-report', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/main/analytics/handled-report')>();
   return {
     ...actual,
     createChokepointReporter: (...factoryArguments: Parameters<typeof actual.createChokepointReporter>) => {
       const reporter = actual.createChokepointReporter(...factoryArguments);
+      if (factoryArguments[0] === 'browser_driver') {
+        // The driver's own reporter keeps its real behavior. Each error its real
+        // `shouldReport` would send is recorded first, so a case can assert that a
+        // name in REPORTED_DRIVER_ERROR_NAMES reaches the report.
+        const shouldReport = factoryArguments[1]?.shouldReport;
+        return {
+          ...reporter,
+          report: (error: unknown, options?: Parameters<typeof reporter.report>[1]) => {
+            if (!shouldReport || shouldReport(error)) driverReportedErrors.push(error);
+            return reporter.report(error, options);
+          },
+        };
+      }
       if (factoryArguments[0] !== 'browser_passkey_guard') return reporter;
       return {
         ...reporter,
@@ -67,8 +81,10 @@ import { resetGuestDriveQueuesForTests } from '../../src/main/browser/guest-driv
 import {
   setAgentInputSender,
   resetAgentInputSignalForTests,
+  isAgentDriving,
   AGENT_INPUT_BURST_QUIET_MS,
 } from '../../src/main/browser/agent-input-signal';
+import { assertMayActOnPage, ObserveTierInputError } from '../../src/main/browser/cdp/drive-tier-context';
 import type { ResolvedBrowserAutomationConfig } from '../../src/main/browser/browser-automation-config';
 
 function config(overrides: Partial<ResolvedBrowserAutomationConfig> = {}): ResolvedBrowserAutomationConfig {
@@ -89,9 +105,10 @@ function seedGuest(id: number, destroyed = false): void {
 }
 
 /**
- * The agent-input signal: `withGuest` announces every drive so the pane's
- * renderer can put the user's keyboard focus back if Chromium moved it into the
- * guest. See `.claude/rules/agent-driven-focus.md`.
+ * The agent-input signal: `withGuest` announces every drive that takes the pane
+ * (interact, navigate, eval) so the pane's renderer can put the user's keyboard
+ * focus back if Chromium moved it into the guest. An observe call announces
+ * nothing and leaves the pane to the user. See `.claude/rules/agent-driven-focus.md`.
  *
  * The signal is a real module (not mocked) with an injectable sender, so these
  * assert the ACTUAL begin/end edges rather than that a mock was called.
@@ -244,11 +261,24 @@ describe('withGuest - agent input signalling', () => {
     expect(bodyRan).toBe(true);
   });
 
-  it('installs the virtual authenticator on an ALREADY-ATTACHED guest too, at every tier', async () => {
+  it('installs the virtual authenticator on an ALREADY-ATTACHED guest too, at every tier that takes the pane', async () => {
     vi.mocked(isDebuggerAttached).mockReturnValue(true);
-    await withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => 'ran');
+    for (const capability of ['interact', 'navigate', 'eval'] as const) {
+      await withGuest({ selector: { projectId: 'p' }, capability, config: config({ allowEval: true }) }, async () => 'ran');
+    }
     expect(vi.mocked(ensureVirtualAuthenticator)).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
-    expect(vi.mocked(markAgentControl)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(markAgentControl)).toHaveBeenCalledTimes(3);
+  });
+
+  // The user loses their own passkey sign-in: an agent that polls `wait` while the
+  // user signs in would mark and re-arm the guest on every poll, and the user's
+  // passkey would go to the empty virtual authenticator (NotAllowedError).
+  it('neither marks nor installs for an observe-tier call', async () => {
+    vi.mocked(isDebuggerAttached).mockReturnValue(true);
+    const result = await withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => 'ran');
+    expect(result).toEqual({ ok: true, data: 'ran' });
+    expect(vi.mocked(ensureVirtualAuthenticator)).not.toHaveBeenCalled();
+    expect(vi.mocked(markAgentControl)).not.toHaveBeenCalled();
   });
 
   // A user loses the report that says which entry point's passkey cover failed (a drive here), so
@@ -307,12 +337,67 @@ describe('withGuest - agent input signalling', () => {
     ]);
   });
 
-  it('signals for an observe-tier call too, not just interact', async () => {
-    // Deliberately not tier-gated: `observe` dispatches no input today, but a
-    // tier list here goes stale the first time a new primitive lands.
-    await withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => 'ran');
+  // The user loses the pane while an agent only reads it: an agent that asked them
+  // to sign in and polled `wait` held the veil, the pointer block and the key
+  // routing for a whole minute, so the sign-in it was waiting for could not happen.
+  it('raises no signal for an observe-tier call, and the user keeps the pane during it', async () => {
+    let drivingInsideBody: boolean | null = null;
+    await withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => {
+      drivingInsideBody = isAgentDriving(7);
+      return 'ran';
+    });
     settleBurst();
-    expect(signalled.map((entry) => entry.active)).toEqual([true, false]);
+    expect(signalled).toEqual([]);
+    expect(drivingInsideBody).toBe(false);
+  });
+
+  it('raises the signal at every tier that takes the pane', async () => {
+    for (const capability of ['interact', 'navigate', 'eval'] as const) {
+      signalled = [];
+      let drivingInsideBody: boolean | null = null;
+      await withGuest({ selector: { projectId: 'p' }, capability, config: config({ allowEval: true }) }, async () => {
+        drivingInsideBody = isAgentDriving(7);
+        return 'ran';
+      });
+      settleBurst();
+      expect(signalled.map((entry) => entry.active), capability).toEqual([true, false]);
+      expect(drivingInsideBody, capability).toBe(true);
+    }
+  });
+
+  // What keeps "observe takes no lock" true: a primitive that acts on the page
+  // refuses to run inside an observe body, so a future observe tool that clicks
+  // fails its first call instead of typing into a page the user is signing in to.
+  it('refuses a page action inside an observe body, and allows it inside an interact body', async () => {
+    const observed = await withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => {
+      assertMayActOnPage('dispatchMouseEvent');
+      return 'clicked';
+    });
+    expect(observed).toMatchObject({ ok: false, error: { kind: 'driver-error', detail: expect.stringContaining('observe-tier') } });
+
+    const interacted = await withGuest({ selector: { projectId: 'p' }, capability: 'interact', config: config() }, async () => {
+      assertMayActOnPage('dispatchMouseEvent');
+      return 'clicked';
+    });
+    expect(interacted).toEqual({ ok: true, data: 'clicked' });
+
+    // Outside any drive (the dev bridge, main's own callers) nothing is restricted.
+    expect(() => assertMayActOnPage('dispatchMouseEvent')).not.toThrow();
+  });
+
+  // The refusal is a code defect (a tool reached a primitive its tier forbids), never the
+  // page's doing, so it must reach the report rather than only the agent's error envelope.
+  it('reports an ObserveTierInputError thrown by an observe body, once', async () => {
+    driverReportedErrors.length = 0;
+
+    const result = await withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => {
+      assertMayActOnPage('dispatchMouseEvent');
+      return 'clicked';
+    });
+
+    expect(result.ok).toBe(false);
+    const observeTierReports = driverReportedErrors.filter((error) => error instanceof ObserveTierInputError);
+    expect(observeTierReports).toHaveLength(1);
   });
 
   it('never signals when the capability gate refuses', async () => {
@@ -361,10 +446,10 @@ describe('withGuest - agent input signalling', () => {
 
   it('announces one burst across back-to-back drives, not one per call', async () => {
     // The refcount + quiet window still matter with serialization in place:
-    // consecutive calls (a `wait` polling between a click and a screenshot) must
-    // read as ONE burst to the renderer rather than flapping the guard open and
-    // shut between them, which oscillated the user's focus.
-    await withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => 'a');
+    // consecutive calls (a click, then a type) must read as ONE burst to the
+    // renderer rather than flapping the guard open and shut between them, which
+    // oscillated the user's focus.
+    await withGuest({ selector: { projectId: 'p' }, capability: 'interact', config: config() }, async () => 'a');
     await withGuest({ selector: { projectId: 'p' }, capability: 'interact', config: config() }, async () => 'b');
 
     // Both finished, but the quiet window has not elapsed, so no end edge yet.
@@ -415,6 +500,45 @@ describe('withGuest - capability gating', () => {
   it('allows observe even when interaction/eval are off', async () => {
     const result = await withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => 'snapshot');
     expect(result).toEqual({ ok: true, data: 'snapshot' });
+  });
+});
+
+describe('withGuest - lockWaitMs', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(attachDebugger).mockReturnValue(true);
+    vi.mocked(isDebuggerAttached).mockReturnValue(false);
+    resetGuestDriveQueuesForTests();
+    browserPaneRegistry.detachAll();
+    browserPaneRegistry.register({ handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null });
+    seedGuest(7);
+  });
+
+  // Real timers: the bound is a real wait. The default is 30 s, so a call that ignored
+  // lockWaitMs would outlive the 5 s test timeout and fail it.
+  it('bounds the wait for a guest another drive holds by the caller lockWaitMs', async () => {
+    let releaseHolder: () => void = () => {};
+    let holderStarted: () => void = () => {};
+    const holderRunning = new Promise<void>((resolve) => { holderStarted = resolve; });
+    const holder = withGuest({ selector: { projectId: 'p' }, capability: 'observe', config: config() }, async () => {
+      holderStarted();
+      await new Promise<void>((resolve) => { releaseHolder = resolve; });
+      return 'held';
+    });
+    await holderRunning;
+
+    const startedAt = Date.now();
+    const waiter = await withGuest(
+      { selector: { projectId: 'p' }, capability: 'observe', config: config(), lockWaitMs: 40 },
+      async () => 'never',
+    );
+    const waitedMs = Date.now() - startedAt;
+
+    expect(waiter).toMatchObject({ ok: false, error: { kind: 'pane-busy' } });
+    expect(waitedMs).toBeLessThan(3000);
+
+    releaseHolder();
+    expect(await holder).toEqual({ ok: true, data: 'held' });
   });
 });
 

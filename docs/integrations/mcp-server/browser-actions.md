@@ -171,7 +171,7 @@ Each entry is `{ ts, level, text, url, lineNumber }`. The underlying ring holds 
 
 ## kangentic_browser_wait
 
-Poll until an element appears, optionally containing text, or until a string appears anywhere in the body. Capability tier: `observe`.
+Poll until an element appears, optionally containing text, or until a string appears anywhere in the body. Capability tier: `observe`, so it does not lock the pane: it is how an agent notices the user finishing something it asked them to do in the pane, such as signing in (see [Which tools lock the pane](browser-panes.md#which-tools-lock-the-pane)).
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -179,7 +179,7 @@ Poll until an element appears, optionally containing text, or until a string app
 | `taskId` | string | No | Target a surface by task. |
 | `selector` | string | No | CSS selector to wait for. |
 | `domText` | string | No | Text to wait for, within `selector` if given, else anywhere in `body`. |
-| `timeoutMs` | number | No | Max wait. Default 30000, max 60000. |
+| `timeoutMs` | number | No | Max wait. Default 30000, max 45000, under the MCP client's own 60 s call timeout. Call again to wait longer. |
 | `intervalMs` | number | No | Poll interval. Default 250, max 5000. |
 
 Returns `{ matched: true, matchedAt }` or `{ matched: false, timedOutAfterMs }`. A timeout is an ordinary result, not an error, so check `matched` rather than assuming success. Error mode: `missing-condition` when neither `selector` nor `domText` is given.

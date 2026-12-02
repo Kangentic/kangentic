@@ -165,6 +165,11 @@ describe('buildServerInstructions - browser section', () => {
     expect(instructions).not.toContain('Browser pill in the task header');
     // Closing is advertised too, so an agent puts the user's layout back.
     expect(instructions).toContain('kangentic_browser_close_pane');
+    // Task #1290: an agent that asked the user to sign in polled a locking
+    // call over the sign-in. The rule that stops it lives here, and the lock
+    // fact itself in each tool's description.
+    expect(instructions).toContain('LET THE USER ACT.');
+    expect(instructions).toContain('call only tools that say they do not lock it until they finish');
   });
 
   it('omits the entire BROWSER section when browser automation is disabled', () => {

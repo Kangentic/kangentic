@@ -16,6 +16,7 @@ import {
 import { openPaneForCallerTask, closePanes } from '../../browser/browser-pane-opener';
 import { popOutPaneForCallerTask, dockPaneForCallerTask } from '../../browser/browser-pane-detach';
 import type { ResolvedBrowserAutomationConfig } from '../../browser/browser-automation-config';
+import { GUEST_DRIVE_WAIT_TIMEOUT_MS } from '../../browser/guest-drive-queue';
 import { detectDevServerError, describeDevServerError, type DevServerError } from '../../browser/dev-server-error';
 import {
   clickAtCenterOfSelector,
@@ -115,7 +116,25 @@ const OPEN_PANE_REASON_REQUIRED =
  * on Electron 45 (decision 47 in the embedded-browser decision log).
  */
 const PASSKEY_NOTE =
-  'Passkeys: while you drive a surface, its passkey (WebAuthn) requests go to an empty virtual authenticator, so no OS passkey dialog opens and a passkey sign-in fails at once with NotAllowedError. Sign in another way, or ask the user to sign in in the pane. A passkey a page creates while you drive works when the page asks for it by credential id, until the user takes the pane back.';
+  'Passkeys: while you drive a surface, its passkey (WebAuthn) requests go to an empty virtual authenticator, so no OS passkey dialog opens and a passkey sign-in fails at once with NotAllowedError. Sign in another way, or ask the user to sign in in the pane and then make only calls that do not lock it (kangentic_browser_wait notices when they are done) until they say they are finished. A passkey a page creates while you drive works when the page asks for it by credential id, until the user takes the pane back.';
+
+/**
+ * Whether a tool takes the pane from the user, on every `kangentic_browser_*`
+ * description (task #1290). A call at a tier that takes the pane
+ * (`capabilityTakesPane`) veils it, swallows the user's clicks, routes their keys
+ * to the terminal and puts passkeys on the virtual authenticator, for the call
+ * and about 5 s after. An observe call does none of that. An agent that asked the
+ * user to act in the pane needs to know which is which, or it polls a lock over
+ * the very sign-in it is waiting for. `mcp-tool-list-parity.test.ts` checks each
+ * tool carries the note its tier earns.
+ */
+export const PANE_LOCK_NOTE =
+  " Locks the pane: while this runs and for about 5 s after, the user's clicks and keys do not reach the page.";
+export const PANE_FREE_NOTE =
+  " Does not lock the pane: the user's clicks and keys keep reaching the page while this runs.";
+
+/** The longest `kangentic_browser_wait`, under the MCP client's own call timeout (measured, see the tool). */
+const WAIT_MAX_TIMEOUT_MS = 45_000;
 
 type TargetArgs = { sessionId?: string; taskId?: string };
 
@@ -327,9 +346,10 @@ export function registerBrowserTools(
     target: TargetArgs,
     fn: (webContents: WebContents, entry: BrowserPaneEntry) => Promise<Result>,
     configOverride?: ResolvedBrowserAutomationConfig,
+    lockWaitMs?: number,
   ): Promise<DriverResult<Result>> =>
     withGuest<Result>(
-      { selector: selectorFrom(target), capability, config: configOverride ?? getAutomationConfig() },
+      { selector: selectorFrom(target), capability, config: configOverride ?? getAutomationConfig(), lockWaitMs },
       fn,
     );
 
@@ -363,7 +383,7 @@ export function registerBrowserTools(
     'kangentic_browser_list_panes',
     {
       description:
-        'List the embedded Browser surfaces open in your project - at most one per task: each entry carries its surface handle (`sessionId`, pass it back as sessionId), `ownerSessionId` (the agent session it serves), taskId, kind (`pane` = a visible pane, `lane` = the offscreen form of the same surface, used when no pane can mount), `visibility` (showing = the user can see it; hidden = the user hid it behind the terminal; parked = its task window is closed; offscreen = a lane; every value is still driveable), current URL, and whether it is alive / debugger-attached. A pane the user CLOSED is not listed: its handle answers `surface-gone` saying the user closed the browser, and kangentic_browser_open_pane opens a fresh one. Use this to discover a handle or taskId to pass to the other kangentic_browser_* tools, or to confirm the user has a dev server loaded. Panes in other projects are excluded by default and cannot be driven from this connection; pass includeOtherProjects to see them too. Returns an empty list when no pane is open.',
+        'List the embedded Browser surfaces open in your project - at most one per task: each entry carries its surface handle (`sessionId`, pass it back as sessionId), `ownerSessionId` (the agent session it serves), taskId, kind (`pane` = a visible pane, `lane` = the offscreen form of the same surface, used when no pane can mount), `visibility` (showing = the user can see it; hidden = the user hid it behind the terminal; parked = its task window is closed; offscreen = a lane; every value is still driveable), current URL, and whether it is alive / debugger-attached. A pane the user CLOSED is not listed: its handle answers `surface-gone` saying the user closed the browser, and kangentic_browser_open_pane opens a fresh one. Use this to discover a handle or taskId to pass to the other kangentic_browser_* tools, or to confirm the user has a dev server loaded. Panes in other projects are excluded by default and cannot be driven from this connection; pass includeOtherProjects to see them too. Returns an empty list when no pane is open.' + PANE_FREE_NOTE,
       inputSchema: z.object({
         includeOtherProjects: z
           .boolean()
@@ -412,7 +432,7 @@ export function registerBrowserTools(
     'kangentic_browser_open_pane',
     {
       description:
-        "Open the embedded Browser pane for YOUR OWN task and load a URL, so you can drive it with the other kangentic_browser_* tools. Say why with `purpose` and `reason`. \"for-user\": a page the user should look at; the pane opens beside the terminal, and a pane the user hid is shown again. \"own-work\": a page you use yourself; the pane opens behind the terminal, where the user can open it to watch, and a pane already showing stays as it is. While you drive the page, its label reads \"Agent is <reason>\". It never opens, raises or focuses a window: with the task's window closed the pane runs out of sight, fully driveable, and `pane.visibility` says so. Returns the surface once it is registered and driveable; `pane.sessionId` is its handle. A task has exactly ONE browser surface: calling again with a different url navigates it, and there is no way to open one for another task or project. If your project is not the one open in Kangentic, the surface comes up OFFSCREEN (`offscreen: true`), fully driveable, and becomes a visible pane by itself once one can mount. " + PASSKEY_NOTE,
+        "Open the embedded Browser pane for YOUR OWN task and load a URL, so you can drive it with the other kangentic_browser_* tools. Say why with `purpose` and `reason`. \"for-user\": a page the user should look at; the pane opens beside the terminal, and a pane the user hid is shown again. \"own-work\": a page you use yourself; the pane opens behind the terminal, where the user can open it to watch, and a pane already showing stays as it is. While you drive the page, its label reads \"Agent is <reason>\". It never opens, raises or focuses a window: with the task's window closed the pane runs out of sight, fully driveable, and `pane.visibility` says so. Returns the surface once it is registered and driveable; `pane.sessionId` is its handle. A task has exactly ONE browser surface: calling again with a different url navigates it, and there is no way to open one for another task or project. If your project is not the one open in Kangentic, the surface comes up OFFSCREEN (`offscreen: true`), fully driveable, and becomes a visible pane by itself once one can mount. " + PASSKEY_NOTE + PANE_LOCK_NOTE,
       inputSchema: z.object({
         url: z
           .string()
@@ -457,7 +477,7 @@ export function registerBrowserTools(
     'kangentic_browser_close_pane',
     {
       description:
-        "Close embedded Browser panes, putting them away exactly as the user's Browser pill does. The task's detail window stays open. With no arguments this closes your own task's pane, and your own detached Browser window (from kangentic_browser_pop_out) if one is open, even when no pane is registered in it; pass all to close every pane in your project; a lane named by its handle is destroyed. A pane in a detached window is closed by closing that window. A pane you close this way is not handed off to a lane. Panes in other projects are left alone and reported as a count unless you pass includeOtherProjects. The response lists the surfaces actually closed and, as closedWindows, the detached windows it closed, so a partial close is never reported as complete.",
+        "Close embedded Browser panes, putting them away exactly as the user's Browser pill does. The task's detail window stays open. With no arguments this closes your own task's pane, and your own detached Browser window (from kangentic_browser_pop_out) if one is open, even when no pane is registered in it; pass all to close every pane in your project; a lane named by its handle is destroyed. A pane in a detached window is closed by closing that window. A pane you close this way is not handed off to a lane. Panes in other projects are left alone and reported as a count unless you pass includeOtherProjects. The response lists the surfaces actually closed and, as closedWindows, the detached windows it closed, so a partial close is never reported as complete." + PANE_FREE_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         all: z
@@ -495,7 +515,7 @@ export function registerBrowserTools(
     'kangentic_browser_navigate',
     {
       description:
-        "Point the task's embedded Browser pane at a URL (e.g. http://localhost:4200) so you can drive and verify a dev server. This navigates the in-app pane the user has open, not a general web browser. The pane's URL bar and per-task saved URL update automatically. http(s) only. " + PASSKEY_NOTE,
+        "Point the task's embedded Browser pane at a URL (e.g. http://localhost:4200) so you can drive and verify a dev server. This navigates the in-app pane the user has open, not a general web browser. The pane's URL bar and per-task saved URL update automatically. http(s) only. " + PASSKEY_NOTE + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         url: z.string().describe('Absolute http(s) URL to load, e.g. http://localhost:4200.'),
@@ -524,7 +544,7 @@ export function registerBrowserTools(
     'kangentic_browser_screenshot',
     {
       description:
-        "Capture a screenshot of the task's Browser pane (the loaded dev server). Returns an inline image. Defaults to JPEG; the response includes viewport + scale metadata for mapping image coordinates back to the page: divide an image coordinate by `pixelsPerCssPixel` for the CSS one. A pane's screenshot can hold no more pixels than the pane itself, so a viewport wider than the pane comes back scaled down to fit, and `note` says so." + CAPTURE_COPY_DESCRIPTION,
+        "Capture a screenshot of the task's Browser pane (the loaded dev server). Returns an inline image. Defaults to JPEG; the response includes viewport + scale metadata for mapping image coordinates back to the page: divide an image coordinate by `pixelsPerCssPixel` for the CSS one. A pane's screenshot can hold no more pixels than the pane itself, so a viewport wider than the pane comes back scaled down to fit, and `note` says so." + CAPTURE_COPY_DESCRIPTION + PANE_FREE_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         fullPage: z.boolean().optional().describe('Capture the full scrollable page instead of just the viewport. On a pane this is scaled down to fit the pane\'s own pixels, so a long page comes back small; scroll and take viewport screenshots for detail.'),
@@ -572,7 +592,7 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_screenshot_element',
     {
-      description: "Capture a screenshot clipped to a single element in the task's Browser pane, at up to 1:1 (one image pixel per CSS pixel, or the page's own devicePixelRatio if higher) even when the page is zoomed out to fit a wide viewport. The right tool for reading detail in a desktop-width layout. An element too large for the pane at 1:1 comes back scaled to fit, and `note` says so." + CAPTURE_COPY_DESCRIPTION,
+      description: "Capture a screenshot clipped to a single element in the task's Browser pane, at up to 1:1 (one image pixel per CSS pixel, or the page's own devicePixelRatio if higher) even when the page is zoomed out to fit a wide viewport. The right tool for reading detail in a desktop-width layout. An element too large for the pane at 1:1 comes back scaled to fit, and `note` says so." + CAPTURE_COPY_DESCRIPTION + PANE_FREE_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         selector: z.string().describe('CSS selector (or text=/aria= form) of the element to capture.'),
@@ -603,7 +623,7 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_query_dom',
     {
-      description: "Get the outerHTML (and optionally bounding box) of the first element matching a selector in the task's Browser pane.",
+      description: "Get the outerHTML (and optionally bounding box) of the first element matching a selector in the task's Browser pane." + PANE_FREE_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         selector: z.string().describe('CSS selector (or text=/aria= form). Defaults to "html".').default('html'),
@@ -652,7 +672,7 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_query_all',
     {
-      description: "Measure every element matching a selector in the task's Browser pane in one round-trip (tag, box, optionally attributes/outerHTML).",
+      description: "Measure every element matching a selector in the task's Browser pane in one round-trip (tag, box, optionally attributes/outerHTML)." + PANE_FREE_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         selector: z.string().describe('CSS selector (or text=/aria= form).'),
@@ -690,7 +710,7 @@ export function registerBrowserTools(
       // correct only at scroll position zero, and silently clicks the wrong
       // place otherwise. Clicking by selector needs none of this - it scrolls
       // and measures for itself.
-      description: "Get the raw CDP box-model (content/padding/border/margin quads) of an element in the task's Browser pane. Coordinates are PAGE space and do not account for scroll, so do not pass them to kangentic_browser_click as x/y - click by selector instead, which scrolls the element into view and measures it there.",
+      description: "Get the raw CDP box-model (content/padding/border/margin quads) of an element in the task's Browser pane. Coordinates are PAGE space and do not account for scroll, so do not pass them to kangentic_browser_click as x/y - click by selector instead, which scrolls the element into view and measures it there." + PANE_FREE_NOTE,
       inputSchema: z.object({ ...TARGET_SHAPE, selector: z.string().describe('CSS selector of the element.') }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
@@ -709,7 +729,7 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_console',
     {
-      description: "Read the recent console messages (log/warn/error/info) captured from the task's Browser pane.",
+      description: "Read the recent console messages (log/warn/error/info) captured from the task's Browser pane." + PANE_FREE_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         since: z.string().optional().describe('ISO timestamp; only return entries at or after this time.'),
@@ -734,12 +754,12 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_wait',
     {
-      description: "Wait until an element appears (and optionally contains text) in the task's Browser pane, or a string appears anywhere in the body. Polls until the timeout.",
+      description: `Wait until an element appears (and optionally contains text) in the task's Browser pane, or a string appears anywhere in the body. Polls until the timeout, at most ${WAIT_MAX_TIMEOUT_MS / 1000} s per call: call it again to keep waiting. This is the way to notice the user finishing something you asked them to do in the pane, such as signing in.` + PANE_FREE_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         selector: z.string().optional().describe('CSS selector to wait for.'),
         domText: z.string().optional().describe('Text to wait for (within the selector if given, else anywhere in body).'),
-        timeoutMs: z.number().int().positive().max(60000).optional().describe('Max wait in ms (default 30000).'),
+        timeoutMs: z.number().int().positive().max(WAIT_MAX_TIMEOUT_MS).optional().describe(`Max wait in ms (default 30000, at most ${WAIT_MAX_TIMEOUT_MS}).`),
         intervalMs: z.number().int().positive().max(5000).optional().describe('Poll interval in ms (default 250).'),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
@@ -748,7 +768,12 @@ export function registerBrowserTools(
       if (!selector && !domText) {
         return errorToolResult({ kind: 'missing-condition', detail: 'Provide a selector or domText to wait for.' });
       }
-      const timeout = clampNumber(timeoutMs, 30000, 60000);
+      // Capped under the MCP client's own call timeout. Measured from Claude Code
+      // against a live pane (task #1290): a 60 s wait came back as the client's
+      // "The operation timed out." instead of this tool's answer, and a 55 s one
+      // returned `timedOutAfterMs`. Each poll queues for the guest no longer
+      // than what is left of the timeout, so the whole call stays near 45 s.
+      const timeout = clampNumber(timeoutMs, 30000, WAIT_MAX_TIMEOUT_MS);
       const interval = clampNumber(intervalMs, 250, 5000);
       const deadline = Date.now() + timeout;
 
@@ -762,14 +787,17 @@ export function registerBrowserTools(
       // round-trip and lets other work interleave between polls, which is the
       // correct granularity - the waiting is not driving.
       //
-      // The sleep happens OUTSIDE the lock deliberately. At the default 250ms
-      // interval the drive-burst quiet window (400ms) keeps the burst open
-      // across polls, so the pane does not flap. At a longer interval the burst
-      // legitimately closes between polls, which is also right: an agent
-      // sleeping five seconds between DOM reads is not driving the pane, and
-      // the user should get their focus back.
+      // The sleep happens OUTSIDE the lock deliberately, so other work on the
+      // guest interleaves between polls. A poll is an observe-tier drive, so it
+      // takes no lock from the user either (`capabilityTakesPane`): an agent
+      // that asked the user to sign in waits here while they type into the page.
+      // Each poll used to raise the agent-input signal, and at 250 ms the burst
+      // never closed, which held the user out of the pane for the whole wait.
       let result: DriverResult<{ matched: boolean; matchedAt?: string; timedOutAfterMs?: number }>;
       for (;;) {
+        // Queued no longer than the time left, so a poll stuck behind a slow
+        // call on the same guest cannot carry the wait past its deadline.
+        const lockWaitMs = Math.min(GUEST_DRIVE_WAIT_TIMEOUT_MS, Math.max(1, deadline - Date.now()));
         result = await drive('observe', { sessionId, taskId }, async (webContents) => {
           const target = selector ?? 'body';
           const html = await getOuterHtml(webContents, target);
@@ -779,18 +807,21 @@ export function registerBrowserTools(
           return hit
             ? { matched: true, matchedAt: new Date().toISOString() }
             : { matched: false };
-        });
+        }, undefined, lockWaitMs);
 
         // A refusal (pane gone, busy, policy) ends the wait immediately rather
         // than being retried until the deadline: re-polling a pane that has
         // been destroyed just burns the full timeout to report the same thing.
         if (!result.ok) break;
         if (result.data.matched) break;
-        if (Date.now() >= deadline) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
           result = { ok: true, data: { matched: false, timedOutAfterMs: timeout } };
           break;
         }
-        await sleep(interval);
+        // Never sleep past the deadline: a full interval there overran the
+        // timeout by up to 5 s, and the timeout is held under the client's own.
+        await sleep(Math.min(interval, remaining));
       }
       return driverToolResult(result);
     },
@@ -800,7 +831,7 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_click',
     {
-      description: "Click an element (by selector) or a point (by x/y) in the task's Browser pane. A selector must name exactly one visible element unless strict is false. Pass coordSpace with x/y: a point read off a screenshot is in image pixels, not viewport pixels.",
+      description: "Click an element (by selector) or a point (by x/y) in the task's Browser pane. A selector must name exactly one visible element unless strict is false. Pass coordSpace with x/y: a point read off a screenshot is in image pixels, not viewport pixels." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         selector: z.string().optional().describe('CSS selector (or text=/aria= form, or CSS ending in :has-text("...")) to click at its center.'),
@@ -859,7 +890,7 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_type',
     {
-      description: "Type text into the task's Browser pane. With a selector, the element is focused (clicked) first; clearFirst selects-all and deletes before typing. Without a selector the text goes to whatever the page has focused, and the call fails with pane-not-focused unless the pane itself holds keyboard focus. It usually does not, because the user's focus returns to their terminal between calls. Pass a selector.",
+      description: "Type text into the task's Browser pane. With a selector, the element is focused (clicked) first; clearFirst selects-all and deletes before typing. Without a selector the text goes to whatever the page has focused, and the call fails with pane-not-focused unless the pane itself holds keyboard focus. It usually does not, because the user's focus returns to their terminal between calls. Pass a selector." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         text: z.string().describe('Text to type.'),
@@ -898,7 +929,7 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_keypress',
     {
-      description: "Send ONE key or chord to the task's Browser pane. Single printable characters are typed. Named keys: Enter, Escape, Tab, Backspace, Delete, Space, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight - anything else named is refused with unknown-key rather than guessed. Modifiers are joined with +, e.g. Ctrl+a or Ctrl+Shift+P. This takes a SINGLE combo, not a sequence: \"ArrowDown ArrowDown\" is not valid, so call it again for each press. Pass selector to click the element that should receive the key first, in the same call; an <iframe> selector works too, since the click lands inside the frame. Without a selector the call fails with pane-not-focused unless the pane already holds keyboard focus, which it usually does not, because the user's focus returns to their terminal between calls. Enter carries its text, so it submits a form or starts a new line the way a real Enter does. The navigation keys are DELIVERED to the page without the browser default action: PageDown and End reach a page that handles them itself and do NOT scroll the document. Use kangentic_browser_scroll to scroll.",
+      description: "Send ONE key or chord to the task's Browser pane. Single printable characters are typed. Named keys: Enter, Escape, Tab, Backspace, Delete, Space, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight - anything else named is refused with unknown-key rather than guessed. Modifiers are joined with +, e.g. Ctrl+a or Ctrl+Shift+P. This takes a SINGLE combo, not a sequence: \"ArrowDown ArrowDown\" is not valid, so call it again for each press. Pass selector to click the element that should receive the key first, in the same call; an <iframe> selector works too, since the click lands inside the frame. Without a selector the call fails with pane-not-focused unless the pane already holds keyboard focus, which it usually does not, because the user's focus returns to their terminal between calls. Enter carries its text, so it submits a form or starts a new line the way a real Enter does. The navigation keys are DELIVERED to the page without the browser default action: PageDown and End reach a page that handles them itself and do NOT scroll the document. Use kangentic_browser_scroll to scroll." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         keys: z.string().describe('One key or chord, e.g. "Enter", "PageDown", "Ctrl+Shift+P". Not a sequence - one press per call.'),
@@ -932,7 +963,7 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_drag',
     {
-      description: "Drag from one element to another in the task's Browser pane (mouse press, move in steps, release).",
+      description: "Drag from one element to another in the task's Browser pane (mouse press, move in steps, release)." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         fromSelector: z.string().describe('CSS selector of the drag source.'),
@@ -958,7 +989,7 @@ export function registerBrowserTools(
     'kangentic_browser_hover',
     {
       description:
-        "Move the pointer over an element in the task's Browser pane, without clicking. Use this to open a hover menu, show a tooltip, or reveal a control that only appears on hover, then screenshot or query what appeared. kangentic_browser_click already hovers before it presses, so this is for VERIFYING hover state rather than a step before clicking.",
+        "Move the pointer over an element in the task's Browser pane, without clicking. Use this to open a hover menu, show a tooltip, or reveal a control that only appears on hover, then screenshot or query what appeared. kangentic_browser_click already hovers before it presses, so this is for VERIFYING hover state rather than a step before clicking." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         selector: z.string().describe('CSS selector of the element to hover. Scrolled into view first.'),
@@ -982,7 +1013,7 @@ export function registerBrowserTools(
     'kangentic_browser_scroll',
     {
       description:
-        "Scroll the page in the task's Browser pane by a wheel delta, the way a real scroll wheel does. Positive deltaY scrolls DOWN. Pass a selector to scroll a specific scrollable element (a panel, a list) instead of the page behind it. This is the way to reach content below the fold: keypress only moves a line at a time, and kangentic_browser_eval is usually turned off.",
+        "Scroll the page in the task's Browser pane by a wheel delta, the way a real scroll wheel does. Positive deltaY scrolls DOWN. Pass a selector to scroll a specific scrollable element (a panel, a list) instead of the page behind it. This is the way to reach content below the fold: keypress only moves a line at a time, and kangentic_browser_eval is usually turned off." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         deltaY: z.number().int().min(-50000).max(50000).optional().describe('Vertical scroll in CSS pixels. Positive scrolls down. Default 0.'),
@@ -1019,7 +1050,7 @@ export function registerBrowserTools(
     'kangentic_browser_select_option',
     {
       description:
-        "Choose an option in a native <select> dropdown in the task's Browser pane. Clicking cannot do this: the list a <select> opens is drawn by the operating system outside the page, so a synthesized click reaches the control and has nothing to aim at. Identify the option by value, by its visible label, or by index. Fires input and change, so framework bindings react exactly as they do for a real choice.",
+        "Choose an option in a native <select> dropdown in the task's Browser pane. Clicking cannot do this: the list a <select> opens is drawn by the operating system outside the page, so a synthesized click reaches the control and has nothing to aim at. Identify the option by value, by its visible label, or by index. Fires input and change, so framework bindings react exactly as they do for a real choice." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         selector: z.string().describe('CSS selector of the <select> element.'),
@@ -1059,7 +1090,7 @@ export function registerBrowserTools(
     'kangentic_browser_drop_files',
     {
       description:
-        "Drop real files onto an element in the task's Browser pane, exactly as dragging them out of the file manager would. The paths are absolute paths where you run, and the page receives genuine File objects through dataTransfer.files. On a remote project they are paths on the host, under your home folder, and Kangentic carries them to the pane on the user's computer. This is the one thing page script cannot fake, so it is the only way to test a drop zone or a file input end to end.",
+        "Drop real files onto an element in the task's Browser pane, exactly as dragging them out of the file manager would. The paths are absolute paths where you run, and the page receives genuine File objects through dataTransfer.files. On a remote project they are paths on the host, under your home folder, and Kangentic carries them to the pane on the user's computer. This is the one thing page script cannot fake, so it is the only way to test a drop zone or a file input end to end." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         selector: z.string().describe('CSS selector of the drop target.'),
@@ -1090,7 +1121,7 @@ export function registerBrowserTools(
     'kangentic_browser_history',
     {
       description:
-        "Go back or forward in the task's Browser pane history, the way the pane's own arrows do. Returns the URL it landed on. Refuses when there is nothing to go back or forward to, rather than silently doing nothing.",
+        "Go back or forward in the task's Browser pane history, the way the pane's own arrows do. Returns the URL it landed on. Refuses when there is nothing to go back or forward to, rather than silently doing nothing." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         direction: z.enum(['back', 'forward']).describe('Which way to move through history.'),
@@ -1128,7 +1159,7 @@ export function registerBrowserTools(
     'kangentic_browser_network',
     {
       description:
-        "List the network requests the task's Browser pane has made, newest last: method, URL, resource type, HTTP status, failure text and duration. Use it to answer whether an API call actually fired and what it returned - the console only shows what the page chose to log. A request still in flight is listed with a null status rather than hidden, because a dev server that accepted the connection and went quiet is usually the answer you are looking for.",
+        "List the network requests the task's Browser pane has made, newest last: method, URL, resource type, HTTP status, failure text and duration. Use it to answer whether an API call actually fired and what it returned - the console only shows what the page chose to log. A request still in flight is listed with a null status rather than hidden, because a dev server that accepted the connection and went quiet is usually the answer you are looking for." + PANE_FREE_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         limit: z.number().int().positive().max(300).optional().describe('Most recent N requests (default 50).'),
@@ -1155,7 +1186,7 @@ export function registerBrowserTools(
     'kangentic_browser_handle_dialog',
     {
       description:
-        "Decide how the page's JavaScript dialogs (alert, confirm, prompt, beforeunload) are answered, and read the ones already seen. Arm this BEFORE the action that triggers the dialog - a dialog blocks the page while it is open, so there is no moment afterwards in which a tool call could answer it. By default every dialog is DISMISSED (Cancel) and recorded, so a confirm() can never wedge your pane; call this with accept true to get through one. Note that prompt() is not implemented in this runtime - it throws in the page instead of opening a dialog - so promptText only matters for a page that reaches one some other way. The response lists the dialogs this pane has raised, with the text they showed.",
+        "Decide how the page's JavaScript dialogs (alert, confirm, prompt, beforeunload) are answered, and read the ones already seen. Arm this BEFORE the action that triggers the dialog - a dialog blocks the page while it is open, so there is no moment afterwards in which a tool call could answer it. By default every dialog is DISMISSED (Cancel) and recorded, so a confirm() can never wedge your pane; call this with accept true to get through one. Note that prompt() is not implemented in this runtime - it throws in the page instead of opening a dialog - so promptText only matters for a page that reaches one some other way. The response lists the dialogs this pane has raised, with the text they showed." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         accept: z.boolean().optional().describe('True to press OK, false to Cancel. Default false.'),
@@ -1179,7 +1210,7 @@ export function registerBrowserTools(
     'kangentic_browser_set_viewport',
     {
       description:
-        "Set the viewport the task's Browser surface lays out against, so you can verify a responsive layout at a real desktop width instead of guessing from CSS. A docked pane is only as wide as the task window leaves it, which is usually below every desktop breakpoint. To test a breakpoint, pass width only: on a docked pane the height is then chosen to fill the pane. The response reports the viewport you actually GOT, measured from the page. `exact` tolerates 2px, so a requested 1080 reported as 1079 with `exact: true` is a correct result, not a clamp. `exact: false` means a real shortfall, and `note` says what caused it. On an offscreen lane or a popped-out window this resizes the real surface, un-maximizing it first if it has to. On a docked pane it overrides the viewport in place, which is the option that KEEPS YOUR PAGE: no reload, sessionStorage and in-memory state survive, and your surface handle stays valid. The override is what the USER sees in their pane: it is zoomed out to fit the size you asked for, so a short height draws a thin strip and leaves the rest of their pane blank. `paneHeightFill` reports the share of the pane's height the layout covers. A screenshot can hold no more pixels than the pane has, so a 1600-wide layout in a 740px pane comes back about 740 wide; `note` gives the exact size. For readable detail, kangentic_browser_screenshot_element captures a region at up to 1:1, and kangentic_browser_pop_out gives a real window whose viewport screenshots are 1:1. Do not set a viewport to measure an element: read its box with kangentic_browser_bounding_box or kangentic_browser_query_dom, or, when eval is enabled, size your own iframe in kangentic_browser_eval. An override survives navigation and lasts until you reset it, your session ends, or the user clears it from the pane, so pass `reset: true` after a one-off check to give the user their pane back.",
+        "Set the viewport the task's Browser surface lays out against, so you can verify a responsive layout at a real desktop width instead of guessing from CSS. A docked pane is only as wide as the task window leaves it, which is usually below every desktop breakpoint. To test a breakpoint, pass width only: on a docked pane the height is then chosen to fill the pane. The response reports the viewport you actually GOT, measured from the page. `exact` tolerates 2px, so a requested 1080 reported as 1079 with `exact: true` is a correct result, not a clamp. `exact: false` means a real shortfall, and `note` says what caused it. On an offscreen lane or a popped-out window this resizes the real surface, un-maximizing it first if it has to. On a docked pane it overrides the viewport in place, which is the option that KEEPS YOUR PAGE: no reload, sessionStorage and in-memory state survive, and your surface handle stays valid. The override is what the USER sees in their pane: it is zoomed out to fit the size you asked for, so a short height draws a thin strip and leaves the rest of their pane blank. `paneHeightFill` reports the share of the pane's height the layout covers. A screenshot can hold no more pixels than the pane has, so a 1600-wide layout in a 740px pane comes back about 740 wide; `note` gives the exact size. For readable detail, kangentic_browser_screenshot_element captures a region at up to 1:1, and kangentic_browser_pop_out gives a real window whose viewport screenshots are 1:1. Do not set a viewport to measure an element: read its box with kangentic_browser_bounding_box or kangentic_browser_query_dom, or, when eval is enabled, size your own iframe in kangentic_browser_eval. An override survives navigation and lasts until you reset it, your session ends, or the user clears it from the pane, so pass `reset: true` after a one-off check to give the user their pane back." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         width: z
@@ -1261,7 +1292,7 @@ export function registerBrowserTools(
     'kangentic_browser_pop_out',
     {
       description:
-        "Detach YOUR OWN task's Browser pane into its own OS window, optionally at a given size and position, so you can test against a real desktop viewport with no emulation: 1:1 coordinates and screenshots that are the thing itself. The response carries `display`, the usable size of the monitor the window landed on, so sizing relative to the screen (half the width, full height) takes no extra call. Pass width and height in CSS pixels, or maximized. IMPORTANT: this MOVES the page, which RELOADS it - sessionStorage and in-memory state are lost and your current surface handle dies, so use the sessionId this returns from now on. Cookies and localStorage carry over. If you are midway through a signed-in flow, use kangentic_browser_set_viewport instead; it changes the viewport in place and keeps the page. Returns only once the new window's pane is driveable. If the window cannot bring the pane up, it is closed again and the error names the surface your task has now, usually the pane back in the task window; use that handle. Does not take the user's keyboard focus. Put it back with kangentic_browser_dock.",
+        "Detach YOUR OWN task's Browser pane into its own OS window, optionally at a given size and position, so you can test against a real desktop viewport with no emulation: 1:1 coordinates and screenshots that are the thing itself. The response carries `display`, the usable size of the monitor the window landed on, so sizing relative to the screen (half the width, full height) takes no extra call. Pass width and height in CSS pixels, or maximized. IMPORTANT: this MOVES the page, which RELOADS it - sessionStorage and in-memory state are lost and your current surface handle dies, so use the sessionId this returns from now on. Cookies and localStorage carry over. If you are midway through a signed-in flow, use kangentic_browser_set_viewport instead; it changes the viewport in place and keeps the page. Returns only once the new window's pane is driveable. If the window cannot bring the pane up, it is closed again and the error names the surface your task has now, usually the pane back in the task window; use that handle. Does not take the user's keyboard focus. Put it back with kangentic_browser_dock." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         width: z
           .number()
@@ -1310,7 +1341,7 @@ export function registerBrowserTools(
     'kangentic_browser_dock',
     {
       description:
-        "Put YOUR OWN task's detached Browser window back into the task, undoing kangentic_browser_pop_out. Like detaching, this MOVES the page and therefore RELOADS it: sessionStorage and in-memory state are lost and the detached window's handle dies, so use the sessionId this returns from now on. Returns only once the docked pane is driveable again. Fails with not-detached when the pane is already in the task window.",
+        "Put YOUR OWN task's detached Browser window back into the task, undoing kangentic_browser_pop_out. Like detaching, this MOVES the page and therefore RELOADS it: sessionStorage and in-memory state are lost and the detached window's handle dies, so use the sessionId this returns from now on. Returns only once the docked pane is driveable again. Fails with not-detached when the pane is already in the task window." + PANE_LOCK_NOTE,
       inputSchema: z.object({}),
       annotations: MUTATING_ANNOTATIONS,
     },
@@ -1330,7 +1361,7 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_eval',
     {
-      description: "Evaluate a JavaScript expression in the task's Browser pane (the loaded page's origin) and return its value. Off by default - enable in Settings -> Browser automation -> Allow eval. With saveToFile, a string value (page HTML, CSS) is written as it is and anything else as JSON.",
+      description: "Evaluate a JavaScript expression in the task's Browser pane (the loaded page's origin) and return its value. Off by default - enable in Settings -> Browser automation -> Allow eval. With saveToFile, a string value (page HTML, CSS) is written as it is and anything else as JSON." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         expression: z.string().describe('JavaScript expression to evaluate. The resolved value is returned.'),

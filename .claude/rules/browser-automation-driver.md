@@ -263,11 +263,13 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   that to the OS, which drew Windows' "Choose a passkey" on an agent's surface with nobody to answer
   it. Chromium never moves a request it already handed to the OS, so arming inside `withGuest`
   alone misses the first load of a lane and of a pane `open_pane` mounts. `passkey-guard.ts` arms at
-  three points: a lane before its first `loadURL`, every `withGuest` call before the tool body, and
-  a new guest whose owner is marked at `web-contents-created`. It comes off at the person's first
-  trusted mouse press or key on the guest outside a drive, never on a timer, and the disable goes
-  out in the same tick as the press, ahead of the click that asks for a passkey. `ensureVirtualAuthenticator`
-  is never called from `attachDebugger`, for the same reason as focus emulation: the dev bridge
+  three points: a lane before its first `loadURL`, every `withGuest` call at a tier that takes the
+  pane (interact, navigate, eval) before the tool body, and a new guest whose owner is marked at
+  `web-contents-created`. An observe call arms nothing (decision 50): it leaves the pane to the
+  user, so the OS passkey dialog can open for the user while an agent only watches, which is
+  right. It comes off at the person's first trusted mouse press or key on the guest outside a
+  drive, never on a timer, and the disable goes out in the same tick as the press, ahead of the
+  click that asks for a passkey. `ensureVirtualAuthenticator` is never called from `attachDebugger`, for the same reason as focus emulation: the dev bridge
   attaches through it against Kangentic's own window. Measured, and the rejected alternatives, in
   decision 47 of `docs/architecture/embedded-browser/decision-log.md`.
 - **Detach is synchronous on shutdown.** `browserPaneRegistry.detachAll()` runs in the synchronous

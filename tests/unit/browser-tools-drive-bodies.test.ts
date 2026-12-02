@@ -227,6 +227,7 @@ import type { TaskCounter } from '../../src/main/agent/mcp-http/handler-helpers'
 import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
 import type { ResolvedBrowserAutomationConfig } from '../../src/main/browser/browser-automation-config';
 import type { BrowserToolDependencies } from '../../src/main/agent/mcp-http/browser-tools';
+import { PANE_FREE_NOTE, PANE_LOCK_NOTE } from '../../src/main/agent/mcp-http/browser-tools';
 
 const CALLER_PROJECT = 'p1';
 
@@ -268,6 +269,25 @@ beforeEach(() => {
   vi.mocked(withGuest).mockImplementation(async (_options, fn) => ({ ok: true, data: await fn(fakeGuest, fakeEntry) }));
 });
 
+describe('browser tool lock notes', () => {
+  it('words the two notes so an agent can tell which calls lock the pane', () => {
+    expect(PANE_LOCK_NOTE).toContain('Locks the pane');
+    expect(PANE_FREE_NOTE).toContain('Does not lock the pane');
+  });
+
+  it('registers wait as pane-free and click as pane-locking, the note ending the description', async () => {
+    const { client, close } = await connect();
+
+    const { tools } = await client.listTools();
+
+    const waitDescription = tools.find((tool) => tool.name === 'kangentic_browser_wait')?.description ?? '';
+    const clickDescription = tools.find((tool) => tool.name === 'kangentic_browser_click')?.description ?? '';
+    expect(waitDescription.endsWith(PANE_FREE_NOTE)).toBe(true);
+    expect(clickDescription.endsWith(PANE_LOCK_NOTE)).toBe(true);
+    await close();
+  });
+});
+
 describe('kangentic_browser_wait: per-poll lock, break-on-refusal', () => {
   it('ends the wait on the FIRST refusal rather than retrying to the deadline', async () => {
     // A refusal (pane destroyed, busy, policy) from a single poll must not be
@@ -306,6 +326,77 @@ describe('kangentic_browser_wait: per-poll lock, break-on-refusal', () => {
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toMatchObject({ matched: true });
     expect(vi.mocked(withGuest)).toHaveBeenCalledTimes(2);
+    await close();
+  });
+
+  it('polls at the observe tier, so a wait never locks the pane against the user', async () => {
+    // Task #1290: an agent waited for the user's sign-in with this tool, and
+    // every poll locked the pane, so the sign-in could not happen. The driver
+    // takes no lock at observe (`browser-pane-driver.test.ts` pins that); this
+    // pins that the wait asks for observe.
+    getOuterHtml.mockResolvedValue('<div id="target">signed in</div>');
+    const { client, close } = await connect();
+
+    await client.callTool({ name: 'kangentic_browser_wait', arguments: { selector: '#target', timeoutMs: 1000 } });
+
+    expect(vi.mocked(withGuest)).toHaveBeenCalled();
+    for (const [options] of vi.mocked(withGuest).mock.calls) {
+      expect(options).toMatchObject({ capability: 'observe' });
+    }
+    await close();
+  });
+
+  it('bounds every poll\'s lock wait by what is left of the call\'s own deadline', async () => {
+    // A poll queued behind another drive must give up before the wait's deadline,
+    // or the call outlives the timeoutMs it promised. The bound is also never above
+    // the driver's own 30 s default.
+    getOuterHtml.mockResolvedValue(null);
+    const { client, close } = await connect();
+    const timeoutMs = 200;
+
+    await client.callTool({ name: 'kangentic_browser_wait', arguments: { selector: '#never', timeoutMs, intervalMs: 20 } });
+
+    const calls = vi.mocked(withGuest).mock.calls;
+    expect(calls.length).toBeGreaterThan(1);
+    for (const [options] of calls) {
+      expect(options.lockWaitMs).toEqual(expect.any(Number));
+      expect(options.lockWaitMs).toBeGreaterThan(0);
+      expect(options.lockWaitMs).toBeLessThanOrEqual(timeoutMs);
+      expect(options.lockWaitMs).toBeLessThanOrEqual(30000);
+    }
+    await close();
+  });
+
+  it('returns at its deadline, not a whole interval past it', async () => {
+    // The timeout sits under the MCP client's own call timeout, so a final
+    // sleep of the full interval past the deadline would push a long wait over
+    // it and the agent would read the client's error instead of the answer.
+    getOuterHtml.mockResolvedValue(null);
+    const { client, close } = await connect();
+
+    const startedAt = Date.now();
+    const result = await client.callTool({
+      name: 'kangentic_browser_wait',
+      arguments: { selector: '#never', timeoutMs: 50, intervalMs: 5000 },
+    });
+    const elapsedMs = Date.now() - startedAt;
+
+    expect(result.structuredContent).toMatchObject({ matched: false, timedOutAfterMs: 50 });
+    // Generous against CI load, and far under the 5000 ms interval.
+    expect(elapsedMs).toBeLessThan(2000);
+    await close();
+  });
+
+  it('refuses a timeout above the cap that sits under the client timeout', async () => {
+    const { client, close } = await connect();
+
+    const result = await client.callTool({
+      name: 'kangentic_browser_wait',
+      arguments: { selector: '#never', timeoutMs: 60000 },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(vi.mocked(withGuest)).not.toHaveBeenCalled();
     await close();
   });
 });

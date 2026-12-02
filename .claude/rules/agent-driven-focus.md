@@ -124,13 +124,13 @@ reveals what that one cannot avoid.
   veil nor the motion alone would do - a dimmed or pulsing surface is the universal look for
   loading, and this is not that.
 
-  **The pointer block is a SEPARATE layer from the announcement, on the RAW signal.** They answer
-  different questions and must not share an envelope. The mark asks "should the pane still be
-  marked", and its tail deliberately outlives the last call so a run does not strobe. The block
-  asks "is the agent driving right now", and has to be exact in both directions: it cannot lag the
-  first call, and it must not outlive the last one by five seconds holding a page the agent has
-  finished with. When they shared one envelope the first call of every run went unguarded for a
-  whole inter-call gap.
+  **The pointer block is a SEPARATE layer from the announcement, on the same RUN envelope.** It
+  opens with the raw signal, so it never lags the first call, and it closes with the run: the link
+  window, a stop, or the user's Ctrl+C. It followed the raw signal for one iteration, and the user
+  could click past the veil in every gap between calls, which is about 85% of a run
+  (`useAgentDriveVeil`'s `blocking`). So a locking call holds the page for about 5 s after it,
+  which is what `PANE_LOCK_NOTE` tells an agent. It stays a separate layer for the TRANSITION:
+  pointer events flip at once at both edges while the mark fades.
 
   The blocking layer carries the accent ring, so the pane is never silently dead: a page that stops
   taking clicks with nothing on screen to explain it is worse than a brief mark. An edge rather
@@ -270,10 +270,19 @@ reveals what that one cannot avoid.
   handed focus back between every consecutive tool call: measured at 810 trusted `focusin` events on
   the terminal during one drive, versus 11 with the debounce. Each of those restores was also a
   window in which the next call's keystrokes could land somewhere other than the guest.
-- **Every CDP-driving call announces itself, and the renderer restores.** `withGuest` calls
-  `beginAgentInput` / `endAgentInput` (`src/main/browser/agent-input-signal.ts`) around `fn`, with
-  the end in a `finally` so a throwing tool still ends the guard. The signal is refcounted, so
-  overlapping drives on one pane emit only the outer edges.
+- **Every call that can act on the page announces itself, and the renderer restores.** `withGuest`
+  calls `beginAgentInput` / `endAgentInput` (`src/main/browser/agent-input-signal.ts`) around `fn`
+  at every tier that takes the pane (`capabilityTakesPane`: interact, navigate, eval), with the end
+  in a `finally` so a throwing tool still ends the guard. The signal is refcounted, so overlapping
+  drives on one pane emit only the outer edges.
+
+  **An observe call raises nothing** (task #1290, decision 50). It takes no veil, no pointer block,
+  no key routing and no passkey arm, so a user the agent asked to sign in can do it while the agent
+  polls `kangentic_browser_wait`. That is safe only while an observe body sends nothing that acts
+  on the page, and a runtime guard holds it: `withGuest` runs the body inside its tier
+  (`cdp/drive-tier-context.ts`), and every CDP primitive that sends input or scrolls calls
+  `assertMayActOnPage`, which throws `ObserveTierInputError` under observe. Each tool's description
+  says whether it locks the pane, so an agent can pick its calls.
 - **A keystroke the user makes DURING a drive never reaches the page.** Restoring focus after the
   drive is not enough on its own: for the tens-to-hundreds of milliseconds a drive lasts, the guest
   genuinely holds focus, so the user's typing would flow out of their terminal and into a web form.
@@ -443,9 +452,17 @@ reveals what that one cannot avoid.
   the old reader accepted, now fails the scan by name.
 - **Test (chokepoint, load-bearing):** `tests/unit/browser-pane-driver.test.ts` pins that `withGuest`
   arms `ensureFocusEmulation` (on both the attaching and already-attached paths, and never when the
-  gate refuses) and brackets `fn` with the begin/end signal including the throwing path. It also pins
-  that the driver never calls `focus()` on the guest at ANY capability tier. These fail the moment
-  the chokepoint stops buying the property.
+  gate refuses) and brackets `fn` with the begin/end signal at every tier that takes the pane,
+  including the throwing path. It pins the converse too: an observe call raises no signal, marks and
+  arms nothing, and `isAgentDriving` is false inside its body, and a page action inside an observe
+  body is refused while the same action inside an interact body runs. Verified red-green: forcing
+  the gate on fails the observe cases. It also pins that the driver never calls `focus()` on the
+  guest at ANY capability tier. These fail the moment the chokepoint stops buying the property.
+- **Test (observe guard):** `tests/unit/browser-automation-invariants.test.ts` fails on an
+  `Input.*` or `DOM.scrollIntoViewIfNeeded` send in `cdp.ts` whose enclosing function does not call
+  `assertMayActOnPage` first (comments stripped, so a commented-out guard does not count). Verified
+  red-green. `tests/unit/mcp-tool-list-parity.test.ts` fails a tool description whose lock note
+  does not match its tier, and a docs list in browser-panes.md that does not.
 - **Test (visible):** `tests/ui/browser-pane-agent-input-focus.spec.ts` pins that a drive marks the
   pane, un-marks it when the drive ends, says it in words, takes no pointer events, and never marks
   a pane whose guest is not the one being driven, and that it swallows the pointer while driving
@@ -546,7 +563,10 @@ reveals what that one cannot avoid.
    bump can silently change the answer. **Re-run the probe on an Electron upgrade.**
 3. **A future CDP input primitive invoked outside a `withGuest` body** is outside the guarantee.
    [[browser-automation-driver]]'s "every driving tool routes through `withGuest`" is what keeps that
-   closed, and it is enforced by review, not by type.
+   closed, and it is enforced by review, not by type. Inside a body the observe guard covers part
+   of it: an input send in `cdp.ts` must call `assertMayActOnPage`, so an observe body cannot reach
+   one. A page action that is not an `Input.*` or scroll send (a `Runtime.callFunctionOn` that
+   clicks, say) is outside the scan and review's to catch.
 
 ## Scope
 

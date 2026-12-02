@@ -23,6 +23,8 @@ sources:
   - resource: src/main/agent/mcp-http/caller-task.ts
   - resource: src/shared/browser-owner.ts
   - resource: src/main/browser/passkey-guard.ts
+  - resource: src/main/browser/browser-pane-driver.ts
+  - resource: src/main/browser/cdp/drive-tier-context.ts
 ---
 # Browser panes
 
@@ -62,11 +64,24 @@ Tool categories (26 tools):
 - **Viewport:** `kangentic_browser_set_viewport` - render at a chosen width and height; `kangentic_browser_pop_out`, `kangentic_browser_dock` - move the pane between the task window and its own OS window. See [Choosing a viewport](#choosing-a-viewport)
 - **Eval:** `kangentic_browser_eval` - evaluate a JavaScript expression in the loaded page; gated by `browserAutomation.allowEval`
 
+### Which tools lock the pane
+
+A tool that acts on the page takes the pane from the user while it runs and for about 5 s after. During that lock the pane shows a veil and the "Agent is ..." label, the user's clicks do not reach the page, the keys they type go to their terminal instead, and the page's passkey requests go to the virtual authenticator below. A tool that only reads takes none of that: the user keeps clicking and typing in the page while it runs. Every tool's description ends with the sentence that says which kind it is.
+
+- **Lock the pane.** `kangentic_browser_open_pane`, `kangentic_browser_navigate`, `kangentic_browser_history`, `kangentic_browser_click`, `kangentic_browser_hover`, `kangentic_browser_type`, `kangentic_browser_keypress`, `kangentic_browser_scroll`, `kangentic_browser_drag`, `kangentic_browser_select_option`, `kangentic_browser_drop_files`, `kangentic_browser_handle_dialog`, `kangentic_browser_set_viewport`, `kangentic_browser_pop_out`, `kangentic_browser_dock`, `kangentic_browser_eval`
+- **Leave the pane to the user.** `kangentic_browser_list_panes`, `kangentic_browser_close_pane`, `kangentic_browser_screenshot`, `kangentic_browser_screenshot_element`, `kangentic_browser_query_dom`, `kangentic_browser_query_all`, `kangentic_browser_bounding_box`, `kangentic_browser_console`, `kangentic_browser_network`, `kangentic_browser_wait`
+
+The split follows each tool's capability tier: `observe` tools and the two that attach no CDP leave the pane alone, and `interact`, `navigate` and `eval` tools lock it (`capabilityTakesPane` in `browser-pane-driver.ts`). A runtime guard keeps an observe tool honest: the CDP primitives that send input or scroll the page throw `ObserveTierInputError` when an observe tool's body reaches them, so a read can never type into a page the user is using. `tests/unit/mcp-tool-list-parity.test.ts` checks that the two lists above and each description match the tiers.
+
+This matters when the agent needs the user in the pane. To have the user sign in, the agent opens the pane `for-user`, asks the user to sign in, and then makes only calls that leave the pane alone until the user says they are done. `kangentic_browser_wait` is the call for noticing it, polling for an element the signed-in page shows. The MCP instructions and the Claude system prompt say this in one line each. Before task #1290 every call locked the pane, so an agent that polled `wait` at 250 ms after asking for a sign-in held the user out of the very page they were signing in to. One lock remains in that flow: `open_pane` navigates, so the pane is veiled for about 5 s after it opens, while the user is reading the agent's message.
+
+`kangentic_browser_wait` runs at most 45 s per call. Claude Code ends an MCP call it has waited 60 s on with "The operation timed out." and the tool's own answer is lost, so the cap sits under that, and an agent that needs to wait longer calls it again.
+
 ### Passkeys while an agent drives
 
 A sign-in page often asks for a passkey as it loads, so a saved one can show in its email field. In Electron that request opens the operating system's passkey dialog at once (Windows' "Choose a passkey"), and on an agent's surface nobody is there to answer it. So while an agent controls a surface, its passkey (WebAuthn) requests go to an empty virtual authenticator instead (`src/main/browser/passkey-guard.ts`, decision 47 in the [decision log](../../architecture/embedded-browser/decision-log.md)). No OS dialog opens. A passkey sign-in fails at once with `NotAllowedError`, so an agent reads a failure rather than waiting on a prompt, and the `open_pane` and `navigate` tool descriptions say so. The agent signs in another way, or asks the user to sign in in the pane. A passkey the page creates while the agent drives works when the page asks for it by credential id, and is gone when the user takes the pane back.
 
-The authenticator is in place before the page's first load, because a request already handed to the OS never moves: a lane is armed before it loads, every tool call arms the surface it drives, and a pane `open_pane` mounts (or a pop-out, dock or lane reclaim builds) is armed as its guest is created. It comes off at the user's first mouse press or key in the page outside a drive, so their own passkey sign-ins reach Windows Hello and their phone as before, and the agent's next call puts it back. A page that only offers passkeys through autofill needs one reload after the user takes the pane back. A pane only the user has used is never armed. OAuth popups a pane opens are not covered.
+The authenticator is in place before the page's first load, because a request already handed to the OS never moves: a lane is armed before it loads, every call to a tool that locks the pane arms the surface it drives, and a pane `open_pane` mounts (or a pop-out, dock or lane reclaim builds) is armed as its guest is created. It comes off at the user's first mouse press or key in the page outside a drive, so their own passkey sign-ins reach Windows Hello and their phone as before, and the agent's next locking call puts it back. A read (a screenshot, `wait`) does not put it back, because the user has the pane, so the OS passkey dialog can open for the user while the agent only watches. A page that only offers passkeys through autofill needs one reload after the user takes the pane back. A pane only the user has used is never armed. OAuth popups a pane opens are not covered.
 
 ### kangentic_browser_open_pane
 

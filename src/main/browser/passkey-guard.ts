@@ -21,8 +21,11 @@ import { createChokepointReporter } from '../analytics/handled-report';
  *
  * - An offscreen lane is armed before its first `loadURL` (`openLane`). A person
  *   never drives a lane.
- * - Every `withGuest` call marks its owner and arms the guest before the tool
- *   body runs, so a `navigate` never loads unarmed.
+ * - Every `withGuest` call at a tier that takes the pane (interact, navigate,
+ *   eval) marks its owner and arms the guest before the tool body runs, so a
+ *   `navigate` never loads unarmed. An observe call (a screenshot, a `wait`)
+ *   arms nothing: it leaves the pane to the person, who may be signing in with
+ *   their own passkey while the agent watches (task #1290).
  * - A guest created for an owner that is marked is armed at construction
  *   (`web-contents-created` in `src/main/index.ts`), before `did-attach` loads
  *   its `src`. That covers a pane `open_pane` mounts, a pop-out or dock that

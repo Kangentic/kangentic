@@ -5,6 +5,7 @@ import { MODIFIER_FLAGS, chordKeyIdentity, parseKeyCombo } from './key-combo';
 import { holdGuestRendering, type CaptureHoldOutcome, type CaptureHostState, type HoldSettlement } from './guest-capture-hold';
 import { cpuSpeedLimitBucket, type CpuSpeedLimitBucket } from '../cpu-speed-limit';
 import { AMBIGUOUS_CANDIDATE_LIMIT, AmbiguousSelectorError, parseSelectorCandidates } from './ambiguous-selector';
+import { assertMayActOnPage } from './drive-tier-context';
 
 /**
  * Wraps `webContents.debugger.attach('1.3')` and exposes typed helpers
@@ -1539,6 +1540,7 @@ export async function dispatchMouseEvent(
   // rejects `Input.dispatchMouseEvent` outright if `mouseWheel` arrives
   // carrying `button: 'left'`, and the deltas are required rather than
   // optional for it.
+  assertMayActOnPage('dispatchMouseEvent');
   const pressless = options.type === 'mouseMoved' || options.type === 'mouseWheel';
   await webContents.debugger.sendCommand('Input.dispatchMouseEvent', {
     type: options.type,
@@ -1584,6 +1586,9 @@ async function dispatchMouseMoveBounded(
   y: number,
   held: Pick<MouseEventOptions, 'button' | 'buttons'> = {},
 ): Promise<void> {
+  // Before the swallowed promise below, so an observe-tier caller fails loudly
+  // here rather than having its refusal eaten by the catch.
+  assertMayActOnPage('dispatchMouseMoveBounded');
   // The catch is required: a move whose acknowledgement outlives the bound
   // can still reject later (the window closing mid-sequence), and by then
   // nothing awaits it, so it would surface as an unhandled rejection in main.
@@ -1615,6 +1620,9 @@ async function dispatchMouseMoveBounded(
  * still reports honestly from the box it gets back.
  */
 async function scrollNodeIntoView(webContents: WebContents, nodeId: number): Promise<void> {
+  // Outside the try: a scroll moves the page the user is looking at, so an
+  // observe-tier caller is a defect to surface, not a best-effort miss.
+  assertMayActOnPage('scrollNodeIntoView');
   try {
     await webContents.debugger.sendCommand('DOM.scrollIntoViewIfNeeded', { nodeId });
   } catch {
@@ -1750,6 +1758,7 @@ export async function selectOptionOnSelector(
   choice: { value?: string; label?: string; index?: number },
   strictness: SelectorStrictness = {},
 ): Promise<{ ok: true; value: string } | { ok: false; reason: 'not-found' | 'not-a-select' | 'no-match' }> {
+  assertMayActOnPage('selectOptionOnSelector');
   const nodeId = await resolveActionTarget(webContents, selector, strictness);
   if (!nodeId) return { ok: false, reason: 'not-found' };
   let objectId: string | undefined;
@@ -1874,6 +1883,7 @@ export async function dropFilesOnSelector(
   filePaths: readonly string[],
   strictness: SelectorStrictness = {},
 ): Promise<boolean> {
+  assertMayActOnPage('dropFilesOnSelector');
   const point = await resolveClickPoint(webContents, selector, strictness);
   if (!point) return false;
   // dragOperationsMask 1 = copy, the operation a file-manager drag offers.
@@ -1916,6 +1926,7 @@ export async function dispatchKeyEvent(
   webContents: WebContents,
   options: KeyEventOptions,
 ): Promise<void> {
+  assertMayActOnPage('dispatchKeyEvent');
   if (keyboardFocusIsInHost(webContents)) throw new KeyboardFocusNotInGuestError();
   await webContents.debugger.sendCommand('Input.dispatchKeyEvent', options);
 }
