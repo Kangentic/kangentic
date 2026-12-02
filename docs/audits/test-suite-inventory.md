@@ -1740,7 +1740,6 @@ red test can still guard an expensive miss.
 | unit/renderer-recharts-lazy.test.ts | 4 | 0 | 1 | 0/0/0 |  | keep | no signal against it |
 | unit/renderer-recovery.test.ts | 11 | 0 | 2 | 0/0/0 |  | keep | no signal against it |
 | unit/renderer-store-import-cycles.test.ts | 2 | 0 | 2 | 0/0/0 | hmr-patterns | keep | named as a rule enforcement |
-| unit/repaint-nudge.test.ts | 89 | 0 | 6 | 0/0/0 |  | keep | no signal against it |
 | unit/repair-lockfile-integrity.test.ts | 28 | 0 | 1 | 0/0/0 |  | keep | no signal against it |
 | unit/replay-width-invariant.test.ts | 10 | 0 | 3 | 0/0/0 |  | keep | no signal against it |
 | unit/repo-hygiene.test.ts | 12 | 0 | 6 | 0/1/0 |  | keep | no signal against it |

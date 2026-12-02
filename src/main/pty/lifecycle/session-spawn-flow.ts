@@ -495,7 +495,7 @@ export async function performSpawn(
   // A remote session sends the plan's environment as it is: `buildSpawnEnv` would merge in main's
   // whole environment, and the helper layers a spawn's variables OVER the host's own, so main's
   // PATH, HOME and TEMP would replace the host's.
-  const cleanEnv = remotePlan ? remotePlan.env : buildSpawnEnv(spawnEnv, process.platform, new Set(Object.keys(shimEnvironment)));
+  const cleanEnv = remotePlan ? remotePlan.env : buildSpawnEnv(spawnEnv, new Set(Object.keys(shimEnvironment)));
 
   // Validate cwd + resolve any Windows cwd fixup command. See pty-spawn.ts. A remote session's cwd
   // is a folder on the host: tested against this computer's disk it would not exist, and be

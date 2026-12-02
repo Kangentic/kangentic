@@ -13,14 +13,14 @@ const KEYSTROKE = /^(?:[\x20-\x7e]|\x7f|\x08)$/;
 
 export type RoundTripInput = 'mouse' | 'key';
 
-/** True when a write is exactly one mouse report, which the renderer paces
- *  one per write (`writePaced`). */
+/** True when a write is exactly one mouse report. Reports the renderer's
+ *  write batcher joined into one write are not counted on either side. */
 export function isSingleMouseReport(data: string): boolean {
   return MOUSE_REPORT.test(data);
 }
 
 /** True when a write is exactly one typed character or Backspace. A paste,
- *  a focus report and the repaint nudge's focus pair are all excluded. */
+ *  a focus report and a focus pair are all excluded. */
 export function isSingleKeystroke(data: string): boolean {
   return KEYSTROKE.test(data);
 }

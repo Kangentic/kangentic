@@ -181,7 +181,7 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   (`first_prompt`, one line), and reads as the name, else the first prompt: with no Automation
   agent nothing names a terminal. The first prompt never seeds a resumed terminal's title. Earlier lists only rows a user touched
   (`Session.hasUserInput`, set in main from the input's content, never from xterm replies, focus
-  reports or the repaint nudge) whose agent can resume by id (`canResumeConversationById`) and
+  reports) whose agent can resume by id (`canResumeConversationById`) and
   still find the transcript, and that no live terminal or in-flight resume holds. There is no row
   limit: the list deletes a row whose transcript is gone, so the agent's own cleanup bounds the
   table, the checks run `AVAILABILITY_CHECKS_AT_ONCE` at a time, a transcript found stays known for

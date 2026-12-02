@@ -36,6 +36,43 @@ export type LinkOpenPredicate = (event: ClickModifiers, kind: TerminalLinkKind) 
 /** A plain press that moves further than this is a drag, not a click. */
 export const LINK_CLICK_DRAG_THRESHOLD_PX = 4;
 
+/** A complete SGR mouse report: `CSI < button ; x ; y` and `M` (press) or `m` (release). */
+const SGR_MOUSE_REPORT_PATTERN = /^\x1b\[<(\d+);\d+;\d+[Mm]$/;
+/** A complete X10 report is CSI M plus exactly three bytes (button, x, y). Anchored at both
+ *  ends: a payload that only STARTS with a report (trailing bytes, two reports joined) is
+ *  not one report. */
+const X10_MOUSE_REPORT_PATTERN = /^\x1b\[M([\s\S])[\s\S]{2}$/;
+/** Bit 5 of a report's button code marks motion (drift or drag). */
+const MOUSE_MOTION_BIT = 32;
+/** Bit 6 of a report's button code marks a wheel event (64 up, 65 down, 66 left, 67 right). */
+const MOUSE_WHEEL_BIT = 64;
+/** Real button codes stay below 256 (base, modifier and extension bits). */
+const MAX_BUTTON_CODE = 255;
+
+/**
+ * True when `data` is exactly one mouse report that is not a wheel tick or motion: a
+ * press or a release, the reports a link click holds back. It errs toward holding: any
+ * SGR release (`m`) counts, since dropping a release would stick a button; so does a
+ * nonstandard code with both the wheel and motion bits, and a code past 255, which only a
+ * synthetic or pasted chunk makes and whose bits would be read through ToInt32 wrapping.
+ */
+export function isButtonReport(data: string): boolean {
+  let buttonCode: number;
+  const sgrReport = SGR_MOUSE_REPORT_PATTERN.exec(data);
+  if (sgrReport !== null) {
+    if (data.endsWith('m')) return true;
+    buttonCode = Number(sgrReport[1]);
+  } else {
+    const x10Report = X10_MOUSE_REPORT_PATTERN.exec(data);
+    if (x10Report === null) return false;
+    buttonCode = x10Report[1].charCodeAt(0) - 32;
+  }
+  if (buttonCode > MAX_BUTTON_CODE) return true;
+  const isWheel = (buttonCode & MOUSE_WHEEL_BIT) !== 0;
+  const isMotion = (buttonCode & MOUSE_MOTION_BIT) !== 0;
+  return isWheel === isMotion;
+}
+
 /**
  * The press report a terminal holds back while a link click is being decided,
  * after one more button report arrives during that click: `held` is the report

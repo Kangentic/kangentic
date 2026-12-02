@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Output streaming
-description: "How PTY output reaches xterm and a phone (each renderer's own port to the pty host for keystrokes and echo, 16 ms flush, prompt flush after input in the alt screen, a pending buffer bounded by a whole drain or a pause, a pause no ack answers released after 10 s, the root error boundary's focus release, 512 KB ring, tap), the echo's numbers under load, why alt-screen sessions replay the parsed grid, the grid-width mechanisms (deterministic fit, the frame hold, the manager-resize gate, resting grid, echo re-assert, repaint settle, held live output, repaint nudge, mouse pacing), and where a fullscreen agent's wheel-to-paint time goes."
+description: "How PTY output reaches xterm and a phone (each renderer's own port to the pty host for keystrokes and echo, 16 ms flush, prompt flush after input in the alt screen, a pending buffer bounded by a whole drain or a pause, a pause no ack answers released after 10 s, the root error boundary's focus release, 512 KB ring, tap), the echo's numbers under load, why alt-screen sessions replay the parsed grid, the grid-width mechanisms (deterministic fit, the frame hold, the manager-resize gate, resting grid, echo re-assert, repaint settle, held live output), why mouse reports are no longer paced, and where a fullscreen agent's wheel-to-paint time goes."
 tags: [terminal, output, scrollback, replay, geometry]
 sources:
   - resource: src/main/pty/buffer/pty-buffer-manager.ts
@@ -22,7 +22,6 @@ sources:
   - resource: src/renderer/utils/terminal-find.ts
   - resource: src/renderer/utils/focused-terminals.ts
   - resource: src/renderer/components/ErrorBoundary.tsx
-  - resource: src/renderer/utils/repaint-nudge.ts
   - resource: src/renderer/utils/terminal-layout-transition.ts
   - resource: src/renderer/utils/terminal-repaint-wait.ts
   - resource: src/renderer/utils/incoming-write-queue.ts
@@ -962,7 +961,7 @@ lines took 62 ms and a repeat 9 ms. The view is a snapshot: output during it is 
 turn in flight carries on and shows once the bar closes. An agent with no history view keeps the
 on-screen search.
 
-### Focus catch-up, input pacing and repaint
+### Focus catch-up and mouse reports
 
 - **Focus-edge catch-up, the wider sibling of park/reveal.** The host sends a renderer only the
   sessions in its focused set, but the only catch-up repaint used to be `onTerminalReveal`, which fires on the PARKED
@@ -975,84 +974,49 @@ on-screen search.
   path uses, skipping when a replay is already in flight so a mount-time replay is never aborted
   and re-issued for the same frame. Both registries are kept: only parking additionally makes the
   incoming queue ack-and-discard, so neither subsumes the other.
-- **Mouse reports are paced, never batched.** Outgoing terminal input rides a microtask write
-  batcher (`src/renderer/utils/write-batcher.ts`) that coalesces synchronous onData bursts into
-  one port write - byte-safe, but not semantics-safe for a fullscreen TUI, which treats a chunk
-  as one input batch: a run of wheel reports delivered together becomes one multi-line jump, and
-  the TUI's differential frame for a multi-line jump intermittently mis-assembles, splicing
-  rows so entries go missing from the frame. Verified by controlled injection (2026-08-23): ten spaced
-  reports produced ten clean frames and ~29KB of output; the same ten in one chunk produced one
-  ~2KB spliced frame. Unbatching alone is NOT enough - a pipe preserves no message boundaries,
-  so reports written back-to-back still land in one read while the TUI renders the previous
-  frame. So `useTerminal` routes every mouse report (`isMouseReport`) through `writePaced`: an
-  ordered queue that writes each report as its own payload at a 16ms-per-report floor, restoring
-  the physical-wheel cadence a native terminal delivers; typed bytes keep arrival order across
-  the two paths, and teardown drops pending reports rather than writing them joined. The paced
-  queue is bounded as well as paced: wheel reports carry a direction lane (`mouseReportLane`),
-  pending same-lane depth is capped at 8 so a high-resolution flick's post-stop tail is bounded
-  near 128ms instead of scaling with wheel resolution, and a same-axis, same-modifier reversal
-  drops the pending opposite-direction reports as stale intent (the same philosophy as
-  teardown). Motion reports (drift and drags) carry a single self-superseding lane that keeps
-  only the newest pointer position: motion generates at display refresh rate, above the 16ms
-  floor's 62.5/s drain, so a laneless motion stream grew the queue whenever refresh outpaced
-  the floor (measured 2026-08-28 on a 143Hz display: a two-second cursor traverse left 117
-  motion reports pending), and since the queue is FIFO, every wheel report and click landing
-  after a traverse waited out that stale backlog - the flick-after-move lag the wheel cap
-  alone could not fix. Clicks and releases are laneless, never capped or superseded (teardown
-  still drops them like any pending report). The 16ms floor itself stays
-  deliberately: the cap changes how many writes queue, not the per-write cadence the TUI's read
-  loop needs to catch each report individually.
-  (Ack-clocking each report to the TUI's answer was tried and reverted: the TUI coalesces
-  repaints onto its own frame clock, so input-clocking capped scrolling at ~10Hz.) The jump a
-  coalesced read still produces is bounded by keeping `CLAUDE_CODE_SCROLL_SPEED` at the CLI
-  default of 1 - see [Shells and paths](../../platforms/shells-and-paths.md) for why Kangentic no longer
-  raises it. This targets the wheel-scroll flavor at the source; single-report multi-line jumps
-  the CLI performs internally (Ctrl+End, PageUp/Down) remain exposed and are what the repaint
-  nudge below repairs.
+- **Mouse reports ride the write batcher like any input.** Outgoing terminal input rides a
+  microtask write batcher (`src/renderer/utils/write-batcher.ts`) that joins a synchronous
+  `onData` burst into one port write, so a high-resolution wheel can hand a fullscreen TUI several
+  reports in one read. From 2026-08 to 2026-12-01 Kangentic worked around Claude Code's fullscreen
+  renderer dropping or blanking rows on a fast or deep wheel scroll (anthropics/claude-code#83714,
+  then #102800) in three ways: it paced every mouse report as its own write at a 16 ms floor, with
+  direction lanes, a depth cap and stale-intent drops (`writePaced`); it wrote a FocusOut and
+  FocusIn pair after input went quiet so the TUI repainted the frame in full (the repaint nudge);
+  and it set `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1` on Windows. A re-verify on Windows 11 with
+  Claude Code 2.1.334 found no blank or spliced row in 1,473 screens of #102800's recipe, about 60,700 rows,
+  checked row by row against the known transcript, including bursts of three reports in one write
+  every 16 ms and full repaint off. All three came out. The rig, its numbers and how to re-run it
+  are in `scripts/probe-claude-wheel-omission/`. Re-run it after a Claude Code release before
+  bringing any of them back. The link-click hold (#1056) still holds a button press back from the
+  TUI while a click on a link is decided; `isButtonReport` in
+  `src/renderer/utils/terminal-links/link-gesture.ts` picks out the press and release reports it
+  holds.
 - **Where a wheel tick's time goes.** Measured on 2026-10-24 on Windows 11 with
   `kangentic_devtools_scroll_latency` (`src/devtools/main/scroll-latency-route.ts`): trusted wheel
   notches 300 ms apart into a detail-window terminal, running Claude Code 2.1.310 on Haiku in
   fullscreen over a 500-line answer, with four mock agents repainting at 20 Hz beside it. Claude
   started its answer to a report 2.5 to 3 ms after it at the median, 15 ms at p95. With the 16 ms
   flush timer the median wheel-to-paint was 28.5 ms, and 26 ms of that was Kangentic's: the host's
-  flush wait 19 ms, the wait for the next display frame 5 ms, IPC and main under 1 ms, and the paced
-  queue nothing, since notches came slower than its 16 ms floor. With the prompt flush above it is
-  7.5 ms at the median and 22 ms at p95, about 5 ms of it Kangentic's, mostly the display frame. The
-  four streaming agents moved none of these numbers; the host was busy 2% of the window. Claude does
-  not bracket a scroll frame in DEC 2026 under Kangentic. It sends an empty `?2026h`/`?2026l` pair,
-  then the whole ~4.7 KB frame in one piece, then a 3-character tail about 20 ms later, so a paint
-  between the pieces never showed a torn frame. A high-resolution wheel or touchpad is the case the
-  prompt flush does not help: at a tick every 7 ms (143 a second, against the paced queue's 62.5) a
-  report waited 43 ms in the queue at the median and 87 ms at p95, wheel-to-paint was 49 ms and
-  104 ms, and the lane cap dropped 4 of 60 reports. That cost is the mouse pacing above, kept for
-  `claude-code#83714`. Not measured yet: a transcript as long as a day-old task's.
-- **Post-interaction repaint nudge.** A fullscreen TUI intermittently emits a frame that erases
-  the grid and then redraws only some of it, leaving either the whole transcript blank or a
-  contiguous band of rows missing mid-frame. Its renderer is differential, so it never revisits
-  those rows and only a full repaint heals them, which is why a click or a resize fixes it and
-  waiting does not. `src/renderer/utils/repaint-nudge.ts` asks for that repaint automatically:
-  after real user input reaches a focused alt-screen terminal and the output it provoked goes
-  quiet (250ms), it writes a FocusOut+FocusIn pair, which is the same report a real terminal sends
-  on alt-tab and the same one the user's click was already sending. It fires on the TRIGGER rather
-  than on a detected symptom, so there is no threshold to false-positive on a legitimately sparse
-  frame and it covers every shape of the defect. Gated on alt-screen plus DECSET 1004 plus
-  not-parked plus no-replay-pending, floored at one per 750ms per session. `isUserInputData`
-  filters out xterm's OWN focus and motion reports, which arrive through the same `onData` channel
-  and would otherwise self-arm a nudge on every mount replay. The before/after grid comparison is
-  reporting only and never gates the nudge. A richer repair layer (resize and replay arming
-  channels, a spaced focus pair, mid-burst fires, floor deferral, a persisted verdict log) was
-  built, dogfooded, and removed the same day: against a producer-side defect it bought visible
-  repair flicker, not correctness. Upstream: anthropics/claude-code#83714 - reproduced NATIVELY
-  (PowerShell, wheel-scrolling deep into a large resumed session), so this whole family is the
-  CLI renderer's, not the host's. Every host-side workaround site carries an
-  `UNWIND(claude-code#83714)` marker; grep for it and sweep them out when upstream fixes the
-  renderer.
+  flush wait 19 ms, the wait for the next display frame 5 ms, and IPC and main under 1 ms. With the
+  prompt flush above it is 7.5 ms at the median and 22 ms at p95, about 5 ms of it Kangentic's,
+  mostly the display frame. The four streaming agents moved none of these numbers; the host was
+  busy 2% of the window. Claude does not bracket a scroll frame in DEC 2026 under Kangentic. It
+  sends an empty `?2026h`/`?2026l` pair, then the whole ~4.7 KB frame in one piece, then a
+  3-character tail about 20 ms later, so a paint between the pieces never showed a torn frame. That
+  run still paced mouse reports. At a high-resolution tick every 7 ms, the pacing held a report 43
+  ms in its queue at the median and 87 ms at p95, for a wheel-to-paint of 49 and 104 ms. Without
+  it, those ticks leave in the next microtask. Measured on 2026-12-01 in a preview on Claude Code
+  2.1.334, full repaint off, over a 300-line answer: 60 ticks 16 ms apart painted 7.3 ms after the
+  report at the median and 20.9 ms at p95. A walk of 44 stops, fast and slow, top to bottom and
+  back, then five stops of three reports joined into one write, and Ctrl+Home and Ctrl+End, left
+  no gap and no blank row. Claude scrolls a joined burst a shorter way, 5 rows for three reports
+  against 28 when they arrive apart. A burst the batcher joins into one write is not counted as a
+  single report on either side, so the latency probe pairs only the ticks that went out alone.
+  Not measured yet: a transcript as long as a day-old task's.
 
-- **Trace vocabulary for the two mechanisms above.** `focus-union-gained` / `focus-union-lost`
+- **Trace vocabulary for the refocus mechanism above.** `focus-union-gained` / `focus-union-lost`
   (main, `recomputeFocusedUnion`), `terminal-unfocus` / `terminal-refocus` (renderer,
-  `focused-terminals.ts`), and `repaint-repaired` / `repaint-verified` (renderer,
-  `repaint-nudge.ts`, the latter meaning the frame was already correct and the nudge cost one
-  render). `arrival-focus` (renderer, `terminal-arrival-focus.ts`) joins them, carrying the
+  `focused-terminals.ts`). `arrival-focus` (renderer, `terminal-arrival-focus.ts`) joins them, carrying the
   allow/deny plus the tier that decided it (`hidden` / `claim` / `claim-mismatch` /
   `window` / `window-mismatch` / `occupied` / `burst-taken` / `unclaimed`), the `site` that asked
   (one arrival decides more than once, and they were otherwise indistinguishable), and the
@@ -1063,7 +1027,7 @@ on-screen search.
   positive fact rather than as a missing entry. Together they are the only record of WHY a terminal
   did or did not take focus, which a "typed into the wrong terminal" report otherwise leaves to
   guesswork - and an ABSENT `arrival-focus` entry is itself a diagnosis, meaning nothing ever asked
-  (see the [arrival-obligation bullet](terminal-ownership.md#terminal-ownership-handoff)). All nine merge into
+  (see the [arrival-obligation bullet](terminal-ownership.md#terminal-ownership-handoff)). All seven merge into
   `kangentic_devtools_terminal_state`'s timeline alongside the resize and replay events above. `kangentic_devtools_terminal_forensics` is the session-scoped
   companion: renderer viewport rows, main's re-parsed grid, and the raw byte ring side by side,
   which is what separates "the agent never sent these rows" from "we lost them".

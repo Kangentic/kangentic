@@ -119,48 +119,27 @@ export function resolveShellArgs(shell: string): ShellInvocation {
  *   capability gate (`TERM_PROGRAM=unset` in the gate line quoted in
  *   headless-frame.ts). Setting it risks reopening that gate, not just
  *   cosmetics.
- *
- * `platform` is injectable for tests (cross-platform parity); production
- * callers omit it.
  */
 
 /**
- * The first of the two `CLAUDE_CODE_*` keys that survive the strip (the
- * keeplist is KEEPLISTED_CLAUDE_CODE_KEYS below), and its Windows default.
- * Unlike the identity markers above, this is a renderer tuning flag:
- * it cannot re-parent a child session. Claude Code's fullscreen TUI
- * intermittently omits history entries from its incremental scrolled-view
- * updates (deep scroll up, ride back down: entries vanish with the layout
- * closed up until a re-anchor - anthropics/claude-code#83714, confirmed
- * producer-side by diffing the raw PTY stream). Full-frame repaints remove
- * the incremental-update path entirely, and Claude Code's own agent views
- * enable this automatically on Windows. Defaulted on win32 only, matching
- * that practice; an explicit value already in the environment (including a
- * user's opt-out) always wins, and non-Claude agents ignore the var, the
- * same argument the strip itself relies on. PARTIAL mitigation: it removes
- * the dominant closed-up flavor, while the rarer blank-band flavor (a
- * window-assembly defect upstream) persists.
- * UNWIND(claude-code#83714): drop this default once the upstream issue is
- * fixed.
+ * The two `CLAUDE_CODE_*` keys that survive the strip (the keeplist is
+ * KEEPLISTED_CLAUDE_CODE_KEYS below). Unlike the identity markers above, these
+ * are renderer tuning flags: neither can re-parent a child session, and
+ * non-Claude agents ignore them, the same argument the strip itself relies on.
+ * Kangentic sets neither. They are keeplisted so a value the user exported
+ * reaches their agents.
+ *
+ * Until 2026-12-01 full repaint was defaulted on win32, and the scroll speed
+ * was left at the CLI's 1 on purpose, both because Claude Code's fullscreen
+ * renderer dropped or blanked rows on fast or deep wheel scrolling
+ * (anthropics/claude-code#83714). A re-verify on Claude Code 2.1.334 found
+ * no bad rows with full repaint off or at scroll speed 3
+ * (scripts/probe-claude-wheel-omission/), so the default went. The scroll
+ * speed stays the CLI's own by the owner's choice.
  */
 export const FULL_REPAINT_ENV_KEY = 'CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT';
 
-/**
- * The second keeplisted renderer tuning flag - keeplisted so a user's
- * exported value survives the strip, but deliberately NOT defaulted. A
- * default of 3 (vim's, per the fullscreen docs) was shipped and reverted the
- * same day: the fullscreen TUI's differential renderer intermittently
- * mis-assembles frames on large scrolled jumps, pipe reads coalesce rapid
- * wheel reports into one jump, and a 3x multiplier tripled every such jump
- * past the corruption threshold (dogfooded; single 3-line jumps rendered
- * clean under controlled injection, coalesced multiples spliced rows). The
- * CLI default of 1 matches the native terminals verified clean. Non-Claude
- * agents ignore the var, the same argument the strip itself relies on.
- * UNWIND(claude-code#83714): the keeplist entry itself stays (a user's
- * exported value must always survive the strip), but the no-default stance
- * exists because of the same upstream mis-assembly - re-evaluate a default
- * alongside the rest of the unwind when upstream fixes the renderer.
- */
+/** The second keeplisted renderer tuning flag. See FULL_REPAINT_ENV_KEY. */
 export const SCROLL_SPEED_ENV_KEY = 'CLAUDE_CODE_SCROLL_SPEED';
 
 const KEEPLISTED_CLAUDE_CODE_KEYS: ReadonlySet<string> = new Set([
@@ -199,7 +178,6 @@ export const SPAWN_SETTABLE_CLAUDE_CODE_KEYS: ReadonlySet<string> = new Set([
  */
 export function buildSpawnEnv(
   inputEnv: Record<string, string> | undefined,
-  platform: NodeJS.Platform = process.platform,
   shimSetKeys: ReadonlySet<string> = new Set(),
 ): Record<string, string> {
   // Without Crashpad's pipe name, which a program the terminal starts would
@@ -217,9 +195,6 @@ export function buildSpawnEnv(
     if (key === 'CLAUDECODE' || (key.startsWith('CLAUDE_CODE_') && !KEEPLISTED_CLAUDE_CODE_KEYS.has(key) && !setForThisSpawn(key))) continue;
     if (key === 'NO_COLOR' && stripNoColor) continue;
     result[key] = value;
-  }
-  if (platform === 'win32' && result[FULL_REPAINT_ENV_KEY] === undefined) {
-    result[FULL_REPAINT_ENV_KEY] = '1';
   }
   if (result.TERM === undefined || result.TERM === '') {
     result.TERM = 'xterm-256color';

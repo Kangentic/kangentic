@@ -625,15 +625,14 @@ tool built on that package prints OSC 8 into a pipe or a redirected file there, 
 those bytes to the model unstripped (measured on 2.1.319). See
 [Terminal links](../architecture/sessions/terminal-ownership.md#terminal-links).
 
-- `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT`: defaulted to `1` on **win32 only**, matching what Claude
-  Code's own agent views do on Windows, because the fullscreen TUI otherwise intermittently drops
-  history entries from its incremental scrolled-view updates.
-- `CLAUDE_CODE_SCROLL_SPEED`: keeplisted only, **no default**. A default of `3` was shipped and
-  reverted the same day: the fullscreen TUI's differential renderer intermittently mis-assembles
-  frames on large scrolled jumps, pipe reads coalesce rapid wheel reports into one jump, and the
-  3x multiplier tripled every such jump past that corruption threshold. The CLI default of `1`
-  matches the native terminals verified clean; the keeplist exists so a user's exported tuning
-  still survives the identity-marker strip.
+Kangentic sets neither `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` nor `CLAUDE_CODE_SCROLL_SPEED`. Both
+stay the CLI's own, and the keeplist is there so a value the user exports still reaches the agent.
+Until 2026-12-01 Kangentic set `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT=1` on Windows, against a
+fullscreen renderer that dropped rows on a fast or deep wheel scroll (anthropics/claude-code#83714).
+Claude Code 2.1.334 no longer does, measured with full repaint on and off, so the default came out
+with the other workarounds ([Output streaming](../architecture/sessions/output-streaming.md)). A
+`CLAUDE_CODE_SCROLL_SPEED` default of `3` was shipped and reverted the same day in 2026-08, and the
+owner chose to leave scroll speed to the user.
 
 `NO_COLOR` is stripped too, but only when the merged environment also carries `CLAUDECODE`. Claude
 Code exports `NO_COLOR=1` into its tool shells alongside `CLAUDECODE`, so a dev/preview Kangentic

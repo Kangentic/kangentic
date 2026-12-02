@@ -178,10 +178,10 @@ describe('buildSpawnEnv', () => {
   // start of its target, is the user's and not a leak from main.
   it('keeps a CLAUDE_CODE_* variable a .cmd shim set for what it starts, and still strips one it did not', () => {
     const shimEnvironment = { CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_SESSION_ID: 'parent' };
-    const kept = buildSpawnEnv(shimEnvironment, 'win32', new Set(['CLAUDE_CODE_USE_BEDROCK']));
+    const kept = buildSpawnEnv(shimEnvironment, new Set(['CLAUDE_CODE_USE_BEDROCK']));
     expect(kept.CLAUDE_CODE_USE_BEDROCK).toBe('1');
     expect(kept.CLAUDE_CODE_SESSION_ID).toBeUndefined();
-    expect(buildSpawnEnv(shimEnvironment, 'win32').CLAUDE_CODE_USE_BEDROCK).toBeUndefined();
+    expect(buildSpawnEnv(shimEnvironment).CLAUDE_CODE_USE_BEDROCK).toBeUndefined();
   });
 
   // The NO_COLOR strip targets a leak from a parent Claude. A wrapper that sets it for
@@ -193,10 +193,10 @@ describe('buildSpawnEnv', () => {
       // Both only in main's environment: the input names neither.
       process.env.CLAUDECODE = '1';
       process.env.NO_COLOR = '1';
-      expect(buildSpawnEnv({ OTHER: 'kept' }, 'win32', new Set(['NO_COLOR'])).NO_COLOR).toBe('1');
-      expect(buildSpawnEnv({ OTHER: 'kept' }, 'win32').NO_COLOR).toBeUndefined();
+      expect(buildSpawnEnv({ OTHER: 'kept' }, new Set(['NO_COLOR'])).NO_COLOR).toBe('1');
+      expect(buildSpawnEnv({ OTHER: 'kept' }).NO_COLOR).toBeUndefined();
       // A shim that set another variable is no reason to keep this one.
-      expect(buildSpawnEnv({ OTHER: 'kept' }, 'win32', new Set(['SOMETHING_ELSE'])).NO_COLOR).toBeUndefined();
+      expect(buildSpawnEnv({ OTHER: 'kept' }, new Set(['SOMETHING_ELSE'])).NO_COLOR).toBeUndefined();
     } finally {
       if (previousClaudeCode === undefined) delete process.env.CLAUDECODE;
       else process.env.CLAUDECODE = previousClaudeCode;
@@ -266,95 +266,56 @@ describe('buildSpawnEnv', () => {
   });
 });
 
-// Claude Code's fullscreen TUI intermittently omits history entries from its
-// incremental scrolled-view updates (anthropics/claude-code#83714). The
-// full-repaint flag removes the incremental path; Kangentic defaults it on
-// for Windows spawns, matching Claude Code's own agent-view practice. These
-// pin the keeplist so the identity-marker strip cannot silently swallow it,
-// and the default so a refactor cannot silently widen or drop it.
-describe('buildSpawnEnv full-repaint keeplist', () => {
+// The two renderer tuning flags are keeplisted: a value the user exported
+// survives the identity-marker strip. Kangentic sets neither. Full repaint
+// was defaulted on win32 until the claude-code#83714 workarounds came out on
+// 2026-12-01 (scripts/probe-claude-wheel-omission/), so these pin that no
+// default comes back and that the keeplist still holds.
+describe.each([
+  ['full-repaint', FULL_REPAINT_ENV_KEY, '0'],
+  ['scroll-speed', SCROLL_SPEED_ENV_KEY, '5'],
+] as const)('buildSpawnEnv %s keeplist', (_name, key, userValue) => {
   let savedHostValue: string | undefined;
 
   beforeEach(() => {
-    // Hermetic: the host machine may legitimately export the flag globally.
-    savedHostValue = process.env[FULL_REPAINT_ENV_KEY];
-    delete process.env[FULL_REPAINT_ENV_KEY];
+    // Hermetic: the host machine may legitimately export the key globally.
+    savedHostValue = process.env[key];
+    delete process.env[key];
   });
 
   afterEach(() => {
-    if (savedHostValue === undefined) delete process.env[FULL_REPAINT_ENV_KEY];
-    else process.env[FULL_REPAINT_ENV_KEY] = savedHostValue;
+    if (savedHostValue === undefined) delete process.env[key];
+    else process.env[key] = savedHostValue;
   });
 
-  it('defaults the flag on for win32 spawns', () => {
-    const env = buildSpawnEnv({}, 'win32');
-    expect(env[FULL_REPAINT_ENV_KEY]).toBe('1');
+  it('applies no default', () => {
+    expect(buildSpawnEnv({})[key]).toBeUndefined();
   });
 
-  it('does NOT default it on non-Windows platforms', () => {
-    const env = buildSpawnEnv({}, 'linux');
-    expect(env[FULL_REPAINT_ENV_KEY]).toBeUndefined();
+  it('applies no default on win32 either (CI runs Linux, so the platform is stubbed)', () => {
+    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    try {
+      expect(process.platform).toBe('win32');
+      expect(buildSpawnEnv({})[key]).toBeUndefined();
+      expect(buildSpawnEnv(undefined)[key]).toBeUndefined();
+    } finally {
+      if (originalPlatform) Object.defineProperty(process, 'platform', originalPlatform);
+    }
   });
 
-  it('keeps an explicit value over the default (user opt-out wins)', () => {
-    const env = buildSpawnEnv({ [FULL_REPAINT_ENV_KEY]: '0' }, 'win32');
-    expect(env[FULL_REPAINT_ENV_KEY]).toBe('0');
+  it('keeps a value inherited from main', () => {
+    process.env[key] = userValue;
+    expect(buildSpawnEnv(undefined)[key]).toBe(userValue);
   });
 
-  it('keeplists the flag through the strip while identity markers still drop', () => {
-    const env = buildSpawnEnv(
-      {
-        [FULL_REPAINT_ENV_KEY]: '1',
-        CLAUDECODE: '1',
-        CLAUDE_CODE_SESSION_ID: 'parent-session-uuid',
-      },
-      'linux',
-    );
-    expect(env[FULL_REPAINT_ENV_KEY]).toBe('1');
-    expect(env.CLAUDECODE).toBeUndefined();
-    expect(env.CLAUDE_CODE_SESSION_ID).toBeUndefined();
-  });
-});
-
-// CLAUDE_CODE_SCROLL_SPEED is keeplisted (a user's exported tuning survives
-// the identity-marker strip) but deliberately NOT defaulted: a default of 3
-// was shipped and reverted the same day, because the fullscreen TUI's
-// differential renderer mis-assembles frames on large scrolled jumps and the
-// 3x multiplier tripled every coalesced-read jump past that threshold. The
-// CLI default of 1 matches the native terminals verified clean. These pin the
-// no-default decision and the keeplist survival.
-describe('buildSpawnEnv scroll-speed keeplist', () => {
-  let savedHostValue: string | undefined;
-
-  beforeEach(() => {
-    // Hermetic: a dogfooding machine may legitimately export the key globally.
-    savedHostValue = process.env[SCROLL_SPEED_ENV_KEY];
-    delete process.env[SCROLL_SPEED_ENV_KEY];
-  });
-
-  afterEach(() => {
-    if (savedHostValue === undefined) delete process.env[SCROLL_SPEED_ENV_KEY];
-    else process.env[SCROLL_SPEED_ENV_KEY] = savedHostValue;
-  });
-
-  it.each(['win32', 'linux', 'darwin'] as const)(
-    'applies NO default on %s - the CLI default of 1 is the clean-scroll regime',
-    (platform) => {
-      const env = buildSpawnEnv({}, platform);
-      expect(env[SCROLL_SPEED_ENV_KEY]).toBeUndefined();
-    },
-  );
-
-  it('keeplists an explicit user value through the strip while identity markers still drop', () => {
-    const env = buildSpawnEnv(
-      {
-        [SCROLL_SPEED_ENV_KEY]: '5',
-        CLAUDECODE: '1',
-        CLAUDE_CODE_SESSION_ID: 'parent-session-uuid',
-      },
-      'linux',
-    );
-    expect(env[SCROLL_SPEED_ENV_KEY]).toBe('5');
+  it('keeplists an explicit value through the strip while identity markers still drop', () => {
+    const env = buildSpawnEnv({
+      [key]: userValue,
+      CLAUDECODE: '1',
+      CLAUDE_CODE_SESSION_ID: 'parent-session-uuid',
+    });
+    expect(env[key]).toBe(userValue);
     expect(env.CLAUDECODE).toBeUndefined();
     expect(env.CLAUDE_CODE_SESSION_ID).toBeUndefined();
   });
@@ -459,12 +420,6 @@ describe('buildSpawnEnv TERM default', () => {
   it('preserves an explicit inputEnv TERM (per-spawn caller choice wins)', () => {
     expect(buildSpawnEnv({ TERM: 'xterm' }).TERM).toBe('xterm');
   });
-
-  it('applies on every platform (the platform arg gates only the full-repaint flag)', () => {
-    expect(buildSpawnEnv({}, 'linux').TERM).toBe('xterm-256color');
-    expect(buildSpawnEnv({}, 'win32').TERM).toBe('xterm-256color');
-    expect(buildSpawnEnv({}, 'darwin').TERM).toBe('xterm-256color');
-  });
 });
 
 // On Windows Chromium's Crashpad puts its handler pipe in the browser
@@ -488,14 +443,14 @@ describe('buildSpawnEnv Crashpad pipe name', () => {
   });
 
   it('drops it when it arrives in inputEnv', () => {
-    const env = buildSpawnEnv({ [pipeKey]: pipeName, OTHER: 'kept' }, 'win32');
+    const env = buildSpawnEnv({ [pipeKey]: pipeName, OTHER: 'kept' });
     expect(env[pipeKey]).toBeUndefined();
     expect(env.OTHER).toBe('kept');
   });
 
   it('drops the one main inherited, and leaves main its own copy', () => {
     process.env[pipeKey] = pipeName;
-    const env = buildSpawnEnv(undefined, 'win32');
+    const env = buildSpawnEnv(undefined);
     expect(env[pipeKey]).toBeUndefined();
     expect(process.env[pipeKey]).toBe(pipeName);
   });

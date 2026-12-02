@@ -26,9 +26,9 @@ function threeAnsweredReports(): { renderer: RendererRoundTripEvent[]; host: Hos
   for (let index = 0; index < 3; index++) {
     const rendererBase = 1000 + index * 100;
     renderer.push(
-      { at: rendererBase - 6, sessionId: SESSION, stage: 'wheel' },
-      { at: rendererBase - 5, sessionId: SESSION, stage: 'report', chars: WHEEL_UP.length },
-      { at: rendererBase, sessionId: SESSION, stage: 'send', chars: WHEEL_UP.length, queuedMs: 5 },
+      { at: rendererBase - 1, sessionId: SESSION, stage: 'wheel' },
+      { at: rendererBase, sessionId: SESSION, stage: 'report', chars: WHEEL_UP.length },
+      { at: rendererBase, sessionId: SESSION, stage: 'send', chars: WHEEL_UP.length },
       { at: rendererBase + 60, sessionId: SESSION, stage: 'arrive', chars: 3000 },
       { at: rendererBase + 62, sessionId: SESSION, stage: 'parsed', chars: 3000 },
       { at: rendererBase + 70, sessionId: SESSION, stage: 'painted' },
@@ -73,30 +73,28 @@ describe('buildScrollLatencyReport', () => {
     const session = report.sessions[0];
     expect(session.pairing).toBe('paired');
     expect(session.renderer.wheelToReport.p50Ms).toBe(1);
-    expect(session.renderer.pacedQueue.p50Ms).toBe(5);
     expect(session.renderer.sendToFirstArrival.p50Ms).toBe(60);
     expect(session.renderer.isolatedSendToFirstArrival.count).toBe(3);
     expect(session.renderer.arrivalToParsed.p50Ms).toBe(2);
     expect(session.renderer.parsedToPainted.p50Ms).toBe(8);
-    // Painted 70 ms after the send, which waited 5 ms in the queue.
-    expect(session.renderer.reportToPainted.p50Ms).toBe(75);
+    // Painted 70 ms after the send.
+    expect(session.renderer.reportToPainted.p50Ms).toBe(70);
     expect(session.host?.agentResponse.p50Ms).toBe(40);
     expect(session.host?.firstOutputToFlush.p50Ms).toBe(16);
     expect(session.host?.writeToFlush.p50Ms).toBe(56);
     // 60 ms seen by the renderer, 56 of it inside the host.
     expect(session.transport?.p50Ms).toBe(4);
     expect(session.breakdownMs).toEqual({
-      pacedQueue: 5,
       transport: 4,
       agent: 40,
       hostFlushWait: 16,
       rendererParse: 2,
       paintWait: 8,
-      reportToPainted: 75,
+      reportToPainted: 70,
     });
-    // Per report: 75 ms to paint, 40 of it the agent's answer.
-    expect(session.kangenticShare?.p50Ms).toBe(35);
-    expect(session.summary).toContain('median input-to-paint 75 ms; agent 40 ms; Kangentic 35 ms');
+    // Per report: 70 ms to paint, 40 of it the agent's answer.
+    expect(session.kangenticShare?.p50Ms).toBe(30);
+    expect(session.summary).toContain('median input-to-paint 70 ms; agent 40 ms; Kangentic 30 ms');
     // Each answer here is one chunk.
     expect(session.host?.answerChunks.p50Ms).toBe(1);
     expect(session.host?.answerSpread.p50Ms).toBe(0);
@@ -154,7 +152,7 @@ describe('buildScrollLatencyReport', () => {
   it('times the parse and paint of the message that carries the frame, not the first one', () => {
     // Claude Code's shape: an empty DEC 2026 pair, the frame, then a short tail.
     const renderer: RendererRoundTripEvent[] = [
-      { at: 100, sessionId: SESSION, stage: 'send', queuedMs: 0 },
+      { at: 100, sessionId: SESSION, stage: 'send' },
       { at: 103, sessionId: SESSION, stage: 'arrive', chars: 16 },
       { at: 103.2, sessionId: SESSION, stage: 'parsed', chars: 16 },
       { at: 107, sessionId: SESSION, stage: 'painted' },
@@ -179,7 +177,7 @@ describe('buildScrollLatencyReport', () => {
   it('counts a frame painted while a redraw was half delivered as torn, once per frame', () => {
     // An inline renderer's redraw in three even pieces, with paints between them.
     const renderer: RendererRoundTripEvent[] = [
-      { at: 100, sessionId: SESSION, stage: 'send', queuedMs: 0 },
+      { at: 100, sessionId: SESSION, stage: 'send' },
       { at: 102, sessionId: SESSION, stage: 'arrive', chars: 1000 },
       { at: 103, sessionId: SESSION, stage: 'painted' },
       { at: 103.5, sessionId: SESSION, stage: 'painted' },
@@ -187,7 +185,7 @@ describe('buildScrollLatencyReport', () => {
       { at: 120, sessionId: SESSION, stage: 'painted' },
       { at: 121, sessionId: SESSION, stage: 'arrive', chars: 1000 },
       { at: 130, sessionId: SESSION, stage: 'painted' },
-      { at: 400, sessionId: SESSION, stage: 'send', queuedMs: 0 },
+      { at: 400, sessionId: SESSION, stage: 'send' },
       { at: 402, sessionId: SESSION, stage: 'arrive', chars: 3000 },
       { at: 410, sessionId: SESSION, stage: 'painted' },
     ];
@@ -200,8 +198,8 @@ describe('buildScrollLatencyReport', () => {
 
   it('marks a report answered only after the next one left as not isolated', () => {
     const renderer: RendererRoundTripEvent[] = [
-      { at: 100, sessionId: SESSION, stage: 'send', queuedMs: 0 },
-      { at: 116, sessionId: SESSION, stage: 'send', queuedMs: 0 },
+      { at: 100, sessionId: SESSION, stage: 'send' },
+      { at: 116, sessionId: SESSION, stage: 'send' },
       { at: 150, sessionId: SESSION, stage: 'arrive', chars: 100 },
     ];
     const session = buildScrollLatencyReport(rendererReading(renderer), null).sessions[0];
@@ -212,7 +210,7 @@ describe('buildScrollLatencyReport', () => {
   });
 
   it('counts a report nothing answered', () => {
-    const renderer: RendererRoundTripEvent[] = [{ at: 100, sessionId: SESSION, stage: 'send', queuedMs: 0 }];
+    const renderer: RendererRoundTripEvent[] = [{ at: 100, sessionId: SESSION, stage: 'send' }];
     const session = buildScrollLatencyReport(rendererReading(renderer), null).sessions[0];
     expect(session.counts.unansweredSends).toBe(1);
     expect(session.summary).toContain('no input was answered and painted');
@@ -220,9 +218,9 @@ describe('buildScrollLatencyReport', () => {
 
   it('times keystrokes apart from wheel reports when asked for key input', () => {
     const renderer: RendererRoundTripEvent[] = [
-      { at: 100, sessionId: SESSION, stage: 'send', queuedMs: 0, input: 'mouse' },
+      { at: 100, sessionId: SESSION, stage: 'send', input: 'mouse' },
       { at: 105, sessionId: SESSION, stage: 'arrive', chars: 4000 },
-      { at: 300, sessionId: SESSION, stage: 'send', queuedMs: 0, input: 'key' },
+      { at: 300, sessionId: SESSION, stage: 'send', input: 'key' },
       { at: 302, sessionId: SESSION, stage: 'arrive', chars: 20 },
       { at: 302.2, sessionId: SESSION, stage: 'parsed', chars: 20 },
       { at: 306, sessionId: SESSION, stage: 'painted' },
@@ -250,8 +248,8 @@ describe('buildScrollLatencyReport', () => {
     const renderer: RendererRoundTripEvent[] = [
       { at: 100, sessionId: SESSION, stage: 'key' },
       { at: 150, sessionId: SESSION, stage: 'key' },
-      { at: 300, sessionId: SESSION, stage: 'send', queuedMs: 0, input: 'key' },
-      { at: 301, sessionId: SESSION, stage: 'send', queuedMs: 0, input: 'key' },
+      { at: 300, sessionId: SESSION, stage: 'send', input: 'key' },
+      { at: 301, sessionId: SESSION, stage: 'send', input: 'key' },
       { at: 303, sessionId: SESSION, stage: 'arrive', chars: 20 },
       { at: 303.2, sessionId: SESSION, stage: 'parsed', chars: 20 },
       { at: 304, sessionId: SESSION, stage: 'arrive', chars: 20 },
@@ -275,7 +273,7 @@ describe('buildScrollLatencyReport', () => {
     // A key 3 s before the send typed nothing that send carried.
     const renderer: RendererRoundTripEvent[] = [
       { at: 100, sessionId: SESSION, stage: 'key' },
-      { at: 3200, sessionId: SESSION, stage: 'send', queuedMs: 0, input: 'key' },
+      { at: 3200, sessionId: SESSION, stage: 'send', input: 'key' },
       { at: 3202, sessionId: SESSION, stage: 'arrive', chars: 20 },
     ];
     const session = buildScrollLatencyReport(rendererReading(renderer), null, SESSION, 'key').sessions[0];

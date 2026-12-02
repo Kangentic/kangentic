@@ -27,14 +27,13 @@
  * which production dead-code-eliminates - so without the guard this would maintain
  * a registry and a 300-entry ring that nothing in a packaged build could ever read.
  *
- * Two readers now have SHIPPED call sites: `useTerminal` reads
- * `readSessionViewportRows` for the repaint nudge's before/after comparison and
- * `readSessionScrollRegion` for a replay trace detail. Neither changes the
+ * One reader has a SHIPPED call site: `useTerminal` reads
+ * `readSessionScrollRegion` for a replay trace detail. That does not change the
  * calculus, because the write gate leaves `registered` empty in production, so
- * both return their empty forms there - and both call sites are themselves
- * dev-gated (a `__KANGENTIC_DEV__` ternary, and a trace thunk that only runs
- * inside the guard). Keep it that way: a shipped reader whose RESULT drives
- * product behavior is what would force the write gate to be dropped.
+ * it returns its empty form there, and the call site is itself dev-gated (a
+ * trace thunk that only runs inside the guard). Keep it that way: a shipped
+ * reader whose RESULT drives product behavior is what would force the write
+ * gate to be dropped.
  */
 
 import type { Terminal } from '@xterm/xterm';
@@ -213,20 +212,6 @@ function readScrollRegion(terminal: Terminal): { top: number | null; bottom: num
  *  contiguous run of them is directly visible. */
 function collectViewportRows(terminal: Terminal): string[] {
   return readViewportLines(terminal).map((row) => row.replace(/\s+$/, ''));
-}
-
-/** One session's viewport rows, or null when no terminal is mounted for it (or
- *  it is mid-teardown). Used for the repaint nudge's before/after comparison. */
-export function readSessionViewportRows(sessionId: string): string[] | null {
-  for (const entry of registered.values()) {
-    if (entry.sessionId !== sessionId) continue;
-    try {
-      return collectViewportRows(entry.terminal);
-    } catch {
-      return null;
-    }
-  }
-  return null;
 }
 
 /** The live scroll region of one session's terminal, for a trace detail thunk.
