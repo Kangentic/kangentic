@@ -44,4 +44,4 @@ Do not weaken these by classifying a real team setting as `'db-only'` to silence
 
 ## Scope
 
-This rule covers **column-level** (swimlane) settings only. App/machine settings (idle timeout, max concurrent sessions, CLI paths, theme, notifications, ...) are intentionally user/global scoped and live in the app config, not `kangentic.json`. Actions and transitions already round-trip (JSON passthrough / name resolution) and are not subject to this field-level gap.
+This rule covers **column-level** (swimlane) settings only. App/machine settings (idle timeout, max concurrent sessions, CLI paths, theme, notifications, ...) are intentionally user/global scoped and live in the app config, not `kangentic.json`. A column's automations round-trip as its `automations` list and are not subject to this field-level gap. The retired top-level `actions` and `transitions` are read and converted on apply, never written ([board config](../../docs/settings/board-config.md)).

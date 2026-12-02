@@ -189,7 +189,8 @@ PREVIOUS version. That is why Step 2 reads all three files back.
    steps, and its check run's annotation reads "The job was not acquired by Runner of type hosted".
    `gh run rerun <runId> --repo Kangentic/kangentic --failed` runs just that leg again under the same
    run, so the `--event schedule` read above sees it once it completes. v0.66.0's `macos-latest`
-   leg was cancelled this way while the other four passed, and its rerun passed.
+   leg was cancelled this way while the other four passed, and its rerun passed. A rerun can be
+   cancelled the same way: rerun it again. v0.68.0's took three reruns to find a runner.
 
    Then check the daily sign-in and distribution checks, which a pull request runs only when it
    changes a value one of them reads: `gh run list --repo Kangentic/kangentic --workflow=integrations.yml --event schedule
@@ -376,7 +377,10 @@ unapplied.
    An auditor's gap is a claim, not a fix. Read the line it names before writing anything: on
    v0.67.0 five of its findings were already right in the doc (the `suspended_by` values, an
    `optional-properties.md` file location, the `app-config.md` defaults, the CUDA strip, and the
-   broken-ref note in `pr-linking.md`). Say which in the Step 7 report.
+   broken-ref note in `pr-linking.md`). On v0.68.0 three were: the `suspended_by` values again
+   (`session-tables.md`, "Valid suspended_by values"), Aider's `--restore-chat-history`, which
+   `aider-adapter.ts` pushes on a resume, and Aider and Goose in `handoff.md`'s TUI list, which both
+   ship a `transcript-cleanup.ts`. Say which in the Step 7 report.
 
    A report that names anchors it did not check is not a pass, whether it ran out, skipped them, or
    left groups "not verified". The auditor lists them on its Summary's `Not checked:` line. A
@@ -385,7 +389,10 @@ unapplied.
    `.claude/skills/sync-docs/references/verification-procedures.md`, whatever it also leaves
    unchecked. Both are read-only, so they may run while Step 1 does; only item 2 waits. On v0.62.0
    one auditor with scope "all" stopped after about 13 of roughly 30 anchor groups, and only a
-   hand check of the changed anchors covered the rest.
+   hand check of the changed anchors covered the rest. On v0.68.0 the follow-ups ran out too. Give a
+   follow-up at most four sources. For the hand check, first drop each source the range left alone:
+   `git diff --stat <previousTag>..HEAD -- <sources>` coming back empty means the previous release's
+   audit of them still stands.
 2. **Apply every gap the reports and your own check name - unconditionally.** For each gap:
    add missing items, remove extras, fix stale references. Do not ask the user; do not offer a skip.
 
@@ -675,6 +682,14 @@ still exit 0, leaving a published release carrying nothing. `create-draft-releas
 run in seconds when it finds that state, but the recovery is still manual: `gh release delete
 vX.Y.Z --yes` (the tag survives), then a FULL re-run with `gh run rerun <runId>`. Not
 `--failed`, which re-runs only the failed job and leaves the other platforms' assets unbuilt.
+
+A build leg no runner took is the opposite case, and `--failed` is its fix. The leg has no steps,
+its annotation reads "The job was not acquired by Runner of type hosted", the run ends `failure`,
+and `publish-release`, `publish-npm`, `demo-posters` and `deploy-demo` are skipped, so the release
+stays an unpublished draft holding the other legs' assets. `gh run rerun <runId> --repo
+Kangentic/kangentic --failed` builds that leg into the same draft and runs the skipped jobs after
+it. Wait on the same run id again. v0.68.0's `macos-latest` leg was cancelled this way with 16
+assets in the draft, and its rerun published all 21.
 
 ## Step 8 -- Mark the Sentry issues this release fixes
 
