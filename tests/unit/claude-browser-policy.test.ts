@@ -213,6 +213,11 @@ describe('Claude browser policy: the system prompt and Claude in Chrome', () => 
     // A remote project or a failed copy names no filePath, so the agent is given a way out.
     expect(BROWSER_POLICY_PROMPT).toContain('With no filePath, use saveToFile.');
   });
+
+  it('tells an agent that waits on the user to make only calls that leave the pane free', () => {
+    expect(BROWSER_POLICY_PROMPT).toContain('make only calls that do not lock it');
+    expect(BROWSER_POLICY_PROMPT).toContain('kangentic_browser_wait');
+  });
 });
 
 describe('Claude browser policy: plan approval', () => {

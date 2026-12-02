@@ -37,7 +37,7 @@ let sendAgentInput: AgentInputSender | null = null;
 
 /**
  * Wired once at startup from `src/main/index.ts`. Injected rather than imported
- * so this module (and `withGuest`, which calls into it on every tool call) stays
+ * so this module (and `withGuest`, which calls into it on every call at a tier that takes the pane) stays
  * testable with no Electron window plumbing.
  *
  * Passing null detaches the sender, which is what makes the begin/end calls inert

@@ -32,6 +32,7 @@ import {
   detachDebugger,
   ensureFocusEmulation,
   dispatchKeypress,
+  dispatchKeyEvent,
   typeText,
   dispatchMouseEvent,
   clickAtCenterOfSelector,
@@ -46,6 +47,7 @@ import {
 } from '../../src/main/browser/cdp/cdp';
 import { chordKeyIdentity } from '../../src/main/browser/cdp/key-combo';
 import { AmbiguousSelectorError } from '../../src/main/browser/cdp/ambiguous-selector';
+import { ObserveTierInputError, runWithDriveTier } from '../../src/main/browser/cdp/drive-tier-context';
 
 interface SentCommand {
   method: string;
@@ -1078,6 +1080,53 @@ describe('scroll, hover and select', () => {
       reason: 'no-match',
     });
     detachDebugger(noMatch.guest);
+  });
+});
+
+/**
+ * An observe-tier browser call leaves the pane to the user, which holds only while its
+ * body sends nothing that acts on the page. The static scan in
+ * browser-automation-invariants.test.ts sees `Input.*` and scroll sends; these run the
+ * REAL primitives under the tier and pin that each refuses before it sends. The select
+ * primitive acts through `Runtime.callFunctionOn`, which the scan cannot see, so its
+ * case here is its only pin.
+ */
+describe('observe-tier refusal', () => {
+  /** Commands that act on the page: input, a scroll, or a function run on a node. */
+  const isPageAction = (method: string) =>
+    method.startsWith('Input.') || method === 'DOM.scrollIntoViewIfNeeded' || method === 'Runtime.callFunctionOn';
+
+  const primitives: Array<[string, (guest: WebContents) => Promise<unknown>]> = [
+    ['dispatchMouseEvent', (guest) => dispatchMouseEvent(guest, { type: 'mousePressed', x: 1, y: 2 })],
+    ['dispatchKeyEvent', (guest) => dispatchKeyEvent(guest, { type: 'keyDown', key: 'a' })],
+    ['selectOptionOnSelector', (guest) => selectOptionOnSelector(guest, '#country', { value: 'uk' })],
+    ['dropFilesOnSelector', (guest) => dropFilesOnSelector(guest, '#target', ['/tmp/a.txt'])],
+    ['hoverSelector', (guest) => hoverSelector(guest, '.menu')],
+  ];
+
+  it.each(primitives)('%s rejects with ObserveTierInputError and sends no page action', async (_name, run) => {
+    const { guest, sent } = fakeGuest({
+      ...resolvableNode([0, 0, 100, 0, 100, 20, 0, 20]),
+      'DOM.resolveNode': { object: { objectId: 'obj-7' } },
+    });
+    attachDebugger(guest);
+    sent.length = 0;
+
+    await expect(runWithDriveTier('observe', () => run(guest))).rejects.toBeInstanceOf(ObserveTierInputError);
+
+    expect(sent.filter((entry) => isPageAction(entry.method))).toEqual([]);
+    detachDebugger(guest);
+  });
+
+  it('the same dispatchMouseEvent sends its command under interact', async () => {
+    const { guest, sent } = fakeGuest();
+    attachDebugger(guest);
+    sent.length = 0;
+
+    await runWithDriveTier('interact', () => dispatchMouseEvent(guest, { type: 'mousePressed', x: 1, y: 2 }));
+
+    expect(sent.map((entry) => entry.method)).toEqual(['Input.dispatchMouseEvent']);
+    detachDebugger(guest);
   });
 });
 
