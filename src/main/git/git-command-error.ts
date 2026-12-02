@@ -206,3 +206,8 @@ export function dubiousOwnershipRefusalText(error: unknown): string | null {
   }
   return null;
 }
+
+/** True when git refused because the folder it ran in is not a repository (`not_a_repository`). */
+export function isNotARepositoryError(error: unknown): boolean {
+  return error instanceof GitCommandError && error.gitCause === 'not_a_repository';
+}
