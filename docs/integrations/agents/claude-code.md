@@ -158,7 +158,26 @@ and the same refusal, so the sentence names Bypass rather than the column's own 
 grace read finds it and the launch pauses with that notice
 ([agent-absence sweep](../../architecture/sessions/agent-absence-sweep.md#a-session-on-an-ssh-host)).
 Kangentic does not set `IS_SANDBOX` or anything else to get past the check: that turns off Claude's
-own guard.
+own guard, and turning it off is the user's choice.
+
+The check is not a hard stop. Claude's docs say it "is skipped automatically inside a recognized
+sandbox" and do not say what one is. Measured on 2.1.328 as uid 0 with no account, so no request
+went out:
+
+| Set as | `--dangerously-skip-permissions` | `--allow-dangerously-skip-permissions` | `--permission-mode bypassPermissions` |
+|---|---|---|---|
+| Nothing | Refused | Refused | Refused |
+| `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1` | Refused | Refused | Refused |
+| `IS_SANDBOX=1` in the environment | Starts | Starts | Starts |
+| `{"env":{"IS_SANDBOX":"1"}}` in `~/.claude/settings.json` | Starts | Starts | Not run |
+
+So a user who wants Bypass as root on a host they treat as disposable adds
+`{"env":{"IS_SANDBOX":"1"}}` to `~/.claude/settings.json` on that host, in Claude's own
+configuration. Kangentic then sees no refusal and the session runs. `IS_SANDBOX` appears in no
+Anthropic doc, only in user reports on the Claude Code issue tracker, and may change in any release,
+so the card's notice does not name it. The notice names the two documented ways out instead. Every
+other permission mode starts as root, so only a Bypass column, or a Plan column whose plan approval
+continues in Bypass, meets the check.
 
 ### Permission Mode Resolution (Priority Order)
 
