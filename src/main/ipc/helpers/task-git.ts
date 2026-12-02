@@ -22,7 +22,7 @@ import { setSpawnStaleNote, beginSpawnStaleProbe, touchSpawnStaleProbe } from '.
 import { isShuttingDown } from '../../shutdown-state';
 import { AgentCliNotFoundError } from '../../agent/shared/agent-cli-not-found';
 import { UserConfigurationError } from '../../../shared/user-configuration-error';
-import { worktreeFailureCause } from '../../git/worktree-errors';
+import { projectFolderMissingOr, worktreeFailureCause } from '../../git/worktree-errors';
 import { demoteMissingWorktree, isWorktreeMissing } from '../../transition-engine/session-startup/missing-worktree';
 import { reportPreflightFailure } from '../../pty/agent-launch-report';
 import { DEFAULT_AGENT, type ConversationExpiredNotice, type LaunchStartPath, type SpawnWarningKind, type Task, type WorktreeSkipReason } from '../../../shared/types';
@@ -536,7 +536,8 @@ export async function ensureTaskWorktree(
   }
   // A project on a host runs no Post-Worktree Script (it is shell text for this computer), so there is no
   // setup for an early agent to overlap.
-  const scriptMode = config.git.initScript?.trim() && !remoteWorktreeBackendFor(resolvedProjectPath) ? options?.initScript : undefined;
+  const onHost = remoteWorktreeBackendFor(resolvedProjectPath) !== null;
+  const scriptMode = config.git.initScript?.trim() && !onHost ? options?.initScript : undefined;
   // No-commits and base-branch-resolution guards live inside
   // WorktreeManager.ensureWorktree (via resolveWorktreeBase) so every caller - this one, MCP
   // auto-spawn, the branch-switch handler - gets identical behavior.
@@ -545,7 +546,15 @@ export async function ensureTaskWorktree(
   // its session history BEFORE creating, so it returns to its original path
   // instead of being relocated. See TaskRepository.recoverLegacyWorktreeFolder.
   prepareWorktreeFolder(task, tasks, resolvedProjectPath);
-  const worktreeManager = new WorktreeManager(resolvedProjectPath);
+  let worktreeManager: WorktreeManager;
+  try {
+    worktreeManager = new WorktreeManager(resolvedProjectPath);
+  } catch (error) {
+    // A project folder that is gone (moved, deleted, a drive not connected) is the
+    // user's to fix: it is refused in plain words, not sent as a git defect (Sentry
+    // DESKTOP-4N). Never on a host, whose folder here is a stand-in.
+    throw onHost ? error : projectFolderMissingOr(error);
+  }
   // Spare worktrees are on when the context carries the pool. Both flags are
   // set inside the creation: whether this start could have taken a spare, and
   // whether it ended with a worktree, which together ask for the next spare.

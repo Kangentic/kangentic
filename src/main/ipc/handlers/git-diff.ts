@@ -1,5 +1,7 @@
+import fs from 'node:fs';
 import { ipcMain } from 'electron';
 import { onReported } from '../../analytics/ipc-handler-report';
+import { PROJECT_FOLDER_MISSING_MESSAGE, isFolderGoneCode, isFolderGoneError } from '../../git/worktree-errors';
 import { gitAt } from '../../git/git-client';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import { IPC } from '../../../shared/ipc-channels';
@@ -25,6 +27,54 @@ import type { IpcContext } from '../ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { RefusalError } from '../../../shared/refusal';
 import type { GitWorkState, GitWorkStateInput } from '../../../shared/git-work-state';
+
+/** What a git read says when the task's worktree folder is gone and the project's is not. */
+export const WORKTREE_FOLDER_MISSING_MESSAGE = 'The task\'s worktree folder is missing.';
+
+/** The folders a git read was handed, which `refusalForMissingFolder` names. */
+interface ReadFolders {
+  projectPath: string;
+  worktreePath?: string | null;
+}
+
+/**
+ * The error a git read rethrows. `gitAt`'s missing-folder error becomes a
+ * refusal that names which folder is gone, so the Changes view shows a sentence
+ * beside Retry instead of simple-git's, and the IPC wrap no longer reports a
+ * folder the user moved, deleted or unplugged as a defect (Sentry DESKTOP-6E).
+ * The project folder is checked first: a worktree under a project that is gone
+ * is gone with it, and the project is the folder to bring back.
+ *
+ * Only absence refuses (`isFolderGoneError`, the same test a start uses). A
+ * folder git could not read for another reason (EACCES) comes back as it was
+ * and still reports, as does every other error and a project on an SSH host,
+ * whose folder here is a stand-in that proves nothing. Not a global expected
+ * class, which would hide a wrong path elsewhere. The check is an async stat,
+ * since a drive that is not connected can hold a synchronous one on main's thread.
+ */
+export async function refusalForMissingFolder(error: unknown, folders: ReadFolders): Promise<unknown> {
+  if (!isFolderGoneError(error)) return error;
+  if (remoteGitRunnerFor(folders.projectPath) !== null) return error;
+  const projectFolder = await fs.promises.stat(folders.projectPath).then(
+    (stats) => (stats.isDirectory() ? 'present' : 'gone'),
+    // report-ok: the stat's code is the answer asked for. Absence names the project folder,
+    // and any other code hands the original error back below, so it still reports.
+    (statError: NodeJS.ErrnoException) => (isFolderGoneCode(statError.code) ? 'gone' : 'unreadable'),
+  );
+  if (projectFolder === 'unreadable') return error;
+  if (projectFolder === 'present' && !folders.worktreePath) return error;
+  // refusal-wrap-ok: classified as gitAt's missing-folder error for an absent folder just above.
+  return new RefusalError(projectFolder === 'gone' ? PROJECT_FOLDER_MISSING_MESSAGE : WORKTREE_FOLDER_MISSING_MESSAGE, { cause: error });
+}
+
+/** Run a git read, rethrowing its failure through `refusalForMissingFolder`. */
+async function withMissingFolderRefusal<Result>(folders: ReadFolders, read: () => Promise<Result>): Promise<Result> {
+  try {
+    return await read();
+  } catch (error) {
+    throw await refusalForMissingFolder(error, folders);
+  }
+}
 
 /**
  * Policy inputs that shape what the Done move would actually destroy. `autoCleanup`
@@ -244,14 +294,14 @@ export async function readTaskChanges(
   const baseBranch = task.resolved_base_branch || task.base_branch || defaultBaseBranch;
   const linked = await readLinkedCommits(context, projectId, task.id);
 
-  const resolution = await resolveTaskChanges({
+  const resolution = await withMissingFolderRefusal({ projectPath }, () => resolveTaskChanges({
     repoPath: projectPath,
     baseBranch,
     branchName: task.branch_name,
     headSha: task.head_sha,
     forkPointSha: tasks.getForkPointSha(task.id),
     linkedCommitShas: linked === 'off' ? null : linked === 'unavailable' ? [] : linked,
-  });
+  }));
   if (linked === 'unavailable' && resolution.emptyReason !== null) {
     throw new RefusalError('The Knowledge Graph index is restarting, so the task\'s commits could not be read');
   }
@@ -289,19 +339,20 @@ export function registerGitDiffHandlers(context: IpcContext): void {
     return service;
   }
 
+  // Each read refuses a folder that is gone in words (`refusalForMissingFolder`).
   ipcMain.handle(IPC.GIT_DIFF_FILES, async (_, input: GitDiffFilesInput) => {
     const service = getOrCreateService(input.worktreePath ?? input.projectPath);
-    return service.getDiffFiles(input);
+    return withMissingFolderRefusal(input, () => service.getDiffFiles(input));
   });
 
   ipcMain.handle(IPC.GIT_FILE_CONTENT, async (_, input: GitFileContentInput) => {
     const service = getOrCreateService(input.worktreePath ?? input.projectPath);
-    return service.getFileContent(input);
+    return withMissingFolderRefusal(input, () => service.getFileContent(input));
   });
 
   ipcMain.handle(IPC.GIT_FILE_IMAGE, async (_, input: GitFileImageInput) => {
     const service = getOrCreateService(input.worktreePath ?? input.projectPath);
-    return service.getImageContent(input);
+    return withMissingFolderRefusal(input, () => service.getImageContent(input));
   });
 
   // Per-sender refcounting so N windows watching one path (the in-app Changes

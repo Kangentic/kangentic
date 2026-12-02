@@ -88,6 +88,71 @@ export function gitFailureCause(stderr: string): GitFailureCause {
   return 'other';
 }
 
+/**
+ * The OS's reason at the end of a git `error:` or `fatal:` line, as a fixed word.
+ * git names what it was doing, then a path, then the C library's words for why
+ * (`error: unable to create file <path>: Filename too long`). Only those last
+ * words are read, against the fixed list below, so no path or branch can leave.
+ */
+export type GitOsReason =
+  | 'filename_too_long'
+  | 'no_such_file'
+  | 'not_a_directory'
+  | 'is_a_directory'
+  | 'file_exists'
+  | 'directory_not_empty'
+  | 'invalid_argument'
+  | 'read_only'
+  | 'busy'
+  | 'too_many_open_files'
+  | 'io_error'
+  | 'other';
+
+/**
+ * The C library's English for each reason. Git for Windows (MSYS) and glibc
+ * word a few of them differently, so both spellings are listed. Permission and
+ * a full disk are not here: `gitFailureCause` names those already.
+ */
+const OS_REASONS: ReadonlyArray<readonly [GitOsReason, RegExp]> = [
+  ['filename_too_long', /^File ?name too long$/i],
+  ['no_such_file', /^No such file or directory$/i],
+  ['not_a_directory', /^Not a directory$/i],
+  ['is_a_directory', /^Is a directory$/i],
+  ['file_exists', /^File exists$/i],
+  ['directory_not_empty', /^Directory not empty$/i],
+  ['invalid_argument', /^Invalid argument$/i],
+  ['read_only', /^Read-only file system$/i],
+  ['busy', /^(?:Device or resource busy|Resource busy|Resource temporarily unavailable)$/i],
+  ['too_many_open_files', /^Too many open files(?: in system)?$/i],
+  ['io_error', /^(?:Input\/output error|I\/O error)$/i],
+];
+
+/** The words after a line's last `: `, which is where git puts the OS's reason. */
+function tailOf(line: string): string {
+  const separator = line.lastIndexOf(': ');
+  return separator === -1 ? '' : line.slice(separator + 2).trim();
+}
+
+/**
+ * Why the OS refused, from git's stderr only (stdout can hold file text). The
+ * `error:` lines come first: git reports the refused file on one and then a
+ * generic `fatal:` summary ("Could not reset index file to revision 'HEAD'.").
+ * A git that prints another language reads `other`.
+ */
+export function gitOsReason(stderr: string): GitOsReason {
+  const lines = stderr.split(/\r?\n/);
+  for (const prefix of ['error: ', 'fatal: ']) {
+    for (const line of lines) {
+      if (!line.startsWith(prefix)) continue;
+      const tail = tailOf(line.slice(prefix.length));
+      for (const [reason, phrase] of OS_REASONS) {
+        if (phrase.test(tail)) return reason;
+      }
+    }
+  }
+  return 'other';
+}
+
 /** How a git command ended, as `runGitCommand` read it. */
 export interface GitCommandFailure {
   stdout: string;
@@ -103,6 +168,8 @@ export interface GitCommandFailure {
  */
 export class GitCommandError extends Error {
   readonly gitCause: GitFailureCause;
+  /** The OS's reason on git's own lines (`gitOsReason`), for the launch report's `git_os_reason` tag. */
+  readonly osReason: GitOsReason;
   readonly exitCode: number;
   /**
    * What git wrote to stderr, apart from stdout, which can hold file text. For
@@ -114,6 +181,7 @@ export class GitCommandError extends Error {
     super(`${failure.stdout}${failure.stderr}`, options);
     this.name = 'GitCommandError';
     this.gitCause = gitFailureCause(failure.stderr);
+    this.osReason = gitOsReason(failure.stderr);
     this.exitCode = failure.exitCode;
     this.stderr = failure.stderr;
     // The throw site on top, not this constructor: a chokepoint latches on the

@@ -41,6 +41,7 @@ import { captureSessionMetrics, refineTranscriptTokens, refineTranscriptToolCoun
 import { markRecordSuspended, settleQueuedRecord } from '../../transition-engine/session-lifecycle';
 import type { IpcContext } from '../ipc-context';
 import { isAbortError } from '../../../shared/abort-utils';
+import { isProjectFolderMissing } from '../../git/worktree-errors';
 import { abortBacklogPromotion } from './backlog';
 import { withTaskLock } from '../task-lifecycle-lock';
 import { isShuttingDown } from '../../shutdown-state';
@@ -1832,7 +1833,8 @@ export async function handleTaskMove(
         // Best-effort cleanup of stale resources that may have caused the failure
         // (e.g. leftover directory or branch from a previous partial cleanup).
         // This makes the next drag attempt succeed without requiring an app restart.
-        if (resolvedProjectPath) {
+        // A project folder that is gone holds nothing to clean.
+        if (resolvedProjectPath && !isProjectFolderMissing(error)) {
           try {
             const worktreeManager = new WorktreeManager(resolvedProjectPath);
             // Creation just failed, possibly before the DB write landed, so no

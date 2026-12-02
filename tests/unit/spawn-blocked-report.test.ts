@@ -17,12 +17,22 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError 
 vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent }));
 vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => shuttingDown.value }));
 
-import { BranchCheckoutBlockedError, notifySpawnBlocked } from '../../src/main/ipc/helpers/task-git';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { BranchCheckoutBlockedError, ensureTaskWorktree, notifySpawnBlocked } from '../../src/main/ipc/helpers/task-git';
+import { reportMoveSpawnFailure } from '../../src/main/ipc/helpers/spawn-failure';
+import { wrapWorktreeSetupError } from '../../src/main/ipc/helpers/worktree-setup-error';
+import { GitDirectoryMissingError } from '../../src/main/git/git-client';
 import {
   GitUserStateError,
+  PROJECT_FOLDER_MISSING_MESSAGE,
+  ProjectFolderMissingError,
   StaleWorktreeDirectoryError,
   isRepositoryStateRefusal,
+  projectFolderMissingOr,
 } from '../../src/main/git/worktree-errors';
+import { DEFAULT_CONFIG } from '../../src/shared/types';
 import { isRemoteLinkRefusal, reportPreflightFailure, resetLaunchReports } from '../../src/main/pty/agent-launch-report';
 import { AgentCwdMissingError } from '../../src/main/pty/spawn/pty-spawn';
 import { AgentCommandTooLongError } from '../../src/main/pty/spawn/agent-start-refused';
@@ -121,6 +131,72 @@ describe('notifySpawnBlocked', () => {
     const { context } = makeContext();
     notifySpawnBlocked(context, task, 'worktree', new DOMException('aborted', 'AbortError'), 'project-1');
     expect(reportHandledError).not.toHaveBeenCalled();
+  });
+});
+
+// Sentry DESKTOP-4N: a move whose project folder was gone (moved, deleted, a drive
+// not connected) built a WorktreeManager on it, and gitAt's missing-folder error
+// went out as `AgentLaunchPreflightError (worktree_other)`.
+describe('a start whose project folder is gone', () => {
+  let goneProjectPath: string;
+
+  function startContext(): IpcContext {
+    return {
+      currentProjectPath: null,
+      configManager: { getEffectiveConfig: () => DEFAULT_CONFIG },
+      boardConfigManager: { getDefaultBaseBranchForPath: () => undefined },
+      projectRepo: { list: () => [] },
+      mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } },
+    } as unknown as IpcContext;
+  }
+
+  const taskRepository = {
+    getById: () => task,
+    update: vi.fn(),
+    recordWorktree: vi.fn(),
+    setWorktreeSkipReason: vi.fn(),
+    recoverLegacyWorktreeFolder: () => null,
+  };
+
+  beforeEach(() => {
+    reportHandledError.mockClear();
+    trackEvent.mockClear();
+    resetLaunchReports();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    // A real folder, then removed: the start meets what the user's machine had.
+    goneProjectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-gone-project-'));
+    fs.rmSync(goneProjectPath, { recursive: true, force: true });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('refuses the start with a sentence that says so, counts it, and sends no event', async () => {
+    const failure = await ensureTaskWorktree(startContext(), { ...task } as Task, taskRepository as never, goneProjectPath)
+      .then(() => null, (error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ProjectFolderMissingError);
+    expect((failure as Error).message).toBe(PROJECT_FOLDER_MISSING_MESSAGE);
+
+    // A move wraps the failure, then reports it (`handleTaskMove`'s catch).
+    reportMoveSpawnFailure(task, wrapWorktreeSetupError(failure));
+
+    expect(trackEvent).toHaveBeenCalledWith('spawn_failed', { agent: 'claude', reason: 'project_folder_missing' });
+    // The filter drops it by type (it runs for real in launch-user-setup-exclusion.test.ts).
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    expect(isUserConfigurationError(reportHandledError.mock.calls[0][0])).toBe(true);
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ cause: 'project_folder_missing', error_type: 'ProjectFolderMissingError' });
+  });
+
+  it('keeps reporting a folder git was refused, which is not "moved, deleted, or unplugged"', () => {
+    const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    const missing = new GitDirectoryMissingError({ cause: denied });
+    expect(projectFolderMissingOr(missing)).toBe(missing);
+    expect(projectFolderMissingOr(new GitDirectoryMissingError())).toBeInstanceOf(ProjectFolderMissingError);
+    const unrelated = new Error('spawn failed');
+    expect(projectFolderMissingOr(unrelated)).toBe(unrelated);
   });
 });
 

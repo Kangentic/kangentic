@@ -17,7 +17,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runGitCommand, runRemoteGitCommand } from '../../src/main/git/git-client';
 import type { RemoteGitRunner } from '../../src/main/git/remote-git';
-import { GitCommandError, gitFailureCause } from '../../src/main/git/git-command-error';
+import { GitCommandError, gitFailureCause, gitOsReason } from '../../src/main/git/git-command-error';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -287,5 +287,43 @@ describe('git text no run here can produce', () => {
 
     expect(error.gitCause).toBe('other');
     expect(error.message).toBe('log: Permission denied\nfatal: refusing to merge unrelated histories\n');
+  });
+});
+
+// Sentry DESKTOP-4N: a Windows `git worktree add` failed with nothing to say why.
+// The OS's words at the end of git's own line say it without any path.
+describe('the OS reason on git\'s own lines', () => {
+  it.each([
+    ["error: unable to create file src/acme/billing-export-report.ts: Filename too long", 'filename_too_long'],
+    ["error: unable to create file src/acme/billing-export-report.ts: File name too long", 'filename_too_long'],
+    ["fatal: could not create leading directories of '/tmp/acme/.git': No such file or directory", 'no_such_file'],
+    ["fatal: could not create leading directories of '/tmp/acme/.git': Not a directory", 'not_a_directory'],
+    ["error: unable to unlink old 'acme.txt': Is a directory", 'is_a_directory'],
+    ["fatal: could not create directory '/tmp/acme': File exists", 'file_exists'],
+    ["error: unable to remove '/tmp/acme': Directory not empty", 'directory_not_empty'],
+    ["error: unable to create file acme:billing.txt: Invalid argument", 'invalid_argument'],
+    ["fatal: could not create work tree dir '/mnt/acme': Read-only file system", 'read_only'],
+    ["error: unable to unlink old 'acme.dll': Device or resource busy", 'busy'],
+    ["fatal: could not open '/tmp/acme/.git/HEAD': Too many open files", 'too_many_open_files'],
+    ["error: unable to read sha1 file of acme.txt: Input/output error", 'io_error'],
+  ])('reads %s', (line, reason) => {
+    expect(gitOsReason(`${line}\n`)).toBe(reason);
+  });
+
+  it('reads the refused file\'s error: line ahead of the fatal: summary after it', () => {
+    const stderr = "Preparing worktree (new branch 'acme')\r\nerror: unable to create file src/acme.ts: Filename too long\r\nfatal: Could not reset index file to revision 'HEAD'.\r\n";
+    expect(gitOsReason(stderr)).toBe('filename_too_long');
+  });
+
+  it('reads other for a line with no OS reason, a git in another language, or nothing', () => {
+    expect(gitOsReason("fatal: invalid reference: origin/acme\n")).toBe('other');
+    expect(gitOsReason("fatal: impossible de créer le fichier 'acme': Nom de fichier trop long\n")).toBe('other');
+    expect(gitOsReason('warning: could not open directory \'acme/\': Not a directory\n')).toBe('other');
+    expect(gitOsReason('')).toBe('other');
+  });
+
+  it('is read from stderr, never from what git printed first', () => {
+    const error = new GitCommandError({ stdout: 'error: acme: Filename too long\n', stderr: 'fatal: refusing to merge unrelated histories\n', exitCode: 128 });
+    expect(error.osReason).toBe('other');
   });
 });

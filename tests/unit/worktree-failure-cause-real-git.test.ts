@@ -23,10 +23,12 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError 
 
 import { runGitCommand } from '../../src/main/git/git-client';
 import {
+  ProjectFolderMissingError,
   StaleWorktreeDirectoryError,
   WorktreeSetupScriptError,
   worktreeFailureCause,
 } from '../../src/main/git/worktree-errors';
+import { wrapWorktreeSetupError } from '../../src/main/ipc/helpers/worktree-setup-error';
 import { notifySpawnBlocked } from '../../src/main/ipc/helpers/task-git';
 import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
@@ -98,12 +100,13 @@ function makeContext(): IpcContext {
 }
 
 /** Report `error` as a failed worktree step, and return everything that left. */
-function reported(error: Error): { cause: unknown; sent: string } {
+function reported(error: Error): { cause: unknown; tags: Record<string, string>; sent: string } {
   notifySpawnBlocked(makeContext(), task, 'worktree', error, 'project-1');
   expect(reportHandledError).toHaveBeenCalledTimes(1);
   const [sentError, tags, extra, fingerprint] = reportHandledError.mock.calls[0];
   return {
     cause: (tags as Record<string, string>).cause,
+    tags: tags as Record<string, string>,
     sent: JSON.stringify([(sentError as Error).message, tags, extra, fingerprint]),
   };
 }
@@ -196,6 +199,21 @@ describe('a worktree refusal from real git', () => {
     }
   });
 
+  // Sentry DESKTOP-4N: a Windows `worktree add` sent `worktree_other` with no
+  // `git_cause`, because a preflight event never carried one. Now it carries what
+  // git refused on and the OS's reason, both fixed words, and still none of git's text.
+  it('says why git refused, in fixed words, for a refusal no worktree phrase names', async () => {
+    const plainFile = path.join(workspace, 'acme-file');
+    fs.writeFileSync(plainFile, 'x\n');
+    const error = await refusalOf(projectPath, ['worktree', 'add', '-b', 'acme-under-file', path.join(plainFile, '11'), 'main']);
+    const { cause, tags, sent } = reported(wrapWorktreeSetupError(error));
+    expect(cause).toBe('worktree_other');
+    expect(tags.git_cause).toBe('other');
+    // POSIX git says the parent is not a folder; Git for Windows may say it is not there.
+    expect(['not_a_directory', 'no_such_file']).toContain(tags.git_os_reason);
+    expectNothingGitSaid(sent);
+  });
+
   // chmod denies only on POSIX, and never to root.
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('names a worktrees folder git cannot write', async () => {
     const lockedRoot = path.join(workspace, 'acme-read-only');
@@ -233,6 +251,13 @@ describe('a worktree failure that is not a git refusal', () => {
   it('reads permission from git\'s own line and not from ssh\'s refused login', () => {
     expect(worktreeFailureCause(new Error("Preparing worktree (new branch 'x')\nfatal: could not create leading directories of '/tmp/acme/.git': Permission denied\n"))).toBe('worktree_permission');
     expect(worktreeFailureCause(new Error('git@example.com: Permission denied (publickey).\nfatal: Could not read from remote repository.\n'))).toBe('worktree_other');
+  });
+
+  // Sentry DESKTOP-4N: a project folder that was gone read as worktree_other.
+  it('names a project folder that is gone by its type, bare or wrapped by a move', () => {
+    const missing = new ProjectFolderMissingError();
+    expect(worktreeFailureCause(missing)).toBe('project_folder_missing');
+    expect(worktreeFailureCause(wrapWorktreeSetupError(missing))).toBe('project_folder_missing');
   });
 
   it('sends worktree_other for anything else', () => {
