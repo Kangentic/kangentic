@@ -442,7 +442,12 @@ in one Sentry org, one triage surface.
   `browser-window-focus`, and a focus within 1 s of a blur keeps the earlier stamp, so the focus
   moving between two Kangentic windows does not restart it. Sentry DESKTOP-4C on 0.67.0: a Codex
   hook and a Claude start both landed within 3 s of the window coming back after 2.5 minutes away,
-  and `background_for=focused` could not say the window had only just come back. Sentry DESKTOP-46 took
+  and `background_for=focused` could not say the window had only just come back. Measured in a
+  preview on Windows on 2026-12-02 (Claude Code 2.1.334 under PowerShell): with the window
+  minimized, a board Claude was started and the window restored about 2 minutes later. Main logged
+  `agent_ran` and `typed_line_ran` 3.6 s after the spawn, 0.45 s before the agent's hook wrote its
+  `SessionStart` line, and nothing arrived at the restore. So on Windows nothing in main waits for
+  the window. DESKTOP-4C's events came from macOS, where no such run has been made. Sentry DESKTOP-46 took
   three releases to collect three of these for one reporter, one tag at a time, because its first
   event could not say whether the machine had just woken, the window was covered or the CPU was
   held down. They are read when the event is sent, and renderer events get them too, since the SDK
