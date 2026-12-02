@@ -443,11 +443,13 @@ in one Sentry org, one triage surface.
   moving between two Kangentic windows does not restart it. Sentry DESKTOP-4C on 0.67.0: a Codex
   hook and a Claude start both landed within 3 s of the window coming back after 2.5 minutes away,
   and `background_for=focused` could not say the window had only just come back. Measured in a
-  preview on Windows on 2026-12-02 (Claude Code 2.1.334 under PowerShell): with the window
-  minimized, a board Claude was started and the window restored about 2 minutes later. Main logged
-  `agent_ran` and `typed_line_ran` 3.6 s after the spawn, 0.45 s before the agent's hook wrote its
-  `SessionStart` line, and nothing arrived at the restore. So on Windows nothing in main waits for
-  the window. DESKTOP-4C's events came from macOS, where no such run has been made. Sentry DESKTOP-46 took
+  preview on Windows on 2026-12-02 (Claude Code 2.1.334 under PowerShell), a board Claude started
+  with the window minimized and left minimized for 2 minutes. Its hook wrote `SessionStart` 4.1 s
+  after the spawn and `idle` 3 s later. Main recorded the session's idle interval 0.46 s after that
+  `idle` line, the activity engine's stability wait, so main read the hook's events as they were
+  written. Main logged `agent_ran` from the agent's screen before the hook line. Nothing in main
+  waited for the window. DESKTOP-4C's events came from macOS, where no such run has been made, and
+  the 1 s hand-off rule assumes the blur reaches main before the focus, as it does on Windows. Sentry DESKTOP-46 took
   three releases to collect three of these for one reporter, one tag at a time, because its first
   event could not say whether the machine had just woken, the window was covered or the CPU was
   held down. They are read when the event is sent, and renderer events get them too, since the SDK
