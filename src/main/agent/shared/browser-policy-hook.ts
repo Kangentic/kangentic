@@ -51,7 +51,6 @@ export const BROWSER_POLICY_PROMPT = [
   `If no pane is open, call ${BROWSER_POLICY_REPLACEMENT_TOOL} with the URL, a purpose and a reason; you do not need to ask.`,
   'For a large capture, pass saveToFile to kangentic_browser_screenshot, _screenshot_element, _query_dom (page HTML) or _eval: it writes the capture to a file and returns the path.',
   'Copy or publish a screenshot from the filePath it names, inside your working directory, never from the path your client gives the image, which needs approval. With no filePath, use saveToFile.',
-  'Each kangentic_browser_* description says whether it locks the pane against the user: clicking, typing and navigating do; screenshots, DOM reads and kangentic_browser_wait do not. After you ask the user to do something in the pane, such as sign in, make only calls that do not lock it until they say they are done.',
 ].join(' ');
 
 /**
