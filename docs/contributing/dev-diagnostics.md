@@ -32,7 +32,7 @@ A dev build of Kangentic (`npm start`, `/preview`) runs a set of diagnostics a p
 | Stall profiler (`src/devtools/main/stall-profiler.ts`) | `developer.stallProfiler`, on by default | A roll every 15 s, a save per stall |
 | Spawn tracer (`src/devtools/main/spawn-tracer.ts`) | Always on in a dev build | One stack capture per process start it labels |
 | IPC traffic recording (`src/main/diagnostics/ipc-recorder.ts`) | `developer.recordIpcTraffic` | One serialized line per IPC call |
-| Console log persistence (`src/main/diagnostics/log-mirror.ts`) | `developer.persistConsoleLogs` for info and debug lines. Errors and warnings are always kept | One serialized line per console line kept, main's and each app window's |
+| Console log persistence (`src/main/diagnostics/log-mirror.ts`) | `developer.persistConsoleLogs` for info, debug and log lines. Errors and warnings are always kept | One serialized line per console line kept, main's and each app window's |
 | Lag journal (`src/devtools/main/lag-journal.ts`) | Always on in a dev build | One serialized line per record |
 
 Each one times its own main-thread work under a `diag:<name>` label with `timeSyncWork` or `recordSyncSpan`. The lag monitor already counts every span per label for the whole run, so the cost of each diagnostic is a number the app holds about itself, on the real workload.

@@ -93,7 +93,7 @@ profiles (including across projects) via the `kangentic_*_board_profile` MCP too
 
 ## Board Configuration
 
-Kangentic supports shareable board configuration via JSON files in the project root. This lets teams commit their column layout, colors, icons, actions, and transitions to version control so everyone works with the same board structure.
+Kangentic supports shareable board configuration via JSON files in the project root. This lets teams commit their column layout, colors, icons, and automations to version control so everyone works with the same board structure.
 
 ### Two-File System
 

@@ -199,6 +199,8 @@ An Aider on a remote host over SSH (#913) runs as `aider`, found by the host's l
 | `acceptEdits` / `auto` | `--architect` | Architect (Two-Model Design) |
 | `bypassPermissions` | `--yes-always` | Auto Yes (Skip Confirmations) |
 
+The selector offers the four Aider modes. `dontAsk` and `auto` are not offered, and a stored one maps as the table shows.
+
 `defaultPermission` is `bypassPermissions`.
 
 `--yes-always` is the flag `aider/args.py` defines. The adapter used to send `--yes`, which worked

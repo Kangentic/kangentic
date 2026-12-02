@@ -60,6 +60,8 @@ A workflow agent's other projects reach Gemini as one `--include-directories <pa
 | `acceptEdits` / `auto` | `--approval-mode auto_edit` | Auto Edit (Auto-Approve Edits) |
 | `bypassPermissions` | `--approval-mode yolo` | YOLO (Auto-Approve All) |
 
+The selector offers the four Gemini modes. `dontAsk` and `auto` are not offered, and a stored one maps as the table shows.
+
 ## Plan exit
 
 A plan column's task moves to its After Plan Mode target when Gemini's plan is approved, as a

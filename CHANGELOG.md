@@ -6,6 +6,73 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 <!-- releases -->
 
+## [v0.68.0] - 2026-12-02
+
+### Features
+- Comment on diff lines for the agent, stage, unstage and discard (9a70811a)
+- Split a task's agent time into active and waiting (6e282b12)
+- Lay the Background card out as a total, a lane and a ranked legend (9172ef4c)
+
+### Fixes
+- Settle a start an SSH host refused while the task's earlier terminal is still live (491f76e4)
+- Keep the let-the-user-act line out of the launch command (23e3306a)
+- Tools that only read no longer lock the pane (8252e2bf)
+- Judge a host prompt back on a bare prompt only, retire once on link restore (65ff3014)
+- Read a late session id's output after its shell ran the line (819ec3d6)
+- Pause a host launch whose agent exited at start, and name Claude's root refusal (24e0fbeb)
+- Correct meaning and terms in the drafted translations (27951128)
+- One spinner in the Pull request section, and a 14px open icon (44ef67b7)
+- Say a gone project or worktree folder is gone, and tag why a worktree add failed (805f676c)
+- Show main's refusal sentence in Changes and pin folder-missing classification (220285f8)
+- Keep a task's PR link when the CLI's answer cannot be read (55b8f583)
+- Translate Changes and Show in folder in the dialogs catalog (9479a9de)
+- Count overlapping sessions once and tidy the activity split (550c310c)
+- Describe the Background card's lane and legend (f3b33059)
+- Point doc anchors at the renamed heading, drop full repaint from exit-path probes (9f53b33c)
+- Count a slow shell, a hidden Mac and a subfolder hold, retry a stuck Done removal (7197325f)
+- Count a capture the OS CPU limit stopped instead of reporting it (1dc522dc)
+- Check a lapsed plan on a stale usage read, and keep Automatic on Switch to (6fb97246)
+- Correct the Switch to IPC doc and pin the account pick queries (0ea7f8b2)
+- Stop a Claude login whose plan ran out from taking sessions (fad00508)
+- Strip release-note HTML comments until none are left (633e337d)
+- Keep release notes after a mid-line comment opener (b9b16530)
+- Keep a shim's SET from shadowing Kangentic's own PTY variables (a040c564)
+- Carry a .cmd shim's own variables into the direct start (f9f5214c)
+- Count the earlier-session agent processes in the low-memory census (2cee9790)
+- Yield in describe and pin the census earlier-agent count (a276e059)
+- Rename a breadcrumb local the content scan reads as user text (93f1f8c9)
+- Count a scheduling gap a process reported as scheduling, not a failure (dabdac2a)
+- Refuse a file paste or drop while a permission prompt is open (a0f674b4)
+
+### Other
+- Pin the live refusal settler, its host wiring and the deferred host removal (1a94d8b5)
+- Pin observe-tier refusals and the browser policy prompt (8d5f4f75)
+- Pin the new session-id tags in the crash-behavior report test (2c7234ba)
+- Record the root check's measured escape hatch and why the notice omits it (288aa972)
+- State the measurement from main's own idle record (ca74be56)
+- Record the minimized-window start measurement for focused_for (30bdd263)
+- Draft translations for the 6,172 empty locale entries (eca4797f)
+- Add a live capture of gh output colored by GH_FORCE_TTY (1b97d998)
+- List the Changes comment as a person's own words (a8b24700)
+- Cover comment sends, staging refusals and the held diff cap (a2d93fed)
+- Classify waitingMs as newer than the SQL equivalence oracle (6578c638)
+- Pin that mouse reports ride the write batcher unpaced (2e5cb696)
+- Unwind the claude-code#83714 fullscreen scroll workarounds (967480bf)
+- Stop waiting on the pane's draft capture before the annotation Send (0d86a8c9)
+- Pin the host-gap wiring, the count event and the stayed_for buckets (0b7bb95b)
+- Pin the CPU-limited capture count per surface and the limit the error carries (1d6ab96d)
+- Say a drag on a no-usage agent drops only its own pick (618eb8c5)
+- Wait for a find bar test's output to be parsed before it searches (6a0f9f7b)
+- Pin that a new session starts on the account Switch to picked (889c0e67)
+- Pin background run accounts, the Claude plan check and since bounds (33b3cec2)
+- Retire stale probes and clean up probe branches and runs (b496043e)
+- Pin the indent allowance on an unclosed release-note comment (0c17d265)
+- Tell the census's agent and unlabeled sums apart (4f81676c)
+- Pin the older held line and the lateness across both ready re-arms (afe59d9c)
+- Pin the OS-scheduling stall log count and reset (d672ecb4)
+- Pin that a drop onto an idle agent is still delivered (f18245fe)
+- Fold what the v0.67.0 release run turned up into /release (ba266f5d)
+
 ## [v0.67.0] - 2026-12-01
 
 ### Features
