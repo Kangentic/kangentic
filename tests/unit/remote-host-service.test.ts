@@ -418,6 +418,28 @@ describe('ending what a host still runs from before it was removed', () => {
     expect(commands[0].args.slice(-1)).toEqual(['4200']);
   });
 
+  it('ends only the sessions `onlySessionIds` names, and the wait ignores the others of the project', async () => {
+    // The other session stays alive in every snapshot: a wait that counted it would never finish.
+    const { service, commands } = serviceWithSnapshots([
+      [session('target', 'project-a', 4100), session('bystander', 'project-a', 4200)],
+      [session('target', 'project-a', 4100, false), session('bystander', 'project-a', 4200)],
+    ]);
+
+    await expect(service.endSessionsLeftRunning('host-a', new Set(['project-a']), { onlySessionIds: new Set(['target']), timeoutMs: 200, pollMs: 5 })).resolves.toBe(1);
+
+    expect(commands).toHaveLength(1);
+    expect(commands[0].args.slice(-1)).toEqual(['4100']);
+    expect(commands[0].args).not.toContain('4200');
+  });
+
+  it('asks nothing further when `onlySessionIds` names none of the live sessions', async () => {
+    const { service, commands } = serviceWithSnapshots([[session('bystander', 'project-a', 4200)]]);
+
+    await expect(service.endSessionsLeftRunning('host-a', new Set(['project-a']), { onlySessionIds: new Set(['gone']) })).resolves.toBe(0);
+
+    expect(commands).toEqual([]);
+  });
+
   it('rejects when a session outlives the wait, so nothing starts a second agent on its conversation', async () => {
     const { service } = serviceWithSnapshots([[session('stuck', 'project-a', 4100)]]);
 
