@@ -1537,6 +1537,10 @@ msgstr "Для неудавшейся автоматизации: её триг�
 msgid "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"
 msgstr ""
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgid "Foreground"

@@ -724,9 +724,16 @@ in one Sentry org, one triage surface.
     and a throw of the client's own, and read as "no PR" those unlink a PR the task has. The scan
     passed the catch because its other branch throws. `reportUnclassifiedDefect`
     (`src/main/boards/shared/unclassified-defect.ts`) now runs first on that branch and reports a
-    runtime defect or a `SyntaxError` only. The CLI's own refusal stays an expected outcome. `az`
-    already sorts an unreadable response as unavailable, which keeps the link, so on that client
-    only a throw of its own code reaches the report.
+    runtime defect or a `SyntaxError` only, on both clients. Then the read throws the provider's
+    transient error, so the link stays (DESKTOP-6J, DESKTOP-6H cleared it on a background
+    refresh). The throw rests on the error's class, never on whether the report was sent, so a
+    repeat the latch keeps silent keeps the link too. The CLI's own refusal stays an expected
+    outcome. A `SyntaxError` report adds two detail tags read from the output it could not parse,
+    and never the output itself: `output_shape` (`empty`, `ansi_escape`, `leading_text`,
+    `truncated_json`, `trailing_text`, `other`) and `output_length` (`0`, `<100`, `<10k`,
+    `10k+`). They describe what the CLI printed, not anything the user wrote, and Settings >
+    Privacy lists them. They say whether skipping text before the first bracket would read the
+    answer, which the client deliberately does not try until a report says it would help.
   - `board_config` (tag `stage`: `write_back`): the export of the board to `kangentic.json` after
     an edit or a project open threw (`doWriteBack` in `board-config-manager.ts`). Its callers are
     a debounce timer and the open path, and both drop the line it returns, so a board edit that

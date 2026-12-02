@@ -3,13 +3,15 @@
  * signed out, a transient failure, and everything else, which reads as "no PR
  * here" and returns empty. That catch also holds what the CLI never said: output
  * that will not parse, and a throw of the client's own. Read as "no PR", those
- * unlink a PR a task really has, and the scan passes the catch because its other
- * branch throws (`src/main/boards/shared/unclassified-defect.ts`).
+ * unlinked a PR a task really had (Sentry DESKTOP-6J, DESKTOP-6H,
+ * `src/main/boards/shared/unclassified-defect.ts`).
  *
  * These run the real `gh` and `az` clients over the which/execFile shim
- * `gh-client-import.test.ts` uses, and check that the empty branch reports the
- * two classes that are never the CLI's answer and nothing else.
+ * `gh-client-import.test.ts` uses, and check that the two classes that are never
+ * the CLI's answer are reported with the shape of the output, never the output,
+ * and then thrown as transient rather than answered as "no PR".
  */
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -42,9 +44,10 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...original, execFile: mockExecFile };
 });
 
-const { GitHubImporter } = await import('../../src/main/boards/adapters/github-common/gh-client');
-const { AzureDevOpsImporter } = await import('../../src/main/boards/adapters/azure-devops/client');
+const { GitHubImporter, GhTransientError } = await import('../../src/main/boards/adapters/github-common/gh-client');
+const { AzureDevOpsImporter, AzTransientError } = await import('../../src/main/boards/adapters/azure-devops/client');
 const { prReporter } = await import('../../src/main/pr/pr-report');
+const { classifyCliOutputShape, cliOutputLengthBucket } = await import('../../src/main/boards/shared/unclassified-defect');
 
 /** Output cut off mid-object, holding a title a report must never carry. */
 const TRUNCATED_OUTPUT = '[{"number": 12, "title": "Fix Acme billing", ';
@@ -65,6 +68,13 @@ function reportedTags(): Record<string, string> {
   return reportHandledError.mock.calls[0][1] as Record<string, string>;
 }
 
+/** The rejection a read settles with, so a test can check its class and that its message carries no output. */
+async function rejectionOf(read: Promise<unknown>): Promise<Error> {
+  const outcome = await read.then(() => null, (error: unknown) => error);
+  expect(outcome).toBeInstanceOf(Error);
+  return outcome as Error;
+}
+
 beforeEach(() => {
   reportHandledError.mockReset();
   prReporter.reset();
@@ -75,66 +85,179 @@ beforeEach(() => {
 describe('a provider CLI read that fails for a reason the CLI never gave', () => {
   const projectFolder = os.tmpdir();
 
-  it('reports gh output that will not parse, and still answers that there is no PR', async () => {
+  it('reports gh output that will not parse with its shape, and throws transient instead of answering "no PR"', async () => {
     state.stdout = TRUNCATED_OUTPUT;
 
-    await expect(new GitHubImporter().resolvePRByBranch(projectFolder, 'fix-acme-billing')).resolves.toEqual([]);
+    const rejection = await rejectionOf(new GitHubImporter().resolvePRByBranch(projectFolder, 'fix-acme-billing'));
 
+    expect(rejection).toBeInstanceOf(GhTransientError);
+    expect(rejection.message).not.toMatch(/acme|number/i);
     expect(reportedTags()).toMatchObject({
       source: 'pr',
       provider: 'github',
       stage: 'pr_by_branch',
       error_name: 'SyntaxError',
+      output_shape: 'truncated_json',
+      output_length: '<100',
     });
     expect(JSON.stringify(reportHandledError.mock.calls)).not.toMatch(/acme/i);
+  });
+
+  it.each([
+    ['empty', '', '0'],
+    ['leading_text', 'not json', '<100'],
+  ])('names the shape of the gh output: %s', async (shape, stdout, length) => {
+    state.stdout = stdout;
+
+    await expect(new GitHubImporter().resolvePRByNumber(projectFolder, 12)).rejects.toBeInstanceOf(GhTransientError);
+
+    expect(reportedTags()).toMatchObject({ stage: 'pr_by_number', output_shape: shape, output_length: length });
+    expect(JSON.stringify(reportHandledError.mock.calls)).not.toMatch(/not json/);
   });
 
   it.each([
     ['pr_by_number', (importer: InstanceType<typeof GitHubImporter>) => importer.resolvePRByNumber(projectFolder, 12)],
     ['pr_checks', (importer: InstanceType<typeof GitHubImporter>) => importer.viewPullRequestChecks(projectFolder, 12)],
     ['pr_by_commit', (importer: InstanceType<typeof GitHubImporter>) => importer.resolvePRByCommit(projectFolder, 'a'.repeat(40))],
-  ])('names the gh read that failed: %s', async (stage, read) => {
+  ])('names the gh read that failed, and throws rather than answering empty: %s', async (stage, read) => {
     state.stdout = TRUNCATED_OUTPUT;
 
-    await read(new GitHubImporter());
+    await expect(read(new GitHubImporter())).rejects.toBeInstanceOf(GhTransientError);
 
     expect(reportedTags()).toMatchObject({ provider: 'github', stage });
     expect(JSON.stringify(reportHandledError.mock.calls)).not.toMatch(/acme/i);
   });
 
+  // V8's SyntaxError message quotes the output, and gh's classifier reads message text
+  // for words like "login" and "network". Output that says one must not read as a
+  // signed-out gh, skip the report, or carry the output into the thrown message.
+  it.each(['login\n[]', 'network warning\n{}', 'none of the git remotes'])(
+    'reads output that quotes a gh failure word as unreadable, not as that failure: %j',
+    async (stdout) => {
+      state.stdout = stdout;
+
+      const rejection = await rejectionOf(new GitHubImporter().resolvePRByNumber(projectFolder, 12));
+
+      expect(rejection).toBeInstanceOf(GhTransientError);
+      expect(rejection.message).not.toMatch(/login|network|remotes/);
+      expect(reportedTags()).toMatchObject({ stage: 'pr_by_number', output_shape: 'leading_text' });
+    },
+  );
+
+  // A live capture of `gh pr view 1044 --json number,state` run with GH_FORCE_TTY=1 (gh 2.83.1):
+  // the JSON colored with ANSI escapes. The real bytes, not a shape written by hand.
+  it('reads gh output colored by GH_FORCE_TTY as ansi_escape, and carries none of it into the throw', async () => {
+    const colored = readFileSync(new URL('../fixtures/gh-pr-view-colored.txt', import.meta.url), 'utf8');
+    state.stdout = colored;
+
+    const rejection = await rejectionOf(new GitHubImporter().resolvePRByNumber(projectFolder, 1044));
+
+    expect(rejection).toBeInstanceOf(GhTransientError);
+    expect(rejection.message).not.toMatch(/MERGED|number|state/);
+    expect(reportedTags()).toMatchObject({
+      provider: 'github',
+      stage: 'pr_by_number',
+      error_name: 'SyntaxError',
+      output_shape: 'ansi_escape',
+      output_length: cliOutputLengthBucket(colored),
+    });
+    expect(cliOutputLengthBucket(colored)).toBe('<10k');
+    expect(JSON.stringify(reportHandledError.mock.calls)).not.toMatch(/MERGED/);
+  });
+
+  // The output parsed. The throw came from normalizing it, so it is the client's own defect
+  // and there is no unparseable output to describe: the shape and length tags stay off.
+  it('reports a defect thrown after the output parsed without an output shape', async () => {
+    state.stdout = '[null]';
+
+    const rejection = await rejectionOf(new GitHubImporter().resolvePRByCommit(projectFolder, 'a'.repeat(40)));
+
+    expect(rejection).toBeInstanceOf(GhTransientError);
+    const tags = reportedTags();
+    expect(tags).toMatchObject({ provider: 'github', stage: 'pr_by_commit', error_name: 'TypeError' });
+    expect(tags).not.toHaveProperty('output_shape');
+    expect(tags).not.toHaveProperty('output_length');
+  });
+
+  it('reports an az defect thrown after the output parsed without an output shape', async () => {
+    state.stdout = '{"id": 12, "status": "active", "src": 5}';
+
+    const rejection = await rejectionOf(new AzureDevOpsImporter().resolvePRByNumber('organization', 12));
+
+    expect(rejection).toBeInstanceOf(AzTransientError);
+    const tags = reportedTags();
+    expect(tags).toMatchObject({ provider: 'azure_devops', stage: 'pr_by_number', error_name: 'TypeError' });
+    expect(tags).not.toHaveProperty('output_shape');
+    expect(tags).not.toHaveProperty('output_length');
+  });
+
+  // The same hazard as gh's: V8's SyntaxError message quotes the output, and az's classifier
+  // reads message text for sign-in and network words. The unreadable answer is taken first.
+  it.each(['Unauthorized: HTTP 401', 'network warning\n{}', 'az login required'])(
+    'reads az output that quotes an az failure word as unreadable, not as that failure: %j',
+    async (stdout) => {
+      state.stdout = stdout;
+
+      const rejection = await rejectionOf(new AzureDevOpsImporter().resolvePRByNumber('organization', 12));
+
+      expect(rejection).toBeInstanceOf(AzTransientError);
+      expect(rejection.message).toBe('The Azure DevOps CLI answered with output Kangentic could not read. Try again.');
+      expect(reportedTags()).toMatchObject({ provider: 'azure_devops', stage: 'pr_by_number', output_shape: 'leading_text' });
+    },
+  );
+
+  // The reporter latches once per key per run. A later read that fails the same way
+  // is silent, and it must still throw: answering "no PR" there is the bug.
+  it('throws on a repeat of the same failure, after the report has latched', async () => {
+    state.stdout = TRUNCATED_OUTPUT;
+    const importer = new GitHubImporter();
+
+    await expect(importer.resolvePRByNumber(projectFolder, 12)).rejects.toBeInstanceOf(GhTransientError);
+    await expect(importer.resolvePRByNumber(projectFolder, 12)).rejects.toBeInstanceOf(GhTransientError);
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+  });
+
   // These two reads return raw text, so there is no output to fail parsing. What
   // reaches the empty branch is a throw of the client's own, shaped here as a TypeError.
-  it('names the gh job log read when the client throws a defect of its own', async () => {
+  it('names the gh job log read when the client throws a defect of its own, with no output shape', async () => {
     state.failure = new TypeError('Cannot read properties of undefined (reading "Fix Acme billing")');
 
-    await expect(new GitHubImporter().viewJobFailedLog(projectFolder, '4821')).resolves.toBeNull();
+    const rejection = await rejectionOf(new GitHubImporter().viewJobFailedLog(projectFolder, '4821'));
 
-    expect(reportedTags()).toMatchObject({ provider: 'github', stage: 'job_log', error_name: 'TypeError' });
+    expect(rejection).toBeInstanceOf(GhTransientError);
+    expect(rejection.message).not.toMatch(/acme/i);
+    const tags = reportedTags();
+    expect(tags).toMatchObject({ provider: 'github', stage: 'job_log', error_name: 'TypeError' });
+    expect(tags).not.toHaveProperty('output_shape');
     expect(JSON.stringify(reportHandledError.mock.calls)).not.toMatch(/acme/i);
   });
 
   it('names the az build read when the client throws a defect of its own', async () => {
-    // az sorts a TypeError as unavailable itself, so the defect that reaches the empty branch is another class.
     state.failure = new ReferenceError('Fix Acme billing is not defined');
     const projectGuid = '11111111-2222-3333-4444-555555555555';
 
-    await expect(new AzureDevOpsImporter().fetchBuildLog('organization', projectGuid, 7, 3)).resolves.toBeNull();
+    await expect(new AzureDevOpsImporter().fetchBuildLog('organization', projectGuid, 7, 3)).rejects.toBeInstanceOf(AzTransientError);
 
     expect(reportedTags()).toMatchObject({ provider: 'azure_devops', stage: 'build_read', error_name: 'ReferenceError' });
     expect(JSON.stringify(reportHandledError.mock.calls)).not.toMatch(/acme/i);
   });
 
-  // az sorts an unreadable response itself, as unavailable, which keeps the
-  // link. So on that client the empty branch only ever sees a throw of the
-  // client's own code, and an unreadable response must not be sent twice.
-  it('leaves az output that will not parse to az\'s own classification, which keeps the link', async () => {
+  // GitHub and Azure DevOps give the same failure one answer: reported once, with its shape, and thrown as transient.
+  it('reports az output that will not parse with its shape, and throws transient', async () => {
     state.stdout = TRUNCATED_OUTPUT;
 
-    await expect(new AzureDevOpsImporter().resolvePRByNumber('organization', 12)).rejects.toMatchObject({
-      name: 'AzUnavailableError',
-    });
+    const rejection = await rejectionOf(new AzureDevOpsImporter().resolvePRByNumber('organization', 12));
 
-    expect(reportHandledError).not.toHaveBeenCalled();
+    expect(rejection).toBeInstanceOf(AzTransientError);
+    expect(rejection.message).not.toMatch(/acme|number/i);
+    expect(reportedTags()).toMatchObject({
+      provider: 'azure_devops',
+      stage: 'pr_by_number',
+      error_name: 'SyntaxError',
+      output_shape: 'truncated_json',
+    });
+    expect(JSON.stringify(reportHandledError.mock.calls)).not.toMatch(/acme/i);
   });
 
   // The branch this guards exists for these: the CLI ran and said no.
@@ -145,5 +268,36 @@ describe('a provider CLI read that fails for a reason the CLI never gave', () =>
     await expect(new GitHubImporter().resolvePRByNumber(projectFolder, 12)).resolves.toBeNull();
 
     expect(reportHandledError).not.toHaveBeenCalled();
+  });
+});
+
+// Each word tells the next Sentry sweep something different: whether a "start at the first
+// bracket" repair would help (leading or trailing text), whether gh colored its output, or
+// whether the output was cut off, which no repair fixes.
+describe('the shape of output that would not parse', () => {
+  it.each([
+    ['empty', ''],
+    ['empty', '  \n'],
+    ['ansi_escape', '\u001b[1;38m{\u001b[m"number": 12}'],
+    ['leading_text', 'A new release of gh is available\n[{"number": 12}]'],
+    ['leading_text', 'not json'],
+    ['truncated_json', TRUNCATED_OUTPUT],
+    ['truncated_json', '{"title": "closes ] and } early", "body": '],
+    ['trailing_text', '[{"number": 12}]\nwarning: something else'],
+    ['other', '{"number": 12,}'],
+    // The escaped quote keeps the string open, so the ] inside it does not close anything.
+    ['other', '{"a": "x\\" ]"}'],
+    ['truncated_json', '{"a": "x\\" }"'],
+    ['ansi_escape', '{"number": 12}\u001b[m'],
+    ['leading_text', ']'],
+  ])('reads %s from %j', (shape, output) => {
+    expect(classifyCliOutputShape(output)).toBe(shape);
+  });
+
+  it('buckets the length without the bytes', () => {
+    expect(cliOutputLengthBucket('')).toBe('0');
+    expect(cliOutputLengthBucket('x'.repeat(99))).toBe('<100');
+    expect(cliOutputLengthBucket('x'.repeat(100))).toBe('<10k');
+    expect(cliOutputLengthBucket('x'.repeat(10_000))).toBe('10k+');
   });
 });

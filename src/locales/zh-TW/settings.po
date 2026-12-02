@@ -1305,6 +1305,10 @@ msgstr "失敗的自動化的觸發方式；對於貼上的訊息，還包括描
 msgid "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"
 msgstr "已處理錯誤的類型、固定失敗碼；介面當機時還會有所在元件名稱（從不包含錯誤原文）"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Foreground"
 msgstr "前景"

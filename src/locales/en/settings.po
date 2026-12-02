@@ -1256,6 +1256,10 @@ msgstr "For a failed automation, its trigger and, for a pasted message, fixed co
 msgid "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"
 msgstr "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
+msgstr "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Foreground"
 msgstr "Foreground"
