@@ -21,7 +21,7 @@ import { ChangesNextStep, type ChangesStageTarget } from './ChangesNextStep';
 import { useGitActions, type GitCheckout } from '../../git/useGitActions';
 import { taskGitBase, type GitActionTarget } from '../../../../../shared/git-work-state';
 import { ChangesPullRequestSection } from './ChangesPullRequestSection';
-import { ipcFailureToastFields, rejectionMessage } from '../../../../lib/ipc-error';
+import { describeIpcError, ipcFailureToastFields } from '../../../../lib/ipc-error';
 import { usePrChecks, prFixCount } from '../../../../hooks/usePrChecks';
 import { useToastStore } from '../../../../stores/toast-store';
 import { CommitSelectionBar } from './CommitSelectionBar';
@@ -361,7 +361,8 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
       // reason inline, and a failure during live updates (e.g. git lock contention) keeps
       // the list already shown.
       if (generation === filesFetchGenerationRef.current && !initialFetchDoneRef.current) {
-        setError(fetchError instanceof Error ? rejectionMessage(fetchError) : t`Failed to load diff`);
+        // Main's own sentence, without Electron's channel and class prefix.
+        setError(describeIpcError(fetchError, t`Failed to load diff`));
       }
     } finally {
       filesFetchInFlightRef.current = false;

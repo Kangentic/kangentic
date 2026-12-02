@@ -1,0 +1,116 @@
+/**
+ * The `git_cause` and `git_os_reason` tags on a worktree launch report (Sentry
+ * DESKTOP-4N: `worktree_other` on Windows could not say why git refused).
+ *
+ * The tags come from a real `GitCommandError`, read by shape, and only when the
+ * value is a short lower-case word, so no path, branch or sentence of git's can
+ * leave. They are detail on an event, not part of what makes two events one: the
+ * latch key and the fingerprint are built from stage, cause, attempt and agent.
+ */
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+
+const reportHandledError = vi.hoisted(() => vi.fn());
+
+vi.mock('electron', () => ({ app: { getPath: () => '/mock', isPackaged: false } }));
+vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));
+vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: vi.fn() }));
+vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => false }));
+
+import { notifySpawnBlocked } from '../../src/main/ipc/helpers/task-git';
+import { GitCommandError } from '../../src/main/git/git-command-error';
+import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
+import type { IpcContext } from '../../src/main/ipc/ipc-context';
+import type { Task } from '../../src/shared/types';
+
+const task = { id: 'task-1', title: 'Fix Acme billing', agent: 'claude', agent_override: null } as unknown as Task;
+
+const context = {
+  mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } },
+  currentProjectId: 'project-1',
+} as unknown as IpcContext;
+
+const FILENAME_TOO_LONG = "error: unable to create file src/acme.ts: Filename too long\nfatal: Could not reset index file to revision 'HEAD'.\n";
+const BAD_OBJECT = 'fatal: bad object 0123456789abcdef0123456789abcdef01234567\n';
+
+function gitError(stderr: string): GitCommandError {
+  return new GitCommandError({ stdout: '', stderr, exitCode: 128 });
+}
+
+function report(error: Error): void {
+  notifySpawnBlocked(context, task, 'worktree', error, 'project-1');
+}
+
+function lastTags(): Record<string, string> {
+  return reportHandledError.mock.calls.at(-1)?.[1] as Record<string, string>;
+}
+
+beforeEach(() => {
+  reportHandledError.mockClear();
+  resetLaunchReports();
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('git fact tags on a worktree launch report', () => {
+  it('carries what git refused on and the OS reason from a GitCommandError passed directly', () => {
+    report(gitError(FILENAME_TOO_LONG));
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    // No phrase of the cause list matches this stderr, so git's own cause is `other`.
+    expect(lastTags()).toMatchObject({ git_cause: 'other', git_os_reason: 'filename_too_long' });
+  });
+
+  it('carries them from a GitCommandError one level down a cause', () => {
+    report(new Error('Worktree setup failed', { cause: gitError(FILENAME_TOO_LONG) }));
+
+    expect(lastTags()).toMatchObject({ git_os_reason: 'filename_too_long' });
+  });
+
+  it('ignores gitCause and osReason on an error that is not named GitCommandError', () => {
+    report(Object.assign(new Error('boom'), { gitCause: 'permission', osReason: 'busy' }));
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    expect(lastTags()).not.toHaveProperty('git_cause');
+    expect(lastTags()).not.toHaveProperty('git_os_reason');
+  });
+
+  it('drops a value that is not a short lower-case word, so no name or path can leave', () => {
+    const forged = Object.assign(new Error('boom'), {
+      name: 'GitCommandError',
+      gitCause: 'Acme/Billing export',
+      osReason: 'C:\\Users\\dev\\acme',
+    });
+
+    report(forged);
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    expect(lastTags()).not.toHaveProperty('git_cause');
+    expect(lastTags()).not.toHaveProperty('git_os_reason');
+  });
+});
+
+describe('git fact tags stay out of the fingerprint and the latch key', () => {
+  it('gives two failures with different git facts the same fingerprint', () => {
+    report(gitError(FILENAME_TOO_LONG));
+    resetLaunchReports();
+    report(gitError(BAD_OBJECT));
+
+    expect(reportHandledError).toHaveBeenCalledTimes(2);
+    const [first, second] = reportHandledError.mock.calls;
+    expect((first[1] as Record<string, string>).git_cause).toBe('other');
+    expect((second[1] as Record<string, string>).git_cause).toBe('missing_object');
+    expect(first[3]).toEqual(second[3]);
+    // Both are the same worktree cause, so the same issue.
+    expect((first[1] as Record<string, string>).cause).toBe((second[1] as Record<string, string>).cause);
+  });
+
+  it('latches a second failure with different git facts, since the tags are not part of the key', () => {
+    report(gitError(FILENAME_TOO_LONG));
+    report(gitError(BAD_OBJECT));
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+  });
+});
