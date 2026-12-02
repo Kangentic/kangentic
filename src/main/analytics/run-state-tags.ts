@@ -1,6 +1,6 @@
 /**
  * What the machine and the app's window were doing when an event was sent, as
- * seven fixed-enum tags `beforeSendEvent` puts on every event that is not a
+ * eight fixed-enum tags `beforeSendEvent` puts on every event that is not a
  * native crash (`error-reporting.ts`).
  *
  * Sentry DESKTOP-46 took three releases to learn three of these for one report:
@@ -18,6 +18,9 @@
  * - `background_for`: `focused`, or how long since a Kangentic window last
  *   held the focus (`focus-clock.ts`), or `never` this run. Sentry DESKTOP-63
  *   and DESKTOP-43 fired in the background and could not say for how long.
+ * - `focused_for`: `background`, or how long since a Kangentic window took the
+ *   focus (`focus-clock.ts`). Sentry DESKTOP-4C: a hook and an agent start both
+ *   landed seconds after the window came back from minutes away.
  * - `app_nap_activity`: whether the App Nap opt-out was held: main's `held` or
  *   `none`, `unsupported` (not macOS, or nothing registered), or `failed` (the
  *   native call could not run in main, the pty host or the retrieval worker,
@@ -32,7 +35,7 @@
 
 import { cpuSpeedLimitBucket } from '../browser/cpu-speed-limit';
 import { sinceWakeBucket } from '../browser/wake-clock';
-import { backgroundForBucket } from './focus-clock';
+import { backgroundForBucket, focusedForBucket } from './focus-clock';
 import { currentRunUptimeBucket } from './run-uptime';
 import type { AppNapActivityState } from '../platform/app-nap-activity';
 
@@ -121,7 +124,7 @@ function readAppNapActivity(): AppNapActivityState {
   }
 }
 
-/** The seven tags, read now. Never throws. */
+/** The eight tags, read now. Never throws. */
 export function runStateTags(now: number = Date.now()): Record<string, string> {
   const focusedNow = readFocusedNow();
   return {
@@ -131,6 +134,7 @@ export function runStateTags(now: number = Date.now()): Record<string, string> {
     main_window: readMainWindowState(),
     app_focused: appFocusedWord(focusedNow),
     background_for: backgroundForBucket(now, focusedNow),
+    focused_for: focusedForBucket(now, focusedNow),
     app_nap_activity: readAppNapActivity(),
   };
 }

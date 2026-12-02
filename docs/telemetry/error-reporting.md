@@ -414,7 +414,7 @@ in one Sentry org, one triage surface.
   the handled report's `call_site` context (see the monaco bullet above). The tag makes "no app
   frames survived" distinguishable from "no app frames" without counting by hand. Tagging is
   annotation, not filtering: it never drops an event.
-- **Run state rides every event.** `tagRunState` runs in the same hook and puts seven fixed-enum
+- **Run state rides every event.** `tagRunState` runs in the same hook and puts eight fixed-enum
   tags on every event that is not a native crash (`src/main/analytics/run-state-tags.ts`):
   `since_wake` (`none`, `under_30s`, `under_2m`, `under_10m`, `over_10m`, the time since the last
   `unlock-screen` or `resume`), `cpu_speed_limit` (`100`, `75-99`, `50-74`, `<50`, `unknown`),
@@ -422,7 +422,9 @@ in one Sentry org, one triage surface.
   ready), `main_window` (`visible`, `minimized`, `hidden`, `none` when there is no window, `unknown`
   when it could not be read), `app_focused` (`yes`, `no`, `unknown`), `background_for`
   (`focused`, then `<1m`, `1-5m`, `5-30m` or `30m+` since a Kangentic window last lost the focus,
-  `never` when none has held it this run, `unknown` when the focus could not be read) and
+  `never` when none has held it this run, `unknown` when the focus could not be read),
+  `focused_for` (`background`, then `<1m`, `1-5m`, `5-30m` or `30m+` since a Kangentic window took
+  the focus, `unknown` when the focus could not be read or a focused app has no stamp this run) and
   `app_nap_activity` (`held`, `none`, `unsupported` off macOS, `failed` when main's native call
   could not run, or once the pty host or the retrieval worker, which each hold their own, relayed
   an App Nap failure or failed its self-check), which says whether main's App Nap opt-out was held
@@ -436,7 +438,11 @@ in one Sentry org, one triage surface.
   focus read decides `focused`, so a blur from one Kangentic window to another reads focused. A
   window behind other apps still reads `visible`, so before `background_for` Sentry DESKTOP-63 and
   DESKTOP-43 could say only that the app was in the background, not for how long, which is what
-  decides whether the OS was throttling it. Sentry DESKTOP-46 took
+  decides whether the OS was throttling it. For `focused_for`, `index.ts` stamps the focus from
+  `browser-window-focus`, and a focus within 1 s of a blur keeps the earlier stamp, so the focus
+  moving between two Kangentic windows does not restart it. Sentry DESKTOP-4C on 0.67.0: a Codex
+  hook and a Claude start both landed within 3 s of the window coming back after 2.5 minutes away,
+  and `background_for=focused` could not say the window had only just come back. Sentry DESKTOP-46 took
   three releases to collect three of these for one reporter, one tag at a time, because its first
   event could not say whether the machine had just woken, the window was covered or the CPU was
   held down. They are read when the event is sent, and renderer events get them too, since the SDK
@@ -1117,7 +1123,16 @@ in one Sentry org, one triage surface.
     `output_class` and its detail tags (`other_from` and the rest, as for a launch report),
     classified from the session's output read at the 30 s window (`noteSessionIdCaptureWindowPassed`
     posts the read then), or `not_read` when the agent had printed nothing by then. The window, not
-    the outcome: by the time a late id arrives the agent has drawn over whatever held it. Sentry
+    the outcome: by the time a late id arrives the agent has drawn over whatever held it. A shell
+    that had not run the typed line by the window is read again a capture window after it does
+    (`noteTypedLineRan` arms the read), or at the outcome if that comes first, and that read
+    replaces the window's. `output_read` says which read the report carries: `window`,
+    `after_line` or `at_outcome`. `typed_line_s` buckets the time from the spawn to the shell
+    running the typed line, on the `after_output_s` edges, or `not_run`. Sentry DESKTOP-4C on
+    0.67.0 was a zsh on macOS that ran the line 58 s after the spawn, so the window's read saw the
+    shell still loading (`clear_shape: none`, `other_from: unknown`) and never looked at Codex.
+    A shell whose handoff clear Kangentic does not recognize never sets the line's time, so its
+    report keeps the window's read. Sentry
     DESKTOP-4C on 0.65.0 was a Codex 0.172.0 with its prompt on the command line that drew output,
     then ran no hook and started no turn for one to five minutes, and could not say what was on
     screen. A startup screen that waits on the user fit every tag. Measured in a preview on Windows
@@ -1334,7 +1349,7 @@ in one Sentry org, one triage surface.
     for an event Kangentic made with no hook behind it, the PTY tracker's stand-in for any shell
     output among them, `unknown` for a run whose sign was not recorded, or `not_run`; a cmd error line
     that ran nothing reads `synthetic_event`, which is how DESKTOP-4Z read as an agent that ran),
-    `fs_scan` (what the filesystem pathway did: `none`, `pending`,
+    `typed_line_s` (above), `fs_scan` (what the filesystem pathway did: `none`, `pending`,
     `found`, `empty`, `dropped` for a match another session could own, `failed`), `id_store`
     (`present`, `absent`, `unknown`: whether the agent's own store holds this session, from the
     adapter's `sessionId.storeEvidence`: for Codex a rollout in today's or yesterday's UTC folder

@@ -59,7 +59,7 @@ import { crashNoticeHolder } from './analytics/crash-notice';
 import { initUsageAnalytics, trackUpdateOutcome } from './analytics/usage';
 import { initRunUptimeTracking, checkpointRunUptime, recordRunExit, previousRunLaunchProps, previousRunLastAliveAt, previousRunLogLine, peekPreviousRun, RUN_UPTIME_CHECKPOINT_INTERVAL_MS } from './analytics/run-uptime';
 import { setAppNapActivitySource, setRunStateSource } from './analytics/run-state-tags';
-import { noteAppBlur } from './analytics/focus-clock';
+import { noteAppBlur, noteAppFocus } from './analytics/focus-clock';
 import { createAppNapActivity, importKoffiForAppNap } from './platform/app-nap-activity';
 import { AppNapHolder, attachToSessionManager } from './platform/app-nap-holder';
 import { appNapReporter, mirrorAppNapHold, runAppNapSelfChecks } from './platform/app-nap-main';
@@ -1160,14 +1160,16 @@ if (!isEphemeral && !isE2ETest) {
 skipConsoleListHelper();
 
 let mainWindow: BrowserWindow | null = null;
-// The window reads behind the `main_window`, `app_focused` and `background_for`
-// tags every Sentry event carries (`analytics/run-state-tags.ts`). Read when an
-// event is sent. The blur stamp is what `background_for` counts from.
+// The window reads behind the `main_window`, `app_focused`, `background_for` and
+// `focused_for` tags every Sentry event carries (`analytics/run-state-tags.ts`).
+// Read when an event is sent. The blur stamp is what `background_for` counts
+// from, and the focus stamp what `focused_for` counts from.
 setRunStateSource({
   mainWindow: () => mainWindow,
   appFocused: () => BrowserWindow.getFocusedWindow() !== null,
 });
 app.on('browser-window-blur', () => noteAppBlur());
+app.on('browser-window-focus', () => noteAppFocus());
 // macOS: the App Nap opt-out held while an agent works (Sentry DESKTOP-63,
 // DESKTOP-43). The pty host holds its own on the same activity changes
 // (`pty-host-core.ts`), and the retrieval worker on main's begins and ends
