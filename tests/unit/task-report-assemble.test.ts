@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { assembleTaskReport, assembleTaskRoute, type TaskReportInput } from '../../src/main/ipc/helpers/task-report-assemble';
 import type { TaskBackgroundCallRow } from '../../src/main/db/repositories/background-call-repository';
+import type { SessionActivityInterval } from '../../src/main/activity-engine/activity-interval-store';
 import type { AutomationRun, SessionRecord, Swimlane, TaskMoveRecord } from '../../src/shared/types';
 
 const MINUTE = 60_000;
@@ -134,7 +135,7 @@ describe('assembleTaskRoute (sessions.getTaskRoute)', () => {
     const route = assembleTaskRoute({ swimlanes: SWIMLANES, moves: MOVES_797, nowMs: T0 + 1_000 * MINUTE });
 
     expect(route.map((column) => column.name)).toEqual(['Planning', 'Executing', 'Code Review', 'Testing', 'Merge']);
-    expect(route[1].visits).toEqual([{ startedAt: at(24), durationMs: 59 * MINUTE }]);
+    expect(route[1].visits).toEqual([{ startedAt: at(24), durationMs: 59 * MINUTE, activeMs: null, waitingMs: null }]);
   });
 });
 
@@ -180,8 +181,8 @@ describe('assembleTaskReport', () => {
     const review = report.route.find((column) => column.name === 'Code Review');
 
     expect(review?.visits).toEqual([
-      { startedAt: at(30), durationMs: 30 * MINUTE },
-      { startedAt: at(70), durationMs: 30 * MINUTE },
+      { startedAt: at(30), durationMs: 30 * MINUTE, activeMs: null, waitingMs: null },
+      { startedAt: at(70), durationMs: 30 * MINUTE, activeMs: null, waitingMs: null },
     ]);
     expect(review?.totalMs).toBe(60 * MINUTE);
   });
@@ -565,7 +566,7 @@ describe('assembleTaskReport totals', () => {
     const sessions = [session({ id: 'never-reported', agent_session_id: 'main', started_at: at(0), total_duration_ms: 60_000, tool_call_count: 5 })];
     const total = assembleTaskReport(baseInput({ sessions })).totals.runs;
 
-    expect(total).toEqual({ runCount: 0, runtimeMs: null, costUsd: null, toolCallCount: 0, compactionCount: 0 });
+    expect(total).toEqual({ runCount: 0, runtimeMs: null, activeMs: null, waitingMs: null, costUsd: null, toolCallCount: 0, compactionCount: 0 });
   });
 
   it('adds up the merged ledger rows, and has no models total when the ledger cannot be read', () => {
@@ -618,5 +619,173 @@ describe('assembleTaskReport totals', () => {
       backgroundCalls: [backgroundCall({ id: 'call-title', job: 'task_title', tokens: 2_100, costUsd: 0.001, durationMs: 2_400 })],
     }));
     expect(withTitle.totals.backgroundCalls).toEqual({ durationMs: 2_400, costUsd: 0.001, tokens: 2_100 });
+  });
+});
+
+describe('assembleTaskReport activity', () => {
+  let nextIntervalId = 1;
+  /** One closed interval (or open, with a null end) of a session's activity, in minutes from T0. */
+  function interval(sessionId: string, disposition: 'active' | 'idle', state: 'thinking' | 'idle' | 'permission', startMinutes: number, endMinutes: number | null): SessionActivityInterval {
+    const startedMs = T0 + startMinutes * MINUTE;
+    const endedMs = endMinutes === null ? null : T0 + endMinutes * MINUTE;
+    return {
+      id: nextIntervalId++, sessionId, taskId: 'task-797', disposition, state, previousState: 'idle', enterTrigger: 'event:prompt',
+      startedMs, startedAt: new Date(startedMs).toISOString(), endedMs, endedAt: endedMs === null ? null : new Date(endedMs).toISOString(),
+      durationMs: endedMs === null ? null : endedMs - startedMs, exitTrigger: endedMs === null ? null : 'event:idle', recordedAt: at(0), reasonKind: null,
+    };
+  }
+
+  const MOVES = [move('a', 'executing', 0, 'todo'), move('b', 'review', 30, 'executing'), move('c', 'done', 60, 'review')];
+  const SESSIONS = [
+    session({ id: 'build', agent_session_id: 'main', started_at: at(0), suspended_at: at(30), total_cost_usd: 1, total_duration_ms: 25 * MINUTE }),
+    session({ id: 'review-run', agent_session_id: 'review', isolated_swimlane_id: 'review', started_at: at(30), exited_at: at(60), total_cost_usd: 1, total_duration_ms: 20 * MINUTE }),
+  ];
+
+  it('is null with no closed interval, and every split is null with it', () => {
+    for (const intervals of [undefined, [], [interval('build', 'active', 'thinking', 2, null)]]) {
+      const report = assembleTaskReport(baseInput({ moves: MOVES, sessions: SESSIONS, intervals }));
+
+      expect(report.activity).toBeNull();
+      expect(report.route.flatMap((column) => [column.activeMs, column.waitingMs])).toEqual([null, null, null, null]);
+      expect(report.conversations.flatMap((conversation) => conversation.runs.map((run) => run.activeMs))).toEqual([null, null]);
+      expect(report.totals.runs.activeMs).toBeNull();
+      expect(report.totals.runs.waitingMs).toBeNull();
+    }
+  });
+
+  it('totals active and waiting, counts an approval inside waiting, and judges an idle row by the state it opened with', () => {
+    const report = assembleTaskReport(baseInput({
+      moves: MOVES, sessions: SESSIONS,
+      intervals: [
+        interval('build', 'active', 'thinking', 1, 11),
+        interval('build', 'idle', 'idle', 11, 15),
+        interval('build', 'idle', 'permission', 15, 18),
+      ],
+    }));
+
+    expect(report.activity).toMatchObject({ activeMs: 10 * MINUTE, waitingMs: 7 * MINUTE, approvalMs: 3 * MINUTE });
+    expect(report.activity?.bands.map((band) => band.kind)).toEqual(['active', 'waiting', 'approval']);
+  });
+
+  it('clips an interval to the task span, so time before the first move or after Done is not counted', () => {
+    const report = assembleTaskReport(baseInput({
+      moves: MOVES, sessions: SESSIONS,
+      intervals: [interval('build', 'active', 'thinking', -5, 5), interval('review-run', 'idle', 'idle', 55, 70)],
+    }));
+
+    expect(report.activity?.activeMs).toBe(5 * MINUTE);
+    expect(report.activity?.waitingMs).toBe(5 * MINUTE);
+    expect(report.activity?.bands[0].startedAt).toBe(at(0));
+  });
+
+  it('cuts a band at a column move, and gives each column and visit its own share', () => {
+    const report = assembleTaskReport(baseInput({
+      moves: MOVES, sessions: SESSIONS,
+      intervals: [interval('build', 'active', 'thinking', 20, 40), interval('review-run', 'idle', 'idle', 40, 50)],
+    }));
+
+    expect(report.activity?.bands.map((band) => [band.swimlaneId, band.durationMs])).toEqual([
+      ['executing', 10 * MINUTE], ['review', 10 * MINUTE], ['review', 10 * MINUTE],
+    ]);
+    const executing = report.route.find((column) => column.swimlaneId === 'executing');
+    const review = report.route.find((column) => column.swimlaneId === 'review');
+    expect(executing).toMatchObject({ activeMs: 10 * MINUTE, waitingMs: 0 });
+    expect(review).toMatchObject({ activeMs: 10 * MINUTE, waitingMs: 10 * MINUTE });
+    expect(review?.visits).toEqual([{ startedAt: at(30), durationMs: 30 * MINUTE, activeMs: 10 * MINUTE, waitingMs: 10 * MINUTE }]);
+  });
+
+  it('splits each run by its own session, leaves an untracked run null, and totals from the whole task', () => {
+    const report = assembleTaskReport(baseInput({
+      moves: MOVES, sessions: SESSIONS,
+      intervals: [
+        interval('build', 'active', 'thinking', 2, 12),
+        interval('build', 'idle', 'idle', 12, 14),
+        // A session with no run row (it reported no cost): its time is the task's, in no run.
+        interval('not-a-run', 'active', 'thinking', 40, 45),
+      ],
+    }));
+    const runs = report.conversations.flatMap((conversation) => conversation.runs);
+
+    expect(runs.find((run) => run.recordId === 'build')).toMatchObject({ activeMs: 10 * MINUTE, waitingMs: 2 * MINUTE });
+    expect(runs.find((run) => run.recordId === 'review-run')).toMatchObject({ activeMs: null, waitingMs: null });
+    // The Total is the header strip's figure, not a sum of the rows.
+    expect(report.totals.runs.activeMs).toBe(15 * MINUTE);
+    expect(report.totals.runs.waitingMs).toBe(2 * MINUTE);
+  });
+
+  it('counts two overlapping sessions once on the task and route, as the lane draws them, while each run keeps its own time', () => {
+    const report = assembleTaskReport(baseInput({
+      moves: MOVES, sessions: SESSIONS,
+      intervals: [
+        interval('build', 'active', 'thinking', 0, 20),
+        // An isolated session waiting inside the main one's active stretch.
+        interval('review-run', 'idle', 'idle', 5, 15),
+      ],
+    }));
+    const runs = report.conversations.flatMap((conversation) => conversation.runs);
+    const executing = report.route.find((column) => column.swimlaneId === 'executing');
+
+    // The task spans 20 minutes of agent time, not 30: the earlier band keeps the overlap.
+    expect(report.activity).toMatchObject({ activeMs: 20 * MINUTE, waitingMs: 0 });
+    expect(executing).toMatchObject({ activeMs: 20 * MINUTE, waitingMs: 0 });
+    expect(report.totals.runs).toMatchObject({ activeMs: 20 * MINUTE, waitingMs: 0 });
+    // Each run still reports all of its own session's time.
+    expect(runs.find((run) => run.recordId === 'build')).toMatchObject({ activeMs: 20 * MINUTE, waitingMs: 0 });
+    expect(runs.find((run) => run.recordId === 'review-run')).toMatchObject({ activeMs: 0, waitingMs: 10 * MINUTE });
+  });
+
+  it('sums a column visited twice across both visits, and gives each visit its own split', () => {
+    const report = assembleTaskReport(baseInput({
+      moves: [move('a', 'executing', 0, 'todo'), move('b', 'review', 20, 'executing'), move('c', 'executing', 40, 'review'), move('d', 'done', 60, 'executing')],
+      sessions: SESSIONS,
+      intervals: [
+        interval('build', 'active', 'thinking', 5, 15),
+        interval('build', 'idle', 'idle', 15, 20),
+        // Crosses the move back into Executing at minute 40: 15 minutes in Code Review, 5 in the second visit.
+        interval('review-run', 'active', 'thinking', 25, 45),
+        interval('build', 'active', 'thinking', 45, 55),
+        interval('build', 'idle', 'idle', 55, 58),
+      ],
+    }));
+    const executing = report.route.find((column) => column.swimlaneId === 'executing');
+    const review = report.route.find((column) => column.swimlaneId === 'review');
+
+    expect(executing?.visits).toEqual([
+      { startedAt: at(0), durationMs: 20 * MINUTE, activeMs: 10 * MINUTE, waitingMs: 5 * MINUTE },
+      { startedAt: at(40), durationMs: 20 * MINUTE, activeMs: 15 * MINUTE, waitingMs: 3 * MINUTE },
+    ]);
+    expect(executing).toMatchObject({ totalMs: 40 * MINUTE, activeMs: 25 * MINUTE, waitingMs: 8 * MINUTE });
+    expect(review).toMatchObject({ activeMs: 15 * MINUTE, waitingMs: 0 });
+    expect(report.activity).toMatchObject({ activeMs: 40 * MINUTE, waitingMs: 8 * MINUTE });
+  });
+
+  it('does not clip at a span end that does not exist, and counts a band before the first move in the task but no column', () => {
+    const report = assembleTaskReport(baseInput({
+      moves: [move('a', 'executing', 10, 'todo')],
+      // Never exited or suspended, and no Done move: the span has no end.
+      sessions: [session({ id: 'build', agent_session_id: 'main', started_at: at(0), total_cost_usd: 1, total_duration_ms: MINUTE })],
+      intervals: [
+        interval('build', 'active', 'thinking', 0, 10),
+        // Runs past the report's "now" (1000 minutes in baseInput): not clipped to it.
+        interval('build', 'active', 'thinking', 10, 1500),
+      ],
+    }));
+
+    expect(report.endedAt).toBeNull();
+    expect(report.startedAt).toBe(at(0));
+    expect(report.activity?.bands.map((band) => [band.swimlaneId, band.durationMs])).toEqual([
+      [null, 10 * MINUTE],
+      ['executing', 990 * MINUTE],
+      [null, 500 * MINUTE],
+    ]);
+    expect(report.activity?.activeMs).toBe(1500 * MINUTE);
+    // The route column holds only the stay's own 990 minutes: the band before the first move has no column.
+    expect(report.route.find((column) => column.swimlaneId === 'executing')).toMatchObject({ activeMs: 990 * MINUTE, waitingMs: 0 });
+  });
+
+  it('carries no split on the route alone, which the conversation window reads', () => {
+    const route = assembleTaskRoute({ swimlanes: SWIMLANES, moves: MOVES, nowMs: T0 + 1_000 * MINUTE });
+
+    expect(route.every((column) => column.activeMs === null && column.visits.every((visit) => visit.waitingMs === null))).toBe(true);
   });
 });

@@ -13,6 +13,8 @@ import {
   formatMonthDay,
   formatMonthDayTime,
   formatPublishTime,
+  formatShortTime,
+  isSameLocalDay,
 } from '../../src/renderer/lib/datetime';
 
 describe('formatMonthDayTime and formatMonthDay', () => {
@@ -104,6 +106,23 @@ describe('formatClockTime', () => {
   it('returns empty string for invalid input', () => {
     expect(formatClockTime(null, now)).toBe('');
     expect(formatClockTime('not a date', now)).toBe('');
+  });
+});
+
+describe('formatShortTime and isSameLocalDay', () => {
+  // The Route timeline prints its ends as times alone only when both fall on one local day, so a
+  // task that ran overnight never reads as ending before it began.
+  it('reads the time with no seconds', () => {
+    __setLocaleForTests('en-GB');
+    expect(formatShortTime(new Date(2026, 10, 6, 11, 38, 42))).toBe('11:38');
+    expect(formatShortTime('not a date')).toBe('');
+  });
+
+  it('is true within one local day and false across midnight or for an unreadable moment', () => {
+    expect(isSameLocalDay(new Date(2026, 10, 6, 0, 1), new Date(2026, 10, 6, 23, 59))).toBe(true);
+    expect(isSameLocalDay(new Date(2026, 10, 6, 23, 59), new Date(2026, 10, 7, 0, 1))).toBe(false);
+    expect(isSameLocalDay(new Date(2026, 10, 6, 12, 0), new Date(2027, 10, 6, 12, 0))).toBe(false);
+    expect(isSameLocalDay(null, new Date(2026, 10, 6))).toBe(false);
   });
 });
 

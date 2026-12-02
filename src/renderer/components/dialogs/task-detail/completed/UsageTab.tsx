@@ -63,8 +63,10 @@ const LABEL_SHARE_PERCENT = 30;
  * Call, Model) hold the first 30% and each data column takes an equal part of the
  * rest. Every card's data columns then start on one line, and Runs and
  * Background calls, which both have seven data columns unless Runs adds
- * Compactions, line up column for column. A column never narrows below its
- * content, so a long name widens its column rather than clipping.
+ * Compactions, line up column for column. A task with recorded activity gives
+ * Runs Active and Waiting in place of Runtime, one data column more, so the
+ * two cards then share the first column's edge only. A column never narrows
+ * below its content, so a long name widens its column rather than clipping.
  */
 function ColumnGrid({ labelColumns, dataColumns }: { labelColumns: number; dataColumns: number }) {
   const dataColumnWidth = `${(100 - LABEL_SHARE_PERCENT) / dataColumns}%`;
@@ -163,7 +165,17 @@ interface RunsRow {
   isolated: boolean;
 }
 
-type RunsSortKey = 'column' | 'session' | 'started' | 'model' | 'effort' | 'permissions' | 'compactions' | 'runtime' | 'cost' | 'toolCalls';
+/**
+ * A run's Active figure: its recorded active time, or, for a run from before the
+ * activity ledger, its runtime standing in (`fromRuntime`, which the cell says).
+ * The cell and the sort both read this, so a run sorts by what it shows.
+ */
+function runActiveTime(run: TaskReportRun): { ms: number | null; fromRuntime: boolean } {
+  if (run.activeMs !== null) return { ms: run.activeMs, fromRuntime: false };
+  return { ms: run.runtimeMs, fromRuntime: run.runtimeMs !== null };
+}
+
+type RunsSortKey ='column' | 'session' | 'started' | 'model' | 'effort' | 'permissions' | 'compactions' | 'runtime' | 'active' | 'waiting' | 'cost' | 'toolCalls';
 
 const RUNS_COLUMNS: Record<RunsSortKey, SortColumn<RunsRow, RunsSortKey>> = {
   column: { key: 'column', label: msg({ message: 'Column', context: 'column header' }), align: 'left', sortValue: (row) => row.run.columns[0]?.name ?? null },
@@ -174,6 +186,8 @@ const RUNS_COLUMNS: Record<RunsSortKey, SortColumn<RunsRow, RunsSortKey>> = {
   permissions: { key: 'permissions', label: msg({ message: 'Permissions', context: 'column header' }), align: 'left', sortValue: (row) => row.run.permissionMode },
   compactions: { key: 'compactions', label: msg({ message: 'Compactions', context: 'column header' }), align: 'right', sortValue: (row) => row.run.compactionCount },
   runtime: { key: 'runtime', label: msg({ message: 'Runtime', context: 'column header' }), align: 'right', sortValue: (row) => row.run.runtimeMs },
+  active: { key: 'active', label: msg({ message: 'Active', context: 'column header' }), align: 'right', sortValue: (row) => runActiveTime(row.run).ms },
+  waiting: { key: 'waiting', label: msg({ message: 'Waiting', context: 'column header' }), align: 'right', sortValue: (row) => row.run.waitingMs },
   cost: { key: 'cost', label: msg({ message: 'Cost', context: 'column header' }), align: 'right', sortValue: (row) => row.run.costUsd },
   toolCalls: { key: 'toolCalls', label: msg({ message: 'Tool calls', context: 'column header' }), align: 'right', sortValue: (row) => row.run.toolCallCount },
 };
@@ -199,6 +213,9 @@ function RunsCard({ report }: { report: TaskReport }) {
   );
   const showColumn = rows.some((row) => row.run.columns.length > 0);
   const showCompactions = rows.some((row) => row.run.compactionCount > 0);
+  // Active and Waiting replace Runtime once the task has recorded activity, so
+  // the card reads the header strip's two words and its Total matches them.
+  const showActivity = Boolean(report.activity);
   const columns = useMemo(() => [
     ...(showColumn ? [RUNS_COLUMNS.column] : []),
     RUNS_COLUMNS.session,
@@ -207,10 +224,10 @@ function RunsCard({ report }: { report: TaskReport }) {
     RUNS_COLUMNS.effort,
     RUNS_COLUMNS.permissions,
     ...(showCompactions ? [RUNS_COLUMNS.compactions] : []),
-    RUNS_COLUMNS.runtime,
+    ...(showActivity ? [RUNS_COLUMNS.active, RUNS_COLUMNS.waiting] : [RUNS_COLUMNS.runtime]),
     RUNS_COLUMNS.cost,
     RUNS_COLUMNS.toolCalls,
-  ], [showColumn, showCompactions]);
+  ], [showColumn, showCompactions, showActivity]);
   const { sorts, sortedRows, sortBy } = useSortedRows(rows, columns);
   // A field no run reported totals to null, shown as a dash, never a measured zero.
   const total = report.totals.runs;
@@ -241,13 +258,21 @@ function RunsCard({ report }: { report: TaskReport }) {
                 isolated={row.isolated}
                 showColumn={showColumn}
                 showCompactions={showCompactions}
+                showActivity={showActivity}
                 permissionLabel={permissionLabel(row.run.agent, row.run.permissionMode)}
               />
             ))}
             <tr data-testid="completed-runs-total">
               <td colSpan={totalLabelSpan} className={cellClass('total', 'left', true)}>{t({ message: 'Total', context: 'table total row' })}</td>
               {showCompactions && <td className={cellClass('total', 'right')}>{total.compactionCount}</td>}
-              <td className={cellClass('total', 'right')}>{total.runtimeMs === null ? <Dash /> : formatSpan(total.runtimeMs)}</td>
+              {showActivity ? (
+                <>
+                  <td className={cellClass('total', 'right')} data-testid="completed-runs-total-active">{total.activeMs === null ? <Dash /> : formatSpan(total.activeMs)}</td>
+                  <td className={cellClass('total', 'right')} data-testid="completed-runs-total-waiting">{total.waitingMs === null ? <Dash /> : formatSpan(total.waitingMs)}</td>
+                </>
+              ) : (
+                <td className={cellClass('total', 'right')}>{total.runtimeMs === null ? <Dash /> : formatSpan(total.runtimeMs)}</td>
+              )}
               <td className={cellClass('total', 'right')}>{total.costUsd === null ? <Dash /> : formatCost(total.costUsd)}</td>
               <td className={cellClass('total', 'right')}>
                 <ToolCallsPill count={total.toolCallCount} rows={report.summary?.toolBreakdown ?? []} testId="completed-total-tool-calls" />
@@ -266,6 +291,7 @@ function RunRow({
   isolated,
   showColumn,
   showCompactions,
+  showActivity,
   permissionLabel,
 }: {
   run: TaskReportRun;
@@ -273,10 +299,13 @@ function RunRow({
   isolated: boolean;
   showColumn: boolean;
   showCompactions: boolean;
+  /** Active and Waiting in place of Runtime: the task has recorded activity. */
+  showActivity: boolean;
   permissionLabel: string | null;
 }) {
   const { t } = useLingui();
   const exitCode = run.exitCode;
+  const activeTime = runActiveTime(run);
   return (
     <tr data-testid="completed-run-row">
       {showColumn && (
@@ -320,7 +349,20 @@ function RunRow({
       <td className={cellClass('body', 'left')}>{run.effort ? <ValuePill>{run.effort}</ValuePill> : <Dash />}</td>
       <td className={cellClass('body', 'left')}>{permissionLabel ? <ValuePill>{permissionLabel}</ValuePill> : <Dash />}</td>
       {showCompactions && <td className={cellClass('body', 'right')}>{run.compactionCount}</td>}
-      <td className={cellClass('body', 'right')}>{run.runtimeMs === null ? <Dash /> : formatSpan(run.runtimeMs)}</td>
+      {showActivity ? (
+        <>
+          <td className={cellClass('body', 'right')} data-testid="completed-run-active">
+            {activeTime.ms === null
+              ? <Dash />
+              : activeTime.fromRuntime
+                ? <Tooltip label={t`Runtime: no activity was recorded for this run`}><span>{formatSpan(activeTime.ms)}</span></Tooltip>
+                : formatSpan(activeTime.ms)}
+          </td>
+          <td className={cellClass('body', 'right')} data-testid="completed-run-waiting">{run.waitingMs === null ? <Dash /> : formatSpan(run.waitingMs)}</td>
+        </>
+      ) : (
+        <td className={cellClass('body', 'right')}>{run.runtimeMs === null ? <Dash /> : formatSpan(run.runtimeMs)}</td>
+      )}
       <td className={cellClass('body', 'right')}>{run.costUsd === null ? <Dash /> : formatCost(run.costUsd)}</td>
       <td className={cellClass('body', 'right')}><ToolCallsPill count={run.toolCallCount} rows={run.toolBreakdown} testId="completed-run-tool-calls" /></td>
     </tr>

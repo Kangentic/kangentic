@@ -28,6 +28,10 @@ msgid "{agents} reported no usage for these calls, so their tokens and cost are 
 msgstr "{agents} não informou o uso dessas chamadas, então os tokens e o custo são desconhecidos."
 
 #: src/renderer/components/stats/KpiTiles.tsx
+msgid "{avgWaitingText} waiting"
+msgstr ""
+
+#: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{blindAgentCount, plural, one {{blindLabel} does not report subagent usage, so fan-outs in this range cannot be counted.} other {{blindLabel} do not report subagent usage, so fan-outs in this range cannot be counted.}}"
 msgstr "{blindAgentCount, plural, one {{blindLabel} não informa o uso de subagentes, então os fan-outs neste período não podem ser contados.} many {{blindLabel} não informam o uso de subagentes, então os fan-outs neste período não podem ser contados.} other {{blindLabel} não informam o uso de subagentes, então os fan-outs neste período não podem ser contados.}}"
@@ -208,6 +212,10 @@ msgid "Average {averageTime} per call."
 msgstr "Média de {averageTime} por chamada."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
+msgstr ""
+
+#: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Average time the agent was working per session, excluding idle. Covers only sessions with activity tracking, which is fewer than the Sessions column counts."
 msgstr "Tempo médio em que o agente trabalhou por sessão, sem contar a inatividade. Inclui apenas sessões com rastreamento de atividade, que são menos do que as contadas na coluna Sessões."
@@ -232,6 +240,10 @@ msgstr "Média ativa é o tempo em que o agente esteve trabalhando, nas sessões
 #, fuzzy
 msgid "Avg time"
 msgstr "Tempo médio"
+
+#: src/renderer/components/stats/PerProjectTable.tsx
+msgid "Avg Waiting"
+msgstr ""
 
 #: src/renderer/components/stats/StatsFilterRow.tsx
 #, fuzzy
@@ -722,9 +734,8 @@ msgid "This Week"
 msgstr "Esta semana"
 
 #: src/renderer/components/stats/KpiTiles.tsx
-#, fuzzy
-msgid "Time the agent was working, per session, excluding idle. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr "Tempo em que o agente esteve trabalhando, por sessão, sem contar o tempo ocioso. Abrange as {coveredSessionsText} sessões com rastreamento de atividade neste intervalo, um número menor que o do bloco Sessões."
+msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
+msgstr ""
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 #, fuzzy

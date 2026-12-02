@@ -20,7 +20,7 @@
  * read the recorded arguments; each is paired with a state that does call it.
  */
 import { test, expect } from '@playwright/test';
-import { chromium, type Browser, type Locator, type Page } from '@playwright/test';
+import { chromium, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, settleFrames, toastCountRightNow } from './helpers';
 import {
@@ -36,10 +36,10 @@ test.describe.configure({ mode: 'parallel' });
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
 
-async function launchWithState(preConfigScript: string): Promise<{ browser: Browser; page: Page }> {
+async function launchWithState(preConfigScript: string, contextOptions: BrowserContextOptions = {}): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, ...contextOptions });
   const page = await context.newPage();
 
   await page.addInitScript({ path: MOCK_SCRIPT });
@@ -338,8 +338,57 @@ function fullReport(overrides: Record<string, unknown> = {}) {
       changedFileCount: 10,
     },
     summaryState: { kind: 'written', text: 'Fixed the blank bottom strip.' },
+    // A task from before activity tracking: the strip reads Agent runtime and Runs reads Runtime.
+    activity: null,
     ...overrides,
   };
+}
+
+const MINUTE_MS = 60_000;
+
+/**
+ * `fullReport` with recorded activity, in main's shape: 78m active and 8m waiting (4m of it on an
+ * approval) over the 1h 59m span, so 33m had no agent. `leg-1` recorded no interval, so its row
+ * falls back to its runtime while the Total still reads the task's own figures.
+ */
+function activityReport() {
+  const base = fullReport();
+  const band = (kind: string, startedAt: string, minutes: number, swimlaneId: string) => ({ kind, startedAt, durationMs: minutes * MINUTE_MS, swimlaneId });
+  const split = (activeMinutes: number, waitingMinutes: number) => ({ activeMs: activeMinutes * MINUTE_MS, waitingMs: waitingMinutes * MINUTE_MS });
+  const splits: Record<string, { activeMs: number | null; waitingMs: number | null }> = {
+    'leg-1': { activeMs: null, waitingMs: null },
+    'leg-2': split(62, 8),
+    'review-1': split(16, 0),
+  };
+  const columnSplits: Record<string, { activeMs: number; waitingMs: number }> = {
+    'lane-planning': split(16, 4),
+    'lane-executing': split(46, 4),
+    'lane-review': split(16, 0),
+  };
+  return fullReport({
+    activity: {
+      activeMs: 78 * MINUTE_MS,
+      waitingMs: 8 * MINUTE_MS,
+      approvalMs: 4 * MINUTE_MS,
+      bands: [
+        band('active', '2026-10-13T03:04:00.000Z', 16, 'lane-planning'),
+        band('approval', '2026-10-13T03:20:00.000Z', 4, 'lane-planning'),
+        band('active', '2026-10-13T03:24:00.000Z', 46, 'lane-executing'),
+        band('waiting', '2026-10-13T04:10:00.000Z', 4, 'lane-executing'),
+        band('active', '2026-10-13T04:14:00.000Z', 16, 'lane-review'),
+      ],
+    },
+    route: base.route.map((column) => ({
+      ...column,
+      ...columnSplits[column.swimlaneId],
+      visits: column.visits.map((visit) => ({ ...visit, activeMs: null, waitingMs: null })),
+    })),
+    conversations: base.conversations.map((conversation) => ({
+      ...conversation,
+      runs: conversation.runs.map((run) => ({ ...run, ...splits[run.recordId] })),
+    })),
+    totals: { ...FULL_REPORT_TOTALS, runs: { ...FULL_REPORT_TOTALS.runs, ...split(78, 8) } },
+  });
 }
 
 /**
@@ -368,6 +417,113 @@ function routeConversation() {
     },
   };
 }
+
+/** A timeline band in main's shape. */
+const bandOf = (kind: string, startedAt: string, durationMs: number, swimlaneId: string) => ({ kind, startedAt, durationMs, swimlaneId });
+
+/** A stay in a route column; a null split is what main sends for a stay it measured none for. */
+const stayOf = (startedAt: string, durationMs: number, activeMs: number | null = null, waitingMs: number | null = null) => (
+  { startedAt, durationMs, activeMs, waitingMs }
+);
+
+/** A route column in main's shape, with the split of the whole column when it has one. */
+const routeColumnOf = (column: object, totalMs: number, visits: object[], activeMs: number | null = null, waitingMs: number | null = null) => (
+  { ...column, totalMs, visits, activeMs, waitingMs }
+);
+
+/** The report's activity totals, which the lane, the legend and the strip read. */
+const activityOf = (activeMs: number, waitingMs: number, approvalMs: number, bands: object[]) => ({ activeMs, waitingMs, approvalMs, bands });
+
+/**
+ * A task whose lane spans three days: two short stretches of work around a 5h wait (folded), a
+ * 20m wait and a 10m approval close behind it, then no agent until the task ended (folded).
+ */
+function multiDayReport() {
+  return fullReport({
+    startedAt: '2026-10-13T12:00:00.000Z',
+    endedAt: '2026-10-16T12:00:00.000Z',
+    route: [
+      routeColumnOf(PLANNING, 30 * MINUTE_MS, [stayOf('2026-10-13T12:00:00.000Z', 30 * MINUTE_MS)]),
+      routeColumnOf(EXECUTING, 90 * MINUTE_MS, [stayOf('2026-10-13T17:30:00.000Z', 90 * MINUTE_MS)]),
+    ],
+    activity: activityOf(80 * MINUTE_MS, 5 * 60 * MINUTE_MS + 20 * MINUTE_MS, 10 * MINUTE_MS, [
+      bandOf('active', '2026-10-13T12:00:00.000Z', 30 * MINUTE_MS, 'lane-planning'),
+      bandOf('waiting', '2026-10-13T12:30:00.000Z', 5 * 60 * MINUTE_MS, 'lane-planning'),
+      bandOf('active', '2026-10-13T17:30:00.000Z', 30 * MINUTE_MS, 'lane-executing'),
+      bandOf('waiting', '2026-10-13T18:00:00.000Z', 20 * MINUTE_MS, 'lane-executing'),
+      bandOf('approval', '2026-10-13T18:20:00.000Z', 10 * MINUTE_MS, 'lane-executing'),
+      bandOf('active', '2026-10-13T18:30:00.000Z', 20 * MINUTE_MS, 'lane-executing'),
+    ]),
+  });
+}
+
+/**
+ * A task that ran one hour, whose active (50m) and waiting (40m) time add up to more than that
+ * hour, as two overlapping sessions can. Nothing is left over for "No agent".
+ */
+function overbookedReport(overrides: Record<string, unknown> = {}) {
+  return fullReport({
+    startedAt: '2026-10-13T12:00:00.000Z',
+    endedAt: '2026-10-13T13:00:00.000Z',
+    route: [routeColumnOf(PLANNING, 60 * MINUTE_MS, [stayOf('2026-10-13T12:00:00.000Z', 60 * MINUTE_MS)])],
+    activity: activityOf(50 * MINUTE_MS, 40 * MINUTE_MS, 0, [
+      bandOf('active', '2026-10-13T12:00:00.000Z', 30 * MINUTE_MS, 'lane-planning'),
+      bandOf('waiting', '2026-10-13T12:30:00.000Z', 30 * MINUTE_MS, 'lane-planning'),
+    ]),
+    ...overrides,
+  });
+}
+
+/**
+ * Seconds in every figure, so the wide and compact spans read differently: 12m 40s is "13m" and
+ * 1h 59m 40s is "2h" once rounded to minutes. Executing's two stays carry their own split.
+ */
+function splitStaysReport() {
+  return fullReport({
+    startedAt: '2026-10-13T03:04:00.000Z',
+    endedAt: '2026-10-13T05:03:40.000Z',
+    route: [
+      routeColumnOf(PLANNING, 20 * MINUTE_MS, [stayOf('2026-10-13T03:04:00.000Z', 20 * MINUTE_MS)]),
+      routeColumnOf(EXECUTING, 60 * MINUTE_MS, [
+        stayOf('2026-10-13T03:24:00.000Z', 50 * MINUTE_MS, 40 * MINUTE_MS, 10 * MINUTE_MS),
+        stayOf('2026-10-13T04:30:00.000Z', 10 * MINUTE_MS, 8 * MINUTE_MS, 2 * MINUTE_MS),
+      ], 48 * MINUTE_MS, 12 * MINUTE_MS),
+    ],
+    activity: activityOf(12 * MINUTE_MS + 40_000, 3 * MINUTE_MS + 30_000, 0, [
+      bandOf('active', '2026-10-13T03:04:00.000Z', 12 * MINUTE_MS + 40_000, 'lane-planning'),
+      bandOf('waiting', '2026-10-13T03:24:00.000Z', 3 * MINUTE_MS + 30_000, 'lane-executing'),
+    ]),
+  });
+}
+
+/**
+ * Runs with recorded activity where a run with no activity interval has a long runtime (it must
+ * sort by it), and one has neither figure (a dash that sorts last).
+ */
+function usageSortReport() {
+  return fullReport({
+    activity: activityOf(78 * MINUTE_MS, 8 * MINUTE_MS, 4 * MINUTE_MS, [
+      bandOf('active', '2026-10-13T03:04:00.000Z', 16 * MINUTE_MS, 'lane-planning'),
+    ]),
+    conversations: [
+      {
+        conversationId: '0407afe2-1111-2222-3333-444444444444', isolatedColumn: null, runs: [
+          reportRun('leg-1', '2026-10-13T03:04:00.000Z', 1.85, 20 * MINUTE_MS, 23, [PLANNING], { activeMs: null, waitingMs: null }),
+          reportRun('leg-2', '2026-10-13T03:18:00.000Z', 24.19, 3_900_000, 241, [PLANNING, EXECUTING], { activeMs: 62 * MINUTE_MS, waitingMs: 8 * MINUTE_MS }),
+          reportRun('leg-3', '2026-10-13T03:30:00.000Z', null, null, 0, [EXECUTING], { activeMs: null, waitingMs: null }),
+        ],
+      },
+      {
+        conversationId: '096842a0-5555-6666-7777-888888888888', isolatedColumn: REVIEW, runs: [
+          reportRun('review-1', '2026-10-13T04:14:00.000Z', 16.74, 1_415_000, 274, [REVIEW], { activeMs: 16 * MINUTE_MS, waitingMs: 0 }),
+        ],
+      },
+    ],
+  });
+}
+
+/** One locale and zone for the specs that read a clock time, so a label is the same on every machine. */
+const FIXED_CLOCK = { locale: 'en-US', timezoneId: 'UTC' } as const;
 
 test.describe('Completed task view', () => {
   test('the header strip reads the task and its status, and the Summary tab is selected', async () => {
@@ -1303,6 +1459,276 @@ test.describe('Completed task view', () => {
         offsets.push(Math.abs((models.get('Turns') ?? 0) - (runs.get('Started') ?? Infinity)));
         return Math.max(...offsets);
       }, pairs)).toBeLessThan(2);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // One launch for every read of the activity report: each step keeps the seed and only reads,
+  // and the narrow step goes last because it shrinks the page.
+  test('with recorded activity, the view splits agent time into active and waiting', async () => {
+    test.slow();
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, report: activityReport() }));
+    try {
+      await openCompletedTask(page);
+      const strip = page.locator('[data-testid="completed-header-strip"]');
+
+      await test.step('the strip shows Active and Waiting in place of Agent runtime, each tip saying what it counts', async () => {
+        await expect(strip.locator('[data-testid="completed-metric-agent-runtime"]')).toHaveCount(0);
+        await expect(strip.locator('[data-testid="completed-metric-active"]')).toContainText('1h 18m');
+        await expect(strip.locator('[data-testid="completed-metric-waiting"]')).toContainText('8m');
+        await expect(strip.locator('[data-testid="completed-metric-active"]')).toHaveAccessibleDescription(/out of 1h 26m with an agent running/);
+        await expect(strip.locator('[data-testid="completed-metric-waiting"]')).toHaveAccessibleDescription(/8m waiting on you, 4m of it on an approval/);
+      });
+
+      await test.step('the Route card draws the timeline, its legend, and a split on each column pill', async () => {
+        const route = page.locator('[data-testid="completed-route"]');
+        const lane = route.locator('[data-testid="route-timeline-lane"]');
+        await expect(lane).toBeVisible();
+        for (const kind of ['active', 'approval', 'waiting', 'none']) {
+          await expect(lane.locator(`[data-testid="route-timeline-band"][data-kind="${kind}"]`).first()).toBeAttached();
+        }
+        // 1h 59m elapsed, less 1h 18m active and 8m waiting.
+        await expect(route.locator('[data-testid="route-legend-active"]')).toContainText('1h 18m');
+        await expect(route.locator('[data-testid="route-legend-waiting"]')).toContainText('8m');
+        await expect(route.locator('[data-testid="route-legend-no-agent"]')).toContainText('33m');
+        await expect(lane).toHaveAttribute('aria-label', /active 1h 18m/i);
+        await expect(route.locator('[data-testid="route-column-pill"][data-swimlane-name="Planning"]')).toHaveAccessibleDescription(/Active 16m, waiting 4m/);
+      });
+
+      await test.step('hovering the lane names the band under the pointer', async () => {
+        const lane = page.locator('[data-testid="route-timeline-lane"]');
+        const box = await lane.boundingBox();
+        expect(box?.width ?? 0).toBeGreaterThan(0);
+        // 5% in is inside Planning's first band, 16m of active work.
+        await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) * 0.05, (box?.y ?? 0) + (box?.height ?? 0) / 2);
+        await expect(lane.locator('[data-testid="route-timeline-hover"]')).toHaveAccessibleDescription(/^Planning, .*: active, 16m$/);
+        await page.mouse.move(0, 0);
+        await expect(lane.locator('[data-testid="route-timeline-hover"]')).toHaveCount(0);
+      });
+
+      await test.step('Runs shows Active and Waiting in place of Runtime, and an untracked run falls back to its runtime', async () => {
+        await openUsageTab(page);
+        const runs = page.locator('[data-testid="completed-runs"]');
+        await expect(runs.locator('thead')).toContainText('Active');
+        await expect(runs.locator('thead')).toContainText('Waiting');
+        await expect(runs.locator('thead')).not.toContainText('Runtime');
+        const activeCells = runs.locator('[data-testid="completed-run-active"]');
+        await expect(activeCells).toHaveText(['12m 2s', '1h 2m', '16m']);
+        await expect(activeCells.first().locator('span')).toHaveAccessibleDescription('Runtime: no activity was recorded for this run');
+        await expect(runs.locator('[data-testid="completed-run-waiting"]')).toHaveText(['-', '8m', '0s']);
+        // The Total is the task's own split, not the rows' sum: it matches the strip.
+        await expect(runs.locator('[data-testid="completed-runs-total-active"]')).toHaveText('1h 18m');
+        await expect(runs.locator('[data-testid="completed-runs-total-waiting"]')).toHaveText('8m');
+      });
+
+      await test.step('at a narrow window Active, Waiting and the status stay inside the strip', async () => {
+        await page.getByRole('tab', { name: 'Summary' }).click();
+        const stripWidth = () => strip.evaluate((element) => element.getBoundingClientRect().width);
+        const widthBefore = await stripWidth();
+        await page.setViewportSize({ width: NARROW_WINDOW_WIDTH, height: 700 });
+        await expect.poll(stripWidth).toBeLessThan(Math.min(widthBefore, NARROW_WINDOW_WIDTH));
+        for (const key of ['elapsed', 'active', 'waiting', 'changes', 'cost']) {
+          await expect(strip.locator(`[data-testid="completed-metric-${key}"]`)).toBeVisible();
+        }
+        // A pixel of tolerance absorbs sub-pixel rounding between platforms.
+        const overflowOf = (selector: string) => strip.evaluate((stripElement, targetSelector) => {
+          const targets = Array.from(stripElement.querySelectorAll(targetSelector));
+          const lastTarget = targets[targets.length - 1];
+          return lastTarget ? lastTarget.getBoundingClientRect().right - stripElement.getBoundingClientRect().right : Number.NaN;
+        }, selector);
+        await expect.poll(() => overflowOf('[data-testid^="completed-metric-"]')).toBeLessThanOrEqual(1);
+        await expect.poll(() => overflowOf('[data-testid="completed-status"]')).toBeLessThanOrEqual(1);
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // One launch for the three-day lane: each step keeps the seed and only reads.
+  test('the route timeline folds a long wait, names each band kind in its tip, and dates both ends of a multi-day lane', async () => {
+    test.slow();
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, report: multiDayReport() }), FIXED_CLOCK);
+    try {
+      await openCompletedTask(page);
+      const lane = page.locator('[data-testid="route-timeline-lane"]');
+      const hover = lane.locator('[data-testid="route-timeline-hover"]');
+      await expect(lane).toBeVisible();
+      /** Moves the pointer to the middle of one band, where the lane's single tip reads it. */
+      const hoverBand = async (kind: string, index: number) => {
+        const box = await lane.locator(`[data-testid="route-timeline-band"][data-kind="${kind}"]`).nth(index).boundingBox();
+        expect(box?.width ?? 0).toBeGreaterThan(0);
+        await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2);
+      };
+
+      await test.step('a wait over the fold limit draws a break mark with its real length, and its tip is the folded form', async () => {
+        // The 5h wait and the 2d 17h with no agent after the work are the two folded stretches.
+        const folds = lane.locator('[data-testid="route-timeline-fold"]');
+        await expect(folds).toHaveCount(2);
+        await expect(folds.nth(0)).toHaveText('5h');
+        await expect(folds.nth(1)).toHaveText('2d 17h');
+        await hoverBand('waiting', 0);
+        // A time reads with a narrow no-break space before PM on a current ICU, so \s.
+        await expect(hover).toHaveAccessibleDescription(/^Waited 5h on you, Oct 13, 2026, 12:30:00\sPM to Oct 13, 2026, 5:30:00\sPM$/);
+        await hoverBand('none', 0);
+        await expect(hover).toHaveAccessibleDescription(/^No agent for 2d 17h, Oct 13, 2026, 6:50:00\sPM to Oct 16, 2026, 12:00:00\sPM$/);
+      });
+
+      await test.step('a short wait and an approval each say what the agent waited on', async () => {
+        await hoverBand('waiting', 1);
+        await expect(hover).toHaveAccessibleDescription(/^Executing, Oct 13(, \d{4})?, 6:00\sPM: waiting on you, 20m$/);
+        await hoverBand('approval', 0);
+        await expect(hover).toHaveAccessibleDescription(/^Executing, Oct 13(, \d{4})?, 6:20\sPM: waiting on an approval, 10m$/);
+        await hoverBand('active', 0);
+        await expect(hover).toHaveAccessibleDescription(/^Planning, Oct 13(, \d{4})?, 12:00\sPM: active, 30m$/);
+      });
+
+      await test.step('the two ends of a lane that crosses days carry the date', async () => {
+        const ends = page.locator('[data-testid="route-timeline"] > div').last().locator('span');
+        await expect(ends).toHaveCount(2);
+        await expect(ends.nth(0)).toHaveText(/^Oct 13(, \d{4})?, 12:00\sPM$/);
+        await expect(ends.nth(1)).toHaveText(/^Oct 16(, \d{4})?, 12:00\sPM$/);
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // One launch for the one-hour lane that active plus waiting overfill.
+  test('a one-day lane reads its ends as times, the legend clamps No agent to zero, and the lane is not a Tab stop', async () => {
+    test.slow();
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, report: overbookedReport() }), FIXED_CLOCK);
+    try {
+      await openCompletedTask(page);
+      const route = page.locator('[data-testid="completed-route"]');
+      const lane = route.locator('[data-testid="route-timeline-lane"]');
+      await expect(lane).toBeVisible();
+
+      await test.step('the two ends are times alone when the task began and ended on one day', async () => {
+        const ends = route.locator('[data-testid="route-timeline"] > div').last().locator('span');
+        await expect(ends).toHaveCount(2);
+        await expect(ends.nth(0)).toHaveText(/^12:00\sPM$/);
+        await expect(ends.nth(1)).toHaveText(/^1:00\sPM$/);
+      });
+
+      await test.step('active and waiting past the elapsed time leave No agent at 0s, not a negative span', async () => {
+        await expect(route.locator('[data-testid="route-legend-active"]')).toContainText('Active 50m');
+        await expect(route.locator('[data-testid="route-legend-waiting"]')).toContainText('Waiting 40m');
+        await expect(route.locator('[data-testid="route-legend-no-agent"]')).toHaveText('No agent 0s');
+        await expect(lane).toHaveAttribute('aria-label', 'Timeline: active 50m, waiting 40m, no agent 0s');
+      });
+
+      await test.step('the lane is a named group and no Tab stop', async () => {
+        await expect(lane).toHaveAttribute('role', 'group');
+        await expect(lane).not.toHaveAttribute('tabindex', /.*/);
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a report with no end time still draws the legend and the lane, with No agent at 0s', async () => {
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, report: overbookedReport({ endedAt: null }) }), FIXED_CLOCK);
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    try {
+      await openCompletedTask(page);
+      const route = page.locator('[data-testid="completed-route"]');
+      // No end, so no Elapsed to take the agent's time from: nothing is left for No agent.
+      await expect(route.locator('[data-testid="route-legend-active"]')).toContainText('Active 50m');
+      await expect(route.locator('[data-testid="route-legend-no-agent"]')).toHaveText('No agent 0s');
+      await expect(route.locator('[data-testid="route-timeline-lane"]')).toBeVisible();
+      await expect(page.locator('[data-testid="completed-metric-ended"]')).toHaveCount(0);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // One launch for the header strip and the stays of a task with seconds in every figure. The
+  // narrow step goes last because it shrinks the page.
+  test('the strip and the stays carry their split, and a narrow strip rounds Elapsed, Active and Waiting to minutes', async () => {
+    test.slow();
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, report: splitStaysReport() }), FIXED_CLOCK);
+    try {
+      await openCompletedTask(page);
+      const strip = page.locator('[data-testid="completed-header-strip"]');
+      const valueOf = (key: string) => strip.locator(`[data-testid="completed-metric-${key}"]`).evaluate((element) => (element as HTMLElement).innerText);
+
+      await test.step('a stay row gives its own active and waiting time in its tip', async () => {
+        const stays = page.locator('[data-testid="completed-route"] [data-testid="route-visit"]');
+        await expect(stays).toHaveCount(2);
+        await expect(stays.nth(0)).toHaveAccessibleDescription(/: 50m\. Active 40m, waiting 10m Opens this part of the conversation$/);
+        await expect(stays.nth(1)).toHaveAccessibleDescription(/: 10m\. Active 8m, waiting 2m Opens this part of the conversation$/);
+      });
+
+      await test.step('the Waiting tip names no approval when none was waited on, and Elapsed carries its span', async () => {
+        await expect(strip.locator('[data-testid="completed-metric-waiting"]')).toHaveAccessibleDescription('3m 30s waiting on you');
+        await expect(strip.locator('[data-testid="completed-metric-elapsed"]')).toHaveAccessibleDescription(
+          /^1h 59m, Oct 13, 2026, 3:04:00\sAM to Oct 13, 2026, 5:03:40\sAM$/,
+        );
+      });
+
+      await test.step('a wide strip shows two units of each span', async () => {
+        await expect.poll(() => valueOf('elapsed')).toContain('1h 59m');
+        await expect.poll(() => valueOf('active')).toContain('12m 40s');
+        await expect.poll(() => valueOf('waiting')).toContain('3m 30s');
+      });
+
+      await test.step('under 560px the three spans read in whole minutes', async () => {
+        const stripWidth = () => strip.evaluate((element) => element.getBoundingClientRect().width);
+        await page.setViewportSize({ width: NARROW_WINDOW_WIDTH, height: 700 });
+        await expect.poll(stripWidth).toBeLessThan(560);
+        await expect.poll(() => valueOf('elapsed')).toContain('2h');
+        await expect.poll(() => valueOf('elapsed')).not.toContain('1h 59m');
+        await expect.poll(() => valueOf('active')).toMatch(/\b13m$/);
+        await expect.poll(() => valueOf('waiting')).toMatch(/\b4m$/);
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('without recorded activity a stay and a column pill keep the plain tip, with no split', async () => {
+    const report = fullReport({
+      route: [
+        routeColumnOf(PLANNING, 20 * MINUTE_MS, [stayOf('2026-10-13T03:04:00.000Z', 20 * MINUTE_MS)]),
+        routeColumnOf(EXECUTING, 60 * MINUTE_MS, [
+          stayOf('2026-10-13T03:24:00.000Z', 50 * MINUTE_MS),
+          stayOf('2026-10-13T04:30:00.000Z', 10 * MINUTE_MS),
+        ]),
+      ],
+    });
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, report }), FIXED_CLOCK);
+    try {
+      await openCompletedTask(page);
+      const route = page.locator('[data-testid="completed-route"]');
+      await expect(route.locator('[data-testid="route-timeline"]')).toHaveCount(0);
+      const stays = route.locator('[data-testid="route-visit"]');
+      await expect(stays).toHaveCount(2);
+      await expect(stays.nth(0)).toHaveAccessibleDescription(/: 50m Opens this part of the conversation$/);
+      await expect(stays.nth(0)).not.toHaveAccessibleDescription(/Active/);
+      await expect(route.locator('[data-testid="route-column-pill"][data-swimlane-name="Executing"]')).toHaveAccessibleDescription(/^Executing: 1h Opens this part of the conversation$/);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('sorting Runs by Active orders a run with no activity by its runtime, and a run with neither shows a dash', async () => {
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, report: usageSortReport() }), FIXED_CLOCK);
+    try {
+      await openCompletedTask(page);
+      await openUsageTab(page);
+      const runs = page.locator('[data-testid="completed-runs"]');
+      const activeCells = runs.locator('[data-testid="completed-run-active"]');
+      // Oldest first: leg-1 (runtime stands in), leg-2, leg-3 (nothing recorded), review-1.
+      await expect(activeCells).toHaveText(['20m', '1h 2m', '-', '16m']);
+
+      await runs.locator('[data-testid="completed-runs-sort-active"]').click();
+      // Highest first: leg-1's 20m runtime sorts between 1h 2m and 16m, and the dash sorts last.
+      await expect(activeCells).toHaveText(['1h 2m', '20m', '16m', '-']);
+      await expect(activeCells.nth(1).locator('span')).toHaveAccessibleDescription('Runtime: no activity was recorded for this run');
+      await expect(runs.locator('[data-testid="completed-run-waiting"]').nth(3)).toHaveText('-');
     } finally {
       await browser.close();
     }

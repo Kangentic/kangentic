@@ -214,8 +214,9 @@ export class ActivityIntervalStore {
   }
 
   /**
-   * Total ACTIVE milliseconds in a window, and how many distinct sessions
-   * contributed any interval to it - the usage dashboard's Avg Active pair.
+   * Total ACTIVE and WAITING milliseconds in a window, and how many distinct
+   * sessions contributed a closed interval of either kind to it: the usage
+   * dashboard's Avg Active tile and its waiting sub-line.
    *
    * Active means the agent was working (`ACTIVITY_DISPOSITION` maps `thinking`
    * to `active`; `idle` and `permission` are both idle). That is the metric
@@ -225,12 +226,16 @@ export class ActivityIntervalStore {
    * clock, counts every hour a session sat open: on the dogfooding install
    * active time is 39% of tracked wall clock.
    *
-   * The session count is deliberately returned with it. This ledger does not
+   * Waiting is every closed `idle` interval: a finished turn and a pending
+   * approval or question alike (`permission` is idle).
+   *
+   * The session count is deliberately returned with them. This ledger does not
    * cover every session (per-interval recording shipped later than the usage
-   * ledger), so the average has to be over sessions WITH coverage rather than
+   * ledger), so each average has to be over sessions WITH coverage rather than
    * over the Sessions tile's count. Dividing one ledger's numerator by
    * another's denominator is the mixed-population bug this whole area was
-   * audited for.
+   * audited for. It counts sessions with an interval of either kind, so the
+   * two averages share one population.
    *
    * Open intervals (`ended_ms IS NULL`, a session still in that state or one
    * killed mid-interval) carry a NULL `duration_ms` and are excluded, matching
@@ -238,11 +243,12 @@ export class ActivityIntervalStore {
    *
    * Bounds are on `started_ms`, matching the turn ledger's `ts` filtering.
    */
-  getActiveTotals(sinceMs: number | null, untilMs: number | null): {
+  getActivityTotals(sinceMs: number | null, untilMs: number | null): {
     activeMs: number;
+    waitingMs: number;
     sessionsCovered: number;
   } {
-    const clauses = ["disposition = 'active'", 'duration_ms IS NOT NULL'];
+    const clauses = ['duration_ms IS NOT NULL'];
     const params: number[] = [];
     if (sinceMs !== null) {
       clauses.push('started_ms >= ?');
@@ -253,11 +259,12 @@ export class ActivityIntervalStore {
       params.push(untilMs);
     }
     return this.db.prepare(`
-      SELECT COALESCE(SUM(duration_ms), 0) AS activeMs,
+      SELECT COALESCE(SUM(CASE WHEN disposition = 'active' THEN duration_ms ELSE 0 END), 0) AS activeMs,
+             COALESCE(SUM(CASE WHEN disposition = 'idle' THEN duration_ms ELSE 0 END), 0) AS waitingMs,
              COUNT(DISTINCT session_id) AS sessionsCovered
         FROM session_activity_intervals
        WHERE ${clauses.join(' AND ')}
-    `).get(...params) as { activeMs: number; sessionsCovered: number };
+    `).get(...params) as { activeMs: number; waitingMs: number; sessionsCovered: number };
   }
 }
 

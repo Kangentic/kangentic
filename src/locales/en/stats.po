@@ -24,6 +24,10 @@ msgid "{agents} reported no usage for these calls, so their tokens and cost are 
 msgstr "{agents} reported no usage for these calls, so their tokens and cost are not known."
 
 #: src/renderer/components/stats/KpiTiles.tsx
+msgid "{avgWaitingText} waiting"
+msgstr "{avgWaitingText} waiting"
+
+#: src/renderer/components/stats/KpiTiles.tsx
 msgid "{blindAgentCount, plural, one {{blindLabel} does not report subagent usage, so fan-outs in this range cannot be counted.} other {{blindLabel} do not report subagent usage, so fan-outs in this range cannot be counted.}}"
 msgstr "{blindAgentCount, plural, one {{blindLabel} does not report subagent usage, so fan-outs in this range cannot be counted.} other {{blindLabel} do not report subagent usage, so fan-outs in this range cannot be counted.}}"
 
@@ -168,6 +172,10 @@ msgid "Average {averageTime} per call."
 msgstr "Average {averageTime} per call."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
+msgstr "Average time the agent waited on you per session. Covers only sessions with activity tracking."
+
+#: src/renderer/components/stats/PerProjectTable.tsx
 msgid "Average time the agent was working per session, excluding idle. Covers only sessions with activity tracking, which is fewer than the Sessions column counts."
 msgstr "Average time the agent was working per session, excluding idle. Covers only sessions with activity tracking, which is fewer than the Sessions column counts."
 
@@ -187,6 +195,10 @@ msgstr "Avg Active is time the agent was working, over the sessions with activit
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 msgid "Avg time"
 msgstr "Avg time"
+
+#: src/renderer/components/stats/PerProjectTable.tsx
+msgid "Avg Waiting"
+msgstr "Avg Waiting"
 
 #: src/renderer/components/stats/StatsFilterRow.tsx
 msgid "Back to the full range"
@@ -583,8 +595,8 @@ msgid "This Week"
 msgstr "This Week"
 
 #: src/renderer/components/stats/KpiTiles.tsx
-msgid "Time the agent was working, per session, excluding idle. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr "Time the agent was working, per session, excluding idle. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
+msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
+msgstr "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 msgid "To"

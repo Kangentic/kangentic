@@ -38,7 +38,8 @@ function formatUsageMessage(stats: UsageDashboardStats): string {
   }
   if (kpis.activeSessionsCovered > 0) {
     const avgActiveMs = Math.round(kpis.activeMs / kpis.activeSessionsCovered);
-    lines.push(`  Active time: ${formatTokens(Math.round(kpis.activeMs / 60_000))} min total, ${Math.round(avgActiveMs / 60_000)} min avg over ${kpis.activeSessionsCovered} session(s) with activity tracking`);
+    const avgWaitingMs = Math.round(kpis.waitingMs / kpis.activeSessionsCovered);
+    lines.push(`  Active time: ${formatTokens(Math.round(kpis.activeMs / 60_000))} min total, ${Math.round(avgActiveMs / 60_000)} min avg; waiting on you: ${formatTokens(Math.round(kpis.waitingMs / 60_000))} min total, ${Math.round(avgWaitingMs / 60_000)} min avg; over ${kpis.activeSessionsCovered} session(s) with activity tracking`);
   }
   lines.push(
     `  Sessions: ${kpis.sessionCount} - Tool calls: ${formatTokens(kpis.toolCallCount)} - Compactions: ${kpis.compactionCount}`,

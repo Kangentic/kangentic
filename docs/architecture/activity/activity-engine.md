@@ -285,12 +285,25 @@ the `duration_ms` arithmetic and the `started_ms` index) are mirrored by `starte
 (TEXT UTC ISO 8601, per `.claude/rules/utc-timestamps.md`) - the store derives the mirror from the
 same value it writes to the `_ms` column, so the two can never drift. Read directly via the
 `kangentic_get_activity_intervals` MCP tool (see `docs/integrations/mcp-server/session-tools.md`) or `kangentic_query_db`, and
-indirectly by the usage dashboard: `ActivityIntervalStore.getActiveTotals(sinceMs, untilMs)` sums
-the CLOSED `'active'` intervals in a window behind `usage:getDashboardStats`, backing the
-`activeMs` / `activeSessionsCovered` KPI pair (the Avg Active tile) and the per-project Avg Active
-column. Those two travel together because this ledger covers FEWER sessions than `usage_history`
-does - per-interval recording shipped later - so the average is over the sessions with coverage,
-never over the Sessions count.
+indirectly by the usage dashboard: `ActivityIntervalStore.getActivityTotals(sinceMs, untilMs)` sums
+the CLOSED `'active'` and `'idle'` intervals in a window behind `usage:getDashboardStats`, backing
+the `activeMs` / `waitingMs` / `activeSessionsCovered` KPIs (the Avg Active tile and its waiting
+line) and the per-project Avg Active and Avg Waiting columns. The covered count is every session
+with a closed interval of either kind, so both averages divide by one population, and a session
+that only waited counts. They travel together because this ledger covers FEWER sessions than
+`usage_history` does - per-interval recording shipped later - so the average is over the sessions
+with coverage, never over the Sessions count.
+
+The completed task view reads the same ledger for one task (`getForTask`, from `readTaskReport`).
+`assembleTaskReport` clips the closed intervals to the task's span and cuts them at each move, so
+every band names the column it ran in. Active is an `'active'` interval and waiting an `'idle'` one.
+An approval is an idle interval whose `state` is `permission`. Because a `permission` to `idle`
+crossing stays inside one row, a row counts as an approval or a plain wait by the state it OPENED
+with, so the approval share is approximate. Where two sessions overlap (an isolated column's own
+session beside the main one), the band that started first keeps the overlap, so a shared stretch
+counts once and the Route legend adds up to the lane drawn above it. A run's own row keeps its
+session's full time. A task with no closed interval (one from before
+2026-07-23) reports `activity: null`, and the view falls back to Agent runtime.
 
 A quit or a crash leaves the interval it was in open (`ended_ms IS NULL`). Overnight, such rows
 read as agents still waiting hours after their sessions had ended. So the first open of a project

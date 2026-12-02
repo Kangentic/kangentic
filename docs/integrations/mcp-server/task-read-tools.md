@@ -85,6 +85,7 @@ The handler (`src/main/agent/commands/task-report-commands.ts`) calls the view's
 - **Commits.** The commits the index links to the task, newest first, at most 100, with `commitCount`. Both are null when the index is off or could not be read.
 - **Changes.** Each changed file from git, biggest change first, with status, lines added and removed, and `binary`, at most 200 with `fileCount`. `totals` is set only when one span of history holds the whole change, which is when the view's header strip prefers it. A git failure costs this section only. `changes` is then null and `changesError` says why.
 - **Summary state.** Whether a summary is written (with its text), pending, switched off, or not readable because indexing is off.
+- **Activity.** `activity` is `{ activeMs, waitingMs, approvalMs }`: the time the task's agents worked, the time they waited on you, and the part of that wait spent on an approval, from the activity-interval ledger over the task's span. It is null for a task with no recorded interval. It sits beside the `TaskReportWire` fields rather than in them, so the phone's guard drops it and the protocol is unchanged. The view's per-band timeline is left out, since a long task has hundreds of bands.
 
 The turn ledger the Usage tab reads is left out. An unknown task returns an error naming the id.
 
@@ -198,9 +199,10 @@ reports, so `$/hr x range hours` reproduces `totalCostUsd`. Subscription session
 reporting $0 count tokens but no cost.
 
 `activeMs` and `activeSessionsCovered` are agent-working time from the activity-interval
-ledger, matching `claude_code.active_time.total`. The pair travels together because the
-interval ledger covers fewer sessions than `sessionCount` does: dividing by the larger
-count would mix two ledgers.
+ledger, matching `claude_code.active_time.total`, and `waitingMs` is the time the agent waited
+on you over the same sessions. The message prints both as a total and a per-session average.
+They travel with the covered count because the interval ledger covers fewer sessions than
+`sessionCount` does: dividing by the larger count would mix two ledgers.
 
 A `Background (not in the totals above)` line reports the headless calls Kangentic made on the
 user's behalf in the range (Condition checks, workflow step checks, task summaries, task titles,

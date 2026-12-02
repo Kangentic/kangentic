@@ -28,6 +28,10 @@ msgid "{agents} reported no usage for these calls, so their tokens and cost are 
 msgstr "{agents}에서 이 호출의 사용량을 보고하지 않아 토큰과 비용을 알 수 없습니다."
 
 #: src/renderer/components/stats/KpiTiles.tsx
+msgid "{avgWaitingText} waiting"
+msgstr ""
+
+#: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{blindAgentCount, plural, one {{blindLabel} does not report subagent usage, so fan-outs in this range cannot be counted.} other {{blindLabel} do not report subagent usage, so fan-outs in this range cannot be counted.}}"
 msgstr "{blindAgentCount, plural, other {{blindLabel}은(는) 하위 에이전트 사용량을 보고하지 않으므로 이 범위의 팬아웃을 집계할 수 없습니다.}}"
@@ -208,6 +212,10 @@ msgid "Average {averageTime} per call."
 msgstr "호출당 평균 {averageTime}."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
+msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
+msgstr ""
+
+#: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Average time the agent was working per session, excluding idle. Covers only sessions with activity tracking, which is fewer than the Sessions column counts."
 msgstr "유휴 시간을 제외하고 세션당 에이전트가 작업한 평균 시간입니다. 활동 추적이 있는 세션만 포함하므로 세션 열의 수보다 적습니다."
@@ -232,6 +240,10 @@ msgstr "평균 활성 시간은 에이전트가 작업한 시간으로, 활동 �
 #, fuzzy
 msgid "Avg time"
 msgstr "평균 시간"
+
+#: src/renderer/components/stats/PerProjectTable.tsx
+msgid "Avg Waiting"
+msgstr ""
 
 #: src/renderer/components/stats/StatsFilterRow.tsx
 #, fuzzy
@@ -722,9 +734,8 @@ msgid "This Week"
 msgstr "이번 주"
 
 #: src/renderer/components/stats/KpiTiles.tsx
-#, fuzzy
-msgid "Time the agent was working, per session, excluding idle. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr "세션당 에이전트가 작업한 시간이며 유휴 시간은 제외됩니다. 이 범위에서 활동이 추적된 세션 {coveredSessionsText}개를 대상으로 하므로 세션 타일의 수보다 적습니다."
+msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
+msgstr ""
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 #, fuzzy

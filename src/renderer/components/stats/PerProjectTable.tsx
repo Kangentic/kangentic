@@ -27,6 +27,7 @@ type ProjectColumnKey =
   | 'files'
   | 'toolCalls'
   | 'avgActive'
+  | 'avgWaiting'
   | 'topAgent'
   | 'lastActive'
   | 'sessions';
@@ -38,6 +39,7 @@ interface ProjectComparisonRow extends ProjectUsageSummary {
   tokenShare: number;
   cacheReadTokens: number;
   avgActiveMs: number | null;
+  avgWaitingMs: number | null;
 }
 
 /** Inline mini-bar for a share column (value already 0..1). The number
@@ -166,6 +168,16 @@ function trailingColumns(i18n: I18n): ProjectColumn[] {
       ),
     },
     {
+      key: 'avgWaiting',
+      label: i18n._(msg`Avg Waiting`),
+      align: 'right',
+      headerTip: i18n._(msg`Average time the agent waited on you per session. Covers only sessions with activity tracking.`),
+      sortValue: (row) => row.avgWaitingMs ?? -1,
+      render: (row) => (
+        <span className="tabular-nums">{row.avgWaitingMs !== null ? formatDuration(row.avgWaitingMs) : '-'}</span>
+      ),
+    },
+    {
       key: 'topAgent',
       label: i18n._(msg`Top Agent`),
       align: 'right',
@@ -243,6 +255,7 @@ export function PerProjectTable({
         filesChanged: project.filesChanged ?? 0,
         totalDurationMs: project.totalDurationMs ?? 0,
         activeMs: project.activeMs ?? 0,
+        waitingMs: project.waitingMs ?? 0,
         activeSessionsCovered: project.activeSessionsCovered ?? 0,
         lastActiveMs: project.lastActiveMs ?? null,
         topAgent: project.topAgent ?? null,
@@ -253,6 +266,10 @@ export function PerProjectTable({
         // and mixing them under-reports every historical range.
         avgActiveMs: (project.activeSessionsCovered ?? 0) > 0
           ? (project.activeMs ?? 0) / project.activeSessionsCovered
+          : null,
+        // Waiting on you, over the same covered sessions as Avg Active.
+        avgWaitingMs: (project.activeSessionsCovered ?? 0) > 0
+          ? (project.waitingMs ?? 0) / project.activeSessionsCovered
           : null,
       };
     });

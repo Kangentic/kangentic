@@ -220,7 +220,7 @@ describe('demo archived task reports', () => {
       ]);
       // The Usage tab's Total rows read the report's totals, which are this one run's.
       expect(report.totals, summary.taskId).toEqual({
-        runs: { runCount: 1, runtimeMs: summary.durationMs, costUsd: summary.costUsd, toolCallCount, compactionCount: 0 },
+        runs: { runCount: 1, runtimeMs: summary.durationMs, activeMs: null, waitingMs: null, costUsd: summary.costUsd, toolCallCount, compactionCount: 0 },
         models: null,
         backgroundCalls: { durationMs: null, costUsd: null, tokens: null },
       });
@@ -295,6 +295,17 @@ describe('demo archived task reports', () => {
       expect(report.modelFallback.reduce((sum, row) => sum + row.outputTokens, 0)).toBe(run.outputTokens);
       // The changed files are the run's own, as many as the row counts.
       expect(report.knowledge?.changedFileCount).toBe(run.filesChanged);
+    });
+
+    it('gives each run an authored active and waiting split that adds to its recorded runtime', () => {
+      // The split is authored (a headless run records no interval); the runtimes are the run's own.
+      for (const entry of runs) {
+        expect(entry.activeMs, entry.recordId).not.toBeNull();
+        expect(Math.abs((entry.activeMs ?? 0) + (entry.waitingMs ?? 0) - (entry.runtimeMs ?? 0)), entry.recordId).toBeLessThan(1_000);
+      }
+      expect(report.activity?.approvalMs ?? 0).toBeGreaterThan(0);
+      expect(report.totals.runs.activeMs).toBe(runs.reduce((sum, entry) => sum + (entry.activeMs ?? 0), 0));
+      expect(report.totals.runs.waitingMs).toBe(runs.reduce((sum, entry) => sum + (entry.waitingMs ?? 0), 0));
     });
 
     it('repeats a column with every stay long enough to draw its visit card', () => {

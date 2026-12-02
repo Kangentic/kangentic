@@ -66,6 +66,10 @@ msgstr "({deleteFailureCount} başarısız)"
 msgid "{0} does not exist on {1}."
 msgstr "{0}, {1} üzerinde mevcut değil."
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{activeText} working, out of {runningText} with an agent running"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
@@ -90,6 +94,22 @@ msgstr "{totalPixels, plural, one {# pikselden {changedCount} tanesi farklı} ot
 #, fuzzy
 msgid "{columnName} runs {maxAgents, plural, one {one agent} other {# agents}} at a time"
 msgstr "{maxAgents, plural, one {{columnName} aynı anda bir aracı çalıştırır} other {{columnName} aynı anda # aracı çalıştırır}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: active, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: no agent, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: waiting on an approval, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: waiting on you, {lengthText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AddAutomationPicker.tsx
 #, fuzzy
@@ -139,6 +159,10 @@ msgstr "{contextLabel} bağlam penceresi"
 msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}"
 msgstr "{count, plural, one {# araç çağrısı, araca göre} other {# araç çağrısı, araca göre}}"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{elapsedText}, {startedText} to {endedText}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 msgid "{fileCount, plural, one {# changed file} other {# changed files}}"
 msgstr ""
@@ -175,6 +199,10 @@ msgstr "{filteredCount, plural, one {# görev} other {# görev}}"
 #, fuzzy
 msgid "{filteredCount} of {archivedTotalCount, plural, one {# task} other {# tasks}}"
 msgstr "{archivedTotalCount, plural, one {{filteredCount} / # görev} other {{filteredCount} / # görev}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgid "{lead}. Active {activeText}, waiting {waitingText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -298,11 +326,6 @@ msgstr "{sentence}."
 msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount} / {totalCount}"
 
-#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
-#, fuzzy
-msgid "{startedText} to {endedText}"
-msgstr "{startedText} - {endedText}"
-
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
 msgid "{statusLabel}: {filePath}"
@@ -322,6 +345,22 @@ msgstr "Temel dalın {surfaceHeaderAhead} önünde, {surfaceHeaderBehind} gerisi
 #, fuzzy
 msgid "{taskCount, plural, one {Move or delete its task first.} other {Move or delete all # tasks first.}}"
 msgstr "{taskCount, plural, one {Önce görevini taşıyın veya silin.} other {Önce # görevin tümünü taşıyın veya silin.}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: active, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: no agent, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: waiting on an approval, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: waiting on you, {lengthText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -352,6 +391,14 @@ msgstr "{fileCount, plural, one {{viewedCount}/# dosya görüldü olarak işaret
 #, fuzzy
 msgid "{viewedCount} of {fileCount, plural, one {# file viewed} other {# files viewed}}"
 msgstr "{fileCount, plural, one {{viewedCount}/# dosya görüntülendi} other {{viewedCount}/# dosya görüntülendi}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{waitingText} waiting on you"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{waitingText} waiting on you, {approvalText} of it on an approval"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
 msgid "*: any text. Use it anywhere. Without one, a pattern must match the whole line."
@@ -408,6 +455,21 @@ msgstr "{label} hakkında"
 #, fuzzy
 msgid "Action"
 msgstr "Eylem"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Active"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task metric"
+msgid "Active"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "Active {activeText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -2122,10 +2184,19 @@ msgstr "Etkin oturum yok"
 msgid "No active session. Drag this task into a column that starts an agent."
 msgstr "Etkin oturum yok. Bu görevi bir ajan başlatan bir sütuna sürükleyin."
 
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "No agent {noAgentText}"
+msgstr ""
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "No agent CLI detected yet"
 msgstr "Henüz ajan CLI'ı algılanmadı"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "No agent for {lengthText}, {fromText} to {toText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2963,6 +3034,10 @@ msgctxt "column header"
 msgid "Runtime"
 msgstr "Çalışma süresi"
 
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgid "Runtime: no activity was recorded for this run"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Same-agent moves (e.g. Claude to Claude) resume natively via the agent's own session id and ignore this setting."
@@ -3592,6 +3667,10 @@ msgstr "Bu tür kullanımdan kaldırıldı ve seçilemez."
 msgid "This will permanently delete the task, its session history, and any associated worktree."
 msgstr "Bu işlem görevi, oturum geçmişini ve ilişkili tüm çalışma ağaçlarını kalıcı olarak siler."
 
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgid "Timeline: active {activeText}, waiting {waitingText}, no agent {noAgentText}"
+msgstr ""
+
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 #, fuzzy
 msgctxt "column header"
@@ -3780,6 +3859,25 @@ msgstr "Görünüm seçenekleri"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View pull request #{prNumber}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "Waited {lengthText} on you, {fromText} to {toText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Waiting"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task metric"
+msgid "Waiting"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "Waiting {waitingText}"
 msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx

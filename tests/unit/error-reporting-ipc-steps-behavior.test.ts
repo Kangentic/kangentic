@@ -464,6 +464,9 @@ describe('the completed task view\'s index reads', () => {
     retrievalCall.mockReset();
     installMocks({
       '../../src/main/db/database': () => ({ getProjectDb: vi.fn(() => ({})) }),
+      '../../src/main/activity-engine/activity-interval-store': () => ({
+        ActivityIntervalStore: class { getForTask() { return []; } },
+      }),
       '../../src/main/db/repositories/session-repository': () => ({
         SessionRepository: class {
           getLatestAgentSessionForTask() {

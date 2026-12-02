@@ -5080,6 +5080,8 @@ export function buildDemoPreConfig(options: {
             // per-interval recording covers fewer sessions than the usage ledger,
             // which is exactly what the Avg Active tile's caveat describes.
             activeMs: Math.round(sessions * 38 * 60000 * 0.39),
+            // Time waiting on you, a little under half the active time (0.17 against 0.39 of the session duration).
+            waitingMs: Math.round(sessions * 38 * 60000 * 0.17),
             activeSessionsCovered: sessions > 0 ? Math.max(1, Math.round(sessions * 0.72)) : 0,
           };
         }
@@ -5211,6 +5213,7 @@ export function buildDemoPreConfig(options: {
                   linesAdded: Math.round(sessionCount * 160 * share), linesRemoved: Math.round(sessionCount * 55 * share), filesChanged: Math.round(sessionCount * 7 * share),
                   totalDurationMs: Math.round(sessionCount * 38 * 60000 * share), lastActiveMs: now - project.lastOpenedMinutesAgo * 60000, topAgent: project.default_agent,
                   activeMs: Math.round(sessionCount * 38 * 60000 * share * 0.39),
+                  waitingMs: Math.round(sessionCount * 38 * 60000 * share * 0.17),
                   activeSessionsCovered: Math.max(1, Math.round(sessionCount * share * 0.72)),
                 };
               })

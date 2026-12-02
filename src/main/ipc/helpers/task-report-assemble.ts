@@ -13,6 +13,9 @@ import type {
   Swimlane,
   TaskMoveRecord,
   TaskReport,
+  TaskReportActivity,
+  TaskReportActivityKind,
+  TaskReportActivitySplit,
   TaskReportBackgroundCall,
   TaskReportBackgroundCallsTotal,
   TaskReportCallOutcome,
@@ -35,6 +38,7 @@ import { parseToolBreakdown, type TaskReportSessionRecord } from '../../db/repos
 import type { TaskBackgroundCallRow } from '../../db/repositories/background-call-repository';
 import type { TaskModelUsageRow } from '../../retrieval/conversation/conversation-usage-store';
 import type { TaskKnowledge } from '../../retrieval/task-knowledge';
+import type { SessionActivityInterval } from '../../activity-engine/activity-interval-store';
 
 export interface TaskReportInput {
   /** Every session row of the task, in any order. */
@@ -42,6 +46,11 @@ export interface TaskReportInput {
   swimlanes: ReadonlyArray<Swimlane>;
   /** The task's column moves, oldest first. */
   moves: ReadonlyArray<TaskMoveRecord>;
+  /**
+   * The task's activity intervals (`ActivityIntervalStore.getForTask`), oldest
+   * first. Absent reads as none: the report then carries no split.
+   */
+  intervals?: ReadonlyArray<SessionActivityInterval>;
   summary: SessionSummary | null;
   automationRuns: ReadonlyArray<AutomationRun>;
   /** Each automation's Condition text, by automation id. */
@@ -88,15 +97,136 @@ function stays(moves: ReadonlyArray<TaskMoveRecord>, columnsById: ReadonlyMap<st
   return intervals;
 }
 
-/** The task's route: each working column it visited, in board order, with its visits. */
-function routeOf(intervals: ReadonlyArray<Interval>, swimlanes: ReadonlyArray<Swimlane>): TaskReportRouteColumn[] {
+/**
+ * One activity band while it is being assembled: a closed interval clipped to
+ * the task's span and cut at each column move, still knowing its session.
+ */
+interface AssembledBand {
+  sessionId: string;
+  startMs: number;
+  endMs: number;
+  kind: TaskReportActivityKind;
+  swimlaneId: string | null;
+}
+
+/**
+ * An idle interval counts as an approval by the state it OPENED with: the
+ * recorder does not close an idle row on an idle/permission crossing, since
+ * both share the idle disposition.
+ */
+function kindOf(interval: SessionActivityInterval): TaskReportActivityKind {
+  if (interval.disposition === 'active') return 'active';
+  // activity-state-ok: granular, the approval share inside an idle interval, not the idle/active bucket.
+  return interval.state === 'permission' ? 'approval' : 'waiting';
+}
+
+/**
+ * The task's closed intervals as bands: each clipped to the task's span (an
+ * open bound is not clipped) and cut at every stay boundary, so a band lies in
+ * one column. Time before the first move has no column (`swimlaneId` null).
+ */
+function bandsOf(
+  intervals: ReadonlyArray<SessionActivityInterval>,
+  columnStays: ReadonlyArray<Interval>,
+  spanStartMs: number | null,
+  spanEndMs: number | null,
+): AssembledBand[] {
+  const bands: AssembledBand[] = [];
+  for (const interval of intervals) {
+    if (interval.durationMs === null || interval.endedMs === null) continue;
+    const startMs = spanStartMs === null ? interval.startedMs : Math.max(interval.startedMs, spanStartMs);
+    const endMs = spanEndMs === null ? interval.endedMs : Math.min(interval.endedMs, spanEndMs);
+    if (endMs <= startMs) continue;
+    const kind = kindOf(interval);
+    const cuts = [startMs];
+    for (const stay of columnStays) {
+      if (stay.startMs > startMs && stay.startMs < endMs) cuts.push(stay.startMs);
+      if (stay.endMs > startMs && stay.endMs < endMs) cuts.push(stay.endMs);
+    }
+    const boundaries = [...new Set(cuts)].sort((first, second) => first - second);
+    boundaries.push(endMs);
+    for (let index = 0; index < boundaries.length - 1; index += 1) {
+      const pieceStartMs = boundaries[index];
+      const pieceEndMs = boundaries[index + 1];
+      if (pieceEndMs <= pieceStartMs) continue;
+      const midpointMs = (pieceStartMs + pieceEndMs) / 2;
+      const stay = columnStays.find((candidate) => candidate.startMs <= midpointMs && midpointMs < candidate.endMs);
+      bands.push({ sessionId: interval.sessionId, startMs: pieceStartMs, endMs: pieceEndMs, kind, swimlaneId: stay?.column.swimlaneId ?? null });
+    }
+  }
+  return bands.sort((first, second) => first.startMs - second.startMs);
+}
+
+/**
+ * The bands on one line, the way the Route card's lane draws them: where two
+ * sessions overlap (an isolated column's own beside the main one), the band
+ * that started first keeps the overlap. The task's split is read from this,
+ * so it never counts one stretch of the task twice and its legend adds up to
+ * the lane. Input sorted by start, as `bandsOf` returns it.
+ */
+function onOneLine(bands: ReadonlyArray<AssembledBand>): AssembledBand[] {
+  const line: AssembledBand[] = [];
+  let reachedMs = Number.NEGATIVE_INFINITY;
+  for (const band of bands) {
+    const startMs = Math.max(band.startMs, reachedMs);
+    if (band.endMs <= startMs) continue;
+    line.push({ ...band, startMs });
+    reachedMs = band.endMs;
+  }
+  return line;
+}
+
+/** Active and waiting time of the bands inside a window; approvals count as waiting. Bands sorted by start. */
+function splitWithin(bands: ReadonlyArray<AssembledBand>, startMs: number, endMs: number): { activeMs: number; waitingMs: number } {
+  let activeMs = 0;
+  let waitingMs = 0;
+  for (const band of bands) {
+    if (band.startMs >= endMs) break;
+    const overlapMs = Math.min(endMs, band.endMs) - Math.max(startMs, band.startMs);
+    if (overlapMs <= 0) continue;
+    if (band.kind === 'active') activeMs += overlapMs;
+    else waitingMs += overlapMs;
+  }
+  return { activeMs, waitingMs };
+}
+
+/** The report's activity section, or null when no closed interval falls in the task's span. */
+function activityOf(bands: ReadonlyArray<AssembledBand>): TaskReportActivity | null {
+  if (bands.length === 0) return null;
+  const activity: TaskReportActivity = { activeMs: 0, waitingMs: 0, approvalMs: 0, bands: [] };
+  for (const band of bands) {
+    const durationMs = band.endMs - band.startMs;
+    if (band.kind === 'active') activity.activeMs += durationMs;
+    else activity.waitingMs += durationMs;
+    if (band.kind === 'approval') activity.approvalMs += durationMs;
+    activity.bands.push({ startedAt: new Date(band.startMs).toISOString(), durationMs, kind: band.kind, swimlaneId: band.swimlaneId });
+  }
+  return activity;
+}
+
+/** A visit's or column's split: null when the task has no activity, else its measured share. */
+function splitOf(bands: ReadonlyArray<AssembledBand> | null, startMs: number, endMs: number): TaskReportActivitySplit {
+  if (bands === null) return { activeMs: null, waitingMs: null };
+  return splitWithin(bands, startMs, endMs);
+}
+
+/**
+ * The task's route: each working column it visited, in board order, with its
+ * visits. With bands, each visit and column carries its active and waiting
+ * time; with none, those are null.
+ */
+function routeOf(intervals: ReadonlyArray<Interval>, swimlanes: ReadonlyArray<Swimlane>, bands: ReadonlyArray<AssembledBand> | null): TaskReportRouteColumn[] {
   const byColumn = new Map<string, TaskReportRouteColumn>();
   for (const interval of intervals) {
     if (!isWorkingColumn(interval.column)) continue;
-    const entry = byColumn.get(interval.column.swimlaneId) ?? { ...interval.column, totalMs: 0, visits: [] };
+    const entry = byColumn.get(interval.column.swimlaneId)
+      ?? { ...interval.column, totalMs: 0, visits: [], activeMs: bands === null ? null : 0, waitingMs: bands === null ? null : 0 };
     const durationMs = interval.endMs - interval.startMs;
+    const split = splitOf(bands, interval.startMs, interval.endMs);
     entry.totalMs += durationMs;
-    entry.visits.push({ startedAt: new Date(interval.startMs).toISOString(), durationMs });
+    entry.visits.push({ startedAt: new Date(interval.startMs).toISOString(), durationMs, ...split });
+    if (split.activeMs !== null) entry.activeMs = (entry.activeMs ?? 0) + split.activeMs;
+    if (split.waitingMs !== null) entry.waitingMs = (entry.waitingMs ?? 0) + split.waitingMs;
     byColumn.set(interval.column.swimlaneId, entry);
   }
   const positionOf = new Map(swimlanes.map((swimlane) => [swimlane.id, swimlane.position]));
@@ -109,12 +239,13 @@ export type TaskRouteInput = Pick<TaskReportInput, 'swimlanes' | 'moves' | 'nowM
 /**
  * The task's route on its own (`sessions.getTaskRoute`), which the conversation
  * window reads for its column tabs without paying for the whole report. The
- * report's Route card is built by this same function, so the card's pills and
- * the window's tabs can never disagree.
+ * report's Route card is built by the same `routeOf` over the same stays, so
+ * the card's pills and the window's tabs can never disagree. This one carries
+ * no activity split: the window's tabs never show it.
  */
 export function assembleTaskRoute(input: TaskRouteInput): TaskReportRouteColumn[] {
   const columnsById = new Map(input.swimlanes.map((swimlane) => [swimlane.id, toColumn(swimlane)]));
-  return routeOf(stays(input.moves, columnsById, input.nowMs), input.swimlanes);
+  return routeOf(stays(input.moves, columnsById, input.nowMs), input.swimlanes, null);
 }
 
 /** The base model's label for a session row, or null when it reported none. */
@@ -161,7 +292,28 @@ function columnsOfRun(record: TaskReportSessionRecord, intervals: ReadonlyArray<
   return columns;
 }
 
-function conversationsOf(input: TaskReportInput, intervals: ReadonlyArray<Interval>, columnsById: ReadonlyMap<string, TaskReportColumn>): TaskReportConversation[] {
+/**
+ * Each run's split, by session record id: its own session's bands, whole,
+ * since a run's own time is not shared with another session's.
+ */
+function runSplitsOf(bands: ReadonlyArray<AssembledBand>): Map<string, TaskReportActivitySplit> {
+  const splits = new Map<string, { activeMs: number; waitingMs: number }>();
+  for (const band of bands) {
+    const split = splits.get(band.sessionId) ?? { activeMs: 0, waitingMs: 0 };
+    if (band.kind === 'active') split.activeMs += band.endMs - band.startMs;
+    else split.waitingMs += band.endMs - band.startMs;
+    splits.set(band.sessionId, split);
+  }
+  return splits;
+}
+
+function conversationsOf(
+  input: TaskReportInput,
+  intervals: ReadonlyArray<Interval>,
+  columnsById: ReadonlyMap<string, TaskReportColumn>,
+  bands: ReadonlyArray<AssembledBand>,
+): TaskReportConversation[] {
+  const runSplits = runSplitsOf(bands);
   const shares = legDeltas(input.sessions.map((record) => ({
     recordId: record.id,
     lineageId: record.agent_session_id,
@@ -193,6 +345,7 @@ function conversationsOf(input: TaskReportInput, intervals: ReadonlyArray<Interv
       permissionMode: record.permission_mode,
       costUsd: share?.costUsd ?? null,
       runtimeMs: share?.durationMs ?? null,
+      ...(runSplits.get(record.id) ?? { activeMs: null, waitingMs: null }),
       toolCallCount: record.tool_call_count ?? 0,
       compactionCount: record.compaction_count ?? 0,
       toolBreakdown: parseToolBreakdown(record.tool_breakdown),
@@ -380,10 +533,19 @@ function addReported(total: number | null, value: number | null): number | null 
 /**
  * The Runs table's Total, over every run of every conversation. A figure no
  * run reported totals to null, never a measured zero, and a run that did not
- * report one leaves the others' sum as it is.
+ * report one leaves the others' sum as it is. Active and Waiting are the
+ * task's whole split instead, so the Total reads what the header strip reads.
  */
-function runsTotalOf(conversations: ReadonlyArray<TaskReportConversation>): TaskReportRunsTotal {
-  const total: TaskReportRunsTotal = { runCount: 0, runtimeMs: null, costUsd: null, toolCallCount: 0, compactionCount: 0 };
+function runsTotalOf(conversations: ReadonlyArray<TaskReportConversation>, activity: TaskReportActivity | null): TaskReportRunsTotal {
+  const total: TaskReportRunsTotal = {
+    runCount: 0,
+    runtimeMs: null,
+    activeMs: activity?.activeMs ?? null,
+    waitingMs: activity?.waitingMs ?? null,
+    costUsd: null,
+    toolCallCount: 0,
+    compactionCount: 0,
+  };
   for (const run of conversations.flatMap((conversation) => conversation.runs)) {
     total.runCount += 1;
     total.runtimeMs = addReported(total.runtimeMs, run.runtimeMs);
@@ -467,11 +629,18 @@ export function assembleTaskReport(input: TaskReportInput): TaskReport {
   const columnsById = new Map(input.swimlanes.map((swimlane) => [swimlane.id, toColumn(swimlane)]));
   const intervals = stays(input.moves, columnsById, input.nowMs);
   const span = spanOf(input, columnsById);
-  const conversations = conversationsOf(input, intervals, columnsById);
+  const spanStartMs = span.startedAt === null ? null : Date.parse(span.startedAt);
+  const spanEndMs = span.endedAt === null ? null : Date.parse(span.endedAt);
+  const bands = bandsOf(input.intervals ?? [], intervals, spanStartMs, spanEndMs);
+  // The task's split and its route's are on its own clock, so overlap counts
+  // once; each run keeps all of its own session's time.
+  const laneBands = onOneLine(bands);
+  const activity = activityOf(laneBands);
+  const conversations = conversationsOf(input, intervals, columnsById, bands);
   const models = input.ledger === null ? null : modelsOf(input.ledger, input.sessions);
   const backgroundCalls = backgroundCallsOf(input, columnsById);
   const totals: TaskReportTotals = {
-    runs: runsTotalOf(conversations),
+    runs: runsTotalOf(conversations, activity),
     models: models === null ? null : modelsTotalOf(models),
     backgroundCalls: backgroundCallsTotalOf(backgroundCalls),
   };
@@ -479,7 +648,8 @@ export function assembleTaskReport(input: TaskReportInput): TaskReport {
     summary: input.summary,
     startedAt: span.startedAt,
     endedAt: span.endedAt,
-    route: assembleTaskRoute(input),
+    route: routeOf(intervals, input.swimlanes, activity === null ? null : laneBands),
+    activity,
     conversations,
     models,
     modelFallback: modelFallbackOf(input.sessions),

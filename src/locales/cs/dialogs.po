@@ -66,6 +66,10 @@ msgstr "(nezdařilo se: {deleteFailureCount})"
 msgid "{0} does not exist on {1}."
 msgstr "{0} na hostiteli {1} neexistuje."
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{activeText} working, out of {runningText} with an agent running"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
@@ -90,6 +94,22 @@ msgstr "{totalPixels, plural, one {Liší se {changedCount} z # pixelu} few {Li�
 #, fuzzy
 msgid "{columnName} runs {maxAgents, plural, one {one agent} other {# agents}} at a time"
 msgstr "{maxAgents, plural, one {{columnName} spouští jednoho agenta najednou} few {{columnName} spouští # agenty najednou} many {{columnName} spouští # agenta najednou} other {{columnName} spouští # agentů najednou}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: active, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: no agent, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: waiting on an approval, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: waiting on you, {lengthText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AddAutomationPicker.tsx
 #, fuzzy
@@ -139,6 +159,10 @@ msgstr "Kontextové okno {contextLabel}"
 msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}"
 msgstr "{count, plural, one {# volání nástroje, podle nástrojů} few {# volání nástrojů, podle nástrojů} many {# volání nástrojů, podle nástrojů} other {# volání nástrojů, podle nástrojů}}"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{elapsedText}, {startedText} to {endedText}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 msgid "{fileCount, plural, one {# changed file} other {# changed files}}"
 msgstr ""
@@ -175,6 +199,10 @@ msgstr "{filteredCount, plural, one {# úkol} few {# úkoly} many {# úkolu} oth
 #, fuzzy
 msgid "{filteredCount} of {archivedTotalCount, plural, one {# task} other {# tasks}}"
 msgstr "{archivedTotalCount, plural, one {{filteredCount} z # úkolu} few {{filteredCount} z # úkolů} many {{filteredCount} z # úkolu} other {{filteredCount} z # úkolů}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgid "{lead}. Active {activeText}, waiting {waitingText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -298,11 +326,6 @@ msgstr "{sentence}."
 msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount} z {totalCount}"
 
-#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
-#, fuzzy
-msgid "{startedText} to {endedText}"
-msgstr "{startedText} až {endedText}"
-
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
 msgid "{statusLabel}: {filePath}"
@@ -322,6 +345,22 @@ msgstr "{surfaceHeaderAhead} napřed, {surfaceHeaderBehind} pozadu oproti zákla
 #, fuzzy
 msgid "{taskCount, plural, one {Move or delete its task first.} other {Move or delete all # tasks first.}}"
 msgstr "{taskCount, plural, one {Nejprve přesuňte nebo smažte jeho úlohu.} few {Nejprve přesuňte nebo smažte všechny # úlohy.} many {Nejprve přesuňte nebo smažte všechny úlohy (#).} other {Nejprve přesuňte nebo smažte všech # úloh.}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: active, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: no agent, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: waiting on an approval, {lengthText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: waiting on you, {lengthText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -352,6 +391,14 @@ msgstr "{fileCount, plural, one {{viewedCount} z # souboru označeno jako zobraz
 #, fuzzy
 msgid "{viewedCount} of {fileCount, plural, one {# file viewed} other {# files viewed}}"
 msgstr "{fileCount, plural, one {Zobrazeno {viewedCount} z # souboru} few {Zobrazeno {viewedCount} z # souborů} many {Zobrazeno {viewedCount} z # souboru} other {Zobrazeno {viewedCount} z # souborů}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{waitingText} waiting on you"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{waitingText} waiting on you, {approvalText} of it on an approval"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
 msgid "*: any text. Use it anywhere. Without one, a pattern must match the whole line."
@@ -408,6 +455,21 @@ msgstr "O funkci {label}"
 #, fuzzy
 msgid "Action"
 msgstr "Akce"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Active"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task metric"
+msgid "Active"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "Active {activeText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -2122,10 +2184,19 @@ msgstr "Žádná aktivní relace"
 msgid "No active session. Drag this task into a column that starts an agent."
 msgstr "Žádná aktivní relace. Přetáhněte tento úkol do sloupce, který spouští agenta."
 
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "No agent {noAgentText}"
+msgstr ""
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "No agent CLI detected yet"
 msgstr "Zatím nebylo zjištěno žádné CLI agenta"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "No agent for {lengthText}, {fromText} to {toText}"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2963,6 +3034,10 @@ msgctxt "column header"
 msgid "Runtime"
 msgstr "Doba běhu"
 
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgid "Runtime: no activity was recorded for this run"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Same-agent moves (e.g. Claude to Claude) resume natively via the agent's own session id and ignore this setting."
@@ -3592,6 +3667,10 @@ msgstr "Tento typ je vyřazen a nelze jej vybrat."
 msgid "This will permanently delete the task, its session history, and any associated worktree."
 msgstr "Tímto trvale odstraníte úlohu, historii její relace a případný přidružený pracovní strom."
 
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgid "Timeline: active {activeText}, waiting {waitingText}, no agent {noAgentText}"
+msgstr ""
+
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 #, fuzzy
 msgctxt "column header"
@@ -3780,6 +3859,25 @@ msgstr "Možnosti zobrazení"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View pull request #{prNumber}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "Waited {lengthText} on you, {fromText} to {toText}"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Waiting"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task metric"
+msgid "Waiting"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "Waiting {waitingText}"
 msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx

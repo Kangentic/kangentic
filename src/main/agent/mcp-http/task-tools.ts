@@ -724,7 +724,7 @@ export function registerTaskTools(
   server.registerTool(
     'kangentic_get_task_report',
     {
-      description: 'A task\'s completed-view report as JSON: its route (time and stays per column), start and end, every commit linked to it, and each changed file with status and lines added and removed. Lists are capped and carry their full counts. Pass `project` to read a task in a different project.',
+      description: 'A task\'s completed-view report as JSON: its route (time and stays per column), start and end, its agent time split into active and waiting on you (`activity`, null for a task with no recorded activity), every commit linked to it, and each changed file with status and lines added and removed. Lists are capped and carry their full counts. Pass `project` to read a task in a different project.',
       inputSchema: z.object({
         taskId: z.string().describe('Task ID (numeric display ID like "42" or full UUID).'),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),

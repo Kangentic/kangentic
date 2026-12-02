@@ -172,7 +172,7 @@ Drag to Done. The worktree directory is moved aside at once and its files are de
 
 Anything the task's agent left running in its folder, such as a dev server it started in the background, is stopped before the worktree is removed. When that happens a toast gives the counts, and a click on it lists each process with a **Stop** button for any that kept running: a window the agent opened, a tmux server, or a tool other work also uses (another task, or a command running in one of your terminals). A process that exits on its own after that reads **Ended** in the list, and the toast closes once nothing it named is still running. The same happens when a task returns to To Do or is deleted. Turn it off with [Stop Leftover Processes](settings.md#behavior-settings); the toast then lists what kept running and stops nothing.
 
-Clicking a completed task opens the [completed task view](task-detail.md#completed-task-view): its timing, runtime, changes and cost, and its Summary, Changes, Conversation, Usage and Description tabs.
+Clicking a completed task opens the [completed task view](task-detail.md#completed-task-view): its timing, active and waiting time, changes and cost, and its Summary, Changes, Conversation, Usage and Description tabs.
 
 ## Task Card Context Menu
 

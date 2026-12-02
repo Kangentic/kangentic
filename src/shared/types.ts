@@ -2181,16 +2181,59 @@ export interface TaskReportColumn {
   role: SwimlaneRole | null;
 }
 
+/**
+ * The agent time inside a stretch of the task: how long the agent worked
+ * (Active) and how long it waited on you (Waiting, approvals included). Both
+ * null when the task has no recorded activity intervals, never a measured zero.
+ */
+export interface TaskReportActivitySplit {
+  activeMs: number | null;
+  waitingMs: number | null;
+}
+
 /** One stay in a column, from `task_moves`. */
-export interface TaskReportVisit {
+export interface TaskReportVisit extends TaskReportActivitySplit {
   startedAt: string;
   durationMs: number;
 }
 
 /** A column on the task's route: its total time and each visit, first first. */
-export interface TaskReportRouteColumn extends TaskReportColumn {
+export interface TaskReportRouteColumn extends TaskReportColumn, TaskReportActivitySplit {
   totalMs: number;
   visits: TaskReportVisit[];
+}
+
+/**
+ * What one activity band of a finished task was: the agent working, the agent
+ * waiting on you after a turn, or waiting on an approval or a question. Its own
+ * union, never an `ActivityState`, so the renderer draws bands without comparing
+ * activity states.
+ */
+export type TaskReportActivityKind = 'active' | 'waiting' | 'approval';
+
+/** One closed activity interval, clipped to the task's span and cut at each column move. */
+export interface TaskReportActivityBand {
+  startedAt: string;
+  durationMs: number;
+  kind: TaskReportActivityKind;
+  /** The column the task sat in during the band; null when no move says. */
+  swimlaneId: string | null;
+}
+
+/**
+ * How a task's agent time split, from `session_activity_intervals` (closed
+ * intervals only). An idle interval counts as an approval by the state it
+ * opened with, since the recorder does not split one on an idle/permission
+ * crossing. On the task's own clock: where two sessions overlap, the one that
+ * started first keeps the overlap, as the Route card's lane draws it.
+ */
+export interface TaskReportActivity {
+  activeMs: number;
+  /** Every wait on you, `approvalMs` included. */
+  waitingMs: number;
+  approvalMs: number;
+  /** Oldest first, for the Route card's timeline. */
+  bands: TaskReportActivityBand[];
 }
 
 /**
@@ -2204,8 +2247,11 @@ export interface ConversationTabRequest {
   visitStartedAt?: string;
 }
 
-/** One session record: one run of an agent process. */
-export interface TaskReportRun {
+/**
+ * One session record: one run of an agent process. Its `activeMs` and
+ * `waitingMs` are null when the run's session has no recorded interval.
+ */
+export interface TaskReportRun extends TaskReportActivitySplit {
   recordId: string;
   /** The agent that ran it (`sessions.session_type`), for reading its permission mode's label. */
   agent: string;
@@ -2296,6 +2342,15 @@ export interface TaskReportRunsTotal {
   runCount: number;
   /** Null, never zero, when no run reported one; a run that did not leaves the rest. */
   runtimeMs: number | null;
+  /**
+   * The task's whole split (`TaskReport.activity`), never a sum of the runs,
+   * so the Total matches the header strip. The rows can fall short of it (an
+   * interval of a session that is not a run, a run with no interval) or pass
+   * it (two runs that overlapped, which the task counts once). Null when the
+   * task has no recorded activity.
+   */
+  activeMs: number | null;
+  waitingMs: number | null;
   costUsd: number | null;
   toolCallCount: number;
   compactionCount: number;
@@ -2359,6 +2414,8 @@ export interface TaskReport {
   /** The last move into Done, else the last session end. */
   endedAt: string | null;
   route: TaskReportRouteColumn[];
+  /** Null when the task has no closed activity interval (the ledger starts 2026-07-23). */
+  activity: TaskReportActivity | null;
   conversations: TaskReportConversation[];
   /** Null when the turn ledger cannot be read (indexing off, or the index restarting). */
   models: TaskReportModelUsage[] | null;
@@ -3260,9 +3317,13 @@ export interface UsageKpis {
    * metric Claude Code publishes as `claude_code.active_time.total`.
    *
    * `activeSessionsCovered` of 0 means the ledger reaches none of this range,
-   * which the UI reports as "not covered" rather than as zero activity.
+   * which the UI reports as "not covered" rather than as zero activity. It
+   * counts every session with a closed interval of either kind, so the Avg
+   * Active and the waiting averages share one population.
    */
   activeMs: number;
+  /** Milliseconds the agent waited on you (idle, approvals included), over the same sessions. */
+  waitingMs: number;
   activeSessionsCovered: number;
   /**
    * Turn-derived totals (conversation_turn_usage; true per-turn tokens).
@@ -3407,6 +3468,8 @@ export interface ProjectUsageSummary {
    *  covers. Same pair and same reason as on `UsageKpis`: the average is over
    *  `activeSessionsCovered`, never over `sessionCount`. */
   activeMs: number;
+  /** Waiting (idle, approvals included) ms over the same covered sessions. */
+  waitingMs: number;
   activeSessionsCovered: number;
   /** Most recent session start in range (epoch ms); null when no sessions. */
   lastActiveMs: number | null;

@@ -58,6 +58,10 @@ msgstr "({deleteFailureCount} failed)"
 msgid "{0} does not exist on {1}."
 msgstr "{0} does not exist on {1}."
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{activeText} working, out of {runningText} with an agent running"
+msgstr "{activeText} working, out of {runningText} with an agent running"
+
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
 msgstr "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
@@ -77,6 +81,22 @@ msgstr "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# p
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 msgid "{columnName} runs {maxAgents, plural, one {one agent} other {# agents}} at a time"
 msgstr "{columnName} runs {maxAgents, plural, one {one agent} other {# agents}} at a time"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: active, {lengthText}"
+msgstr "{columnName}, {timeText}: active, {lengthText}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: no agent, {lengthText}"
+msgstr "{columnName}, {timeText}: no agent, {lengthText}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: waiting on an approval, {lengthText}"
+msgstr "{columnName}, {timeText}: waiting on an approval, {lengthText}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{columnName}, {timeText}: waiting on you, {lengthText}"
+msgstr "{columnName}, {timeText}: waiting on you, {lengthText}"
 
 #: src/renderer/components/dialogs/board-manager/AddAutomationPicker.tsx
 msgid "{columnName}, {triggerPhrase}"
@@ -118,6 +138,10 @@ msgstr "{contextLabel} context window"
 msgid "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}"
 msgstr "{count, plural, one {# tool call, by tool} other {# tool calls, by tool}}"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{elapsedText}, {startedText} to {endedText}"
+msgstr "{elapsedText}, {startedText} to {endedText}"
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 msgid "{fileCount, plural, one {# changed file} other {# changed files}}"
 msgstr "{fileCount, plural, one {# changed file} other {# changed files}}"
@@ -149,6 +173,10 @@ msgstr "{filteredCount, plural, one {# task} other {# tasks}}"
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 msgid "{filteredCount} of {archivedTotalCount, plural, one {# task} other {# tasks}}"
 msgstr "{filteredCount} of {archivedTotalCount, plural, one {# task} other {# tasks}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgid "{lead}. Active {activeText}, waiting {waitingText}"
+msgstr "{lead}. Active {activeText}, waiting {waitingText}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "{leadingParts} and {lastPart}"
@@ -252,10 +280,6 @@ msgstr "{sentence}."
 msgid "{shownCount} of {totalCount}"
 msgstr "{shownCount} of {totalCount}"
 
-#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
-msgid "{startedText} to {endedText}"
-msgstr "{startedText} to {endedText}"
-
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 msgid "{statusLabel}: {filePath}"
 msgstr "{statusLabel}: {filePath}"
@@ -271,6 +295,22 @@ msgstr "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "{taskCount, plural, one {Move or delete its task first.} other {Move or delete all # tasks first.}}"
 msgstr "{taskCount, plural, one {Move or delete its task first.} other {Move or delete all # tasks first.}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: active, {lengthText}"
+msgstr "{timeText}: active, {lengthText}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: no agent, {lengthText}"
+msgstr "{timeText}: no agent, {lengthText}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: waiting on an approval, {lengthText}"
+msgstr "{timeText}: waiting on an approval, {lengthText}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "{timeText}: waiting on you, {lengthText}"
+msgstr "{timeText}: waiting on you, {lengthText}"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 msgid "{tokenCountText} tokens"
@@ -295,6 +335,14 @@ msgstr "{viewedCount} of {fileCount, plural, one {# file marked viewed} other {#
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 msgid "{viewedCount} of {fileCount, plural, one {# file viewed} other {# files viewed}}"
 msgstr "{viewedCount} of {fileCount, plural, one {# file viewed} other {# files viewed}}"
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{waitingText} waiting on you"
+msgstr "{waitingText} waiting on you"
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgid "{waitingText} waiting on you, {approvalText} of it on an approval"
+msgstr "{waitingText} waiting on you, {approvalText} of it on an approval"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
 msgid "*: any text. Use it anywhere. Without one, a pattern must match the whole line."
@@ -347,6 +395,21 @@ msgstr "About {label}"
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "Action"
 msgstr "Action"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Active"
+msgstr "Active"
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task metric"
+msgid "Active"
+msgstr "Active"
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "Active {activeText}"
+msgstr "Active {activeText}"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -1783,9 +1846,18 @@ msgstr "No active session"
 msgid "No active session. Drag this task into a column that starts an agent."
 msgstr "No active session. Drag this task into a column that starts an agent."
 
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "No agent {noAgentText}"
+msgstr "No agent {noAgentText}"
+
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 msgid "No agent CLI detected yet"
 msgstr "No agent CLI detected yet"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "No agent for {lengthText}, {fromText} to {toText}"
+msgstr "No agent for {lengthText}, {fromText} to {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "No agent runs on record"
@@ -2491,6 +2563,10 @@ msgctxt "column header"
 msgid "Runtime"
 msgstr "Runtime"
 
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgid "Runtime: no activity was recorded for this run"
+msgstr "Runtime: no activity was recorded for this run"
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Same-agent moves (e.g. Claude to Claude) resume natively via the agent's own session id and ignore this setting."
 msgstr "Same-agent moves (e.g. Claude to Claude) resume natively via the agent's own session id and ignore this setting."
@@ -3017,6 +3093,10 @@ msgstr "This type is retired and cannot be chosen."
 msgid "This will permanently delete the task, its session history, and any associated worktree."
 msgstr "This will permanently delete the task, its session history, and any associated worktree."
 
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgid "Timeline: active {activeText}, waiting {waitingText}, no agent {noAgentText}"
+msgstr "Timeline: active {activeText}, waiting {waitingText}, no agent {noAgentText}"
+
 #: src/renderer/components/dialogs/completed-tasks/useCompletedColumns.tsx
 msgctxt "column header"
 msgid "Title"
@@ -3175,6 +3255,25 @@ msgstr "View options"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View pull request #{prNumber}"
 msgstr "View pull request #{prNumber}"
+
+#: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
+msgid "Waited {lengthText} on you, {fromText} to {toText}"
+msgstr "Waited {lengthText} on you, {fromText} to {toText}"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Waiting"
+msgstr "Waiting"
+
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task metric"
+msgid "Waiting"
+msgstr "Waiting"
+
+#: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
+msgctxt "route timeline legend"
+msgid "Waiting {waitingText}"
+msgstr "Waiting {waitingText}"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "What a task's first agent opens on; a workflow task needs the Workflow variable to run on its own."
