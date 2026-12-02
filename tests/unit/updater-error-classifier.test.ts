@@ -28,6 +28,7 @@ import {
   isAuthorizationRefusedError,
   isAuthorizationCanceledError,
   isReadOnlyVolumeError,
+  isNoSpaceError,
   isPackageManagerMissingError,
   isSudoFallbackFailure,
   probeSudoElevation,
@@ -652,6 +653,48 @@ describe('isReadOnlyVolumeError', () => {
     expect(isTransientUpdaterError(error)).toBe(false);
     expect(hasTransientNetworkCause(error)).toBe(false);
     expect(isElevationDeniedError(error)).toBe(false);
+  });
+});
+
+/**
+ * DESKTOP-6P's shape: Squirrel.Mac's `ditto` out of room while unpacking into
+ * ShipIt's cache, then the zip it could no longer read. The home directory and
+ * the staging folder are placeholders. The apostrophe is ditto's own, kept as data.
+ */
+const DESKTOP_6P_MESSAGE = [
+  'ditto: /Users/dev/Library/Caches/com.kangentic.app.ShipIt/update.4kPqZ2/Kangentic.app/Contents/Frameworks/',
+  'Electron Framework.framework/Versions/A/Electron Framework: No space left on device\n',
+  'ditto: Couldn’t read pkzip signature.',
+].join('');
+
+describe('isNoSpaceError', () => {
+  it('matches Squirrel.Mac\'s ditto message, which has no code', () => {
+    const error = makeError({ message: DESKTOP_6P_MESSAGE });
+    expect((error as NodeJS.ErrnoException).code).toBeUndefined();
+    expect(isNoSpaceError(error)).toBe(true);
+  });
+
+  it('matches a Node write that ran out of room, whatever its message says', () => {
+    expect(isNoSpaceError(makeError({ code: 'ENOSPC', message: 'write failed' }))).toBe(true);
+  });
+
+  it.each([
+    ['a read-only volume', DESKTOP_1A_MESSAGE],
+    ['EAGAIN', DESKTOP_1B_MESSAGE],
+    ['a refused signature', DESKTOP_2R_MESSAGE],
+    ['an empty message', ''],
+  ])('does not claim %s', (_label, message) => {
+    expect(isNoSpaceError(makeError({ message }))).toBe(false);
+  });
+
+  it('is not claimed by the classifiers that run before it', () => {
+    const error = makeError({ message: DESKTOP_6P_MESSAGE });
+    expect(isTransientUpdaterError(error)).toBe(false);
+    expect(hasTransientNetworkCause(error)).toBe(false);
+    expect(isElevationDeniedError(error)).toBe(false);
+    expect(isAuthorizationRefusedError(error)).toBe(false);
+    expect(isReadOnlyVolumeError(error)).toBe(false);
+    expect(isTransientUpdaterError(makeError({ code: 'ENOSPC', message: 'write failed' }))).toBe(false);
   });
 });
 

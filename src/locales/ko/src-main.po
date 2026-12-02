@@ -205,6 +205,11 @@ msgstr "Kangentic을 계속 업데이트하려면 다시 다운로드하세요."
 msgid "Free system memory (commit) at the time: {remainingMb} MB."
 msgstr "당시 사용 가능한 시스템 메모리(커밋): {remainingMb} MB."
 
+#: src/main/updater.ts
+#, fuzzy
+msgid "Free up disk space to install this update."
+msgstr "이 업데이트를 설치하려면 디스크 공간을 확보하세요."
+
 #: src/main/boards/adapters/gitlab/oauth.ts
 #, fuzzy
 msgctxt "GitLab sign-in browser page"

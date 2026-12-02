@@ -189,6 +189,11 @@ msgstr "请重新下载 Kangentic 以保持更新。"
 msgid "Free system memory (commit) at the time: {remainingMb} MB."
 msgstr "当时空闲系统内存（提交量）：{remainingMb} MB。"
 
+#: src/main/updater.ts
+#, fuzzy
+msgid "Free up disk space to install this update."
+msgstr "请释放磁盘空间以安装此更新。"
+
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab sign-in browser page"
 msgid "GitLab sign-in did not finish. Return to Kangentic to try again."

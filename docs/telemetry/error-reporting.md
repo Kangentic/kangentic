@@ -953,7 +953,10 @@ in one Sentry org, one triage surface.
     - `system`: `summarize`, `branch_list`, `open_path_rejected`, `notification_task_title`,
       `notification_workflow_title`. A `branch_list` that git refused as dubious ownership sends
       nothing: the handler rejects with git's own refusal as a `RefusalError`, and the base
-      branch picker shows it in place of an empty list.
+      branch picker shows it in place of an empty list. A remote project's `branch_list` that
+      git answers `not a git repository` sends nothing either: the folder on the host is a plain
+      folder, which `isProjectGitRepo` cannot see from here, and the picker opens empty as a
+      local folder with no `.git` does (DESKTOP-67). A local project still reports it.
     - `task_branch`: `carry_changes`, `base_branch_write`
     - `task_cleanup`: `leftover_reap`, `leftover_report_send`, `wsl_distros_read`,
       `annotation_draft_remove`, `worktree_cleanup`, `done_worktree_delete`
@@ -2744,6 +2747,22 @@ this".
 
   The pattern matches Squirrel's opening sentence only. Squirrel appends a recovery suggestion
   naming Downloads, macOS Sierra and a GitHub issue URL, none of which identifies the condition.
+- **A full disk is counted, not reported, and the user hears about it.**
+  `isNoSpaceError` (`src/main/updater.ts`) matches `No space left on device` in the message, the
+  form Squirrel.Mac's `ditto` gives when it cannot unpack a downloaded update into ShipIt's cache
+  (DESKTOP-6P), or `code: 'ENOSPC'`, the form a Node write on the download path gives. It sits
+  beside the read-only gate, below `trackEvent`. A full disk is the host's condition, like the
+  disk-full Windows installs (DESKTOP-6D, 6F, 6G), but here the app was left offering a Restart to
+  update that did nothing, so the gate sets the status to `blocked` with a sentence asking for
+  disk space.
+
+  Unlike a read-only volume, a full disk can clear, so the block ends by itself. Each scheduled
+  check that finds the same version hands the cached update to Squirrel again. On a Mac that
+  unpacks at download time (Automatic updates on), the block ends when Electron's own updater
+  reports the update unpacked. Everywhere else it ends at the next finished download. One episode
+  is one count: while the status is blocked for disk space, a repeat of the error returns above
+  `trackEvent`. That catches electron-updater dispatching one Squirrel failure twice, and each
+  retry that finds the disk still full.
 - **A refused update signature is still reported, as one issue, and a modified copy's user hears
   about it.**
   `isSignatureRequirementError` (`src/main/updater.ts`) matches `code failed to satisfy specified
@@ -2779,7 +2798,7 @@ this".
   filed two events from two clicks 3 seconds apart on one Arch install. This is not
   `isElevationDeniedError`, because no prompt was shown and nothing was declined.
 
-  It sets the status to `blocked` through `notifyUpdateBlocked`, as the two macOS cases and the
+  It sets the status to `blocked` through `notifyUpdateBlocked`, as the macOS cases, the full disk and the
   sudo fallback below do, so two clicks leave one blocked state. The page header shows the error
   text word for word, with a link to the release page and no other advice. The fix depends on how the package got there, and the event cannot say
   which tool unpacked it. Because the pattern hand-matches a third-party string,
@@ -2841,7 +2860,7 @@ this".
   guard and cannot: Squirrel.Mac is compiled into Electron and the EAGAIN text is macOS
   localization, so neither string has a source on disk to assert against. A reword would cost a
   rediscovery, not a silent regression, since the issue would simply reappear.
-- **Reading `app_error` / `source: updater`: the count is not every updater failure.** The six
+- **Reading `app_error` / `source: updater`: the count is not every updater failure.** The
   suppressions above are not uniform about it, and the split is older than any of them.
   `isTransientUpdaterError` gates ABOVE `trackEvent`, so the classes it catches (a raw
   `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN`, `ENOTFOUND`, `ENETUNREACH`, `EPIPE`, an `HTTP_ERROR_5xx`

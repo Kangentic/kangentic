@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { app, BrowserWindow, ipcMain, net, powerMonitor } from 'electron';
+import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, ipcMain, net, powerMonitor } from 'electron';
 import { autoUpdater, type Logger } from 'electron-updater';
 import { msg } from '@lingui/core/runtime-macro';
 import { IPC } from '../shared/ipc-channels';
@@ -14,6 +14,7 @@ import { createChokepointReporter, errorCodeOf, errorNameOf, firstFrameOf, markR
 import { translateText } from './i18n/main-i18n';
 import { normalizeReleaseNotes } from './updater-release-notes';
 import { execFileAsync, execRunFailureOf, type ExecFailureKind } from './utility-process/off-main-exec';
+import { GIT_NO_SPACE } from './git/git-command-error';
 import {
   bundlePathFromExecutable,
   readRunningAppSigning,
@@ -77,6 +78,43 @@ let checkInFlight: Promise<void> | null = null;
 let lastCheckSettledAt = 0;
 /** Restart to update's wait for working agents. */
 let restartWaiter: RestartWaiter | null = null;
+/**
+ * The status is `blocked` because the disk was full (DESKTOP-6P). Unlike every
+ * other block, this one can clear, so it also says how the block ends.
+ *
+ * - Each scheduled check that finds the same version runs `downloadUpdate()`
+ *   again. The zip is in the cache, so that re-runs MacUpdater's handoff: a new
+ *   proxy, and with Automatic updates on, Squirrel's unpack (`ditto`) again. A
+ *   download that never finished (a Node ENOSPC on Windows or Linux) is not
+ *   `updateDownloaded`, so the check downloads it through the normal path.
+ * - On macOS with `autoInstallOnAppQuit` on, electron-updater's
+ *   `update-downloaded` fires BEFORE Squirrel unpacks, so it ends nothing. The
+ *   block ends on Electron's own `update-downloaded`, which means Squirrel has
+ *   the update unpacked and MacUpdater's `quitAndInstall` will install it.
+ * - Anywhere else, electron-updater's `update-downloaded` ends it. With the
+ *   setting off, a Mac unpacks on the Restart to update click, and a click that
+ *   fails again blocks again. On Windows and Linux the download was the step
+ *   that failed.
+ *
+ * Squirrel.Mac takes a second `checkForUpdates()` in the same process: Electron's
+ * updates tutorial runs it on an interval. The "A new update" toast is once per
+ * version (`newUpdateToastDecision`), so `ready` coming back does not toast again.
+ *
+ * The flag is true only while the status is `blocked`: `blocked` is not a check
+ * phase, so no check or download moves the status off it, and the moves that do
+ * (`notifyUpdateBlocked`, a finished download) clear the flag. The error
+ * handler's repeat guard relies on that.
+ *
+ * Known gap: a Restart to update click in the seconds before the first unpack
+ * fails leaves MacUpdater's `update-downloaded` listener in place (it uses `on`),
+ * so a later successful unpack installs with no second click and no agent wait.
+ */
+let blockedForDiskSpace = false;
+
+/** True when MacUpdater hands each download to Squirrel at once, so the unpack follows its `update-downloaded`. */
+function squirrelUnpacksOnDownload(): boolean {
+  return process.platform === 'darwin' && autoUpdater.autoInstallOnAppQuit;
+}
 
 /** @internal Exported for testing. */
 export function getUpdateStatus(): UpdateStatus {
@@ -424,6 +462,26 @@ export function isReadOnlyVolumeError(error: Error): boolean {
   return READ_ONLY_VOLUME_PATTERN.test(error.message ?? '');
 }
 
+/**
+ * True when an update could not be written or unpacked because the disk is full.
+ *
+ * DESKTOP-6P: Squirrel.Mac's `ditto` failed with `No space left on device`
+ * while unpacking a downloaded update into ShipIt's cache, then `Couldn't read
+ * pkzip signature`. It is the host's condition, not a defect, like the
+ * disk-full Windows installs behind DESKTOP-6D, 6F and 6G. It differs from them
+ * because the app is left offering Restart to update, which cannot work, so the
+ * user is told (`notifyUpdateBlocked`).
+ *
+ * Message-only for Squirrel's form, for the reason isReadOnlyVolumeError gives:
+ * MacUpdater forwards it with no code and no stack. It is the OS's ENOSPC text,
+ * which git prints too, so the pattern is git's `GIT_NO_SPACE`. A Node write on the
+ * Windows or Linux download path carries `code: 'ENOSPC'` instead. Unanchored
+ * for the reason benign-renderer-errors.ts documents.
+ */
+export function isNoSpaceError(error: Error): boolean {
+  return (error as NodeJS.ErrnoException).code === 'ENOSPC' || GIT_NO_SPACE.test(error.message ?? '');
+}
+
 /** Squirrel.Mac's errSecCSReqFailed text, the half of its message that names the condition. */
 const SIGNATURE_REQUIREMENT_PATTERN = /code failed to satisfy specified code requirement/;
 
@@ -755,6 +813,12 @@ const NO_GRAPHICAL_ELEVATION_MESSAGE = msg`No graphical password prompt, such as
  */
 const AUTHORIZATION_DENIED_MESSAGE = msg`macOS needs an administrator to install this update.`;
 
+/**
+ * The body for an update the disk had no room for (DESKTOP-6P). It names the
+ * one move that clears it; the next check tries again (`blockedForDiskSpace`).
+ */
+const NO_DISK_SPACE_MESSAGE = msg`Free up disk space to install this update.`;
+
 /** What a blocked install offers beside its message. */
 interface BlockedRemedy {
   installCommand?: string;
@@ -773,6 +837,8 @@ interface BlockedRemedy {
  */
 function notifyUpdateBlocked(message: LocalizedText, remedy: BlockedRemedy = {}): void {
   restartWaiter?.cancel();
+  // The latest cause is the one shown; the disk-space gate sets its flag after this call.
+  blockedForDiskSpace = false;
   setStatus({
     phase: 'blocked',
     waitingAgentCount: undefined,
@@ -995,6 +1061,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   runningAppSigning = null;
   updateDownloaded = false;
   downloadedFile = null;
+  blockedForDiskSpace = false;
   restartWaiter?.cancel();
   restartWaiter = null;
 
@@ -1092,7 +1159,19 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     // again would hit the cache and fire update-downloaded, which would put a
     // blocked install back on Restart to update (and repeat its Squirrel
     // handoff) every 15 minutes. Leave the status as it is.
-    if (updateDownloaded && info.version === status.version) return;
+    if (updateDownloaded && info.version === status.version) {
+      // Except a block for disk space, which can clear: hand the cached zip to
+      // Squirrel again (`blockedForDiskSpace` says how that ends). One try per
+      // check, so a disk that is still full costs one unpack per 15 minutes.
+      if (blockedForDiskSpace) {
+        console.log('[UPDATER] Retrying an update the disk had no room for.');
+        autoUpdater.downloadUpdate().catch(() => {
+          // report-ok: electron-updater dispatched this rejection as an `error`
+          // event before rejecting, and the error handler below classifies it.
+        });
+      }
+      return;
+    }
     console.log('[UPDATER] Update available, downloading...');
     const phaseBeforeDownload = status.phase;
     if (CHECK_PHASES.has(phaseBeforeDownload)) {
@@ -1118,8 +1197,12 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     updateDownloaded = true;
     downloadedFile = info.downloadedFile ?? null;
     // The same version again keeps a blocked install blocked: nothing about
-    // the reason changed.
-    if (status.phase === 'blocked' && info.version === status.version) return;
+    // the reason changed. A block for disk space ends here unless Squirrel is
+    // unpacking now, in which case Electron's own update-downloaded ends it.
+    if (status.phase === 'blocked' && info.version === status.version) {
+      if (!blockedForDiskSpace || squirrelUnpacksOnDownload()) return;
+    }
+    blockedForDiskSpace = false;
     setStatus({
       // A newer release landing during the wait keeps waiting, on the newer version.
       phase: status.phase === 'waiting' ? 'waiting' : 'ready',
@@ -1129,6 +1212,19 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
       blocked: undefined,
     });
   });
+
+  // Squirrel.Mac unpacked the update, so Restart to update will install it. The
+  // one success signal for a block for disk space when the unpack runs at
+  // download time (see `blockedForDiskSpace`). Electron's native updater only
+  // works on macOS.
+  if (process.platform === 'darwin') {
+    nativeAutoUpdater.on('update-downloaded', () => {
+      if (!blockedForDiskSpace || status.phase !== 'blocked') return;
+      console.log('[UPDATER] Squirrel unpacked the update the disk had no room for.');
+      blockedForDiskSpace = false;
+      setStatus({ phase: 'ready', blocked: undefined });
+    });
+  }
 
   /** `name:code` of each structural updater failure reported since this init. */
   const reportedUpdaterErrors = new Set<string>();
@@ -1152,14 +1248,14 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
     markReported(error);
   };
 
-  // Log every error. Surface five to the user: the read-only volume
-  // (DESKTOP-1A), a copy whose signature no release satisfies (DESKTOP-2R),
-  // a macOS install whose administrator prompt was denied (DESKTOP-4M), a .deb
-  // install with no package manager (DESKTOP-R), and a Linux host whose only
-  // elevator is a sudo that cannot prompt (DESKTOP-44). Each repeats on every
-  // attempt and would otherwise leave an install frozen on its version with no
-  // explanation. Everything else stays invisible, because there is nothing the
-  // user could do about it.
+  // Log every error. Surface six to the user: the read-only volume
+  // (DESKTOP-1A), a full disk (DESKTOP-6P), a copy whose signature no release
+  // satisfies (DESKTOP-2R), a macOS install whose administrator prompt was
+  // denied (DESKTOP-4M), a .deb install with no package manager (DESKTOP-R),
+  // and a Linux host whose only elevator is a sudo that cannot prompt
+  // (DESKTOP-44). Each repeats on every attempt and would otherwise leave an
+  // install frozen on its version with no explanation. Everything else stays
+  // invisible, because there is nothing the user could do about it.
   //
   // Skip analytics during retry to avoid double-counting transient failures
   // that resolve on second attempt. Then filter the classes that are real but
@@ -1191,6 +1287,14 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
       const errorCode = (error as NodeJS.ErrnoException).code;
       console.log('[UPDATER] Suppressing transient error telemetry:',
         errorCode ?? errorPreview);
+      return;
+    }
+    // A full disk the gate below already counted, met again: electron-updater
+    // dispatches one Squirrel failure twice (MacUpdater's re-emit, then the
+    // download's rejection), and each scheduled retry meets it while the disk
+    // stays full. Above trackEvent on purpose, so one episode is one count.
+    if (blockedForDiskSpace && isNoSpaceError(error)) {
+      console.log('[UPDATER] Full disk again, already counted:', errorPreview);
       return;
     }
     trackEvent('app_error', {
@@ -1241,6 +1345,18 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
       console.log('[UPDATER] Counting but not reporting a read-only volume:',
         errorPreview);
       notifyUpdateBlocked(READ_ONLY_VOLUME_MESSAGE);
+      return;
+    }
+    // A full disk (DESKTOP-6P): Squirrel.Mac's unpack, or a Node write while
+    // downloading. The host's condition, so counted and never filed, and told,
+    // because Restart to update cannot work until space is freed. Unlike the
+    // read-only volume it can clear, so the block carries how it ends
+    // (`blockedForDiskSpace`). Same position as the gates above.
+    if (isNoSpaceError(error)) {
+      console.log('[UPDATER] Counting but not reporting a full disk:',
+        errorPreview);
+      notifyUpdateBlocked(NO_DISK_SPACE_MESSAGE);
+      blockedForDiskSpace = true;
       return;
     }
     // Squirrel refused the download because its signature does not satisfy this
