@@ -87,6 +87,70 @@ async function launchWithState(preConfigScript: string): Promise<{ browser: Brow
   return { browser, page };
 }
 
+interface SeededBackgroundJob {
+  job: string;
+  calls: number;
+  /** Calls that reported usage; 0 means the agent reported none. */
+  reportedCalls: number;
+  /** null: not reported. */
+  costUsd: number | null;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/**
+ * Replaces the Background figures of the mock's default dashboard payload for this page, so a
+ * test can seed jobs the default fixture lacks (a reported zero, nothing at all) without editing
+ * the shared fixture. Wraps the mock's own getDashboardStats, so everything else stays default.
+ * Call before the dashboard fetches (before openDashboard / a period click).
+ */
+async function seedBackgroundJobs(page: Page, seeded: SeededBackgroundJob[]): Promise<void> {
+  await page.evaluate((jobRows) => {
+    interface Totals {
+      calls: number; failedCalls: number; reportedCalls: number; inputTokens: number;
+      cacheCreationInputTokens: number; cacheReadInputTokens: number; outputTokens: number;
+      costUsd: number | null; durationMs: number;
+    }
+    const usage = (window as unknown as {
+      electronAPI: { usage: { getDashboardStats: (...args: unknown[]) => Promise<{ background: unknown }> } };
+    }).electronAPI.usage;
+    const original = usage.getDashboardStats.bind(usage);
+    const now = new Date();
+    const dayStartMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    usage.getDashboardStats = async (...args: unknown[]) => {
+      const stats = await original(...args);
+      const byJob = jobRows.map((row) => ({
+        job: row.job,
+        models: [{ agent: 'claude', modelId: 'claude-haiku-5-5', calls: row.calls }],
+        calls: row.calls,
+        failedCalls: 0,
+        reportedCalls: row.reportedCalls,
+        inputTokens: row.inputTokens,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 0,
+        outputTokens: row.outputTokens,
+        costUsd: row.costUsd,
+        durationMs: 1000,
+      }));
+      const totals: Totals = {
+        calls: 0, failedCalls: 0, reportedCalls: 0, inputTokens: 0, cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 0, outputTokens: 0, costUsd: null, durationMs: 0,
+      };
+      for (const row of byJob) {
+        totals.calls += row.calls;
+        totals.reportedCalls += row.reportedCalls;
+        totals.inputTokens += row.inputTokens;
+        totals.outputTokens += row.outputTokens;
+        totals.durationMs += row.durationMs;
+        if (row.costUsd !== null) totals.costUsd = (totals.costUsd ?? 0) + row.costUsd;
+      }
+      const byDay = byJob.map((row) => ({ dayStartMs, ...row, models: row.models }));
+      stats.background = { totals, byJob, byDay };
+      return stats;
+    };
+  }, seeded);
+}
+
 async function openDashboard(page: Page): Promise<void> {
   await page.locator('[data-testid="usage-stats-button"]').click();
   await page.locator('[data-testid="stats-page"]').waitFor({ state: 'visible', timeout: 10000 });
@@ -761,17 +825,48 @@ test.describe('usage dashboard', () => {
       await expect(page.locator('[data-testid="background-total-value"]')).toHaveText('$0.25', { timeout: 10000 });
       await expect(total).toContainText('32 calls');
       await expect(total).toContainText('91k tokens');
+
+      // The header's explanation is the info icon's tip, not a line of text.
+      const card = page.locator('[data-testid="background-card"]');
+      await expect(card).not.toContainText('Headless agent calls');
+      await expect(page.locator('[data-testid="background-card-about"]'))
+        .toHaveAccessibleDescription('Headless agent calls Kangentic makes for you, kept out of the totals above');
+
+      // Jobs rank largest first in Cost, the unreported one last, and Git
+      // drafts, with no calls in the range, is left out.
+      const legendJobs = () => page.locator('[data-testid="background-legend"] > [data-testid^="background-job-"]')
+        .evaluateAll((entries) => entries.map((entry) => entry.getAttribute('data-testid')));
+      await expect.poll(legendJobs).toEqual([
+        'background-job-task_summary',
+        'background-job-condition_check',
+        'background-job-task_title',
+        'background-job-workflow_step',
+        'background-job-terminal_name',
+      ]);
+      await expect(page.locator('[data-testid="background-job-git_draft"]')).toHaveCount(0);
+      // One band per job that reported usage: none for Terminal names.
+      await expect(page.locator('[data-testid^="background-band-"]')).toHaveCount(4);
+      await expect(page.locator('[data-testid="background-band-terminal_name"]')).toHaveCount(0);
+
+      // Band widths are each job's share of the metric, not a constant. Only
+      // the two large bands are compared: the 3px floor and the 2px gaps
+      // distort a sliver. Task summaries $0.15 against Condition checks $0.07.
+      const bandWidth = (job: string) => page.locator(`[data-testid="background-band-${job}"]`)
+        .evaluate((element) => element.getBoundingClientRect().width);
+      await expect.poll(async () => (await bandWidth('task_summary')) / (await bandWidth('condition_check')))
+        .toBeCloseTo(0.15 / 0.07, 1);
+
+      // The entry shows the value; calls and model are in its tip.
       const checks = page.locator('[data-testid="background-job-condition_check"]');
-      await expect(checks).toContainText('$0.07');
-      await expect(checks).toContainText('21 calls');
-      await expect(checks).toContainText('Haiku 5.5');
+      await expect(page.locator('[data-testid="background-job-condition_check-value"]')).toHaveText('$0.07');
+      expect(await checks.getAttribute('aria-description')).toContain('Condition checks, Haiku 5.5. 21 calls.');
       // An agent that reports no usage: a dash, never $0.00, with its default
       // model named and the reason in the tooltip rather than on the value.
       const names = page.locator('[data-testid="background-job-terminal_name"]');
       await expect(page.locator('[data-testid="background-job-terminal_name-value"]')).toHaveText('-');
-      await expect(names).toContainText('2 calls');
-      await expect(names).toContainText('Codex default');
-      expect(await names.getAttribute('aria-description')).toContain('Codex reported no usage');
+      const namesTip = await names.getAttribute('aria-description');
+      expect(namesTip).toContain('Terminal names, Codex default. 2 calls.');
+      expect(namesTip).toContain('Codex reported no usage');
 
       // Kept apart: the session tiles are the mock's own session figures.
       await expect(page.locator('[data-testid="kpi-cost-value"]')).toContainText('$12.34');
@@ -791,6 +886,153 @@ test.describe('usage dashboard', () => {
       // (25,000 + 540) + (19,000 + 400) fresh input plus output.
       await expect(page.locator('[data-testid="background-job-condition_check-value"]')).toHaveText('44.9k');
       await expect(page.locator('[data-testid="background-job-terminal_name-value"]')).toHaveText('-');
+      // The toggle re-ranks: Condition checks leads on tokens.
+      await expect.poll(legendJobs).toEqual([
+        'background-job-condition_check',
+        'background-job-task_summary',
+        'background-job-workflow_step',
+        'background-job-task_title',
+        'background-job-terminal_name',
+      ]);
+      // The bands follow the Tokens values too: (32,000 + 3,000) against
+      // (25,000 + 540) + (19,000 + 400).
+      await expect.poll(async () => (await bandWidth('task_summary')) / (await bandWidth('condition_check')))
+        .toBeCloseTo(35000 / 44940, 1);
+
+      // At the default width the legend is one line, so the narrow check
+      // below cannot pass vacuously.
+      await expect(page.locator('[data-testid="background-legend"]')).toHaveAttribute('data-legend-columns', '5');
+
+      // A narrow card: the legend that no longer fits one line turns into
+      // columns instead of wrapping, and every entry stays inside the card.
+      await page.setViewportSize({ width: 700, height: 800 });
+      await expect.poll(() => page.locator('[data-testid="background-legend"]').getAttribute('data-legend-columns'))
+        .not.toBe('5');
+      const columns = Number(await page.locator('[data-testid="background-legend"]').getAttribute('data-legend-columns'));
+      expect(columns).toBeGreaterThan(1);
+      const overflow = await card.evaluate((cardElement) => {
+        const cardBox = cardElement.getBoundingClientRect();
+        return Array.from(cardElement.querySelectorAll('[data-testid="background-legend"] > *'), (entry) => {
+          const box = entry.getBoundingClientRect();
+          return Math.max(0, box.right - cardBox.right, cardBox.left - box.left);
+        });
+      });
+      for (const pixels of overflow) expect(pixels).toBeLessThan(1);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a job that reported exactly zero has no band and a hollow swatch, apart from reported and unreported jobs', async () => {
+    const { browser, page } = await launchWithState(twoProjectPreConfig());
+    try {
+      await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+      await seedBackgroundJobs(page, [
+        { job: 'task_summary', calls: 2, reportedCalls: 2, costUsd: 0.15, inputTokens: 32000, outputTokens: 3000 },
+        { job: 'workflow_step', calls: 4, reportedCalls: 4, costUsd: 0.05, inputTokens: 8000, outputTokens: 180 },
+        // Reported, and the report was $0.00: calls made, nothing to draw.
+        { job: 'condition_check', calls: 3, reportedCalls: 3, costUsd: 0, inputTokens: 100, outputTokens: 10 },
+        // Reported nothing at all.
+        { job: 'terminal_name', calls: 2, reportedCalls: 0, costUsd: null, inputTokens: 0, outputTokens: 0 },
+      ]);
+      await openDashboard(page);
+      await page.locator('[data-testid="stats-period-group"] button:has-text("This Week")').click();
+
+      await expect(page.locator('[data-testid="background-job-task_summary-value"]')).toHaveText('$0.15', { timeout: 10000 });
+      // The zero job shows $0.00 in the legend but has no band, not a sliver.
+      await expect(page.locator('[data-testid="background-job-condition_check-value"]')).toHaveText('$0.00');
+      await expect(page.locator('[data-testid="background-band-condition_check"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="background-band-terminal_name"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid^="background-band-"]')).toHaveCount(2);
+
+      const swatch = (job: string) => page.locator(`[data-testid="background-job-${job}-swatch"]`);
+      // A job with a band has a solid swatch in its chart color.
+      await expect(swatch('task_summary')).toHaveClass(/bg-chart-3/);
+      await expect(swatch('task_summary')).not.toHaveClass(/border-fg-faint/);
+      await expect(swatch('workflow_step')).toHaveClass(/bg-chart-2/);
+      // A reported zero and an unreported job are both hollow: no band, no fill.
+      for (const job of ['condition_check', 'terminal_name']) {
+        await expect(swatch(job)).toHaveClass(/border-fg-faint/);
+        await expect(swatch(job)).not.toHaveClass(/bg-chart-/);
+      }
+      await expect(page.locator('[data-testid="background-job-terminal_name-value"]')).toHaveText('-');
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('with every called job unreported or zero the lane is one empty track', async () => {
+    const { browser, page } = await launchWithState(twoProjectPreConfig());
+    try {
+      await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+      await seedBackgroundJobs(page, [
+        { job: 'condition_check', calls: 3, reportedCalls: 3, costUsd: 0, inputTokens: 100, outputTokens: 10 },
+        { job: 'terminal_name', calls: 2, reportedCalls: 0, costUsd: null, inputTokens: 0, outputTokens: 0 },
+      ]);
+      await openDashboard(page);
+      await page.locator('[data-testid="stats-period-group"] button:has-text("This Week")').click();
+
+      await expect(page.locator('[data-testid="background-job-condition_check-value"]')).toHaveText('$0.00', { timeout: 10000 });
+      const lane = page.locator('[data-testid="background-lane"]');
+      await expect(lane).toBeVisible();
+      await expect(page.locator('[data-testid^="background-band-"]')).toHaveCount(0);
+      await expect(lane.locator('> *')).toHaveCount(1);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('the legend re-measures when the Cost/Tokens toggle changes its text, with no resize', async () => {
+    const { browser, page } = await launchWithState(twoProjectPreConfig());
+    try {
+      await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+      await openDashboard(page);
+      await page.locator('[data-testid="stats-period-group"] button:has-text("This Week")').click();
+
+      const legend = page.locator('[data-testid="background-legend"]');
+      // One line's width (entries plus 20px gaps) and the box it must fit.
+      const measure = () => legend.evaluate((element) => {
+        const widths = Array.from(element.children, (entry) => (entry as HTMLElement).offsetWidth);
+        return {
+          oneLine: widths.reduce((sum, width) => sum + width, 0) + 20 * (widths.length - 1),
+          boxWidth: element.clientWidth,
+        };
+      });
+
+      await expect(page.locator('[data-testid="background-job-task_summary-value"]')).toHaveText('$0.15', { timeout: 10000 });
+      const cost = await measure();
+      await page.locator('[data-testid="stats-metric-group"] button:has-text("Tokens")').click();
+      await expect(page.locator('[data-testid="background-job-task_summary-value"]')).toHaveText('35k');
+      const tokens = await measure();
+      await page.locator('[data-testid="stats-metric-group"] button:has-text("Cost")').click();
+      await expect(page.locator('[data-testid="background-job-task_summary-value"]')).toHaveText('$0.15');
+
+      // The two metrics' entries must differ enough to put a box width between them.
+      expect(Math.abs(cost.oneLine - tokens.oneLine)).toBeGreaterThan(8);
+      const costFits = cost.oneLine < tokens.oneLine;
+      const target = Math.floor((cost.oneLine + tokens.oneLine) / 2);
+      // The legend's box is the viewport less a constant while the card keeps its Total
+      // beside the lane, so carry the offset measured at the launch width.
+      const viewportWidth = 1920;
+      await page.setViewportSize({ width: viewportWidth - cost.boxWidth + target, height: 800 });
+      await expect.poll(async () => (await measure()).boxWidth).toBe(target);
+
+      // At this width one metric's text fits one line and the other's needs columns.
+      const columnsNow = () => legend.getAttribute('data-legend-columns');
+      const pick = (metric: 'cost' | 'tokens') => page.locator(
+        `[data-testid="stats-metric-group"] button:has-text("${metric === 'cost' ? 'Cost' : 'Tokens'}")`,
+      ).click();
+      const expectLayout = async (fitsOneLine: boolean) => {
+        if (fitsOneLine) await expect.poll(columnsNow).toBe('5');
+        else await expect.poll(columnsNow).not.toBe('5');
+        expect((await measure()).boxWidth).toBe(target);
+      };
+      // Cost is showing. Toggling re-lays the legend with the box unchanged, both ways.
+      await expectLayout(costFits);
+      await pick('tokens');
+      await expectLayout(!costFits);
+      await pick('cost');
+      await expectLayout(costFits);
     } finally {
       await browser.close();
     }

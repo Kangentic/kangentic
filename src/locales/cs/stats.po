@@ -77,6 +77,16 @@ msgstr "Nový vstup {freshInput}, výstup {output}, zápis do mezipaměti {cache
 msgid "{freshInputText} in / {outputText} out"
 msgstr "{freshInputText} vstup / {outputText} výstup"
 
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}, {modelLine}."
+msgstr "{jobName}, {modelLine}."
+
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}."
+msgstr "{jobName}."
+
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{liveSessionCount} active now"
@@ -146,6 +156,11 @@ msgstr "Tokeny: {tokenCount}"
 #, fuzzy
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} tokenů/h"
+
+#: src/renderer/components/stats/BackgroundCard.tsx
+#, fuzzy
+msgid "About background calls"
+msgstr "O voláních na pozadí"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy

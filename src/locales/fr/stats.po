@@ -77,6 +77,16 @@ msgstr "{freshInput} en entrée non mise en cache, {output} en sortie, {cacheWri
 msgid "{freshInputText} in / {outputText} out"
 msgstr "{freshInputText} en entrée / {outputText} en sortie"
 
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}, {modelLine}."
+msgstr "{jobName}, {modelLine}."
+
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}."
+msgstr "{jobName}."
+
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{liveSessionCount} active now"
@@ -146,6 +156,11 @@ msgstr "{tokenCount} jetons"
 #, fuzzy
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} tokens/h"
+
+#: src/renderer/components/stats/BackgroundCard.tsx
+#, fuzzy
+msgid "About background calls"
+msgstr "À propos des appels en arrière-plan"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy

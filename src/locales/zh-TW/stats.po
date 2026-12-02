@@ -63,6 +63,16 @@ msgstr "新輸入 {freshInput}、輸出 {output}、快取寫入 {cacheWrite}、�
 msgid "{freshInputText} in / {outputText} out"
 msgstr "輸入 {freshInputText} / 輸出 {outputText}"
 
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}, {modelLine}."
+msgstr "{jobName}，{modelLine}。"
+
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}."
+msgstr "{jobName}。"
+
 #: src/renderer/components/stats/KpiTiles.tsx
 msgid "{liveSessionCount} active now"
 msgstr "目前有 {liveSessionCount} 個作用中"
@@ -118,6 +128,11 @@ msgstr "{tokenCount} token"
 #: src/renderer/components/stats/KpiTiles.tsx
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} token/小時"
+
+#: src/renderer/components/stats/BackgroundCard.tsx
+#, fuzzy
+msgid "About background calls"
+msgstr "關於背景呼叫"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 msgid "About these numbers"

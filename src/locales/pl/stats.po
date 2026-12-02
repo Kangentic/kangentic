@@ -77,6 +77,16 @@ msgstr "Nowe wejście: {freshInput}, wyjście: {output}, zapis do pamięci podr�
 msgid "{freshInputText} in / {outputText} out"
 msgstr "{freshInputText} wejścia / {outputText} wyjścia"
 
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}, {modelLine}."
+msgstr "{jobName}, {modelLine}."
+
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}."
+msgstr "{jobName}."
+
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{liveSessionCount} active now"
@@ -146,6 +156,11 @@ msgstr "Tokeny: {tokenCount}"
 #, fuzzy
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} tokenów/h"
+
+#: src/renderer/components/stats/BackgroundCard.tsx
+#, fuzzy
+msgid "About background calls"
+msgstr "Informacje o wywołaniach w tle"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy

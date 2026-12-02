@@ -77,6 +77,16 @@ msgstr "新規入力 {freshInput}、出力 {output}、キャッシュ書き込�
 msgid "{freshInputText} in / {outputText} out"
 msgstr "入力 {freshInputText} / 出力 {outputText}"
 
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}, {modelLine}."
+msgstr "{jobName}、{modelLine}。"
+
+#: src/renderer/components/stats/background-display.ts
+#, fuzzy
+msgid "{jobName}."
+msgstr "{jobName}。"
+
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{liveSessionCount} active now"
@@ -146,6 +156,11 @@ msgstr "{tokenCount} トークン"
 #, fuzzy
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} トークン/時"
+
+#: src/renderer/components/stats/BackgroundCard.tsx
+#, fuzzy
+msgid "About background calls"
+msgstr "バックグラウンド呼び出しについて"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
