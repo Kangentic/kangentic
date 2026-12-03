@@ -1010,7 +1010,8 @@ in one Sentry org, one triage surface.
     `timed_out`, `holders`, `refused`, `platform`, `caller`, `path_class` and `syscall`, below), `preload` (our own windows only),
     `pop_out_load` (tags `kind`, `error_code`), `dictation` (tag `stage`: `download` and `prepare`
     for an engine that failed to get ready, and `finalize` for a stop the worker did not answer
-    within 30 s, Sentry DESKTOP-6T, below), `owner_turn` (the read of whether an
+    within 30 s, reported when the late watch ends and not at the 30 s mark, Sentry DESKTOP-6T,
+    below), `owner_turn` (the read of whether an
     agent's move came in a turn the owner started; the move still runs, as the agent's),
     `carried_owner_turn` (a write, carry or take of a turn a restart cut off, kept as a transcript
     position on its session row; the turn end then reads only its own turn, as before),
@@ -2155,7 +2156,8 @@ in one Sentry org, one triage surface.
   repository, one load reported twice because the read rejects with whichever git child fails
   first. The same function now refuses that too, by git's own refusal (`isNotARepositoryError`),
   so a project on an SSH host refuses on its host's answer: "The project folder is not a git
-  repository.", or the task's worktree folder when the read ran in one. Outside a repository
+  repository.", or the task's worktree folder when the read ran in one. A refusal sends no
+  report. Outside a repository
   `git diff` never prints `fatal: not a git repository`. It falls back to `--no-index` mode,
   prints that mode's usage after a warning or after `error: unknown option` (for `--cached`), and
   exits 129, so `not_a_repository` also matches the `usage: git diff --no-index` line. Kangentic
