@@ -230,15 +230,26 @@ describe('a cold open whose startup sweep kept a process in a Done task\'s workt
     }));
   });
 
+  // On Windows the startup retry counts a no-holder refusal of a folder (`no_holder_seen`), so
+  // these fail on a held file instead, which only the sweep's verdict decides on every platform.
+  function failOnHeldFile(): void {
+    const heldFile = path.join(worktreePath, 'src', 'index.ts');
+    hoisted.removeWithRetry.mockRejectedValue(
+      Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${heldFile}'`), { code: 'EBUSY', syscall: 'unlink', path: heldFile }),
+    );
+  }
+
   it('still reports it when the sweep stopped everything it found', async () => {
+    failOnHeldFile();
     await coldOpenWhoseSweepLeft([devServer('stopped')]);
 
     const reports = worktreeRemovalReports();
     expect(reports).toHaveLength(1);
-    expect(reports[0][1]).toMatchObject({ caller: 'startup_retry', syscall: 'rmdir', profile: 'fast' });
+    expect(reports[0][1]).toMatchObject({ caller: 'startup_retry', syscall: 'unlink', profile: 'fast' });
   });
 
   it('still reports it with stopping off, when the sweep scanned nothing', async () => {
+    failOnHeldFile();
     // The owner's choice: with nothing scanned nothing is known, as after a reap that failed.
     await coldOpenWhoseSweepLeft([devServer('kept')], false);
 
