@@ -104,6 +104,8 @@ sources:
     title: PtyHostHandledErrorCode, the codes the host relays
   - resource: src/main/transcription/models/download-model.ts
     title: ModelDownloadUnavailableError
+  - resource: src/main/transcription/transcription-service.ts
+    title: reportFinalizeTimeout, the dictation stop's report at its outcome
   - resource: src/renderer/components/settings/tabs/PrivacyTab.tsx
 ---
 # Error reporting (Sentry)
@@ -1006,7 +1008,9 @@ in one Sentry org, one triage surface.
     `polling` when it could not and a 10 s poll keeps the panel current instead; no path is sent),
     `worktree_removal` (tags `profile`,
     `timed_out`, `holders`, `refused`, `platform`, `caller`, `path_class` and `syscall`, below), `preload` (our own windows only),
-    `pop_out_load` (tags `kind`, `error_code`), `dictation`, `owner_turn` (the read of whether an
+    `pop_out_load` (tags `kind`, `error_code`), `dictation` (tag `stage`: `download` and `prepare`
+    for an engine that failed to get ready, and `finalize` for a stop the worker did not answer
+    within 30 s, Sentry DESKTOP-6T, below), `owner_turn` (the read of whether an
     agent's move came in a turn the owner started; the move still runs, as the agent's),
     `carried_owner_turn` (a write, carry or take of a turn a restart cut off, kept as a transcript
     position on its session row; the turn end then reads only its own turn, as before),
@@ -1667,7 +1671,8 @@ in one Sentry org, one triage surface.
   `[Object]`. The pending list names every job in flight, since the retrieval worker schedules
   nothing itself, but not which one held the loop. For that, the worker runs an event-loop watchdog
   thread (`src/main/utility-process/event-loop-watchdog.ts`, which the pty host runs too, with the
-  `[pty-host]` prefix, for its heartbeat stall). When its heartbeat stops for about
+  `[pty-host]` prefix, for its heartbeat stall, and the dictation worker with `[dictation-worker]`).
+  When its heartbeat stops for about
   5 s, it writes `[retrieval-worker] event loop held 5 s in <step>` straight to stderr, naming the
   innermost `timeSyncWork` span that was running (or `outside any labelled step` when none was), so
   the line is in the stderr tail by the kill, 15 s or later. Every handler's synchronous slice runs inside a
@@ -1696,7 +1701,28 @@ in one Sentry org, one triage surface.
   (`WATCHDOG_NOT_SCHEDULED_REPEAT_MS`) and does not fill the 8 KB stderr tail. The phrase shares no
   words with `event loop held`, so nothing that counts held lines counts it. It has its own count,
   `StderrTail.notScheduledLinesSeen`, which a trim does not lower, read by the retrieval timers
-  above and the pty host's heartbeat stall.
+  above, the pty host's heartbeat stall and the dictation finalize watch below.
+- **A dictation stop the worker does not answer in time reports at its outcome.** Sentry
+  DESKTOP-6T was a stop on a machine under memory pressure that waited out the 30 s
+  `FINALIZE_TIMEOUT_MS` in `src/main/transcription/dictation-client.ts`. The IPC wrap reported the
+  rejection at the threshold, and the user lost the utterance. Now the client rejects the stop at
+  30 s with `DictationTimeoutError` (`FinalizeTimeoutError`) and keeps the request open for
+  `FINALIZE_LATE_WAIT_MS` (90 s) more. The open request keeps the idle recycle off. The stop
+  commits the last live partial, the text the user watched, and with no partial it refuses with a
+  `RefusalError` that the IPC wrap skips. No cancel is sent at the threshold, since one would close
+  the session under a decode that may still finish. When the watch ends, the `dictation` reporter
+  sends one event with `stage: finalize` and `outcome` in the latch key: `late_answer` or
+  `late_error` (the worker answered after the threshold), `worker_exit`, or `no_answer` (nothing
+  by the end, and the session is then cancelled). Dictation turned off or the app quitting during
+  the watch sends nothing, and neither does a remote engine, whose latency is the user's own
+  server. The detail tags are `late_by` (`<15s`, `15-45s`, `45-90s`, answers only),
+  `finalize_step` (the last step the worker named in a `finalize-step` message: `not_started`,
+  `decode`, and the hybrid engine's `final_load_wait`, `final_decode` and `live_fallback`), the
+  engine id, `live_model_kind` and `final_model_kind` (registry kinds, or `none`), `held_for`
+  (from the frames taken in: `<10s`, `10-60s`, `1-5m`, `5m+`), `committed` (`partial`, `none`),
+  and `worker_held` and `worker_not_scheduled` (`yes`, `no`), whether the dictation worker's own
+  event-loop watchdog wrote a held line or a not-scheduled line since the finalize was sent. The
+  worker starts that watchdog first, with the `[dictation-worker]` prefix.
 - **Every failed launch that is reported has one report.** A user whose terminal never starts leaves, and most of
   these failures throw nothing, so `src/main/pty/agent-launch-report.ts` is the one way a launch
   failure reaches Sentry. Each report has a `stage`, and each stage its own error name:

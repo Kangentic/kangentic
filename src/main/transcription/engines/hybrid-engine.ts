@@ -26,7 +26,10 @@ interface HybridSlot {
  * utterance; this bound only bites on a short utterance against a cold disk.
  * It has to leave room for the decode itself inside DictationClient's 30 s
  * FINALIZE_TIMEOUT_MS: a ten-minute hold (the worker's MAX_SESSION_MS) decodes
- * in about 11 s at Parakeet's measured RTF, and 15 + 11 fits.
+ * in about 11 s at Parakeet's measured RTF, and 15 + 11 fits. Past that
+ * threshold the press commits its live text and the client keeps listening for
+ * the late answer (FINALIZE_LATE_WAIT_MS), and its report names this wait as
+ * the `final_load_wait` step when the press was still on it.
  */
 const FINAL_LOAD_WAIT_MS = 15_000;
 
@@ -193,6 +196,7 @@ export class HybridEngine implements TranscriptionEngine {
       // load, or failed to start), so the live text is the committed text and
       // has to be a complete decode of the buffer rather than a partial.
       if (!liveSession) return '';
+      options.onFinalizeStep?.('live_fallback');
       try {
         return await liveSession.finalize();
       } catch {
@@ -210,6 +214,9 @@ export class HybridEngine implements TranscriptionEngine {
       finalize: async (): Promise<string> => {
         if (!final) return liveFallback();
 
+        // Named for a report of a finalize that did not answer in time: a final
+        // slot still loading is the wait main cannot see from outside.
+        options.onFinalizeStep?.('final_load_wait');
         if (liveSession) {
           if (!(await fulfilledWithin(this.finalReady(), FINAL_LOAD_WAIT_MS))) return liveFallback();
         } else {
@@ -237,6 +244,7 @@ export class HybridEngine implements TranscriptionEngine {
         // engine that is about another 0.6s of release-to-insert latency spent
         // on a string that is normally thrown away. Stop it instead.
         liveSession?.cancel();
+        options.onFinalizeStep?.('final_decode');
         try {
           return await finalSession.finalize();
         } catch (error) {

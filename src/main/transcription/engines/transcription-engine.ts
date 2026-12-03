@@ -34,6 +34,15 @@ export class ModelLoadError extends Error {
 }
 
 /**
+ * The step a finalize was on, as a fixed word main can send in a report of a
+ * finalize that did not answer in time (DESKTOP-6T). The worker says `decode`
+ * as it hands the session its finalize; `HybridEngine` then names its own steps:
+ * waiting for the accurate model to load, decoding with it, or committing the
+ * live text instead.
+ */
+export type FinalizeStepName = 'decode' | 'final_load_wait' | 'final_decode' | 'live_fallback';
+
+/**
  * Per-dictation-session creation options. `onPartial` is called repeatedly
  * by streaming engines with the latest (possibly revising) hypothesis; it is
  * safe to revise because the live transcript renders in the popup, not the
@@ -44,6 +53,9 @@ export interface CreateSessionOptions {
   sampleRate: 16000;
   language: string;
   onPartial: (text: string) => void;
+  /** Called as `finalize()` moves between its steps. Optional: only an engine
+   *  with steps worth naming calls it. */
+  onFinalizeStep?: (step: FinalizeStepName) => void;
 }
 
 /**

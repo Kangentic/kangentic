@@ -1568,6 +1568,10 @@ msgstr "Per una lettura di pull request il cui output non è stato leggibile, un
 msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
 msgstr ""
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgid "Foreground"

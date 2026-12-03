@@ -26,7 +26,14 @@
 import type { DictationRemoteEndpoint } from '../../shared/types';
 import { buildEngine } from './engines/engine-build';
 import type { EngineSelection } from './engines/engine-selection';
-import type { ResolvedModel, TranscriptionEngine, TranscriptionEngineSession } from './engines/transcription-engine';
+import type { FinalizeStepName, ResolvedModel, TranscriptionEngine, TranscriptionEngineSession } from './engines/transcription-engine';
+import { startEventLoopWatchdog } from '../utility-process/event-loop-watchdog';
+
+// First, before any engine loads: a finalize that does not answer in time is
+// either a decode that held this worker's loop or an OS that did not run the
+// process at all, and the watchdog's stderr line is what tells main which
+// (DESKTOP-6T). Its thread loads only `node:` built-ins, never sherpa.
+startEventLoopWatchdog({ prefix: '[dictation-worker]' });
 
 /**
  * The wire protocol, exported so `dictation-client.ts` can `import type` it
@@ -109,8 +116,15 @@ export interface ModelLoadFailedMessage {
   type: 'model-load-failed';
   modelId: string;
 }
+/** The step a session's finalize has reached. Sent on its own, with no request
+ *  id, so main can say which step a finalize that did not answer in time was on. */
+export interface FinalizeStepMessage {
+  type: 'finalize-step';
+  dictationSessionId: string;
+  step: FinalizeStepName;
+}
 /** Every message this worker may post back to main. */
-export type WorkerReply = ResultMessage | ErrorMessage | PartialMessage | ModelLoadFailedMessage;
+export type WorkerReply = ResultMessage | ErrorMessage | PartialMessage | ModelLoadFailedMessage | FinalizeStepMessage;
 
 const parentPort = process.parentPort;
 
@@ -317,6 +331,11 @@ async function handleCreateSession(message: CreateSessionMessage): Promise<void>
           post({ type: 'partial', dictationSessionId: message.dictationSessionId, text });
         }
       },
+      onFinalizeStep: (step: FinalizeStepName) => {
+        if (active.has(message.dictationSessionId)) {
+          post({ type: 'finalize-step', dictationSessionId: message.dictationSessionId, step });
+        }
+      },
     });
     // The claim, which is what keeps a superseded engine alive: from here on
     // maybeDisposeEngine sees it in `active`, and finalize/cancel is what
@@ -364,6 +383,7 @@ async function handleFinalize(message: FinalizeMessage): Promise<void> {
     return;
   }
   try {
+    post({ type: 'finalize-step', dictationSessionId: message.dictationSessionId, step: 'decode' });
     const text = await entry.session.finalize();
     post({ type: 'result', id: message.id, text });
   } catch (error) {

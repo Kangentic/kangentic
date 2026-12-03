@@ -1,6 +1,7 @@
 /**
  * Names the step that held a utility process's event loop, for a worker that
- * hangs rather than exits. The retrieval worker and the pty host both run one.
+ * hangs rather than exits. The retrieval worker, the pty host and the dictation
+ * worker each run one.
  *
  * Main kills a retrieval worker that does not answer an interactive call in
  * 15 s (`INTERACTIVE_TIMEOUT_MS`), and the latch report then says which call

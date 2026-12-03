@@ -492,4 +492,54 @@ describe('HybridEngine', () => {
   it('requires at least one slot', () => {
     expect(() => new HybridEngine({ live: null, final: null })).toThrow(/at least/);
   });
+
+  // Sentry DESKTOP-6T: a finalize that does not answer in time is reported with
+  // the step it was on, and only the engine can say which step that is.
+  describe('the finalize steps it names', () => {
+    function optionsWithSteps(): { options: CreateSessionOptions; steps: string[] } {
+      const steps: string[] = [];
+      return { options: { ...makeOptions(), onFinalizeStep: (step) => steps.push(step) }, steps };
+    }
+
+    it('names the wait for the accurate model, then its decode', async () => {
+      const engine = makeHybrid(makeFakeEngine('live text'), makeFakeEngine('final text'));
+      await engine.load(BOTH_MODELS);
+      const { options, steps } = optionsWithSteps();
+
+      await expect(engine.createSession(options).finalize()).resolves.toBe('final text');
+
+      expect(steps).toEqual(['final_load_wait', 'final_decode']);
+    });
+
+    it('names the wait, then the live fallback, when the accurate model is still loading past the bound', async () => {
+      vi.useFakeTimers();
+      try {
+        const final = makeFakeEngine('final text');
+        deferredLoad(final);
+        const engine = makeHybrid(makeFakeEngine('live text'), final);
+        await engine.load(BOTH_MODELS);
+        const { options, steps } = optionsWithSteps();
+
+        const finalizePromise = engine.createSession(options).finalize();
+        await vi.advanceTimersByTimeAsync(FINAL_LOAD_WAIT_MS - 1);
+        expect(steps).toEqual(['final_load_wait']);
+
+        await vi.advanceTimersByTimeAsync(1);
+        await expect(finalizePromise).resolves.toBe('live text');
+        expect(steps).toEqual(['final_load_wait', 'live_fallback']);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('names only the live fallback for an engine with no final slot', async () => {
+      const engine = makeHybrid(makeFakeEngine('live text'), null);
+      await engine.load(BOTH_MODELS);
+      const { options, steps } = optionsWithSteps();
+
+      await expect(engine.createSession(options).finalize()).resolves.toBe('live text');
+
+      expect(steps).toEqual(['live_fallback']);
+    });
+  });
 });

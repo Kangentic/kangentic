@@ -18,10 +18,15 @@ import { EventEmitter } from 'node:events';
  * inspecting real sherpa state.
  */
 
-const { mockBuildEngine } = vi.hoisted(() => ({ mockBuildEngine: vi.fn() }));
+const { mockBuildEngine, mockStartWatchdog } = vi.hoisted(() => ({ mockBuildEngine: vi.fn(), mockStartWatchdog: vi.fn() }));
 
 vi.mock('../../src/main/transcription/engines/engine-build', () => ({
   buildEngine: mockBuildEngine,
+}));
+
+// Replaced so each fresh import does not start a real watchdog thread.
+vi.mock('../../src/main/utility-process/event-loop-watchdog', () => ({
+  startEventLoopWatchdog: mockStartWatchdog,
 }));
 
 type FakeParentPort = EventEmitter & { postMessage: ReturnType<typeof vi.fn> };
@@ -234,6 +239,41 @@ describe('dictation-worker', () => {
     expect(session.dispose).toHaveBeenCalledTimes(1);
     expect(engine.dispose).not.toHaveBeenCalled();
     expect(port.postMessage).toHaveBeenCalledWith({ type: 'result', id: 2, text: 'hello world' });
+  });
+
+  // Sentry DESKTOP-6T: main reports a finalize that did not answer in time with
+  // the step it was on, so the worker names the decode before it starts it,
+  // and passes the engine a way to name its own steps.
+  it('names the decode step before the result, and forwards the engine\'s own steps', async () => {
+    const port = makeFakeParentPort();
+    installParentPort(port);
+    const engine = makeFakeEngine(makeFakeSession('hello world'));
+    mockBuildEngine.mockReturnValue(engine);
+    await importWorker();
+
+    port.emit('message', {
+      data: { type: 'createSession', id: 1, dictationSessionId: 'dictation-1', ...ensureEngineFields('key-a'), sessionOptions: { language: 'en' } },
+    });
+    await flush();
+    const options = engine.createSession.mock.calls[0][0] as { onFinalizeStep: (step: string) => void };
+    options.onFinalizeStep('final_load_wait');
+    port.emit('message', { data: { type: 'finalize', id: 2, dictationSessionId: 'dictation-1' } });
+    await flush();
+
+    const replies = port.postMessage.mock.calls.map((call) => call[0]).filter((reply) => reply.type !== 'result' || reply.id === 2);
+    expect(replies).toEqual([
+      { type: 'finalize-step', dictationSessionId: 'dictation-1', step: 'final_load_wait' },
+      { type: 'finalize-step', dictationSessionId: 'dictation-1', step: 'decode' },
+      { type: 'result', id: 2, text: 'hello world' },
+    ]);
+  });
+
+  it('starts the event-loop watchdog with its own prefix when it loads', async () => {
+    mockStartWatchdog.mockClear();
+    installParentPort(makeFakeParentPort());
+    await importWorker();
+
+    expect(mockStartWatchdog).toHaveBeenCalledExactlyOnceWith({ prefix: '[dictation-worker]' });
   });
 
   it('finalize on an unknown session id (a lost session after a worker restart) reports an error, not empty text', async () => {
