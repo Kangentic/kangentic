@@ -191,7 +191,8 @@ export function BoardDialogs() {
                 {/* The count is non-zero only when the move force-deletes the
                     branch (autoCleanup) AND the commits exist nowhere
                     recoverable, so this is genuine loss: red, worded to say so.
-                    Merged or pushed commits are already excluded upstream. The
+                    Pushed commits, and a branch whose work is already in its
+                    base (a rebase or squash merge), are excluded upstream. The
                     `autoCleanup` guard is redundant with the probe (which zeroes
                     the count when the branch is kept) but keeps the dialog
                     self-consistent: no "will be lost when the branch is deleted"

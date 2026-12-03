@@ -1,4 +1,6 @@
 import { gitAt, type GitClient } from './git-client';
+import { branchAddsNothing, type ReadGit } from './branch-adds-nothing';
+import { RemoteGitUnavailableError } from './remote-git';
 import { resolvePRByNumber } from '../pr/pr-registry';
 import type { PRState } from '../../shared/types';
 
@@ -19,9 +21,13 @@ const PR_LOOKUP_TIMEOUT_MS = 5_000;
  *   - already present in the base branch by patch-id - a rebase, merge-commit,
  *     or cherry-pick re-creates the commit under a new SHA, so it is unreachable
  *     from the remote by SHA yet its work is on the base branch, or
- *   - part of a merged PR - a squash-merge collapses N commits into a single
- *     commit whose patch-id matches none of them, so patch-id alone cannot see
- *     it; the linked PR's merged state is the only robust signal.
+ *   - part of a PR the task already stores as merged (no git call, no network), or
+ *   - on a branch whose content is already in its base (`branchAddsNothing`) -
+ *     a squash-merge collapses N commits into a single commit whose patch-id
+ *     matches none of them, but merging the branch into its base changes
+ *     nothing. Local, no network, and it needs no linked PR, or
+ *   - part of a PR a fresh lookup finds merged - the fallback for a squash the
+ *     base has since rewritten, so the branch no longer merges clean.
  *
  * Best-effort: every failure path returns a count no smaller than the
  * provably-local set, so the result can only drop false positives, never hide
@@ -38,24 +44,57 @@ export async function countLocalOnlyCommits(checkPath: string, pr?: PrMergeConte
     .filter(Boolean);
   if (localOnly.length === 0) return 0;
 
+  const base = await resolveBaseBranch(git);
+
   // Drop commits already present in the base branch by CONTENT (patch-id). This
   // is what makes a rebase-merged branch read clean: the rebased copies live on
   // origin/<base> under new SHAs, and `git cherry` marks the originals '-'.
-  const contentMerged = await contentMergedShas(git);
+  const contentMerged = await contentMergedShas(git, base);
   const remaining = localOnly.filter((sha) => !contentMerged.has(sha));
   if (remaining.length === 0) return 0;
 
-  // Patch-id cannot prove a squash-merge; fall back to the linked PR's merged
-  // state. A stored 'merged' is trusted directly (no network); otherwise a
-  // bounded fresh lookup catches "merged just now, stored state not refreshed".
-  if (await isPrMerged(checkPath, pr)) return 0;
+  // A stored 'merged' answers with no git call and no network.
+  if (pr?.prState === 'merged') return 0;
+
+  // Patch-id cannot see a squash. Merging a squash-merged branch into its base
+  // changes nothing, so deleting it loses nothing, with or without a linked PR.
+  // The Changes panel asks the same check, so the two agree when they name the same base.
+  // A checkout on the base branch itself is skipped: with no `origin/<base>` the
+  // check compares HEAD with itself and would clear every commit.
+  if (!(await isOnBranch(git, base)) && await branchAddsNothing(readGitOrNull(git), base)) return 0;
+
+  // A squash the base has since rewritten no longer merges clean. A bounded
+  // fresh lookup of the linked PR catches "merged just now, stored state not
+  // refreshed".
+  if (await isPrMergedNow(checkPath, pr)) return 0;
 
   return remaining.length;
 }
 
+/** `git.raw` for branchAddsNothing: stdout, or null when git refused. A down host throws. */
+function readGitOrNull(git: GitClient): ReadGit {
+  return async (args) => {
+    try {
+      return await git.raw([...args]);
+    } catch (error) { // report-ok: a refused ref, a conflicting merge or a git older than 2.38 is an answer here, and a down host is rethrown
+      if (error instanceof RemoteGitUnavailableError) throw error;
+      return null;
+    }
+  };
+}
+
+/** Whether HEAD is the local branch `branch`. A detached HEAD is on no branch. */
+async function isOnBranch(git: GitClient, branch: string): Promise<boolean> {
+  try {
+    return (await git.raw(['symbolic-ref', '--short', '-q', 'HEAD'])).trim() === branch;
+  } catch {
+    // report-ok: a detached HEAD exits 1 here, and it is on no branch.
+    return false;
+  }
+}
+
 /** SHAs reachable from HEAD whose patch-id already exists in the base branch. */
-async function contentMergedShas(git: GitClient): Promise<Set<string>> {
-  const base = await resolveBaseBranch(git);
+async function contentMergedShas(git: GitClient, base: string): Promise<Set<string>> {
   // `origin/<base>` first (current after the probe's fetch), then local `<base>`.
   for (const upstream of [`origin/${base}`, base]) {
     try {
@@ -91,11 +130,9 @@ async function resolveBaseBranch(git: GitClient): Promise<string> {
   return 'main';
 }
 
-/** Whether the task's linked PR is merged (covers squash and any merge strategy). */
-async function isPrMerged(checkPath: string, pr?: PrMergeContext): Promise<boolean> {
-  if (!pr) return false;
-  if (pr.prState === 'merged') return true;
-  if (pr.prNumber == null) return false;
+/** Whether a fresh lookup finds the task's linked PR merged (covers squash and any merge strategy). */
+async function isPrMergedNow(checkPath: string, pr?: PrMergeContext): Promise<boolean> {
+  if (pr?.prNumber == null) return false;
   try {
     const resolved = await withTimeout(resolvePRByNumber(checkPath, pr.prNumber), PR_LOOKUP_TIMEOUT_MS);
     return resolved?.state === 'merged';

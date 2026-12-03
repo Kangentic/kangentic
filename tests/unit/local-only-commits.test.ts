@@ -23,6 +23,14 @@ vi.mock('../../src/main/pr/pr-registry', () => ({
 }));
 
 import { countLocalOnlyCommits } from '../../src/main/git/local-only-commits';
+import { RemoteGitUnavailableError } from '../../src/main/git/remote-git';
+
+/** The git subcommands the content check and the on-base-branch probe issue. */
+const CONTENT_CHECK_SUBCOMMANDS = ['rev-parse', 'merge-base', 'merge-tree', 'symbolic-ref'];
+
+function callsTo(subcommand: string): string[][] {
+  return mockGit.raw.mock.calls.map((call) => call[0]).filter((args) => args[0] === subcommand);
+}
 
 /**
  * Wire git.raw responses by subcommand. `cherry` may be a string (returned for
@@ -33,10 +41,31 @@ function setGit(options: {
   revList: string;
   base?: string | Error;
   cherry?: string | Error | Record<string, string | Error>;
+  /**
+   * Answers for branchAddsNothing's content check. Without it those commands
+   * throw, which reads as "adds something". The memo is module-level, so each
+   * test gives its own sha pair.
+   */
+  contentCheck?: { baseSha: string; headSha: string; trees: string; mergeTree: string | Error };
+  /** What `git symbolic-ref --short -q HEAD` answers: a branch name, or an Error for a detached HEAD. Unset throws. */
+  head?: string | Error;
 }): void {
   mockGit.raw.mockImplementation(async (args: string[]) => {
     const subcommand = args[0];
     if (subcommand === 'rev-list') return options.revList;
+    if (subcommand === 'symbolic-ref') {
+      if (options.head === undefined || options.head instanceof Error) throw new Error('fatal: ref HEAD is not a symbolic ref');
+      return `${options.head}\n`;
+    }
+    const contentCheck = options.contentCheck;
+    if (contentCheck && subcommand === 'rev-parse') {
+      return args[1] === 'HEAD^{tree}' ? contentCheck.trees : `${contentCheck.baseSha}\n${contentCheck.headSha}\n`;
+    }
+    if (contentCheck && subcommand === 'merge-base') return 'fork-sha\n';
+    if (contentCheck && subcommand === 'merge-tree') {
+      if (contentCheck.mergeTree instanceof Error) throw contentCheck.mergeTree;
+      return contentCheck.mergeTree;
+    }
     if (subcommand === 'config') {
       if (options.base instanceof Error || options.base === undefined) throw new Error('key not set');
       return options.base;
@@ -191,6 +220,150 @@ describe('countLocalOnlyCommits', () => {
     mockResolvePRByNumber.mockResolvedValue({ state: 'open' });
 
     expect(await countLocalOnlyCommits('/mock/worktree', { prNumber: 42, prState: 'open' })).toBe(2);
+  });
+
+  it('treats a squash-merge as clean when merging the branch changes nothing, with no gh call', async () => {
+    setGit({
+      revList: 'sha1\nsha2',
+      base: 'main',
+      cherry: cherryLines([
+        { sign: '+', sha: 'sha1' },
+        { sign: '+', sha: 'sha2' },
+      ]),
+      contentCheck: { baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40), trees: 'head-tree\nbase-tree\nfork-tree\n', mergeTree: 'base-tree\n' },
+    });
+
+    expect(await countLocalOnlyCommits('/mock/worktree', { prNumber: 42, prState: 'open' })).toBe(0);
+    expect(mockResolvePRByNumber).not.toHaveBeenCalled();
+  });
+
+  it('keeps the count when merge-tree fails (a git older than 2.38)', async () => {
+    setGit({
+      revList: 'sha1\nsha2',
+      base: 'main',
+      cherry: cherryLines([
+        { sign: '+', sha: 'sha1' },
+        { sign: '+', sha: 'sha2' },
+      ]),
+      contentCheck: {
+        baseSha: 'c'.repeat(40),
+        headSha: 'd'.repeat(40),
+        trees: 'head-tree\nbase-tree\nfork-tree\n',
+        mergeTree: new Error("error: unknown option `write-tree'"),
+      },
+    });
+
+    expect(await countLocalOnlyCommits('/mock/worktree')).toBe(2);
+    const mergeTreeCalls = mockGit.raw.mock.calls.filter((call) => call[0][0] === 'merge-tree');
+    expect(mergeTreeCalls).toHaveLength(1);
+  });
+
+  it('hands the configured base to the content check (origin/develop, not origin/main)', async () => {
+    setGit({
+      revList: 'sha1\nsha2',
+      base: 'develop',
+      cherry: cherryLines([
+        { sign: '+', sha: 'sha1' },
+        { sign: '+', sha: 'sha2' },
+      ]),
+      contentCheck: {
+        baseSha: 'e'.repeat(40),
+        headSha: 'f'.repeat(40),
+        trees: 'head-tree\nbase-tree\nfork-tree\n',
+        mergeTree: 'some-other-tree\n',
+      },
+    });
+
+    expect(await countLocalOnlyCommits('/mock/worktree')).toBe(2);
+    expect(callsTo('merge-base')).toEqual([['merge-base', 'origin/develop', 'HEAD']]);
+    expect(callsTo('merge-tree')).toEqual([['merge-tree', '--write-tree', 'origin/develop', 'HEAD']]);
+  });
+
+  it('rejects when the host cannot be asked during the content check', async () => {
+    setGit({
+      revList: 'sha1\nsha2',
+      base: 'main',
+      cherry: cherryLines([
+        { sign: '+', sha: 'sha1' },
+        { sign: '+', sha: 'sha2' },
+      ]),
+      contentCheck: {
+        baseSha: '1'.repeat(40),
+        headSha: '2'.repeat(40),
+        trees: 'head-tree\nbase-tree\nfork-tree\n',
+        mergeTree: new RemoteGitUnavailableError('host is down'),
+      },
+    });
+
+    await expect(countLocalOnlyCommits('/mock/worktree')).rejects.toBeInstanceOf(RemoteGitUnavailableError);
+  });
+
+  it('answers 0 for a stored merged PR before any content-check git call or gh lookup', async () => {
+    setGit({
+      revList: 'sha1\nsha2',
+      base: 'main',
+      cherry: cherryLines([
+        { sign: '+', sha: 'sha1' },
+        { sign: '+', sha: 'sha2' },
+      ]),
+      // Would read "adds something" if reached, so only the early return gives 0.
+      contentCheck: {
+        baseSha: '3'.repeat(40),
+        headSha: '4'.repeat(40),
+        trees: 'head-tree\nbase-tree\nfork-tree\n',
+        mergeTree: 'some-other-tree\n',
+      },
+    });
+
+    expect(await countLocalOnlyCommits('/mock/worktree', { prNumber: 42, prState: 'merged' })).toBe(0);
+    for (const subcommand of CONTENT_CHECK_SUBCOMMANDS) {
+      expect(callsTo(subcommand)).toHaveLength(0);
+    }
+    expect(mockResolvePRByNumber).not.toHaveBeenCalled();
+  });
+
+  it('skips the content check and keeps the count when HEAD is on the base branch itself', async () => {
+    setGit({
+      revList: 'sha1\nsha2',
+      base: 'main',
+      cherry: cherryLines([
+        { sign: '+', sha: 'sha1' },
+        { sign: '+', sha: 'sha2' },
+      ]),
+      head: 'main',
+      // Trees equal the base's, so the check would clear every commit if it ran.
+      contentCheck: {
+        baseSha: '5'.repeat(40),
+        headSha: '6'.repeat(40),
+        trees: 'same-tree\nsame-tree\nfork-tree\n',
+        mergeTree: 'same-tree\n',
+      },
+    });
+
+    expect(await countLocalOnlyCommits('/mock/worktree')).toBe(2);
+    expect(callsTo('merge-base')).toHaveLength(0);
+    expect(callsTo('merge-tree')).toHaveLength(0);
+  });
+
+  it('still runs the content check on a detached HEAD', async () => {
+    setGit({
+      revList: 'sha1\nsha2',
+      base: 'main',
+      cherry: cherryLines([
+        { sign: '+', sha: 'sha1' },
+        { sign: '+', sha: 'sha2' },
+      ]),
+      head: new Error('detached'),
+      contentCheck: {
+        baseSha: '7'.repeat(40),
+        headSha: '8'.repeat(40),
+        trees: 'same-tree\nsame-tree\nfork-tree\n',
+        mergeTree: 'same-tree\n',
+      },
+    });
+
+    expect(await countLocalOnlyCommits('/mock/worktree')).toBe(0);
+    expect(callsTo('merge-base')).toHaveLength(1);
   });
 
   it('falls back to the local-only count when git cherry fails entirely', async () => {

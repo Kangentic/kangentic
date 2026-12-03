@@ -1,12 +1,13 @@
 ---
 type: Reference
 title: Git actions
-description: The state behind the Changes button's badge and the Changes panel's line (what counts as not pushed, where a push goes), Commit, Push and Create pull request run by Kangentic, whole-file stage, unstage and discard, which failures go to the agent and which to a toast, and how the Automation agent drafts a message.
+description: The state behind the Changes button's badge and the Changes panel's line (what counts as not pushed, where a push goes), the Done move's lost-commit count, Commit, Push and Create pull request run by Kangentic, whole-file stage, unstage and discard, which failures go to the agent and which to a toast, and how the Automation agent drafts a message.
 tags: [git, worktrees, commit, push, pull-requests]
 sources:
   - resource: src/shared/git-work-state.ts
   - resource: src/main/git/work-state.ts
   - resource: src/main/git/branch-adds-nothing.ts
+  - resource: src/main/git/local-only-commits.ts
   - resource: src/main/git-actions/
   - resource: src/main/ipc/handlers/git-actions.ts
   - resource: src/main/shared/temp-text-file.ts
@@ -58,6 +59,19 @@ answer is `addsNothingToBase`. The counts stay as git reports them, and
 line, Push, Publish branch and Create pull request all go away together. Uncommitted files still
 show and still offer Commit, and a commit with real content brings the rest back. The panel header
 reads the same check through `git:branchSummary` (`addsNothing`) and draws the behind count alone.
+
+**A Done move asks the same check before it warns of lost commits.** With auto-cleanup on, the
+move counts commits that exist only on the branch it will delete (`countLocalOnlyCommits` in
+`src/main/git/local-only-commits.ts`). A commit on a remote, or one `git cherry` finds in the base
+by patch-id, does not count. That still leaves a squash merge, since its patch-id matches none of
+the branch's commits. A PR the task already stores as merged clears them with no git call. Otherwise
+`branchAddsNothing` runs next, and a branch that adds nothing reads 0 with no network and no linked
+PR. Its base is the one the worktree recorded at creation (`kangentic.baseBranch`, else `main`), not
+`taskGitBase`. A checkout on that base branch skips the check, since with no `origin/<base>` it
+would compare HEAD with itself. A review card, a PR opened outside Kangentic and a contributor's
+branch fetched locally all complete with no warning. A fresh lookup of the linked PR is the last
+fallback, for a squash the base has since rewritten. The check is all or nothing: a branch with
+one commit past its squash still counts every commit `git cherry` left.
 
 **The base** is `taskGitBase`: the base the user chose, else the branch the worktree was cut from
 (`resolved_base_branch`), else the project's default. Main and every surface that shows the state
