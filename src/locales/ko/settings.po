@@ -1564,6 +1564,10 @@ msgstr "처리된 오류의 경우 오류 유형, 고정 실패 코드, 그리�
 msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
 msgstr "출력을 읽을 수 없었던 끌어오기 요청 읽기의 경우 출력 형태를 나타내는 고정 코드와 크기 범위(출력 내용은 포함하지 않음)"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgid "Foreground"

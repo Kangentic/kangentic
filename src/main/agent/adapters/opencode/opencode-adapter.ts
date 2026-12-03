@@ -627,7 +627,11 @@ export class OpenCodeAdapter implements AgentAdapter {
       // here to look at.
       storeEvidence: (options) => {
         if (options.cliTarget || this.remoteTargetsByCwd.has(options.cwd)) return Promise.resolve('unknown');
-        return OpenCodeSessionHistoryParser.storeEvidence({ cwd: options.cwd, spawnedAt: options.spawnedAt });
+        return OpenCodeSessionHistoryParser.storeEvidence({
+          cwd: options.cwd,
+          spawnedAt: options.spawnedAt,
+          claimedSessionIds: options.claimedSessionIds,
+        });
       },
       // Both majors make their session at the first prompt: no row in five minutes on 1.18.31
       // (Windows), and on 2.4.3 no row and no `session.created` in 120 s untouched, on Windows and

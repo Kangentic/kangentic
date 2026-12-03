@@ -116,7 +116,7 @@ import { isOpenCodeV2, openCodeMajorVersion } from '../../src/main/agent/adapter
 import { isDistroOpenCodeV2 } from '../../src/main/agent/adapters/opencode/distro-sessions';
 import type { CliPlace, CliTarget } from '../../src/main/agent/shared/cli-target';
 import { resolvePluginScript } from '../../src/main/agent/shared/bridge-utils';
-import { loadBetterSqlite3 } from '../../src/main/agent/adapters/opencode/session-history-parser';
+import { loadBetterSqlite3, OpenCodeSessionHistoryParser } from '../../src/main/agent/adapters/opencode/session-history-parser';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { PermissionMode } from '../../src/shared/types';
 
@@ -380,6 +380,17 @@ describe('OpenCode Adapter', () => {
     it('declares fromOutput and fromFilesystem session ID capture', () => {
       expect(adapter.runtime.sessionId?.fromOutput).toBeTypeOf('function');
       expect(adapter.runtime.sessionId?.fromFilesystem).toBeTypeOf('function');
+    });
+
+    // Sentry DESKTOP-3A on 0.68.0: the ids other sessions of this run claimed reach
+    // the local store check, so a sibling terminal's row is not read as this one's.
+    it('passes the ids other sessions claimed through to the local store check', async () => {
+      const storeEvidence = vi.spyOn(OpenCodeSessionHistoryParser, 'storeEvidence').mockResolvedValue('absent');
+      const claimedSessionIds = new Set(['ses_sibling']);
+      const spawnedAt = new Date();
+      await adapter.runtime.sessionId?.storeEvidence?.({ cwd: os.tmpdir(), spawnedAt, claimedSessionIds });
+      expect(storeEvidence).toHaveBeenCalledWith({ cwd: os.tmpdir(), spawnedAt, claimedSessionIds });
+      storeEvidence.mockRestore();
     });
 
     // Real OpenCode session ID format (verified empirically against

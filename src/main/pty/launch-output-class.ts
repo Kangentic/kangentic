@@ -264,18 +264,18 @@ export function lineTooLongSentence(rawScrollback: string): string | null {
 /**
  * Who wrote the output a launch ended on when its class is `other`.
  *
- * - `shell`: the shell refused the typed line, by a PowerShell error record, or a
- *   POSIX shell's own `bash:` line followed by its prompt.
- * - `agent_exited`: on a POSIX shell, the typed line's command printed and ended,
- *   and the shell's prompt came back.
- * - `agent_running`: on a POSIX shell, the prompt did not come back, so the
- *   command still holds the terminal.
+ * - `shell`: the shell refused the typed line, by a PowerShell error record or
+ *   error position line, or a POSIX shell's own `bash:` line followed by its prompt.
+ * - `agent_exited`: on a POSIX shell or PowerShell, the typed line's command
+ *   printed and ended, and the shell's prompt came back.
+ * - `agent_running`: the prompt did not come back, so the command still holds
+ *   the terminal.
  * - `unknown`: nothing says (no handoff clear, or no prompt to compare against).
  *
- * The POSIX answers compare the prompt as drawn before the line with the newest
- * line after it. A prompt that changes between draws (an exit status, a clock)
- * reads `agent_running` for a command that ended, and a prompt of one character
- * (`$`, `❯`) is not compared at all, since an agent's own lines can start with it.
+ * These answers compare the prompt as drawn before the line with the newest line
+ * after it. A prompt that changes between draws (an exit status, a clock) reads
+ * `agent_running` for a command that ended, and a prompt of one character (`$`,
+ * `❯`) is not compared at all, since an agent's own lines can start with it.
  */
 export type OtherFrom = 'shell' | 'agent_exited' | 'agent_running' | 'unknown';
 
@@ -307,7 +307,46 @@ const POSIX_SHELL_DIAGNOSTICS: readonly RegExp[] = [
  * What a POSIX shell's typed line puts in front of the command (`buildSpawnClearPrelude`).
  * The prompt is what the shell drew before it, on the row that echoed the line.
  */
-const POSIX_TYPED_LINE_START = 'clear; ';
+const POSIX_TYPED_LINE_START = buildSpawnClearPrelude('bash');
+
+/** What a PowerShell typed line puts in front of the command (`buildSpawnClearPrelude`). */
+const POWERSHELL_TYPED_LINE_START = buildSpawnClearPrelude('powershell');
+
+/**
+ * The line PowerShell prints under the echo of a line it could not run, marking
+ * where in it the error is: `+             ~~~~~~~~~`. PowerShell 7 ends it with a
+ * period and prints no error record under it, so the record fields alone miss its
+ * refusal. Measured under ConPTY on PowerShell 7.7 and 5.1, running a file that is
+ * no program (`launch-output-captures.json`, `pwsh7NotAProgram`).
+ */
+const POWERSHELL_ERROR_POSITION = /^\+\s+~+\.?$/;
+
+/**
+ * The header PowerShell 7 prints over a line it could not parse, with no error
+ * record. A parse refusal runs nothing on the line, `Clear-Host` included, so it
+ * leaves no handoff clear to read a prompt against. Measured under ConPTY on
+ * PowerShell 7.7 with a stray `)` (`launch-output-captures.json`, `pwsh7ParseRefused`).
+ */
+const POWERSHELL_PARSE_ERROR_HEADER = /^ParserError:$/;
+
+/** Which shell a typed launch was read from. */
+type TypedLaunchFamily = 'posix' | 'powershell';
+
+/** The prompt a shell drew before the typed line, and which shell drew it. */
+interface ShellPrompt {
+  family: TypedLaunchFamily;
+  prompt: string;
+}
+
+/** The prompt a shell drew before the typed line, and the lines printed after the shell ran it. */
+interface TypedLaunch extends ShellPrompt {
+  printed: string[];
+}
+
+/** A prompt of at least two characters, else null: an agent's own lines can start with `$` or `❯`. */
+function shellPromptOrNull(family: TypedLaunchFamily, prompt: string): ShellPrompt | null {
+  return prompt.length < 2 ? null : { family, prompt };
+}
 
 /** The mark a prompt ends on: `$`, `%`, `#`, `>`, or a theme's `❯` or `»`. */
 const PROMPT_END_MARK = /[$%#>❯»]$/;
@@ -340,35 +379,69 @@ function withoutSteppedBackKeys(text: string): string {
  * first occurrence: the clear prelude opens the line, and an exported account
  * variable after it (`buildEnvReassertPrelude`) may hold the same text.
  */
-function textBeforeTypedLine(row: string): string {
-  const typedAt = row.indexOf(POSIX_TYPED_LINE_START);
+function textBeforeTypedLine(row: string, typedLineStart: string): string {
+  const typedAt = row.indexOf(typedLineStart);
   return typedAt <= 0 ? '' : row.slice(0, typedAt).trim();
 }
 
 /**
- * The prompt a POSIX shell drew before the typed line, and the lines printed after
- * the shell ran it. Null when the output holds no handoff clear, or no row before
- * it echoes a typed line, as on PowerShell and cmd, whose lines start otherwise, or
- * once the ring has trimmed the start of the session away, or when the prompt is
- * one character. The newest such row: a line wider than the terminal wraps, and a
- * shell that redraws it (zsh) leaves its tail on rows of their own after the one
- * that starts with the prompt. A row whose text before the typed line ends on a
- * prompt mark wins over one that does not, since a task prompt typed on the line
- * can itself hold `clear; ` on a wrapped row.
+ * The prompt on a row that echoes a PowerShell typed line, or '' for a row that
+ * echoes none. The text before `Clear-Host; ` ends in `>`, and the prompt is that
+ * text up to its first `>`. PSReadLine draws the first typed keys, then draws the
+ * prompt's last `>` again ahead of the rest of the line, so the row reads
+ * `PS C:\project> C> Clear-Host; ...` (measured under ConPTY on PowerShell 7.7 and
+ * 5.1). The default prompt is `PS <path>> `, and a Windows path holds no `>`.
  */
-function posixLaunchOf(rawScrollback: string): { prompt: string; printed: string[] } | null {
-  const handoff = findSpawnHandoffClear(rawScrollback, false);
-  if (!handoff) return null;
-  const shellText = withoutSteppedBackKeys(rawScrollback.slice(0, handoff.index));
-  const echoes = readableLines(shellText).filter((row) => textBeforeTypedLine(row) !== '');
-  const echo = echoes.findLast((row) => PROMPT_END_MARK.test(textBeforeTypedLine(row))) ?? echoes.at(-1);
-  if (echo === undefined) return null;
-  const prompt = textBeforeTypedLine(echo);
-  if (prompt.length < 2) return null;
+function powershellPromptOnRow(row: string): string {
+  const before = textBeforeTypedLine(row, POWERSHELL_TYPED_LINE_START);
+  if (!before.endsWith('>')) return '';
+  return before.slice(0, before.indexOf('>') + 1);
+}
+
+/** Where the spawn's handoff clear sits in the output (`findSpawnHandoffClear`). */
+type SpawnHandoff = NonNullable<ReturnType<typeof findSpawnHandoffClear>>;
+
+/**
+ * The prompt a shell drew before the typed line, and the lines printed after the
+ * shell ran it. Null when no row before the handoff clear echoes a typed line, as
+ * on cmd, whose line starts otherwise, or once the ring has trimmed the start of
+ * the session away, or when the prompt is one character.
+ */
+function typedLaunchOf(rawScrollback: string, handoff: SpawnHandoff): TypedLaunch | null {
+  const shellRows = readableLines(withoutSteppedBackKeys(rawScrollback.slice(0, handoff.index)));
+  const found = posixPromptOf(shellRows) ?? powershellPromptOf(shellRows);
+  if (!found) return null;
   // Only the tail after the clear, as `finalLinesOf` reads: the newest line decides,
   // and a long session's ring holds hundreds of kilobytes of repaint before it.
   const printedFrom = Math.max(handoff.index + handoff.length, rawScrollback.length - FINAL_OUTPUT_TAIL_CHARACTERS);
-  return { prompt, printed: readableLines(rawScrollback.slice(printedFrom)) };
+  return { ...found, printed: readableLines(rawScrollback.slice(printedFrom)) };
+}
+
+/**
+ * A POSIX shell's prompt, from the newest row that echoes its typed line: a line
+ * wider than the terminal wraps, and a shell that redraws it (zsh) leaves its tail
+ * on rows of their own after the one that starts with the prompt. A row whose text
+ * before the typed line ends on a prompt mark wins over one that does not, since a
+ * task prompt typed on the line can itself hold `clear; ` on a wrapped row. A row
+ * that echoes PowerShell's typed line is PowerShell's, though its task prompt holds
+ * `clear; ` too.
+ */
+function posixPromptOf(shellRows: readonly string[]): ShellPrompt | null {
+  const echoes = shellRows.filter((row) => (
+    textBeforeTypedLine(row, POSIX_TYPED_LINE_START) !== '' && powershellPromptOnRow(row) === ''
+  ));
+  const echo = echoes.findLast((row) => PROMPT_END_MARK.test(textBeforeTypedLine(row, POSIX_TYPED_LINE_START))) ?? echoes.at(-1);
+  if (echo === undefined) return null;
+  return shellPromptOrNull('posix', textBeforeTypedLine(echo, POSIX_TYPED_LINE_START));
+}
+
+/** PowerShell's prompt, from the newest row that echoes its typed line (`powershellPromptOnRow`). */
+function powershellPromptOf(shellRows: readonly string[]): ShellPrompt | null {
+  for (let rowIndex = shellRows.length - 1; rowIndex >= 0; rowIndex--) {
+    const prompt = powershellPromptOnRow(shellRows[rowIndex]);
+    if (prompt !== '') return shellPromptOrNull('powershell', prompt);
+  }
+  return null;
 }
 
 /**
@@ -377,10 +450,11 @@ function posixLaunchOf(rawScrollback: string): { prompt: string; printed: string
  * waiting at a screen need different fixes, and every bash launch of Sentry
  * DESKTOP-2J read `unknown` here. Only the word leaves.
  *
- * On a POSIX shell the answer is whether the prompt the typed line was echoed
- * after is the newest line again: a command that ended gives the terminal back
- * to the shell, which draws it. Every shape here was printed by a real bash or
- * zsh (`tests/fixtures/launch-output-captures.json`).
+ * The answer is whether the prompt the typed line was echoed after is the newest
+ * line again: a command that ended gives the terminal back to the shell, which
+ * draws it. Every shape here was printed by a real bash, zsh, or PowerShell under
+ * ConPTY (`tests/fixtures/launch-output-captures.json`). Every PowerShell launch
+ * of Sentry DESKTOP-4Z read `unknown` here before PowerShell's line was read.
  */
 export function otherFromOf(rawScrollback: string): OtherFrom {
   return otherFromOfLaunch(rawScrollback).otherFrom;
@@ -392,21 +466,34 @@ export function otherFromOf(rawScrollback: string): OtherFrom {
  * asks only that it start with it. What ends a live agent on an SSH host needs this:
  * an agent's own line that opens with the prompt's text (a transcript it prints)
  * would pass the prefix test. A prompt with text drawn to its right (zsh's
- * `RPROMPT`) reads false and keeps waiting.
+ * `RPROMPT`) reads false and keeps waiting. A PowerShell launch reads false: its
+ * prompt is read for the report only, and this answer judges a launch.
  */
 export function shellAtBarePrompt(rawScrollback: string): boolean {
   const { otherFrom, launch } = otherFromOfLaunch(rawScrollback);
-  return otherFrom === 'agent_exited' && launch !== null && launch.printed.at(-1) === launch.prompt;
+  return otherFrom === 'agent_exited' && launch !== null && launch.family === 'posix' && launch.printed.at(-1) === launch.prompt;
 }
 
+/** The lines that say the shell refused the typed line, by the shell it was typed into. */
+const SHELL_REFUSAL_SHAPES: Readonly<Record<TypedLaunchFamily, readonly RegExp[]>> = {
+  posix: POSIX_SHELL_DIAGNOSTICS,
+  powershell: [POWERSHELL_ERROR_POSITION],
+};
+
 /** `otherFromOf`'s answer, with the prompt and lines it was read from. */
-function otherFromOfLaunch(rawScrollback: string): { otherFrom: OtherFrom; launch: { prompt: string; printed: string[] } | null } {
-  if (finalLinesOf(rawScrollback).some((line) => POWERSHELL_ERROR_RECORD_FIELD.test(line))) return { otherFrom: 'shell', launch: null };
-  const launch = posixLaunchOf(rawScrollback);
-  if (!launch) return { otherFrom: 'unknown', launch: null };
+function otherFromOfLaunch(rawScrollback: string): { otherFrom: OtherFrom; launch: TypedLaunch | null } {
+  const finalLines = finalLinesOf(rawScrollback);
+  if (finalLines.some((line) => POWERSHELL_ERROR_RECORD_FIELD.test(line))) return { otherFrom: 'shell', launch: null };
+  const handoff = findSpawnHandoffClear(rawScrollback, false);
+  const launch = handoff ? typedLaunchOf(rawScrollback, handoff) : null;
+  if (!launch) {
+    const parseRefused = handoff === null && finalLines.some((line) => POWERSHELL_PARSE_ERROR_HEADER.test(line));
+    return { otherFrom: parseRefused ? 'shell' : 'unknown', launch: null };
+  }
   const newest = launch.printed.at(-1);
   if (newest === undefined || !newest.startsWith(launch.prompt)) return { otherFrom: 'agent_running', launch };
-  const shellRefused = launch.printed.slice(0, -1).some((line) => POSIX_SHELL_DIAGNOSTICS.some((shape) => shape.test(line)));
+  const refusalShapes = SHELL_REFUSAL_SHAPES[launch.family];
+  const shellRefused = launch.printed.slice(0, -1).some((line) => refusalShapes.some((shape) => shape.test(line)));
   return { otherFrom: shellRefused ? 'shell' : 'agent_exited', launch };
 }
 

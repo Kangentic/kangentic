@@ -127,9 +127,17 @@ jobs:
         run: npx vitest run tests/unit/command-builder.test.ts tests/unit/shell-quote.test.ts tests/unit/codex-hook-overrides.test.ts
       # Each shell's launcher form, typed while the shell is in its startup files.
       # pwsh is left out: its first run here never started even the typed-whole
-      # control, so the rig does not yet work for it, and nothing measured its
-      # launcher. Add it back once its rig starts the stub agent.
+      # control, because pwsh waits for an answer to its cursor position query, and
+      # nothing measured its launcher. The step below gives it a terminal to answer.
       - name: Run a typed launch through each real shell
         env:
           KANGENTIC_TYPED_LAUNCH_REQUIRE_SHELLS: 'bash,zsh,fish,nu'
         run: npx vitest run tests/unit/typed-launch-round-trip.test.ts
+      # pwsh in the one block that reads who wrote a launch's output (Sentry
+      # DESKTOP-4Z), typed once its prompt is drawn. pwsh asks the terminal where its
+      # cursor is before it draws a prompt, so the rig gives it a headless xterm to
+      # answer. Its own switch, so the launcher blocks still leave it out.
+      - name: Read who wrote a pwsh launch's output
+        env:
+          KANGENTIC_TYPED_LAUNCH_OTHER_FROM_SHELLS: 'pwsh'
+        run: npx vitest run tests/unit/typed-launch-round-trip.test.ts -t "who wrote output that names no class"

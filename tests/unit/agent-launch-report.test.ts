@@ -13,6 +13,10 @@ const existsSync = vi.hoisted(() => vi.fn(() => true));
 // The session-id report's `node` lookup, which would otherwise read this machine's PATH.
 const nodeLookup = vi.hoisted(() => vi.fn(async (): Promise<string | null> => 'C:\\Users\\dev\\node\\node.exe'));
 vi.mock('which', () => ({ default: Object.assign(nodeLookup, { sync: () => null }) }));
+// The network check at spawn, which would otherwise ask this machine's resolver.
+const networkStateNow = vi.hoisted(() => vi.fn(async (): Promise<string> => 'online'));
+const networkStateIfKnown = vi.hoisted(() => vi.fn((): string | null => null));
+vi.mock('../../src/main/pty/launch-network-state', () => ({ networkStateNow, networkStateIfKnown }));
 
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));
 vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: vi.fn() }));
@@ -109,6 +113,10 @@ beforeEach(() => {
   existsSync.mockReturnValue(true);
   nodeLookup.mockReset();
   nodeLookup.mockResolvedValue('C:\\Users\\dev\\node\\node.exe');
+  networkStateNow.mockReset();
+  networkStateNow.mockResolvedValue('online');
+  networkStateIfKnown.mockReset();
+  networkStateIfKnown.mockReturnValue(null);
   shuttingDown.value = false;
   resetLaunchReports();
   resetDetectedCliIdentities();
@@ -714,6 +722,105 @@ describe('reportSessionLaunchFailure', () => {
   const COMMAND = "claude --session-id abc 'ship the Acme secret migration'";
   const OUTPUT = `$ ${COMMAND}\r\nzsh: command not found: claude\r\n$ `;
 
+  // Sentry DESKTOP-2E and 2G: a Claude resume on a machine with no working DNS read
+  // never_started, and nothing said the network was down. The state is taken at the
+  // spawn and read when the report is built, so the retry waits on nothing new.
+  describe('the network at the spawn', () => {
+    it.each(['offline', 'no_dns', 'online'])('sends network %s, as the check at the spawn found it', async (state) => {
+      networkStateNow.mockResolvedValue(state);
+      const target = session();
+      logLaunchStep(target, 'spawned');
+      await vi.waitFor(() => expect(networkStateNow).toHaveBeenCalledTimes(1));
+      await Promise.resolve();
+      reportSessionLaunchFailure({ session: target, stage: 'never_started', readOutput: async () => '' });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ stage: 'never_started', network: state });
+    });
+
+    it('sends network unknown when the spawn check had not answered', async () => {
+      networkStateNow.mockReturnValueOnce(new Promise(() => undefined));
+      const target = session();
+      logLaunchStep(target, 'spawned');
+      reportSessionLaunchFailure({ session: target, stage: 'never_started', readOutput: async () => '' });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ network: 'unknown', network_at_judge: 'online' });
+    });
+
+    it('checks the network again at the judgment, and only the send waits for it', async () => {
+      networkStateNow.mockResolvedValueOnce('online');
+      const target = session();
+      logLaunchStep(target, 'spawned');
+      await vi.waitFor(() => expect(networkStateNow).toHaveBeenCalledTimes(1));
+      await Promise.resolve();
+      let answerJudgeCheck: (state: string) => void = () => undefined;
+      networkStateNow.mockReturnValueOnce(new Promise<string>((resolve) => { answerJudgeCheck = resolve; }));
+      reportSessionLaunchFailure({ session: target, stage: 'never_started', readOutput: async () => '' });
+      // The retry waits on this read, so it answers while the check is still out.
+      await target.launchOutputRead;
+      expect(reportHandledError).not.toHaveBeenCalled();
+      answerJudgeCheck('no_dns');
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ network: 'online', network_at_judge: 'no_dns' });
+    });
+
+    // The documented decision: a quit that starts while the judgment check is out drops
+    // the event, since nothing sent then would land. What a person loses without this is
+    // a Sentry send fired into a closing app. The retry's read still answers.
+    it('drops the event when a quit starts while the judgment check is out, and the read still answers', async () => {
+      networkStateNow.mockResolvedValueOnce('online');
+      const target = session();
+      logLaunchStep(target, 'spawned');
+      await vi.waitFor(() => expect(networkStateNow).toHaveBeenCalledTimes(1));
+      await Promise.resolve();
+      let answerJudgeCheck: (state: string) => void = () => undefined;
+      networkStateNow.mockReturnValueOnce(new Promise<string>((resolve) => { answerJudgeCheck = resolve; }));
+      reportSessionLaunchFailure({ session: target, stage: 'never_started', readOutput: async () => OUTPUT });
+      await expect(target.launchOutputRead).resolves.toBe('command_not_found');
+      expect(reportHandledError).not.toHaveBeenCalled();
+      shuttingDown.value = true;
+      answerJudgeCheck('no_dns');
+      // Let the check's answer and the send's own continuation run before asserting a non-event.
+      for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    it('sends network unknown for a launch whose spawn was never stamped', async () => {
+      reportSessionLaunchFailure({ session: session(), stage: 'never_started', readOutput: async () => '' });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1].network).toBe('unknown');
+    });
+
+    it('sends the retry launch\'s own network on a recovered report', async () => {
+      networkStateNow.mockResolvedValue('no_dns');
+      const retry = session({ startPath: 'retry' });
+      logLaunchStep(retry, 'spawned');
+      await vi.waitFor(() => expect(networkStateNow).toHaveBeenCalledTimes(1));
+      await Promise.resolve();
+      networkStateIfKnown.mockReturnValue('online');
+      // Sent at once, as before the tag: it takes the last answer and waits for none.
+      reportLaunchRecovered(retry);
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ cause: 'recovered', network: 'no_dns', network_at_judge: 'online' });
+    });
+
+    it.each([[null, 'unknown'], ['no_dns', 'no_dns']] as const)(
+      'sends a report with no ring to read at once, with the last answer (%s reads %s)',
+      (lastAnswer, expected) => {
+        networkStateIfKnown.mockReturnValue(lastAnswer);
+        reportSessionLaunchFailure({ session: session(), stage: 'abandoned' });
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportHandledError.mock.calls[0][1].network_at_judge).toBe(expected);
+        expect(networkStateNow).not.toHaveBeenCalled();
+      },
+    );
+
+    it('checks the network at the spawn step only', () => {
+      const target = session();
+      for (const step of ['first_output', 'typed_line_ran', 'agent_ran', 'exited'] as const) logLaunchStep(target, step);
+      expect(networkStateNow).not.toHaveBeenCalled();
+    });
+  });
+
   it('sends the class of the output and none of its text', async () => {
     const target = session({ cwd: '/Users/dev/secret-project', launcherPath: '/Users/dev/secret-project/launch.sh' });
     reportSessionLaunchFailure({ session: target, stage: 'never_started', readOutput: async () => OUTPUT });
@@ -1076,15 +1183,52 @@ describe('reportSessionLaunchFailure', () => {
       expect(otherFromOf(holding)).toBe('agent_running');
     });
 
+    // PowerShell 7.7 and 5.1 under ConPTY, typed the line performSpawn types. Every
+    // PowerShell launch of Sentry DESKTOP-4Z read `unknown` here, so a Codex that died
+    // early and one the sweep retired while it still drew read the same.
+    it.each([
+      ['pwsh7PrintedAndExited', launchCaptures.pwsh7PrintedAndExited, 'agent_exited'],
+      ['pwsh7AltScreenExited', launchCaptures.pwsh7AltScreenExited, 'agent_exited'],
+      ['pwsh7LongLineAltScreenExited', launchCaptures.pwsh7LongLineAltScreenExited, 'agent_exited'],
+      ['pwsh7Holding', launchCaptures.pwsh7Holding, 'agent_running'],
+      ['pwsh7AltScreenHolding', launchCaptures.pwsh7AltScreenHolding, 'agent_running'],
+      ['pwsh7NotAProgram', launchCaptures.pwsh7NotAProgram, 'shell'],
+      ['powershell51PrintedAndExited', launchCaptures.powershell51PrintedAndExited, 'agent_exited'],
+      ['powershell51AltScreenExited', launchCaptures.powershell51AltScreenExited, 'agent_exited'],
+      ['powershell51Holding', launchCaptures.powershell51Holding, 'agent_running'],
+      ['powershell51AltScreenHolding', launchCaptures.powershell51AltScreenHolding, 'agent_running'],
+      ['powershell51NotAProgram', launchCaptures.powershell51NotAProgram, 'shell'],
+      // A line refused at parse time runs nothing, Clear-Host included.
+      ['pwsh7ParseRefused', launchCaptures.pwsh7ParseRefused, 'shell'],
+      ['powershell51ParseRefused', launchCaptures.powershell51ParseRefused, 'shell'],
+      // pwsh 7.5.4 on Linux, whose prompt has no ConPTY redraw in front of the line.
+      ['linuxPwshPrintedAndExited', launchCaptures.linuxPwshPrintedAndExited, 'agent_exited'],
+      ['linuxPwshHolding', launchCaptures.linuxPwshHolding, 'agent_running'],
+    ])('says who wrote %s on PowerShell, and sends none of its text', async (_name, output, expected) => {
+      const tags = await sentTags(output);
+      expect(tags).toMatchObject({ output_class: 'other', other_from: expected });
+      const sent = JSON.stringify(tags);
+      for (const text of ['Something the agent printed', 'Agent is waiting', 'Codex', 'invoices', 'kcap']) expect(sent).not.toContain(text);
+    });
+
     // `shellAtBarePrompt` is the stricter read a host launch is judged on, so it must
     // hold for every real capture of a command that ended, and for no other.
     describe('shellAtBarePrompt on the captured launches', () => {
       const captures = Object.entries(launchCaptures).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
+      const isPowerShellCapture = (name: string): boolean => /^(?:pwsh7|powershell51|linuxPwsh)/.test(name);
 
-      it('is true for every capture whose agent exited and the shell drew its bare prompt back', () => {
-        const exited = captures.filter(([, output]) => otherFromOf(output) === 'agent_exited');
+      it('is true for every POSIX capture whose agent exited and the shell drew its bare prompt back', () => {
+        const exited = captures.filter(([name, output]) => !isPowerShellCapture(name) && otherFromOf(output) === 'agent_exited');
         expect(exited.length).toBeGreaterThan(0);
         expect(exited.map(([name, output]) => [name, shellAtBarePrompt(output)])).toEqual(exited.map(([name]) => [name, true]));
+      });
+
+      // A PowerShell launch's prompt is read for the report only. This answer judges a
+      // host launch (`isHostPromptBack`), and nothing measured a PowerShell host.
+      it('is false for every PowerShell capture, though its agent reads as exited', () => {
+        const powershell = captures.filter(([name]) => isPowerShellCapture(name));
+        expect(powershell.filter(([, output]) => otherFromOf(output) === 'agent_exited').length).toBeGreaterThan(0);
+        expect(powershell.map(([name, output]) => [name, shellAtBarePrompt(output)])).toEqual(powershell.map(([name]) => [name, false]));
       });
 
       it('is false for every capture that does not read agent_exited', () => {
@@ -1156,6 +1300,54 @@ describe('reportSessionLaunchFailure', () => {
           expect(output).not.toBe(launchCaptures.bashCommandPrintedAndExited);
           expect(otherFromOf(output)).toBe('unknown');
         });
+      });
+
+      // A parse refusal runs nothing, so it leaves no handoff clear and the header alone
+      // reads shell. Output that DID reach a handoff clear is the shell's own to judge: an
+      // agent that prints a `ParserError:` line (a tool's log) must not be read as the shell.
+      // A person loses a launch that read `unknown` being filed as a shell refusal.
+      it('reads unknown, not shell, for a ParserError line when a handoff clear is there', () => {
+        const noPrompt = swapped(launchCaptures.bashCommandPrintedAndExited, BASH_PROMPT, '');
+        const withHeader = swapped(noPrompt, AGENT_LINE, 'ParserError:');
+        expect(otherFromOf(noPrompt)).toBe('unknown');
+        expect(otherFromOf(withHeader)).toBe('unknown');
+      });
+
+      // PowerShell's error position is `+` then spaces then tildes, ending the line. An
+      // agent's own tildes or a `+ ` diff line must not read as the shell refusing the line.
+      describe('lines that look like the PowerShell error position', () => {
+        const NEWEST_LINE = '\r\nPS C:\\Users\\Public\\kcap> ';
+
+        function withPrintedAfterAgentLine(printed: string): string {
+          return swapped(launchCaptures.pwsh7PrintedAndExited, `${AGENT_LINE}${NEWEST_LINE}`, `${AGENT_LINE}\r\n${printed}${NEWEST_LINE}`);
+        }
+
+        it('reads shell for the exact shape, so the splice below lands where the shape is read', () => {
+          expect(otherFromOf(withPrintedAfterAgentLine('+             ~~~~~~~~~.'))).toBe('shell');
+        });
+
+        it.each(['~~~~~~', '+ ~~~ text'])('reads agent_exited when the agent printed "%s"', (lookalike) => {
+          expect(otherFromOf(launchCaptures.pwsh7PrintedAndExited)).toBe('agent_exited');
+          expect(otherFromOf(withPrintedAfterAgentLine(lookalike))).toBe('agent_exited');
+        });
+      });
+
+      // A task prompt can hold `clear; ` (the POSIX prelude) inside a PowerShell typed
+      // line. The row is still PowerShell's, so the prompt is read the PowerShell way.
+      // Without it the prompt reads as the text before `clear; ` and a launch that ended
+      // reads agent_running, or a refusal reads agent_exited.
+      it.each([
+        ['pwsh7PrintedAndExited', launchCaptures.pwsh7PrintedAndExited, 'agent_exited'],
+        ['pwsh7NotAProgram', launchCaptures.pwsh7NotAProgram, 'shell'],
+      ])('reads %s the same when its task text holds `clear; `', (_name, capture, expected) => {
+        // PSReadLine puts an SGR escape between `Clear-Host` and `; `, so the plain
+        // text `Clear-Host; ` never sits in the raw bytes. Splice after the `; `.
+        const afterClearHost = '\x1b[37m; & ';
+        expect(capture).toContain(afterClearHost);
+        const withClearInText = capture.replaceAll(afterClearHost, '\x1b[37m; clear; & ');
+        expect(withClearInText).not.toBe(capture);
+        expect(otherFromOf(capture)).toBe(expected);
+        expect(otherFromOf(withClearInText)).toBe(expected);
       });
 
       // readline wraps a long echo with a bare carriage return. A task prompt typed

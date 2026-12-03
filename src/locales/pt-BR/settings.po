@@ -1564,6 +1564,10 @@ msgstr "Para um erro tratado, o seu tipo, um código de falha fixo e, para uma f
 msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
 msgstr "Para uma leitura de pull request cuja saída não pôde ser lida, um código fixo do seu formato e uma faixa de tamanho (nunca a saída)"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgid "Foreground"

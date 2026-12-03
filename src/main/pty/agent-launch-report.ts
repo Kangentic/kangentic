@@ -57,6 +57,7 @@ import { isAgentAccountKind } from '../../shared/agent-accounts';
 import { isPermissionMode } from '../../shared/workflow-run-settings';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import { classifyLaunchOutput, isLaunchOutputClass, launchOutputDetailTags, type LaunchOutputClass } from './launch-output-class';
+import { networkStateIfKnown, networkStateNow, type NetworkState } from './launch-network-state';
 import { AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS } from './lifecycle/agent-output-tracker';
 import { parseWslShellSpec } from './process-tag/task-process-tag';
 import { AgentBatchShimUnresolvedError, AgentCommandTooLongError, AgentStartRefusedError } from './spawn/agent-start-refused';
@@ -411,6 +412,50 @@ export type LaunchStep = 'spawned' | 'first_output' | 'typed_line_ran' | 'agent_
 export function logLaunchStep(session: ManagedSession, step: LaunchStep): void {
   // breadcrumb-ok: a session id, a fixed step, and an agent and shell from fixed lists.
   console.log(`[AGENT-LAUNCH] session=${session.id.slice(0, 8)} step=${step} agent=${agentTag(session.agentName)} shell=${shellLabelOf(session.shell)}`);
+  if (step === 'spawned') stampNetworkAtSpawn(session);
+}
+
+/** What the network check at each launch's spawn found, once it answered. */
+const networkAtSpawn = new WeakMap<ManagedSession, NetworkState>();
+
+/**
+ * Start the network check for a launch at its spawn. The answer is kept for the
+ * report and never waited on: the retry waits on `launchOutputRead`, and a check
+ * that had not answered by the report reads `unknown`.
+ */
+function stampNetworkAtSpawn(session: ManagedSession): void {
+  void networkStateNow().then(
+    (state) => { networkAtSpawn.set(session, state); },
+    // report-ok: networkStateNow never rejects; a launch with no answer sends `unknown`.
+    () => undefined,
+  );
+}
+
+/** The `network` tag: this computer's network at the launch's spawn (`launch-network-state.ts`). */
+function networkTagOf(session: ManagedSession): { network: NetworkState } {
+  return { network: networkAtSpawn.get(session) ?? 'unknown' };
+}
+
+/**
+ * The `network_at_judge` tag: the network when the launch was judged, checked
+ * now. It rides as the report's outcome tags (`sendAtOutcome`), so only the
+ * Sentry send waits for it, bounded by the lookup's 3 s: the latch, the local
+ * line and `launchOutputRead`, which the retry waits on, keep their timing.
+ * Only a report whose send already waits on the ring's read takes it: one sent
+ * at once (no ring to read, a quit's `abandoned`) must not start waiting, or a
+ * quit that begins meanwhile drops it. Those take `networkAtJudgeKnownTag`.
+ */
+function networkAtJudgeTags(): Promise<{ network_at_judge: NetworkState }> {
+  return networkStateNow().then(
+    (state) => ({ network_at_judge: state }),
+    // report-ok: networkStateNow never rejects; the report still goes, with `unknown`.
+    () => ({ network_at_judge: 'unknown' }),
+  );
+}
+
+/** `network_at_judge` for a report sent at once: the last check's answer while it stands, else `unknown`. */
+function networkAtJudgeKnownTag(): { network_at_judge: NetworkState } {
+  return { network_at_judge: networkStateIfKnown() ?? 'unknown' };
 }
 
 function logLaunchFailure(failure: LaunchFailure): void {
@@ -808,9 +853,10 @@ function sendClassifiedFailure(
   cause: string,
   tags: LaunchTags,
   outputClass: LaunchOutputClass,
+  outcomeTags: LaunchFailure['outcomeTags'] = null,
 ): void {
   const shimTags = SHIM_READ_STAGES.has(stage) && outputClass === 'no_such_file' ? batchShimReportTagsOf(session) : {};
-  sendClassOfFailure(stage, cause, { ...tags, ...shimTags }, outputClass, session.id.slice(0, 8));
+  sendClassOfFailure(stage, cause, { ...tags, ...shimTags }, outputClass, session.id.slice(0, 8), outcomeTags);
 }
 
 /** The send `sendClassifiedFailure` and a recorded abandoned launch share. */
@@ -820,6 +866,7 @@ function sendClassOfFailure(
   tags: LaunchTags,
   outputClass: LaunchOutputClass,
   sessionLabel?: string,
+  outcomeTags: LaunchFailure['outcomeTags'] = null,
 ): void {
   const userSetupFailure = isUserSetupFailureClass(outputClass) ? outputClass : null;
   if (userSetupFailure) trackEvent('spawn_failed', { agent: tags.agent, reason: userSetupFailure });
@@ -829,6 +876,7 @@ function sendClassOfFailure(
     tags: { ...tags, output_class: outputClass },
     ...(sessionLabel ? { sessionLabel } : {}),
     ...(userSetupFailure ? { error: new AgentUserSetupError(userSetupFailure) } : {}),
+    outcomeTags,
   });
 }
 
@@ -914,10 +962,14 @@ export function reportSessionLaunchFailure(failure: SessionLaunchFailure): void 
   if (session.launchFailureNoted === true) return;
   session.launchFailureNoted = true;
   const tags = { ...launchTagsOf(session), ...extraTags };
+  // Checked at the judgment, beside the ring's read. With no ring to read the
+  // report goes at once, so it takes the last answer instead (`networkAtJudgeTags`).
+  const networkAtJudge = readOutput ? networkAtJudgeTags() : null;
   const send = (outputClass: LaunchOutputClass, laterTags: LaunchTags = {}): LaunchOutputClass => {
     if (isShuttingDown()) return outputClass;
     if (onlyWhenIdentified === true && !isIdentifiedFailureClass(outputClass)) return outputClass;
-    sendClassifiedFailure(session, stage, causeOf(outputClass), { ...tags, ...laterTags }, outputClass);
+    const judgeTag = networkAtJudge ? {} : networkAtJudgeKnownTag();
+    sendClassifiedFailure(session, stage, causeOf(outputClass), { ...tags, ...laterTags, ...networkTagOf(session), ...judgeTag }, outputClass, networkAtJudge);
     return outputClass;
   };
   const sendOnceRead = (outputClass: LaunchOutputClass, readTags: LaunchTags = {}): LaunchOutputClass | Promise<LaunchOutputClass> => {
@@ -953,7 +1005,8 @@ export function reportLaunchRecovered(session: ManagedSession): void {
   reportLaunchFailure({
     stage: 'never_started',
     cause: 'recovered',
-    tags: { ...launchTagsOf(session), retry: 'recovered' },
+    // Sent at once, as before: the retry's own spawn check usually still stands.
+    tags: { ...launchTagsOf(session), ...networkTagOf(session), ...networkAtJudgeKnownTag(), retry: 'recovered' },
     sessionLabel: session.id.slice(0, 8),
     error,
     messageIsFixed: true,

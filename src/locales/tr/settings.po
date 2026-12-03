@@ -1564,6 +1564,10 @@ msgstr "İşlenen bir hata için türü, sabit bir hata kodu ve arayüz çökmes
 msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
 msgstr "Çıktısı okunamayan bir pull request okuması için biçimine dair sabit bir kod ve bir boyut aralığı (çıktının kendisi asla)"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgid "Foreground"
