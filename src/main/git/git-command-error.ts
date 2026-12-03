@@ -13,8 +13,15 @@
 /**
  * git's words for a failure the environment causes. The worktree causes
  * (`worktree-errors.ts`) match the same lines, so each phrase is written once.
+ *
+ * Outside a repository most commands say `fatal: not a git repository`, but
+ * `git diff` does not: it falls back to comparing two paths (`--no-index`) and
+ * prints that mode's usage, after a warning, or after `error: unknown option`
+ * for an option only a repository diff takes (`--cached`), and exits 129
+ * (Sentry DESKTOP-6V). Kangentic never runs `git diff --no-index`, so that
+ * usage line means the folder is not a repository.
  */
-export const GIT_NOT_A_REPOSITORY = /^fatal: not a git repository\b/m;
+export const GIT_NOT_A_REPOSITORY = /^(?:fatal: not a git repository\b|warning: Not a git repository\. Use --no-index\b|usage: git diff --no-index\b)/m;
 export const GIT_REF_LOCK = /^fatal: cannot lock ref\b/m;
 /**
  * git's own line for a path it could not write: `fatal:` or `error:`, what it
@@ -50,7 +57,7 @@ export type GitFailureCause =
   | 'other';
 
 /**
- * git's `fatal:` lines for each cause, in the order they are tried. Each was
+ * git's lines for each cause, most of them `fatal:`, in the order they are tried. Each was
  * read off real git (`tests/unit/git-failure-cause-real-git.test.ts` produces
  * it), except `no_space`, the OS's ENOSPC text git passes on: no test can fill
  * a disk. A ref lock's line also says `Unable to create '...lock': File

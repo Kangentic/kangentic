@@ -4,6 +4,9 @@
  * let be made). The read rejected with simple-git's sentence, the IPC wrap sent it
  * as a defect, and the Changes view showed that sentence beside Retry.
  *
+ * Sentry DESKTOP-6V and DESKTOP-6W: the same reads on a folder that is there but
+ * is not a git repository, which reported git's own refusal the same way.
+ *
  * Each read here runs the real handler through the real IPC wrap, with the real
  * DiffService and task-changes resolver, against real folders this file removes.
  * Only the database, the index and the window are stood in for.
@@ -11,7 +14,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Task } from '../../src/shared/types';
 
@@ -53,8 +57,15 @@ vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
 }));
 
 const { installIpcHandlerReporting, resetIpcHandlerReportingForTests } = await import('../../src/main/analytics/ipc-handler-report');
-const { registerGitDiffHandlers, refusalForMissingFolder, WORKTREE_FOLDER_MISSING_MESSAGE } = await import('../../src/main/ipc/handlers/git-diff');
+const {
+  registerGitDiffHandlers,
+  refusalForMissingFolder,
+  WORKTREE_FOLDER_MISSING_MESSAGE,
+  PROJECT_NOT_A_REPOSITORY_MESSAGE,
+  WORKTREE_NOT_A_REPOSITORY_MESSAGE,
+} = await import('../../src/main/ipc/handlers/git-diff');
 const { GitDirectoryMissingError } = await import('../../src/main/git/git-client');
+const { GitCommandError } = await import('../../src/main/git/git-command-error');
 const { PROJECT_FOLDER_MISSING_MESSAGE } = await import('../../src/main/git/worktree-errors');
 const { RefusalError } = await import('../../src/shared/refusal');
 
@@ -147,5 +158,83 @@ describe('a git read whose folder is gone', () => {
     expect(rejection).not.toBeInstanceOf(RefusalError);
     expect(hoisted.reportHandledError).toHaveBeenCalledTimes(1);
     expect(hoisted.reportHandledError.mock.calls[0][1]).toMatchObject({ source: 'ipc_handler', channel: 'git:diffFiles' });
+  });
+});
+
+/**
+ * Sentry DESKTOP-6V and DESKTOP-6W: one Changes panel load on a folder that is
+ * there but is not a git repository, reported twice. Outside a repository `git
+ * diff` prints its `--no-index` usage and exits 129 (6V) and `git status` says
+ * `fatal: not a git repository` (6W), and the read rejects with whichever fails
+ * first. Each read here runs real git in a real plain folder.
+ */
+describe('a git read whose folder is not a repository', () => {
+  // Outside the per-test workspace and removed once at the end: the read rejects
+  // with the first git child that fails while the other may still run in the
+  // folder, and Windows refuses to remove a folder a live process works in.
+  let plainRoot: string;
+
+  /** A new plain folder for one read. */
+  function plainFolder(name: string): string {
+    const folder = path.join(plainRoot, name);
+    fs.mkdirSync(folder);
+    return folder;
+  }
+
+  beforeAll(() => {
+    plainRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-plain-read-')));
+  });
+
+  afterAll(async () => {
+    await fs.promises.rm(plainRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+
+  beforeEach(() => {
+    // git stops looking for a repository above the plain folders, so a home
+    // folder that is itself a repository cannot answer for them.
+    vi.stubEnv('GIT_CEILING_DIRECTORIES', plainRoot);
+    // git prints its refusals in the locale's language, and the phrases are English.
+    vi.stubEnv('LC_ALL', 'C');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each(['staged', 'working', 'branch'])('refuses git:diffFiles in the %s scope with the project sentence, and reports nothing', async (scope) => {
+    const projectPath = plainFolder(`project-${scope}`);
+    expect(() => execFileSync('git', ['rev-parse', '--git-dir'], { cwd: projectPath, stdio: 'ignore', windowsHide: true })).toThrow();
+
+    const rejection = await rejectionOf('git:diffFiles', { projectPath, baseBranch: 'main', scope });
+
+    expect(rejection).toBeInstanceOf(RefusalError);
+    expect((rejection as Error).message).toBe(PROJECT_NOT_A_REPOSITORY_MESSAGE);
+    expect(hoisted.reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('names the worktree when the task reads its own folder', async () => {
+    const projectPath = plainFolder('project-with-worktree');
+    const worktreePath = path.join(projectPath, 'wt');
+    fs.mkdirSync(worktreePath);
+
+    const rejection = await rejectionOf('git:diffFiles', { projectPath, worktreePath, baseBranch: 'main', scope: 'staged' });
+
+    expect((rejection as Error).message).toBe(WORKTREE_NOT_A_REPOSITORY_MESSAGE);
+    expect(hoisted.reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('refuses a host project from the host\'s own error, with no look at the stand-in folder here', async () => {
+    const projectPath = gone('acme-on-host');
+    hoisted.hostProjectPaths.add(projectPath);
+    const hostRefusal = new GitCommandError({ stdout: '', stderr: 'fatal: not a git repository (or any of the parent directories): .git\n', exitCode: 128 });
+
+    try {
+      const result = await refusalForMissingFolder(hostRefusal, { projectPath });
+      expect(result).toBeInstanceOf(RefusalError);
+      expect((result as Error).message).toBe(PROJECT_NOT_A_REPOSITORY_MESSAGE);
+      expect((result as Error).cause).toBe(hostRefusal);
+    } finally {
+      hoisted.hostProjectPaths.delete(projectPath);
+    }
   });
 });
