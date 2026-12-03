@@ -1754,6 +1754,50 @@ describe('PtyHostCore', () => {
       .resolves.toBe('zsh: no such file or directory: /opt/claude\r\nPS C:\\project> ');
   });
 
+  describe('getRawScrollback tailChars', () => {
+    const ring = 'abcdefghij';
+    const ringOf = (text: string) => {
+      const { core } = makeCore();
+      core.handleCommand({ type: 'initSession', sessionId: 'tail-session', scrollback: text, cols: 120 });
+      return core;
+    };
+
+    it.each([
+      ['a count shorter than the ring returns its tail', 4, 'ghij'],
+      ['a count of one returns the last character', 1, 'j'],
+      ['a count equal to the ring returns the whole ring', 10, ring],
+      ['a count longer than the ring returns the whole ring', 500, ring],
+      ['a count of 0 returns an empty string', 0, ''],
+      ['a negative count returns the whole ring', -1, ring],
+      ['NaN returns the whole ring', Number.NaN, ring],
+      ['a fractional count returns the whole ring', 1.5, ring],
+      ['Infinity returns the whole ring', Number.POSITIVE_INFINITY, ring],
+      ['no count returns the whole ring', undefined, ring],
+    ])('%s', (_label, tailChars, expected) => {
+      expect(ringOf(ring).getRawScrollback('tail-session', false, tailChars)).toBe(expected);
+    });
+
+    it('never starts on a lone low surrogate: a cut between the halves of a pair starts one character later', () => {
+      const emoji = '\u{1F600}';
+      const core = ringOf(`ab${emoji}cd`);
+      // The ring is a, b, high, low, c, d. A tail of 3 would start on the low half.
+      const tail = core.getRawScrollback('tail-session', false, 3);
+      expect(tail).toBe('cd');
+      const firstCode = tail.charCodeAt(0);
+      expect(firstCode >= 0xdc00 && firstCode <= 0xdfff).toBe(false);
+      // A cut that lands before the whole pair keeps the pair intact.
+      expect(core.getRawScrollback('tail-session', false, 4)).toBe(`${emoji}cd`);
+    });
+
+    it('forwards tailChars from a getRawScrollback request', async () => {
+      const core = ringOf(ring);
+      await expect(Promise.resolve(core.handleRequest('getRawScrollback', { sessionId: 'tail-session', tailChars: 3 })))
+        .resolves.toBe('hij');
+      await expect(Promise.resolve(core.handleRequest('getRawScrollback', { sessionId: 'tail-session' })))
+        .resolves.toBe(ring);
+    });
+  });
+
   it('hands the carry-over back when the spawn throws, so main can show it with the diagnostic', () => {
     const events: PtyHostEvent[] = [];
     const core = new PtyHostCore({

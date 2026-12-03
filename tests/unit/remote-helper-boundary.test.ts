@@ -85,7 +85,7 @@ describe('the host helper bundle', () => {
       expect(importsOf(file).filter((specifier) => specifier.includes('/link/')), `${file} must not import the link`).toEqual([]);
     }
     expect(importsOf('src/main/remote/link/remote-link.ts').filter((specifier) => specifier.includes('/helper/'))).toEqual([]);
-    for (const file of ['frame-codec.ts', 'resume-endpoint.ts', 'messages.ts']) {
+    for (const file of ['frame-codec.ts', 'resume-endpoint.ts', 'messages.ts', 'message-parts.ts', 'host-reply-too-large-error.ts']) {
       const imports = importsOf(`src/main/remote/protocol/${file}`);
       expect(imports.filter((specifier) => specifier.includes('/link/') || specifier.includes('/helper/')), `${file} is shared by both sides`).toEqual([]);
     }
