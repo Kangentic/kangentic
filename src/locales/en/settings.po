@@ -1268,6 +1268,10 @@ msgstr "For a pull request read whose output could not be read, a fixed code for
 msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
 msgstr "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
+msgstr "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Foreground"
 msgstr "Foreground"

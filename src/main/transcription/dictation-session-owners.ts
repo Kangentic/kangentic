@@ -10,7 +10,8 @@ export interface DictationSessionSource {
 /**
  * How long another window's session may hold a press refused. The worker ends
  * a session after ten minutes (`MAX_SESSION_MS` in `dictation-worker.ts`) and
- * a finalize may take 30 seconds more (`FINALIZE_TIMEOUT_MS`), but the expiry
+ * a finalize may take 30 seconds more (`FINALIZE_TIMEOUT_MS`; the client's late
+ * watch past that holds the worker's request, not the session), but the expiry
  * never reaches main, so a session wedged in one window would otherwise refuse
  * every other window's press until that window ended it. Past this bound the
  * session still routes its text to its window; it just stops blocking others.

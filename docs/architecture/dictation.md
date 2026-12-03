@@ -62,6 +62,10 @@ worker's exit counts as a crash. A killed worker's exit, which lands after the k
 The status chip shows at idle only while a model downloads. A failed download shows on that
 model's line in the Dictation tab. A background warm that fails to load the engine is only logged,
 and the next warm or press retries it. A press that fails says so on the chip.
+A release the worker does not answer within 30 s (`FINALIZE_TIMEOUT_MS`) commits the last live
+partial in place of the refined text, the words the user watched, and says it failed only when
+there was none. The client keeps listening for the late answer for 90 s more, and the report of the
+timeout goes out once that ends (`docs/telemetry/error-reporting.md`).
 
 A model whose files the addon refuses replaces itself. Since sherpa-onnx 2.0 a corrupt file rejects
 at load rather than aborting the worker (measured with truncated and garbage files through both

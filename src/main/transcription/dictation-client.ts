@@ -12,6 +12,7 @@ import type {
   EnsureEngineRequest,
   ErrorMessage,
   FinalizeMessage,
+  FinalizeStepMessage,
   ModelLoadFailedMessage,
   PartialMessage,
   PrewarmMessage,
@@ -20,13 +21,20 @@ import type {
   ShutdownMessage,
   WorkerRequest,
 } from './dictation-worker';
+import type { FinalizeStepName } from './engines/transcription-engine';
 
 /** Cold model load (a 600 MB NeMo model takes 1.5 s from a warm disk, and
  *  Cohere Transcribe's 2.7 GB far longer from a slow one). Generous like
  *  EmbedClient's INIT_TIMEOUT_MS. */
 const ENSURE_ENGINE_TIMEOUT_MS = 120_000;
-/** A decode pass on a long utterance; generous but bounded. */
+/** A decode pass on a long utterance; generous but bounded. Past it the press
+ *  stops waiting (`FinalizeTimeoutError`), and the request stays open for
+ *  FINALIZE_LATE_WAIT_MS more so the report can say how it ended. */
 const FINALIZE_TIMEOUT_MS = 30_000;
+/** How long a finalize that passed FINALIZE_TIMEOUT_MS is still listened for.
+ *  The open request keeps the idle recycle off for that long, and a worker that
+ *  says nothing by its end is sent a cancel. */
+export const FINALIZE_LATE_WAIT_MS = 90_000;
 /** Recycle a worker that has served a session after this long without a
  *  request, or after HEAVY_IDLE_SHUTDOWN_MS once its commit has passed
  *  WORKER_COMMIT_CEILING_BYTES (utility-process/commit-ceiling.ts). Only such
@@ -80,6 +88,47 @@ function namedDictationError(name: DictationErrorName, message: string): Error {
   return error;
 }
 
+/** The last step a finalize reached before its outcome, or `not_started` when
+ *  the worker named none (it never read the request). */
+export type FinalizeStep = FinalizeStepName | 'not_started';
+
+/**
+ * How a finalize that passed FINALIZE_TIMEOUT_MS ended (Sentry DESKTOP-6T):
+ * - `late_answer`, `late_error`: the worker answered, `lateMs` after the threshold.
+ * - `worker_exit`: the worker exited first.
+ * - `no_answer`: nothing came back within FINALIZE_LATE_WAIT_MS; the session was cancelled.
+ * - `turned_off`: dictation was turned off or the app quit first. Not a defect.
+ */
+export type FinalizeLateOutcomeKind = 'late_answer' | 'late_error' | 'worker_exit' | 'no_answer' | 'turned_off';
+
+export interface FinalizeLateOutcome {
+  kind: FinalizeLateOutcomeKind;
+  /** Milliseconds past the threshold, for an answer. */
+  lateMs: number | null;
+  step: FinalizeStep;
+  /** Whether the worker's watchdog wrote an `event loop held` line since the finalize was sent. */
+  workerHeld: boolean;
+  /** Whether it wrote a `process not scheduled` line since then: the OS did not run the worker. */
+  workerNotScheduled: boolean;
+}
+
+/**
+ * A finalize that did not answer within FINALIZE_TIMEOUT_MS. Named
+ * `DictationTimeoutError` like any other request timeout, and it carries
+ * `outcome`, which settles when the late watch ends and never rejects. The
+ * rule is that a timeout reports at its outcome, so the service reports from
+ * `outcome`, never from this rejection.
+ */
+export class FinalizeTimeoutError extends Error {
+  readonly outcome: Promise<FinalizeLateOutcome>;
+
+  constructor(outcome: Promise<FinalizeLateOutcome>) {
+    super('The dictation worker did not respond in time');
+    this.name = 'DictationTimeoutError' satisfies DictationErrorName;
+    this.outcome = outcome;
+  }
+}
+
 export type { EnsureEngineRequest };
 /** A createSession request body, derived from the worker's own message shape
  *  (minus the envelope fields `request()` fills in) so the two sides can
@@ -89,6 +138,9 @@ export type CreateSessionRequest = Omit<CreateSessionMessage, 'type' | 'id'>;
 /** Why an idle worker was recycled, as the recycle log line names it. */
 type RecycleReason = 'ceiling' | 'served-session' | 'engine-switch';
 
+/** An open request. A finalize past its threshold swaps all three for the late
+ *  watch's own, so every path that settles a request (a reply, an exit, a
+ *  release) ends that watch the same way it would end the request. */
 interface PendingRequest {
   resolve: (value: { text?: string }) => void;
   reject: (error: Error) => void;
@@ -142,6 +194,11 @@ export class DictationClient extends EventEmitter {
   private readonly activeSessions = new Set<string>();
   /** Commit reader behind the ceiling check; injectable so tests drive it. */
   private readonly readCommitBytes: (pid: number) => number | null;
+  /** The current child's stderr, whose watchdog line counts say whether a late
+   *  finalize was a held loop or an OS that did not run the worker. */
+  private stderrTail: StderrTail | null = null;
+  /** The last finalize step each session's worker named (`finalize-step`). */
+  private readonly finalizeSteps = new Map<string, FinalizeStepName>();
 
   constructor(
     restartPolicy?: UtilityRestartPolicy,
@@ -232,18 +289,98 @@ export class DictationClient extends EventEmitter {
   }
 
   /** Flush and finalize a session, returning the committed text. Rejects on
-   *  worker unavailability or timeout - dictation has no silent fallback. */
+   *  worker unavailability or timeout - dictation has no silent fallback. A
+   *  timeout rejects with `FinalizeTimeoutError`, whose `outcome` says how the
+   *  request ended once the late watch is over. */
   async finalize(dictationSessionId: string): Promise<string> {
     if (!this.child) throw namedDictationError('DictationUnavailableError', this.unavailableMessage());
     const child = this.child;
     this.clearIdleTimer();
     try {
-      const result = await this.request<FinalizeMessage>(child, { type: 'finalize', dictationSessionId }, FINALIZE_TIMEOUT_MS);
+      const result = await this.requestFinalize(child, dictationSessionId);
+      this.finalizeSteps.delete(dictationSessionId);
       return result.text ?? '';
+    } catch (error) {
+      // A late watch reads the step when it ends, and clears it then.
+      if (!(error instanceof FinalizeTimeoutError)) this.finalizeSteps.delete(dictationSessionId);
+      throw error;
     } finally {
       this.activeSessions.delete(dictationSessionId);
+      // A no-op while a late watch keeps the request pending; the watch arms
+      // the recycle itself when it ends.
       this.armIdleShutdown();
     }
+  }
+
+  /**
+   * `request()` for a finalize, with a watch past the threshold. At
+   * FINALIZE_TIMEOUT_MS the caller is rejected with `FinalizeTimeoutError`, but
+   * the pending entry stays for FINALIZE_LATE_WAIT_MS more: a reply, an exit or
+   * a release still settles it, and that settles the error's `outcome` instead
+   * of the caller. So the report waits for the outcome (Sentry DESKTOP-6T was
+   * filed at the threshold, with nothing to say whether the worker was slow,
+   * stuck or gone), and the open entry keeps the idle recycle from killing a
+   * worker that is still decoding. A watch that hears nothing cancels the session.
+   */
+  private requestFinalize(child: UtilityProcess, dictationSessionId: string): Promise<{ text?: string }> {
+    const requestId = this.nextRequestId++;
+    this.finalizeSteps.delete(dictationSessionId);
+    const stderrTail = this.stderrTail;
+    const heldLinesAtSend = stderrTail?.watchdogLinesSeen() ?? 0;
+    const notScheduledLinesAtSend = stderrTail?.notScheduledLinesSeen() ?? 0;
+    return new Promise((resolve, reject) => {
+      const entry: PendingRequest = {
+        resolve,
+        reject,
+        timer: setTimeout(() => this.startLateWatch(requestId, entry, dictationSessionId, reject, () => ({
+          workerHeld: (stderrTail?.watchdogLinesSeen() ?? 0) > heldLinesAtSend,
+          workerNotScheduled: (stderrTail?.notScheduledLinesSeen() ?? 0) > notScheduledLinesAtSend,
+        })), FINALIZE_TIMEOUT_MS),
+      };
+      entry.timer.unref();
+      this.pending.set(requestId, entry);
+      const message: FinalizeMessage = { type: 'finalize', id: requestId, dictationSessionId };
+      child.postMessage(message);
+    });
+  }
+
+  private startLateWatch(
+    requestId: number,
+    entry: PendingRequest,
+    dictationSessionId: string,
+    rejectCaller: (error: Error) => void,
+    readWorkerState: () => { workerHeld: boolean; workerNotScheduled: boolean },
+  ): void {
+    const thresholdAt = Date.now();
+    let settleOutcome: (outcome: FinalizeLateOutcome) => void = () => undefined;
+    const outcome = new Promise<FinalizeLateOutcome>((resolveOutcome) => {
+      settleOutcome = resolveOutcome;
+    });
+    let ended = false;
+    const end = (kind: FinalizeLateOutcomeKind): void => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(entry.timer);
+      this.pending.delete(requestId);
+      const step = this.finalizeSteps.get(dictationSessionId) ?? 'not_started';
+      this.finalizeSteps.delete(dictationSessionId);
+      const answered = kind === 'late_answer' || kind === 'late_error';
+      settleOutcome({ kind, lateMs: answered ? Date.now() - thresholdAt : null, step, ...readWorkerState() });
+      this.armIdleShutdown();
+    };
+    entry.resolve = () => end('late_answer');
+    entry.reject = (error: Error) => {
+      if (error.name === 'DictationWorkerError') end('late_error');
+      else if (this.disposed || error.name === 'DictationTurnedOffError') end('turned_off');
+      else end('worker_exit');
+    };
+    entry.timer = setTimeout(() => {
+      end('no_answer');
+      // The worker may still finish this session one day; nothing waits for it.
+      this.cancel(dictationSessionId);
+    }, FINALIZE_LATE_WAIT_MS);
+    entry.timer.unref();
+    rejectCaller(new FinalizeTimeoutError(outcome));
   }
 
   /** Fire-and-forget cancel; a no-op if the worker is unavailable. Ends the
@@ -299,6 +436,7 @@ export class DictationClient extends EventEmitter {
     // blocks the worker, and the tail is what names a crash in the project
     // log and the Sentry report (see stderr-tail.ts).
     const stderrTail = new StderrTail();
+    this.stderrTail = stderrTail;
     captureWorkerStderr(child, stderrTail, !app.isPackaged);
     child.on('message', (message: unknown) => this.onWorkerMessage(message));
     child.on('exit', (code: number) => this.onWorkerExit(child, code, stderrTail));
@@ -333,9 +471,14 @@ export class DictationClient extends EventEmitter {
     // Fields from every WorkerReply variant, each optional: a rename or drop
     // of any of these in dictation-worker.ts fails this cast to compile,
     // rather than the field silently reading as undefined at runtime.
-    const record = message as Partial<ResultMessage> & Partial<ErrorMessage> & Partial<PartialMessage> & Partial<ModelLoadFailedMessage>;
+    const record = message as Partial<ResultMessage> & Partial<ErrorMessage> & Partial<PartialMessage>
+      & Partial<ModelLoadFailedMessage> & Partial<FinalizeStepMessage>;
     if (record.type === 'partial' && typeof record.dictationSessionId === 'string') {
       this.emit('partial', record.dictationSessionId, record.text ?? '');
+      return;
+    }
+    if (record.type === 'finalize-step' && typeof record.dictationSessionId === 'string' && typeof record.step === 'string') {
+      this.finalizeSteps.set(record.dictationSessionId, record.step);
       return;
     }
     if (record.type === 'model-load-failed' && typeof record.modelId === 'string') {
@@ -379,6 +522,7 @@ export class DictationClient extends EventEmitter {
       entry.reject(lostSessionError);
     }
     this.pending.clear();
+    this.finalizeSteps.clear();
     if (!this.disposed) this.restartPolicy.recordCrash(exitCode, stderrTail);
   }
 
@@ -482,6 +626,7 @@ export class DictationClient extends EventEmitter {
     this.servedSession = false;
     this.warmedEngineKeys.clear();
     this.activeSessions.clear();
+    this.finalizeSteps.clear();
     if (child) {
       try {
         const message: ShutdownMessage = { type: 'shutdown' };

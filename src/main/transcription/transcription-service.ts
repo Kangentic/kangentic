@@ -15,7 +15,17 @@ import { buildDictationInfo, primaryModel } from './dictation-info';
 import { trackFeatureUsed } from '../analytics/usage';
 import { createChokepointReporter, isNetworkFailure } from '../analytics/handled-report';
 import type { ResolvedModel } from './engines/transcription-engine';
-import { DictationClient, dictationClient } from './dictation-client';
+import { DictationClient, FinalizeTimeoutError, dictationClient, type FinalizeLateOutcome } from './dictation-client';
+import { RefusalError } from '../../shared/refusal';
+
+/** What a finalize timeout report says about the engine, read off the selection
+ *  at `start`. Every value is a registry id or kind, never user text. */
+interface FinalizeReportFacts {
+  engine: string;
+  liveModelKind: string;
+  finalModelKind: string;
+  remote: boolean;
+}
 
 interface ActiveDictation {
   /** How many PCM frames this session has ingested so far. The finalize drain
@@ -23,6 +33,39 @@ interface ActiveDictation {
   frameCount: number;
   /** Set by finalize while it waits for the last frames; ingest pokes it. */
   onFrame?: () => void;
+  /** The last live hypothesis, the text the user is watching. A finalize that
+   *  does not answer in time commits it. */
+  lastPartial: string;
+  reportFacts: FinalizeReportFacts;
+}
+
+/** One PCM frame is 320 samples at 16 kHz. */
+const FRAME_MS = 20;
+
+function reportFactsFor(selected: EngineSelection): FinalizeReportFacts {
+  const finalModel = selected.models.find((model) => model.id === selected.finalModelId);
+  return {
+    engine: selected.id,
+    liveModelKind: selected.liveModelKind ?? 'none',
+    finalModelKind: finalModel?.engineKind ?? 'none',
+    remote: selected.isRemote,
+  };
+}
+
+/** How far past the threshold a late answer came, as a bucket. */
+function lateByBucket(lateMs: number): string {
+  if (lateMs < 15_000) return '<15s';
+  if (lateMs < 45_000) return '15-45s';
+  return '45-90s';
+}
+
+/** How long the key was held, as a bucket, from the frames the session took in. */
+function heldForBucket(frameCount: number): string {
+  const heldMs = frameCount * FRAME_MS;
+  if (heldMs < 10_000) return '<10s';
+  if (heldMs < 60_000) return '10-60s';
+  if (heldMs < 5 * 60_000) return '1-5m';
+  return '5m+';
 }
 
 /** Upper bound on the finalize drain wait. A frame that never arrives (genuine
@@ -71,6 +114,36 @@ function reportDictationFailure(error: unknown, remote: boolean): void {
   const reported = error instanceof ModelDownloadError ? error.cause : error;
   if (error instanceof ModelDownloadError && isNetworkFailure(reported)) return;
   dictationReporter.report(reported, { tags: { stage: error instanceof ModelDownloadError ? 'download' : 'prepare' } });
+}
+
+/**
+ * Report a finalize that did not answer within the client's threshold, once its
+ * late watch says how it ended (Sentry DESKTOP-6T was sent at the threshold and
+ * could say nothing more). `outcome` is the latch key's half: a worker that
+ * answered late and one that never answered are different defects. The rest
+ * describes this one press. Left out: dictation turned off or the app quitting
+ * during the watch, and a remote engine, whose latency is the user's own server.
+ */
+function reportFinalizeTimeout(
+  error: FinalizeTimeoutError,
+  outcome: FinalizeLateOutcome,
+  facts: FinalizeReportFacts,
+  frameCount: number,
+  committedPartial: boolean,
+): void {
+  if (outcome.kind === 'turned_off' || facts.remote) return;
+  const detailTags: Record<string, string> = {
+    finalize_step: outcome.step,
+    engine: facts.engine,
+    live_model_kind: facts.liveModelKind,
+    final_model_kind: facts.finalModelKind,
+    held_for: heldForBucket(frameCount),
+    committed: committedPartial ? 'partial' : 'none',
+    worker_held: outcome.workerHeld ? 'yes' : 'no',
+    worker_not_scheduled: outcome.workerNotScheduled ? 'yes' : 'no',
+  };
+  if (outcome.lateMs !== null) detailTags.late_by = lateByBucket(outcome.lateMs);
+  dictationReporter.report(error, { tags: { stage: 'finalize', outcome: outcome.kind }, detailTags });
 }
 
 /** The model a `downloadModel` failure names: the one whose download failed,
@@ -142,7 +215,9 @@ export class TranscriptionService extends EventEmitter {
   constructor(private readonly client: DictationClient = dictationClient) {
     super();
     this.client.on('partial', (dictationSessionId: string, text: string) => {
-      if (this.active.has(dictationSessionId)) {
+      const entry = this.active.get(dictationSessionId);
+      if (entry) {
+        entry.lastPartial = text;
         this.emit('partial', dictationSessionId, text);
       }
     });
@@ -224,7 +299,7 @@ export class TranscriptionService extends EventEmitter {
     }
 
     const dictationSessionId = `dictation-${++this.counter}`;
-    this.active.set(dictationSessionId, { frameCount: 0 });
+    this.active.set(dictationSessionId, { frameCount: 0, lastPartial: '', reportFacts: reportFactsFor(selected) });
     try {
       await this.client.createSession({
         dictationSessionId,
@@ -473,13 +548,29 @@ export class TranscriptionService extends EventEmitter {
     try {
       text = await this.client.finalize(dictationSessionId);
     } catch (error) {
-      // A worker CRASH or a worker-REPORTED error already cleans up the
-      // worker-side session as part of that failure. A request TIMEOUT does
-      // not - the worker may still be decoding - so cancel() is sent
-      // unconditionally rather than only on that one path; it is a safe
-      // no-op wherever the worker has already forgotten this session.
-      this.client.cancel(dictationSessionId);
-      throw error;
+      if (!(error instanceof FinalizeTimeoutError)) {
+        // A worker CRASH or a worker-REPORTED error already cleans up the
+        // worker-side session as part of that failure; cancel() is a safe
+        // no-op wherever the worker has already forgotten this session.
+        this.client.cancel(dictationSessionId);
+        throw error;
+      }
+      // A finalize that did not answer in time. No cancel: the worker may
+      // still be decoding, and the client's late watch cancels the session
+      // itself if nothing comes back. Closing it now would turn a late answer
+      // into an error and spoil the report, which waits for that outcome.
+      const committedPartial = entry.lastPartial.trim().length > 0;
+      const frameCount = entry.frameCount;
+      void error.outcome.then((outcome) => {
+        reportFinalizeTimeout(error, outcome, entry.reportFacts, frameCount, committedPartial);
+      });
+      if (!committedPartial) {
+        // refusal-wrap-ok: classified as FinalizeTimeoutError, which reports at its outcome above.
+        throw new RefusalError('The dictation worker did not respond in time', { cause: error });
+      }
+      // The words the user watched as they spoke, committed rather than lost.
+      // The renderer replaces its preview with them, cased as it cased the preview.
+      text = entry.lastPartial;
     } finally {
       entry.onFrame = undefined;
       this.active.delete(dictationSessionId);
