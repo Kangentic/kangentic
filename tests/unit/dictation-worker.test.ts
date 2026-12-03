@@ -268,6 +268,28 @@ describe('dictation-worker', () => {
     ]);
   });
 
+  it.each(['finalize', 'cancel'])('drops an engine finalize step that arrives after the session ended by %s', async (ending) => {
+    const port = makeFakeParentPort();
+    installParentPort(port);
+    const engine = makeFakeEngine(makeFakeSession('hello world'));
+    mockBuildEngine.mockReturnValue(engine);
+    await importWorker();
+
+    port.emit('message', {
+      data: { type: 'createSession', id: 1, dictationSessionId: 'dictation-1', ...ensureEngineFields('key-a'), sessionOptions: { language: 'en' } },
+    });
+    await flush();
+    const options = engine.createSession.mock.calls[0][0] as { onFinalizeStep: (step: string) => void };
+    port.emit('message', { data: { type: ending, id: 2, dictationSessionId: 'dictation-1' } });
+    await flush();
+    port.postMessage.mockClear();
+
+    options.onFinalizeStep('live_fallback');
+
+    const stepMessages = port.postMessage.mock.calls.map((call) => call[0]).filter((reply) => reply.type === 'finalize-step');
+    expect(stepMessages).toEqual([]);
+  });
+
   it('starts the event-loop watchdog with its own prefix when it loads', async () => {
     mockStartWatchdog.mockClear();
     installParentPort(makeFakeParentPort());

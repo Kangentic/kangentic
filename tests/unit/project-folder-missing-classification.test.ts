@@ -7,7 +7,7 @@
  * reports, so it must come back unchanged, never as a "folder is missing" refusal.
  *
  * Real code throughout: the error classes, the classifiers, the real
- * `refusalForMissingFolder` against real folders and files under the temp
+ * `refusalForUnusableFolder` against real folders and files under the temp
  * directory, and the real `ensureTaskWorktree` against a removed folder.
  */
 import fs from 'node:fs';
@@ -58,7 +58,7 @@ const {
   isProjectFolderMissing,
   projectFolderMissingOr,
 } = await import('../../src/main/git/worktree-errors');
-const { refusalForMissingFolder, WORKTREE_FOLDER_MISSING_MESSAGE } = await import('../../src/main/ipc/handlers/git-diff');
+const { refusalForUnusableFolder, WORKTREE_FOLDER_MISSING_MESSAGE } = await import('../../src/main/ipc/handlers/git-diff');
 const { ensureTaskWorktree } = await import('../../src/main/ipc/helpers/task-git');
 const { RefusalError } = await import('../../src/shared/refusal');
 const { DEFAULT_CONFIG } = await import('../../src/shared/types');
@@ -116,7 +116,7 @@ describe('isProjectFolderMissing', () => {
   });
 });
 
-describe('refusalForMissingFolder', () => {
+describe('refusalForUnusableFolder', () => {
   let workspace: string;
 
   beforeEach(() => {
@@ -130,7 +130,7 @@ describe('refusalForMissingFolder', () => {
   it('hands back an EACCES error as it was, though the project folder exists and a worktree is named', async () => {
     const denied = new GitDirectoryMissingError({ cause: errno('EACCES') });
 
-    const result = await refusalForMissingFolder(denied, { projectPath: workspace, worktreePath: path.join(workspace, 'wt') });
+    const result = await refusalForUnusableFolder(denied, { projectPath: workspace, worktreePath: path.join(workspace, 'wt') });
 
     expect(result).toBe(denied);
   });
@@ -138,13 +138,13 @@ describe('refusalForMissingFolder', () => {
   it('hands back a gone error as it was when the project folder exists and no worktree is named', async () => {
     const missing = new GitDirectoryMissingError();
 
-    expect(await refusalForMissingFolder(missing, { projectPath: workspace })).toBe(missing);
+    expect(await refusalForUnusableFolder(missing, { projectPath: workspace })).toBe(missing);
   });
 
   it('names the worktree when the project folder exists and the worktree is the one missing', async () => {
     const missing = new GitDirectoryMissingError();
 
-    const result = await refusalForMissingFolder(missing, { projectPath: workspace, worktreePath: path.join(workspace, 'wt') });
+    const result = await refusalForUnusableFolder(missing, { projectPath: workspace, worktreePath: path.join(workspace, 'wt') });
 
     expect(result).toBeInstanceOf(RefusalError);
     expect((result as Error).message).toBe(WORKTREE_FOLDER_MISSING_MESSAGE);
@@ -154,7 +154,7 @@ describe('refusalForMissingFolder', () => {
     const filePath = path.join(workspace, 'acme-project');
     fs.writeFileSync(filePath, 'not a folder');
 
-    const result = await refusalForMissingFolder(new GitDirectoryMissingError(), { projectPath: filePath });
+    const result = await refusalForUnusableFolder(new GitDirectoryMissingError(), { projectPath: filePath });
 
     expect(result).toBeInstanceOf(RefusalError);
     expect((result as Error).message).toBe(PROJECT_FOLDER_MISSING_MESSAGE);
