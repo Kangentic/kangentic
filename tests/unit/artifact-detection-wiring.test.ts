@@ -40,9 +40,13 @@ class FakeSessionManager extends EventEmitter {
   sessions = new Map<string, { transient?: boolean }>();
   agentNames = new Map<string, string>();
   scrollback = vi.fn(async (_sessionId: string): Promise<string> => '');
+  scrollbackOptions: Array<{ tailChars?: number } | undefined> = [];
   getSession(sessionId: string) { return this.sessions.get(sessionId); }
   getSessionAgentName(sessionId: string) { return this.agentNames.get(sessionId); }
-  getRawScrollback(sessionId: string) { return this.scrollback(sessionId); }
+  getRawScrollback(sessionId: string, options?: { tailChars?: number }) {
+    this.scrollbackOptions.push(options);
+    return this.scrollback(sessionId);
+  }
 }
 
 describe('registerArtifactDetection', () => {
@@ -133,6 +137,16 @@ describe('registerArtifactDetection', () => {
       sessionManager.scrollback.mockResolvedValue(`${FIGMA}\n${'x'.repeat(300 * 1024)}\n${MIRO}`);
       await emitTurnEnded();
       expect(mocks.linkArtifacts.mock.calls[0][1]).toMatchObject({ artifacts: [{ url: MIRO }] });
+    });
+
+    // TERMINAL_SCAN_TAIL_CHARS is not exported, so the count is checked as a positive whole number.
+    it('asks the session manager for only a tail of the scrollback', async () => {
+      sessionManager.scrollback.mockResolvedValue(FIGMA);
+      await emitTurnEnded();
+      expect(sessionManager.scrollbackOptions).toHaveLength(1);
+      const tailChars = sessionManager.scrollbackOptions[0]?.tailChars;
+      expect(typeof tailChars).toBe('number');
+      expect(Number.isInteger(tailChars) && (tailChars as number) > 0).toBe(true);
     });
 
     it.each([
