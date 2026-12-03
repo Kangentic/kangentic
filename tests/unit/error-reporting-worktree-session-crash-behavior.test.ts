@@ -362,6 +362,20 @@ describe('worktree removal failure report', () => {
       expect(removalCounts()).toEqual([expect.objectContaining({ reason: 'no_holder_seen', caller, errno: 'EBUSY' })]);
     });
 
+    // Sentry DESKTOP-3P on 0.68.0: the cold open's retry, on a folder inside the worktree, under a
+    // minute after the update restart. Kangentic runs nothing in a Done task's worktree then, so
+    // the holder is outside the app. The folder itself still reports from this caller (a neighbor below).
+    it('counts the startup retry whose rmdir of a folder inside the worktree was refused', async () => {
+      stubPlatform('win32');
+
+      const subfolderBusy = busyError('rmdir', path.join(worktreePathFor('moderate'), 'src', 'components'));
+      const removed = await removeFailingWorktree('moderate', subfolderBusy, { caller: 'startup_retry', reapLeftRunning: false });
+
+      expect(removed).toBe(false);
+      expect(hoisted.reportHandledError).not.toHaveBeenCalled();
+      expect(removalCounts()).toEqual([expect.objectContaining({ reason: 'no_holder_seen', caller: 'startup_retry', errno: 'EBUSY' })]);
+    });
+
     // The last scheduled retry, 30 minutes on: a folder that outlived every step is what the
     // owner wants Sentry to hear about, so the no-holder shape reports there, with how long
     // the folder stayed. A process the reap kept and told the user about stays counted.
@@ -472,7 +486,8 @@ describe('worktree removal failure report', () => {
         error: () => Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }),
         tags: { errno: 'EBUSY', path_class: 'none' },
       },
-      { name: 'the startup retry', caller: 'startup_retry' },
+      // The folder itself: only a folder inside the worktree is counted from the startup retry.
+      { name: 'the startup retry', caller: 'startup_retry', tags: { path_class: 'root' } },
       { name: 'a cleanup', caller: 'cleanup' },
       { name: 'no caller named', caller: 'other' },
       { name: 'a retry after a Stop', caller: 'done_retry_stop' },
