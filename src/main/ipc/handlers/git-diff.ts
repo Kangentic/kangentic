@@ -3,6 +3,7 @@ import { ipcMain } from 'electron';
 import { onReported } from '../../analytics/ipc-handler-report';
 import { PROJECT_FOLDER_MISSING_MESSAGE, isFolderGoneCode, isFolderGoneError } from '../../git/worktree-errors';
 import { gitAt } from '../../git/git-client';
+import { isNotARepositoryError } from '../../git/git-command-error';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import { IPC } from '../../../shared/ipc-channels';
 import { DiffService } from '../../git/diff-service';
@@ -31,6 +32,12 @@ import type { GitWorkState, GitWorkStateInput } from '../../../shared/git-work-s
 /** What a git read says when the task's worktree folder is gone and the project's is not. */
 export const WORKTREE_FOLDER_MISSING_MESSAGE = 'The task\'s worktree folder is missing.';
 
+/** What a git read says when the project folder it read is there but holds no repository. */
+export const PROJECT_NOT_A_REPOSITORY_MESSAGE = 'The project folder is not a git repository.';
+
+/** What a git read says when the task's worktree folder is there but holds no repository. */
+export const WORKTREE_NOT_A_REPOSITORY_MESSAGE = 'The task\'s worktree folder is not a git repository.';
+
 /** The folders a git read was handed, which `refusalForMissingFolder` names. */
 interface ReadFolders {
   projectPath: string;
@@ -38,21 +45,34 @@ interface ReadFolders {
 }
 
 /**
- * The error a git read rethrows. `gitAt`'s missing-folder error becomes a
- * refusal that names which folder is gone, so the Changes view shows a sentence
- * beside Retry instead of simple-git's, and the IPC wrap no longer reports a
- * folder the user moved, deleted or unplugged as a defect (Sentry DESKTOP-6E).
- * The project folder is checked first: a worktree under a project that is gone
- * is gone with it, and the project is the folder to bring back.
+ * The error a git read rethrows. Two failures that the user's folder causes
+ * become a refusal with a sentence, so the Changes view shows it beside Retry
+ * instead of git's or simple-git's text, and the IPC wrap does not report them
+ * as defects.
  *
- * Only absence refuses (`isFolderGoneError`, the same test a start uses). A
- * folder git could not read for another reason (EACCES) comes back as it was
- * and still reports, as does every other error and a project on an SSH host,
- * whose folder here is a stand-in that proves nothing. Not a global expected
- * class, which would hide a wrong path elsewhere. The check is an async stat,
- * since a drive that is not connected can hold a synchronous one on main's thread.
+ * - A folder git says is not a repository (`isNotARepositoryError`; Sentry
+ *   DESKTOP-6V and DESKTOP-6W). The sentence names the folder the read ran in:
+ *   the task's worktree when it had one, else the project. It is decided from
+ *   git's own refusal, so a project on an SSH host refuses on its host's answer
+ *   and nothing here is checked.
+ * - `gitAt`'s missing-folder error, refused with a sentence that names which
+ *   folder is gone (Sentry DESKTOP-6E). The project folder is checked first: a
+ *   worktree under a project that is gone is gone with it, and the project is
+ *   the folder to bring back. Only absence refuses (`isFolderGoneError`, the
+ *   same test a start uses). A folder git could not read for another reason
+ *   (EACCES) comes back as it was and still reports, as does a project on an
+ *   SSH host, whose folder here is a stand-in that proves nothing. The check is
+ *   an async stat, since a drive that is not connected can hold a synchronous
+ *   one on main's thread.
+ *
+ * Every other error comes back as it was and reports. Neither is a global
+ * expected class, which would hide a wrong path elsewhere.
  */
 export async function refusalForMissingFolder(error: unknown, folders: ReadFolders): Promise<unknown> {
+  if (isNotARepositoryError(error)) {
+    // refusal-wrap-ok: classified as git's own not-a-repository refusal by isNotARepositoryError.
+    return new RefusalError(folders.worktreePath ? WORKTREE_NOT_A_REPOSITORY_MESSAGE : PROJECT_NOT_A_REPOSITORY_MESSAGE, { cause: error });
+  }
   if (!isFolderGoneError(error)) return error;
   if (remoteGitRunnerFor(folders.projectPath) !== null) return error;
   const projectFolder = await fs.promises.stat(folders.projectPath).then(
@@ -339,7 +359,7 @@ export function registerGitDiffHandlers(context: IpcContext): void {
     return service;
   }
 
-  // Each read refuses a folder that is gone in words (`refusalForMissingFolder`).
+  // Each read refuses a folder that is gone, or is not a repository, in words (`refusalForMissingFolder`).
   ipcMain.handle(IPC.GIT_DIFF_FILES, async (_, input: GitDiffFilesInput) => {
     const service = getOrCreateService(input.worktreePath ?? input.projectPath);
     return withMissingFolderRefusal(input, () => service.getDiffFiles(input));

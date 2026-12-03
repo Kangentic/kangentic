@@ -146,6 +146,26 @@ describe('a refusal from real git', () => {
     expect((await refusalOf(plainFolder, ['status', '--porcelain'])).gitCause).toBe('not_a_repository');
   });
 
+  // Sentry DESKTOP-6V: outside a repository `git diff` does not print the fatal line.
+  // It falls back to comparing two paths and prints that mode's usage, after a
+  // warning, or after refusing an option only a repository diff takes, and exits 129.
+  it.each<[string, string[], RegExp]>([
+    ['a working-tree diff', ['diff', '--name-status'], /^warning: Not a git repository\. Use --no-index\b/m],
+    ['a diff against a revision', ['diff', '--stat=4096', 'HEAD'], /^warning: Not a git repository\. Use --no-index\b/m],
+    ['a staged diff', ['diff', '--cached', '--name-status'], /^error: unknown option `cached'/m],
+  ])('names a folder that is not a repository from %s', async (label, args, firstLine) => {
+    const plainFolder = path.join(workspace, `acme-plain-${label.split(' ')[1]}`);
+    fs.mkdirSync(plainFolder);
+    vi.stubEnv('GIT_CEILING_DIRECTORIES', workspace);
+
+    const error = await refusalOf(plainFolder, args);
+
+    expect(error.stderr).toMatch(firstLine);
+    expect(error.stderr).toMatch(/^usage: git diff --no-index\b/m);
+    expect(error.exitCode).toBe(129);
+    expect(error.gitCause).toBe('not_a_repository');
+  });
+
   // Read while probing for Sentry DESKTOP-5N, a churn read that died on a line the
   // classifier did not know. Not attributed to it: a removal deletes the file, and
   // only a write that stopped short leaves one like these.

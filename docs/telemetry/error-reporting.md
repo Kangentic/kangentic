@@ -68,7 +68,7 @@ sources:
   - resource: src/main/ipc/helpers/task-git.ts
     title: ensureTaskWorktree's project_folder_missing refusal
   - resource: src/main/ipc/handlers/git-diff.ts
-    title: refusalForMissingFolder, the git reads' missing-folder refusal
+    title: refusalForMissingFolder, the git reads' refusal for a folder that is gone or not a repository
   - resource: src/main/pty/host/pty-host-report.ts
   - resource: src/main/pty/host/host-handled-error.ts
   - resource: src/main/pr/pr-report.ts
@@ -2124,7 +2124,16 @@ in one Sentry org, one triage surface.
   names the folder: the project folder when it is gone, else the task's worktree folder. Only
   absence refuses (ENOENT or ENOTDIR, `isFolderGoneError`, the test a start uses too). A folder
   git could not read for another reason, such as EACCES, still reports. The class
-  stays out of `EXPECTED_FAILURE_NAMES`, so the same error anywhere else still reports. One git runner is not named this way yet:
+  stays out of `EXPECTED_FAILURE_NAMES`, so the same error anywhere else still reports. Sentry
+  DESKTOP-6V and DESKTOP-6W were the same reads on a folder that is there but is not a
+  repository, one load reported twice because the read rejects with whichever git child fails
+  first. The same function now refuses that too, by git's own refusal (`isNotARepositoryError`),
+  so a project on an SSH host refuses on its host's answer: "The project folder is not a git
+  repository.", or the task's worktree folder when the read ran in one. Outside a repository
+  `git diff` never prints `fatal: not a git repository`. It falls back to `--no-index` mode,
+  prints that mode's usage after a warning or after `error: unknown option` (for `--cached`), and
+  exits 129, so `not_a_repository` also matches the `usage: git diff --no-index` line. Kangentic
+  never runs `git diff --no-index` itself. One git runner is not named this way yet:
   `spawnWithAbort` (fetch, prune, `branch -D`). Blame, the branch summary, the commit graph and
   file history read through `gitAt` now, so their failures are `GitCommandError`s too. No preflight report sends an error's message: the event is the stage's
   built error (`Agent launch failed: preflight (<cause>)`) carrying the original's frames, with
