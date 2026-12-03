@@ -651,11 +651,6 @@ msgstr "Поведение"
 msgid "Best accuracy"
 msgstr "Наилучшая точность"
 
-#: src/renderer/components/settings/tabs/SshTab.tsx
-#, fuzzy
-msgid "Beta"
-msgstr "Бета"
-
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgctxt "cursor style"

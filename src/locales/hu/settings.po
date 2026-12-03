@@ -651,11 +651,6 @@ msgstr "Működés"
 msgid "Best accuracy"
 msgstr "Legjobb pontosság"
 
-#: src/renderer/components/settings/tabs/SshTab.tsx
-#, fuzzy
-msgid "Beta"
-msgstr "Béta"
-
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgctxt "cursor style"
