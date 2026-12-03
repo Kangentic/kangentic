@@ -685,6 +685,14 @@ app.on('web-contents-created', (_event, contents) => {
     webPreferences.contextIsolation = true;
     webPreferences.sandbox = true;
     webPreferences.webSecurity = true;
+    // Runs the guest Session's preload (`src/preload/guest-preload.ts`) in every
+    // iframe too, not only the top frame. The guest stays sandboxed, so this adds
+    // no Node: measured on Electron 45, a page and its frames still read
+    // `typeof process` and `typeof require` as undefined. Without it a same-origin
+    // iframe's passkey autofill request opened Windows' dialog (decision 51). The
+    // popup policy and the lane set the same value, and a popup MUST match its
+    // opener's, or it gets its own process and `window.opener` is null.
+    webPreferences.nodeIntegrationInSubFrames = true;
     // Electron must not draw its own JavaScript dialog for a guest, because
     // the CDP driver already answers them (`cdp.ts`, `Page.enable` +
     // `Page.javascriptDialogOpening`). Measured on Electron 41: BOTH fire.

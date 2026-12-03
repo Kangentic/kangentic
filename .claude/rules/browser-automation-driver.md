@@ -1,6 +1,8 @@
 ---
 paths:
   - "src/main/browser/**"
+  - "src/preload/guest-preload.ts"
+  - "src/preload/passkey-conditional-shim.ts"
   - "src/main/agent/mcp-http/browser-tools.ts"
   - "src/main/agent/mcp-http/tool-result.ts"
   - "src/devtools/main/cdp.ts"
@@ -272,6 +274,18 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   click that asks for a passkey. `ensureVirtualAuthenticator` is never called from `attachDebugger`, for the same reason as focus emulation: the dev bridge
   attaches through it against Kangentic's own window. Measured, and the rejected alternatives, in
   decision 47 of `docs/architecture/embedded-browser/decision-log.md`.
+- **A passkey AUTOFILL request never reaches the browser, on any surface, a person's included.**
+  The load-time request is `mediation: 'conditional'`. Chrome keeps it silent, and Electron hands
+  it to Windows, which drew "Choose a passkey" on every sign-in page a person opened. The guest
+  preload (`src/preload/guest-preload.ts`) holds that request pending until the page aborts it and
+  reports the capability as off. An explicit request still reaches Windows Hello and the phone,
+  which is why the arm above still exists. `installEmbeddedBrowserSessionPolicy` registers the
+  preload on the guest Session (`registerPreloadScript`, `type: 'frame'`), so a pane, a pop-out, a
+  lane and an OAuth popup all run it. The guest, the popup and the lane set
+  `nodeIntegrationInSubFrames: true` and stay sandboxed, so iframes run it too. The preload exposes
+  nothing to the page: no `exposeInMainWorld`, no `ipcRenderer`. Its main-world function is sent
+  as source text, so it imports nothing. Never set a renderer preload on a guest instead;
+  `will-attach-webview` keeps stripping one. Decision 51.
 - **Detach is synchronous on shutdown.** `browserPaneRegistry.detachAll()` runs in the synchronous
   `before-quit` path (see [[synchronous-shutdown]]); never make it async.
 
@@ -306,6 +320,15 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   the webview branch of `web-contents-created` and the release in the mouse and key handlers.
   Whether Chromium honours the arm is Windows-only: re-run `node scripts/probe-passkey-dialog.js`
   on an Electron upgrade.
+- **Test (passkey autofill):** `tests/unit/passkey-conditional-shim.test.ts` runs the shim rebuilt
+  from its own text and from the minified guest preload bundle in a `vm` world. It pins that a
+  conditional get or create never reaches the browser and holds until its signal aborts, that an
+  explicit request passes through with the same receiver and arguments, and that the capabilities
+  read false. `tests/unit/guest-preload-wiring.test.ts` pins the registration once per Session, a
+  preload that exposes nothing and imports only the shim, both `build.js` and `dev.js` building
+  it, and the guest's subframe opt-in. The popup's and the lane's opt-ins are pinned in
+  `window-open-policy.test.ts` and `browser-lane-manager.test.ts`. Whether the preload runs before
+  a page's first script is the probe's `person-*` modes, Windows only.
 - **Test (Command Terminal caller):** `tests/unit/mcp-caller-command-terminal.test.ts` pins that a
   Command Terminal session resolves to its slot and never to its synthetic task id, and that its
   bare drive call never reaches a task's pane.

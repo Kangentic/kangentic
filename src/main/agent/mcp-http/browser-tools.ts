@@ -116,7 +116,7 @@ const OPEN_PANE_REASON_REQUIRED =
  * on Electron 45 (decision 47 in the embedded-browser decision log).
  */
 const PASSKEY_NOTE =
-  'Passkeys: while you drive a surface, its passkey (WebAuthn) requests go to an empty virtual authenticator, so no OS passkey dialog opens and a passkey sign-in fails at once with NotAllowedError. Sign in another way, or ask the user to sign in in the pane and then make only calls that do not lock it (kangentic_browser_wait notices when they are done) until they say they are finished. A passkey a page creates while you drive works when the page asks for it by credential id, until the user takes the pane back.';
+  'Passkeys: while you drive a surface, its passkey (WebAuthn) requests go to an empty virtual authenticator, so no OS passkey dialog opens and a passkey sign-in fails at once with NotAllowedError or OperationError. Sign in another way, or ask the user to sign in in the pane and then make only calls that do not lock it (kangentic_browser_wait notices when they are done) until they say they are finished. A passkey a page creates while you drive works when the page asks for it by credential id, until the user takes the pane back.';
 
 /**
  * Whether a tool takes the pane from the user, on every `kangentic_browser_*`

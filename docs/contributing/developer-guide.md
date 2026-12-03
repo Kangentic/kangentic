@@ -17,6 +17,7 @@ sources:
   - resource: scripts/vite-refresh-hook-signatures.mjs
   - resource: vite.config.mts
   - resource: scripts/dogfood-launcher.ps1
+  - resource: scripts/sign-dev-electron.js
   - resource: demo/vite.config.mts
   - resource: vitest.config.mts
   - resource: playwright.config.ts
@@ -293,6 +294,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\dogfood-launcher.ps1
 ```
 
 It writes `Kangentic (dev).lnk` to the checkout root. Double-click it there to start the dev server, or pin it to the taskbar. Git ignores it through a `.gitignore` entry, and the checkout's absolute path inside it means each machine generates its own. `-ShortcutPath` writes it somewhere else, such as the Start menu. `-DevCommand` replaces `npm run dev` as the command the window runs. The window prints a green `Pinned:` line before it starts `npm run dev`. A red `NOT PROTECTED` line means the pin failed and the dev server was not started. When `npm run dev` exits, the window stays at a prompt that still holds the pin, so running it again there is covered too.
+
+### Passkey managers in a dev build on Windows (`scripts/sign-dev-electron.js`)
+
+Windows shows third-party passkey managers only to a program with a valid Authenticode signature, and Electron's own `electron.exe` is unsigned. Under `npm run dev`, a Browser pane's passkey dialog therefore offers only a phone and a security key, while Edge and the signed release offer the saved passkey (decision 52 in the [embedded browser decision log](../architecture/embedded-browser/decision-log.md)).
+
+Only someone with a signer role on the release's Trusted Signing account can fix that, and the dogfood shortcut is where they do it. `npm run dev` itself never signs, so a contributor's launch is unchanged. Make the shortcut with the account's tenant id, the directory the release reads from its `AZURE_TENANT_ID` secret:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\dogfood-launcher.ps1 -CreateShortcut -SigningTenant <tenant id>
+```
+
+Before it starts `npm run dev`, that shortcut's window runs `node scripts/sign-dev-electron.js --tenant <id>`. A signed `electron.exe` costs a header read and nothing else. An unsigned one, which only an Electron upgrade brings, asks for an Azure sign-in into a temporary profile folder: the Azure CLI shows Windows' account picker, and you pick the account with the signer role. The script signs a copy, swaps it in by renames (Windows allows a rename of a running program, so a preview on the same `node_modules` does not block it), and deletes the folder. No Azure CLI sign-in outlives the run, and the machine's own `az` profile is never read. A sign-in not finished in three minutes, or any other failure, prints one line, and the dev server starts unsigned.
+
+The shortcut signs before `npm run dev` installs, so the launch that installs a new Electron runs it unsigned. The next launch through the shortcut signs it.
 
 ### Production (`npm run build` / `scripts/build.js`)
 
