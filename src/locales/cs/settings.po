@@ -1564,6 +1564,10 @@ msgstr "U ošetřené chyby její typ, pevný kód selhání a u pádu rozhraní
 msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
 msgstr "U načtení pull requestu, jehož výstup nešlo přečíst, pevný kód jeho podoby a rozsah velikosti (nikdy samotný výstup)"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgid "Foreground"

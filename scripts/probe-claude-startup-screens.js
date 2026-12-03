@@ -20,6 +20,15 @@
  *   bypass-legacy    only the old .claude.json bypassPermissionsModeAccepted, which 2.1.332 migrates
  *   trust-missing    default mode, the folder's trust entry missing from the account's .claude.json
  *
+ * Resume cells (Sentry DESKTOP-2E and 2G: a `--resume` reported never_started on a machine with no
+ * working DNS). Each resumes a two-message conversation written into the sandboxed account, and
+ * waits up to RESUME_WAIT_MS, recording when the alt screen first came:
+ *   resume-control       the closed local API port, as above
+ *   resume-proxy-hangs   HTTPS_PROXY and HTTP_PROXY at a local listener that accepts and never
+ *                        answers, the shape of a resolver that hangs; the default API host
+ *   resume-proxy-no-dns  both at a host name that cannot resolve (`.invalid`), a resolver that fails
+ * The network is cut in the probe's own environment only, never in a system setting.
+ *
  * Usage: node scripts/probe-claude-startup-screens.js [--claude <path>] [--cells a,b] [--out <dir>]
  * `--out` keeps each cell's raw pty bytes as `<cell>.raw.txt` for fixtures.
  */
@@ -40,9 +49,20 @@ const CELLS = {
   'allow-reverted': { args: ['--allow-dangerously-skip-permissions'], settings: {}, trusted: true },
   'bypass-legacy': { args: ['--dangerously-skip-permissions'], settings: {}, trusted: true, legacyAccepted: true },
   'trust-missing': { args: [], settings: {}, trusted: false },
+  'resume-control': { args: ['--dangerously-skip-permissions'], settings: { skipDangerousModePermissionPrompt: true }, trusted: true, resume: true },
+  'resume-proxy-hangs': {
+    args: ['--dangerously-skip-permissions'], settings: { skipDangerousModePermissionPrompt: true }, trusted: true, resume: true, network: 'hangs',
+  },
+  'resume-proxy-no-dns': {
+    args: ['--dangerously-skip-permissions'], settings: { skipDangerousModePermissionPrompt: true }, trusted: true, resume: true, network: 'no_dns',
+  },
 };
 
 const BOOT_WAIT_MS = 12_000;
+const RESUME_WAIT_MS = 120_000;
+const RESUME_SESSION_ID = '7d1c2e9a-0000-4000-8000-000000000001';
+/** A host name that never resolves (RFC 6761 reserves `.invalid`). */
+const UNRESOLVABLE_PROXY = 'http://kangentic-probe.invalid:8080';
 const AFTER_ENTER_MS = 5_000;
 
 function stripEscapes(text) {
@@ -84,6 +104,7 @@ function sandbox(cellName, cell) {
   if (cell.legacyAccepted) state.bypassPermissionsModeAccepted = true;
   fs.writeFileSync(path.join(account, '.claude.json'), JSON.stringify(state, null, 2));
   fs.writeFileSync(path.join(account, 'settings.json'), JSON.stringify(cell.settings, null, 2));
+  if (cell.resume) writeConversation(account, project);
   const markScript = path.join(root, 'mark.js');
   fs.writeFileSync(markScript, [
     "const fs = require('node:fs');",
@@ -102,10 +123,48 @@ function sandbox(cellName, cell) {
   return { root, home, account, project, markers, flagSettings };
 }
 
-function environmentFor(box) {
+/** A conversation for `--resume` to find: Claude keeps one per project folder, named by its path. */
+function writeConversation(account, project) {
+  const folder = path.join(account, 'projects', project.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(folder, { recursive: true });
+  const userId = '7d1c2e9a-0000-4000-8000-0000000000a1';
+  const common = { sessionId: RESUME_SESSION_ID, cwd: project, isSidechain: false, userType: 'external', version: '2.1.334' };
+  const lines = [
+    { ...common, type: 'user', uuid: userId, parentUuid: null, timestamp: '2026-12-01T10:00:00.000Z', message: { role: 'user', content: 'Say hello.' } },
+    {
+      ...common, type: 'assistant', uuid: '7d1c2e9a-0000-4000-8000-0000000000a2', parentUuid: userId, timestamp: '2026-12-01T10:00:02.000Z',
+      message: { id: 'msg_probe', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'Hello.' }], stop_reason: 'end_turn' },
+    },
+  ];
+  fs.writeFileSync(path.join(folder, `${RESUME_SESSION_ID}.jsonl`), `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`);
+}
+
+/** A proxy that takes every connection and never answers, as a resolver that hangs does. */
+function startSilentProxy() {
+  const net = require('node:net');
+  const sockets = new Set();
+  const requests = [];
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    // The first line of what Claude sent: a CONNECT names only the host it wanted.
+    socket.once('data', (chunk) => requests.push(chunk.toString('latin1').split('\r\n')[0]));
+    socket.on('close', () => sockets.delete(socket));
+    socket.on('error', () => undefined);
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve({
+      url: `http://127.0.0.1:${server.address().port}`,
+      requests,
+      close: () => { for (const socket of sockets) socket.destroy(); server.close(); },
+    }));
+  });
+}
+
+function environmentFor(box, proxyUrl) {
   const environment = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (/^CLAUDE_?CODE/i.test(key) || key === 'CLAUDE_CONFIG_DIR' || key.startsWith('ANTHROPIC_')) continue;
+    if (/^(?:https?|no|all)_proxy$/i.test(key)) continue;
     environment[key] = value;
   }
   environment.HOME = box.home;
@@ -113,8 +172,14 @@ function environmentFor(box) {
   environment.CLAUDE_CONFIG_DIR = box.account;
   environment.CLAUDE_CODE_NO_FLICKER = '1';
   environment.DISABLE_AUTOUPDATER = '1';
-  environment.ANTHROPIC_BASE_URL = 'http://127.0.0.1:9';
   environment.ANTHROPIC_AUTH_TOKEN = 'probe-placeholder';
+  if (proxyUrl) {
+    // The default API host, so every request Claude makes goes through the proxy.
+    environment.HTTPS_PROXY = proxyUrl;
+    environment.HTTP_PROXY = proxyUrl;
+  } else {
+    environment.ANTHROPIC_BASE_URL = 'http://127.0.0.1:9';
+  }
   return environment;
 }
 
@@ -125,15 +190,31 @@ function wait(milliseconds) {
 async function runCell(claude, cellName, outDir) {
   const cell = CELLS[cellName];
   const box = sandbox(cellName, cell);
-  const args = ['--settings', box.flagSettings, ...cell.args];
+  const args = ['--settings', box.flagSettings, ...cell.args, ...(cell.resume ? ['--resume', RESUME_SESSION_ID] : [])];
+  const proxy = cell.network === 'hangs' ? await startSilentProxy() : null;
+  const proxyUrl = proxy ? proxy.url : cell.network === 'no_dns' ? UNRESOLVABLE_PROXY : null;
   let output = '';
   let exit = null;
-  const child = pty.spawn(claude, args, { name: 'xterm-256color', cols: 120, rows: 36, cwd: box.project, env: environmentFor(box) });
-  child.onData((data) => { output += data; });
+  const startedAt = Date.now();
+  let altScreenAfterMs = null;
+  const child = pty.spawn(claude, args, { name: 'xterm-256color', cols: 120, rows: 36, cwd: box.project, env: environmentFor(box, proxyUrl) });
+  child.onData((data) => {
+    output += data;
+    if (altScreenAfterMs === null && output.includes('\x1b[?1049h')) altScreenAfterMs = Date.now() - startedAt;
+  });
   child.onExit((event) => { exit = event; });
-  await wait(BOOT_WAIT_MS);
+  if (cell.resume) {
+    for (let waited = 0; waited < RESUME_WAIT_MS && altScreenAfterMs === null && exit === null; waited += 250) await wait(250);
+    // What the screen settles to after it came, or the wait's end.
+    if (altScreenAfterMs !== null) await wait(3_000);
+  } else {
+    await wait(BOOT_WAIT_MS);
+  }
   const atBoot = {
     altScreen: output.includes('\x1b[?1049h'),
+    altScreenAfterMs,
+    proxy: cell.network ?? 'none',
+    proxyRequests: proxy ? [...proxy.requests] : null,
     sessionStart: fs.existsSync(path.join(box.markers, 'session_start')),
     statusLine: fs.existsSync(path.join(box.markers, 'status')),
     exitedByItself: exit !== null,
@@ -154,6 +235,7 @@ async function runCell(claude, cellName, outDir) {
     child.kill();
     for (let waited = 0; exit === null && waited < 5_000; waited += 100) await wait(100);
   }
+  if (proxy) proxy.close();
   const settingsAfter = fs.readFileSync(path.join(box.account, 'settings.json'), 'utf8');
   if (outDir) fs.writeFileSync(path.join(outDir, `${cellName}.raw.txt`), output);
   // Windows can hold a file the exited Claude wrote for a moment, so retry, and leave the

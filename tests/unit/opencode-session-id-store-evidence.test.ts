@@ -26,7 +26,7 @@ describe('OpenCode session id store evidence', () => {
     fs.rmSync(fakeHome, { recursive: true, force: true });
   });
 
-  const storeEvidenceFor = (adapter: OpenCodeAdapter, options: { cwd: string; cliTarget?: never; spawnedAt?: Date }) => {
+  const storeEvidenceFor = (adapter: OpenCodeAdapter, options: { cwd: string; cliTarget?: never; spawnedAt?: Date; claimedSessionIds?: ReadonlySet<string> }) => {
     const check = adapter.runtime.sessionId?.storeEvidence;
     if (!check) throw new Error('OpenCode declares no store evidence');
     return check(options);
@@ -94,6 +94,21 @@ describe('OpenCode session id store evidence', () => {
     it('reads absent for a row made since the spawn in another folder', async () => {
       plantDatabase({ session: [[path.join(projectFolder, 'other'), 2_000]] });
       await expect(evidence()).resolves.toBe('absent');
+    });
+
+    // Sentry DESKTOP-3A on 0.68.0: a Command Terminal keyed into but never prompted, among
+    // about ten opened and closed in one project root. A sibling's root row, made after
+    // this spawn in the same folder, read as this terminal's.
+    it('reads absent for a row in the same folder after the spawn whose id another session claimed', async () => {
+      plantDatabase({ session: [[projectFolder, 2_000]] });
+      const claimedSessionIds = new Set(['ses_session_0']);
+      await expect(storeEvidenceFor(new OpenCodeAdapter(), { cwd: projectFolder, spawnedAt, claimedSessionIds })).resolves.toBe('absent');
+    });
+
+    it('reads present for an unclaimed row beside a claimed one', async () => {
+      plantDatabase({ session: [[projectFolder, 2_000], [projectFolder, 3_000]] });
+      const claimedSessionIds = new Set(['ses_session_0']);
+      await expect(storeEvidenceFor(new OpenCodeAdapter(), { cwd: projectFolder, spawnedAt, claimedSessionIds })).resolves.toBe('present');
     });
 
     it('reads present for a row whose directory is the real path behind a linked project', async () => {

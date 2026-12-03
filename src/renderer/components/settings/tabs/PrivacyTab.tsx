@@ -34,6 +34,7 @@ export function PrivacyTab() {
             <li><Trans>When the computer runs low on memory, ranges for how much the app, its agents and other programs were using</Trans></li>
             <li><Trans>For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)</Trans></li>
             <li><Trans>For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)</Trans></li>
+            <li><Trans>For an agent that failed to start, whether the computer was online and could look up names (never which network)</Trans></li>
             <li><Trans>With an error, the app&apos;s state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed</Trans></li>
             <li><Trans>With an error on a Mac, whether App Nap was held off</Trans></li>
             <li><Trans>A random id for each mobile relay connection attempt, which the relay&apos;s own log also keeps for about a week</Trans></li>

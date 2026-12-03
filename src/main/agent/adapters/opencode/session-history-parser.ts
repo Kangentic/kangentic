@@ -135,18 +135,30 @@ export class OpenCodeSessionHistoryParser {
    * Terminal no one typed into read `present` and reported (Sentry DESKTOP-3A on
    * 0.59.0). `absent` is what drops that report, so it needs a read that worked.
    * A database that cannot be opened or queried, or holds no session table, is
-   * `unknown`. A sibling started later in the same cwd can read as this
-   * session's, which only moves the answer toward `present`, the side that
-   * reports. Without `spawnedAt` it is the file check.
+   * `unknown`.
+   *
+   * A row whose id is in `claimedSessionIds`, an id another session of this run
+   * captured, is that session's and never counts: Sentry DESKTOP-3A on 0.68.0 was
+   * a Command Terminal keyed into but never prompted that read `present` from a
+   * sibling's row, among about ten opened and closed in one project root. A
+   * sibling whose id nobody captured still reads as this session's, which only
+   * moves the answer toward `present`, the side that reports. Without `spawnedAt`
+   * it is the file check.
    */
-  static async storeEvidence(options: { cwd: string; spawnedAt?: Date }): Promise<SessionIdStoreEvidence> {
+  static async storeEvidence(options: {
+    cwd: string;
+    spawnedAt?: Date;
+    claimedSessionIds?: ReadonlySet<string>;
+  }): Promise<SessionIdStoreEvidence> {
     const file = await pathStoreEvidence(openCodeDbPath(), 'file');
     if (file !== 'present' || !options.spawnedAt) return file;
     const createdFloorMs = options.spawnedAt.getTime() - SPAWN_CLOCK_SLACK_MS;
     const cwdKeys = await cwdComparisonKeys(options.cwd);
     const read = readSessionDatabase((database) => readRootSessionRows(database, createdFloorMs, null));
     if (!read) return 'unknown';
-    if (read.rows.some((row) => cwdKeys.has(normalizeCwdForCompare(row.directory)))) return 'present';
+    const claimedSessionIds = options.claimedSessionIds;
+    const ownRows = read.rows.filter((row) => !claimedSessionIds?.has(row.id));
+    if (ownRows.some((row) => cwdKeys.has(normalizeCwdForCompare(row.directory)))) return 'present';
     return read.complete ? 'absent' : 'unknown';
   }
 }

@@ -1318,6 +1318,10 @@ msgstr "已处理错误的类型、固定失败码；界面崩溃时还会有所
 msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
 msgstr "无法读取输出的拉取请求读取操作，其输出形态的固定代码和大小范围（绝不包含输出内容）"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Foreground"
 msgstr "前景"

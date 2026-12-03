@@ -1564,6 +1564,10 @@ msgstr "W przypadku obsłużonego błędu jego typ, stały kod niepowodzenia ora
 msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
 msgstr "W przypadku odczytu pull requesta, którego danych wyjściowych nie udało się odczytać, stały kod ich struktury i przedział rozmiaru (nigdy same dane)"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgid "Foreground"

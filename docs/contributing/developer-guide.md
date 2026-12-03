@@ -457,6 +457,8 @@ npm run test:unit
 - **Isolated data directory:** every test file gets its own throwaway `KANGENTIC_DATA_DIR` (and,
   on Windows and Linux, platform config base) from `tests/unit/helpers/isolate-data-dir.ts`, so a suite that reaches the
   real `getGlobalDb()` can never open the developer's own database
+- **No network lookup:** `tests/unit/helpers/no-network-check.ts` stubs the launch report's
+  network check for every file, so a spawn never resolves a real host. Its own test unmocks it
 
 ### UI Tests (`tests/ui/`)
 

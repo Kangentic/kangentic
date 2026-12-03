@@ -20,6 +20,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawn as ptySpawn, type IPty } from 'node-pty';
+import { Terminal as HeadlessTerminal } from '@xterm/headless';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -95,6 +96,13 @@ const PROBE_SHELLS: readonly ProbeShell[] = [
 
 const requiredShells = (process.env.KANGENTIC_TYPED_LAUNCH_REQUIRE_SHELLS ?? '').split(',').filter(Boolean);
 
+/**
+ * Shells run through "who wrote output that names no class" only, and required
+ * there. pwsh is named here and not in KANGENTIC_TYPED_LAUNCH_REQUIRE_SHELLS, which
+ * feeds every block, and nothing measured pwsh's launcher or its printed lines.
+ */
+const otherFromShells = (process.env.KANGENTIC_TYPED_LAUNCH_OTHER_FROM_SHELLS ?? '').split(',').filter(Boolean);
+
 /** The shell that shows the limit on this platform, for the control. */
 const CONTROL_PROGRAM = process.platform === 'darwin' ? 'zsh' : 'bash';
 
@@ -105,20 +113,25 @@ function isInstalled(program: string): boolean {
 
 /** Only the shells this run uses, since a probe runs at import. */
 const installedShells = PROBE_SHELLS.filter((shell) => (
-  (shell.program === CONTROL_PROGRAM || requiredShells.includes(shell.program)) && isInstalled(shell.program)
+  (shell.program === CONTROL_PROGRAM || requiredShells.includes(shell.program) || otherFromShells.includes(shell.program))
+  && isInstalled(shell.program)
 ));
-for (const program of requiredShells) {
+for (const program of [...requiredShells, ...otherFromShells]) {
   if (!installedShells.some((shell) => shell.program === program)) {
-    throw new Error(`${program} is not on PATH, and KANGENTIC_TYPED_LAUNCH_REQUIRE_SHELLS requires it`);
+    const requiredBy = requiredShells.includes(program) ? 'KANGENTIC_TYPED_LAUNCH_REQUIRE_SHELLS' : 'KANGENTIC_TYPED_LAUNCH_OTHER_FROM_SHELLS';
+    throw new Error(`${program} is not on PATH, and ${requiredBy} requires it`);
   }
 }
 
 const controlShell = installedShells.find((shell) => shell.program === CONTROL_PROGRAM);
 
-/** The workflows name their shells. Anywhere else, the unit tier included, the control shell alone. */
+/**
+ * The workflows name their shells. Anywhere else, the unit tier included, the
+ * control shell alone. A run that names only `otherFromShells` runs none here.
+ */
 const shellsUnderTest = requiredShells.length > 0
   ? installedShells.filter((shell) => requiredShells.includes(shell.program))
-  : installedShells.filter((shell) => shell === controlShell);
+  : otherFromShells.length > 0 ? [] : installedShells.filter((shell) => shell === controlShell);
 
 const cleanups: Array<() => void> = [];
 
@@ -521,19 +534,80 @@ describe.skipIf(shellsUnderTest.length === 0)('a launch that fails in the shell'
 });
 
 /**
- * Who wrote output that names no class, on the shells that type `clear; ` ahead of
- * the command (Sentry DESKTOP-2J, whose every bash launch read `unknown`). The
- * answer is whether the shell's prompt came back after the line ran, so each case
- * waits for its answer or the deadline, and the deadline's answer is what fails.
+ * Who wrote output that names no class, on the shells whose typed line the report
+ * reads: bash and zsh type `clear; ` ahead of the command (Sentry DESKTOP-2J, whose
+ * every bash launch read `unknown`), and pwsh types `Clear-Host; ` (DESKTOP-4Z, the
+ * same on Windows PowerShell). The answer is whether the shell's prompt came back
+ * after the line ran, so each case waits for its answer or the deadline, and the
+ * deadline's answer is what fails.
  */
-const posixShellsUnderTest = shellsUnderTest.filter((shell) => shell.program === 'bash' || shell.program === 'zsh');
+const typedLineShellsUnderTest = [
+  ...shellsUnderTest.filter((shell) => shell.program === 'bash' || shell.program === 'zsh'),
+  ...installedShells.filter((shell) => otherFromShells.includes(shell.program)),
+];
 
-describe.skipIf(posixShellsUnderTest.length === 0)('who wrote output that names no class', () => {
-  describe.each(posixShellsUnderTest.map((shell) => ({ program: shell.program, shell })))('$program', ({ shell }) => {
+/** pwsh's default prompt, `PS <folder>> `, once it is drawn. */
+const POWERSHELL_PROMPT_DRAWN = /PS [^\r\n]*> /;
+
+/**
+ * pwsh on Linux asks the terminal where its cursor is (`ESC[6n`) before it draws a
+ * prompt, and waits for the answer. A bare PTY has no terminal to answer, which is
+ * why pwsh's first run in shell-quoting-posix.yml never started the stub. Measured
+ * on pwsh 7.5.4 in WSL2: unanswered it wrote that one query and nothing more in
+ * 10 s; answered, its prompt came in 0.8 s, and it asked 12 to 14 times per launch.
+ * A fixed answer is not enough: told its cursor sat at column 1, PSReadLine drew
+ * the typed line over its own prompt, which then read `unknown`. So the rig gives
+ * pwsh a real terminal, a headless xterm fed its output, whose replies go back.
+ */
+function answerTerminalQueries(pty: IPty): (data: string) => void {
+  const terminal = new HeadlessTerminal({ cols: 120, rows: 30, allowProposedApi: true });
+  const replies = terminal.onData((reply) => pty.write(reply));
+  let disposed = false;
+  // Runs before the shell's kill, so output that lands after it is dropped.
+  cleanups.push(() => {
+    disposed = true;
+    replies.dispose();
+    terminal.dispose();
+  });
+  return (data) => {
+    if (!disposed) terminal.write(data);
+  };
+}
+
+describe.skipIf(typedLineShellsUnderTest.length === 0)('who wrote output that names no class', () => {
+  describe.each(typedLineShellsUnderTest.map((shell) => ({ program: shell.program, shell })))('$program', ({ shell }) => {
+    const isPowerShell = shell.program === 'pwsh';
+
+    /** bash and zsh are typed into at the delay, as before. pwsh once its prompt is drawn, or at the deadline. */
+    function startAndType(rig: Rig, line: string, onOutput: (data: string) => void): IPty {
+      if (!isPowerShell) {
+        const pty = typeLine(shell, rig, line, STARTUP_DELAY_MS);
+        pty.onData(onOutput);
+        return pty;
+      }
+      const pty = startShell(shell, rig);
+      const feedTerminal = answerTerminalQueries(pty);
+      let shellOutput = '';
+      let typed = false;
+      const typeOnce = (): void => {
+        if (typed) return;
+        typed = true;
+        pty.write(`${line}\r`);
+      };
+      const fallback = setTimeout(typeOnce, STUB_DEADLINE_MS / 2);
+      cleanups.push(() => clearTimeout(fallback));
+      pty.onData((data) => {
+        feedTerminal(data);
+        shellOutput += data;
+        if (!typed && POWERSHELL_PROMPT_DRAWN.test(shellOutput)) typeOnce();
+        onOutput(data);
+      });
+      return pty;
+    }
+
     async function otherFromAfter(rig: Rig, line: string, expected: OtherFrom, settleMs = 0): Promise<{ output: string; otherFrom: OtherFrom }> {
-      const pty = typeLine(shell, rig, line, STARTUP_DELAY_MS);
       let output = '';
-      pty.onData((data) => { output += data; });
+      startAndType(rig, line, (data) => { output += data; });
       const deadline = Date.now() + STUB_DEADLINE_MS;
       while (Date.now() < deadline && otherFromOf(output) !== expected) {
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -552,7 +626,9 @@ describe.skipIf(posixShellsUnderTest.length === 0)('who wrote output that names 
       expect(otherFrom).toBe('agent_exited');
     }, 30_000);
 
-    it('says the shell wrote it when the launcher held a line the shell refused', async () => {
+    // Nothing measured pwsh's launcher, so its refusal is pinned from the ConPTY
+    // captures in agent-launch-report.test.ts instead.
+    it.skipIf(isPowerShell)('says the shell wrote it when the launcher held a line the shell refused', async () => {
       const rig = makeRig(shell, 0);
       const command = `${commandFor(shell, rig, ['--append-system-prompt', policyOfBytes(OVERSIZED_BYTES)])} 'unterminated`;
       const { output, otherFrom } = await otherFromAfter(rig, launchLine(shell, rig, command), 'shell');

@@ -34,6 +34,7 @@ sources:
   - resource: src/shared/apple-team-id.json
   - resource: build/verify-signed-team-id.js
   - resource: src/main/pty/agent-launch-report.ts
+  - resource: src/main/pty/launch-network-state.ts
   - resource: src/main/pty/launch-output-class.ts
   - resource: src/main/pty/abandoned-launches.ts
   - resource: src/main/transition-engine/resource-cleanup.ts
@@ -1321,6 +1322,14 @@ in one Sentry org, one triage surface.
     it for both majors, and an untouched OpenCode terminal sends nothing. The 0.65.0 event predates
     the `user_input` tag, so its `prompt_seen` `no` was the only sign nobody typed. A terminal that
     was typed into still reports.
+    DESKTOP-3A came back on 0.68.0 on macOS: an OpenCode 2.4.3 Command Terminal with `user_input`
+    `yes`, `hook_load` `events`, `hook_seen` `no`, `fs_scan` `empty`, `id_store` `present`, settled
+    at its removal. It was one of about ten OpenCode terminals opened and closed in one project root
+    in 13 minutes, keyed into but never prompted, so its plugin heard no root `session.created`.
+    OpenCode's store check counted any root row made in the folder after the spawn, a sibling's
+    included, and ignored the ids other sessions of this run had captured. It now skips them, as
+    Codex's check does. A row this terminal made, or an unclaimed sibling's, still reads `present`
+    and reports.
     DESKTOP-56 on 0.66.0 was the same case for Antigravity: an agy 1.5.20 Command Terminal with
     `opening_prompt` `none`, `user_input` `no` and `prompt_seen` `no`, still running at the ceiling.
     agy has no store check, so its `id_store` reads `unknown`. Measured on 1.5.20 in a Command
@@ -1745,22 +1754,32 @@ in one Sentry org, one triage surface.
   is false for it): a person watching can answer it, so the sweep still judges the launch, and it
   keeps its retry. Output that is `other` adds `other_from`:
   - `shell`: the last lines hold a PowerShell error record (a line that starts with `CategoryInfo`
-    or `FullyQualifiedErrorId`), or on a POSIX shell a line in the shell's own framing (a named
-    shell such as `bash: ` or `fish: `, zsh's `(eval):1: ` inside the launcher's `eval`, or
-    nushell's `Error: nu::`) sits ahead of its prompt again. Either way the shell refused the typed
-    line.
-  - `agent_exited`: on a POSIX shell, the typed line's command printed and ended, and the prompt
-    came back. The prompt is what the shell drew before the echoed `clear; ` of the typed line
-    (`buildSpawnClearPrelude`), on the row before the handoff clear, and it came back when the
-    newest line starts with it.
-  - `agent_running`: on a POSIX shell, the prompt did not come back, so the command still holds
-    the terminal.
-  - `unknown`: there is no handoff clear, or no prompt in front of the typed line, as on
-    PowerShell and cmd, or a prompt of one character (`$`, `❯`), which an agent's own lines can
-    start with.
+    or `FullyQualifiedErrorId`), or a line in the shell's own framing sits ahead of its prompt
+    again: on a POSIX shell a named shell such as `bash: ` or `fish: `, zsh's `(eval):1: ` inside
+    the launcher's `eval`, or nushell's `Error: nu::`, and on PowerShell the line of `~` that marks
+    where in the typed line the error is (`+   ~~~~`). PowerShell 7 prints that line and no error
+    record. A line PowerShell 7 refused at parse time runs nothing, `Clear-Host` included, so with
+    no handoff clear a `ParserError:` header among the last lines reads `shell` too. Either way the
+    shell refused the typed line.
+  - `agent_exited`: the typed line's command printed and ended, and the prompt came back. The
+    prompt is what the shell drew before the echoed `clear; ` of the typed line, or PowerShell's
+    `Clear-Host; ` (`buildSpawnClearPrelude`), on the row before the handoff clear, and it came
+    back when the newest line starts with it. On PowerShell the text before `Clear-Host; ` must end
+    in `>`, and the prompt is that text up to its first `>`: PSReadLine draws the first typed keys,
+    then the prompt's last `>` again ahead of the rest, so the row reads
+    `PS C:\project> C> Clear-Host; ...` under ConPTY on PowerShell 7.7 and 5.1.
+  - `agent_running`: the prompt did not come back, so the command still holds the terminal.
+  - `unknown`: there is no handoff clear, or no prompt in front of the typed line, as on cmd, or a
+    prompt of one character (`$`, `❯`), which an agent's own lines can start with.
 
   A prompt that changes between draws (an exit status, a clock) reads `agent_running` for a command
-  that ended.
+  that ended. Through 0.68.0 every PowerShell launch read `unknown` (Sentry DESKTOP-4Z, a Codex on
+  PowerShell whose `alt_screen` launch read the same whether it died early or the sweep retired it
+  while it still drew). The ConPTY captures in `launch-output-captures.json` (`pwsh7*` and
+  `powershell51*`: an agent that printed and exited, one that held the terminal, one in the alt
+  screen that left it and exited, one that stayed there, and a file that is no program) pin each
+  answer. The SSH host judgment (`shellAtBarePrompt`) still reads only a POSIX shell's prompt, so a
+  PowerShell launch's answer is sent and never judges one.
 
   Output that is `other` also adds `clear_shape`, the shell's clear as the output shows it
   (`spawnClearShapeOf`, `src/main/pty/buffer/spawn-handoff.ts`): `ed2` (`\x1b[2J`, a POSIX
@@ -1828,6 +1847,35 @@ in one Sentry org, one triage surface.
   to compare against, the stop reports as before. A launch nobody stops still reaches
   `never_started` at the 120 s start ceiling, so a shell that never runs its line is not hidden,
   and a quit is judged as before.
+  A report of a session's launch, and its `recovered` report, add `network`: this computer's
+  network at the launch's spawn (`launch-network-state.ts`). `offline` when Electron's
+  `net.isOnline()` reads false. Otherwise a lookup of `github.com`, the host the updater already
+  resolves: `online` when it answers, `no_dns` when the resolver fails the name or does not answer
+  in 3 s, and `unknown` for any other failure, or when the check had not answered by the report.
+  The check starts at the spawn and is never waited on, so the retry waits on nothing new.
+  `network_at_judge` takes the same reading again when the launch is judged. A report that reads
+  the launch's output starts the check beside that read and holds only its Sentry send for the
+  answer, at most the lookup's 3 s; the latch, the local line and the read the retry waits on keep
+  their timing. A quit that starts during that wait drops the event, as it drops one whose read is
+  still out, so the window grows only on a resolver that stalls. A report sent at once (no output
+  to read, a quit's `abandoned`, a `recovered`) takes the last answer while it stands, else
+  `unknown`, and waits for none.
+  Launches share one lookup in flight and reuse an answer for 10 s. The 3 s bound answers the
+  check but cannot cancel getaddrinfo, so while a lookup is still out a new check reads `no_dns`
+  and starts none: a resolver that stalls for minutes holds one of libuv's threads, not one more
+  every 10 s. Only the word leaves, never the host's address or which network. A launch on an SSH
+  host (`place=ssh`) sends this computer's reading too. It says whether this end of the link had a
+  network, never whether the host could resolve a name. Settings > Privacy lists it under what is
+  collected.
+
+  Sentry DESKTOP-2E and 2G on 0.68.0 were a Claude 2.1.334
+  `--resume` that read `never_started` on a machine with no working DNS, then its retry's
+  `recovered`. The tag is sent, not used to hold the event back: measured on Claude 2.1.335
+  (`scripts/probe-claude-startup-screens.js`, the resume cells), a resume whose every request
+  went to a proxy that never answers, or to one whose name cannot resolve, still drew its screen
+  and ran SessionStart and its status line within 2.1 s. A proxy cannot stand in for a system
+  resolver that stalls inside getaddrinfo, or for a signed-in account's startup, so what held
+  2E's launch is not yet known.
   `never_started` adds `judge` (`sweep`, `timer`, `prompt_back`). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. One judged because its output read `other` and the shell's prompt came back after the typed line (`other_from=agent_exited`, Sentry DESKTOP-2E) sends `prompt_back`. An `agent_exited` report with cause
   `no_conversation` carries this list, read when the report is made and before its output is read, with the `agent_session_id` report's
   tags over it, which win where both name a fact (`agent`, `agent_cli_version`, `start_path`,

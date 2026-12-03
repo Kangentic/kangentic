@@ -56,8 +56,9 @@ export default defineConfig({
     globalSetup: ['tests/unit/helpers/node-api-floor.ts', 'tests/unit/helpers/unit-data-root.ts'],
     // english-catalogs.ts loads the real English catalogs and activates English, the
     // way the renderer does before its first render: tests pin the language through
-    // that, never through the machine's.
-    setupFiles: ['tests/unit/helpers/isolate-data-dir.ts', 'tests/unit/helpers/english-catalogs.ts'],
+    // that, never through the machine's. no-network-check.ts keeps a spawn's
+    // network stamp off the real resolver.
+    setupFiles: ['tests/unit/helpers/isolate-data-dir.ts', 'tests/unit/helpers/english-catalogs.ts', 'tests/unit/helpers/no-network-check.ts'],
     // `tests/unit/**` runs by default via `npm run test:unit`.
     // `tests/integration/**` is opt-in - tests there hit real CLIs / file
     // system / network and only make sense to run on demand. They are

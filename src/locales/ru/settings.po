@@ -1564,6 +1564,10 @@ msgstr "Для обработанной ошибки: её тип, фиксир�
 msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
 msgstr "Для чтения pull request, вывод которого не удалось прочитать: фиксированный код его структуры и диапазон размера (но не сам вывод)"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgid "Foreground"
