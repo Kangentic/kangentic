@@ -79,7 +79,7 @@ msgstr "에이전트 실행 시간 {runningText} 중 {activeText} 작업"
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
 msgstr "{ahead, plural, other {앞에 작업 #개}}"
 
-#: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
 #, fuzzy
 msgid "{ahead} ahead, {behind} behind base branch"
 msgstr "기본 분기보다 {ahead}개 앞섬, {behind}개 뒤처짐"
@@ -88,6 +88,11 @@ msgstr "기본 분기보다 {ahead}개 앞섬, {behind}개 뒤처짐"
 #, fuzzy
 msgid "{automationCount, plural, one {# automation runs here} other {# automations run here}}"
 msgstr "{automationCount, plural, other {여기서 자동화 #개 실행}}"
+
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
+#, fuzzy
+msgid "{behind} behind base branch"
+msgstr "기본 분기보다 {behind}개 뒤처짐"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -385,11 +390,6 @@ msgstr "{statusLabel}: {filePath}"
 #, fuzzy
 msgid "{subagentName} subagent"
 msgstr "{subagentName} 서브에이전트"
-
-#: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
-#, fuzzy
-msgid "{surfaceHeaderAhead} ahead, {surfaceHeaderBehind} behind base branch"
-msgstr "기본 분기보다 {surfaceHeaderAhead}개 앞섬, {surfaceHeaderBehind}개 뒤처짐"
 
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
@@ -2936,6 +2936,11 @@ msgctxt "placement option"
 msgid "Project"
 msgstr "프로젝트"
 
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
+#, fuzzy
+msgid "Project folder"
+msgstr "프로젝트 폴더"
+
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
 msgid "Project Folder Not Found"
@@ -3901,6 +3906,11 @@ msgstr "이 작업에는 대화 기록이 없습니다"
 #, fuzzy
 msgid "This task has no conversation history."
 msgstr "이 작업에는 대화 기록이 없습니다."
+
+#: src/renderer/components/dialogs/task-detail/changes/BranchContextParts.tsx
+#, fuzzy
+msgid "This task has no worktree of its own"
+msgstr "이 작업에는 자체 작업 트리가 없습니다"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

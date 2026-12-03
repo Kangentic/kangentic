@@ -1,6 +1,6 @@
 import '../../../../monacoConfig';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
-import { ChevronsLeftRight, ChevronsRightLeft, GitBranch, ArrowUp, ArrowDown, Check, GitCommitHorizontal } from 'lucide-react';
+import { ChevronsLeftRight, ChevronsRightLeft, GitBranch, Check, GitCommitHorizontal } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { msg } from '@lingui/core/runtime-macro';
@@ -8,6 +8,7 @@ import { Tooltip } from '../../../Tooltip';
 import { translateText } from '../../../../i18n/translate';
 import type { LocalizedText } from '../../../../../shared/i18n/text';
 import { DetachableSurfaceHeader } from '../../../../pop-out/DetachableSurfaceHeader';
+import { AheadBehindCounts, ProjectFolderChip } from './BranchContextParts';
 import { FileTreePanel, type FileTreeStaging, type PickedFiles } from './FileTreePanel';
 import { scopeForGroup, stagingPaths, toLiveScope, type LiveChangesScope } from './changes-scope';
 import { useStagingActions } from '../../git/useStagingActions';
@@ -905,7 +906,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
   const completedBranchName = completed?.branchName ?? null;
   const headerSummary = useMemo<GitBranchSummaryResult | null>(() => {
     if (!isCompleted) return branchSummary;
-    return completedBranchName ? { currentBranch: completedBranchName, ahead: 0, behind: 0, lastCommit: null } : null;
+    return completedBranchName ? { currentBranch: completedBranchName, ahead: 0, behind: 0, addsNothing: false, lastCommit: null } : null;
   }, [isCompleted, completedBranchName, branchSummary]);
 
   // The empty-diff sentence names what was searched. This pane is the only
@@ -1129,8 +1130,10 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
   // pop-out control sit on the right - the one predictable home for pop-out
   // across every surface. Diff/git tools stay in the diff toolbar below.
   const fileCount = files.length;
-  const surfaceHeaderAhead = headerSummary?.ahead ?? 0;
-  const surfaceHeaderBehind = headerSummary?.behind ?? 0;
+  // A task with no worktree path is shown its project folder, on whatever branch
+  // that folder has out. The chip says so. A Command Terminal passes no task and
+  // always shows the project folder, so it never draws one.
+  const showsProjectFolder = task !== undefined && !worktreePath && !isCompleted;
   // Review progress (n/m viewed) in the surface header, hidden until the first
   // mark. Deliberately duplicates the rail's changes-viewed-count: this one is
   // the at-a-glance summary that survives the rail scrolling or a maximized
@@ -1154,6 +1157,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
   // where the linked PR lives in this panel, and its header opens it.
   const surfaceHeader = popOutParams ? (
     <DetachableSurfaceHeader kind="changes" params={popOutParams} actions={<>{surfaceHeaderViewed}{expandCollapseControl}</>}>
+      {showsProjectFolder && <ProjectFolderChip />}
       <GitBranch size={14} className="text-fg-muted flex-shrink-0" aria-hidden />
       <Tooltip label={headerSummary?.currentBranch ?? ''}>
         <span
@@ -1177,18 +1181,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
           </span>
         </Tooltip>
       )}
-      {(surfaceHeaderAhead > 0 || surfaceHeaderBehind > 0) && (
-        <Tooltip label={t`${surfaceHeaderAhead} ahead, ${surfaceHeaderBehind} behind base branch`}>
-          <span className="flex items-center gap-1.5 text-fg-muted flex-shrink-0 text-[11px]" data-testid="changes-ahead-behind">
-            {surfaceHeaderAhead > 0 && (
-              <span className="flex items-center gap-0.5 tabular-nums"><ArrowUp size={11} className="text-green-400" />{surfaceHeaderAhead}</span>
-            )}
-            {surfaceHeaderBehind > 0 && (
-              <span className="flex items-center gap-0.5 tabular-nums"><ArrowDown size={11} className="text-red-400" />{surfaceHeaderBehind}</span>
-            )}
-          </span>
-        </Tooltip>
-      )}
+      <AheadBehindCounts summary={headerSummary} className="flex items-center gap-1.5 text-fg-muted flex-shrink-0 text-[11px]" />
     </DetachableSurfaceHeader>
   ) : null;
 
@@ -1320,6 +1313,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
               // The top bar does not change with the selection.
               branchSummary={headerSummary}
               showBranchHeader={!popOutParams}
+              showsProjectFolder={showsProjectFolder}
               viewedFiles={viewedFiles}
               onToggleViewed={handleToggleViewed}
               // A completed task has no scope control; a live one hides it while

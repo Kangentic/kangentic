@@ -40,6 +40,7 @@ interface BranchSummaryResult {
   currentBranch: string | null;
   ahead: number;
   behind: number;
+  addsNothing: boolean;
   lastCommit: unknown;
 }
 
@@ -97,8 +98,8 @@ describe('git.* per-worktree fixture resolution (resolveByWorktree)', () => {
     // it would win and this would resolve to the WRONG worktree's summary. This is exactly the
     // risk resolveByWorktree's own comment documents.
     window.__mockBranchSummaryByWorktree = {
-      'fix-websocket': { currentBranch: 'wrong-prefix-match', ahead: 0, behind: 0, lastCommit: null },
-      'fix-websocket-abc123': { currentBranch: 'fix-websocket-reconnection', ahead: 1, behind: 0, lastCommit: null },
+      'fix-websocket': { currentBranch: 'wrong-prefix-match', ahead: 0, behind: 0, addsNothing: false, lastCommit: null },
+      'fix-websocket-abc123': { currentBranch: 'fix-websocket-reconnection', ahead: 1, behind: 0, addsNothing: false, lastCommit: null },
     };
     const forwardSlashPath = 'C:/Users/dev/work/contoso-web/.kangentic/worktrees/fix-websocket-abc123';
     const forwardSlash = await git.branchSummary({ worktreePath: forwardSlashPath });
@@ -128,7 +129,7 @@ describe('git.* per-worktree fixture resolution (resolveByWorktree)', () => {
     expect(commitGraph).toEqual({ commits: [], tipHash: null, baseHash: null, mergeBaseHash: null, currentBranch: null, truncated: false });
 
     const branchSummary = await git.branchSummary({});
-    expect(branchSummary).toEqual({ currentBranch: null, ahead: 0, behind: 0, lastCommit: null });
+    expect(branchSummary).toEqual({ currentBranch: null, ahead: 0, behind: 0, addsNothing: false, lastCommit: null });
   });
 
   it('resolves fileHistory and blame per worktree AND per file, defaulting a file the worktree does not carry', async () => {

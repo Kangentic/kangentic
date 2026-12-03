@@ -228,7 +228,7 @@ describe('registerGitDiffHandlers GIT_BRANCH_SUMMARY refreshRemote flag', () => 
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getBranchSummary).mockResolvedValue({ currentBranch: 'main', ahead: 0, behind: 0, lastCommit: null });
+    vi.mocked(getBranchSummary).mockResolvedValue({ currentBranch: 'main', ahead: 0, behind: 0, addsNothing: false, lastCommit: null });
     vi.mocked(fetchAllRemotesIfStale).mockResolvedValue(undefined);
 
     const context = {

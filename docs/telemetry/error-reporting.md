@@ -2481,7 +2481,9 @@ this".
   open's failure counted too, the price of not reporting the same held folder on every project
   switch. With "Stop leftover processes" off the sweep scans nothing, by decision, so nothing is
   known and a failed startup retry still reports. The cost is one event per launch for a user who
-  keeps a process in a Done task's worktree with stopping off.
+  keeps a process in a Done task's worktree with stopping off. The one exception is the `rmdir` of
+  a folder inside the worktree with no holder seen, which is counted whether or not the sweep ran
+  (below).
 
   A Done move's own removal (`done_fallback`) and its scheduled retries but the last
   (`done_retry_delayed`) are also counted when no probe saw anything: on Windows, `EBUSY` on the folder itself (`path_class:
@@ -2502,11 +2504,21 @@ this".
   same way, by the owner's decision on 2026-12-01. DESKTOP-3P came back on 0.64.0 as that pair, 29
   seconds apart on one install, with every other tag the root's. A refused `rmdir` with no holder
   seen is a process whose working directory is that folder, or a file manager open on it, and no
-  probe sees either. The cost above now covers a handle leak in any folder of a worktree. Every
-  other shape still reports: another errno, a holder seen, a timeout, a refusal, a held file
+  probe sees either. The cost above now covers a handle leak in any folder of a worktree.
+
+  The cold open's retry (`startup_retry`) counts that folder-inside shape too, by the owner's
+  decision on 2026-12-02, and still reports the folder itself (`path_class: root`). DESKTOP-3P came
+  back on 0.68.0 as one `startup_retry` event of that shape, under a minute after the update
+  restart. The same install had sent a `done_fallback` and `done_retry_delayed` pair of it on 0.67.0
+  about 2h45m earlier, and the tags cannot say whether it was the same folder. At a cold open
+  Kangentic runs nothing in a Done task's worktree, so whatever holds a folder inside it is outside
+  the app. The accepted cost is that a folder something outside the app holds at every launch shows
+  only as an Aptabase count, never as a Sentry issue.
+
+  Every other shape still reports: another errno, a holder seen, a timeout, a refusal, a held file
   (`unlink` or any other syscall on a path inside it), `.git`, `node_modules`, an EBUSY that names
-  no path, any other caller (the last scheduled retry below, the other three Done retries,
-  `startup_retry`, `cleanup` and the rest), and macOS and Linux.
+  no path, the folder itself from `startup_retry`, any other caller (the last scheduled retry
+  below, the other three Done retries, `cleanup` and the rest), and macOS and Linux.
 
   Counting decides only whether Sentry hears about a held folder, not whether it goes away. So a
   Done move whose removal fails retries it while the app runs, 10 s, 1 min, 5 min and 30 min after
@@ -2521,7 +2533,8 @@ this".
   kept out of its latch key). One shape stays counted there by the owner's call: a folder the reap
   kept a process in and told the user about (`reap_left_running`). DESKTOP-3P's first 15 events
   were that shape, and the user chose to keep that process running. After the last step the startup
-  retry (`startup_retry`) takes the folder and reports as before.
+  retry (`startup_retry`) takes the folder and reports a failure, except the no-holder `rmdir` of a
+  folder inside the worktree, which it counts.
 
   What still reports carries three more fixed values to split the rest. `caller` names the path
   that asked: `done_fallback` (a Done move's in-place delete after its move aside failed),

@@ -4753,7 +4753,7 @@ export function buildDemoPreConfig(options: {
           mergeBaseHash: projectHistory.tipHash, currentBranch: task.branch_name, truncated: false,
         };
         branchSummaryByWorktree[task.worktree_folder] = {
-          currentBranch: task.branch_name, ahead: 0, behind: 0,
+          currentBranch: task.branch_name, ahead: 0, behind: 0, addsNothing: false,
           lastCommit: { hash: tip.shortHash, subject: tip.subject, timestamp: tip.authorTimestamp },
         };
         var byPath = {};

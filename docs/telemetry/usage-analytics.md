@@ -196,8 +196,8 @@ nothing about the host; a spawn an SSH host's link refused sends
 the fixed message `A remote host link refused the spawn`, because its text names the host), `pty_spawn_cwd_missing` (extra: `platform`),
 `worktree_removal` (a worktree the task's leftover reap had left a process in could not be removed,
 or a Done move's removal on Windows failed `EBUSY` on the folder itself, or on the `rmdir` of a
-folder inside it, with no holder any probe could see, which is counted here and never sent to
-Sentry; extras: `reason` (`reap_left_running` or `no_holder_seen`), `caller`, `profile`, `errno`,
+folder inside it, or the cold open's retry of one failed that `rmdir`, with no holder any probe
+could see, which is counted here and never sent to Sentry; extras: `reason` (`reap_left_running` or `no_holder_seen`), `caller`, `profile`, `errno`,
 `platform`, each a fixed word, never a path),
 `agent_launch` (a pause or kill before the typed line ran, sooner than an earlier launch of the
 same shell took to run its line, counted in place of an `abandoned` report; extras: `reason`
