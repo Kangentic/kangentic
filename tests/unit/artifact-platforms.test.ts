@@ -25,6 +25,7 @@ import {
   isPrivateHost,
   parseArtifactUrl,
 } from '../../src/shared/artifact-platforms';
+import { ARTIFACT_PLATFORM_MARKS } from '../../src/renderer/components/artifact-platform-marks';
 
 const NOTION_ID = '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d';
 const WHIMSICAL_ID = 'Ab12Cd34Ef56Gh78Ij90Kl';
@@ -64,6 +65,7 @@ const SAMPLE_LINKS: Record<string, string> = {
   googledrive: 'https://drive.google.com/file/d/1xR4abc/view',
   notion: `https://www.notion.so/Launch-plan-${NOTION_ID}`,
   confluence: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/123456',
+  outline: 'https://acme.getoutline.com/doc/launch-plan-CB6Ipl9Cdc',
   microsoft365: 'https://contoso.sharepoint.com/:w:/s/team/abc123',
   loom: 'https://www.loom.com/share/abc123',
   youtube: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
@@ -122,6 +124,13 @@ describe('artifactPlatformOf', () => {
     ['a GitHub marketing page', 'https://github.com/features/actions'],
     ['the bare GitHub Pages domain', 'https://github.io/'],
     ['the bare Obsidian Publish host', 'https://publish.obsidian.md/'],
+    ['the Outline marketing site', 'https://www.getoutline.com/'],
+    ['an Outline marketing page', 'https://www.getoutline.com/pricing'],
+    ['an Outline team home page', 'https://acme.getoutline.com/home'],
+    ['an Outline team root', 'https://acme.getoutline.com/'],
+    ['an Outline collection', 'https://acme.getoutline.com/collection/engineering-AbCdE12345'],
+    ['an Outline doc path with no 10-character id', 'https://acme.getoutline.com/doc/launch-plan-abc'],
+    ['an Outline doc path with an id longer than 10 characters', 'https://acme.getoutline.com/doc/launch-plan-CB6Ipl9Cdcextra'],
     ['Excalidraw with no drawing in the fragment', 'https://excalidraw.com/'],
     ['a host that only ends like Figma', 'https://notfigma.com/design/abc123/x'],
     ['the bare domain of a wildcard pattern', 'https://framer.app/'],
@@ -147,6 +156,9 @@ describe('artifactPlatformOf', () => {
     ['youtube', 'a playlist', 'https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI'],
     ['youtube', 'a mobile video', 'https://m.youtube.com/watch?v=dQw4w9WgXcQ'],
     ['substack', 'an app share link', 'https://open.substack.com/pub/on/p/substack-seo-guide'],
+    ['outline', 'a document being edited', 'https://acme.getoutline.com/doc/launch-plan-CB6Ipl9Cdc/edit'],
+    ['outline', 'a public share', 'https://docs.getoutline.com/s/guide'],
+    ['outline', 'a page inside a public share', 'https://docs.getoutline.com/s/guide/doc/getting-started-CB6Ipl9Cdc'],
     ['github', 'a pull request', 'https://github.com/owner/repo/pull/3'],
     ['github', 'a discussion', 'https://github.com/vercel/next.js/discussions/95130'],
     ['github', 'a file', 'https://github.com/github/codeql/blob/main/README.md'],
@@ -340,6 +352,16 @@ describe('artifactNameFromUrl and artifactShortLink', () => {
     expect(artifactNameFromUrl('https://open.substack.com/pub/p/p/launch-week-recap')).toBe('launch week recap');
   });
 
+  it('reads an Outline document slug and drops its 10-character id', () => {
+    expect(artifactNameFromUrl(SAMPLE_LINKS.outline)).toBe('launch plan');
+    expect(artifactNameFromUrl('https://docs.getoutline.com/s/guide/doc/getting-started-CB6Ipl9Cdc')).toBe('getting started');
+  });
+
+  it('has no Outline name for a share root or an untitled document', () => {
+    expect(artifactNameFromUrl('https://docs.getoutline.com/s/guide')).toBeNull();
+    expect(artifactNameFromUrl('https://acme.getoutline.com/doc/untitled-CB6Ipl9Cdc')).toBeNull();
+  });
+
   it('names a Jira issue by its key', () => {
     expect(artifactNameFromUrl('https://acme.atlassian.net/browse/ENG-12')).toBe('ENG-12');
   });
@@ -383,10 +405,34 @@ describe('isPrivateHost', () => {
 describe('docs/integrations/artifacts.md', () => {
   const docPath = path.resolve(__dirname, '../../docs/integrations/artifacts.md');
 
-  // The table in the doc must name every platform, and a missing doc fails.
+  // The table in the doc must have a row for every platform, and a missing doc fails. A row, not a
+  // mention: a name in the prose (the Names section lists several) would otherwise stand in for it.
   it('names every platform in the table', () => {
     const doc = fs.readFileSync(docPath, 'utf8');
-    const missing = ARTIFACT_PLATFORMS.filter((platform) => !doc.includes(platform.name)).map((platform) => platform.name);
+    const rowNames = new Set(doc.split('\n').filter((line) => line.startsWith('| ')).map((line) => line.split('|')[1].trim()));
+    const missing = ARTIFACT_PLATFORMS.filter((platform) => !rowNames.has(platform.name)).map((platform) => platform.name);
     expect(missing).toEqual([]);
+  });
+
+  // Protects the Logos paragraph: a platform added without a mark, or a mark removed, fails until the
+  // doc's count and its list of markless platforms name it. Whitespace is collapsed so wraps do not matter.
+  it('states the logo count and names every platform without a mark', () => {
+    const doc = fs.readFileSync(docPath, 'utf8').replace(/\s+/g, ' ');
+    const countMatch = doc.match(/(\d+) platforms have one/);
+    expect(countMatch).not.toBeNull();
+    expect(Number(countMatch![1])).toBe(Object.keys(ARTIFACT_PLATFORM_MARKS).length);
+
+    const listMatch = doc.match(/([^.]*) have none in either set/);
+    expect(listMatch).not.toBeNull();
+    const documentedNames = listMatch![1]
+      .split(/, | and /)
+      .map((name) => name.trim())
+      .filter((name) => name.length > 0)
+      .sort();
+    const markless = ARTIFACT_PLATFORMS
+      .filter((platform) => !(platform.id in ARTIFACT_PLATFORM_MARKS))
+      .map((platform) => platform.name)
+      .sort();
+    expect(documentedNames).toEqual(markless);
   });
 });

@@ -88,6 +88,9 @@ describe('unrecognisedArtifactDomain', () => {
     'https://github.com/owner/repo/blob/main/README.md',
     'https://gist.github.com/octocat/6cad326836d38bd3a7ae',
     'https://acme.github.io/docs/',
+    // Sentry DESKTOP-6R: an agent added an Outline document link.
+    'https://acme.getoutline.com/doc/launch-plan-CB6Ipl9Cdc',
+    'https://docs.getoutline.com/s/guide',
   ])('is null for the recognised link %s', (link) => {
     expect(unrecognisedArtifactDomain(link)).toBeNull();
   });

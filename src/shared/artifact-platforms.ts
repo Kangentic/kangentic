@@ -111,6 +111,16 @@ function substackName(url: URL): string | null {
   return slug ? words(slug) : null;
 }
 
+/**
+ * Outline: the title slug before a document's 10-character url id, in
+ * `/doc/<slug>-<urlId>` and in a share's `/s/<share>/doc/<slug>-<urlId>`.
+ */
+function outlineName(url: URL): string | null {
+  const slug = /^(?:\/s\/[^/]+)?\/doc\/([^/]+)-[A-Za-z0-9]{10}(?:\/|$)/.exec(url.pathname)?.[1];
+  // `untitled` is Outline's stand-in for an empty title: the short link says more.
+  return slug && slug !== 'untitled' ? words(slug) : null;
+}
+
 /** Jira: the issue key, `KEY-12`. */
 function jiraName(url: URL): string | null {
   return /^\/browse\/([A-Z][A-Z0-9]*-\d+)/.exec(url.pathname)?.[1] ?? null;
@@ -206,6 +216,17 @@ export const ARTIFACT_PLATFORMS: readonly ArtifactPlatform[] = [
     patterns: [{ host: 'app.notion.com', path: /^\/p\// }, { host: 'notion.so', path: /^\/.+/ }, { host: '*.notion.site', path: /^\/.+/ }],
   },
   { id: 'confluence', name: 'Confluence', kind: 'document', detection: 'description', patterns: [{ host: '*.atlassian.net', path: /^\/wiki\// }] },
+  {
+    id: 'outline', name: 'Outline', kind: 'document', detection: 'description', nameFromUrl: outlineName,
+    // A document is `/doc/<slug>-<urlId>` with a 10-character id, and a public share is
+    // `/s/<share>` (Outline's own routes and models). Team sites only: a self-hosted Outline on
+    // its own domain cannot be told apart by host. A collection (`/collection/<slug>-<id>`) is
+    // left out, since no source shows one shared as a reference.
+    patterns: [
+      { host: '*.getoutline.com', path: /^\/doc\/[^/]*-[A-Za-z0-9]{10}(?:\/|$)/ },
+      { host: '*.getoutline.com', path: /^\/s\/[^/]+/ },
+    ],
+  },
   {
     id: 'microsoft365', name: 'Microsoft 365', kind: 'document', detection: 'description',
     // Word, Excel, PowerPoint, PDF and folder share links. Whiteboard and Loop files share this way too.
