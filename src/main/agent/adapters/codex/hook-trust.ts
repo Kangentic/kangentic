@@ -73,7 +73,7 @@ function listSessionFlagHooks(child: CliChildProcess, workingDirectory: string):
   );
 }
 
-/** Longest a read on a host may take. The spawn waits for it no longer than `HOOK_TRUST_SETTLE_MS`. */
+/** Longest a read on a host may take. The spawn waits for it no longer than `SPAWN_READS_SETTLE_MS` (`codex-adapter.ts`). */
 const HOST_TRUST_READ_TIMEOUT_MS = 20_000;
 
 /** The program `codex --version` and the read run as on a host: the CLI's name, found by the host's own shell. */

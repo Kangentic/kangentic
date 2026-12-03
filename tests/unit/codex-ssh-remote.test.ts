@@ -78,7 +78,7 @@ function hooksListReply(result = hooksListAnswer()): string {
 
 it('finds and verifies the hooks/list reply in a real Codex 0.172.0 exchange', () => {
   // Captured with the ten extended SSH overrides. Host identifiers, paths and hashes are placeholders.
-  const output = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.172.0-app-server-hooks-list.jsonl'), 'utf8');
+  const output = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-hooks', 'codex-0.172.0-app-server-hooks-list.jsonl'), 'utf8');
   const replies = output.trimEnd().split('\n').map((line) => hostCommandReplyOf(line, 2));
   expect(replies).toEqual([null, null, expect.objectContaining({ id: 2, result: expect.any(Object) })]);
   expect(trustEntriesOf(hooksListResultOf(output), codexHookDefinitions('wsl'))).toHaveLength(10);
