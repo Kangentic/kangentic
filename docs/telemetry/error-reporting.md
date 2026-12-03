@@ -1058,7 +1058,8 @@ in one Sentry org, one triage surface.
     `app_nap_load`, `app_nap_begin`, `app_nap_end`, `app_nap_check` and `app_nap_holder`, every one
     but the holder's also turning `app_nap_activity` to `failed`). The link's codes skip a drop
     (`isLinkDrop`), and `remote_frame` is relayed only for a frame that passed its checksums and
-    still broke the protocol, since a damaged frame is the designed drop path. Also a
+    still broke the protocol, since a damaged frame is the designed drop path, or for a message in
+    parts that broke it (a part out of order or past the 6 MiB cap, a `MessagePartError`). Also a
     heartbeat stall, once per run, fingerprinted `['pty-host', 'heartbeat-stall']`. The stall is
     sent when it ends, not at the 11 s threshold, because DESKTOP-43 could not tell a late answer
     from none. Its `outcome` tag is `answered` (with `answeredAfterMs`), `host_exited`,

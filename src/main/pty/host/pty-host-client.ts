@@ -678,8 +678,10 @@ export class PtyHostClient {
     return this.transport.request('getSeedFrame', { sessionId, settle, scrollbackLines });
   }
 
-  getRawScrollback(sessionId: string, timeoutMs?: number): Promise<string> {
-    return this.transport.request('getRawScrollback', { sessionId }, timeoutMs === undefined ? undefined : { timeoutMs });
+  /** `tailChars` asks for only the ring's end; a host program from before it sends the whole ring. */
+  getRawScrollback(sessionId: string, options: { timeoutMs?: number; tailChars?: number } = {}): Promise<string> {
+    const params = options.tailChars === undefined ? { sessionId } : { sessionId, tailChars: options.tailChars };
+    return this.transport.request('getRawScrollback', params, options.timeoutMs === undefined ? undefined : { timeoutMs: options.timeoutMs });
   }
 
   /** The bytes this session's PTY produced, without the ring a respawn carried over. */

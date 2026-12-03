@@ -411,8 +411,12 @@ export type LinkToHelperMessage =
 export type HelperToLinkMessage =
   | { t: 'event'; event: PtyHostEvent }
   | { t: 'reply'; id: number; ok: true; result: unknown }
+  /** A string result carried as UTF-8 in the raw body, not escaped in JSON. Only to a link that joins parts. */
+  | { t: 'reply'; id: number; ok: true; rawResult: true }
   | { t: 'reply'; id: number; ok: false; error: PtyHostError }
-  | { t: 'port'; message: PortBody };
+  | { t: 'port'; message: PortBody }
+  /** One piece of a message too large for a frame (`message-parts.ts`). Only to a link that joins parts. */
+  | { t: 'part'; splitId: number; index: number; last: boolean };
 
 /** Move a port message's text into the raw part. */
 export function splitPortMessage(message: ToPtyHostPortMessage | FromPtyHostPortMessage): { body: PortBody; raw: Buffer | undefined } {
@@ -436,6 +440,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+/** A whole, non-negative number, as a part's id and index are. */
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 /** A message from the link, or null when it is not one. A frame of an unknown kind is ignored, never thrown. */
 export function parseLinkMessage(json: unknown): LinkToHelperMessage | null {
   if (!isRecord(json)) return null;
@@ -456,5 +465,8 @@ export function parseHelperMessage(json: unknown): HelperToLinkMessage | null {
     return null;
   }
   if (json.t === 'port' && isRecord(json.message) && typeof json.message.type === 'string') return json as unknown as HelperToLinkMessage;
+  if (json.t === 'part' && isCount(json.splitId) && isCount(json.index) && typeof json.last === 'boolean') {
+    return json as unknown as HelperToLinkMessage;
+  }
   return null;
 }

@@ -63,7 +63,8 @@ process, a path tested against the wrong disk, an environment that overwrites th
   its place, and a key is never reused. A CLI's database is never copied or read on the host: the adapter
   names the CLI's own export (`remoteTranscriptSnapshot()`), one `sh` script writes it to a file under the
   host's home and swaps it in only when it changed, every value an argument, and the tail sends that file.
-  An export never crosses the link as a reply, which is one 256 KiB frame. It lands as `<copy>.part` and is
+  An export never crosses the link as a reply, which is one frame, or at most 6 MiB in parts to a link that
+  joins them. It lands as `<copy>.part` and is
   renamed in only when whole, so a stale copy never reads as an empty one, and a total is of the whole file,
   never a difference. A resume is a new session on the same export paths, so its first export waits for
   the release of the session it replaces. A reader of an ending session waits for the last export through
@@ -241,6 +242,16 @@ process, a path tested against the wrong disk, an environment that overwrites th
   a frame its peer had not acknowledged to whichever program answers next, which every program swap
   does, so a method that changes the host must be safe to arrive at a different program: name the
   one it is for, as `retireIfIdle`'s `daemonPid` and the stop script's pid check do.
+- **A message from the helper too large for one frame crosses in parts, and one too large for parts is a
+  named error.** A frame holds 256 KiB of JSON and 1 MiB of raw bytes, and a TUI's scrollback ring passes
+  both (Sentry DESKTOP-6X). The helper sends every reply and port message through `sendToLink`, which
+  splits a message the codec refuses (`FrameTooLargeError`) into `part` frames (`protocol/message-parts.ts`),
+  and sends a string result as UTF-8 (`rawResult`). It does either only for a link whose hello says
+  `joinsParts`, because an older link drops a kind it does not know. Past `MAX_SPLIT_MESSAGE_BYTES` (6 MiB,
+  under the endpoint's 8 MiB retention so a resume replays every part), or to a link that does not join,
+  the reply is `HostReplyTooLargeError`, never the codec's `RangeError`, and the link turns an older
+  program's `RangeError` into the same error (`fromHelperReplyError`). Only an incoming gap abandons a half-joined
+  message: a resume continues the stream, so a drop alone keeps every part already received.
 - **Bytes cross through `remote/host-transfer.ts`, over `runCommand`.** The helper's file jobs decode
   text, and `runCommand` is on every program the app talks to.
   Its scripts hold a path beneath the home and refuse a symlink themselves, because `runCommand`
@@ -297,7 +308,9 @@ process, a path tested against the wrong disk, an environment that overwrites th
   `remote-link-gate.test.ts`, `remote-frame-codec.test.ts` and `remote-resume-endpoint.test.ts` run the
   real router, hub, link and helper over an in-memory stream.
   `tests/unit/remote-host-service.test.ts` pins the ssh options, the destination check, and that a
-  failed ask is never an absence. `tests/unit/remote-helper-boundary.test.ts` keeps the helper bundle
+  failed ask is never an absence. `tests/unit/remote-large-reply.test.ts` reads a 700K-character ring of
+  escapes and box drawing whole through the real helper and link, and a desktop replay past the raw cap,
+  and pins the named error past the cap, to a link that does not join parts and from an older program. `tests/unit/remote-helper-boundary.test.ts` keeps the helper bundle
   free of electron and the native modules it cannot load.
 - **Tests (host files and probes):** `tests/unit/host-file-sync.test.ts` pins the pull, the push
   (modes, private files, a conflict refused), the git exclude, the restore, and the push order: a
