@@ -125,9 +125,13 @@ process, a path tested against the wrong disk, an environment that overwrites th
   ask, so the record stays `running` and nothing is resumed or started for its task, and auto-spawn
   skips it) or gone (only the host's own list saying the agent is not alive, or a task that was deleted,
   archived or moved to To Do or Done meanwhile). Could not ask is never gone: two agents in one
-  worktree is the worst outcome here. A cold open and a host's first connection can both reach one record,
-  so a session the app already holds is the answer and two takes share one, or the second would drain the
-  first and release its files off the host. A take whose registration fails adds no session: an agent with
+  worktree is the worst outcome here. A record kept pending or rejoined holds its whole task: no other
+  record of it is resumed in that pass. The cold open's pass and the host's first-connect pass overlap,
+  and a take-back registers no session until the host answers (Sentry DESKTOP-6S). Older records on
+  the track of an agent this pass took back are retired, as the duplicates the dedup would retire. A record waiting for its host keeps every sibling whole, since the host may yet say its agent
+  is gone. A cold open and a host's first connection can both reach one record, so a session the app
+  already holds is the answer and two takes share one, or the second would drain the first and release
+  its files off the host. A take whose registration fails adds no session: an agent with
   no registration has no hooks, so the agent stays and the record waits. A take goes on in the same record,
   so it restores the run's counts from that record (`restoreRunTotals`), and a capture with no usage yet
   keeps the record's. A take also marks the agent on screen and stamps that it ran
@@ -269,7 +273,8 @@ process, a path tested against the wrong disk, an environment that overwrites th
 - **Tests (rejoin):** `tests/unit/rejoin-sessions.test.ts` pins rejoined, pending and gone and the
   adoption input; `tests/unit/resume-suspended-rejoin.test.ts` runs the recovery pass and auto-spawn
   against a real database (a running remote record is never orphaned or resumed beside a live agent,
-  could not ask is never gone, a task moved to Done is not taken back);
+  could not ask is never gone, a task moved to Done is not taken back, and no other record of its task
+  is resumed while it waits or while an overlapping pass takes its agent back);
   `tests/unit/session-manager-remote-spawn.test.ts` takes back a running agent through a real
   `SessionManager`, router, link and helper; `tests/unit/remote-host-router.test.ts` rebinds under a new
   boot; `tests/unit/remote-resume-endpoint.test.ts` pins that a request queued before a restarted app
