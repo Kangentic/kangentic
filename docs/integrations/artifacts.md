@@ -140,6 +140,7 @@ Two agents have no transcript reader. For those, `registerArtifactDetection` sca
 | Google Drive | description | `drive.google.com/file/d/` |
 | Notion | description | `app.notion.com/p/`, `notion.so/`, `*.notion.site/` |
 | Confluence | description | `<site>.atlassian.net/wiki/` |
+| Outline | description | `<team>.getoutline.com/doc/<slug>-<10-character id>`, `<team>.getoutline.com/s/<share>` |
 | Microsoft 365 | description | `*.sharepoint.com/:w:/` (and x, p, b, f), `1drv.ms` |
 | Loom | description | `loom.com/share/` and `/embed/` |
 | YouTube | description | `youtube.com/watch` and `/playlist`, `/shorts/`, `/live/` and `/embed/<id>`, the same on `m.youtube.com`, `youtu.be/<id>` |
@@ -163,7 +164,7 @@ where a tool's logo and name would be.
 ### Logos
 
 `src/renderer/components/artifact-platform-marks.ts` holds one mark per platform, drawn by
-`ArtifactPlatformLogo` (`VendorMark.tsx`) in `currentColor`. 35 platforms have one, from Simple
+`ArtifactPlatformLogo` (`VendorMark.tsx`) in `currentColor`. 36 platforms have one, from Simple
 Icons and lobehub/lobe-icons. Zeplin, Canva, UXPin, Axure, ProtoPie, Balsamiq, Uizard, Stitch,
 Bolt, Whimsical, zeroheight and Azure DevOps have none in either set and draw the link icon.
 
@@ -171,12 +172,12 @@ Bolt, Whimsical, zeroheight and Azure DevOps have none in either set and draw th
 
 Add one entry to `ARTIFACT_PLATFORMS`, a mark keyed by its `id` in `artifact-platform-marks.ts`,
 and its row in the table above. `tests/unit/artifact-platforms.test.ts` fails when a platform has
-no sample link in the test or no mention in this doc.
+no sample link in the test or no row in that table.
 
 ## Names
 
 An artifact shows the first of these that exists (`artifactDisplayName`): its stored name, then a
-name read from the link (Figma's file name, a Notion, Whimsical or Substack slug, a GitHub issue,
+name read from the link (Figma's file name, a Notion, Whimsical, Substack or Outline slug, a GitHub issue,
 pull request or discussion as `owner/repo #12`, a Jira key), then the link cut down to host and
 path. Two links that share a name, such as two frames of one Figma file, are told apart in a list:
 the second adds its `node-id`, or its place (`listArtifacts`).
