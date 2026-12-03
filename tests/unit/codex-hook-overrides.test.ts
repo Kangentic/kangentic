@@ -302,10 +302,10 @@ describe('readCodexHookTrust', () => {
     expect(server.written.map((line) => (JSON.parse(line) as { method: string }).method)).toEqual(['initialize', 'initialized', 'hooks/list']);
   });
 
-  it('rejects when hooks/list answers an error, so the check can read again later', async () => {
+  it.each([[{ code: -32600, message: 'unsupported' }], [null]])('rejects when the hooks/list error field is %j', async (error) => {
     const server = scriptedAppServer((method) => {
       if (method === 'initialize') return {};
-      server.child.stdout.emit('data', Buffer.from(`${JSON.stringify({ id: 2, error: { code: -32600, message: 'unsupported' } })}\n`));
+      server.child.stdout.emit('data', Buffer.from(`${JSON.stringify({ id: 2, error })}\n`));
       return undefined;
     });
     await expect(readCodexHookTrust('codex', codexHookDefinitions().slice(0, 1), spawnReturning(server.child)))

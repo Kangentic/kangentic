@@ -132,7 +132,7 @@ export interface HostCommandRequest {
   env?: Record<string, string>;
   /** Written to the program's standard input. By default the pipe then closes. */
   stdin?: string;
-  /** Keep stdin open until stdout contains a complete JSON-RPC reply for this id. */
+  /** When stdin is supplied, keep it open until stdout contains a complete JSON-RPC reply for this id. */
   stdinCloseAfterReplyId?: number;
   /** The run is stopped, its whole process group, after this long. */
   timeoutMs: number;

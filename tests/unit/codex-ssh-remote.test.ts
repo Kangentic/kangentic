@@ -21,13 +21,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex';
-import { readCodexHookTrustOnHost } from '../../src/main/agent/adapters/codex/hook-trust';
+import { hooksListResultOf, readCodexHookTrustOnHost, trustEntriesOf } from '../../src/main/agent/adapters/codex/hook-trust';
 import { createCodexCommandInjectionVerifier } from '../../src/main/agent/adapters/codex/command-injection-verifier';
 import { codexHookDefinitions, type CodexHookSet } from '../../src/main/agent/adapters/codex/hook-manager';
 import { CodexSessionHistoryParser } from '../../src/main/agent/adapters/codex/session-history-parser';
 import { WSL_HOOK_SCRIPT } from '../../src/main/agent/shared/wsl-hook-transport';
 import { settleHostFiles } from '../../src/main/remote/host-file-sync';
-import type { HostCommandRequest, HostCommandResult } from '../../src/main/remote/protocol/messages';
+import { hostCommandReplyOf, type HostCommandRequest, type HostCommandResult } from '../../src/main/remote/protocol/messages';
 import { toStoredCliTarget, type SshCliPlace } from '../../src/main/agent/shared/cli-target';
 import { FakeSshHost, makeFakeSshWorkspace, type FakeSshWorkspace } from './helpers/fake-ssh-host';
 import { MCP_TOKEN, SESSION_ID, expectNoLocalPaths, sessionFolders, spawnOnHost } from './ssh-adapter-spawn-harness';
@@ -75,6 +75,14 @@ function hooksListAnswer(hookSet: CodexHookSet = 'extended') {
 function hooksListReply(result = hooksListAnswer()): string {
   return `${JSON.stringify({ id: 2, result })}\n`;
 }
+
+it('finds and verifies the hooks/list reply in a real Codex 0.172.0 exchange', () => {
+  // Captured with the ten extended SSH overrides. Host identifiers, paths and hashes are placeholders.
+  const output = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.172.0-app-server-hooks-list.jsonl'), 'utf8');
+  const replies = output.trimEnd().split('\n').map((line) => hostCommandReplyOf(line, 2));
+  expect(replies).toEqual([null, null, expect.objectContaining({ id: 2, result: expect.any(Object) })]);
+  expect(trustEntriesOf(hooksListResultOf(output), codexHookDefinitions('wsl'))).toHaveLength(10);
+});
 
 interface FakeCodex {
   appServerRuns: HostCommandRequest[];
@@ -234,11 +242,24 @@ describe('a Codex session on a remote host', () => {
       expect(fake.appServerRuns).toHaveLength(2);
     });
 
+    it.each([
+      ['the read was stopped at its bound', { code: null, timedOut: true }],
+      ['the program exited nonzero', { code: 1, timedOut: false }],
+    ] as const)('are used when the complete verified answer arrived before %s', async (_scenario, status) => {
+      const workspace = await newWorkspace();
+      const fake = installCodex(workspace.host, () => ({ ...ok(hooksListReply()), ...status }));
+      const spawn = await spawnOnHost(new CodexAdapter(), workspace, 'codex');
+
+      expect(fake.appServerRuns).toHaveLength(1);
+      expect(spawn.command).toContain('hooks.state=');
+    });
+
     it.each<[string, (listing: ReturnType<typeof hooksListAnswer>) => HostCommandResult]>([
       ['times out without a reply', () => ({ ...ok(''), code: null, timedOut: true })],
-      ['times out after a complete reply', (listing) => ({ ...ok(hooksListReply(listing)), code: null, timedOut: true })],
-      ['exits nonzero after a complete reply', (listing) => ({ ...ok(hooksListReply(listing)), code: 1 })],
+      ['times out after a partial reply', () => ({ ...ok('{"id":2,"result":'), code: null, timedOut: true })],
+      ['exits nonzero without a reply', () => ({ ...ok(''), code: 1 })],
       ['replies with an RPC error', () => ok(`${JSON.stringify({ id: 2, error: { code: -32603, message: 'internal error' } })}\n`)],
+      ['replies with a null error field', (listing) => ok(`${JSON.stringify({ id: 2, result: listing, error: null })}\n`)],
       ['replies without the listing', () => ok(`${JSON.stringify({ id: 1, result: {} })}\n`)],
       ['lists only some of the hooks', (listing) => {
         listing.data[0].hooks.pop();
@@ -263,7 +284,7 @@ describe('a Codex session on a remote host', () => {
     it('use the verified base set when the extended probe times out', async () => {
       const workspace = await newWorkspace();
       const fake = installCodex(workspace.host, vi.fn()
-        .mockReturnValueOnce({ ...ok(hooksListReply()), code: null, timedOut: true })
+        .mockReturnValueOnce({ ...ok(''), code: null, timedOut: true })
         .mockReturnValue(ok(hooksListReply(hooksListAnswer('base')))));
       const spawn = await spawnOnHost(new CodexAdapter(), workspace, 'codex');
 

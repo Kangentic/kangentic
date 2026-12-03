@@ -18,9 +18,8 @@ import { codexHookDefinitions, codexHookStateOverride, type CodexHookDefinition,
  * Kangentic Codex session. Kangentic therefore never computes the hash: it asks
  * the binary's own `app-server` (`hooks/list`) for the key and `currentHash` of
  * the exact overrides it passes, and wires hooks only when that answer is whole.
- * Anything else (a failed run, a timeout, an error or warning, a hook missing
- * from the list) leaves the session without hooks, on the PTY tracker, as
- * before. Measured: the formula held from 0.154.0 to 0.171.0 and Codex clamps
+ * A read without a verified listing leaves the session without hooks, on the
+ * PTY tracker, as before. Measured: the formula held from 0.154.0 to 0.171.0 and Codex clamps
  * a SessionEnd timeout to 3 s before hashing, which is the kind of change this
  * read absorbs.
  *
@@ -56,6 +55,10 @@ const INITIALIZED_NOTIFICATION = { jsonrpc: '2.0', method: 'initialized' };
 const HOOKS_LIST_REQUEST_ID = 2;
 const hooksListRequest = (workingDirectory: string) => ({ jsonrpc: '2.0', id: HOOKS_LIST_REQUEST_ID, method: 'hooks/list', params: { cwds: [workingDirectory] } });
 
+function hooksListReplyHasError(message: Record<string, unknown>): boolean {
+  return Object.hasOwn(message, 'error');
+}
+
 /** `hooks/list` for the scratch folder, over one app-server conversation. */
 function listSessionFlagHooks(child: CliChildProcess, workingDirectory: string): Promise<unknown> {
   return converseWithAppServer<unknown>(
@@ -64,7 +67,7 @@ function listSessionFlagHooks(child: CliChildProcess, workingDirectory: string):
     (conversation) => conversation.send(hooksListRequest(workingDirectory)),
     (message, conversation) => {
       if (message.id !== HOOKS_LIST_REQUEST_ID) return;
-      if (message.error) conversation.reject(new Error('hooks/list failed'));
+      if (hooksListReplyHasError(message)) conversation.reject(new Error('hooks/list failed'));
       else conversation.resolve(message.result);
     },
   );
@@ -102,7 +105,7 @@ export function hooksListResultOf(output: string): unknown {
   for (const line of output.split('\n')) {
     const message = hostCommandReplyOf(line, HOOKS_LIST_REQUEST_ID);
     if (!message) continue;
-    if (Object.hasOwn(message, 'error')) throw new Error('hooks/list failed');
+    if (hooksListReplyHasError(message)) throw new Error('hooks/list failed');
     return message.result;
   }
   throw new Error('app-server did not answer hooks/list');
@@ -148,11 +151,12 @@ export async function readCodexHookTrustOnHost(
       timeoutMs: HOST_TRUST_READ_TIMEOUT_MS,
     });
     if (result.error) throw new Error(result.error);
+    const entries = trustEntriesOf(hooksListResultOf(result.stdout), definitions);
+    if (entries) return entries;
     if (result.timedOut) throw new Error('app-server timed out during hooks/list');
     if (result.code !== 0) throw new Error(`app-server did not exit successfully (${result.code ?? 'no status'})`);
-    const entries = trustEntriesOf(hooksListResultOf(result.stdout), definitions);
-    if (!entries) console.warn('[codex] hook trust read on the host did not list Kangentic\'s hooks as passed; sessions run without hooks');
-    return entries;
+    console.warn('[codex] hook trust read on the host did not list Kangentic\'s hooks as passed; sessions run without hooks');
+    return null;
   } catch (error) {
     console.warn(`[codex] hook trust read on the host failed, sessions run without hooks: ${error instanceof Error ? error.message : String(error)}`);
     throw error;

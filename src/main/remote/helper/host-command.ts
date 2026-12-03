@@ -94,7 +94,7 @@ export function runHostCommand(request: HostCommandRequest, options: RunHostComm
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
-    let awaitedReplyId = request.stdinCloseAfterReplyId;
+    let awaitedReplyId = request.stdin === undefined ? undefined : request.stdinCloseAfterReplyId;
     let replyLineStart: number | undefined;
     let capped = false;
     let timedOut = false;
