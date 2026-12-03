@@ -2,6 +2,14 @@
 
 Thank you for your interest in contributing to Kangentic! This guide covers everything you need to know to get started.
 
+## Ideas, questions and bugs
+
+Discussions are for discussing. Issues are concrete work: each one is a single feature or bug that someone can pick up.
+
+- Feature requests start in [Discussions > Ideas](https://github.com/Kangentic/kangentic/discussions/categories/ideas). A post with several ideas is fine there. When we take an idea on, we open one issue for it and link it back to the discussion.
+- Questions go in [Discussions > Q&A](https://github.com/Kangentic/kangentic/discussions/categories/q-a).
+- Bugs go in [Issues](https://github.com/Kangentic/kangentic/issues/new/choose), one bug per issue, through the Bug Report form.
+
 ## Contributor License Agreement (CLA)
 
 **All contributors must sign a CLA before their first pull request can be merged.**
@@ -241,7 +249,7 @@ whether the session was local or remote.
 
 ## Finding Work
 
-Look for issues labeled **good first issue** for approachable tasks. If you want to take on something larger, open an issue first to discuss the approach.
+Look for issues labeled **good first issue** for approachable tasks. If you want to take on something larger, comment on its issue first, or start a discussion in Ideas if there is no issue yet, so we can agree on the approach.
 
 ## Code of Conduct
 
@@ -250,4 +258,4 @@ support@kangentic.com.
 
 ## Questions?
 
-Open a [discussion](https://github.com/Kangentic/kangentic/discussions) or comment on the relevant issue.
+Ask in [Discussions > Q&A](https://github.com/Kangentic/kangentic/discussions/categories/q-a) or comment on the relevant issue.

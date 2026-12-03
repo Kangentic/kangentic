@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Questions & Discussion
-    url: https://github.com/Kangentic/kangentic/discussions
-    about: Ask questions, share ideas, or get help from the community.
+  - name: Feature idea
+    url: https://github.com/Kangentic/kangentic/discussions/new?category=ideas
+    about: Suggest a feature or share a few ideas. We open an issue for each idea we pick up.
+  - name: Question
+    url: https://github.com/Kangentic/kangentic/discussions/new?category=q-a
+    about: Ask how something works or get help from the community.
   - name: Email Support
     url: mailto:support@kangentic.com
     about: Reach us directly if you would rather not post publicly.

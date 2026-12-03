@@ -3,6 +3,11 @@ description: Report a bug or unexpected behavior in Kangentic
 title: "bug: "
 labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        One bug per issue, please. For a feature idea or a question, start a [discussion](https://github.com/Kangentic/kangentic/discussions) instead.
+
   - type: dropdown
     id: os
     attributes:
