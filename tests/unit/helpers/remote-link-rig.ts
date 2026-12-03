@@ -82,6 +82,8 @@ export interface HelperRigOptions {
   programDirectory?: string;
   /** Called where the daemon would exit after `retireIfIdle`. */
   retire?: () => void;
+  /** The largest message the helper sends in parts, lowered to reach the cap. */
+  maxSplitMessageBytes?: number;
 }
 
 /** A helper whose node-pty hands out the queued fakes in order. */
@@ -107,6 +109,7 @@ export function makeHelperRig(fakeCount = 1, options: HelperRigOptions = {}): He
     },
     endpoint: options.endpoint,
     ...(options.retire ? { retire: options.retire } : {}),
+    ...(options.maxSplitMessageBytes === undefined ? {} : { maxSplitMessageBytes: options.maxSplitMessageBytes }),
   });
   return { helper, fakes, spawnPty, linkStreams: [] };
 }

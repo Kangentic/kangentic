@@ -22,6 +22,7 @@ import type { Duplex } from 'node:stream';
 import {
   fromPtyHostError,
   type PtyHostCommand,
+  type PtyHostError,
   type PtyHostEvent,
   type PtyHostMethod,
   type PtyHostRequestMap,
@@ -30,8 +31,10 @@ import {
 import type { PtyHostRequestOptions, PtyHostTransport } from '../../pty/host/pty-host-client';
 import { HostHandledErrors } from '../../pty/host/host-handled-error';
 import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../shared/pty-port-protocol';
-import { MAX_FRAME_JSON_BYTES, MAX_FRAME_RAW_BYTES } from '../protocol/frame-codec';
+import { FRAME_OVERFLOW_MESSAGE, MAX_FRAME_JSON_BYTES, MAX_FRAME_RAW_BYTES } from '../protocol/frame-codec';
 import { ResumeEndpoint, type GapInfo, type ResumeEndpointOptions } from '../protocol/resume-endpoint';
+import { HostReplyTooLargeError } from '../protocol/host-reply-too-large-error';
+import { JOINS_PARTS_IDENTITY_KEY, MessagePartJoiner } from '../protocol/message-parts';
 import { HOST_REQUEST_UNANSWERED_ERROR_NAME, HostRequestUnansweredError } from './host-request-unanswered-error';
 import { HOST_UNREACHABLE_ERROR_NAME } from './host-unreachable-error';
 import {
@@ -107,6 +110,18 @@ export function isLinkDrop(error: unknown): boolean {
     && (error.name === HOST_REQUEST_UNANSWERED_ERROR_NAME || error.name === HOST_UNREACHABLE_ERROR_NAME);
 }
 
+/**
+ * The error a failed reply stands for. A helper from before parts (0.68.0 and earlier) answers a reply too large
+ * for one frame with the codec's `RangeError` (`FRAME_OVERFLOW_MESSAGE`), which named nothing (Sentry
+ * DESKTOP-6X), so that one becomes `HostReplyTooLargeError` for `method`, as a helper that knows parts sends
+ * it. Anything else is rebuilt as the helper sent it.
+ */
+export function fromHelperReplyError(method: string, wire: PtyHostError): Error {
+  const overflow = wire.name === 'RangeError' ? FRAME_OVERFLOW_MESSAGE.exec(wire.message) : null;
+  if (overflow) return new HostReplyTooLargeError(method, Number(overflow[1]));
+  return fromPtyHostError(wire);
+}
+
 export class RemoteLink implements PtyHostTransport {
   readonly hostPid = null;
   private readonly endpoint: ResumeEndpoint;
@@ -139,6 +154,8 @@ export class RemoteLink implements PtyHostTransport {
    * cannot load a reporter, and its events already reach main through the hub and the router.
    */
   private readonly handledErrors = new HostHandledErrors((event) => this.eventListener?.(event));
+  /** A helper message too large for one frame, as its parts arrive (`message-parts.ts`). */
+  private readonly partJoiner = new MessagePartJoiner();
 
   constructor(private readonly options: RemoteLinkOptions) {
     this.endpoint = new ResumeEndpoint(
@@ -146,7 +163,12 @@ export class RemoteLink implements PtyHostTransport {
         onMessage: (json, raw) => this.onHelperMessage(json, raw),
         onAttached: () => this.onAttached(),
         onDetached: (reason) => this.onDetached(reason),
-        onGap: (info) => this.handlers.onGap?.(info),
+        onGap: (info) => {
+          // A resume goes on where this side stopped, so a message in parts survives a drop. A gap does
+          // not: bytes the helper could no longer replay are gone, and with them part of any message.
+          if (info.direction === 'incoming') this.partJoiner.abandon();
+          this.handlers.onGap?.(info);
+        },
         onError: (error) => {
           // The endpoint caught one of this link's own handlers throwing (a helper message, the
           // handshake's attach, a gap, a detach). The stream goes on, and whatever that handler
@@ -161,7 +183,13 @@ export class RemoteLink implements PtyHostTransport {
       {
         role: 'link',
         protocol: LINK_PROTOCOL,
-        identity: { installId: options.identity.installId, bootId: options.identity.bootId, label: options.identity.label },
+        identity: {
+          installId: options.identity.installId,
+          bootId: options.identity.bootId,
+          label: options.identity.label,
+          // A helper sends a message too large for a frame in parts only to a link that says it joins them.
+          [JOINS_PARTS_IDENTITY_KEY]: 1,
+        },
         ...options.endpoint,
       },
     );
@@ -480,6 +508,16 @@ export class RemoteLink implements PtyHostTransport {
         const answered = result as PtyHostRequestMap['getScrollbackForRenderer']['result'];
         // Answered inline, with no port message to wait for.
         if (!answered.sentToPort) this.scrollbackRoutes.delete(helperRequestId);
+        else if (this.scrollbackRoutes.delete(helperRequestId)) {
+          // The helper posts the port answer before this reply on one ordered stream, so a route still here
+          // means that answer was lost: a gap cut it, or its parts broke. The renderer waits on its port
+          // with no timeout of its own, so it is told.
+          this.rendererPorts.get(params.rendererId)?.postMessage({
+            type: 'scrollbackFailed',
+            requestId: params.requestId,
+            message: 'The host sent the terminal replay, and it did not arrive.',
+          });
+        }
         return answered;
       },
       (error: unknown) => {
@@ -494,13 +532,30 @@ export class RemoteLink implements PtyHostTransport {
   private onHelperMessage(json: unknown, raw: Buffer): void {
     const message = parseHelperMessage(json);
     if (!message) return;
+    if (message.t === 'part') {
+      let joined: { json: unknown; raw: Buffer } | null;
+      try {
+        joined = this.partJoiner.push(message, raw);
+      } catch (error) {
+        // The helper's parts broke the protocol (out of order, or past the cap): its encoder is at fault,
+        // as for a frame that cleared its checksums and still broke it. The message is dropped. A reply's
+        // request runs out its wait, and a replay's renderer is told when the reply after it arrives
+        // (`requestScrollback`).
+        this.handledErrors.report('remote_frame', error);
+        this.log(`a message in parts was dropped: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+      if (joined) this.onHelperMessage(joined.json, joined.raw);
+      return;
+    }
     if (message.t === 'reply') {
       const request = this.pending.get(message.id);
       if (!request) return;
       this.pending.delete(message.id);
       clearTimeout(request.timer);
-      if (message.ok) request.resolve(message.result);
-      else request.reject(fromPtyHostError(message.error));
+      if (!message.ok) request.reject(fromHelperReplyError(request.method, message.error));
+      else if ('rawResult' in message && message.rawResult === true) request.resolve(raw.toString('utf8'));
+      else request.resolve('result' in message ? message.result : undefined);
     } else if (message.t === 'event') {
       this.onHelperEvent(message.event);
     } else {

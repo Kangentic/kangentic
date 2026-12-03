@@ -858,8 +858,16 @@ export class PtyHostCore {
     };
   }
 
-  getRawScrollback(sessionId: string, ownOutputOnly = false): string {
-    return this.bufferManager.getRawScrollback(sessionId, ownOutputOnly);
+  getRawScrollback(sessionId: string, ownOutputOnly = false, tailChars?: number): string {
+    const ring = this.bufferManager.getRawScrollback(sessionId, ownOutputOnly);
+    // The value arrives over the wire: anything but a whole count is read as "the whole ring".
+    const wantsTail = tailChars !== undefined && Number.isSafeInteger(tailChars) && tailChars >= 0 && ring.length > tailChars;
+    if (!wantsTail) return ring;
+    let start = ring.length - tailChars;
+    // Never start on the second half of a surrogate pair: alone, it becomes U+FFFD on the way out as UTF-8.
+    const firstCode = ring.charCodeAt(start);
+    if (firstCode >= 0xdc00 && firstCode <= 0xdfff) start += 1;
+    return ring.slice(start);
   }
 
   getOutputPeek(sessionId: string): string[] {
@@ -923,8 +931,8 @@ export class PtyHostCore {
         return this.getSeedFrame(sessionId, settle, scrollbackLines) as Promise<PtyHostRequestMap[M]['result']>;
       }
       case 'getRawScrollback': {
-        const { sessionId, ownOutputOnly } = params as PtyHostRequestMap['getRawScrollback']['params'];
-        return this.getRawScrollback(sessionId, ownOutputOnly === true) as PtyHostRequestMap[M]['result'];
+        const { sessionId, ownOutputOnly, tailChars } = params as PtyHostRequestMap['getRawScrollback']['params'];
+        return this.getRawScrollback(sessionId, ownOutputOnly === true, tailChars) as PtyHostRequestMap[M]['result'];
       }
       case 'getOutputPeek':
         return this.getOutputPeek((params as { sessionId: string }).sessionId) as PtyHostRequestMap[M]['result'];

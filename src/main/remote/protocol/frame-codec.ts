@@ -82,6 +82,25 @@ export class FrameError extends Error {
   }
 }
 
+/**
+ * A message too large for one frame, thrown by `encodeFrame` before anything is sent or kept. Still a
+ * `RangeError`, so a catch written for the old throw holds. The helper reads it as the cue to send the
+ * message in parts (`message-parts.ts`).
+ */
+export class FrameTooLargeError extends RangeError {
+  constructor(readonly jsonBytes: number, readonly rawBytes: number, message: string) {
+    super(message);
+    this.name = 'FrameTooLargeError';
+  }
+}
+
+/**
+ * The text of an overflow throw below, with the size it names in group 1. A helper from before parts
+ * (0.68.0 and earlier) sends this text back as a `RangeError` reply, so the wording is frozen: the link
+ * reads it to name the error (`fromHelperReplyError`).
+ */
+export const FRAME_OVERFLOW_MESSAGE = /^a (\d+) byte (?:JSON|raw) body is over the \d+ byte limit$/;
+
 export interface FrameInput {
   kind: number;
   offset: number;
@@ -120,10 +139,10 @@ export function encodeFrame(input: FrameInput): Buffer {
   const jsonBytes = input.json === undefined ? EMPTY : Buffer.from(JSON.stringify(input.json), 'utf8');
   const rawBytes = input.raw ? Buffer.from(input.raw.buffer, input.raw.byteOffset, input.raw.byteLength) : EMPTY;
   if (jsonBytes.length > MAX_FRAME_JSON_BYTES) {
-    throw new RangeError(`a ${jsonBytes.length} byte JSON body is over the ${MAX_FRAME_JSON_BYTES} byte limit`);
+    throw new FrameTooLargeError(jsonBytes.length, rawBytes.length, `a ${jsonBytes.length} byte JSON body is over the ${MAX_FRAME_JSON_BYTES} byte limit`);
   }
   if (rawBytes.length > MAX_FRAME_RAW_BYTES) {
-    throw new RangeError(`a ${rawBytes.length} byte raw body is over the ${MAX_FRAME_RAW_BYTES} byte limit`);
+    throw new FrameTooLargeError(jsonBytes.length, rawBytes.length, `a ${rawBytes.length} byte raw body is over the ${MAX_FRAME_RAW_BYTES} byte limit`);
   }
 
   const frame = Buffer.alloc(FRAME_HEADER_BYTES + jsonBytes.length + rawBytes.length);

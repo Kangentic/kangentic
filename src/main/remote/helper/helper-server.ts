@@ -44,6 +44,9 @@ import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../shar
 import type { ExitSequenceStep } from '../../../shared/types';
 import { writeExitSteps } from '../../pty/shutdown/exit-sequence';
 import { ResumeEndpoint, type PeerHello, type ResumeEndpointOptions } from '../protocol/resume-endpoint';
+import { FrameTooLargeError } from '../protocol/frame-codec';
+import { HostReplyTooLargeError } from '../protocol/host-reply-too-large-error';
+import { JOINS_PARTS_IDENTITY_KEY, MAX_SPLIT_MESSAGE_BYTES, packedMessageBytes, splitMessage } from '../protocol/message-parts';
 import {
   HOST_LOGIN_SHELL,
   joinPortMessage,
@@ -125,6 +128,8 @@ export interface HelperServerOptions {
   retire?: () => void;
   /** This process's pid, as `snapshot` reports it and `retireIfIdle` checks it. Defaults to `process.pid`. */
   processId?: number;
+  /** The largest message sent in parts. Defaults to `MAX_SPLIT_MESSAGE_BYTES`; a test lowers it to reach the cap. */
+  maxSplitMessageBytes?: number;
 }
 
 /** How long a retiring program waits after its answer before it exits, so the frame leaves the socket first. */
@@ -217,6 +222,9 @@ export class HelperServer {
   private ownerLabel = 'unknown';
   private ownerEpoch = 0;
   private port: FramedPort | null = null;
+  /** The owning link said it joins a message sent in parts. An older one drops them, so it is never sent any. */
+  private linkJoinsParts = false;
+  private nextSplitId = 1;
   /** Set while a `retireIfIdle` is deciding, and for good once it retired: every spawn is refused. */
   private retiring = false;
   /** Sends each session's hook files across the link (`hook-watcher.ts`). */
@@ -292,6 +300,7 @@ export class HelperServer {
     }
     // Accepted, and the endpoint replays right after this returns, so the owner is recorded now.
     this.adoptOwner(installId, String(peer.identity.bootId ?? ''), String(peer.identity.label ?? 'another computer'));
+    this.linkJoinsParts = peer.identity[JOINS_PARTS_IDENTITY_KEY] === 1;
     return null;
   }
 
@@ -340,7 +349,32 @@ export class HelperServer {
 
   private sendPort(message: FromPtyHostPortMessage): void {
     const { body, raw } = splitPortMessage(message);
-    this.endpoint.send({ t: 'port', message: body } satisfies HelperToLinkMessage, raw);
+    // A replay past the raw cap (a long TUI session's scrollback) crosses in parts. Only a replay, which a
+    // request posts, outgrows a frame: over the cap, the throw unwinds that request, whose reply carries the
+    // named error. A `data` post from the output flush is one chunk, far under the raw cap.
+    this.sendToLink({ t: 'port', message: body } satisfies HelperToLinkMessage, raw, message.type);
+  }
+
+  /**
+   * Send one message, in parts when it is too large for a frame (Sentry DESKTOP-6X). The frame codec measures
+   * it, so a message that fits costs nothing more. A link that does not join parts, or a message past the cap,
+   * gets `HostReplyTooLargeError` instead, named for `label` (a method or a port message type).
+   */
+  private sendToLink(message: HelperToLinkMessage, raw: Uint8Array | undefined, label: string): void {
+    try {
+      this.endpoint.send(message, raw);
+      return;
+    } catch (error) {
+      // report-ok: runs on the host, which cannot report. A message too large for a frame goes in parts;
+      // anything else, and one past the cap, is thrown on to the request that sent it, whose reply names it.
+      if (!(error instanceof FrameTooLargeError)) throw error;
+      const byteCount = packedMessageBytes(error.jsonBytes, error.rawBytes);
+      if (!this.linkJoinsParts || byteCount > (this.options.maxSplitMessageBytes ?? MAX_SPLIT_MESSAGE_BYTES)) {
+        throw new HostReplyTooLargeError(label, byteCount, { cause: error });
+      }
+      const splitId = this.nextSplitId++;
+      for (const part of splitMessage(splitId, message, raw)) this.endpoint.send(part.json satisfies HelperToLinkMessage, part.raw);
+    }
   }
 
   private onCoreEvent(hostEvent: PtyHostEvent): void {
@@ -416,9 +450,15 @@ export class HelperServer {
   private async answerRequest(id: number, method: string, params: unknown, raw: Buffer): Promise<void> {
     try {
       const result = await this.runRequest(method, params, raw);
-      this.endpoint.send({ t: 'reply', id, ok: true, result } satisfies HelperToLinkMessage);
+      if (typeof result === 'string' && this.linkJoinsParts) {
+        // A string (a scrollback ring) rides as UTF-8: escaped in JSON, each ESC would cost six bytes.
+        this.sendToLink({ t: 'reply', id, ok: true, rawResult: true } satisfies HelperToLinkMessage, Buffer.from(result, 'utf8'), method);
+      } else {
+        this.sendToLink({ t: 'reply', id, ok: true, result } satisfies HelperToLinkMessage, undefined, method);
+      }
     } catch (error) {
-      // report-ok: runs on the host, which cannot report; the reply carries the failure to main.
+      // report-ok: runs on the host, which cannot report; the reply carries the failure to main: a failed
+      // run, or an answer too large to send, which `sendToLink` throws as HostReplyTooLargeError.
       this.endpoint.send({ t: 'reply', id, ok: false, error: toPtyHostError(error) } satisfies HelperToLinkMessage);
     }
   }

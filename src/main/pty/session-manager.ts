@@ -5408,9 +5408,10 @@ export class SessionManager extends EventEmitter {
     // hold the caller's task lock, and the queue's freed slot, for the
     // transport's whole request timeout.
     if (!this.telemetry.hasAgentSessionId(sessionId)) {
-      // report-ok: a host that is down or slow gives no scrollback to scan. This is
-      // the last look for an agent session id, and the suspend must not wait on it.
-      const rawScrollback = await this.host.getRawScrollback(sessionId, SUSPEND_SCROLLBACK_SCAN_TIMEOUT_MS).catch(() => '');
+      // report-ok: a host that is down or slow, or an answer too large to send back,
+      // gives no scrollback to scan. This is the last look for an agent session id,
+      // and the suspend must not wait on it.
+      const rawScrollback = await this.host.getRawScrollback(sessionId, { timeoutMs: SUSPEND_SCROLLBACK_SCAN_TIMEOUT_MS }).catch(() => '');
       this.sessionIdManager.scanScrollback(sessionId, session.agentParser, rawScrollback);
     }
 
@@ -5497,9 +5498,14 @@ export class SessionManager extends EventEmitter {
    * when it asks an adapter whether the CLI's last words name a startup
    * failure: at exit there is no process left to repaint, and what matters is
    * what the CLI wrote. Async because the ring lives in the pty host.
+   *
+   * `tailChars` asks the host for only the ring's end, for a reader that scans
+   * only the last of it, so a session on an SSH host sends less across the
+   * link. A host program from before it sends the whole ring, so such a
+   * reader still cuts its own tail.
    */
-  getRawScrollback(sessionId: string): Promise<string> {
-    return this.host.getRawScrollback(sessionId);
+  getRawScrollback(sessionId: string, options: { tailChars?: number } = {}): Promise<string> {
+    return this.host.getRawScrollback(sessionId, options);
   }
 
   /**

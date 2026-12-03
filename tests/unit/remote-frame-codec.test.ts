@@ -11,6 +11,7 @@ import {
   FrameDecoder,
   FrameError,
   FrameKind,
+  FrameTooLargeError,
   MAX_FRAME_JSON_BYTES,
   MAX_FRAME_RAW_BYTES,
   encodeFrame,
@@ -75,8 +76,11 @@ describe('frame layout', () => {
   });
 
   it('rejects a body over the limits and a kind or offset that does not fit', () => {
-    expect(() => encodeFrame({ kind: FrameKind.message, offset: 0, raw: Buffer.alloc(MAX_FRAME_RAW_BYTES + 1) })).toThrow(RangeError);
-    expect(() => encodeFrame({ kind: FrameKind.message, offset: 0, json: 'x'.repeat(MAX_FRAME_JSON_BYTES) })).toThrow(RangeError);
+    // An overflow is named, so the helper can tell it from any other failure and send the message in parts.
+    // FrameTooLargeError is a RangeError, so a catch written for the old throw still holds.
+    expect(() => encodeFrame({ kind: FrameKind.message, offset: 0, raw: Buffer.alloc(MAX_FRAME_RAW_BYTES + 1) })).toThrow(FrameTooLargeError);
+    expect(() => encodeFrame({ kind: FrameKind.message, offset: 0, json: 'x'.repeat(MAX_FRAME_JSON_BYTES) })).toThrow(FrameTooLargeError);
+    expect(() => encodeFrame({ kind: 256, offset: 0 })).not.toThrow(FrameTooLargeError);
     expect(() => encodeFrame({ kind: 256, offset: 0 })).toThrow(RangeError);
     expect(() => encodeFrame({ kind: 1, offset: -1 })).toThrow(RangeError);
     expect(() => encodeFrame({ kind: 1, offset: 1.5 })).toThrow(RangeError);

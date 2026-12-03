@@ -87,9 +87,10 @@ export function registerArtifactDetection(context: IpcContext, messageTrailTrack
     // cleaner source: a terminal also shows what the user pasted and what a
     // tool printed.
     if (!adapter || adapter.parseTranscript || adapter.parseTranscriptWindow) return;
-    void context.sessionManager.getRawScrollback(payload.sessionId).then((scrollback) => {
+    void context.sessionManager.getRawScrollback(payload.sessionId, { tailChars: TERMINAL_SCAN_TAIL_CHARS }).then((scrollback) => {
       guarded('linking an artifact from the terminal', () => {
         // The targets go in first: an OSC 8 link's address is not in its text.
+        // Sliced again because a host program from before `tailChars` sends the whole ring.
         const text = exposeHyperlinkTargets(scrollback.slice(-TERMINAL_SCAN_TAIL_CHARS));
         const links = findArtifactLinks(text, { documents: false });
         linkArtifacts(context, {
