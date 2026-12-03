@@ -68,7 +68,7 @@ sources:
   - resource: src/main/ipc/helpers/task-git.ts
     title: ensureTaskWorktree's project_folder_missing refusal
   - resource: src/main/ipc/handlers/git-diff.ts
-    title: refusalForMissingFolder, the git reads' refusal for a folder that is gone or not a repository
+    title: refusalForUnusableFolder, the git reads' refusal for a folder that is gone or not a repository
   - resource: src/main/pty/host/pty-host-report.ts
   - resource: src/main/pty/host/host-handled-error.ts
   - resource: src/main/pr/pr-report.ts
@@ -2146,7 +2146,7 @@ in one Sentry org, one triage surface.
   Changes panel now diffs against the empty tree. Sentry DESKTOP-6E was `git:taskChanges` and
   `git:diffFiles` meeting a folder that was gone. Those two reads, along with `git:fileContent`
   and `git:fileImage`, now catch `gitAt`'s `GitDirectoryMissingError` at each call site
-  (`refusalForMissingFolder`, `src/main/ipc/handlers/git-diff.ts`) and refuse with a sentence that
+  (`refusalForUnusableFolder`, `src/main/ipc/handlers/git-diff.ts`) and refuse with a sentence that
   names the folder: the project folder when it is gone, else the task's worktree folder. Only
   absence refuses (ENOENT or ENOTDIR, `isFolderGoneError`, the test a start uses too). A folder
   git could not read for another reason, such as EACCES, still reports. The class

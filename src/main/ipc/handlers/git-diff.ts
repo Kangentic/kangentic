@@ -38,7 +38,7 @@ export const PROJECT_NOT_A_REPOSITORY_MESSAGE = 'The project folder is not a git
 /** What a git read says when the task's worktree folder is there but holds no repository. */
 export const WORKTREE_NOT_A_REPOSITORY_MESSAGE = 'The task\'s worktree folder is not a git repository.';
 
-/** The folders a git read was handed, which `refusalForMissingFolder` names. */
+/** The folders a git read was handed, which `refusalForUnusableFolder` names. */
 interface ReadFolders {
   projectPath: string;
   worktreePath?: string | null;
@@ -68,7 +68,7 @@ interface ReadFolders {
  * Every other error comes back as it was and reports. Neither is a global
  * expected class, which would hide a wrong path elsewhere.
  */
-export async function refusalForMissingFolder(error: unknown, folders: ReadFolders): Promise<unknown> {
+export async function refusalForUnusableFolder(error: unknown, folders: ReadFolders): Promise<unknown> {
   if (isNotARepositoryError(error)) {
     // refusal-wrap-ok: classified as git's own not-a-repository refusal by isNotARepositoryError.
     return new RefusalError(folders.worktreePath ? WORKTREE_NOT_A_REPOSITORY_MESSAGE : PROJECT_NOT_A_REPOSITORY_MESSAGE, { cause: error });
@@ -87,12 +87,12 @@ export async function refusalForMissingFolder(error: unknown, folders: ReadFolde
   return new RefusalError(projectFolder === 'gone' ? PROJECT_FOLDER_MISSING_MESSAGE : WORKTREE_FOLDER_MISSING_MESSAGE, { cause: error });
 }
 
-/** Run a git read, rethrowing its failure through `refusalForMissingFolder`. */
-async function withMissingFolderRefusal<Result>(folders: ReadFolders, read: () => Promise<Result>): Promise<Result> {
+/** Run a git read, rethrowing its failure through `refusalForUnusableFolder`. */
+async function withUnusableFolderRefusal<Result>(folders: ReadFolders, read: () => Promise<Result>): Promise<Result> {
   try {
     return await read();
   } catch (error) {
-    throw await refusalForMissingFolder(error, folders);
+    throw await refusalForUnusableFolder(error, folders);
   }
 }
 
@@ -314,7 +314,7 @@ export async function readTaskChanges(
   const baseBranch = task.resolved_base_branch || task.base_branch || defaultBaseBranch;
   const linked = await readLinkedCommits(context, projectId, task.id);
 
-  const resolution = await withMissingFolderRefusal({ projectPath }, () => resolveTaskChanges({
+  const resolution = await withUnusableFolderRefusal({ projectPath }, () => resolveTaskChanges({
     repoPath: projectPath,
     baseBranch,
     branchName: task.branch_name,
@@ -359,20 +359,20 @@ export function registerGitDiffHandlers(context: IpcContext): void {
     return service;
   }
 
-  // Each read refuses a folder that is gone, or is not a repository, in words (`refusalForMissingFolder`).
+  // Each read refuses a folder that is gone, or is not a repository, in words (`refusalForUnusableFolder`).
   ipcMain.handle(IPC.GIT_DIFF_FILES, async (_, input: GitDiffFilesInput) => {
     const service = getOrCreateService(input.worktreePath ?? input.projectPath);
-    return withMissingFolderRefusal(input, () => service.getDiffFiles(input));
+    return withUnusableFolderRefusal(input, () => service.getDiffFiles(input));
   });
 
   ipcMain.handle(IPC.GIT_FILE_CONTENT, async (_, input: GitFileContentInput) => {
     const service = getOrCreateService(input.worktreePath ?? input.projectPath);
-    return withMissingFolderRefusal(input, () => service.getFileContent(input));
+    return withUnusableFolderRefusal(input, () => service.getFileContent(input));
   });
 
   ipcMain.handle(IPC.GIT_FILE_IMAGE, async (_, input: GitFileImageInput) => {
     const service = getOrCreateService(input.worktreePath ?? input.projectPath);
-    return withMissingFolderRefusal(input, () => service.getImageContent(input));
+    return withUnusableFolderRefusal(input, () => service.getImageContent(input));
   });
 
   // Per-sender refcounting so N windows watching one path (the in-app Changes

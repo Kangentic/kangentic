@@ -39,7 +39,8 @@ interface ActiveDictation {
   reportFacts: FinalizeReportFacts;
 }
 
-/** One PCM frame is 320 samples at 16 kHz. */
+/** One PCM frame is 320 samples at 16 kHz, the renderer worklet's
+ *  FRAME_SAMPLES (`src/renderer/audio/pcm-worklet.js`, which main cannot import). */
 const FRAME_MS = 20;
 
 function reportFactsFor(selected: EngineSelection): FinalizeReportFacts {
@@ -53,14 +54,14 @@ function reportFactsFor(selected: EngineSelection): FinalizeReportFacts {
 }
 
 /** How far past the threshold a late answer came, as a bucket. */
-function lateByBucket(lateMs: number): string {
+export function lateByBucket(lateMs: number): string {
   if (lateMs < 15_000) return '<15s';
   if (lateMs < 45_000) return '15-45s';
   return '45-90s';
 }
 
 /** How long the key was held, as a bucket, from the frames the session took in. */
-function heldForBucket(frameCount: number): string {
+export function heldForBucket(frameCount: number): string {
   const heldMs = frameCount * FRAME_MS;
   if (heldMs < 10_000) return '<10s';
   if (heldMs < 60_000) return '10-60s';

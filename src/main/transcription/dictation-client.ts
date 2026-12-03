@@ -92,6 +92,22 @@ function namedDictationError(name: DictationErrorName, message: string): Error {
  *  the worker named none (it never read the request). */
 export type FinalizeStep = FinalizeStepName | 'not_started';
 
+/** How a rejection that settles a late watch reads. A switch over every name,
+ *  so a new rejection has to say which outcome it is instead of falling into one. */
+function lateOutcomeForRejection(name: DictationErrorName, disposed: boolean): FinalizeLateOutcomeKind {
+  switch (name) {
+    case 'DictationWorkerError':
+      return 'late_error';
+    case 'DictationTurnedOffError':
+      return 'turned_off';
+    case 'DictationWorkerLostError':
+    case 'DictationUnavailableError':
+    case 'DictationTimeoutError':
+      // dispose() rejects with DictationWorkerLostError too: the app quitting is not a defect.
+      return disposed ? 'turned_off' : 'worker_exit';
+  }
+}
+
 /**
  * How a finalize that passed FINALIZE_TIMEOUT_MS ended (Sentry DESKTOP-6T):
  * - `late_answer`, `late_error`: the worker answered, `lateMs` after the threshold.
@@ -197,8 +213,10 @@ export class DictationClient extends EventEmitter {
   /** The current child's stderr, whose watchdog line counts say whether a late
    *  finalize was a held loop or an OS that did not run the worker. */
   private stderrTail: StderrTail | null = null;
-  /** The last finalize step each session's worker named (`finalize-step`). */
-  private readonly finalizeSteps = new Map<string, FinalizeStepName>();
+  /** The last finalize step each open finalize's worker named (`finalize-step`).
+   *  A finalize seeds its entry when it is sent, and a step for a session with
+   *  no entry (one that arrives after a late watch cancelled it) is dropped. */
+  private readonly finalizeSteps = new Map<string, FinalizeStep>();
 
   constructor(
     restartPolicy?: UtilityRestartPolicy,
@@ -323,25 +341,19 @@ export class DictationClient extends EventEmitter {
    * worker that is still decoding. A watch that hears nothing cancels the session.
    */
   private requestFinalize(child: UtilityProcess, dictationSessionId: string): Promise<{ text?: string }> {
-    const requestId = this.nextRequestId++;
-    this.finalizeSteps.delete(dictationSessionId);
+    this.finalizeSteps.set(dictationSessionId, 'not_started');
     const stderrTail = this.stderrTail;
     const heldLinesAtSend = stderrTail?.watchdogLinesSeen() ?? 0;
     const notScheduledLinesAtSend = stderrTail?.notScheduledLinesSeen() ?? 0;
-    return new Promise((resolve, reject) => {
-      const entry: PendingRequest = {
-        resolve,
-        reject,
-        timer: setTimeout(() => this.startLateWatch(requestId, entry, dictationSessionId, reject, () => ({
-          workerHeld: (stderrTail?.watchdogLinesSeen() ?? 0) > heldLinesAtSend,
-          workerNotScheduled: (stderrTail?.notScheduledLinesSeen() ?? 0) > notScheduledLinesAtSend,
-        })), FINALIZE_TIMEOUT_MS),
-      };
-      entry.timer.unref();
-      this.pending.set(requestId, entry);
-      const message: FinalizeMessage = { type: 'finalize', id: requestId, dictationSessionId };
-      child.postMessage(message);
-    });
+    return this.request<FinalizeMessage>(
+      child,
+      { type: 'finalize', dictationSessionId },
+      FINALIZE_TIMEOUT_MS,
+      (requestId, entry, rejectCaller) => this.startLateWatch(requestId, entry, dictationSessionId, rejectCaller, () => ({
+        workerHeld: (stderrTail?.watchdogLinesSeen() ?? 0) > heldLinesAtSend,
+        workerNotScheduled: (stderrTail?.notScheduledLinesSeen() ?? 0) > notScheduledLinesAtSend,
+      })),
+    );
   }
 
   private startLateWatch(
@@ -352,10 +364,7 @@ export class DictationClient extends EventEmitter {
     readWorkerState: () => { workerHeld: boolean; workerNotScheduled: boolean },
   ): void {
     const thresholdAt = Date.now();
-    let settleOutcome: (outcome: FinalizeLateOutcome) => void = () => undefined;
-    const outcome = new Promise<FinalizeLateOutcome>((resolveOutcome) => {
-      settleOutcome = resolveOutcome;
-    });
+    const { promise: outcome, resolve: settleOutcome } = Promise.withResolvers<FinalizeLateOutcome>();
     let ended = false;
     const end = (kind: FinalizeLateOutcomeKind): void => {
       if (ended) return;
@@ -369,11 +378,8 @@ export class DictationClient extends EventEmitter {
       this.armIdleShutdown();
     };
     entry.resolve = () => end('late_answer');
-    entry.reject = (error: Error) => {
-      if (error.name === 'DictationWorkerError') end('late_error');
-      else if (this.disposed || error.name === 'DictationTurnedOffError') end('turned_off');
-      else end('worker_exit');
-    };
+    // Every rejection of an open request comes from namedDictationError.
+    entry.reject = (error: Error) => end(lateOutcomeForRejection(error.name as DictationErrorName, this.disposed));
     entry.timer = setTimeout(() => {
       end('no_answer');
       // The worker may still finish this session one day; nothing waits for it.
@@ -448,20 +454,32 @@ export class DictationClient extends EventEmitter {
    *  an `id`); `payload` is everything that message needs except the `id`
    *  this method assigns. Typed against the worker's own exported message
    *  shapes so a field renamed on one side fails to compile on the other,
-   *  instead of silently sending a payload the worker never recognizes. */
+   *  instead of silently sending a payload the worker never recognizes.
+   *  `onTimeout` replaces the plain timeout rejection: it gets the open entry
+   *  and the caller's `reject`, and the entry stays pending (the finalize's
+   *  late watch). */
   private request<T extends WorkerRequest & { id: number }>(
     child: UtilityProcess,
     payload: Omit<T, 'id'>,
     timeoutMs: number,
+    onTimeout?: (requestId: number, entry: PendingRequest, rejectCaller: (error: Error) => void) => void,
   ): Promise<{ text?: string }> {
     const requestId = this.nextRequestId++;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(requestId);
-        reject(namedDictationError('DictationTimeoutError', 'The dictation worker did not respond in time'));
-      }, timeoutMs);
-      timer.unref();
-      this.pending.set(requestId, { resolve, reject, timer });
+      const entry: PendingRequest = {
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          if (onTimeout) {
+            onTimeout(requestId, entry, reject);
+            return;
+          }
+          this.pending.delete(requestId);
+          reject(namedDictationError('DictationTimeoutError', 'The dictation worker did not respond in time'));
+        }, timeoutMs),
+      };
+      entry.timer.unref();
+      this.pending.set(requestId, entry);
       child.postMessage({ ...payload, id: requestId } as T);
     });
   }
@@ -478,7 +496,7 @@ export class DictationClient extends EventEmitter {
       return;
     }
     if (record.type === 'finalize-step' && typeof record.dictationSessionId === 'string' && typeof record.step === 'string') {
-      this.finalizeSteps.set(record.dictationSessionId, record.step);
+      if (this.finalizeSteps.has(record.dictationSessionId)) this.finalizeSteps.set(record.dictationSessionId, record.step);
       return;
     }
     if (record.type === 'model-load-failed' && typeof record.modelId === 'string') {

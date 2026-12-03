@@ -52,7 +52,7 @@ vi.mock('../../src/main/transcription/engines/engine-selection', () => ({
 import { DictationClient, FINALIZE_LATE_WAIT_MS } from '../../src/main/transcription/dictation-client';
 import { selectEngine, type EngineSelection } from '../../src/main/transcription/engines/engine-selection';
 import type { ModelDef } from '../../src/main/transcription/models/model-registry';
-import { TranscriptionService } from '../../src/main/transcription/transcription-service';
+import { TranscriptionService, lateByBucket, heldForBucket } from '../../src/main/transcription/transcription-service';
 import { RefusalError } from '../../src/shared/refusal';
 
 // Mirrors the private FINALIZE_TIMEOUT_MS in dictation-client.ts.
@@ -89,9 +89,21 @@ function hybridSelection(isRemote = false): EngineSelection {
 interface FakeChild extends EventEmitter {
   postMessage: ReturnType<typeof vi.fn>;
   kill: ReturnType<typeof vi.fn>;
+  pid: number | undefined;
+  /** What the client drains into its StderrTail: it only listens for `data`. */
+  stderr: EventEmitter;
 }
 
+// The phrases the worker's event-loop watchdog writes (stderr-tail.ts).
+const HELD_LINE = '[dictation-worker] event loop held for 31000 ms\n';
+const NOT_SCHEDULED_LINE = '[dictation-worker] process not scheduled for 31000 ms\n';
+/** Above the worker commit ceiling, so the idle recycle uses the short window. */
+const OVER_COMMIT_CEILING_BYTES = 2 * 1024 * 1024 * 1024;
+const HEAVY_IDLE_WINDOW_MS = 2 * 60_000;
+
 let child: FakeChild;
+/** Left unset, so the real commit reader (which needs Electron's `app`) is never asked. */
+let forkedChildPid: number | undefined;
 
 /** Every message the client posted of one type. */
 function posted(type: string): Array<{ id?: number; dictationSessionId?: string }> {
@@ -120,10 +132,13 @@ function finalizeRequestId(): number {
 beforeEach(() => {
   vi.useFakeTimers();
   reportMock.mockReset();
+  forkedChildPid = undefined;
   mockFork.mockReset();
   mockFork.mockImplementation(() => {
     child = new EventEmitter() as FakeChild;
     child.kill = vi.fn();
+    child.pid = forkedChildPid;
+    child.stderr = new EventEmitter();
     child.postMessage = vi.fn((message: { type: string; id?: number }) => {
       if (message.type === 'createSession' || message.type === 'prewarm') {
         queueMicrotask(() => child.emit('message', { type: 'result', id: message.id }));
@@ -271,5 +286,152 @@ describe('a dictation stop whose worker does not answer in time', () => {
 
     expect(reportMock).not.toHaveBeenCalled();
     client.dispose();
+  });
+
+  it('reports nothing when the app quits during the watch', async () => {
+    const client = new DictationClient();
+    const service = new TranscriptionService(client);
+    const dictationSessionId = await startPress(service);
+    workerSays({ type: 'partial', dictationSessionId, text: 'hello' });
+
+    const stop = service.finalize(dictationSessionId);
+    await vi.advanceTimersByTimeAsync(FINALIZE_TIMEOUT_MS);
+    await expect(stop).resolves.toBe('hello');
+    client.dispose();
+    await vi.advanceTimersByTimeAsync(FINALIZE_LATE_WAIT_MS);
+
+    expect(reportMock).not.toHaveBeenCalled();
+  });
+
+  it('treats a whitespace-only live partial as no text: refuses the stop and reports committed none', async () => {
+    const client = new DictationClient();
+    const service = new TranscriptionService(client);
+    const dictationSessionId = await startPress(service);
+    workerSays({ type: 'partial', dictationSessionId, text: '   ' });
+
+    const stop = service.finalize(dictationSessionId);
+    const refused = expect(stop).rejects.toBeInstanceOf(RefusalError);
+    await vi.advanceTimersByTimeAsync(FINALIZE_TIMEOUT_MS);
+    await refused;
+    await vi.advanceTimersByTimeAsync(FINALIZE_LATE_WAIT_MS);
+
+    expect(reportMock).toHaveBeenCalledTimes(1);
+    expect(reportMock.mock.calls[0][1].detailTags.committed).toBe('none');
+    client.dispose();
+  });
+});
+
+describe('the worker state tags on a late finalize report', () => {
+  /** Press, speak, and send the stop; resolves once the worker has been sent the finalize. */
+  async function sendStop(service: TranscriptionService, beforeStop?: () => void): Promise<{ stop: Promise<string> }> {
+    const dictationSessionId = await startPress(service);
+    workerSays({ type: 'partial', dictationSessionId, text: 'hello' });
+    beforeStop?.();
+    const stop = service.finalize(dictationSessionId);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(posted('finalize')).toHaveLength(1);
+    return { stop };
+  }
+
+  async function endWatchWithLateResult(stop: Promise<string>): Promise<Record<string, string>> {
+    await vi.advanceTimersByTimeAsync(FINALIZE_TIMEOUT_MS);
+    await stop;
+    workerSays({ type: 'result', id: finalizeRequestId(), text: 'Hello.' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reportMock).toHaveBeenCalledTimes(1);
+    return reportMock.mock.calls[0][1].detailTags as Record<string, string>;
+  }
+
+  it('tags worker_held when a held-loop line lands after the finalize was sent', async () => {
+    const client = new DictationClient();
+    const { stop } = await sendStop(new TranscriptionService(client));
+    child.stderr.emit('data', HELD_LINE);
+
+    const detailTags = await endWatchWithLateResult(stop);
+
+    expect(detailTags).toMatchObject({ worker_held: 'yes', worker_not_scheduled: 'no' });
+    client.dispose();
+  });
+
+  it('tags worker_not_scheduled when a not-scheduled line lands after the finalize was sent', async () => {
+    const client = new DictationClient();
+    const { stop } = await sendStop(new TranscriptionService(client));
+    child.stderr.emit('data', NOT_SCHEDULED_LINE);
+
+    const detailTags = await endWatchWithLateResult(stop);
+
+    expect(detailTags).toMatchObject({ worker_held: 'no', worker_not_scheduled: 'yes' });
+    client.dispose();
+  });
+
+  it('does not count lines written before the finalize was sent', async () => {
+    const client = new DictationClient();
+    const { stop } = await sendStop(new TranscriptionService(client), () => {
+      child.stderr.emit('data', HELD_LINE);
+      child.stderr.emit('data', NOT_SCHEDULED_LINE);
+    });
+
+    const detailTags = await endWatchWithLateResult(stop);
+
+    expect(detailTags).toMatchObject({ worker_held: 'no', worker_not_scheduled: 'no' });
+    client.dispose();
+  });
+});
+
+describe('the idle recycle around a late finalize watch', () => {
+  it('stays off while the watch is open and is armed when it ends, so the worker is recycled one window later', async () => {
+    forkedChildPid = 4242;
+    const client = new DictationClient(undefined, { readCommitBytes: () => OVER_COMMIT_CEILING_BYTES });
+    const service = new TranscriptionService(client);
+    const recycled = vi.fn();
+    client.on('recycled', recycled);
+    const dictationSessionId = await startPress(service);
+    workerSays({ type: 'partial', dictationSessionId, text: 'hello' });
+    const servingWorker = child;
+
+    const stop = service.finalize(dictationSessionId);
+    await vi.advanceTimersByTimeAsync(FINALIZE_TIMEOUT_MS);
+    await stop;
+
+    // Still inside the watch, 85 s after the threshold.
+    await vi.advanceTimersByTimeAsync(85_000);
+    expect(servingWorker.kill).not.toHaveBeenCalled();
+    expect(recycled).not.toHaveBeenCalled();
+
+    // The late answer ends the watch and arms the recycle from here. Had the
+    // recycle been armed at the threshold instead, it would already have fired.
+    workerSays({ type: 'result', id: finalizeRequestId(), text: 'Hello.' });
+    await vi.advanceTimersByTimeAsync(HEAVY_IDLE_WINDOW_MS - 1_000);
+    expect(servingWorker.kill).not.toHaveBeenCalled();
+    expect(recycled).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(servingWorker.kill).toHaveBeenCalledTimes(1);
+    expect(recycled).toHaveBeenCalledTimes(1);
+    client.dispose();
+  });
+});
+
+describe('report buckets', () => {
+  it.each([
+    [0, '<15s'],
+    [14_999, '<15s'],
+    [15_000, '15-45s'],
+    [44_999, '15-45s'],
+    [45_000, '45-90s'],
+  ])('lateByBucket(%i ms) is %s', (lateMs, bucket) => {
+    expect(lateByBucket(lateMs)).toBe(bucket);
+  });
+
+  // 20 ms per frame.
+  it.each([
+    [499, '<10s'],
+    [500, '10-60s'],
+    [2_999, '10-60s'],
+    [3_000, '1-5m'],
+    [14_999, '1-5m'],
+    [15_000, '5m+'],
+  ])('heldForBucket(%i frames) is %s', (frameCount, bucket) => {
+    expect(heldForBucket(frameCount)).toBe(bucket);
   });
 });

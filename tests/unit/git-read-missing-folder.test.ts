@@ -31,6 +31,7 @@ const hoisted = vi.hoisted(() => {
     },
     reportHandledError: vi.fn(),
     projectPath: { value: '' },
+    resolveFailure: { value: null as Error | null },
     hostProjectPaths: new Set<string>(),
   };
 });
@@ -41,6 +42,19 @@ vi.mock('../../src/main/git/remote-git', async (importOriginal) => {
   return {
     ...actual,
     remoteGitRunnerFor: (directory: string) => (hoisted.hostProjectPaths.has(directory) ? ({} as never) : actual.remoteGitRunnerFor(directory)),
+  };
+});
+// The real resolver, except in the one test that sets `resolveFailure`. On a plain
+// folder it answers an empty task, since every git step inside it swallows a failed
+// ref lookup, so git's refusal can only reach the handler's wrap from a later step.
+vi.mock('../../src/main/git/task-changes', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/git/task-changes')>();
+  return {
+    ...actual,
+    resolveTaskChanges: (...args: Parameters<typeof actual.resolveTaskChanges>) => {
+      if (hoisted.resolveFailure.value) return Promise.reject(hoisted.resolveFailure.value);
+      return actual.resolveTaskChanges(...args);
+    },
   };
 });
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: hoisted.reportHandledError }));
@@ -59,7 +73,7 @@ vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
 const { installIpcHandlerReporting, resetIpcHandlerReportingForTests } = await import('../../src/main/analytics/ipc-handler-report');
 const {
   registerGitDiffHandlers,
-  refusalForMissingFolder,
+  refusalForUnusableFolder,
   WORKTREE_FOLDER_MISSING_MESSAGE,
   PROJECT_NOT_A_REPOSITORY_MESSAGE,
   WORKTREE_NOT_A_REPOSITORY_MESSAGE,
@@ -146,7 +160,7 @@ describe('a git read whose folder is gone', () => {
     const missing = new GitDirectoryMissingError();
 
     try {
-      expect(await refusalForMissingFolder(missing, { projectPath, worktreePath: path.join(projectPath, 'wt') })).toBe(missing);
+      expect(await refusalForUnusableFolder(missing, { projectPath, worktreePath: path.join(projectPath, 'wt') })).toBe(missing);
     } finally {
       hoisted.hostProjectPaths.delete(projectPath);
     }
@@ -212,6 +226,24 @@ describe('a git read whose folder is not a repository', () => {
     expect(hoisted.reportHandledError).not.toHaveBeenCalled();
   });
 
+  it('refuses git:taskChanges on a plain project folder with the project sentence, and reports nothing', async () => {
+    const projectPath = plainFolder('project-task-changes');
+    hoisted.projectPath.value = projectPath;
+    expect(() => execFileSync('git', ['rev-parse', '--git-dir'], { cwd: projectPath, stdio: 'ignore', windowsHide: true })).toThrow();
+    // Git's own refusal, as a diff of the found range raises it in this folder.
+    hoisted.resolveFailure.value = new GitCommandError({ stdout: '', stderr: 'fatal: not a git repository (or any of the parent directories): .git\n', exitCode: 128 });
+
+    try {
+      const rejection = await rejectionOf('git:taskChanges', { projectId: 'project-1', taskId: 'task-1' });
+
+      expect(rejection).toBeInstanceOf(RefusalError);
+      expect((rejection as Error).message).toBe(PROJECT_NOT_A_REPOSITORY_MESSAGE);
+      expect(hoisted.reportHandledError).not.toHaveBeenCalled();
+    } finally {
+      hoisted.resolveFailure.value = null;
+    }
+  });
+
   it('names the worktree when the task reads its own folder', async () => {
     const projectPath = plainFolder('project-with-worktree');
     const worktreePath = path.join(projectPath, 'wt');
@@ -229,7 +261,7 @@ describe('a git read whose folder is not a repository', () => {
     const hostRefusal = new GitCommandError({ stdout: '', stderr: 'fatal: not a git repository (or any of the parent directories): .git\n', exitCode: 128 });
 
     try {
-      const result = await refusalForMissingFolder(hostRefusal, { projectPath });
+      const result = await refusalForUnusableFolder(hostRefusal, { projectPath });
       expect(result).toBeInstanceOf(RefusalError);
       expect((result as Error).message).toBe(PROJECT_NOT_A_REPOSITORY_MESSAGE);
       expect((result as Error).cause).toBe(hostRefusal);
