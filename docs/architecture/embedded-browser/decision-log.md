@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Embedded browser decision log
-description: "Decisions 1 to 51 behind the Browser pane, cited as decision N from source comments: task-keyed and identity cookie jars, popups, downloads and permissions, agent focus and drive rules, dictation into the pane, offscreen lanes, viewport mechanisms, the Electron/ token, the deny hook that makes it the only browser an agent drives, the Command Terminal's pane, annotations drawn into the page, why an agent opens the pane, passkeys on an agent's surface, a page that stops or closes itself, a tool that only reads leaving the pane to the user, a passkey autofill request kept silent in every surface."
+description: "Decisions 1 to 52 behind the Browser pane, cited as decision N from source comments: task-keyed and identity cookie jars, popups, downloads and permissions, agent focus and drive rules, dictation into the pane, offscreen lanes, viewport mechanisms, the Electron/ token, the deny hook that makes it the only browser an agent drives, the Command Terminal's pane, annotations drawn into the page, why an agent opens the pane, passkeys on an agent's surface, a page that stops or closes itself, a tool that only reads leaving the pane to the user, a passkey autofill request kept silent in every surface, a signed dev electron.exe so Windows offers passkey managers."
 tags: [browser, decisions, cookies, focus, lanes]
 sources:
   - resource: src/main/permission-policy.ts
