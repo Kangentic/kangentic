@@ -14,12 +14,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
-const holder = vi.hoisted(() => ({ database: null as unknown }));
+const holder = vi.hoisted(() => ({
+  database: null as unknown,
+  /**
+   * A ready preparation for the cases that must reach the spawn. Null runs the real preparation.
+   * Partial on purpose: `sessionManager.spawn` is a mock, so it carries only what the resume reads
+   * before that call, not every `PreparedSpawn` field.
+   */
+  preparedSpawn: null as null | ((input: { task: { id: string }; cwd: string }) => unknown),
+}));
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: () => holder.database }));
 vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: vi.fn(() => false) }));
+vi.mock('../../src/main/transition-engine/session-startup/prepare-spawn', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/transition-engine/session-startup/prepare-spawn')>();
+  return {
+    ...actual,
+    prepareAgentSpawn: vi.fn((input: Parameters<typeof actual.prepareAgentSpawn>[0]) => (
+      holder.preparedSpawn ? Promise.resolve(holder.preparedSpawn(input)) : actual.prepareAgentSpawn(input)
+    )),
+  };
+});
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SessionRepository } from '../../src/main/db/repositories/session-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
@@ -29,6 +49,7 @@ import { serializeCliTarget } from '../../src/main/agent/shared/cli-target';
 import { setRemoteLaunchResolver } from '../../src/main/remote/remote-launch';
 import { resumeSuspendedSessions } from '../../src/main/transition-engine/session-startup/resume-suspended';
 import { autoSpawnTasks } from '../../src/main/transition-engine/session-startup/auto-spawn';
+import { prepareAgentSpawn } from '../../src/main/transition-engine/session-startup/prepare-spawn';
 import type { SessionRecord } from '../../src/shared/types';
 
 let database: Database.Database;
@@ -74,7 +95,7 @@ function makeSessionManager() {
     listSessions: vi.fn(() => []),
     hasSessionForTask: vi.fn(() => false),
     registerSuspendedPlaceholder: vi.fn(),
-    spawn: vi.fn(async () => ({ id: 'spawned', status: 'running' })),
+    spawn: vi.fn<(input: { taskId: string }) => Promise<{ id: string; status: string }>>(async () => ({ id: 'spawned', status: 'running' })),
     adoptRemoteSession: vi.fn(async (input: { id: string }) => ({ id: input.id, status: 'running' })),
     getShell: vi.fn(async () => '/bin/sh'),
     findLiveSessionByTaskId: vi.fn((): { id: string } | undefined => undefined),
@@ -115,6 +136,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setRemoteLaunchResolver(null);
+  holder.preparedSpawn = null;
   database.close();
   vi.restoreAllMocks();
 });
@@ -300,6 +322,179 @@ describe('without a way to ask a host', () => {
     await recover(makeSessionManager());
 
     expect(statusOf('rec-1')).not.toBe('running');
+  });
+});
+
+/**
+ * Sentry DESKTOP-6S. A task on a host can hold a second recoverable record beside its running one (an older
+ * suspended record). The cold open's pass found the host not yet connected and left the running record
+ * pending, but still resumed the other record, while the host's first-connect pass took the agent back. The
+ * take-back registers no row until the host answers, so nothing in the cold open saw it, and the resume went
+ * to the host beside the live agent: refused, with a refusal shown over the running agent.
+ */
+describe('a task whose agent a host kept running, with another recoverable record', () => {
+  let recordFolder: string;
+
+  beforeEach(() => {
+    recordFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-rejoin-'));
+    // The module mock outlives each test, and restoreAllMocks clears only spies, so each case reads its own calls.
+    vi.mocked(prepareAgentSpawn).mockClear();
+    // Any preparation that runs reaches the spawn, so a resume of the task cannot hide behind a refusal here.
+    holder.preparedSpawn = (input) => ({
+      ok: true,
+      data: {
+        adapter: agentRegistry.get('claude')!,
+        sessionRecordId: `new-${input.task.id}`,
+        command: 'claude --resume agent-older',
+        cwd: input.cwd,
+        agentSessionId: 'agent-older',
+        permissionMode: 'default',
+        cliTarget: null,
+        remote: { hostId: 'host-1', cwd: '/home/dev/api', shellName: 'zsh' },
+        appliedModel: null,
+        appliedEffort: null,
+      },
+    });
+  });
+
+  afterEach(() => {
+    fs.rmSync(recordFolder, { recursive: true, force: true });
+  });
+
+  function insertOlderSuspended(id: string, forTaskId = taskId): void {
+    insertRecord(id, {
+      task_id: forTaskId,
+      cli_target: SSH_TARGET,
+      cwd: recordFolder,
+      status: 'suspended',
+      suspended_by: 'system',
+      suspended_at: '2026-11-06T18:00:00.000Z',
+      started_at: '2026-11-06T09:00:00.000Z',
+    });
+  }
+
+  const spawnedTaskIds = (sessionManager: ReturnType<typeof makeSessionManager>): string[] => (
+    sessionManager.spawn.mock.calls.map(([input]) => input.taskId)
+  );
+
+  it('starts nothing for it when the cold open and the host\'s first connect overlap, and one of them takes the agent back', async () => {
+    insertRecord('rec-running', { cli_target: SSH_TARGET });
+    insertOlderSuspended('rec-older');
+
+    // One session manager for both passes, as in the app. The take-back registers its row only once the host
+    // answers, which the test holds open until the cold open's pass has finished.
+    const sessionManager = makeSessionManager();
+    const registered: Array<{ id: string; taskId: string; status: string }> = [];
+    let answerHost: () => void = () => undefined;
+    const hostAnswered = new Promise<void>((resolve) => { answerHost = resolve; });
+    sessionManager.adoptRemoteSession.mockImplementation(async (input: { id: string }) => {
+      await hostAnswered;
+      registered.push({ id: input.id, taskId, status: 'running' });
+      return { id: input.id, status: 'running' };
+    });
+    sessionManager.listSessions.mockImplementation(() => registered as never);
+    sessionManager.findLiveSessionByTaskId.mockImplementation(() => registered.find((session) => session.taskId === taskId));
+
+    const hostConnectPass = recover(sessionManager, async () => ({ sessions: [{ sessionId: 'rec-running', alive: true }] }));
+    await recover(sessionManager, async () => { throw new Error('the host is not connected'); });
+    answerHost();
+    await hostConnectPass;
+
+    expect(sessionManager.adoptRemoteSession).toHaveBeenCalledTimes(1);
+    expect(spawnedTaskIds(sessionManager)).not.toContain(taskId);
+    expect(vi.mocked(prepareAgentSpawn)).not.toHaveBeenCalled();
+    expect(statusOf('rec-running')).toBe('running');
+    // Retired by the pass that took the agent back, as a duplicate behind it, so no later launch gathers it.
+    expect(statusOf('rec-older')).toBe('exited');
+  });
+
+  it('retires an older record on the taken-back agent\'s own track, and keeps one on another track', async () => {
+    insertRecord('rec-running', { cli_target: SSH_TARGET });
+    insertOlderSuspended('rec-older');
+    const isolatedLaneId = new SwimlaneRepository(database).list().find((lane) => lane.id !== new TaskRepository(database).getById(taskId)!.swimlane_id)!.id;
+    insertRecord('rec-isolated', {
+      cli_target: SSH_TARGET,
+      cwd: recordFolder,
+      status: 'suspended',
+      suspended_by: 'system',
+      started_at: '2026-11-06T09:00:00.000Z',
+      isolated_swimlane_id: isolatedLaneId,
+    });
+    const sessionManager = makeSessionManager();
+
+    await recover(sessionManager, async () => ({ sessions: [{ sessionId: 'rec-running', alive: true }] }));
+
+    expect(sessionManager.adoptRemoteSession).toHaveBeenCalledTimes(1);
+    expect(sessionManager.spawn).not.toHaveBeenCalled();
+    expect(statusOf('rec-running')).toBe('running');
+    expect(statusOf('rec-older')).toBe('exited');
+    // Another column's own conversation, which re-entering that column continues.
+    expect(statusOf('rec-isolated')).toBe('suspended');
+  });
+
+  it('resumes none of the task\'s other records while its running record waits for the host, and still resumes another task', async () => {
+    insertRecord('rec-running', { cli_target: SSH_TARGET });
+    insertOlderSuspended('rec-older');
+    const lane = new TaskRepository(database).getById(taskId)!.swimlane_id;
+    const otherTaskId = new TaskRepository(database).create({ title: 'Update the docs on the host', description: '', swimlane_id: lane }).id;
+    insertOlderSuspended('rec-other-task', otherTaskId);
+    const sessionManager = makeSessionManager();
+
+    await recover(sessionManager, async () => { throw new Error('the host is not connected'); });
+
+    expect(spawnedTaskIds(sessionManager)).toEqual([otherTaskId]);
+    expect(sessionManager.registerSuspendedPlaceholder).not.toHaveBeenCalledWith(expect.objectContaining({ taskId }));
+    expect(statusOf('rec-running')).toBe('running');
+    expect(statusOf('rec-older')).toBe('suspended');
+  });
+
+  it('keeps a record on the taken-back agent\'s track that started after it', async () => {
+    insertRecord('rec-running', { cli_target: SSH_TARGET });
+    insertRecord('rec-newer', {
+      cli_target: SSH_TARGET,
+      cwd: recordFolder,
+      status: 'suspended',
+      suspended_by: 'system',
+      started_at: '2026-11-07T12:00:00.000Z',
+    });
+    const sessionManager = makeSessionManager();
+
+    await recover(sessionManager, async () => ({ sessions: [{ sessionId: 'rec-running', alive: true }] }));
+
+    expect(sessionManager.adoptRemoteSession).toHaveBeenCalledTimes(1);
+    expect(spawnedTaskIds(sessionManager)).not.toContain(taskId);
+    expect(statusOf('rec-running')).toBe('running');
+    // Not a duplicate behind the taken-back agent, so it is left for a later pass.
+    expect(statusOf('rec-newer')).toBe('suspended');
+  });
+
+  it('holds nothing for a running record the host says is gone, and resumes the task through it', async () => {
+    // A folder that exists, or the resume retires the record as one whose folder is gone.
+    insertRecord('rec-running', { cli_target: SSH_TARGET, cwd: recordFolder });
+    insertOlderSuspended('rec-older');
+    const sessionManager = makeSessionManager();
+
+    await recover(sessionManager, async () => ({ sessions: [{ sessionId: 'rec-running', alive: false }] }));
+
+    expect(sessionManager.adoptRemoteSession).not.toHaveBeenCalled();
+    expect(spawnedTaskIds(sessionManager)).toEqual([taskId]);
+    // The gone record is the newest of the task, so the dedup keeps it and retires the older one.
+    expect(statusOf('rec-older')).toBe('exited');
+  });
+
+  it('registers no paused placeholder for a held task in a column that starts no agent', async () => {
+    const quietLane = new SwimlaneRepository(database).create({ name: 'Review by hand', auto_spawn: false });
+    new TaskRepository(database).update({ id: taskId, swimlane_id: quietLane.id });
+    insertRecord('rec-running', { cli_target: SSH_TARGET });
+    insertOlderSuspended('rec-older');
+    const sessionManager = makeSessionManager();
+
+    await recover(sessionManager, async () => { throw new Error('the host is not connected'); });
+
+    expect(sessionManager.registerSuspendedPlaceholder).not.toHaveBeenCalledWith(expect.objectContaining({ taskId }));
+    expect(sessionManager.spawn).not.toHaveBeenCalled();
+    expect(statusOf('rec-older')).toBe('suspended');
+    expect(statusOf('rec-running')).toBe('running');
   });
 });
 

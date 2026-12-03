@@ -51,6 +51,11 @@ function isRunningWorkflowMemoryPause(record: SessionRecord, task: Task, project
   }
 }
 
+/** A record's parallel session within its task: the main track, or an isolated column's. */
+function trackKeyOf(record: SessionRecord): string {
+  return `${record.task_id}::${record.isolated_swimlane_id ?? 'main'}`;
+}
+
 /** The optional parts of a recovery pass (`resumeSuspendedSessions`). */
 export interface ResumeSuspendedOptions {
   /**
@@ -164,7 +169,16 @@ export async function resumeSuspendedSessions(
   //    untouched (the host's first connect asks again). Only the host's own answer that the agent is gone
   //    lets it fall through to the orphan step. A scoped recovery (a pty host loss) is mid-launch and
   //    leaves this to the launch.
+  //
+  //    A kept record holds its whole task: no other record of it is resumed in this pass (Sentry
+  //    DESKTOP-6S). While the record waits for its host, the agent may be there. And a project's cold open
+  //    and its host's first connect run a pass each, so while this pass reads the record pending, the other
+  //    may be taking the agent back, which registers no session until the host answers and so is invisible
+  //    to every live-session check below. A resume then would run a second agent beside the first.
   const keepRunning = new Set<string>();
+  const heldTaskIds = new Set<string>();
+  /** When each taken-back agent's record started, by its task's track (`trackKeyOf`). */
+  const takenBackTrackStarts = new Map<string, string>();
   if (!onlySessionIds && rejoinRemote) {
     const remoteRunning = sessionRepo.getRunningRemote();
     if (remoteRunning.length > 0) {
@@ -182,8 +196,12 @@ export async function resumeSuspendedSessions(
         },
         log: (line) => console.log(line),
       });
-      for (const [recordId, outcome] of outcomes) {
-        if (outcome !== 'gone') keepRunning.add(recordId);
+      for (const record of remoteRunning) {
+        const outcome = outcomes.get(record.id);
+        if (outcome === undefined || outcome === 'gone') continue;
+        keepRunning.add(record.id);
+        heldTaskIds.add(record.task_id);
+        if (outcome === 'rejoined') takenBackTrackStarts.set(trackKeyOf(record), record.started_at || '');
       }
       if (keepRunning.size > 0) {
         const pending = [...outcomes.values()].filter((outcome) => outcome === 'pending').length;
@@ -222,9 +240,27 @@ export async function resumeSuspendedSessions(
   const orphaned = sessionRepo.getOrphaned();
   const interruptedExited = sessionRepo.getInterruptedExited();
   const gathered = [...suspended, ...orphaned, ...interruptedExited];
-  const allRecords = onlySessionIds
+  const inScope = onlySessionIds
     ? gathered.filter((record) => onlySessionIds.has(record.id))
     : gathered;
+  // A task step 0 held is not resumed, suspended or shown as paused. The next pass reads it again, once the
+  // host has answered. One thing is settled now: a record on the track of an agent taken back here, older than
+  // that agent's own record, is a duplicate the dedup below would retire, and it would otherwise be gathered
+  // again at every launch. A record waiting for its host is left whole: the host may yet say its agent is gone.
+  const allRecords = inScope.filter((record) => !heldTaskIds.has(record.task_id));
+  let retiredBehindTakeBack = 0;
+  for (const record of inScope) {
+    if (!heldTaskIds.has(record.task_id)) continue;
+    const takenBackStart = takenBackTrackStarts.get(trackKeyOf(record));
+    const isOlderOnTakenBackTrack = takenBackStart !== undefined && (record.started_at || '') < takenBackStart;
+    if (!isOlderOnTakenBackTrack) continue;
+    if (retireRecord(sessionRepo, record.id)) retiredBehindTakeBack++;
+  }
+  if (allRecords.length < inScope.length) {
+    console.log(
+      `[SESSION_RECOVERY] Left ${inScope.length - allRecords.length} record(s) of tasks whose agent is still running on a host, ${retiredBehindTakeBack} of them retired behind a taken-back agent`,
+    );
+  }
   if (allRecords.length === 0) {
     done(0);
     return;
@@ -328,11 +364,11 @@ export async function resumeSuspendedSessions(
   //     record for each parallel session. Retire strictly-older SAME-session
   //     duplicates only. A task may hold multiple sessions (e.g. its main session
   //     plus an isolated column's session), and we must not destroy a dormant one.
-  //     Null (main) is folded into the key string via `?? 'main'`.
+  //     `trackKeyOf` folds null (main) into the key string.
   const latestByTaskSession = new Map<string, SessionRecord>();
   let duplicatesRetired = 0;
   for (const record of allRecords) {
-    const key = `${record.task_id}::${record.isolated_swimlane_id ?? 'main'}`;
+    const key = trackKeyOf(record);
     const existing = latestByTaskSession.get(key);
     if (!existing) {
       latestByTaskSession.set(key, record);

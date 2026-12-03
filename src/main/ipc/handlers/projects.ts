@@ -711,8 +711,11 @@ async function runColdOpenPasses(
  *
  * Only a project whose cold open already ran is recovered here: a project opened later runs its
  * own recovery with the link up. The sweep is not repeated, only the resume and the spawn of tasks
- * that never had an agent. A task that already has a live session is skipped by both, so a pass
- * that overlaps the cold open's own does not start a second agent.
+ * that never had an agent. This pass can overlap the cold open's own, and neither pass sees the
+ * other's take-back of an agent until the host answers it. So both skip more than a task with a
+ * live session. The resume skips every record of a task whose running remote record its step 0
+ * kept, pending or taken back. The spawn skips a task whose latest record is still running on a
+ * host. Neither starts a second agent beside one the other is taking back (Sentry DESKTOP-6S).
  */
 export async function recoverRemoteProjectsOnHost(context: IpcContext, hostId: string): Promise<void> {
   // Each project's own catch does not cover the passes around it (the reveal,
