@@ -380,7 +380,10 @@ unapplied.
    broken-ref note in `pr-linking.md`). On v0.68.0 three were: the `suspended_by` values again
    (`session-tables.md`, "Valid suspended_by values"), Aider's `--restore-chat-history`, which
    `aider-adapter.ts` pushes on a resume, and Aider and Goose in `handoff.md`'s TUI list, which both
-   ship a `transcript-cleanup.ts`. Say which in the Step 7 report.
+   ship a `transcript-cleanup.ts`. On v0.69.0 two were: the five `remote*` rows "extra" in
+   `optional-properties.md`, whose opening paragraph already says `AgentParser` declares them, and
+   the `probeAuth` row "duplicate", which already points to the methods table. Say which in the
+   Step 7 report.
 
    A report that names anchors it did not check is not a pass, whether it ran out, skipped them, or
    left groups "not verified". The auditor lists them on its Summary's `Not checked:` line. A
@@ -390,9 +393,11 @@ unapplied.
    unchecked. Both are read-only, so they may run while Step 1 does; only item 2 waits. On v0.62.0
    one auditor with scope "all" stopped after about 13 of roughly 30 anchor groups, and only a
    hand check of the changed anchors covered the rest. On v0.68.0 the follow-ups ran out too. Give a
-   follow-up at most four sources. For the hand check, first drop each source the range left alone:
-   `git diff --stat <previousTag>..HEAD -- <sources>` coming back empty means the previous release's
-   audit of them still stands.
+   follow-up at most four sources. Before spawning a follow-up or starting the hand check, drop each
+   source the range left alone: `git diff --stat <previousTag>..HEAD -- <sources>` coming back empty
+   means the previous release's audit of them still stands. On v0.69.0 the six slices still ran out
+   (the types slice compared two groups), and dropping the unchanged sources first left six
+   follow-ups of at most four sources, all of which finished.
 2. **Apply every gap the reports and your own check name - unconditionally.** For each gap:
    add missing items, remove extras, fix stale references. Do not ask the user; do not offer a skip.
 
