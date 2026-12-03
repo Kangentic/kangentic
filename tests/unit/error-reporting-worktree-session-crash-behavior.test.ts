@@ -332,7 +332,10 @@ describe('worktree removal failure report', () => {
       return busyError('rmdir', worktreePathFor('moderate'));
     }
 
-    it.each(['done_fallback', 'done_retry_delayed'] as const)('counts %s and reports nothing', async (caller) => {
+    // Sentry DESKTOP-3P: the Done move's own removal and its retries but the last. The cold open's
+    // retry joined on 0.67.0, from a second install. Kangentic runs nothing in a Done task's
+    // worktree then, so the holder is outside the app.
+    it.each(['done_fallback', 'done_retry_delayed', 'startup_retry'] as const)('counts %s and reports nothing', async (caller) => {
       stubPlatform('win32');
 
       const removed = await removeFailingWorktree('moderate', rootBusy(), { caller, reapLeftRunning: false });
@@ -348,10 +351,11 @@ describe('worktree removal failure report', () => {
       })]);
     });
 
-    // Sentry DESKTOP-3P on 0.64.0: the same pair, on a folder inside the worktree. An rmdir
+    // Sentry DESKTOP-3P on 0.64.0: the same callers, on a folder inside the worktree. An rmdir
     // refused with no holder seen is a working directory or a file manager there, which no
-    // probe sees either. A held file in it (`unlink`) still reports, as a neighbor below.
-    it.each(['done_fallback', 'done_retry_delayed'] as const)('counts %s whose rmdir of a folder inside the worktree was refused', async (caller) => {
+    // probe sees either. A held file in it (`unlink`) still reports, as a neighbor below. The
+    // cold open's retry sent this shape on 0.68.0, under a minute after the update restart.
+    it.each(['done_fallback', 'done_retry_delayed', 'startup_retry'] as const)('counts %s whose rmdir of a folder inside the worktree was refused', async (caller) => {
       stubPlatform('win32');
 
       const subfolderBusy = busyError('rmdir', path.join(worktreePathFor('moderate'), 'src', 'components'));
@@ -360,20 +364,6 @@ describe('worktree removal failure report', () => {
       expect(removed).toBe(false);
       expect(hoisted.reportHandledError).not.toHaveBeenCalled();
       expect(removalCounts()).toEqual([expect.objectContaining({ reason: 'no_holder_seen', caller, errno: 'EBUSY' })]);
-    });
-
-    // Sentry DESKTOP-3P on 0.68.0: the cold open's retry, on a folder inside the worktree, under a
-    // minute after the update restart. Kangentic runs nothing in a Done task's worktree then, so
-    // the holder is outside the app. The folder itself still reports from this caller (a neighbor below).
-    it('counts the startup retry whose rmdir of a folder inside the worktree was refused', async () => {
-      stubPlatform('win32');
-
-      const subfolderBusy = busyError('rmdir', path.join(worktreePathFor('moderate'), 'src', 'components'));
-      const removed = await removeFailingWorktree('moderate', subfolderBusy, { caller: 'startup_retry', reapLeftRunning: false });
-
-      expect(removed).toBe(false);
-      expect(hoisted.reportHandledError).not.toHaveBeenCalled();
-      expect(removalCounts()).toEqual([expect.objectContaining({ reason: 'no_holder_seen', caller: 'startup_retry', errno: 'EBUSY' })]);
     });
 
     // The last scheduled retry, 30 minutes on: a folder that outlived every step is what the
@@ -476,7 +466,7 @@ describe('worktree removal failure report', () => {
         tags: { path_class: 'node_modules' },
       },
       {
-        // Only a folder's rmdir is counted: a held file inside the worktree names a part to look at.
+        // Only a folder is counted, the worktree's own or the rmdir of one inside it. A held file names a part to look at.
         name: 'another file in the folder',
         error: () => busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'index.ts')),
         tags: { path_class: 'other' },
@@ -486,8 +476,22 @@ describe('worktree removal failure report', () => {
         error: () => Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }),
         tags: { errno: 'EBUSY', path_class: 'none' },
       },
-      // The folder itself: only a folder inside the worktree is counted from the startup retry.
-      { name: 'the startup retry', caller: 'startup_retry', tags: { path_class: 'root' } },
+      {
+        name: 'a startup retry with a holder seen',
+        caller: 'startup_retry',
+        arrange: () => {
+          // The holder scan is skipped under NODE_ENV=test, so run as production.
+          vi.stubEnv('NODE_ENV', 'production');
+          hoisted.describeWorktreeHolders.mockResolvedValue([{ pid: 4242, image: 'node', commandLine: 'node x' }]);
+        },
+        tags: { holders: 'some' },
+      },
+      {
+        name: 'a startup retry that timed out',
+        caller: 'startup_retry',
+        error: () => Object.assign(new Error('ran out of time', { cause: rootBusy() }), { name: 'WorktreeRemovalTimeoutError' }),
+        tags: { timed_out: 'true', errno: 'EBUSY', path_class: 'root' },
+      },
       { name: 'a cleanup', caller: 'cleanup' },
       { name: 'no caller named', caller: 'other' },
       { name: 'a retry after a Stop', caller: 'done_retry_stop' },
