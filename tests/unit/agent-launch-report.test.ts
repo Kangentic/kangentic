@@ -68,6 +68,7 @@ import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { AntigravityAdapter } from '../../src/main/agent/adapters/antigravity/antigravity-adapter';
 import { launchOutputDetailTags, otherFromOf, shellAtBarePrompt, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
+import { buildSpawnClearPrelude } from '../../src/shared/paths';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
 import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';
@@ -4023,5 +4024,19 @@ describe('preflightTagsOf', () => {
       start_path: 'phone',
       attempt: '1',
     });
+  });
+});
+
+// `other_from` finds the echoed typed line by the text a shell was typed (a literal in
+// launch-output-class.ts, so a suite that stubs the builder still reads it). This is the
+// line between that literal and what the spawn types.
+describe('other_from reads the clear the spawn types', () => {
+  it.each([
+    ['bash', 'user@host:~$'],
+    ['powershell', 'PS C:\\project>'],
+  ])('%s', (shell, prompt) => {
+    const typedLine = `${buildSpawnClearPrelude(shell)}claude --flag`;
+    const raw = `${prompt} ${typedLine}\r\n\x1b[H\x1b[2J\x1b[3Jprinted by the agent\r\n${prompt} `;
+    expect(otherFromOf(raw)).toBe('agent_exited');
   });
 });

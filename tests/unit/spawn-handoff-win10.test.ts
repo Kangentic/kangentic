@@ -139,10 +139,13 @@ describe('the spawn handoff on Windows 10 ConPTY (10.0.19044)', () => {
 
   it('never takes the blank repaint shape from POSIX or other recorded launch output', () => {
     const excluded = new Set<string>(windows11PowerShellCaptures);
+    // The PowerShell launches recorded for `other_from` (DESKTOP-4Z) come from the same
+    // Windows 11 ConPTY, so they take its blank repaint too. The Linux pwsh ones do not.
+    const windowsPowerShellLaunch = /^(?:pwsh7|powershell51)/;
     const streams: string[] = [];
     for (const capture of [launchCaptures, conptyFailures]) {
       for (const [name, value] of Object.entries(capture)) {
-        if (typeof value === 'string' && !excluded.has(name)) streams.push(value);
+        if (typeof value === 'string' && !excluded.has(name) && !windowsPowerShellLaunch.test(name)) streams.push(value);
       }
     }
     let matched = 0;

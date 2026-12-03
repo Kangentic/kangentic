@@ -305,12 +305,14 @@ const POSIX_SHELL_DIAGNOSTICS: readonly RegExp[] = [
 
 /**
  * What a POSIX shell's typed line puts in front of the command (`buildSpawnClearPrelude`).
- * The prompt is what the shell drew before it, on the row that echoed the line.
+ * The prompt is what the shell drew before it, on the row that echoed the line. A
+ * literal, not a call, so a suite that stubs `buildSpawnClearPrelude` still reads the
+ * text a shell echoed. `agent-launch-report.test.ts` pins it against the builder.
  */
-const POSIX_TYPED_LINE_START = buildSpawnClearPrelude('bash');
+const POSIX_TYPED_LINE_START = 'clear; ';
 
-/** What a PowerShell typed line puts in front of the command (`buildSpawnClearPrelude`). */
-const POWERSHELL_TYPED_LINE_START = buildSpawnClearPrelude('powershell');
+/** What a PowerShell typed line puts in front of the command, a literal for the same reason. */
+const POWERSHELL_TYPED_LINE_START = 'Clear-Host; ';
 
 /**
  * The line PowerShell prints under the echo of a line it could not run, marking
