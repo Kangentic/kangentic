@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 <!-- releases -->
 
+## [v0.69.0] - 2026-12-03
+
+### Features
+- Recognise Outline links as task artifacts (e9283294)
+- No unpushed badge or Publish for a branch that adds nothing, and a folder chip (bb9b8797)
+
+### Fixes
+- Keep passkey autofill requests off the OS dialog in every Browser surface (e5cc8a81)
+- Commit the live text when a stop times out, and report at the outcome (abf7028a)
+- Refuse a Changes read on a folder that is not a git repository (77b359a3)
+- Carry a host reply past one frame in parts, and name one that is still too large (464d13e5)
+- Keep the typed-line starts literal and the win10 capture scan to POSIX output (f6278128)
+- Read PowerShell launches, tag the network, skip claimed OpenCode rows (8fc98ef1)
+- Clear a squash-merged branch in the Done lost-commits count without a linked PR (f2fbfb76)
+- Leave every record of a task whose agent a host kept running to its take-back (39d760e9)
+- Wait for SSH hook trust replies before closing stdin (#1059) (ecaa013a)
+- Count the startup retry's no-holder refusal of the worktree folder itself (902f2dbc)
+- Count the startup retry's no-holder folder-inside refusal (76cd0d16)
+- Return no branches for a remote folder that is not a repository (41b5d8f9)
+- Count a full disk instead of filing it, and tell the user (b5138a52)
+
+### Other
+- Match the decision log description to its index entry (473a3171)
+- Assign the GitHub issues a sweep files (75162576)
+- List the dictation and git-step collection where the tab is described (b58fb85a)
+- Tighten the dictation late watch and test its outcomes (bb1d7ba3)
+- Pin message parts, link joins and the scrollback tail (b70e42c6)
+- Send feature ideas to Discussions, one issue per feature or bug (3668fcf6)
+- Name the startup retry's counted folder-inside shape (f0c06bc5)
+- Pin the adds-nothing check and fix fixtures the new field broke (dffa4acb)
+- Pin isNotARepositoryError and record the disk-space review (bfca10b7)
+- Fold what the v0.68.0 release run turned up into /release (30bcde63)
+
 ## [v0.68.0] - 2026-12-02
 
 ### Features

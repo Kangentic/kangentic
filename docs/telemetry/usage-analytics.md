@@ -128,7 +128,8 @@ The curated `feature` vocabulary is `ANALYTICS_FEATURES` in `src/main/analytics/
 `mcp_server`, `mobile_bridge`, `usage_dashboard`, `quick_find`, `settings`, `agent_monitor`,
 `semantic_memory`, `dictation`, `backlog`, `changes_panel`, `conversation_viewer`,
 `board_integration`, `pull_request`. Each feature adds at most one `feature_used` event per user
-per day, so the list is a budget decision, not a free enum. Renderer-reported features cross one
+per day, so the list is a budget decision, not a free enum. `dictation` counts a dictation that
+inserted text, including a stop that timed out and committed the live partial. Renderer-reported features cross one
 IPC channel (`analytics:trackFeatureUsed`) and are re-validated against this list in the main
 process. Onboarding milestones and feature first-use flags persist in
 `<configDir>/analytics-usage.json`, alongside the last-run version that powers `update_outcome`;

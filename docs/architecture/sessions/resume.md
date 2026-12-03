@@ -50,7 +50,9 @@ cut short (see [On agent turn end](../automations/triggers.md#on-agent-turn-end)
 The payload also says who resumed the session (`resumedBy`, a `SessionResumer`), from
 `SpawnSessionInput.resumedBy`. A person's resume is `'user'`, the default. Startup recovery,
 which also brings agents back after a pty host loss (`resumeSuspendedSessions`), passes
-`'recovery'`. Workflow recovery reads it: an agent Kangentic restarted lost the
+`'recovery'`. A `running` record on an SSH host that the pass keeps holds its whole task: no other
+record of that task is resumed in that pass (see [Crash recovery](crash-recovery.md), step 2).
+Workflow recovery reads `resumedBy`: an agent Kangentic restarted lost the
 background commands it started, so its recovery starts over at once (see
 [Workflow engine](../workflows/workflow-engine.md)).
 Startup recovery also carries the turn the restart cut off. The old record's `open_turn` (where its

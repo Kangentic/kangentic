@@ -64,7 +64,7 @@ reads the same check through `git:branchSummary` (`addsNothing`) and draws the b
 move counts commits that exist only on the branch it will delete (`countLocalOnlyCommits` in
 `src/main/git/local-only-commits.ts`). A commit on a remote, or one `git cherry` finds in the base
 by patch-id, does not count. That still leaves a squash merge, since its patch-id matches none of
-the branch's commits. A PR the task already stores as merged clears them with no git call. Otherwise
+the branch's commits. A PR the task already stores as merged clears them with no further git call and no network. Otherwise
 `branchAddsNothing` runs next, and a branch that adds nothing reads 0 with no network and no linked
 PR. Its base is the one the worktree recorded at creation (`kangentic.baseBranch`, else `main`), not
 `taskGitBase`. A checkout on that base branch skips the check, since with no `origin/<base>` it

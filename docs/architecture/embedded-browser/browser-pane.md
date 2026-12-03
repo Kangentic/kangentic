@@ -83,7 +83,7 @@ A "decision N" below is entry N of the [decision log](decision-log.md).
 The webview is hardened in `src/main/index.ts`:
 
 - `webviewTag: true` on the host `BrowserWindow`.
-- `app.on('web-contents-created', ...)` runs `will-attach-webview` to strip `preload`, force `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`, `webSecurity: true`, `nodeIntegrationInSubFrames: true`. The last one only lets the guest Session's own preload run in iframes; the sandbox keeps Node out of every frame. That preload (`src/preload/guest-preload.ts`) is main's, registered on the Session by `installEmbeddedBrowserSessionPolicy`, so the pane, its popups and an offscreen lane all run it. It exposes nothing to the page. It hides passkey autofill (`mediation: 'conditional'`) from the page and holds such a request pending, so a sign-in page no longer opens Windows' "Choose a passkey" dialog as it loads (decision 51). Non-`http(s):` `src` URLs are rewritten to `about:blank`. It also sets `zoomMode: 'isolated'`, so a pane's zoom is its own: in Electron's default mode zoom is stored per origin within the partition, which let one pane's zoom (or an agent's viewport fit) reach every pane, pop-out and lane on the same dev server, and dropped the zoom on a cross-origin navigation while the toolbar still showed it.
+- `app.on('web-contents-created', ...)` runs `will-attach-webview` to strip `preload`, force `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`, `webSecurity: true`, `nodeIntegrationInSubFrames: true`. The last one only lets the guest Session's own preload run in iframes; the sandbox keeps Node out of every frame. That preload (`src/preload/guest-preload.ts`) is main's, registered on the Session by `installEmbeddedBrowserSessionPolicy`, so the pane, its popups and an offscreen lane all run it. It exposes nothing to the page. It hides passkey autofill (`mediation: 'conditional'`) from the page and holds such a request pending, so a sign-in page no longer opens Windows' "Choose a passkey" dialog as it loads (decision 51). Non-`http(s):` `src` URLs are rewritten to `about:blank`. It sets `disableDialogs: true`, so Electron does not draw its own JavaScript dialog beside the one the CDP driver already answers (see `kangentic_browser_handle_dialog` in [Browser actions](../../integrations/mcp-server/browser-actions.md)). It also sets `zoomMode: 'isolated'`, so a pane's zoom is its own: in Electron's default mode zoom is stored per origin within the partition, which let one pane's zoom (or an agent's viewport fit) reach every pane, pop-out and lane on the same dev server, and dropped the zoom on a cross-origin navigation while the toolbar still showed it.
 - The same handler also sets per-webview policies on the guest's webContents:
   - `applyBrowserUserAgent` drops the `Electron/<version>` token from the guest's user agent and
     its `Session`'s, keeping `Kangentic/<version>`, because some firewalls reject the token as a
@@ -97,7 +97,8 @@ The webview is hardened in `src/main/index.ts`:
   - `installEmbeddedBrowserSessionPolicy` (`browser/guest-session-policy.ts`) sets
     `setPermissionRequestHandler` AND `setPermissionCheckHandler`, both reading
     `isEmbeddedBrowserPermissionAllowed` (decision 14), and installs the `will-download` policy
-    that saves to the OS Downloads folder, once per `Session` (decision 13). The offscreen lane
+    that saves to the OS Downloads folder, once per `Session` (decision 13). The same call
+    registers the guest preload on the Session (decision 51). The offscreen lane
     calls it for its own session too. A lane is a BrowserWindow that never reaches this handler,
     so until it did, a lane opened before any pane had used its task's partition ran with
     Electron's default, which grants every permission request.
@@ -106,7 +107,9 @@ The webview is hardened in `src/main/index.ts`:
     agent is driving the pane. During a drive every keystroke that reaches this handler is the
     user's (CDP input does not fire it), so it is `preventDefault`ed and routed to their
     terminal instead; `encodeTerminalKey` maps no Ctrl chord and no `F5`, so a reload chord is
-    swallowed rather than reloading the page or reaching the terminal. The guard spans the
+    swallowed rather than reloading the page or reaching the terminal. A key mid-composition (an
+    IME or a dead key) is left to the page, because `preventDefault` on it corrupts the
+    composition. The guard spans the
     whole burst including its quiet tail, so a back-to-back agent run holds it continuously.
     Outside a drive it also takes Select element and Draw (`guestShortcutFor`,
     `src/shared/browser-pane-guest-shortcuts.ts`): a key typed into the guest never reaches the
@@ -380,7 +383,9 @@ src/main/
   browser/webview-download-policy.ts        one will-download handler per guest Session
   browser/browser-user-agent.ts             drops the Electron/ token from a guest's user agent (decision 41)
   browser/guest-drive-queue.ts              per-guest FIFO so concurrent agents cannot interleave
-  browser/browser-lane-manager.ts           the OFFSCREEN form of a task's one surface (decision 39)
+  browser/browser-lane-manager.ts           the OFFSCREEN form of a task's one surface (decision 39); a lane
+                                            untouched for 30 minutes is destroyed the next time any lane opens
+                                            (LANE_IDLE_RECLAIM_MS, destroyIdleLanes)
   browser/browser-lane-handoff.ts           keeps a driven pane alive offscreen when its window
                                             closes, reclaims it when the pane returns, and destroys one
                                             whose agent ended while it was still opening

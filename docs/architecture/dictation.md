@@ -16,6 +16,10 @@ sources:
   - resource: src/main/ipc/handlers/transcription.ts
   - resource: src/renderer/components/dictation/LiveDictationChip.tsx
   - resource: src/main/transcription/engines/engine-selection.ts
+  - resource: src/main/transcription/engines/hybrid-engine.ts
+    title: the refinement load wait and the live fallback
+  - resource: src/main/utility-process/event-loop-watchdog.ts
+    title: the worker's watchdog, prefixed [dictation-worker]
   - resource: src/main/transcription/models/model-registry.ts
   - resource: src/shared/dictation-presets.ts
     title: DICTATION_PRESETS, resolveDictationSlots
@@ -41,8 +45,10 @@ dictation on and a mouse binding, in any window, since every window runs its own
 buttons still navigate with dictation off and in a popped-out pane. See `docs/architecture/embedded-browser/decision-log.md` decisions 21 and 24 for the target rules in full.
 Global-only (App Settings only; no per-project override).
 Engines run on-device via `sherpa-onnx-node`; a Cloud refinement option routes only the final clip to
-an OpenAI-compatible endpoint. The engines live in the `kangentic-dictation` utility process, which
-is sized to its use: while dictation is enabled it keeps only the live (streaming) model
+an OpenAI-compatible endpoint. The engines live in the `kangentic-dictation` utility process. It
+starts the event-loop watchdog first, with the `[dictation-worker]` prefix, as the pty host and the
+retrieval worker do. A warm or a session start that loads a model waits up to 120 s
+(`ENSURE_ENGINE_TIMEOUT_MS`). The process is sized to its use: while dictation is enabled it keeps only the live (streaming) model
 resident, the refinement model loads on the first press and overlaps the utterance, and a worker that
 has loaded it is recycled 30 minutes after its last session (a process exit is what gives the
 model's memory reservation back) and comes back live-only. On Windows, a worker whose memory has
@@ -59,13 +65,17 @@ re-warms only the engine in use. Each recycle logs its reason (`ceiling`, `serve
 A renderer reload does not release it. The renderer sends no warm or release until its first
 config load lands, so the warm worker survives and the reloaded renderer's warm finds it. Only the current
 worker's exit counts as a crash. A killed worker's exit, which lands after the kill, is never one.
+The third crash inside the restart policy's decay window (`MAX_CRASHES` in `dictation-client.ts`)
+stops the client from starting the worker again until that window passes.
 The status chip shows at idle only while a model downloads. A failed download shows on that
 model's line in the Dictation tab. A background warm that fails to load the engine is only logged,
 and the next warm or press retries it. A press that fails says so on the chip.
 A release the worker does not answer within 30 s (`FINALIZE_TIMEOUT_MS`) commits the last live
 partial in place of the refined text, the words the user watched, and says it failed only when
 there was none. The client keeps listening for the late answer for 90 s more, and the report of the
-timeout goes out once that ends (`docs/telemetry/error-reporting.md`).
+timeout goes out at the outcome: a late answer, a late error, the worker's exit, or the end of the
+90 s (`docs/telemetry/error-reporting.md`). A refinement model still loading 15 s after the release
+(`FINAL_LOAD_WAIT_MS`) is not waited for either: the live model decodes the whole clip instead.
 
 A model whose files the addon refuses replaces itself. Since sherpa-onnx 2.0 a corrupt file rejects
 at load rather than aborting the worker (measured with truncated and garbage files through both

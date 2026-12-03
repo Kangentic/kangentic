@@ -106,6 +106,10 @@ sources:
     title: ModelDownloadUnavailableError
   - resource: src/main/transcription/transcription-service.ts
     title: reportFinalizeTimeout, the dictation stop's report at its outcome
+  - resource: src/main/transcription/engines/hybrid-engine.ts
+    title: the finalize steps (final_load_wait, final_decode, live_fallback)
+  - resource: src/main/transcription/engines/transcription-engine.ts
+    title: FinalizeStepName
   - resource: src/renderer/components/settings/tabs/PrivacyTab.tsx
 ---
 # Error reporting (Sentry)
@@ -1718,7 +1722,9 @@ in one Sentry org, one triage surface.
   the watch sends nothing, and neither does a remote engine, whose latency is the user's own
   server. The detail tags are `late_by` (`<15s`, `15-45s`, `45-90s`, answers only),
   `finalize_step` (the last step the worker named in a `finalize-step` message: `not_started`,
-  `decode`, and the hybrid engine's `final_load_wait`, `final_decode` and `live_fallback`), the
+  `decode`, and the hybrid engine's `final_load_wait`, `final_decode` and `live_fallback`;
+  `live_fallback` is also every finalize's step on a preset with no refinement model, where it
+  means the live decode ran, not that a fallback happened), the
   engine id, `live_model_kind` and `final_model_kind` (registry kinds, or `none`), `held_for`
   (from the frames taken in: `<10s`, `10-60s`, `1-5m`, `5m+`), `committed` (`partial`, `none`),
   and `worker_held` and `worker_not_scheduled` (`yes`, `no`), whether the dictation worker's own
@@ -1879,7 +1885,8 @@ in one Sentry org, one triage surface.
   network at the launch's spawn (`launch-network-state.ts`). `offline` when Electron's
   `net.isOnline()` reads false. Otherwise a lookup of `github.com`, the host the updater already
   resolves: `online` when it answers, `no_dns` when the resolver fails the name or does not answer
-  in 3 s, and `unknown` for any other failure, or when the check had not answered by the report.
+  in 3 s, or while an earlier lookup still holds the resolver (no second one starts), and
+  `unknown` for any other failure, or when the check had not answered by the report.
   The check starts at the spawn and is never waited on, so the retry waits on nothing new.
   `network_at_judge` takes the same reading again when the launch is judged. A report that reads
   the launch's output starts the check beside that read and holds only its Sentry send for the
@@ -2160,7 +2167,8 @@ in one Sentry org, one triage surface.
   report. Outside a repository
   `git diff` never prints `fatal: not a git repository`. It falls back to `--no-index` mode,
   prints that mode's usage after a warning or after `error: unknown option` (for `--cached`), and
-  exits 129, so `not_a_repository` also matches the `usage: git diff --no-index` line. Kangentic
+  exits 129, so `not_a_repository` also matches the `warning: Not a git repository. Use
+  --no-index` line and the `usage: git diff --no-index` line. Kangentic
   never runs `git diff --no-index` itself. One git runner is not named this way yet:
   `spawnWithAbort` (fetch, prune, `branch -D`). Blame, the branch summary, the commit graph and
   file history read through `gitAt` now, so their failures are `GitCommandError`s too. No preflight report sends an error's message: the event is the stage's

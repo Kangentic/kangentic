@@ -96,7 +96,11 @@ Now each renderer holds its own port to the host and main never relays a keystro
 - **The replay stays ordered.** `getScrollback` still goes through main, behind that renderer's
   resizes on main's ordered channel to the host. The host answers on the asking renderer's port, so
   the answer follows the output it flushed before the sample. A port replaced while the sample
-  settled (a reload) gets no answer: the reloaded page numbers its requests from 1 again. `useTerminal` asks for the scrollback
+  settled (a reload) gets no answer: the reloaded page numbers its requests from 1 again. The data
+  then comes back on main's invoke instead, as it does when the renderer has no port. A sample
+  that throws is answered on the asking port with `scrollbackFailed` and the error's message, so
+  the renderer's replay rejects instead of waiting. Main sends the same message for a remote
+  host whose port answer was lost (`remote-link.ts`). `useTerminal` asks for the scrollback
   only once its grid request has resolved, and resolves the replay off the scrollback alone.
 - **No process starts on the host's I/O thread.** Every one-shot child, CLI run and process-table
   tool starts on the host's spawn worker (`src/main/pty/host/spawn-worker/`), a `worker_threads`
