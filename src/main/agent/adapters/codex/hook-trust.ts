@@ -5,6 +5,7 @@ import { spawnCli, stopCli } from '../../shared/cli-print';
 import { converseWithAppServer } from './app-server-rpc';
 import { cliPathForTarget, type CliTarget, type SshCliPlace } from '../../shared/cli-target';
 import { shimFamilyKey } from '../../shared/shim-family-key';
+import { hostCommandReplyOf } from '../../../remote/protocol/messages';
 import type { CliChildProcess } from '../../../utility-process/off-main-cli';
 import { codexHookDefinitions, codexHookStateOverride, type CodexHookDefinition, type CodexHookRunner, type CodexHookSet, type CodexHookTrustEntry } from './hook-manager';
 
@@ -49,22 +50,20 @@ const FAILED_READ_RETRY_MS = 5 * 60_000;
 /** Longest the scratch folder waits for a stopped app-server to exit before it is removed anyway. */
 const SCRATCH_RELEASE_WAIT_MS = 10_000;
 
-/**
- * The requests a read on a host pipes in whole (the helper's command runner takes stdin, not a
- * conversation): Codex's handshake, then the hook listing for one folder.
- */
+/** Codex's handshake, then the hook listing for one folder. */
 const INITIALIZE_REQUEST = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'kangentic', title: 'Kangentic', version: '0' } } };
 const INITIALIZED_NOTIFICATION = { jsonrpc: '2.0', method: 'initialized' };
-const hooksListRequest = (workingDirectory: string): unknown => ({ jsonrpc: '2.0', id: 2, method: 'hooks/list', params: { cwds: [workingDirectory] } });
+const HOOKS_LIST_REQUEST_ID = 2;
+const hooksListRequest = (workingDirectory: string) => ({ jsonrpc: '2.0', id: HOOKS_LIST_REQUEST_ID, method: 'hooks/list', params: { cwds: [workingDirectory] } });
 
 /** `hooks/list` for the scratch folder, over one app-server conversation. */
 function listSessionFlagHooks(child: CliChildProcess, workingDirectory: string): Promise<unknown> {
   return converseWithAppServer<unknown>(
     child,
     TRUST_READ_TIMEOUT_MS,
-    (conversation) => conversation.send({ jsonrpc: '2.0', id: 2, method: 'hooks/list', params: { cwds: [workingDirectory] } }),
+    (conversation) => conversation.send(hooksListRequest(workingDirectory)),
     (message, conversation) => {
-      if (message.id !== 2) return;
+      if (message.id !== HOOKS_LIST_REQUEST_ID) return;
       if (message.error) conversation.reject(new Error('hooks/list failed'));
       else conversation.resolve(message.result);
     },
@@ -100,17 +99,10 @@ const SCRATCH_FOLDER = /^\/[^\s'"]*kangentic-codex-hooks-[A-Za-z0-9]+$/;
  * answered, and when Codex answered with an error.
  */
 export function hooksListResultOf(output: string): unknown {
-  for (const rawLine of output.split('\n')) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    let message: unknown;
-    try {
-      message = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (!isRecord(message) || message.id !== 2) continue;
-    if (message.error) throw new Error('hooks/list failed');
+  for (const line of output.split('\n')) {
+    const message = hostCommandReplyOf(line, HOOKS_LIST_REQUEST_ID);
+    if (!message) continue;
+    if (Object.hasOwn(message, 'error')) throw new Error('hooks/list failed');
     return message.result;
   }
   throw new Error('app-server did not answer hooks/list');
@@ -130,11 +122,9 @@ export async function readHostCodexVersion(place: SshCliPlace): Promise<string |
 }
 
 /**
- * `readCodexHookTrust` for a Codex on an SSH host: the same `app-server` conversation, run on the
- * host through the helper, which starts a program, writes its standard input and closes it. So the
- * whole conversation (handshake, then the listing) is sent as one input, and the answer is read from
- * what the program printed afterwards, whether it ended by itself or was stopped at the bound.
- * The scratch folders are made and removed on the host.
+ * `readCodexHookTrust` for a Codex on an SSH host. Send the handshake and listing request together
+ * and keep stdin open until the listing replies. Codex can shut down at EOF before the listing
+ * finishes. The helper still enforces its timeout, and the scratch folders stay on the host.
  */
 export async function readCodexHookTrustOnHost(
   place: SshCliPlace,
@@ -154,9 +144,12 @@ export async function readCodexHookTrustOnHost(
       args: ['app-server', ...overrides.flatMap((override) => ['-c', override])],
       env: { CODEX_HOME: `${scratch}/home` },
       stdin: [INITIALIZE_REQUEST, INITIALIZED_NOTIFICATION, hooksListRequest(`${scratch}/folder`)].map((message) => `${JSON.stringify(message)}\n`).join(''),
+      stdinCloseAfterReplyId: HOOKS_LIST_REQUEST_ID,
       timeoutMs: HOST_TRUST_READ_TIMEOUT_MS,
     });
     if (result.error) throw new Error(result.error);
+    if (result.timedOut) throw new Error('app-server timed out during hooks/list');
+    if (result.code !== 0) throw new Error(`app-server did not exit successfully (${result.code ?? 'no status'})`);
     const entries = trustEntriesOf(hooksListResultOf(result.stdout), definitions);
     if (!entries) console.warn('[codex] hook trust read on the host did not list Kangentic\'s hooks as passed; sessions run without hooks');
     return entries;

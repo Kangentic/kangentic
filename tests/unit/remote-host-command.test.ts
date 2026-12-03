@@ -86,7 +86,15 @@ describe.skipIf(process.platform === 'win32')('running a program on a POSIX host
   /** A stand-in for the user's bash that prints a banner first, as a noisy .bashrc does, then runs the script. */
   function makeNoisyShell(home: string): string {
     const shell = path.join(home, 'bash');
-    fs.writeFileSync(shell, '#!/bin/sh\nshift\necho "banner from .bashrc"\nexec /bin/sh -c "$@"\n', { mode: 0o755 });
+    const script = [
+      '#!/bin/sh',
+      'shift',
+      'echo "banner from .bashrc"',
+      'echo \'{"id":2,"result":"shell startup"}\'',
+      'exec /bin/sh -c "$@"',
+      '',
+    ].join('\n');
+    fs.writeFileSync(shell, script, { mode: 0o755 });
     return shell;
   }
 
@@ -120,6 +128,65 @@ describe.skipIf(process.platform === 'win32')('running a program on a POSIX host
     );
     expect(result.stdout).toBe('{"id":1}\n');
     expect(result.code).toBe(0);
+  });
+
+  function runAppServerProbe(stdinCloseAfterReplyId?: number, sendHooksReply = true) {
+    const home = makeHome();
+    const script = `
+      const input = require('node:readline').createInterface({ input: process.stdin });
+      let replyTimer;
+      input.on('line', (line) => {
+        const { method } = JSON.parse(line);
+        if (method === 'initialize') console.log('{"id":1,"result":{}}');
+        if (method !== 'hooks/list') return;
+        replyTimer = setTimeout(() => {
+          console.log('diagnostic {"id":2,"result":{}}');
+          console.log('{"id":"2","result":{}}');
+          console.log('{"id":2,"method":"server/request"}');
+          if (process.argv[1] !== 'reply') return;
+          process.stdout.write('{"id":2,"result":');
+          replyTimer = setTimeout(() => console.log('{"hooks":[]}}'), 50);
+        }, 50);
+      });
+      input.on('close', () => clearTimeout(replyTimer));
+    `;
+    return runHostCommand({
+      file: process.execPath,
+      args: ['-e', script, sendHooksReply ? 'reply' : 'silent'],
+      stdin: '{"id":1,"method":"initialize"}\n{"method":"initialized"}\n{"id":2,"method":"hooks/list"}\n',
+      stdinCloseAfterReplyId,
+      timeoutMs: sendHooksReply ? 3_000 : 1_000,
+    }, { shellPath: makeNoisyShell(home), cwd: home, baseEnv });
+  }
+
+  it('closes stdin immediately by default, so an asynchronous app-server only answers initialize', async () => {
+    expect(await runAppServerProbe()).toEqual({
+      code: 0, stdout: '{"id":1,"result":{}}\n', stderr: '', timedOut: false,
+    });
+  });
+
+  it('keeps stdin open until the complete app-server reply with the requested id', async () => {
+    const result = await runAppServerProbe(2);
+    expect(result).toEqual({
+      code: 0,
+      stdout: [
+        '{"id":1,"result":{}}',
+        'diagnostic {"id":2,"result":{}}',
+        '{"id":"2","result":{}}',
+        '{"id":2,"method":"server/request"}',
+        '{"id":2,"result":{"hooks":[]}}',
+        '',
+      ].join('\n'),
+      stderr: '',
+      timedOut: false,
+    });
+  });
+
+  it('times out when the app-server never answers the requested id', async () => {
+    const result = await runAppServerProbe(2, false);
+    expect(result.timedOut).toBe(true);
+    expect(result.code).toBeNull();
+    expect(result.stdout).toContain('{"id":2,"method":"server/request"}\n');
   });
 
   it('starts in the folder it was given with the host\'s environment plus the request\'s', async () => {

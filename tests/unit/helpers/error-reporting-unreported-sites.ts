@@ -76,7 +76,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/agent/adapters/codex/capability-discovery.ts': 5,
   'src/main/agent/adapters/codex/codex-adapter.ts': 3,
   'src/main/agent/adapters/codex/command-builder.ts': 2,
-  'src/main/agent/adapters/codex/hook-trust.ts': 5,
+  'src/main/agent/adapters/codex/hook-trust.ts': 4,
   'src/main/agent/adapters/codex/model-catalog.ts': 1,
   'src/main/agent/adapters/codex/project-relocation.ts': 1,
   'src/main/agent/adapters/codex/session-history-parser.ts': 6,

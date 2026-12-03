@@ -1,10 +1,8 @@
 /**
  * A Codex CLI on a remote host over SSH (#913), run through the real adapter code and the real file
  * sync against a fake host (tests/unit/helpers/fake-ssh-host.ts). The host's `codex` and `sh` answer from
- * a script here, so it proves the files, the commands Kangentic runs on the host and the command it
- * builds, not that a real Codex accepts them or answers `app-server` as scripted. In particular the
- * read sends the whole `app-server` conversation as one input and reads the answer afterwards; whether
- * Codex answers a pipelined request before it sees the end of its input is not proven here.
+ * a script here. The tests cover the files, the commands Kangentic runs on the host, the replies it
+ * accepts for hook trust, and the session command it builds.
  *
  * What a user loses if a test here fails:
  * - the trust tests: Codex stops at "Do you trust this directory?" on every session on the host, the
@@ -21,11 +19,11 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex';
 import { readCodexHookTrustOnHost } from '../../src/main/agent/adapters/codex/hook-trust';
 import { createCodexCommandInjectionVerifier } from '../../src/main/agent/adapters/codex/command-injection-verifier';
-import { codexHookDefinitions } from '../../src/main/agent/adapters/codex/hook-manager';
+import { codexHookDefinitions, type CodexHookSet } from '../../src/main/agent/adapters/codex/hook-manager';
 import { CodexSessionHistoryParser } from '../../src/main/agent/adapters/codex/session-history-parser';
 import { WSL_HOOK_SCRIPT } from '../../src/main/agent/shared/wsl-hook-transport';
 import { settleHostFiles } from '../../src/main/remote/host-file-sync';
@@ -58,10 +56,10 @@ function ok(stdout: string): HostCommandResult {
 }
 
 /** What Codex's `hooks/list` answers for exactly the hooks Kangentic passed, each with a hash of its own. */
-function hooksListAnswer(): unknown {
+function hooksListAnswer(hookSet: CodexHookSet = 'extended') {
   return {
     data: [{
-      hooks: codexHookDefinitions('wsl').map((definition, index) => ({
+      hooks: codexHookDefinitions('wsl', hookSet).map((definition, index) => ({
         source: 'sessionFlags',
         key: `<session-flags>/config.toml:hook${index}:0:0`,
         currentHash: `sha256:${String(index).repeat(64)}`,
@@ -74,6 +72,10 @@ function hooksListAnswer(): unknown {
   };
 }
 
+function hooksListReply(result = hooksListAnswer()): string {
+  return `${JSON.stringify({ id: 2, result })}\n`;
+}
+
 interface FakeCodex {
   appServerRuns: HostCommandRequest[];
   removed: HostCommandRequest[];
@@ -81,7 +83,7 @@ interface FakeCodex {
 }
 
 /** Installs a `codex`, an `sh` that makes the scratch folder and an `rm` on the fake host. */
-function installCodex(host: FakeSshHost, answer: (request: HostCommandRequest) => HostCommandResult = () => ok(`${JSON.stringify({ id: 1, result: {} })}\n${JSON.stringify({ id: 2, result: hooksListAnswer() })}\n`)): FakeCodex {
+function installCodex(host: FakeSshHost, answer: (request: HostCommandRequest) => HostCommandResult = () => ok(`${JSON.stringify({ id: 1, result: {} })}\n${hooksListReply()}`)): FakeCodex {
   const fake: FakeCodex = { appServerRuns: [], removed: [], version: 'codex-cli 0.163.0' };
   host.commandResults.set('codex', (request) => {
     if (request.args[0] === '--version') return ok(`${fake.version}\n`);
@@ -201,6 +203,7 @@ describe('a Codex session on a remote host', () => {
       expect(fake.appServerRuns).toHaveLength(1);
       const run = fake.appServerRuns[0];
       expect(run.env).toEqual({ CODEX_HOME: `${SCRATCH}/home` });
+      expect(run.stdinCloseAfterReplyId).toBe(2);
       const overrides = codexHookDefinitions('wsl').map((definition) => definition.override);
       expect(run.args).toEqual(['app-server', ...overrides.flatMap((override) => ['-c', override])]);
       const messages = (run.stdin ?? '').trim().split('\n').map((line) => JSON.parse(line) as { method: string; id?: number; params?: { cwds?: string[] } });
@@ -231,29 +234,48 @@ describe('a Codex session on a remote host', () => {
       expect(fake.appServerRuns).toHaveLength(2);
     });
 
-    it('are used when the answer arrived before the read was stopped at its bound', async () => {
+    it.each<[string, (listing: ReturnType<typeof hooksListAnswer>) => HostCommandResult]>([
+      ['times out without a reply', () => ({ ...ok(''), code: null, timedOut: true })],
+      ['times out after a complete reply', (listing) => ({ ...ok(hooksListReply(listing)), code: null, timedOut: true })],
+      ['exits nonzero after a complete reply', (listing) => ({ ...ok(hooksListReply(listing)), code: 1 })],
+      ['replies with an RPC error', () => ok(`${JSON.stringify({ id: 2, error: { code: -32603, message: 'internal error' } })}\n`)],
+      ['replies without the listing', () => ok(`${JSON.stringify({ id: 1, result: {} })}\n`)],
+      ['lists only some of the hooks', (listing) => {
+        listing.data[0].hooks.pop();
+        return ok(hooksListReply(listing));
+      }],
+      ['lists a different command', (listing) => {
+        listing.data[0].hooks[0].command = 'different command';
+        return ok(hooksListReply(listing));
+      }],
+    ])('are left out when each probe %s', async (_scenario, answer) => {
       const workspace = await newWorkspace();
-      installCodex(workspace.host, () => ({ code: null, stdout: `${JSON.stringify({ id: 2, result: hooksListAnswer() })}\n`, stderr: '', timedOut: true }));
+      const fake = installCodex(workspace.host, vi.fn()
+        .mockReturnValueOnce(answer(hooksListAnswer('extended')))
+        .mockReturnValue(answer(hooksListAnswer('base'))));
       const spawn = await spawnOnHost(new CodexAdapter(), workspace, 'codex');
 
-      expect(spawn.command).toContain('hooks.state=');
-    });
-
-    it('are left out when Codex never answered, so the session runs on the activity timer instead', async () => {
-      const workspace = await newWorkspace();
-      installCodex(workspace.host, () => ({ code: null, stdout: '', stderr: '', timedOut: true }));
-      const spawn = await spawnOnHost(new CodexAdapter(), workspace, 'codex');
-
+      expect(fake.appServerRuns).toHaveLength(2);
       expect(spawn.command).not.toContain('hooks.');
       expect(spawn.command).toContain('mcp_servers.kangentic.command=');
     });
 
-    it('are left out when Codex does not list them as passed, which would otherwise open its review dialog', async () => {
+    it('use the verified base set when the extended probe times out', async () => {
       const workspace = await newWorkspace();
-      installCodex(workspace.host, () => ok(`${JSON.stringify({ id: 2, result: { data: [{ hooks: [], errors: [], warnings: [] }] } })}\n`));
+      const fake = installCodex(workspace.host, vi.fn()
+        .mockReturnValueOnce({ ...ok(hooksListReply()), code: null, timedOut: true })
+        .mockReturnValue(ok(hooksListReply(hooksListAnswer('base')))));
       const spawn = await spawnOnHost(new CodexAdapter(), workspace, 'codex');
 
-      expect(spawn.command).not.toContain('hooks.');
+      const baseOverrides = codexHookDefinitions('wsl', 'base').map((definition) => definition.override);
+      expect(fake.appServerRuns).toHaveLength(2);
+      expect(fake.appServerRuns[1].args).toEqual(['app-server', ...baseOverrides.flatMap((override) => ['-c', override])]);
+      expect(spawn.command).toContain('hooks.state=');
+      const unquoted = spawn.command.replaceAll("'\\''", "'");
+      for (const override of baseOverrides) expect(unquoted).toContain(override);
+      for (const { override } of codexHookDefinitions('wsl', 'extended')) {
+        if (!baseOverrides.includes(override)) expect(unquoted).not.toContain(override);
+      }
     });
 
     it('are left out when the host has no Codex to ask', async () => {

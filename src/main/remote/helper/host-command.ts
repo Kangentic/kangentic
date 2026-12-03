@@ -17,16 +17,17 @@
  * program's output, so the program's output is bracketed by two marker lines the script prints around it,
  * and only what lies between them is returned. The exit status rides the closing marker.
  *
- * Imports only `node:` built-ins and the shell helpers, so the helper bundle stays free of Electron.
+ * Imports only `node:` built-ins, shell helpers and the wire protocol, so the bundle stays free of Electron.
  */
 
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import { isFishShell, isNushellShell } from '../../../shared/shell-quote';
-import type { HostCommandRequest, HostCommandResult } from '../protocol/messages';
+import { hostCommandReplyOf, type HostCommandRequest, type HostCommandResult } from '../protocol/messages';
 
 const BEGIN_MARKER = '__KANGENTIC_BEGIN__';
+const BEGIN_MARKER_LINE = `${BEGIN_MARKER}\n`;
 const END_MARKER = '__KANGENTIC_END__';
 /** What a run may print before it is stopped. A probe's answer is a few KB; a runaway is not an answer. */
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
@@ -63,9 +64,9 @@ export function planHostCommand(shellPath: string, request: Pick<HostCommandRequ
 
 /** What the shell printed between the markers, and the status on the closing one. Null status: the markers never came. */
 export function readBracketedOutput(raw: string): { output: string; status: number | null } {
-  const begin = raw.indexOf(`${BEGIN_MARKER}\n`);
+  const begin = raw.indexOf(BEGIN_MARKER_LINE);
   if (begin === -1) return { output: '', status: null };
-  const afterBegin = begin + BEGIN_MARKER.length + 1;
+  const afterBegin = begin + BEGIN_MARKER_LINE.length;
   const end = raw.lastIndexOf(`\n${END_MARKER} `);
   if (end === -1 || end < afterBegin - 1) return { output: raw.slice(afterBegin), status: null };
   // Only the closing line: a logout script can print after it, and that is not part of the status.
@@ -93,6 +94,8 @@ export function runHostCommand(request: HostCommandRequest, options: RunHostComm
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
+    let awaitedReplyId = request.stdinCloseAfterReplyId;
+    let replyLineStart: number | undefined;
     let capped = false;
     let timedOut = false;
     let settled = false;
@@ -144,10 +147,32 @@ export function runHostCommand(request: HostCommandRequest, options: RunHostComm
     child.stdout?.setEncoding('utf8');
     child.stderr?.setEncoding('utf8');
     child.stdout?.on('data', (chunk: string) => {
+      const chunkStart = stdout.length;
       stdout += chunk;
       if (stdout.length > MAX_OUTPUT_BYTES && !capped) {
         capped = true;
         stopGroup();
+      }
+      if (awaitedReplyId === undefined || capped || timedOut) return;
+      if (replyLineStart === undefined) {
+        const begin = stdout.indexOf(BEGIN_MARKER_LINE, Math.max(0, chunkStart - BEGIN_MARKER_LINE.length + 1));
+        if (begin === -1) return;
+        replyLineStart = begin + BEGIN_MARKER_LINE.length;
+      }
+      let newline = stdout.indexOf('\n', Math.max(chunkStart, replyLineStart));
+      while (newline !== -1) {
+        const line = stdout.slice(replyLineStart, newline);
+        if (line.startsWith(`${END_MARKER} `)) {
+          awaitedReplyId = undefined;
+          return;
+        }
+        if (hostCommandReplyOf(line, awaitedReplyId)) {
+          awaitedReplyId = undefined;
+          child.stdin?.end();
+          return;
+        }
+        replyLineStart = newline + 1;
+        newline = stdout.indexOf('\n', replyLineStart);
       }
     });
     child.stderr?.on('data', (chunk: string) => {
@@ -192,8 +217,8 @@ export function runHostCommand(request: HostCommandRequest, options: RunHostComm
       finish({ code: status, stdout: output, stderr, timedOut: false });
     }
 
-    if (request.stdin !== undefined) child.stdin?.end(request.stdin);
-    else child.stdin?.end();
     child.stdin?.on('error', () => undefined);
+    if (awaitedReplyId === undefined) child.stdin?.end(request.stdin);
+    else if (request.stdin !== undefined) child.stdin?.write(request.stdin);
   });
 }

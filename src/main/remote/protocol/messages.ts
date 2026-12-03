@@ -130,10 +130,25 @@ export interface HostCommandRequest {
   cwd?: string;
   /** Added to the host's own environment for this run. */
   env?: Record<string, string>;
-  /** Written to the program's standard input, which is then closed. */
+  /** Written to the program's standard input. By default the pipe then closes. */
   stdin?: string;
+  /** Keep stdin open until stdout contains a complete JSON-RPC reply for this id. */
+  stdinCloseAfterReplyId?: number;
   /** The run is stopped, its whole process group, after this long. */
   timeoutMs: number;
+}
+
+/** A reply to a host command's stdin, ignoring diagnostics and requests on stdout. */
+export function hostCommandReplyOf(line: string, id: number): Record<string, unknown> | null {
+  let message: unknown;
+  try {
+    message = JSON.parse(line);
+  } catch {
+    // report-ok: stdout may include diagnostics between JSON replies.
+    return null;
+  }
+  if (!isRecord(message) || message.id !== id || Object.hasOwn(message, 'method')) return null;
+  return Object.hasOwn(message, 'result') || Object.hasOwn(message, 'error') ? message : null;
 }
 
 export interface HostCommandResult {
