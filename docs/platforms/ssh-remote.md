@@ -2,7 +2,7 @@
 type: Reference
 title: SSH remote hosts
 description: "Running agents on a Linux host over SSH: the trust model, adding a host without a terminal (fingerprint, password once, key file, SSH config), the program Kangentic installs on the host, how npm run build:host makes it and how an app update replaces it once the host's agents are between turns, how a drop, a quit and a restart behave, how a remote project differs from a local one, how a dev server's port reaches this computer, which agents run there, and the known limits."
-tags: [ssh, remote, hosts, helper, beta]
+tags: [ssh, remote, hosts, helper]
 sources:
   - resource: src/main/remote/remote-host-service.ts
   - resource: src/main/remote/ssh-host-admin.ts
@@ -66,9 +66,9 @@ sources:
 ---
 # SSH remote hosts
 
-**Beta.** The feature is labelled Beta until it has run on a real host for Claude Code and Cursor. Every adapter that declares `supportsWslCli` runs on a host (see [Agents](#agents)). Every release since v0.58.0 carries the host program, and an installed build downloads it the first time a host needs it (see [Known limits](#known-limits)).
-
 Kangentic can run an agent on a Linux machine over SSH. The repo, the agent, its edits, builds and tests all stay on the host. This computer runs the UI and the board and needs no clone, no local CLI and no local login for that project.
+
+Every adapter that declares `supportsWslCli` runs on a host (see [Agents](#agents)). Every release since v0.58.0 carries the host program, and an installed build downloads it the first time a host needs it (see [Known limits](#known-limits)).
 
 ## Trust
 
@@ -280,6 +280,8 @@ All 15 adapters that declare `supportsWslCli` declare `remoteCliName` and run on
 - moving the tasks away puts every file back as the user had it, removes the files that were not theirs, and removes the session folders;
 - a hook fired on the host reaches this computer's event log, in order.
 
+That run did not cover what only a real CLI does. The mock CLIs do not run hooks themselves, ask for a login, or draw a real TUI, and the real Codex hook-trust read and Cursor's `create-chat` have only met fakes.
+
 ### Which agents a remote project has
 
 A remote project's pickers (Settings > Agent, the Column Manager, New Task) list what the host has installed, never this computer's PATH. `agents.list` reads the project's remote and asks the host `<cli> --version` through its login shell for each agent that declares a CLI name there (`host-agent-probe.ts`). Each agent comes back with one of three answers:
@@ -289,8 +291,6 @@ A remote project's pickers (Settings > Agent, the Column Manager, New Task) list
 - **Not checked,** when the host could not be asked (the link is down, the program timed out, it refused `--version`), with the reason under the field. A failed ask is never read as an absence, and such a list is not kept, so the next open asks again.
 
 Capabilities come from running the CLI, so a host's agents carry none. The model row stays for an agent the host has, or could not be asked about, as a field to type a model into with no list to offer (`useAgentCapabilityResolution`), in Settings, the Column Manager and the task forms. An agent the host lacks has no row. A whole answer is kept per host until the link reconnects or Re-detect is pressed. A spawn asks the same question first and refuses an agent the host lacks with "Claude Code (claude) was not found on Build server. Install it there, or choose another agent for this project." A host that cannot be asked does not block the spawn.
-
-Real CLIs are the Beta gate: the mocks do not run hooks themselves, ask for a login, or draw a real TUI, and the real Codex hook-trust read and Cursor's `create-chat` have only met fakes.
 
 ### Transcripts
 
