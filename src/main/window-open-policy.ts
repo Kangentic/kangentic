@@ -326,6 +326,9 @@ export function createWebviewWindowOpenHandler(
           // its own process and no opener: `window.open` hands the page null
           // and the OAuth handback is gone. browser-popup-window.spec.ts pins it.
           sandbox: true,
+          // Matches the opener's too (will-attach-webview): the guest preload
+          // runs in the popup's iframes as it does in the pane's (decision 51).
+          nodeIntegrationInSubFrames: true,
           webSecurity: true,
           webviewTag: false,
           // Matches the guest's (will-attach-webview). In the default mode a

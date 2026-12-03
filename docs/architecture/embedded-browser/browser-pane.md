@@ -37,6 +37,8 @@ sources:
   - resource: src/main/browser/viewport-override.ts
   - resource: src/main/browser/browser-lane-manager.ts
   - resource: src/main/browser/passkey-guard.ts
+  - resource: src/preload/guest-preload.ts
+  - resource: src/preload/passkey-conditional-shim.ts
   - resource: src/main/browser/cdp/drive-tier-context.ts
   - resource: src/main/browser/guest-crash-state.ts
   - resource: src/shared/browser-crash.ts
@@ -81,7 +83,7 @@ A "decision N" below is entry N of the [decision log](decision-log.md).
 The webview is hardened in `src/main/index.ts`:
 
 - `webviewTag: true` on the host `BrowserWindow`.
-- `app.on('web-contents-created', ...)` runs `will-attach-webview` to strip `preload`, force `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`, `webSecurity: true`. Non-`http(s):` `src` URLs are rewritten to `about:blank`. It also sets `zoomMode: 'isolated'`, so a pane's zoom is its own: in Electron's default mode zoom is stored per origin within the partition, which let one pane's zoom (or an agent's viewport fit) reach every pane, pop-out and lane on the same dev server, and dropped the zoom on a cross-origin navigation while the toolbar still showed it.
+- `app.on('web-contents-created', ...)` runs `will-attach-webview` to strip `preload`, force `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`, `webSecurity: true`, `nodeIntegrationInSubFrames: true`. The last one only lets the guest Session's own preload run in iframes; the sandbox keeps Node out of every frame. That preload (`src/preload/guest-preload.ts`) is main's, registered on the Session by `installEmbeddedBrowserSessionPolicy`, so the pane, its popups and an offscreen lane all run it. It exposes nothing to the page. It hides passkey autofill (`mediation: 'conditional'`) from the page and holds such a request pending, so a sign-in page no longer opens Windows' "Choose a passkey" dialog as it loads (decision 51). Non-`http(s):` `src` URLs are rewritten to `about:blank`. It also sets `zoomMode: 'isolated'`, so a pane's zoom is its own: in Electron's default mode zoom is stored per origin within the partition, which let one pane's zoom (or an agent's viewport fit) reach every pane, pop-out and lane on the same dev server, and dropped the zoom on a cross-origin navigation while the toolbar still showed it.
 - The same handler also sets per-webview policies on the guest's webContents:
   - `applyBrowserUserAgent` drops the `Electron/<version>` token from the guest's user agent and
     its `Session`'s, keeping `Kangentic/<version>`, because some firewalls reject the token as a

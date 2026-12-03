@@ -276,6 +276,8 @@ function runDependencyPrebundle() {
 const MAIN_BUNDLES = [
   { label: 'main', entry: 'src/main/index.ts', outfile: '.vite/build/index.js' },
   { label: 'preload', entry: 'src/preload/preload.ts', outfile: '.vite/build/preload.js' },
+  // The Browser guest's preload (src/main/browser/guest-session-policy.ts).
+  { label: 'guest preload', entry: 'src/preload/guest-preload.ts', outfile: '.vite/build/guest-preload.js' },
   // Conversation-memory embedding worker.
   { label: 'embed worker', entry: 'src/main/retrieval/embedder/embed-worker.ts', outfile: '.vite/build/embed-worker.js' },
   // Untracked-file line-count worker.

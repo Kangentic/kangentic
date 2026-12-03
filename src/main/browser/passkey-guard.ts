@@ -7,9 +7,12 @@ import { createChokepointReporter } from '../analytics/handled-report';
 /**
  * Keeps OS passkey dialogs off a Browser surface an agent controls.
  *
- * A sign-in page that asks for a passkey on load opens Windows' "Choose a
- * passkey" dialog at once in Electron, and on an agent's surface nobody is there
- * to answer it. While an agent controls a surface, its passkey requests go to a
+ * A sign-in page's load-time AUTOFILL request (`mediation: 'conditional'`) no
+ * longer reaches the browser on any surface: the guest preload holds it
+ * (`src/preload/passkey-conditional-shim.ts`, decision 51). What this guard
+ * still covers is an EXPLICIT request on an agent's surface, which would open
+ * Windows' "Choose a passkey" dialog with nobody there to answer it. While an
+ * agent controls a surface, its passkey requests go to a
  * virtual authenticator instead (`ensureVirtualAuthenticator` in `cdp/cdp.ts`).
  * The person's own passkey sign-ins must keep reaching Windows Hello and the
  * phone, so the authenticator comes off the moment the person takes the surface

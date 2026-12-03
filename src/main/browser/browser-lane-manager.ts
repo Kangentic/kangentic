@@ -352,11 +352,15 @@ export async function openLane(input: OpenLaneInput): Promise<OpenLaneResult> {
       offscreen: { deviceScaleFactor: screen.getPrimaryDisplay().scaleFactor },
       partition,
       // A lane renders the user's own dev server, never Kangentic UI, so it gets
-      // no preload and no node integration - the same posture the <webview>
-      // guest has.
+      // no Kangentic preload and no node integration - the same posture the
+      // <webview> guest has. Its Session carries the guest preload, which
+      // exposes nothing to the page (`installEmbeddedBrowserSessionPolicy`).
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      // As the guest's (will-attach-webview): the guest preload runs in every
+      // iframe, so a frame's passkey autofill request stays silent (decision 51).
+      nodeIntegrationInSubFrames: true,
     },
   });
 

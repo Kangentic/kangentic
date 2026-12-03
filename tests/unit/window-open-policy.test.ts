@@ -299,6 +299,13 @@ describe('createWebviewWindowOpenHandler - the popup\'s window options', () => {
     });
   });
 
+  // The guest preload silences a passkey autofill request in every frame, so a popup's iframes
+  // need it as the pane's do (decision 51). It must also MATCH the opener's, which
+  // will-attach-webview sets: a popup whose webPreferences differ loses its opener.
+  it('runs the guest preload in the popup\'s iframes, as the guest does', () => {
+    expect(optionsFor().webPreferences?.nodeIntegrationInSubFrames).toBe(true);
+  });
+
   it('runs the popup in the isolated zoom mode, as the guest does', () => {
     // In the default mode a zoom is stored per origin in the shared Session, so
     // zooming one popup would carry into the next popup on that origin.

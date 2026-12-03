@@ -108,5 +108,6 @@ exports.default = async function sign(configuration) {
 };
 
 exports.signingCommand = signingCommand;
+exports.ensureTrustedSigningModule = ensureTrustedSigningModule;
 exports.TIMESTAMP_SERVER = TIMESTAMP_SERVER;
 exports.EXCLUDED_CREDENTIALS = EXCLUDED_CREDENTIALS;

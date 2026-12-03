@@ -616,6 +616,14 @@ async function build() {
       entryPoints: [path.join(projectDir, 'src/preload/preload.ts')],
       outfile: path.join(projectDir, '.vite/build/preload.js'),
     },
+    // The Browser guest's preload, registered on each guest Session by
+    // src/main/browser/guest-session-policy.ts. It keeps a sign-in page's
+    // passkey autofill request from opening the OS dialog (decision 51).
+    {
+      ...esbuildCommon,
+      entryPoints: [path.join(projectDir, 'src/preload/guest-preload.ts')],
+      outfile: path.join(projectDir, '.vite/build/guest-preload.js'),
+    },
     // The conversation-memory embedding worker runs in an Electron
     // utilityProcess, so it is bundled as its own entry next to the main
     // bundle. `@huggingface/transformers` stays external (resolved from

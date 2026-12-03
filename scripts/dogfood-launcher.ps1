@@ -15,6 +15,9 @@ Usage (Windows PowerShell 5.1 or later):
     generate it on each machine. -ShortcutPath <file.lnk> writes it somewhere else.
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\dogfood-launcher.ps1 -DevCommand "<cmd>"
     Runs the launcher directly with <cmd> in place of `npm run dev`, with no shortcut involved.
+  Add -SigningTenant <tenant id> to -CreateShortcut, with access to the release's Trusted Signing
+    account, and the shortcut signs this checkout's electron.exe before the dev server whenever it
+    is unsigned, so Windows offers passkey managers in the Browser pane (scripts/sign-dev-electron.js).
 
 The shortcut runs this script with no mode switch (the launcher), which opens a classic console
 window running this script again with -PinParent (the host). The host pins the launcher, the
@@ -26,10 +29,17 @@ param(
   # Internal. The launcher passes its own PID to the host window it starts; 0 means launcher mode.
   [int] $PinParent = 0,
   # What the host runs once the pin holds.
-  [string] $DevCommand = 'npm run dev'
+  [string] $DevCommand = 'npm run dev',
+  # The Trusted Signing account's tenant id. When set, the host signs an unsigned electron.exe first.
+  [string] $SigningTenant = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($SigningTenant -and $SigningTenant -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
+  throw '-SigningTenant must be a tenant id (a GUID).'
+}
+$signingArgument = if ($SigningTenant) { " -SigningTenant $SigningTenant" } else { '' }
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
 # An explicit classic console host. With the default terminal set to "Let Windows decide", a new
@@ -50,7 +60,7 @@ if ($CreateShortcut) {
   $shell = New-Object -ComObject WScript.Shell
   $shortcut = $shell.CreateShortcut($ShortcutPath)
   $shortcut.TargetPath = $conhostPath
-  $shortcut.Arguments = "`"$powershellPath`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
+  $shortcut.Arguments = "`"$powershellPath`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"$signingArgument"
   $shortcut.WorkingDirectory = $repoRoot
   $shortcut.WindowStyle = 7
   $shortcut.Description = 'npm run dev for this checkout, under a pinned parent PID'
@@ -75,7 +85,7 @@ if ($PinParent -eq 0) {
   }
   $pinEvent = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::ManualReset, ($pinEventPrefix + $PID))
   try {
-    $hostArguments = "`"$powershellPath`" -NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PSCommandPath`" -PinParent $PID -DevCommand `"$DevCommand`""
+    $hostArguments = "`"$powershellPath`" -NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PSCommandPath`" -PinParent $PID -DevCommand `"$DevCommand`"$signingArgument"
     Start-Process -FilePath $conhostPath -ArgumentList $hostArguments -WorkingDirectory $repoRoot
     [void] $pinEvent.WaitOne($pinTimeoutMilliseconds)
   } finally {
@@ -124,4 +134,15 @@ if ($failure) {
 
 $Host.UI.RawUI.WindowTitle = 'Kangentic dev server'
 Write-Host "Pinned: conhost $($consoleHost.ProcessId) records parent $PinParent, and this window holds it open, so Windows will not reuse that PID while the window is open." -ForegroundColor Green
+if ($SigningTenant) {
+  # Windows offers passkey managers only to a signed program. A signed electron.exe costs a header
+  # read; an unsigned one asks for an Azure sign-in. The script prints its own line when signing
+  # fails, and its exit code is ignored, so a failure never stops the dev server. The catch covers
+  # only a node that cannot start.
+  try {
+    & node (Join-Path $repoRoot 'scripts\sign-dev-electron.js') --tenant $SigningTenant
+  } catch {
+    Write-Host "Could not run the electron.exe signing step: $($_.Exception.Message)" -ForegroundColor Yellow
+  }
+}
 Invoke-Expression $DevCommand

@@ -35,6 +35,7 @@ interface FakeWindow {
         handler: (contents: unknown, permission: string, callback: (granted: boolean) => void) => void,
       ) => void;
       setPermissionCheckHandler: (handler: (contents: unknown, permission: string) => boolean) => void;
+      registerPreloadScript: (script: { type: string; id?: string; filePath: string }) => string;
       on: (event: string, handler: (...args: unknown[]) => void) => void;
     };
     loadURL: (url: string) => Promise<void>;
@@ -71,6 +72,7 @@ vi.mock('electron', () => ({
             setUserAgent: vi.fn(),
             setPermissionRequestHandler: vi.fn(),
             setPermissionCheckHandler: vi.fn(),
+            registerPreloadScript: vi.fn(() => 'kangentic-guest-passkey'),
             on: vi.fn(),
           },
           loadURL: vi.fn(async () => {
@@ -386,6 +388,20 @@ describe('openLane', () => {
       vi.mocked(guest.session.setPermissionRequestHandler).mock.invocationCallOrder[0],
       'the policy must be in place before the page loads, or its first request meets the default',
     ).toBeLessThan(vi.mocked(guest.loadURL).mock.invocationCallOrder[0]);
+  });
+
+  // The guest preload silences a sign-in page's passkey autofill request, which asks as the page
+  // loads (decision 51). A lane never reaches web-contents-created's webview branch either.
+  it('registers the guest preload on its session before its first load', async () => {
+    await openLane(input());
+    const guest = created[0].window.webContents;
+    const register = vi.mocked(guest.session.registerPreloadScript);
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(register.mock.calls[0][0]).toMatchObject({ type: 'frame', id: 'kangentic-guest-passkey' });
+    expect(register.mock.calls[0][0].filePath).toMatch(/guest-preload\.js$/);
+    expect(register.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(guest.loadURL).mock.invocationCallOrder[0]);
+    // In every frame, as in the pane: a same-origin iframe's request otherwise reaches Windows.
+    expect(created[0].options.webPreferences).toMatchObject({ sandbox: true, nodeIntegration: false, nodeIntegrationInSubFrames: true });
   });
 
   it('routes its downloads through the download policy instead of a native save dialog', async () => {
