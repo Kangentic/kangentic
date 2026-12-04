@@ -930,6 +930,8 @@ describe('project delete and open steps', () => {
       '../../src/main/ipc/helpers/tool-breakdown-repair': () => ({
         repairToolBreakdownDurations: vi.fn(() => harness.repairToolBreakdown()),
       }),
+      // The title pass reads trackers over a real database, which the fake one here cannot serve.
+      '../../src/main/issue-links/issue-link-refresh': () => ({ refreshIssueLinkTitles: vi.fn(async () => []) }),
       '../../src/main/db/repositories/swimlane-repository': () => ({ SwimlaneRepository: class { list = () => []; } }),
       '../../src/main/db/repositories/task-repository': () => ({
         TaskRepository: class {

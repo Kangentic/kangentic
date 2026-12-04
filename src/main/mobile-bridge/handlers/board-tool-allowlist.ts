@@ -90,6 +90,11 @@ export const MOBILE_EXCLUDED_BOARD_TOOLS: ReadonlySet<string> = new Set([
   // An agent moving its OWN session to another account: it acts on the caller's task, which a
   // phone call has none of. A person switches accounts in Settings > Accounts.
   'switch_account',
+  // Linking a task to its tracker issue is a manual step in the edit form or an agent's call
+  // (#1089). Nothing on a phone offers it, and a phone cannot ask a tracker whether the issue
+  // exists, so there is no surface to give it. Excluded rather than classified, so the name
+  // stays out of the published protocol tuples and needs no protocol release.
+  'link_issue',
   // A column's automations are board CONFIGURATION, the same class as
   // create_column / delete_column above, and `run_automation` is a bare
   // execute verb on top of it. Two separate reasons to keep both off this

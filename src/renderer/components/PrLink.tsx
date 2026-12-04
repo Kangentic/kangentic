@@ -81,8 +81,9 @@ export function PrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, var
     ? (prNumber != null ? `#${prNumber}` : t`PR`)
     : (prNumber != null ? t`PR #${prNumber}` : t`PR`);
   return (
-    // On the card the label is the pill's name, so the tip is not read again.
-    <Tooltip label={openTip.label} detail={openTip.detail} rows={opener.rows} describe={isCard ? false : undefined}>
+    // On the card the label is the pill's aria-label, so the tip does not read it again, and the
+    // state and readiness detail still reach a screen reader.
+    <Tooltip label={openTip.label} detail={openTip.detail} rows={opener.rows}>
       <Pill
         shape="square"
         size={isCard ? 'card' : 'xs'}
