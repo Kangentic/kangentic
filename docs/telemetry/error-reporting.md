@@ -1850,10 +1850,13 @@ in one Sentry org, one triage surface.
   - `head_tail`: the head with characters lost from its front.
   - `line_piece`: a piece of the line after the head, as when the line reached the shell in two
     pieces.
+  - `prelude`: a piece of the clear prelude ahead of the head (`Clear-Host; `), as when the line
+    lost its front inside `Clear-Host`.
   - `other`: none of the line's text.
 
   A term found after the head reads `line_piece` before a term that ends the head reads
-  `head_tail`, since a split can start a piece at any byte. Only a local spawn keeps its typed line,
+  `head_tail`, since a split can start a piece at any byte. It reads `line_piece` before `prelude`
+  too, since a short piece such as `e` is in both. Only a local spawn keeps its typed line,
   so a launch on an SSH host and a launch through a launcher file send no `unrecognized_term`.
   Neither does a term Windows PowerShell 5.1 wraps across two lines, which the one-line match
   cannot read.
@@ -1869,6 +1872,17 @@ in one Sentry org, one triage surface.
   "cannot find the path" (`no_such_file`) for a quoted head whose folder is missing too. When only
   the file is missing it is `command_not_found`, and the term it quotes keeps the typed double
   quotes, which the comparison strips.
+
+  The 0.67.0 events (2026-12-03) answered the first part. The head detection found was gone
+  (`command_head: missing`, `command_head_since_detection: changed`) and PowerShell refused that
+  exact head (`unrecognized_term: head`). Claude Code's native installer had updated itself 3.5 h
+  earlier while the app ran on an 8-hour-old detection, and the retry 35 s later read the same
+  cached detection and typed the same path. A start now detects again when the found file changed
+  on disk ([Shells and paths](../platforms/shells-and-paths.md)). The 0.69.0 event (2026-12-04) is
+  another shape: the head was present, `command_head_since_detection` read `unknown`, and the term
+  was in no part of the line the classifier then searched (`other`), and the retry 3 s later
+  recovered. A loss inside `Clear-Host` fits that, but the classifier never searched the prelude,
+  so `prelude` was added to tell it apart on the next event.
 
   A shell refusing the line, an agent that started and left, and an agent waiting at a screen need
   different fixes, and every bash launch of Sentry DESKTOP-2J read `unknown`. A class that names a
@@ -2098,7 +2112,10 @@ in one Sentry org, one triage surface.
   size and modified time. A link repointed at another version reads `changed`, and so does a file
   replaced or rewritten. A path that no longer resolves reads `changed` too, and `missing` on
   `command_head`. It reads `unknown` where detection recorded nothing for the path: a sibling shim
-  swapped in on Windows, a bare name, a WSL shell.
+  swapped in on Windows, a bare name, a WSL shell. A spawn now detects again when its cached path
+  reads `changed`, and that re-detection records the new file, so a report for a launch after it
+  compares against the new record. A `changed` report is then a file replaced between the spawn's
+  detection and the report.
 
   `agent_process` says whether the shell still had an agent under it when the launch was ended:
   `present` is a CLI that ran and stayed silent past the abandon bound, `absent` a command that had

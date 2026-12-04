@@ -1044,6 +1044,27 @@ describe('reportSessionLaunchFailure', () => {
       expect(unrecognizedTermOf(POWERSHELL_TERM('agent'), 'Clear-Host; & "C:\\Users\\dev\\agent\\claude.exe" --x')).toBe('other');
     });
 
+    // Sentry DESKTOP-3Q on 0.69.0 read `other` with the head present. A front loss
+    // inside `Clear-Host` names what is left of that word, then runs the head, and
+    // only the prelude holds that text, which the classifier never searched.
+    // The captured head, head tail and line piece cases are the `it.each` above.
+    it('reads a piece of the clear prelude as prelude, and still reads a head tail and a line piece as before', () => {
+      const typedLine = 'Clear-Host; & "C:\\Users\\dev\\agent\\claude.exe" --permission-mode auto';
+      expect(unrecognizedTermOf(POWERSHELL_TERM('ear-Host'), typedLine)).toBe('prelude');
+      expect(unrecognizedTermOf(POWERSHELL_TERM('Clear-Host'), typedLine)).toBe('prelude');
+      expect(launchOutputDetailTags(POWERSHELL_TERM('ear-Host'), 'command_not_found', undefined, typedLine)).toEqual({ unrecognized_term: 'prelude' });
+
+      expect(unrecognizedTermOf(POWERSHELL_TERM('auto'), typedLine)).toBe('line_piece');
+      // `e` is in `Clear-Host` too; a piece after the head is still read first.
+      expect(unrecognizedTermOf(POWERSHELL_TERM('e'), typedLine)).toBe('line_piece');
+      const bareHeadLine = 'Clear-Host; & C:\\Users\\dev\\agent\\claude.exe --x';
+      expect(unrecognizedTermOf(POWERSHELL_TERM('Users\\dev\\agent\\claude.exe'), bareHeadLine)).toBe('head_tail');
+    });
+
+    it('reads a prelude piece when the line\'s double-quoted head never closes', () => {
+      expect(unrecognizedTermOf(POWERSHELL_TERM('ear-Host'), 'Clear-Host; & "C:\\Users\\dev\\agent\\claude.exe --x')).toBe('prelude');
+    });
+
     // A shell profile that names a missing tool prints the same sentence ahead of the launch.
     // The newest line that decides the class wins, even when it quotes no term at all.
     it('reads the term off the newest line that decides the class, never an older one', () => {

@@ -414,6 +414,14 @@ export class ClaudeAdapter implements AgentAdapter {
   private readonly detector = new ClaudeDetector();
   private readonly commandBuilder = new CommandBuilder();
 
+  constructor() {
+    // Claude's native installer replaces the binary at the same path, so the
+    // `--help` bits kept for that path describe the old CLI once it changed.
+    this.detector.onCliReplaced((cliPath) => {
+      if (this.staticCapabilitiesCache?.cliPath === cliPath) this.staticCapabilitiesCache = null;
+    });
+  }
+
   async detect(overridePath?: string | null, options?: DetectOptions): Promise<AgentInfo> {
     return this.detector.detect(overridePath, options);
   }
@@ -434,7 +442,8 @@ export class ClaudeAdapter implements AgentAdapter {
   // rescan (a model dropdown opening) so a newly shipped model surfaces without
   // a restart. The static `--help` bits are handled by invalidateDetectionCache,
   // which listAgents already calls on a forced refresh (it nulls this cache), so
-  // they re-probe under force without any extra branch here.
+  // they re-probe under force without any extra branch here. The constructor's
+  // `onCliReplaced` listener also nulls it when the CLI at its path changed on disk.
   async discoverCapabilities(cliPath: string, forceRefresh = false): Promise<AgentCapabilities> {
     let staticCapabilities: AgentCapabilities;
     if (this.staticCapabilitiesCache && this.staticCapabilitiesCache.cliPath === cliPath) {

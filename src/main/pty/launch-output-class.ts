@@ -508,14 +508,18 @@ function otherFromOfLaunch(rawScrollback: string): { otherFrom: OtherFrom; launc
  * - `head_tail`: the head with characters lost from its front.
  * - `line_piece`: a piece of the line after the head, as when the line reached
  *   the shell split in two.
+ * - `prelude`: a piece of the clear prelude ahead of the head, as when the line
+ *   lost its front inside `Clear-Host`.
  * - `other`: none of the line's text.
  *
  * Measured on PowerShell 7.7 and 5.1: the line quotes every head, and a front
  * loss that cuts into the quote leaves one open, so PowerShell waits at `>>` or
  * prints a ParserError and names no term. A loss inside `Clear-Host` names that
- * word and then runs the head anyway. So `head_tail` takes an unquoted head.
+ * word and then runs the head anyway. So `head_tail` takes an unquoted head, and
+ * `prelude` names the loss that leaves the head to run (DESKTOP-3Q on 0.69.0 read
+ * `other` with the head present, which this word can now tell apart).
  */
-export type UnrecognizedTerm = 'head' | 'head_tail' | 'line_piece' | 'other';
+export type UnrecognizedTerm = 'head' | 'head_tail' | 'line_piece' | 'prelude' | 'other';
 
 /** The clear preludes a PowerShell or cmd line opens with (`buildSpawnClearPrelude`). */
 const WINDOWS_CLEAR_PRELUDES: readonly string[] = [buildSpawnClearPrelude('powershell'), buildSpawnClearPrelude('cmd.exe')];
@@ -572,9 +576,12 @@ export function unrecognizedTermOf(rawScrollback: string, typedLine: string | nu
   if (!term) return null;
   const head = typedLineHeadOf(typedLine);
   if (head && term === head.text) return 'head';
-  // Found after the head before read as its tail: a split can start a piece at
-  // any byte, so a short piece (`e` of `--permission-mode`) may also end the head.
-  if (typedLine.indexOf(term, head?.end ?? 0) !== -1) return 'line_piece';
+  const prelude = WINDOWS_CLEAR_PRELUDES.find((candidate) => typedLine.startsWith(candidate)) ?? '';
+  // Found after the head before read as its tail or the prelude: a split can
+  // start a piece at any byte, so a short piece (`e` of `--permission-mode`) may
+  // also end the head, and the prelude holds `e` as well.
+  if (typedLine.indexOf(term, head?.end ?? prelude.length) !== -1) return 'line_piece';
+  if (prelude.includes(term)) return 'prelude';
   return head && head.text.endsWith(term) ? 'head_tail' : 'other';
 }
 
