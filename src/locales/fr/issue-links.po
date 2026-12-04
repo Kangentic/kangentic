@@ -1,0 +1,77 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-03 22:57-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: fr\n"
+
+#: src/renderer/components/issue-links/IssueChip.tsx
+msgid "{count, plural, one {# issue} other {# issues}}"
+msgstr ""
+
+#. placeholder {0}: describeIpcError(error)
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Couldn't look up the issue. {0}"
+msgstr ""
+
+#: src/renderer/components/issue-links/IssueChip.tsx
+msgid "Edit issues"
+msgstr ""
+
+#: src/renderer/components/issue-links/IssueChip.tsx
+#: src/renderer/components/issue-links/IssueKebabItems.tsx
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Issues"
+msgstr ""
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Link an issue"
+msgstr ""
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Link issue"
+msgstr ""
+
+#: src/renderer/components/issue-links/IssueKebabItems.tsx
+msgid "Link issue..."
+msgstr ""
+
+#: src/renderer/components/issue-links/IssueChip.tsx
+#: src/renderer/components/issue-links/IssueKebabItems.tsx
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Open issue {displayId}"
+msgstr ""
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Paste an issue link, or type #n"
+msgstr ""
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Paste an issue's link, or type #n for an issue in this repository."
+msgstr ""
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Remove issue"
+msgstr ""
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "That is a pull request. Link it from the Pull request field."
+msgstr ""
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue."
+msgstr ""
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "That issue was not found."
+msgstr ""
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link."
+msgstr ""
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Title not looked up yet"
+msgstr ""

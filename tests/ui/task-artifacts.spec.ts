@@ -182,7 +182,7 @@ test.describe('Artifacts on a board card', () => {
 
     await test.step('one artifact shows its name and opens it on a click, not the task', async () => {
       await expect(one).toContainText('My File');
-      // Only a count steps down; one artifact's name just cuts off.
+      // There are no count steps any more: one artifact's name just cuts off.
       await expect(one).not.toHaveAttribute('data-count-step');
       // Its tip names it and where it goes, and says what a click does.
       await expect(one).toHaveAccessibleDescription(/My File, Figma/);
@@ -201,16 +201,20 @@ test.describe('Artifacts on a board card', () => {
     const page = await openBoard({ tasks: [{ id: 'task-many', title: 'Many links', lane: 'To Do', artifacts: [FIGMA, MIRO, WIKI] }] });
     const many = chip(page, 'task-many');
 
-    await test.step('alone, a count fills the row', async () => {
+    await test.step('alone, the stacked pill fills the row less its sheet', async () => {
       // It stopped after its name and left the rest of the row empty.
       await expect(many).toBeVisible();
       const measured = await measureLinkRow(page, 'task-many');
-      expect(measured.chip / measured.row).toBeGreaterThan(0.98);
+      // The stacked wrapper keeps 4px for its sheet, so the pill ends just short of the edge.
+      expect(measured.chip / measured.row).toBeGreaterThan(0.95);
     });
 
-    await test.step('several artifacts show a count; a click opens a menu that is not inside the card, and Escape closes it', async () => {
-      // innerText: the number the chip falls back to is in the DOM, hidden.
-      await expect(many).toHaveText('3 artifacts', { useInnerText: true });
+    await test.step('several artifacts show one stacked pill with the first name and no count; a click opens a menu that is not inside the card, and Escape closes it', async () => {
+      await expect(many).toHaveText('My File');
+      await expect(card(page, 'task-many').locator('[data-stacked-pill]')).toHaveCount(1);
+      await expect(many).toHaveAttribute('data-artifact-count', '3');
+      await expect(many).not.toContainText('3');
+      await expect(many).toHaveAccessibleDescription('3 artifacts');
 
       await many.click();
       await expect(menu(page)).toBeVisible();
@@ -292,42 +296,50 @@ test.describe('Artifacts on a board card', () => {
     await expect(card(page, 'task-none').getByTestId('task-card-artifacts')).toHaveCount(0);
   });
 
-  /** The count's chip beside a PR pill: named, one line tall, inside the card, and stepped to the column width. */
-  async function expectCountStaysOneLine(page: Page, columnWidth: 'narrow' | 'default'): Promise<void> {
-    // At Narrow the pill and "3 artifacts" do not both fit, and the label
-    // wrapped to two lines inside the chip, taller than the pill beside it.
+  /** The stacked artifacts pill beside a PR pill: one line, the first name and no count, inside the card, and clear of the PR. */
+  async function expectStackedPillBesidePr(page: Page): Promise<void> {
     const many = chip(page, 'task-pr');
     await expect(many).toBeVisible();
-    // Whatever it shows, it is still named for a screen reader.
-    await expect(many).toHaveAccessibleName('3 artifacts');
-    // The chevron says the chip opens a menu, so it comes back beside the
-    // number at Narrow rather than leaving with the word. Asserted first, so
-    // the reads below wait for the step to settle.
-    await expect(many).toHaveAttribute('data-count-step', columnWidth === 'narrow' ? 'number-chevron' : 'full');
+    // Several artifacts show the first one's name. The old "3 artifacts" count and its steps are gone.
+    await expect(many).toHaveText('My File');
+    await expect(many).not.toHaveAttribute('data-count-step');
+    await expect(many).toHaveAccessibleDescription('3 artifacts');
+    await expect(card(page, 'task-pr').locator('[data-stacked-pill]')).toHaveCount(1);
 
     const measured = await page.evaluate(() => {
       const cardElement = document.querySelector('[data-task-id="task-pr"]') as HTMLElement;
       const pill = cardElement.querySelector('[data-testid="task-card-pr-link"]') as HTMLElement;
       const chipElement = cardElement.querySelector('[data-testid="task-card-artifacts"]') as HTMLElement;
+      const rowElement = cardElement.querySelector('[data-testid="task-card-links"]') as HTMLElement;
       const pillBox = pill.getBoundingClientRect();
       const chipBox = chipElement.getBoundingClientRect();
       return {
         pillHeight: pillBox.height,
         chipHeight: chipBox.height,
         chipRight: chipBox.right,
+        pillLeft: pillBox.left,
+        pillRight: pillBox.right,
+        rowRight: rowElement.getBoundingClientRect().right,
         cardRight: cardElement.getBoundingClientRect().right,
-        clipped: chipElement.scrollWidth > chipElement.clientWidth + 1,
-        shown: chipElement.innerText.trim(),
+        pillClipped: pill.scrollWidth > pill.clientWidth + 1,
+        pillText: pill.innerText.trim(),
       };
     });
-    expect(Math.abs(measured.chipHeight - measured.pillHeight)).toBeLessThan(2);
+    expect(Math.abs(measured.chipHeight - measured.pillHeight)).toBeLessThan(3);
+    expect(measured.chipHeight).toBeGreaterThan(20);
+    expect(measured.chipHeight).toBeLessThan(25);
     expect(measured.chipRight).toBeLessThanOrEqual(measured.cardRight);
-    expect(measured.clipped).toBe(false);
-    // The word shows where there is room for it, and the number where there is not.
-    expect(measured.shown).toBe(columnWidth === 'narrow' ? '3' : '3 artifacts');
+    // The PR ends on the row's right edge and keeps its whole label, "#1071" with no "PR" word.
+    expect(Math.abs(measured.pillRight - measured.rowRight)).toBeLessThan(2.5);
+    expect(measured.pillClipped).toBe(false);
+    expect(measured.pillText).toBe('#1071');
+    // The stack's sheet and the row's 6px gap sit between the two: about 10px, never overlapping.
+    const between = measured.pillLeft - measured.chipRight;
+    expect(between).toBeGreaterThan(6);
+    expect(between).toBeLessThan(14);
   }
 
-  /** The link row's box and its two pills' widths, read in one pass. */
+  /** The link row's box and its pills' widths, read in one pass. */
   async function measureLinkRow(page: Page, taskId: string) {
     return page.evaluate((id) => {
       const cardElement = document.querySelector(`[data-task-id="${id}"]`) as HTMLElement;
@@ -339,92 +351,53 @@ test.describe('Artifacts on a board card', () => {
         gap: parseFloat(getComputedStyle(row).columnGap) || 0,
         chip: chipElement.getBoundingClientRect().width,
         pill: pill ? pill.getBoundingClientRect().width : 0,
-        pillClipped: pill ? pill.scrollWidth > pill.clientWidth + 1 : false,
         pillNatural: pill ? pill.scrollWidth : 0,
       };
     }, taskId);
   }
 
-  // One page for the Narrow card with a PR pill and three artifacts. The hover is last, so the
-  // measurements read a card the pointer has not touched.
-  test('beside a PR pill at Narrow, the count stays one line, the PR keeps its label, and hovering the count shows its label', async () => {
-    test.setTimeout(30_000);
-    const page = await openBoard({
-      tasks: [{ id: 'task-pr', title: 'Pill and chip', lane: 'To Do', artifacts: [FIGMA, MIRO, WIKI], prNumber: 1071 }],
-      config: { columnWidth: 'narrow' },
+  // One page per column width: the stacked pill and the PR share one row at each, and the PR keeps its label.
+  for (const columnWidth of ['narrow', 'default'] as const) {
+    test(`beside a PR pill at ${columnWidth} width, the stacked artifacts pill stays one line and the PR keeps its label`, async () => {
+      test.setTimeout(30_000);
+      const page = await openBoard({
+        tasks: [{ id: 'task-pr', title: 'Pill and chip', lane: 'To Do', artifacts: [FIGMA, MIRO, WIKI], prNumber: 1071 }],
+        config: { columnWidth },
+      });
+      await expectStackedPillBesidePr(page);
     });
+  }
 
-    await test.step('beside a PR pill at narrow width, the count stays one line inside the card', async () => {
-      await expectCountStaysOneLine(page, 'narrow');
-    });
-
-    await test.step('beside a PR pill at Narrow, the PR keeps its label and the count takes the rest', async () => {
-      // Half a Narrow card is narrower than "PR #1071", so 50/50 would cut the PR's label.
-      const measured = await measureLinkRow(page, 'task-pr');
-      expect(measured.pillClipped).toBe(false);
-      expect(measured.pill).toBeGreaterThan(measured.chip);
-      expect(Math.abs((measured.pill + measured.gap + measured.chip) / measured.row - 1)).toBeLessThan(0.02);
-    });
-
-    await test.step('hovering the count shows its label once a step has hidden the word', async () => {
-      const narrowChip = chip(page, 'task-pr');
-      await expect(narrowChip).toHaveAttribute('data-count-step', 'number-chevron');
-      await narrowChip.hover();
-      await expect(page.locator('[role="tooltip"]')).toHaveText('3 artifacts', { timeout: 5000 });
-    });
-  });
-
-  // One page for the default-width card with a PR pill and three artifacts, hover last.
-  test('beside a PR pill at default width, the count stays one line, shares the row 50/50, and shows no tip while the word shows', async () => {
+  test('hovering the stacked artifacts pill names how many artifacts it stands for', async () => {
     test.setTimeout(30_000);
     const page = await openBoard({
       tasks: [{ id: 'task-pr', title: 'Pill and chip', lane: 'To Do', artifacts: [FIGMA, MIRO, WIKI], prNumber: 1071 }],
       config: { columnWidth: 'default' },
     });
-
-    await test.step('beside a PR pill at default width, the count stays one line inside the card', async () => {
-      await expectCountStaysOneLine(page, 'default');
-    });
-
-    await test.step('beside a PR pill, a count shares the row 50/50', async () => {
-      await expect(chip(page, 'task-pr')).toBeVisible();
-      const measured = await measureLinkRow(page, 'task-pr');
-      expect(Math.abs(measured.chip / measured.pill - 1)).toBeLessThan(0.05);
-      expect(Math.abs((measured.pill + measured.gap + measured.chip) / measured.row - 1)).toBeLessThan(0.02);
-      // Stretched pills start their content at the left, not the middle.
-      const justify = await page.evaluate(() => {
-        const cardElement = document.querySelector('[data-task-id="task-pr"]') as HTMLElement;
-        const read = (testId: string) => getComputedStyle(cardElement.querySelector(`[data-testid="${testId}"]`) as HTMLElement).justifyContent;
-        return { pill: read('task-card-pr-link'), chip: read('task-card-artifacts') };
-      });
-      // Chromium reports `justify-start` as "flow-start", the spec's "flex-start" elsewhere.
-      expect(justify.pill).toMatch(/^(flex|flow)-start$/);
-      expect(justify.chip).toMatch(/^(flex|flow)-start$/);
-    });
-
-    await test.step('hovering the count shows nothing while the word shows', async () => {
-      const wideChip = chip(page, 'task-pr');
-      await expect(wideChip).toHaveAttribute('data-count-step', 'full');
-      await wideChip.hover();
-      // Intentional fixed wait: a tip that never opens cannot be polled for. 1000ms is
-      // well past the 400ms dwell, so a tip that would open has opened.
-      await page.waitForTimeout(1000);
-      await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
-    });
+    await chip(page, 'task-pr').hover();
+    await expect(page.locator('[role="tooltip"]')).toContainText('3 artifacts', { timeout: 5000 });
   });
 
-  test('beside a PR pill at the Fill floor, the count gives up the chevron and keeps the number', async () => {
+  test('beside a PR pill at the Fill floor, the stacked artifacts pill keeps one line and the first name', async () => {
     // 10 columns at 900px wide: Fill cannot share the row, so each sits at its 200px floor.
     const page = await openBoard({
-      tasks: [{ id: 'task-floor', title: 'Floor', lane: 'To Do', artifacts: [FIGMA, MIRO, WIKI], prNumber: 1071 }],
+      tasks: [{ id: 'task-pr', title: 'Floor', lane: 'To Do', artifacts: [FIGMA, MIRO, WIKI], prNumber: 1071 }],
       config: { columnWidth: 'fill' },
       viewport: { width: 900, height: 700 },
     });
-    const many = chip(page, 'task-floor');
-    await expect(many).toHaveAttribute('data-count-step', 'number');
-    await expect(many).toHaveText('3', { useInnerText: true });
-    await expect(many.locator('.lucide-chevron-down')).toBeHidden();
-    await expect(many).toHaveAccessibleName('3 artifacts');
+    const many = chip(page, 'task-pr');
+    await expect(many).toBeVisible();
+    await expect(many).not.toHaveAttribute('data-count-step');
+    await expect(many).not.toContainText('3');
+    await expect(many).toHaveAccessibleDescription('3 artifacts');
+    const heights = await page.evaluate(() => {
+      const cardElement = document.querySelector('[data-task-id="task-pr"]') as HTMLElement;
+      return {
+        chip: (cardElement.querySelector('[data-testid="task-card-artifacts"]') as HTMLElement).getBoundingClientRect().height,
+        pill: (cardElement.querySelector('[data-testid="task-card-pr-link"]') as HTMLElement).getBoundingClientRect().height,
+      };
+    });
+    expect(Math.abs(heights.chip - heights.pill)).toBeLessThan(3);
   });
 
   test('beside a PR pill, one artifact takes the rest and the PR keeps its own width', async () => {
@@ -504,7 +477,9 @@ test.describe('Editing artifacts', () => {
 
     await dialog(page).getByRole('button', { name: 'Save' }).click();
 
-    await expect(chip(page, 'task-edit')).toHaveText('2 artifacts', { useInnerText: true });
+    // Two artifacts show one stacked pill with the first name ("Filter chips") and no count.
+    await expect(chip(page, 'task-edit')).toHaveText('Filter chips');
+    await expect(chip(page, 'task-edit')).toHaveAttribute('data-artifact-count', '2');
     await chip(page, 'task-edit').click();
     await expect(menuRows(page)).toHaveCount(2);
     await expect(menuRows(page).nth(0)).toContainText('Filter chips');

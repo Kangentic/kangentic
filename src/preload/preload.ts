@@ -155,6 +155,7 @@ const api: ElectronAPI = {
     updateFromBase: (input, projectId) => ipcRenderer.invoke(IPC.TASK_UPDATE_FROM_BASE, input, projectId),
     setRuntimeOverride: (input, projectId) => ipcRenderer.invoke(IPC.TASK_SET_RUNTIME_OVERRIDE, input, projectId),
     resolvePr: (taskId, projectId) => ipcRenderer.invoke(IPC.TASK_RESOLVE_PR, taskId, projectId),
+    resolveIssueLink: (text, projectId) => ipcRenderer.invoke(IPC.TASK_RESOLVE_ISSUE_LINK, text, projectId),
     listPrChecks: (taskId, projectId) => ipcRenderer.invoke(IPC.TASK_PR_CHECKS, taskId, projectId),
     sendPrChecks: (taskId, projectId) => ipcRenderer.invoke(IPC.TASK_PR_SEND_CHECKS, taskId, projectId),
     sendChangesComment: (taskId, input, projectId) => ipcRenderer.invoke(IPC.TASK_CHANGES_COMMENT, taskId, input, projectId),
@@ -737,6 +738,7 @@ const api: ElectronAPI = {
       ipcRenderer.send(IPC.TRACK_RENDERER_ERROR, message, context),
     trackFeatureUsed: (feature: string) =>
       ipcRenderer.send(IPC.TRACK_FEATURE_USED, feature),
+    getClientId: () => ipcRenderer.invoke(IPC.ANALYTICS_GET_CLIENT_ID),
     // Appended to additionalArguments by main only when Sentry actually
     // initialized there (isErrorReportingActive), so the renderer-side
     // Sentry.init() follows main's single decision.

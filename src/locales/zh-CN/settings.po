@@ -406,10 +406,6 @@ msgstr "动画"
 msgid "Anonymous analytics and data collection policy"
 msgstr "匿名分析和数据收集政策"
 
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Anonymous analytics only. No personal data collected."
-msgstr "仅收集匿名分析数据，不收集个人数据。"
-
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 msgid "API key (optional)"
 msgstr "API 密钥（可选）"
@@ -424,8 +420,8 @@ msgid "App icon badge"
 msgstr "应用图标徽章"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "App launches, platform, and architecture"
-msgstr "应用启动、平台和架构"
+msgid "App launches, operating system and version, architecture, and app language"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 msgid "Appearance"
@@ -460,6 +456,10 @@ msgstr "适用于报告用量的智能体。"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
 msgstr "检测到 kangentic.json 更改时立即应用，不再询问确认。"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Artifacts"
+msgstr "产物"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Ask us anything about what Kangentic collects."
@@ -881,6 +881,10 @@ msgstr "将「{loginCommand}」复制到剪贴板"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Copy files"
 msgstr "复制文件"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Copy install id"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Copy pairing link"
@@ -1558,6 +1562,10 @@ msgstr "检查桥接"
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "安装需要登录的智能体后，其账户将显示在此处。"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Install id"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Install new versions on their own while no agent is working."
@@ -1566,6 +1574,10 @@ msgstr "无智能体工作时自动安装新版本。"
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "安装应用、配对手机和推送通知。"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Issues"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2282,6 +2294,7 @@ msgstr "项目默认值"
 msgid "Project location"
 msgstr "项目位置"
 
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Pull requests"
 msgstr "拉取请求"
@@ -2297,6 +2310,10 @@ msgstr "按住说话及其他听写快捷键。"
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Questions"
 msgstr "疑问"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Quote it to ask us to delete your data."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Rate limits"
@@ -2653,8 +2670,8 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "用量达 100% 的会话将在列表中的下一个账户上继续。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping anonymous analytics."
-msgstr "设置环境变量 <0>KANGENTIC_TELEMETRY=0</0> 可禁用所有遥测（分析和错误报告）。设置 <1>KANGENTIC_ERROR_REPORTING=0</1> 则只禁用错误报告，保留匿名分析。"
+msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
+msgstr ""
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 msgid "Setting not saved"
@@ -2695,12 +2712,24 @@ msgid "Show each task's #N number on its card"
 msgstr "在卡片上显示每个任务的 #N 编号"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's artifact links on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Show each task's labels on its card"
 msgstr "在卡片上显示每个任务的标签"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's linked issues on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Show each task's priority meter on its card"
 msgstr "在卡片上显示每个任务的优先级条"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's pull request on its card"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Show the status bar at the bottom of the window"
@@ -3259,12 +3288,16 @@ msgid "Usage"
 msgstr "使用情况"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage analytics are powered by Aptabase, a privacy-first platform. No cookies. IP addresses are used for geographic lookup only, then discarded. A single anonymous, non-reversible install id counts unique installs; it contains no personal data. GDPR-compliant by design."
-msgstr "使用情况分析由注重隐私的平台 Aptabase 提供。不使用 Cookie。IP 地址仅用于地理位置查询，随后即丢弃。一个匿名、不可逆的安装 ID 用于统计唯一安装数，不包含任何个人数据。设计上符合 GDPR。"
+msgid "Usage analytics go to Aptabase and to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Usage bar and percentage"
 msgstr "用量条和百分比"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Usage counts with an anonymous install id. Never your content."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Use {TERMINAL_FONT_SIZE_MIN} to {TERMINAL_FONT_SIZE_MAX}."
@@ -3298,8 +3331,8 @@ msgid "Username"
 msgstr "用户名"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usernames, emails, or any personally identifiable information"
-msgstr "用户名、电子邮件或任何个人身份信息"
+msgid "Usernames, emails, or account names"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Vector search is unavailable - showing keyword matches. ({vecError})"

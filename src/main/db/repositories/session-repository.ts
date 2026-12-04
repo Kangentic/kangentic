@@ -30,6 +30,12 @@ export interface StoredTurnPosition {
   agentSessionId: string;
   byteOffset: number;
   startedAt: string;
+  /**
+   * The turn is a fresh spawn's first, anchored at byte 0 of the conversation
+   * Kangentic opened (`TranscriptAnchor.opensConversation`). Kept across a
+   * restart so the carried read still leaves the opening prompt out.
+   */
+  opensConversation?: true;
 }
 
 /**
@@ -56,11 +62,14 @@ function parseStoredObject(raw: string | null | undefined): Record<string, unkno
 }
 
 function storedTurnPositionFrom(candidate: Record<string, unknown>): StoredTurnPosition | null {
-  const { agentSessionId, byteOffset, startedAt } = candidate;
+  const { agentSessionId, byteOffset, startedAt, opensConversation } = candidate;
   if (typeof agentSessionId !== 'string' || agentSessionId === '') return null;
   if (typeof byteOffset !== 'number' || !Number.isInteger(byteOffset) || byteOffset < 0) return null;
   if (typeof startedAt !== 'string' || Number.isNaN(Date.parse(startedAt))) return null;
-  return { agentSessionId, byteOffset, startedAt };
+  if (opensConversation !== true) return { agentSessionId, byteOffset, startedAt };
+  // The opening flag means byte 0; anywhere else no reader could honor it, so the value reads as none.
+  if (byteOffset !== 0) return null;
+  return { agentSessionId, byteOffset, startedAt, opensConversation };
 }
 
 function isNonEmptyStringList(value: unknown): value is string[] {
@@ -376,9 +385,9 @@ export class SessionRepository {
 
   /**
    * Record where the session's open turn began, or clear it (null) when its
-   * turn end took it. A no-op for an id with no row (a Command Terminal), and
-   * for a value the row already holds (a turn end after a seeded turn clears
-   * a column that is already NULL).
+   * turn end took it. A no-op for an id with no row (a Command Terminal, or a
+   * fresh spawn whose record is not written yet, which announces its seeded
+   * turn again once it is), and for a value the row already holds.
    */
   setOpenTurn(id: string, position: StoredTurnPosition | null): void {
     const value = position ? JSON.stringify(position) : null;
@@ -388,7 +397,10 @@ export class SessionRepository {
   /**
    * Hand a recovery resume's new record the turn the restart cut off: the old
    * record's own carried turn when it still holds one (it began earlier, so a
-   * read from it covers the later turn too), else its open turn. The old
+   * read from it covers the later turn too), else its open turn. A carried
+   * turn from another conversation than the open turn gives way to the open
+   * turn: the old record started fresh, so no later read can use the earlier
+   * conversation's position, and its own first turn would be lost. The old
    * record keeps neither, so nothing carries it twice. Returns what was
    * carried, or null when the old record had no turn to carry or the new
    * record has no row, in which case the old record is left as it was.
@@ -398,8 +410,11 @@ export class SessionRepository {
       const fromRow = this.db.prepare('SELECT open_turn, carried_owner_turn FROM sessions WHERE id = ?')
         .get(fromRecordId) as { open_turn: string | null; carried_owner_turn: string | null } | undefined;
       if (!fromRow) return null;
-      const earlierCarriedTurn = parseCarriedOwnerTurn(fromRow.carried_owner_turn);
       const openTurn = parseStoredTurnPosition(fromRow.open_turn);
+      const parsedCarriedTurn = parseCarriedOwnerTurn(fromRow.carried_owner_turn);
+      const earlierCarriedTurn = parsedCarriedTurn && (!openTurn || parsedCarriedTurn.agentSessionId === openTurn.agentSessionId)
+        ? parsedCarriedTurn
+        : null;
       const carried: CarriedOwnerTurn | null = earlierCarriedTurn
         ? { ...earlierCarriedTurn, recordIds: [...earlierCarriedTurn.recordIds, fromRecordId] }
         : openTurn ? { ...openTurn, recordIds: [fromRecordId] } : null;

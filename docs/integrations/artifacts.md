@@ -12,7 +12,8 @@ sources:
   - resource: src/main/artifacts/artifact-domain-report.ts
   - resource: src/main/agent/commands/artifact-params.ts
   - resource: src/renderer/components/artifacts/ArtifactsChip.tsx
-  - resource: src/renderer/components/artifacts/useArtifactCountStep.ts
+  - resource: src/renderer/components/StackedPill.tsx
+  - resource: src/renderer/components/LinkListMenu.tsx
   - resource: src/renderer/components/board/task-card-view.tsx
   - resource: src/renderer/components/artifacts/ArtifactsMenu.tsx
   - resource: src/renderer/components/artifacts/ArtifactsField.tsx
@@ -216,19 +217,21 @@ nameless rows borrowed the project's name for their link.
 
 | Place | One artifact | Several |
 |---|---|---|
-| Board card | The tool's logo and the name; a click opens it | A count; a click opens the menu |
+| Board card | The tool's logo and the name; a click opens it | One stacked pill with the first artifact's logo and name; a click opens the menu |
 | Task window header | An icon button; a click opens it | The same button; a click opens the menu |
 | Completed task strip | The count; a click opens it | The count; a click opens the menu |
 | Task window actions menu | One item that opens it | An Artifacts flyout |
 
-On a board card the chip fills the room the PR pill leaves (`task-card-view.tsx`). Alone it fills
-the row, and beside one artifact the PR pill keeps its label's width so the name gets the rest. A
-count is as fixed as the PR label, so the two split the row 50/50, in a grid whose PR column never
-drops below its label: at Narrow and the Fill floor the PR keeps "PR #1071" and the count takes what
-is left. The count measures its own room (`useArtifactCountStep`) and shows the widest of four
-forms that fits: "3 artifacts" with its chevron, "3 artifacts", "3" with its chevron, then "3"
-alone when nothing wider fits. A longer word in another language therefore never cuts off
-mid-word. Content in a stretched pill starts at the left.
+A board card's link row has one order on every card, by kind: artifacts, issue, PR (#1317,
+`task-card-view.tsx`). A missing kind leaves no gap. The artifact pill fills the room the issue
+and PR pills leave, so every PR pill ends on the card's right edge, and a long name is cut short
+rather than pushing either off. Every pill on the card, labels included, is the `card` Pill size:
+22px tall with 6px ends, set 6px apart. Several artifacts share one stacked pill: the first
+artifact's logo and name, with a narrower sheet drawn just past its right edge (`StackedPill`),
+and no count. The count is in its tip. A card pill draws no open-link icon, because its tip says
+what each click opens. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
+`showTaskIssues`, `showTaskPullRequests`, all on by default), and a card with nothing to show
+draws no row. The menu is `LinkListMenu`, which the issue pill opens too.
 
 Compact card density hides the chip, as it hides the PR pill. A task with no artifacts shows
 nothing in any of these places. The menu lists the artifacts in the order added and ends in

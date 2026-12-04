@@ -86,6 +86,7 @@ vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn(() => ({})) }
 const backlogRepoMock = {
   getById: vi.fn(),
   delete: vi.fn(),
+  listIssueLinks: vi.fn(() => []),
 };
 const taskRepoMock = {
   create: vi.fn(),
@@ -118,6 +119,7 @@ vi.mock('../../src/main/db/repositories/backlog-repository', () => ({
   BacklogRepository: class {
     getById = backlogRepoMock.getById;
     delete = backlogRepoMock.delete;
+    listIssueLinks = backlogRepoMock.listIssueLinks;
   },
 }));
 vi.mock('../../src/main/db/repositories/task-repository', () => ({
@@ -353,6 +355,32 @@ describe('BACKLOG_PROMOTE external origin carry-through', () => {
         externalUrl: 'https://github.com/acme/web/issues/623',
       }),
     );
+  });
+
+  it('hands the backlog item\'s issue links to tasks.create, so they travel with the promoted task (#1317)', async () => {
+    const issueLinks = [
+      { url: 'https://github.com/acme/web/issues/7', tracker: 'github', issue_id: '7', display_id: '#7', repository: 'acme/web', title: 'Seven' },
+      { url: 'https://github.com/acme/web/issues/9', tracker: 'github', issue_id: '9', display_id: '#9', repository: 'acme/web', title: null },
+    ];
+    backlogRepoMock.listIssueLinks.mockReturnValueOnce(issueLinks);
+    backlogRepoMock.getById.mockReturnValue({
+      id: 'backlog-links',
+      title: 'Linked item',
+      description: 'desc',
+      labels: [],
+      priority: 0,
+      external_id: null,
+      external_source: null,
+      external_url: null,
+    });
+
+    const handler = capturedHandlers.get(IPC.BACKLOG_PROMOTE);
+    if (!handler) throw new Error('BACKLOG_PROMOTE handler not registered');
+
+    await handler(null, { backlogTaskIds: ['backlog-links'], targetSwimlaneId: 'lane-todo' });
+
+    expect(backlogRepoMock.listIssueLinks).toHaveBeenCalledWith('backlog-links');
+    expect(taskRepoMock.create).toHaveBeenCalledWith(expect.objectContaining({ issueLinks }));
   });
 
   it('leaves external fields undefined when the backlog item has no origin', async () => {

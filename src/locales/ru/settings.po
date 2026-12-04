@@ -474,11 +474,6 @@ msgstr "Анимации"
 msgid "Anonymous analytics and data collection policy"
 msgstr "Анонимная аналитика и политика сбора данных"
 
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Anonymous analytics only. No personal data collected."
-msgstr "Только анонимная аналитика. Личные данные не собираются."
-
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
 msgid "API key (optional)"
@@ -495,9 +490,8 @@ msgid "App icon badge"
 msgstr "Счётчик на значке приложения"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "App launches, platform, and architecture"
-msgstr "Запуски приложения, платформа и архитектура"
+msgid "App launches, operating system and version, architecture, and app language"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 #, fuzzy
@@ -538,6 +532,11 @@ msgstr "Применяется к агентам, сообщающим об ис
 #, fuzzy
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
 msgstr "Применять обнаруженные изменения kangentic.json сразу, без запроса подтверждения."
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Артефакты"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1046,6 +1045,10 @@ msgstr "Копировать «{loginCommand}» в буфер обмена"
 #, fuzzy
 msgid "Copy files"
 msgstr "Копирование файлов"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Copy install id"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1849,6 +1852,10 @@ msgstr "Мост инспекции"
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Установите агента со входом, и его учётные записи появятся здесь."
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Install id"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Install new versions on their own while no agent is working."
@@ -1858,6 +1865,10 @@ msgstr "Устанавливать новые версии, когда аген�
 #, fuzzy
 msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "Установка приложения, сопряжение телефона и push-уведомления."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Issues"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2696,6 +2707,7 @@ msgstr "Настройки проекта по умолчанию"
 msgid "Project location"
 msgstr "Расположение проекта"
 
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
 msgid "Pull requests"
@@ -2715,6 +2727,10 @@ msgstr "Push-to-talk и другие клавиши диктовки."
 #, fuzzy
 msgid "Questions"
 msgstr "Вопросы"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Quote it to ask us to delete your data."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3140,9 +3156,8 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "Сеансы на 100% переходят на следующий аккаунт в списке."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping anonymous analytics."
-msgstr "Задайте переменную среды <0>KANGENTIC_TELEMETRY=0</0>, чтобы отключить всю телеметрию (аналитику и отчеты об ошибках). Задайте <1>KANGENTIC_ERROR_REPORTING=0</1>, чтобы отключить только отчеты об ошибках, сохранив анонимную аналитику."
+msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
+msgstr ""
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 #, fuzzy
@@ -3192,14 +3207,26 @@ msgid "Show each task's #N number on its card"
 msgstr "Показывать номер #N задачи на её карточке"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's artifact links on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's labels on its card"
 msgstr "Показывать метки задачи на её карточке"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's linked issues on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's priority meter on its card"
 msgstr "Показывать индикатор приоритета задачи на её карточке"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's pull request on its card"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3841,14 +3868,17 @@ msgid "Usage"
 msgstr "Использование"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usage analytics are powered by Aptabase, a privacy-first platform. No cookies. IP addresses are used for geographic lookup only, then discarded. A single anonymous, non-reversible install id counts unique installs; it contains no personal data. GDPR-compliant by design."
-msgstr "Аналитика использования работает на Aptabase — платформе, ориентированной на конфиденциальность. Без файлов cookie. IP-адреса используются только для определения местоположения и затем удаляются. Уникальные установки подсчитываются по одному анонимному необратимому идентификатору установки; он не содержит личных данных. Соответствие GDPR заложено в архитектуру."
+msgid "Usage analytics go to Aptabase and to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Usage bar and percentage"
 msgstr "Полоса использования и процент"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Usage counts with an anonymous install id. Never your content."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -3886,9 +3916,8 @@ msgid "Username"
 msgstr "Имя пользователя"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usernames, emails, or any personally identifiable information"
-msgstr "Имена пользователей, адреса эл. почты и любые персональные данные"
+msgid "Usernames, emails, or account names"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy

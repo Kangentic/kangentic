@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadMockElectronApi, plain } from './helpers/load-mock-electron-api';
 import type { MockObject, MockSeedState } from './helpers/load-mock-electron-api';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
 
 const BOARD = 'board-a';
 const WORKFLOW_ID = 'wf-join';
@@ -22,11 +23,16 @@ interface JoinCandidate {
 }
 
 interface WorkflowDetail {
-  tasks: Array<{ key: string; planned: { existing_task_id: string | null } | null }>;
+  tasks: Array<{ key: string; title: string; planned:{ existing_task_id: string | null } | null }>;
+  links: Array<{ blockerKey: string; blockedKey: string }>;
+}
+
+interface StartReport {
+  countedFinished: Array<{ projectId: string; taskId: string; displayId: number }>;
 }
 
 interface WorkflowsBridge {
-  start(projectId: string, workflowId: string): Promise<void>;
+  start(projectId: string, workflowId: string): Promise<StartReport>;
   get(projectId: string, workflowId: string): Promise<WorkflowDetail>;
   listJoinCandidates(projectId: string, workflowId: string, boardProjectId: string): Promise<JoinCandidate[]>;
   addCardBlocker(projectId: string, workflowId: string, blockedKey: string, cardProjectId: string, cardTaskId: string): Promise<void>;
@@ -123,13 +129,59 @@ describe('the mock bridge joining a board task where it is', () => {
     expect(flying.workflow_id).toBe(WORKFLOW_ID);
   });
 
-  it('refuses to start a draft whose taken-in task is in Done, with main\'s text, and joins nothing', async () => {
+  it('refuses to start a draft whose every task takes in a finished task, with main\'s text, and joins nothing', async () => {
     const { workflows, rows } = scenario('draft', [plannedTask('landed', 'Landed', 'shipped')], [taskRow('shipped', 4, 'a-done')]);
 
     const refusal = await refusalOf(workflows.start(BOARD, WORKFLOW_ID));
 
-    expect(refusal).toContain('#4 is done. Only a task not yet in Done can join a workflow.');
+    expect(refusal).toMatch(/has nothing left to run/);
+    expect(refusal).toContain('"Release" has nothing left to run: every task it takes in is already done. Save a plan with a task that still has work to do.');
     expect(rows.find((row) => row.id === 'shipped')!.workflow_id).toBeNull();
+  });
+
+  it('counts a taken-in Done task as finished: it joins in Done, a link where it waits is dropped, one where it blocks is kept', async () => {
+    const { workflows, rows } = scenario(
+      'draft',
+      [plannedTask('landed', 'Landed', 'shipped'), plannedTask('first', 'First', null), plannedTask('after', 'After', null)],
+      [taskRow('shipped', 4, 'a-done')],
+      [{ blocker: 'first', blocked: 'landed' }, { blocker: 'landed', blocked: 'after' }],
+    );
+
+    const report = plain(await workflows.start(BOARD, WORKFLOW_ID));
+
+    expect(report).toEqual({ countedFinished: [{ projectId: BOARD, taskId: 'shipped', displayId: 4 }] });
+    const shipped = rows.find((row) => row.id === 'shipped')!;
+    expect(shipped.swimlane_id).toBe('a-done');
+    expect(shipped.workflow_id).toBe(WORKFLOW_ID);
+    const detail = plain(await workflows.get(BOARD, WORKFLOW_ID));
+    const afterId = detail.tasks.find((task) => task.title === 'After')!.key;
+    expect(detail.links).toEqual([{ blockerKey: 'shipped', blockedKey: afterId }]);
+  });
+
+  it('counts an archived taken-in task as finished too', async () => {
+    const { workflows, rows } = scenario(
+      'draft',
+      [plannedTask('old', 'Old', 'shelved'), plannedTask('fresh', 'Fresh', null)],
+      [taskRow('shelved', 6, 'a-exec', { archived_at: SEEDED_AT })],
+    );
+
+    const report = plain(await workflows.start(BOARD, WORKFLOW_ID));
+
+    expect(report.countedFinished).toEqual([{ projectId: BOARD, taskId: 'shelved', displayId: 6 }]);
+    expect(rows.find((row) => row.id === 'shelved')!.workflow_id).toBe(WORKFLOW_ID);
+  });
+
+  it('refuses a Done taken-in task that is in another workflow with main\'s in-another-workflow text', async () => {
+    const { workflows, rows } = scenario(
+      'draft',
+      [plannedTask('landed', 'Landed', 'shipped'), plannedTask('fresh', 'Fresh', null)],
+      [taskRow('shipped', 4, 'a-done', { workflow_id: 'wf-other', workflow_project_id: BOARD })],
+    );
+
+    const refusal = await refusalOf(workflows.start(BOARD, WORKFLOW_ID));
+
+    expect(refusal).toContain(WORKFLOW_REFUSALS.inAnotherWorkflow('#4'));
+    expect(rows.find((row) => row.id === 'shipped')!.workflow_id).toBe('wf-other');
   });
 
   it('offers a task in To Do and a started one, newest first, and not one in Done, archived, or in a workflow', async () => {

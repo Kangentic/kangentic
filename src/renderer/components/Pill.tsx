@@ -1,6 +1,6 @@
 import React from 'react';
 
-type PillSize = 'xs' | 'sm' | 'md' | 'lg';
+type PillSize = 'xs' | 'sm' | 'md' | 'lg' | 'card';
 type PillShape = 'round' | 'square';
 
 type PillElement = 'button' | 'span' | 'div';
@@ -40,6 +40,9 @@ const SIZE_CLASSES: Record<PillSize, string> = {
   sm: 'gap-1 min-h-6 min-w-[32px] px-2.5 py-1 text-xs',
   md: 'gap-1.5 min-h-7 min-w-[40px] px-3 py-1.5 text-xs',
   lg: 'gap-2 min-h-9 min-w-[48px] px-4 py-2 text-sm',
+  // Every pill on a board card, links and labels alike (#1317): 22px
+  // tall with 6px ends, so one row of mixed pills shares one geometry.
+  card: 'gap-1 min-h-[22px] px-1.5 py-[3px] text-xs',
 };
 
 /**
@@ -154,13 +157,13 @@ export const TINTED_PILL_EDGE = 'color-mix(in srgb, currentColor 35%, transparen
  * read as a stray coloured word. An UNCONFIGURED label keeps the flat treatment, because it has no
  * colour to tint with and its brighter muted text carries the shape on its own.
  */
-export function LabelPillItems({ labels, labelColors }: { labels: string[]; labelColors: Record<string, string> }) {
+export function LabelPillItems({ labels, labelColors, size = 'sm' }: { labels: string[]; labelColors: Record<string, string>; size?: 'sm' | 'card' }) {
   return (
     <>
       {labels.map((label) => {
         const look = labelPillLook(labelColors[label]);
         return (
-          <Pill key={label} size="sm" className={look.className} style={look.style}>
+          <Pill key={label} size={size} className={look.className} style={look.style}>
             {label}
           </Pill>
         );

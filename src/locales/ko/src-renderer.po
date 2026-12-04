@@ -238,6 +238,11 @@ msgstr "{basePill}에서 {branchPill}이(가) 프로젝트 폴더에 생성됩�
 msgid "{count, plural, one {Couldn't pause # agent} other {Couldn't pause # agents}}"
 msgstr "{count, plural, other {에이전트 #개를 일시 중지할 수 없음}}"
 
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "{count, plural, one {Counted # task as finished} other {Counted # tasks as finished}}"
+msgstr "{count, plural, other {작업 #개를 완료로 집계함}}"
+
 #: src/renderer/components/TemplateTextField.tsx
 #, fuzzy
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
@@ -488,6 +493,11 @@ msgstr "에이전트는 재시작 중에 일시 중지되었다가 재시작 후
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "모든 계정이 한도에 도달함"
+
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "Already in Done: {tasks}."
+msgstr "이미 Done 열에 있음: {tasks}."
 
 #: src/renderer/components/ErrorBoundary.tsx
 #, fuzzy

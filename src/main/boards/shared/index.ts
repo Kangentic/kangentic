@@ -14,6 +14,7 @@ export type {
   SyncResult,
   SourceProject,
   PreparedSource,
+  IssueLookupResult,
 } from './types';
 export { prerequisiteToCheckCli } from './types';
 export { extractInlineImageUrls } from './mapping';

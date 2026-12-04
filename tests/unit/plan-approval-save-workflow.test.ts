@@ -76,6 +76,7 @@ vi.mock('../../src/shared/plan-approval', async (importOriginal) => {
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
 const { WorkflowRepository } = await import('../../src/main/db/repositories/workflow-repository');
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
+const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { handleSaveWorkflow, handleGetWorkflow, handleAddWorkflowTask, handleStartWorkflow } = await import('../../src/main/agent/commands/workflow-commands');
 const { startWorkflow } = await import('../../src/main/workflows/workflow-service');
 
@@ -462,6 +463,59 @@ describe('kangentic_save_workflow planApproval', () => {
 
       expect(save.message).toMatch(/is at revision \d+\. The user starts the workflow when they are ready\.$/);
       expect(start.message).toMatch(/Tasks with nothing to wait for start as agent slots allow\.$/);
+    });
+
+    // Not plan approval, but this is where the Start reply runs end to end: a
+    // take-in that reached Done before Start is named, so its card arriving in
+    // Done does not read as a fault, and the link count is the links written.
+    it('name a taken-in task that was already in Done as counted finished', async () => {
+      const lanes = new SwimlaneRepository(database).list();
+      const todo = lanes.find((lane) => lane.role === 'todo')!;
+      const done = lanes.find((lane) => lane.role === 'done')!;
+      const landed = new TaskRepository(database).create({ title: 'Design pass', description: '', swimlane_id: todo.id });
+      const executingOnly = { routeStart: 'Executing', routeLast: 'Executing' };
+      const save = await handleSaveWorkflow({
+        tasks: [
+          { key: 'research', title: 'Research', ...executingOnly },
+          { key: 'design', title: 'Design pass', existingTask: landed.id, ...executingOnly },
+          { key: 'release', title: 'Release', ...executingOnly },
+        ],
+        links: [{ blocker: 'research', blocked: 'design' }, { blocker: 'design', blocked: 'release' }],
+      }, commandContext);
+      expect(save.success, save.error).toBe(true);
+      database.prepare('UPDATE tasks SET swimlane_id = ? WHERE id = ?').run(done.id, landed.id);
+
+      const start = await handleStartWorkflow({ workflow: (save.data as { id: string }).id }, commandContext);
+
+      expect(start.success, start.error).toBe(true);
+      expect(start.message).toContain(': 3 tasks, 1 link. ');
+      expect(start.message).toMatch(new RegExp(`start as agent slots allow\\. Already in Done, counted as finished: #${landed.display_id}\\.$`));
+    });
+
+    it('join two counted-finished tasks with "and", in plan order', async () => {
+      const lanes = new SwimlaneRepository(database).list();
+      const todo = lanes.find((lane) => lane.role === 'todo')!;
+      const done = lanes.find((lane) => lane.role === 'done')!;
+      const tasksRepository = new TaskRepository(database);
+      const first = tasksRepository.create({ title: 'Design pass', description: '', swimlane_id: todo.id });
+      const second = tasksRepository.create({ title: 'Copy pass', description: '', swimlane_id: todo.id });
+      const executingOnly = { routeStart: 'Executing', routeLast: 'Executing' };
+      const save = await handleSaveWorkflow({
+        tasks: [
+          { key: 'design', title: 'Design pass', existingTask: first.id, ...executingOnly },
+          { key: 'copy', title: 'Copy pass', existingTask: second.id, ...executingOnly },
+          { key: 'release', title: 'Release', ...executingOnly },
+        ],
+      }, commandContext);
+      expect(save.success, save.error).toBe(true);
+      database.prepare('UPDATE tasks SET swimlane_id = ? WHERE id IN (?, ?)').run(done.id, first.id, second.id);
+
+      const start = await handleStartWorkflow({ workflow: (save.data as { id: string }).id }, commandContext);
+
+      expect(start.success, start.error).toBe(true);
+      expect(start.message).toContain(
+        `Already in Done, counted as finished: #${first.display_id} and #${second.display_id}.`,
+      );
     });
 
     /**

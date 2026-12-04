@@ -364,9 +364,12 @@ matches any pattern decides, so a sign-off followed by a question still runs the
 Kangentic itself typed into the session (a column message, a nudge, a move's message, a resume's prompt) never
 counts: Kangentic records a hash of each one it sends (`session_typed_messages`) and drops a
 matching message. A message the phone sent counts; one the phone held for a task with no running
-agent is typed in later as Kangentic's and does not. The read fails closed: a turn with no anchor (a fresh
-spawn's first turn, Run again), a turn larger than 8 MB, a session whose record could not be
-written, or any read error runs no such row. Only an agent that can report the turn's messages,
+agent is typed in later as Kangentic's and does not. A fresh spawn's first turn is read from the
+start of its conversation when the launch named that conversation before the agent ran, and the
+conversation's first prompt, Kangentic's opening, never counts, even when a `.cmd` shim launch
+flattened its text. The read fails closed: a turn with no anchor (Run again, or a first turn of an
+agent that names its conversation only once it runs), a turn larger than 32 MB, a session whose
+record could not be written, or any read error runs no such row. Only an agent that can report the turn's messages,
 queued input included, runs one (Claude Code today); elsewhere the row is shown off with the
 reason. `"from": "agent"` is the short form's meaning, and the export writes the short form for
 it. A forward row of this kind makes its column a person's gate for a workflow: the agent's line

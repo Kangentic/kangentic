@@ -90,6 +90,45 @@ function makeTask(overrides: Partial<Task> = {}): Task {
   };
 }
 
+describe('applyStructuralSharing: issue links (#1317)', () => {
+  const link = (overrides: Partial<Task['issue_links'][number]> = {}): Task['issue_links'][number] => ({
+    url: 'https://github.com/owner/repo/issues/1089',
+    tracker: 'github',
+    issue_id: '1089',
+    display_id: '#1089',
+    repository: 'owner/repo',
+    title: null,
+    ...overrides,
+  }) as Task['issue_links'][number];
+
+  it('keeps the reference for identical links', () => {
+    const previous = makeTask({ issue_links: [link()] });
+    const next = makeTask({ issue_links: [link()] });
+    expect(applyStructuralSharing([previous], [next])[0]).toBe(previous);
+  });
+
+  it('takes the new reference when main fills in a title and updated_at is unchanged', () => {
+    const previous = makeTask({ issue_links: [link({ title: null })] });
+    const next = makeTask({ issue_links: [link({ title: 'Fix the thing' })] });
+    expect(applyStructuralSharing([previous], [next])[0]).toBe(next);
+  });
+
+  it('takes the new reference when a link is added or removed', () => {
+    const without = makeTask({ issue_links: [] });
+    const withLink = makeTask({ issue_links: [link()] });
+    expect(applyStructuralSharing([without], [withLink])[0]).toBe(withLink);
+    const stillWithLink = makeTask({ issue_links: [link()] });
+    const removed = makeTask({ issue_links: [] });
+    expect(applyStructuralSharing([stillWithLink], [removed])[0]).toBe(removed);
+  });
+
+  it('takes the new reference when a link\'s display_id changes', () => {
+    const previous = makeTask({ issue_links: [link({ display_id: '#1089' })] });
+    const next = makeTask({ issue_links: [link({ display_id: '#1090' })] });
+    expect(applyStructuralSharing([previous], [next])[0]).toBe(next);
+  });
+});
+
 describe('applyStructuralSharing', () => {
   it('reuses previous task reference when fields are identical', () => {
     const previous = makeTask();

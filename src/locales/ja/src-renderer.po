@@ -238,6 +238,11 @@ msgstr "{basePill} から {branchPill} をプロジェクトフォルダーに�
 msgid "{count, plural, one {Couldn't pause # agent} other {Couldn't pause # agents}}"
 msgstr "{count, plural, other {# 件のエージェントを一時停止できませんでした}}"
 
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "{count, plural, one {Counted # task as finished} other {Counted # tasks as finished}}"
+msgstr "{count, plural, other {# 件のタスクを完了として集計しました}}"
+
 #: src/renderer/components/TemplateTextField.tsx
 #, fuzzy
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
@@ -488,6 +493,11 @@ msgstr "再起動中はエージェントが一時停止し、再起動後に再
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "すべてのアカウントが上限に達しました"
+
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "Already in Done: {tasks}."
+msgstr "すでに Done にあります: {tasks}。"
 
 #: src/renderer/components/ErrorBoundary.tsx
 #, fuzzy

@@ -238,6 +238,11 @@ msgstr "Ветвь {branchPill} будет создана от {basePill} в п�
 msgid "{count, plural, one {Couldn't pause # agent} other {Couldn't pause # agents}}"
 msgstr "{count, plural, one {Не удалось приостановить агентов: #} few {Не удалось приостановить агентов: #} many {Не удалось приостановить агентов: #} other {Не удалось приостановить агентов: #}}"
 
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "{count, plural, one {Counted # task as finished} other {Counted # tasks as finished}}"
+msgstr "{count, plural, one {# задача засчитана как завершённая} few {# задачи засчитаны как завершённые} many {# задач засчитаны как завершённые} other {# задачи засчитаны как завершённые}}"
+
 #: src/renderer/components/TemplateTextField.tsx
 #, fuzzy
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
@@ -488,6 +493,11 @@ msgstr "Агенты приостанавливаются на время пер
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "Все аккаунты исчерпали лимит"
+
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "Already in Done: {tasks}."
+msgstr "Уже в столбце Done: {tasks}."
 
 #: src/renderer/components/ErrorBoundary.tsx
 #, fuzzy

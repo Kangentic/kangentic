@@ -457,6 +457,8 @@ function MonitorFullCard({
   // The board card's Priority and Labels settings (#1146), read the same way.
   const showTaskPriority = useConfigStore((state) => state.config.showTaskPriority !== false);
   const showTaskLabels = useConfigStore((state) => state.config.showTaskLabels !== false);
+  // And its Pull requests switch (#1317): the Monitor card draws no artifact or issue pills.
+  const showTaskPullRequests = useConfigStore((state) => state.config.showTaskPullRequests !== false);
   const messageTrail = useSessionStore(
     useCallback(
       (state: ReturnType<typeof useSessionStore.getState>) => state.sessionMessageTrails[row.sessionId],
@@ -530,7 +532,7 @@ function MonitorFullCard({
         )}
       </div>
 
-      {!isCompact && row.prUrl && (
+      {!isCompact && showTaskPullRequests && row.prUrl && (
         <div className="flex items-center gap-2 mt-1.5">
           <PrLink
             prUrl={row.prUrl}

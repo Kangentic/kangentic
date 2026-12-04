@@ -56,7 +56,9 @@ import { isProjectGitRepo } from '../../git/git-checks';
 import { RemoteGitUnavailableError } from '../../git/remote-git';
 import { isSafeBranchName } from '../../git/push-command';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
-import { NEVER_AUTO_SPAWN_ROLES, type Task, type TaskUpdateInput, type PermissionMode, type PlanApproval, type TaskRunMode, type Swimlane } from '../../../shared/types';
+import { NEVER_AUTO_SPAWN_ROLES, type Task, type TaskIssueLink, type TaskUpdateInput, type PermissionMode, type PlanApproval, type TaskRunMode, type Swimlane } from '../../../shared/types';
+import { parseIssueLink } from '../../../shared/issue-reference';
+import { resolveIssueLink } from '../../issue-links/resolve-issue-link';
 import { TASK_DESCRIPTION_MAX_LENGTH, taskDescriptionOverage, taskDescriptionRefusal } from '../../../shared/task-description-limit';
 
 // For `task-tools.ts` and the tests that mock this module in its place.
@@ -974,6 +976,81 @@ export const handleLinkPr: CommandHandler = async (
   }
 };
 
+function describeIssueLinks(links: readonly TaskIssueLink[]): string {
+  return links.length === 0 ? 'none' : links.map((link) => link.display_id).join(', ');
+}
+
+/**
+ * Link a tracker issue to a task, or take one off it (#1317). `issue` is an
+ * issue URL or `#n`, which resolves against the project's primary remote. A
+ * tracker that cannot be asked still links, with no title; only a tracker that
+ * says the issue does not exist refuses. Writes nothing to any tracker.
+ */
+export const handleLinkIssue: CommandHandler = async (
+  params: Record<string, unknown>,
+  context: CommandContext,
+): Promise<CommandResponse> => {
+  const taskId = typeof params.taskId === 'string' ? params.taskId : '';
+  const issue = typeof params.issue === 'string' ? params.issue.trim() : '';
+  if (!taskId) return { success: false, error: 'taskId is required' };
+  if (!issue) return { success: false, error: 'issue is required: an issue URL or #number.' };
+
+  const db = context.getProjectDb();
+  const taskRepo = new TaskRepository(db);
+  const task = resolveTask(taskRepo, taskId);
+  if (!task) return { success: false, error: `Task "${taskId}" not found` };
+
+  if (params.remove === true) {
+    const byUrl = task.issue_links.find((link) => link.url === issue || link.url === parseIssueLink(issue)?.url);
+    // `#12` can name an issue in two repositories at once: refuse rather than pick one.
+    const byDisplayId = byUrl ? [] : task.issue_links.filter((link) => link.display_id === issue);
+    if (byDisplayId.length > 1) {
+      const choices = byDisplayId.map((link) => `${link.display_id} in ${link.repository ?? link.tracker}: ${link.url}`).join('; ');
+      return {
+        success: false,
+        error: `"${task.title}" has more than one issue ${issue} (${choices}). Pass the URL of the one to remove.`,
+      };
+    }
+    const target = byUrl ?? byDisplayId[0];
+    if (!target) {
+      return {
+        success: false,
+        error: `"${task.title}" has no issue link matching ${JSON.stringify(issue)}. Its issues: ${describeIssueLinks(task.issue_links)}. Pass one of those, or its URL.`,
+      };
+    }
+    const updated = taskRepo.update({ id: task.id, issueLinkChanges: { remove: [target.url] } });
+    context.onTaskUpdated(updated);
+    return {
+      success: true,
+      message: `Removed issue ${target.display_id} from "${task.title}". Its issues: ${describeIssueLinks(updated.issue_links)}.`,
+      data: { id: updated.id, displayId: updated.display_id, issueLinks: updated.issue_links },
+    };
+  }
+
+  // host-value-ok: read for the project's git remote, as the PR linker reads it; no path reaches the agent
+  const resolved = await resolveIssueLink(issue, context.getProjectPath());
+  if (!resolved.ok) return { success: false, error: resolved.message };
+  const link = resolved.link;
+  // The lookup asked a tracker: the task may have been deleted, or linked, meanwhile.
+  const current = taskRepo.getById(task.id);
+  if (!current) return { success: false, error: `Task "${taskId}" was deleted while its issue was looked up.` };
+  if (current.issue_links.some((existing) => existing.url === link.url)) {
+    return {
+      success: true,
+      message: `${link.display_id} is already linked to "${current.title}".`,
+      data: { id: current.id, displayId: current.display_id, issueLinks: current.issue_links },
+    };
+  }
+  const updated = taskRepo.update({ id: current.id, issueLinkChanges: { add: [link] } });
+  context.onTaskUpdated(updated);
+  const titleNote = link.title ? ` (${link.title})` : ' (its title could not be read yet; it fills in later)';
+  return {
+    success: true,
+    message: `Linked ${link.display_id}${titleNote} to "${current.title}": ${link.url}`,
+    data: { id: updated.id, displayId: updated.display_id, issueLinks: updated.issue_links },
+  };
+};
+
 /**
  * Parse the optional `position` argument shared by `move_task`. Returns null
  * when omitted, so the caller keeps its existing append placement, and mirrors
@@ -1442,6 +1519,8 @@ export function handleMoveTaskToProject(
       }
       : {}),
     dismissedArtifacts: sourceTaskRepo.getDismissedArtifacts(task.id),
+    // Its issue links go with it, as its artifacts do.
+    issueLinks: task.issue_links,
     createdAt: task.created_at,
     // A user setting, like the labels: a relocated task is still held. Only a
     // To Do task moves, so this never carries a Done task's switch along.

@@ -6,8 +6,10 @@ import { msg } from '@lingui/core/runtime-macro';
 import { useToastStore } from '../../../stores/toast-store';
 import { useTaskDetailHost } from './task-detail-host';
 import { sendToBacklogAsksFirst } from '../../../utils/send-to-backlog-confirm';
-import type { Task, Session, AgentCommand, Swimlane, PermissionMode, TaskArtifactChanges, TaskRunMode } from '../../../../shared/types';
+import type { Task, Session, AgentCommand, Swimlane, PermissionMode, TaskArtifactChanges, TaskIssueLinkChanges, TaskRunMode } from '../../../../shared/types';
 import { hasArtifactChanges } from '../../../../shared/task-artifacts';
+import { draftAddIssueLink, hasIssueLinkChanges } from '../../issue-links/issue-link-draft';
+import { pendingIssueLookup } from '../../issue-links/pending-issue-lookups';
 import type { useBranchConfig } from './useBranchConfig';
 import { hasSessionLifecycle } from '../../../utils/task-progress';
 import { prNumberFromUrl } from '../../../../shared/pr-url';
@@ -94,6 +96,8 @@ export function useTaskActions(input: {
   /** The form's unsaved artifact edits, sent with a save and cleared by it and by Cancel. */
   artifactChanges: TaskArtifactChanges;
   setArtifactChanges: Dispatch<SetStateAction<TaskArtifactChanges>>;
+  issueLinkChanges: TaskIssueLinkChanges;
+  setIssueLinkChanges: Dispatch<SetStateAction<TaskIssueLinkChanges>>;
   priority: number;
   agentOverride: string;
   modelOverride: string;
@@ -337,6 +341,7 @@ export function useTaskActions(input: {
     input.setPrUrl(input.task.pr_url ?? '');
     input.setLabels(input.task.labels ?? []);
     input.setArtifactChanges({});
+    input.setIssueLinkChanges({});
     input.setPriority(input.task.priority ?? 0);
     input.setAgentOverride(input.task.agent_override ?? '');
     input.setModelOverride(input.task.model_override ?? '');
@@ -401,6 +406,15 @@ export function useTaskActions(input: {
       // Sent as changes, never the list: an artifact an agent added while the
       // form was open stays.
       const artifactFields = hasArtifactChanges(input.artifactChanges) ? { artifactChanges: input.artifactChanges } : {};
+      // Issue links travel the same way (#1317): changes, never the list. The
+      // click that got here blurred the Issues field, which may have started a
+      // lookup this render's draft does not hold yet: wait for it and add its link.
+      const issueLookup = pendingIssueLookup(input.task.id);
+      const lookedUpLink = issueLookup ? await issueLookup : null;
+      const issueLinkChanges = lookedUpLink
+        ? draftAddIssueLink(input.issueLinkChanges, lookedUpLink, input.task.issue_links ?? [])
+        : input.issueLinkChanges;
+      const issueLinkFields = hasIssueLinkChanges(issueLinkChanges) ? { issueLinkChanges } : {};
 
       // Per-task overrides: empty string in the form maps to null in the DB.
       // Always include them in the payload (even when unchanged) so a user
@@ -436,6 +450,7 @@ export function useTaskActions(input: {
             || input.description !== input.task.description
             || prFields.pr_url !== undefined
             || artifactFields.artifactChanges !== undefined
+            || issueLinkFields.issueLinkChanges !== undefined
             || JSON.stringify(input.labels) !== JSON.stringify(input.task.labels ?? [])
             || input.priority !== (input.task.priority ?? 0)
             || (input.agentOverride || null) !== input.task.agent_override
@@ -452,6 +467,7 @@ export function useTaskActions(input: {
               priority: input.priority,
               ...prFields,
               ...artifactFields,
+              ...issueLinkFields,
               ...overrideFields,
             });
           }
@@ -476,6 +492,7 @@ export function useTaskActions(input: {
           priority: input.priority,
           ...prFields,
           ...artifactFields,
+          ...issueLinkFields,
           ...overrideFields,
         };
 
@@ -510,8 +527,9 @@ export function useTaskActions(input: {
         }
       }
 
-      // Saved: the artifact edits are the task's now, and must not be sent twice.
+      // Saved: the artifact and issue edits are the task's now, and must not be sent twice.
       input.setArtifactChanges({});
+      input.setIssueLinkChanges({});
       if (!input.session || options.closeAfterSave) {
         input.onClose();
       } else {

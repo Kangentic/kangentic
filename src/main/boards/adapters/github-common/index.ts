@@ -1,1 +1,1 @@
-export { GitHubImporter } from './gh-client';
+export { GitHubImporter, GhUnavailableError, GhTransientError } from './gh-client';

@@ -95,6 +95,23 @@ export function cliOutputLengthBucket(output: string): CliOutputLengthBucket {
 }
 
 /**
+ * A failed exec with its message cut to the CLI's own stderr, for a classifier
+ * that reads the message. Node's message opens with the command line, so a name
+ * passed on it (`--repo acme/oauth-app`, an organization called network-ops)
+ * would read as a sign-in or network failure, and an issue that does not exist
+ * would be linked with no title instead of refused. Anything that is not an exec
+ * failure is returned as it is.
+ */
+export function execFailureWithoutCommandLine(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const { stderr, code, killed } = error as { stderr?: unknown; code?: unknown; killed?: unknown };
+  if (typeof stderr !== 'string') return error;
+  const trimmed = new Error(stderr);
+  trimmed.name = error.name;
+  return Object.assign(trimmed, { stderr, code, killed });
+}
+
+/**
  * Reports an error the CLI never said, and returns whether `error` is one. True means the
  * caller throws its provider's transient error; false means the CLI's own answer stands.
  * `output` is the stdout the read tried to parse, when it got that far.

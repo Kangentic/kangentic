@@ -1,0 +1,220 @@
+/**
+ * Reads what a person or an agent pasted as a task's issue (#1317): a tracker
+ * issue's link, or `#n` for the project's own remote. Pure, so main (the link
+ * itself, the migration that seeds links) and the renderer (the mock bridge)
+ * read a link the same way.
+ *
+ * A link is stored in its canonical form, so the same issue pasted with a
+ * slug, a query or a trailing slash is one link.
+ */
+
+import { parseArtifactUrl } from './artifact-platforms';
+import type { TaskIssueLink } from './types';
+
+/** The trackers an issue link can point into. The ids are `ARTIFACT_PLATFORMS` ids, so each has its logo. */
+export type IssueTracker = 'github' | 'azuredevops' | 'jira' | 'linear' | 'gitlab' | 'trello';
+
+/** An issue link read out of its URL. */
+export interface ParsedIssueLink {
+  tracker: IssueTracker;
+  /** The tracker's own id: `1089`, `ENG-12`, `PROJ-4`, a Trello card's short link. */
+  issueId: string;
+  /** What the card shows: `#1089`, `ENG-12`. */
+  displayId: string;
+  /** Where the issue lives: `owner/repo`, `org/project`, a Jira site's host, a Linear workspace. Null for Trello. */
+  repository: string | null;
+  /** The issue's canonical link. */
+  url: string;
+}
+
+/** Why pasted text is not an issue Kangentic can link. */
+export type IssueReferenceRefusal = 'empty' | 'pull-request' | 'not-an-issue';
+
+export type IssueReference =
+  | ({ kind: 'url' } & ParsedIssueLink)
+  | { kind: 'short'; number: string }
+  | { kind: 'refused'; reason: IssueReferenceRefusal };
+
+/**
+ * The line each refusal shows an agent, English. The Issues field draws its own
+ * translated line for each (`IssuesField.tsx`), naming the trackers in this order.
+ */
+export const ISSUE_REFERENCE_REFUSALS: Record<IssueReferenceRefusal, string> = {
+  empty: 'Paste an issue link or #number.',
+  'pull-request': 'That is a pull request. Link it as the task\'s pull request instead.',
+  'not-an-issue': 'That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue link, or #number.',
+};
+
+const SHORT_REFERENCE = /^#(\d{1,9})$/;
+
+function segments(url: URL): string[] {
+  return url.pathname.split('/').filter((part) => part !== '').map((part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch { // report-ok: a malformed escape is kept as written; the parse below decides whether it names an issue
+      return part;
+    }
+  });
+}
+
+/** A path built from decoded segments, each encoded again, so `%2F` or `%23` in a name stays in that segment. */
+function encodedPath(parts: readonly string[]): string {
+  return parts.map((part) => encodeURIComponent(part)).join('/');
+}
+
+/**
+ * `github.com/<owner>/<repo>/issues/12`, or the same on a GitHub Enterprise
+ * host: any host that names github, the test `parseGitHubRemote` applies to a
+ * remote, so `#n` against an Enterprise remote parses back to itself.
+ */
+function github(host: string, parts: string[]): IssueReference | null {
+  const [owner, repository, kind, number] = parts;
+  if (!owner || !repository || !number || !/^\d+$/.test(number)) return null;
+  if (kind === 'pull') return { kind: 'refused', reason: 'pull-request' };
+  if (kind !== 'issues') return null;
+  return {
+    kind: 'url', tracker: 'github', issueId: number, displayId: `#${number}`,
+    repository: `${owner}/${repository}`,
+    url: `https://${host}/${encodedPath([owner, repository])}/issues/${number}`,
+  };
+}
+
+/** `dev.azure.com/<org>/<project>/_workitems/edit/<id>`, or the older `<org>.visualstudio.com/<project>/...`. */
+function azure(url: URL, parts: string[], host: string): IssueReference | null {
+  let organization: string;
+  let rest: string[];
+  if (host === 'dev.azure.com') {
+    [organization, ...rest] = parts;
+  } else {
+    organization = host.slice(0, -'.visualstudio.com'.length);
+    rest = parts;
+  }
+  const [project, area, action, id] = rest;
+  // `<project>/_git/<repo>/pullrequest/<id>`: a pull request, linked from its own field.
+  if (area === '_git' && rest[3] === 'pullrequest') return { kind: 'refused', reason: 'pull-request' };
+  if (!organization || !project || area !== '_workitems' || action !== 'edit' || !id || !/^\d+$/.test(id)) return null;
+  return {
+    kind: 'url', tracker: 'azuredevops', issueId: id, displayId: `#${id}`,
+    repository: `${organization}/${project}`,
+    url: `https://dev.azure.com/${encodeURIComponent(organization)}/${encodeURIComponent(project)}/_workitems/edit/${id}`,
+  };
+}
+
+/**
+ * `<site>.atlassian.net/browse/KEY-12`, or a board link that names the issue in
+ * `selectedIssue`. A project key may hold `_`, and Jira opens a key typed in
+ * lowercase, so the key is read either way and stored in capitals.
+ */
+function jira(url: URL, parts: string[], host: string): IssueReference | null {
+  const typedKey = (parts[0] === 'browse' ? parts[1] : null) ?? url.searchParams.get('selectedIssue');
+  if (!typedKey || !/^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(typedKey)) return null;
+  const key = typedKey.toUpperCase();
+  return {
+    kind: 'url', tracker: 'jira', issueId: key, displayId: key, repository: host,
+    url: `https://${host}/browse/${key}`,
+  };
+}
+
+/** `linear.app/<workspace>/issue/ENG-12/<slug>`. */
+function linear(parts: string[]): IssueReference | null {
+  const [workspace, kind, key] = parts;
+  if (!workspace || kind !== 'issue' || !key || !/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(key)) return null;
+  const upper = key.toUpperCase();
+  return {
+    kind: 'url', tracker: 'linear', issueId: upper, displayId: upper, repository: workspace,
+    url: `https://linear.app/${encodeURIComponent(workspace)}/issue/${upper}`,
+  };
+}
+
+/**
+ * `gitlab.com/<group>/<project>/-/issues/12` (or `work_items`), groups nested
+ * to any depth. The older form without the `-` segment (`<group>/<project>/issues/12`)
+ * still opens on GitLab and is read too.
+ */
+function gitlab(parts: string[]): IssueReference | null {
+  const dash = parts.indexOf('-');
+  const projectEnd = dash >= 2 ? dash : parts.length - 2;
+  if (projectEnd < 2) return null;
+  const [kind, number] = parts.slice(dash >= 2 ? dash + 1 : projectEnd);
+  if (kind === 'merge_requests') return { kind: 'refused', reason: 'pull-request' };
+  if ((kind !== 'issues' && kind !== 'work_items') || !number || !/^\d+$/.test(number)) return null;
+  const projectParts = parts.slice(0, projectEnd);
+  return {
+    kind: 'url', tracker: 'gitlab', issueId: number, displayId: `#${number}`, repository: projectParts.join('/'),
+    url: `https://gitlab.com/${encodedPath(projectParts)}/-/issues/${number}`,
+  };
+}
+
+/** `trello.com/c/<shortLink>/<number>-<slug>`: the card's number is the slug's lead, when it has one. */
+function trello(parts: string[]): IssueReference | null {
+  const [kind, shortLink, slug] = parts;
+  if (kind !== 'c' || !shortLink || !/^[A-Za-z0-9]{8}$/.test(shortLink)) return null;
+  const number = slug ? /^(\d+)-/.exec(slug)?.[1] : undefined;
+  return {
+    kind: 'url', tracker: 'trello', issueId: shortLink, displayId: number ? `#${number}` : shortLink,
+    repository: null, url: `https://trello.com/c/${shortLink}`,
+  };
+}
+
+/** Reads pasted text as an issue link, `#n`, or the reason it is neither. */
+export function parseIssueReference(text: string): IssueReference {
+  const trimmed = text.trim().replace(/^<(.*)>$/, '$1');
+  if (trimmed === '') return { kind: 'refused', reason: 'empty' };
+  const short = SHORT_REFERENCE.exec(trimmed);
+  if (short) return { kind: 'short', number: String(Number(short[1])) };
+
+  const url = parseArtifactUrl(trimmed);
+  if (!url) return { kind: 'refused', reason: 'not-an-issue' };
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const parts = segments(url);
+  let parsed: IssueReference | null = null;
+  if (host === 'github.com') parsed = github(host, parts);
+  else if (host === 'dev.azure.com' || host.endsWith('.visualstudio.com')) parsed = azure(url, parts, host);
+  else if (host.endsWith('.atlassian.net')) parsed = jira(url, parts, host);
+  else if (host === 'linear.app') parsed = linear(parts);
+  else if (host === 'gitlab.com') parsed = gitlab(parts);
+  else if (host === 'trello.com') parsed = trello(parts);
+  // Last, so a named tracker's own host (a Jira site called github) wins.
+  else if (/github/.test(host)) parsed = github(host, parts);
+  return parsed ?? { kind: 'refused', reason: 'not-an-issue' };
+}
+
+/** An issue link read out of a stored URL (an import's `external_url`), or null when it is not one. */
+export function parseIssueLink(link: string): ParsedIssueLink | null {
+  const reference = parseIssueReference(link);
+  if (reference.kind !== 'url') return null;
+  return {
+    tracker: reference.tracker, issueId: reference.issueId, displayId: reference.displayId,
+    repository: reference.repository, url: reference.url,
+  };
+}
+
+/** A parsed link as a task stores it, with the title a lookup found or null. */
+export function toTaskIssueLink(parsed: ParsedIssueLink, title: string | null): TaskIssueLink {
+  return {
+    url: parsed.url,
+    tracker: parsed.tracker,
+    issue_id: parsed.issueId,
+    display_id: parsed.displayId,
+    repository: parsed.repository,
+    title,
+  };
+}
+
+/** The canonical link for `#n` on a GitHub remote. */
+export function githubIssueFromRemote(remote: { host: string; owner: string; repo: string }, number: string): ParsedIssueLink {
+  return {
+    tracker: 'github', issueId: number, displayId: `#${number}`,
+    repository: `${remote.owner}/${remote.repo}`,
+    url: `https://${remote.host}/${remote.owner}/${remote.repo}/issues/${number}`,
+  };
+}
+
+/** The canonical link for `#n` (a work item) on an Azure DevOps remote. */
+export function azureWorkItemFromRemote(remote: { org: string; project: string }, number: string): ParsedIssueLink {
+  return {
+    tracker: 'azuredevops', issueId: number, displayId: `#${number}`,
+    repository: `${remote.org}/${remote.project}`,
+    url: `https://dev.azure.com/${encodeURIComponent(remote.org)}/${encodeURIComponent(remote.project)}/_workitems/edit/${number}`,
+  };
+}

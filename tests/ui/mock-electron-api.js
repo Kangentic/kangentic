@@ -368,6 +368,9 @@
     showTaskNumbers: false,
     showTaskPriority: true,
     showTaskLabels: true,
+    showTaskArtifacts: true,
+    showTaskIssues: true,
+    showTaskPullRequests: true,
     terminalPanelVisible: true,
     animationsEnabled: true,
     statusBarVisible: true,
@@ -619,12 +622,13 @@
     return attachments.filter(function (a) { return a.task_id === taskId; }).length;
   }
 
-  // Every task row the mock hands out carries `artifacts` (an empty list unless a
-  // test seeded some), so a seeded row needs no field it does not care about.
+  // Every task row the mock hands out carries `artifacts` and `issue_links` (empty
+  // lists unless a test seeded some), so a seeded row needs no field it does not care about.
   function withAttachmentCount(task) {
     return Object.assign({}, task, {
       attachment_count: getAttachmentCount(task.id),
       artifacts: task.artifacts || [],
+      issue_links: task.issue_links || [],
     });
   }
 
@@ -777,6 +781,7 @@
       auto_command: input.auto_command || null,
       attachment_count: 0,
       artifacts: [],
+      issue_links: (input.issueLinks || []).map(function (link) { return Object.assign({}, link); }),
       archived_at: null,
       detail_view_state: null,
       workflow_id: null,
@@ -1758,7 +1763,21 @@
           var previousTask = tasks[idx];
           var taskPatch = Object.assign({}, input);
           delete taskPatch.artifactChanges;
+          delete taskPatch.issueLinkChanges;
           var updatedTask = Object.assign({}, previousTask, taskPatch, { updated_at: now() });
+          if (input.issueLinkChanges) {
+            // Removes, then adds after the last, skipping a url already linked: the repository's order.
+            var removeUrls = input.issueLinkChanges.remove || [];
+            var nextIssueLinks = (previousTask.issue_links || []).filter(function (link) {
+              return removeUrls.indexOf(link.url) === -1;
+            });
+            (input.issueLinkChanges.add || []).forEach(function (link) {
+              if (!nextIssueLinks.some(function (existing) { return existing.url === link.url; })) {
+                nextIssueLinks.push(Object.assign({}, link));
+              }
+            });
+            updatedTask.issue_links = nextIssueLinks;
+          }
           var nextArtifacts = previousTask.artifacts || [];
           if (input.artifactChanges) {
             nextArtifacts = applyMockArtifactChanges(
@@ -2512,6 +2531,51 @@
         if (typeof commentOverride === 'function') return commentOverride(taskId, input, projectId);
         if (commentOverride) return commentOverride;
         return { outcome: 'sent' };
+      },
+      // The Issues field's lookup. Real resolution parses six trackers and asks
+      // each one for its title; the mock knows GitHub only: an issue URL, a
+      // pull request URL (refused), or #n against window.__mockIssueRemote
+      // ('owner/repo', default 'acme/web'). window.__mockResolveIssueLinkResult
+      // (an object, or a function of (text, projectId)) overrides the answer,
+      // and every call is kept in window.__mockResolveIssueLinkCalls.
+      resolveIssueLink: async function (text, projectId) {
+        window.__mockResolveIssueLinkCalls = window.__mockResolveIssueLinkCalls || [];
+        window.__mockResolveIssueLinkCalls.push({ text: text, projectId: projectId === undefined ? null : projectId });
+        var issueOverride = window.__mockResolveIssueLinkResult;
+        if (typeof issueOverride === 'function') return issueOverride(text, projectId);
+        if (issueOverride) return issueOverride;
+        var trimmed = String(text || '').trim();
+        if (!trimmed) return { ok: false, refusal: 'empty', message: 'Paste an issue link or #number.' };
+        var repository = null;
+        var number = null;
+        var short = /^#(\d{1,9})$/.exec(trimmed);
+        if (short) {
+          repository = window.__mockIssueRemote || 'acme/web';
+          number = short[1];
+        } else {
+          var full = /^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)/i.exec(trimmed);
+          if (full && full[3].toLowerCase() === 'pull') {
+            return { ok: false, refusal: 'pull-request', message: 'That is a pull request. Link it as the task\'s pull request instead.' };
+          }
+          if (full) {
+            repository = full[1] + '/' + full[2];
+            number = full[4];
+          }
+        }
+        if (!repository || !number) {
+          return { ok: false, refusal: 'not-an-issue', message: 'That is not an issue link.' };
+        }
+        return {
+          ok: true,
+          link: {
+            url: 'https://github.com/' + repository + '/issues/' + number,
+            tracker: 'github',
+            issue_id: number,
+            display_id: '#' + number,
+            repository: repository,
+            title: null,
+          },
+        };
       },
       resolvePr: async function (taskId, projectId) {
         // Test hook: spec can override the response by setting
@@ -5117,6 +5181,13 @@
       trackFeatureUsed: function (feature) {
         window.__mockTrackFeatureUsedCalls = window.__mockTrackFeatureUsedCalls || [];
         window.__mockTrackFeatureUsedCalls.push(feature);
+      },
+      // A fixed, made-up install id in the real id's shape (an HMAC-SHA256
+      // digest, 64 hex characters; see src/main/analytics/client-id.ts).
+      getClientId: async function () {
+        return window.__mockAnalyticsClientId !== undefined
+          ? window.__mockAnalyticsClientId
+          : '3f9a6c2e8b1d4f7a9e0c5b2d6a8f1e4c7b0d3a5e9f2c8b1d6e4a7f0c3b5d9e2a';
       },
       // Sentry never initializes under the UI harness.
       errorReportingEnabled: false,
@@ -8034,14 +8105,26 @@
           // writes anything (KEEP IN SYNC with startWorkflow in
           // src/main/workflows/workflow-service.ts): it is still there, can
           // still join, a started one's route still holds its column, and a
-          // started one is no link's waiting end.
+          // started one is no link's waiting end. One already in Done and in no
+          // other workflow joins as finished (mirrors finishedTakeIn in
+          // workflow-service.ts), and a link where it waits is dropped.
           var cannotWaitByKey = {};
+          var finishedKeys = {};
+          var countedFinished = [];
           draft.tasks.forEach(function (planned) {
             if (!planned.existing_task_id) return;
             var board = boardOf(entry, planned);
             var existing = tasks.find(function (task) { return task.id === planned.existing_task_id; });
             if (!existing) throw new Error('"' + planned.title + '" takes in a board task that is gone. Save the plan again without it.');
-            var refusal = joinRefusalOf(existing, board);
+            if (placeOf(existing) === 'done' && !existing.workflow_id) {
+              finishedKeys[planned.key] = true;
+              countedFinished.push({ projectId: board, taskId: existing.id, displayId: existing.display_id });
+              return;
+            }
+            // One that finished in another workflow is refused for that, not for being done.
+            var refusal = placeOf(existing) === 'done' && existing.workflow_id
+              ? '#' + existing.display_id + ' is already in a workflow.'
+              : joinRefusalOf(existing, board);
             if (refusal) throw new Error('"' + planned.title + '" takes in a board task that can no longer join: ' + refusal + ' Save the plan again without it.');
             var lane = laneOf(existing.swimlane_id);
             if (lane && lane.role !== 'todo') {
@@ -8051,6 +8134,9 @@
             }
             if (placeOf(existing) !== 'todo') cannotWaitByKey[planned.key] = '#' + existing.display_id + ' has started. Only a task in To Do can wait for another.';
           });
+          if (countedFinished.length === draft.tasks.length) {
+            throw new Error('"' + entry.workflow.title + '" has nothing left to run: every task it takes in is already done. Save a plan with a task that still has work to do.');
+          }
           draft.links.forEach(function (link) {
             if (!cannotWaitByKey[link.blocked]) return;
             var titleOf = function (key) { var found = draft.tasks.find(function (task) { return task.key === key; }); return found ? found.title : key; };
@@ -8081,6 +8167,7 @@
             idByKey[planned.key] = row.id;
           });
           draft.links.forEach(function (link) {
+            if (finishedKeys[link.blocked]) return;
             links.push({ workflow_id: workflowId, blocker_task_id: idByKey[link.blocker], blocked_task_id: idByKey[link.blocked] });
           });
           var source = entry.workflow.source_task_id ? tasks.find(function (task) { return task.id === entry.workflow.source_task_id; }) : null;
@@ -8100,6 +8187,7 @@
           entry.workflow.started_at = now();
           entry.workflow.revision += 1;
           emit(homeOf(entry), workflowId, true);
+          return { countedFinished: countedFinished };
         },
         pause: async function (projectId, workflowId) {
           var entry = requireEntry(projectId, workflowId);

@@ -973,6 +973,7 @@ describe('backlog attachment copies', () => {
         BacklogRepository: class {
           getById = repos.backlog.getById;
           delete = repos.backlog.delete;
+          listIssueLinks = (): unknown[] => [];
           createFromTask = repos.backlog.createFromTask;
         },
       }),

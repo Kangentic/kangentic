@@ -129,6 +129,43 @@ test('the Priority and Labels switches write their own keys, and only cards obey
       await closeSettings(page);
     });
 
+    await test.step('the Artifacts, Issues and Pull requests switches write their own keys, below Labels', async () => {
+      await openTaskTab(page);
+      const readLinkKeys = () => page.evaluate(async () => {
+        const globalConfig = (await window.electronAPI.config.getGlobal()) as {
+          showTaskArtifacts?: boolean; showTaskIssues?: boolean; showTaskPullRequests?: boolean;
+        };
+        // A key never written reads as on, so compare what the card reads, not the raw key.
+        return {
+          artifacts: globalConfig.showTaskArtifacts !== false,
+          issues: globalConfig.showTaskIssues !== false,
+          pullRequests: globalConfig.showTaskPullRequests !== false,
+        };
+      });
+      const artifactsSwitch = page.getByTestId('setting-row-showTaskArtifacts');
+      const issuesSwitch = page.getByTestId('setting-row-showTaskIssues');
+      const pullRequestsSwitch = page.getByTestId('setting-row-showTaskPullRequests');
+      for (const linkSwitch of [artifactsSwitch, issuesSwitch, pullRequestsSwitch]) {
+        await expect(linkSwitch).toHaveAttribute('aria-checked', 'true');
+      }
+      const labelsBox = await labelsSwitch.boundingBox();
+      const artifactsBox = await artifactsSwitch.boundingBox();
+      expect(labelsBox && artifactsBox && artifactsBox.y > labelsBox.y).toBe(true);
+
+      await issuesSwitch.click();
+      await expect(issuesSwitch).toHaveAttribute('aria-checked', 'false');
+      await expect.poll(readLinkKeys, { timeout: 3000 }).toEqual({ artifacts: true, issues: false, pullRequests: true });
+      await issuesSwitch.click();
+      await pullRequestsSwitch.click();
+      await expect.poll(readLinkKeys, { timeout: 3000 }).toEqual({ artifacts: true, issues: true, pullRequests: false });
+      await pullRequestsSwitch.click();
+      await artifactsSwitch.click();
+      await expect.poll(readLinkKeys, { timeout: 3000 }).toEqual({ artifacts: false, issues: true, pullRequests: true });
+      await artifactsSwitch.click();
+      await expect.poll(readLinkKeys, { timeout: 3000 }).toEqual({ artifacts: true, issues: true, pullRequests: true });
+      await closeSettings(page);
+    });
+
     await test.step('with both off, board and Done cards draw neither', async () => {
       await expect(card(page, LABELLED_TASK_ID).locator('[data-testid="priority-pill"]')).toHaveCount(0);
       await expect(card(page, LABELLED_TASK_ID).locator('[data-testid="task-pills"]')).toHaveCount(0);
@@ -177,6 +214,10 @@ test('a saved config without the keys reads as on', async () => {
     await openTaskTab(page);
     await expect(page.getByTestId('setting-row-showTaskPriority')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('setting-row-showTaskLabels')).toHaveAttribute('aria-checked', 'true');
+    // The three link switches (#1317) read as on with no saved key too.
+    await expect(page.getByTestId('setting-row-showTaskArtifacts')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('setting-row-showTaskIssues')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('setting-row-showTaskPullRequests')).toHaveAttribute('aria-checked', 'true');
   } finally {
     await browser.close();
   }

@@ -4,9 +4,12 @@ import type {
   BacklogTask,
   BacklogTaskCreateInput,
   BacklogTaskUpdateInput,
+  TaskIssueLink,
 } from '../../../shared/types';
 import { writeTransaction } from '../transaction';
 import { RefusalError } from '../../../shared/refusal';
+import { parseIssueLink, toTaskIssueLink } from '../../../shared/issue-reference';
+import { IssueLinkRepository } from './issue-link-repository';
 
 /**
  * How many external ids one dedup query binds. The clause binds two parameters
@@ -77,7 +80,12 @@ export class BacklogRepository {
     return row ? rowToItem(row) : undefined;
   }
 
+  /** One transaction, so an item never lands without the issue links it was given. */
   create(input: BacklogTaskCreateInput): BacklogTask {
+    return writeTransaction(this.db, () => this.createWithinTransaction(input))();
+  }
+
+  private createWithinTransaction(input: BacklogTaskCreateInput): BacklogTask {
     const now = new Date().toISOString();
     const id = uuidv4();
     const maxPos = this.db.prepare(
@@ -116,7 +124,19 @@ export class BacklogRepository {
       row.external_metadata, row.attachment_count, row.created_at, row.updated_at,
     );
 
+    // An item keeps the issues it is linked to (a demoted task's). An imported
+    // one is linked to the issue it came from.
+    const imported = input.externalUrl ? parseIssueLink(input.externalUrl) : null;
+    // The title is the tracker's own, read by the import a moment ago.
+    const issueLinks: TaskIssueLink[] = input.issueLinks ?? (imported ? [toTaskIssueLink(imported, input.title)] : []);
+    if (issueLinks.length > 0) new IssueLinkRepository(this.db).add({ backlogTaskId: id }, issueLinks);
+
     return rowToItem(row);
+  }
+
+  /** The issues an item is linked to, which a promote hands to its task. */
+  listIssueLinks(id: string): TaskIssueLink[] {
+    return new IssueLinkRepository(this.db).list({ backlogTaskId: id });
   }
 
   update(input: BacklogTaskUpdateInput): BacklogTask {
@@ -150,6 +170,7 @@ export class BacklogRepository {
     if (!item) return;
     writeTransaction(this.db, () => {
       this.db.prepare('DELETE FROM backlog_tasks WHERE id = ?').run(id);
+      this.db.prepare('DELETE FROM task_issue_links WHERE backlog_task_id = ?').run(id);
       // Shift positions down for tasks after the deleted one
       this.db.prepare(
         'UPDATE backlog_tasks SET position = position - 1 WHERE position > ?'
@@ -181,8 +202,10 @@ export class BacklogRepository {
     if (ids.length === 0) return;
     writeTransaction(this.db, () => {
       const deleteStmt = this.db.prepare('DELETE FROM backlog_tasks WHERE id = ?');
+      const deleteLinks = this.db.prepare('DELETE FROM task_issue_links WHERE backlog_task_id = ?');
       for (const id of ids) {
         deleteStmt.run(id);
+        deleteLinks.run(id);
       }
       // Resequence all positions to remove gaps
       const remaining = this.db.prepare(
@@ -332,12 +355,14 @@ export class BacklogRepository {
     priority?: number,
     labels?: string[],
     externalOrigin?: { externalId: string | null; externalSource: string | null; externalUrl: string | null; externalRepository?: string | null },
+    issueLinks?: TaskIssueLink[],
   ): BacklogTask {
     return this.create({
       title,
       description,
       priority: priority ?? 0,
       labels: labels ?? [],
+      issueLinks,
       externalId: externalOrigin?.externalId ?? undefined,
       externalSource: externalOrigin?.externalSource ?? undefined,
       externalUrl: externalOrigin?.externalUrl ?? undefined,

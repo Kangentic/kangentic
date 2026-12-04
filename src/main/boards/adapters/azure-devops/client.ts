@@ -6,7 +6,7 @@ import { convertHtmlToMarkdown, extractInlineImageUrls, formatCommentsSection } 
 import { AZURE_CLOSED_STATES, buildWiqlQuery, buildWorkItemIdsWiql } from './wiql';
 import { RefusalError } from '../../../../shared/refusal';
 import { UserConfigurationError } from '../../../../shared/user-configuration-error';
-import { reportUnclassifiedDefect } from '../../shared/unclassified-defect';
+import { execFailureWithoutCommandLine, reportUnclassifiedDefect } from '../../shared/unclassified-defect';
 
 
 /** Raw work item shape from az boards query. */
@@ -951,6 +951,37 @@ export class AzureDevOpsImporter {
       return parsed ? normalizeAzurePr(parsed) : null;
     } catch (error) {
       const toThrow = azReadFailureToThrow(error, 'pr_by_number', stdout);
+      if (toThrow) throw toThrow;
+      return null;
+    }
+  }
+
+  /**
+   * Work item `workItemId`'s title, for a task's issue link (#1317). Ids are
+   * unique across the organization, so no project is needed. Throws like
+   * `resolvePRByNumber`; null when the id does not resolve.
+   */
+  async viewWorkItemTitle(organization: string, workItemId: string): Promise<string | null> {
+    if (!/^\d{1,9}$/.test(workItemId)) return null;
+    await this.requireAz();
+    let stdout: string | undefined;
+    try {
+      ({ stdout } = await execAz(
+        [
+          'boards', 'work-item', 'show',
+          '--organization', azureOrgUrl(organization),
+          '--id', workItemId,
+          '--fields', 'System.Title',
+          '--detect', 'false',
+          '--output', 'json',
+        ],
+        { timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
+      ));
+      const parsed = JSON.parse(stdout) as { fields?: Record<string, unknown> } | null;
+      const title = parsed?.fields?.['System.Title'];
+      return typeof title === 'string' ? title : null;
+    } catch (error) {
+      const toThrow = azReadFailureToThrow(execFailureWithoutCommandLine(error), 'work_item_by_id', stdout);
       if (toThrow) throw toThrow;
       return null;
     }

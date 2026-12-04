@@ -474,11 +474,6 @@ msgstr "Animációk"
 msgid "Anonymous analytics and data collection policy"
 msgstr "Névtelen analitika és adatgyűjtési szabályzat"
 
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Anonymous analytics only. No personal data collected."
-msgstr "Csak anonim analitika. Személyes adatot nem gyűjtünk."
-
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
 msgid "API key (optional)"
@@ -495,9 +490,8 @@ msgid "App icon badge"
 msgstr "Alkalmazásikon-jelvény"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "App launches, platform, and architecture"
-msgstr "Alkalmazásindítások, platform és architektúra"
+msgid "App launches, operating system and version, architecture, and app language"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 #, fuzzy
@@ -538,6 +532,11 @@ msgstr "A használatot jelentő ügynökökre vonatkozik."
 #, fuzzy
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
 msgstr "Az észlelt kangentic.json-változás azonnali alkalmazása megerősítés kérése nélkül."
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Artefaktumok"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1046,6 +1045,10 @@ msgstr "„{loginCommand}” másolása a vágólapra"
 #, fuzzy
 msgid "Copy files"
 msgstr "Fájlok másolása"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Copy install id"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1849,6 +1852,10 @@ msgstr "Vizsgálati híd"
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Bejelentkező ügynök telepítése után a fiókjai itt jelennek meg."
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Install id"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Install new versions on their own while no agent is working."
@@ -1858,6 +1865,10 @@ msgstr "Új verziók automatikus telepítése, ha nem dolgozik ügynök."
 #, fuzzy
 msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "Az alkalmazás telepítése, telefon párosítása és leküldéses értesítések."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Issues"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2696,6 +2707,7 @@ msgstr "Projekt alapértelmezései"
 msgid "Project location"
 msgstr "Projekt helye"
 
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
 msgid "Pull requests"
@@ -2715,6 +2727,10 @@ msgstr "Push-to-talk és a többi diktálási billentyű."
 #, fuzzy
 msgid "Questions"
 msgstr "Kérdések"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Quote it to ask us to delete your data."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3140,9 +3156,8 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "100%-nál a munkamenet a következő fiókkal folytatódik."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping anonymous analytics."
-msgstr "Állítsa be a <0>KANGENTIC_TELEMETRY=0</0> környezeti változót az összes telemetria (analitika és hibajelentés) letiltásához. Állítsa be a <1>KANGENTIC_ERROR_REPORTING=0</1> változót, ha csak a hibajelentést szeretné letiltani, az anonim analitikát megtartva."
+msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
+msgstr ""
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 #, fuzzy
@@ -3192,14 +3207,26 @@ msgid "Show each task's #N number on its card"
 msgstr "A feladatok #N számának megjelenítése a kártyán"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's artifact links on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's labels on its card"
 msgstr "A feladatok címkéinek megjelenítése a kártyán"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's linked issues on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's priority meter on its card"
 msgstr "A feladatok prioritásjelzőjének megjelenítése a kártyán"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's pull request on its card"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3841,14 +3868,17 @@ msgid "Usage"
 msgstr "Használat"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usage analytics are powered by Aptabase, a privacy-first platform. No cookies. IP addresses are used for geographic lookup only, then discarded. A single anonymous, non-reversible install id counts unique installs; it contains no personal data. GDPR-compliant by design."
-msgstr "A használati analitikát az Aptabase, egy adatvédelmet előtérbe helyező platform biztosítja. Nincsenek sütik. Az IP-címeket csak földrajzi helymeghatározásra használjuk, majd elvetjük. Egyetlen anonim, visszafejthetetlen telepítési azonosító számolja az egyedi telepítéseket; ez nem tartalmaz személyes adatot. Kialakításából adódóan GDPR-kompatibilis."
+msgid "Usage analytics go to Aptabase and to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Usage bar and percentage"
 msgstr "Használati sáv és százalék"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Usage counts with an anonymous install id. Never your content."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -3886,9 +3916,8 @@ msgid "Username"
 msgstr "Felhasználónév"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usernames, emails, or any personally identifiable information"
-msgstr "Felhasználónevek, e-mail-címek vagy bármilyen személyazonosításra alkalmas adat"
+msgid "Usernames, emails, or account names"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy

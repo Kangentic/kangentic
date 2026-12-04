@@ -172,9 +172,15 @@ nothing it waits for is left, up to the free agent slots, in To Do order. A star
 first, so a task is cut from its blockers' merged code. The task the workflow was made from moves
 to Done, unless the plan took it in.
 
-The answer gives the task and link counts. When a task's route has a plan column, it ends with the
-same plan approval clause as the save: the counts, then each task whose plan waits for a person,
-named by number, plus the board for a task on another board. A task counted Automatic is named too
+A board task the plan takes in that reached Done (or the archive) since the save no longer fails
+Start. It joins in Done as finished, a link where it waits is dropped, and a link where it blocks
+holds nothing. Start still refuses a take-in that was deleted or finished in another workflow, and a
+plan whose every task is a finished take-in.
+
+The answer gives the task count and the links written. It names each take-in counted as
+finished: `Already in Done, counted as finished: #1310.` When a task's route has a plan column, it
+ends with the same plan approval clause as the save: the counts, then each task whose plan waits
+for a person, named by number, plus the board for a task on another board. A task counted Automatic is named too
 when a plan column on its route runs an agent Kangentic cannot approve plans for, with that agent
 in place of the column. For example: `Plan approval: set per task. 1 task Manual, 4 Automatic. Wait
 for you after their plans: #12 (Planning) and "kangentic-mobile" #3 (Planning).

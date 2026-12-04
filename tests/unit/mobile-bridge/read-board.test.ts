@@ -281,9 +281,12 @@ describe('handleReadBoard', () => {
       backlog: [{ id: 'b-1' }],
       projectColor: deriveProjectAccentColor('proj-1'),
       showTicketNumbers: false,
-      // The config names neither card switch: both read on, their default.
+      // The config names no card switch: each reads on, its default.
       showTaskPriority: true,
       showTaskLabels: true,
+      showTaskArtifacts: true,
+      showTaskIssues: true,
+      showTaskPullRequests: true,
       commandTerminals: [],
       commandTerminalsOffered: true,
       earlierConversationsOffered: true,
@@ -765,6 +768,28 @@ describe('handleReadBoard', () => {
     expect(await readSwitches(false, true)).toEqual({ showTaskPriority: false, showTaskLabels: true });
     expect(await readSwitches(true, false)).toEqual({ showTaskPriority: true, showTaskLabels: false });
   });
+
+  it.each(['showTaskArtifacts', 'showTaskIssues', 'showTaskPullRequests'] as const)(
+    'carries the %s switch on the snapshot: false on its own, and true when the config leaves it unset',
+    async (switchKey) => {
+      const readSwitches = async (config: Record<string, boolean>) => {
+        const context = boardContext();
+        (context.configManager as unknown as { getEffectiveConfig: unknown }).getEffectiveConfig = vi.fn(() => config);
+        const response = await handleReadBoard(fakeRequest({ projectId: 'proj-1', view: 'sessions' }), fakeSession(), context, new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
+        const snapshot = response.payload as Record<string, boolean | undefined>;
+        return {
+          showTaskArtifacts: snapshot.showTaskArtifacts,
+          showTaskIssues: snapshot.showTaskIssues,
+          showTaskPullRequests: snapshot.showTaskPullRequests,
+        };
+      };
+
+      const allSwitches = ['showTaskArtifacts', 'showTaskIssues', 'showTaskPullRequests'] as const;
+      const expectedWhenOnlyThisIsFalse = Object.fromEntries(allSwitches.map((key) => [key, key !== switchKey]));
+      expect(await readSwitches({ [switchKey]: false })).toEqual(expectedWhenOnlyThisIsFalse);
+      expect(await readSwitches({ [switchKey]: true })).toEqual({ showTaskArtifacts: true, showTaskIssues: true, showTaskPullRequests: true });
+    },
+  );
 
   describe('pausable on the board row (protocol 0.18.0)', () => {
     beforeEach(() => {

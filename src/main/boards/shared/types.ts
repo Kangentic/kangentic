@@ -9,6 +9,7 @@ import type {
   ImportSource,
   Task,
 } from '../../../shared/types';
+import type { ParsedIssueLink } from '../../../shared/issue-reference';
 
 export type { FileAttachmentRef } from '../../../shared/types';
 
@@ -88,6 +89,17 @@ export interface AuthResult {
   credentials?: Credentials;
   message?: string;
 }
+
+/**
+ * What `BoardAdapter.getIssue` found for one linked issue (#1317). `unavailable`
+ * covers everything that is not an answer about the issue: no CLI, no sign-in
+ * for that site, a provider that did not answer. The link is then kept without
+ * a title, and a later pass fills it in.
+ */
+export type IssueLookupResult =
+  | { status: 'found'; title: string }
+  | { status: 'not-found' }
+  | { status: 'unavailable' };
 
 export interface SyncResult {
   updated: number;
@@ -223,6 +235,14 @@ export interface BoardAdapter {
    * sign-in never lapses (Trello), or that has no browser sign-in, omits this.
    */
   keepSignInAlive?(now?: number): Promise<void>;
+
+  /**
+   * Look up one issue a task is linked to, for its title (#1317). It reads with
+   * the provider's own sign-in (a CLI's, or the site's saved one), so a link
+   * needs no Backlog source. A provider with no single-issue read omits it, and
+   * its links are kept without a title.
+   */
+  getIssue?(link: ParsedIssueLink): Promise<IssueLookupResult>;
 
   /** Future: initiate an auth flow (PAT, OAuth, CLI). Not wired up yet. */
   authenticate?(input: AuthInput): Promise<AuthResult>;

@@ -10,6 +10,12 @@ interface TaskPillsProps {
   priority?: number;
   labels: string[];
   labelColors: Record<string, string>;
+  /**
+   * `card` is a board card's label row (#1317): the 22px card pill with 6px
+   * ends and 6px gaps, so it matches the link row above it. `default` is the
+   * task window's and the Backlog's.
+   */
+  size?: 'default' | 'card';
   className?: string;
 }
 
@@ -25,13 +31,14 @@ function taskHasPills(priority: number, labels: readonly string[]): boolean {
  * shape and takes 16px less (#1143). The task window draws both here; a card
  * draws only its labels here and its meter in the title row (#1146).
  */
-export const TaskPills = React.memo(function TaskPills({ priority = 0, labels, labelColors, className }: TaskPillsProps) {
+export const TaskPills = React.memo(function TaskPills({ priority = 0, labels, labelColors, size = 'default', className }: TaskPillsProps) {
   if (!taskHasPills(priority, labels)) return null;
+  const isCard = size === 'card';
   return (
-    <div className={`flex flex-wrap gap-1 ${className ?? ''}`} data-testid="task-pills">
+    <div className={`flex flex-wrap ${isCard ? 'gap-1.5' : 'gap-1'} ${className ?? ''}`} data-testid="task-pills">
       {/* A card passes no priority, so it mounts no meter it would only hide. */}
       {priority !== 0 && <PriorityBadge priority={priority} variant="bare" />}
-      <LabelPillItems labels={labels} labelColors={labelColors} />
+      <LabelPillItems labels={labels} labelColors={labelColors} size={isCard ? 'card' : 'sm'} />
     </div>
   );
 });

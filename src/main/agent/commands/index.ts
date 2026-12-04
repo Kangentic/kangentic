@@ -1,7 +1,7 @@
 export type { CommandContext, CommandResponse, CommandHandler } from './types';
 export { resolveColumn, listActiveSwimlanes } from './column-resolver';
 
-import { handleCreateTask, handleUpdateTask, handleDeleteTask, handleMoveTask, handleReorderTasks, handleLinkPr, handleRemoveAttachment } from './task-commands';
+import { handleCreateTask, handleUpdateTask, handleDeleteTask, handleMoveTask, handleReorderTasks, handleLinkPr, handleLinkIssue, handleRemoveAttachment } from './task-commands';
 import { handleUpdateColumn, handleCreateColumn, handleDeleteColumn } from './column-commands';
 import { handleListColumns, handleListTasks } from './inventory-commands';
 import {
@@ -56,6 +56,7 @@ export const commandHandlers: Record<string, CommandHandler> = {
   move_task: handleMoveTask,
   reorder_tasks: handleReorderTasks,
   link_pr: handleLinkPr,
+  link_issue: handleLinkIssue,
   remove_attachment: handleRemoveAttachment,
   update_column: handleUpdateColumn,
   create_column: handleCreateColumn,

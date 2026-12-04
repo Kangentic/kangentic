@@ -1,0 +1,157 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ParsedIssueLink } from '../../src/shared/issue-reference';
+import type { TaskIssueLink } from '../../src/shared/types';
+
+const {
+  canonicalIssueLinks,
+  ISSUE_LINK_REFUSAL_MESSAGES,
+  ISSUE_LINK_TITLE_MAX_LENGTH,
+  issueLinkRemovals,
+  resolveIssueLink,
+} = await import('../../src/main/issue-links/resolve-issue-link');
+
+const GITHUB_URL = 'https://github.com/acme/web/issues/12';
+
+const remoteLink: ParsedIssueLink = {
+  tracker: 'github', issueId: '12', displayId: '#12', repository: 'acme/web', url: GITHUB_URL,
+};
+
+describe('resolveIssueLink', () => {
+  it('returns the link with the tracker\'s title when the issue is found', async () => {
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Crash on save' });
+    const result = await resolveIssueLink(GITHUB_URL, '/project', { lookUp });
+    expect(result).toEqual({
+      ok: true,
+      link: {
+        url: GITHUB_URL, tracker: 'github', issue_id: '12', display_id: '#12',
+        repository: 'acme/web', title: 'Crash on save',
+      },
+    });
+    expect(lookUp).toHaveBeenCalledWith(expect.objectContaining({ url: GITHUB_URL }));
+  });
+
+  it('refuses with not-found when the tracker says the issue does not exist', async () => {
+    const lookUp = vi.fn().mockResolvedValue({ status: 'not-found' });
+    const result = await resolveIssueLink(GITHUB_URL, '/project', { lookUp });
+    expect(result).toEqual({ ok: false, refusal: 'not-found', message: ISSUE_LINK_REFUSAL_MESSAGES['not-found'] });
+  });
+
+  it('still links, with no title, when the tracker cannot be asked', async () => {
+    const lookUp = vi.fn().mockResolvedValue({ status: 'unavailable' });
+    const result = await resolveIssueLink(GITHUB_URL, '/project', { lookUp });
+    expect(result).toMatchObject({ ok: true, link: { url: GITHUB_URL, title: null } });
+  });
+
+  it('resolves #n against the project remote before looking the issue up', async () => {
+    const readRemoteLink = vi.fn().mockResolvedValue(remoteLink);
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'From remote' });
+    const result = await resolveIssueLink('#12', '/project', { readRemoteLink, lookUp });
+    expect(readRemoteLink).toHaveBeenCalledWith('/project', '12');
+    expect(lookUp).toHaveBeenCalledWith(remoteLink);
+    expect(result).toMatchObject({ ok: true, link: { url: GITHUB_URL, display_id: '#12', title: 'From remote' } });
+  });
+
+  it('refuses #n with no-remote and never looks anything up', async () => {
+    const readRemoteLink = vi.fn().mockResolvedValue(null);
+    const lookUp = vi.fn();
+    const result = await resolveIssueLink('#12', '/project', { readRemoteLink, lookUp });
+    expect(result).toEqual({ ok: false, refusal: 'no-remote', message: ISSUE_LINK_REFUSAL_MESSAGES['no-remote'] });
+    expect(lookUp).not.toHaveBeenCalled();
+  });
+
+  it('refuses a pull request URL and never looks anything up', async () => {
+    const lookUp = vi.fn();
+    const result = await resolveIssueLink('https://github.com/acme/web/pull/9', '/project', { lookUp });
+    expect(result).toMatchObject({ ok: false, refusal: 'pull-request' });
+    expect(lookUp).not.toHaveBeenCalled();
+  });
+
+  it('refuses empty and non-issue text with their own refusals', async () => {
+    const lookUp = vi.fn();
+    expect(await resolveIssueLink('  ', '/project', { lookUp })).toMatchObject({ ok: false, refusal: 'empty' });
+    expect(await resolveIssueLink('https://example.com/x', '/project', { lookUp })).toMatchObject({ ok: false, refusal: 'not-an-issue' });
+    expect(lookUp).not.toHaveBeenCalled();
+  });
+
+  it('refuses #n with no-remote when the project has no path', async () => {
+    const lookUp = vi.fn();
+    // No readRemoteLink injected: the real reader must answer null for a null path.
+    const result = await resolveIssueLink('#3', null, { lookUp });
+    expect(result).toMatchObject({ ok: false, refusal: 'no-remote' });
+  });
+});
+
+describe('canonicalIssueLinks', () => {
+  function stored(url: string, title: string | null, overrides: Partial<TaskIssueLink> = {}): TaskIssueLink {
+    return { url, tracker: 'github', issue_id: 'x', display_id: 'x', repository: null, title, ...overrides };
+  }
+
+  it('re-reads each link from its own url, so the ids are the ones the url names', () => {
+    const [link] = canonicalIssueLinks([stored('https://github.com/acme/web/issues/5/', 'Kept')]);
+    expect(link).toEqual({
+      url: 'https://github.com/acme/web/issues/5', tracker: 'github', issue_id: '5',
+      display_id: '#5', repository: 'acme/web', title: 'Kept',
+    });
+  });
+
+  it('overrides a tracker the url does not name', () => {
+    const [link] = canonicalIssueLinks([stored('https://linear.app/acme/issue/ENG-1', null, { tracker: 'github' })]);
+    expect(link.tracker).toBe('linear');
+  });
+
+  it('drops a link whose url Kangentic cannot parse and keeps the rest in order', () => {
+    const links = canonicalIssueLinks([
+      stored('https://github.com/acme/web/issues/1', null),
+      stored('not a url', 'Orphan'),
+      stored('https://github.com/acme/web/pull/2', null),
+      stored('https://github.com/acme/web/issues/3', null),
+    ]);
+    expect(links.map((link) => link.display_id)).toEqual(['#1', '#3']);
+  });
+
+  it('turns a blank title into null', () => {
+    const [link] = canonicalIssueLinks([stored('https://github.com/acme/web/issues/1', '   ')]);
+    expect(link.title).toBeNull();
+  });
+
+  it('drops entries that are not objects or have no string url, keeping the valid one', () => {
+    const links = canonicalIssueLinks([
+      null,
+      undefined,
+      'https://github.com/acme/web/issues/1',
+      42,
+      {},
+      { url: 7 },
+      { url: null, title: 'No url' },
+      { url: 'https://github.com/acme/web/issues/4', title: 'Kept' },
+    ]);
+    expect(links.map((link) => link.display_id)).toEqual(['#4']);
+  });
+
+  it('cuts a title over the limit to ISSUE_LINK_TITLE_MAX_LENGTH and keeps one at the limit', () => {
+    const [cut, exact] = canonicalIssueLinks([
+      stored('https://github.com/acme/web/issues/1', 'x'.repeat(ISSUE_LINK_TITLE_MAX_LENGTH + 100)),
+      stored('https://github.com/acme/web/issues/2', 'y'.repeat(ISSUE_LINK_TITLE_MAX_LENGTH)),
+    ]);
+    expect(cut.title).toHaveLength(ISSUE_LINK_TITLE_MAX_LENGTH);
+    expect(exact.title).toBe('y'.repeat(ISSUE_LINK_TITLE_MAX_LENGTH));
+  });
+
+  it('turns a title that is not a string into null', () => {
+    const [link] = canonicalIssueLinks([{ url: 'https://github.com/acme/web/issues/1', title: 12 }]);
+    expect(link.title).toBeNull();
+  });
+});
+
+describe('issueLinkRemovals', () => {
+  it('keeps only the strings of a list', () => {
+    expect(issueLinkRemovals([GITHUB_URL, 3, null, { url: GITHUB_URL }, '#4'])).toEqual([GITHUB_URL, '#4']);
+  });
+
+  it('answers an empty list for anything that is not an array', () => {
+    expect(issueLinkRemovals(undefined)).toEqual([]);
+    expect(issueLinkRemovals(null)).toEqual([]);
+    expect(issueLinkRemovals(GITHUB_URL)).toEqual([]);
+    expect(issueLinkRemovals({ 0: GITHUB_URL, length: 1 })).toEqual([]);
+  });
+});

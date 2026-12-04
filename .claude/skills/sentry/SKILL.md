@@ -505,14 +505,16 @@ with no visible effect, and everything left unfiled above get none.
 - **Assign it to yourself as you file it** (`--assignee @me` above). The repo is public, and an
   open bug with no assignee reads as free for anyone to pick up, while the board task already
   owns the fix. A contributor who starts on it duplicates that work.
-- **Record the number in the task** as `GitHub issue: #<n>`, with the instruction that the fix PR's
+- **Link the issue to the task** with `kangentic_link_issue` (`issue: "#<n>"`), so its card shows
+  the issue. Also record the number in the task's description as `GitHub issue: #<n>`, because the
+  checks below find a task by searching for that line. Add the instruction that the fix PR's
   body says `Fixes #<n>`, so merging closes the issue and `/release` links it. One issue per
   symptom: a grouped task with two symptoms gets two issues. `/pull-request` Step 5 says when a PR
   may write `Refs` instead, and an unreproduced cause is not one of those cases.
 - **A recurrence reopens the issue it already has.** When a fixed symptom comes back on a release
   that carries its fix, find the earlier task by the shortId, reopen its issue with
   `gh issue reopen <n> --repo Kangentic/kangentic --comment "This came back in <version>."`, and
-  record the same `GitHub issue: #<n>` in the new task rather than opening a second issue. When
+  link and record the same `GitHub issue: #<n>` in the new task rather than opening a second issue. When
   the reopened issue has no assignee, add yourself in a second call:
   `gh issue edit <n> --repo Kangentic/kangentic --add-assignee @me`.
 

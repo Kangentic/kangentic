@@ -330,6 +330,7 @@ describe('BACKLOG_DEMOTE routes by the explicit trailing projectId', () => {
     expect(stamped.backlogRepository.createFromTask).toHaveBeenCalledWith(
       titleIn(OTHER_PROJECT_ID), 'desc', 2, ['bug'],
       { externalId: null, externalSource: null, externalUrl: null, externalRepository: null },
+      undefined,
     );
     expect(ambient.backlogRepository.createFromTask).not.toHaveBeenCalled();
 
@@ -353,6 +354,22 @@ describe('BACKLOG_DEMOTE routes by the explicit trailing projectId', () => {
 
     // The caller gets the re-fetched row of the stamped project's backlog.
     expect(result).toEqual(expect.objectContaining({ id: backlogIdIn(OTHER_PROJECT_ID), title: titleIn(OTHER_PROJECT_ID) }));
+  });
+
+  it('hands the task\'s issue links to the backlog row it creates (#1317)', async () => {
+    const issueLinks = [
+      { url: 'https://github.com/acme/web/issues/7', tracker: 'github', issue_id: '7', display_id: '#7', repository: 'acme/web', title: 'Seven' },
+    ];
+    const stamped = doublesIn(OTHER_PROJECT_ID);
+    const baseTask = stamped.tasks.getById(TASK_ID) as Record<string, unknown>;
+    stamped.tasks.getById.mockImplementation((taskId: string) => (taskId === TASK_ID
+      ? { ...baseTask, issue_links: issueLinks }
+      : undefined));
+
+    await invokeDemote(FROM_MAIN_WINDOW, OTHER_PROJECT_ID);
+
+    expect(stamped.backlogRepository.createFromTask).toHaveBeenCalledTimes(1);
+    expect(stamped.backlogRepository.createFromTask.mock.calls[0][5]).toEqual(issueLinks);
   });
 
   it.each([

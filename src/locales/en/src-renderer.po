@@ -192,6 +192,10 @@ msgstr "{branchPill} will be created from {basePill} in the project folder"
 msgid "{count, plural, one {Couldn't pause # agent} other {Couldn't pause # agents}}"
 msgstr "{count, plural, one {Couldn't pause # agent} other {Couldn't pause # agents}}"
 
+#: src/renderer/stores/workflow-store.ts
+msgid "{count, plural, one {Counted # task as finished} other {Counted # tasks as finished}}"
+msgstr "{count, plural, one {Counted # task as finished} other {Counted # tasks as finished}}"
+
 #: src/renderer/components/TemplateTextField.tsx
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
@@ -392,6 +396,10 @@ msgstr "Agents pause during a restart and resume after."
 #: src/renderer/lib/account-toasts.ts
 msgid "All accounts at their limit"
 msgstr "All accounts at their limit"
+
+#: src/renderer/stores/workflow-store.ts
+msgid "Already in Done: {tasks}."
+msgstr "Already in Done: {tasks}."
 
 #: src/renderer/components/ErrorBoundary.tsx
 msgid "An unexpected error occurred."

@@ -54,6 +54,12 @@ interface DescriptionEditorProps {
    * available height inside a flex-column dialog body (e.g. when maximized).
    */
   className?: string;
+  /**
+   * A shorter floor (120px) for a form that stacks more fields under the editor than the
+   * default 160px leaves room for. The edit form passes it, because its Artifacts and Issues
+   * rows each add one 34px row and its run-mode controls must stay reachable without scrolling.
+   */
+  compact?: boolean;
 }
 
 export function DescriptionEditor({
@@ -65,6 +71,7 @@ export function DescriptionEditor({
   textareaRef,
   mentionSearchCwd = null,
   className,
+  compact = false,
 }: DescriptionEditorProps) {
   const { t } = useLingui();
   const placeholder = placeholderProp ?? t`Describe the task for the agent...`;
@@ -242,7 +249,7 @@ export function DescriptionEditor({
           at 280 a To Do task with attachments had to be scrolled to reach its
           own run-mode controls. */}
       <div
-        className="relative w-full bg-surface-control flex-1 min-h-[160px] overflow-hidden"
+        className={`relative w-full bg-surface-control flex-1 overflow-hidden ${compact ? 'min-h-[120px]' : 'min-h-[160px]'}`}
         data-testid="description-editor-body"
       >
         <textarea

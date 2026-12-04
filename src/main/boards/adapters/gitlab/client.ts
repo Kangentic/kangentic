@@ -174,6 +174,25 @@ export class GitLabClient {
     return (await this.request<{ id: number }>(`/projects/${encodeURIComponent(fullPath)}`)).data.id;
   }
 
+  /**
+   * One issue's title by its project's full path and its iid, for a task's issue
+   * link (#1317). Null when GitLab answers 404, which it also gives for a project
+   * this account cannot see. Any other failure throws as `request` throws it.
+   */
+  async issueTitle(projectPath: string, iid: string): Promise<string | null> {
+    let issue: { title?: unknown };
+    try {
+      ({ data: issue } = await this.request<{ title?: unknown }>(
+        `/projects/${encodeURIComponent(projectPath)}/issues/${encodeURIComponent(iid)}`,
+      ));
+    } catch (error) {
+      if (error instanceof GitLabHttpError && error.status === 404) return null;
+      throw error;
+    }
+    if (typeof issue?.title !== 'string') throw new Error('GitLab answered an issue with no title');
+    return issue.title;
+  }
+
   /** One page of a project's or group's issues, every state, newest change first. */
   async issuesPage(
     namespace: Pick<GitLabNamespace, 'kind' | 'id'>,

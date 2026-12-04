@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('electron', () => ({ app: { isPackaged: true }, net: { request: vi.fn() } }));
+// whenReady never settles, so the Umami client (umami-client.test.ts) stays
+// unstarted here and these tests see only the Aptabase calls.
+vi.mock('electron', () => ({
+  app: { isPackaged: true, whenReady: () => new Promise(() => {}) },
+  net: { request: vi.fn() },
+}));
 
 const mocks = vi.hoisted(() => ({
   initialize: vi.fn().mockResolvedValue(undefined),

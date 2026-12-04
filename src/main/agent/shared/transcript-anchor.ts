@@ -14,6 +14,15 @@
 export interface TranscriptAnchor {
   agentSessionId: string;
   byteOffset: number;
+  /**
+   * The turn began at byte 0 of a conversation Kangentic opened with a prompt:
+   * a fresh spawn's seeded first turn, whose conversation id was minted at
+   * spawn. The conversation's first prompt is then Kangentic's, and a read of
+   * the user's messages leaves it out by its place, since a shim launch can
+   * flatten its text past what the typed-message record holds. Only with
+   * `byteOffset` 0: a reader that meets it anywhere else answers unreadable.
+   */
+  opensConversation?: true;
 }
 
 /**

@@ -55,6 +55,28 @@ describe('parseStoredTurnPosition and parseCarriedOwnerTurn', () => {
     expect(parseStoredTurnPosition(JSON.stringify({ ...POSITION, byteOffset: 0 }))).toEqual({ ...POSITION, byteOffset: 0 });
   });
 
+  // kangentic.com #173: a fresh spawn's first turn, anchored at the start of the conversation it
+  // opened, keeps that fact across a restart so the carried read still leaves the opening out.
+  describe('the opening flag of a seeded first turn', () => {
+    const SEED_POSITION: StoredTurnPosition = { ...POSITION, byteOffset: 0, opensConversation: true };
+
+    it('round-trips at byte 0, on both values', () => {
+      expect(parseStoredTurnPosition(JSON.stringify(SEED_POSITION))).toEqual(SEED_POSITION);
+      expect(parseCarriedOwnerTurn(JSON.stringify({ ...SEED_POSITION, recordIds: ['record-a'] })))
+        .toEqual({ ...SEED_POSITION, recordIds: ['record-a'] });
+    });
+
+    it('returns null for the flag at any other offset, which no reader could honor', () => {
+      expect(parseStoredTurnPosition(JSON.stringify({ ...SEED_POSITION, byteOffset: 1032 }))).toBeNull();
+      expect(parseCarriedOwnerTurn(JSON.stringify({ ...SEED_POSITION, byteOffset: 1032, recordIds: ['record-a'] }))).toBeNull();
+    });
+
+    it('drops a flag that is not literal true', () => {
+      expect(parseStoredTurnPosition(JSON.stringify({ ...SEED_POSITION, opensConversation: false }))).toEqual({ ...POSITION, byteOffset: 0 });
+      expect(parseStoredTurnPosition(JSON.stringify({ ...SEED_POSITION, opensConversation: 'yes' }))).toEqual({ ...POSITION, byteOffset: 0 });
+    });
+  });
+
   it.each([
     ['missing', undefined],
     ['empty', []],
@@ -129,6 +151,46 @@ describe('SessionRepository open turn and carried owner turn', () => {
       expect(carried).toEqual({ ...POSITION, recordIds: ['record-a', 'record-b'] });
       expect(parsed(columnsOf('record-c').carried_owner_turn)).toEqual({ ...POSITION, recordIds: ['record-a', 'record-b'] });
       expect(columnsOf('record-b')).toEqual({ open_turn: null, carried_owner_turn: null });
+    });
+
+    it('carries a seeded first turn through a restart with its opening flag, and hands it to the next turn end once', () => {
+      const seedPosition: StoredTurnPosition = { ...POSITION, byteOffset: 0, opensConversation: true };
+      sessions.setOpenTurn('record-a', seedPosition);
+
+      expect(sessions.carryOpenTurn('record-a', 'record-b')).toEqual({ ...seedPosition, recordIds: ['record-a'] });
+      expect(sessions.takeCarriedOwnerTurn('record-b')).toEqual({ ...seedPosition, recordIds: ['record-a'] });
+      expect(sessions.takeCarriedOwnerTurn('record-b')).toBeNull();
+    });
+
+    it('hands a second restart the fresh start\'s seed, not the carried turn of the conversation it left', () => {
+      const earlierConversationTurn: StoredTurnPosition = { ...POSITION, agentSessionId: 'conversation-x' };
+      const seedPosition: StoredTurnPosition = {
+        agentSessionId: 'conversation-y',
+        byteOffset: 0,
+        startedAt: '2026-11-22T10:40:00.000Z',
+        opensConversation: true,
+      };
+      sessions.setOpenTurn('record-a', earlierConversationTurn);
+      expect(sessions.carryOpenTurn('record-a', 'record-b')).toEqual({ ...earlierConversationTurn, recordIds: ['record-a'] });
+      sessions.setOpenTurn('record-b', seedPosition);
+
+      const carried = sessions.carryOpenTurn('record-b', 'record-c');
+
+      expect(carried).toEqual({ ...seedPosition, recordIds: ['record-b'] });
+      expect(parsed(columnsOf('record-c').carried_owner_turn)).toEqual({ ...seedPosition, recordIds: ['record-b'] });
+      expect(columnsOf('record-b')).toEqual({ open_turn: null, carried_owner_turn: null });
+    });
+
+    it('still prefers the earlier carried turn when it is from the same conversation as the open turn', () => {
+      sessions.setOpenTurn('record-b', LATER_POSITION);
+      database
+        .prepare('UPDATE sessions SET carried_owner_turn = ? WHERE id = ?')
+        .run(JSON.stringify({ ...POSITION, recordIds: ['record-a'] }), 'record-b');
+      expect(LATER_POSITION.agentSessionId).toBe(POSITION.agentSessionId);
+
+      const carried = sessions.carryOpenTurn('record-b', 'record-c');
+
+      expect(carried).toEqual({ ...POSITION, recordIds: ['record-a', 'record-b'] });
     });
 
     it('returns null and writes nothing when the old record has no row', () => {

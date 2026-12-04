@@ -2,6 +2,17 @@
 
 <!-- releases -->
 
+## [Unreleased]
+
+The board snapshot gains `showTaskArtifacts`, `showTaskIssues` and
+`showTaskPullRequests`, mirroring the desktop's three new card switches. Each is
+optional: absent from an older desktop, a phone treats it as true. Additive on
+the wire; `PROTOCOL_VERSION` stays '3'.
+
+### Features
+
+- board snapshot carries the card switches for artifacts, issues and pull requests
+
 ## [protocol-v0.32.0] - 2026-12-01
 
 Lets a phone send a photo or file to the desktop, then paste it into a running

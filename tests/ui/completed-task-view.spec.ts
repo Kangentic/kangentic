@@ -83,6 +83,8 @@ function makePreConfig(options: {
   writtenSummary?: string;
   lastMessage?: { text: string; writtenAt: string | null };
   prNumber?: number;
+  /** Links the task to one GitHub issue, whose metric sits before Artifacts in the strip. */
+  withIssue?: boolean;
   /** Seeds `config.knowledgeGraph`; unset leaves the Knowledge Graph off, which reads as summaries off. */
   knowledgeGraph?: Record<string, unknown>;
   /** The task's past sessions as `transcripts.listSessions` serves them; unset reads as no history. */
@@ -172,6 +174,7 @@ function makePreConfig(options: {
         pr_url: ${options.prNumber ? `'https://example.com/pull/${options.prNumber}'` : 'null'},
         pr_state: ${options.prNumber ? "'merged'" : 'null'}, base_branch: null, use_worktree: null,
         attachment_count: 0, archived_at: ts, created_at: ts, updated_at: ts,
+        issue_links: ${options.withIssue ? "[{ url: 'https://github.com/acme/repo/issues/1089', tracker: 'github', issue_id: '1089', display_id: '#1089', repository: 'acme/repo', title: 'Link a task to its issue' }]" : '[]'},
       });
       ${summaryBlock}
       ${reportBlock}
@@ -527,7 +530,7 @@ const FIXED_CLOCK = { locale: 'en-US', timezoneId: 'UTC' } as const;
 
 test.describe('Completed task view', () => {
   test('the header strip reads the task and its status, and the Summary tab is selected', async () => {
-    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, prNumber: 550 }));
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, prNumber: 550, withIssue: true }));
     try {
       await openCompletedTask(page);
       const strip = page.locator('[data-testid="completed-header-strip"]');
@@ -540,6 +543,10 @@ test.describe('Completed task view', () => {
       await expect(strip.locator('[data-testid="completed-metric-changes"]')).toContainText('18 files');
       await expect(strip.locator('[data-testid="completed-metric-pull-request"]')).toContainText('#550');
       await expect(strip.locator('[data-testid="completed-metric-pull-request"]')).toContainText('merged');
+      // The issue sits after the pull request and before the cost, and opens on a click.
+      await expect(strip.getByTestId('completed-issues')).toHaveAccessibleName('Open issue #1089');
+      const metricOrder = await strip.locator('[data-testid^="completed-metric-"]').evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid')));
+      expect(metricOrder.indexOf('completed-metric-issues')).toBe(metricOrder.indexOf('completed-metric-pull-request') + 1);
       await expect(strip.locator('[data-testid="completed-metric-cost"]')).toContainText('$0.08');
       await expect(page.locator('[data-testid="completed-status"]')).toHaveAttribute('aria-label', 'Completed');
       await expect(page.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true');
@@ -569,21 +576,24 @@ test.describe('Completed task view', () => {
   // of the test it came from.
   test('at a narrow window the strip, the status and the tabs all fit', async () => {
     test.slow();
-    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, prNumber: 550 }));
+    // A linked issue as well as a PR: the widest strip a finished task with both draws.
+    const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, prNumber: 550, withIssue: true }));
     try {
       const strip = await narrowStrip(page);
 
       await test.step('at a narrow window the strip keeps every figure and leaves the moments to Elapsed', async () => {
         // The guard for the overflow step below: it sets up the same narrow strip and
         // fails loudly if the fixture, the shrink, or the metrics are not what that
-        // step assumes. Under 640px the strip drops Started and Ended and keeps the
-        // span in Elapsed's tooltip.
-        await expect(strip.locator('[data-testid^="completed-metric-"]')).toHaveCount(7);
+        // step assumes. Under 770px the strip drops Started and Ended and keeps the
+        // span in Elapsed's tooltip; under 630px Issues drops out too, and the
+        // task's menu still lists it.
+        await expect(strip.locator('[data-testid^="completed-metric-"]')).toHaveCount(8);
         for (const key of ['elapsed', 'agent-runtime', 'changes', 'pull-request', 'cost']) {
           await expect(strip.locator(`[data-testid="completed-metric-${key}"]`)).toBeVisible();
         }
         await expect(strip.locator('[data-testid="completed-metric-started"]')).toBeHidden();
         await expect(strip.locator('[data-testid="completed-metric-ended"]')).toBeHidden();
+        await expect(strip.locator('[data-testid="completed-metric-issues"]')).toBeHidden();
         await expect(strip.locator('[data-testid="completed-metric-elapsed"]')).toHaveAccessibleDescription(/ to /);
         await expect(page.locator('[data-testid="completed-status"]')).toBeVisible();
       });

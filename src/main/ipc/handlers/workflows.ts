@@ -6,6 +6,7 @@ import type {
   WorkflowDeleteReport,
   WorkflowPauseReport,
   WorkflowResumeReport,
+  WorkflowStartReport,
   WorkflowTaskInput,
 } from '../../../shared/types';
 import { isPlanApproval } from '../../../shared/plan-approval';
@@ -83,9 +84,10 @@ export function registerWorkflowHandlers(context: IpcContext): void {
     },
   );
 
-  ipcMain.handle(IPC.WORKFLOW_START, async (_, projectId: string, workflowId: string) => {
+  ipcMain.handle(IPC.WORKFLOW_START, async (_, projectId: string, workflowId: string): Promise<WorkflowStartReport> => {
     requireWorkflowAgentIdle(context, workflowId);
-    await startWorkflow(context, projectId, workflowId);
+    const { countedFinished } = await startWorkflow(context, projectId, workflowId);
+    return { countedFinished };
   });
 
   ipcMain.handle(IPC.WORKFLOW_PAUSE, async (_, projectId: string, workflowId: string): Promise<WorkflowPauseReport> => {

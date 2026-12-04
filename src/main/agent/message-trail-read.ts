@@ -117,12 +117,15 @@ const FINAL_REPLY_TAIL_BYTES = 1024 * 1024;
 const FINAL_REPLY_MAX_WINDOWS = 8;
 
 /**
- * The most windows a read of a turn's user messages takes (8 MB at 256 KB a
+ * The most windows a read of a turn's user messages takes (32 MB at 256 KB a
  * window), from the turn's anchor. A turn larger than that is unreadable and
  * its row does not run: a Design turn that render-checks a canvas carries its
- * screenshots, so this is set well past the final reply's bound.
+ * screenshots, so this is set well past the final reply's bound. Measured on
+ * kangentic.com #173: a Design agent's first turn, which a fresh spawn reads
+ * from byte 0, was 10.22 MB at its end, with 16 lines past one window. The 8 MB
+ * this was before failed it closed.
  */
-export const TURN_USER_MESSAGES_MAX_WINDOWS = 32;
+export const TURN_USER_MESSAGES_MAX_WINDOWS = 128;
 
 /**
  * The session's final reply (`finalAgentReply`) from a bounded tail of its
@@ -177,8 +180,12 @@ export async function readFinalReply(
  *
  * - The adapter has a windowed reader (`canReadTurnUserMessages`).
  * - The turn has an anchor in this agent session's history file. A turn with
- *   none (a fresh spawn's first turn, Run again) is unreadable: its only
- *   user message is Kangentic's opening anyway.
+ *   none (Run again, or a fresh spawn of an agent that learns its conversation
+ *   id only once it runs) is unreadable. A fresh spawn whose id was minted at
+ *   spawn reads from byte 0 (`opensConversation`). The read leaves out the
+ *   conversation's first prompt, which is Kangentic's opening, by its place.
+ *   A shim launch can flatten that text so it no longer matches the
+ *   typed-message record. That flag anywhere but byte 0 is unreadable.
  * - The anchor lies within the file, and the read reached the end of it
  *   without the file being replaced under it.
  * - The adapter's queued-input read succeeded. An adapter with none is
@@ -198,6 +205,8 @@ export async function readTurnUserMessages(
   const readQueued = adapter.readQueuedUserMessages;
   if (!parseWindow || !locateFile || !readQueued || !canReadTurnUserMessages(adapter)) return null;
   if (since === null || since.agentSessionId !== facts.agentSessionId) return null;
+  const skipsOpening = since.opensConversation === true;
+  if (skipsOpening && since.byteOffset !== 0) return null;
   const place = placeFromStored(facts.cliTarget ?? null);
   // From the anchor itself, never a clamped tail: the turn's first user message
   // sits right after the anchor, and a turn past the tail (screenshots in a
@@ -215,7 +224,7 @@ export async function readTurnUserMessages(
   if (!read.reachedEnd || read.reanchored) return null;
   const queued = await readQueued.call(adapter, facts.agentSessionId, facts.cwd, start, place, facts.transcriptPath ?? null);
   if (queued === null) return null;
-  return timeSyncWork('transcript:turn-user-messages', () => turnUserMessages(read.entries, queued));
+  return timeSyncWork('transcript:turn-user-messages', () => turnUserMessages(read.entries, queued, { skipsOpening }));
 }
 
 /**
