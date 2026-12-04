@@ -310,6 +310,7 @@ describe("main's esbuild bundle", () => {
     // raw number: Vitest compiles the macro with the Vite plugin and never saw it.
     const run = await bundleAndRun('entry-values', [
       `import { WORKFLOW_REFUSALS } from ${importPath('src/shared/workflow-refusals')};`,
+      `import { WORKTREE_REFUSALS } from ${importPath('src/shared/worktree-refusals')};`,
       `import { describeAutomationFrequency, describeAutomationMarksInWords } from ${importPath('src/shared/automation-describe')};`,
       `import { KNOWLEDGE_GRAPH_TASK_FIELDS } from ${importPath('src/shared/knowledge-graph-task-fields')};`,
       `import { waitingLabel } from ${importPath('src/shared/workflow-waiting')};`,
@@ -319,6 +320,7 @@ describe("main's esbuild bundle", () => {
       "const row = { type: 'notify', trigger: 'turn_end', config: { title: 'Hi' }, condition: 'the review is clean', final_line: null, max_runs: 3 };",
       'console.log(JSON.stringify({',
       "  refusal: WORKFLOW_REFUSALS.locked('#12', 'Release'),",
+      "  worktreeRefusal: WORKTREE_REFUSALS['not-a-repo'],",
       '  once: describeAutomationFrequency(1, englishI18n),',
       '  several: describeAutomationFrequency(3, englishI18n),',
       '  words: describeAutomationMarksInWords(row, englishI18n),',
@@ -329,6 +331,7 @@ describe("main's esbuild bundle", () => {
     expect(run.status, failureText(run)).toBe(0);
     expect(JSON.parse(run.stdout)).toEqual({
       refusal: '#12 is locked while Release runs.',
+      worktreeRefusal: 'The project folder is not a git repository.',
       once: 'At most once until you move the task.',
       several: 'At most 3 times until you move the task.',
       words: 'only if the review is clean; at most 3 times until you move the task',

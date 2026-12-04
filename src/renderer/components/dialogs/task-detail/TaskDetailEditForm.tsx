@@ -185,7 +185,7 @@ export function TaskDetailEditForm({
                 defaultBaseBranch={branchConfig.defaultBaseBranch}
                 effectiveWorktree={branchConfig.effectiveWorktree}
                 setUseWorktree={branchConfig.setUseWorktree}
-                showWorktree={branchConfig.worktreesEnabled && !task.worktree_path}
+                showWorktree={branchConfig.offersWorktreePastTodo}
                 worktreeBlocker={branchConfig.blocker}
               />
             </div>
