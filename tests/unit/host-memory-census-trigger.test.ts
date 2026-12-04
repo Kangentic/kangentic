@@ -131,6 +131,8 @@ describe('the low-memory census trigger', () => {
           parentGone: { bytes: 0, count: 0 },
           earlierAgent: { bytes: 0, count: 0 },
           earlierUnlabeled: { bytes: 0, count: 0 },
+          parentGoneRepeated: { bytes: 0, count: 0 },
+          parentGoneUnlabeled: { bytes: 0, count: 0 },
           detail: [{ label: 'node vite', bytes: 1024 ** 3, predatesSession: true, linkBroken: false }],
         }],
       }),
