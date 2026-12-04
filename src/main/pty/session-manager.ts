@@ -864,6 +864,10 @@ export class SessionManager extends EventEmitter {
       notifyAgentSessionId: (id, capturedId, source) => this.telemetry.notifyAgentSessionId(id, capturedId, source),
       sessionExists: (id) => this.registry.has(id),
       agentSessionIdOf: (id) => this.registry.get(id)?.agentSessionId ?? null,
+      claimedSessionIdsBesides: (id) => {
+        const session = this.registry.get(id);
+        return session ? this.claimedSessionIdsBesides(session) : new Set<string>();
+      },
       onCaptureWindowPassed: (id) => {
         const session = this.registry.get(id);
         if (!session) return;

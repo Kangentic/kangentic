@@ -279,6 +279,11 @@ export class KimiAdapter implements AgentAdapter {
         return resume ? resume[1] : null;
       },
       fromFilesystem: KimiSessionHistoryParser.captureSessionIdFromFilesystem,
+      storeEvidence: KimiSessionHistoryParser.storeEvidence,
+      // Kimi makes its session, and so its id, at the first message ("No session yet - one will
+      // be created on your first message", the TUI's startup notice). So an untouched Command
+      // Terminal's `present` store is another Kimi's session in the folder.
+      conversationStartsAtFirstPrompt: true,
     },
     sessionHistory: {
       locate: KimiSessionHistoryParser.locate,

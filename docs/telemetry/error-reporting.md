@@ -1298,7 +1298,7 @@ in one Sentry org, one triage surface.
     and `present` at the settle, from a rollout nobody in this run had claimed. So a Command
     Terminal nobody typed into, with no opening prompt and no prompt seen, is now explained whatever
     its store says, for an agent that makes its conversation at its first prompt
-    (`sessionId.conversationStartsAtFirstPrompt`, which Codex, OpenCode and Antigravity declare).
+    (`sessionId.conversationStartsAtFirstPrompt`, which Codex, OpenCode, Antigravity and Kimi declare).
     The direct fact is the row's `hasUserInput`: any key or paste sets it, and a resumed
     terminal starts with it. It is never read for an agent that makes its conversation at launch
     (Claude), whose `present` store is a real miss. A terminal someone typed into still reports,
@@ -1390,9 +1390,11 @@ in one Sentry org, one triage surface.
     (`present`, `absent`, `unknown`: whether the agent's own store holds this session, from the
     adapter's `sessionId.storeEvidence`: for Codex a rollout in today's or yesterday's UTC folder
     made since the spawn in the session's cwd, whose id no other session of this run captured and
-    that is no subagent's, and for OpenCode a `session` or `session_v2` row
+    that is no subagent's, for OpenCode a `session` or `session_v2` row
     of `opencode.db` made since the spawn in the session's cwd, which until DESKTOP-3A was only
-    whether the file existed), `node_on_path` (`yes`, `no`, `unknown`: whether a bare `node` resolves on
+    whether the file existed, and for Kimi a `session_index.jsonl` session of the session's cwd
+    whose folder was made since the spawn and whose id no other session of this run captured,
+    which until DESKTOP-6Z it did not answer at all), `node_on_path` (`yes`, `no`, `unknown`: whether a bare `node` resolves on
     main's PATH, the one a local session's shell starts from, asked at the window. The command
     hooks Kangentic installs start the event bridge as `node`, so `no` says main found none for
     them; OpenCode's hooks run as a plugin inside OpenCode and need none. A session in a WSL

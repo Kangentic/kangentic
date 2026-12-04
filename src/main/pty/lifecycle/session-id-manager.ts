@@ -78,6 +78,13 @@ export interface SessionIdManagerCallbacks {
    *  id was captured at all. */
   agentSessionIdOf(sessionId: string): string | null;
   /**
+   * The agent session ids other sessions of this run hold or held, never this
+   * session's own. Passed to a folder scan as `claimedSessionIds`, so a scan that
+   * runs long passes over a sibling's conversation instead of taking it. Absent
+   * in the pty host's copy, where the scan then skips nothing.
+   */
+  claimedSessionIdsBesides?(sessionId: string): ReadonlySet<string>;
+  /**
    * No capture path fired within the diagnostic window. Main snapshots the
    * session's facts here, while its row is certain to exist; it reports nothing
    * yet, since an id can still arrive. The pty host, which bundles this module
@@ -249,7 +256,11 @@ export class SessionIdManager {
         && !(this.callbacks.hasAgentSessionId(sessionId) && this.holdsAgentSessionId(sessionId));
       // Each outcome is written to this spawn's own entry, so a scan that
       // settles after a respawn reused the id cannot mark the new session's.
-      strategy.fromFilesystem({ spawnedAt, cwd, cliTarget, shouldContinue })
+      const claimedSessionIdsBesides = this.callbacks.claimedSessionIdsBesides;
+      const claimedSessionIds = claimedSessionIdsBesides
+        ? (): ReadonlySet<string> => claimedSessionIdsBesides(sessionId)
+        : undefined;
+      strategy.fromFilesystem({ spawnedAt, cwd, cliTarget, shouldContinue, claimedSessionIds })
         .then((capturedId) => {
           if (!capturedId) {
             spawnEntry.filesystemScan = 'empty';

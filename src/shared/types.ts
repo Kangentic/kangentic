@@ -8231,6 +8231,13 @@ export interface AdapterRuntimeStrategy {
        * main thread asks between its reads and stops.
        */
       shouldContinue?: () => boolean;
+      /**
+       * The agent session ids other sessions of this run hold or held, read
+       * afresh on each poll. A scan that can run long reads it to pass over a
+       * sibling's conversation in the same folder rather than take it. Kimi
+       * reads it.
+       */
+      claimedSessionIds?: () => ReadonlySet<string>;
     }): Promise<string | null>;
     /**
      * Whether the store `fromFilesystem` reads holds this session, for a
@@ -8249,7 +8256,7 @@ export interface AdapterRuntimeStrategy {
      * this run hold or held, never this session's own. A conversation with one
      * of those ids is someone else's, so it is no evidence for this session
      * (Sentry DESKTOP-36 on 0.63.0: a sibling started later in the same folder
-     * made an untouched terminal read `present`). Codex reads it; OpenCode does not.
+     * made an untouched terminal read `present`). Codex and Kimi read it; OpenCode does not.
      */
     storeEvidence?(options: SessionIdStoreEvidenceOptions): Promise<SessionIdStoreEvidence>;
     /**
@@ -8298,7 +8305,7 @@ export interface AdapterRuntimeStrategy {
      * nobody typed into has no conversation to capture, whatever its store
      * says: the store check can find another process's conversation in the same
      * folder (Sentry DESKTOP-36 on 0.65.0). Read only by the session-id capture
-     * report, never by the capture itself. Codex, OpenCode and Antigravity declare it.
+     * report, never by the capture itself. Codex, OpenCode, Antigravity and Kimi declare it.
      */
     readonly conversationStartsAtFirstPrompt?: boolean;
   };

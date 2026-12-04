@@ -2978,6 +2978,64 @@ describe('the session id capture reports', () => {
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ id_store: 'absent' });
     });
 
+    // Sentry DESKTOP-6Z on 0.69.0: a Kimi Code 2.9.0 Command Terminal on PowerShell, typed into
+    // (`user_input=yes`) but never prompted, still running at the ceiling with `id_store=unknown`.
+    // Kimi writes a session's index line only at its first message, so text typed and never sent
+    // makes no session. The real Kimi check runs over a sandboxed KIMI_CODE_HOME whose index holds
+    // only another folder's session.
+    describe('a Kimi Code terminal typed into but never sent a message', () => {
+      const originalKimiHome = process.env.KIMI_CODE_HOME;
+      let kimiHome: string;
+      let projectFolder: string;
+      let storeCheck: () => Promise<SessionIdStoreEvidence>;
+      const event069 = {
+        ...untouched,
+        agentName: 'kimi',
+        agentCliVersion: '2.9.0',
+        hasUserInput: true,
+        agentRanAt: STARTED_AT_MS + 1_000,
+        agentRanBy: 'synthetic_event',
+      } as const satisfies Partial<ManagedSession>;
+
+      beforeEach(async () => {
+        kimiHome = realFs.mkdtempSync(path.join(os.tmpdir(), 'launch-report-kimi-home-'));
+        projectFolder = realFs.mkdtempSync(path.join(os.tmpdir(), 'launch-report-kimi-project-'));
+        process.env.KIMI_CODE_HOME = kimiHome;
+        const otherSessionDir = path.join(kimiHome, 'sessions', 'wd_other', 'session_other');
+        realFs.mkdirSync(otherSessionDir, { recursive: true });
+        const line = { sessionId: 'session_other', sessionDir: otherSessionDir, workDir: path.join(os.tmpdir(), 'some-other-project') };
+        realFs.writeFileSync(path.join(kimiHome, 'session_index.jsonl'), `${JSON.stringify(line)}\n`);
+        const { KimiAdapter } = await import('../../src/main/agent/adapters/kimi/kimi-adapter');
+        const check = new KimiAdapter().runtime.sessionId?.storeEvidence;
+        if (!check) throw new Error('Kimi declares no store evidence');
+        const spawnedAt = new Date(Date.now() - 300_000);
+        storeCheck = () => check({ cwd: projectFolder, spawnedAt, claimedSessionIds: new Set() });
+      });
+
+      afterEach(() => {
+        if (originalKimiHome === undefined) delete process.env.KIMI_CODE_HOME;
+        else process.env.KIMI_CODE_HOME = originalKimiHome;
+        realFs.rmSync(kimiHome, { recursive: true, force: true });
+        realFs.rmSync(projectFolder, { recursive: true, force: true });
+      });
+
+      it('sends nothing, since its store holds no session of its own', async () => {
+        expect(await storeCheck()).toBe('absent');
+        const pastWindow = session({ resuming: false, ...event069 });
+        const storeChecks: Array<Promise<SessionIdStoreEvidence>> = [];
+        noteSessionIdCaptureWindowPassed(pastWindow, () => {
+          const answer = storeCheck();
+          storeChecks.push(answer);
+          return answer;
+        }, null, null, { conversationStartsAtFirstPrompt: true });
+        reportSessionIdCaptureOutcome(pastWindow.id, atCeiling, 'running');
+        await vi.waitFor(() => expect(storeChecks.length).toBeGreaterThanOrEqual(2));
+        await Promise.all(storeChecks);
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+    });
+
     // Sentry DESKTOP-36 on 0.63.0: the same terminal, removed about 30 s in, read `present` from
     // the rollout of a Codex started 13 s later in the same folder, whose id that sibling captured.
     // The real Codex check runs over a sandboxed CODEX_HOME holding that rollout.
