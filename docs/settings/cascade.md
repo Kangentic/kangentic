@@ -91,7 +91,8 @@ These settings appear only in App Settings and cannot be overridden per-project:
 - `sidebarVisible`, `boardLayout`, `sidebar.width`
 - `columnWidth`, `shrinkEmptyColumns`, `terminalPanelVisible`, `animationsEnabled`, `statusBarVisible`,
   `graphicsAccelerationEnabled`, `graphicsAccelerationOffBy`, `diffViewMode`
-- `cardDensity`, `cardPreview`, `showTaskNumbers`, `showTaskPriority`, `showTaskLabels` (Task tab)
+- `cardDensity`, `cardPreview`, `showTaskNumbers`, `showTaskPriority`, `showTaskLabels`,
+  `showTaskArtifacts`, `showTaskIssues`, `showTaskPullRequests` (Task tab)
 - `linkClickTarget` (Behavior tab)
 - `autoUpdate` (the Automatic updates card, first on the Behavior tab, and the Updates page header)
 - `diffDefaultScope`, `diffIgnoreWhitespace`, `diffCollapseUnchanged`, `diffWrapLines`, `diffUseInlineWhenNarrow`, `diffFileSort`, `diffFlatList`

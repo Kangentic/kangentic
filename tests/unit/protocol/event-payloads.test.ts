@@ -882,6 +882,20 @@ describe('read-* response parsers', () => {
     expect(() => parseReadBoardResponsePayload({ projectId: 'p-1', columns: [], tasks: [], showTaskLabels: 0 })).toThrow(/showTaskLabels/);
   });
 
+  it.each(['showTaskArtifacts', 'showTaskIssues', 'showTaskPullRequests'] as const)(
+    'carries the %s card switch when present, omits it when absent, and rejects a non-boolean',
+    (key) => {
+      const snapshot = parseReadBoardResponsePayload({ projectId: 'p-1', columns: [], tasks: [], [key]: false });
+      expect(snapshot).toEqual({ projectId: 'p-1', columns: [], tasks: [], [key]: false });
+      const enabledSnapshot = parseReadBoardResponsePayload({ projectId: 'p-1', columns: [], tasks: [], [key]: true });
+      expect((enabledSnapshot as unknown as Record<string, unknown>)[key]).toBe(true);
+      const bareSnapshot = parseReadBoardResponsePayload({ projectId: 'p-1', columns: [], tasks: [] });
+      expect(key in bareSnapshot).toBe(false);
+      expect(() => parseReadBoardResponsePayload({ projectId: 'p-1', columns: [], tasks: [], [key]: 0 })).toThrow(new RegExp(key));
+      expect(() => parseReadBoardResponsePayload({ projectId: 'p-1', columns: [], tasks: [], [key]: 'no' })).toThrow(new RegExp(key));
+    },
+  );
+
   it('rejects a malformed accent color on either read-board shape', () => {
     expect(() => parseReadBoardResponsePayload({ projects: [{ id: 'p-1', name: 'Alpha', color: 'amber' }] })).toThrow(/accent color/);
     expect(() => parseReadBoardResponsePayload({ projects: [{ id: 'p-1', name: 'Alpha', color: '#12345' }] })).toThrow(/accent color/);

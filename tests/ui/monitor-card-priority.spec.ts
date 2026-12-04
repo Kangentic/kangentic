@@ -26,6 +26,7 @@ const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}
 const PROJECT_ID = 'proj-monitor-priority';
 const PRIORITY_SESSION_ID = 'sess-priority-only';
 const LABEL_SESSION_ID = 'sess-label-only';
+const PR_SESSION_ID = 'sess-with-pr';
 
 const preConfig = `
   window.__mockPreConfigure(function (state) {
@@ -45,6 +46,7 @@ const preConfig = `
     [
       { id: '${PRIORITY_SESSION_ID}', taskId: 'task-priority-only', pid: 5301 },
       { id: '${LABEL_SESSION_ID}', taskId: 'task-label-only', pid: 5302 },
+      { id: '${PR_SESSION_ID}', taskId: 'task-with-pr', pid: 5303 },
     ].forEach(function (seed) {
       state.sessions.push({
         id: seed.id, taskId: seed.taskId, projectId: '${PROJECT_ID}', pid: seed.pid, status: 'running',
@@ -77,6 +79,16 @@ const preConfig = `
       prUrl: null, prNumber: null, prState: null,
       agentName: 'claude', modelDisplayName: 'Sonnet 5', effort: 'medium', permissionMode: 'auto',
       startedAt: '2026-01-01T00:01:00.000Z', exitedAt: null,
+      status: 'running', activity: 'thinking', activityReason: null,
+      lastEvent: null, contextPercent: 10, isolated: false, isCommandTerminal: false,
+    },
+    {
+      sessionId: '${PR_SESSION_ID}', projectId: '${PROJECT_ID}', projectName: 'Monitor Priority',
+      taskId: 'task-with-pr', taskTitle: 'Ship the pull request link', outputPeek: [], displayId: 1060,
+      columnName: 'Executing', commandTerminalBranch: null, priority: 0, labels: [],
+      prUrl: 'https://github.com/owner/repo/pull/7', prNumber: 7, prState: 'open',
+      agentName: 'claude', modelDisplayName: 'Sonnet 5', effort: 'medium', permissionMode: 'auto',
+      startedAt: '2026-01-01T00:02:00.000Z', exitedAt: null,
       status: 'running', activity: 'thinking', activityReason: null,
       lastEvent: null, contextPercent: 10, isolated: false, isCommandTerminal: false,
     },
@@ -152,6 +164,21 @@ test.describe('Monitor card priority and labels', () => {
     await expect(card.locator('[data-testid="priority-pill"]')).toHaveCount(0);
     await expect.poll(() => footerRule(page, LABEL_SESSION_ID)).toBe('rule');
   });
+});
+
+test('the Pull requests setting hides the PR link on monitor cards (#1317)', async () => {
+  test.setTimeout(60_000);
+  const { browser, page } = await openMonitor();
+  try {
+    const prLink = monitorCard(page, PR_SESSION_ID).locator('[data-testid="monitor-card-pr-link"]');
+    await expect(prLink).toBeVisible();
+    await setConfig(page, { showTaskPullRequests: false });
+    await expect(prLink).toHaveCount(0);
+    await setConfig(page, { showTaskPullRequests: true });
+    await expect(prLink).toBeVisible();
+  } finally {
+    await browser.close();
+  }
 });
 
 test('the Priority and Labels settings hide each on monitor cards', async () => {

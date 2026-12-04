@@ -296,9 +296,28 @@ vi.mock('../../src/main/workflows/workflow-agent', async (importOriginal) => ({
   endWorkflowAgentsOfProject: vi.fn(async () => {}),
 }));
 
+// The title refresh a cold open starts is covered against a real database in
+// issue-link-refresh.test.ts. Here only that the open starts it with the
+// project's id and database, announces what it returns, and reports a failure.
+vi.mock('../../src/main/issue-links/issue-link-refresh', () => ({
+  refreshIssueLinkTitles: vi.fn(async () => [] as string[]),
+}));
+vi.mock('../../src/main/ipc/helpers/task-write-announce', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/ipc/helpers/task-write-announce')>()),
+  announceTaskWrite: vi.fn(),
+}));
+vi.mock('../../src/main/ipc/helpers/recovery-report', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/ipc/helpers/recovery-report')>()),
+  reportRecoveryPassFailure: vi.fn(),
+}));
+
 // ---------------------------------------------------------------------------
 // Import under test (after all vi.mock declarations)
 // ---------------------------------------------------------------------------
+
+import { refreshIssueLinkTitles } from '../../src/main/issue-links/issue-link-refresh';
+import { announceTaskWrite } from '../../src/main/ipc/helpers/task-write-announce';
+import { reportRecoveryPassFailure } from '../../src/main/ipc/helpers/recovery-report';
 
 import { BOOT_SETTLE_FLOOR_MS, beginBoot, isBootSettled, noteWindowLoaded, resetBootSettleForTests } from '../../src/main/boot-settle';
 import { trackEvent } from '../../src/main/analytics/analytics';
@@ -466,6 +485,59 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 // 1. The ownership gate
 // ---------------------------------------------------------------------------
+
+describe('the issue link title refresh at a cold open', () => {
+  async function openProject(context: MockContext, project: Project): Promise<void> {
+    context.projectRepo.getById.mockReturnValue(project);
+    state.existingPaths.add(project.path);
+    registerProjectHandlers(asIpcContext(context));
+    await capturedHandlers.get(IPC.PROJECT_OPEN)?.(null, project.id);
+    await vi.waitFor(() => expect(state.callOrder).toContain('autoSpawnTasks'), { timeout: 2000 });
+  }
+
+  it('starts with the project id and database, and announces the tasks it filled', async () => {
+    const database = { marker: 'project-database' };
+    vi.mocked(getProjectDb).mockReturnValue(database as never);
+    vi.mocked(refreshIssueLinkTitles).mockResolvedValueOnce(['task-a', 'task-b']);
+    const context = createMockContext();
+
+    await openProject(context, makeProject({ id: 'project-titles' }));
+    await vi.waitFor(() => expect(announceTaskWrite).toHaveBeenCalledTimes(1), { timeout: 2000 });
+
+    expect(refreshIssueLinkTitles).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(refreshIssueLinkTitles).mock.calls[0][0]).toBe('project-titles');
+    expect(vi.mocked(refreshIssueLinkTitles).mock.calls[0][1]).toBe(database);
+    expect(announceTaskWrite).toHaveBeenCalledWith(
+      asIpcContext(context), null, 'project-titles', { change: 'task-updated', ids: ['task-a', 'task-b'] },
+    );
+    expect(reportRecoveryPassFailure).not.toHaveBeenCalled();
+    vi.mocked(getProjectDb).mockImplementation((() => ({})) as never);
+  });
+
+  it('announces nothing when no title was filled', async () => {
+    vi.mocked(refreshIssueLinkTitles).mockResolvedValueOnce([]);
+
+    await openProject(createMockContext(), makeProject());
+    await flushSetImmediate();
+
+    expect(refreshIssueLinkTitles).toHaveBeenCalledTimes(1);
+    expect(announceTaskWrite).not.toHaveBeenCalled();
+  });
+
+  it('a rejection does not fail the open, and is reported as issue_titles', async () => {
+    const failure = new Error('tracker unreachable');
+    vi.mocked(refreshIssueLinkTitles).mockRejectedValueOnce(failure);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await openProject(createMockContext(), makeProject());
+    await vi.waitFor(() => expect(reportRecoveryPassFailure).toHaveBeenCalledTimes(1), { timeout: 2000 });
+
+    expect(reportRecoveryPassFailure).toHaveBeenCalledWith('issue_titles', failure);
+    expect(announceTaskWrite).not.toHaveBeenCalled();
+    expect(state.callOrder).toContain('resumeSuspendedSessions');
+    errorSpy.mockRestore();
+  });
+});
 
 describe('the ownership gate at a cold open', () => {
   const FOREIGN = { kind: 'foreign', ownerDatabase: '/data/other/projects/project.db' };
