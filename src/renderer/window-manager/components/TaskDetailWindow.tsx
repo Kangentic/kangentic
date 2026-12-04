@@ -66,11 +66,13 @@ import { registerWindowCloser, unregisterWindowCloser } from '../store/window-cl
 import { isWindowDormant } from '../store/types';
 import { classifySnapZone, nextSnap } from '../dnd/snap-zones';
 import type { SnapDirection } from '../dnd/snap-zones';
-import type { Task, ShortcutConfig, TaskArtifactChanges, TaskRunMode, SessionDisplayState } from '../../../shared/types';
+import type { Task, ShortcutConfig, TaskArtifactChanges, TaskIssueLinkChanges, TaskRunMode, SessionDisplayState } from '../../../shared/types';
 import { hasArtifactChanges } from '../../../shared/task-artifacts';
+import { hasIssueLinkChanges } from '../../components/issue-links/issue-link-draft';
 
 /** No unsaved artifact edits. One object, so resetting to it never reads as a change. */
 const NO_ARTIFACT_CHANGES: TaskArtifactChanges = {};
+const NO_ISSUE_LINK_CHANGES: TaskIssueLinkChanges = {};
 
 interface TaskDetailWindowProps {
   task: Task;
@@ -198,6 +200,7 @@ export function TaskDetailWindow({
   // The edit form's unsaved artifact edits: changes, not a copy of the list,
   // since an agent can add one while the form is open (`artifact-draft.ts`).
   const [artifactChanges, setArtifactChanges] = useState<TaskArtifactChanges>(NO_ARTIFACT_CHANGES);
+  const [issueLinkChanges, setIssueLinkChanges] = useState<TaskIssueLinkChanges>(NO_ISSUE_LINK_CHANGES);
   const [priority, setPriority] = useState(task.priority ?? 0);
   const [agentOverride, setAgentOverride] = useState(task.agent_override ?? '');
   const [modelOverride, setModelOverride] = useState(task.model_override ?? '');
@@ -365,6 +368,8 @@ export function TaskDetailWindow({
     labels,
     artifactChanges,
     setArtifactChanges,
+    issueLinkChanges,
+    setIssueLinkChanges,
     priority,
     agentOverride,
     modelOverride,
@@ -492,10 +497,11 @@ export function TaskDetailWindow({
     || runMode !== task.run_mode
     || JSON.stringify(labels) !== JSON.stringify(task.labels ?? [])
     || hasArtifactChanges(artifactChanges)
+    || hasIssueLinkChanges(issueLinkChanges)
     || branchConfig.baseBranch !== (task.base_branch || '')
     || branchConfig.customBranchName !== (task.branch_name || '')
     || branchConfig.useWorktree !== (task.use_worktree != null ? Boolean(task.use_worktree) : null)
-  ), [title, description, prUrl, priority, agentOverride, modelOverride, effortOverride, permissionOverride, profileId, runMode, labels, artifactChanges, branchConfig.baseBranch, branchConfig.customBranchName, branchConfig.useWorktree, task]);
+  ), [title, description, prUrl, priority, agentOverride, modelOverride, effortOverride, permissionOverride, profileId, runMode, labels, artifactChanges, issueLinkChanges, branchConfig.baseBranch, branchConfig.customBranchName, branchConfig.useWorktree, task]);
 
   // The single guarded close used by every close affordance. Guards close
   // gestures (header X, Escape, panel.close) while editing with unsaved
@@ -1121,6 +1127,8 @@ export function TaskDetailWindow({
                   setLabels={setLabels}
                   artifactChanges={artifactChanges}
                   setArtifactChanges={setArtifactChanges}
+                  issueLinkChanges={issueLinkChanges}
+                  setIssueLinkChanges={setIssueLinkChanges}
                   priority={priority}
                   setPriority={setPriority}
                   agentOverride={agentOverride}

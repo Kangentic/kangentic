@@ -1,22 +1,23 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { ChevronDown, ChevronUp, ExternalLink, Shapes } from 'lucide-react';
+import { Shapes } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useLinkOpener } from '../../hooks/useLinkOpener';
 import { HeaderActionButton } from '../HeaderActionButton';
 import { Pill } from '../Pill';
+import { StackedPill } from '../StackedPill';
 import { Tooltip } from '../Tooltip';
 import { ArtifactPlatformLogo } from '../VendorMark';
+import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SHEET_CLASS, METRIC_CLASS } from '../link-pill-classes';
 import { listArtifacts } from '../../../shared/task-artifacts';
 import type { Task } from '../../../shared/types';
 import { ArtifactsMenu } from './ArtifactsMenu';
-import { countStepShowsWord, useArtifactCountStep } from './useArtifactCountStep';
 import { useArtifactAccountNames } from './useArtifactAccountNames';
 
 /**
  * Where a task's artifacts show (#1056):
- * - `card`: the chip on a board card, alone or beside the PR pill. It fills the
- *   slot the card's link row gives it (`task-card-view.tsx`).
+ * - `card`: the chip on a board card's link row, first in it. It fills the room
+ *   the issue and PR pills leave (`task-card-view.tsx`).
  * - `header`: an icon button in the task window's header.
  * - `metric`: the count in a completed task's strip.
  */
@@ -29,11 +30,6 @@ interface ArtifactsChipProps {
   onEdit?: () => void;
   testId: string;
 }
-
-/** The chip at rest, and while its menu is open: the same shape, pressed. */
-const CARD_REST_CLASS = 'bg-surface-hover/50 text-fg-muted ring-1 ring-fg-muted/20 hover:brightness-125';
-const CARD_PRESSED_CLASS = 'bg-surface-hover text-fg ring-1 ring-fg-muted/35';
-const METRIC_CLASS = 'inline-flex items-center gap-[5px] rounded text-fg hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-accent';
 
 /**
  * A task's artifacts as one control. Nothing for a task with none.
@@ -53,11 +49,9 @@ export function ArtifactsChip({ task, variant, onEdit, testId }: ArtifactsChipPr
   const opener = useLinkOpener(task.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
-  const chipRef = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const count = items.length;
   const countLabel = t`${plural(count, { one: '# artifact', other: '# artifacts' })}`;
-  const countStep = useArtifactCountStep(chipRef, countLabel, variant === 'card' && count > 1);
 
   if (count === 0) return null;
 
@@ -126,70 +120,38 @@ export function ArtifactsChip({ task, variant, onEdit, testId }: ArtifactsChipPr
     );
   }
 
-  // One artifact: its name and tool. A count: nothing while its word shows, the
-  // word once a step hides it. An empty label holds the tip shut.
-  const cardTipLabel = only
-    ? `${only.name}, ${only.tool}`
-    : countStepShowsWord(countStep) ? '' : countLabel;
-  // The chevron's classes: hidden on the two steps that drop it. The step names
-  // here and on the two spans below match `countStepShowsWord` and
-  // `countStepShowsChevron` (`useArtifactCountStep.ts`).
-  const chevronClass = 'flex-shrink-0 opacity-60 group-data-[count-step=word]/count:hidden group-data-[count-step=number]/count:hidden';
+  // The card (#1317): the first artifact's mark and name, on a
+  // stacked pill when there are more, with no count and no open icon. One
+  // artifact's tip names it and says what each click opens; a stack's tip says
+  // how many, and its click opens the menu.
+  const first = items[0];
   return (
-    // Fills its slot: the whole row alone, the rest of it beside a PR pill, or
-    // half of it beside a PR pill when it is a count.
+    // Fills the room the issue and PR pills leave, so a PR ends on the
+    // card's right edge.
     <span ref={anchorRef} className="relative flex min-w-0 flex-1">
-      <Tooltip
-        label={cardTipLabel}
-        destination={only?.artifact.url}
-        rows={only ? opener.rows : undefined}
-        enabled={!menuOpen}
-        // The chip's aria-label already names the count.
-        describe={only ? undefined : false}
-      >
-        <Pill
-          ref={chipRef}
-          shape="square"
-          size="xs"
-          justify="start"
-          onClick={handleClick}
-          aria-expanded={only ? undefined : menuOpen}
-          // The count's word can be hidden (below), so the name is said here.
-          aria-label={only ? undefined : countLabel}
-          className={`group/count w-full min-w-0 transition-colors ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
-          data-testid={testId}
-          data-artifact-count={count}
-          data-count-step={only ? undefined : countStep}
+      <StackedPill stacked={!only} sheetClassName={CARD_SHEET_CLASS} className="flex-1">
+        <Tooltip
+          label={only ? `${only.name}, ${only.tool}` : countLabel}
+          destination={only?.artifact.url}
+          rows={only ? opener.rows : undefined}
+          enabled={!menuOpen}
         >
-          {only ? (
-            <>
-              <ArtifactPlatformLogo platformId={only.platformId} size={13} />
-              <span className="min-w-0 truncate">{only.name}</span>
-              <ExternalLink size={11} className="flex-shrink-0 opacity-60" aria-hidden="true" />
-            </>
-          ) : (
-            <>
-              <Shapes size={13} className="flex-shrink-0" aria-hidden="true" />
-              {/* Never two lines: the label wrapped inside the chip at Narrow
-                  and made the chip taller than the PR pill beside it. */}
-              <span
-                className="min-w-0 truncate group-data-[count-step=number-chevron]/count:hidden group-data-[count-step=number]/count:hidden"
-              >
-                {countLabel}
-              </span>
-              <span
-                className="hidden group-data-[count-step=number-chevron]/count:inline group-data-[count-step=number]/count:inline"
-                aria-hidden="true"
-              >
-                {count}
-              </span>
-              {menuOpen
-                ? <ChevronUp size={11} className={chevronClass} aria-hidden="true" />
-                : <ChevronDown size={11} className={chevronClass} aria-hidden="true" />}
-            </>
-          )}
-        </Pill>
-      </Tooltip>
+          <Pill
+            shape="square"
+            size="card"
+            justify="start"
+            onClick={handleClick}
+            aria-expanded={only ? undefined : menuOpen}
+            aria-haspopup={only ? undefined : 'menu'}
+            className={`w-full min-w-0 transition-colors ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
+            data-testid={testId}
+            data-artifact-count={count}
+          >
+            <ArtifactPlatformLogo platformId={first.platformId} size={13} />
+            <span className="min-w-0 truncate">{first.name}</span>
+          </Pill>
+        </Tooltip>
+      </StackedPill>
       {menu}
     </span>
   );

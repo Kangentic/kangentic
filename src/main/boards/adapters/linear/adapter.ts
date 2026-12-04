@@ -8,16 +8,38 @@ import {
   type BoardAdapter,
   type AdapterStatus,
   type DownloadedAttachment,
+  type IssueLookupResult,
   type PrerequisiteResult,
   prerequisiteToCheckCli,
   registerSourceUrlParser,
 } from '../../shared';
+import { networkCode } from '../../shared/network-error';
+import type { ParsedIssueLink } from '../../../../shared/issue-reference';
 import { RefusalError } from '../../../../shared/refusal';
 import { LinearClient, NOT_CONNECTED_MESSAGE } from './client';
+import { LinearError } from './linear-error';
 import { mapLinearIssues, stateOrderByIdFrom } from './mapper';
 import { buildLinearLabel, parseLinearUrl } from './url-parser';
 
 registerSourceUrlParser('linear', { parse: parseLinearUrl, buildLabel: buildLinearLabel });
+
+/** Linear's GraphQL codes for a refused sign-in or a rate limit, at whatever HTTP status they come with. */
+const NO_ANSWER_CODES: ReadonlySet<string> = new Set(['AUTHENTICATION_ERROR', 'FORBIDDEN', 'RATELIMITED']);
+
+/**
+ * A Linear failure that is no answer about one issue: a refused sign-in, a rate
+ * limit, a timeout or Linear down, or a refresh its token endpoint refused (a 400
+ * whose code is a lowercase OAuth error such as `invalid_grant`; GraphQL's own
+ * codes are uppercase). A GraphQL error about the query itself is not one of
+ * these: it is a defect and is thrown.
+ */
+function isLinearNoAnswer(error: unknown): boolean {
+  if (!(error instanceof LinearError)) return false;
+  const { status, code } = error;
+  if (status === 401 || status === 403 || status === 408 || status === 429 || status >= 500) return true;
+  if (code !== undefined && NO_ANSWER_CODES.has(code)) return true;
+  return status === 400 && code !== undefined && /^[a-z_]+$/.test(code);
+}
 
 /**
  * Board adapter for Linear. Signs in with a personal API key or Linear's OAuth
@@ -94,6 +116,25 @@ export class LinearAdapter implements BoardAdapter {
 
   async downloadImages(markdownBody: string): Promise<{ attachments: DownloadedAttachment[]; skippedCount: number }> {
     return this.client.downloadInlineImages(markdownBody);
+  }
+
+  /** Reads the issue with the saved sign-in, when it is for the workspace the link names. */
+  async getIssue(link: ParsedIssueLink): Promise<IssueLookupResult> {
+    if (link.tracker !== 'linear' || !link.repository) return { status: 'unavailable' };
+    const workspace = link.repository.toLowerCase();
+    try {
+      const credential = await this.client.getCredential();
+      if (!credential || credential.organizationUrlKey.toLowerCase() !== workspace) return { status: 'unavailable' };
+      const title = await this.client.issueTitle(link.issueId);
+      return title !== null ? { status: 'found', title } : { status: 'not-found' };
+    } catch (error) {
+      // No sign-in (cleared while the call ran), one Linear refused, a rate limit,
+      // Linear down, or no network: none says anything about the issue.
+      if (error instanceof RefusalError || isLinearNoAnswer(error) || networkCode(error) !== undefined) {
+        return { status: 'unavailable' };
+      }
+      throw error;
+    }
   }
 
   async resolveLabel(repository: string): Promise<string | null> {

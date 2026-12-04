@@ -28,6 +28,7 @@ import { reportPreflightFailure } from '../../pty/agent-launch-report';
 import { trackMilestone } from '../../analytics/usage';
 import { linkPR } from '../../pr/pr-linking';
 import { reportAddedArtifactDomains } from '../../artifacts/artifact-domain-report';
+import { canonicalIssueLinks, issueLinkRemovals, resolveIssueLink } from '../../issue-links/resolve-issue-link';
 import { applyProfileToLane } from '../../transition-engine/column-strategy';
 import { createProgressCallback, clearSpawnProgress } from '../../transition-engine/spawn-progress';
 import { loadTaskProfile } from '../helpers/task-profile';
@@ -36,7 +37,7 @@ import { wakeWorkflowEngine } from '../../workflows/workflow-wake';
 import { notifyWorkflowOfTask } from '../../workflows/workflow-changed';
 import { taskHoldRefusal } from '../../workflows/workflow-lock-check';
 import type { IpcContext } from '../ipc-context';
-import type { Task, TaskArtifactInput, TaskBulkDeleteFailure, TaskBulkDeleteResult, TaskBulkDeleteProgress, TaskDetailViewState } from '../../../shared/types';
+import type { ResolveIssueLinkResult, Task, TaskArtifactInput, TaskBulkDeleteFailure, TaskBulkDeleteResult, TaskBulkDeleteProgress, TaskDetailViewState } from '../../../shared/types';
 import { RefusalError } from '../../../shared/refusal';
 
 /**
@@ -274,6 +275,17 @@ export function registerTaskCrudHandlers(context: IpcContext): void {
       };
     }
 
+    // An issue link is re-read from its own url, so only a link Kangentic can
+    // parse is stored, with the fields that url gives. The title is the one
+    // field taken as sent: the window looked it up through TASK_RESOLVE_ISSUE_LINK.
+    if (input.issueLinkChanges) {
+      const { add, remove } = input.issueLinkChanges;
+      input.issueLinkChanges = {
+        ...(add ? { add: canonicalIssueLinks(Array.isArray(add) ? add : []) } : {}),
+        ...(remove ? { remove: issueLinkRemovals(remove) } : {}),
+      };
+    }
+
     const updated = timeSyncWork('ipc:task:update', () => tasks.update(input));
     if (input.artifactChanges) reportAddedArtifactDomains(existing?.artifacts ?? [], updated.artifacts, 'user');
 
@@ -336,6 +348,14 @@ export function registerTaskCrudHandlers(context: IpcContext): void {
     const db = getExistingProjectDb(resolvedProjectId);
     if (!db) return;
     new TaskRepository(db).setDetailViewState(taskId, state ? JSON.stringify(state) : null);
+  });
+
+  // The Issues field's add: what was pasted, parsed and looked up, for the
+  // window's draft. Writes nothing; Save sends the link as `issueLinkChanges`.
+  // The project is the one the window belongs to, whose remote `#n` resolves against.
+  ipcMain.handle(IPC.TASK_RESOLVE_ISSUE_LINK, async (_event, text: string, projectId?: string | null): Promise<ResolveIssueLinkResult> => {
+    const { projectPath } = resolveProjectContext(context, projectId);
+    return resolveIssueLink(typeof text === 'string' ? text : '', projectPath ?? null);
   });
 
   ipcMain.handle(IPC.TASK_DELETE, async (event, id, projectId?: string | null) => {

@@ -533,6 +533,11 @@ msgstr "Gilt für Agenten, die ihre Nutzung melden."
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
 msgstr "Eine erkannte Änderung an kangentic.json sofort übernehmen, ohne Bestätigung."
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Artefakte"
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Ask us anything about what Kangentic collects."
@@ -1862,6 +1867,10 @@ msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "App installieren, Smartphone koppeln und Pushbenachrichtigungen."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Issues"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Judges conditions and steps, names tasks, drafts commits."
 msgstr "Prüft Bedingungen, Schritte, benennt Aufgaben, entwirft Commits."
@@ -2698,6 +2707,7 @@ msgstr "Projektstandards"
 msgid "Project location"
 msgstr "Projektspeicherort"
 
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
 msgid "Pull requests"
@@ -3197,14 +3207,26 @@ msgid "Show each task's #N number on its card"
 msgstr "Nummer #N jeder Aufgabe auf ihrer Karte anzeigen"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's artifact links on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's labels on its card"
 msgstr "Labels jeder Aufgabe auf ihrer Karte anzeigen"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's linked issues on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's priority meter on its card"
 msgstr "Prioritätsanzeige jeder Aufgabe auf ihrer Karte anzeigen"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's pull request on its card"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

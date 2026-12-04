@@ -171,7 +171,22 @@ function taskContentsMatch(previous: Task, next: Task): boolean {
 
   return sameStrings(previous.labels ?? [], next.labels ?? [])
     && sameStrings(previous.skipped_swimlane_ids ?? [], next.skipped_swimlane_ids ?? [])
-    && sameArtifacts(previous.artifacts ?? [], next.artifacts ?? []);
+    && sameArtifacts(previous.artifacts ?? [], next.artifacts ?? [])
+    && sameIssueLinks(previous.issue_links ?? [], next.issue_links ?? []);
+}
+
+/**
+ * A task's linked issues (#1317), row by row. A link write, and the title main
+ * fills in later, do not bump `updated_at` either.
+ */
+function sameIssueLinks(previous: NonNullable<Task['issue_links']>, next: NonNullable<Task['issue_links']>): boolean {
+  if (previous.length !== next.length) return false;
+  for (let index = 0; index < previous.length; index += 1) {
+    const before = previous[index];
+    const after = next[index];
+    if (before.url !== after.url || before.title !== after.title || before.display_id !== after.display_id) return false;
+  }
+  return true;
 }
 
 /**

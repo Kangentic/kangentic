@@ -277,6 +277,10 @@ export async function handleReadBoard(
     // phone with its next snapshot.
     showTaskPriority: effectiveConfig.showTaskPriority ?? true,
     showTaskLabels: effectiveConfig.showTaskLabels ?? true,
+    // The link row's three switches (#1317), the same way.
+    showTaskArtifacts: effectiveConfig.showTaskArtifacts ?? true,
+    showTaskIssues: effectiveConfig.showTaskIssues ?? true,
+    showTaskPullRequests: effectiveConfig.showTaskPullRequests ?? true,
     ...(view !== undefined ? { view } : {}),
     // Only the filtered projection needs these: a phone appending a card to a
     // column has to know the column's real length, which it cannot get from a

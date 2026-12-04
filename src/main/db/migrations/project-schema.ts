@@ -8,6 +8,7 @@ import { runAutomationsMigration } from './automations-migration';
 import { worktreeFolderFromPath } from '../../../shared/worktree-folder';
 import { SWIMLANE_ROLES } from '../../../shared/types';
 import { artifactKey } from '../../../shared/artifact-platforms';
+import { parseIssueLink } from '../../../shared/issue-reference';
 import { artifactNamesByKey, borrowArtifactNames, foldArtifacts, parseStoredArtifacts } from '../../../shared/task-artifacts';
 import { writeTransaction } from '../transaction';
 
@@ -2291,6 +2292,71 @@ export function runProjectMigrations(db: Database.Database): void {
   }
 
   stripLegacyTextMatchNot(db);
+
+  createIssueLinksTable(db);
+}
+
+/**
+ * Migration: the tracker issues a task or a Backlog item is linked to (#1317).
+ * Not `task_links`, which holds a workflow's blocker edges. Exactly one of
+ * `task_id` and `backlog_task_id` is set, and neither is a foreign key: like
+ * `task_links`, the repositories remove a task's rows when they delete it.
+ *
+ * The table is seeded from `external_url` in the run that creates it, and
+ * only then: an imported item shows its issue from the first open, and a link
+ * a person takes off later stays off, though `external_url` still names it.
+ * `external_*` stays as the import's origin, which import dedup reads.
+ */
+function createIssueLinksTable(db: Database.Database): void {
+  const exists = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'task_issue_links'").get() !== undefined;
+  writeTransaction(db, () => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS task_issue_links (
+        id TEXT PRIMARY KEY,
+        task_id TEXT DEFAULT NULL,
+        backlog_task_id TEXT DEFAULT NULL,
+        tracker TEXT NOT NULL,
+        issue_id TEXT NOT NULL,
+        display_id TEXT NOT NULL,
+        repository TEXT DEFAULT NULL,
+        url TEXT NOT NULL,
+        title TEXT DEFAULT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )
+    `);
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_task_issue_links_task ON task_issue_links(task_id, url) WHERE task_id IS NOT NULL');
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_task_issue_links_backlog ON task_issue_links(backlog_task_id, url) WHERE backlog_task_id IS NOT NULL');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_task_issue_links_issue ON task_issue_links(tracker, issue_id)');
+    // The statements above run every open, so a lost index comes back; the seed
+    // runs only with the table's creation, so a link taken off stays off.
+    if (exists) return;
+
+    const insert = db.prepare(`
+      INSERT OR IGNORE INTO task_issue_links (id, task_id, backlog_task_id, tracker, issue_id, display_id, repository, url, title, position, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+    `);
+    const now = new Date().toISOString();
+    const seed = (rows: Array<{ id: string; external_url: string }>, owner: 'task' | 'backlog'): void => {
+      for (const row of rows) {
+        const link = parseIssueLink(row.external_url);
+        if (!link) continue;
+        insert.run(
+          uuidv4(),
+          owner === 'task' ? row.id : null,
+          owner === 'backlog' ? row.id : null,
+          link.tracker, link.issueId, link.displayId, link.repository, link.url,
+          // No title: the item's own may have been renamed since its import, and
+          // a stored title is never looked up again. The pass on project open
+          // asks the tracker (`issue-link-refresh.ts`).
+          null,
+          now,
+        );
+      }
+    };
+    seed(db.prepare("SELECT id, external_url FROM tasks WHERE external_url LIKE 'http%'").all() as Array<{ id: string; external_url: string }>, 'task');
+    seed(db.prepare("SELECT id, external_url FROM backlog_tasks WHERE external_url LIKE 'http%'").all() as Array<{ id: string; external_url: string }>, 'backlog');
+  })();
 }
 
 /**

@@ -9,7 +9,7 @@ import {
   extractInlineImageUrls,
 } from '../../shared';
 import { RefusalError } from '../../../../shared/refusal';
-import { reportUnclassifiedDefect } from '../../shared/unclassified-defect';
+import { execFailureWithoutCommandLine, reportUnclassifiedDefect } from '../../shared/unclassified-defect';
 
 
 /** Raw issue shape from the GitHub REST API. */
@@ -813,6 +813,34 @@ export class GitHubImporter {
       return JSON.parse(stdout) as GhPrListItem;
     } catch (error: unknown) {
       const toThrow = ghReadFailureToThrow(error, 'pr_by_number', stdout);
+      if (toThrow) throw toThrow;
+      return null;
+    }
+  }
+
+  /**
+   * Issue `issueNumber`'s title, for a task's issue link (#1317). `repository` is
+   * `[host/]owner/repo`, so gh needs no checkout and reads the same way for a
+   * remote project. Throws like `resolvePRByNumber`; null when the number does
+   * not resolve to an issue there.
+   */
+  async viewIssue(repository: string, issueNumber: string): Promise<{ title: string } | null> {
+    if (!/^\d{1,9}$/.test(issueNumber) || repository.startsWith('-')) return null;
+    const ghPath = await this.detect();
+    if (!ghPath) {
+      throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
+    }
+    let stdout: string | undefined;
+    try {
+      ({ stdout } = await execGh(
+        ghPath,
+        ['issue', 'view', issueNumber, '--repo', repository, '--json', 'title'],
+        { timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
+      ));
+      const parsed = JSON.parse(stdout) as { title?: unknown };
+      return typeof parsed.title === 'string' ? { title: parsed.title } : null;
+    } catch (error: unknown) {
+      const toThrow = ghReadFailureToThrow(execFailureWithoutCommandLine(error), 'issue_by_number', stdout);
       if (toThrow) throw toThrow;
       return null;
     }

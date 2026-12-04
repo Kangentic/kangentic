@@ -533,6 +533,11 @@ msgstr "使用量を報告するエージェントに適用されます。"
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
 msgstr "kangentic.json の変更を検出したら、確認せずにすぐ適用します。"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "アーティファクト"
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Ask us anything about what Kangentic collects."
@@ -1862,6 +1867,10 @@ msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "アプリのインストール、スマートフォンのペアリング、プッシュ通知について。"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Issues"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Judges conditions and steps, names tasks, drafts commits."
 msgstr "条件とステップの判定、タスクの命名、コミットの下書き。"
@@ -2698,6 +2707,7 @@ msgstr "プロジェクトの既定値"
 msgid "Project location"
 msgstr "プロジェクトの場所"
 
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
 msgid "Pull requests"
@@ -3197,14 +3207,26 @@ msgid "Show each task's #N number on its card"
 msgstr "各タスクの #N 番号をカードに表示する"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's artifact links on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's labels on its card"
 msgstr "各タスクのラベルをカードに表示する"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's linked issues on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's priority meter on its card"
 msgstr "各タスクの優先度メーターをカードに表示する"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's pull request on its card"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

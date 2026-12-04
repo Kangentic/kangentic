@@ -89,6 +89,9 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'showTaskNumbers', tabId: 'task', label: msg`Ticket numbers`, description: msg`Show each task's #N number on its card`, scope: 'global', keywords: ['ticket', 'number', 'id', 'display', 'card', 'display_id', 'hash'] },
   { id: 'showTaskPriority', tabId: 'task', label: msg`Priority`, description: msg`Show each task's priority meter on its card`, scope: 'global', keywords: ['priority', 'meter', 'level', 'urgent', 'card', 'hide'] },
   { id: 'showTaskLabels', tabId: 'task', label: msg`Labels`, description: msg`Show each task's labels on its card`, scope: 'global', keywords: ['labels', 'tags', 'pills', 'jira', 'github', 'card', 'hide'] },
+  { id: 'showTaskArtifacts', tabId: 'task', label: msg`Artifacts`, description: msg`Show each task's artifact links on its card`, scope: 'global', keywords: ['artifacts', 'links', 'docs', 'pills', 'card', 'hide'] },
+  { id: 'showTaskIssues', tabId: 'task', label: msg`Issues`, description: msg`Show each task's linked issues on its card`, scope: 'global', keywords: ['issues', 'tracker', 'github', 'jira', 'linear', 'azure', 'gitlab', 'work item', 'pills', 'card', 'hide'] },
+  { id: 'showTaskPullRequests', tabId: 'task', label: msg`Pull requests`, description: msg`Show each task's pull request on its card`, scope: 'global', keywords: ['pull request', 'pr', 'github', 'azure', 'pills', 'card', 'hide'] },
 
   // ── Task > Context Bar ──
   { id: 'contextBar.showShell', tabId: 'task', label: msg`Shell name`, description: msg`Detected shell name`, scope: 'global', section: msg`Context bar`, keywords: ['context bar', 'status'] },

@@ -1,5 +1,6 @@
 import { URL } from 'node:url';
 import {
+  ISSUE_TITLE_QUERY,
   ISSUES_QUERY,
   LINEAR_CLOSED_STATE_TYPES,
   LINEAR_GRAPHQL_URL,
@@ -311,6 +312,24 @@ export class LinearClient {
       team: { id: node.id, key: node.key, name: node.name },
       states: sortStatesInBoardOrder(node.states.nodes),
     };
+  }
+
+  /**
+   * One issue's title by its identifier (`ENG-12`), for a task's issue link
+   * (#1317). Null when Linear answers that no such issue exists: an `Entity not
+   * found` GraphQL error, or a null `issue`. Any other failure throws.
+   */
+  async issueTitle(identifier: string): Promise<string | null> {
+    let data: { issue: { title?: unknown } | null };
+    try {
+      data = await this.graphql<{ issue: { title?: unknown } | null }>(ISSUE_TITLE_QUERY, { id: identifier });
+    } catch (error) {
+      if (error instanceof LinearError && /entity not found/i.test(error.message)) return null;
+      throw error;
+    }
+    if (data.issue === null) return null;
+    if (typeof data.issue?.title !== 'string') throw new Error('Linear answered an issue with no title');
+    return data.issue.title;
   }
 
   async listIssues(teamKey: string, options: ListIssuesOptions): Promise<ListIssuesResult> {

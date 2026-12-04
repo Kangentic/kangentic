@@ -252,6 +252,7 @@ export function registerBacklogHandlers(context: IpcContext): void {
           externalSource: item.external_source ?? undefined,
           externalRepository: item.external_repository ?? undefined,
           externalUrl: item.external_url ?? undefined,
+          issueLinks: backlogRepo.listIssueLinks(backlogTaskId),
         });
         createdTaskIds.push(task.id);
 
@@ -420,6 +421,7 @@ export function registerBacklogHandlers(context: IpcContext): void {
         input.priority ?? task.priority,
         input.labels ?? task.labels,
         { externalId: task.external_id, externalSource: task.external_source, externalUrl: task.external_url, externalRepository: task.external_repository ?? null },
+        task.issue_links,
       );
 
       // Copy task attachments to backlog task before deleting

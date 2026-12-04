@@ -368,6 +368,9 @@
     showTaskNumbers: false,
     showTaskPriority: true,
     showTaskLabels: true,
+    showTaskArtifacts: true,
+    showTaskIssues: true,
+    showTaskPullRequests: true,
     terminalPanelVisible: true,
     animationsEnabled: true,
     statusBarVisible: true,
@@ -619,12 +622,13 @@
     return attachments.filter(function (a) { return a.task_id === taskId; }).length;
   }
 
-  // Every task row the mock hands out carries `artifacts` (an empty list unless a
-  // test seeded some), so a seeded row needs no field it does not care about.
+  // Every task row the mock hands out carries `artifacts` and `issue_links` (empty
+  // lists unless a test seeded some), so a seeded row needs no field it does not care about.
   function withAttachmentCount(task) {
     return Object.assign({}, task, {
       attachment_count: getAttachmentCount(task.id),
       artifacts: task.artifacts || [],
+      issue_links: task.issue_links || [],
     });
   }
 
@@ -777,6 +781,7 @@
       auto_command: input.auto_command || null,
       attachment_count: 0,
       artifacts: [],
+      issue_links: (input.issueLinks || []).map(function (link) { return Object.assign({}, link); }),
       archived_at: null,
       detail_view_state: null,
       workflow_id: null,
@@ -1758,7 +1763,21 @@
           var previousTask = tasks[idx];
           var taskPatch = Object.assign({}, input);
           delete taskPatch.artifactChanges;
+          delete taskPatch.issueLinkChanges;
           var updatedTask = Object.assign({}, previousTask, taskPatch, { updated_at: now() });
+          if (input.issueLinkChanges) {
+            // Removes, then adds after the last, skipping a url already linked: the repository's order.
+            var removeUrls = input.issueLinkChanges.remove || [];
+            var nextIssueLinks = (previousTask.issue_links || []).filter(function (link) {
+              return removeUrls.indexOf(link.url) === -1;
+            });
+            (input.issueLinkChanges.add || []).forEach(function (link) {
+              if (!nextIssueLinks.some(function (existing) { return existing.url === link.url; })) {
+                nextIssueLinks.push(Object.assign({}, link));
+              }
+            });
+            updatedTask.issue_links = nextIssueLinks;
+          }
           var nextArtifacts = previousTask.artifacts || [];
           if (input.artifactChanges) {
             nextArtifacts = applyMockArtifactChanges(
@@ -2512,6 +2531,51 @@
         if (typeof commentOverride === 'function') return commentOverride(taskId, input, projectId);
         if (commentOverride) return commentOverride;
         return { outcome: 'sent' };
+      },
+      // The Issues field's lookup. Real resolution parses six trackers and asks
+      // each one for its title; the mock knows GitHub only: an issue URL, a
+      // pull request URL (refused), or #n against window.__mockIssueRemote
+      // ('owner/repo', default 'acme/web'). window.__mockResolveIssueLinkResult
+      // (an object, or a function of (text, projectId)) overrides the answer,
+      // and every call is kept in window.__mockResolveIssueLinkCalls.
+      resolveIssueLink: async function (text, projectId) {
+        window.__mockResolveIssueLinkCalls = window.__mockResolveIssueLinkCalls || [];
+        window.__mockResolveIssueLinkCalls.push({ text: text, projectId: projectId === undefined ? null : projectId });
+        var issueOverride = window.__mockResolveIssueLinkResult;
+        if (typeof issueOverride === 'function') return issueOverride(text, projectId);
+        if (issueOverride) return issueOverride;
+        var trimmed = String(text || '').trim();
+        if (!trimmed) return { ok: false, refusal: 'empty', message: 'Paste an issue link or #number.' };
+        var repository = null;
+        var number = null;
+        var short = /^#(\d{1,9})$/.exec(trimmed);
+        if (short) {
+          repository = window.__mockIssueRemote || 'acme/web';
+          number = short[1];
+        } else {
+          var full = /^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)/i.exec(trimmed);
+          if (full && full[3].toLowerCase() === 'pull') {
+            return { ok: false, refusal: 'pull-request', message: 'That is a pull request. Link it as the task\'s pull request instead.' };
+          }
+          if (full) {
+            repository = full[1] + '/' + full[2];
+            number = full[4];
+          }
+        }
+        if (!repository || !number) {
+          return { ok: false, refusal: 'not-an-issue', message: 'That is not an issue link.' };
+        }
+        return {
+          ok: true,
+          link: {
+            url: 'https://github.com/' + repository + '/issues/' + number,
+            tracker: 'github',
+            issue_id: number,
+            display_id: '#' + number,
+            repository: repository,
+            title: null,
+          },
+        };
       },
       resolvePr: async function (taskId, projectId) {
         // Test hook: spec can override the response by setting

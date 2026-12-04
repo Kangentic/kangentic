@@ -321,8 +321,10 @@ fails because someone else pushed to the branch, report it and stop - never bare
    with the Write tool (avoids shell escaping). Mirror the section order of
    `.github/pull_request_template.md` so skill-created PRs match UI-created ones:
    - `## What` - what changed and the affected components.
-   - `## Why` - the motivation or problem. Close a GitHub issue the task names (its
-     `GitHub issue: #<n>` line, opened by the /sentry sweep) with a closing keyword (`Fixes #123`).
+   - `## Why` - the motivation or problem. Close every GitHub issue in this repository the task is
+     linked to with a closing keyword (`Fixes #123`). Read the links from the `Issues:` section
+     `kangentic_get_current_task` prints. When the task has none, fall back to a
+     `GitHub issue: #<n>` line in its description, which the /sentry sweep also writes.
      A PR whose commits carry a `Release-Note:` line for that issue's symptom closes it. That holds
      even when the reported cause did not reproduce and the task says to wait for the next report.
      The release notes tell users it is fixed, and a recurrence on the release that carries the fix

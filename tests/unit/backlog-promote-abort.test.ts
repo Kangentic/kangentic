@@ -61,6 +61,7 @@ const backlogRepoMock = {
   getById: vi.fn(),
   delete: vi.fn(),
   createFromTask: vi.fn(),
+  listIssueLinks: vi.fn(() => []),
 };
 const taskRepoMock = {
   create: vi.fn(),
@@ -94,6 +95,7 @@ vi.mock('../../src/main/db/repositories/backlog-repository', () => ({
   BacklogRepository: class {
     getById = backlogRepoMock.getById;
     delete = backlogRepoMock.delete;
+    listIssueLinks = backlogRepoMock.listIssueLinks;
     createFromTask = backlogRepoMock.createFromTask;
   },
 }));
@@ -590,6 +592,8 @@ describe('BACKLOG_DEMOTE external-origin carry-back', () => {
       2,
       ['bug'],
       { externalId: '77', externalSource: 'github_issues', externalUrl: 'https://github.com/acme/repo/issues/77', externalRepository: null },
+      // The task's issue links; this fixture task has none.
+      undefined,
     );
   });
 
@@ -679,6 +683,7 @@ describe('BACKLOG_DEMOTE external-origin carry-back', () => {
       0,
       [],
       { externalId: null, externalSource: null, externalUrl: null, externalRepository: null },
+      undefined,
     );
   });
 });

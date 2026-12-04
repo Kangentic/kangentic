@@ -359,6 +359,7 @@ export const handlePromoteBacklog: CommandHandler = (
       externalSource: item.external_source ?? undefined,
       externalRepository: item.external_repository ?? undefined,
       externalUrl: item.external_url ?? undefined,
+      issueLinks: backlogRepo.listIssueLinks(itemId),
     });
 
     // Copy backlog attachments to task attachments

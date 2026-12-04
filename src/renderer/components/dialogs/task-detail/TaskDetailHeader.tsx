@@ -28,6 +28,9 @@ import { useLinkOpener } from '../../../hooks/useLinkOpener';
 import { ArtifactsChip } from '../../artifacts/ArtifactsChip';
 import { ArtifactsKebabItems } from '../../artifacts/ArtifactsKebabItems';
 import { requestArtifactsFocus } from '../../artifacts/artifacts-focus';
+import { IssueChip } from '../../issue-links/IssueChip';
+import { IssueKebabItems } from '../../issue-links/IssueKebabItems';
+import { requestIssueLinksFocus } from '../../issue-links/issue-links-focus';
 import { IconBadge } from '../../IconBadge';
 import { changesBadgeKind, useChangesFacts } from '../git/git-badge';
 import { GitMenuItems } from '../git/GitMenuItems';
@@ -288,6 +291,7 @@ export function TaskDetailHeader({
   // Open folder, and View conversation all have kebab entries). Commands is
   // kebab-only (no header pill) - it is a menu, not a one-tap toggle.
   const hasArtifacts = (task.artifacts?.length ?? 0) > 0;
+  const hasIssues = (task.issue_links?.length ?? 0) > 0;
   const pillSpecs = useMemo<HeaderPillSpec[]>(() => {
     const specs: HeaderPillSpec[] = [];
     if (terminalFind.available) specs.push({ id: 'find', priority: 22 });
@@ -299,12 +303,14 @@ export function TaskDetailHeader({
     if (canShowBrowser) specs.push({ id: 'browser', priority: 20 });
     // The task's artifacts: folds after Conversation, into the menu's own Artifacts item.
     if (hasArtifacts) specs.push({ id: 'artifacts', priority: 19 });
+    // The task's issues (#1317), beside Artifacts and folding with it, into the menu's own issue items.
+    if (hasIssues) specs.push({ id: 'issues', priority: 19 });
     if (canOpenConversation) specs.push({ id: 'conversation', priority: 18 });
     for (const action of headerShortcuts) {
       specs.push({ id: `shortcut:${action.id ?? action.label}`, priority: 10 });
     }
     return specs;
-  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowBrowser, hasArtifacts, canOpenConversation, headerShortcuts]);
+  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowBrowser, hasArtifacts, hasIssues, canOpenConversation, headerShortcuts]);
 
   const hiddenPillIds = useHeaderPillOverflow(headerRef, leadingRef, trailingRef, titleSpanRef, pillsRef, pillSpecs);
   const showPill = (id: string) => !hiddenPillIds.has(id);
@@ -493,6 +499,20 @@ export function TaskDetailHeader({
                   testId="browser-toggle-alive"
                 />
               )}
+            </div>
+          )}
+
+          {/* Issues: the task's linked tracker issues (#1317), before Artifacts,
+              with the first tracker's mark. One opens on a click; several open
+              a menu. Absent for a task with none. */}
+          {showPill('issues') && hasIssues && (
+            <div data-pill-id="issues" className="flex-shrink-0">
+              <IssueChip
+                task={task}
+                variant="header"
+                onEdit={() => { requestIssueLinksFocus(task.id); setIsEditing(true); }}
+                testId="issues-button"
+              />
             </div>
           )}
 
@@ -1092,6 +1112,13 @@ function TaskDetailKebabItems({
 
       {/* Artifacts (parity with the header button, so the overflow holds it when it folds) */}
       <ArtifactsKebabItems task={task} close={closeAll} />
+
+      {/* Issues (#1317): Link issue..., then Open issue #n, so the overflow holds the header button when it folds. */}
+      <IssueKebabItems
+        task={task}
+        close={closeAll}
+        onLinkIssue={() => { requestIssueLinksFocus(task.id); setIsEditing(true); }}
+      />
 
       {hasGitGroup && <KebabMenuDivider />}
 

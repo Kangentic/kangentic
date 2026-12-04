@@ -141,8 +141,11 @@ export const TASK_TEMPLATE_RESOLVERS: Record<TaskTemplateVarName, TaskTemplateRe
   // with no PR, no tracker link and no labels, and none of them has a
   // project-level value to fall back to.
   prState: ({ task }) => task.pr_state || '',
-  issueKey: ({ task }) => task.external_id || '',
-  issueUrl: ({ task }) => task.external_url || '',
+  // The import origin first, so an imported task keeps the value scripts and
+  // webhooks already read; then the first linked issue (#1317). Its bare id
+  // (`1089`, never `#1089`), the same shape an import's external id has.
+  issueKey: ({ task }) => task.external_id || task.issue_links?.[0]?.issue_id || '',
+  issueUrl: ({ task }) => task.external_url || task.issue_links?.[0]?.url || '',
   // Comma-space, not comma: this is prose going into a message or a webhook
   // body, read by a person or an agent, not a machine-parsed list.
   //

@@ -9,26 +9,33 @@ import { prStatePresentation } from '../../../../lib/pr-state';
 import { Tooltip } from '../../../Tooltip';
 import { useLinkOpener } from '../../../../hooks/useLinkOpener';
 import { ArtifactsChip } from '../../../artifacts/ArtifactsChip';
+import { IssueChip } from '../../../issue-links/IssueChip';
 import { elapsedMsOf } from './report-parts';
 import type { Task, TaskReport } from '../../../../../shared/types';
 
 /**
  * The strip under a completed task's header: when it ran, how long the agent
  * worked and how long it waited on you, what it changed, its pull request and
- * its cost, then whether the agent ended cleanly. A task with no recorded
- * activity intervals shows Agent runtime in place of Active and Waiting.
+ * its issues, artifacts and cost, then whether the agent ended cleanly. A
+ * task with no recorded activity intervals shows Agent runtime in place of
+ * Active and Waiting.
  *
  * Always one row. A container query on the strip gives ground in a fixed
  * order, each step keeping what it hides in a tooltip:
- *  1. under 1020px, Started and Ended drop their time;
- *  2. under 880px, the separators tighten, and Changes drops its file count
- *     and Pull request its state;
- *  3. under 760px, the status keeps its icon only (the label stays in the
+ *  1. under 1170px, Started and Ended drop their time;
+ *  2. under 1035px, the separators tighten, Changes drops its file count,
+ *     Pull request its state and one issue its id;
+ *  3. under 835px, the status keeps its icon only (the label stays in the
  *     accessible name);
- *  4. under 680px, Started and Ended drop out, and Elapsed carries the span;
- *  5. under 560px, Elapsed, Active and Waiting show whole minutes.
- * Measured with every metric present, each step needs 1009, 865, 731, 668 and
- * 540px. A task window can be scaled to about 520px.
+ *  4. under 770px, Started and Ended drop out, and Elapsed carries the span;
+ *  5. under 630px, Elapsed, Active and Waiting show whole minutes, and Issues
+ *     and Artifacts drop out (the task's menu still lists both).
+ * Measured with every metric present (Active and Waiting, a PR, one issue, two
+ * artifacts and a cost), each step needs about 1155, 1020, 822, 759 and 619px.
+ * Re-measure when a metric joins: these were 1020 to 560 before Issues and
+ * Artifacts, and Artifacts alone pushed the status past the edge. The last
+ * step fits a strip of about 495px; at the app's 964px window floor a task
+ * window's strip is about 520px.
  * Every class is a complete literal, since Tailwind reads source text.
  *
  * Changes reads git when the task's whole change resolved to one range
@@ -108,7 +115,7 @@ export function CompletedHeaderStrip({ task, report, gitTotals }: {
             <span className="text-red-400/80">-{formatTokenCount(changeFigures.linesRemoved)}</span>
           </Tooltip>
           {changeFigures.filesChanged > 0 && (
-            <span className="hidden text-[13px] font-normal text-fg-muted @[880px]:inline"><Plural value={filesChanged} one="# file" other="# files" /></span>
+            <span className="hidden text-[13px] font-normal text-fg-muted @[1035px]:inline"><Plural value={filesChanged} one="# file" other="# files" /></span>
           )}
         </>
       ),
@@ -141,9 +148,19 @@ export function CompletedHeaderStrip({ task, report, gitTotals }: {
               </span>
             </Tooltip>
           )}
-          {prLabel && <span className="hidden text-[13px] font-normal capitalize text-fg-muted @[880px]:inline">{prLabel}</span>}
+          {prLabel && <span className="hidden text-[13px] font-normal capitalize text-fg-muted @[1035px]:inline">{prLabel}</span>}
         </>
       ),
+    });
+  }
+  // The task's issues, before its artifacts as in the open task's header
+  // (#1317): one issue's id, or a count that opens their menu.
+  if ((task.issue_links?.length ?? 0) > 0) {
+    metrics.push({
+      key: 'issues',
+      label: t({ message: 'Issues', context: 'completed task metric' }),
+      value: <IssueChip task={task} variant="metric" testId="completed-issues" />,
+      linkMetric: true,
     });
   }
   // The task's artifacts, after its pull request: a count that opens the same
@@ -154,6 +171,7 @@ export function CompletedHeaderStrip({ task, report, gitTotals }: {
       key: 'artifacts',
       label: t({ message: 'Artifacts', context: 'completed task metric' }),
       value: <ArtifactsChip task={task} variant="metric" testId="completed-artifacts" />,
+      linkMetric: true,
     });
   }
   if (summary && summary.totalCostUsd > 0) metrics.push({ key: 'cost', label: t({ message: 'Cost', context: 'completed task metric' }), value: formatCost(summary.totalCostUsd) });
@@ -164,9 +182,7 @@ export function CompletedHeaderStrip({ task, report, gitTotals }: {
         {metrics.map((metric, index) => (
           <Tooltip key={metric.key} label={metric.tip ?? ''}>
             <div
-              className={`${metric.wideOnly ? 'hidden @[680px]:flex' : 'flex'} min-w-0 flex-shrink-0 flex-col gap-[3px] ${
-                index < metrics.length - 1 ? 'mr-3 border-r border-edge pr-3 @[880px]:mr-4 @[880px]:pr-4' : ''
-              }`}
+              className={`${metricVisibilityClass(metric)} min-w-0 flex-shrink-0 flex-col gap-[3px] ${separatorClass(metrics, index)}`}
               data-testid={`completed-metric-${metric.key}`}
             >
               <span className="text-[11px] text-fg-muted">{metric.label}</span>
@@ -181,7 +197,7 @@ export function CompletedHeaderStrip({ task, report, gitTotals }: {
             data-testid="completed-status"
           >
             {exitedWithError ? <CircleX size={14} /> : <CircleCheck size={14} />}
-            <span className="hidden @[760px]:inline" aria-hidden="true">{statusLabel}</span>
+            <span className="hidden @[835px]:inline" aria-hidden="true">{statusLabel}</span>
           </span>
         </Tooltip>
       </div>
@@ -195,8 +211,29 @@ interface Metric {
   value: ReactNode;
   /** What a narrow strip hides from the value, kept as the metric's tooltip. */
   tip?: string;
-  /** Dropped under 680px, where the strip keeps the figures and leaves the moments to Elapsed's tip. */
+  /** Dropped under 770px, where the strip keeps the figures and leaves the moments to Elapsed's tip. */
   wideOnly?: boolean;
+  /** Issues and Artifacts: dropped under 630px, where the task's menu still lists them. */
+  linkMetric?: boolean;
+}
+
+function metricVisibilityClass(metric: Metric): string {
+  if (metric.wideOnly) return 'hidden @[770px]:flex';
+  if (metric.linkMetric) return 'hidden @[630px]:flex';
+  return 'flex';
+}
+
+/**
+ * The divider after a metric. None after the last; and when every metric after
+ * this one is a link metric, only while they show, so a narrow strip ends on
+ * a figure rather than on a divider.
+ */
+function separatorClass(metrics: Metric[], index: number): string {
+  if (index >= metrics.length - 1) return '';
+  const onlyLinkMetricsFollow = metrics.slice(index + 1).every((later) => later.linkMetric);
+  return onlyLinkMetricsFollow
+    ? 'border-edge @[630px]:mr-3 @[630px]:border-r @[630px]:pr-3 @[1035px]:mr-4 @[1035px]:pr-4'
+    : 'mr-3 border-r border-edge pr-3 @[1035px]:mr-4 @[1035px]:pr-4';
 }
 
 /** A moment: date and time on a wide strip, the date alone on a narrow one, the full moment in the tip. */
@@ -204,8 +241,8 @@ function MomentValue({ value }: { value: string }) {
   return (
     <Tooltip label={formatDateTime(value)}>
       <span>
-        <span className="hidden @[1020px]:inline">{formatMonthDayTime(value)}</span>
-        <span className="@[1020px]:hidden">{formatMonthDay(value)}</span>
+        <span className="hidden @[1170px]:inline">{formatMonthDayTime(value)}</span>
+        <span className="@[1170px]:hidden">{formatMonthDay(value)}</span>
       </span>
     </Tooltip>
   );
@@ -215,8 +252,8 @@ function MomentValue({ value }: { value: string }) {
 function SpanValue({ milliseconds }: { milliseconds: number }) {
   return (
     <span>
-      <span className="hidden @[560px]:inline">{formatSpan(milliseconds)}</span>
-      <span className="@[560px]:hidden">{formatSpanCompact(milliseconds)}</span>
+      <span className="hidden @[630px]:inline">{formatSpan(milliseconds)}</span>
+      <span className="@[630px]:hidden">{formatSpanCompact(milliseconds)}</span>
     </span>
   );
 }

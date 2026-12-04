@@ -416,6 +416,17 @@ export interface ReadBoardSnapshotResponsePayload {
    */
   showTaskLabels?: boolean;
   /**
+   * The desktop's Settings > Task > Cards "Artifacts", "Issues" and "Pull
+   * requests" switches: whether cards draw the task's artifact links, its
+   * linked tracker issues, and its pull request. Each hides only its own pill
+   * on the cards `showTaskPriority` names; the task window keeps them all.
+   * Absent from an older desktop: treat as true. A change reaches the phone
+   * with the next snapshot, as `showTaskPriority`'s does.
+   */
+  showTaskArtifacts?: boolean;
+  showTaskIssues?: boolean;
+  showTaskPullRequests?: boolean;
+  /**
    * The projection actually applied, echoed back. Absent from a pre-0.9.0
    * desktop, which always sends a full board - so treat an absent `view` as
    * 'full', never as "filtered, unknown how".
@@ -608,6 +619,15 @@ export function parseReadBoardResponsePayload(payload: JsonValue): ReadBoardResp
   if (payload.showTaskPriority !== undefined && typeof payload.showTaskPriority !== 'boolean') {
     throw new Error('read-board response has a non-boolean "showTaskPriority"');
   }
+  if (payload.showTaskArtifacts !== undefined && typeof payload.showTaskArtifacts !== 'boolean') {
+    throw new Error('read-board response has a non-boolean "showTaskArtifacts"');
+  }
+  if (payload.showTaskIssues !== undefined && typeof payload.showTaskIssues !== 'boolean') {
+    throw new Error('read-board response has a non-boolean "showTaskIssues"');
+  }
+  if (payload.showTaskPullRequests !== undefined && typeof payload.showTaskPullRequests !== 'boolean') {
+    throw new Error('read-board response has a non-boolean "showTaskPullRequests"');
+  }
   if (payload.showTaskLabels !== undefined && typeof payload.showTaskLabels !== 'boolean') {
     throw new Error('read-board response has a non-boolean "showTaskLabels"');
   }
@@ -641,6 +661,9 @@ export function parseReadBoardResponsePayload(payload: JsonValue): ReadBoardResp
     ...(payload.showTicketNumbers !== undefined ? { showTicketNumbers: payload.showTicketNumbers } : {}),
     ...(payload.showTaskPriority !== undefined ? { showTaskPriority: payload.showTaskPriority } : {}),
     ...(payload.showTaskLabels !== undefined ? { showTaskLabels: payload.showTaskLabels } : {}),
+    ...(payload.showTaskArtifacts !== undefined ? { showTaskArtifacts: payload.showTaskArtifacts } : {}),
+    ...(payload.showTaskIssues !== undefined ? { showTaskIssues: payload.showTaskIssues } : {}),
+    ...(payload.showTaskPullRequests !== undefined ? { showTaskPullRequests: payload.showTaskPullRequests } : {}),
     ...(payload.view !== undefined ? { view: payload.view } : {}),
     ...(payload.taskCountsByColumnId !== undefined
       ? { taskCountsByColumnId: parseTaskCountsByColumnId(payload.taskCountsByColumnId) }

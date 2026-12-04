@@ -25,6 +25,7 @@ import type {
 } from './git-work-state';
 import type { GuestBrowserShortcut } from './browser-pane-guest-shortcuts';
 import type { BrowserCrashKind } from './browser-crash';
+import type { IssueTracker } from './issue-reference';
 import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal-native-defaults';
 import {
   DEFAULT_AGENT_ACCOUNTS_CONFIG,
@@ -892,11 +893,42 @@ export interface TaskArtifactChanges {
   source?: TaskArtifactSource;
 }
 
+/**
+ * One tracker issue a task or a Backlog item is linked to (#1317), a row of
+ * `task_issue_links`. Written only by a person (the Issues field) or an agent
+ * (`kangentic_link_issue`), and by an import, which links the item it made.
+ * Kangentic writes nothing to the tracker.
+ */
+export interface TaskIssueLink {
+  /** The issue's canonical link. One row per link per task. */
+  url: string;
+  /** Which tracker, as an `ARTIFACT_PLATFORMS` id, for its logo. */
+  tracker: IssueTracker;
+  /** The tracker's own id: `1089`, `ENG-12`, `PROJ-4`. */
+  issue_id: string;
+  /** What the card shows: `#1089`, `ENG-12`. */
+  display_id: string;
+  /** Where the issue lives: `owner/repo`, `org/project`, a Jira site, a Linear workspace. */
+  repository: string | null;
+  /** The issue's title, looked up when it was linked. Null while the tracker could not be reached. */
+  title: string | null;
+}
+
+/** A change to a task's issue links, applied in one write with the rest of a save. */
+export interface TaskIssueLinkChanges {
+  /** Links already resolved by `tasks.resolveIssueLink` (or `kangentic_link_issue`). */
+  add?: TaskIssueLink[];
+  /** Links to take off the task, by `url`. */
+  remove?: string[];
+}
+
 export interface Task {
   id: string;
   display_id: number;
   title: string;
   description: string;
+  /** The tracker issues the task is linked to, in the order linked. Read from `task_issue_links`. */
+  issue_links: TaskIssueLink[];
   /**
    * The task's artifacts, in the order added. Written only through
    * `TaskRepository.applyArtifactChanges` and `update()`'s `artifactChanges`,
@@ -4964,6 +4996,12 @@ export interface AppConfig {
   showTaskPriority: boolean;
   /** Draw a card's label row (board, Done list, Monitor cards). The task window and the Backlog list always show the labels. */
   showTaskLabels: boolean;
+  /** Draw a card's artifact pill (board, Done list, Workflows canvas). The task window always shows its artifacts. */
+  showTaskArtifacts: boolean;
+  /** Draw a card's issue pill. The task window always shows its issues. */
+  showTaskIssues: boolean;
+  /** Draw a card's pull request pill. The task window always shows its pull request. */
+  showTaskPullRequests: boolean;
   terminalPanelVisible: boolean;
   animationsEnabled: boolean;
   statusBarVisible: boolean;
@@ -5857,6 +5895,9 @@ export const DEFAULT_CONFIG: AppConfig = {
   showTaskNumbers: true,
   showTaskPriority: true,
   showTaskLabels: true,
+  showTaskArtifacts: true,
+  showTaskIssues: true,
+  showTaskPullRequests: true,
   terminalPanelVisible: true,
   animationsEnabled: true,
   statusBarVisible: true,
@@ -6264,6 +6305,8 @@ export interface BacklogTaskCreateInput {
   externalRepository?: string;
   syncStatus?: string;
   externalMetadata?: Record<string, unknown>;
+  /** Issues the item is linked to (a demoted task's). Absent links an imported item to the issue `externalUrl` names. */
+  issueLinks?: TaskIssueLink[];
 }
 
 export interface BacklogTaskUpdateInput {
@@ -6914,6 +6957,8 @@ export interface TaskCreateInput {
    * task moved from another project has any: its removals move with it.
    */
   dismissedArtifacts?: string[];
+  /** Issues the task starts linked to (see `Task.issue_links`): a promoted Backlog item's, or a task moved from another project. */
+  issueLinks?: TaskIssueLink[];
   /** Preserve an original creation timestamp (UTC ISO 8601) instead of stamping "now". Used when relocating a task to a different project's board. */
   createdAt?: string;
   /** Workflow membership and route, for a task a workflow's Start creates (see `Task.workflow_id`). */
@@ -6968,7 +7013,20 @@ export interface TaskUpdateInput {
   automations_disabled?: boolean;
   /** Add, remove or rename the task's artifacts (see `Task.artifacts`). Applied in the same transaction as the rest. */
   artifactChanges?: TaskArtifactChanges;
+  /** Link or unlink tracker issues (see `Task.issue_links`). Applied in the same transaction as the rest. */
+  issueLinkChanges?: TaskIssueLinkChanges;
 }
+
+/**
+ * Why pasted text cannot be linked as an issue. The renderer shows its own
+ * translated line for each; `message` is the English one an agent reads.
+ */
+export type IssueLinkRefusal = 'empty' | 'pull-request' | 'not-an-issue' | 'no-remote' | 'not-found';
+
+/** Result of `IPC.TASK_RESOLVE_ISSUE_LINK`: an issue to link, or why it cannot be. */
+export type ResolveIssueLinkResult =
+  | { ok: true; link: TaskIssueLink }
+  | { ok: false; refusal: IssueLinkRefusal; message: string };
 
 /** Result of `IPC.TASK_RESOLVE_PR` - the on-demand branch->PR resolver. */
 export interface TaskResolvePrResult {
@@ -9902,6 +9960,8 @@ export interface ElectronAPI {
     setRuntimeOverride: (input: TaskSetRuntimeOverrideInput, projectId?: string | null) => Promise<TaskSetRuntimeOverrideResult>;
     /** On-demand authoritative branch->PR resolve + link for a task (works without a live session). */
     resolvePr: (taskId: string, projectId?: string | null) => Promise<TaskResolvePrResult>;
+    /** Parse and look up pasted issue text for the Issues field. Writes nothing. */
+    resolveIssueLink: (text: string, projectId?: string | null) => Promise<ResolveIssueLinkResult>;
     /** The CI checks of a task's linked PR, from its connector. Null when the task has no PR or
      *  its host has no check listing. Throws the connector's error (gh or az unavailable). */
     listPrChecks: (taskId: string, projectId?: string | null) => Promise<PRChecks | null>;

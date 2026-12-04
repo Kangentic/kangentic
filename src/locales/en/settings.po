@@ -431,6 +431,10 @@ msgstr "Applies to agents that report usage."
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
 msgstr "Apply a detected kangentic.json change immediately instead of asking to confirm."
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Artifacts"
+msgstr "Artifacts"
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Ask us anything about what Kangentic collects."
 msgstr "Ask us anything about what Kangentic collects."
@@ -1508,6 +1512,10 @@ msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "Installing the app, pairing a phone, and push notifications."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Issues"
+msgstr "Issues"
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Judges conditions and steps, names tasks, drafts commits."
 msgstr "Judges conditions and steps, names tasks, drafts commits."
 
@@ -2184,6 +2192,7 @@ msgstr "Project defaults"
 msgid "Project location"
 msgstr "Project location"
 
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Pull requests"
 msgstr "Pull requests"
@@ -2589,12 +2598,24 @@ msgid "Show each task's #N number on its card"
 msgstr "Show each task's #N number on its card"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's artifact links on its card"
+msgstr "Show each task's artifact links on its card"
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Show each task's labels on its card"
 msgstr "Show each task's labels on its card"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's linked issues on its card"
+msgstr "Show each task's linked issues on its card"
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Show each task's priority meter on its card"
 msgstr "Show each task's priority meter on its card"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's pull request on its card"
+msgstr "Show each task's pull request on its card"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Show the status bar at the bottom of the window"

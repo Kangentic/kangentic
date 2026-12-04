@@ -1777,6 +1777,11 @@ msgctxt "session target"
 msgid "Isolated"
 msgstr "獨立"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task metric"
+msgid "Issues"
+msgstr ""
+
 #: src/renderer/components/dialogs/image-compress.ts
 msgid "It was still large after compression."
 msgstr "壓縮後檔案仍然過大。"
