@@ -130,7 +130,11 @@ function measureCard(taskId: string) {
     const artifactPill = pill('task-card-artifacts');
     const artifactStyle = artifactPill ? getComputedStyle(artifactPill) : null;
     const artifactLogo = artifactPill?.querySelector('svg');
+    // The lane's scroller: the measuring copies must add no horizontal overflow to it.
+    let scroller: HTMLElement | null = cardElement.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
     return {
+      laneOverflowsSideways: scroller ? scroller.scrollWidth > scroller.clientWidth + 1 : false,
       row: box(cardElement.querySelector('[data-testid="task-card-links"]')),
       artifactLogoOnly: artifactStyle && artifactLogo
         ? parseFloat(artifactStyle.paddingLeft) + parseFloat(artifactStyle.paddingRight) + Number(artifactLogo.getAttribute('width'))
@@ -173,6 +177,7 @@ test('the issue and PR pills fill the link row at every column width', async () 
 
       const halves = await measureCard('task-halves');
       expect(halves.overflowing).toEqual([]);
+      expect(halves.laneOverflowsSideways).toBe(false);
       const halvesSpan = (halves.pullRequest?.right ?? 0) - (halves.issue?.left ?? 0);
       expect(Math.abs(halvesSpan - (halves.row?.width ?? 0))).toBeLessThan(2);
 
@@ -203,6 +208,33 @@ test('the issue and PR pills fill the link row at every column width', async () 
 
   // The steps really changed the column: a vacuous step would measure one width four times.
   expect(rowWidths.get('wide') ?? 0).toBeGreaterThan((rowWidths.get('narrow') ?? 0) + 50);
+
+  await test.step('an issue joining a row beside an artifact re-fits the PR, and leaving it gives the room back', async () => {
+    await setColumnWidth('narrow');
+    const pullRequest = page.locator('[data-task-id="task-art-pr"] [data-testid="task-card-pr-link"]');
+    // The row width stays put here: only the artifact pill beside the PR changes width.
+    await expect(pullRequest).toHaveAttribute('data-pr-form', 'icon');
+    const setIssue = (withIssue: boolean) => page.evaluate((add) => {
+      type BoardWindow = Window & { __zustandStores: { board: { getState: () => { tasks: Array<{ id: string; issue_links?: unknown[] }> }; setState: (partial: { tasks: unknown[] }) => void } } };
+      const board = (window as unknown as BoardWindow).__zustandStores.board;
+      const issue = { url: 'https://github.com/acme/web/issues/1234567', tracker: 'github', issue_id: '1234567', display_id: '#1234567', repository: 'acme/web', title: null };
+      board.setState({
+        tasks: board.getState().tasks.map((task) => (task.id === 'task-art-pr' ? { ...task, issue_links: add ? [issue] : [] } : task)),
+      });
+    }, withIssue);
+
+    await setIssue(true);
+    await expect(page.locator('[data-task-id="task-art-pr"] [data-testid="task-card-issues"]')).toBeVisible();
+    await expect.poll(async () => {
+      const measured = await measureCard('task-art-pr');
+      return (measured.artifacts?.width ?? 0) - (measured.artifactLogoOnly ?? Infinity);
+    }, { message: 'the artifact keeps at least its logo' }).toBeGreaterThanOrEqual(-1);
+    expect((await measureCard('task-art-pr')).overflowing).toEqual([]);
+
+    await setIssue(false);
+    await expect(page.locator('[data-task-id="task-art-pr"] [data-testid="task-card-issues"]')).toHaveCount(0);
+    await expect(pullRequest).toHaveAttribute('data-pr-form', 'icon');
+  });
 
   await test.step('a PR alone on a wide card has room for its state word', async () => {
     await page.setViewportSize({ width: 1920, height: 1080 });

@@ -205,20 +205,23 @@ function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, fit = 
   }, [fit, stateIcon, word, allowWord]);
 
   // Re-choose when the content changes (a new state, number or language) and
-  // whenever the room does: the slot for a `fill` pill, the whole row for a
-  // `natural` one, since the artifact beside it is what gives or takes room.
+  // whenever the room does: the slot for a `fill` pill. For a `natural` one,
+  // the row (the column resizes) and the artifact pill beside it, whose width
+  // moves when an issue pill joins or leaves the row at a fixed row width.
   useLayoutEffect(() => {
     choose();
     const slot = slotRef.current;
     if (!slot) return undefined;
-    const watched = fit === 'fill' ? slot : (slot.closest(`[${LINK_ROW_ATTRIBUTE}]`) ?? slot);
-    const stopObserving = observeResize(watched, choose);
+    const row = fit === 'fill' ? null : slot.closest(`[${LINK_ROW_ATTRIBUTE}]`);
+    const grow = row?.querySelector(`[${LINK_ROW_GROW_ATTRIBUTE}]`) ?? null;
+    const watched = [row ?? slot, grow].filter((element): element is Element => element !== null);
+    const stopObserving = watched.map((element) => observeResize(element, choose));
     // A web font that lands after the first layout changes every width measured.
     let cancelled = false;
     void document.fonts?.ready.then(() => { if (!cancelled) choose(); });
     return () => {
       cancelled = true;
-      stopObserving();
+      for (const stop of stopObserving) stop();
     };
   }, [choose, fit, prNumber]);
 
@@ -257,12 +260,16 @@ function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, fit = 
         </Pill>
       </Tooltip>
       {/* What the pill would measure as `word` and as `icon`. Invisible, out of
-          the flow and out of the accessibility tree; read by `choose`. */}
-      <span ref={wordCopyRef} aria-hidden="true" data-pr-measure className={`pointer-events-none invisible absolute left-0 top-0 w-max ${CARD_PILL_LAYOUT_CLASS}`}>
-        {content('word')}
-      </span>
-      <span ref={iconCopyRef} aria-hidden="true" data-pr-measure className={`pointer-events-none invisible absolute left-0 top-0 w-max ${CARD_PILL_LAYOUT_CLASS}`}>
-        {content('icon')}
+          the flow and out of the accessibility tree; read by `choose`. The
+          zero-size clip keeps a copy wider than the slot from adding scroll
+          overflow to the lane, and a `w-max` child still reports its own width. */}
+      <span aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 h-0 w-0 overflow-hidden">
+        <span ref={wordCopyRef} data-pr-measure className={`absolute left-0 top-0 w-max ${CARD_PILL_LAYOUT_CLASS}`}>
+          {content('word')}
+        </span>
+        <span ref={iconCopyRef} data-pr-measure className={`absolute left-0 top-0 w-max ${CARD_PILL_LAYOUT_CLASS}`}>
+          {content('icon')}
+        </span>
       </span>
     </span>
   );
