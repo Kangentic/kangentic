@@ -244,6 +244,7 @@ vi.mock('../../src/main/agent/adapters/claude/hook-manager', () => ({
 vi.mock('../../src/main/analytics/analytics', () => ({
   trackEvent: vi.fn(),
   sanitizeErrorMessage: vi.fn((message: string) => message),
+  getAnalyticsClientId: vi.fn(() => undefined),
   MAX_ANALYTICS_STRING_LENGTH: 180,
 }));
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
@@ -795,6 +796,39 @@ describe('registerAllIpc idempotency', () => {
 
       const featureUsedCalls = vi.mocked(trackEvent).mock.calls.filter((call) => call[0] === 'feature_used');
       expect(featureUsedCalls).toEqual([]);
+    }, 30000);
+  });
+
+  describe('ANALYTICS_GET_CLIENT_ID handler', () => {
+    // The renderer reads the install id through this channel. It must hand back
+    // what analytics.ts holds, and null (never undefined, which the IPC bridge
+    // would turn into a missing value) while the id is not yet resolved.
+    // Red-green: drop the `?? null` and the first test goes red; return a
+    // constant and the second does.
+    type GetClientIdHandler = () => string | null;
+
+    async function registerAndGetHandler(): Promise<GetClientIdHandler> {
+      const { registerAllIpc } = await import('../../src/main/ipc/register-all');
+      registerAllIpc(makeMockWindow(1));
+      const entry = mockHandle.mock.calls.find((call) => call[0] === IPC.ANALYTICS_GET_CLIENT_ID);
+      if (!entry) throw new Error('ipcMain.handle was never called with IPC.ANALYTICS_GET_CLIENT_ID');
+      return entry[1] as GetClientIdHandler;
+    }
+
+    it('answers null while no client id has been set', async () => {
+      const handler = await registerAndGetHandler();
+      const { getAnalyticsClientId } = await import('../../src/main/analytics/analytics');
+      vi.mocked(getAnalyticsClientId).mockReturnValue(undefined);
+
+      expect(handler()).toBeNull();
+    }, 30000);
+
+    it('answers the client id analytics holds', async () => {
+      const handler = await registerAndGetHandler();
+      const { getAnalyticsClientId } = await import('../../src/main/analytics/analytics');
+      vi.mocked(getAnalyticsClientId).mockReturnValue('install-1');
+
+      expect(handler()).toBe('install-1');
     }, 30000);
   });
 
