@@ -1333,8 +1333,10 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
   //
   // When the destination column changes the model or effort (Planning at
   // xhigh, Executing at high, for example), the move suspends the PTY and
-  // respawns it with --resume plus the destination's CLI flags. A
-  // permission-only move keeps the live session and sends nothing. So does a
+  // respawns it with --resume plus the destination's CLI flags. A move whose
+  // permission change stays on one side of the plan boundary keeps the live
+  // session and sends nothing; the approval already left plan mode, so a move
+  // into an acceptEdits or auto column is one of those. So does a
   // move that switches session track (into an isolated column, or out of one
   // back to main), lands in an always-new column, or changes agent: that
   // session is a different conversation, which never saw the plan. A bare

@@ -555,6 +555,11 @@ describe('SWIMLANE_UPDATE handler - restart on a model or effort change', () => 
     // The OR's right arm (effort change) triggered the loop, and the plan's
     // effort restart ran.
     expect(hoisted.prepareInjectionPlan).toHaveBeenCalledTimes(1);
+    // A column edit never judges the plan boundary: no plan facts are passed,
+    // so an edit cannot restart a session across plan mode.
+    expect(hoisted.prepareInjectionPlan).toHaveBeenCalledWith(
+      expect.objectContaining({ planMode: null }),
+    );
     await vi.waitFor(() => {
       expect(hoisted.restartSessionForSettingsChange).toHaveBeenCalledTimes(1);
     }, { timeout: 2000 });

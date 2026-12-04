@@ -467,8 +467,8 @@ Task moved between active columns (e.g., Planning → Code Review)
   → Session stays alive; a send_message automation on the target is injected as
     keystrokes (timing per that automation's own mode: immediate or deferred)
   → The target's remaining enter automations run after the move lands
-  → Only a model or effort change forces suspend + respawn (a permission-mode
-    change alone never does) - and then the message rides along as the
+  → Only a model or effort change, or a move across the plan boundary as the
+    session reports it, forces suspend + respawn - and then the message rides along as the
     resume prompt where the agent's resume takes one, and is typed once
     the resumed agent is ready where it does not
 

@@ -660,8 +660,11 @@ When a suspended task moves to an active column:
   A move into a column that changes the model or effort to a
   concrete value forces this suspend + respawn cycle on a live session; neither
   is ever typed into the PTY as `/model` or `/effort`. A permission-mode change
-  alone never restarts a live session: in the Planning -> Executing flow Claude
-  already left plan mode in-session, so the recorded spawn-time mode is stale.
+  restarts a live session only when the move crosses the plan boundary, judged
+  from the mode the session last reported, never the recorded spawn-time mode
+  (see [Transition engine, Priority 3](../automations/transition-engine.md#priority-3-active-session-handling)).
+  An approved plan moving on to Executing has already left plan mode in-session,
+  so it keeps its session.
 - A resume in the column the session was paused in keeps the permission mode the
   conversation was last in. The Resume button, opening a paused task, a phone
   resume, a restart of the app and an in-place restart for a settings change all
