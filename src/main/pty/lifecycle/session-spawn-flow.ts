@@ -24,7 +24,7 @@ import { handleSpawnFailure } from '../spawn/spawn-failure-handler';
 import { isShuttingDown } from '../../shutdown-state';
 import { traceTerminal } from '../terminal-trace';
 import { planRemoteSpawn } from '../spawn/remote-spawn';
-import { localPathToHost, placeFromStored } from '../../agent/shared/cli-target';
+import { localPathToHost, placeFromStored, rootPathToHost } from '../../agent/shared/cli-target';
 import { remoteTranscriptSource, type RemoteSessionRegistration } from '../../remote/remote-session-relay';
 import {
   isClearedRefusal,
@@ -36,7 +36,7 @@ import {
   type LiveSpawnRefusalSettler,
 } from '../../remote/live-spawn-refusal';
 import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, directLaunchOfBatchShim } from '../../agent/shared/npm-shim-target';
-import { buildTypedLaunch, launchRefusal, type TypedLaunch, type TypedLaunchInput } from '../spawn/typed-launch';
+import { buildTypedLaunch, launcherFormFor, launchRefusal, TYPED_LINE_BYTE_BUDGET, type TypedLaunch, type TypedLaunchInput } from '../spawn/typed-launch';
 import { accountHomeEnvOf } from '../spawn/account-home-env';
 import { sessionManagerReporter } from '../session-manager-report';
 
@@ -355,14 +355,15 @@ export async function performSpawn(
   // A session on a remote host decides its shell, cwd, environment and quoting from the host, never
   // from this computer (remote-spawn.ts). Every local-only decision below branches on this one plan.
   const remotePlan = input.remote ? planRemoteSpawn(input, input.remote) : null;
+  const place = remotePlan ? placeFromStored(input.cliTarget ?? null) : null;
+  const hostSessionDirectory = place?.kind === 'ssh' && input.statusOutputPath
+    ? rootPathToHost(path.dirname(input.statusOutputPath), place)
+    : null;
   // The folder on the host that this session's hooks publish into (the relay registers the same one).
   // An agent whose hook script is a shared copy outside that folder (Codex, Gemini, Qwen, Grok) is
   // told where to publish through this variable, as a WSL spawn is (below).
-  if (remotePlan && input.eventsOutputPath) {
-    const place = placeFromStored(input.cliTarget ?? null);
-    if (place?.kind === 'ssh') {
-      remotePlan.env[WSL_HOOK_DIRECTORY_ENV] = wslHookPaths(localPathToHost(path.dirname(input.eventsOutputPath), place.roots)).directory.replace(/\\/g, '/');
-    }
+  if (remotePlan && input.eventsOutputPath && place?.kind === 'ssh') {
+    remotePlan.env[WSL_HOOK_DIRECTORY_ENV] = wslHookPaths(localPathToHost(path.dirname(input.eventsOutputPath), place.roots)).directory.replace(/\\/g, '/');
   }
 
   // An agent never falls back to the home directory (`resolveSpawnCwd` is for
@@ -377,12 +378,11 @@ export async function performSpawn(
   // installed in that distro), else the Terminal setting, as before. A remote
   // session is typed into the host's shell, named by its program (zsh, fish, ...).
   const shell = remotePlan ? remotePlan.shellName : (input.shell ?? await context.getShell());
-  // What the shell gets typed. A session on a host types its own line
-  // (`remotePlan.typedLine`): the launcher is a file on this computer, and the
-  // host's login shell cannot source it. Built here, ahead of the refusal below,
-  // which reads it; the launcher file it may name is written later.
-  const launchInput = input.command && !remotePlan ? typedLaunchInput(input, input.command, shell) : null;
-  let typedLaunch = launchInput ? buildTypedLaunch(launchInput) : null;
+  // The host's launcher belongs in its own session folder. A rejoin types nothing.
+  const launchInput = input.command && !remotePlan && !rejoin ? typedLaunchInput(input, input.command, shell) : null;
+  let typedLaunch = remotePlan && input.command && !rejoin
+    ? remotePlan.typedLaunch(input.command, hostSessionDirectory)
+    : launchInput ? buildTypedLaunch(launchInput) : null;
   // A command that cannot start never reaches a PTY, and ahead of the sibling
   // drain for the reason the folder check above is. Agents only: a raw command's
   // failure shows in its own terminal. A host is always Linux, whatever this computer is.
@@ -587,13 +587,18 @@ export async function performSpawn(
   };
   let registrationError: Error | null = null;
   if (remotePlan) {
-    const place = placeFromStored(input.cliTarget ?? null);
-    if (place?.kind !== 'ssh' || !context.remoteSessions || !input.statusOutputPath) {
+    if (place?.kind !== 'ssh' || !context.remoteSessions || !input.statusOutputPath || !hostSessionDirectory) {
       throw new Error('This session needs its host connection and its session folder, and one is missing.');
     }
     const sessionDirectory = path.dirname(input.statusOutputPath);
     const transcripts = input.cliTarget ? remoteTranscriptSource(input.agentParser, input.cwd, input.cliTarget, sessionDirectory) : null;
+    const launcher = rejoin
+      ? { filePath: path.posix.join(hostSessionDirectory, launcherFormFor(shell.toLowerCase()).fileName) }
+      : typedLaunch?.launcher;
     try {
+      if (typedLaunch && typedLaunch.typedLineBytes > TYPED_LINE_BYTE_BUDGET) {
+        throw new Error('The SSH agent launcher invocation is too long for the host terminal.');
+      }
       await context.remoteSessions.register({
         hostId: remotePlan.hostId,
         sessionId: id,
@@ -601,6 +606,7 @@ export async function performSpawn(
         localSessionDirectory: sessionDirectory,
         statusOutputPath: input.statusOutputPath,
         extraFiles: input.agentParser?.remoteSessionFiles?.() ?? [],
+        ...(launcher ? { launcher } : {}),
         // The transcript of a conversation whose id the spawn already has (a caller-owned id, or a resume),
         // so the viewer, the search index and the token ledger have it on this computer.
         transcriptFiles: input.agentSessionId ? transcripts?.files(input.agentSessionId) ?? [] : [],
@@ -824,10 +830,10 @@ export async function performSpawn(
     lastPtyGrid: { cols: spawnCols, rows: spawnRows },
     typedLineBytes: typedLaunch?.typedLineBytes ?? null,
     // Not a launcher's line, which runs a file and holds no head to compare a term with.
-    typedLine: typedLaunch && typedLaunch.launcher === null ? typedLaunch.typedLine : null,
+    typedLine: !remotePlan && typedLaunch && typedLaunch.launcher === null ? typedLaunch.typedLine : null,
     launcherUsed: typedLaunch !== null && typedLaunch.launcher !== null,
     typedRoute: typedLaunch?.route ?? null,
-    launcherPath: typedLaunch?.launcher?.filePath ?? null,
+    launcherPath: remotePlan ? null : typedLaunch?.launcher?.filePath ?? null,
     startPath: input.startPath,
     ...(input.openingPrompt ? { openingPrompt: input.openingPrompt } : {}),
     ...(input.sessionIdCreation ? { sessionIdCreation: input.sessionIdCreation } : {}),
@@ -1155,8 +1161,7 @@ export async function performSpawn(
       traceTerminal(id, 'deferred-write-failed', { bytes: text.length, message: String(error) });
     }
   };
-  // A session on a host types the line the remote plan quoted for the host's shell.
-  const typedLineToWrite = remotePlan && input.command ? remotePlan.typedLine(input.command) : typedLaunch?.typedLine ?? null;
+  const typedLineToWrite = typedLaunch?.typedLine ?? null;
   if (typedLineToWrite !== null || cwdFixupCommand) {
     setTimeout(() => {
       if (cwdFixupCommand) {

@@ -5,31 +5,45 @@
  */
 import { describe, expect, it } from 'vitest';
 import { planRemoteSpawn, consoleCloseIsGracefulOnHost } from '../../src/main/pty/spawn/remote-spawn';
+import { TYPED_LINE_BYTE_BUDGET } from '../../src/main/pty/spawn/typed-launch';
 import type { AgentParser, SpawnRemote } from '../../src/shared/types';
 
 const remote = (shellName: string): SpawnRemote => ({ hostId: 'host-a', cwd: '/home/dev/api', shellName });
 const plan = (shellName: string) => planRemoteSpawn({ taskId: 'task-9', env: undefined, agentParser: undefined }, remote(shellName));
+const hostSessionDirectory = '/home/dev/api/.kangentic/sessions/task-9';
 
 describe('the line typed into a host\'s shell', () => {
   it('clears the screen first and leaves a plain command alone in bash, zsh and sh', () => {
     for (const shellName of ['bash', 'zsh', 'sh']) {
-      expect(plan(shellName).typedLine("claude --model 'opus'")).toBe("clear; claude --model 'opus'");
+      expect(plan(shellName).typedLaunch("claude --model 'opus'", hostSessionDirectory)).toMatchObject({
+        typedLine: "clear; claude --model 'opus'",
+        launcher: null,
+      });
     }
   });
 
   it('keeps a Windows-looking path argument as written, because only a Windows platform rewrites one', () => {
-    expect(plan('bash').typedLine('"C:\\tools\\agent.exe" --flag')).toBe('clear; "C:\\tools\\agent.exe" --flag');
+    expect(plan('bash').typedLaunch('"C:\\tools\\agent.exe" --flag', hostSessionDirectory).typedLine).toBe('clear; "C:\\tools\\agent.exe" --flag');
   });
 
   it('prefixes a quoted command head with ^ for nushell, as nushell needs to run it as a program', () => {
-    expect(plan('nu').typedLine('"/opt/claude" --flag')).toBe('clear; ^"/opt/claude" --flag');
+    expect(plan('nu').typedLaunch('"/opt/claude" --flag', hostSessionDirectory).typedLine).toBe('clear; ^"/opt/claude" --flag');
   });
 
   it('does not use PowerShell\'s call operator or cmd\'s cls for a Linux login shell', () => {
-    const line = plan('fish').typedLine('claude');
+    const line = plan('fish').typedLaunch('claude', hostSessionDirectory).typedLine;
     expect(line).toBe('clear; claude');
     expect(line).not.toContain('cls');
     expect(line.startsWith('& ')).toBe(false);
+  });
+
+  it.each(['csh', 'tcsh'])('uses source to launch a long command in %s', (shellName) => {
+    const command = `claude ${'x'.repeat(TYPED_LINE_BYTE_BUDGET)}`;
+    const filePath = `${hostSessionDirectory}/launch.csh`;
+    const launch = plan(shellName).typedLaunch(command, hostSessionDirectory);
+
+    expect(launch.launcher).toEqual({ filePath, contents: `${command}\n` });
+    expect(launch.typedLine).toBe(`clear; source ${filePath}`);
   });
 });
 

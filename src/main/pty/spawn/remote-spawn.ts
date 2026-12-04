@@ -1,7 +1,7 @@
 import type { AgentParser, SpawnRemote, SpawnSessionInput } from '../../../shared/types';
-import { adaptCommandForShell, buildSpawnClearPrelude } from '../../../shared/paths';
 import { HOST_LOGIN_SHELL } from '../../remote/protocol/messages';
 import { addTaskProcessTag } from '../process-tag/task-process-tag';
+import { buildTypedLaunch, type TypedLaunch } from './typed-launch';
 
 /**
  * Everything `performSpawn` decides differently for a session that runs on a remote host (#913),
@@ -28,8 +28,8 @@ export interface RemoteSpawnPlan {
   env: Record<string, string>;
   /** The host's shell, for quoting. */
   shellName: string;
-  /** The line to type into the shell to start the agent, with the shell's own clear in front. */
-  typedLine(command: string): string;
+  /** The line to type into the host shell and the host file it needs for a long command. */
+  typedLaunch(command: string, hostSessionDirectory: string | null): TypedLaunch;
   /** Whether closing the console is the agent's own graceful exit on the host's platform (Linux). */
   consoleCloseIsGraceful: boolean;
 }
@@ -47,7 +47,13 @@ export function planRemoteSpawn(input: Pick<SpawnSessionInput, 'taskId' | 'env' 
     cwd: remote.cwd,
     env,
     shellName: remote.shellName,
-    typedLine: (command) => buildSpawnClearPrelude(remote.shellName) + adaptCommandForShell(command, remote.shellName, REMOTE_HOST_PLATFORM),
+    typedLaunch: (command, hostSessionDirectory) => buildTypedLaunch({
+      command,
+      shell: remote.shellName,
+      platform: REMOTE_HOST_PLATFORM,
+      sessionDirectory: hostSessionDirectory,
+      batchShimLaunch: () => null,
+    }),
     consoleCloseIsGraceful: consoleCloseIsGracefulOnHost(input.agentParser),
   };
 }

@@ -724,7 +724,7 @@ export class HelperServer {
     for (const [index, file] of files.entries()) {
       // A symlink to a file in a dotfiles repo stays a symlink: the new text goes to the file it points at,
       // when that is still beneath the home, so the link is never replaced by a plain copy.
-      const target = await this.followLinkWithinHome(requestedTargets[index]);
+      const target = file.expect === null ? requestedTargets[index] : await this.followLinkWithinHome(requestedTargets[index]);
       await fs.mkdir(path.dirname(target), { recursive: true });
       const mode = await this.modeToWrite(target, file);
       // Beside the file, then renamed in: a reader never sees half a settings file.
@@ -732,6 +732,20 @@ export class HelperServer {
       try {
         await fs.writeFile(staging, file.content, { encoding: 'utf8', mode });
         await fs.chmod(staging, mode);
+        if (file.expect === null) {
+          // Linking the completed file publishes it only while the destination has no entry.
+          try {
+            await fs.link(staging, target);
+            written += 1;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+            conflicts.push(file.path);
+          } finally {
+            // report-ok: a staging file left behind does not invalidate an already-published file.
+            await fs.rm(staging, { force: true }).catch(() => undefined);
+          }
+          continue;
+        }
         // The last look before the swap, with nothing awaited between it and the rename call, so a write
         // from another session or the user can only land in the gap of a few microseconds.
         if (file.expect !== undefined && readCurrentText(target) !== file.expect) {
