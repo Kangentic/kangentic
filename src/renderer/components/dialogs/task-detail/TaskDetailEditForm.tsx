@@ -131,6 +131,7 @@ export function TaskDetailEditForm({
         testId="task-description"
         mentionSearchCwd={task.worktree_path ?? projectPath ?? null}
         className="flex-1"
+        compact
       />
       <DescriptionLimitNote overage={taskDescriptionOverage(description, task.description)} />
       <AttachmentChipStrip
