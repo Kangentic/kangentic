@@ -177,22 +177,22 @@ test.describe('PR link: state badge and clickable affordance', () => {
       .locator('[data-testid="task-card-pr-link"]');
     await expect(prLink).toBeVisible({ timeout: 10000 });
 
-    // PR number renders as the link label.
-    await expect(prLink).toContainText('PR #287');
+    // The card pill shows the number alone, and "PR #287" is its accessible name.
+    await expect(prLink).toHaveAccessibleName('PR #287');
 
     // No state word: the glyph and the open green carry the state.
-    await expect(prLink).toHaveText('PR #287');
+    await expect(prLink).toHaveText('#287');
     await expect(prLink).toHaveClass(/text-emerald-400/);
     await expect(prLink).toHaveAttribute('data-pr-state', 'open');
 
-    // Trailing external-link icon signals it opens in the browser.
-    await expect(prLink.locator('.lucide-external-link')).toBeVisible();
+    // The card pill has no open icon: its tip says what each click opens.
+    await expect(prLink.locator('.lucide-external-link')).toHaveCount(0);
 
     // Tooltip is a head line (the PR, and the state as its detail) over a row
-    // per click (the accessible description joins its lines with spaces). This
-    // task's agent is running, so its window would offer a Kangentic browser,
-    // and the card offers it too.
-    await expect(prLink).toHaveAccessibleDescription(/^PR #287 /);
+    // per click. The accessible name is the head line, so the description holds
+    // the state and the rows. This task's agent is running, so its window would
+    // offer a Kangentic browser, and the card offers it too.
+    await expect(prLink).not.toHaveAccessibleDescription(/^PR #287/);
     await expect(prLink).toHaveAccessibleDescription(/open/);
     await expect(prLink).toHaveAccessibleDescription(/Open in default browser \(Click\)/);
     // Ctrl off a Mac, Cmd on one: the chip is drawn for the platform.
@@ -334,9 +334,9 @@ test.describe('PR merge readiness tints the pill', () => {
 
   test('ready keeps the open green, and the tooltip names the caveat after the action', async () => {
     const pill = pillFor('task-readiness-ready');
-    await expect(pill).toHaveText('PR #301');
+    await expect(pill).toHaveText('#301');
+    await expect(pill).toHaveAccessibleName('PR #301');
     await expect(pill).toHaveClass(/text-emerald-400/);
-    await expect(pill).toHaveAccessibleDescription(/^PR #301 /);
     await expect(pill).toHaveAccessibleDescription(/last PR refresh/);
   });
 

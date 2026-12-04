@@ -266,7 +266,8 @@ test.describe('PR URL in Edit Form', () => {
       const fillTaskCard = planningColumn.locator(`[data-task-id="${TASK_PLANNING_FILL_ID}"]`);
       const prBadge = fillTaskCard.locator('[data-testid="task-card-pr-link"]');
       await expect(prBadge).toBeVisible({ timeout: 5000 });
-      await expect(prBadge).toHaveText('PR #99');
+      await expect(prBadge).toHaveText('#99');
+      await expect(prBadge).toHaveAccessibleName('PR #99');
     } finally {
       await browser.close();
     }
@@ -352,7 +353,8 @@ test.describe('PR URL in Edit Form', () => {
       const repointTaskCard = planningColumn.locator(`[data-task-id="${TASK_PLANNING_REPOINT_ID}"]`);
       const prBadge = repointTaskCard.locator('[data-testid="task-card-pr-link"]');
       await expect(prBadge).toBeVisible({ timeout: 5000 });
-      await expect(prBadge).toHaveText('PR #77');
+      await expect(prBadge).toHaveText('#77');
+      await expect(prBadge).toHaveAccessibleName('PR #77');
 
       // The re-pointed pr_state must be nulled, exactly like the clear branch
       // above. Leaving the seeded 'merged' behind would freeze the task on a
