@@ -61,7 +61,7 @@ Runtime flow:
    - **Spawn-time short-circuit** (caller-owned IDs): when the adapter declares `supportsCallerSessionId = true`, the spawn pipeline pre-generates a UUID and passes it via `SpawnSessionInput.agentSessionId`. `session-spawn-flow.ts` calls `sessionHistoryReader.attach(...)` directly during spawn. Used by Claude (when `runtime.sessionHistory` is wired), Qwen, Grok, and Gemini (whose spawn-time `locate` waits up to 30 s, since its chat file appears only once the CLI has booted).
    - `runtime.sessionId.fromHook` (Gemini hook stdin)
    - `runtime.sessionId.fromOutput` (PTY scraper)
-   - `runtime.sessionId.fromFilesystem` (Codex rollout directory scan)
+   - `runtime.sessionId.fromFilesystem` (Codex rollout directory scan, Kimi Code's `session_index.jsonl` scan)
 
    See [Adapter types and capability discovery](adapter-types.md#adapterruntimestrategy) for the full table.
 

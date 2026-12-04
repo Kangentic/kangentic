@@ -1286,7 +1286,11 @@ in one Sentry org, one triage surface.
     nobody captured can still read as this session's, which only moves the answer toward
     `present`. In that exact case, the same agent in the same folder with spawns under 60 s
     apart, the filesystem scan drops the second Codex's match as ambiguous, so its id can only
-    come from its hook or its output. The match is not cut off at the next spawn in the folder.
+    come from its hook or its output. The same drop applies at any distance in time when the
+    sibling is still scanning for its id, or dropped its own match less than 5 minutes after its
+    spawn (`folderMatchConflict` in `src/main/pty/lifecycle/session-id-manager.ts`), because a
+    scan that polls until a first message can see a sibling's session however far apart the two
+    started. The match is not cut off at the next spawn in the folder.
     A session typed into stamps its `session_meta` a few seconds after its own spawn, so a
     sibling spawned inside that lag would hide the session's own rollout and drop a real miss.
     `hook_seen` plays no part in the rule. That event read `yes` by the window, which is
