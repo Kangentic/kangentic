@@ -178,6 +178,12 @@ describe('project relocate', () => {
       '../../src/main/db/repositories/session-repository': () => ({
         SessionRepository: class { listAll() { return []; } updateCwd() { return undefined; } },
       }),
+      '../../src/main/db/repositories/attachment-repository': () => ({
+        AttachmentRepository: class { rewritePathPrefix() { return 0; } },
+      }),
+      '../../src/main/db/repositories/backlog-attachment-repository': () => ({
+        BacklogAttachmentRepository: class { rewritePathPrefix() { return 0; } },
+      }),
       '../../src/main/git/worktree-manager': () => ({ WorktreeManager: class { static clearQueue = vi.fn(); } }),
       '../../src/main/git/git-checks': () => ({ isGitRepo: vi.fn(() => harness.isGit) }),
       '../../src/main/git/git-spawn': () => ({ runGitWithTimeout: vi.fn(() => harness.runGit()) }),
@@ -939,6 +945,11 @@ describe('project delete and open steps', () => {
           listArchived = () => [];
           countAll = () => 1;
         },
+      }),
+      // The attachment heal reads a real database too; its own test runs it on one.
+      '../../src/main/db/repositories/attachment-repository': () => ({ AttachmentRepository: class { healMovedFiles = () => 0; } }),
+      '../../src/main/db/repositories/backlog-attachment-repository': () => ({
+        BacklogAttachmentRepository: class { healMovedFiles = () => 0; },
       }),
       '../../src/main/workflows/workflow-project-delete': () => ({ detachProjectFromWorkflows: vi.fn() }),
       '../../src/main/workflows/workflow-agent': async () => ({

@@ -20,6 +20,8 @@ import { verifyProjectOwnership, type ProjectStanding } from '../../project-owne
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { AutomationRunRepository } from '../../db/repositories/automation-run-repository';
 import { TaskMoveRepository } from '../../db/repositories/task-move-repository';
+import { AttachmentRepository } from '../../db/repositories/attachment-repository';
+import { BacklogAttachmentRepository } from '../../db/repositories/backlog-attachment-repository';
 import { WorktreeManager, prepareWorktreeForRemoval } from '../../git/worktree-manager';
 import { clearWorktreeLinks } from '../../git/worktree-links';
 import { deleteRemovedWorktreesNow } from '../../git/removed-worktrees';
@@ -626,6 +628,25 @@ async function verifyOwnershipAtOpen(project: Project, repositories: ColdOpenRep
 }
 
 /**
+ * Point attachment rows a relocation left at the old folder at the same file
+ * here (Sentry DESKTOP-5S). Relocate rewrites them now, so this heals rows
+ * written before it did. It rewrites a row only to a file it found with the
+ * row's own id in its name, and removes nothing, so it needs no ownership proof.
+ * `project.path` is the base attachments are written under, which for a remote
+ * project is the local shell folder.
+ */
+function healMovedAttachments(project: Project, db: Database.Database): void {
+  try {
+    const healed = new AttachmentRepository(db).healMovedFiles(project.path)
+      + new BacklogAttachmentRepository(db).healMovedFiles(project.path);
+    if (healed > 0) console.log(`[PROJECT_OPEN] Pointed ${healed} attachment(s) at the project's current folder`);
+  } catch (error) {
+    // The rows keep their old paths, so those attachments show no preview until the next open tries again.
+    reportRecoveryPassFailure('attachment_heal', error);
+  }
+}
+
+/**
  * The fire-and-forget half of a cold open. Only an owner sweeps. Without the
  * proof, the one thing left to do is close out this database's own automation
  * runs, which reads no folder.
@@ -667,6 +688,8 @@ async function runColdOpenPasses(
   repositories: ColdOpenRepositories,
   { stopOnFailure }: { stopOnFailure: boolean },
 ): Promise<void> {
+  // Before anything awaits, so the sessions resumed below list healed paths.
+  healMovedAttachments(project, repositories.db);
   const standing = await verifyOwnershipAtOpen(project, repositories);
   const recovers = standing.kind !== 'foreign';
   const boardProfiles = (): ReturnType<IpcContext['boardConfigManager']['getBoardProfiles']> => context.boardConfigManager.getBoardProfiles(project.path);

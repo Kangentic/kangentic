@@ -24,7 +24,8 @@ handler (`src/main/ipc/handlers/project-relocate.ts`): the user moves the folder
 Kangentic and points us at the new location (`repoint` mode, reached from Project Settings or the
 Locate Folder dialog), or Kangentic moves the folder itself in one step (`move` mode, reached
 from the Project Settings "Move..." button). In both modes the handler suspends the project's own
-live sessions, then rewrites the stored DB paths, then calls the optional
+live sessions, then rewrites the stored DB paths (`tasks.worktree_path`, `sessions.cwd`, and
+`file_path` in `task_attachments` and `backlog_attachments`), then calls the optional
 `onProjectRelocated(oldPath, newPath)` hook on every registered adapter (best-effort, per-adapter
 try/catch). By the time the hook fires the folder is already at `newPath`. Each adapter migrates
 the per-project data its CLI keys to the absolute path OUTSIDE the project folder, so sessions
@@ -32,6 +33,14 @@ stay resumable. The shared mechanics (path-pair collection across the project ro
 worktrees, directory rename/merge, backup + atomic write, serial lock) live in
 `src/main/agent/shared/relocation-utils.ts`; per-adapter logic lives in each adapter's
 `project-relocation.ts`.
+
+Attachment rows store absolute paths under `.kangentic/tasks/` and `.kangentic/backlog/`. Before
+the handler rewrote them (Sentry DESKTOP-5S, #1108), a relocate left every earlier attachment
+pointing at the old folder: no preview, no Open, and a move to another project or a backlog
+promote dropped the file. Those rows heal at the next project open: `runColdOpenPasses` calls
+`healMovedFiles(project.path)` on both tables, which points a row at the same file in the
+project's own attachment folder when the stored file is gone and that one exists. It removes
+nothing, so it runs without the ownership proof the sweeps need.
 
 Suspending the project's own sessions fully terminates their PTYs before the folder moves (the
 quiesce that lets the move succeed on Windows, where a directory cannot be renamed while a

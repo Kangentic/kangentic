@@ -5,6 +5,7 @@ import type Database from 'better-sqlite3';
 import type { BacklogAttachment } from '../../../shared/types';
 import { attachmentDiskName } from '../../../shared/attachment-filename';
 import { RefusalError } from '../../../shared/refusal';
+import { healAttachmentRows, readAttachmentFile, rewriteFilePathPrefix } from './attachment-paths';
 
 export class BacklogAttachmentRepository {
   constructor(private db: Database.Database) {}
@@ -33,7 +34,7 @@ export class BacklogAttachmentRepository {
 
     const diskName = attachmentDiskName(id, filename);
 
-    const attachDir = path.join(projectPath, '.kangentic', 'backlog', backlogTaskId, 'attachments');
+    const attachDir = attachmentDir(projectPath, backlogTaskId);
     // sync-write-ok: this write precedes the INSERT below, so it must throw
     // rather than degrade - swallowing it would leave a DB row pointing at a
     // file that was never written. Reached from savePendingAttachments()
@@ -112,9 +113,32 @@ export class BacklogAttachmentRepository {
     const attachment = this.getById(id);
     if (!attachment) throw new RefusalError(`Backlog attachment ${id} not found`);
 
-    const buffer = fs.readFileSync(attachment.file_path);
+    const buffer = readAttachmentFile(attachment.file_path, attachment.filename);
     const base64 = buffer.toString('base64');
     return `data:${attachment.media_type};base64,${base64}`;
+  }
+
+  /**
+   * Rewrite every row's path under `oldPrefix` to the same place under
+   * `newPrefix`, for a project relocation. Returns how many rows changed.
+   */
+  rewritePathPrefix(oldPrefix: string, newPrefix: string): number {
+    return rewriteFilePathPrefix(this.db, 'backlog_attachments', oldPrefix, newPrefix);
+  }
+
+  /**
+   * Point rows a relocation before the prefix rewrite left at the old folder at
+   * the same file in `projectPath` (see `healAttachmentRows`). Returns how many
+   * rows changed.
+   */
+  healMovedFiles(projectPath: string): number {
+    return healAttachmentRows(
+      this.db,
+      'backlog_attachments',
+      'backlog_task_id',
+      (backlogTaskId) => attachmentDir(projectPath, backlogTaskId),
+      projectPath,
+    );
   }
 
   /** Keep backlog_tasks.attachment_count in sync with actual attachment rows. */
@@ -126,4 +150,9 @@ export class BacklogAttachmentRepository {
       'UPDATE backlog_tasks SET attachment_count = ? WHERE id = ?'
     ).run(count, backlogTaskId);
   }
+}
+
+/** Where a backlog item's attachments are written. */
+function attachmentDir(projectPath: string, backlogTaskId: string): string {
+  return path.join(projectPath, '.kangentic', 'backlog', backlogTaskId, 'attachments');
 }

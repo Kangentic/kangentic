@@ -1002,7 +1002,8 @@ in one Sentry org, one triage surface.
   - `task_move` (a rollback that failed), `exit_message_carry` (an exit message held for a
     restarted agent whose hold or run-detail write threw; tag `stage`: `hold`, `record`), `project_recovery` (tag `pass`: `resource_cleanup`,
     `session_recovery`, `session_reconcile`, `host_connected`, `cold_open`,
-    `deferred_board_config`, `pty_host_loss`, `activate_project`, `remote_projects`), `db_open` and
+    `deferred_board_config`, `pty_host_loss`, `activate_project`, `remote_projects`, `issue_titles`,
+    `attachment_heal`), `db_open` and
     `db_migration` (tags `database`, `stage`: `open`, `pragma`, `migrate`, `initialize`), `held_messages`, `session_handlers` (tag `stage`),
     `session_transcript_path` (a write of the agent's reported transcript path to its session row
     that threw; tag `stage`: `status_line`, `session_start_hook`), `accounts`, `agent_list` (a defect in the agent inventory's deferred read of the agents in use; tag `stage`: `in_use_read`), `artifact_detection`, `metrics_snapshot`, `diff_watch_lost` (a Changes panel file watch that

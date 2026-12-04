@@ -18,7 +18,9 @@
  *     rows so a spare a task names survives. Git projects only; a failed
  *     repair does not skip the discard.
  *   - tasks.worktree_path and sessions.cwd rows under the old prefix are
- *     rewritten; rows outside it are untouched.
+ *     rewritten; rows outside it are untouched. Both attachment tables get
+ *     the same prefix rewrite (their real behavior is in
+ *     project-relocate-attachments.test.ts, on a real database).
  *   - git worktree repair runs best-effort for git projects only, with the
  *     rewritten worktree paths that exist on disk.
  *   - Runtime state fixups: worktree queue cleared, recoveredProjects entry
@@ -49,6 +51,7 @@ const dbState = vi.hoisted(() => ({
   sessions: [] as Array<{ id: string; cwd: string }>,
   taskUpdates: [] as Array<{ id: string; worktree_path: string }>,
   cwdUpdates: [] as Array<{ id: string; cwd: string }>,
+  attachmentRewrites: [] as Array<{ table: 'task' | 'backlog'; oldPrefix: string; newPrefix: string }>,
 }));
 
 const runGitWithTimeoutMock = vi.hoisted(() => vi.fn(async () => ({ stdout: '', stderr: '' })));
@@ -84,6 +87,16 @@ vi.mock('../../src/main/db/repositories/session-repository', () => ({
   SessionRepository: class {
     listAll() { return dbState.sessions; }
     updateCwd(id: string, cwd: string) { dbState.cwdUpdates.push({ id, cwd }); }
+  },
+}));
+vi.mock('../../src/main/db/repositories/attachment-repository', () => ({
+  AttachmentRepository: class {
+    rewritePathPrefix(oldPrefix: string, newPrefix: string) { dbState.attachmentRewrites.push({ table: 'task', oldPrefix, newPrefix }); return 0; }
+  },
+}));
+vi.mock('../../src/main/db/repositories/backlog-attachment-repository', () => ({
+  BacklogAttachmentRepository: class {
+    rewritePathPrefix(oldPrefix: string, newPrefix: string) { dbState.attachmentRewrites.push({ table: 'backlog', oldPrefix, newPrefix }); return 0; }
   },
 }));
 vi.mock('../../src/main/git/worktree-manager', () => ({
@@ -259,6 +272,7 @@ beforeEach(() => {
   dbState.sessions = [];
   dbState.taskUpdates = [];
   dbState.cwdUpdates = [];
+  dbState.attachmentRewrites = [];
   isGitRepoMock.mockReturnValue(false);
   moveDirectoryMock.mockReset();
   removeDirectoryTreeMock.mockReset();
@@ -365,6 +379,10 @@ describe('relocateProject', () => {
     expect(dbState.cwdUpdates).toEqual([
       { id: 'session-1', cwd: NEW_PATH },
       { id: 'session-2', cwd: path.join(NEW_PATH, '.kangentic', 'worktrees', 'feat-x') },
+    ]);
+    expect(dbState.attachmentRewrites).toEqual([
+      { table: 'task', oldPrefix: OLD_PATH, newPrefix: NEW_PATH },
+      { table: 'backlog', oldPrefix: OLD_PATH, newPrefix: NEW_PATH },
     ]);
     expect(clearQueueMock).toHaveBeenCalledWith(OLD_PATH);
     expect(context.recoveredProjects.has('project-1')).toBe(false);
@@ -664,6 +682,10 @@ describe('relocateProject (move mode)', () => {
 
     expect(result.project.path).toBe(MOVE_DEST);
     expect(moveDirectoryMock).toHaveBeenCalledWith(OLD_PATH, MOVE_DEST, expect.anything());
+    expect(dbState.attachmentRewrites).toEqual([
+      { table: 'task', oldPrefix: OLD_PATH, newPrefix: MOVE_DEST },
+      { table: 'backlog', oldPrefix: OLD_PATH, newPrefix: MOVE_DEST },
+    ]);
     // suspend -> detach -> releaseUnder -> move -> updatePath
     const order = context.callOrder;
     expect(order.indexOf('suspend')).toBeLessThan(order.indexOf('detach'));
