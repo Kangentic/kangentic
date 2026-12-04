@@ -1041,6 +1041,8 @@ export async function performSpawn(
     // Cancel the session-ID diagnostic timer but keep the scanner so
     // the scrollback fallback in suspend() can still use its buffer.
     context.sessionIdManager.clearDiagnostic(id);
+    // Stop the folder scan: an agent that exited makes no session of its own.
+    context.sessionIdManager.noteExited(id);
     disposeAdapterAttachment(session);
 
     // The host flushed this session's transcript before it reported the exit.

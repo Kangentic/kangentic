@@ -53,7 +53,7 @@ vi.mock('which', () => ({ default: Object.assign(async () => '/usr/local/bin/nod
 import * as pty from 'node-pty';
 import { SessionManager } from '../../src/main/pty/session-manager';
 import { resetLaunchReports } from '../../src/main/pty/agent-launch-report';
-import { SessionIdManager } from '../../src/main/pty/lifecycle/session-id-manager';
+import { SessionIdManager, type SessionIdManagerCallbacks } from '../../src/main/pty/lifecycle/session-id-manager';
 import { headlessCliPath } from '../../src/main/agent/shared/shim-launch';
 import { InProcessPtyHostTransport } from '../../src/main/pty/host/pty-host-client';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
@@ -365,6 +365,25 @@ describe('a session whose id the capture window did not see', () => {
 
     expect(claimedSessionIdsBesides.call(manager, registryRowOf(manager, sessionId))).toEqual(new Set());
     expect(claimedSessionIdsBesides.call(manager, registryRowOf(manager, otherId))).toEqual(new Set(['own-rollout-0001']));
+  });
+
+  // `SessionManager` hands its id manager a callback that resolves a session id to its row. A scan
+  // calls it from a timer long after the spawn, so the row may be gone by then.
+  it('wires the id manager\'s claimed-ids callback to the registry: other sessions\' ids, never its own, nothing for an unknown session', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager);
+    reportAgentSessionId(manager, sessionId, 'own-rollout-0002');
+    const otherId = (await manager.spawn({
+      taskId: 'task-2', projectId: 'project-1', command: 'agent', cwd: tmpDir, agentParser: makeAgentParser(), agentName: 'codex',
+    })).id;
+    reportAgentSessionId(manager, otherId, 'other-rollout-0002');
+    const { sessionIdManager } = manager as unknown as { sessionIdManager: { callbacks: SessionIdManagerCallbacks } };
+    const claimedSessionIdsBesides = sessionIdManager.callbacks.claimedSessionIdsBesides;
+    if (!claimedSessionIdsBesides) throw new Error('SessionManager passes no claimed-ids callback');
+
+    expect(claimedSessionIdsBesides(sessionId)).toEqual(new Set(['other-rollout-0002']));
+    expect(claimedSessionIdsBesides(otherId)).toEqual(new Set(['own-rollout-0002']));
+    expect(claimedSessionIdsBesides('no-such-session')).toEqual(new Set());
   });
 
   describe('the ids other sessions claimed', () => {
