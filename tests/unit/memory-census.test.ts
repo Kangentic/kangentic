@@ -285,6 +285,11 @@ describe('bucketCensus', () => {
       mid_board_beside_session_earlier_unlabeled_count: '0',
       mid_board_beside_session_parent_gone_gb: '<0.5',
       mid_board_beside_session_parent_gone_count: '1-4',
+      // The pure sum labels nothing: the host fills these.
+      mid_board_beside_session_parent_gone_repeated_gb: '0',
+      mid_board_beside_session_parent_gone_repeated_count: '0',
+      mid_board_beside_session_parent_gone_unlabeled_gb: '0',
+      mid_board_beside_session_parent_gone_unlabeled_count: '0',
     });
     // The split is mid_board_beside_session's alone: no other group gains a key.
     expect(Object.keys(tags).sort()).toEqual([
@@ -298,6 +303,10 @@ describe('bucketCensus', () => {
       'mid_board_beside_session_earlier_unlabeled_count',
       'mid_board_beside_session_parent_gone_gb',
       'mid_board_beside_session_parent_gone_count',
+      'mid_board_beside_session_parent_gone_repeated_gb',
+      'mid_board_beside_session_parent_gone_repeated_count',
+      'mid_board_beside_session_parent_gone_unlabeled_gb',
+      'mid_board_beside_session_parent_gone_unlabeled_count',
       'unmeasured_count',
     ].sort());
     const sent = JSON.stringify(tags);
@@ -312,7 +321,7 @@ describe('bucketCensus', () => {
 
     expect(line).toMatch(/^ok, kangentic 0\.5-1 GB \(1-4\), live_pty 1-2 GB \(1-4\), kangentic_children 0\.5-1 GB \(1-4\), /);
     for (const group of CENSUS_GROUPS) expect(line).toContain(`${group} `);
-    expect(line).toContain('mid_board_beside_session <0.5 GB (1-4), earlier_session 0 GB (0), earlier_agent 0 GB (0), earlier_unlabeled 0 GB (0), parent_gone <0.5 GB (1-4), mid_board_no_session ');
+    expect(line).toContain('mid_board_beside_session <0.5 GB (1-4), earlier_session 0 GB (0), earlier_agent 0 GB (0), earlier_unlabeled 0 GB (0), parent_gone <0.5 GB (1-4), parent_gone_repeated 0 GB (0), parent_gone_unlabeled 0 GB (0), mid_board_no_session ');
     expect(line).not.toContain(MID_BOARD_TASK);
   });
 
@@ -334,6 +343,10 @@ describe('bucketCensus', () => {
       mid_board_beside_session_earlier_unlabeled_count: '0',
       mid_board_beside_session_parent_gone_gb: '0',
       mid_board_beside_session_parent_gone_count: '0',
+      mid_board_beside_session_parent_gone_repeated_gb: '0',
+      mid_board_beside_session_parent_gone_repeated_count: '0',
+      mid_board_beside_session_parent_gone_unlabeled_gb: '0',
+      mid_board_beside_session_parent_gone_unlabeled_count: '0',
     });
   });
 
@@ -350,11 +363,11 @@ describe('bucketCensus', () => {
       kangenticChildren: none,
       tagged: [
         // Each alone buckets lower than the pair: 1.5 GB is '1-2', 3 GB is '2-4'; 3 is '1-4', 6 is '5-19'.
-        { taskId: LIVE_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 }, earlierAgent: { bytes: 0.75 * GB, count: 3 }, earlierUnlabeled: { bytes: 0.3 * GB, count: 1 } },
-        { taskId: MID_BOARD_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 }, earlierAgent: { bytes: 0.75 * GB, count: 3 }, earlierUnlabeled: { bytes: 0.3 * GB, count: 1 } },
+        { taskId: LIVE_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 }, earlierAgent: { bytes: 0.75 * GB, count: 3 }, earlierUnlabeled: { bytes: 0.3 * GB, count: 1 }, parentGoneRepeated: { bytes: 1.2 * GB, count: 2 }, parentGoneUnlabeled: { bytes: 0.1 * GB, count: 1 } },
+        { taskId: MID_BOARD_TASK, hasLiveSession: true, bytes: 3 * GB, count: 6, earlierSession: { bytes: 1.5 * GB, count: 3 }, parentGone: { bytes: 1.5 * GB, count: 3 }, earlierAgent: { bytes: 0.75 * GB, count: 3 }, earlierUnlabeled: { bytes: 0.3 * GB, count: 1 }, parentGoneRepeated: { bytes: 1.2 * GB, count: 2 }, parentGoneUnlabeled: { bytes: 0.1 * GB, count: 1 } },
         // Another group's sums, large enough to change a bucket if they leaked in.
-        { taskId: DONE_TASK, hasLiveSession: true, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 }, earlierAgent: { bytes: 40 * GB, count: 200 }, earlierUnlabeled: { bytes: 40 * GB, count: 200 } },
-        { taskId: UNKNOWN_TASK, hasLiveSession: false, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 }, earlierAgent: { bytes: 40 * GB, count: 200 }, earlierUnlabeled: { bytes: 40 * GB, count: 200 } },
+        { taskId: DONE_TASK, hasLiveSession: true, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 }, earlierAgent: { bytes: 40 * GB, count: 200 }, earlierUnlabeled: { bytes: 40 * GB, count: 200 }, parentGoneRepeated: { bytes: 40 * GB, count: 200 }, parentGoneUnlabeled: { bytes: 40 * GB, count: 200 } },
+        { taskId: UNKNOWN_TASK, hasLiveSession: false, bytes: 40 * GB, count: 200, earlierSession: { bytes: 40 * GB, count: 200 }, parentGone: { bytes: 40 * GB, count: 200 }, earlierAgent: { bytes: 40 * GB, count: 200 }, earlierUnlabeled: { bytes: 40 * GB, count: 200 }, parentGoneRepeated: { bytes: 40 * GB, count: 200 }, parentGoneUnlabeled: { bytes: 40 * GB, count: 200 } },
       ],
       otherSameUser: none,
       unmeasuredCount: 0,
@@ -373,6 +386,12 @@ describe('bucketCensus', () => {
       mid_board_beside_session_earlier_unlabeled_count: '1-4',
       mid_board_beside_session_parent_gone_gb: '2-4',
       mid_board_beside_session_parent_gone_count: '5-19',
+      // 1.2 GB alone is '1-2'; the pair is '2-4'.
+      mid_board_beside_session_parent_gone_repeated_gb: '2-4',
+      mid_board_beside_session_parent_gone_repeated_count: '1-4',
+      // Unlike the repeat sums, so neither tag can stand in for the other.
+      mid_board_beside_session_parent_gone_unlabeled_gb: '<0.5',
+      mid_board_beside_session_parent_gone_unlabeled_count: '1-4',
     });
   });
 
@@ -539,6 +558,148 @@ describe('censusHostMemory in the host', () => {
     expect(answered).not.toMatch(/"(pid|startKey|process)":/);
     // The other labels the count read stay in the host: only the five largest are answered.
     expect(live?.detail).toHaveLength(CENSUS_DETAIL_LIMIT);
+  });
+
+  // Sentry DESKTOP-62 on 0.69.0: 0.5-4 GB and up to 99 processes of a live
+  // session's own work had lost their launcher, and nothing said whether that
+  // was one stack or the same dev server started again and again. If a repeat
+  // and a single process land in the same sum, a pile-up reads as ordinary work;
+  // if an unlabeled process reads as unrepeated, an unknown reads as none.
+  it('splits a live task\'s parent-gone processes into repeated labels, unrepeated ones and unlabeled ones', async () => {
+    const shift = (pid: number) => pid + PID_SHIFT;
+    const labelsByPid = new Map([
+      [401, 'node (vite)'],
+      // The same label in another case: Windows names ignore case.
+      [402, 'NODE (Vite)'],
+      [403, 'node (vite)'],
+      [404, 'node (next)'],
+      // 405 cannot be labeled.
+    ].map(([pid, label]) => [shift(pid as number), label as string]));
+    const described: number[] = [];
+    const table = [
+      row(10, 1, 1_000, { commitBytes: GB }),
+      row(11, 10, 1_100, { commitBytes: GB }),
+      // An untagged parent still running, so a child of it links normally.
+      row(50, 0, 100, { commitBytes: 0.01 * GB }),
+      row(100, 11, 2_000, { tagValue: LIVE_TASK, commitBytes: 0.01 * GB }),
+      // This session's work whose launcher exited.
+      row(401, 4_242, 3_000, { tagValue: LIVE_TASK, commitBytes: 1.5 * GB }),
+      row(402, 4_242, 3_100, { tagValue: LIVE_TASK, commitBytes: 0.75 * GB }),
+      row(403, 4_242, 3_200, { tagValue: LIVE_TASK, commitBytes: 0.5 * GB }),
+      row(404, 4_242, 3_300, { tagValue: LIVE_TASK, commitBytes: 0.3 * GB }),
+      row(405, 4_242, 3_400, { tagValue: LIVE_TASK, commitBytes: 0.2 * GB }),
+      // A parked task: five linked processes fill its detail, and its small
+      // link-broken one is no detail row, so nothing reads its command line.
+      ...[501, 502, 503, 504, 505].map((pid) => row(pid, 50, 1_500, { tagValue: MID_BOARD_TASK, commitBytes: GB })),
+      row(506, 4_242, 1_600, { tagValue: MID_BOARD_TASK, commitBytes: 0.01 * GB }),
+    ].map((processRow) => ({ ...processRow, pid: shift(processRow.pid), ppid: shift(processRow.ppid) }));
+    const reader: TaggedProcessReader = {
+      ...readerOver(table, []),
+      describe: async (targets) => {
+        described.push(...targets.map((target) => target.pid - PID_SHIFT));
+        return new Map(targets.flatMap((target) => {
+          const label = labelsByPid.get(target.pid);
+          return label === undefined ? [] : [[target.pid, label] as const];
+        }));
+      },
+    };
+
+    const result = await censusHostMemory({ electronPids: [shift(10), shift(11)], agentProcessNames: AGENT_NAMES }, {
+      reader,
+      liveRootPids: () => [shift(100)],
+      liveRoots: () => [{ pid: shift(100), taskId: LIVE_TASK }],
+      platform: 'win32',
+    });
+
+    const live = result.tagged.find((tagged) => tagged.taskId === LIVE_TASK);
+    expect(live?.parentGone.count).toBe(5);
+    // 402 and 403: every copy of a label beyond its largest (401). Never 404, which is alone, or 405.
+    expect(live?.parentGoneRepeated).toEqual({ bytes: 1.25 * GB, count: 2 });
+    expect(live?.parentGoneUnlabeled).toEqual({ bytes: 0.2 * GB, count: 1 });
+    const parked = result.tagged.find((tagged) => tagged.taskId === MID_BOARD_TASK);
+    expect(parked?.parentGone.count).toBe(1);
+    expect(parked?.parentGoneRepeated).toEqual({ bytes: 0, count: 0 });
+    expect(described).not.toContain(506);
+    expect(bucketCensus(result, standingOf)).toMatchObject({
+      mid_board_beside_session_parent_gone_gb: '2-4',
+      mid_board_beside_session_parent_gone_count: '5-19',
+      mid_board_beside_session_parent_gone_repeated_gb: '1-2',
+      mid_board_beside_session_parent_gone_repeated_count: '1-4',
+      mid_board_beside_session_parent_gone_unlabeled_gb: '<0.5',
+      mid_board_beside_session_parent_gone_unlabeled_count: '1-4',
+    });
+    // The candidate list read for the count stays in the host.
+    const answered = JSON.stringify(result);
+    expect(answered).not.toContain('parentGoneCandidates');
+    expect(answered).not.toMatch(/"(pid|startKey|process)":/);
+  });
+
+  // If this goes, a pile-up whose biggest copy started last is over-counted: the
+  // largest copy is the one stack that belongs, so the user is told a normal
+  // dev server is a leak, and the repeated figure stops meaning "extra copies".
+  it('keeps the largest copy of a repeated label out of the repeated sum when it arrives after a smaller one', async () => {
+    const shift = (pid: number) => pid + PID_SHIFT;
+    const table = [
+      row(10, 1, 1_000, { commitBytes: GB }),
+      row(11, 10, 1_100, { commitBytes: GB }),
+      row(100, 11, 2_000, { tagValue: LIVE_TASK, commitBytes: 0.01 * GB }),
+      // The same label three times, the largest in the middle of the table.
+      row(601, 4_242, 3_000, { tagValue: LIVE_TASK, commitBytes: 0.5 * GB }),
+      row(602, 4_242, 3_100, { tagValue: LIVE_TASK, commitBytes: 1.5 * GB }),
+      row(603, 4_242, 3_200, { tagValue: LIVE_TASK, commitBytes: 0.25 * GB }),
+    ].map((processRow) => ({ ...processRow, pid: shift(processRow.pid), ppid: shift(processRow.ppid) }));
+    const reader: TaggedProcessReader = {
+      ...readerOver(table, []),
+      describe: async (targets) => new Map(targets.map((target) => [target.pid, 'node (vite)'] as const)),
+    };
+
+    const result = await censusHostMemory({ electronPids: [shift(10), shift(11)], agentProcessNames: AGENT_NAMES }, {
+      reader,
+      liveRootPids: () => [shift(100)],
+      liveRoots: () => [{ pid: shift(100), taskId: LIVE_TASK }],
+      platform: 'win32',
+    });
+
+    const live = result.tagged.find((tagged) => tagged.taskId === LIVE_TASK);
+    expect(live?.parentGone.count).toBe(3);
+    // 601 and 603 only: 602 is the largest, whatever its place in the table.
+    expect(live?.parentGoneRepeated.count).toBe(2);
+    expect(live?.parentGoneRepeated.bytes).toBeCloseTo(0.75 * GB);
+    expect(live?.parentGoneUnlabeled).toEqual({ bytes: 0, count: 0 });
+  });
+
+  // If this goes, a process whose label could not be read looks like no repeat at
+  // all, or the whole census fails and the user loses every other figure with it.
+  it('puts every parent-gone process in the unlabeled sum when describe throws, and the census still stands', async () => {
+    const shift = (pid: number) => pid + PID_SHIFT;
+    const table = [
+      row(10, 1, 1_000, { commitBytes: GB }),
+      row(11, 10, 1_100, { commitBytes: GB }),
+      row(100, 11, 2_000, { tagValue: LIVE_TASK, commitBytes: 0.01 * GB }),
+      row(701, 4_242, 3_000, { tagValue: LIVE_TASK, commitBytes: 1.5 * GB }),
+      row(702, 4_242, 3_100, { tagValue: LIVE_TASK, commitBytes: 0.5 * GB }),
+      row(703, 4_242, 3_200, { tagValue: LIVE_TASK, commitBytes: 0.25 * GB }),
+    ].map((processRow) => ({ ...processRow, pid: shift(processRow.pid), ppid: shift(processRow.ppid) }));
+    const reader: TaggedProcessReader = {
+      ...readerOver(table, []),
+      describe: async () => {
+        throw new Error('describe failed');
+      },
+    };
+
+    const result = await censusHostMemory({ electronPids: [shift(10), shift(11)], agentProcessNames: AGENT_NAMES }, {
+      reader,
+      liveRootPids: () => [shift(100)],
+      liveRoots: () => [{ pid: shift(100), taskId: LIVE_TASK }],
+      platform: 'win32',
+    });
+
+    expect(result.failed).toBe(false);
+    const live = result.tagged.find((tagged) => tagged.taskId === LIVE_TASK);
+    expect(live?.parentGone.count).toBe(3);
+    expect(live?.parentGoneRepeated).toEqual({ bytes: 0, count: 0 });
+    expect(live?.parentGoneUnlabeled.count).toBe(3);
+    expect(live?.parentGoneUnlabeled.bytes).toBeCloseTo(2.25 * GB);
   });
 
   it.each([

@@ -87,11 +87,14 @@ describe('the census labels every earlier-session process', () => {
   });
 
   it('returns the detail rows plus every candidate from censusLabelTargets, each pid once', () => {
-    const summed = sumCensus(earlierSessionTable(), { electronPids: new Set([10, 11]), liveRoots: [{ pid: 100, taskId: LIVE_TASK }] });
+    // 301 is a small parent-gone process of this session: no detail row, labeled only for the repeat count.
+    const table = [...earlierSessionTable(), row(301, 4_242, 2_600, { tagValue: LIVE_TASK, commitBytes: 0.01 * GB })];
+    const summed = sumCensus(table, { electronPids: new Set([10, 11]), liveRoots: [{ pid: 100, taskId: LIVE_TASK }] });
     const pids = censusLabelTargets(summed).map((target) => target.pid);
 
     expect(new Set(pids).size).toBe(pids.length);
-    expect([...pids].sort((first, second) => first - second)).toEqual([...EARLIER_PIDS, 300]);
+    // 300 is a detail row and a parent-gone candidate both.
+    expect([...pids].sort((first, second) => first - second)).toEqual([...EARLIER_PIDS, 300, 301]);
   });
 });
 
