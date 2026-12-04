@@ -363,6 +363,13 @@ export class ClaudeAdapter implements AgentAdapter {
   // `--permission-mode` starts in the mode the session was in. Bypass is the
   // exception and is never restored, which `keepsSessionPermissionMode` covers.
   readonly restoresPermissionModeOnResume = true;
+  // The same docs: "Pass `--permission-mode` ... to override the restored mode",
+  // and a passed mode keeps plan mode from being restored. Probed on 2.1.337
+  // (Windows, interactive `--resume` in a PTY, task #1336): plan resumed with
+  // acceptEdits, default or auto ran its next turn in that mode, and acceptEdits
+  // or default resumed with plan ran in plan. The builder states no flag for a
+  // `default` column, so a move into one is never judged (`resolvePlanBoundary`).
+  readonly statedPermissionModeWinsOnResume = true;
   // Background shells (task #857): PreToolUse/PostToolUse remaps in
   // hook-manager.ts report a Bash or PowerShell `run_in_background` launch,
   // KillBash and the transcript drain report the end, and a PostToolUse

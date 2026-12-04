@@ -213,6 +213,7 @@ function makeSessionManager() {
     findLiveSessionByTaskId: vi.fn(() => null),
     getUsageCache: vi.fn((): Record<string, unknown> => ({})),
     getFirstReportedEffort: vi.fn((): string | null => null),
+    reportedPlanMode: vi.fn((): boolean | null => null),
     getActivityCache: vi.fn(() => activity),
   });
 }

@@ -186,11 +186,16 @@ not overloaded for it: that event fires on every state change, and a Stop commit
   fired inside a subagent, which can run in its own mode, so it reports nothing. Grok's carry
   `permissionMode`, and a subagent's carries `subagentType` (built from Grok's docs). Antigravity's hooks carry no mode: its status line's `cycle_mode` reaches the same field through `statusFile.parseStatusEvents`, which raises a log-only `config_change` with `planMode` when plan-ness changes (built from its status line docs). `SessionTelemetry`
   keeps each session's changes in a `PlanModeTrail` (`plan-mode-trail.ts`), stamped with the app's
-  clock at ingest rather than `event.ts`, which is the agent host's.
-  `SessionManager.hadLeftPlanModeBy(sessionId, atMs)` is true when the session reported plan mode
-  and then reported being out of it by `atMs`. The trail is dropped on a suspend and on removal, so
-  a resumed session starts with none, and a drag counts as a plan exit only once it reports plan
-  mode again. An agent that reports no mode always answers false.
+  clock at ingest rather than `event.ts`, which is the agent host's. An approved ExitPlanMode (its
+  `tool_end`, which fires only on approval) is recorded as out of plan mode, ahead of the plan-exit
+  detection, so the auto-move it starts mid-turn reads the plan as left before the turn's Stop
+  reports it. `SessionManager.hadLeftPlanModeBy(sessionId, atMs)` is true when the session reported
+  plan mode and then reported being out of it by `atMs`. `SessionManager.reportedPlanMode(sessionId)`
+  is the last report, or null with none; a move reads it to judge the plan boundary (see
+  [Transition engine, Priority 3](../automations/transition-engine.md#priority-3-active-session-handling)).
+  The trail is dropped on a suspend and on removal, so a resumed session starts with none, and a
+  drag counts as a plan exit only once it reports plan mode again. An agent that reports no mode
+  always answers false and null.
 - **`workSerial`** is the turn's identity. It counts the turn-initiating events (`TURN_INITIATING_EVENTS`)
   `processEvent` has handled, and rides the turn end beside `turnStartedAt`. A `compact` with no
   turn active is not counted: an idle compaction used to move the turn past the reply a workflow's

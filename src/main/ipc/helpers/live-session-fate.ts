@@ -1,4 +1,4 @@
-import type { Project, Swimlane, Task } from '../../../shared/types';
+import type { PermissionMode, Project, Swimlane, Task } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
 import type { SessionRepository } from '../../db/repositories/session-repository';
 import { agentRegistry } from '../../agent/agent-registry';
@@ -17,7 +17,9 @@ import { resolveForceFresh, resolveIsolatedSwimlaneId } from '../../transition-e
  * - `'handoff'`: the destination runs another agent. The live session is
  *   suspended and the new agent starts.
  * - `'restart'`: same agent, but a concrete model or effort the session is not
- *   running at. The session is suspended and resumed with the new launch flags.
+ *   running at, or a destination on the other side of the plan boundary from
+ *   the mode the session reported. The session is suspended and resumed with
+ *   the new launch flags.
  * - `'yield'`: same agent and settings, but the destination column is full.
  *   The session is suspended and resumes in the same conversation on its turn.
  * - `'keep'`: the session stays up, and the column's message is typed into it.
@@ -75,7 +77,8 @@ function switchesSession(facts: LiveSessionFateFacts): boolean {
 /**
  * Read what the decision needs for a task with a live session moving into
  * `toLane`. The restart answer comes from `prepareInjectionPlan` with no
- * message, so the restart rule stays in `injection-plan.ts`.
+ * message, so the restart rule stays in `injection-plan.ts`. That includes the
+ * plan boundary, judged from the mode the session itself last reported.
  */
 export function readLiveSessionFate(input: {
   context: Pick<IpcContext, 'sessionManager'>;
@@ -85,8 +88,13 @@ export function readLiveSessionFate(input: {
   toLane: Swimlane | undefined;
   project: Project | undefined;
   projectId: string;
+  /**
+   * The effective config's permission mode, the last tier of the destination's
+   * mode. Read only when the session has reported a mode to compare it with.
+   */
+  globalPermissionMode: () => PermissionMode;
 }): LiveSessionFate {
-  const { context, sessionRepo, task, liveSessionId, toLane, project, projectId } = input;
+  const { context, sessionRepo, task, liveSessionId, toLane, project, projectId, globalPermissionMode } = input;
   const activeRecord = sessionRepo.getLatestForTask(task.id);
   const { agent: targetAgent, isHandoff } = resolveTargetAgent({
     taskAgentOverride: task.agent_override,
@@ -109,6 +117,9 @@ export function readLiveSessionFate(input: {
   // reads the restart rule or the column gate, as Priority 3 never did.
   if (!switchesSession(facts) && !isHandoff) {
     const adapter = task.agent ? agentRegistry.get(task.agent) : undefined;
+    // A session that has reported no mode is not judged, so there is nothing to
+    // compare the destination's mode with.
+    const reportedPlanMode = context.sessionManager.reportedPlanMode(liveSessionId);
     facts.restartReason = prepareInjectionPlan({
       adapter,
       sessionRepo,
@@ -117,6 +128,9 @@ export function readLiveSessionFate(input: {
       project,
       autoCommand: '',
       ...resolveReportedEffort(context.sessionManager, liveSessionId),
+      planMode: reportedPlanMode === null
+        ? null
+        : { reported: reportedPlanMode, globalPermissionMode: globalPermissionMode() },
     })?.restartReason ?? null;
     if (!facts.restartReason) {
       facts.sessionRunning = context.sessionManager.getSession(liveSessionId)?.status === 'running';
