@@ -18,7 +18,7 @@ import { sendToRenderer } from '../ipc/send-to-renderer';
 //   Restore from Done:  resuming → (whichever of the above the task needs)
 //   Resume button:      resuming → (whichever of the above the task needs)
 //   Model change:       switching-model → (whichever of the above the task needs)
-//   Effort respawn:     applying-settings → (whichever of the above the task needs)
+//   Effort or plan-mode respawn: applying-settings → (whichever of the above the task needs)
 //   Session switch:     new-session → (whichever of the above the task needs)
 //   In-place restart:   switching-model | applying-settings | resending-command
 //                       (restartSessionForSettingsChange: no git work follows)
