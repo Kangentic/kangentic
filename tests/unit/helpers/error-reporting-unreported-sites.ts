@@ -200,7 +200,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/agent/shared/agent-detector.ts': 6,
   'src/main/agent/shared/answer-run-directory.ts': 6,
   'src/main/agent/shared/answer-session/stdin-json-session.ts': 5,
-  'src/main/agent/shared/cli-identity.ts': 2,
+  'src/main/agent/shared/cli-identity.ts': 1,
   'src/main/agent/shared/cli-print.ts': 2,
   'src/main/agent/shared/cli-target.ts': 1,
   'src/main/agent/shared/command-terminal-namer.ts': 1,
