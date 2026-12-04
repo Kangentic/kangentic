@@ -27,11 +27,13 @@ export interface McpToolResult {
 // string (server-instructions.ts, "PROJECT ROUTING RULE"), which is in every
 // agent's system prompt, and create_task carries its own routing guidance plus
 // a runtime routing check (a notice, or a refusal for a destination a move
-// cannot fix). Repeating the full paragraph on all ~28 project-aware
-// tools added ~4.5k tokens of duplicated context to every spawned agent; this
-// pointer keeps the behavioral trigger while shedding the duplication.
+// cannot fix). This description is repeated on all 62 project-aware tools, so
+// every character here costs 62 times over for an agent that loads every
+// schema (docs/integrations/mcp-server/how-it-works.md, "What the tool list
+// costs an agent"). The pointer keeps the behavioral trigger without the
+// duplication.
 export const PROJECT_SELECTOR_DESCRIPTION =
-  'Optional project name (case-insensitive exact) or UUID to target a different project than the active one. Set it whenever the user\'s request names another registered project; omit for the active project. See the server instructions ("PROJECT ROUTING RULE") for how mentions are phrased, and kangentic_list_projects for valid names.';
+  'Project name (case-insensitive) or id. Set it whenever the request names another registered project; omit for the active one. Phrasings: PROJECT ROUTING RULE in the server instructions. Names: kangentic_list_projects.';
 
 /**
  * Internal runaway-loop safeguard: the maximum number of tasks one MCP

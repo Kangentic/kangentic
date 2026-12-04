@@ -161,6 +161,44 @@ tool's cell deep-links to that tool's entry on the live docs page
 browser, and its tooltip says what the tool does. A Documentation row above the groups opens
 the page itself.
 
+### What the tool list costs an agent
+
+Measured on 2026-12-04 for #1069, against a packaged build. The full list is 94 tools and about
+211 KB of names, descriptions and input schemas. A dev build (`npm start`) also registers the
+`kangentic_devtools_*` tools, so it costs more. What an agent pays depends on whether its CLI
+defers MCP schemas:
+
+- **Gemini CLI sends every schema.** On Gemini CLI 0.67.0 with `gemini-3.8-flash`, a one-line
+  first prompt read 69,179 prompt tokens with the server and 10,408 without it. That is about
+  58.8k tokens for Kangentic, at about 3.6 characters per token. The Gemini API is stateless, so
+  the CLI sends the declarations again with each request. A second turn was not measured.
+- **Every other wired CLI defers by default** (Claude Code, Codex, Qwen Code, OpenCode, Droid,
+  Copilot, Kimi Code, Grok, Warp, Antigravity). It pays for the tool names and the server
+  instructions: about 2.5 KB of names and 2.1 to 3.4 KB of instructions, which matches the 1.4k
+  tokens measured on Grok in discussion #1072. Codex, Copilot and OpenCode send everything only on
+  a model or setting without tool search. Cursor CLI is unmeasured.
+
+After measuring, #1069 cut text that repeated across tools: the `project` selector's description (on 62
+tools), the browser tools' `sessionId` and `taskId` descriptions (on 22 each), and
+`kangentic_create_task`'s description. That took the list from 211 KB to 196 KB, about 4.1k
+tokens less where every schema loads.
+
+Per category after that cut, derived from each category's schema bytes at the measured ratio
+(only the total was measured on Gemini):
+
+| Category | Tools | Schema bytes | Tokens where every schema loads |
+|---|---|---|---|
+| Tasks | 15 | 44,445 | about 12.3k |
+| Board | 21 | 50,964 | about 14.2k |
+| Workflows | 13 | 23,724 | about 6.6k |
+| Sessions | 13 | 22,770 | about 6.3k |
+| Browser | 26 | 45,507 | about 12.6k |
+| Diagnostics | 6 | 8,814 | about 2.4k |
+
+Turning off Browser automation saves about 12.6k of that. A few tools carry much of the rest:
+`kangentic_create_task` (12.1 KB) and `kangentic_update_task` (11.8 KB) together cost about 6.6k
+tokens, more than the whole diagnostics group twice over.
+
 ### Tool annotations
 
 Every registered tool declares MCP `annotations` from the shared constants
