@@ -44,7 +44,7 @@ import type { HostCommandRequest, HostCommandResult, HostFileSearch, HostFileWri
 
 /** The helper's file jobs, as `RemoteHostService` offers them. */
 export interface RemoteSessionFiles {
-  writeFiles(hostId: string, files: HostFileWrite[], directories?: string[]): Promise<unknown>;
+  writeFiles(hostId: string, files: HostFileWrite[], directories?: string[]): Promise<HostWriteResult | undefined>;
   writeFileRaw(hostId: string, filePath: string, content: string, mode?: number): Promise<unknown>;
   watchHooks(hostId: string, sessionId: string, directory: string, statusFile?: string): Promise<unknown>;
   unwatchHooks(hostId: string, sessionId: string): Promise<unknown>;
@@ -368,6 +368,7 @@ export class RemoteSessionRelay {
    * and no plan approval, so the spawn must fail and say why.
    */
   async register({ launcher, ...registration }: RemoteSessionRegistration): Promise<void> {
+    // The launcher's text (the whole command, prompt included) is used once to stage it, and never kept on the entry.
     const { sessionId } = registration;
     // A second registration of one id replaces the first. The slot is claimed before the first await, so
     // two calls in one tick queue too. The earlier one is told to stop and waited for: both write the
@@ -434,17 +435,17 @@ export class RemoteSessionRelay {
         launcherPath = launcher?.filePath;
       } else if (launcher?.contents !== undefined) {
         const { filePath, contents } = launcher;
-        let result: HostWriteResult;
+        let result: HostWriteResult | undefined;
         try {
           result = await this.options.files.writeFiles(registration.hostId, [
             { path: filePath, content: contents, mode: 0o600, expect: null },
-          ]) as HostWriteResult;
+          ]);
         } catch (error) {
           // A lost reply can follow a completed write. Only remove the text we sent.
           await this.removeLauncher(registration.hostId, filePath, contents);
           throw error;
         }
-        if (result.written !== 1) throw new Error('The SSH agent launcher could not be staged because its file is already present.');
+        if (result?.written !== 1) throw new Error('The SSH agent launcher could not be staged because its file is already present.');
         launcherPath = filePath;
       }
       await this.options.files.watchHooks(registration.hostId, registration.sessionId, hostHooksDirectory, toPosix(toHost(registration.statusOutputPath)));
@@ -484,8 +485,8 @@ export class RemoteSessionRelay {
       }
     } catch (error) {
       // The spawn fails, so nothing releases a session that was never registered: what was pushed (the
-      // settings and the MCP config, which holds the token) is removed here, as a release would. A reattach
-      // pushed nothing, and the running agent still reads those files.
+      // settings, the MCP config, which holds the token, and a staged launcher) is removed here, as a release
+      // would. A reattach pushed nothing, and the running agent still reads those files.
       if (pushedPaths.length > 0 || launcherPath || hostHooksDirectory) {
         // report-ok: the spawn's own error is thrown below. A host that cannot be told keeps a
         // watch whose records `deliver` drops, since no session is registered for them.
@@ -800,7 +801,8 @@ export class RemoteSessionRelay {
     }
     this.retryPromotion(entry);
     this.dropStagedSnapshot(entry.snapshot);
-    // The session is over: its settings and MCP config (which holds the MCP token) leave the host's session folder.
+    // The session is over: its settings, its MCP config (which holds the MCP token) and its launcher (which
+    // holds the whole command) leave the host's session folder.
     await this.removePushedFiles(entry.hostId, sessionId, entry.pushedPaths, entry.hostHooksDirectory, entry.launcherPath);
     if (this.sessions.get(sessionId) === entry) this.sessions.delete(sessionId);
     entry.markReleased();
@@ -824,27 +826,30 @@ export class RemoteSessionRelay {
     });
   }
 
-  /**
-   * Best-effort: a host out of reach keeps the files until the next session there, and nothing else
-   * depends on them. The folders the session made go too when nothing is left in them: the hook
-   * folders, then the session's own (a folder with anything in it stays).
-   */
-  private async removeLauncher(hostId: string, filePath: string, contents?: string): Promise<void> {
+  /** A launcher whose write got no answer. Only a file that still holds `contents` is removed, so a file we did not write stays. */
+  private async removeLauncher(hostId: string, filePath: string, contents: string): Promise<void> {
     try {
-      await this.options.files.removeFiles(hostId, [filePath], contents === undefined ? undefined : { [filePath]: contents });
+      await this.options.files.removeFiles(hostId, [filePath], { [filePath]: contents });
     } catch (error) {
-      // report-ok: the helper may be offline or the path occupied. Other session files still need cleanup.
+      // report-ok: the spawn's own error is thrown by the caller. A host out of reach keeps the
+      // launcher in the session's own folder, where nothing else reads it.
       this.options.log?.(`could not remove the SSH agent launcher: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
+  /**
+   * Best-effort: a host out of reach keeps the files until the next session there, and nothing else
+   * depends on them. The folders the session made go too when nothing is left in them: the hook
+   * folders, then the session's own (a folder with anything in it stays). The launcher goes in the
+   * same request: a session that typed its command has none, and a missing file is no failure.
+   */
   private async removePushedFiles(hostId: string, sessionId: string, paths: string[], hooksDirectory?: string, launcherPath?: string): Promise<void> {
-    if (launcherPath) await this.removeLauncher(hostId, launcherPath);
     // A session with no files of its own (an agent without a hook script) still made the hook folders.
-    if (paths.length === 0 && !hooksDirectory) return;
+    if (paths.length === 0 && !hooksDirectory && !launcherPath) return;
     try {
       // The hook script's own marker file is not one this relay pushed, so it is named here.
-      await this.options.files.removeFiles(hostId, hooksDirectory ? [...paths, `${hooksDirectory}/signal`] : paths);
+      const removed = [...paths, ...(launcherPath ? [launcherPath] : []), ...(hooksDirectory ? [`${hooksDirectory}/signal`] : [])];
+      await this.options.files.removeFiles(hostId, removed);
       if (hooksDirectory) {
         const sessionFolder = hooksDirectory.replace(/\/wsl-hooks$/, '');
         const folders = ['inbox', 'requests', 'responses'].map((folder) => `${hooksDirectory}/${folder}`);

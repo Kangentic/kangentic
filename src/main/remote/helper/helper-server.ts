@@ -18,7 +18,7 @@
  * Imports nothing of electron or better-sqlite3 (`tests/unit/remote-helper-boundary.test.ts`).
  */
 
-import { promises as fs, readFileSync } from 'node:fs';
+import { lstatSync, promises as fs, readFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Duplex } from 'node:stream';
@@ -91,6 +91,20 @@ function readCurrentText(target: string): string | null {
     return readFileSync(target, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+/** The codes `link` fails with on a file system that has no hard links. */
+const HARD_LINK_UNSUPPORTED_CODES: ReadonlySet<string> = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
+
+/** Whether anything is at `target`, a dangling symlink included. Synchronous, as `readCurrentText` is. */
+function hasEntry(target: string): boolean {
+  try {
+    lstatSync(target);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
   }
 }
@@ -738,8 +752,22 @@ export class HelperServer {
             await fs.link(staging, target);
             written += 1;
           } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-            conflicts.push(file.path);
+            const code = (error as NodeJS.ErrnoException).code;
+            if (code === 'EEXIST') {
+              conflicts.push(file.path);
+            } else if (code !== undefined && HARD_LINK_UNSUPPORTED_CODES.has(code)) {
+              // A home on a file system with no hard links (some FUSE and SMB mounts) gets the rename this
+              // method always used: a reader still never sees half a file, and only the gap between the last
+              // look and the rename lets another entry land first.
+              if (hasEntry(target)) {
+                conflicts.push(file.path);
+              } else {
+                await fs.rename(staging, target);
+                written += 1;
+              }
+            } else {
+              throw error;
+            }
           } finally {
             // report-ok: a staging file left behind does not invalidate an already-published file.
             await fs.rm(staging, { force: true }).catch(() => undefined);

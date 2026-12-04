@@ -36,7 +36,7 @@ import {
   type LiveSpawnRefusalSettler,
 } from '../../remote/live-spawn-refusal';
 import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, directLaunchOfBatchShim } from '../../agent/shared/npm-shim-target';
-import { buildTypedLaunch, launcherFormFor, launchRefusal, TYPED_LINE_BYTE_BUDGET, type TypedLaunch, type TypedLaunchInput } from '../spawn/typed-launch';
+import { buildTypedLaunch, launcherFilePath, launchRefusal, TYPED_LINE_BYTE_BUDGET, type TypedLaunch, type TypedLaunchInput } from '../spawn/typed-launch';
 import { accountHomeEnvOf } from '../spawn/account-home-env';
 import { sessionManagerReporter } from '../session-manager-report';
 
@@ -378,7 +378,9 @@ export async function performSpawn(
   // installed in that distro), else the Terminal setting, as before. A remote
   // session is typed into the host's shell, named by its program (zsh, fish, ...).
   const shell = remotePlan ? remotePlan.shellName : (input.shell ?? await context.getShell());
-  // The host's launcher belongs in its own session folder. A rejoin types nothing.
+  // What the shell gets typed, built ahead of the refusal below, which reads it. A rejoin types
+  // nothing. A session on a host builds through its plan, quoted for the host's shell, with any
+  // launcher file in the host's session folder (the relay stages it there before the PTY opens).
   const launchInput = input.command && !remotePlan && !rejoin ? typedLaunchInput(input, input.command, shell) : null;
   let typedLaunch = remotePlan && input.command && !rejoin
     ? remotePlan.typedLaunch(input.command, hostSessionDirectory)
@@ -592,10 +594,13 @@ export async function performSpawn(
     }
     const sessionDirectory = path.dirname(input.statusOutputPath);
     const transcripts = input.cliTarget ? remoteTranscriptSource(input.agentParser, input.cwd, input.cliTarget, sessionDirectory) : null;
+    // A rejoin writes no launcher, but names the one its first start may have staged so a release removes it.
     const launcher = rejoin
-      ? { filePath: path.posix.join(hostSessionDirectory, launcherFormFor(shell.toLowerCase()).fileName) }
+      ? { filePath: launcherFilePath(shell, hostSessionDirectory, 'linux') }
       : typedLaunch?.launcher;
     try {
+      // Only a host session folder too long for the budget gets here, since a launcher's line is that
+      // path and a few words. Inside the try, so it ends as a failed spawn like a refused registration.
       if (typedLaunch && typedLaunch.typedLineBytes > TYPED_LINE_BYTE_BUDGET) {
         throw new Error('The SSH agent launcher invocation is too long for the host terminal.');
       }
@@ -829,7 +834,9 @@ export async function performSpawn(
     cliTarget: input.cliTarget ?? null,
     lastPtyGrid: { cols: spawnCols, rows: spawnRows },
     typedLineBytes: typedLaunch?.typedLineBytes ?? null,
-    // Not a launcher's line, which runs a file and holds no head to compare a term with.
+    // Not a launcher's line, which runs a file and holds no head to compare a term with. A host
+    // session keeps neither its line nor its launcher's path here: the path is the host's, and the
+    // relay removes that file when the session is released.
     typedLine: !remotePlan && typedLaunch && typedLaunch.launcher === null ? typedLaunch.typedLine : null,
     launcherUsed: typedLaunch !== null && typedLaunch.launcher !== null,
     typedRoute: typedLaunch?.route ?? null,

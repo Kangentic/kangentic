@@ -131,6 +131,7 @@ vi.mock('../../src/main/pty/spawn/typed-launch', async (importOriginal) => {
 import { performSpawn, DEFAULT_PTY_COLS, DEFAULT_PTY_ROWS } from '../../src/main/pty/lifecycle/session-spawn-flow';
 import { SessionRegistry } from '../../src/main/pty/session-registry';
 import { AgentCwdMissingError, buildSpawnEnv, resolveSpawnCwd } from '../../src/main/pty/spawn/pty-spawn';
+import { TYPED_LINE_BYTE_BUDGET } from '../../src/main/pty/spawn/typed-launch';
 import { AgentBatchShimUnresolvedError } from '../../src/main/pty/spawn/agent-start-refused';
 import { handleSpawnFailure } from '../../src/main/pty/spawn/spawn-failure-handler';
 import { safeKillPty } from '../../src/main/pty/lifecycle/pty-kill';
@@ -3058,6 +3059,68 @@ describe('performSpawn - a session on a remote host (#913)', () => {
       expect(context.host.spawn).not.toHaveBeenCalled();
       expect(handleSpawnFailure).not.toHaveBeenCalled();
       expect(context.remoteSessions!.release).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['fish', 'launch.fish'],
+      ['csh', 'launch.csh'],
+    ])('names the %s launcher of a rejoin without its contents, and builds no typed launch', async (shellName, fileName) => {
+      const context = makeContext();
+      const rejoinedPty = { ptyId: 7, pid: null, kill: vi.fn() };
+      buildTypedLaunchSpy.mockClear();
+
+      await performSpawn(
+        remoteInput({ command: `claude ${'x'.repeat(4000)}`, remote: { hostId: 'host-a', cwd: hostPath, shellName } }),
+        context,
+        { pty: rejoinedPty as never },
+      );
+
+      expect(buildTypedLaunchSpy).not.toHaveBeenCalled();
+      const registration = vi.mocked(context.remoteSessions!.register).mock.calls[0][0];
+      expect(registration.reattach).toBe(true);
+      expect(registration.launcher).toEqual({ filePath: `${hostPath}/.kangentic/sessions/s/${fileName}` });
+      expect(registration.launcher).not.toHaveProperty('contents');
+    });
+
+    it('fails the spawn, registering nothing and starting no PTY, when the host session folder is so long that even the launcher line is over the budget', async () => {
+      const context = makeContext();
+      vi.mocked(handleSpawnFailure).mockClear();
+      const longSessionFolder = path.join(shellFolder, '.kangentic', 'sessions', 'y'.repeat(TYPED_LINE_BYTE_BUDGET + 100));
+
+      await performSpawn(
+        remoteInput({
+          command: `claude ${'x'.repeat(4000)}`,
+          statusOutputPath: path.join(longSessionFolder, 'status.json'),
+          eventsOutputPath: path.join(longSessionFolder, 'events.jsonl'),
+        }),
+        context,
+      );
+
+      expect(context.remoteSessions!.register).not.toHaveBeenCalled();
+      expect(context.host.spawn).not.toHaveBeenCalled();
+      expect(handleSpawnFailure).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(handleSpawnFailure).mock.calls[0][0].message).toMatch(/too long/);
+      expect(vi.mocked(handleSpawnFailure).mock.calls[0][1].remoteStep).toBe('register');
+    });
+
+    it('records a long command as a launcher launch and a short one as typed, and keeps the host\'s launcher path and line off the record', async () => {
+      const longContext = makeContext();
+      await performSpawn(remoteInput({ command: `claude ${'x'.repeat(4000)}` }), longContext);
+      const longRecord = longContext.registry.get(makeInput().id!)!;
+
+      expect(longRecord.launcherUsed).toBe(true);
+      expect(typeof longRecord.typedLineBytes).toBe('number');
+      expect(longRecord.typedLineBytes!).toBeLessThanOrEqual(TYPED_LINE_BYTE_BUDGET);
+      expect(longRecord.launcherPath).toBeNull();
+      expect(longRecord.typedLine).toBeNull();
+
+      const shortContext = makeContext();
+      await performSpawn(remoteInput({ command: 'claude --session-id abc' }), shortContext);
+      const shortRecord = shortContext.registry.get(makeInput().id!)!;
+
+      expect(shortRecord.launcherUsed).toBe(false);
+      expect(shortRecord.launcherPath).toBeNull();
+      expect(shortRecord.typedLine).toBeNull();
     });
 
     it('is released once when a quit begins while the host starts the PTY', async () => {
