@@ -731,6 +731,21 @@ describe('TransitionEngine - raw/sanitized description split', () => {
     if (marked) expect(sessionRepo.markAgentNeverRan).toHaveBeenCalledWith(insertedId);
     else expect(sessionRepo.markAgentNeverRan).not.toHaveBeenCalled();
   });
+
+  // kangentic.com #173: the seeded first turn is announced inside the spawn, before the record
+  // exists, so its open turn finds no row. Announced again after the insert, a restart in the
+  // first turn still carries it.
+  it('announces the new session\'s open turn again once its record is written', async () => {
+    const sessionManager = Object.assign(makeSessionManager(), { reannounceOpenTurn: vi.fn() });
+    const sessionRepo = makeSessionRepo();
+
+    const { runSpawn } = makeEngine({ sessionManager, sessionRepo });
+    await runSpawn(makeTask());
+
+    const insertedId = (sessionRepo.insert.mock.calls[0][0] as { id: string }).id;
+    expect(sessionManager.reannounceOpenTurn).toHaveBeenCalledWith(insertedId);
+    expect(sessionRepo.insert.mock.invocationCallOrder[0]).toBeLessThan(sessionManager.reannounceOpenTurn.mock.invocationCallOrder[0]);
+  });
 });
 
 describe('TransitionEngine - permission_mode resolution precedence', () => {

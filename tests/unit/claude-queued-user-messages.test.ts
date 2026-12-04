@@ -12,11 +12,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { queuedHumanMessageOf, readClaudeQueuedUserMessages } from '../../src/main/agent/adapters/claude/queued-user-messages';
+import {
+  QUEUED_READ_MAX_BYTES,
+  queuedHumanMessageOf,
+  readClaudeQueuedUserMessages,
+} from '../../src/main/agent/adapters/claude/queued-user-messages';
+import { TURN_USER_MESSAGES_MAX_WINDOWS } from '../../src/main/agent/message-trail-read';
+import { MESSAGE_TRAIL_WINDOW_BYTES } from '../../src/main/agent/message-trail-tracker';
 
 const FIXTURE = path.join(__dirname, '..', 'fixtures', 'claude-queued-command.jsonl');
-/** `QUEUED_READ_MAX_BYTES` in queued-user-messages.ts (not exported). */
-const READ_CAP_BYTES = 10 * 1024 * 1024;
 
 const EXPECTED = [
   { text: 'include what the json payload would look like as well', ts: Date.parse('2026-11-12T19:25:31.758Z') },
@@ -58,10 +62,23 @@ describe('readClaudeQueuedUserMessages over a real Claude transcript', () => {
     expect(await readClaudeQueuedUserMessages(path.join(path.dirname(transcriptPath), 'missing.jsonl'), 0)).toBeNull();
   });
 
+  it('reads a queued message past 10 MB of turn, as a Design agent\'s first turn reaches (#173)', async () => {
+    const original = fs.readFileSync(transcriptPath);
+    const filler = Buffer.alloc(11 * 1024 * 1024, 0x78);
+    fs.writeFileSync(transcriptPath, Buffer.concat([filler, Buffer.from('\n'), original]));
+    expect(await readClaudeQueuedUserMessages(transcriptPath, 0)).toEqual(EXPECTED);
+  });
+
   it('answers null when the bytes past the start exceed the read cap (the end cannot be reached)', async () => {
     const original = fs.readFileSync(transcriptPath);
-    fs.writeFileSync(transcriptPath, Buffer.concat([original, Buffer.alloc(READ_CAP_BYTES + 1024, 0x78)]));
+    fs.writeFileSync(transcriptPath, Buffer.concat([original, Buffer.alloc(QUEUED_READ_MAX_BYTES + 1024, 0x78)]));
     expect(await readClaudeQueuedUserMessages(transcriptPath, 0)).toBeNull();
+  });
+
+  // The user-message read takes both reads: a turn the window walk reaches but this read cannot
+  // would fail closed for a reason no test of either cap alone would show.
+  it('reaches at least as far as the user-message window walk', () => {
+    expect(QUEUED_READ_MAX_BYTES).toBeGreaterThanOrEqual(TURN_USER_MESSAGES_MAX_WINDOWS * MESSAGE_TRAIL_WINDOW_BYTES);
   });
 });
 

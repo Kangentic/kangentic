@@ -12,8 +12,12 @@
  * transcript read; only the retrieval worker's answer (the turn's user messages) is stubbed.
  */
 import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { insertTask, openMigratedProjectDatabase } from './helpers/earlier-run-fixture';
+import { claudeTranscriptLines } from './helpers/claude-transcript-fixture';
 
 const hoisted = vi.hoisted(() => ({
   database: null as Database.Database | null,
@@ -43,6 +47,11 @@ import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repo
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { frequencyLimitReason } from '../../src/main/automations/automation-runner';
 import type { ColumnAutomation, Swimlane } from '../../src/shared/types';
+import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
+import { clearClaudeTranscriptLocatorCacheForTests } from '../../src/main/agent/adapters/claude/transcript-locator';
+import { readTurnUserMessages } from '../../src/main/agent/message-trail-read';
+import type { MessageTrailReadFacts } from '../../src/main/agent/message-trail-tracker';
+import type { TranscriptAnchor } from '../../src/main/agent/shared/transcript-anchor';
 
 const PROJECT_ID = 'project-a';
 const TASK_ID = 'task-a';
@@ -51,7 +60,7 @@ const ANCHOR = { agentSessionId: 'agent-merge', byteOffset: 1_200 };
 const EARLIER = '2026-11-17T17:38:00.000Z';
 const SPENT_REASON = 'Already ran once on this task, its limit.';
 
-function sessionsWith(anchor: typeof ANCHOR | null, known = true): OwnerTurnSessions {
+function sessionsWith(anchor: TranscriptAnchor | null, known = true): OwnerTurnSessions {
   return {
     getSession: () => (known ? { projectId: PROJECT_ID } : undefined),
     currentTurnAnchor: () => anchor,
@@ -165,6 +174,58 @@ describe('turnStartedByOwner', () => {
   it('is false for a session with no record, such as a Command Terminal', async () => {
     turnUserMessages(['move it back']);
     expect(await turnStartedByOwner(sessionsWith(ANCHOR), 'session-without-a-record')).toBe(false);
+  });
+});
+
+// kangentic.com #173: a fresh spawn's first turn now has a seed anchor, so an agent's move in it is
+// judged here. The opening prompt Kangentic put on the command line names "signed off" (the Design
+// contract does) and, flattened by a `.cmd` shim, matches no typed-message record. If it read as the
+// owner's, every first-turn move would be the owner's and start a row's Frequency over.
+describe('turnStartedByOwner in a fresh spawn\'s first turn, through the real transcript read', () => {
+  const SEED_ANCHOR: TranscriptAnchor = { agentSessionId: ANCHOR.agentSessionId, byteOffset: 0, opensConversation: true };
+  const OPENING = 'Design this task. When the owner says "signed off", record the picks and stop. (flattened)';
+  const lines = claudeTranscriptLines({ agentSessionId: ANCHOR.agentSessionId, cwd: '/mock/worktree' });
+  let tmpDir: string;
+  let transcriptPath: string;
+
+  function queuedLine(prompt: string): string {
+    const timestamp = '2026-11-17T17:40:00.000Z';
+    const attachment = { type: 'queued_command', prompt, commandMode: 'prompt', origin: { kind: 'human' }, timestamp, humanTurn: true };
+    return `${JSON.stringify({ type: 'attachment', timestamp, uuid: 'queued-1', sessionId: ANCHOR.agentSessionId, attachment })}\n`;
+  }
+
+  beforeEach(() => {
+    clearClaudeTranscriptLocatorCacheForTests();
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-turn-first-turn-'));
+    const projectFolder = path.join(tmpDir, 'projects', 'worktree');
+    fs.mkdirSync(projectFolder, { recursive: true });
+    transcriptPath = path.join(projectFolder, `${ANCHOR.agentSessionId}.jsonl`);
+    hoisted.database?.prepare('UPDATE sessions SET transcript_path = ? WHERE id = ?').run(transcriptPath, SESSION_ID);
+    // The worker's own read, run here: the real Claude adapter over the real file.
+    hoisted.call.mockImplementation(async (_method: string, params: { facts: MessageTrailReadFacts; since: TranscriptAnchor | null }) => (
+      readTurnUserMessages(new ClaudeAdapter(), params.facts, params.since)
+    ));
+  });
+
+  afterEach(() => {
+    clearClaudeTranscriptLocatorCacheForTests();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('is false when the turn holds only Kangentic\'s opening, flattened past its record', async () => {
+    recordKangenticTypedInProject(PROJECT_ID, SESSION_ID, 'Design this task.\nWhen the owner says "signed off", record the picks and stop.');
+    fs.writeFileSync(transcriptPath, lines.humanPrompt('p1', OPENING) + lines.assistantText('a1', 'Drawing the canvas.'));
+
+    expect(await turnStartedByOwner(sessionsWith(SEED_ANCHOR), SESSION_ID)).toBe(false);
+  });
+
+  it('is true when the owner typed in the first turn while the agent worked', async () => {
+    fs.writeFileSync(
+      transcriptPath,
+      lines.humanPrompt('p1', OPENING) + lines.assistantText('a1', 'Drawing the canvas.') + queuedLine('signed off'),
+    );
+
+    expect(await turnStartedByOwner(sessionsWith(SEED_ANCHOR), SESSION_ID)).toBe(true);
   });
 });
 

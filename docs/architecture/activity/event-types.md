@@ -205,15 +205,22 @@ not overloaded for it: that event fires on every state change, and a Stop commit
   `transcriptAnchor`, the transcript byte offset the turn end's reply is read from. The anchor is
   the message trail's cursor as copied when the session last committed to idle (`'idle'`, moved
   only by a trail read already pending at that commit), as it stands at the approval
-  (`'plan-approval'`), or none (`'seed'`). It reaches the turn end only when
+  (`'plan-approval'`). At a `'seed'` (a fresh spawn's first turn) it is byte 0 of the conversation,
+  marked `opensConversation`, when the launch minted the conversation id
+  (`ManagedSession.mintedAgentSessionId`) and opened on a prompt (`openingPrompt` is
+  `'command_line'` or `'typed'`); any other seed has none. The mark tells the user-message read
+  that the conversation's first prompt is Kangentic's opening and is left out by its place
+  (kangentic.com #173). It reaches the turn end only when
   the stamp it was keyed to is the one the turn end reports. A turn with no anchor (no trail
-  read yet, a fresh spawn, or an agent with no window read) reads the newest reply in the
-  transcript instead. See
+  read yet, an unminted fresh spawn, or an agent with no window read) reads the newest reply in the
+  transcript instead, and a byte-0 anchor reads the same tail. See
   [Automation triggers](../automations/triggers.md#on-agent-turn-end).
 - **`'turn-anchor'`** is `SessionManager`'s own event for where a task session's open turn began
   (`TurnAnchorPayload`: `sessionId`, `taskId`, `projectId`, `anchor`, `turnStartedAt`). It fires when a
   turn is stamped, when the trail read the turn follows moves its anchor, and with a null anchor when
-  the turn end takes it (a `'seed'` stamp, which has none, also announces null). A quit, kill or exit
+  the turn end takes it (a `'seed'` stamp with no anchor also announces null). A fresh spawn's seed
+  fires before its session record exists, so the spawn's caller fires it again after the insert
+  (`reannounceOpenTurn`). A quit, kill or exit
   fires nothing, so a turn cut off keeps its last value. Never for a Command Terminal. The turn-end
   runner keeps it on the session row (`sessions.open_turn`) so a recovery resume can carry the turn
   across a restart. See [Resume](../sessions/resume.md).

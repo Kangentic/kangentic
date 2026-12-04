@@ -34,6 +34,34 @@ describe('turnUserMessages', () => {
     const entries = [user('<task-notification>build done</task-notification>', 100), assistant('signed off', 200)];
     expect(turnUserMessages(entries, [{ text: '<task-notification>x</task-notification>', ts: 300 }])).toEqual([]);
   });
+
+  describe('skipsOpening (a read from the start of a conversation Kangentic opened)', () => {
+    it('leaves out the first prompt only, and keeps every later one and every queued one', () => {
+      const entries = [user('Say "signed off" when done', 100), assistant('Working.', 200), user('signed off', 300)];
+      const queued = [{ text: 'looks good', ts: 250 }];
+      expect(turnUserMessages(entries, queued, { skipsOpening: true })).toEqual(['looks good', 'signed off']);
+    });
+
+    it('skips a background job\'s notification before the opening, never the opening\'s turn after it', () => {
+      const entries = [user('<task-notification>x</task-notification>', 50), user('Say "signed off"', 100)];
+      expect(turnUserMessages(entries, [], { skipsOpening: true })).toEqual([]);
+    });
+
+    it('takes the skip on an opening read as a slash-command entry, so the owner\'s next message counts', () => {
+      const command = { kind: 'system', subtype: 'command', uuid: 'command-1', ts: 100, text: '/code-review' } as TranscriptEntry;
+      expect(turnUserMessages([command, user('signed off', 200)], [], { skipsOpening: true })).toEqual(['signed off']);
+    });
+
+    it('passes a session boundary by, so the opening after it still takes the skip', () => {
+      const boundary = { kind: 'system', subtype: 'session_boundary', uuid: 'boundary-1', ts: 50, text: 'Session resumed' } as TranscriptEntry;
+      const entries = [boundary, user('Say "signed off" when done', 100), user('signed off', 200)];
+      expect(turnUserMessages(entries, [], { skipsOpening: true })).toEqual(['signed off']);
+    });
+
+    it('never skips a queued message, even with no prompt in the entries', () => {
+      expect(turnUserMessages([], [{ text: 'signed off', ts: 100 }], { skipsOpening: true })).toEqual(['signed off']);
+    });
+  });
 });
 
 describe('Claude\'s queued input (queuedHumanMessageOf)', () => {
@@ -104,7 +132,7 @@ describe('readTurnUserMessages fails closed', () => {
     expect(startBytes[0]).toBe(ANCHOR.byteOffset);
   });
 
-  it('is unreadable with no anchor (a fresh spawn\'s first turn, Run again)', async () => {
+  it('is unreadable with no anchor (Run again, or a first turn whose conversation id was not minted)', async () => {
     expect(await readTurnUserMessages(adapterOf(), FACTS, null, fileSize)).toBeNull();
   });
 

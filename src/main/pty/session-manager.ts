@@ -328,8 +328,9 @@ export interface TurnEndedPayload {
 
 /**
  * The `'turn-anchor'` event's payload: where a task session's open turn began
- * in its transcript, or null once its turn end took that (or a fresh spawn's
- * first turn, which has none). Persisted on the session row so a restart that
+ * in its transcript, or null once its turn end took that (or a turn with none,
+ * such as a fresh spawn's first turn whose conversation id was not minted at
+ * spawn). Persisted on the session row so a restart that
  * cuts the turn off before its Stop can hand the position to the recovery
  * resume (`carried-owner-turn.ts`). Only a turn start, a read that moves the
  * anchor, and a turn end announce it: a quit, kill or exit never clears it.
@@ -2714,8 +2715,8 @@ export class SessionManager extends EventEmitter {
    * resumed session goes idle before its first trail read). At a plan
    * approval, the position now, which covers the plan once the read that
    * reaches it has landed, and nothing after it: the implementation needs a new
-   * model call. A fresh spawn has none: its prompt rides the command line, and
-   * the reply read stops there.
+   * model call. At a seed (a fresh spawn), the start of the conversation
+   * (`seedTurnAnchor`), or none.
    *
    * A read running at the stamp may be the one that reaches the last text
    * before the turn (an idle copy still settling, or the plan just written), so
@@ -2737,10 +2738,13 @@ export class SessionManager extends EventEmitter {
     let anchor: TranscriptAnchor | null;
     let mayStillMove: boolean;
     switch (cause) {
-      case 'seed':
-        this.turnTranscriptAnchors.set(sessionId, { turnStartedAt, anchor: null, followsReadInFlight: false });
-        this.announceTurnAnchor(sessionId, null, null);
+      case 'seed': {
+        const seedAnchor = this.seedTurnAnchor(sessionId);
+        // Byte 0 is where the turn began whatever a read lands on, so it never follows one.
+        this.turnTranscriptAnchors.set(sessionId, { turnStartedAt, anchor: seedAnchor, followsReadInFlight: false });
+        this.announceTurnAnchor(sessionId, seedAnchor, turnStartedAt);
         return;
+      }
       case 'idle': {
         const copy = this.idleTranscriptAnchors.get(sessionId);
         this.idleTranscriptAnchors.delete(sessionId);
@@ -2756,6 +2760,40 @@ export class SessionManager extends EventEmitter {
     const followsReadInFlight = mayStillMove && this.trailReadInFlight(sessionId);
     this.turnTranscriptAnchors.set(sessionId, { turnStartedAt, anchor, followsReadInFlight });
     this.announceTurnAnchor(sessionId, anchor, turnStartedAt);
+  }
+
+  /**
+   * Where a fresh spawn's seeded first turn began: byte 0 of the conversation
+   * the spawn named, marked as one Kangentic opened (`opensConversation`), so a
+   * read of the owner's messages in it leaves the opening prompt out by its
+   * place (kangentic.com #173).
+   *
+   * Null unless both hold. First, the launch minted the conversation id before
+   * the agent ran (an adapter that takes a caller's id, or a chat made for the
+   * start), so the file is new. Second, the launch opened on a prompt. With no
+   * opening prompt the first message could be the owner's, and leaving it out
+   * by place would drop it. An agent that learns its id once it runs, or a
+   * launch whose opening is unknown, gets null, and such a read fails closed.
+   */
+  private seedTurnAnchor(sessionId: string): TranscriptAnchor | null {
+    const session = this.registry.get(sessionId);
+    if (!session || session.mintedAgentSessionId !== true || !session.agentSessionId) return null;
+    if (session.openingPrompt !== 'command_line' && session.openingPrompt !== 'typed') return null;
+    return { agentSessionId: session.agentSessionId, byteOffset: 0, opensConversation: true };
+  }
+
+  /**
+   * Announce the session's open turn again (`'turn-anchor'`), from the entry
+   * its turn start stored, or nothing once a turn end took it. A fresh spawn's
+   * seeded turn is announced inside the spawn, before the caller has written
+   * the session's record, so its write can find no row. The caller calls this
+   * once the record exists, so a restart in the first turn still has the turn
+   * to carry.
+   */
+  reannounceOpenTurn(sessionId: string): void {
+    const turn = this.turnTranscriptAnchors.get(sessionId);
+    if (!turn?.anchor) return;
+    this.announceTurnAnchor(sessionId, turn.anchor, turn.turnStartedAt);
   }
 
   /**

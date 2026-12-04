@@ -538,6 +538,8 @@ export async function autoSpawnTasks(
         // A fresh start whose CLI has not run yet (queued, or its terminal
         // failed to start) names no conversation (Sentry DESKTOP-2M).
         if (input.mintedAgentSessionId && newSession.status !== 'running') sessionRepo.markAgentNeverRan(newSession.id);
+        // The seeded first turn was announced before this row existed (#173).
+        sessionManager.reannounceOpenTurn?.(newSession.id);
         // Record what this fresh spawn applied so a later column move diffs
         // against the session's true value, not the leaving column's config.
         sessionRepo.updateAppliedSettings(newSession.id, {

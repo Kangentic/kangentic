@@ -138,6 +138,7 @@ async function runScopedAutoSpawn(
     getShell: vi.fn(async () => 'powershell'),
     registerSuspendedPlaceholder: vi.fn(),
     spawn: vi.fn(spawn),
+    reannounceOpenTurn: vi.fn(),
   };
   await autoSpawnTasks(
     'proj-1',
@@ -309,6 +310,22 @@ describe('autoSpawnTasks: the spawn re-checks its task under the task lock', () 
     );
 
     expect(sessionManager.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  // kangentic.com #173: the seeded first turn is announced inside the spawn, before the record
+  // exists, so it is announced again once the record is written.
+  it('announces the new session\'s open turn again after its record is written', async () => {
+    mockPrepareAgentSpawn.mockImplementationOnce(async () => preparedSpawn('task-lost') as never);
+
+    const sessionManager = await runScopedAutoSpawn(
+      [{ id: 'session-lost', taskId: 'task-lost', status: 'exited' }],
+      new Set(['task-lost']),
+      new Set(['session-lost']),
+    );
+
+    const insertedId = (mockSessionInsert.mock.calls[0][0] as { id: string }).id;
+    expect(sessionManager.reannounceOpenTurn).toHaveBeenCalledWith(insertedId);
+    expect(mockSessionInsert.mock.invocationCallOrder[0]).toBeLessThan(sessionManager.reannounceOpenTurn.mock.invocationCallOrder[0]);
   });
 
   // The launch report's command_head tag reads the CLI path off the session row,

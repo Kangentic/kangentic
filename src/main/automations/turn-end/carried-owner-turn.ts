@@ -40,7 +40,14 @@ export const carriedOwnerTurnReporter = createChokepointReporter('carried_owner_
 /** The stored form of a turn's start, or null when the turn has no anchor. */
 export function storedTurnPositionOf(anchor: TranscriptAnchor | null, turnStartedAt: number | null): StoredTurnPosition | null {
   if (!anchor || turnStartedAt === null) return null;
-  return { agentSessionId: anchor.agentSessionId, byteOffset: anchor.byteOffset, startedAt: new Date(turnStartedAt).toISOString() };
+  const position: StoredTurnPosition = { agentSessionId: anchor.agentSessionId, byteOffset: anchor.byteOffset, startedAt: new Date(turnStartedAt).toISOString() };
+  return anchor.opensConversation === true ? { ...position, opensConversation: true } : position;
+}
+
+/** The anchor a carried turn reads from, with its opening flag when it opened the conversation. */
+function anchorOfCarriedTurn(carried: CarriedOwnerTurn): TranscriptAnchor {
+  const anchor: TranscriptAnchor = { agentSessionId: carried.agentSessionId, byteOffset: carried.byteOffset };
+  return carried.opensConversation === true ? { ...anchor, opensConversation: true } : anchor;
 }
 
 /**
@@ -143,7 +150,7 @@ export async function readUserMessagesWithCarriedTurn(
     {
       sessionId: session.sessionId,
       agentSessionId: session.agentSessionId,
-      transcriptAnchor: { agentSessionId: carried.agentSessionId, byteOffset: carried.byteOffset },
+      transcriptAnchor: anchorOfCarriedTurn(carried),
     },
     sessionRepo,
     projectDb,

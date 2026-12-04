@@ -139,6 +139,19 @@ describe('readUserMessagesWithCarriedTurn', () => {
     expect(secondCall[4]).toEqual(['record-owner']);
   });
 
+  it('reads a carried first turn from byte 0 with its opening flag, so the opening stays out (#173)', async () => {
+    hoisted.readUserMessagesInTurn
+      .mockResolvedValueOnce({ readable: true, messages: [] })
+      .mockResolvedValueOnce({ readable: true, messages: ['signed off'] });
+    const carriedSeed: CarriedOwnerTurn = { ...carried, byteOffset: 0, opensConversation: true };
+
+    const result = await readUserMessagesWithCarriedTurn(session, repositoryAnswering(CONVERSATION), null, carriedSeed, VISIT_STARTED_AT);
+
+    expect(result).toEqual({ readable: true, messages: ['signed off'], carriedAcrossRestart: true });
+    expect(hoisted.readUserMessagesInTurn.mock.calls[1][0].transcriptAnchor)
+      .toEqual({ agentSessionId: CONVERSATION, byteOffset: 0, opensConversation: true });
+  });
+
   it('returns the own read untouched when there is no carried turn', async () => {
     const ownRead: UserMessageRead = { readable: true, messages: [] };
     hoisted.readUserMessagesInTurn.mockResolvedValueOnce(ownRead);
@@ -185,6 +198,24 @@ describe('the wrappers never throw into a turn end or a resume', () => {
         agentSessionId: CONVERSATION,
         byteOffset: 100,
         startedAt: '2026-11-22T10:05:00.000Z',
+      });
+    } finally {
+      database.close();
+    }
+  });
+
+  it('recordOpenTurn keeps a seeded first turn\'s opening flag on the row', () => {
+    const database = openMigratedProjectDatabase();
+    try {
+      insertTask(database, 'task-a');
+      insertSessionRecord(database, { id: 'record-owner', startedAt: '2026-11-22T09:00:00.000Z' });
+      recordOpenTurn({ ...payload, anchor: { agentSessionId: CONVERSATION, byteOffset: 0, opensConversation: true } }, () => database);
+      const row = database.prepare('SELECT open_turn FROM sessions WHERE id = ?').get('record-owner') as { open_turn: string | null };
+      expect(JSON.parse(row.open_turn ?? 'null')).toEqual({
+        agentSessionId: CONVERSATION,
+        byteOffset: 0,
+        startedAt: '2026-11-22T10:05:00.000Z',
+        opensConversation: true,
       });
     } finally {
       database.close();
