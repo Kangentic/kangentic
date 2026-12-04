@@ -12,6 +12,7 @@ import type {
   WorkflowDeleteFailure,
   WorkflowDeleteOptions,
   WorkflowDetail,
+  WorkflowFinishedTakeIn,
   WorkflowJoinCandidate,
   WorkflowSummary,
   WorkflowSupersession,
@@ -270,6 +271,22 @@ function reportStillRunning(failed: readonly WorkflowAgentFailure[]): void {
     title: i18n._(plural({ count }, { one: "Couldn't pause # agent", other: "Couldn't pause # agents" })),
     message: i18n._(msg`Still running: ${{ tasks }}.`),
     variant: 'error',
+  });
+}
+
+/**
+ * A Start that took in tasks already in Done names them: their cards arrive in
+ * Done on the canvas, and nothing there says why. One task opens on a click.
+ */
+function reportCountedFinished(finished: readonly WorkflowFinishedTakeIn[]): void {
+  const count = finished.length;
+  const tasks = finished.map((task) => `#${task.displayId}`).join(', ');
+  const singleTask = count === 1 ? finished[0] : null;
+  useToastStore.getState().addToast({
+    title: i18n._(plural({ count }, { one: 'Counted # task as finished', other: 'Counted # tasks as finished' })),
+    message: i18n._(msg`Already in Done: ${{ tasks }}.`),
+    variant: 'info',
+    ...(singleTask ? { onOpen: () => openTaskFromNotification(singleTask.projectId, singleTask.taskId) } : {}),
   });
 }
 
@@ -766,9 +783,12 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
       return result.ok;
     },
 
-    startWorkflow: async () =>
-      (await onSelected(msg`Couldn't start the workflow`, (projectId, workflowId) =>
-        window.electronAPI.workflows.start(projectId, workflowId))).ok,
+    startWorkflow: async () => {
+      const result = await onSelected(msg`Couldn't start the workflow`, (projectId, workflowId) =>
+        window.electronAPI.workflows.start(projectId, workflowId));
+      if (result.ok && result.value.countedFinished.length > 0) reportCountedFinished(result.value.countedFinished);
+      return result.ok;
+    },
 
     pauseWorkflow: async () => {
       const result = await onSelected(msg`Couldn't pause the workflow`, (projectId, workflowId) =>

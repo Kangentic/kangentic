@@ -238,6 +238,11 @@ msgstr "{branchPill} a projektmappában jön létre, alapja: {basePill}"
 msgid "{count, plural, one {Couldn't pause # agent} other {Couldn't pause # agents}}"
 msgstr "{count, plural, one {Nem sikerült szüneteltetni # ügynököt} other {Nem sikerült szüneteltetni # ügynököt}}"
 
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "{count, plural, one {Counted # task as finished} other {Counted # tasks as finished}}"
+msgstr "{count, plural, one {# feladat befejezettnek számítva} other {# feladat befejezettnek számítva}}"
+
 #: src/renderer/components/TemplateTextField.tsx
 #, fuzzy
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
@@ -488,6 +493,11 @@ msgstr "Az ügynökök az újraindítás alatt szünetelnek, utána folytatják 
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "Minden fiók elérte a korlátját"
+
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "Already in Done: {tasks}."
+msgstr "Már a Done oszlopban: {tasks}."
 
 #: src/renderer/components/ErrorBoundary.tsx
 #, fuzzy

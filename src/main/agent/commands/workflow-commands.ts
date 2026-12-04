@@ -394,12 +394,17 @@ export const handleStartWorkflow: CommandHandler = async (params, context) => {
     const view = readWorkflow(runtime, context.projectId, workflow.id);
     const total = view.tasks.length;
     const superseded = result.supersededSource ? ` #${result.supersededSource} moved to Done.` : '';
+    // A take-in that reached Done before Start joined as finished, so its card
+    // arrives in Done: the reply says which, or the agent reads it as a fault.
+    const finishedLabels = result.countedFinished.map((takeIn) =>
+      boardTaskLabel(view.tasks.find((task) => task.taskId === takeIn.taskId)?.board ?? null, takeIn.displayId));
+    const finishedClause = finishedLabels.length > 0 ? ` Already in Done, counted as finished: ${listOf(finishedLabels)}.` : '';
     // Start is where a Manual plan column becomes a card that stops for a
     // person, so the reply names those tasks rather than leave it to a read.
     const planApproval = clauseAfterWrite('start_workflow', () => describePlanApprovalForReply(view));
     return {
       success: true,
-      message: `Started "${result.workflow.title}": ${total} ${total === 1 ? 'task' : 'tasks'}, ${result.linkCount} ${result.linkCount === 1 ? 'link' : 'links'}. Tasks with nothing to wait for start as agent slots allow.${superseded}${planApproval ? ` ${planApproval}` : ''}`,
+      message: `Started "${result.workflow.title}": ${total} ${total === 1 ? 'task' : 'tasks'}, ${result.linkCount} ${result.linkCount === 1 ? 'link' : 'links'}. Tasks with nothing to wait for start as agent slots allow.${finishedClause}${superseded}${planApproval ? ` ${planApproval}` : ''}`,
       data: { id: result.workflow.id },
     };
   } catch (error) {

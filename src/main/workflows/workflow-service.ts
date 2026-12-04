@@ -15,6 +15,7 @@ import type {
   WorkflowDraft,
   WorkflowDraftLink,
   WorkflowDraftTask,
+  WorkflowFinishedTakeIn,
   WorkflowPauseReport,
   WorkflowResumeReport,
   WorkflowTaskRunSettings,
@@ -191,11 +192,28 @@ export { workflowTasks };
  */
 export function joinRefusal(task: Task, lanes: Swimlane[], projectId: string): string | null {
   const label = `#${task.display_id}`;
-  const lane = lanes.find((candidate) => candidate.id === task.swimlane_id);
-  if (task.archived_at || lane?.role === 'done') return WORKFLOW_REFUSALS.cannotJoinDone(label);
+  if (isDoneOrArchived(task, lanes)) return WORKFLOW_REFUSALS.cannotJoinDone(label);
   if (isInWorkflow(task, projectId)) return WORKFLOW_REFUSALS.inAnotherWorkflow(label);
   if (!todoColumn(lanes) || !doneColumn(lanes)) return `${label} is on a board with no To Do or no Done column, which a workflow needs.`;
   return null;
+}
+
+/**
+ * Whether a task a plan takes in finished before Start: it is in Done or the
+ * archive and belongs to no other workflow. Start alone asks this. Save, a
+ * link and Add blocker refuse a Done task through `joinRefusal`, since there a
+ * person is choosing one. At Start the plan already chose it, and it did the
+ * work on its own route, so it joins as finished instead of failing the plan.
+ * One that finished in another workflow stays that workflow's.
+ */
+function finishedTakeIn(task: Task, lanes: Swimlane[], projectId: string): boolean {
+  return isDoneOrArchived(task, lanes) && !isInWorkflow(task, projectId);
+}
+
+/** Whether a task is in its board's Done column or the archive, which the engine reads as finished. */
+function isDoneOrArchived(task: Task, lanes: Swimlane[]): boolean {
+  const lane = lanes.find((candidate) => candidate.id === task.swimlane_id);
+  return Boolean(task.archived_at) || lane?.role === 'done';
 }
 
 /**
@@ -848,8 +866,11 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
 export interface StartResult {
   workflow: Workflow;
   createdCount: number;
+  /** The links Start wrote: a planned link whose waiting end had already finished is dropped. */
   linkCount: number;
   supersededSource: number | null;
+  /** Taken-in tasks already in Done or archived, which joined as finished. */
+  countedFinished: WorkflowFinishedTakeIn[];
 }
 
 /**
@@ -870,6 +891,9 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
   const byProject = new Map<string, WorkflowDraftTask[]>();
   // A taken-in task that left To Do since the plan was saved cannot wait for another.
   const cannotWaitByKey = new Map<string, string>();
+  // A taken-in task that reached Done since the plan was saved joins as finished.
+  const finishedKeys = new Set<string>();
+  const countedFinished: WorkflowFinishedTakeIn[] = [];
   for (const planned of draft.tasks) {
     const projectId = planned.project_id ?? homeProjectId;
     // A plan outlives a board deleted after it was saved. Checked against the
@@ -886,7 +910,21 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
       if (!existing) {
         throw new WorkflowRequestError(`"${planned.title}" takes in a board task that is gone. Save the plan again without it.`);
       }
-      const refusal = joinRefusal(existing, lanes, projectId);
+      if (finishedTakeIn(existing, lanes, projectId)) {
+        // It did the plan's work on its own route. It joins in Done, which the
+        // engine reads as finished, so no route or wait check applies to it.
+        finishedKeys.add(planned.key);
+        countedFinished.push({ projectId, taskId: existing.id, displayId: existing.display_id });
+        const group = byProject.get(projectId) ?? [];
+        group.push(planned);
+        byProject.set(projectId, group);
+        continue;
+      }
+      // Done or archived here means it finished in another workflow. It is refused for
+      // that, not for being done: `joinRefusal` names Done first, which reads as the case Start allows.
+      const refusal = isDoneOrArchived(existing, lanes)
+        ? WORKFLOW_REFUSALS.inAnotherWorkflow(`#${existing.display_id}`)
+        : joinRefusal(existing, lanes, projectId);
       if (refusal) throw new WorkflowRequestError(`"${planned.title}" takes in a board task that can no longer join: ${refusal} Save the plan again without it.`);
       // It may have moved on since the plan was saved.
       const routeRefusal = startedRouteRefusal(existing, lanes, routeOfDraft(planned));
@@ -897,6 +935,9 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
     const group = byProject.get(projectId) ?? [];
     group.push(planned);
     byProject.set(projectId, group);
+  }
+  if (finishedKeys.size === draft.tasks.length) {
+    throw new WorkflowRequestError(`"${workflow.title}" has nothing left to run: every task it takes in is already done. Save a plan with a task that still has work to do.`);
   }
   for (const link of draft.links) {
     const waitRefusal = cannotWaitByKey.get(link.blocked);
@@ -915,6 +956,7 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
   // have run, so getting here needs a disk failure.
   const idByKey = new Map<string, { projectId: string; taskId: string }>();
   const committed: StartBoardWrite[] = [];
+  let linkCount = 0;
   try {
     for (const [projectId, plannedTasks] of byProject) {
       const { db, tasks, lanes } = projectRepos(projectId);
@@ -961,6 +1003,9 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
     const linkRepository = new TaskLinkRepository(homeDb);
     writeTransaction(homeDb, () => {
       for (const link of draft.links) {
+        // A task that finished without waiting has nothing to wait for now.
+        // Where it is the blocker the link stays, and holds nothing.
+        if (finishedKeys.has(link.blocked)) continue;
         const blocker = idByKey.get(link.blocker);
         const blocked = idByKey.get(link.blocked);
         if (!blocker || !blocked) continue;
@@ -971,6 +1016,7 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
           blocked_project_id: blocked.projectId,
           blocked_task_id: blocked.taskId,
         });
+        linkCount += 1;
       }
       new WorkflowRepository(homeDb).markStarted(workflow.id);
     })();
@@ -1002,8 +1048,9 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
   return {
     workflow: requireWorkflow(homeProjectId, workflowId),
     createdCount: draft.tasks.filter((task) => !task.existing_task_id).length,
-    linkCount: draft.links.length,
+    linkCount,
     supersededSource,
+    countedFinished,
   };
 }
 

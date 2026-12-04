@@ -7244,6 +7244,23 @@ export interface WorkflowAgentFailure {
   displayId: number;
 }
 
+/**
+ * A board task a plan took in that was already in Done (or archived) when the
+ * workflow started. Start counts it as finished instead of refusing the plan:
+ * it joins in Done, and a link where it waits is dropped.
+ */
+export interface WorkflowFinishedTakeIn {
+  projectId: string;
+  taskId: string;
+  displayId: number;
+}
+
+/** What a workflow's Start did beyond starting it. */
+export interface WorkflowStartReport {
+  /** Taken-in tasks that were already done, which joined as finished. */
+  countedFinished: WorkflowFinishedTakeIn[];
+}
+
 /** What a workflow's Pause did to its tasks' agents. */
 export interface WorkflowPauseReport {
   /** Agents that were live and are now paused. */
@@ -10852,7 +10869,7 @@ export interface ElectronAPI {
     setTaskPlanApproval: (projectId: string, workflowId: string, key: string, planApproval: PlanApproval | null) => Promise<void>;
     /** Delete a workflow, and with `deleteNeverStarted` its tasks that never started. */
     delete: (projectId: string, workflowId: string, options?: WorkflowDeleteOptions) => Promise<WorkflowDeleteReport>;
-    start: (projectId: string, workflowId: string) => Promise<void>;
+    start: (projectId: string, workflowId: string) => Promise<WorkflowStartReport>;
     /** Pause every agent of the workflow, held tasks' included. */
     pause: (projectId: string, workflowId: string) => Promise<WorkflowPauseReport>;
     /** Bring back every paused agent and start one for each agent-column task that has none. */
