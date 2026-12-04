@@ -2988,6 +2988,8 @@ describe('the session id capture reports', () => {
       let kimiHome: string;
       let projectFolder: string;
       let storeCheck: () => Promise<SessionIdStoreEvidence>;
+      // Read from the adapter, so dropping its `conversationStartsAtFirstPrompt` declaration fails this block.
+      let kimiCapability: { conversationStartsAtFirstPrompt: boolean };
       const event069 = {
         ...untouched,
         agentName: 'kimi',
@@ -3006,7 +3008,9 @@ describe('the session id capture reports', () => {
         const line = { sessionId: 'session_other', sessionDir: otherSessionDir, workDir: path.join(os.tmpdir(), 'some-other-project') };
         realFs.writeFileSync(path.join(kimiHome, 'session_index.jsonl'), `${JSON.stringify(line)}\n`);
         const { KimiAdapter } = await import('../../src/main/agent/adapters/kimi/kimi-adapter');
-        const check = new KimiAdapter().runtime.sessionId?.storeEvidence;
+        const kimiSessionId = new KimiAdapter().runtime.sessionId;
+        kimiCapability = { conversationStartsAtFirstPrompt: kimiSessionId?.conversationStartsAtFirstPrompt === true };
+        const check = kimiSessionId?.storeEvidence;
         if (!check) throw new Error('Kimi declares no store evidence');
         const spawnedAt = new Date(Date.now() - 300_000);
         storeCheck = () => check({ cwd: projectFolder, spawnedAt, claimedSessionIds: new Set() });
@@ -3019,6 +3023,16 @@ describe('the session id capture reports', () => {
         realFs.rmSync(projectFolder, { recursive: true, force: true });
       });
 
+      // With nobody typing, only the adapter's declaration explains the missing id when the store
+      // cannot say `absent` (a sibling's session in the folder reads `present`).
+      it('sends nothing for one nobody typed into, whatever its store reads, since Kimi declares its conversation starts at the first prompt', async () => {
+        const pastWindow = session({ resuming: false, ...event069, hasUserInput: false });
+        noteSessionIdCaptureWindowPassed(pastWindow, async () => 'present', null, null, kimiCapability);
+        reportSessionIdCaptureOutcome(pastWindow.id, atCeiling, 'running');
+        await flushReportChain();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
       it('sends nothing, since its store holds no session of its own', async () => {
         expect(await storeCheck()).toBe('absent');
         const pastWindow = session({ resuming: false, ...event069 });
@@ -3027,7 +3041,7 @@ describe('the session id capture reports', () => {
           const answer = storeCheck();
           storeChecks.push(answer);
           return answer;
-        }, null, null, { conversationStartsAtFirstPrompt: true });
+        }, null, null, kimiCapability);
         reportSessionIdCaptureOutcome(pastWindow.id, atCeiling, 'running');
         await vi.waitFor(() => expect(storeChecks.length).toBeGreaterThanOrEqual(2));
         await Promise.all(storeChecks);

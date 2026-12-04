@@ -128,6 +128,7 @@ function makeContext(): SpawnFlowContext {
       init: vi.fn(),
       onData: vi.fn(),
       clearDiagnostic: vi.fn(),
+      noteExited: vi.fn(),
       removeSession: vi.fn(),
       scanScrollback: vi.fn(),
     },

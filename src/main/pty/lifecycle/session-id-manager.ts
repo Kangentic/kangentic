@@ -80,8 +80,9 @@ export interface SessionIdManagerCallbacks {
   /**
    * The agent session ids other sessions of this run hold or held, never this
    * session's own. Passed to a folder scan as `claimedSessionIds`, so a scan that
-   * runs long passes over a sibling's conversation instead of taking it. Absent
-   * in the pty host's copy, where the scan then skips nothing.
+   * runs long passes over a sibling's conversation instead of taking it. Main
+   * always passes it; a manager built without it (a unit test's) hands the scan
+   * no getter, and the scan then skips nothing.
    */
   claimedSessionIdsBesides?(sessionId: string): ReadonlySet<string>;
   /**
@@ -109,6 +110,15 @@ type FilesystemScanOutcome = 'none' | 'pending' | 'found' | 'empty' | 'dropped' 
  * allowance counted from its first prompt (`reportSessionIdCaptureOutcome`).
  */
 export const SESSION_ID_CAPTURE_WINDOW_MS = 30_000;
+
+/**
+ * How long after its spawn a session past the window may still report a late
+ * capture. Past it, a session with no id (one paused and never removed, or a
+ * long-running one) is reported as never captured. A folder scan that polls
+ * until the first message (Kimi's) stops just inside it, so the report reads its
+ * outcome settled.
+ */
+export const SESSION_ID_CAPTURE_CEILING_MS = 5 * 60_000;
 
 /**
  * The end of a session whose id the diagnostic window did not see. Sentry
@@ -159,7 +169,9 @@ function folderKey(cwd: string): string {
  * output and hook pathways read the session's own stream. So a folder match is
  * dropped when it could be another's: an id another session in the folder
  * already holds, or any match while another session of the same agent, with
- * no id yet, started in the same folder close to this one. A dropped match
+ * no id yet, started in the same folder close to this one or is still
+ * scanning it (a scan that waits for a first message runs for minutes, so it
+ * can see a session however far apart the two started). A dropped match
  * leaves the session with no id, which is recoverable (a workflow continues
  * from its saved plan, a task starts a new conversation); a wrong one would
  * make a Resume reopen another session's conversation. A session that ended or
@@ -179,17 +191,20 @@ export class SessionIdManager {
    *  match ambiguous. Wider than any adapter's own match window (OpenCode's is
    *  5 s before to 30 s after the spawn). */
   private static readonly FOLDER_SCAN_AMBIGUITY_MS = 60_000;
-  /**
-   * How long after its spawn a session past the window may still report a late
-   * capture. Past it, a session with no id (one paused and never removed, or a
-   * long-running one) is reported as never captured.
-   */
-  static readonly CAPTURE_CEILING_MS = 5 * 60_000;
+  /** See `SESSION_ID_CAPTURE_CEILING_MS`. */
+  static readonly CAPTURE_CEILING_MS = SESSION_ID_CAPTURE_CEILING_MS;
 
   private scanners = new Map<string, SessionIdScanner>();
   private diagnosticTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Where and when each session with a capture strategy started, and what its folder scan did. */
-  private spawns = new Map<string, { folder: string; agentName: string; spawnedAt: number; filesystemScan: FilesystemScanOutcome }>();
+  private spawns = new Map<string, {
+    folder: string;
+    agentName: string;
+    spawnedAt: number;
+    filesystemScan: FilesystemScanOutcome;
+    /** The spawn's PTY exited (a suspend, a crash, the agent's own exit). Its folder scan stops. */
+    exited: boolean;
+  }>();
   /** Sessions past the window with no id, until the outcome is known. */
   private pastWindow = new Map<string, { spawnedAt: number; ceiling: ReturnType<typeof setTimeout> }>();
 
@@ -227,6 +242,7 @@ export class SessionIdManager {
       agentName,
       spawnedAt: spawnedAt.getTime(),
       filesystemScan: (strategy.fromFilesystem ? 'pending' : 'none') as FilesystemScanOutcome,
+      exited: false,
     };
     this.spawns.set(sessionId, spawnEntry);
 
@@ -247,11 +263,13 @@ export class SessionIdManager {
     }
 
     if (strategy.fromFilesystem) {
-      // False only where the result below would be dropped. A resume holds an id
-      // from the start and reported none yet, so its scan still runs. A status
-      // write with no id closed the channel and got none, so its outcome is still
-      // worth knowing.
+      // False where the result below would be dropped, or once the PTY exited:
+      // an agent that is gone makes no session, and a scan that went on could
+      // only find a sibling's. A resume holds an id from the start and reported
+      // none yet, so its scan still runs. A status write with no id closed the
+      // channel and got none, so its outcome is still worth knowing.
       const shouldContinue = (): boolean => this.spawns.get(sessionId) === spawnEntry
+        && !spawnEntry.exited
         && this.callbacks.sessionExists(sessionId)
         && !(this.callbacks.hasAgentSessionId(sessionId) && this.holdsAgentSessionId(sessionId));
       // Each outcome is written to this spawn's own entry, so a scan that
@@ -412,6 +430,17 @@ export class SessionIdManager {
    * window keeps waiting for its outcome: a paused row is never removed,
    * and its ceiling is what reports it.
    */
+  /**
+   * The session's PTY exited. Its folder scan stops at its next poll, so a row
+   * kept after the exit (suspended, or exited with no id) neither takes a
+   * sibling's session nor reads as a sibling still scanning. The exit hint and
+   * the scrollback scan still give its id.
+   */
+  noteExited(sessionId: string): void {
+    const spawnEntry = this.spawns.get(sessionId);
+    if (spawnEntry) spawnEntry.exited = true;
+  }
+
   clearDiagnostic(sessionId: string): void {
     const timer = this.diagnosticTimers.get(sessionId);
     if (timer) {
@@ -445,9 +474,19 @@ export class SessionIdManager {
       if (otherId === sessionId || other.folder !== own.folder || !this.callbacks.sessionExists(otherId)) continue;
       const otherAgentSessionId = this.callbacks.agentSessionIdOf(otherId);
       if (otherAgentSessionId === capturedId) return `session ${otherId.slice(0, 8)} already holds it`;
+      if (other.agentName !== own.agentName || otherAgentSessionId !== null) continue;
       const startedClose = Math.abs(other.spawnedAt - own.spawnedAt) <= SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS;
-      if (other.agentName === own.agentName && otherAgentSessionId === null && startedClose) {
+      if (startedClose) {
         return `session ${otherId.slice(0, 8)} of the same agent started in the same folder at nearly the same time`;
+      }
+      // A scan that waits for a first message (Kimi's, up to the ceiling) can see
+      // a sibling's session however far apart the two started. So a sibling still
+      // scanning, or one that dropped its own match and has not reached the
+      // ceiling, could own this match too.
+      const siblingStillScanning = other.filesystemScan === 'pending'
+        || (other.filesystemScan === 'dropped' && Date.now() - other.spawnedAt < SESSION_ID_CAPTURE_CEILING_MS);
+      if (siblingStillScanning) {
+        return `session ${otherId.slice(0, 8)} of the same agent in the same folder is still waiting for its id`;
       }
     }
     return null;

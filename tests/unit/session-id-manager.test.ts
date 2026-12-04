@@ -180,6 +180,26 @@ describe('SessionIdManager', () => {
       expect(newScan()).toBe(true);
     });
 
+    // The PTY's exit means the agent is gone: a scan that went on could only find a sibling's session.
+    it('answers no once the session\'s PTY exited, though the row is still registered with no id', () => {
+      existingSessions.add('s1');
+      existingSessions.add('s2');
+      const shouldContinue = startScan('s1');
+      const siblingShouldContinue = startScan('s2');
+      manager.noteExited('s1');
+      expect(shouldContinue()).toBe(false);
+      expect(siblingShouldContinue()).toBe(true);
+    });
+
+    it('keeps answering no for an exit noted before the scan next asks, and yes for a spawn that follows', () => {
+      existingSessions.add('s1');
+      const oldScan = startScan('s1');
+      manager.noteExited('s1');
+      const newScan = startScan('s1');
+      expect(oldScan()).toBe(false);
+      expect(newScan()).toBe(true);
+    });
+
     // A resume holds an id from the start and reported none yet, so its scan still runs.
     it('keeps answering yes for a resume, which holds an id but has not reported one', () => {
       const resumeManager = new SessionIdManager({
@@ -288,6 +308,45 @@ describe('SessionIdManager', () => {
       startScanning('s1', '/project', 'codex', 'found-id');
       await settle();
       expect(capturedIds.get('s1')).toBe('found-id');
+    });
+
+    // A Kimi scan waits for a first message for up to the ceiling, so it can see a sibling's
+    // session however far apart the two started. The empty-scan case above (the other's scan
+    // ended with nothing, started over 60 s apart) is the one that stays kept.
+    it('drops the match when the other session started over a minute earlier but is still scanning', async () => {
+      existingSessions.add('other');
+      manager.init('other', makeAdapter({ fromFilesystem: vi.fn().mockReturnValue(new Promise(() => undefined)) }), '/project', 'kimi');
+      await vi.advanceTimersByTimeAsync(61_000);
+      startScanning('s1', '/project', 'kimi', 'found-id');
+      await settle();
+      expect(capturedIds.has('s1')).toBe(false);
+      const droppedWarnings = warnSpy.mock.calls.map((call) => String(call[0])).filter((message) => message.includes('still waiting for its id'));
+      expect(droppedWarnings).toHaveLength(1);
+    });
+
+    describe('when the other session dropped its own match', () => {
+      /** `blocker` ends empty, then `other` finds an id inside the window of `blocker` and is dropped. */
+      function startDroppedOther(): void {
+        startScanning('blocker', '/project', 'kimi', null);
+        startScanning('other', '/project', 'kimi', 'other-found-id');
+      }
+
+      it('drops the match while the other is under five minutes past its own spawn', async () => {
+        startDroppedOther();
+        await vi.advanceTimersByTimeAsync(61_000);
+        expect(capturedIds.has('other')).toBe(false);
+        startScanning('s1', '/project', 'kimi', 'found-id');
+        await settle();
+        expect(capturedIds.has('s1')).toBe(false);
+      });
+
+      it('keeps the match once the other is five minutes past its own spawn', async () => {
+        startDroppedOther();
+        await vi.advanceTimersByTimeAsync(SessionIdManager.CAPTURE_CEILING_MS + 1_000);
+        startScanning('s1', '/project', 'kimi', 'found-id');
+        await settle();
+        expect(capturedIds.get('s1')).toBe('found-id');
+      });
     });
 
     it('keeps the match when the other session already holds a different id', async () => {

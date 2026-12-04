@@ -205,6 +205,7 @@ function makeContext(): SpawnFlowContext {
       init: vi.fn(),
       onData: vi.fn(),
       clearDiagnostic: vi.fn(),
+      noteExited: vi.fn(),
       removeSession: vi.fn(),
       scanScrollback: vi.fn(),
     },
@@ -2509,6 +2510,32 @@ describe('performSpawn - onPtyExited runs after every exit listener', () => {
     expect(onPtyExited).toHaveBeenCalledWith(input.id);
     expect(order.indexOf('emit:exit')).toBeGreaterThanOrEqual(0);
     expect(order.indexOf(`onPtyExited:${input.id}`)).toBeGreaterThan(order.indexOf('emit:exit'));
+  });
+});
+
+describe('performSpawn - a PTY exit tells the session id manager', () => {
+  // The id manager ends the folder scan of a session whose agent is gone, so a row kept after
+  // the exit (suspended, or exited with no id) neither takes a sibling's session nor reads as a
+  // sibling still scanning. Red-green: dropping the `noteExited` call fails the assertion.
+
+  beforeEach(() => {
+    ptyExitHarness.onExitCallback = null;
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('calls noteExited with the session id on the exit, and not before it', async () => {
+    const context = makeContext();
+    const input = makeInput();
+    await performSpawn(input, context);
+    expect(context.sessionIdManager.noteExited).not.toHaveBeenCalled();
+
+    ptyExitHarness.onExitCallback!({ exitCode: 0 });
+
+    expect(context.sessionIdManager.noteExited).toHaveBeenCalledWith(input.id);
+    expect(context.sessionIdManager.noteExited).toHaveBeenCalledTimes(1);
   });
 });
 

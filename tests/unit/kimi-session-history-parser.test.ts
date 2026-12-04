@@ -247,6 +247,68 @@ describe('captureSessionIdFromFilesystem in a terminal whose first message comes
     await vi.advanceTimersByTimeAsync(60_000 - 1);
     expect(settled).toBeNull();
   });
+
+  // The fake clock moves Date too, so the spawn time here is the fake "now" and a folder made
+  // later in the test (its birthtime is the real clock) is always at or after the floor.
+  it('reads once a second for the first 90 s: a session written at 10.2 s is captured by 11.1 s', async () => {
+    const scan = KimiSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: new Date(), cwd: WORK_DIR, shouldContinue: () => true });
+    let settled: string | null | undefined;
+    void scan.then((found) => { settled = found; });
+    await vi.advanceTimersByTimeAsync(10_200);
+    addSession(SESSION_A, WORK_DIR);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(settled).toBe(SESSION_A);
+  });
+
+  it('reads every 5 s after 90 s: a session written at 91.5 s waits for the read at 95 s', async () => {
+    const scan = KimiSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: new Date(), cwd: WORK_DIR, shouldContinue: () => true });
+    let settled: string | null | undefined;
+    void scan.then((found) => { settled = found; });
+    await vi.advanceTimersByTimeAsync(91_500);
+    addSession(SESSION_A, WORK_DIR);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(settled).toBe(SESSION_A);
+  });
+
+  it('makes a last read at 299 s, so a session written at 297 s is captured before the ceiling', async () => {
+    const scan = KimiSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: new Date(), cwd: WORK_DIR, shouldContinue: () => true });
+    let settled: string | null | undefined;
+    void scan.then((found) => { settled = found; });
+    await vi.advanceTimersByTimeAsync(297_000);
+    expect(settled).toBeUndefined();
+    addSession(SESSION_A, WORK_DIR);
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(settled).toBe(SESSION_A);
+  });
+
+  it('reads the claimed ids afresh on every poll, passing over one claimed after the scan began', async () => {
+    const claimed = new Set<string>();
+    let reads = 0;
+    const scan = KimiSessionHistoryParser.captureSessionIdFromFilesystem({
+      spawnedAt: new Date(),
+      cwd: WORK_DIR,
+      shouldContinue: () => true,
+      // A copy per read, so a getter called once and kept would hold the empty set.
+      claimedSessionIds: () => { reads += 1; return new Set(claimed); },
+    });
+    let settled: string | null | undefined;
+    void scan.then((found) => { settled = found; });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reads).toBeGreaterThanOrEqual(3);
+    addSession(SESSION_A, WORK_DIR);
+    claimed.add(SESSION_A);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(settled).toBeUndefined();
+    addSession(SESSION_B, WORK_DIR);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(settled).toBe(SESSION_B);
+  });
 });
 
 describe('storeEvidence', () => {
@@ -274,8 +336,34 @@ describe('storeEvidence', () => {
     await expect(KimiSessionHistoryParser.storeEvidence({ cwd: WORK_DIR, spawnedAt, claimedSessionIds })).resolves.toBe('absent');
   });
 
+  it('answers present from the file alone when no spawn time is given', async () => {
+    addSession(SESSION_A, '/projects/other');
+    await expect(KimiSessionHistoryParser.storeEvidence({ cwd: WORK_DIR })).resolves.toBe('present');
+  });
+
+  it('answers unknown when the index is there but cannot be opened', async () => {
+    addSession(SESSION_A, WORK_DIR);
+    const indexPath = path.join(home, 'session_index.jsonl');
+    const realOpen = fs.promises.open;
+    const openSpy = vi.spyOn(fs.promises, 'open').mockImplementation((async (target: fs.PathLike, ...rest: unknown[]) => {
+      if (String(target) === indexPath) throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      return (realOpen as (...args: unknown[]) => Promise<fs.promises.FileHandle>)(target, ...rest);
+    }) as typeof fs.promises.open);
+    try {
+      await expect(KimiSessionHistoryParser.storeEvidence({ cwd: WORK_DIR, spawnedAt: new Date() })).resolves.toBe('unknown');
+    } finally {
+      openSpy.mockRestore();
+    }
+  });
+
+  it('keeps the 5 s spawn slack for a host session: a folder 20 s older than the spawn is absent', async () => {
+    addSession(SESSION_A, WORK_DIR);
+    const spawnedAt = new Date(Date.now() + 20_000);
+    await expect(KimiSessionHistoryParser.storeEvidence({ cwd: WORK_DIR, spawnedAt })).resolves.toBe('absent');
+  });
+
   it('answers unknown for a session on an SSH host', async () => {
-    const cliTarget = { kind: 'ssh', hostId: 'host-1', home: '/home/dev', shellName: 'bash', localHome: '' } as StoredCliTarget;
+    const cliTarget: StoredCliTarget = { kind: 'ssh', hostId: 'host-1', home: '/home/dev', shellName: 'bash', localHome: '', roots: [] };
     await expect(KimiSessionHistoryParser.storeEvidence({ cwd: WORK_DIR, spawnedAt: new Date(), cliTarget })).resolves.toBe('unknown');
   });
 });
@@ -362,6 +450,20 @@ describe('a Kimi Code in a WSL distro', () => {
       maxAttempts: 1,
     });
     expect(found).toBe(SESSION_A);
+  });
+
+  // A distro's clock can drift from this computer's, so its folders get 30 s of slack below
+  // the spawn instead of 5 s. A folder made now, for a spawn 20 s ahead of it, is inside the
+  // distro's slack and outside a host's.
+  it('allows 30 s of clock slack for a distro where a host gets 5 s', async () => {
+    const place = wslPlace('\\\\wsl.localhost\\Ubuntu');
+    fs.mkdirSync(path.join(homeUnc, '.kimi-code', 'sessions', 'wd_x', SESSION_A), { recursive: true });
+    writeDistroIndex([{ sessionId: SESSION_A, sessionDir: path.join('sessions', 'wd_x', SESSION_A), workDir: '/mnt/c/Users/dev/app' }]);
+    const cliTarget = { kind: 'wsl' as const, distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc, uncRoot: place.facts.uncRoot };
+    const spawnedAt = new Date(Date.now() + 20_000);
+    const found = await KimiSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt, cwd: 'C:\\Users\\dev\\app', cliTarget, maxAttempts: 1 });
+    expect(found).toBe(SESSION_A);
+    await expect(KimiSessionHistoryParser.storeEvidence({ cwd: 'C:\\Users\\dev\\app', cliTarget, spawnedAt })).resolves.toBe('present');
   });
 });
 

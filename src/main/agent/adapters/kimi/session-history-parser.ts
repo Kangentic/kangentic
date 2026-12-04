@@ -7,6 +7,7 @@ import type {
   StoredCliTarget,
 } from '../../../../shared/types';
 import { pathStoreEvidence } from '../../shared/store-evidence';
+import { SESSION_ID_CAPTURE_CEILING_MS } from '../../../pty/lifecycle/session-id-manager';
 import { parseWireJsonl } from './wire-parser';
 import { kimiMainWirePath, kimiSessionIndexPath } from './kimi-home';
 import { findKimiSessionDir, kimiSessionsForWorkDir } from './session-index';
@@ -60,9 +61,11 @@ export class KimiSessionHistoryParser {
    * its user types. The poll therefore runs until `shouldContinue` answers no
    * or the capture ceiling passes, not for a fixed span: it stopped at 90 s, so
    * a first message sent later was never captured (Sentry DESKTOP-6Z on 0.69.0).
-   * It reads once a second for the first 90 s and every 5 s after. An unchanged
-   * index costs a stat, since `readKimiSessionIndex` re-reads it only when its
-   * size or mtime moved, plus one stat of the newest candidate's folder.
+   * It reads once a second for the first 90 s and every 5 s after, with one last
+   * read just inside the ceiling. An unchanged index is not read again, since
+   * `readKimiSessionIndex` re-reads it only when its size or mtime moved, so a
+   * poll costs a stat of the index, a pass over its cached lines, and one stat of
+   * the newest candidate's folder.
    *
    * A session another session claimed (`claimedSessionIds`) is passed over and
    * the poll goes on, so a scan that runs this long does not take a sibling's
@@ -85,16 +88,17 @@ export class KimiSessionHistoryParser {
     const place = placeFromStored(options.cliTarget);
     if (place?.kind === 'ssh') return null;
     const spawnedAtMs = options.spawnedAt.getTime();
-    const floorMs = spawnedAtMs - SPAWN_CLOCK_SLACK_MS;
+    const floorMs = spawnedAtMs - spawnClockSlackMs(place);
     const cliWorkDirs = cliWorkDirsOf(options.cwd, place);
     const maxAttempts = options.maxAttempts ?? Infinity;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const found = newestSessionSince(cliWorkDirs, floorMs, place, options.claimedSessionIds?.());
       if (found) return found;
       const elapsedMs = Date.now() - spawnedAtMs;
-      const delayMs = elapsedMs < FAST_POLL_SPAN_MS ? FAST_POLL_INTERVAL_MS : SLOW_POLL_INTERVAL_MS;
-      if (elapsedMs + delayMs >= SCAN_CEILING_MS) return null;
-      await sleep(delayMs);
+      const pollIntervalMs = elapsedMs < FAST_POLL_SPAN_MS ? FAST_POLL_INTERVAL_MS : SLOW_POLL_INTERVAL_MS;
+      const untilLastReadMs = SCAN_LAST_READ_MS - elapsedMs;
+      if (untilLastReadMs <= 0) return null;
+      await sleep(Math.min(pollIntervalMs, untilLastReadMs));
       if (options.shouldContinue && !options.shouldContinue()) return null;
     }
     return null;
@@ -112,7 +116,7 @@ export class KimiSessionHistoryParser {
    * The match has no upper bound, because the first message can come minutes
    * after the spawn. A sibling whose id nobody captured still reads as this
    * session's, which only moves the answer toward `present`, the side that
-   * reports. A missing index is `absent`, an index that cannot be read is
+   * reports. A missing index is `absent`, an index that cannot be opened is
    * `unknown`, and so is a session on an SSH host, whose index is not on this
    * computer. Without `spawnedAt` it is the file check.
    */
@@ -120,10 +124,13 @@ export class KimiSessionHistoryParser {
     const place = placeFromStored(options.cliTarget ?? null);
     if (place?.kind === 'ssh') return 'unknown';
     // `readKimiSessionIndex` answers an empty list for a missing file and a failed read alike, so
-    // the file check is what tells them apart.
-    const file = await pathStoreEvidence(kimiSessionIndexPath(place), 'file');
+    // the file check and the open tell them apart. A file that stats but cannot be opened would
+    // otherwise read as a clean `absent`.
+    const indexPath = kimiSessionIndexPath(place);
+    const file = await pathStoreEvidence(indexPath, 'file');
     if (file !== 'present' || !options.spawnedAt) return file;
-    const floorMs = options.spawnedAt.getTime() - SPAWN_CLOCK_SLACK_MS;
+    if (!(await opensForReading(indexPath))) return 'unknown';
+    const floorMs = options.spawnedAt.getTime() - spawnClockSlackMs(place);
     const found = newestSessionSince(cliWorkDirsOf(options.cwd, place), floorMs, place, options.claimedSessionIds);
     return found ? 'present' : 'absent';
   }
@@ -166,19 +173,41 @@ export function locateKimiWireFile(agentSessionId: string, place: CliPlace | nul
 /** Slack below the spawn time for a session folder's creation, for clock skew. */
 const SPAWN_CLOCK_SLACK_MS = 5_000;
 /**
- * When the scan gives up, measured from the spawn. Matches
- * `SessionIdManager.CAPTURE_CEILING_MS`, past which the manager reports the
- * session as never captured. The manager's `shouldContinue` stays true for as
- * long as the row exists with no id, so without this a terminal left open all
- * day would poll all day. Past it the exit hint can still carry the id. The
- * scan never sleeps past it, so its last read lands just inside the ceiling and
- * the report built at the ceiling reads `fs_scan=empty`, not `pending`.
+ * The same for a WSL distro, whose folders carry the distro's clock, which can
+ * drift from this computer's after a sleep (OpenCode's load marker uses 30 s too).
  */
-const SCAN_CEILING_MS = 5 * 60_000;
+const DISTRO_SPAWN_CLOCK_SLACK_MS = 30_000;
+/**
+ * When the scan makes its last read, measured from the spawn: one second inside
+ * `SESSION_ID_CAPTURE_CEILING_MS`, past which the manager reports the session as
+ * never captured. The manager's `shouldContinue` stays true for as long as the
+ * row exists with no id and its PTY runs, so without this a terminal left open
+ * all day would poll all day. Past it the exit hint can still carry the id. The
+ * last read lands before the manager's ceiling timer, so a first message sent
+ * up to a second before the ceiling is still captured, and the report built at
+ * the ceiling reads `fs_scan=empty`, not `pending`.
+ */
+const SCAN_LAST_READ_MS = SESSION_ID_CAPTURE_CEILING_MS - 1_000;
 /** The span after the spawn polled once a second, which a prompt typed at once lands in. */
 const FAST_POLL_SPAN_MS = 90_000;
 const FAST_POLL_INTERVAL_MS = 1_000;
 const SLOW_POLL_INTERVAL_MS = 5_000;
+
+function spawnClockSlackMs(place: CliPlace | null): number {
+  return place?.kind === 'wsl' ? DISTRO_SPAWN_CLOCK_SLACK_MS : SPAWN_CLOCK_SLACK_MS;
+}
+
+/** Whether the file opens for reading. */
+async function opensForReading(filePath: string): Promise<boolean> {
+  try {
+    const handle = await fs.promises.open(filePath, 'r');
+    await handle.close();
+    return true;
+  } catch {
+    // report-ok: an index that cannot be opened is the answer here (`unknown`), not a defect.
+    return false;
+  }
+}
 
 /** The working directory as the CLI spells it: the target's path, or both host spellings. */
 function cliWorkDirsOf(cwd: string, place: CliPlace | null): string[] {
