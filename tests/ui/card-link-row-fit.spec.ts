@@ -8,10 +8,11 @@
  * real layout proves the slots, the halves and that no form overflows its pill.
  *
  * What a user loses if this goes: pills that bunch on the right of an empty row, halves that drift
- * apart, or a state word cut off mid-letter at a narrow column.
+ * apart, or a state word cut off mid-letter at a narrow column or in a longer language.
  *
- * One boot; each Column width is a step, set through the config store. Geometry is asserted with a
- * tolerance: font metrics and rounding differ between Windows and CI's Linux.
+ * Two boots, English and Russian (the longest language measured for the toolbar), since the
+ * language is set at boot. Each Column width is a step, set through the config store. Geometry is
+ * asserted with a tolerance: font metrics and rounding differ between Windows and CI's Linux.
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
@@ -40,75 +41,81 @@ const TASKS: SeedTask[] = [
   { id: 'task-art-all', artifacts: [FIGMA], issueNumber: 9, prNumber: 304, prState: 'open', readiness: 'running' },
 ];
 
-const preConfig = `
-  window.__mockPreConfigure(function (state) {
-    var tasks = ${JSON.stringify(TASKS)};
-    var figma = ${JSON.stringify(FIGMA)};
-    var timestamp = new Date().toISOString();
-    state.projects.push({
-      id: '${PROJECT_ID}', name: 'Link Row Fit', path: '/mock/link-row-fit', github_url: null,
-      default_agent: 'claude', last_opened: timestamp, created_at: timestamp,
-    });
-    var laneIds = {};
-    state.DEFAULT_SWIMLANES.forEach(function (lane, index) {
-      var id = 'lane-' + lane.name.toLowerCase().replace(/\\s+/g, '-');
-      laneIds[lane.name] = id;
-      state.swimlanes.push(Object.assign({}, lane, { id: id, position: index, created_at: timestamp }));
-    });
-    tasks.forEach(function (entry, index) {
-      state.tasks.push({
-        id: entry.id, display_id: index + 1, title: 'Card ' + entry.id, description: '',
-        swimlane_id: laneIds['To Do'], position: index, agent: 'claude', session_id: null,
-        worktree_path: null, branch_name: null, base_branch: 'main', archived_at: null,
-        created_at: timestamp, updated_at: timestamp,
-        pr_number: entry.prNumber || null,
-        pr_url: entry.prNumber ? 'https://github.com/owner/repo/pull/' + entry.prNumber : null,
-        pr_state: entry.prState || null,
-        pr_merge_readiness: entry.readiness || null,
-        artifacts: (entry.artifacts || []).map(function (url) {
-          return { url: url, name: null, source: 'user', added_at: timestamp };
-        }),
-        issue_links: entry.issueNumber ? [{
-          url: 'https://github.com/acme/web/issues/' + entry.issueNumber, tracker: 'github',
-          issue_id: String(entry.issueNumber), display_id: '#' + entry.issueNumber, repository: 'acme/web', title: null,
-        }] : [],
+function preConfigScript(locale: string): string {
+  return `
+    window.__mockPreConfigure(function (state) {
+      var tasks = ${JSON.stringify(TASKS)};
+      var timestamp = new Date().toISOString();
+      state.config.displayLanguage = ${JSON.stringify(locale)};
+      state.config.hasAnsweredLanguageSuggestion = true;
+      state.projects.push({
+        id: '${PROJECT_ID}', name: 'Link Row Fit', path: '/mock/link-row-fit', github_url: null,
+        default_agent: 'claude', last_opened: timestamp, created_at: timestamp,
       });
+      var laneIds = {};
+      state.DEFAULT_SWIMLANES.forEach(function (lane, index) {
+        var id = 'lane-' + lane.name.toLowerCase().replace(/\\s+/g, '-');
+        laneIds[lane.name] = id;
+        state.swimlanes.push(Object.assign({}, lane, { id: id, position: index, created_at: timestamp }));
+      });
+      tasks.forEach(function (entry, index) {
+        state.tasks.push({
+          id: entry.id, display_id: index + 1, title: 'Card ' + entry.id, description: '',
+          swimlane_id: laneIds['To Do'], position: index, agent: 'claude', session_id: null,
+          worktree_path: null, branch_name: null, base_branch: 'main', archived_at: null,
+          created_at: timestamp, updated_at: timestamp,
+          pr_number: entry.prNumber || null,
+          pr_url: entry.prNumber ? 'https://github.com/owner/repo/pull/' + entry.prNumber : null,
+          pr_state: entry.prState || null,
+          pr_merge_readiness: entry.readiness || null,
+          artifacts: (entry.artifacts || []).map(function (url) {
+            return { url: url, name: null, source: 'user', added_at: timestamp };
+          }),
+          issue_links: entry.issueNumber ? [{
+            url: 'https://github.com/acme/web/issues/' + entry.issueNumber, tracker: 'github',
+            issue_id: String(entry.issueNumber), display_id: '#' + entry.issueNumber, repository: 'acme/web', title: null,
+          }] : [],
+        });
+      });
+      return { currentProjectId: '${PROJECT_ID}' };
     });
-    return { currentProjectId: '${PROJECT_ID}' };
-  });
-`;
+  `;
+}
 
-let browser: Browser;
-let page: Page;
+const browsers: Browser[] = [];
 
-test.beforeAll(async () => {
+async function openBoard(locale: string): Promise<Page> {
   await waitForViteReady(VITE_URL);
-  browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true });
+  browsers.push(browser);
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
-  page = await context.newPage();
+  const page = await context.newPage();
   await page.addInitScript({ path: MOCK_SCRIPT });
-  await page.addInitScript(preConfig);
+  await page.addInitScript(preConfigScript(locale));
   await gotoVite(page, VITE_URL);
   await page.waitForLoadState('load');
   await page.waitForSelector('text=Kangentic', { timeout: 15000 });
-});
+  await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe(locale);
+  await expect(page.locator('[data-task-id="task-art-all"] [data-testid="task-card-pr-link"]')).toBeVisible({ timeout: 10000 });
+  return page;
+}
 
-test.afterAll(async () => {
-  await browser?.close();
+test.afterEach(async () => {
+  while (browsers.length > 0) await browsers.pop()?.close();
 });
 
 type ConfigWindow = Window & {
   __zustandStores: { config: { getState: () => { updateConfig: (partial: Record<string, string>) => Promise<void> } } };
 };
 
-async function setColumnWidth(columnWidth: string): Promise<void> {
+async function setColumnWidth(page: Page, columnWidth: string): Promise<void> {
   await page.evaluate((width) => (window as unknown as ConfigWindow).__zustandStores.config.getState().updateConfig({ columnWidth: width }), columnWidth);
 }
 
 interface Box { left: number; right: number; width: number }
 
 /** The row and each pill on a card, read in one pass, with whether any pill's content overflows it. */
-function measureCard(taskId: string) {
+function measureCard(page: Page, taskId: string) {
   return page.evaluate((id) => {
     const cardElement = document.querySelector(`[data-task-id="${id}"]`) as HTMLElement;
     const box = (element: Element | null): Box | null => {
@@ -150,58 +157,74 @@ function measureCard(taskId: string) {
   }, taskId);
 }
 
+/**
+ * What is wrong with the fit across every card: a pill whose content overflows
+ * it, a lane that scrolls sideways, or an artifact squeezed under its logo.
+ * Empty once the layout has settled.
+ */
+async function fitProblems(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  for (const { id } of TASKS) {
+    const measured = await measureCard(page, id);
+    for (const testId of measured.overflowing) problems.push(`${id}: ${testId} overflows`);
+    if (measured.laneOverflowsSideways) problems.push(`${id}: lane scrolls sideways`);
+    if (measured.artifacts && measured.artifactLogoOnly !== null && measured.artifacts.width < measured.artifactLogoOnly - 1) {
+      problems.push(`${id}: artifact under its logo`);
+    }
+  }
+  return problems;
+}
+
+const WIDTH_CASES: Array<{ columnWidth: string; viewport?: { width: number; height: number } }> = [
+  { columnWidth: 'narrow' },
+  { columnWidth: 'default' },
+  { columnWidth: 'wide' },
+  // 10 columns at 900px: Fill cannot share the row, so each sits at its 200px floor.
+  { columnWidth: 'fill', viewport: { width: 900, height: 700 } },
+];
+
+/** Sets a Column width and waits for every card to settle: the PR pill re-chooses its form in a ResizeObserver callback, a frame or more after the column resizes. */
+async function settleAt(page: Page, columnWidth: string, viewport?: { width: number; height: number }): Promise<void> {
+  if (viewport) await page.setViewportSize(viewport);
+  await setColumnWidth(page, columnWidth);
+  await expect.poll(() => fitProblems(page), { message: 'every pill fits its row' }).toEqual([]);
+}
+
 test('the issue and PR pills fill the link row at every column width', async () => {
   test.setTimeout(60_000);
-  await expect(page.locator('[data-task-id="task-art-all"] [data-testid="task-card-pr-link"]')).toBeVisible({ timeout: 10000 });
-
-  const cases: Array<{ columnWidth: string; viewport?: { width: number; height: number } }> = [
-    { columnWidth: 'narrow' },
-    { columnWidth: 'default' },
-    { columnWidth: 'wide' },
-    // 10 columns at 900px: Fill cannot share the row, so each sits at its 200px floor.
-    { columnWidth: 'fill', viewport: { width: 900, height: 700 } },
-  ];
+  const page = await openBoard('en');
 
   const rowWidths = new Map<string, number>();
-  for (const { columnWidth, viewport } of cases) {
+  for (const { columnWidth, viewport } of WIDTH_CASES) {
     await test.step(`${columnWidth} columns`, async () => {
-      if (viewport) await page.setViewportSize(viewport);
-      await setColumnWidth(columnWidth);
-      // Let the store write and the ResizeObserver settle before measuring.
-      await expect.poll(() => page.evaluate(() => document.querySelector('[data-task-id="task-pr-only"]')?.getBoundingClientRect().width ?? 0)).toBeGreaterThan(0);
+      await settleAt(page, columnWidth, viewport);
 
       await expect.poll(async () => {
-        const halves = await measureCard('task-halves');
+        const halves = await measureCard(page, 'task-halves');
         return Math.abs((halves.issue?.width ?? 0) - (halves.pullRequest?.width ?? 0));
       }, { message: 'the issue and PR halves are equal' }).toBeLessThan(2);
 
-      const halves = await measureCard('task-halves');
-      expect(halves.overflowing).toEqual([]);
-      expect(halves.laneOverflowsSideways).toBe(false);
+      const halves = await measureCard(page, 'task-halves');
       const halvesSpan = (halves.pullRequest?.right ?? 0) - (halves.issue?.left ?? 0);
       expect(Math.abs(halvesSpan - (halves.row?.width ?? 0))).toBeLessThan(2);
 
-      const pullRequestOnly = await measureCard('task-pr-only');
+      const pullRequestOnly = await measureCard(page, 'task-pr-only');
       rowWidths.set(columnWidth, pullRequestOnly.row?.width ?? 0);
       expect(Math.abs((pullRequestOnly.pullRequest?.width ?? 0) - (pullRequestOnly.row?.width ?? 0))).toBeLessThan(2);
-      expect(pullRequestOnly.overflowing).toEqual([]);
       const pullRequestInset = pullRequestOnly.pullRequestInset;
       expect(pullRequestInset).not.toBeNull();
       expect(Math.abs((pullRequestInset?.left ?? 0) - (pullRequestInset?.right ?? 0))).toBeLessThan(3);
 
-      const issueOnly = await measureCard('task-issue-only');
+      const issueOnly = await measureCard(page, 'task-issue-only');
       expect(Math.abs((issueOnly.issue?.width ?? 0) - (issueOnly.row?.width ?? 0))).toBeLessThan(2);
       const issueInset = issueOnly.issueInset;
       expect(Math.abs((issueInset?.left ?? 0) - (issueInset?.right ?? 0))).toBeLessThan(3);
 
       for (const taskId of ['task-art-pr', 'task-art-all']) {
-        const besideArtifact = await measureCard(taskId);
+        const besideArtifact = await measureCard(page, taskId);
         expect(besideArtifact.pullRequestForm, taskId).not.toBe('word');
-        expect(besideArtifact.overflowing, taskId).toEqual([]);
         // The artifact takes the rest, so the row still ends on the PR's right edge.
         expect(Math.abs((besideArtifact.pullRequest?.right ?? 0) - (besideArtifact.row?.right ?? 0)), taskId).toBeLessThan(2);
-        // The PR gives up its icon before the artifact goes under its logo.
-        expect(besideArtifact.artifacts?.width ?? 0, taskId).toBeGreaterThanOrEqual((besideArtifact.artifactLogoOnly ?? Infinity) - 1);
       }
     });
   }
@@ -210,14 +233,17 @@ test('the issue and PR pills fill the link row at every column width', async () 
   expect(rowWidths.get('wide') ?? 0).toBeGreaterThan((rowWidths.get('narrow') ?? 0) + 50);
 
   await test.step('an issue joining a row beside an artifact re-fits the PR, and leaving it gives the room back', async () => {
-    await setColumnWidth('narrow');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await settleAt(page, 'narrow');
     const pullRequest = page.locator('[data-task-id="task-art-pr"] [data-testid="task-card-pr-link"]');
     // The row width stays put here: only the artifact pill beside the PR changes width.
     await expect(pullRequest).toHaveAttribute('data-pr-form', 'icon');
     const setIssue = (withIssue: boolean) => page.evaluate((add) => {
       type BoardWindow = Window & { __zustandStores: { board: { getState: () => { tasks: Array<{ id: string; issue_links?: unknown[] }> }; setState: (partial: { tasks: unknown[] }) => void } } };
       const board = (window as unknown as BoardWindow).__zustandStores.board;
-      const issue = { url: 'https://github.com/acme/web/issues/1234567', tracker: 'github', issue_id: '1234567', display_id: '#1234567', repository: 'acme/web', title: null };
+      // At Narrow, an id this long leaves the artifact under its logo while the
+      // PR keeps its icon, and above it once the PR shows its number alone.
+      const issue = { url: 'https://github.com/acme/web/issues/12345678901', tracker: 'github', issue_id: '12345678901', display_id: '#12345678901', repository: 'acme/web', title: null };
       board.setState({
         tasks: board.getState().tasks.map((task) => (task.id === 'task-art-pr' ? { ...task, issue_links: add ? [issue] : [] } : task)),
       });
@@ -225,11 +251,8 @@ test('the issue and PR pills fill the link row at every column width', async () 
 
     await setIssue(true);
     await expect(page.locator('[data-task-id="task-art-pr"] [data-testid="task-card-issues"]')).toBeVisible();
-    await expect.poll(async () => {
-      const measured = await measureCard('task-art-pr');
-      return (measured.artifacts?.width ?? 0) - (measured.artifactLogoOnly ?? Infinity);
-    }, { message: 'the artifact keeps at least its logo' }).toBeGreaterThanOrEqual(-1);
-    expect((await measureCard('task-art-pr')).overflowing).toEqual([]);
+    await expect.poll(() => fitProblems(page), { message: 'the PR gave up its icon so the artifact keeps its logo' }).toEqual([]);
+    await expect(pullRequest).toHaveAttribute('data-pr-form', 'bare');
 
     await setIssue(false);
     await expect(page.locator('[data-task-id="task-art-pr"] [data-testid="task-card-issues"]')).toHaveCount(0);
@@ -237,9 +260,31 @@ test('the issue and PR pills fill the link row at every column width', async () 
   });
 
   await test.step('a PR alone on a wide card has room for its state word', async () => {
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await setColumnWidth('wide');
+    await settleAt(page, 'wide');
     await expect(page.locator('[data-task-id="task-pr-only"] [data-testid="task-card-pr-link"]')).toHaveAttribute('data-pr-form', 'word');
     await expect(page.locator('[data-task-id="task-pr-only"] [data-testid="task-card-pr-link"]')).toHaveText(/Checks$/);
+  });
+});
+
+test('in Russian, a longer state word falls back to the icon instead of overflowing its pill', async () => {
+  test.setTimeout(60_000);
+  const page = await openBoard('ru');
+  const pullRequestOnly = page.locator('[data-task-id="task-pr-only"] [data-testid="task-card-pr-link"]');
+
+  for (const { columnWidth, viewport } of WIDTH_CASES) {
+    await test.step(`${columnWidth} columns`, async () => {
+      await settleAt(page, columnWidth, viewport);
+      // Whatever form fits, a word that shows is the translated one, whole.
+      if (await pullRequestOnly.getAttribute('data-pr-form') === 'word') {
+        await expect(pullRequestOnly).not.toHaveText(/Checks$/);
+      }
+    });
+  }
+
+  await test.step('a PR alone on a wide card still shows its word, in Russian', async () => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await settleAt(page, 'wide');
+    await expect(pullRequestOnly).toHaveAttribute('data-pr-form', 'word');
+    await expect(pullRequestOnly).not.toHaveText(/Checks$/);
   });
 });

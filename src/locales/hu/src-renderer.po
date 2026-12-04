@@ -535,9 +535,10 @@ msgid "blocked"
 msgstr "blokkolva"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Blocked"
-msgstr ""
+msgstr "Blokkolva"
 
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
@@ -556,9 +557,10 @@ msgid "Change not saved to disk"
 msgstr "A módosítás nincs lemezre mentve"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Checks"
-msgstr ""
+msgstr "Ellenőrzések"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -621,9 +623,10 @@ msgid "closed"
 msgstr "lezárva"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Closed"
-msgstr ""
+msgstr "Lezárva"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -661,9 +664,10 @@ msgid "conflicts"
 msgstr "ütközések"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Conflicts"
-msgstr ""
+msgstr "Ütközések"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1040,9 +1044,10 @@ msgid "draft"
 msgstr "piszkozat"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Draft"
-msgstr ""
+msgstr "Piszkozat"
 
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
@@ -1316,9 +1321,10 @@ msgid "merged"
 msgstr "egyesítve"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Merged"
-msgstr ""
+msgstr "Egyesítve"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
@@ -1493,9 +1499,10 @@ msgid "open"
 msgstr "nyitott"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Open"
-msgstr ""
+msgstr "Nyitott"
 
 #: src/renderer/hooks/useCommandBar.ts
 #, fuzzy
@@ -1633,9 +1640,10 @@ msgid "queued"
 msgstr "sorban áll"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Queued"
-msgstr ""
+msgstr "Várólistán"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1658,9 +1666,10 @@ msgid "ready"
 msgstr "kész"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Ready"
-msgstr ""
+msgstr "Kész"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1739,9 +1748,10 @@ msgid "running"
 msgstr "fut"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Running"
-msgstr ""
+msgstr "Fut"
 
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
