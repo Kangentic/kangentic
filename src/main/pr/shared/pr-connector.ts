@@ -109,12 +109,13 @@ export interface PRConnector {
   extract(scrollback: string): DetectedPR | null;
 
   /**
-   * Authoritatively resolve the PR for a branch via the platform API, run from
-   * inside the repo/worktree at `repoCwd`. Returns null when no PR matches the
-   * head ref; throws `PRResolverUnavailableError` when the CLI is unavailable so
-   * the caller can degrade to `extract`. Optional - platforms without an API
-   * resolver are skipped. `options` carries the per-project readiness settings
-   * (see `PRResolveOptions`).
+   * Authoritatively resolve the PR for a branch via the platform API.
+   * `repoCwd` is the checkout whose remotes identify the repository. Each
+   * adapter decides how the CLI finds that repository. Returns null when no
+   * PR matches the head ref; throws `PRResolverUnavailableError` when the CLI
+   * is unavailable so the caller can degrade to `extract`. Optional - platforms
+   * without an API resolver are skipped. `options` carries the per-project
+   * readiness settings (see `PRResolveOptions`).
    */
   resolveForBranch?(
     repoCwd: string,

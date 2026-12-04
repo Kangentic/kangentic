@@ -315,9 +315,10 @@ const BYPASS_COUNTS_AS_READY: PRResolveOptions = { bypassCountsAsReady: true };
  * separate row, because the connector treats it exactly as `null`, and the
  * on/off/false/null and required-context semantics live in
  * branch-pr-resolver.test.ts. `rulesetBypass` is the mode the ruleset reads give
- * a viewer the probe refused, so one row reaches that path too. The probe and
- * both ruleset reads are stubbed on EVERY row, including the ones whose option
- * never reaches them, for the reason the suite comment gives.
+ * a viewer the probe refused, so one row reaches that path too. The probe, the
+ * required-status-checks read, and both ruleset reads are stubbed on EVERY
+ * row, including the ones whose option never reaches them, for the reason the
+ * suite comment gives.
  */
 type GhBypassAnswer = {
   viewerCanMergeAsAdmin: boolean;
@@ -377,6 +378,7 @@ function gitHubRows(): ReadinessRow[] {
       // Stubbed on every row, including the ones whose gate never reaches
       // it (see the suite comment): the real method would spawn `gh`.
       vi.spyOn(GitHubImporter.prototype, 'resolveMergeBypass').mockResolvedValue(bypassAnswer);
+      vi.spyOn(GitHubImporter.prototype, 'resolveRequiredStatusChecks').mockResolvedValue({ contexts: null });
       vi.spyOn(GitHubImporter.prototype, 'resolveBranchRules').mockResolvedValue(
         { pullRequestRulesetIds: [1], mergeBlockingRulesetIds: [1], requiredStatusCheckContexts: [] },
       );

@@ -71,6 +71,14 @@ export function firstGitHubRemote(remoteUrls: readonly string[]): GitHubRemote |
   return null;
 }
 
+/**
+ * The `[HOST/]OWNER/REPO` value `gh --repo` and `GH_REPO` take, including
+ * `github.com`. Create already used this shape so gh reads no checkout.
+ */
+export function githubRepositorySpec(remote: GitHubRemote): string {
+  return `${remote.host}/${remote.owner}/${remote.repo}`;
+}
+
 /** The browser URL for one commit. */
 export function buildGitHubCommitWebUrl(remote: GitHubRemote, sha: string): string {
   return `https://${remote.host}/${encodeURIComponent(remote.owner)}/${encodeURIComponent(remote.repo)}/commit/${sha}`;

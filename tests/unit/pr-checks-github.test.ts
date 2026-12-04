@@ -33,6 +33,11 @@ vi.mock('../../src/main/git/git-remotes', () => ({
   invalidateRemoteUrlsCache: () => {},
 }));
 
+const remoteGit = vi.hoisted(() => ({ remote: false }));
+vi.mock('../../src/main/git/remote-git', () => ({
+  remoteGitRunnerFor: () => (remoteGit.remote ? ({} as never) : null),
+}));
+
 vi.mock('which', () => ({
   default: async () => {
     if (state.whichResult instanceof Error) throw state.whichResult;
@@ -81,6 +86,7 @@ beforeEach(() => {
   state.respond = ghAnswers;
   state.calls = [];
   remotes.urls = ['https://github.com/Kangentic/kangentic.git'];
+  remoteGit.remote = false;
 });
 
 describe('GitHubImporter check reads (stubbed gh)', () => {
@@ -89,6 +95,16 @@ describe('GitHubImporter check reads (stubbed gh)', () => {
     expect(state.calls).toEqual([{ args: ['pr', 'view', '784', '--json', 'url,statusCheckRollup'], cwd: '/repo' }]);
     expect(result?.url).toBe('https://github.com/Kangentic/kangentic/pull/784');
     expect(result?.statusCheckRollup).toHaveLength(8);
+  });
+
+  it('viewPullRequestChecks names the repository with --repo and does not use cwd as a checkout', async () => {
+    const named = { repository: 'github.com/Kangentic/kangentic', hostname: 'github.com' };
+    const result = await new GitHubImporter().viewPullRequestChecks('/empty/stand-in', 784, named);
+    expect(state.calls).toEqual([{
+      args: ['pr', 'view', '--repo=github.com/Kangentic/kangentic', '784', '--json', 'url,statusCheckRollup'],
+      cwd: undefined,
+    }]);
+    expect(result?.url).toBe('https://github.com/Kangentic/kangentic/pull/784');
   });
 
   it('viewPullRequestChecks is null when the PR no longer resolves', async () => {
@@ -106,6 +122,16 @@ describe('GitHubImporter check reads (stubbed gh)', () => {
   it('viewJobFailedLog runs gh run view --job <id> --log-failed and returns the raw log', async () => {
     const raw = await new GitHubImporter().viewJobFailedLog('/repo', LOG_JOB_ID);
     expect(state.calls).toEqual([{ args: ['run', 'view', '--job', LOG_JOB_ID, '--log-failed'], cwd: '/repo' }]);
+    expect(raw).toBe(JOB_LOG);
+  });
+
+  it('viewJobFailedLog names the repository with --repo and does not use cwd as a checkout', async () => {
+    const named = { repository: 'github.com/Kangentic/kangentic', hostname: 'github.com' };
+    const raw = await new GitHubImporter().viewJobFailedLog('/empty/stand-in', LOG_JOB_ID, named);
+    expect(state.calls).toEqual([{
+      args: ['run', 'view', '--repo=github.com/Kangentic/kangentic', '--job', LOG_JOB_ID, '--log-failed'],
+      cwd: undefined,
+    }]);
     expect(raw).toBe(JOB_LOG);
   });
 
@@ -172,7 +198,9 @@ describe('gitHubPRConnector.fetchCheckLog over a real failed job log', () => {
 
   it('reads the job named in the check url and returns the output ending at the last error line, columns stripped', async () => {
     const tail = await gitHubPRConnector.fetchCheckLog!('/repo', 784, actionsCheck, 6_000);
-    expect(state.calls.map((call) => call.args)).toEqual([['run', 'view', '--job', LOG_JOB_ID, '--log-failed']]);
+    expect(state.calls).toEqual([
+      { args: ['run', 'view', '--job', LOG_JOB_ID, '--log-failed'], cwd: '/repo' },
+    ]);
     expect(tail).not.toBeNull();
     expect(tail!.length).toBeLessThanOrEqual(6_000);
     expect(tail!.endsWith('##[error]Process completed with exit code 1.')).toBe(true);
@@ -203,6 +231,17 @@ describe('gitHubPRConnector.fetchCheckLog over a real failed job log', () => {
   it('is null when gh cannot read the log', async () => {
     state.respond = () => ghFails('log not found');
     await expect(gitHubPRConnector.fetchCheckLog!('/repo', 784, actionsCheck, 6_000)).resolves.toBeNull();
+  });
+
+  it('on a remote stand-in names the job with --repo and omits cwd', async () => {
+    remoteGit.remote = true;
+    await gitHubPRConnector.fetchCheckLog!('/empty/stand-in', 784, actionsCheck, 6_000);
+    expect(state.calls).toEqual([
+      {
+        args: ['run', 'view', '--repo=github.com/Kangentic/kangentic', '--job', LOG_JOB_ID, '--log-failed'],
+        cwd: undefined,
+      },
+    ]);
   });
 });
 
