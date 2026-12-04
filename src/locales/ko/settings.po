@@ -474,11 +474,6 @@ msgstr "애니메이션"
 msgid "Anonymous analytics and data collection policy"
 msgstr "익명 분석 및 데이터 수집 정책"
 
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Anonymous analytics only. No personal data collected."
-msgstr "익명 분석만 수집합니다. 개인 데이터는 수집하지 않습니다."
-
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
 msgid "API key (optional)"
@@ -495,9 +490,8 @@ msgid "App icon badge"
 msgstr "앱 아이콘 배지"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "App launches, platform, and architecture"
-msgstr "앱 실행, 플랫폼 및 아키텍처"
+msgid "App launches, operating system and version, architecture, and app language"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 #, fuzzy
@@ -1046,6 +1040,10 @@ msgstr "\"{loginCommand}\"을(를) 클립보드에 복사"
 #, fuzzy
 msgid "Copy files"
 msgstr "파일 복사"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Copy install id"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1848,6 +1846,10 @@ msgstr "검사 브리지"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "로그인하는 에이전트를 설치하면 계정이 여기에 표시됩니다."
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Install id"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2716,6 +2718,10 @@ msgstr "눌러서 말하기 및 기타 받아쓰기 키입니다."
 msgid "Questions"
 msgstr "문의"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Quote it to ask us to delete your data."
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Rate limits"
@@ -3140,9 +3146,8 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "100%에 도달한 세션은 목록의 다음 계정에서 계속됩니다."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping anonymous analytics."
-msgstr "모든 텔레메트리(분석 및 오류 보고)를 비활성화하려면 환경 변수로 <0>KANGENTIC_TELEMETRY=0</0>을 설정하세요. 익명 분석은 유지하고 오류 보고만 비활성화하려면 <1>KANGENTIC_ERROR_REPORTING=0</1>을 설정하세요."
+msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
+msgstr ""
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 #, fuzzy
@@ -3841,14 +3846,17 @@ msgid "Usage"
 msgstr "사용량"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usage analytics are powered by Aptabase, a privacy-first platform. No cookies. IP addresses are used for geographic lookup only, then discarded. A single anonymous, non-reversible install id counts unique installs; it contains no personal data. GDPR-compliant by design."
-msgstr "사용 분석은 개인정보 보호 우선 플랫폼인 Aptabase를 통해 제공됩니다. 쿠키를 사용하지 않습니다. IP 주소는 지리적 위치 조회에만 사용된 후 폐기됩니다. 익명의 되돌릴 수 없는 단일 설치 ID로 고유 설치 수를 집계하며, 여기에는 개인 데이터가 포함되지 않습니다. 설계 단계부터 GDPR을 준수합니다."
+msgid "Usage analytics go to Aptabase and to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Usage bar and percentage"
 msgstr "사용량 막대 및 백분율"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Usage counts with an anonymous install id. Never your content."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -3886,9 +3894,8 @@ msgid "Username"
 msgstr "사용자 이름"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usernames, emails, or any personally identifiable information"
-msgstr "사용자 이름, 이메일 또는 기타 개인 식별 정보"
+msgid "Usernames, emails, or account names"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy

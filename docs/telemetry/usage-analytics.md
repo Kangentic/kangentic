@@ -1,10 +1,12 @@
 ---
 type: Reference
 title: Usage analytics
-description: The Aptabase events Kangentic sends and their properties (app_launch, settings_snapshot, app_error sources, utility_worker_crashed, gpu_process_gone), how clientId and last-run uptime are derived, what is never collected, the KANGENTIC_TELEMETRY switches, and the local sink for checking events.
-tags: [analytics, aptabase, privacy, events]
+description: The analytics events Kangentic sends to Aptabase and its own Umami server and their properties (app_launch, settings_snapshot, app_error sources, utility_worker_crashed, gpu_process_gone), how clientId and last-run uptime are derived, what is never collected, the KANGENTIC_TELEMETRY switches, and the local sink for checking events.
+tags: [analytics, aptabase, umami, privacy, events]
 sources:
   - resource: src/main/analytics/analytics.ts
+  - resource: src/main/analytics/umami.ts
+  - resource: src/main/analytics/os-props.ts
   - resource: src/main/analytics/usage.ts
     title: ANALYTICS_FEATURES and ONBOARDING_MILESTONES
   - resource: src/main/analytics/run-uptime.ts
@@ -20,17 +22,19 @@ sources:
 # Usage analytics
 
 Kangentic collects anonymous usage statistics to understand adoption and improve the product.
-[Aptabase](https://aptabase.com) counts the product events below. Crash and error reports are a
-separate vendor and job, in [Error reporting](error-reporting.md), and both share the same kill
-switch (`KANGENTIC_TELEMETRY`, below).
+[Aptabase](https://aptabase.com) counts the product events below, and every event also goes to
+Kangentic's own server, which runs [Umami](https://umami.is), while the move off Aptabase runs
+(see "Our Umami server" below). Crash and error reports are a separate vendor and job, in
+[Error reporting](error-reporting.md), and all of them share the same kill switch
+(`KANGENTIC_TELEMETRY`, below).
 
-## What We Collect (Aptabase)
+## What We Collect
 
 Twenty event types are tracked, all on critical-path actions only:
 
 | Event | When | Properties |
 |-------|------|------------|
-| `app_launch` | App starts (when analytics is enabled) | platform, arch, clientId; from the second launch on, the previous run's lastRunUptimeSeconds, lastRunUptime (`<1m` / `1-5m` / `5-30m` / `30m-2h` / `2-8h` / `8h+`), lastRunExit (`clean` / `failsafe` / `abrupt`) |
+| `app_launch` | App starts (when analytics is enabled) | platform, arch, clientId, osName and osVersion, the values Aptabase reported so the imported history matches (`Windows` and the kernel release; `macOS` and the product version; on Linux the os-release `NAME` and `VERSION_ID`, or `Linux` and empty); from the second launch on, the previous run's lastRunUptimeSeconds, lastRunUptime (`<1m` / `1-5m` / `5-30m` / `30m-2h` / `2-8h` / `8h+`), lastRunExit (`clean` / `failsafe` / `abrupt`) |
 | `settings_snapshot` | Once per app run, right after `app_launch` | one key per global setting that differs from its default (see below), plus deviations (`0` / `1` / `2` / `3-5` / `6+`) |
 | `app_heartbeat` | Every 55 minutes while at least one agent session is active; skipped when idle. Also fires once right before system sleep if a session is active | activeSessions, suspendedSessions, queuedSessions, totalSessions |
 | `app_error` | Uncaught exception, unhandled rejection, renderer crash, React ErrorBoundary, updater failure, PTY spawn failure, a worktree removal a kept process blocked, a Done move's removal that failed `EBUSY` on the folder or a folder's `rmdir` inside it with no holder seen, a launch stopped while its shell was still loading, or an account read that timed out while the OS did not run the pty host | source, message (sanitized); see per-source extras below |
@@ -157,7 +161,7 @@ spot.
 
 `costUsd`, `inputTokens`, `outputTokens`, and `toolCalls` are cumulative session metrics, omitted when not yet available (e.g. a session that exited before any usage was recorded). `session_exit` carries `costUsd`/`toolCalls` only, since its token counts would otherwise be a point-in-time context-window snapshot rather than a cumulative total; `task_complete` is the source for cumulative token counts.
 
-The `app_launch` event also carries `clientId`, an anonymous id Kangentic generates and attaches (see "Unique Installs" below). It rides `app_launch` (the one authoritative per-launch install signal) and the two lifetime-once events, `feature_first_use` and `onboarding_milestone`, where it turns "N first uses" into "N installs reached this step" at negligible cost since each fires at most once per install for all time. It is not attached to every event, to avoid inflating high-cardinality string-prop volume on events like `app_heartbeat` or the daily `feature_used` where it adds no install-counting value.
+The `app_launch` event also carries `clientId`, an anonymous id Kangentic generates and attaches (see "Unique Installs" below). It rides `app_launch` (the one authoritative per-launch install signal) and the two lifetime-once events, `feature_first_use` and `onboarding_milestone`, where it turns "N first uses" into "N installs reached this step" at negligible cost since each fires at most once per install for all time. Aptabase does not get it on every event, to avoid inflating high-cardinality string-prop volume on events like `app_heartbeat` or the daily `feature_used` where it adds no install-counting value. Umami gets it on every event, as its visitor id (see "Our Umami server" below).
 
 `board_snapshot` sends counts only: the number of columns, whether the board deviates from the
 seeded default (compared against `DEFAULT_SWIMLANES` in `src/main/db/migrations/default-data.ts`
@@ -251,7 +255,7 @@ The analytics SDK automatically detects: OS name, OS version, locale, app versio
 
 ### Unique Installs
 
-Aptabase's own identity model rotates daily (see "How It Works" below), so it cannot report unique users or installs. To make that possible ourselves, Kangentic generates its own anonymous `clientId` and attaches it to the `app_launch` event, the one authoritative per-launch install signal, so unique installs can be rolled up as `COUNT(DISTINCT clientId)` over that event.
+Aptabase's own identity model rotates daily (see "How It Works" below), so it cannot report unique users or installs. To make that possible ourselves, Kangentic generates its own anonymous `clientId` and attaches it to the `app_launch` event, the one authoritative per-launch install signal, so unique installs can be rolled up as `COUNT(DISTINCT clientId)` over that event. Umami gets the same id on every event, as its visitor id rather than a property (see "Our Umami server" below).
 
 - **Derivation:** `clientId` is an HMAC-SHA256 digest of the OS machine id (SHA-256-hashed first, in `src/main/analytics/machine-id.ts`) and a hash of the OS home directory, keyed with a fixed Kangentic salt. It is a one-way, non-reversible digest containing no raw machine identifiers, paths, or usernames.
 - **Stability:** stable across app updates and a clean uninstall/reinstall, because it is derived from the OS install itself rather than data Kangentic's own uninstaller would remove. It is unique per OS user, so two accounts on a shared machine get distinct ids.
@@ -268,7 +272,7 @@ Aptabase's own identity model rotates daily (see "How It Works" below), so it ca
   are rebuilt without error text and with paths redacted. Click breadcrumbs lose their title and
   label text, and request breadcrumbs lose any URL that is not Kangentic's own (see [Tags, sessions
   and breadcrumbs](error-reporting.md#tags-sessions-and-breadcrumbs))
-- Usernames, emails, or any personally identifiable information
+- Usernames, emails, or account names
 - Task creation, task start, or mid-board task moves (only done-entry is tracked)
 - Per-feature content: `feature_used` says a feature was touched that day, never what it was
   used for
@@ -291,7 +295,37 @@ Kangentic uses [Aptabase](https://aptabase.com), a privacy-first, open-source an
 - No personal data is collected or stored
 - GDPR-compliant by design
 
-Kangentic separately attaches its own anonymous, non-reversible `clientId` to the `app_launch` event so we can count unique installs ourselves - see "Unique Installs" above. It contains no personal data and is not an Aptabase feature.
+Kangentic separately attaches its own anonymous, non-reversible `clientId` so we can count unique installs ourselves - see "Unique Installs" above. Aptabase receives it on `app_launch`, `feature_first_use` and `onboarding_milestone`, and Umami receives it on every event as its visitor id. It contains no personal data and is not an Aptabase feature.
+
+The bullets above describe Aptabase. Umami has no cookies either, derives a country, region and city from the IP address, and never stores the address (see "Our Umami server" below).
+
+### Our Umami server
+
+Every event `trackEvent` sends to Aptabase also goes to `https://analytics.kangentic.com`, which
+runs Umami and is deployed from the kangentic-relay repository. This release sends to both; the
+release that drops Aptabase removes the first half. `src/main/analytics/umami.ts` is the client.
+
+- **Shape.** Each event is a `POST /api/send` with Umami's web payload: the fixed Desktop website
+  id, hostname `desktop.kangentic.com`, the app version as the path (`/0.70.0`), the app's locale,
+  the event name and its properties as `data`.
+- **The install is the visitor.** Every payload carries `clientId` as Umami's distinct `id`, on
+  every event rather than only `app_launch`. It is taken out of `data`, so it is stored once and
+  the server's 13-month id replacement leaves no copy behind. Events tracked before the id
+  resolves at startup wait in a queue of at most 50; an event without an id would count a made-up
+  visitor.
+- **One page view per clock hour.** Umami counts a day's users from that day's page views only,
+  so before the first event of each UTC hour the client sends a page view at `/<version>`. An
+  install that only sends events on a day still counts, and Views reads as hours of use.
+- **The OS comes from the User-Agent.** The client sends a Chrome-shaped User-Agent naming this
+  machine's platform, which Umami reads as Windows 10, Mac OS or Linux. Electron's own carries
+  `Electron/`, which Umami would read as a bot. The OS version and Linux distro travel on
+  `app_launch` instead (above).
+- **IP addresses.** Umami derives a country, region and city from the IP address and stores no IP.
+- **No crash on a dropped response.** `postToUmami` listens for `error` on the request and on the
+  response, for the reason `guardAptabaseResponses` exists (below).
+
+Settings > Privacy shows the install id with a Copy button (`analytics:getClientId`), so a user can
+quote it to ask for their data to be deleted.
 
 All telemetry egress happens in the main process. Renderer errors reach it over IPC (the
 `analytics:trackRendererError` funnel for Aptabase, the Sentry SDK's internal IPC transport for
@@ -339,6 +373,10 @@ environment, so setting them on the launcher's own process is not enough):
 node scripts/worktree-preview.js --env KANGENTIC_TELEMETRY=1 --env KANGENTIC_APTABASE_APP_KEY=A-DEV-0000000000 --env KANGENTIC_ERROR_REPORTING=0
 ```
 
+Add `KANGENTIC_UMAMI_URL=http://localhost:3000` to see the Umami stream at the same sink: each
+`/api/send` prints as `[umami] <event name, or pageview> <url> id=<first 8 of the install id>
+<data>`. A local Umami works the same way, with its own address in the variable.
+
 Each event prints at the sink as it is posted, with its properties, at zero cost against the
 production budget. This is the acceptance test for anything near the quit path
 (quit each way and confirm the next launch's `app_launch` reports `lastRunExit: clean`; kill the
@@ -361,6 +399,7 @@ Sentry). `KANGENTIC_ERROR_REPORTING` controls Sentry alone:
 | `KANGENTIC_ERROR_REPORTING` | `1` or `true` | Error reporting enabled, even in dev builds (unless `KANGENTIC_TELEMETRY=0`) |
 | `KANGENTIC_ERROR_REPORTING` | *(unset)* | Inherits the `KANGENTIC_TELEMETRY` behavior |
 | `KANGENTIC_APTABASE_APP_KEY` | an Aptabase app key | Replaces the production key; an `A-DEV-*` key routes every event to `http://localhost:3000` (see "Local verification") |
+| `KANGENTIC_UMAMI_URL` | a server URL | Replaces `https://analytics.kangentic.com` as the Umami server, for the local sink or a local Umami (see "Local verification") |
 
 ### Opt-out examples
 
@@ -381,5 +420,7 @@ Add the export to your shell profile (`~/.bashrc`, `~/.zshrc`, etc.) to make it 
 
 ## Data Retention
 
-Analytics retention follows [Aptabase's privacy policy](https://aptabase.com/legal/privacy).
+Analytics retention follows [Aptabase's privacy policy](https://aptabase.com/legal/privacy) for
+what Aptabase receives. Events on our own Umami server are kept there, and the server replaces an
+install id that is more than 13 months old, so it no longer links to the install.
 Error reports follow the Sentry organization's plan retention (30 days on the current plan).

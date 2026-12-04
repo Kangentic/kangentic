@@ -737,6 +737,7 @@ const api: ElectronAPI = {
       ipcRenderer.send(IPC.TRACK_RENDERER_ERROR, message, context),
     trackFeatureUsed: (feature: string) =>
       ipcRenderer.send(IPC.TRACK_FEATURE_USED, feature),
+    getClientId: () => ipcRenderer.invoke(IPC.ANALYTICS_GET_CLIENT_ID),
     // Appended to additionalArguments by main only when Sentry actually
     // initialized there (isErrorReportingActive), so the renderer-side
     // Sentry.init() follows main's single decision.

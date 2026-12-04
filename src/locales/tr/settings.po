@@ -474,11 +474,6 @@ msgstr "Animasyonlar"
 msgid "Anonymous analytics and data collection policy"
 msgstr "Anonim analiz ve veri toplama politikası"
 
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Anonymous analytics only. No personal data collected."
-msgstr "Yalnızca anonim analiz. Kişisel veri toplanmaz."
-
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
 msgid "API key (optional)"
@@ -495,9 +490,8 @@ msgid "App icon badge"
 msgstr "Uygulama simgesi rozeti"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "App launches, platform, and architecture"
-msgstr "Uygulama başlatmaları, platform ve mimari"
+msgid "App launches, operating system and version, architecture, and app language"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 #, fuzzy
@@ -1046,6 +1040,10 @@ msgstr "\"{loginCommand}\" komutunu panoya kopyala"
 #, fuzzy
 msgid "Copy files"
 msgstr "Dosyaları kopyala"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Copy install id"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1848,6 +1846,10 @@ msgstr "İnceleme köprüsü"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Oturum açan bir ajan yükleyin, hesapları burada görünür."
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Install id"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2716,6 +2718,10 @@ msgstr "Bas-konuş ve diğer dikte tuşları."
 msgid "Questions"
 msgstr "Sorular"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Quote it to ask us to delete your data."
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Rate limits"
@@ -3140,9 +3146,8 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "%100'e ulaşan oturumlar listedeki sonraki hesapta sürer."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping anonymous analytics."
-msgstr "Tüm telemetriyi (analiz ve hata raporlama) devre dışı bırakmak için <0>KANGENTIC_TELEMETRY=0</0> ortam değişkenini ayarlayın. Anonim analizi koruyup yalnızca hata raporlamayı devre dışı bırakmak için <1>KANGENTIC_ERROR_REPORTING=0</1> ayarlayın."
+msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
+msgstr ""
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 #, fuzzy
@@ -3841,14 +3846,17 @@ msgid "Usage"
 msgstr "Kullanım"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usage analytics are powered by Aptabase, a privacy-first platform. No cookies. IP addresses are used for geographic lookup only, then discarded. A single anonymous, non-reversible install id counts unique installs; it contains no personal data. GDPR-compliant by design."
-msgstr "Kullanım analizi, gizlilik odaklı bir platform olan Aptabase tarafından sağlanır. Çerez yoktur. IP adresleri yalnızca coğrafi konum belirleme için kullanılır, ardından silinir. Tek bir anonim, geri döndürülemez kurulum kimliği benzersiz kurulumları sayar; kişisel veri içermez. Tasarımı gereği GDPR uyumludur."
+msgid "Usage analytics go to Aptabase and to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Usage bar and percentage"
 msgstr "Kullanım çubuğu ve yüzdesi"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Usage counts with an anonymous install id. Never your content."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -3886,9 +3894,8 @@ msgid "Username"
 msgstr "Kullanıcı adı"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usernames, emails, or any personally identifiable information"
-msgstr "Kullanıcı adları, e-postalar veya kişisel olarak tanımlayıcı herhangi bir bilgi"
+msgid "Usernames, emails, or account names"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy

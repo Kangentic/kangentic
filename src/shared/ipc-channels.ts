@@ -309,6 +309,7 @@ export const IPC = {
   // Analytics
   TRACK_RENDERER_ERROR: 'analytics:trackRendererError',
   TRACK_FEATURE_USED: 'analytics:trackFeatureUsed',
+  ANALYTICS_GET_CLIENT_ID: 'analytics:getClientId',
 
   // App
   APP_GET_VERSION: 'app:getVersion',
