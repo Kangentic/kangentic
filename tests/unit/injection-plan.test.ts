@@ -1041,6 +1041,8 @@ describe('resolveSourceEffort', () => {
       targetModel: 'opus',
       sourceEffort,
       targetEffort: levels.target,
+      sourcePlanMode: null,
+      targetPlanMode: null,
     })).toBe(expectedRestart);
   });
 
@@ -1154,20 +1156,98 @@ describe('resolveTargetSettings', () => {
 });
 
 describe('resolveRestartReason and restartPhaseFor', () => {
+  const samePlan = { sourcePlanMode: null, targetPlanMode: null };
   it.each([
-    ['a model change to a concrete value', { sourceModel: 'sonnet', targetModel: 'opus', sourceEffort: 'high', targetEffort: 'high' }, 'model'],
-    ['a model and effort change together (model wins)', { sourceModel: 'sonnet', targetModel: 'opus', sourceEffort: 'low', targetEffort: 'high' }, 'model'],
-    ['an effort-only change to a concrete value', { sourceModel: 'opus', targetModel: 'opus', sourceEffort: 'low', targetEffort: 'high' }, 'effort'],
-    ['a null target model with a changed concrete effort', { sourceModel: 'opus', targetModel: null, sourceEffort: 'low', targetEffort: 'high' }, 'effort'],
-    ['null targets on both fields', { sourceModel: 'opus', targetModel: null, sourceEffort: 'high', targetEffort: null }, null],
-    ['equal model and effort', { sourceModel: 'opus', targetModel: 'opus', sourceEffort: 'high', targetEffort: 'high' }, null],
+    ['a model change to a concrete value', { sourceModel: 'sonnet', targetModel: 'opus', sourceEffort: 'high', targetEffort: 'high', ...samePlan }, 'model'],
+    ['a model and effort change together (model wins)', { sourceModel: 'sonnet', targetModel: 'opus', sourceEffort: 'low', targetEffort: 'high', ...samePlan }, 'model'],
+    ['an effort-only change to a concrete value', { sourceModel: 'opus', targetModel: 'opus', sourceEffort: 'low', targetEffort: 'high', ...samePlan }, 'effort'],
+    ['a null target model with a changed concrete effort', { sourceModel: 'opus', targetModel: null, sourceEffort: 'low', targetEffort: 'high', ...samePlan }, 'effort'],
+    ['null targets on both fields', { sourceModel: 'opus', targetModel: null, sourceEffort: 'high', targetEffort: null, ...samePlan }, null],
+    ['equal model and effort', { sourceModel: 'opus', targetModel: 'opus', sourceEffort: 'high', targetEffort: 'high', ...samePlan }, null],
+    ['a plan session moved out of plan mode', { sourceModel: 'opus', targetModel: 'opus', sourceEffort: 'high', targetEffort: 'high', sourcePlanMode: true, targetPlanMode: false }, 'plan-mode'],
+    ['a session out of plan mode moved into it', { sourceModel: 'opus', targetModel: 'opus', sourceEffort: 'high', targetEffort: 'high', sourcePlanMode: false, targetPlanMode: true }, 'plan-mode'],
+    ['a move on one side of the plan boundary', { sourceModel: 'opus', targetModel: 'opus', sourceEffort: 'high', targetEffort: 'high', sourcePlanMode: false, targetPlanMode: false }, null],
+    ['a session that reported no mode', { sourceModel: 'opus', targetModel: 'opus', sourceEffort: 'high', targetEffort: 'high', sourcePlanMode: null, targetPlanMode: true }, null],
+    ['a model change that also crosses the plan boundary (model wins)', { sourceModel: 'sonnet', targetModel: 'opus', sourceEffort: 'high', targetEffort: 'high', sourcePlanMode: true, targetPlanMode: false }, 'model'],
+    ['an effort change that also crosses the plan boundary (effort wins)', { sourceModel: 'opus', targetModel: 'opus', sourceEffort: 'low', targetEffort: 'high', sourcePlanMode: true, targetPlanMode: false }, 'effort'],
   ] as const)('resolves %s', (_label, input, expected) => {
     expect(resolveRestartReason(input)).toBe(expected);
   });
 
-  it('labels a model restart switching-model and an effort restart applying-settings', () => {
+  it('labels a model restart switching-model, and an effort or plan-mode restart applying-settings', () => {
     expect(restartPhaseFor('model')).toBe('switching-model');
     expect(restartPhaseFor('effort')).toBe('applying-settings');
+    expect(restartPhaseFor('plan-mode')).toBe('applying-settings');
+  });
+});
+
+/**
+ * Task #1333: a session spawned in Planning and moved to an auto column before
+ * any plan was approved stayed in plan mode, because a permission delta never
+ * restarted. The plan boundary is now judged from the mode the session itself
+ * reported, so the canonical approved-plan move into Executing still keeps it.
+ */
+describe('prepareInjectionPlan - the plan boundary', () => {
+  const planAdapter = (): AgentAdapter => fakeAdapter({ statedPermissionModeWinsOnResume: true });
+  const record = { applied_model: 'opus', applied_effort: 'high' };
+  const task = { id: 't1', agent: 'fake', permission_mode: null };
+
+  function planFor(options: {
+    reported: boolean;
+    lanePermission: Swimlane['permission_mode'];
+    adapter?: AgentAdapter;
+    taskPermission?: Swimlane['permission_mode'];
+    globalPermissionMode?: 'plan' | 'acceptEdits' | 'default' | 'auto';
+    planMode?: null;
+  }): InjectionPlan | null {
+    return prepareInjectionPlan({
+      adapter: options.adapter ?? planAdapter(),
+      sessionRepo: sessionRepoWith(record),
+      task: { ...task, permission_mode: options.taskPermission ?? null },
+      toLane: lane({ permission_mode: options.lanePermission }),
+      liveEffort: null,
+      firstReportedEffort: null,
+      planMode: options.planMode === null
+        ? null
+        : { reported: options.reported, globalPermissionMode: options.globalPermissionMode ?? 'acceptEdits' },
+    });
+  }
+
+  it('restarts a session still in plan mode moved into an auto column', () => {
+    expect(planFor({ reported: true, lanePermission: 'auto' })?.restartReason).toBe('plan-mode');
+  });
+
+  it('restarts a session out of plan mode moved into a plan column', () => {
+    expect(planFor({ reported: false, lanePermission: 'plan' })?.restartReason).toBe('plan-mode');
+  });
+
+  it('keeps an approved plan (reported out of plan) moved into Executing, in acceptEdits or auto', () => {
+    expect(planFor({ reported: false, lanePermission: 'acceptEdits' })).toBeNull();
+    expect(planFor({ reported: false, lanePermission: 'auto' })).toBeNull();
+  });
+
+  it('never restarts for plan mode on an adapter that does not declare a stated mode wins on resume', () => {
+    expect(planFor({ reported: true, lanePermission: 'auto', adapter: fakeAdapter({}) })).toBeNull();
+  });
+
+  it('never judges the plan boundary with no plan facts (an edit, or a session that has reported no mode)', () => {
+    expect(planFor({ reported: true, lanePermission: 'auto', planMode: null })).toBeNull();
+    expect(planFor({ reported: false, lanePermission: 'plan', planMode: null })).toBeNull();
+  });
+
+  it('never restarts a plan session into a default destination, whose resume states no mode to win', () => {
+    expect(planFor({ reported: true, lanePermission: 'default' })).toBeNull();
+    expect(planFor({ reported: true, lanePermission: null, globalPermissionMode: 'default' })).toBeNull();
+  });
+
+  it('reads a plan column as plan whatever the task\'s own mode, as the respawn does', () => {
+    expect(planFor({ reported: false, lanePermission: 'plan', taskPermission: 'auto' })?.restartReason).toBe('plan-mode');
+  });
+
+  it('falls through the task\'s mode, then the global mode, for a column that sets none', () => {
+    expect(planFor({ reported: true, lanePermission: null, taskPermission: 'auto' })?.restartReason).toBe('plan-mode');
+    expect(planFor({ reported: true, lanePermission: null, globalPermissionMode: 'plan' })).toBeNull();
+    expect(planFor({ reported: false, lanePermission: null, globalPermissionMode: 'plan' })?.restartReason).toBe('plan-mode');
   });
 });
 

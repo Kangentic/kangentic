@@ -197,6 +197,7 @@ function makeContext(taskRepo: unknown, swimlaneRepo: unknown) {
     // Read by resolveReportedEffort; empty means the agent reports no effort.
     getUsageCache: vi.fn((): Record<string, unknown> => ({})),
     getFirstReportedEffort: vi.fn((): string | null => null),
+    reportedPlanMode: vi.fn((): boolean | null => null),
   };
   const context = {
     currentProjectId: 'proj-test',

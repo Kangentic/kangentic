@@ -189,7 +189,7 @@ When a task moves between swimlanes, the IPC handler checks priorities in order:
 1. **Target is To Do** → Forget the PR link of a task that did its own work as the move commits, then kill the session, reap what the task left running, and remove the worktree (and the branch when `git.autoCleanup` is on)
 2. **Target is Done** → Suspend session (resumable), archive task
 3. **Target has auto_spawn=false** → Suspend session
-4. **Task has active session** → A model or effort change to a concrete value suspends and respawns so the new `--model` / `--effort` / `--permission-mode` land as CLI flags (never a typed `/model` or `/effort`). Otherwise live-inject the column's message, or keep the session alive (a permission-only change never restarts). Either keep-alive return then runs the destination's On enter group, with the already-delivered message named to the runner so it is not sent twice. See [Transition Engine](automations/transition-engine.md) Priority 3 for the full sub-case order.
+4. **Task has active session** → A model or effort change to a concrete value, or a move across the plan boundary as the session reports it, suspends and respawns so the new `--model` / `--effort` / `--permission-mode` land as CLI flags (never a typed `/model` or `/effort`). Otherwise live-inject the column's message, or keep the session alive (any other permission change never restarts). Either keep-alive return then runs the destination's On enter group, with the already-delivered message named to the runner so it is not sent twice. See [Transition Engine](automations/transition-engine.md) Priority 3 for the full sub-case order.
 5. **Task has no session** → Create worktree (if enabled), run the destination's On enter group with the fallback spawn handed in, so the agent starts right before the first automation that needs it. For resumed sessions, the column's message is preloaded as the resume prompt where the agent's resume takes one, and typed in once the agent is ready otherwise (`SpawnOutcome.unsentPrompt`). For fresh spawns, it is injected via `TerminalSubmitScheduler.scheduleKeystrokes`. Note that escalation to a restart-with-prompt is wired ONLY on the warm-session column move (`task-move.ts`); neither fresh-spawn call site passes an `escalate` handler, so an unconfirmed fresh-spawn message stops at `failed`. See [Command Injection](automations/command-injection.md) for the delivery ladder.
 
 The SOURCE column's On exit group runs ahead of all five, in Phase 1 inside the short lock, after
@@ -202,7 +202,7 @@ outcome in `automation_runs` and the next row still runs.
 On a move that keeps the agent, the live session's fate (switch, handoff, restart, yield or keep) is
 decided once in Phase 1, before this group runs, and the active-session step above acts on that answer. A session
 switch or a cross-agent handoff skips a row that needs the agent, with a reason. A model or effort
-restart, or a full destination column, carries the row's message to the resume prompt instead of
+restart, a plan-boundary restart, or a full destination column, carries the row's message to the resume prompt instead of
 typing it into a session about to be suspended, and the run reads "Held: ...". See
 [Held messages](sessions/held-messages.md).
 

@@ -24,7 +24,7 @@ leaves. Each column owns one ordered list, split into three groups (`on`: `enter
 | `run_script` | Runs a script in the task's worktree, or the project checkout when it has none, on the project's host for a project on an SSH host | `script`, `timeoutMinutes` (1 to 120, default 10, file only) |
 | `webhook` | Calls a URL, retrying a transport error, 408, 429 or 5xx, for up to 3 attempts in total | `url`, `method`, `body`, `headers` |
 | `notify` | Notifies the user on the desktop and every paired phone. Opening the notification opens the task | `title`, `body` |
-| `move_to_column` | `turn_end` only. Moves the task, and hands the agent there a message; ends the group | `targetColumn` (omit for the next column), `message` |
+| `move_to_column` | `turn_end` only. Moves the task, and hands the agent there a message; ends the group. On a workflow task, a `targetColumn` ahead of the task that its route does not visit, skipped or past its last column, moves it to the next column on its route instead. From the route's last column that is Done | `targetColumn` (omit for the next column), `message` |
 
 Every row also takes guards, a Condition (its Task lines in `filter`, its text lines in
 `condition`) and a Frequency. Every Condition line must hold:
@@ -127,9 +127,12 @@ and the type's own fields. `condition` is in the shape `kangentic_set_automation
 by name, as `kangentic_set_automations` takes them. A row that cannot run as things stand is
 flagged with the reason.
 
-The text lists each row on one line: its name, its type, and the sentence the Column Manager shows
-(the verb and the one required value), then every option the panel shows as a mark, in words, in
-parentheses. The action's own options come first, then the Condition and the Frequency:
+The text lists each row on one line: its position, its name, its type and its `id`, then the
+sentence the Column Manager shows (the verb and the one required value), as in
+`1. Review (send_message, id 623a36ef-...) Sends "/code-review"`. The id is in the text because an
+agent reads only the text, and `kangentic_set_automations` keeps a row's identity by it. After the
+sentence comes every option the panel shows as a mark, in words, in parentheses. The action's own
+options come first, then the Condition and the Frequency:
 
 ```
 Moves the task to Executing (with a message; only if the review is clean; at most 3 times until you move the task)
@@ -188,9 +191,16 @@ tools' replies do ([column tools](column-tools.md#kangentic_update_column)).
 
 Whole-column rather than per-row because a reorder, a delete and an insert arrive together, and
 applying them separately would make the unique name index reject an intermediate state the final
-state does not have. Carry each existing row's `id` through so it keeps its identity and its run
-history; a row with no `id` is created fresh. Array order is each row's position within its trigger
-group, so the three groups number independently.
+state does not have. Array order is each row's position within its trigger group, so the three
+groups number independently.
+
+Carry each existing row's `id` through, read from its line in `kangentic_list_automations`, so it
+keeps its identity and its run history. Frequency counts runs per row, so a row that comes back
+with a new identity can run again on every task as if it never had. A row with no `id`, with an id
+another column owns, or with one an earlier row in the same list already used, keeps the identity of
+this column's row with the same name ignoring case, type and `on`, the rule the `kangentic.json`
+apply on every project open uses too. Any other row is created fresh. So carry the `id` when you rename a row or change its type or `on`. The reply says
+how many rows kept their identity and how many were created (`kept` and `created` in its data).
 
 A row the column cannot run as things stand is stored and warned about, not refused: building a
 list before switching the column's agent on is a legitimate order of operations. Two things ARE

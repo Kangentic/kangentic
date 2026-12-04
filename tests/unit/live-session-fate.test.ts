@@ -76,6 +76,13 @@ describe('decideLiveSessionFate', () => {
     expect(decideLiveSessionFate({ ...KEEP, restartReason: 'effort' })).toEqual({ kind: 'restart', reason: 'effort' });
   });
 
+  it('restarts for a move across the plan boundary, ahead of a full column and behind a switch or handoff', () => {
+    expect(decideLiveSessionFate({ ...KEEP, restartReason: 'plan-mode', columnBlocks: true })).toEqual({ kind: 'restart', reason: 'plan-mode' });
+    expect(decideLiveSessionFate({ ...KEEP, restartReason: 'plan-mode', targetForceFresh: true })).toEqual({ kind: 'switch' });
+    expect(decideLiveSessionFate({ ...KEEP, restartReason: 'plan-mode', targetAgent: 'codex', isAgentChange: true }))
+      .toEqual({ kind: 'handoff', targetAgent: 'codex' });
+  });
+
   it('yields to a full column only for a running session', () => {
     expect(decideLiveSessionFate({ ...KEEP, columnBlocks: true })).toEqual({ kind: 'yield' });
     expect(decideLiveSessionFate({ ...KEEP, columnBlocks: true, sessionRunning: false })).toEqual({ kind: 'keep' });
@@ -98,10 +105,11 @@ describe('readLiveSessionFate', () => {
     } as unknown as Swimlane;
   }
 
-  function makeInput(options: { toLane?: Swimlane; sessionStatus?: string | null; columnBlocks?: boolean } = {}) {
+  function makeInput(options: { toLane?: Swimlane; sessionStatus?: string | null; columnBlocks?: boolean; reportedPlanMode?: boolean | null } = {}) {
     const sessionManager = {
       getSession: vi.fn(() => (options.sessionStatus === null ? undefined : { status: options.sessionStatus ?? 'running' })),
       columnBlocks: vi.fn(() => options.columnBlocks ?? false),
+      reportedPlanMode: vi.fn(() => options.reportedPlanMode ?? null),
     };
     const sessionRepo = { getLatestForTask: vi.fn(() => ({ isolated_swimlane_id: null })) };
     const input = {
@@ -112,6 +120,7 @@ describe('readLiveSessionFate', () => {
       toLane: options.toLane ?? makeLane(),
       project,
       projectId: 'project-1',
+      globalPermissionMode: vi.fn(() => 'acceptEdits' as const),
     };
     return { input, sessionManager };
   }
@@ -152,6 +161,32 @@ describe('readLiveSessionFate', () => {
 
     expect(prepareInjectionPlan).toHaveBeenCalledTimes(1);
     expect(vi.mocked(prepareInjectionPlan).mock.calls[0][0].autoCommand).toBe('');
+  });
+
+  it('hands the restart rule the live session\'s own plan-mode report and the global mode', () => {
+    const { input, sessionManager } = makeInput({ reportedPlanMode: true });
+
+    readLiveSessionFate(input);
+
+    expect(sessionManager.reportedPlanMode).toHaveBeenCalledWith(LIVE_SESSION_ID);
+    expect(vi.mocked(prepareInjectionPlan).mock.calls[0][0].planMode)
+      .toEqual({ reported: true, globalPermissionMode: 'acceptEdits' });
+  });
+
+  it('judges no plan boundary, and reads no config, for a session that has reported no mode', () => {
+    const { input } = makeInput({ reportedPlanMode: null });
+
+    readLiveSessionFate(input);
+
+    expect(vi.mocked(prepareInjectionPlan).mock.calls[0][0].planMode).toBeNull();
+    expect(input.globalPermissionMode).not.toHaveBeenCalled();
+  });
+
+  it('a plan-mode restart reason from the plan is a restart', () => {
+    vi.mocked(prepareInjectionPlan).mockReturnValue({ sequence: [], verifier: null, restartReason: 'plan-mode' });
+    const { input } = makeInput({ reportedPlanMode: true });
+
+    expect(readLiveSessionFate(input)).toEqual({ kind: 'restart', reason: 'plan-mode' });
   });
 
   it('a restart reason from the plan is a restart, and the column gate and session are never read', () => {

@@ -89,7 +89,7 @@ Operates on a per-project DB. Takes over from `ActionRepository`, whose IPC hand
 | `listForColumn(columnId)` | One column's rows, all three groups, ordered by trigger then position |
 | `getById(automationId)` | One automation by id, or null |
 | `getForTrigger(columnId, trigger)` | That trigger's ENABLED rows in run order. The read the engine does on a move. |
-| `replaceForColumn(columnId, automations)` | Whole-column delete-and-insert. `position` is assigned PER TRIGGER, so the three groups number from 0 independently and can never interleave. A supplied `id` is kept, so a row keeps its identity and its run history across an edit. |
+| `replaceForColumn(columnId, automations)` | Whole-column delete-and-insert. `position` is assigned PER TRIGGER, so the three groups number from 0 independently and can never interleave. A supplied `id` is kept, so a row keeps its identity and its run history across an edit. A row with no `id` takes the id of the column's row with the same name, type and trigger, the name matched as the unique index matches it (A-Z folded, so "merge" is the "Merge" row), because Frequency counts runs by id. Any other row gets a fresh id. |
 | `deleteForColumn(columnId)` | Drop a column's rows. `SwimlaneRepository.delete` calls it explicitly, even though the foreign key cascades too. |
 | `remapFilterPriorities(mapping)` | Remap the priority levels in every row's `filter_json` (a Condition's Priority line) with the mapping the tasks take, so a row keeps matching the tasks it matched. Returns the rows changed (#872). |
 

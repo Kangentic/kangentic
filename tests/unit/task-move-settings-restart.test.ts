@@ -249,6 +249,7 @@ function makeContext(taskRepo: unknown, swimlaneRepo: unknown) {
     // the effort delta sources from the session record, as these cases assume.
     getUsageCache: vi.fn((): Record<string, unknown> => ({})),
     getFirstReportedEffort: vi.fn((_sessionId: string): string | null => null),
+    reportedPlanMode: vi.fn((): boolean | null => null),
   };
   const context = {
     currentProjectId: 'proj-test',

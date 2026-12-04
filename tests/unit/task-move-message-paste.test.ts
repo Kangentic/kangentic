@@ -402,6 +402,7 @@ function makeHarness(
       findLiveSessionByTaskId: vi.fn(() => null),
       getUsageCache: vi.fn((): Record<string, unknown> => ({})),
       getFirstReportedEffort: vi.fn((): string | null => null),
+      reportedPlanMode: vi.fn((): boolean | null => null),
     },
     configManager: {
       getEffectiveConfig: vi.fn(() => ({
@@ -634,6 +635,19 @@ describe('On task exit: a move that restarts the agent carries the message to it
 
     expect(hoisted.exitDetails).toEqual([
       `Held: moving to Lane ${LANE_B} restarts the agent to change its model, so the message goes in its resume prompt.`,
+    ]);
+    expect(hoisted.holds.map((hold) => hold.message)).toEqual(['Signed off']);
+  });
+
+  it('a plan-boundary restart names the permission mode in the run, not the reason id', async () => {
+    hoisted.rows.set(`${LANE_A}:exit`, [{ id: 'row-exit', message: 'Signed off', mode: 'immediate' }]);
+    vi.mocked(prepareInjectionPlan).mockImplementationOnce(() => ({ sequence: [], verifier: null, restartReason: 'plan-mode' }));
+    const { context } = makeHarness(LANE_A);
+
+    await move(context, LANE_B);
+
+    expect(hoisted.exitDetails).toEqual([
+      `Held: moving to Lane ${LANE_B} restarts the agent to change its permission mode, so the message goes in its resume prompt.`,
     ]);
     expect(hoisted.holds.map((hold) => hold.message)).toEqual(['Signed off']);
   });

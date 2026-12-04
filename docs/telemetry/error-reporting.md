@@ -2380,7 +2380,22 @@ in one Sentry org, one triage surface.
     `mid_board_beside_session_earlier_unlabeled_gb` and `_count` instead, so a zero agent count
     beside it reads as unknown, not none. A Claude Code background session (`/bg`) is a
     tagged `claude` process outside the PTY, so one started before the task's newest session counts
-    here too, although it is live work that `claude stop` ends, not a leftover. Sizes read `0`,
+    here too, although it is live work that `claude stop` ends, not a leftover. Inside the
+    parent-gone sum, `mid_board_beside_session_parent_gone_repeated_gb` and `_count` are the
+    processes that repeat a label another parent-gone process of the same task has. For each label
+    held more than once they count every copy beyond the largest, so three `node (vite)` count two.
+    Labels compare without case. `mid_board_beside_session_parent_gone_unlabeled_gb` and `_count`
+    are the parent-gone processes the host could not label. Both are subsets of the parent-gone sum
+    and disjoint from each other. The host labels parent-gone processes only of a tag with a PTY it
+    holds, a Command Terminal's or a workflow agent's own id included. The comparison stays within
+    the parent-gone sum. A pile-up whose first copy is still linked, or runs under the live PTY, is
+    undercounted by one. A plain label with no script name (`cmd`, `node`) can repeat inside one
+    launch chain, and its size tells that apart from a pile-up of servers. These tags decide the
+    next step on Sentry DESKTOP-62 in the release after 0.69.0. A repeat size near the parent-gone
+    size means the same program piles up, and the next step is to steer agents to
+    `kangentic_check_dev_ports` before they start a server, still ending nothing. A repeat of `0`
+    with nothing unlabeled means no pile-up among the orphans, and the event drops to a usage count
+    or a lower rate. Sizes read `0`,
     `<0.5`, `0.5-1`, `1-2`, `2-4`, `4-8`, `8-16`, `16-32` or `32+` GB, and counts `0`, `1-4`, `5-19`,
     `20-99` or `100+`. The same tags go on the ambient scope as the `host_memory_census` context, so
     the next crash carries them, and `correctNativeCrashEvent` prunes it with `host_memory`. No pid,
@@ -2395,7 +2410,8 @@ in one Sentry org, one triage surface.
     So the host also keeps the five largest processes of each task tag. It labels those through
     the reader's `describe` (`labelProcess`, as the reap's `[TASK-REAP] kept` line does) and answers
     the labels without pids. It labels every earlier-session process too, for the agent count above,
-    and answers none of those labels. The untagged groups get no detail: the Windows reader reads a command
+    and every parent-gone process of a live task, for the repeat count, and answers none of those
+    labels. The untagged groups get no detail: the Windows reader reads a command
     line only for a tagged process, so their rows would all read unnamed. Each row says
     whether a live task's earlier session started it (created before the task's newest live PTY
     root) and whether its parent is gone (the parent pid names no listed process, or a younger
@@ -2404,9 +2420,11 @@ in one Sentry org, one triage surface.
     reaches Sentry or the event. The installs on DESKTOP-62 reported 20 to 99 processes in that
     group, which five rows cannot stand in for, so the host also sums every tagged process by the
     same two flags (`earlierSession` and `parentGone` on each tag's sum), and splits the earlier sum
-    by label (`earlierAgent` and `earlierUnlabeled`). Those sums are the
-    `mid_board_beside_session_earlier_session_*`, `_earlier_agent_*`, `_earlier_unlabeled_*` and
-    `_parent_gone_*` buckets above: sizes and counts only, never a label.
+    by label (`earlierAgent` and `earlierUnlabeled`) and the parent-gone sum by repeated label
+    (`parentGoneRepeated` and `parentGoneUnlabeled`). Those sums are the
+    `mid_board_beside_session_earlier_session_*`, `_earlier_agent_*`, `_earlier_unlabeled_*`,
+    `_parent_gone_*`, `_parent_gone_repeated_*` and `_parent_gone_unlabeled_*` buckets above: sizes
+    and counts only, never a label.
   - A dev build can take a census on demand with `kangentic_devtools_memory_census`, which logs the
     same lines and reports nothing. It classifies against its own instance's PTYs and database, so
     it measures a dogfood machine only when pointed at the main checkout's instance.

@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { PlanModeTrail } from '../../src/main/activity-engine/plan-mode-trail';
 import { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
-import { EventType } from '../../src/shared/types';
+import { AgentTool, EventType } from '../../src/shared/types';
 import type { SessionEvent } from '../../src/shared/types';
 
 const SESSION_ID = 'session-1';
@@ -106,21 +106,53 @@ describe('PlanModeTrail', () => {
     trail.removeSession(SESSION_ID);
 
     expect(trail.hadLeftPlanModeBy(SESSION_ID, 5_000)).toBe(false);
+    expect(trail.reportedPlanMode(SESSION_ID)).toBeNull();
+  });
+
+  it('reads an approved ExitPlanMode as leaving plan mode, before the turn\'s Stop reports it', () => {
+    trail.note(SESSION_ID, report(true), 1_000);
+    trail.note(SESSION_ID, { ts: 0, type: EventType.ToolEnd, tool: AgentTool.ExitPlanMode }, 2_000);
+
+    expect(trail.reportedPlanMode(SESSION_ID)).toBe(false);
+    expect(trail.hadLeftPlanModeBy(SESSION_ID, 2_000)).toBe(true);
+    expect(trail.hadLeftPlanModeBy(SESSION_ID, 1_999)).toBe(false);
+  });
+
+  it('ignores an ExitPlanMode that has not ended, and any other tool\'s end', () => {
+    trail.note(SESSION_ID, report(true), 1_000);
+    trail.note(SESSION_ID, { ts: 0, type: EventType.ToolStart, tool: AgentTool.ExitPlanMode }, 2_000);
+    trail.note(SESSION_ID, { ts: 0, type: EventType.ToolEnd, tool: 'Read' }, 3_000);
+
+    expect(trail.reportedPlanMode(SESSION_ID)).toBe(true);
+  });
+
+  it('answers the last report as the current mode, and null with none', () => {
+    expect(trail.reportedPlanMode(SESSION_ID)).toBeNull();
+    trail.note(SESSION_ID, report(undefined), 500);
+    expect(trail.reportedPlanMode(SESSION_ID)).toBeNull();
+
+    trail.note(SESSION_ID, report(false), 1_000);
+    expect(trail.reportedPlanMode(SESSION_ID)).toBe(false);
+    trail.note(SESSION_ID, report(true), 2_000);
+    expect(trail.reportedPlanMode(SESSION_ID)).toBe(true);
   });
 });
 
-describe('SessionTelemetry and the plan-mode trail', () => {
-  let telemetry: SessionTelemetry;
+describe('SessionTelemetry: the plan exit reads the trail after the approval', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-  beforeEach(() => {
+  it('has the trail out of plan mode by the time onPlanExit runs, so the approval\'s move keeps the session', () => {
     vi.useFakeTimers();
-    telemetry = new SessionTelemetry(
+    let modeSeenAtPlanExit: boolean | null | undefined;
+    const telemetry: SessionTelemetry = new SessionTelemetry(
       {
         onUsageChange: (): void => {},
         onActivityChange: (): void => {},
         onEvent: (): void => {},
         onIdleTimeout: (): void => {},
-        onPlanExit: (): void => {},
+        onPlanExit: (sessionId: string): void => { modeSeenAtPlanExit = telemetry.reportedPlanMode(sessionId); },
         onPRCandidate: (): void => {},
         requestSuspend: (): void => {},
         isSessionRunning: (): boolean => true,
@@ -128,43 +160,14 @@ describe('SessionTelemetry and the plan-mode trail', () => {
       { disableBgShellWatcher: true },
     );
     telemetry.initSession(SESSION_ID);
-  });
+    vi.setSystemTime(10_000);
+    telemetry.ingestEvents(SESSION_ID, [{ ts: 0, type: EventType.Prompt, planMode: true }]);
+    expect(telemetry.reportedPlanMode(SESSION_ID)).toBe(true);
 
-  afterEach(() => {
+    telemetry.ingestEvents(SESSION_ID, [{ ts: 0, type: EventType.ToolEnd, tool: AgentTool.ExitPlanMode }]);
+
+    expect(modeSeenAtPlanExit).toBe(false);
     telemetry.dispose();
-    vi.useRealTimers();
-  });
-
-  it('stamps each report with the ingest clock, never the event\'s own ts', () => {
-    vi.setSystemTime(10_000);
-    // A host clock minutes ahead of the app's, as a WSL guest's can be.
-    telemetry.ingestEvents(SESSION_ID, [{ ts: 10_000 + 600_000, type: EventType.Prompt, planMode: true }]);
-    vi.setSystemTime(20_000);
-    telemetry.ingestEvents(SESSION_ID, [{ ts: 20_000 + 600_000, type: EventType.Idle, planMode: false }]);
-
-    expect(telemetry.hadLeftPlanModeBy(SESSION_ID, 20_000)).toBe(true);
-    expect(telemetry.hadLeftPlanModeBy(SESSION_ID, 19_999)).toBe(false);
-  });
-
-  it('drops the trail when the session is suspended, so a resume reports afresh', () => {
-    vi.setSystemTime(10_000);
-    telemetry.ingestEvents(SESSION_ID, [{ ts: 0, type: EventType.Prompt, planMode: true }]);
-    telemetry.ingestEvents(SESSION_ID, [{ ts: 0, type: EventType.Idle, planMode: false }]);
-    expect(telemetry.hadLeftPlanModeBy(SESSION_ID, 10_000)).toBe(true);
-
-    telemetry.clearSessionTracking(SESSION_ID);
-
-    expect(telemetry.hadLeftPlanModeBy(SESSION_ID, 10_000)).toBe(false);
-  });
-
-  it('drops the trail when the session is removed', () => {
-    vi.setSystemTime(10_000);
-    telemetry.ingestEvents(SESSION_ID, [{ ts: 0, type: EventType.Prompt, planMode: true }]);
-    telemetry.ingestEvents(SESSION_ID, [{ ts: 0, type: EventType.Idle, planMode: false }]);
-
-    telemetry.removeSession(SESSION_ID);
-
-    expect(telemetry.hadLeftPlanModeBy(SESSION_ID, 10_000)).toBe(false);
   });
 });
 

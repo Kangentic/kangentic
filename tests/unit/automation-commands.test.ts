@@ -160,11 +160,13 @@ describe('automation MCP commands', () => {
       }, context);
       const original = automations.listForColumn(executingId())[0];
 
-      handleSetAutomations({
+      const response = handleSetAutomations({
         column: 'Executing',
         automations: [{ id: original.id, name: 'Review', type: 'send_message', message: '/code-review --strict' }],
       }, context);
 
+      expect(response.data).toMatchObject({ kept: 1, created: 0 });
+      expect(response.message).toContain('1 kept their identity and run counts, 0 created.');
       const updated = automations.listForColumn(executingId())[0];
       expect(updated.id).toBe(original.id);
       expect(updated.created_at).toBe(original.created_at);
@@ -195,12 +197,45 @@ describe('automation MCP commands', () => {
       }, context);
 
       expect(response.success).toBe(true);
+      expect(response.data).toMatchObject({ kept: 0, created: 2 });
       const copied = automations.listForColumn(planning.id);
       expect(copied.map((row) => row.name)).toEqual(['Review', 'Ping']);
       expect(copied.map((row) => row.id)).not.toEqual(source.map((row) => row.id));
       // The source keeps its own ids, so the copies are independent rows with
       // their own run history rather than a move.
       expect(automations.listForColumn(executingId()).map((row) => row.id)).toEqual(source.map((row) => row.id));
+    });
+
+    it('keeps this column\'s own id for a copied row that matches one of its rows, not the source id', () => {
+      const planning = swimlanes.list().find((candidate) => candidate.name === 'Planning');
+      if (!planning) throw new Error('The seeded board has no Planning column');
+      handleSetAutomations({
+        column: 'Planning',
+        automations: [{ name: 'Review', type: 'send_message', message: '/code-review' }],
+      }, context);
+      const planningOriginal = automations.listForColumn(planning.id)[0];
+      handleSetAutomations({
+        column: 'Executing',
+        automations: [
+          { name: 'Review', type: 'send_message', message: '/code-review' },
+          { name: 'Ping', type: 'webhook', url: 'https://example.com/hook' },
+        ],
+      }, context);
+      const source = automations.listForColumn(executingId());
+
+      const response = handleSetAutomations({
+        column: 'Planning',
+        automations: source.map((row) => ({ id: row.id, name: row.name, type: row.type, ...row.config })),
+      }, context);
+
+      expect(response.success).toBe(true);
+      expect(response.data).toMatchObject({ kept: 1, created: 1 });
+      const copied = automations.listForColumn(planning.id);
+      const review = copied.find((row) => row.name === 'Review');
+      const ping = copied.find((row) => row.name === 'Ping');
+      expect(review?.id).toBe(planningOriginal.id);
+      expect(review?.id).not.toBe(source.find((row) => row.name === 'Review')?.id);
+      expect(ping?.id).not.toBe(source.find((row) => row.name === 'Ping')?.id);
     });
 
     it('mints a fresh id for a row repeating an id used earlier in the same payload', () => {
@@ -219,9 +254,67 @@ describe('automation MCP commands', () => {
       }, context);
 
       expect(response.success).toBe(true);
+      expect(response.data).toMatchObject({ kept: 1, created: 1 });
       const rows = automations.listForColumn(executingId());
       expect(rows[0].id).toBe(original.id);
       expect(rows[1].id).not.toBe(original.id);
+    });
+
+    // Frequency counts runs by row id. A row that came back with a new id would
+    // run again from zero on every task. That is how an agent's edit of an
+    // unrelated row reset Merge's "at most 2 times" back to Testing (#1086).
+    describe('rows sent back without an id', () => {
+      function seedRunOf(automationId: string): void {
+        const columnId = executingId();
+        db.prepare('INSERT INTO tasks (id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run('task-counted', 'Counted task', '', columnId, 0, '2026-12-03T00:00:00.000Z', '2026-12-03T00:00:00.000Z');
+        new AutomationRunRepository(db).recordDeliveredByCaller({
+          id: 'run-counted',
+          automation: { id: automationId, name: 'Back to Testing', type: 'move_to_column', swimlane_id: columnId, trigger: 'turn_end' },
+          taskId: 'task-counted',
+        }, 'Moved.');
+      }
+
+      const guardedRow = { name: 'Back to Testing', type: 'move_to_column', on: 'turn_end', targetColumn: 'Planning', maxRuns: 2 };
+
+      it('keep the identity and run count of this column\'s row with the same name, type and on', () => {
+        handleSetAutomations({ column: 'Executing', automations: [guardedRow] }, context);
+        const original = automations.listForColumn(executingId())[0];
+        seedRunOf(original.id);
+
+        const response = handleSetAutomations({
+          column: 'Executing',
+          automations: [guardedRow, { name: 'Ping', type: 'webhook', url: 'https://example.com/hook' }],
+        }, context);
+
+        const kept = automations.listForColumn(executingId()).find((row) => row.name === 'Back to Testing');
+        expect(kept?.id).toBe(original.id);
+        expect(new AutomationRunRepository(db).countRuns(original.id, 'task-counted')).toBe(1);
+        expect(response.message).toContain('1 kept their identity and run counts, 1 created.');
+        expect(response.data).toMatchObject({ kept: 1, created: 1 });
+      });
+
+      it('keep their identity when the name comes back in another case', () => {
+        handleSetAutomations({ column: 'Executing', automations: [guardedRow] }, context);
+        const original = automations.listForColumn(executingId())[0];
+
+        handleSetAutomations({ column: 'Executing', automations: [{ ...guardedRow, name: 'back to testing' }] }, context);
+
+        expect(automations.listForColumn(executingId())[0].id).toBe(original.id);
+      });
+
+      it('start fresh when renamed, and the reply counts the row as created', () => {
+        handleSetAutomations({ column: 'Executing', automations: [guardedRow] }, context);
+        const original = automations.listForColumn(executingId())[0];
+
+        const response = handleSetAutomations({
+          column: 'Executing',
+          automations: [{ ...guardedRow, name: 'Return to Testing' }],
+        }, context);
+
+        expect(automations.listForColumn(executingId())[0].id).not.toBe(original.id);
+        expect(response.message).toContain('0 kept their identity and run counts, 1 created.');
+      });
     });
 
     it('empties the column on []', () => {
@@ -517,8 +610,9 @@ describe('automation MCP commands', () => {
           automations: [{ name: 'On to Code Review', type: 'move_to_column', on: 'turn_end', targetColumn: 'Code Review', finalLine: 'Findings: applied' }],
         }, context);
 
+        const [row] = automations.listForColumn(executingId());
         const lines = (handleListAutomations({ column: 'Executing' }, context).message ?? '').split('\n');
-        expect(lines).toContain('    1. On to Code Review (move_to_column) Moves the task to Code Review'
+        expect(lines).toContain(`    1. On to Code Review (move_to_column, id ${row.id}) Moves the task to Code Review`
           + ' (only if the last line reads "Findings: applied")');
       });
     });
@@ -849,12 +943,35 @@ describe('automation MCP commands', () => {
         ],
       }, context);
 
+      const idOf = (name: string): string => {
+        const row = automations.listForColumn(executingId()).find((candidate) => candidate.name === name);
+        if (!row) throw new Error(`No automation named "${name}" on Executing`);
+        return row.id;
+      };
       const lines = (handleListAutomations({ column: 'Executing' }, context).message ?? '').split('\n');
-      expect(lines).toContain('    1. Review (send_message) Sends "/code-review" (waits for the current turn to end)');
-      expect(lines).toContain('    1. Back for revisions (move_to_column) Moves the task to Planning'
+      expect(lines).toContain(`    1. Review (send_message, id ${idOf('Review')}) Sends "/code-review" (waits for the current turn to end)`);
+      expect(lines).toContain(`    1. Back for revisions (move_to_column, id ${idOf('Back for revisions')}) Moves the task to Planning`
         + ' (with a message; only if the review is clean; at most 3 times until you move the task)');
       // At a turn end the turn is already over, so a waiting Send message sends at once.
-      expect(lines).toContain('    2. Summarize (send_message) Sends "Summarize"');
+      expect(lines).toContain(`    2. Summarize (send_message, id ${idOf('Summarize')}) Sends "Summarize"`);
+    });
+
+    // An agent reads the text, never `data`, and set_automations keeps a row's
+    // identity (and so its Frequency count) by the id it is sent back. Before
+    // #1086 the id was in `data` alone, so an agent had no id to carry.
+    it('prints each row\'s id in the text an agent reads', () => {
+      handleSetAutomations({
+        column: 'Executing',
+        automations: [
+          { name: 'Review', type: 'send_message', message: '/code-review' },
+          { name: 'Archive', type: 'run_script', on: 'exit', script: 'echo done' },
+        ],
+      }, context);
+
+      const message = handleListAutomations({ column: 'Executing' }, context).message ?? '';
+      for (const row of automations.listForColumn(executingId())) {
+        expect(message).toContain(`id ${row.id}`);
+      }
     });
   });
 

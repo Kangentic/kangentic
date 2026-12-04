@@ -191,6 +191,7 @@ function makeContext() {
       isAgentLaunching: vi.fn(() => false), awaitAgentLaunched: vi.fn(async () => true),
       findLiveSessionByTaskId: vi.fn(() => null), getUsageCache: vi.fn((): Record<string, unknown> => ({})),
       getFirstReportedEffort: vi.fn((): string | null => null),
+      reportedPlanMode: vi.fn((): boolean | null => null),
     },
     configManager: { getEffectiveConfig: vi.fn(() => ({ git: { defaultBaseBranch: 'main' }, agent: { permissionMode: 'acceptEdits' } })) },
     boardConfigManager: { getDefaultBaseBranch: vi.fn(() => null), getBoardProfiles: vi.fn(() => []) },

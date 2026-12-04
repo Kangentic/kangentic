@@ -6031,6 +6031,15 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Whether this session's agent last reported being in plan mode, or null when
+   * it has reported nothing since it started or resumed, or reports no mode at
+   * all. An approved ExitPlanMode counts as a report that it left.
+   */
+  reportedPlanMode(sessionId: string): boolean | null {
+    return this.telemetry.reportedPlanMode(sessionId);
+  }
+
+  /**
    * Assert that this session's current idle is authoritative - the caller knows
    * from outside the hook stream that the agent is parked and started no work.
    * Used by the settings-change restart, whose resumed session sends no prompt

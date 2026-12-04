@@ -1,6 +1,6 @@
 import { DEFAULT_AGENT } from '../../shared/types';
-import type { Project, SessionRecord, SessionUsage, Swimlane, Task } from '../../shared/types';
-import { projectModelDefaultsApply } from './spawn-preamble';
+import type { PermissionMode, Project, SessionRecord, SessionUsage, Swimlane, Task } from '../../shared/types';
+import { projectModelDefaultsApply, resolveEffectivePermissionMode } from './spawn-preamble';
 import type { AgentAdapter } from '../agent/agent-adapter';
 import { parseStoredCliTarget } from '../agent/shared/cli-target';
 import type { SessionRepository } from '../db/repositories/session-repository';
@@ -135,7 +135,7 @@ export interface InjectionPlanInput {
    * a no-op for that field on column transitions - the user's choice wins
    * over the column's setting, and the field never forces a restart.
    */
-  task: Pick<Task, 'id' | 'session_id' | 'agent' | 'agent_override' | 'model_override' | 'effort_override'>;
+  task: Pick<Task, 'id' | 'session_id' | 'agent' | 'agent_override' | 'model_override' | 'effort_override' | 'permission_mode'>;
   toLane: Swimlane | null;
   /**
    * Project-level model/effort default - the tier below the column and above
@@ -163,6 +163,19 @@ export interface InjectionPlanInput {
    * passing one and quietly losing the guard.
    */
   firstReportedEffort: string | null;
+  /**
+   * What a move needs to judge the plan boundary, or null for a caller that
+   * does not judge it (a column's model or effort edit). Required, so a move
+   * cannot drop the check by omission.
+   *
+   * `reported` is the session's own last plan-mode report
+   * (`SessionManager.reportedPlanMode`), never `sessions.permission_mode`,
+   * which records the spawn's mode and goes stale when the agent leaves plan
+   * mode in-session. A session that has reported nothing passes null for the
+   * whole field. `globalPermissionMode` is the effective config's mode, the
+   * last tier of `resolveEffectivePermissionMode`.
+   */
+  planMode: { reported: boolean; globalPermissionMode: PermissionMode } | null;
 }
 
 export interface InjectionPlan {
@@ -183,9 +196,10 @@ export interface InjectionPlan {
    * destination's launch flags) instead of keeping it, or null when no restart
    * is needed. `'model'` when the destination has a CONCRETE model different
    * from the session's; otherwise `'effort'` when it has a CONCRETE effort
-   * different from the session's. A model change that also changes effort
-   * reads `'model'`: the respawn applies every flag either way, and the reason
-   * only picks the progress label and log text.
+   * different from the session's; otherwise `'plan-mode'` when the destination
+   * is on the other side of the plan boundary from the session. A model change
+   * that also changes effort reads `'model'`: the respawn applies every flag
+   * either way, and the reason only picks the progress label and log text.
    *
    * When set, the caller must act on it BEFORE scheduling any writes, and must
    * not schedule `sequence`: the respawn delivers the auto_command (or the
@@ -196,28 +210,70 @@ export interface InjectionPlan {
 }
 
 /** Which settings delta forced an `InjectionPlan` restart. */
-export type InjectionRestartReason = 'model' | 'effort';
+export type InjectionRestartReason = 'model' | 'effort' | 'plan-mode';
 
 /**
- * The one rule for whether a model/effort delta restarts a task session. Both
+ * The one rule for whether a settings delta restarts a task session. Both
  * `prepareInjectionPlan` and the ContextBar handler (`task-runtime-override.ts`)
  * call it, and both read the effort source through `resolveSourceEffort`, so a
  * move, a column edit, and a pick cannot disagree about it.
  *
  * Only a change to a CONCRETE value restarts. A null target means "use the
  * default", and `--resume` keeps whatever the session was running at, so there
- * is no flag to set. Model wins when both change, because the respawn applies
+ * is no flag to set. Model wins, then effort, because the respawn applies
  * every flag either way and the reason only picks the label and log text.
+ *
+ * Plan mode restarts only when both sides are known and differ: the session
+ * reported it is in plan mode and the destination is not, or the reverse. A
+ * permission change that stays on one side (an approved plan continuing in
+ * acceptEdits, moved into an auto column) restarts nothing, and neither does a
+ * session that has not reported its mode (null). The respawn states the
+ * destination's `--permission-mode`, which wins over the mode the conversation
+ * was last in (`AgentAdapter.statedPermissionModeWinsOnResume`).
  */
 export function resolveRestartReason(input: {
   sourceModel: string | null;
   targetModel: string | null;
   sourceEffort: string | null;
   targetEffort: string | null;
+  sourcePlanMode: boolean | null;
+  targetPlanMode: boolean | null;
 }): InjectionRestartReason | null {
   if (input.targetModel !== null && input.targetModel !== input.sourceModel) return 'model';
   if (input.targetEffort !== null && input.targetEffort !== input.sourceEffort) return 'effort';
+  if (input.sourcePlanMode !== null && input.targetPlanMode !== null && input.sourcePlanMode !== input.targetPlanMode) {
+    return 'plan-mode';
+  }
   return null;
+}
+
+/**
+ * Both sides of the plan boundary for a move, or nulls when it cannot be
+ * judged: the caller passed no plan facts, or the adapter does not declare that
+ * a stated mode wins on resume (a restart there could land in the old mode).
+ * The target goes through `resolveEffectivePermissionMode`, the rule the
+ * respawn itself applies, so a plan column reads as plan whatever the task's
+ * own mode.
+ *
+ * A `'default'` target is not judged either. It is the agent's own default, so
+ * the resume states no mode for it, and a CLI that restores the conversation's
+ * mode on resume (`restoresPermissionModeOnResume`) would come back in plan
+ * mode. The restart would cut the turn, change nothing, and repeat on the next
+ * move.
+ */
+function resolvePlanBoundary(input: {
+  adapter: AgentAdapter | undefined;
+  task: Pick<Task, 'permission_mode'>;
+  toLane: Pick<Swimlane, 'permission_mode'> | null;
+  planMode: InjectionPlanInput['planMode'];
+}): { sourcePlanMode: boolean | null; targetPlanMode: boolean | null } {
+  const { adapter, task, toLane, planMode } = input;
+  if (!planMode || adapter?.statedPermissionModeWinsOnResume !== true || !toLane) {
+    return { sourcePlanMode: null, targetPlanMode: null };
+  }
+  const targetMode = resolveEffectivePermissionMode(task.permission_mode, toLane.permission_mode, planMode.globalPermissionMode);
+  if (targetMode === 'default') return { sourcePlanMode: null, targetPlanMode: null };
+  return { sourcePlanMode: planMode.reported, targetPlanMode: targetMode === 'plan' };
 }
 
 /**
@@ -253,7 +309,7 @@ export function restartPhaseFor(reason: InjectionRestartReason): SpawnPhase {
 }
 
 export function prepareInjectionPlan(input: InjectionPlanInput): InjectionPlan | null {
-  const { adapter, sessionRepo, task, toLane, autoCommand, project, liveEffort, firstReportedEffort } = input;
+  const { adapter, sessionRepo, task, toLane, autoCommand, project, liveEffort, firstReportedEffort, planMode } = input;
 
   // SOURCE is the model/effort the live session is ACTUALLY running at, NOT the
   // leaving column's config. The leaving column disagrees after an in-flight
@@ -316,14 +372,26 @@ export function prepareInjectionPlan(input: InjectionPlanInput): InjectionPlan |
   // the conversation back from cache; a resume that also changes `--effort` is
   // expected to behave the same but has not been sampled.
   //
-  // Only a CONCRETE destination value restarts, and model wins when both
-  // change (see `resolveRestartReason`).
+  // Only a CONCRETE destination model or effort restarts, model winning over
+  // effort, then the plan boundary (see `resolveRestartReason`).
   //
   // A level the model silently downgrades restarts only the first move into a
   // column asking for it (`resolveSourceEffort`, step 2). Removing that one
   // restart needs per-model effort levels, and adapters discover
   // `effortLevels` per agent from `--help`, not per model.
-  const restartReason = resolveRestartReason({ sourceModel, targetModel, sourceEffort, targetEffort });
+  //
+  // A move across the plan boundary restarts too, judged from the mode the
+  // session itself reported: a plan session moved into a column that does not
+  // plan, or the reverse. Like every setting, the mode is never typed into the
+  // PTY (no Shift+Tab): the respawn's `--permission-mode` applies it, as
+  // `--model` applies a model.
+  const restartReason = resolveRestartReason({
+    sourceModel,
+    targetModel,
+    sourceEffort,
+    targetEffort,
+    ...resolvePlanBoundary({ adapter, task, toLane, planMode }),
+  });
 
   // The only thing ever typed into a task session's PTY is the auto_command.
   // Settings never are (see above); `adapter.getInjectionSequence` now serves

@@ -104,6 +104,30 @@ describe('AutomationRepository', () => {
       expect(second.created_at).toBe(first.created_at);
     });
 
+    // The unique index is COLLATE NOCASE, so "ping" replaces "Ping" rather than
+    // sitting beside it, and the replacement is the same row.
+    it('matches the name ignoring case, as the unique index does', () => {
+      const { automations, columnId } = setup();
+      const [first] = automations.replaceForColumn(columnId, [webhook('Ping')]);
+
+      const [second] = automations.replaceForColumn(columnId, [webhook('PING')]);
+
+      expect(second.id).toBe(first.id);
+    });
+
+    it('treats names that differ only in non-ASCII case as different rows', () => {
+      const { automations, columnId } = setup();
+      // NOCASE folds A-Z only, so these two are different rows the index allows side by side.
+      const written = automations.replaceForColumn(columnId, [webhook('Émile'), webhook('émile')]);
+      const idByName = new Map(written.map((row) => [row.name, row.id]));
+      expect(new Set(idByName.values()).size).toBe(2);
+
+      const rewritten = automations.replaceForColumn(columnId, [webhook('émile'), webhook('Émile')]);
+
+      expect(rewritten.map((row) => row.name)).toEqual(['émile', 'Émile']);
+      for (const row of rewritten) expect(row.id).toBe(idByName.get(row.name));
+    });
+
     it('keeps each row its own id when the rows come back in another order', () => {
       const { automations, columnId } = setup();
       const written = automations.replaceForColumn(columnId, [webhook('Alpha'), webhook('Beta'), webhook('Gamma')]);

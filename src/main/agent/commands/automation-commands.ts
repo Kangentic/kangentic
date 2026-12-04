@@ -116,9 +116,11 @@ export const handleListAutomations: CommandHandler = (
         // row's second line does. Everything the panel shows as a mark (the
         // send timing, Move to column's message, the Condition, the Frequency)
         // follows in words, since an agent reads this text and not `data`.
+        // The id is here for the same reason: set_automations keeps a row's
+        // identity, and so its Frequency count, by the id an agent sends back.
         const marks = describeAutomationMarksInWords(row, englishI18n, boardPriorityLevels(context.projectId));
         lines.push(
-          `    ${row.position + 1}. ${row.name} (${row.type}) ${describeAutomation(row.type, row.config, englishI18n)}`
+          `    ${row.position + 1}. ${row.name} (${row.type}, id ${row.id}) ${describeAutomation(row.type, row.config, englishI18n)}`
           + (marks !== null ? ` (${marks})` : '')
           + (flags.length > 0 ? ` [${flags.join('; ')}]` : ''),
         );
@@ -158,14 +160,15 @@ export const handleSetAutomations: CommandHandler = (
   const names = new Set<string>();
   const warnings: string[] = [];
 
-  // Ids this column already owns. A supplied id is honored only if it is one of
-  // these: `replaceForColumn` deletes THIS column's rows and then inserts with
-  // whatever id it is given, so an id belonging to another column's row (or
-  // repeated twice in one payload) hits the PRIMARY KEY and the agent gets a
-  // raw SQLite string back. That is the likeliest call these tools will ever
-  // see, because copying a column's list is `list_automations` then
-  // `set_automations` with the ids carried through, which is exactly what the
-  // tool description tells an agent to do.
+  // Ids this column already owns. `list_automations` prints each row's id, and
+  // a caller sends it back to keep the row's identity and run history. A
+  // supplied id is honored only if it is one of these: `replaceForColumn`
+  // deletes THIS column's rows and then inserts with whatever id it is given,
+  // so an id belonging to another column's row (a list copied across columns)
+  // or repeated twice in one payload would hit the PRIMARY KEY. Such an id is
+  // dropped here, and a row left without one takes the id of this column's row
+  // with the same name ignoring case, type and trigger in `replaceForColumn`, or a
+  // fresh one. The reply counts which, from what was saved.
   const ownIds = new Set(new AutomationRepository(db).listForColumn(swimlane.id).map((row) => row.id));
   const usedIds = new Set<string>();
   const priorityLevels = boardPriorityLevels(context.projectId);
@@ -310,11 +313,16 @@ export const handleSetAutomations: CommandHandler = (
   const counts = AUTOMATION_TRIGGERS
     .map((trigger) => `${saved.filter((row) => row.trigger === trigger).length} ${englishText(AUTOMATION_TRIGGER_LABELS[trigger]).toLowerCase()}`)
     .join(', ');
+  // Counted from the saved rows, so the reply says what the repository did
+  // rather than what this handler expected it to do.
+  const kept = saved.filter((row) => ownIds.has(row.id)).length;
+  const created = saved.length - kept;
   return {
     success: true,
-    message: `Replaced "${swimlane.name}" automations: ${counts}.${fileNote}`
+    message: `Replaced "${swimlane.name}" automations: ${counts}. `
+      + `${kept} kept their identity and run counts, ${created} created.${fileNote}`
       + (warnings.length > 0 ? `\nHeads up: ${warnings.join(' ')}` : ''),
-    data: { automations: saved.map((row) => serializeRow(row, swimlane.name, priorityLevels)), warnings },
+    data: { automations: saved.map((row) => serializeRow(row, swimlane.name, priorityLevels)), warnings, kept, created },
   };
 };
 

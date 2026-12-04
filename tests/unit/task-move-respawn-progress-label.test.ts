@@ -100,7 +100,7 @@ vi.mock('../../src/main/transition-engine/agent-resolver', () => ({
   resolveTargetAgent: (...args: unknown[]) => mockResolveTargetAgent(...args),
 }));
 
-const mockPrepareInjectionPlan = vi.fn(() => null as { restartReason: 'model' | 'effort' | null; sequence: unknown[]; verifier: null } | null);
+const mockPrepareInjectionPlan = vi.fn(() => null as { restartReason: 'model' | 'effort' | 'plan-mode' | null; sequence: unknown[]; verifier: null } | null);
 vi.mock('../../src/main/transition-engine/injection-plan', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/transition-engine/injection-plan')>()),
   prepareInjectionPlan: (...args: unknown[]) => mockPrepareInjectionPlan(...args),
@@ -220,6 +220,7 @@ function makeContext(taskRepo: unknown, swimlaneRepo: unknown) {
     // so the effort-delta test sources from the session record as intended.
     getUsageCache: vi.fn((): Record<string, unknown> => ({})),
     getFirstReportedEffort: vi.fn((): string | null => null),
+    reportedPlanMode: vi.fn((): boolean | null => null),
   };
   const context = {
     currentProjectId: 'proj-test',
@@ -612,6 +613,84 @@ describe('handleTaskMove respawn branches during shutdown', () => {
 
     expect(mockClearSpawnProgress).toHaveBeenCalledWith(context.mainWindow, TASK_ID);
     expect(mockSpawnAgent).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A live session whose self-reported plan mode differs from the destination's
+ * plan-ness restarts. The move handler is the only place that reads the
+ * session's reported mode and the global permission mode and hands both to
+ * prepareInjectionPlan (through readLiveSessionFate), and the nine other
+ * task-move harnesses stub `reportedPlanMode` to null, so this is the one test
+ * that proves the facts are wired and that a 'plan-mode' plan is acted on.
+ *
+ * Red-green: make readLiveSessionFate pass `planMode: null` and the wiring test
+ * fails; make restartPhaseFor('plan-mode') return another phase and the label
+ * assertion fails.
+ */
+describe('handleTaskMove judges the plan boundary from the session\'s reported plan mode', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hoisted.activeRecord = null;
+    mockIsShuttingDown.value = false;
+    mockEnsureTaskWorktree.mockResolvedValue(null);
+    mockEnsureTaskBranchCheckout.mockResolvedValue(undefined);
+    mockSpawnAgent.mockResolvedValue(undefined);
+    mockPrepareInjectionPlan.mockReturnValue(null);
+    mockResolveTargetAgent.mockReturnValue({ agent: 'claude', isHandoff: false });
+  });
+
+  function makePlanBoundaryScenario(reportedPlanMode: boolean | null) {
+    const planningLane = makeSwimlane('lane-planning', { permission_mode: 'plan' });
+    const execLane = makeSwimlane(EXEC_LANE_ID, { permission_mode: 'auto' });
+    const swimlaneRepo = {
+      getById: vi.fn((id: string) => (id === 'lane-planning' ? planningLane : id === EXEC_LANE_ID ? execLane : null)),
+      list: vi.fn(() => [planningLane, execLane]),
+    };
+    setActiveRecord();
+    const context = makeContext(makeTaskRepo('lane-planning', EXEC_LANE_ID), swimlaneRepo);
+    context.sessionManager.reportedPlanMode.mockReturnValue(reportedPlanMode);
+    context.configManager.getEffectiveConfig.mockReturnValue({
+      git: { defaultBaseBranch: 'main' },
+      agent: { permissionMode: 'acceptEdits' },
+    } as never);
+    return context;
+  }
+
+  function planModeArguments(): unknown[] {
+    return mockPrepareInjectionPlan.mock.calls.map(
+      (call) => (call as unknown as [{ planMode: unknown }])[0].planMode,
+    );
+  }
+
+  it('a plan-mode restart suspends, respawns under "applying-settings", and types nothing', async () => {
+    const context = makePlanBoundaryScenario(true);
+    mockPrepareInjectionPlan.mockReturnValue({ sequence: [], verifier: null, restartReason: 'plan-mode' });
+
+    await handleTaskMove(context as never, { taskId: TASK_ID, targetSwimlaneId: EXEC_LANE_ID, targetPosition: 0 }, 'renderer');
+
+    expect(mockEmitSpawnProgress).toHaveBeenCalledWith(context.mainWindow, TASK_ID, 'applying-settings');
+    expect(context.sessionManager.suspend).toHaveBeenCalledTimes(1);
+    expect(mockSpawnAgent).toHaveBeenCalledTimes(1);
+    expect(context.terminalSubmitScheduler.scheduleKeystrokes).not.toHaveBeenCalled();
+  });
+
+  it('hands the reported plan mode and the configured global permission mode to the plan', async () => {
+    const context = makePlanBoundaryScenario(true);
+
+    await handleTaskMove(context as never, { taskId: TASK_ID, targetSwimlaneId: EXEC_LANE_ID, targetPosition: 0 }, 'renderer');
+
+    expect(planModeArguments()).toContainEqual({ reported: true, globalPermissionMode: 'acceptEdits' });
+    expect(context.configManager.getEffectiveConfig).toHaveBeenCalled();
+  });
+
+  it('hands the plan no plan facts for a session that has reported no mode', async () => {
+    const context = makePlanBoundaryScenario(null);
+
+    await handleTaskMove(context as never, { taskId: TASK_ID, targetSwimlaneId: EXEC_LANE_ID, targetPosition: 0 }, 'renderer');
+
+    expect(mockPrepareInjectionPlan).toHaveBeenCalled();
+    expect(planModeArguments().every((planMode) => planMode === null)).toBe(true);
   });
 });
 

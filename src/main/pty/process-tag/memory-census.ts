@@ -41,10 +41,16 @@
  * An earlier session's processes can be an earlier agent copy or a dev server
  * it started, and only the first is a candidate to end. So the host also labels
  * every earlier-session process and counts those whose label is an agent CLI's
- * own (`countEarlierAgents`), against the names main sends. The label, not the
+ * own (`countLabeledParts`), against the names main sends. The label, not the
  * image, decides: an agent installed through npm runs as `node.exe`. What it
  * could not label is counted apart, so a failed label never reads as no
  * agent. Only the counts leave the host.
+ *
+ * A live task's processes whose launcher exited (`parentGone`) are the larger
+ * unexplained part on 0.69.0 (Sentry DESKTOP-62), and a dev server started
+ * again and again would land there. So the host labels those too and counts
+ * the copies of a label beyond its largest (`countLabeledParts`). Only the
+ * counts leave the host here as well.
  */
 
 import { subtreeOf } from './reap-plan';
@@ -129,13 +135,35 @@ export interface CensusTaggedSum<Row = CensusDetail> extends CensusSum {
    * nonzero one here means unknown, not none.
    */
   earlierUnlabeled: CensusSum;
+  /**
+   * The part of `parentGone` that repeats a label another of this tag's
+   * `parentGone` processes has: every copy of a label beyond its largest, so
+   * three `node (vite)` count two. Live tasks only. It compares within
+   * `parentGone` alone, so a pile-up whose first copy is still linked, or under
+   * the live PTY, is undercounted by one. A plain label (`cmd`, `node`) can
+   * repeat inside one launch chain; its bytes tell that apart from a pile-up.
+   */
+  parentGoneRepeated: CensusSum;
+  /**
+   * The part of `parentGone` the host could not label. Disjoint from
+   * `parentGoneRepeated`, so a zero repeat count beside a nonzero one here
+   * means unknown, not none. Live tasks only.
+   */
+  parentGoneUnlabeled: CensusSum;
   /** Its largest processes, at most `CENSUS_DETAIL_LIMIT`. Absent from a host that predates the detail. */
   detail?: Row[];
   /**
-   * Host only: every process in `earlierSession`, for `countEarlierAgents` to
+   * Host only: every process in `earlierSession`, for `countLabeledParts` to
    * label. `labelCensusDetail` drops it, so it never leaves the host.
    */
   earlierCandidates?: CensusDetailCandidate[];
+  /**
+   * Host only: every process in `parentGone` of a tag with a PTY this host
+   * holds (a Command Terminal's or a workflow agent's own id included), for
+   * `countLabeledParts` to label. Never a tag with no live PTY, whose sums no
+   * split reads. `labelCensusDetail` drops it.
+   */
+  parentGoneCandidates?: CensusDetailCandidate[];
 }
 
 export interface HostMemoryCensusResult<Row = CensusDetail> {
@@ -253,8 +281,11 @@ export function sumCensus(
           parentGone: emptySum(),
           earlierAgent: emptySum(),
           earlierUnlabeled: emptySum(),
+          parentGoneRepeated: emptySum(),
+          parentGoneUnlabeled: emptySum(),
           detail: [],
           earlierCandidates: [],
+          parentGoneCandidates: [],
         };
         taggedSums.set(scanned.tagValue, sum);
       }
@@ -265,6 +296,7 @@ export function sumCensus(
         sum.earlierCandidates?.push(candidate);
       } else if (candidate.linkBroken) {
         add(sum.parentGone, bytes);
+        if (sum.hasLiveSession) sum.parentGoneCandidates?.push(candidate);
       }
       if (sum.detail) keepLargest(sum.detail, candidate);
     } else {
@@ -281,14 +313,17 @@ export function censusDetailTargets(summed: HostMemoryCensusResult<CensusDetailC
 }
 
 /**
- * Every process a census labels, each once: the detail rows and every
- * earlier-session process, which `countEarlierAgents` reads by label.
+ * Every process a census labels, each once: the detail rows, and every
+ * earlier-session and parent-gone process of a live task, which
+ * `countLabeledParts` reads by label.
  */
 export function censusLabelTargets(summed: HostMemoryCensusResult<CensusDetailCandidate>): ScannedProcess[] {
   const byPid = new Map<number, ScannedProcess>();
   for (const target of censusDetailTargets(summed)) byPid.set(target.pid, target);
   for (const tagged of summed.tagged) {
-    for (const candidate of tagged.earlierCandidates ?? []) byPid.set(candidate.process.pid, candidate.process);
+    for (const candidate of [...(tagged.earlierCandidates ?? []), ...(tagged.parentGoneCandidates ?? [])]) {
+      byPid.set(candidate.process.pid, candidate.process);
+    }
   }
   return [...byPid.values()];
 }
@@ -309,10 +344,60 @@ export function labelIsAgent(label: string, agentProcessNames: readonly string[]
 }
 
 /**
- * Each tag's `earlierAgent` and `earlierUnlabeled`: its earlier-session
- * processes whose label is an agent's, and those with no label. Pure.
+ * The parent-gone processes that repeat a label: for each label held by more
+ * than one, every copy beyond the largest. Labels compare without case, as
+ * Windows names do. Pure.
  */
-export function countEarlierAgents(
+function repeatedLabelSums(
+  candidates: readonly CensusDetailCandidate[],
+  labels: ReadonlyMap<number, string>,
+): { repeated: CensusSum; unlabeled: CensusSum } {
+  const repeated = emptySum();
+  const unlabeled = emptySum();
+  const bytesByLabel = new Map<string, number[]>();
+  for (const candidate of candidates) {
+    const label = labels.get(candidate.process.pid);
+    if (label === undefined) {
+      add(unlabeled, candidate.bytes);
+      continue;
+    }
+    const key = label.toLowerCase();
+    const sizes = bytesByLabel.get(key);
+    if (sizes) sizes.push(candidate.bytes);
+    else bytesByLabel.set(key, [candidate.bytes]);
+  }
+  for (const sizes of bytesByLabel.values()) {
+    const [, ...beyondLargest] = sizes.sort((first, second) => second - first);
+    for (const bytes of beyondLargest) add(repeated, bytes);
+  }
+  return { repeated, unlabeled };
+}
+
+/**
+ * The earlier-session processes whose label is an agent CLI's own, and those
+ * with no label. Pure.
+ */
+function agentLabelSums(
+  candidates: readonly CensusDetailCandidate[],
+  labels: ReadonlyMap<number, string>,
+  agentProcessNames: readonly string[],
+): { agent: CensusSum; unlabeled: CensusSum } {
+  const agent = emptySum();
+  const unlabeled = emptySum();
+  for (const candidate of candidates) {
+    const label = labels.get(candidate.process.pid);
+    if (label === undefined) add(unlabeled, candidate.bytes);
+    else if (labelIsAgent(label, agentProcessNames)) add(agent, candidate.bytes);
+  }
+  return { agent, unlabeled };
+}
+
+/**
+ * Each tag's labeled parts: `earlierAgent` and `earlierUnlabeled` over its
+ * earlier-session processes, and `parentGoneRepeated` and
+ * `parentGoneUnlabeled` over its parent-gone ones. Pure.
+ */
+export function countLabeledParts(
   summed: HostMemoryCensusResult<CensusDetailCandidate>,
   labels: ReadonlyMap<number, string>,
   agentProcessNames: readonly string[],
@@ -320,21 +405,17 @@ export function countEarlierAgents(
   return {
     ...summed,
     tagged: summed.tagged.map((sum) => {
-      const earlierAgent = emptySum();
-      const earlierUnlabeled = emptySum();
-      for (const candidate of sum.earlierCandidates ?? []) {
-        const label = labels.get(candidate.process.pid);
-        if (label === undefined) add(earlierUnlabeled, candidate.bytes);
-        else if (labelIsAgent(label, agentProcessNames)) add(earlierAgent, candidate.bytes);
-      }
-      return { ...sum, earlierAgent, earlierUnlabeled };
+      const { agent: earlierAgent, unlabeled: earlierUnlabeled } = agentLabelSums(sum.earlierCandidates ?? [], labels, agentProcessNames);
+      const { repeated: parentGoneRepeated, unlabeled: parentGoneUnlabeled } = repeatedLabelSums(sum.parentGoneCandidates ?? [], labels);
+      return { ...sum, earlierAgent, earlierUnlabeled, parentGoneRepeated, parentGoneUnlabeled };
     }),
   };
 }
 
 /**
  * The census as the host answers it: each detail row labeled, its pid and
- * process dropped, and the earlier-session candidates left behind. Pure.
+ * process dropped, and the earlier-session and parent-gone candidates left
+ * behind. Pure.
  */
 export function labelCensusDetail(
   summed: HostMemoryCensusResult<CensusDetailCandidate>,
@@ -349,6 +430,10 @@ export function labelCensusDetail(
   }));
   return {
     ...summed,
-    tagged: summed.tagged.map(({ earlierCandidates: _hostOnly, ...sum }) => ({ ...sum, detail: labeled(sum.detail ?? []) })),
+    tagged: summed.tagged.map(({
+      earlierCandidates: _earlierHostOnly,
+      parentGoneCandidates: _parentGoneHostOnly,
+      ...sum
+    }) => ({ ...sum, detail: labeled(sum.detail ?? []) })),
   };
 }
