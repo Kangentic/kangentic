@@ -12,6 +12,7 @@ import { kimiCodeHome, kimiMainWirePath, kimiWorkDirCompareKey } from '../../src
 import { findKimiSessionDir, kimiSessionDeleted, kimiSessionsForWorkDir, parseKimiSessionIndex } from '../../src/main/agent/adapters/kimi/session-index';
 import { KimiSessionHistoryParser, locateKimiWireFile } from '../../src/main/agent/adapters/kimi/session-history-parser';
 import type { CliPlace } from '../../src/main/agent/shared/cli-target';
+import type { StoredCliTarget } from '../../src/shared/types';
 
 const SESSION_A = 'session_11111111-1111-4111-8111-111111111111';
 const SESSION_B = 'session_22222222-2222-4222-8222-222222222222';
@@ -184,6 +185,98 @@ describe('captureSessionIdFromFilesystem', () => {
     expect(locateKimiWireFile(SESSION_A)).toBe(path.normalize(kimiMainWirePath(firstDir)));
     const secondDir = addSession(SESSION_B, WORK_DIR);
     expect(locateKimiWireFile(SESSION_B)).toBe(path.normalize(kimiMainWirePath(secondDir)));
+  });
+
+  it('passes over a session another session claimed and takes the older one of its own', async () => {
+    const spawnedAt = new Date();
+    addSession(SESSION_A, WORK_DIR);
+    addSession(SESSION_B, WORK_DIR);
+    const found = await KimiSessionHistoryParser.captureSessionIdFromFilesystem({
+      spawnedAt,
+      cwd: WORK_DIR,
+      maxAttempts: 1,
+      claimedSessionIds: () => new Set([SESSION_B]),
+    });
+    expect(found).toBe(SESSION_A);
+  });
+});
+
+// Sentry DESKTOP-6Z on 0.69.0: a Kimi Code Command Terminal typed into, still with no id at the
+// 5-minute ceiling, its folder scan given up empty. Kimi writes the session's index line only at
+// the first message, which a Command Terminal sends whenever its user does, and the scan stopped
+// at 90 s.
+describe('captureSessionIdFromFilesystem in a terminal whose first message comes late', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('captures a session whose index line is written two minutes after the spawn', async () => {
+    const scan = KimiSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: new Date(), cwd: WORK_DIR, shouldContinue: () => true });
+    let settled: string | null | undefined;
+    void scan.then((found) => { settled = found; });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(settled).toBeUndefined();
+    addSession(SESSION_A, WORK_DIR);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(settled).toBe(SESSION_A);
+  });
+
+  it('stops once shouldContinue answers no, and takes no session written after', async () => {
+    let keepGoing = true;
+    const scan = KimiSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: new Date(), cwd: WORK_DIR, shouldContinue: () => keepGoing });
+    await vi.advanceTimersByTimeAsync(3_000);
+    keepGoing = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    addSession(SESSION_A, WORK_DIR);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(scan).resolves.toBeNull();
+  });
+
+  // The manager builds the never-captured report when its ceiling fires at five minutes and reads
+  // the scan's outcome then, so the scan must have settled `empty` just before, not still be `pending`.
+  it('gives up just inside the capture ceiling, five minutes after the spawn', async () => {
+    const scan = KimiSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: new Date(), cwd: WORK_DIR, shouldContinue: () => true });
+    let settled: string | null | undefined;
+    void scan.then((found) => { settled = found; });
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(60_000 - 1);
+    expect(settled).toBeNull();
+  });
+});
+
+describe('storeEvidence', () => {
+  it('answers absent with no index at all', async () => {
+    await expect(KimiSessionHistoryParser.storeEvidence({ cwd: WORK_DIR, spawnedAt: new Date() })).resolves.toBe('absent');
+  });
+
+  it('answers absent when the index holds no session of this folder made since the spawn', async () => {
+    addSession(SESSION_A, WORK_DIR);
+    addSession(SESSION_B, '/projects/other');
+    const later = new Date(Date.now() + 60_000);
+    await expect(KimiSessionHistoryParser.storeEvidence({ cwd: WORK_DIR, spawnedAt: later })).resolves.toBe('absent');
+  });
+
+  it('answers present for a session of this folder made since the spawn', async () => {
+    const spawnedAt = new Date();
+    addSession(SESSION_A, WORK_DIR);
+    await expect(KimiSessionHistoryParser.storeEvidence({ cwd: WORK_DIR, spawnedAt })).resolves.toBe('present');
+  });
+
+  it('does not answer present from a session another session claimed', async () => {
+    const spawnedAt = new Date();
+    addSession(SESSION_A, WORK_DIR);
+    const claimedSessionIds = new Set([SESSION_A]);
+    await expect(KimiSessionHistoryParser.storeEvidence({ cwd: WORK_DIR, spawnedAt, claimedSessionIds })).resolves.toBe('absent');
+  });
+
+  it('answers unknown for a session on an SSH host', async () => {
+    const cliTarget = { kind: 'ssh', hostId: 'host-1', home: '/home/dev', shellName: 'bash', localHome: '' } as StoredCliTarget;
+    await expect(KimiSessionHistoryParser.storeEvidence({ cwd: WORK_DIR, spawnedAt: new Date(), cliTarget })).resolves.toBe('unknown');
   });
 });
 

@@ -210,6 +210,40 @@ describe('SessionIdManager', () => {
     });
   });
 
+  // A Kimi scan runs until its first message's session appears (Sentry DESKTOP-6Z), long enough to
+  // see a sibling's session in the same folder. It reads the ids other sessions claimed afresh on
+  // each poll, so one a sibling captured mid-scan is passed over.
+  describe('init with filesystem strategy: claimedSessionIds', () => {
+    it('hands the scan a getter for the ids other sessions claim, read afresh each time', () => {
+      const claimedBySiblings = new Set<string>();
+      const askedFor: string[] = [];
+      const claimsManager = new SessionIdManager({
+        hasAgentSessionId: () => false,
+        notifyAgentSessionId: () => undefined,
+        sessionExists: () => true,
+        agentSessionIdOf: () => null,
+        claimedSessionIdsBesides: (id) => {
+          askedFor.push(id);
+          return new Set(claimedBySiblings);
+        },
+      });
+      const fromFilesystem = vi.fn().mockReturnValue(new Promise(() => undefined));
+      claimsManager.init('s1', makeAdapter({ fromFilesystem }), '/cwd', 'kimi');
+      const { claimedSessionIds } = fromFilesystem.mock.calls[0][0] as { claimedSessionIds: () => ReadonlySet<string> };
+      expect([...claimedSessionIds()]).toEqual([]);
+      claimedBySiblings.add('sibling-session');
+      expect([...claimedSessionIds()]).toEqual(['sibling-session']);
+      expect(askedFor).toEqual(['s1', 's1']);
+    });
+
+    it('passes no getter when the host gives none', () => {
+      existingSessions.add('s1');
+      const fromFilesystem = vi.fn().mockReturnValue(new Promise(() => undefined));
+      manager.init('s1', makeAdapter({ fromFilesystem }), '/cwd', 'kimi');
+      expect((fromFilesystem.mock.calls[0][0] as { claimedSessionIds?: unknown }).claimedSessionIds).toBeUndefined();
+    });
+  });
+
   // A folder scan finds the newest session file an agent wrote in a folder. With
   // two sessions of that agent started in one folder close together, the file can
   // be the other's, and recording it would make a Resume reopen the wrong

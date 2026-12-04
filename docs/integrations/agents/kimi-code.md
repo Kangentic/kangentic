@@ -74,11 +74,15 @@ The CLI has no accept-edits or deny-unless-allowed mode, so neither is offered. 
 
 Kangentic cannot choose an id: `--session` only resumes, and an unknown id fails with `Session "<id>" not found.`. A new session has no id and no folder until its first message, so the id is captured after the typed prompt lands:
 
-1. **Session index**: `runtime.sessionId.fromFilesystem` reads `session_index.jsonl` once a second for about 90 s, for the newest live session whose `workDir` is this cwd and whose folder was made since the spawn. The CLI records `process.cwd()`, so a cwd reached through a symlink is compared in both spellings.
+1. **Session index**: `runtime.sessionId.fromFilesystem` reads `session_index.jsonl` for the newest live session whose `workDir` is this cwd, whose folder was made since the spawn, and whose id no other session of this run holds (`claimedSessionIds`, read afresh on each poll). The CLI records `process.cwd()`, so a cwd reached through a symlink is compared in both spellings.
 2. **Welcome box**: `Session:   <id>`, printed only on a resume.
 3. **Exit hint**: `To resume this session: kimi -r <id>`, printed on stderr when the session has content.
 
-An index match can be another session's, so `SessionIdManager` drops one that a session in the folder already holds, or any match while another Kimi session with no id started there within 60 s. Those sessions get their id from the exit hint, or stay with none. Per-task worktrees keep that rare.
+A Command Terminal has no opening prompt, so its first message, and its index line, come whenever its user types. The scan therefore runs until it finds the session, the session gets an id another way or goes away (`shouldContinue`), or 5 minutes pass since the spawn, the manager's `CAPTURE_CEILING_MS`. It reads once a second for the first 90 s and every 5 s after. An unchanged index costs one stat, plus one of the newest candidate's folder. Until Sentry DESKTOP-6Z on 0.69.0 the scan stopped at 90 s, so a first message sent later was never captured, and the session had no activity, usage, transcript or resume. Past the 5 minutes only the exit hint can still carry the id.
+
+An index match can be another session's. The scan passes over an id a sibling claimed, and `SessionIdManager` drops one that a session in the folder already holds, or any match while another Kimi session with no id started there within 60 s. Two Kimi terminals in one folder that both have no id stay ambiguous: whichever scan reads first takes the first new session. Those sessions get their id from the exit hint, or stay with none. Per-task worktrees keep that rare.
+
+For the never-captured report, `sessionId.storeEvidence` answers whether the index holds this session: `present` for a session of this cwd made since the spawn whose id no other session claimed, `absent` for a clean miss or no index at all, and `unknown` when the index cannot be read or the session is on an SSH host. The adapter declares `conversationStartsAtFirstPrompt`, so a Command Terminal nobody typed into, or one where text was typed and never sent, reports nothing ([Error reporting](../../telemetry/error-reporting.md)).
 
 ## Session history
 
@@ -155,7 +159,7 @@ A Kimi Code on a remote host over SSH (#913) runs as `kimi`, found by the host's
 - **Synced file.** `remoteFiles()` declares the project's `.kimi-code/mcp.json`. Kangentic's stdio entry (the hook transport's bridge, by its path on the host) is merged beside the user's servers, the token stays in the session's environment, and the file is restored when the session releases. A file that is not JSON Kangentic can merge into is left as written.
 - **Trust and the first prompt.** `KIMI_CODE_TRUST_WORKSPACE`, `KIMI_CODE_NO_AUTO_UPDATE` and `KIMI_SHARE_DIR` ride the spawn environment, as locally.
 - **Transcript and id.** `remoteTranscriptIndex()` tails `session_index.jsonl` into the host's home mirror from the session's start, and `remoteTranscriptFiles()` names the wire once the index says where it is ([SSH remote hosts](../../platforms/ssh-remote.md#transcripts)). A fresh session's line appears on its first message, and a line past the index's size at spawn, in the session's folder, gives its id. That id is provisional, so the exit hint still lands and replaces it if the two differ. Two sessions waiting in one folder take no id from it and keep the exit hint. On a resume the id is in the command and the welcome box. The wire is named from the index and not `locateKimiWireFile`, which wants the file on disk. The viewer, the index and the ledger then read the wire as they read a local one. Subagent wires are not carried.
-- **Unavailable over SSH.** The live model, and the filesystem id scan, which would otherwise wait 90 seconds. Activity is the terminal's.
+- **Unavailable over SSH.** The live model, the filesystem id scan, which would otherwise poll for up to 5 minutes, and the store evidence, which reads `unknown`. Activity is the terminal's.
 
 ## What needs a live probe
 
@@ -167,6 +171,7 @@ Run these against a real install before trusting the adapter:
 - Whether any session keeps its turns only as `context.append_message` records, as the CLI's compaction sample does. The transcript parsers read `turn.prompt` and loop events, not those.
 - The exit sequence (Esc, a pause, `/exit`). It ends in Enter, which must not answer an open dialog. In the source Esc rejects an approval dialog (`tui/components/dialogs/approval-panel.ts`), so the Enter reaches the editor, but check with `scripts/probe-agent-dialog-exit.js`, including a second approval that opens inside the pause.
 - `detectFirstOutput` and the PTY prompt regex. `transcript-cleanup.ts` has no real capture behind it.
+- Whether Kimi Code 2.9.0 still writes `session_index.jsonl` with `sessionId`, `sessionDir` and `workDir` on a first message sent minutes after launch. DESKTOP-6Z was a 2.9.0 Command Terminal whose scan gave up empty, and nothing tells a late first message from a changed index format. Kimi Code's published docs, newest changelog 2.6.2 when this was written, still describe that index.
 - Background task ids and payloads, should the MCP wiring ever become per-session, which is what `backgroundCommands` needs first.
 - Whether a relocated project's sessions resume. The folder name hashes the path, a resume from another directory fails, and the workspace registry was not traced, so `onProjectRelocated` is not implemented.
 - A `describeStartupFailure` recognizer for `Session "<id>" not found.`.

@@ -1,8 +1,14 @@
 import fs from 'node:fs';
 import { cliPathForTarget, placeFromStored, type CliPlace } from '../../shared/cli-target';
-import type { SessionHistoryParseResult, StoredCliTarget } from '../../../../shared/types';
+import type {
+  SessionHistoryParseResult,
+  SessionIdStoreEvidence,
+  SessionIdStoreEvidenceOptions,
+  StoredCliTarget,
+} from '../../../../shared/types';
+import { pathStoreEvidence } from '../../shared/store-evidence';
 import { parseWireJsonl } from './wire-parser';
-import { kimiMainWirePath } from './kimi-home';
+import { kimiMainWirePath, kimiSessionIndexPath } from './kimi-home';
 import { findKimiSessionDir, kimiSessionsForWorkDir } from './session-index';
 import { kimiModelByAlias } from './config-toml';
 
@@ -47,10 +53,21 @@ export class KimiSessionHistoryParser {
   /**
    * The id of the session this spawn started, read from the index: the newest
    * session for this working directory (as the CLI saw it) whose folder was
-   * made after the spawn. Polled once a second for about 90 s, since the session folder
-   * appears only when the typed first prompt is sent.
+   * made after the spawn, and whose id no other session claimed.
    *
-   * The caller drops a match that could be another session's
+   * The session folder and its index line appear only when the first message
+   * is sent, and a Command Terminal has no opening prompt, so that is whenever
+   * its user types. The poll therefore runs until `shouldContinue` answers no
+   * or the capture ceiling passes, not for a fixed span: it stopped at 90 s, so
+   * a first message sent later was never captured (Sentry DESKTOP-6Z on 0.69.0).
+   * It reads once a second for the first 90 s and every 5 s after. An unchanged
+   * index costs a stat, since `readKimiSessionIndex` re-reads it only when its
+   * size or mtime moved, plus one stat of the newest candidate's folder.
+   *
+   * A session another session claimed (`claimedSessionIds`) is passed over and
+   * the poll goes on, so a scan that runs this long does not take a sibling's
+   * session. Two terminals in one folder that both have no id stay ambiguous:
+   * the caller drops a match two close spawns could share
    * (`SessionIdManager.folderMatchConflict`), and the output anchors
    * (`Session: <id>` on a resume, `kimi -r <id>` at exit) cover what that leaves
    * with no id. The CLI records `process.cwd()`, which has symlinks resolved, so
@@ -60,19 +77,55 @@ export class KimiSessionHistoryParser {
     spawnedAt: Date;
     cwd: string;
     cliTarget?: StoredCliTarget | null;
+    /** For tests. Without it the ceiling and `shouldContinue` end the poll. */
     maxAttempts?: number;
+    shouldContinue?: () => boolean;
+    claimedSessionIds?: () => ReadonlySet<string>;
   }): Promise<string | null> {
     const place = placeFromStored(options.cliTarget);
     if (place?.kind === 'ssh') return null;
-    const floorMs = options.spawnedAt.getTime() - 5_000;
-    const cliWorkDirs = place ? [cliPathForTarget(options.cwd, place)] : hostWorkDirSpellings(options.cwd);
-    const maxAttempts = options.maxAttempts ?? 90;
+    const spawnedAtMs = options.spawnedAt.getTime();
+    const floorMs = spawnedAtMs - SPAWN_CLOCK_SLACK_MS;
+    const cliWorkDirs = cliWorkDirsOf(options.cwd, place);
+    const maxAttempts = options.maxAttempts ?? Infinity;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const found = newestSessionSince(cliWorkDirs, floorMs, place);
+      const found = newestSessionSince(cliWorkDirs, floorMs, place, options.claimedSessionIds?.());
       if (found) return found;
-      await sleep(1000);
+      const elapsedMs = Date.now() - spawnedAtMs;
+      const delayMs = elapsedMs < FAST_POLL_SPAN_MS ? FAST_POLL_INTERVAL_MS : SLOW_POLL_INTERVAL_MS;
+      if (elapsedMs + delayMs >= SCAN_CEILING_MS) return null;
+      await sleep(delayMs);
+      if (options.shouldContinue && !options.shouldContinue()) return null;
     }
     return null;
+  }
+
+  /**
+   * Whether the index holds a session this spawn made, for the session-id
+   * report only: `absent` says this session has no conversation on disk, which
+   * text typed into the TUI and never sent leaves (Kimi makes the session at
+   * the first message). A fixed word, never a path.
+   *
+   * With `spawnedAt`, `present` needs a session of this working directory whose
+   * folder was made at or after the spawn (with the capture's slack) and whose
+   * id is not in `claimedSessionIds`, an id another session of this run holds.
+   * The match has no upper bound, because the first message can come minutes
+   * after the spawn. A sibling whose id nobody captured still reads as this
+   * session's, which only moves the answer toward `present`, the side that
+   * reports. A missing index is `absent`, an index that cannot be read is
+   * `unknown`, and so is a session on an SSH host, whose index is not on this
+   * computer. Without `spawnedAt` it is the file check.
+   */
+  static async storeEvidence(options: SessionIdStoreEvidenceOptions): Promise<SessionIdStoreEvidence> {
+    const place = placeFromStored(options.cliTarget ?? null);
+    if (place?.kind === 'ssh') return 'unknown';
+    // `readKimiSessionIndex` answers an empty list for a missing file and a failed read alike, so
+    // the file check is what tells them apart.
+    const file = await pathStoreEvidence(kimiSessionIndexPath(place), 'file');
+    if (file !== 'present' || !options.spawnedAt) return file;
+    const floorMs = options.spawnedAt.getTime() - SPAWN_CLOCK_SLACK_MS;
+    const found = newestSessionSince(cliWorkDirsOf(options.cwd, place), floorMs, place, options.claimedSessionIds);
+    return found ? 'present' : 'absent';
   }
 
   static parse(content: string, mode: 'full' | 'append'): SessionHistoryParseResult {
@@ -110,6 +163,28 @@ export function locateKimiWireFile(agentSessionId: string, place: CliPlace | nul
   }
 }
 
+/** Slack below the spawn time for a session folder's creation, for clock skew. */
+const SPAWN_CLOCK_SLACK_MS = 5_000;
+/**
+ * When the scan gives up, measured from the spawn. Matches
+ * `SessionIdManager.CAPTURE_CEILING_MS`, past which the manager reports the
+ * session as never captured. The manager's `shouldContinue` stays true for as
+ * long as the row exists with no id, so without this a terminal left open all
+ * day would poll all day. Past it the exit hint can still carry the id. The
+ * scan never sleeps past it, so its last read lands just inside the ceiling and
+ * the report built at the ceiling reads `fs_scan=empty`, not `pending`.
+ */
+const SCAN_CEILING_MS = 5 * 60_000;
+/** The span after the spawn polled once a second, which a prompt typed at once lands in. */
+const FAST_POLL_SPAN_MS = 90_000;
+const FAST_POLL_INTERVAL_MS = 1_000;
+const SLOW_POLL_INTERVAL_MS = 5_000;
+
+/** The working directory as the CLI spells it: the target's path, or both host spellings. */
+function cliWorkDirsOf(cwd: string, place: CliPlace | null): string[] {
+  return place ? [cliPathForTarget(cwd, place)] : hostWorkDirSpellings(cwd);
+}
+
 /** A cwd as the host spells it, and with its symlinks resolved when that differs. */
 function hostWorkDirSpellings(cwd: string): string[] {
   try {
@@ -119,10 +194,20 @@ function hostWorkDirSpellings(cwd: string): string[] {
   }
 }
 
-function newestSessionSince(cliWorkDirs: readonly string[], floorMs: number, place: CliPlace | null): string | null {
+/**
+ * The newest session of the working directory whose folder was made at or
+ * after `floorMs`, passing over the ids in `skip` (claimed by other sessions).
+ */
+function newestSessionSince(
+  cliWorkDirs: readonly string[],
+  floorMs: number,
+  place: CliPlace | null,
+  skip?: ReadonlySet<string>,
+): string | null {
   const candidates = kimiSessionsForWorkDir(cliWorkDirs, place);
   for (let index = candidates.length - 1; index >= 0; index -= 1) {
     const candidate = candidates[index];
+    if (skip?.has(candidate.sessionId)) continue;
     let createdAtMs: number;
     try {
       const stat = fs.statSync(candidate.sessionDir);
