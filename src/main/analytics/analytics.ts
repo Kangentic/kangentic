@@ -1,5 +1,6 @@
 import { app, net } from 'electron';
 import { initialize as aptabaseInit, trackEvent as aptabaseTrack } from '@aptabase/electron/main';
+import { UmamiClient, buildUmamiUserAgent, postToUmami, resolveUmamiUrl, type UmamiSendBody } from './umami';
 
 /**
  * The production app key. `KANGENTIC_APTABASE_APP_KEY` overrides it so a local
@@ -20,9 +21,9 @@ function resolveAppKey(): string {
 
 let enabled = false;
 
-/** The anonymous client id (see setAnalyticsClientId). Attached explicitly to
- *  the three install-counting events, not merged into every event - see
- *  getAnalyticsClientId. */
+/** The anonymous client id (see setAnalyticsClientId). Aptabase gets it on
+ *  the three install-counting events only; Umami gets it on every event as its
+ *  visitor id. */
 let analyticsClientId: string | undefined;
 
 /**
@@ -35,12 +36,43 @@ let analyticsClientId: string | undefined;
  * into "N installs reached this step" at negligible cost because each fires
  * at most once per install for all time. Aptabase's own identity model
  * rotates daily and cannot do this. It is deliberately NOT merged into every
- * event, to avoid inflating high-cardinality string-prop volume on events
- * (like app_heartbeat or the daily feature_used) where it adds no
- * install-counting value.
+ * Aptabase event, to avoid inflating high-cardinality string-prop volume on
+ * events (like app_heartbeat or the daily feature_used) where it adds no
+ * install-counting value. Umami is different: its client sends the id as the
+ * distinct `id` of every payload, never as a property (umami.ts).
  */
 export function setAnalyticsClientId(clientId: string): void {
   analyticsClientId = clientId;
+  if (enabled) startUmami(clientId);
+}
+
+/**
+ * The second destination while the move off Aptabase runs: our own Umami
+ * server (umami.ts). Every event goes to both. Umami's visitor is the install,
+ * so its client holds events until the install id is known, and Electron's
+ * `net` needs the app ready, so it starts on whichever comes last.
+ */
+let umamiClient: UmamiClient | null = null;
+let umamiStarted = false;
+
+/** Where the client's bodies go. A no-op until startUmami points it at the
+ *  server, which it does before start() flushes the queue through it. */
+let sendUmamiBody: (body: UmamiSendBody) => void = () => {};
+
+function startUmami(clientId: string): void {
+  if (!umamiClient || umamiStarted) return;
+  umamiStarted = true;
+  const client = umamiClient;
+  const serverUrl = resolveUmamiUrl();
+  app.whenReady().then(
+    () => {
+      const userAgent = buildUmamiUserAgent(process.platform, process.arch, process.versions.chrome ?? '0');
+      // Set the sender before start(), because start() flushes the queue through it.
+      sendUmamiBody = (body) => postToUmami(serverUrl, userAgent, body);
+      client.start({ clientId, version: app.getVersion(), language: app.getLocale() || 'en-US' });
+    },
+    () => {}, // report-ok: whenReady never rejects; a quit before ready leaves nothing to send
+  );
 }
 
 /** Read back the anonymous client id set by setAnalyticsClientId. */
@@ -169,6 +201,8 @@ export function initAnalytics(): void {
     responseGuardInstalled = true;
   }
 
+  umamiClient = new UmamiClient({ send: (body) => sendUmamiBody(body) });
+
   // Fire-and-forget: the SDK internally queues any trackEvent calls
   // made before initialization completes, then flushes them once ready.
   aptabaseInit(appKey).catch((error) => {
@@ -178,15 +212,16 @@ export function initAnalytics(): void {
 }
 
 /**
- * Track an anonymous event. No-op if analytics is disabled.
- * Events sent before the SDK finishes initializing are queued
- * internally by the SDK and flushed once ready.
+ * Track an event, to Aptabase and to our Umami server. No-op if analytics is
+ * disabled. Events sent before either is ready are queued (Aptabase's SDK
+ * internally, Umami's client until the install id resolves) and flushed then.
  */
 export function trackEvent(eventName: string, props?: Record<string, string | number | boolean>): void {
   if (!enabled) return;
   aptabaseTrack(eventName, props ?? {}).catch(() => {
     // Silently ignore tracking failures -- analytics should never disrupt the app
   });
+  umamiClient?.track(eventName, props);
 }
 
 /**

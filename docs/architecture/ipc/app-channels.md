@@ -178,10 +178,11 @@ Detach a registered UI surface (`stats` for usage stats, `changes` for git chang
 | `popOut:listOpen` | invoke | List the instance keys of every currently-open pop-out window |
 | `popOut:changed` | on | Event: the set of open pop-out windows changed; pushed to the main window only. Handled by `renderer/pop-out/pop-out-changed.ts`, which mirrors the set into `pop-out-store.ts` (so in-app triggers - app rail, title bar, headers - flip between "open" and "focus") and then applies the effects a window OPENING or CLOSING implies: a closed `changes` window leaves its task's inline Changes panel CLOSED rather than reclaiming the split; a `command-terminal` window opening hides that project's in-app panel, and closing it arms the pending-open flag so the panel comes back, but only while that project is current and still has a Command Terminal running. Those effects hang off this push and NOT off `pop-out-store.setOpen()`, which `popOut:listOpen` also drives on mount and on every HMR re-sync; `browser` masks its pane the same way but deliberately still reclaims on close |
 
-## Analytics (2 channels)
+## Analytics (3 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `analytics:trackRendererError` | send | Report a renderer-side error to main, with a `RendererErrorContext` (`boundary`, `panel?`) saying where it came from. See [Error reporting (Sentry)](../../telemetry/error-reporting.md). |
+| `analytics:getClientId` | invoke | The anonymous install id analytics events carry, or null before startup resolves it; Settings > Privacy shows it with a Copy button. See [Usage analytics](../../telemetry/usage-analytics.md). |
 | `analytics:trackFeatureUsed` | send | Report one use of a curated adoption feature; main re-validates against `ANALYTICS_FEATURES` and dedups to once per feature per day. See [Usage analytics](../../telemetry/usage-analytics.md). |
 
 ## App (2 channels)

@@ -383,10 +383,6 @@ msgstr "Animations"
 msgid "Anonymous analytics and data collection policy"
 msgstr "Anonymous analytics and data collection policy"
 
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Anonymous analytics only. No personal data collected."
-msgstr "Anonymous analytics only. No personal data collected."
-
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 msgid "API key (optional)"
 msgstr "API key (optional)"
@@ -400,8 +396,8 @@ msgid "App icon badge"
 msgstr "App icon badge"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "App launches, platform, and architecture"
-msgstr "App launches, platform, and architecture"
+msgid "App launches, operating system and version, architecture, and app language"
+msgstr "App launches, operating system and version, architecture, and app language"
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 msgid "Appearance"
@@ -845,6 +841,10 @@ msgstr "Copy \"{loginCommand}\" to clipboard"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Copy files"
 msgstr "Copy files"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Copy install id"
+msgstr "Copy install id"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Copy pairing link"
@@ -1494,6 +1494,10 @@ msgstr "Inspection bridge"
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Install an agent that signs in, and its accounts show here."
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Install id"
+msgstr "Install id"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Install new versions on their own while no agent is working."
@@ -2196,6 +2200,10 @@ msgstr "Push-to-talk and the other dictation keys."
 msgid "Questions"
 msgstr "Questions"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Quote it to ask us to delete your data."
+msgstr "Quote it to ask us to delete your data."
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Rate limits"
 msgstr "Rate limits"
@@ -2539,8 +2547,8 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "Sessions at 100% continue on the next account in the list."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping anonymous analytics."
-msgstr "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping anonymous analytics."
+msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
+msgstr "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 msgid "Setting not saved"
@@ -3105,12 +3113,16 @@ msgid "Usage"
 msgstr "Usage"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage analytics are powered by Aptabase, a privacy-first platform. No cookies. IP addresses are used for geographic lookup only, then discarded. A single anonymous, non-reversible install id counts unique installs; it contains no personal data. GDPR-compliant by design."
-msgstr "Usage analytics are powered by Aptabase, a privacy-first platform. No cookies. IP addresses are used for geographic lookup only, then discarded. A single anonymous, non-reversible install id counts unique installs; it contains no personal data. GDPR-compliant by design."
+msgid "Usage analytics go to Aptabase and to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
+msgstr "Usage analytics go to Aptabase and to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Usage bar and percentage"
 msgstr "Usage bar and percentage"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Usage counts with an anonymous install id. Never your content."
+msgstr "Usage counts with an anonymous install id. Never your content."
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Use {TERMINAL_FONT_SIZE_MIN} to {TERMINAL_FONT_SIZE_MAX}."
@@ -3141,8 +3153,8 @@ msgid "Username"
 msgstr "Username"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usernames, emails, or any personally identifiable information"
-msgstr "Usernames, emails, or any personally identifiable information"
+msgid "Usernames, emails, or account names"
+msgstr "Usernames, emails, or account names"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Vector search is unavailable - showing keyword matches. ({vecError})"

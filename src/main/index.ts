@@ -53,6 +53,7 @@ import { beginBoot, disposeBootSettle, noteWindowLoaded, trackBootWork, whenBoot
 import { isBenignStreamWriteError } from './diagnostics/benign-stream-error';
 const windowConfigManager = new ConfigManager();
 import { initAnalytics, trackEvent, sanitizeErrorMessage, shouldEmitHeartbeat, setAnalyticsClientId, HEARTBEAT_INTERVAL_MS } from './analytics/analytics';
+import { readOperatingSystemProps } from './analytics/os-props';
 import { initErrorReporting, isErrorReportingActive, reportDescriptorTableHigh, reportHandledError, reportHostMemoryCensus, setErrorReportingUser, setHostMemoryContext } from './analytics/error-reporting';
 import { classifyTaskAcrossOpenProjects, createHostMemoryCensus, registeredHostMemoryCensusRequester, reportHostMemoryCensusFailure, setOnDemandHostMemoryCensus } from './diagnostics/host-memory-census';
 import { crashNoticeHolder } from './analytics/crash-notice';
@@ -2649,6 +2650,7 @@ app.whenReady().then(async () => {
     arch: process.arch,
     clientId,
     ...previousRunProps,
+    ...(await readOperatingSystemProps()),
   });
   // Once per run: which global settings differ from their defaults. Reads the
   // global config only, never a project's overrides, since there may be no

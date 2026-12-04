@@ -406,10 +406,6 @@ msgstr "動畫"
 msgid "Anonymous analytics and data collection policy"
 msgstr "匿名分析與資料收集政策"
 
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Anonymous analytics only. No personal data collected."
-msgstr "僅收集匿名分析資料，不收集個人資料。"
-
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 msgid "API key (optional)"
 msgstr "API 金鑰（選用）"
@@ -424,8 +420,8 @@ msgid "App icon badge"
 msgstr "應用程式圖示徽章"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "App launches, platform, and architecture"
-msgstr "應用程式啟動、平台與架構"
+msgid "App launches, operating system and version, architecture, and app language"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 msgid "Appearance"
@@ -881,6 +877,10 @@ msgstr "將「{loginCommand}」複製到剪貼簿"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Copy files"
 msgstr "複製檔案"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Copy install id"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Copy pairing link"
@@ -1557,6 +1557,10 @@ msgstr "檢查橋接"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "安裝需要登入的代理程式後，其帳戶會顯示於此。"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Install id"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2298,6 +2302,10 @@ msgstr "按住說話及其他聽寫按鍵。"
 msgid "Questions"
 msgstr "問題"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Quote it to ask us to delete your data."
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Rate limits"
 msgstr "速率限制"
@@ -2653,8 +2661,8 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "用量達 100% 的工作階段會改用清單中的下一個帳戶。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping anonymous analytics."
-msgstr "將 <0>KANGENTIC_TELEMETRY=0</0> 設為環境變數，即可停用所有遙測（分析與錯誤報告）。設定 <1>KANGENTIC_ERROR_REPORTING=0</1> 則只停用錯誤報告，保留匿名分析。"
+msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
+msgstr ""
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 msgid "Setting not saved"
@@ -3259,12 +3267,16 @@ msgid "Usage"
 msgstr "使用量"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage analytics are powered by Aptabase, a privacy-first platform. No cookies. IP addresses are used for geographic lookup only, then discarded. A single anonymous, non-reversible install id counts unique installs; it contains no personal data. GDPR-compliant by design."
-msgstr "使用分析由隱私優先的平台 Aptabase 提供。不使用 Cookie。IP 位址僅用於地理位置查詢，之後即丟棄。單一匿名且不可逆的安裝 ID 用於統計不重複安裝數，不含任何個人資料。設計上即符合 GDPR。"
+msgid "Usage analytics go to Aptabase and to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Usage bar and percentage"
 msgstr "使用量長條與百分比"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Usage counts with an anonymous install id. Never your content."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Use {TERMINAL_FONT_SIZE_MIN} to {TERMINAL_FONT_SIZE_MAX}."
@@ -3298,8 +3310,8 @@ msgid "Username"
 msgstr "使用者名稱"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usernames, emails, or any personally identifiable information"
-msgstr "使用者名稱、電子郵件或任何個人識別資訊"
+msgid "Usernames, emails, or account names"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Vector search is unavailable - showing keyword matches. ({vecError})"

@@ -99,6 +99,70 @@ test.describe('Settings Panel', () => {
     await closeSettings();
   });
 
+  // The install id is what a user quotes to ask for their analytics data to be
+  // deleted, so the Privacy tab has to show main's id (the mock's fixed one).
+  test('shows the install id on the Privacy tab', async () => {
+    await openSettings();
+    await page.getByRole('button', { name: 'Privacy' }).click();
+    await expect(page.getByTestId('privacy-install-id')).toHaveText('3f9a6c2e8b1d4f7a9e0c5b2d6a8f1e4c7b0d3a5e9f2c8b1d6e4a7f0c3b5d9e2a');
+    await expect(page.getByTestId('privacy-install-id-copy')).toBeVisible();
+    await closeSettings();
+  });
+
+  // Main has no id until analytics resolves it at startup; the tile must show
+  // nothing then, not an empty code box with a Copy button.
+  test('hides the install tile on the Privacy tab while main has no id', async () => {
+    await page.evaluate(() => {
+      (window as unknown as { __mockAnalyticsClientId: string | null }).__mockAnalyticsClientId = null;
+    });
+    try {
+      await openSettings();
+      await page.getByRole('button', { name: 'Privacy' }).click();
+      // Anchor on a sibling tile so the absence is read after the tab mounted.
+      await expect(page.getByTestId('settings-panel')).toContainText('Privacy');
+      await expect(page.getByTestId('privacy-install-id')).toHaveCount(0);
+      await expect(page.getByTestId('privacy-install-id-copy')).toHaveCount(0);
+      await closeSettings();
+    } finally {
+      await page.evaluate(() => {
+        delete (window as unknown as { __mockAnalyticsClientId?: string | null }).__mockAnalyticsClientId;
+      });
+    }
+  });
+
+  test('copy button writes the install id to the clipboard and shows a check', async () => {
+    await page.evaluate(() => {
+      const holder = window as unknown as { __copiedValue?: string };
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: (text: string) => {
+            holder.__copiedValue = text;
+            return Promise.resolve();
+          },
+        },
+      });
+    });
+    try {
+      await openSettings();
+      await page.getByRole('button', { name: 'Privacy' }).click();
+      const displayedId = (await page.getByTestId('privacy-install-id').textContent()) ?? '';
+      expect(displayedId).not.toBe('');
+      const copyButton = page.getByTestId('privacy-install-id-copy');
+      await expect(copyButton.locator('svg.lucide-check')).toHaveCount(0);
+      await copyButton.click();
+      await expect(copyButton.locator('svg.lucide-check')).toBeVisible();
+      expect(await page.evaluate(() => (window as unknown as { __copiedValue?: string }).__copiedValue)).toBe(displayedId);
+      await closeSettings();
+    } finally {
+      await page.evaluate(() => {
+        delete (window as unknown as { __copiedValue?: string }).__copiedValue;
+        // Drop the own-property stub so the prototype's clipboard is visible again.
+        delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+      });
+    }
+  });
+
   test('shows Agent section with CLI Path', async () => {
     await openSettings();
     await page.getByRole('button', { name: 'Agent', exact: true }).click();

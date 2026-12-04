@@ -7,6 +7,7 @@ import type { ProjectOpenByPathOverrides, RendererErrorContext, Session } from '
 import {
   trackEvent,
   sanitizeErrorMessage,
+  getAnalyticsClientId,
   MAX_ANALYTICS_STRING_LENGTH,
 } from '../analytics/analytics';
 import { trackFeatureUsed, isKnownAnalyticsFeature } from '../analytics/usage';
@@ -672,6 +673,10 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
     if (typeof feature !== 'string' || !isKnownAnalyticsFeature(feature)) return;
     trackFeatureUsed(feature);
   });
+
+  // The install id Settings > Privacy shows, so a user can quote it to ask for
+  // their data to be deleted. Null until startup resolves it.
+  ipcMain.handle(IPC.ANALYTICS_GET_CLIENT_ID, () => getAnalyticsClientId() ?? null);
 }
 
 // Thin wrappers -- same signatures as before, zero changes in index.ts

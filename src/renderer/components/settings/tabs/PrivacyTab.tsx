@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { ChartColumn, HardDrive, Mail, ToggleLeft } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChartColumn, Check, Copy, HardDrive, Mail, ToggleLeft } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { SettingsCard, CardTile } from '../settings-card';
 import { SETTING_LABEL_CLASS } from '../../SettingText';
@@ -12,6 +12,68 @@ function TileHeading({ children }: { children: ReactNode }) {
   return <div className={`${SETTING_LABEL_CLASS} mb-1.5`}>{children}</div>;
 }
 
+/**
+ * The anonymous install id analytics events carry, with a Copy button, so a user
+ * can quote it when asking for their data to be deleted. The check beside the
+ * button is the confirmation, so a copy raises no toast. Shows nothing while
+ * main has no id yet (analytics resolves it at startup).
+ */
+function InstallIdTile() {
+  const { t } = useLingui();
+  const [clientId, setClientId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    window.electronAPI.analytics.getClientId().then(
+      (installId) => {
+        if (!cancelled) setClientId(installId);
+      },
+      // report-ok: the IPC wrap in main reports a failed handler; the tile then stays empty.
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  if (!clientId) return null;
+  return (
+    <CardTile>
+      <TileHeading><Trans>Install id</Trans></TileHeading>
+      <div className="flex items-center gap-2">
+        <code className="font-mono text-xs text-fg-secondary select-text" data-testid="privacy-install-id">
+          {clientId}
+        </code>
+        <button
+          type="button"
+          data-testid="privacy-install-id-copy"
+          aria-label={t`Copy install id`}
+          onClick={() => {
+            navigator.clipboard.writeText(clientId).then(
+              () => setCopied(true),
+              // report-ok: the OS refused the clipboard write, and the button shows no check.
+              (error: unknown) => console.warn('[privacy] install id copy failed:', error),
+            );
+          }}
+          className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg cursor-pointer"
+        >
+          {copied ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-fg-muted">
+        <Trans>Quote it to ask us to delete your data.</Trans>
+      </p>
+    </CardTile>
+  );
+}
+
 export function PrivacyTab() {
   const { t } = useLingui();
   return (
@@ -19,13 +81,13 @@ export function PrivacyTab() {
       <SettingsCard
         icon={<ChartColumn size={16} />}
         label={t`Analytics`}
-        description={t`Anonymous analytics only. No personal data collected.`}
+        description={t`Usage counts with an anonymous install id. Never your content.`}
         searchIds={['privacy.info']}
       >
         <CardTile>
           <TileHeading><Trans>What we collect</Trans></TileHeading>
           <ul className="list-disc pl-4 text-sm text-fg-muted space-y-1">
-            <li><Trans>App launches, platform, and architecture</Trans></li>
+            <li><Trans>App launches, operating system and version, architecture, and app language</Trans></li>
             <li><Trans>App crashes and errors (stack traces with machine-specific paths removed from app code)</Trans></li>
             <li><Trans>For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error&apos;s own text)</Trans></li>
             <li><Trans>For a failed git step, fixed codes for what git refused and the reason the system gave (never git&apos;s own text)</Trans></li>
@@ -50,17 +112,17 @@ export function PrivacyTab() {
           <ul className="list-disc pl-4 text-sm text-fg-muted space-y-1">
             <li><Trans>Task titles, descriptions, or any user-generated content</Trans></li>
             <li><Trans>File paths, project names, or code</Trans></li>
-            <li><Trans>Usernames, emails, or any personally identifiable information</Trans></li>
+            <li><Trans>Usernames, emails, or account names</Trans></li>
           </ul>
         </CardTile>
         <CardTile className="space-y-2">
           <TileHeading><Trans>How it works</Trans></TileHeading>
           <p className="text-sm text-fg-muted leading-relaxed">
             <Trans>
-              Usage analytics are powered by Aptabase, a privacy-first platform.
-              No cookies. IP addresses are used for geographic lookup only, then
-              discarded. A single anonymous, non-reversible install id counts unique
-              installs; it contains no personal data. GDPR-compliant by design.
+              Usage analytics go to Aptabase and to Kangentic&apos;s own server, which runs
+              Umami, an open-source analytics platform. No cookies. Your IP address gives a
+              country, region and city, and is never stored. An anonymous install id, not linked
+              to your name, email or account, is sent with each event.
             </Trans>
           </p>
           <p className="text-sm text-fg-muted leading-relaxed">
@@ -71,6 +133,7 @@ export function PrivacyTab() {
             </Trans>
           </p>
         </CardTile>
+        <InstallIdTile />
       </SettingsCard>
 
       <SettingsCard
@@ -105,7 +168,7 @@ export function PrivacyTab() {
               Set <code className="font-mono">KANGENTIC_TELEMETRY=0</code> as an environment variable to
               disable all telemetry (analytics and error reporting). Set{' '}
               <code className="font-mono">KANGENTIC_ERROR_REPORTING=0</code> to disable only error
-              reporting while keeping anonymous analytics.
+              reporting while keeping usage analytics.
             </Trans>
           </p>
         </CardTile>
