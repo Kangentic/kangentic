@@ -381,6 +381,28 @@ The minimized pop-out was measured on the same preview with no throttling. `kang
 
 The one 5.7 s call took its capture in 33 ms, so the time fell outside the capture's bound and could not have raised `ScreenshotNotComposited`. A creation-option diff of the pop-out window against the main window found nothing apart. So the hold keeps a minimized pop-out drawing here, and the fail-fast planned for the case where it does not would have broken every capture above. The pop-out shape got no change. Its three events ran on Intel graphics: one install on UHD 620 with the CPU at 100, 2 to 8 h and 8 h+ into the run, with the host's calls answered and the guest's not, and one on "Intel(R) Graphics", Windows build 26100, under a limit below half with both sides answered. These keep reporting, and `gpu_1.name` and `run_uptime` already ride each event, so the next one arrives tagged with what this machine could not test.
 
+*It came back on 0.69.0 on Intel, for a held pane, and for a visible pane at full speed.* Two events on 2026-12-04, both Windows 10.0.26300 with the main window visible and the app unfocused in the background. One was `surface=hidden` (a pane held behind the terminal, decision 46) on Intel UHD 630, with both hold sides settled, a speed limit of 50 to 74 and the app 30 min+ in the background. The other was `surface=pane` on Intel UHD 620, with the host's side settled, the guest's never, the CPU at 100 and the app 1 to 5 min in the background. No Intel machine was available to measure on. Docker cannot stand in. A Windows container has no desktop session and no GPU, and a Linux container is not Windows.
+
+Measured on 2026-12-04 in a `/preview`, Windows 11 build 26300, Electron 45.5.0, NVIDIA RTX 5090 through ANGLE D3D11, with the capture bound raised to 30 s and each side's first settle logged. The task window was open with its pane on the same task, and another window covered the app, so Kangentic's renderer read `hidden` and unfocused while the window stayed visible and not minimized. Efficiency mode was set on the guest, renderer and GPU processes as in the 2026-12-01 run. Five captures per row unless noted, every one with the hold armed and both sides settled:
+
+| Pane | Page | Covered for | Throttled | Captures | Capture | Speed limit (%) |
+|---|---|---|---|---|---|---|
+| Held | repainting | about 3 min | none | 5 of 5 | 27 to 50 ms | 50 to 74, then 75 to 99 |
+| Held | static | about 3 min | none | 5 of 5 | 27 to 35 ms | 75 to 99 |
+| Held | static | about 3 min | guest, renderer, GPU | 5 of 5 | 28 to 37 ms | |
+| Held | repainting | about 3 min | guest, renderer, GPU | 5 of 5 | 28 to 40 ms | |
+| Showing | repainting | about 3 min | guest, renderer, GPU | 5 of 5 | 34 to 66 ms | 50 to 74 |
+| Held, the preview's own agent | repainting | 33 min | none | 1 of 1 | 75 ms | 50 to 74 |
+| Held | repainting | 33 min | none | 5 of 5 | 31 to 47 ms | 50 to 74 |
+| Held | repainting | 33 min | guest, renderer, GPU | 5 of 5 | 30 to 45 ms | 50 to 74 |
+| Showing | repainting | 34 min | none | 5 of 5 | 40 to 43 ms | 75 to 99 |
+
+The first settle on either side came within 46 ms. Chromium again lifted the guest's throttle once the hold showed it. The useful number is the speed limit. This machine reports 50 to 74 from `powerMonitor` on its own, the held-pane event's bucket, and every capture under it passed. So that bucket alone does not stop a capture, and `cpu_limited` stays at a limit below half.
+
+A throwaway `windows-latest` run measured what a VM could. It had no GPU: Chromium read "Microsoft Basic Render Driver" with `gpu_compositing: disabled_software`. A held pane captured 36 of 36 in 4 to 21 ms there, at full speed and with the VM's processor maximum set to 40% by `powercfg`. Neither leg reached a background state, though. A second window over the app left Kangentic `visible` and focused, and `powerMonitor` reported no speed limit at all, so the powercfg leg proved nothing about a limit. Rows past the first minute all answered `no-pane-open`, most likely because the mock agent's session ended and took its pane with it. That is the probe, not a capture failure, and the cause was not confirmed.
+
+Not measured: an app visible but unfocused for 1 to 5 min without a cover, because placing the window on the owner's screen was not mine to do, and the two other held shapes, a pane under the edit form and a Command Terminal pane. Nothing here reproduced either event, and no code changed. Counting these shapes like `cpu_limited` was the alternative. It would hide the only signal from the Intel machines where it fails, and 50 to 74 is now known not to cause it on its own. They keep reporting with `gpu_1.name`, `run_uptime`, `host_hold` and `guest_hold`.
+
 ## 45. Annotations are layers drawn into the page, saved as they are made
 
 Task #1042. A user who saw five problems on a page made five round trips to the agent, because Inspect held one pick and Draw one set of strokes under one note. The design was signed off on a canvas over several rounds of review; these are the parts that constrain the code.
