@@ -25,6 +25,7 @@ vi.mock('electron', () => ({
 const service = vi.hoisted(() => ({
   pauseWorkflow: vi.fn(),
   resumeWorkflow: vi.fn(),
+  startWorkflow: vi.fn(),
   deleteWorkflow: vi.fn(),
   deleteNeverStartedTasks: vi.fn(),
 }));
@@ -34,7 +35,7 @@ vi.mock('../../src/main/workflows/workflow-service', () => ({
   pauseWorkflow: service.pauseWorkflow,
   renameWorkflow: vi.fn(),
   resumeWorkflow: service.resumeWorkflow,
-  startWorkflow: vi.fn(),
+  startWorkflow: service.startWorkflow,
   WorkflowRequestError: class WorkflowRequestError extends Error {},
 }));
 
@@ -110,6 +111,16 @@ describe('Workflows view Pause and Resume channels', () => {
     const expected: WorkflowResumeReport = { resumed: 1, started: 2, alreadyRunning: 3, failed };
     expect(response).toStrictEqual(expected);
     expect(response).not.toHaveProperty('workflow');
+  });
+
+  it('WORKFLOW_START answers with the counted-finished list alone, not the whole workflow', async () => {
+    const countedFinished = [{ projectId: 'proj-2', taskId: 't-7', displayId: 7 }];
+    service.startWorkflow.mockResolvedValue({ workflow, linkCount: 2, taskCount: 3, countedFinished });
+
+    const response = await findHandler(IPC.WORKFLOW_START)({}, 'proj-1', 'wf-1');
+
+    expect(service.startWorkflow).toHaveBeenCalledWith(context, 'proj-1', 'wf-1');
+    expect(response).toStrictEqual({ countedFinished });
   });
 
   it('a refusal from the service rejects the channel with its own error, so the view can show the sentence', async () => {
