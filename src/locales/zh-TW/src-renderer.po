@@ -451,6 +451,11 @@ msgstr "基礎分支未重新整理"
 msgid "blocked"
 msgstr "受阻"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Blocked"
+msgstr ""
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "Can't move To Do"
 msgstr "無法移動待辦"
@@ -463,6 +468,11 @@ msgstr "注意"
 #: src/renderer/App.tsx
 msgid "Change not saved to disk"
 msgstr "變更未儲存至磁碟"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Checks"
+msgstr ""
 
 #: src/renderer/lib/pr-state.ts
 msgid "checks failing"
@@ -513,6 +523,11 @@ msgstr "關閉視窗"
 msgid "closed"
 msgstr "已關閉"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Closed"
+msgstr ""
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Closing now will discard your unsaved edits to this task."
 msgstr "現在關閉將捨棄你對此任務未儲存的編輯。"
@@ -540,6 +555,11 @@ msgstr "命令終端機"
 #: src/renderer/lib/pr-state.ts
 msgid "conflicts"
 msgstr "有衝突"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Conflicts"
+msgstr ""
 
 #: src/renderer/App.tsx
 msgid "Conversation moved"
@@ -848,6 +868,11 @@ msgstr "已下載"
 msgid "draft"
 msgstr "草稿"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Draft"
+msgstr ""
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "Drag failed"
 msgstr "拖曳失敗"
@@ -1069,6 +1094,11 @@ msgstr "截至上次重新整理 PR 時，合併與基底分支有衝突"
 msgid "merged"
 msgstr "已合併"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Merged"
+msgstr ""
+
 #: src/renderer/hooks/useDictation.ts
 msgid "Microphone access was denied. Enable it in your OS settings."
 msgstr "麥克風存取遭到拒絕。請在作業系統設定中開啟。"
@@ -1208,6 +1238,11 @@ msgstr "舊版本"
 msgid "open"
 msgstr "開啟"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Open"
+msgstr ""
+
 #: src/renderer/hooks/useCommandBar.ts
 msgid "Open a project first."
 msgstr "請先開啟專案。"
@@ -1318,6 +1353,11 @@ msgstr "提取要求"
 msgid "queued"
 msgstr "已排入佇列"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Queued"
+msgstr ""
+
 #: src/renderer/App.tsx
 msgid "Ran again"
 msgstr "已再次執行"
@@ -1333,6 +1373,11 @@ msgstr "曾在工作樹中執行。"
 #: src/renderer/lib/pr-state.ts
 msgid "ready"
 msgstr "就緒"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Ready"
+msgstr ""
 
 #: src/renderer/lib/pr-state.ts
 msgid "Ready to merge as of the last PR refresh"
@@ -1396,6 +1441,11 @@ msgstr "再次執行"
 #: src/renderer/lib/pr-state.ts
 msgid "running"
 msgstr "執行中"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Running"
+msgstr ""
 
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy

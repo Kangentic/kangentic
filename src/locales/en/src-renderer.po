@@ -429,6 +429,11 @@ msgstr "Base branch not refreshed"
 msgid "blocked"
 msgstr "blocked"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Blocked"
+msgstr "Blocked"
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "Can't move To Do"
 msgstr "Can't move To Do"
@@ -441,6 +446,11 @@ msgstr "Caution"
 #: src/renderer/App.tsx
 msgid "Change not saved to disk"
 msgstr "Change not saved to disk"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Checks"
+msgstr "Checks"
 
 #: src/renderer/lib/pr-state.ts
 msgid "checks failing"
@@ -491,6 +501,11 @@ msgstr "Close window"
 msgid "closed"
 msgstr "closed"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Closed"
+msgstr "Closed"
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Closing now will discard your unsaved edits to this task."
 msgstr "Closing now will discard your unsaved edits to this task."
@@ -518,6 +533,11 @@ msgstr "Command terminal"
 #: src/renderer/lib/pr-state.ts
 msgid "conflicts"
 msgstr "conflicts"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Conflicts"
+msgstr "Conflicts"
 
 #: src/renderer/App.tsx
 msgid "Conversation moved"
@@ -819,6 +839,11 @@ msgstr "Downloaded"
 msgid "draft"
 msgstr "draft"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Draft"
+msgstr "Draft"
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "Drag failed"
 msgstr "Drag failed"
@@ -1036,6 +1061,11 @@ msgstr "Merge conflicts with the base branch as of the last PR refresh"
 msgid "merged"
 msgstr "merged"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Merged"
+msgstr "Merged"
+
 #: src/renderer/hooks/useDictation.ts
 msgid "Microphone access was denied. Enable it in your OS settings."
 msgstr "Microphone access was denied. Enable it in your OS settings."
@@ -1174,6 +1204,11 @@ msgstr "Older versions"
 msgid "open"
 msgstr "open"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Open"
+msgstr "Open"
+
 #: src/renderer/hooks/useCommandBar.ts
 msgid "Open a project first."
 msgstr "Open a project first."
@@ -1282,6 +1317,11 @@ msgstr "Pull request"
 msgid "queued"
 msgstr "queued"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Queued"
+msgstr "Queued"
+
 #: src/renderer/App.tsx
 msgid "Ran again"
 msgstr "Ran again"
@@ -1297,6 +1337,11 @@ msgstr "Ran in the worktree."
 #: src/renderer/lib/pr-state.ts
 msgid "ready"
 msgstr "ready"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Ready"
+msgstr "Ready"
 
 #: src/renderer/lib/pr-state.ts
 msgid "Ready to merge as of the last PR refresh"
@@ -1359,6 +1404,11 @@ msgstr "Run again"
 #: src/renderer/lib/pr-state.ts
 msgid "running"
 msgstr "running"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Running"
+msgstr "Running"
 
 #: src/renderer/lib/account-toasts.ts
 msgid "Running {agentName} sessions move to {accountName}."

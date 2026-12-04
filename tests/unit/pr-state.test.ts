@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { prStatePresentation, prPillPresentation, prMergeReadinessTooltip } from '../../src/renderer/lib/pr-state';
+import { prStatePresentation, prPillPresentation, prCardPresentation, prMergeReadinessTooltip } from '../../src/renderer/lib/pr-state';
 import { PR_MERGE_READINESS_VALUES } from '../../src/shared/types';
 import type { PRMergeReadiness, PRState } from '../../src/shared/types';
 
@@ -291,5 +291,65 @@ describe('prPillPresentation', () => {
     expect(prPillPresentation('open', 'conflicting').glyph).not.toBe(prPillPresentation('open', 'failing').glyph);
     expect(prPillPresentation('open', 'failing').toneClass).toBe(prPillPresentation('open', 'conflicting').toneClass);
     expect(prPillPresentation(null).toneClass).toBe(prPillPresentation('closed').toneClass);
+  });
+});
+
+/**
+ * The board card's pill (#1330) says the state with an icon after the number
+ * and a word when it fits. Without the word, the only states that may look
+ * alike are the two pairs the design chose to share: a failed check and a
+ * conflict (red X, an agent can fix both) and queued and running (one still
+ * clock). The word tells every state apart.
+ */
+describe('prCardPresentation', () => {
+  const OPEN_VERDICTS = PR_MERGE_READINESS_VALUES.filter((readiness) => readiness !== 'unknown');
+  const CASES: Array<[string, PRState, PRMergeReadiness | null]> = [
+    ...OPEN_VERDICTS.map((readiness): [string, PRState, PRMergeReadiness] => [`open/${readiness}`, 'open', readiness]),
+    ['open', 'open', null],
+    ['draft', 'draft', null],
+    ['merged', 'merged', null],
+    ['closed', 'closed', null],
+  ];
+
+  it('gives every state its own word, one word each', () => {
+    const words = CASES.map(([, state, readiness]) => prCardPresentation(state, readiness).word);
+    for (const word of words) expect(word).toMatch(/^\S+$/);
+    expect(new Set(words).size).toBe(words.length);
+  });
+
+  it('without the word, shares a look only between failing and conflicts, and queued and running', () => {
+    const iconIds = new Map<object | null, number>();
+    const looks = new Map<string, string>();
+    for (const [name, state, readiness] of CASES) {
+      const { glyph, toneClass, stateIcon } = prCardPresentation(state, readiness);
+      for (const icon of [glyph, stateIcon]) if (!iconIds.has(icon)) iconIds.set(icon, iconIds.size);
+      looks.set(name, `${iconIds.get(glyph)}|${iconIds.get(stateIcon)}|${toneClass}`);
+    }
+    expect(looks.get('open/conflicting')).toBe(looks.get('open/failing'));
+    expect(looks.get('open/running')).toBe(looks.get('open/queued'));
+    const distinct = new Set([...looks.entries()]
+      .filter(([name]) => name !== 'open/conflicting' && name !== 'open/running')
+      .map(([, look]) => look));
+    expect(distinct.size).toBe(looks.size - 2);
+  });
+
+  it('keeps the PR glyph for a conflict, where the Monitor pill swaps it', () => {
+    expect(prCardPresentation('open', 'conflicting').glyph).toBe(prCardPresentation('open', 'failing').glyph);
+    expect(prPillPresentation('open', 'conflicting').glyph).not.toBe(prCardPresentation('open', 'conflicting').glyph);
+  });
+
+  it('puts no icon after the number where the lead glyph says the state, or with no verdict', () => {
+    for (const state of ['draft', 'merged', 'closed'] as PRState[]) {
+      expect(prCardPresentation(state, 'failing').stateIcon, state).toBeNull();
+    }
+    expect(prCardPresentation('open', 'unknown').stateIcon).toBeNull();
+    expect(prCardPresentation('open', null).stateIcon).toBeNull();
+  });
+
+  it('draws a PR whose state was never tracked as the plain neutral pill with no word', () => {
+    const untracked = prCardPresentation(null);
+    expect(untracked.word).toBe('');
+    expect(untracked.stateIcon).toBeNull();
+    expect(untracked.toneClass).toBe(prCardPresentation('closed').toneClass);
   });
 });

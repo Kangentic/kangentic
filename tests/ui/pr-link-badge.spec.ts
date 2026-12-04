@@ -13,10 +13,12 @@
  * request section (changes-pull-request-section.spec.ts).
  *
  * The second describe seeds more linked tasks into the Testing lane to pin how
- * merge readiness tints the SAME pill, which draws no state word: `ready` keeps
- * the open green, `blocked` is amber, `conflicts` is red with the conflict
- * glyph, a pending `unknown` keeps plain open, a check in flight is sky with a
- * pulsing edge, and a stale verdict on a merged PR never shows.
+ * merge readiness draws on the SAME card pill (#1330): an icon after the number
+ * and a one-word state, the pill alone on its row so the word fits. `ready` keeps
+ * the open green with a check, `blocked` is amber, `conflicts` keeps the PR
+ * glyph and shares the failed check's red X, a pending `unknown` keeps plain
+ * open, a check in flight is sky with a still clock and no pulse, and a stale
+ * verdict on a merged PR never shows.
  * Each is scoped by `data-task-id`, since the first test locates the Code
  * Review card's pill with no `.first()`.
  */
@@ -180,8 +182,9 @@ test.describe('PR link: state badge and clickable affordance', () => {
     // The card pill shows the number alone, and "PR #287" is its accessible name.
     await expect(prLink).toHaveAccessibleName('PR #287');
 
-    // No state word: the glyph and the open green carry the state.
-    await expect(prLink).toHaveText('#287');
+    // Alone on its row, the pill has room for its state word after the number.
+    await expect(prLink).toHaveAttribute('data-pr-form', 'word');
+    await expect(prLink).toHaveText(/^#287\s*Open$/);
     await expect(prLink).toHaveClass(/text-emerald-400/);
     await expect(prLink).toHaveAttribute('data-pr-state', 'open');
 
@@ -328,60 +331,71 @@ test.describe('PR link: state badge and clickable affordance', () => {
   });
 });
 
-test.describe('PR merge readiness tints the pill', () => {
+test.describe('PR merge readiness on the card pill', () => {
   const pillFor = (taskId: string) =>
     page.locator(`[data-task-id="${taskId}"] [data-testid="task-card-pr-link"]`);
 
-  test('ready keeps the open green, and the tooltip names the caveat after the action', async () => {
+  test('ready keeps the open green with a check, and the tooltip names the caveat after the action', async () => {
     const pill = pillFor('task-readiness-ready');
-    await expect(pill).toHaveText('#301');
+    await expect(pill).toHaveText(/^#301\s*Ready$/);
     await expect(pill).toHaveAccessibleName('PR #301');
     await expect(pill).toHaveClass(/text-emerald-400/);
+    await expect(pill.locator('.lucide-circle-check')).toBeVisible();
     await expect(pill).toHaveAccessibleDescription(/last PR refresh/);
   });
 
   test('blocked is amber', async () => {
     const pill = pillFor('task-readiness-blocked');
     await expect(pill).toHaveClass(/text-amber-400/);
+    await expect(pill).toHaveText(/Blocked$/);
     await expect(pill).toHaveAccessibleDescription(/Merge blocked/);
   });
 
-  test('conflicts is red with the conflict glyph, not the grey closed uses', async () => {
+  test('conflicts keeps the PR glyph and the red X a failed check has, and says Conflicts', async () => {
     const pill = pillFor('task-readiness-conflicting');
     await expect(pill).toHaveClass(/text-red-400/);
-    await expect(pill.locator('.lucide-git-merge-conflict')).toBeVisible();
+    await expect(pill.locator('.lucide-git-pull-request')).toBeVisible();
+    await expect(pill.locator('.lucide-git-merge-conflict')).toHaveCount(0);
+    await expect(pill.locator('.lucide-circle-x')).toBeVisible();
+    await expect(pill).toHaveText(/Conflicts$/);
     await expect(pill).toHaveAccessibleDescription(/Merge conflicts/);
   });
 
-  test('failing is red, still, and its tooltip names the failed check', async () => {
+  test('failing is red, still, says Checks, and its tooltip keeps the full sentence', async () => {
     const pill = pillFor('task-readiness-failing');
     await expect(pill).toHaveAttribute('data-pr-readiness', 'failing');
     await expect(pill).toHaveClass(/text-red-400/);
+    await expect(pill.locator('.lucide-circle-x')).toBeVisible();
+    await expect(pill).toHaveText(/Checks$/);
     await expect(pill.locator('.kng-pr-pulse')).toHaveCount(0);
     await expect(pill).toHaveAccessibleDescription(/A check or build failed as of the last PR refresh/);
   });
 
-  test('a pending unknown verdict keeps plain open', async () => {
+  test('a pending unknown verdict keeps plain open, with no icon after the number', async () => {
     const pill = pillFor('task-readiness-unknown');
     await expect(pill).toHaveClass(/text-emerald-400/);
+    await expect(pill).toHaveText(/Open$/);
+    await expect(pill.locator('svg')).toHaveCount(1);
     await expect(pill).not.toHaveAccessibleDescription(/last PR refresh/);
   });
 
-  test('queued and running are sky with a pulsing edge, so a check in flight reads as progress', async () => {
-    for (const taskId of ['task-readiness-queued', 'task-readiness-running']) {
+  test('queued and running are sky with a still clock, and the word tells them apart', async () => {
+    for (const [taskId, word] of [['task-readiness-queued', /Queued$/], ['task-readiness-running', /Running$/]] as const) {
       const pill = pillFor(taskId);
       await expect(pill).toHaveClass(/text-sky-400/);
-      await expect(pill.locator('.kng-pr-pulse')).toHaveCount(1);
+      await expect(pill.locator('.lucide-clock')).toBeVisible();
+      await expect(pill.locator('.kng-pr-pulse')).toHaveCount(0);
+      await expect(pill).toHaveText(word);
     }
     await expect(pillFor('task-readiness-queued')).toHaveAccessibleDescription(/queued as of the last PR refresh/);
     await expect(pillFor('task-readiness-running')).toHaveAccessibleDescription(/running as of the last PR refresh/);
-    await expect(pillFor('task-readiness-ready').locator('.kng-pr-pulse')).toHaveCount(0);
   });
 
   test('a stale verdict on a merged PR never shows through', async () => {
     const pill = pillFor('task-readiness-stale-merged');
     await expect(pill).toHaveClass(/text-purple-400/);
     await expect(pill.locator('.lucide-git-merge')).toBeVisible();
+    await expect(pill).toHaveText(/Merged$/);
     await expect(pill).not.toHaveAccessibleDescription(/last PR refresh/);
   });
 

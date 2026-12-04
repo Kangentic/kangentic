@@ -114,7 +114,7 @@ message once more.
   - "Paused" for a pause that waits for Resume, and "Paused while idle" when the idle timeout paused it. Opening an idle-paused task usually resumes it, and so does moving it into a column that starts agents. When opening does not (a restart restored its window, or the resume was skipped), a line under the task window's Resume session button says a held pause stays paused until resumed, or that the idle timeout paused it
   - "Didn't start" when an agent never reported that it started, its terminal could not start, or an SSH host refused the start because a terminal of the task is still running there (Kangentic waits for that terminal to end and tries once more), in a warning color, with the reason in the hover tip. Kangentic retries a launch that never started once on its own. If the retry fails too, or the agent says it is signed out or misconfigured, the task stays paused and raises an "Agent didn't start" notice with the error, and Resume tries the launch again
   - "Worktree missing" or "Folder missing" when the folder the agent starts in is gone. Nothing starts anywhere else. Resume makes a worktree again from its branch
-  - A pull request pill once the task has a linked PR: its number, one glyph for its state, and the state's tint (green ready or open, sky while checks are queued or running, with a slow pulse on its edge, amber blocked by a review, red with a failed check or a conflict, grey draft or closed, purple merged). Its tooltip names the state. The Changes panel draws no pill: its Pull request section opens the PR and says the state in a tooltip. See [PR connector model](../integrations/pull-requests/connector-model.md#merge-readiness) for what each value promises and which settings change it
+  - A pull request pill once the task has a linked PR: a glyph, its number, then a state icon and a one-word state when the word fits, in the state's tint (green ready or open, sky with a still clock while checks are queued or running, amber blocked by a review, red with the same X for a failed check or a conflict, grey draft or closed, purple merged). Its tooltip names the state in full. The Changes panel draws no pill: its Pull request section opens the PR and says the state in a tooltip. See [PR connector model](../integrations/pull-requests/connector-model.md#merge-readiness) for what each value promises and which settings change it
 - **Shimmer overlay** - when a session is starting or resuming (e.g., after a column move that runs the destination's automations), a shimmer loading overlay appears over the terminal. It shows a context-aware label such as the running automation's name, "Resuming agent...", or "Starting agent...". Terminal output is suppressed behind the overlay until the session is ready.
 
 ## Artifacts
@@ -122,8 +122,9 @@ message once more.
 A task keeps links to what it is built from and what it produces: a Figma file, a requirements
 document, a diagram, a page an agent published. They show as a chip on the card, as a button in
 the task window's header, and as a count on a completed task's strip. On the card the chip fills the
-row, or what the PR pill leaves of it: a single artifact takes the rest, and a count shares the row
-with the PR pill 50/50.
+row, or what the issue and PR pills leave of it at their own width. Beside the chip, the PR pill
+shows its state icon but not its state word, and gives up the icon before the chip would lose its
+logo.
 
 - **One artifact**: the chip shows the tool's logo and the artifact's name, and a click opens it.
 - **Several**: the chip shows a count, and a click opens a menu that lists them. Arrow keys move

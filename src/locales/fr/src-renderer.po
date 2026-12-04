@@ -534,6 +534,11 @@ msgstr "Branche de base non actualisée"
 msgid "blocked"
 msgstr "bloquée"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Blocked"
+msgstr ""
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
 msgid "Can't move To Do"
@@ -549,6 +554,11 @@ msgstr "Attention"
 #, fuzzy
 msgid "Change not saved to disk"
 msgstr "Modification non enregistrée sur le disque"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Checks"
+msgstr ""
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -610,6 +620,11 @@ msgstr "Fermer la fenêtre"
 msgid "closed"
 msgstr "fermée"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Closed"
+msgstr ""
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
 msgid "Closing now will discard your unsaved edits to this task."
@@ -644,6 +659,11 @@ msgstr "Terminal de commandes"
 #, fuzzy
 msgid "conflicts"
 msgstr "conflits"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Conflicts"
+msgstr ""
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1019,6 +1039,11 @@ msgstr "Téléchargé"
 msgid "draft"
 msgstr "brouillon"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Draft"
+msgstr ""
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
 msgid "Drag failed"
@@ -1290,6 +1315,11 @@ msgstr "Conflits de fusion avec la branche de base à la dernière actualisation
 msgid "merged"
 msgstr "fusionnée"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Merged"
+msgstr ""
+
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
 msgid "Microphone access was denied. Enable it in your OS settings."
@@ -1462,6 +1492,11 @@ msgstr "Versions antérieures"
 msgid "open"
 msgstr "ouverte"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Open"
+msgstr ""
+
 #: src/renderer/hooks/useCommandBar.ts
 #, fuzzy
 msgid "Open a project first."
@@ -1597,6 +1632,11 @@ msgstr "Pull request"
 msgid "queued"
 msgstr "en file"
 
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Queued"
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Ran again"
@@ -1616,6 +1656,11 @@ msgstr "S'exécutait dans l'arborescence de travail."
 #, fuzzy
 msgid "ready"
 msgstr "prête"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Ready"
+msgstr ""
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1692,6 +1737,11 @@ msgstr "Relancer"
 #, fuzzy
 msgid "running"
 msgstr "en cours"
+
+#: src/renderer/lib/pr-state.ts
+msgctxt "PR state on a board card"
+msgid "Running"
+msgstr ""
 
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy

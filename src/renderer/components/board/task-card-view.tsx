@@ -20,6 +20,7 @@ import { PrLink } from '../PrLink';
 import { ArtifactsChip } from '../artifacts/ArtifactsChip';
 import { openArtifactsEditor } from '../artifacts/artifacts-focus';
 import { IssueChip } from '../issue-links/IssueChip';
+import { LINK_ROW_ATTRIBUTE } from '../link-pill-classes';
 import { openIssueLinksEditor } from '../issue-links/issue-links-focus';
 import type {
   ActivityReason, AgentLiveTelemetryUnsupported, AppConfig, AssistantMessageTrailEntry, SessionDisplayState, StartBlockedReason, SuspendedBy, Task,
@@ -661,26 +662,26 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
           leaves no gap, and the row is gone when none shows. Compact density
           hides it, as it hides everything under the title. */}
       {!isCompactDensity && (hasArtifacts || hasIssues || hasPullRequest) && (
-        // One flex row, 6px gaps. The artifact pill fills what the issue
-        // and PR pills leave, so a PR always ends on the card's right edge.
-        <div className="flex min-w-0 items-center gap-1.5 mt-1.5" data-testid="task-card-links">
+        // One flex row, 6px gaps, filled end to end (#1330). With an artifact,
+        // the artifact pill takes what the issue and PR pills leave at their
+        // own width. Without one, the issue and PR split the row in equal
+        // halves, or one of them takes it all, its content centered.
+        <div className="flex min-w-0 items-center gap-1.5 mt-1.5" data-testid="task-card-links" {...{ [LINK_ROW_ATTRIBUTE]: '' }}>
           {/* Mounted only for a task that has artifacts: the chip subscribes
               to three stores for its link tip, and most cards have none. */}
-          {hasArtifacts ? (
+          {hasArtifacts && (
             <ArtifactsChip
               task={task}
               variant="card"
               onEdit={hideDisplayId ? undefined : () => openArtifactsEditor(task.id)}
               testId="task-card-artifacts"
             />
-          ) : (
-            // Holds the room so the issue and PR still end on the right edge.
-            <span className="flex-1" aria-hidden="true" />
           )}
           {hasIssues && (
             <IssueChip
               task={task}
               variant="card"
+              fit={hasArtifacts ? 'natural' : 'fill'}
               onEdit={hideDisplayId ? undefined : () => openIssueLinksEditor(task.id)}
               testId="task-card-issues"
             />
@@ -693,8 +694,8 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
               prMergeReadiness={task.pr_merge_readiness}
               taskId={task.id}
               variant="card"
+              fit={hasArtifacts ? 'natural' : 'fill'}
               testId="task-card-pr-link"
-              className="flex-shrink-0"
             />
           )}
         </div>

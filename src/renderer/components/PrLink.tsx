@@ -1,10 +1,19 @@
-import { useLayoutEffect, useRef, type MouseEvent } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { ExternalLink, type LucideIcon } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { Pill } from './Pill';
+import { Pill, PILL_TEXT_CLASS } from './Pill';
 import { Tooltip } from './Tooltip';
 import { useLinkOpener } from '../hooks/useLinkOpener';
-import { prStatePresentation, prPillPresentation, prMergeReadinessTooltip } from '../lib/pr-state';
+import { prStatePresentation, prPillPresentation, prCardPresentation, prMergeReadinessTooltip } from '../lib/pr-state';
+import { choosePrPillForm, type PrPillForm } from '../lib/pr-pill-fit';
+import { observeResize } from '../utils/shared-resize-observer';
+import {
+  CARD_FILL_SLOT_CLASS,
+  CARD_NATURAL_SLOT_CLASS,
+  LINK_ROW_ATTRIBUTE,
+  LINK_ROW_GROW_ATTRIBUTE,
+  type CardLinkFit,
+} from './link-pill-classes';
 import type { PRMergeReadiness, PRState } from '../../shared/types';
 
 interface PrLinkProps {
@@ -22,11 +31,13 @@ interface PrLinkProps {
    */
   taskId?: string | null;
   /**
-   * `card` is the board card's pill (#1317): the 22px card size, the
-   * state glyph and `#1290` with no "PR" word, and no open icon, since its tip
-   * says what each click opens. `default` is every other surface.
+   * `card` is the board card's pill (#1317, #1330): the 22px card size, `#1290`
+   * with no "PR" word and no open icon, and the state as an icon and a word
+   * after the number (`prCardPresentation`). `default` is every other surface.
    */
   variant?: 'default' | 'card';
+  /** On the card: how the pill takes its room on the link row (`CardLinkFit`). */
+  fit?: CardLinkFit;
   testId: string;
   className?: string;
 }
@@ -50,15 +61,21 @@ function usePrOpenTip(
 }
 
 /**
- * The compact PR pill, shared by the board card and the Agent Monitor card so
- * the markup and affordance stay identical: one state glyph, "PR #38", and a
- * muted open icon, the whole pill tinted to the state (`prPillPresentation`).
- * No state word is drawn; the glyph and the tint carry it and the tooltip says
- * it. While checks are queued or running, an inset ring pulses at 2800ms
- * (`.kng-pr-pulse`). Clicking opens the PR.
+ * A PR's pill. Clicking opens the PR.
+ *
+ * The board card (`variant="card"`) draws the state after the number
+ * (`CardPrLink`). Every other surface (the Agent Monitor card) draws one state
+ * glyph, "PR #38" and a muted open icon, the whole pill tinted to the state
+ * (`prPillPresentation`), with no state word: the glyph and the tint carry it
+ * and the tooltip says it. While checks are queued or running there, an inset
+ * ring pulses at 2800ms (`.kng-pr-pulse`).
  */
-export function PrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, variant = 'default', testId, className }: PrLinkProps) {
-  const isCard = variant === 'card';
+export function PrLink(props: PrLinkProps) {
+  if (props.variant === 'card') return <CardPrLink {...props} />;
+  return <DefaultPrLink {...props} />;
+}
+
+function DefaultPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, testId, className }: PrLinkProps) {
   const { t } = useLingui();
   const ringRef = useRef<HTMLSpanElement>(null);
   const openTip = usePrOpenTip(prNumber, prState, prMergeReadiness);
@@ -76,19 +93,12 @@ export function PrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, var
 
   // pr_number can be null (a PR linked before number tracking); fall back to a
   // bare "PR" label rather than rendering the literal string "PR #null".
-  // The card drops the word: the glyph says it is a pull request.
-  const prLabel = isCard
-    ? (prNumber != null ? `#${prNumber}` : t`PR`)
-    : (prNumber != null ? t`PR #${prNumber}` : t`PR`);
+  const prLabel = prNumber != null ? t`PR #${prNumber}` : t`PR`;
   return (
-    // On the card the label is the pill's aria-label, so the tip does not read it again, and the
-    // state and readiness detail still reach a screen reader.
     <Tooltip label={openTip.label} detail={openTip.detail} rows={opener.rows}>
       <Pill
         shape="square"
-        size={isCard ? 'card' : 'xs'}
-        // On the card, with no word, the tip's "PR #1290" is the name.
-        aria-label={isCard ? openTip.label : undefined}
+        size="xs"
         onClick={(event: MouseEvent) => {
           event.stopPropagation();
           opener.open(prUrl, event);
@@ -100,7 +110,7 @@ export function PrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, var
       >
         <Glyph size={13} className="flex-shrink-0" aria-hidden="true" />
         {prLabel}
-        {!isCard && <ExternalLink size={11} className="flex-shrink-0 opacity-60" aria-hidden="true" />}
+        <ExternalLink size={11} className="flex-shrink-0 opacity-60" aria-hidden="true" />
         {pulse && (
           <span
             ref={ringRef}
@@ -111,6 +121,150 @@ export function PrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, var
         )}
       </Pill>
     </Tooltip>
+  );
+}
+
+/** The card pill's padding, gap and type, shared by the pill and its measuring copies so they agree to the pixel. */
+const CARD_PILL_LAYOUT_CLASS = 'inline-flex items-center gap-1 px-1.5 py-[3px] text-xs whitespace-nowrap';
+
+/** The 1px rule between the number and the state (6F), at 35% of the pill's tone. */
+function StateDivider() {
+  return <span aria-hidden="true" className="mx-px block h-3 w-px flex-shrink-0 bg-current opacity-35" />;
+}
+
+/** The state part after the number in one form: nothing, the icon, or the rule, the icon and the word. */
+function StatePart({ form, stateIcon: StateIcon, word }: { form: PrPillForm; stateIcon: LucideIcon | null; word: string }): ReactNode {
+  if (form === 'bare') return null;
+  const icon = StateIcon ? <StateIcon size={12} className="flex-shrink-0" aria-hidden="true" /> : null;
+  if (form === 'icon') return icon;
+  return (
+    <>
+      <StateDivider />
+      {icon}
+      <span className={`${PILL_TEXT_CLASS} text-[11px] opacity-65`}>{word}</span>
+    </>
+  );
+}
+
+/**
+ * The room a `natural` PR pill could have beside the artifact pill: its own
+ * width plus whatever the artifact has past its logo-only width. Keeping the
+ * state icon must never push the artifact under its logo (#1330, 3A).
+ */
+function roomBesideArtifact(slot: HTMLElement): number {
+  const row = slot.closest(`[${LINK_ROW_ATTRIBUTE}]`);
+  const grow = row?.querySelector<HTMLElement>(`[${LINK_ROW_GROW_ATTRIBUTE}]`);
+  if (!grow) return slot.offsetWidth;
+  const growStyle = getComputedStyle(grow);
+  // The logo's drawn size, an attribute: an SVG has no offsetWidth, and its
+  // client rect is skewed while the card is tilted under a drag.
+  const logoWidth = Number(grow.querySelector('svg')?.getAttribute('width') ?? 0);
+  const logoOnlyWidth = parseFloat(growStyle.paddingLeft) + parseFloat(growStyle.paddingRight) + logoWidth;
+  return slot.offsetWidth + grow.offsetWidth - logoOnlyWidth;
+}
+
+/**
+ * The board card's PR pill (#1330): `glyph #12 | icon Word`, the word only when
+ * the whole word fits, else `glyph #12 icon`, else `#12` alone. The lead glyph
+ * says what the PR is, the icon whether it can merge (`prCardPresentation`).
+ * Nothing on it moves: checks in flight show a still clock.
+ *
+ * Which form shows is measured, in the current language: two invisible copies
+ * of the pill give the `word` and `icon` widths, and the slot's room comes from
+ * one shared ResizeObserver. A `fill` pill's slot is an equal share of the row
+ * whatever it holds, so the choice cannot feed back into the room it measures.
+ * A `natural` pill beside an artifact never shows the word, and drops its icon
+ * when keeping it would leave the artifact less than its logo.
+ */
+function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, fit = 'fill', testId }: PrLinkProps) {
+  const { t } = useLingui();
+  const openTip = usePrOpenTip(prNumber, prState, prMergeReadiness);
+  const opener = useLinkOpener(taskId);
+  const { glyph: Glyph, toneClass, stateIcon, word } = prCardPresentation(prState, prMergeReadiness);
+  const slotRef = useRef<HTMLSpanElement>(null);
+  const wordCopyRef = useRef<HTMLSpanElement>(null);
+  const iconCopyRef = useRef<HTMLSpanElement>(null);
+  const allowWord = fit === 'fill';
+  const [form, setForm] = useState<PrPillForm>(stateIcon ? 'icon' : 'bare');
+
+  const choose = useCallback(() => {
+    const slot = slotRef.current;
+    if (!slot) return;
+    // Layout widths, not client rects: the drag overlay tilts the card, and a
+    // rotated box's rect is wider than the box.
+    const availableWidth = fit === 'fill' ? slot.offsetWidth : roomBesideArtifact(slot);
+    const next = choosePrPillForm({
+      availableWidth,
+      wordFormWidth: wordCopyRef.current?.offsetWidth ?? Infinity,
+      iconFormWidth: iconCopyRef.current?.offsetWidth ?? Infinity,
+      hasStateIcon: stateIcon !== null,
+      hasWord: word !== '',
+      allowWord,
+    });
+    setForm((previous) => (previous === next ? previous : next));
+  }, [fit, stateIcon, word, allowWord]);
+
+  // Re-choose when the content changes (a new state, number or language) and
+  // whenever the room does: the slot for a `fill` pill, the whole row for a
+  // `natural` one, since the artifact beside it is what gives or takes room.
+  useLayoutEffect(() => {
+    choose();
+    const slot = slotRef.current;
+    if (!slot) return undefined;
+    const watched = fit === 'fill' ? slot : (slot.closest(`[${LINK_ROW_ATTRIBUTE}]`) ?? slot);
+    const stopObserving = observeResize(watched, choose);
+    // A web font that lands after the first layout changes every width measured.
+    let cancelled = false;
+    void document.fonts?.ready.then(() => { if (!cancelled) choose(); });
+    return () => {
+      cancelled = true;
+      stopObserving();
+    };
+  }, [choose, fit, prNumber]);
+
+  // pr_number can be null (a PR linked before number tracking); fall back to a
+  // bare "PR" label rather than rendering the literal string "PR #null".
+  // The glyph says it is a pull request, so the number carries no "PR".
+  const prLabel = prNumber != null ? `#${prNumber}` : t`PR`;
+  const content = (shown: PrPillForm) => (
+    <>
+      <Glyph size={13} className="flex-shrink-0" aria-hidden="true" />
+      <span className={PILL_TEXT_CLASS}>{prLabel}</span>
+      <StatePart form={shown} stateIcon={stateIcon} word={word} />
+    </>
+  );
+
+  return (
+    <span ref={slotRef} className={fit === 'fill' ? CARD_FILL_SLOT_CLASS : CARD_NATURAL_SLOT_CLASS}>
+      {/* The label is the pill's aria-label, so the tip does not read it again, and the
+          state and readiness detail still reach a screen reader. */}
+      <Tooltip label={openTip.label} detail={openTip.detail} rows={opener.rows}>
+        <Pill
+          shape="square"
+          size="card"
+          aria-label={openTip.label}
+          onClick={(event: MouseEvent) => {
+            event.stopPropagation();
+            opener.open(prUrl, event);
+          }}
+          className={`min-w-0 whitespace-nowrap transition-colors ${fit === 'fill' ? 'w-full' : ''} ${toneClass} hover:brightness-125`}
+          data-testid={testId}
+          data-pr-state={prState ?? 'unknown'}
+          data-pr-readiness={prMergeReadiness ?? ''}
+          data-pr-form={form}
+        >
+          {content(form)}
+        </Pill>
+      </Tooltip>
+      {/* What the pill would measure as `word` and as `icon`. Invisible, out of
+          the flow and out of the accessibility tree; read by `choose`. */}
+      <span ref={wordCopyRef} aria-hidden="true" data-pr-measure className={`pointer-events-none invisible absolute left-0 top-0 w-max ${CARD_PILL_LAYOUT_CLASS}`}>
+        {content('word')}
+      </span>
+      <span ref={iconCopyRef} aria-hidden="true" data-pr-measure className={`pointer-events-none invisible absolute left-0 top-0 w-max ${CARD_PILL_LAYOUT_CLASS}`}>
+        {content('icon')}
+      </span>
+    </span>
   );
 }
 
