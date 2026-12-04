@@ -8,7 +8,7 @@ import { Pill } from '../Pill';
 import { StackedPill } from '../StackedPill';
 import { Tooltip } from '../Tooltip';
 import { ArtifactPlatformLogo } from '../VendorMark';
-import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SHEET_CLASS, METRIC_CLASS } from '../link-pill-classes';
+import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SHEET_CLASS, LINK_ROW_GROW_ATTRIBUTE, METRIC_CLASS } from '../link-pill-classes';
 import { listArtifacts } from '../../../shared/task-artifacts';
 import type { Task } from '../../../shared/types';
 import { ArtifactsMenu } from './ArtifactsMenu';
@@ -126,8 +126,7 @@ export function ArtifactsChip({ task, variant, onEdit, testId }: ArtifactsChipPr
   // how many, and its click opens the menu.
   const first = items[0];
   return (
-    // Fills the room the issue and PR pills leave, so a PR ends on the
-    // card's right edge.
+    // Fills the room the issue and PR pills leave at their own width.
     <span ref={anchorRef} className="relative flex min-w-0 flex-1">
       <StackedPill stacked={!only} sheetClassName={CARD_SHEET_CLASS} className="flex-1">
         <Tooltip
@@ -146,6 +145,9 @@ export function ArtifactsChip({ task, variant, onEdit, testId }: ArtifactsChipPr
             className={`w-full min-w-0 transition-colors ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
             data-testid={testId}
             data-artifact-count={count}
+            // The PR pill beside it gives up its state icon before this pill
+            // goes under its logo (#1330).
+            {...{ [LINK_ROW_GROW_ATTRIBUTE]: '' }}
           >
             <ArtifactPlatformLogo platformId={first.platformId} size={13} />
             <span className="min-w-0 truncate">{first.name}</span>

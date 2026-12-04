@@ -62,7 +62,7 @@ export const PILL_SM_MIN_WIDTH_PX = 32;
  * it holds across platforms and fonts where a fixed nudge would not; a browser
  * without `text-box` simply keeps the old placement.
  */
-const PILL_TEXT_CLASS = '[text-box:trim-both_cap_alphabetic]';
+export const PILL_TEXT_CLASS = '[text-box:trim-both_cap_alphabetic]';
 
 /**
  * Wrap bare text children in the trimmed span. Consecutive text runs merge into

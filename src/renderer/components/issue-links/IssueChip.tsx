@@ -9,7 +9,15 @@ import { Pill } from '../Pill';
 import { StackedPill } from '../StackedPill';
 import { Tooltip } from '../Tooltip';
 import { ArtifactPlatformLogo } from '../VendorMark';
-import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SHEET_CLASS, METRIC_CLASS } from '../link-pill-classes';
+import {
+  CARD_FILL_SLOT_CLASS,
+  CARD_NATURAL_SLOT_CLASS,
+  CARD_PRESSED_CLASS,
+  CARD_REST_CLASS,
+  CARD_SHEET_CLASS,
+  METRIC_CLASS,
+  type CardLinkFit,
+} from '../link-pill-classes';
 import type { IssueTracker } from '../../../shared/issue-reference';
 import type { Task, TaskIssueLink } from '../../../shared/types';
 
@@ -26,6 +34,8 @@ interface IssueChipProps {
   variant: IssueChipVariant;
   /** Opens the task's edit form at Issues, from the menu's last row. Absent where the task cannot be edited. */
   onEdit?: () => void;
+  /** On the card: how the pill takes its room on the link row (`CardLinkFit`). */
+  fit?: CardLinkFit;
   testId: string;
 }
 
@@ -79,7 +89,7 @@ export function IssueRowContent({ link }: { link: TaskIssueLink }) {
  * On a card the control sits inside the card's own click and drag target, so
  * its click stops there.
  */
-export function IssueChip({ task, variant, onEdit, testId }: IssueChipProps) {
+export function IssueChip({ task, variant, onEdit, fit = 'natural', testId }: IssueChipProps) {
   const { t } = useLingui();
   const links = useMemo(() => task.issue_links ?? [], [task.issue_links]);
   const opener = useLinkOpener(task.id);
@@ -173,10 +183,13 @@ export function IssueChip({ task, variant, onEdit, testId }: IssueChipProps) {
   }
 
   // The card: the tracker's mark and the issue's own id, stacked
-  // when there are more, with no count and no open icon.
+  // when there are more, with no count and no open icon. A `fill` pill takes
+  // an equal share of the row with its id centered, the stack's sheet inside
+  // that share (#1330).
+  const fills = fit === 'fill';
   return (
-    <span ref={anchorRef} className="relative flex flex-shrink-0">
-      <StackedPill stacked={!only} sheetClassName={CARD_SHEET_CLASS}>
+    <span ref={anchorRef} className={fills ? CARD_FILL_SLOT_CLASS : CARD_NATURAL_SLOT_CLASS}>
+      <StackedPill stacked={!only} sheetClassName={CARD_SHEET_CLASS} className={fills ? 'flex-1' : undefined}>
         <Tooltip
           label={only ? issueTipLabel(only) : countLabel}
           destination={only?.url}
@@ -190,7 +203,7 @@ export function IssueChip({ task, variant, onEdit, testId }: IssueChipProps) {
             aria-expanded={only ? undefined : menuOpen}
             aria-haspopup={only ? undefined : 'menu'}
             aria-label={only ? openLabel : countLabel}
-            className={`whitespace-nowrap transition-colors ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
+            className={`min-w-0 whitespace-nowrap transition-colors ${fills ? 'w-full' : ''} ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
             data-testid={testId}
             data-issue-count={count}
             data-issue-tracker={first.tracker}

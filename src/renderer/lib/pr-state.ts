@@ -1,6 +1,10 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import {
+  Ban,
+  CircleCheck,
+  CircleX,
+  Clock,
   GitMerge,
   GitMergeConflict,
   GitPullRequest,
@@ -93,6 +97,53 @@ export function prPillPresentation(
       return { glyph: GitPullRequestClosed, toneClass: NEUTRAL_BADGE_CLASS, pulse: false };
     default:
       return { glyph: GitPullRequest, toneClass: NEUTRAL_BADGE_CLASS, pulse: false };
+  }
+}
+
+/**
+ * The board card's PR pill (#1330): the lead glyph says what the PR is, the
+ * icon after its number says whether it can merge, and the one-word state
+ * follows when it fits. Unlike `prPillPresentation`, a conflict keeps the PR
+ * glyph and shares failing checks' X (red X means an agent can fix it), and
+ * checks in flight show a still clock instead of a pulse. The word tells the
+ * states that share an icon apart; the tooltip keeps the full sentence.
+ *
+ * `stateIcon` is null where the lead glyph already says it (draft, merged,
+ * closed) and for an open PR with no verdict. `word` is empty for a PR whose
+ * state was never tracked.
+ */
+export function prCardPresentation(
+  state: PRState | null | undefined,
+  readiness?: PRMergeReadiness | null,
+): { glyph: LucideIcon; toneClass: string; stateIcon: LucideIcon | null; word: string } {
+  switch (state) {
+    case 'open': {
+      const toneClass = prStatePresentation(state, readiness).badgeClass;
+      switch (readiness) {
+        case 'ready':
+          return { glyph: GitPullRequest, toneClass, stateIcon: CircleCheck, word: i18n._(msg({ message: 'Ready', context: 'PR state on a board card' })) };
+        case 'failing':
+          return { glyph: GitPullRequest, toneClass, stateIcon: CircleX, word: i18n._(msg({ message: 'Checks', context: 'PR state on a board card' })) };
+        case 'conflicting':
+          return { glyph: GitPullRequest, toneClass, stateIcon: CircleX, word: i18n._(msg({ message: 'Conflicts', context: 'PR state on a board card' })) };
+        case 'blocked':
+          return { glyph: GitPullRequest, toneClass, stateIcon: Ban, word: i18n._(msg({ message: 'Blocked', context: 'PR state on a board card' })) };
+        case 'queued':
+          return { glyph: GitPullRequest, toneClass, stateIcon: Clock, word: i18n._(msg({ message: 'Queued', context: 'PR state on a board card' })) };
+        case 'running':
+          return { glyph: GitPullRequest, toneClass, stateIcon: Clock, word: i18n._(msg({ message: 'Running', context: 'PR state on a board card' })) };
+        default:
+          return { glyph: GitPullRequest, toneClass, stateIcon: null, word: i18n._(msg({ message: 'Open', context: 'PR state on a board card' })) };
+      }
+    }
+    case 'draft':
+      return { glyph: GitPullRequestDraft, toneClass: NEUTRAL_BADGE_CLASS, stateIcon: null, word: i18n._(msg({ message: 'Draft', context: 'PR state on a board card' })) };
+    case 'merged':
+      return { glyph: GitMerge, toneClass: MERGED_BADGE_CLASS, stateIcon: null, word: i18n._(msg({ message: 'Merged', context: 'PR state on a board card' })) };
+    case 'closed':
+      return { glyph: GitPullRequestClosed, toneClass: NEUTRAL_BADGE_CLASS, stateIcon: null, word: i18n._(msg({ message: 'Closed', context: 'PR state on a board card' })) };
+    default:
+      return { glyph: GitPullRequest, toneClass: NEUTRAL_BADGE_CLASS, stateIcon: null, word: '' };
   }
 }
 
