@@ -152,7 +152,8 @@ test.describe('Turning on a worktree where the project cannot have one', () => {
     await expect(toast).toBeVisible({ timeout: 5000 });
     await expect(toast.locator('[data-testid="toast-body"]')).not.toContainText(NOT_A_REPO_ENGLISH);
     // A refusal is not a defect, so the toast does not say it was reported.
-    await expect(toast.locator('[data-testid="toast-reported"]')).toHaveCount(0);
+    // Counted once, right after the toast is shown, so a later auto-dismiss cannot fake the zero.
+    expect(await toast.locator('[data-testid="toast-reported"]').count()).toBe(0);
     // The form stays open with the choice the user made.
     await expect(dialog.locator('[data-testid="task-detail-edit-scroll"]')).toBeVisible();
   });
