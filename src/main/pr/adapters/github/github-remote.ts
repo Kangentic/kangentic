@@ -72,8 +72,8 @@ export function firstGitHubRemote(remoteUrls: readonly string[]): GitHubRemote |
 }
 
 /**
- * The `[HOST/]OWNER/REPO` value `gh --repo` takes, including `github.com`.
- * Create already used this shape so gh reads no checkout.
+ * The `[HOST/]OWNER/REPO` value `gh --repo` and `GH_REPO` take, including
+ * `github.com`. Create already used this shape so gh reads no checkout.
  */
 export function githubRepositorySpec(remote: GitHubRemote): string {
   return `${remote.host}/${remote.owner}/${remote.repo}`;

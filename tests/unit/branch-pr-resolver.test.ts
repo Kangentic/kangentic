@@ -20,7 +20,7 @@ const state = vi.hoisted(() => ({
   ghError: null as Error | null,
   lastArgs: [] as readonly string[],
   lastCwd: undefined as string | undefined,
-  lastOptions: undefined as { cwd?: string; timeout?: number; maxBuffer?: number } | undefined,
+  lastOptions: undefined as { cwd?: string; timeout?: number; maxBuffer?: number; env?: Record<string, string> } | undefined,
 }));
 
 /**
@@ -70,6 +70,11 @@ vi.mock('../../src/main/git/git-remotes', () => ({
   invalidateRemoteUrlsCache: () => {},
 }));
 
+const remoteGit = vi.hoisted(() => ({ remote: false }));
+vi.mock('../../src/main/git/remote-git', () => ({
+  remoteGitRunnerFor: () => (remoteGit.remote ? ({} as never) : null),
+}));
+
 vi.mock('which', () => ({
   default: async () => {
     if (state.whichResult instanceof Error) throw state.whichResult;
@@ -92,7 +97,7 @@ vi.mock('node:child_process', async (importOriginal) => {
       [promisifyCustom]: (
         _file: string,
         args?: readonly string[] | unknown,
-        opts?: { cwd?: string; timeout?: number; maxBuffer?: number },
+        opts?: { cwd?: string; timeout?: number; maxBuffer?: number; env?: Record<string, string> },
       ) => {
         state.lastArgs = Array.isArray(args) ? (args as readonly string[]) : [];
         state.lastCwd = opts?.cwd;
@@ -109,6 +114,8 @@ import { GitHubImporter, GhUnavailableError, GhTransientError } from '../../src/
 import { gitHubPRConnector, resetBaseRuleCachesForTests } from '../../src/main/pr/adapters/github/github-connector';
 import { resolvePRForBranch, resolvePRByNumber, resolvePRByCommit, PRResolverUnavailableError, PRResolverTransientError } from '../../src/main/pr/pr-registry';
 import type { PRResolveOptions } from '../../src/main/pr/pr-registry';
+
+const NAMED_REPO = { repository: 'github.com/owner/repo', hostname: 'github.com' } as const;
 
 function pr(overrides: Partial<GhPrListItem>): GhPrListItem {
   return {
@@ -158,12 +165,13 @@ describe('GitHubImporter.resolvePRByBranch', () => {
   it('names the repository with --repo and does not use cwd as a checkout', async () => {
     state.ghStdout = JSON.stringify([pr({ number: 5 })]);
     const importer = new GitHubImporter();
-    await importer.resolvePRByBranch('/empty/stand-in', 'feat', 'github.com/owner/repo');
+    await importer.resolvePRByBranch('/empty/stand-in', 'feat', NAMED_REPO);
 
     expect(state.lastArgs).toEqual(expect.arrayContaining([
       'pr', 'list', '--repo=github.com/owner/repo', '--head', 'feat', '--state', 'all',
     ]));
     expect(state.lastCwd).toBeUndefined();
+    expect(state.lastOptions?.env?.GH_REPO).toBeUndefined();
   });
 
   it('returns [] when gh fails for a non-auth reason (no PR / not a gh repo)', async () => {
@@ -178,6 +186,17 @@ describe('GitHubImporter.resolvePRByBranch', () => {
     });
     const importer = new GitHubImporter();
     await expect(importer.resolvePRByBranch('/empty/stand-in', 'feat')).rejects.toBeInstanceOf(GhUnavailableError);
+  });
+
+  it('throws GhUnavailableError on a gh usage error, not a clean miss', async () => {
+    state.ghError = Object.assign(new Error('unknown flag: --repo'), {
+      stderr: 'unknown flag: --repo\n\nUsage:  gh api <endpoint> [flags]\n',
+    });
+    const importer = new GitHubImporter();
+    const failure = await importer.resolvePRByBranch('/repo', 'feat').catch((error: Error) => error);
+    expect(failure).toBeInstanceOf(GhUnavailableError);
+    expect((failure as Error).message).toMatch(/rejected the command/i);
+    expect((failure as Error).message).not.toMatch(/not authenticated/i);
   });
 
   it('throws GhUnavailableError on an auth failure (degrade to scraper)', async () => {
@@ -210,7 +229,7 @@ describe('GitHubImporter.resolvePRByBranch', () => {
   });
 });
 
-describe('gitHubPRConnector.resolveForBranch names the repo without a checkout', () => {
+describe('gitHubPRConnector names the repo only for a remote project', () => {
   const defaultRemotes = remotes.urls;
 
   beforeEach(() => {
@@ -220,18 +239,47 @@ describe('gitHubPRConnector.resolveForBranch names the repo without a checkout',
     state.lastArgs = [];
     state.lastCwd = undefined;
     remotes.urls = ['git@github.com:owner/repo.git'];
+    remoteGit.remote = false;
   });
 
   afterEach(() => {
     remotes.urls = defaultRemotes;
+    remoteGit.remote = false;
   });
 
-  it('passes --repo from the git remote and does not run gh in the stand-in folder', async () => {
+  it('on a local checkout runs gh in the folder and does not pass --repo', async () => {
+    state.ghStdout = JSON.stringify([pr({ number: 4, headRefName: 'feat', state: 'OPEN' })]);
+    const result = await gitHubPRConnector.resolveForBranch!('/repo', 'feat');
+    expect(result?.number).toBe(4);
+    expect(state.lastArgs).not.toContain('--repo=github.com/owner/repo');
+    expect(state.lastCwd).toBe('/repo');
+  });
+
+  it('on a remote stand-in passes --repo from the primary remote and omits cwd', async () => {
+    remoteGit.remote = true;
     state.ghStdout = JSON.stringify([pr({ number: 4, headRefName: 'task-abcd1234', state: 'OPEN' })]);
     const result = await gitHubPRConnector.resolveForBranch!('/empty/stand-in', 'task-abcd1234');
     expect(result?.number).toBe(4);
     expect(state.lastArgs).toContain('--repo=github.com/owner/repo');
     expect(state.lastCwd).toBeUndefined();
+  });
+
+  it('on a remote stand-in throws when the primary remote is not GitHub', async () => {
+    remoteGit.remote = true;
+    remotes.urls = ['https://gitlab.com/group/project.git'];
+    await expect(gitHubPRConnector.resolveForBranch!('/empty/stand-in', 'feat'))
+      .rejects.toBeInstanceOf(PRResolverUnavailableError);
+  });
+
+  it('on a remote stand-in names gh api with GH_REPO and --hostname, never --repo', async () => {
+    remoteGit.remote = true;
+    state.ghStdout = JSON.stringify([]);
+    await gitHubPRConnector.resolveByCommit!('/empty/stand-in', 'abc123');
+    expect(state.lastArgs[0]).toBe('api');
+    expect(state.lastArgs[1]).toBe('--hostname=github.com');
+    expect(state.lastArgs.some((argument) => argument.startsWith('--repo='))).toBe(false);
+    expect(state.lastCwd).toBeUndefined();
+    expect(state.lastOptions?.env?.GH_REPO).toBe('github.com/owner/repo');
   });
 });
 
@@ -428,6 +476,23 @@ describe('GitHubImporter.resolvePRByNumber', () => {
     const importer = new GitHubImporter();
     await expect(importer.resolvePRByNumber('/repo', 42)).resolves.toBeNull();
   });
+
+  it('names the repository with --repo and does not use cwd as a checkout', async () => {
+    state.ghStdout = JSON.stringify(pr({ number: 42 }));
+    const importer = new GitHubImporter();
+    await importer.resolvePRByNumber('/empty/stand-in', 42, NAMED_REPO);
+    expect(state.lastArgs).toContain('--repo=github.com/owner/repo');
+    expect(state.lastCwd).toBeUndefined();
+    expect(state.lastOptions?.env?.GH_REPO).toBeUndefined();
+  });
+
+  it('throws GhUnavailableError when gh cannot see a git repository', async () => {
+    state.ghError = Object.assign(new Error('failed to run git'), {
+      stderr: 'fatal: not a git repository (or any of the parent directories): .git\n',
+    });
+    const importer = new GitHubImporter();
+    await expect(importer.resolvePRByNumber('/empty/stand-in', 42)).rejects.toBeInstanceOf(GhUnavailableError);
+  });
 });
 
 /**
@@ -488,6 +553,19 @@ describe('GitHubImporter.resolveMergeBypass', () => {
     expect(state.lastArgs[9]).toContain('baseRef{branchProtectionRule{requiredStatusCheckContexts}}');
     expect(state.lastArgs[9]).not.toContain('refUpdateRule');
     expect(state.lastCwd).toBe('/repo');
+    expect(state.lastOptions?.env?.GH_REPO).toBeUndefined();
+  });
+
+  it('names the repository with GH_REPO and --hostname, never --repo', async () => {
+    state.ghStdout = answer(true, ['cla']);
+    const importer = new GitHubImporter();
+    await importer.resolveMergeBypass('/empty/stand-in', 393, NAMED_REPO);
+    expect(state.lastArgs[0]).toBe('api');
+    expect(state.lastArgs[1]).toBe('--hostname=github.com');
+    expect(state.lastArgs[2]).toBe('graphql');
+    expect(state.lastArgs.some((argument) => argument.startsWith('--repo='))).toBe(false);
+    expect(state.lastCwd).toBeUndefined();
+    expect(state.lastOptions?.env?.GH_REPO).toBe('github.com/owner/repo');
   });
 
   /**
@@ -684,10 +762,22 @@ describe('GitHubImporter.resolveRequiredStatusChecks', () => {
     expect(state.lastArgs.slice(0, 8)).toEqual([
       'api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', 'ref=refs/heads/main',
     ]);
+    expect(state.lastOptions?.env?.GH_REPO).toBeUndefined();
     expect(state.lastArgs[8]).toBe('-f');
     expect(state.lastArgs[9]).toContain('ref(qualifiedName:$ref){branchProtectionRule{requiredStatusCheckContexts}}');
     expect(state.lastArgs[9]).not.toContain('refUpdateRule');
     expect(state.lastCwd).toBe('/repo');
+  });
+
+  it('names the repository with GH_REPO and --hostname, never --repo', async () => {
+    state.ghStdout = '{"data":{"repository":{"ref":{"branchProtectionRule":{"requiredStatusCheckContexts":["cla"]}}}}}';
+    await new GitHubImporter().resolveRequiredStatusChecks('/empty/stand-in', 'main', NAMED_REPO);
+    expect(state.lastArgs[0]).toBe('api');
+    expect(state.lastArgs[1]).toBe('--hostname=github.com');
+    expect(state.lastArgs[2]).toBe('graphql');
+    expect(state.lastArgs.some((argument) => argument.startsWith('--repo='))).toBe(false);
+    expect(state.lastCwd).toBeUndefined();
+    expect(state.lastOptions?.env?.GH_REPO).toBe('github.com/owner/repo');
   });
 
   it.each([
@@ -773,6 +863,17 @@ describe('GitHubImporter.resolveBranchRules', () => {
     });
     expect(state.lastArgs).toEqual(['api', 'repos/{owner}/{repo}/rules/branches/develop?per_page=100']);
     expect(state.lastCwd).toBe('/repo');
+    expect(state.lastOptions?.env?.GH_REPO).toBeUndefined();
+  });
+
+  it('names the repository with GH_REPO and --hostname, never --repo', async () => {
+    state.ghStdout = JSON.stringify([]);
+    await new GitHubImporter().resolveBranchRules('/empty/stand-in', 'develop', NAMED_REPO);
+    expect(state.lastArgs).toEqual([
+      'api', '--hostname=github.com', 'repos/{owner}/{repo}/rules/branches/develop?per_page=100',
+    ]);
+    expect(state.lastCwd).toBeUndefined();
+    expect(state.lastOptions?.env?.GH_REPO).toBe('github.com/owner/repo');
   });
 
   it('encodes a slash in the branch name, so it stays one path segment', async () => {
@@ -972,6 +1073,8 @@ describe('GitHubImporter.resolvePRByCommit (REST normalization)', () => {
     expect(result[0].mergeCommitOid).toBe('merge-sha-1');     // merge_commit_sha -> mergeCommitOid
     expect(result[1].mergeCommitOid).toBeUndefined();         // absent in raw -> undefined
     expect(result.every((item) => item.isCrossRepository === false)).toBe(true);
+    expect(state.lastCwd).toBe('/repo');
+    expect(state.lastOptions?.env?.GH_REPO).toBeUndefined();
     // The REST commit-pulls payload carries no mergeability, so the three raw
     // fields stay ABSENT (not empty strings): that absence is what tells the
     // connector "this tier cannot judge readiness" rather than "no verdict".
@@ -980,6 +1083,34 @@ describe('GitHubImporter.resolvePRByCommit (REST normalization)', () => {
       expect(item).not.toHaveProperty('mergeStateStatus');
       expect(item).not.toHaveProperty('reviewDecision');
     }
+  });
+
+  it('names the repository with GH_REPO and --hostname, never --repo', async () => {
+    state.ghStdout = JSON.stringify([]);
+    const importer = new GitHubImporter();
+    await importer.resolvePRByCommit('/empty/stand-in', 'abc123', NAMED_REPO);
+
+    expect(state.lastArgs).toEqual(['api', '--hostname=github.com', 'repos/{owner}/{repo}/commits/abc123/pulls']);
+    expect(state.lastCwd).toBeUndefined();
+    expect(state.lastOptions?.env?.GH_REPO).toBe('github.com/owner/repo');
+  });
+
+  it('throws GhUnavailableError when gh cannot see a git repository', async () => {
+    state.ghError = Object.assign(new Error('failed to run git'), {
+      stderr: 'fatal: not a git repository (or any of the parent directories): .git\n',
+    });
+    const importer = new GitHubImporter();
+    await expect(importer.resolvePRByCommit('/empty/stand-in', 'abc123')).rejects.toBeInstanceOf(GhUnavailableError);
+  });
+
+  it('throws GhUnavailableError on a gh usage error, not a clean miss', async () => {
+    state.ghError = Object.assign(new Error('unknown flag: --repo'), {
+      stderr: 'unknown flag: --repo\n\nUsage:  gh api <endpoint> [flags]\n',
+    });
+    const importer = new GitHubImporter();
+    const failure = await importer.resolvePRByCommit('/repo', 'abc123').catch((error: Error) => error);
+    expect(failure).toBeInstanceOf(GhUnavailableError);
+    expect((failure as Error).message).toMatch(/rejected the command/i);
   });
 
   it('flags a fork PR as cross-repository when head and base repos differ', async () => {
@@ -1975,12 +2106,12 @@ describe('connector resolveByNumber / resolveByCommit + error translation', () =
       const second = await gitHubPRConnector.resolveByNumber!('/worktrees/other-task', 8);
       expect(second?.mergeReadiness).toBe('queued');
       expect(read).toHaveBeenCalledTimes(1);
-      expect(read).toHaveBeenCalledWith('/repo', 'main', 'github.com/owner/repo');
+      expect(read).toHaveBeenCalledWith('/repo', 'main', undefined);
 
       byNumber.mockResolvedValue(settled(9, 'develop'));
       await gitHubPRConnector.resolveByNumber!('/repo', 9);
       expect(read).toHaveBeenCalledTimes(2);
-      expect(read).toHaveBeenLastCalledWith('/repo', 'develop', 'github.com/owner/repo');
+      expect(read).toHaveBeenLastCalledWith('/repo', 'develop', undefined);
     });
 
     it('does not cache a failed read', async () => {
@@ -2067,7 +2198,7 @@ describe('connector resolveByNumber / resolveByCommit + error translation', () =
     },
   );
 
-  it('resolveByNumber spends exactly one probe, for the resolved PR, with --repo', async () => {
+  it('resolveByNumber spends exactly one probe, for the resolved PR', async () => {
     vi.spyOn(GitHubImporter.prototype, 'resolvePRByNumber').mockResolvedValue(
       pr({ number: 393, mergeStateStatus: 'BLOCKED', mergeable: 'MERGEABLE', reviewDecision: 'REVIEW_REQUIRED', statusCheckRollup: green }),
     );
@@ -2075,7 +2206,22 @@ describe('connector resolveByNumber / resolveByCommit + error translation', () =
     const result = await gitHubPRConnector.resolveByNumber!('/r', 393, BYPASS_ON);
     expect(result?.mergeReadiness).toBe('ready');
     expect(bypass).toHaveBeenCalledTimes(1);
-    expect(bypass).toHaveBeenCalledWith('/r', 393, 'github.com/owner/repo');
+    expect(bypass).toHaveBeenCalledWith('/r', 393, undefined);
+  });
+
+  it('resolveByNumber on a remote stand-in passes the named repository into the bypass probe', async () => {
+    remoteGit.remote = true;
+    remotes.urls = ['git@github.com:owner/repo.git'];
+    vi.spyOn(GitHubImporter.prototype, 'resolvePRByNumber').mockResolvedValue(
+      pr({ number: 393, mergeStateStatus: 'BLOCKED', mergeable: 'MERGEABLE', reviewDecision: 'REVIEW_REQUIRED', statusCheckRollup: green }),
+    );
+    const bypass = vi.spyOn(GitHubImporter.prototype, 'resolveMergeBypass').mockResolvedValue(canBypass());
+    await gitHubPRConnector.resolveByNumber!('/empty/stand-in', 393, BYPASS_ON);
+    expect(bypass).toHaveBeenCalledWith('/empty/stand-in', 393, {
+      repository: 'github.com/owner/repo',
+      hostname: 'github.com',
+    });
+    remoteGit.remote = false;
   });
 
   /**
@@ -2095,7 +2241,7 @@ describe('connector resolveByNumber / resolveByCommit + error translation', () =
     const result = await gitHubPRConnector.resolveByNumber!('/r', 405, BYPASS_ON);
     expect(result?.mergeReadiness).toBe('ready');
     expect(bypass).toHaveBeenCalledTimes(1);
-    expect(bypass).toHaveBeenCalledWith('/r', 405, 'github.com/owner/repo');
+    expect(bypass).toHaveBeenCalledWith('/r', 405, undefined);
   });
 
   it('resolveForBranch folds the bypass for the ONE chosen candidate', async () => {
@@ -2108,7 +2254,7 @@ describe('connector resolveByNumber / resolveByCommit + error translation', () =
     expect(result).toMatchObject({ number: 3, state: 'open', mergeReadiness: 'ready' });
     // Disambiguation runs first, so a branch shared by several PRs costs one call.
     expect(bypass).toHaveBeenCalledTimes(1);
-    expect(bypass).toHaveBeenCalledWith('/r', 3, 'github.com/owner/repo');
+    expect(bypass).toHaveBeenCalledWith('/r', 3, undefined);
   });
 
   /**

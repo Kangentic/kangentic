@@ -58,62 +58,80 @@ const COMMAND_TIMEOUT = 15_000;
  */
 const GH_TERMINAL_OUTPUT_ENV_KEYS: ReadonlySet<string> = new Set(['GH_FORCE_TTY', 'CLICOLOR_FORCE']);
 
+/**
+ * A GitHub repository named without a checkout. Used for a remote project's
+ * empty stand-in folder. `gh pr` / `gh run` take `--repo`; `gh api` has no
+ * `--repo` flag, so it takes `GH_REPO` and `--hostname` instead.
+ */
+export interface GhNamedRepository {
+  /** `[HOST/]OWNER/REPO` for `--repo` and `GH_REPO`. */
+  repository: string;
+  /** Host for `gh api --hostname`. `GH_REPO` alone still talks to github.com. */
+  hostname: string;
+}
+
 /** Main's environment for gh, without the variables that make it color piped output. */
-function ghChildEnv(): Record<string, string> {
+function ghChildEnv(namedRepository?: string): Record<string, string> {
   const environment = childProcessEnv();
   for (const key of Object.keys(environment)) {
-    if (GH_TERMINAL_OUTPUT_ENV_KEYS.has(key.toUpperCase())) delete environment[key];
+    const upper = key.toUpperCase();
+    if (GH_TERMINAL_OUTPUT_ENV_KEYS.has(upper)) delete environment[key];
+    if (upper === 'GH_REPO') delete environment[key];
   }
+  if (namedRepository) environment.GH_REPO = namedRepository;
   return environment;
 }
 
-/** Every gh run in this file: `execFileAsync` with gh's environment. */
+/** Spawn gh: `execFileAsync` with gh's environment, and `GH_REPO` when named. */
 function execGh(
   ghPath: string,
   args: string[],
-  options: { cwd?: string; timeout: number; maxBuffer?: number },
+  options: { cwd?: string; timeout: number; maxBuffer?: number; namedRepository?: string },
 ): Promise<{ stdout: string; stderr: string }> {
-  return execFileAsync(ghPath, args, { ...options, env: ghChildEnv() });
+  const { namedRepository, ...run } = options;
+  return execFileAsync(ghPath, args, { ...run, env: ghChildEnv(namedRepository) });
 }
 
 /**
- * `--repo=[HOST/]OWNER/REPO` so gh names the repository itself and reads no
- * checkout. Same attached form `createPullRequest` already uses, so a value
- * that starts with a dash is never an option. Inserted after the command
- * (`pr list`, `api`, `run view`) so `{owner}` / `{repo}` placeholders fill
- * from this flag.
+ * Name the repository without a checkout. `gh pr` and `gh run` take
+ * `--repo=[HOST/]OWNER/REPO` (same attached form `createPullRequest` uses).
+ * `gh api` has no `--repo` flag: it takes `--hostname` here, and `GH_REPO` in
+ * the child env, so `{owner}` / `{repo}` placeholders still fill.
  */
-function withRepoFlag(args: readonly string[], repository: string | undefined): string[] {
-  if (!repository) return [...args];
-  const flag = `--repo=${repository}`;
-  if (args[0] === 'api') return [args[0], flag, ...args.slice(1)];
+function withNamedRepository(args: readonly string[], named: GhNamedRepository | undefined): string[] {
+  if (!named) return [...args];
+  if (args[0] === 'api') return [args[0], `--hostname=${named.hostname}`, ...args.slice(1)];
+  const flag = `--repo=${named.repository}`;
   if (args.length >= 2) return [args[0], args[1], flag, ...args.slice(2)];
   return [...args, flag];
 }
 
 /**
- * When `repository` is set, omit cwd. A remote project's stand-in folder is
- * not a git repo, and passing it would let gh walk into a parent checkout
- * on this computer.
+ * When a named repository is set, omit cwd. A remote project's stand-in
+ * folder is not a git repo, and passing it would let gh walk into a parent
+ * checkout on this computer.
  */
 function ghRunOptions(options: {
   cwd?: string;
-  repository?: string;
+  named?: GhNamedRepository;
   timeout: number;
   maxBuffer?: number;
 }): { cwd?: string; timeout: number; maxBuffer?: number } {
   const run: { cwd?: string; timeout: number; maxBuffer?: number } = { timeout: options.timeout };
   if (options.maxBuffer !== undefined) run.maxBuffer = options.maxBuffer;
-  if (!options.repository && options.cwd) run.cwd = options.cwd;
+  if (!options.named && options.cwd) run.cwd = options.cwd;
   return run;
 }
 
 function runGh(
   ghPath: string,
   args: readonly string[],
-  options: { cwd?: string; repository?: string; timeout: number; maxBuffer?: number },
+  options: { cwd?: string; named?: GhNamedRepository; timeout: number; maxBuffer?: number },
 ): Promise<{ stdout: string; stderr: string }> {
-  return execGh(ghPath, withRepoFlag(args, options.repository), ghRunOptions(options));
+  return execGh(ghPath, withNamedRepository(args, options.named), {
+    ...ghRunOptions(options),
+    namedRepository: args[0] === 'api' ? options.named?.repository : undefined,
+  });
 }
 
 /**
@@ -545,6 +563,13 @@ const GH_REPO_MISMATCH_PATTERN = /none of the git remotes|no git remotes (found|
  */
 const GH_NOT_A_GIT_REPO_PATTERN = /not a git repository/i;
 
+/**
+ * gh rejected the argv itself (`unknown flag: --repo` on `gh api`, a usage
+ * dump). That is not a search that found nothing. Classified unavailable so
+ * the linker degrades instead of clearing the task's link.
+ */
+const GH_USAGE_ERROR_PATTERN = /unknown flag|Usage:/i;
+
 /** Map a classified gh error to the throw the resolver paths use (null = swallow as not-found). */
 function ghErrorToThrow(error: unknown): GhUnavailableError | GhTransientError | null {
   const message = error instanceof Error ? error.message : String(error);
@@ -567,6 +592,11 @@ function ghErrorToThrow(error: unknown): GhUnavailableError | GhTransientError |
   if (GH_NOT_A_GIT_REPO_PATTERN.test(text)) {
     return new GhUnavailableError(
       `This folder is not a git repository, so gh cannot resolve a PR here.\n${message}`,
+    );
+  }
+  if (GH_USAGE_ERROR_PATTERN.test(text)) {
+    return new GhUnavailableError(
+      `gh rejected the command, so it cannot resolve a PR here.\n${message}`,
     );
   }
   switch (classifyGhError(error)) {
@@ -804,14 +834,14 @@ export class GitHubImporter {
 
   /**
    * Resolve open/closed/merged PRs whose head ref matches `branchName`.
-   * `repository` is `[HOST/]OWNER/REPO`: gh then reads no checkout. Without it,
-   * `cwd` is the folder gh detects the repo from.
+   * `named` names the repository without a checkout (`--repo` on `pr` / `run`).
+   * Without it, `cwd` is the folder gh detects the repo from.
    *
    * Returns the raw list (caller disambiguates). Throws GhUnavailableError when
    * gh is missing/unauthenticated, GhTransientError when gh failed transiently or
    * its answer could not be read; returns [] when the query runs but finds no PR.
    */
-  async resolvePRByBranch(cwd: string, branchName: string, repository?: string): Promise<GhPrListItem[]> {
+  async resolvePRByBranch(cwd: string, branchName: string, named?: GhNamedRepository): Promise<GhPrListItem[]> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
@@ -827,7 +857,7 @@ export class GitHubImporter {
           '--json', PR_JSON_FIELDS,
           '--limit', '30',
         ],
-        { cwd, repository, timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
+        { cwd, named, timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
       ));
       const parsed = JSON.parse(stdout) as GhPrListItem[];
       return Array.isArray(parsed) ? parsed : [];
@@ -850,7 +880,7 @@ export class GitHubImporter {
    * when gh failed transiently or its answer could not be read; returns null when
    * the number no longer resolves (deleted/wrong repo).
    */
-  async resolvePRByNumber(cwd: string, prNumber: number, repository?: string): Promise<GhPrListItem | null> {
+  async resolvePRByNumber(cwd: string, prNumber: number, named?: GhNamedRepository): Promise<GhPrListItem | null> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
@@ -863,7 +893,7 @@ export class GitHubImporter {
           'pr', 'view', String(prNumber),
           '--json', PR_JSON_FIELDS,
         ],
-        { cwd, repository, timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
+        { cwd, named, timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
       ));
       return JSON.parse(stdout) as GhPrListItem;
     } catch (error: unknown) {
@@ -879,7 +909,7 @@ export class GitHubImporter {
    * so an answer that could not be read keeps the list the user last saw; null
    * when the number no longer resolves.
    */
-  async viewPullRequestChecks(cwd: string, prNumber: number, repository?: string): Promise<GhPrChecks | null> {
+  async viewPullRequestChecks(cwd: string, prNumber: number, named?: GhNamedRepository): Promise<GhPrChecks | null> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
@@ -889,7 +919,7 @@ export class GitHubImporter {
       ({ stdout } = await runGh(
         ghPath,
         ['pr', 'view', String(prNumber), '--json', 'url,statusCheckRollup'],
-        { cwd, repository, timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
+        { cwd, named, timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
       ));
       return JSON.parse(stdout) as GhPrChecks;
     } catch (error: unknown) {
@@ -945,7 +975,7 @@ export class GitHubImporter {
    * Null when gh cannot read it (expired logs, a job it cannot find). A throw of
    * this client's own is reported and thrown as transient, like the PR reads.
    */
-  async viewJobFailedLog(cwd: string, jobId: string, repository?: string): Promise<string | null> {
+  async viewJobFailedLog(cwd: string, jobId: string, named?: GhNamedRepository): Promise<string | null> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
@@ -954,7 +984,7 @@ export class GitHubImporter {
       const { stdout } = await runGh(
         ghPath,
         ['run', 'view', '--job', jobId, '--log-failed'],
-        { cwd, repository, timeout: JOB_LOG_TIMEOUT, maxBuffer: JOB_LOG_MAX_BUFFER },
+        { cwd, named, timeout: JOB_LOG_TIMEOUT, maxBuffer: JOB_LOG_MAX_BUFFER },
       );
       return stdout;
     } catch (error: unknown) {
@@ -967,8 +997,9 @@ export class GitHubImporter {
 
   /**
    * The viewer's merge bypass for PR `prNumber` and the base branch's required
-   * status checks, in one GraphQL call. `repository` fills `{owner}` / `{repo}`;
-   * without it, gh reads them from the repo at `cwd`. See `GhMergeBypass` for
+   * status checks, in one GraphQL call. `named` fills `{owner}` / `{repo}` via
+   * `GH_REPO` and `--hostname`; without it, gh reads them from the repo at
+   * `cwd`. See `GhMergeBypass` for
    * what each field means and `MERGE_BYPASS_QUERY` for why the rule is read off
    * `baseRef`.
    *
@@ -981,7 +1012,7 @@ export class GitHubImporter {
    * failure: it answers with `requiredStatusCheckContexts: null`, which the
    * connector reads as "fall back to the rollup alone".
    */
-  async resolveMergeBypass(cwd: string, prNumber: number, repository?: string): Promise<GhMergeBypass | null> {
+  async resolveMergeBypass(cwd: string, prNumber: number, named?: GhNamedRepository): Promise<GhMergeBypass | null> {
     // Embedded verbatim in the typed `-F number=` argument.
     if (!Number.isInteger(prNumber) || prNumber <= 0) return null;
     const ghPath = await this.detect();
@@ -996,7 +1027,7 @@ export class GitHubImporter {
           '-F', `number=${prNumber}`,
           '-f', `query=${MERGE_BYPASS_QUERY}`,
         ],
-        { cwd, repository, timeout: COMMAND_TIMEOUT },
+        { cwd, named, timeout: COMMAND_TIMEOUT },
       );
       const parsed = JSON.parse(stdout) as GhMergeBypassRaw | null;
       const pullRequest = parsed?.data?.repository?.pullRequest;
@@ -1025,7 +1056,7 @@ export class GitHubImporter {
   async resolveRequiredStatusChecks(
     cwd: string,
     baseRefName: string,
-    repository?: string,
+    named?: GhNamedRepository,
   ): Promise<{ contexts: string[] | null } | null> {
     // Embedded verbatim in the `-F ref=` argument; an empty or option-shaped
     // name is never a real branch.
@@ -1042,7 +1073,7 @@ export class GitHubImporter {
           '-f', `ref=refs/heads/${baseRefName}`,
           '-f', `query=${REQUIRED_STATUS_CHECKS_QUERY}`,
         ],
-        { cwd, repository, timeout: COMMAND_TIMEOUT },
+        { cwd, named, timeout: COMMAND_TIMEOUT },
       );
       const parsed = JSON.parse(stdout) as GhRequiredStatusChecksRaw | null;
       const repositoryPayload = parsed?.data?.repository;
@@ -1063,7 +1094,7 @@ export class GitHubImporter {
    * name is URL-encoded because a branch such as `release/1.0` is one path
    * segment here (measured: the encoded form matches a `release/*` ruleset).
    */
-  async resolveBranchRules(cwd: string, baseRefName: string, repository?: string): Promise<GhBranchRules | null> {
+  async resolveBranchRules(cwd: string, baseRefName: string, named?: GhNamedRepository): Promise<GhBranchRules | null> {
     // Embedded in the endpoint argument; an empty or option-shaped name is
     // never a real branch.
     if (!baseRefName || baseRefName.startsWith('-')) return null;
@@ -1073,7 +1104,7 @@ export class GitHubImporter {
       const { stdout } = await runGh(
         ghPath,
         ['api', `repos/{owner}/{repo}/rules/branches/${encodeURIComponent(baseRefName)}?per_page=${BRANCH_RULES_PAGE_SIZE}`],
-        { cwd, repository, timeout: COMMAND_TIMEOUT },
+        { cwd, named, timeout: COMMAND_TIMEOUT },
       );
       return readBranchRules(JSON.parse(stdout));
     } catch (error: unknown) {
@@ -1092,7 +1123,7 @@ export class GitHubImporter {
   async resolveRulesetBypass(
     cwd: string,
     rulesetId: number,
-    repository?: string,
+    named?: GhNamedRepository,
   ): Promise<{ currentUserCanBypass: GhRulesetBypassMode | null } | null> {
     // Embedded verbatim in the endpoint argument.
     if (!Number.isInteger(rulesetId) || rulesetId <= 0) return null;
@@ -1102,7 +1133,7 @@ export class GitHubImporter {
       const { stdout } = await runGh(
         ghPath,
         ['api', `repos/{owner}/{repo}/rulesets/${rulesetId}`],
-        { cwd, repository, timeout: COMMAND_TIMEOUT },
+        { cwd, named, timeout: COMMAND_TIMEOUT },
       );
       const parsed = JSON.parse(stdout) as { current_user_can_bypass?: unknown } | null;
       const mode = parsed?.current_user_can_bypass;
@@ -1116,13 +1147,14 @@ export class GitHubImporter {
   /**
    * Resolve PRs associated with a commit SHA via the REST endpoint
    * `repos/{owner}/{repo}/commits/{sha}/pulls`. `{owner}/{repo}` fill from
-   * `repository` when given, otherwise from the remote of the repo at `cwd`.
+   * `GH_REPO` and `--hostname` when `named` is given, otherwise from the remote
+   * of the repo at `cwd`.
    *
    * Returns the list normalized to GhPrListItem (caller disambiguates). Throws
    * GhUnavailableError when gh is missing/unauthenticated, GhTransientError when
    * gh failed transiently or its answer could not be read; returns [] otherwise.
    */
-  async resolvePRByCommit(cwd: string, commitSha: string, repository?: string): Promise<GhPrListItem[]> {
+  async resolvePRByCommit(cwd: string, commitSha: string, named?: GhNamedRepository): Promise<GhPrListItem[]> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
@@ -1132,7 +1164,7 @@ export class GitHubImporter {
       ({ stdout } = await runGh(
         ghPath,
         ['api', `repos/{owner}/{repo}/commits/${commitSha}/pulls`],
-        { cwd, repository, timeout: COMMAND_TIMEOUT },
+        { cwd, named, timeout: COMMAND_TIMEOUT },
       ));
       const parsed = JSON.parse(stdout) as GhCommitPullRaw[];
       return Array.isArray(parsed) ? parsed.map(normalizeCommitPull) : [];

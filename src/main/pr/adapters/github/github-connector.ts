@@ -35,6 +35,7 @@ import {
   GhUnavailableError,
   GhTransientError,
   GhPrCreateError,
+  type GhNamedRepository,
   type GhPrListItem,
   type GhMergeable,
   type GhMergeStateStatus,
@@ -45,7 +46,8 @@ import {
   type GhRulesetBypassMode,
 } from '../../../boards/adapters/github-common/gh-client';
 import { isShaContainedInRef } from '../../../git/worktree-head';
-import { firstGitHubRemote, buildGitHubCommitWebUrl, githubRepositorySpec } from './github-remote';
+import { remoteGitRunnerFor } from '../../../git/remote-git';
+import { firstGitHubRemote, buildGitHubCommitWebUrl, githubRepositorySpec, type GitHubRemote } from './github-remote';
 
 /**
  * Shared gh client for authoritative PR resolution. Reuses the same binary
@@ -54,16 +56,22 @@ import { firstGitHubRemote, buildGitHubCommitWebUrl, githubRepositorySpec } from
  */
 const ghImporter = new GitHubImporter();
 
+function namedRepositoryFrom(remote: GitHubRemote): GhNamedRepository {
+  return { repository: githubRepositorySpec(remote), hostname: remote.host };
+}
+
 /**
- * `[HOST/]OWNER/REPO` for `--repo`, from the git remotes at `repoCwd`.
- * `gitAt` already maps a remote project's stand-in to the host, so this is
- * the host's origin even when the folder here is empty.
+ * Name the repository for gh when `repoCwd` is a remote project's stand-in.
+ * A local checkout is left unnamed so gh runs in that folder, which is how
+ * a fork's origin/upstream layout is resolved. Same primary-remote rule as
+ * Create pull request.
  */
-async function githubRepositoryFor(repoCwd: string): Promise<string> {
+async function githubNamedRepositoryFor(repoCwd: string): Promise<GhNamedRepository | undefined> {
+  if (remoteGitRunnerFor(repoCwd) === null) return undefined;
   const remoteUrls = await readRemoteUrls(repoCwd);
-  const remote = remoteUrls ? firstGitHubRemote(remoteUrls) : null;
+  const remote = remoteUrls ? firstGitHubRemote(remoteUrls.slice(0, 1)) : null;
   if (!remote) throw new PRResolverUnavailableError('This repository has no GitHub remote.');
-  return githubRepositorySpec(remote);
+  return namedRepositoryFrom(remote);
 }
 
 /**
@@ -453,16 +461,16 @@ async function bypassFor(
   item: GhPrListItem,
   repoCwd: string,
   options: PRResolveOptions | undefined,
-  repository: string,
+  named: GhNamedRepository | undefined,
 ): Promise<ViewerBypass | null> {
   if (!needsBypassProbe(item, options)) return null;
-  const probe = await ghImporter.resolveMergeBypass(repoCwd, item.number, repository);
+  const probe = await ghImporter.resolveMergeBypass(repoCwd, item.number, named);
   if (probe === null) return null;
   if (probe.viewerCanMergeAsAdmin) {
     return { canBypass: true, requiredContexts: probe.requiredStatusCheckContexts };
   }
   if (!probe.branchHasNoClassicRule) return CANNOT_BYPASS;
-  return rulesetBypassFor(item, repoCwd, repository);
+  return rulesetBypassFor(item, repoCwd, named);
 }
 
 /**
@@ -541,13 +549,17 @@ function needsRequiredChecks(item: GhPrListItem): boolean {
  * failed, or found no readable rule. Called INSIDE the caller's `viaGh` slot,
  * never through a nested `add`, for the deadlock reason `bypassFor` gives.
  */
-async function requiredChecksFor(item: GhPrListItem, repoCwd: string, repository: string): Promise<string[] | null> {
+async function requiredChecksFor(
+  item: GhPrListItem,
+  repoCwd: string,
+  named: GhNamedRepository | undefined,
+): Promise<string[] | null> {
   if (!needsRequiredChecks(item)) return null;
   const cacheKey = baseCacheKey(item, repoCwd);
   const now = Date.now();
   const cached = requiredChecksByBase.get(cacheKey);
   if (cached && now - cached.fetchedAt < BASE_RULE_CACHE_TTL_MS) return cached.contexts;
-  const answer = await ghImporter.resolveRequiredStatusChecks(repoCwd, item.baseRefName, repository);
+  const answer = await ghImporter.resolveRequiredStatusChecks(repoCwd, item.baseRefName, named);
   if (answer === null) return null;
   rememberForBase(requiredChecksByBase, cacheKey, { contexts: answer.contexts, fetchedAt: now });
   return answer.contexts;
@@ -569,10 +581,10 @@ const BYPASSING_MODES: ReadonlySet<GhRulesetBypassMode | null> = new Set<GhRules
 async function canBypassEveryRuleset(
   rulesetIds: number[],
   repoCwd: string,
-  repository: string,
+  named: GhNamedRepository | undefined,
 ): Promise<boolean | null> {
   for (const rulesetId of rulesetIds) {
-    const answer = await ghImporter.resolveRulesetBypass(repoCwd, rulesetId, repository);
+    const answer = await ghImporter.resolveRulesetBypass(repoCwd, rulesetId, named);
     if (answer === null) return null;
     if (!BYPASSING_MODES.has(answer.currentUserCanBypass)) return false;
   }
@@ -596,12 +608,16 @@ async function canBypassEveryRuleset(
  * gives. Any failed read is `CANNOT_BYPASS`, so the verdict stays GitHub's
  * `blocked`, and is remembered for `RULESET_FAILED_READ_TTL_MS`.
  */
-async function rulesetBypassFor(item: GhPrListItem, repoCwd: string, repository: string): Promise<ViewerBypass> {
+async function rulesetBypassFor(
+  item: GhPrListItem,
+  repoCwd: string,
+  named: GhNamedRepository | undefined,
+): Promise<ViewerBypass> {
   const cacheKey = baseCacheKey(item, repoCwd);
   const now = Date.now();
   const cached = rulesetBypassByBase.get(cacheKey);
   if (cached && now < cached.expiresAt) return cached.bypass;
-  const answer = await readRulesetBypass(item.baseRefName, repoCwd, repository);
+  const answer = await readRulesetBypass(item.baseRefName, repoCwd, named);
   const bypass = answer ?? CANNOT_BYPASS;
   const lifetime = answer === null ? RULESET_FAILED_READ_TTL_MS : BASE_RULE_CACHE_TTL_MS;
   rememberForBase(rulesetBypassByBase, cacheKey, { bypass, expiresAt: now + lifetime });
@@ -612,13 +628,13 @@ async function rulesetBypassFor(item: GhPrListItem, repoCwd: string, repository:
 async function readRulesetBypass(
   baseRefName: string,
   repoCwd: string,
-  repository: string,
+  named: GhNamedRepository | undefined,
 ): Promise<ViewerBypass | null> {
-  const rules = await ghImporter.resolveBranchRules(repoCwd, baseRefName, repository);
+  const rules = await ghImporter.resolveBranchRules(repoCwd, baseRefName, named);
   if (rules === null) return null;
   const requiredContexts = rules.requiredStatusCheckContexts;
   if (rules.pullRequestRulesetIds.length === 0) return { canBypass: false, requiredContexts };
-  const canBypass = await canBypassEveryRuleset(rules.mergeBlockingRulesetIds, repoCwd, repository);
+  const canBypass = await canBypassEveryRuleset(rules.mergeBlockingRulesetIds, repoCwd, named);
   return canBypass === null ? null : { canBypass, requiredContexts };
 }
 
@@ -864,8 +880,8 @@ export const gitHubPRConnector: PRConnector = {
     options?: PRResolveOptions,
   ): Promise<ResolvedPR | null> {
     return viaGh(async () => {
-      const repository = await githubRepositoryFor(repoCwd);
-      const items = await ghImporter.resolvePRByBranch(repoCwd, branchName, repository);
+      const named = await githubNamedRepositoryFor(repoCwd);
+      const items = await ghImporter.resolvePRByBranch(repoCwd, branchName, named);
       // Every item already matches head=branchName; the hint also drops fork PRs
       // that share the branch name.
       const best = disambiguate(items, { baseBranch, branchHint: branchName });
@@ -874,16 +890,16 @@ export const gitHubPRConnector: PRConnector = {
       // disambiguation, so a branch shared by several PRs costs one call.
       return toResolvedPR(
         best,
-        await bypassFor(best, repoCwd, options, repository),
-        await requiredChecksFor(best, repoCwd, repository),
+        await bypassFor(best, repoCwd, options, named),
+        await requiredChecksFor(best, repoCwd, named),
       );
     });
   },
 
   async resolveByNumber(repoCwd: string, prNumber: number, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     return viaGh(async () => {
-      const repository = await githubRepositoryFor(repoCwd);
-      const item = await ghImporter.resolvePRByNumber(repoCwd, prNumber, repository);
+      const named = await githubNamedRepositoryFor(repoCwd);
+      const item = await ghImporter.resolvePRByNumber(repoCwd, prNumber, named);
       // Explicit number lookup is unambiguous: a PR number is unique within the repo,
       // so there is no cross-repo collision risk. Unlike resolveForBranch/resolveByCommit
       // (which drop fork PRs because a fork can share a branch name or commit), trusting a
@@ -891,16 +907,16 @@ export const gitHubPRConnector: PRConnector = {
       if (!item) return null;
       return toResolvedPR(
         item,
-        await bypassFor(item, repoCwd, options, repository),
-        await requiredChecksFor(item, repoCwd, repository),
+        await bypassFor(item, repoCwd, options, named),
+        await requiredChecksFor(item, repoCwd, named),
       );
     });
   },
 
   async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string): Promise<ResolvedPR | null> {
     return viaGh(async () => {
-      const repository = await githubRepositoryFor(repoCwd);
-      const items = await ghImporter.resolvePRByCommit(repoCwd, commitSha, repository);
+      const named = await githubNamedRepositoryFor(repoCwd);
+      const items = await ghImporter.resolvePRByCommit(repoCwd, commitSha, named);
       // Drop any PR whose merge product IS the commit we resolved from. A fresh
       // worktree branched from base sits on base's tip, which is the last-merged
       // PR's merge/squash/rebase commit - that commit is shared base history, not
@@ -928,8 +944,8 @@ export const gitHubPRConnector: PRConnector = {
 
   async listChecks(repoCwd: string, prNumber: number): Promise<PRChecks | null> {
     return viaGh(async () => {
-      const repository = await githubRepositoryFor(repoCwd);
-      const pr = await ghImporter.viewPullRequestChecks(repoCwd, prNumber, repository);
+      const named = await githubNamedRepositoryFor(repoCwd);
+      const pr = await ghImporter.viewPullRequestChecks(repoCwd, prNumber, named);
       if (!pr) return null;
       return { checks: normalizeRollupChecks(pr.statusCheckRollup ?? []), checksPageUrl: `${pr.url}/checks` };
     });
@@ -939,8 +955,8 @@ export const gitHubPRConnector: PRConnector = {
     const jobId = actionsJobId(check.url);
     if (!jobId) return null;
     return viaGh(async () => {
-      const repository = await githubRepositoryFor(repoCwd);
-      const raw = await ghImporter.viewJobFailedLog(repoCwd, jobId, repository);
+      const named = await githubNamedRepositoryFor(repoCwd);
+      const raw = await ghImporter.viewJobFailedLog(repoCwd, jobId, named);
       if (raw === null) return null;
       return tailRawLog(raw, stripActionsLogPrefix, maxChars);
     });

@@ -110,13 +110,12 @@ export interface PRConnector {
 
   /**
    * Authoritatively resolve the PR for a branch via the platform API.
-   * `repoCwd` names the repository whose remotes the connector reads. It is
-   * not always the CLI's working directory: GitHub passes `--repo` and omits
-   * cwd. Returns null when no PR matches the head ref; throws
-   * `PRResolverUnavailableError` when the CLI is unavailable so the caller can
-   * degrade to `extract`. Optional - platforms without an API resolver are
-   * skipped. `options` carries the per-project readiness settings
-   * (see `PRResolveOptions`).
+   * `repoCwd` is the checkout whose remotes identify the repository. Each
+   * adapter decides how the CLI finds that repository. Returns null when no
+   * PR matches the head ref; throws `PRResolverUnavailableError` when the CLI
+   * is unavailable so the caller can degrade to `extract`. Optional - platforms
+   * without an API resolver are skipped. `options` carries the per-project
+   * readiness settings (see `PRResolveOptions`).
    */
   resolveForBranch?(
     repoCwd: string,
