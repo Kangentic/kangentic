@@ -114,14 +114,21 @@ export type HostMemoryCensusTags = Record<string, string>;
  * `earlier_agent` is the part of `earlier_session` whose label is an agent
  * CLI's own process, so an earlier agent copy reads apart from a dev server
  * that session started, and `earlier_unlabeled` the part the host could not
- * label, so a failed label reads as unknown, not as no agent. Only this group
- * is split.
+ * label, so a failed label reads as unknown, not as no agent.
+ * `parent_gone_repeated` is the part of `parent_gone` that repeats a label
+ * within `parent_gone` (every copy beyond the largest), and
+ * `parent_gone_unlabeled` the part the host could not label. A repeat count
+ * near `parent_gone` means a pile-up of the same program; zero with nothing
+ * unlabeled means none among the orphans, though a pile-up whose first copy is
+ * still linked is undercounted by one. Only this group is split.
  */
 const BESIDE_SESSION_SPLIT = [
   { part: 'earlier_session', sumOf: (tagged: CensusTaggedSum) => tagged.earlierSession },
   { part: 'earlier_agent', sumOf: (tagged: CensusTaggedSum) => tagged.earlierAgent },
   { part: 'earlier_unlabeled', sumOf: (tagged: CensusTaggedSum) => tagged.earlierUnlabeled },
   { part: 'parent_gone', sumOf: (tagged: CensusTaggedSum) => tagged.parentGone },
+  { part: 'parent_gone_repeated', sumOf: (tagged: CensusTaggedSum) => tagged.parentGoneRepeated },
+  { part: 'parent_gone_unlabeled', sumOf: (tagged: CensusTaggedSum) => tagged.parentGoneUnlabeled },
 ] as const;
 
 /** The one group `BESIDE_SESSION_SPLIT` splits. */
