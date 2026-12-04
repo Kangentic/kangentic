@@ -265,7 +265,12 @@ Operates on a per-project DB. Manages both database records and files on disk un
 | `remove(id)` | Delete file from disk and DB record |
 | `deleteByTaskId(taskId)` | Delete all attachments for a task (files + DB records). Attempts to clean up empty directories. |
 | `getPathsForTask(taskId)` | Get file paths for all attachments on a task (for passing to Claude CLI) |
-| `getDataUrl(id)` | Read file from disk and return as a `data:` URL with the correct media type |
+| `getDataUrl(id)` | Read file from disk and return as a `data:` URL with the correct media type. A file that is gone throws a `RefusalError`, so the IPC wrap does not report it |
+| `rewritePathPrefix(oldPrefix, newPrefix)` | Rewrite every row's `file_path` under the old project folder to the new one, archived tasks included. Called by project relocation |
+| `healMovedFiles(projectPath)` | Point a row outside `projectPath` whose file is gone at the same file under `projectPath`'s task folder, when it is there. Run once per cold open for rows a relocation wrote before `rewritePathPrefix` existed. Rows already under the project cost no disk read |
+
+The shared upkeep behind the last three (prefix rewrite, heal, missing-file refusal) lives in
+`attachment-paths.ts` and serves both attachment tables.
 
 ## BacklogRepository
 
@@ -348,7 +353,9 @@ Operates on a per-project DB. Manages both database records and files on disk un
 | `remove(id)` | Delete file from disk and DB record. Syncs `attachment_count`. |
 | `deleteByTaskId(backlogTaskId)` | Delete all attachments for a backlog task (files + DB records). Attempts to clean up empty directories. |
 | `getPathsForTask(backlogTaskId)` | Get file paths for all attachments on a backlog task |
-| `getDataUrl(id)` | Read file from disk and return as a `data:` URL with the correct media type |
+| `getDataUrl(id)` | Read file from disk and return as a `data:` URL with the correct media type. A file that is gone throws a `RefusalError` |
+| `rewritePathPrefix(oldPrefix, newPrefix)` | Same as `AttachmentRepository`'s, for `backlog_attachments` |
+| `healMovedFiles(projectPath)` | Same as `AttachmentRepository`'s, against `<projectPath>/.kangentic/backlog/<backlogTaskId>/attachments/` |
 
 ## UsageHistoryRepository
 

@@ -571,6 +571,10 @@ describe('project recovery pass failures', () => {
       }),
       '../../src/main/db/repositories/swimlane-repository': () => ({ SwimlaneRepository: class { list = () => []; } }),
       '../../src/main/db/repositories/task-repository': () => ({ TaskRepository: class { countAll = () => 0; } }),
+      '../../src/main/db/repositories/attachment-repository': () => ({ AttachmentRepository: class { healMovedFiles = () => 0; } }),
+      '../../src/main/db/repositories/backlog-attachment-repository': () => ({
+        BacklogAttachmentRepository: class { healMovedFiles = () => 0; },
+      }),
       '../../src/main/workflows/workflow-project-delete': () => ({ detachProjectFromWorkflows: vi.fn() }),
       '../../src/main/workflows/workflow-agent': async () => ({
         ...(await vi.importActual<typeof import('../../src/main/workflows/workflow-agent')>('../../src/main/workflows/workflow-agent')),

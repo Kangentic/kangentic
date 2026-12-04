@@ -4,6 +4,8 @@ import fs from '../../git/original-fs';
 import { withTaskLock } from '../task-lifecycle-lock';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { SessionRepository } from '../../db/repositories/session-repository';
+import { AttachmentRepository } from '../../db/repositories/attachment-repository';
+import { BacklogAttachmentRepository } from '../../db/repositories/backlog-attachment-repository';
 import { WorktreeManager } from '../../git/worktree-manager';
 import { stopRemovedWorktreeDeletion } from '../../git/removed-worktrees';
 import { isGitRepo } from '../../git/git-checks';
@@ -57,8 +59,11 @@ function isSamePath(first: string, second: string): boolean {
  * 4. `move` mode only: move the folder on disk (atomic rename same-volume;
  *    recursive copy on a different volume, reporting progress). On failure
  *    nothing is changed (a partial cross-volume copy is rolled back).
- * 5. Update `projects.path` plus stored `tasks.worktree_path` and
- *    `sessions.cwd` prefixes.
+ * 5. Update `projects.path` plus stored `tasks.worktree_path`,
+ *    `sessions.cwd`, `task_attachments.file_path` and
+ *    `backlog_attachments.file_path` prefixes. Rows a relocation before the
+ *    attachment rewrite left behind heal at the next project open
+ *    (`healMovedFiles`, from `runColdOpenPasses`).
  * 6. Best-effort `git worktree repair` (a moved repo's worktree metadata
  *    holds stale absolute paths).
  * 7. Notify each agent adapter so it can migrate per-project data it keeps
@@ -208,6 +213,10 @@ export async function relocateProject(
     const rewritten = replacePathPrefix(record.cwd, oldPath, resolved);
     if (rewritten) sessionRepo.updateCwd(record.id, rewritten);
   }
+  // Attachments are stored under <project>/.kangentic/tasks and .../backlog,
+  // so they moved with the folder too. Both cover every row, archived included.
+  new AttachmentRepository(db).rewritePathPrefix(oldPath, resolved);
+  new BacklogAttachmentRepository(db).rewritePathPrefix(oldPath, resolved);
 
   // A moved repo's worktree metadata (.git files and .git/worktrees/*/gitdir)
   // still holds the old absolute paths. `git worktree repair <paths>` fixes

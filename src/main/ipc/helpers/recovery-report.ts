@@ -16,7 +16,8 @@ export type RecoveryPass =
   | 'pty_host_loss'
   | 'activate_project'
   | 'remote_projects'
-  | 'issue_titles';
+  | 'issue_titles'
+  | 'attachment_heal';
 
 const recoveryReporter = createChokepointReporter('project_recovery');
 

@@ -285,6 +285,23 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
   },
 }));
 
+// The cold open's attachment heal (Sentry DESKTOP-5S) also calls a repo method
+// directly. Its behavior runs on a real database in
+// project-relocate-attachments.test.ts; here only that every cold open runs it.
+const mockTaskAttachmentHeal = vi.fn((_projectPath: string) => 0);
+const mockBacklogAttachmentHeal = vi.fn((_projectPath: string) => 0);
+
+vi.mock('../../src/main/db/repositories/attachment-repository', () => ({
+  AttachmentRepository: class {
+    healMovedFiles = (projectPath: string) => mockTaskAttachmentHeal(projectPath);
+  },
+}));
+vi.mock('../../src/main/db/repositories/backlog-attachment-repository', () => ({
+  BacklogAttachmentRepository: class {
+    healMovedFiles = (projectPath: string) => mockBacklogAttachmentHeal(projectPath);
+  },
+}));
+
 // What a project delete does to the workflows it is part of is covered against
 // real databases in workflow-project-delete.test.ts. Here only that
 // cleanupProject runs it, on both branches, and ends the workflow agents.
@@ -340,6 +357,7 @@ import {
 } from '../../src/main/ipc/handlers/projects';
 import { resumeSuspendedSessions, autoSpawnTasks } from '../../src/main/transition-engine/session-startup';
 import { cleanupStaleResourcesAsync } from '../../src/main/transition-engine/resource-cleanup';
+import { verifyProjectOwnership } from '../../src/main/project-ownership/project-ownership';
 import { sweepSpareWorktreesAtOpen } from '../../src/main/ipc/helpers/spare-worktrees';
 import { autoSpawnForTask, ensureGitignore } from '../../src/main/ipc/helpers';
 import {
@@ -539,6 +557,39 @@ describe('the issue link title refresh at a cold open', () => {
   });
 });
 
+describe('the attachment heal at a cold open', () => {
+  async function openProject(context: MockContext, project: Project): Promise<void> {
+    context.projectRepo.getById.mockReturnValue(project);
+    state.existingPaths.add(project.path);
+    registerProjectHandlers(asIpcContext(context));
+    await capturedHandlers.get(IPC.PROJECT_OPEN)?.(null, project.id);
+    await vi.waitFor(() => expect(state.callOrder).toContain('autoSpawnTasks'), { timeout: 2000 });
+  }
+
+  it('points both attachment tables at the project folder before sessions resume', async () => {
+    mockTaskAttachmentHeal.mockClear();
+    mockBacklogAttachmentHeal.mockClear();
+    const project = makeProject({ id: 'project-moved' });
+
+    await openProject(createMockContext(), project);
+
+    expect(mockTaskAttachmentHeal).toHaveBeenCalledWith(project.path);
+    expect(mockBacklogAttachmentHeal).toHaveBeenCalledWith(project.path);
+    expect(mockTaskAttachmentHeal.mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(resumeSuspendedSessions).mock.invocationCallOrder[0]);
+  });
+
+  it('a heal that throws does not fail the open, and is reported as attachment_heal', async () => {
+    const failure = new Error('database is locked');
+    mockTaskAttachmentHeal.mockImplementationOnce(() => { throw failure; });
+
+    await openProject(createMockContext(), makeProject());
+
+    expect(reportRecoveryPassFailure).toHaveBeenCalledWith('attachment_heal', failure);
+    expect(state.callOrder).toContain('resumeSuspendedSessions');
+  });
+});
+
 describe('the ownership gate at a cold open', () => {
   const FOREIGN = { kind: 'foreign', ownerDatabase: '/data/other/projects/project.db' };
   const UNCLAIMED = { kind: 'unclaimed' };
@@ -620,6 +671,32 @@ describe('the ownership gate at a cold open', () => {
       expect(state.callOrder).toEqual(['sweepAutomationRuns']);
       expect(state.restoreTimeline).not.toContain('startCommandTerminalRestore');
       warnSpy.mockRestore();
+    });
+
+    it('a foreign folder still has its attachment rows healed, since the heal only reads the folder', async () => {
+      state.standing = FOREIGN;
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const project = makeProject();
+
+      await open(createMockContext(), project);
+      await vi.waitFor(() => expect(state.restoreTimeline).toContain('skipCommandTerminalRestore'), { timeout: 2000 });
+
+      expect(mockTaskAttachmentHeal).toHaveBeenCalledWith(project.path);
+      expect(mockBacklogAttachmentHeal).toHaveBeenCalledWith(project.path);
+      warnSpy.mockRestore();
+    });
+
+    it('the attachment heal runs before the ownership check', async () => {
+      const project = makeProject();
+
+      await open(createMockContext(), project);
+      await vi.waitFor(() => expect(state.callOrder).toContain('autoSpawnTasks'), { timeout: 2000 });
+
+      expect(mockTaskAttachmentHeal).toHaveBeenCalledWith(project.path);
+      expect(mockBacklogAttachmentHeal).toHaveBeenCalledWith(project.path);
+      const ownershipCheckOrder = vi.mocked(verifyProjectOwnership).mock.invocationCallOrder[0];
+      expect(mockTaskAttachmentHeal.mock.invocationCallOrder[0]).toBeLessThan(ownershipCheckOrder);
+      expect(mockBacklogAttachmentHeal.mock.invocationCallOrder[0]).toBeLessThan(ownershipCheckOrder);
     });
 
     it('an unclaimed folder is not swept, and its own rows still recover', async () => {

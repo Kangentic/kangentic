@@ -5,6 +5,7 @@ import type Database from 'better-sqlite3';
 import type { TaskAttachment } from '../../../shared/types';
 import { attachmentDiskName } from '../../../shared/attachment-filename';
 import { RefusalError } from '../../../shared/refusal';
+import { healAttachmentRows, readAttachmentFile, rewriteFilePathPrefix } from './attachment-paths';
 
 export class AttachmentRepository {
   constructor(private db: Database.Database) {}
@@ -33,7 +34,7 @@ export class AttachmentRepository {
 
     const diskName = attachmentDiskName(id, filename);
 
-    const attachDir = path.join(projectPath, '.kangentic', 'tasks', taskId, 'attachments');
+    const attachDir = attachmentDir(projectPath, taskId);
     // sync-write-ok: this write precedes the INSERT below, so it must throw
     // rather than degrade - swallowing it would leave a DB row pointing at a
     // file that was never written. Two callers, both now catching: the
@@ -110,8 +111,32 @@ export class AttachmentRepository {
     const attachment = this.getById(id);
     if (!attachment) throw new RefusalError(`Attachment ${id} not found`);
 
-    const buffer = fs.readFileSync(attachment.file_path);
+    const buffer = readAttachmentFile(attachment.file_path, attachment.filename);
     const base64 = buffer.toString('base64');
     return `data:${attachment.media_type};base64,${base64}`;
   }
+
+  /**
+   * Rewrite every row's path under `oldPrefix` to the same place under
+   * `newPrefix`, for a project relocation. Covers archived tasks, since it reads
+   * the whole table. Returns how many rows changed.
+   */
+  rewritePathPrefix(oldPrefix: string, newPrefix: string): number {
+    return rewriteFilePathPrefix(this.db, 'task_attachments', oldPrefix, newPrefix);
+  }
+
+  /**
+   * Point rows a relocation before the prefix rewrite left at the old folder at
+   * the same file in `projectPath`, once the old file is gone and the new one is
+   * there. Rows already under `projectPath` cost no disk read. Returns how many
+   * rows changed.
+   */
+  healMovedFiles(projectPath: string): number {
+    return healAttachmentRows(this.db, 'task_attachments', 'task_id', (taskId) => attachmentDir(projectPath, taskId), projectPath);
+  }
+}
+
+/** Where a task's attachments are written. */
+function attachmentDir(projectPath: string, taskId: string): string {
+  return path.join(projectPath, '.kangentic', 'tasks', taskId, 'attachments');
 }
