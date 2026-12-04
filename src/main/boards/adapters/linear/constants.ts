@@ -68,6 +68,9 @@ export function isLinearAuthedDownloadHost(host: string): boolean {
 
 export const VIEWER_QUERY = `query Viewer { viewer { id name displayName email organization { urlKey } } }`;
 
+/** One issue's title by its identifier (`ENG-12`), for a task's issue link. */
+export const ISSUE_TITLE_QUERY = `query IssueTitle($id: String!) { issue(id: $id) { title } }`;
+
 export const TEAMS_QUERY = `query Teams($after: String) {
   teams(first: ${LINEAR_MAX_PAGE_SIZE}, after: $after) {
     nodes { id key name }

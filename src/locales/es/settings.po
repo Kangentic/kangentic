@@ -533,6 +533,11 @@ msgstr "Se aplica a los agentes que informan del uso."
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
 msgstr "Aplicar de inmediato un cambio detectado en kangentic.json en lugar de pedir confirmación."
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Artefactos"
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Ask us anything about what Kangentic collects."
@@ -1862,6 +1867,10 @@ msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "Instalar la app, emparejar un teléfono y notificaciones push."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Issues"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Judges conditions and steps, names tasks, drafts commits."
 msgstr "Evalúa condiciones y pasos, nombra tareas, redacta commits."
@@ -2698,6 +2707,7 @@ msgstr "Valores predeterminados del proyecto"
 msgid "Project location"
 msgstr "Ubicación del proyecto"
 
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
 msgid "Pull requests"
@@ -3197,14 +3207,26 @@ msgid "Show each task's #N number on its card"
 msgstr "Mostrar el número #N de cada tarea en su tarjeta"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's artifact links on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's labels on its card"
 msgstr "Mostrar las etiquetas de cada tarea en su tarjeta"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's linked issues on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's priority meter on its card"
 msgstr "Mostrar el indicador de prioridad de cada tarea en su tarjeta"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's pull request on its card"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

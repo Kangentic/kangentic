@@ -937,6 +937,22 @@ export function registerTaskTools(
     async ({ taskId, branch, project }) => withProject(resolver, project, (ctx) => callHandler('link_pr', { taskId, branch }, ctx, 'Failed to resolve PR')),
   );
 
+  // --- kangentic_link_issue ---
+  server.registerTool(
+    'kangentic_link_issue',
+    {
+      description: 'Link a tracker issue to a task, so the task card and task detail show it and /pull-request can write "Fixes #n". `issue` is an issue URL (GitHub, GitLab, Azure DevOps, Jira, Linear or Trello) or "#123", which resolves against the project\'s GitHub or Azure DevOps remote. A task can have several. The issue\'s title is read with your own gh or az sign-in (or the site\'s saved sign-in for Jira, Linear and GitLab); when it cannot be read the link is still saved and the title fills in later. An issue the tracker says does not exist is refused. Pass `remove: true` with the issue\'s URL or its id as shown ("#123", "ENG-12") to take a link off. Nothing is written to the tracker. kangentic_get_current_task and kangentic_find_task list a task\'s issues. Pass `project` to target a different project.',
+      inputSchema: z.object({
+        taskId: z.string().describe('Task ID (numeric display ID like "42" or full UUID).'),
+        issue: z.string().describe('An issue URL, or "#123" for an issue in this project\'s GitHub or Azure DevOps repository. With remove, the linked issue\'s URL or its shown id.'),
+        remove: z.boolean().optional().describe('Take this issue off the task instead of linking it.'),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ taskId, issue, remove, project }) => withProject(resolver, project, (ctx) => callHandler('link_issue', { taskId, issue, remove: remove === true }, ctx, 'Failed to link issue')),
+  );
+
   // --- kangentic_move_task ---
   server.registerTool(
     'kangentic_move_task',

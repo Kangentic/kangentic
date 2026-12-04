@@ -69,7 +69,7 @@ const NO_PATH: Record<string, readonly string[]> = {
   'board and task rows, read or written by id, and counts': [
     'kangentic_list_tasks', 'kangentic_search_tasks', 'kangentic_board_summary', 'kangentic_list_columns', 'kangentic_get_column_detail',
     'kangentic_create_column', 'kangentic_update_column', 'kangentic_delete_column', 'kangentic_delete_task', 'kangentic_move_task',
-    'kangentic_move_task_to_project', 'kangentic_reorder_tasks', 'kangentic_link_pr', 'kangentic_remove_task_attachment', 'kangentic_set_task_route',
+    'kangentic_move_task_to_project', 'kangentic_reorder_tasks', 'kangentic_link_pr', 'kangentic_link_issue', 'kangentic_remove_task_attachment', 'kangentic_set_task_route',
   ],
   'the backlog, by id': ['kangentic_list_backlog', 'kangentic_delete_backlog_item', 'kangentic_promote_backlog'],
   'board profiles and automations, which are configuration': [

@@ -157,6 +157,19 @@ Authoritatively resolve and link the pull request for a task through the reposit
 
 Returns the linked PR (number, url, state, merge readiness) on success. The reply's `, merge <readiness>` note is left off for a merged or closed PR (`prReadinessNote`, `src/main/pr/pr-readiness-note.ts`, shared with the linker's log line), since only an open or draft PR has a merge to be ready for. A merged PR used to read "merged, merge unknown", which an agent took as a merge still in doubt. "Searched and found nothing" is a normal result naming the anchors it searched by. "Nothing to search by" (no PR number, worktree, branch, commit, or pushed branch on the task) is a refusal with `isError: true` that names the two remedies: pass `branch`, or set `prUrl` / `prNumber` with `kangentic_update_task`. A resolver that is unavailable or errored transiently is a refusal too.
 
+## kangentic_link_issue
+
+Links a tracker issue to a task, or takes one off. The card and task detail show each linked issue, and `/pull-request` writes `Fixes #n` for the task's GitHub issues in its repository. `issue` is an issue URL (GitHub, GitLab, Azure DevOps, Jira, Linear or Trello) or `#123`, which resolves against the project's primary remote: a GitHub issue, or an Azure DevOps work item. The title is read with the agent user's own `gh` or `az` sign-in, or the site's saved Backlog sign-in for Jira, Linear and GitLab. A title that cannot be read leaves the link saved without one, and a pass when the project opens fills it in. An issue the tracker says does not exist is refused, and so is a pull request URL. Nothing is written to the tracker.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `taskId` | string | Yes | Task ID (numeric display ID or full UUID) |
+| `issue` | string | Yes | An issue URL, or `#123`. With `remove`, the linked issue's URL or its shown id (`#123`, `ENG-12`) |
+| `remove` | boolean | No | Take the issue off the task instead of linking it |
+| `project` | string | No | Project selector to target a different project |
+
+`kangentic_get_current_task` and `kangentic_find_task` print a task's links in an `Issues:` section.
+
 ## kangentic_move_task
 
 Move a task to a different column, optionally placing it at a chosen slot in that column. Triggers the same lifecycle as a UI drag: spawning/suspending agents, creating/cleaning up worktrees, and running the columns' automations. Moving to the Done column auto-archives the task, and moving OUT of Done un-archives it again so it returns to the board. Moving to To Do kills the session, removes its records and session folders, removes the worktree, and drops the PR link of a task that did its own work.

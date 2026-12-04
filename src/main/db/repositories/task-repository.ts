@@ -19,13 +19,16 @@ import { removeLinksInWorkflowHome } from './workflow-home-links';
 import { isPlanApproval } from '../../../shared/plan-approval';
 import { TaskMoveRepository, type CappedColumnTask } from './task-move-repository';
 import { RefusalError } from '../../../shared/refusal';
+import { IssueLinkRepository, ISSUE_LINKS_SELECT_COLUMN, parseIssueLinksColumn } from './issue-link-repository';
 
 /**
  * Raw row from SQLite - labels and skipped columns stored as JSON strings, the
  * switch as 0/1, plus the main-only columns `rowToTask` strips.
  */
-interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'automations_disabled' | 'artifacts'> {
+interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'automations_disabled' | 'artifacts' | 'issue_links'> {
   labels: string;
+  /** The task's issue links as a JSON array (`ISSUE_LINKS_SELECT_COLUMN`). */
+  issue_links_json?: string | null;
   skipped_swimlane_ids: string | null;
   automations_disabled: number;
   /** A JSON array of `TaskArtifact`. Absent on a row read before the column existed. */
@@ -44,11 +47,12 @@ function compareText(left: string, right: string): number {
 function rowToTask(row: TaskRow): Task {
   // The spread below copies every column, so a main-only one is dropped here
   // or it rides every Task over IPC.
-  const { fork_point_sha: _forkPointSha, dismissed_artifacts: _dismissedArtifacts, ...columns } = row;
+  const { fork_point_sha: _forkPointSha, dismissed_artifacts: _dismissedArtifacts, issue_links_json: _issueLinksJson, ...columns } = row;
   return {
     ...columns,
     labels: parseStringList(row.labels),
     artifacts: parseStoredArtifacts(row.artifacts),
+    issue_links: parseIssueLinksColumn(row.issue_links_json),
     // A row from before the workflow columns reads as an ordinary task.
     workflow_id: row.workflow_id ?? null,
     workflow_project_id: row.workflow_project_id ?? null,
@@ -147,7 +151,7 @@ export class TaskRepository {
   constructor(private db: Database.Database) {}
 
   private static readonly SELECT_WITH_COUNT = `
-    SELECT t.*, COALESCE(ac.cnt, 0) as attachment_count
+    SELECT t.*, COALESCE(ac.cnt, 0) as attachment_count, ${ISSUE_LINKS_SELECT_COLUMN}
     FROM tasks t
     LEFT JOIN (
       SELECT task_id, COUNT(*) as cnt
@@ -459,6 +463,7 @@ export class TaskRepository {
       canvas_y: input.workflow?.canvas_y ?? null,
       plan_approval: input.workflow?.plan_approval ?? null,
       artifacts: [],
+      issue_links: [],
       attachment_count: 0,
       // A brand-new task has never run an auto_command. These four columns are
       // written only by `recordAutoCommandOutcome`, never by create/update.
@@ -497,6 +502,13 @@ export class TaskRepository {
       : null;
     const detected = this.detectDescriptionArtifacts(task.id, task.description, now);
     task.artifacts = (detected ?? given)?.artifacts ?? [];
+
+    // The issues it was linked to (a promoted Backlog item's, a task moved from another project).
+    if (input.issueLinks && input.issueLinks.length > 0) {
+      const issueLinks = new IssueLinkRepository(this.db);
+      issueLinks.add({ taskId: task.id }, input.issueLinks);
+      task.issue_links = issueLinks.list({ taskId: task.id });
+    }
 
     return task;
   }
@@ -728,7 +740,7 @@ export class TaskRepository {
 
     // Artifacts are not a column of the generic write below: they have their
     // own read-merge-write, run after it in this same transaction.
-    const { artifactChanges, ...columnInput } = input;
+    const { artifactChanges, issueLinkChanges, ...columnInput } = input;
     const merged: Task = {
       ...existing,
       ...Object.fromEntries(Object.entries(columnInput).filter(([, value]) => value !== undefined)),
@@ -765,7 +777,13 @@ export class TaskRepository {
       artifacts = this.detectDescriptionArtifacts(updated.id, updated.description, updated.updated_at)?.artifacts ?? artifacts;
     }
 
-    return { ...updated, artifacts };
+    let issueLinks = existing.issue_links;
+    if (issueLinkChanges) {
+      const repository = new IssueLinkRepository(this.db);
+      if (repository.apply({ taskId: updated.id }, issueLinkChanges)) issueLinks = repository.list({ taskId: updated.id });
+    }
+
+    return { ...updated, artifacts, issue_links: issueLinks };
   }
 
   /**
@@ -1152,6 +1170,8 @@ export class TaskRepository {
       // demote, a move to another project and every delete come through here.
       this.db.prepare('DELETE FROM session_messages_sent WHERE task_id = ?').run(id);
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+      // Its issue links too. A demote hands them to its Backlog item first.
+      this.db.prepare('DELETE FROM task_issue_links WHERE task_id = ?').run(id);
       // Shift down tasks above the deleted one
       this.db.prepare('UPDATE tasks SET position = position - 1 WHERE swimlane_id = ? AND position > ?')
         .run(task.swimlane_id, task.position);

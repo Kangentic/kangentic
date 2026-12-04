@@ -1,0 +1,77 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-03 22:57-0500\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#: src/renderer/components/issue-links/IssueChip.tsx
+msgid "{count, plural, one {# issue} other {# issues}}"
+msgstr "{count, plural, one {# issue} other {# issues}}"
+
+#. placeholder {0}: describeIpcError(error)
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Couldn't look up the issue. {0}"
+msgstr "Couldn't look up the issue. {0}"
+
+#: src/renderer/components/issue-links/IssueChip.tsx
+msgid "Edit issues"
+msgstr "Edit issues"
+
+#: src/renderer/components/issue-links/IssueChip.tsx
+#: src/renderer/components/issue-links/IssueKebabItems.tsx
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Issues"
+msgstr "Issues"
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Link an issue"
+msgstr "Link an issue"
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Link issue"
+msgstr "Link issue"
+
+#: src/renderer/components/issue-links/IssueKebabItems.tsx
+msgid "Link issue..."
+msgstr "Link issue..."
+
+#: src/renderer/components/issue-links/IssueChip.tsx
+#: src/renderer/components/issue-links/IssueKebabItems.tsx
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Open issue {displayId}"
+msgstr "Open issue {displayId}"
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Paste an issue link, or type #n"
+msgstr "Paste an issue link, or type #n"
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Paste an issue's link, or type #n for an issue in this repository."
+msgstr "Paste an issue's link, or type #n for an issue in this repository."
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Remove issue"
+msgstr "Remove issue"
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "That is a pull request. Link it from the Pull request field."
+msgstr "That is a pull request. Link it from the Pull request field."
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue."
+msgstr "That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue."
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "That issue was not found."
+msgstr "That issue was not found."
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link."
+msgstr "This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link."
+
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Title not looked up yet"
+msgstr "Title not looked up yet"

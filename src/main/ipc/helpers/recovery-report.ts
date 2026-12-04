@@ -15,7 +15,8 @@ export type RecoveryPass =
   | 'deferred_board_config'
   | 'pty_host_loss'
   | 'activate_project'
-  | 'remote_projects';
+  | 'remote_projects'
+  | 'issue_titles';
 
 const recoveryReporter = createChokepointReporter('project_recovery');
 

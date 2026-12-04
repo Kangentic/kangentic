@@ -220,6 +220,24 @@ export class JiraClient {
     return this.get(`/rest/api/${this.platformVersion}/filter/${encodeURIComponent(filterId)}`);
   }
 
+  /**
+   * One issue's summary, for a task's issue link (#1317). Null when Jira answers
+   * 404, which it also gives for an issue this sign-in may not see. Any other
+   * failure throws as `get` throws it.
+   */
+  async issueTitle(key: string): Promise<string | null> {
+    let issue: { fields?: { summary?: unknown } };
+    try {
+      issue = await this.get(`/rest/api/${this.platformVersion}/issue/${encodeURIComponent(key)}`, { fields: 'summary' });
+    } catch (error) {
+      if (error instanceof JiraHttpError && error.status === 404) return null;
+      throw error;
+    }
+    const summary = issue.fields?.summary;
+    if (typeof summary !== 'string') throw new Error('Jira answered an issue with no summary');
+    return summary;
+  }
+
   /** Every comment on an issue, oldest first, a page at a time. */
   async comments(issueId: string): Promise<JiraCommentRaw[]> {
     const all: JiraCommentRaw[] = [];

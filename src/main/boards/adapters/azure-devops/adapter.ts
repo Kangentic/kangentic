@@ -10,6 +10,7 @@ import {
   type AdapterStatus,
   type DownloadedAttachment,
   type FileAttachmentRef,
+  type IssueLookupResult,
   type PrerequisiteResult,
   prerequisiteToCheckCli,
   registerSourceUrlParser,
@@ -17,7 +18,8 @@ import {
   DOWNLOAD_CONCURRENCY,
   extractInlineImageUrls,
 } from '../../shared';
-import { AzureDevOpsImporter } from './client';
+import { AzureDevOpsImporter, AzUnavailableError, AzTransientError } from './client';
+import type { ParsedIssueLink } from '../../../../shared/issue-reference';
 import { parseAzureDevOpsUrl, buildAzureDevOpsLabel, isAzureDevOpsAuthedDownloadUrl } from './url-parser';
 import { RefusalError } from '../../../../shared/refusal';
 
@@ -215,5 +217,19 @@ export class AzureDevOpsAdapter implements BoardAdapter {
     }
 
     return { attachments: downloadedAttachments, skippedCount };
+  }
+
+  /** Reads the work item with az's own sign-in, in the organization the link names. */
+  async getIssue(link: ParsedIssueLink): Promise<IssueLookupResult> {
+    const organization = link.repository?.split('/')[0];
+    if (link.tracker !== 'azuredevops' || !organization) return { status: 'unavailable' };
+    try {
+      const title = await this.azure.viewWorkItemTitle(organization, link.issueId);
+      return title !== null ? { status: 'found', title } : { status: 'not-found' };
+    } catch (error) {
+      // No az, no sign-in, or Azure DevOps did not answer: none says anything about the work item.
+      if (error instanceof AzUnavailableError || error instanceof AzTransientError) return { status: 'unavailable' };
+      throw error;
+    }
   }
 }

@@ -11,6 +11,7 @@ import {
   type BoardAdapter,
   type DownloadedAttachment,
   type FileAttachmentRef,
+  type IssueLookupResult,
   type PrerequisiteResult,
   DOWNLOAD_CONCURRENCY,
   downloadFile,
@@ -20,14 +21,16 @@ import {
   prerequisiteToCheckCli,
   registerSourceUrlParser,
 } from '../../shared';
+import type { ParsedIssueLink } from '../../../../shared/issue-reference';
 import { RefusalError, SignInRefusedError } from '../../../../shared/refusal';
+import { networkCode } from '../../shared/network-error';
 import { JiraClient, JiraHttpError, type JiraCommentRaw, type JiraPage } from './client';
 import { isJiraSignInAvailable } from './constants';
 import { loadJiraCredentials, type JiraSiteCredential } from './credential-store';
 import { withUpdatedSince } from './jql';
 import { mapBoardColumns, mapJiraIssues, type JiraBoardColumn } from './mapper';
-import { keepJiraSignInsAlive } from './oauth-tokens';
-import { siteLabel } from './site';
+import { JiraRefreshUnavailableError, keepJiraSignInsAlive } from './oauth-tokens';
+import { siteBaseFromUrl, siteLabel } from './site';
 import {
   buildJiraLabel,
   decodeJiraRepository,
@@ -453,6 +456,25 @@ export class JiraAdapter implements BoardAdapter {
     });
   }
 
+  // --- Issue links -----------------------------------------------------------
+
+  /** Reads the issue with the sign-in saved for the site the link names. */
+  async getIssue(link: ParsedIssueLink): Promise<IssueLookupResult> {
+    if (link.tracker !== 'jira' || !link.repository) return { status: 'unavailable' };
+    const credential = (await this.deps.loadCredentials())[siteBaseFromUrl(new URL(link.url))];
+    if (!credential) return { status: 'unavailable' };
+    try {
+      const title = await new JiraClient(credential, this.deps.fetchImpl).issueTitle(link.issueId);
+      return title !== null ? { status: 'found', title } : { status: 'not-found' };
+    } catch (error) {
+      // A refused sign-in, a rate limit, a site that is down or sent a page that is
+      // not JSON, or no network: none says anything about the issue.
+      if (error instanceof JiraHttpError && isNoAnswerStatus(error.status)) return { status: 'unavailable' };
+      if (error instanceof JiraRefreshUnavailableError || networkCode(error) !== undefined) return { status: 'unavailable' };
+      throw error;
+    }
+  }
+
   async downloadImages(markdownBody: string): Promise<{ attachments: DownloadedAttachment[]; skippedCount: number }> {
     const refs = extractInlineImageUrls(markdownBody);
     if (refs.length === 0) return { attachments: [], skippedCount: 0 };
@@ -512,6 +534,15 @@ async function downloadInBatches<Item>(
     }
   }
   return { attachments, skippedCount };
+}
+
+/**
+ * A Jira status that is no answer about one issue: a refused or lapsed sign-in
+ * (401, 403), a timeout or rate limit (408, 429), a site that is down (5xx), or a
+ * 2xx whose body was a proxy's or SSO's page rather than JSON.
+ */
+function isNoAnswerStatus(status: number): boolean {
+  return (status >= 200 && status < 300) || status === 401 || status === 403 || status === 408 || status === 429 || status >= 500;
 }
 
 /** The page map one query keeps in a cache, made on first use. */

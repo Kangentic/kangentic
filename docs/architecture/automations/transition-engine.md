@@ -231,8 +231,8 @@ Note what drop-and-collapse means for a FLAG-shaped placeholder in an
 | `{{prUrl}}` | Pull request URL (empty if none) |
 | `{{prNumber}}` | Pull request number as string (empty if none) |
 | `{{prState}}` | Pull request state: `open`, `merged`, `closed` or `draft` (empty if none) |
-| `{{issueKey}}` | The linked tracker issue's key, such as a Jira key or a GitHub issue number (empty if none) |
-| `{{issueUrl}}` | The linked tracker issue's URL (empty if none) |
+| `{{issueKey}}` | The linked tracker issue's key, such as a Jira key or a GitHub issue number: the imported issue's, else the first linked issue's bare id (empty if none) |
+| `{{issueUrl}}` | The linked tracker issue's URL: the imported issue's, else the first linked issue's (empty if none) |
 | `{{labels}}` | The task's labels, comma-separated (empty if none) |
 | `{{attachments}}` | Bare file paths (one per line) when present. On a project on an SSH host, the paths on the host, where the files are copied before the agent starts |
 | `{{artifacts}}` | The task's artifact links, one per line as `name: link` (empty if none). `{{task_xml}}` already carries them in an `<artifacts>` section, so the default prompt needs no `{{artifacts}}`. See [Artifacts](../../integrations/artifacts.md). |

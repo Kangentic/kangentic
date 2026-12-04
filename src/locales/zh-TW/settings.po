@@ -457,6 +457,10 @@ msgstr "適用於會回報用量的代理程式。"
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
 msgstr "偵測到 kangentic.json 變更時立即套用，不再詢問確認。"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Artifacts"
+msgstr "產物"
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Ask us anything about what Kangentic collects."
 msgstr "對 Kangentic 收集的內容有任何問題，歡迎詢問我們。"
@@ -1572,6 +1576,10 @@ msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "安裝 App、配對手機與推播通知。"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Issues"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Judges conditions and steps, names tasks, drafts commits."
 msgstr "判斷條件與步驟、為任務命名、草擬提交訊息。"
@@ -2286,6 +2294,7 @@ msgstr "專案預設值"
 msgid "Project location"
 msgstr "專案位置"
 
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Pull requests"
 msgstr "提取要求"
@@ -2703,12 +2712,24 @@ msgid "Show each task's #N number on its card"
 msgstr "在卡片上顯示每個任務的 #N 編號"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's artifact links on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Show each task's labels on its card"
 msgstr "在卡片上顯示每個任務的標籤"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's linked issues on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "Show each task's priority meter on its card"
 msgstr "在卡片上顯示每個任務的優先級條"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's pull request on its card"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Show the status bar at the bottom of the window"

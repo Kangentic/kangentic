@@ -36,6 +36,10 @@ const ALLOWLIST_CHANNELS = new Set([
   // The Changes panel's check list: a read of the PR's host, and it already
   // takes the project explicitly.
   'TASK_PR_CHECKS',
+  // The Issues field's lookup: parses pasted text and asks the tracker for its
+  // title. Writes nothing (Save goes through TASK_UPDATE), and it already takes
+  // the project explicitly for the remote `#n` resolves against.
+  'TASK_RESOLVE_ISSUE_LINK',
   // Session reads
   'SESSION_LIST',
   // By session id: a stat, and a reveal that writes nothing.

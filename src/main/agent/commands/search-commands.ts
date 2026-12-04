@@ -74,6 +74,17 @@ export function taskArtifactLines(task: Pick<Task, 'artifacts'>): string[] {
   return lines.length === 0 ? [] : ['  Artifacts:', ...lines.map((line) => `    ${line}`)];
 }
 
+/**
+ * A task's linked tracker issues under its line (#1317): each one's id, link
+ * and title. `/pull-request` reads this section for its `Fixes #n` lines.
+ * Nothing for a task with none.
+ */
+export function taskIssueLines(task: Pick<Task, 'issue_links'>): string[] {
+  const links = task.issue_links ?? [];
+  if (links.length === 0) return [];
+  return ['  Issues:', ...links.map((link) => `    ${link.display_id} ${link.url}${link.title ? ` (${link.title})` : ''}`)];
+}
+
 export type SearchScope = 'board' | 'backlog' | 'both';
 
 export interface BoardHit {
@@ -311,7 +322,7 @@ export const handleFindTask: CommandHandler = async (
     const descriptionChars = descriptionCharsFor(taskMatches.length);
     const lines = taskMatches.map((task) => {
       const column = task.archived_at !== null ? 'Done' : (swimlaneMap.get(task.swimlane_id) ?? 'Unknown');
-      return [taskLine(task, column, paths), ...taskDescriptionLines(task, descriptionChars), ...taskArtifactLines(task), ...(knowledge.linesByTask.get(task.id) ?? [])].join('\n');
+      return [taskLine(task, column, paths), ...taskDescriptionLines(task, descriptionChars), ...taskIssueLines(task), ...taskArtifactLines(task), ...(knowledge.linesByTask.get(task.id) ?? [])].join('\n');
     });
     sections.push(lines.join('\n'));
   }
@@ -478,7 +489,7 @@ export const handleGetCurrentTask: CommandHandler = async (
   const columnOf = (task: Task): string => (task.archived_at ? 'Done' : (swimlaneMap.get(task.swimlane_id) ?? 'Unknown'));
   const descriptionChars = descriptionCharsFor(matches.length);
   const blockOf = (task: Task): string =>
-    [taskLine(task, columnOf(task), paths), ...taskDescriptionLines(task, descriptionChars), ...taskArtifactLines(task), ...(knowledge.linesByTask.get(task.id) ?? [])].join('\n');
+    [taskLine(task, columnOf(task), paths), ...taskDescriptionLines(task, descriptionChars), ...taskIssueLines(task), ...taskArtifactLines(task), ...(knowledge.linesByTask.get(task.id) ?? [])].join('\n');
   const withKnowledge = (task: Task) => ({ ...toData(task), knowledge: knowledge.knowledgeByTask.get(task.id) ?? null });
   const notes = knowledge.notes.length > 0 ? `\n${knowledge.notes.join('\n')}` : '';
 

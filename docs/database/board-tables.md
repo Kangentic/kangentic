@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Board tables
-description: Columns, defaults, indexes and write rules for the board tables, covering swimlanes, tasks (worktree, PR, override pins, workflow route), column_automations, automation_runs, background_calls, workflows, task_links, task_moves, backlog, attachments, project_meta and remote_item_cache.
+description: Columns, defaults, indexes and write rules for the board tables, covering swimlanes, tasks (worktree, PR, override pins, workflow route), column_automations, automation_runs, background_calls, workflows, task_links, task_issue_links, task_moves, backlog, attachments, project_meta and remote_item_cache.
 tags: [database, schema, tasks, swimlanes, automations]
 sources:
   - resource: src/main/db/migrations/project-schema.ts
@@ -647,6 +647,35 @@ missing, it moved to another workflow, or its project is no longer registered. A
 project's database will not open still holds its task. Indexes: `idx_task_links_workflow`,
 `idx_task_links_blocker`, `idx_task_links_blocked`, and `idx_task_links_pair` UNIQUE on
 (blocker_task_id, blocked_task_id).
+
+## task_issue_links table
+
+The tracker issues a task or a Backlog item is linked to (#1317). Not `task_links`, which holds a
+workflow's blocker edges. Kangentic writes nothing to a tracker: a link is the task's own record.
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| id | TEXT | PRIMARY KEY | |
+| task_id | TEXT | | NULL |
+| backlog_task_id | TEXT | | NULL |
+| tracker | TEXT | NOT NULL | |
+| issue_id | TEXT | NOT NULL | |
+| display_id | TEXT | NOT NULL | |
+| repository | TEXT | | NULL |
+| url | TEXT | NOT NULL | |
+| title | TEXT | | NULL |
+| position | INTEGER | NOT NULL | 0 |
+| created_at | TEXT | NOT NULL | |
+
+Exactly one of `task_id` and `backlog_task_id` is set. Neither is a foreign key: as with
+`task_links`, the task and Backlog repositories remove an item's rows when they delete it, and a
+promote or demote moves them. `tracker` is an `ARTIFACT_PLATFORMS` id (`github`, `azuredevops`,
+`jira`, `linear`, `gitlab`, `trello`), for the logo. `issue_id` is the tracker's own id (`1089`,
+`ENG-12`) and `display_id` what the card shows (`#1089`, `ENG-12`). `url` is the canonical link,
+re-derived from its parse on every write. `title` is NULL until the tracker answers a lookup, and
+a pass on project open fills the missing ones. Indexes: `idx_task_issue_links_task` UNIQUE on
+(task_id, url) and `idx_task_issue_links_backlog` UNIQUE on (backlog_task_id, url), both partial on
+the owner column being set, and `idx_task_issue_links_issue` on (tracker, issue_id).
 
 ## task_moves table
 

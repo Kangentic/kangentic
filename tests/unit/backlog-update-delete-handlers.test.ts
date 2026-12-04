@@ -63,6 +63,7 @@ vi.mock('../../src/main/db/repositories/backlog-repository', () => ({
     delete = mockBacklogRepoDelete;
     list = vi.fn(() => []);
     create = vi.fn();
+    listIssueLinks = vi.fn(() => []);
   },
 }));
 

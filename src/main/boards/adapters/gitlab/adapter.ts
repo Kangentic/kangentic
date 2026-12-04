@@ -5,11 +5,14 @@ import type {
   ImportFetchInput,
   ImportFetchResult,
 } from '../../../../shared/types';
+import type { ParsedIssueLink } from '../../../../shared/issue-reference';
 import { RefusalError, SignInRefusedError } from '../../../../shared/refusal';
+import { networkCode } from '../../shared/network-error';
 import {
   type AdapterStatus,
   type BoardAdapter,
   type DownloadedAttachment,
+  type IssueLookupResult,
   type PrerequisiteResult,
   DOWNLOAD_CONCURRENCY,
   downloadFile,
@@ -68,6 +71,14 @@ function refusalFrom(error: unknown): unknown {
   // The status is read here, not through `isAuthRefusal`: that guard would narrow the rest to `never`.
   if (error.status === 401) return new SignInRefusedError(error.providerMessage ?? GITLAB_REJECTED_SAVED_TOKEN);
   return new RefusalError(error.providerMessage ?? error.message);
+}
+
+/**
+ * A GitLab status that is no answer about one issue: a refused or lapsed sign-in
+ * (401, 403), a timeout or rate limit (408, 429), or a server that is down (5xx).
+ */
+function isNoAnswerStatus(status: number): boolean {
+  return status === 401 || status === 403 || status === 408 || status === 429 || status >= 500;
 }
 
 /**
@@ -299,6 +310,25 @@ export class GitLabAdapter implements BoardAdapter {
     }
     this.labelListsCache.set(repository, lists);
     return lists;
+  }
+
+  // --- Issue links -----------------------------------------------------------
+
+  /** Reads the issue with the sign-in saved for the server the link names. */
+  async getIssue(link: ParsedIssueLink): Promise<IssueLookupResult> {
+    if (link.tracker !== 'gitlab' || !link.repository) return { status: 'unavailable' };
+    const credential = credentialForUrl(await this.dependencies.loadCredentials(), link.url);
+    if (!credential) return { status: 'unavailable' };
+    try {
+      const title = await (await this.clientFor(credential)).issueTitle(link.repository, link.issueId);
+      return title !== null ? { status: 'found', title } : { status: 'not-found' };
+    } catch (error) {
+      // A refused or lapsed sign-in, a rate limit, a server that is down or sent a
+      // page that is not JSON, or no network: none says anything about the issue.
+      if (error instanceof GitLabHttpError && isNoAnswerStatus(error.status)) return { status: 'unavailable' };
+      if (error instanceof RefusalError || networkCode(error) !== undefined) return { status: 'unavailable' };
+      throw error;
+    }
   }
 
   // --- Import ----------------------------------------------------------------

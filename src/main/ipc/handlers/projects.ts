@@ -62,6 +62,8 @@ import type { ConfigManager } from '../../config/config-manager';
 import { pickOverridableSubset } from '../../config/config-manager';
 import { RefusalError } from '../../../shared/refusal';
 import { reportRecoveryPassFailure } from '../helpers/recovery-report';
+import { announceTaskWrite } from '../helpers/task-write-announce';
+import { refreshIssueLinkTitles } from '../../issue-links/issue-link-refresh';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 
 /**
@@ -668,6 +670,17 @@ async function runColdOpenPasses(
   const standing = await verifyOwnershipAtOpen(project, repositories);
   const recovers = standing.kind !== 'foreign';
   const boardProfiles = (): ReturnType<IpcContext['boardConfigManager']['getBoardProfiles']> => context.boardConfigManager.getBoardProfiles(project.path);
+  // Issue links saved without a title get one now, in the background: it reads
+  // trackers, not the folder, so the standing does not gate it.
+  void refreshIssueLinkTitles(project.id, repositories.db)
+    .then((taskIds) => {
+      if (taskIds.length > 0) announceTaskWrite(context, null, project.id, { change: 'task-updated', ids: taskIds });
+    })
+    .catch((error) => {
+      // The links keep no title until the next open tries again.
+      console.error(`[PROJECT_OPEN] Issue title refresh failed for ${project.name}:`, error);
+      reportRecoveryPassFailure('issue_titles', error);
+    });
   try {
     runStartupCleanup(context, project, standing, repositories);
     if (recovers) {

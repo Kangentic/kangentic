@@ -533,6 +533,11 @@ msgstr "Kullanımı bildiren ajanlar için geçerlidir."
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
 msgstr "Algılanan kangentic.json değişikliğini onay istemeden hemen uygula."
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Yapıtlar"
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Ask us anything about what Kangentic collects."
@@ -1862,6 +1867,10 @@ msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "Uygulamayı yükleme, telefon eşleştirme ve anlık bildirimler."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Issues"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Judges conditions and steps, names tasks, drafts commits."
 msgstr "Koşul ve adımları değerlendirir, görev adlandırır, commit yazar."
@@ -2698,6 +2707,7 @@ msgstr "Proje varsayılanları"
 msgid "Project location"
 msgstr "Proje konumu"
 
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
 msgid "Pull requests"
@@ -3197,14 +3207,26 @@ msgid "Show each task's #N number on its card"
 msgstr "Her görevin #N numarasını kartında göster"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's artifact links on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's labels on its card"
 msgstr "Her görevin etiketlerini kartında göster"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's linked issues on its card"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's priority meter on its card"
 msgstr "Her görevin öncelik göstergesini kartında göster"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Show each task's pull request on its card"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

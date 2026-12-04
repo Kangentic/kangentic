@@ -93,6 +93,7 @@ export const IPC = {
   TASK_UPDATE_FROM_BASE: 'task:updateFromBase',
   TASK_SET_RUNTIME_OVERRIDE: 'task:setRuntimeOverride',
   TASK_RESOLVE_PR: 'task:resolvePr',
+  TASK_RESOLVE_ISSUE_LINK: 'task:resolveIssueLink',
   TASK_PR_CHECKS: 'task:prChecks',
   TASK_PR_SEND_CHECKS: 'task:prSendChecks',
   TASK_CHANGES_COMMENT: 'task:changesComment',

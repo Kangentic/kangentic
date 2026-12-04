@@ -29,7 +29,7 @@ export function TaskTab({ globalConfig }: { globalConfig: AppConfig }) {
         icon={<SquareStack size={16} />}
         label={t`Cards`}
         description={t`How much each task card shows on the board.`}
-        searchIds={['cardDensity', 'cardPreview', 'showTaskNumbers', 'showTaskPriority', 'showTaskLabels']}
+        searchIds={['cardDensity', 'cardPreview', 'showTaskNumbers', 'showTaskPriority', 'showTaskLabels', 'showTaskArtifacts', 'showTaskIssues', 'showTaskPullRequests']}
       >
         <CardChoiceRow
           {...settingProps('cardDensity')}
@@ -71,6 +71,22 @@ export function TaskTab({ globalConfig }: { globalConfig: AppConfig }) {
           {...settingProps('showTaskLabels')}
           checked={globalConfig.showTaskLabels !== false}
           onChange={(value) => updateGlobal({ showTaskLabels: value })}
+        />
+        {/* The link row's three pills, in the order the card shows them. */}
+        <CardToggleRow
+          {...settingProps('showTaskArtifacts')}
+          checked={globalConfig.showTaskArtifacts !== false}
+          onChange={(value) => updateGlobal({ showTaskArtifacts: value })}
+        />
+        <CardToggleRow
+          {...settingProps('showTaskIssues')}
+          checked={globalConfig.showTaskIssues !== false}
+          onChange={(value) => updateGlobal({ showTaskIssues: value })}
+        />
+        <CardToggleRow
+          {...settingProps('showTaskPullRequests')}
+          checked={globalConfig.showTaskPullRequests !== false}
+          onChange={(value) => updateGlobal({ showTaskPullRequests: value })}
         />
       </SettingsCard>
 

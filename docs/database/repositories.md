@@ -180,6 +180,24 @@ project's database, so nothing here reads a task.
 | `deleteForTask(taskId)` | Every link naming a task, either end (Remove from workflow) |
 | `deleteForProject(projectId)` | Every link with an end on a deleted project's board; returns the workflows that lost one, read in the same transaction |
 
+## IssueLinkRepository
+
+The tracker issues a task or a Backlog item is linked to (`task_issue_links`, #1317). An owner is
+`{ taskId }` or `{ backlogTaskId }`, and every method writes exactly that one column.
+`TaskRepository` and `BacklogRepository` call it from their own create, update and delete, so a
+caller rarely needs it directly.
+
+| Method | Description |
+|--------|-------------|
+| `list(owner)` | An owner's links in the order added |
+| `add(owner, links)` | Append links, skipping one the owner already has (`INSERT OR IGNORE` on the url); returns how many were added |
+| `remove(owner, urls)` | Remove links by url; returns how many |
+| `apply(owner, changes)` | Removes, then adds, so one save can take a link off and put it back; true when anything changed |
+| `listUntitled(limit, skipUrls)` | Links with no title yet, one per url, newest first, past the urls an earlier pass found unanswerable, for the lookup pass on project open |
+| `setTitle(url, title)` | Fill the title on every row of that url still without one; returns the task ids it changed |
+| `move(from, to)` | Hand an owner's links to another owner (promote, demote) |
+| `deleteAll(owner)` | Remove an owner's links, from its delete |
+
 ## ActionRepository (legacy, still present)
 
 The reader and writer for `actions` and `swimlane_transitions`. Its IPC handlers are gone with the

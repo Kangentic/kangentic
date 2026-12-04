@@ -19,6 +19,8 @@ import { PriorityBadge } from '../backlog/PriorityBadge';
 import { PrLink } from '../PrLink';
 import { ArtifactsChip } from '../artifacts/ArtifactsChip';
 import { openArtifactsEditor } from '../artifacts/artifacts-focus';
+import { IssueChip } from '../issue-links/IssueChip';
+import { openIssueLinksEditor } from '../issue-links/issue-links-focus';
 import type {
   ActivityReason, AgentLiveTelemetryUnsupported, AppConfig, AssistantMessageTrailEntry, SessionDisplayState, StartBlockedReason, SuspendedBy, Task,
 } from '../../../shared/types';
@@ -207,6 +209,10 @@ export interface TaskCardViewModel {
   shownLabels: string[];
   /** The priority the title row draws: the task's, or 0 (nothing) while the Priority setting is off. */
   shownPriority: number;
+  /** The link row's three kinds, each shown unless its Settings > Task > Cards switch is off (#1317). */
+  showArtifacts: boolean;
+  showIssues: boolean;
+  showPullRequest: boolean;
   archivedRelativeTime: string | null;
   cardDensity: AppConfig['cardDensity'];
   showTaskNumbers: boolean;
@@ -278,6 +284,11 @@ export function useTaskCardViewModel(task: Task): TaskCardViewModel {
     [showTaskLabels, task.labels],
   );
   const shownPriority = showTaskPriority ? task.priority ?? 0 : 0;
+  // The link row's switches (#1317), read the same way: a config saved before
+  // the keys existed reads as on.
+  const showArtifacts = useConfigStore((state) => state.config.showTaskArtifacts !== false);
+  const showIssues = useConfigStore((state) => state.config.showTaskIssues !== false);
+  const showPullRequest = useConfigStore((state) => state.config.showTaskPullRequests !== false);
   // Memoized so it recomputes only when archived_at changes, not on every
   // unrelated re-render of the card.
   const archivedRelativeTime = useMemo(
@@ -339,6 +350,9 @@ export function useTaskCardViewModel(task: Task): TaskCardViewModel {
       labelColors,
       shownLabels,
       shownPriority,
+      showArtifacts,
+      showIssues,
+      showPullRequest,
       archivedRelativeTime,
       cardDensity,
       showTaskNumbers,
@@ -346,8 +360,8 @@ export function useTaskCardViewModel(task: Task): TaskCardViewModel {
     }),
     [
       sessionId, isHighlighted, isResuming, activityReason, displayState, browserAlive, browserCrash, isIdle, isThinking,
-      activityMark, activityMarkTone, shownTrail, trailMode, labelColors, shownLabels, shownPriority, archivedRelativeTime, cardDensity,
-      showTaskNumbers, liveTelemetryUnsupported,
+      activityMark, activityMarkTone, shownTrail, trailMode, labelColors, shownLabels, shownPriority, showArtifacts, showIssues,
+      showPullRequest, archivedRelativeTime, cardDensity, showTaskNumbers, liveTelemetryUnsupported,
     ],
   );
 }
@@ -595,9 +609,9 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
   // what each agent is doing. Shared with the monitor card through
   // `excerptLinesFor`, so the two surfaces cannot clamp differently.
   const excerptLines = excerptLinesFor(density);
-  const artifactCount = task.artifacts?.length ?? 0;
-  // A PR beside a count splits the link row in a grid (below).
-  const linkRowIsGrid = Boolean(task.pr_url) && artifactCount > 1;
+  const hasArtifacts = view.showArtifacts && (task.artifacts?.length ?? 0) > 0;
+  const hasIssues = view.showIssues && (task.issue_links?.length ?? 0) > 0;
+  const hasPullRequest = view.showPullRequest && Boolean(task.pr_url);
 
   return (
     <>
@@ -642,43 +656,45 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
         {view.browserAlive && <BrowserAliveGlobe testId="task-card-browser-alive" crash={view.browserCrash} />}
       </div>
 
-      {/* The task's links: its pull request, then its artifacts (#1056). Compact
-          density hides both, as it hides everything under the title. */}
-      {!isCompactDensity && (task.pr_url || artifactCount > 0) && (
-        // How the row splits (#1074). The artifacts chip fills whatever the PR
-        // pill leaves: the whole row alone, the rest of it beside one artifact
-        // (the PR keeps its label's width so the name gets the room). A count
-        // is as fixed as the PR, so the two share the row 50/50 in a grid whose
-        // PR column never drops below its label: at Narrow and the Fill floor
-        // the PR keeps "PR #1071" and the count takes what is left.
-        <div
-          className={
-            linkRowIsGrid
-              ?'grid grid-cols-[minmax(max-content,1fr)_minmax(0,1fr)] items-center gap-2 mt-1.5'
-              : 'flex min-w-0 items-center gap-2 mt-1.5'
-          }
-          data-testid="task-card-links"
-        >
-          {task.pr_url && (
+      {/* The task's links (#1317): one order on every card, by kind, artifacts,
+          issue, PR, each behind its own Cards switch. A missing kind
+          leaves no gap, and the row is gone when none shows. Compact density
+          hides it, as it hides everything under the title. */}
+      {!isCompactDensity && (hasArtifacts || hasIssues || hasPullRequest) && (
+        // One flex row, 6px gaps. The artifact pill fills what the issue
+        // and PR pills leave, so a PR always ends on the card's right edge.
+        <div className="flex min-w-0 items-center gap-1.5 mt-1.5" data-testid="task-card-links">
+          {/* Mounted only for a task that has artifacts: the chip subscribes
+              to three stores for its link tip, and most cards have none. */}
+          {hasArtifacts ? (
+            <ArtifactsChip
+              task={task}
+              variant="card"
+              onEdit={hideDisplayId ? undefined : () => openArtifactsEditor(task.id)}
+              testId="task-card-artifacts"
+            />
+          ) : (
+            // Holds the room so the issue and PR still end on the right edge.
+            <span className="flex-1" aria-hidden="true" />
+          )}
+          {hasIssues && (
+            <IssueChip
+              task={task}
+              variant="card"
+              onEdit={hideDisplayId ? undefined : () => openIssueLinksEditor(task.id)}
+              testId="task-card-issues"
+            />
+          )}
+          {hasPullRequest && task.pr_url && (
             <PrLink
               prUrl={task.pr_url}
               prNumber={task.pr_number}
               prState={task.pr_state}
               prMergeReadiness={task.pr_merge_readiness}
               taskId={task.id}
+              variant="card"
               testId="task-card-pr-link"
               className="flex-shrink-0"
-            />
-          )}
-          {/* Mounted only for a task that has artifacts: the chip subscribes
-              to three stores for its link tip, and most cards with a PR pill
-              have none to show. */}
-          {artifactCount > 0 && (
-            <ArtifactsChip
-              task={task}
-              variant="card"
-              onEdit={hideDisplayId ? undefined : () => openArtifactsEditor(task.id)}
-              testId="task-card-artifacts"
             />
           )}
         </div>
@@ -700,7 +716,7 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
       ) : null}
 
       <div className={isCompactDensity ? 'mt-1' : 'mt-1.5'}>
-        <TaskPills labels={view.shownLabels} labelColors={view.labelColors} />
+        <TaskPills labels={view.shownLabels} labelColors={view.labelColors} size="card" />
       </div>
 
       {!isCompactDensity && task.attachment_count > 0 && displayState.kind === 'none' && !idleFooter && (
@@ -830,7 +846,7 @@ export function TaskCardCompactBody({ task, view }: { task: Task; view: TaskCard
         </div>
       ) : null}
       <div className="mt-1">
-        <TaskPills labels={view.shownLabels} labelColors={view.labelColors} />
+        <TaskPills labels={view.shownLabels} labelColors={view.labelColors} size="card" />
       </div>
       {task.archived_at && (
         <div className="mt-0.5">

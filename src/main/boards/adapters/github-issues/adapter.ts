@@ -8,11 +8,13 @@ import {
   type BoardAdapter,
   type AdapterStatus,
   type DownloadedAttachment,
+  type IssueLookupResult,
   type PrerequisiteResult,
   prerequisiteToCheckCli,
   registerSourceUrlParser,
 } from '../../shared';
-import { GitHubImporter } from '../github-common';
+import type { ParsedIssueLink } from '../../../../shared/issue-reference';
+import { GitHubImporter, GhUnavailableError, GhTransientError } from '../github-common';
 import { parseGitHubIssuesUrl, buildGitHubLabel } from './url-parser';
 
 registerSourceUrlParser('github_issues', { parse: parseGitHubIssuesUrl, buildLabel: buildGitHubLabel });
@@ -64,5 +66,20 @@ export class GitHubIssuesAdapter implements BoardAdapter {
 
   async downloadImages(markdownBody: string): Promise<{ attachments: DownloadedAttachment[]; skippedCount: number }> {
     return this.github.downloadInlineImages(markdownBody);
+  }
+
+  /** Reads the issue with gh's own sign-in, on the host the link names. */
+  async getIssue(link: ParsedIssueLink): Promise<IssueLookupResult> {
+    if (link.tracker !== 'github' || !link.repository) return { status: 'unavailable' };
+    const host = new URL(link.url).hostname.toLowerCase();
+    const repository = host === 'github.com' ? link.repository : `${host}/${link.repository}`;
+    try {
+      const issue = await this.github.viewIssue(repository, link.issueId);
+      return issue ? { status: 'found', title: issue.title } : { status: 'not-found' };
+    } catch (error) {
+      // No gh, no sign-in, or GitHub did not answer: none says anything about the issue.
+      if (error instanceof GhUnavailableError || error instanceof GhTransientError) return { status: 'unavailable' };
+      throw error;
+    }
   }
 }

@@ -1167,6 +1167,7 @@ describe('backlog', () => {
         BacklogRepository: class {
           getById = repos.backlog.getById;
           delete = repos.backlog.delete;
+          listIssueLinks = (): unknown[] => [];
           findByExternalIds = repos.backlog.findByExternalIds;
         },
       }),

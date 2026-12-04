@@ -76,6 +76,7 @@ vi.mock('../../src/main/db/repositories/backlog-repository', () => ({
     findByExternalIds = backlogRepoMock.findByExternalIds;
     create = backlogRepoMock.create;
     getById = backlogRepoMock.getById;
+    listIssueLinks = (): unknown[] => [];
     delete = backlogRepoMock.delete;
     remapPriorities = backlogRepoMock.remapPriorities;
   },

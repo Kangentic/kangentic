@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, type Dispatch, type SetStateAction } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Field, FIELD_CONTROL_CLASS } from '../../Field';
 import { TaskBranchRow } from '../TaskBranchRow';
@@ -14,7 +14,8 @@ import { useTaskDetailHost } from './task-detail-host';
 import type { AttachmentsState } from './useAttachments';
 import type { BranchConfigState } from './useBranchConfig';
 import { ArtifactsField } from '../../artifacts/ArtifactsField';
-import type { Task, TaskArtifactChanges, TaskRunMode } from '../../../../shared/types';
+import { IssuesField } from '../../issue-links/IssuesField';
+import type { Task, TaskArtifactChanges, TaskIssueLinkChanges, TaskRunMode } from '../../../../shared/types';
 
 interface TaskDetailEditFormProps {
   task: Task;
@@ -29,6 +30,9 @@ interface TaskDetailEditFormProps {
   /** The form's unsaved artifact edits (`artifact-draft.ts`), sent with Save. */
   artifactChanges: TaskArtifactChanges;
   setArtifactChanges: (changes: TaskArtifactChanges) => void;
+  /** The form's unsaved issue-link edits (`issue-link-draft.ts`), sent with Save. */
+  issueLinkChanges: TaskIssueLinkChanges;
+  setIssueLinkChanges: Dispatch<SetStateAction<TaskIssueLinkChanges>>;
   priority: number;
   setPriority: (priority: number) => void;
   agentOverride: string;
@@ -62,6 +66,8 @@ export function TaskDetailEditForm({
   setLabels,
   artifactChanges,
   setArtifactChanges,
+  issueLinkChanges,
+  setIssueLinkChanges,
   priority,
   setPriority,
   agentOverride,
@@ -90,7 +96,7 @@ export function TaskDetailEditForm({
   // host context rather than ambient state: a task-detail window can be hosted
   // for a project that is not the open board's
   // (`.claude/rules/pop-out-surface-registry.md`).
-  const { projectPath } = useTaskDetailHost();
+  const { projectPath, projectId } = useTaskDetailHost();
 
   // The branch can be changed only while no agent runs in it and the task is not archived.
   const showBranchRow = !isSessionActive && !isArchived;
@@ -203,6 +209,14 @@ export function TaskDetailEditForm({
         artifacts={task.artifacts ?? []}
         changes={artifactChanges}
         onChange={setArtifactChanges}
+      />
+      {/* Shown in To Do too: a task is often linked to its issue before it starts. */}
+      <IssuesField
+        taskId={task.id}
+        projectId={projectId || null}
+        issueLinks={task.issue_links ?? []}
+        changes={issueLinkChanges}
+        onChange={setIssueLinkChanges}
       />
       {!isSessionActive && !isArchived && (
         <AdvancedOverridesSection

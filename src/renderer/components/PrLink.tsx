@@ -21,6 +21,12 @@ interface PrLinkProps {
    * Kangentic browser of that task's window when one is open (`useLinkOpener`).
    */
   taskId?: string | null;
+  /**
+   * `card` is the board card's pill (#1317): the 22px card size, the
+   * state glyph and `#1290` with no "PR" word, and no open icon, since its tip
+   * says what each click opens. `default` is every other surface.
+   */
+  variant?: 'default' | 'card';
   testId: string;
   className?: string;
 }
@@ -51,7 +57,8 @@ function usePrOpenTip(
  * it. While checks are queued or running, an inset ring pulses at 2800ms
  * (`.kng-pr-pulse`). Clicking opens the PR.
  */
-export function PrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, testId, className }: PrLinkProps) {
+export function PrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, variant = 'default', testId, className }: PrLinkProps) {
+  const isCard = variant === 'card';
   const { t } = useLingui();
   const ringRef = useRef<HTMLSpanElement>(null);
   const openTip = usePrOpenTip(prNumber, prState, prMergeReadiness);
@@ -69,16 +76,18 @@ export function PrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, tes
 
   // pr_number can be null (a PR linked before number tracking); fall back to a
   // bare "PR" label rather than rendering the literal string "PR #null".
-  const prLabel = prNumber != null ? t`PR #${prNumber}` : t`PR`;
+  // The card drops the word: the glyph says it is a pull request.
+  const prLabel = isCard
+    ? (prNumber != null ? `#${prNumber}` : t`PR`)
+    : (prNumber != null ? t`PR #${prNumber}` : t`PR`);
   return (
-    <Tooltip label={openTip.label} detail={openTip.detail} rows={opener.rows}>
+    // On the card the label is the pill's name, so the tip is not read again.
+    <Tooltip label={openTip.label} detail={openTip.detail} rows={opener.rows} describe={isCard ? false : undefined}>
       <Pill
         shape="square"
-        size="xs"
-        // Beside a count chip on a board card the pill is stretched to half the
-        // row; its content starts at the left, as the chip's does. At content
-        // width (everywhere else) start and center draw the same.
-        justify="start"
+        size={isCard ? 'card' : 'xs'}
+        // On the card, with no word, the tip's "PR #1290" is the name.
+        aria-label={isCard ? openTip.label : undefined}
         onClick={(event: MouseEvent) => {
           event.stopPropagation();
           opener.open(prUrl, event);
@@ -90,7 +99,7 @@ export function PrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, tes
       >
         <Glyph size={13} className="flex-shrink-0" aria-hidden="true" />
         {prLabel}
-        <ExternalLink size={11} className="flex-shrink-0 opacity-60" aria-hidden="true" />
+        {!isCard && <ExternalLink size={11} className="flex-shrink-0 opacity-60" aria-hidden="true" />}
         {pulse && (
           <span
             ref={ringRef}
