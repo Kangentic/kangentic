@@ -207,6 +207,44 @@ describe('resolveTaskTemplateVars: {{baseBranch}} effective-default fix (red-gre
   });
 });
 
+describe('resolveTaskTemplateVars: {{issueKey}} and {{issueUrl}} fall back to the first linked issue (#1317)', () => {
+  const link = (issueId: string, url: string) => ({
+    url,
+    tracker: 'github',
+    issue_id: issueId,
+    display_id: `#${issueId}`,
+    repository: 'owner/repo',
+    title: null,
+  }) as Task['issue_links'][number];
+  const resolve = (task: Task) => resolveTaskTemplateVars({ task, defaultBaseBranch: 'main', attachmentPaths: [] });
+
+  it('uses the first link\'s bare issue id and url when the task was not imported', () => {
+    const vars = resolve(makeTask({
+      external_id: null,
+      external_url: null,
+      issue_links: [link('1089', 'https://github.com/owner/repo/issues/1089'), link('7', 'https://github.com/owner/repo/issues/7')],
+    }));
+    expect(vars.issueKey).toBe('1089');
+    expect(vars.issueUrl).toBe('https://github.com/owner/repo/issues/1089');
+  });
+
+  it('keeps an imported external id and url ahead of a link', () => {
+    const vars = resolve(makeTask({
+      external_id: 'IMPORTED-5',
+      external_url: 'https://tracker.test/IMPORTED-5',
+      issue_links: [link('1089', 'https://github.com/owner/repo/issues/1089')],
+    }));
+    expect(vars.issueKey).toBe('IMPORTED-5');
+    expect(vars.issueUrl).toBe('https://tracker.test/IMPORTED-5');
+  });
+
+  it('is empty with no import origin and no links', () => {
+    const vars = resolve(makeTask({ external_id: null, external_url: null, issue_links: [] }));
+    expect(vars.issueKey).toBe('');
+    expect(vars.issueUrl).toBe('');
+  });
+});
+
 describe('resolveTaskTemplateVars: {{port}} resolves the task\'s leased dev-server port (red-green)', () => {
   it('resolves the reserved devPort as a string', () => {
     const vars = resolveTaskTemplateVars({
