@@ -1318,4 +1318,89 @@ describe('what stays on the host when this computer could not keep its end', () 
       }
     });
   });
+
+  describe('a staged launcher', () => {
+    const LAUNCHER = `${HOST_SESSION}/launch.sh`;
+    const LAUNCHER_TEXT = 'claude --append-system-prompt "a long prompt"\n';
+    const launcher = { filePath: LAUNCHER, contents: LAUNCHER_TEXT };
+
+    /** A host whose session files land and whose launcher write (the one with `expect: null`) answers as given. */
+    function launcherHost(launcherWrite: () => Promise<{ written: number; conflicts?: string[] } | undefined>, overrides: Partial<RemoteSessionFiles> = {}) {
+      const writes: Array<{ paths: string[]; isLauncher: boolean }> = [];
+      const rig = relayWith({
+        writeFiles: async (_hostId, fileList) => {
+          const isLauncher = fileList.some((file) => file.expect === null);
+          writes.push({ paths: fileList.map((file) => file.path), isLauncher });
+          return isLauncher ? launcherWrite() : undefined;
+        },
+        ...overrides,
+      });
+      const removedPaths = (): string[] => rig.removeFiles.mock.calls.flatMap((call) => call[1] as string[]);
+      return { ...rig, writes, removedPaths };
+    }
+
+    it('is removed only while it still holds our text when its write is rejected, and register rejects with the write error', async () => {
+      const { relay, removeFiles, registration } = launcherHost(async () => { throw new Error('the reply to the launcher write was lost'); });
+
+      await expect(relay.register({ ...registration, launcher })).rejects.toThrow('the reply to the launcher write was lost');
+
+      expect(removeFiles).toHaveBeenCalledWith('host-a', [LAUNCHER], { [LAUNCHER]: LAUNCHER_TEXT });
+    });
+
+    it('still rejects with the write error when removing the launcher fails too', async () => {
+      const failingRemove = vi.fn(async (): Promise<unknown> => { throw new Error('the host is out of reach'); });
+      const { relay, registration } = launcherHost(
+        async () => { throw new Error('the reply to the launcher write was lost'); },
+        { removeFiles: failingRemove },
+      );
+
+      await expect(relay.register({ ...registration, launcher })).rejects.toThrow('the reply to the launcher write was lost');
+      expect(failingRemove).toHaveBeenCalledWith('host-a', [LAUNCHER], { [LAUNCHER]: LAUNCHER_TEXT });
+    });
+
+    it('is removed with the rest of the session when the host cannot watch the folder after it was staged', async () => {
+      const unwatchHooks = vi.fn(async () => undefined);
+      const { relay, removedPaths, registration } = launcherHost(
+        async () => ({ written: 1 }),
+        { watchHooks: async () => { throw new Error('the host could not watch the folder'); }, unwatchHooks },
+      );
+
+      await expect(relay.register({ ...registration, launcher })).rejects.toThrow(/could not watch/);
+
+      expect(unwatchHooks).toHaveBeenCalled();
+      expect(removedPaths()).toContain(LAUNCHER);
+    });
+
+    it('is left alone when a file is already there, and register rejects', async () => {
+      const { relay, removedPaths, registration } = launcherHost(async () => ({ written: 0, conflicts: [LAUNCHER] }));
+
+      await expect(relay.register({ ...registration, launcher })).rejects.toThrow(/already present/);
+
+      expect(removedPaths()).not.toContain(LAUNCHER);
+    });
+
+    it('goes in the release\'s one removal, together with the pushed files', async () => {
+      const { relay, removeFiles, registration } = launcherHost(async () => ({ written: 1 }));
+      await relay.register({ ...registration, launcher });
+      removeFiles.mockClear();
+
+      await relay.release('s1');
+
+      expect(removeFiles).toHaveBeenCalledTimes(1);
+      const [, paths] = removeFiles.mock.calls[0] as [string, string[]];
+      expect(paths).toContain(LAUNCHER);
+      expect(paths).toContain(`${HOST_SESSION}/settings.json`);
+    });
+
+    it('is not written again by a reattach, which still removes it at release', async () => {
+      const { relay, writes, removeFiles, registration } = launcherHost(async () => ({ written: 1 }));
+
+      await relay.register({ ...registration, reattach: true, launcher: { filePath: LAUNCHER } });
+
+      expect(writes.some((write) => write.isLauncher)).toBe(false);
+      removeFiles.mockClear();
+      await relay.release('s1');
+      expect(removeFiles.mock.calls.flatMap((call) => call[1] as string[])).toContain(LAUNCHER);
+    });
+  });
 });

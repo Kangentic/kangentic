@@ -390,8 +390,7 @@ export function cmdWouldActOn(text: string, shellName: string): boolean {
  *   `refusedFor`), which would type a named refusal and sit there until the
  *   absence sweep found it (Sentry DESKTOP-3Q, DESKTOP-3R, DESKTOP-4Z).
  *
- * `typedLaunch` is null for a launch with no typed line here (a session on an
- * SSH host, whose limit is Linux's whatever this computer is).
+ * `typedLaunch` is null when the spawn has no command to type.
  */
 export function launchRefusal(input: {
   command: string;
@@ -450,17 +449,31 @@ function launcherPathForShell(filePath: string, wslShell: WslShellSpec | null): 
  * and still runs in this shell. `cat` rather than `$(< file)`, which dash and sh
  * lack. The text is parsed as the typed line would have been.
  *
- * fish, nushell and PowerShell still source, which has no such measurement:
+ * fish, nushell, PowerShell and csh source instead:
  * nushell's `source` is a parser keyword that reads its path while the line
  * parses, so a literal is the only form it takes, and the file has to exist
  * before the line is typed. PowerShell dot-sources only a `.ps1`.
- * `typed-launch-round-trip.test.ts` hangs each of them up.
+ * `typed-launch-round-trip.test.ts` hangs each of them up, except csh: no csh
+ * runs in CI. csh refuses a newline inside quotes, and `adaptCommandForShell`
+ * quotes for it as for sh, so a multi-line prompt fails there sourced as it
+ * does typed.
  */
 function launcherFormFor(shellName: string): { fileName: string; run: (quotedPath: string) => string } {
   if (isNushellShell(shellName)) return { fileName: 'launch.nu', run: (quotedPath) => `source ${quotedPath}` };
   if (isFishShell(shellName)) return { fileName: 'launch.fish', run: (quotedPath) => `source ${quotedPath}` };
   if (isPowerShellShell(shellName)) return { fileName: 'launch.ps1', run: (quotedPath) => `. ${quotedPath}` };
+  const program = shellProgramName(shellName);
+  if (program === 'csh' || program === 'tcsh') return { fileName: 'launch.csh', run: (quotedPath) => `source ${quotedPath}` };
   return { fileName: 'launch.sh', run: (quotedPath) => `eval "$(cat ${quotedPath})"` };
+}
+
+/**
+ * Where a shell's launcher file goes in a session folder. A Linux platform (an SSH host) joins with
+ * POSIX separators whatever this computer is, so a Windows desktop names the host's file right.
+ */
+export function launcherFilePath(shellName: string, sessionDirectory: string, platform: NodeJS.Platform): string {
+  const pathModule = platform === 'linux' ? path.posix : path;
+  return pathModule.join(sessionDirectory, launcherFormFor(shellName.toLowerCase()).fileName);
 }
 
 /** What a launch adds beside its line and launcher file: each is the plain case when left out. */
@@ -692,8 +705,8 @@ export function buildTypedLaunch(input: TypedLaunchInput): TypedLaunch {
   if (fullLaunch.typedLineBytes <= TYPED_LINE_BYTE_BUDGET) return fullLaunch;
   if (input.sessionDirectory === null) return fullLaunch;
 
-  const { fileName, run } = launcherFormFor(shellName);
-  const filePath = path.join(input.sessionDirectory, fileName);
+  const { run } = launcherFormFor(shellName);
+  const filePath = launcherFilePath(shellName, input.sessionDirectory, input.platform);
   const shellPath = launcherPathForShell(filePath, wslShell);
   if (shellPath === null) return fullLaunch;
   // `multiline` only to keep the path exact: the default form collapses a run of

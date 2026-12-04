@@ -249,6 +249,29 @@ describe('files on the host', () => {
     expect(fs.readdirSync(home).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
 
+  it('still creates a file that is not there on a file system with no hard links, and answers a conflict for one that is', async () => {
+    const rig = makeRig();
+    await settle();
+    const fresh = path.join(home, 'fresh.sh');
+    const taken = path.join(home, 'taken.sh');
+    fs.writeFileSync(taken, 'someone made this');
+    const linkSpy = vi.spyOn(fs.promises, 'link').mockRejectedValue(Object.assign(new Error('operation not permitted'), { code: 'EPERM' }));
+    try {
+      const answer = await ask(rig.link.requestHelper('writeFiles', { files: [
+        { path: fresh, content: 'ours', expect: null },
+        { path: taken, content: 'ours', expect: null },
+      ] }));
+
+      expect(linkSpy).toHaveBeenCalled();
+      expect(answer).toEqual({ written: 1, conflicts: [taken] });
+      expect(fs.readFileSync(fresh, 'utf8')).toBe('ours');
+      expect(fs.readFileSync(taken, 'utf8')).toBe('someone made this');
+      expect(fs.readdirSync(home).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    } finally {
+      linkSpy.mockRestore();
+    }
+  });
+
   it('removes a file only while it holds the text the removal expected, and lists one that changed', async () => {
     const rig = makeRig();
     await settle();

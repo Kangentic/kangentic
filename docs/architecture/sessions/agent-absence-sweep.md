@@ -412,7 +412,7 @@ names a cause (`launchFailureIdentifiedAt`), `checkPendingLaunchOutput` calls
 the `never_started` report, the `agent-never-started` pause, `markResumeMiss`, and the retry
 decision. The report keeps `judge: sweep` though no sweep ran, since the path is the sweep's
 retirement. It carries no `agent_process` tag, which only a launch ended by a pause or kill reads,
-and its `typed_line_bytes` is 0 because a host launch builds no typed line. The candidate
+and its `typed_line_bytes` is the size of the line typed into the host's shell. The candidate
 arm for a host (`isHostLaunchFailureIdentified`) needs the session running, past the grace, with
 its link up, an adapter that reports its start and no evidence its agent ran, and that stamp. An
 adapter with no start signal is never judged this way: a line the classifier names can be its live

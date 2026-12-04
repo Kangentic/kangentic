@@ -33,6 +33,7 @@ vi.mock('../../src/main/analytics/analytics', () => ({
 import { SessionManager } from '../../src/main/pty/session-manager';
 import type { SpawnSessionInput } from '../../src/shared/types';
 import { AgentCommandTooLongError } from '../../src/main/pty/spawn/pty-spawn';
+import { TYPED_LINE_BYTE_BUDGET } from '../../src/main/pty/spawn/typed-launch';
 import type { AgentParser } from '../../src/shared/types';
 import { PtyHostCore } from '../../src/main/pty/host/pty-host-core';
 import type { PtyHostCommand, PtyHostEvent, PtyHostMethod, PtyHostRequestMap, RendererPort } from '../../src/main/pty/host/protocol';
@@ -50,6 +51,9 @@ let scratch: string;
 let shellFolder: string;
 let hostHome: string;
 let hostProject: string;
+const LONG_REMOTE_COMMAND = `claude --config 'synthetic hook "quoted" \\path' -- 'first line
+${'payload 日 '.repeat(4_000)}
+last line'`;
 
 async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs = 4000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -155,12 +159,12 @@ async function makeRig(existing?: HelperRig, fakeCount = 1): Promise<Rig> {
   };
 }
 
-function spawnRemote(rig: Rig) {
+function spawnRemote(rig: Rig, command = 'claude --session-id abc') {
   return rig.manager.spawn({
     id: 's1',
     taskId: 'task-1',
     projectId: 'project-1',
-    command: 'claude --session-id abc',
+    command,
     cwd: shellFolder,
     statusOutputPath: rig.statusPath,
     eventsOutputPath: rig.eventsPath,
@@ -390,6 +394,7 @@ describe('spawning an agent session on a host', () => {
     await waitFor(() => rig.helperRig.fakes[0].write.mock.calls.some((call) => String(call[0]).includes('claude --session-id abc')));
     const typed = rig.helperRig.fakes[0].write.mock.calls.map((call) => String(call[0])).find((text) => text.includes('claude --session-id abc'));
     expect(typed).toBe('clear; claude --session-id abc\r');
+    expect(fs.existsSync(path.join(rig.hostSession, 'launch.sh'))).toBe(false);
   });
 
   it('turns a hook file the host publishes into an event in the session\'s events file', async () => {
@@ -420,7 +425,6 @@ describe('spawning an agent session on a host', () => {
   // host's 131,072 bytes would be refused as `prompt-too-long` from a Windows computer.
   describe('a command over the Windows command-line limit and under Linux\'s', () => {
     const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
-    const LONG_COMMAND = `claude ${'x'.repeat(40_000)}`;
     const agentParser = {
       detectFirstOutput: () => false,
       removeHooks: vi.fn(),
@@ -435,15 +439,21 @@ describe('spawning an agent session on a host', () => {
       Object.defineProperty(process, 'platform', { ...hostPlatform, value: 'win32' });
     }
 
-    it('is not refused for a launch on a host, when this computer is Windows', async () => {
+    it('stages the full command before opening the PTY and types only the launcher invocation', async () => {
       const rig = await makeRig();
+      const launcherPath = path.join(rig.hostSession, 'launch.sh');
+      let launcherAtSpawn: string | undefined;
+      rig.helperRig.spawnPty.mockImplementationOnce(() => {
+        launcherAtSpawn = fs.readFileSync(launcherPath, 'utf8');
+        return rig.helperRig.fakes[0].pty;
+      });
       asWindows();
 
       const session = await rig.manager.spawn({
         id: 's1',
         taskId: 'task-1',
         projectId: 'project-1',
-        command: LONG_COMMAND,
+        command: LONG_REMOTE_COMMAND,
         cwd: shellFolder,
         statusOutputPath: rig.statusPath,
         eventsOutputPath: rig.eventsPath,
@@ -456,6 +466,19 @@ describe('spawning an agent session on a host', () => {
 
       expect(session.status).toBe('running');
       expect(rig.helperRig.spawnPty).toHaveBeenCalledTimes(1);
+      expect(launcherAtSpawn).toBe(`${LONG_REMOTE_COMMAND}\n`);
+      expect(fs.existsSync(path.join(rig.localSession, 'launch.sh'))).toBe(false);
+      if (hostPlatform.value !== 'win32') expect(fs.statSync(launcherPath).mode & 0o777).toBe(0o600);
+      const { write } = rig.helperRig.fakes[0];
+      await waitFor(() => write.mock.calls.some(([text]) => String(text).includes('launch.sh')));
+      const [typed] = write.mock.calls.find(([text]) => String(text).includes('launch.sh'))!;
+      expect(typed).toContain(launcherPath.replace(/\\/g, '/'));
+      expect(typed).not.toContain('synthetic hook');
+      expect(Buffer.byteLength(typed, 'utf8')).toBeLessThanOrEqual(TYPED_LINE_BYTE_BUDGET);
+
+      rig.helperRig.fakes[0].exit(0);
+      await waitFor(() => !rig.relay.has('s1'));
+      expect(fs.existsSync(launcherPath)).toBe(false);
     });
 
     it('is refused for the same command on this computer as Windows (control)', async () => {
@@ -466,12 +489,44 @@ describe('spawning an agent session on a host', () => {
         id: 's2',
         taskId: 'task-2',
         projectId: 'project-1',
-        command: LONG_COMMAND,
+        command: LONG_REMOTE_COMMAND,
         cwd: shellFolder,
         shell: 'zsh',
         agentParser,
       })).rejects.toBeInstanceOf(AgentCommandTooLongError);
     });
+  });
+
+  it('preserves a directory blocking launcher staging, cleans the pushed config, and starts nothing', async () => {
+    const rig = await makeRig();
+    const launcherPath = path.join(rig.hostSession, 'launch.sh');
+    fs.mkdirSync(launcherPath, { recursive: true });
+    fs.writeFileSync(path.join(launcherPath, 'keep.txt'), 'preserve');
+    fs.writeFileSync(path.join(rig.localSession, 'mcp.json'), '{"token":"synthetic"}');
+
+    const session = await spawnRemote(rig, LONG_REMOTE_COMMAND);
+
+    expect(session.status).toBe('exited');
+    expect(session.exitCode).toBe(-1);
+    expect(rig.helperRig.spawnPty).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(launcherPath, 'keep.txt'), 'utf8')).toBe('preserve');
+    expect(fs.existsSync(path.join(rig.hostSession, 'settings.json'))).toBe(false);
+    expect(fs.existsSync(path.join(rig.hostSession, 'mcp.json'))).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('preserves a dangling symlink blocking launcher staging', async () => {
+    const rig = await makeRig();
+    const launcherPath = path.join(rig.hostSession, 'launch.sh');
+    const missingTarget = path.join(rig.hostSession, 'missing-target');
+    fs.mkdirSync(rig.hostSession, { recursive: true });
+    fs.symlinkSync(missingTarget, launcherPath);
+
+    const session = await spawnRemote(rig, LONG_REMOTE_COMMAND);
+
+    expect(session.status).toBe('exited');
+    expect(rig.helperRig.spawnPty).not.toHaveBeenCalled();
+    expect(fs.readlinkSync(launcherPath)).toBe(missingTarget);
+    expect(fs.existsSync(missingTarget)).toBe(false);
   });
 
   it('ends the spawn as an exited session, not a throw, when the host has no connection, and starts nothing', async () => {
@@ -544,11 +599,14 @@ describe('taking back an agent a host kept running while the app was closed', ()
   it('leaves the files already on the host as they are, since a running CLI reads some of them', async () => {
     const { first, second } = await relaunch();
     const settings = path.join(first.hostSession, 'settings.json');
+    const launcher = path.join(first.hostSession, 'launch.sh');
     fs.writeFileSync(settings, '{"hooks":{"edited":"on the host"}}');
+    fs.writeFileSync(launcher, 'existing launcher\n');
 
     await second.manager.adoptRemoteSession(adoptInput(second));
 
     expect(fs.readFileSync(settings, 'utf8')).toBe('{"hooks":{"edited":"on the host"}}');
+    expect(fs.readFileSync(launcher, 'utf8')).toBe('existing launcher\n');
   });
 
   it('keeps the events file the agent already wrote, and brings in what it published while nobody was attached', async () => {

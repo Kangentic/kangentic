@@ -315,7 +315,8 @@ describe('buildTypedLaunch', () => {
       platform: 'linux',
       batchShimLaunch: NO_SHIM,
     });
-    expect(launch.launcher?.filePath).toBe(path.join(SESSION_DIRECTORY, fileName));
+    // A Linux platform joins with POSIX separators on every computer, since its folder is an SSH host's.
+    expect(launch.launcher?.filePath).toBe(path.posix.join(SESSION_DIRECTORY, fileName));
     expect(launch.typedLine.startsWith(`${statement} `)).toBe(true);
     expect(launch.typedLine).toContain(fileName);
   });

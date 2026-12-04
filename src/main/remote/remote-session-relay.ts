@@ -40,18 +40,18 @@ import { MAX_FRAME_RAW_BYTES } from './protocol/frame-codec';
 import { remoteRelayReporter } from './remote-report';
 import type { PtyHostEvent } from '../pty/host/protocol';
 import type { AgentParser, RemoteProgramRunner, RemoteResumeSeed, RemoteTranscriptFile, RemoteTranscriptIndex, RemoteTranscriptSearch, RemoteTranscriptSnapshot, StoredCliTarget } from '../../shared/types';
-import type { HostCommandRequest, HostCommandResult, HostFileSearch, HostFileWrite } from './protocol/messages';
+import type { HostCommandRequest, HostCommandResult, HostFileSearch, HostFileWrite, HostWriteResult } from './protocol/messages';
 
 /** The helper's file jobs, as `RemoteHostService` offers them. */
 export interface RemoteSessionFiles {
-  writeFiles(hostId: string, files: HostFileWrite[], directories?: string[]): Promise<unknown>;
+  writeFiles(hostId: string, files: HostFileWrite[], directories?: string[]): Promise<HostWriteResult | undefined>;
   writeFileRaw(hostId: string, filePath: string, content: string, mode?: number): Promise<unknown>;
   watchHooks(hostId: string, sessionId: string, directory: string, statusFile?: string): Promise<unknown>;
   unwatchHooks(hostId: string, sessionId: string): Promise<unknown>;
   /** `sizes` is what each file holds now, by key, and `searching` that `searches` is looked for. An older program answers neither. */
   watchFiles(hostId: string, sessionId: string, files: Array<{ key: string; path: string }>, searches?: HostFileSearch[]): Promise<{ sizes?: Record<string, number>; searching?: boolean } | undefined>;
   unwatchFiles(hostId: string, sessionId: string): Promise<unknown>;
-  removeFiles(hostId: string, paths: string[]): Promise<unknown>;
+  removeFiles(hostId: string, paths: string[], expect?: Record<string, string>): Promise<unknown>;
   removeEmptyDirectories(hostId: string, paths: string[]): Promise<unknown>;
   runCommand(hostId: string, request: HostCommandRequest): Promise<HostCommandResult>;
 }
@@ -96,6 +96,8 @@ export interface RemoteSessionRegistration {
    * name that is not a plain relative path is refused, so an adapter cannot reach outside the folder.
    */
   extraFiles?: readonly string[];
+  /** The host launcher to stage, or just its path when taking back a running session. */
+  launcher?: { filePath: string; contents?: string };
   /**
    * Files the agent keeps appending to on the host, as the path its reader builds here, in this computer's
    * mirror of the host's home or under the project's shell folder (`AgentParser.remoteTranscriptFiles`). The
@@ -268,6 +270,7 @@ interface Registered extends RemoteSessionRegistration {
   hostHooksDirectory: string;
   /** The files pushed to the host's session folder, removed when the session is released. */
   pushedPaths: string[];
+  launcherPath?: string;
   timer: ReturnType<typeof setInterval>;
   forwarding: boolean;
   /** Responses being sent, so a poll meanwhile never sends one twice. */
@@ -364,7 +367,8 @@ export class RemoteSessionRelay {
    * own error when a push fails: a CLI whose hooks have nowhere to publish would run with no activity
    * and no plan approval, so the spawn must fail and say why.
    */
-  async register(registration: RemoteSessionRegistration): Promise<void> {
+  async register({ launcher, ...registration }: RemoteSessionRegistration): Promise<void> {
+    // The launcher's text (the whole command, prompt included) is used once to stage it, and never kept on the entry.
     const { sessionId } = registration;
     // A second registration of one id replaces the first. The slot is claimed before the first await, so
     // two calls in one tick queue too. The earlier one is told to stop and waited for: both write the
@@ -381,17 +385,18 @@ export class RemoteSessionRelay {
       await this.releaseSession(sessionId);
       // Released, or replaced by a newer registration, while it waited its turn: there is nothing to undo.
       if (pending.released) return;
-      await this.pushSession(registration, pending);
+      await this.pushSession(registration, pending, launcher);
     } finally {
       if (this.registering.get(sessionId) === pending) this.registering.delete(sessionId);
       settle();
     }
   }
 
-  private async pushSession(registration: RemoteSessionRegistration, pending: PendingRegistration): Promise<void> {
+  private async pushSession(registration: RemoteSessionRegistration, pending: PendingRegistration, launcher: RemoteSessionRegistration['launcher']): Promise<void> {
     let hostHooksDirectory = '';
     let localHooks: ReturnType<typeof wslHookPaths>;
     const pushedPaths: string[] = [];
+    let launcherPath: string | undefined;
     const tails = new Map<string, Tail>();
     // A reattach is a new app process. The helper may still hold the previous watch of this
     // session, at the end of a file that has not grown. A key the helper has not seen makes that
@@ -426,6 +431,23 @@ export class RemoteSessionRelay {
         registration.reattach ? [] : files,
         ['inbox', 'requests', 'responses'].map((folder) => `${hostHooksDirectory}/${folder}`),
       );
+      if (registration.reattach) {
+        launcherPath = launcher?.filePath;
+      } else if (launcher?.contents !== undefined) {
+        const { filePath, contents } = launcher;
+        let result: HostWriteResult | undefined;
+        try {
+          result = await this.options.files.writeFiles(registration.hostId, [
+            { path: filePath, content: contents, mode: 0o600, expect: null },
+          ]);
+        } catch (error) {
+          // A lost reply can follow a completed write. Only remove the text we sent.
+          await this.removeLauncher(registration.hostId, filePath, contents);
+          throw error;
+        }
+        if (result?.written !== 1) throw new Error('The SSH agent launcher could not be staged because its file is already present.');
+        launcherPath = filePath;
+      }
       await this.options.files.watchHooks(registration.hostId, registration.sessionId, hostHooksDirectory, toPosix(toHost(registration.statusOutputPath)));
       if (registration.resumeSeed) await this.copyResumeSeed(registration, registration.resumeSeed);
       // The transcript is extra: an agent with no transcript here still runs. A host that cannot tail it
@@ -463,15 +485,15 @@ export class RemoteSessionRelay {
       }
     } catch (error) {
       // The spawn fails, so nothing releases a session that was never registered: what was pushed (the
-      // settings and the MCP config, which holds the token) is removed here, as a release would. A reattach
-      // pushed nothing, and the running agent still reads those files.
-      if (pushedPaths.length > 0) {
+      // settings, the MCP config, which holds the token, and a staged launcher) is removed here, as a release
+      // would. A reattach pushed nothing, and the running agent still reads those files.
+      if (pushedPaths.length > 0 || launcherPath || hostHooksDirectory) {
         // report-ok: the spawn's own error is thrown below. A host that cannot be told keeps a
         // watch whose records `deliver` drops, since no session is registered for them.
         await this.options.files.unwatchHooks(registration.hostId, registration.sessionId).catch(() => undefined);
         // report-ok: `removePushedFiles` catches and logs its own failure, so this only keeps the
         // spawn's error, thrown below, as the one that reaches the caller.
-        if (!registration.reattach) await this.removePushedFiles(registration.hostId, registration.sessionId, pushedPaths, hostHooksDirectory).catch(() => undefined);
+        if (!registration.reattach) await this.removePushedFiles(registration.hostId, registration.sessionId, pushedPaths, hostHooksDirectory, launcherPath).catch(() => undefined);
       }
       throw error;
     }
@@ -483,7 +505,7 @@ export class RemoteSessionRelay {
       // report-ok: a drop or a host out of reach. The chunks a tail that stays sends carry keys
       // no session here holds, so `deliverChunk` drops them.
       if (tails.size > 0) await this.options.files.unwatchFiles(registration.hostId, registration.sessionId).catch(() => undefined);
-      if (!registration.reattach) await this.removePushedFiles(registration.hostId, registration.sessionId, pushedPaths, hostHooksDirectory);
+      if (!registration.reattach) await this.removePushedFiles(registration.hostId, registration.sessionId, pushedPaths, hostHooksDirectory, launcherPath);
       return;
     }
 
@@ -496,6 +518,7 @@ export class RemoteSessionRelay {
       localHooks,
       hostHooksDirectory,
       pushedPaths,
+      launcherPath,
       forwarding: false,
       inFlight: new Set(),
       lastFailure: null,
@@ -778,8 +801,9 @@ export class RemoteSessionRelay {
     }
     this.retryPromotion(entry);
     this.dropStagedSnapshot(entry.snapshot);
-    // The session is over: its settings and MCP config (which holds the MCP token) leave the host's session folder.
-    await this.removePushedFiles(entry.hostId, sessionId, entry.pushedPaths, entry.hostHooksDirectory);
+    // The session is over: its settings, its MCP config (which holds the MCP token) and its launcher (which
+    // holds the whole command) leave the host's session folder.
+    await this.removePushedFiles(entry.hostId, sessionId, entry.pushedPaths, entry.hostHooksDirectory, entry.launcherPath);
     if (this.sessions.get(sessionId) === entry) this.sessions.delete(sessionId);
     entry.markReleased();
   }
@@ -802,17 +826,30 @@ export class RemoteSessionRelay {
     });
   }
 
+  /** A launcher whose write got no answer. Only a file that still holds `contents` is removed, so a file we did not write stays. */
+  private async removeLauncher(hostId: string, filePath: string, contents: string): Promise<void> {
+    try {
+      await this.options.files.removeFiles(hostId, [filePath], { [filePath]: contents });
+    } catch (error) {
+      // report-ok: the spawn's own error is thrown by the caller. A host out of reach keeps the
+      // launcher in the session's own folder, where nothing else reads it.
+      this.options.log?.(`could not remove the SSH agent launcher: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   /**
    * Best-effort: a host out of reach keeps the files until the next session there, and nothing else
    * depends on them. The folders the session made go too when nothing is left in them: the hook
-   * folders, then the session's own (a folder with anything in it stays).
+   * folders, then the session's own (a folder with anything in it stays). The launcher goes in the
+   * same request: a session that typed its command has none, and a missing file is no failure.
    */
-  private async removePushedFiles(hostId: string, sessionId: string, paths: string[], hooksDirectory?: string): Promise<void> {
+  private async removePushedFiles(hostId: string, sessionId: string, paths: string[], hooksDirectory?: string, launcherPath?: string): Promise<void> {
     // A session with no files of its own (an agent without a hook script) still made the hook folders.
-    if (paths.length === 0 && !hooksDirectory) return;
+    if (paths.length === 0 && !hooksDirectory && !launcherPath) return;
     try {
       // The hook script's own marker file is not one this relay pushed, so it is named here.
-      await this.options.files.removeFiles(hostId, hooksDirectory ? [...paths, `${hooksDirectory}/signal`] : paths);
+      const removed = [...paths, ...(launcherPath ? [launcherPath] : []), ...(hooksDirectory ? [`${hooksDirectory}/signal`] : [])];
+      await this.options.files.removeFiles(hostId, removed);
       if (hooksDirectory) {
         const sessionFolder = hooksDirectory.replace(/\/wsl-hooks$/, '');
         const folders = ['inbox', 'requests', 'responses'].map((folder) => `${hooksDirectory}/${folder}`);
