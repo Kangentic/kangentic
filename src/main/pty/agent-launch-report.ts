@@ -1115,12 +1115,19 @@ interface SessionIdPrint extends ClassifiedPrint {
   outputRead: OutputReadMoment;
   /** A screen shown after a prompt held no opening (`screenWaitingOnUser`). */
   promptAtRead: boolean;
+  /**
+   * Kangentic had stopped the session before this read (`endedOnItsOwn` false). A stop types the
+   * agent's exit sequence into a young session, so a shell prompt after it is the stop's doing,
+   * not the agent's own end (`exitedAtPrintWithNoConversation`).
+   */
+  stoppedAtRead: boolean;
 }
 
 /** Read and classify the session's output now. Never rejects. */
 function readSessionIdPrint(session: ManagedSession, readOutput: LaunchOutputReader, outputRead: OutputReadMoment): Promise<SessionIdPrint> {
   const promptAtRead = typeof session.promptObservedAt === 'number';
-  return readPrintedOutput(readOutput).then((output) => ({ ...classifiedPrintOf(session, output), outputRead, promptAtRead }));
+  const stoppedAtRead = !endedOnItsOwn(session);
+  return readPrintedOutput(readOutput).then((output) => ({ ...classifiedPrintOf(session, output), outputRead, promptAtRead, stoppedAtRead }));
 }
 
 /**
@@ -1623,6 +1630,29 @@ function exitedWithNoConversation(
 }
 
 /**
+ * A never-captured session whose settled print shows the shell's prompt back after the typed line
+ * (`other_from` `agent_exited`), read before Kangentic stopped it, with a store not `present`: its
+ * agent exited before that read with no conversation, however the outcome settled (Sentry
+ * DESKTOP-36 on 0.69.0: a Codex gone before the 30 s window read, its row removed minutes later).
+ * It also needs no prompt seen and nothing typed into it by anyone. Those facts come off the tags
+ * the report carries, so the route and the report agree.
+ */
+function exitedAtPrintWithNoConversation(
+  outcome: SessionIdCaptureOutcome,
+  print: SessionIdPrint,
+  idStore: SessionIdStoreEvidence | 'unknown',
+  captureTags: Record<string, string>,
+): boolean {
+  const untouched = captureTags.prompt_seen === 'no' && captureTags.user_input === 'no' && captureTags.system_submit === 'no';
+  return outcome.kind === 'never'
+    && untouched
+    && !print.stoppedAtRead
+    && idStore !== 'present'
+    && print.outputClass === 'other'
+    && print.readTags.other_from === 'agent_exited';
+}
+
+/**
  * How long the agent lived by the same measure the death-at-start route uses (`agentEndedAt`), beside
  * `agent_ran_for_s`, which counts to the PTY's end. A shell the sweep retired outlives its agent by up
  * to two minutes, so the two differ exactly where DESKTOP-36 could not tell a death at start from a miss.
@@ -1679,7 +1709,10 @@ function classifiedPrintOf(session: ManagedSession, output: PrintedOutput): Clas
  * capture window after the line ran or at the outcome if that came first
  * (`settledSessionIdPrint`). It sends nothing when that was
  * a screen waiting on its user (`screenWaitingOnUser`) that, for a never-captured
- * one, no key and no command of Kangentic's reached.
+ * one, no key and no command of Kangentic's reached. A never-captured one whose
+ * read saw its agent exit before Kangentic stopped it, with no prompt, nothing
+ * typed and a store not `present` (`exitedAtPrintWithNoConversation`), goes to
+ * the launch report as a death at start, whatever settled it.
  */
 export function reportSessionIdCaptureOutcome(
   sessionId: string,
@@ -1817,6 +1850,13 @@ export function reportSessionIdCaptureOutcome(
       // 0.66.0 sent neither). Settled at the top, since a removed row has no ring.
       void settledPrint.then((print) => {
         if (isShuttingDown()) return;
+        // An agent the read saw exit on its own, with no prompt, nothing typed and no store,
+        // had no conversation whatever settled it, so it is a death at start, not a missed id
+        // (DESKTOP-36 on 0.69.0).
+        if (exitedAtPrintWithNoConversation(outcome, print, idStore, captureTags)) {
+          reportExitedWithNoConversation(session, { ...captureTags, output_read: print.outputRead }, Promise.resolve(print));
+          return;
+        }
         // A never-captured session someone typed into, or Kangentic typed a command
         // into (a typed opening, a column's command), had its screen answered or its
         // prompt lost into it, so its missing id is a real miss. A late id behind an

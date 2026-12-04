@@ -1245,7 +1245,7 @@ in one Sentry org, one triage surface.
     whose agent died at start goes to the launch report instead, as stage `agent_exited` with
     cause `no_conversation`, carrying every tag below, the launch tags every launch report sends,
     and what the launch printed and how it ended (`output_class`, `other_from`, `clear_shape`,
-    `exit_code`, `exit_by`). All four must hold: it settled at the
+    `exit_code`, `exit_by`). For the ceiling route all four must hold: it settled at the
     ceiling with its PTY exited on its own (`settled_by` `ceiling`, `session_status` `exited`),
     not by a removal and not by a `kill()` that kept its row (`intentionalExit`, such as the
     `cleanup_worktree` action's or a user's stop). The agent-absence sweep's retirement still
@@ -1260,7 +1260,17 @@ in one Sentry org, one triage surface.
     store is not `present`, it goes to the launch report as `agent_exited` / `no_conversation`,
     as an agent under the minute does. Output that names nothing keeps the 60 s rule. An agent
     whose capture report is already spent still has its output read. The under-a-minute case
-    still claims its launch report before the read answers.
+    still claims its launch report before the read answers. A second route skips the ceiling: an
+    exit the capture report's own read sees goes to the launch report too, whatever settled the
+    outcome. That is a never-captured session whose settled print reads `other` with
+    `other_from` `agent_exited`, read before Kangentic stopped it, with no prompt seen, nothing
+    typed into it, and a store not `present`. A print read after a stop does not count: a stop
+    can type the agent's exit sequence, and the shell's prompt then follows it. Its launch report
+    carries that print and its `output_read`. DESKTOP-36 on 0.69.0 was a Codex 0.171.0 under PowerShell that drew its alt
+    screen and was gone before the 30 s window read, with its row removed minutes later, so the
+    ceiling rule never saw it. Known gap: this route runs only while the agent's never-captured
+    report is unspent this run. Once it is spent, a later such session is dropped before its print
+    is read, as it was before this route existed.
     A terminal nobody used sends nothing either. A never-captured session started with no opening
     prompt (`opening_prompt` `none`), that no prompt reached (`prompt_seen` `no`), and whose store
     reads `absent`, had no conversation, so there was no id to capture. This is DESKTOP-36's

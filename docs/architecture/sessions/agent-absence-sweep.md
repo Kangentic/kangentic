@@ -513,7 +513,9 @@ looks a minute apart, and a shell's repaints keep its last output moving, so a C
 measured past it (Sentry DESKTOP-36). So the output is read for every never-captured session that
 settled at the ceiling with its PTY exited on its own and no prompt seen, whatever the clock says.
 Output that names a failure (`isIdentifiedFailureClass`), with no store `present`, goes to the same
-`no_conversation` report. Output that names nothing keeps the minute. A session whose launch
+`no_conversation` report. Output that names nothing keeps the minute. A removed row skips the
+ceiling, but its window read can still show the shell's prompt back after the typed line, and that
+untouched, store-less exit goes to the same report (Sentry DESKTOP-36 on 0.69.0). A session whose launch
 already reported a failure sends no capture report when its outcome is "never" and no id store
 holds an id. See
 [Error reporting](../../telemetry/error-reporting.md).

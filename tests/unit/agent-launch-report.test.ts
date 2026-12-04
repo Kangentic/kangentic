@@ -2481,6 +2481,171 @@ describe('the session id capture reports', () => {
       expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
     });
 
+    // Sentry DESKTOP-36 on 0.69.0: a Codex 0.171.0 under PowerShell drew its alt screen
+    // and was gone before the 30 s window read, which found the shell's prompt back
+    // after the typed line. Nothing was typed, no rollout was written, and the row was
+    // removed minutes later, so the ceiling route never saw it.
+    describe('an exit the window read saw, whatever settled the outcome (Sentry DESKTOP-36 on 0.69.0)', () => {
+      interface WindowExitOptions {
+        /** The outcome the report settles with. A removal by default. */
+        outcome?: Parameters<typeof reportSessionIdCaptureOutcome>[1];
+        /** What the window's read finds on screen. */
+        outputText?: string;
+        /** Runs after the window's read started and before the outcome, as a removal's kill() would. */
+        afterWindowRead?: (held: ManagedSession) => void;
+      }
+
+      async function settleRemovedAfterWindowExit(
+        overrides: Partial<ManagedSession> = {},
+        store: SessionIdStoreEvidence | 'unknown' = 'absent',
+        options: WindowExitOptions = {},
+      ): Promise<void> {
+        // No store check at all reads as an answer that never came.
+        const storeAnswer = store === 'unknown' ? null : async (): Promise<SessionIdStoreEvidence> => store;
+        const exitedByWindow = session({
+          agentName: 'codex',
+          agentParser: new CodexAdapter() as unknown as AgentParser,
+          agentCliVersion: '0.171.0 (Codex CLI)',
+          resuming: false,
+          status: 'exited',
+          shell: 'pwsh',
+          openingPrompt: 'command_line',
+          sessionIdCreation: 'not_asked',
+          firstOutputAt: STARTED_AT_MS + 900,
+          // The shell ran the typed line 2 s in, before the window, so the window's read is the print.
+          agentOutputAt: STARTED_AT_MS + 2_000,
+          agentRanAt: STARTED_AT_MS + 3_000,
+          agentRanBy: 'alt_screen',
+          exitedAt: STARTED_AT_MS + 100_000,
+          ...overrides,
+        });
+        noteSessionIdCaptureWindowPassed(exitedByWindow, storeAnswer, async () => 'signed_in', null, {
+          readOutput: async () => options.outputText ?? launchCaptures.pwsh7AltScreenExited,
+        });
+        options.afterWindowRead?.(exitedByWindow);
+        reportSessionIdCaptureOutcome(exitedByWindow.id, options.outcome ?? never, 'exited');
+        await flushReportChain();
+      }
+
+      it('sends one launch report under agent_exited and no capture report', async () => {
+        await settleRemovedAfterWindowExit();
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+          stage: 'agent_exited',
+          cause: 'no_conversation',
+          settled_by: 'removed',
+          session_status: 'exited',
+          output_class: 'other',
+          other_from: 'agent_exited',
+          output_read: 'window',
+          typed_line_s: '1-5',
+          id_store: 'absent',
+        });
+      });
+
+      // A conversation existed, so a missed id is the right name for it.
+      it('keeps the capture report when the store is present', async () => {
+        await settleRemovedAfterWindowExit({}, 'present');
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'other', other_from: 'agent_exited', output_read: 'window' });
+      });
+
+      // A user who quit Codex inside the window reads the same at the read, and is no death at start.
+      it.each<[string, Partial<ManagedSession>]>([
+        ['took a prompt', { promptObservedAt: STARTED_AT_MS + 2_500 }],
+        ['someone typed into', { hasUserInput: true }],
+        ['Kangentic typed a command into', { hasSystemSubmit: true }],
+      ])('keeps the capture report for one that %s', async (_label, overrides) => {
+        await settleRemovedAfterWindowExit(overrides);
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+      });
+
+      it('sends nothing more for a session whose launch already reported', async () => {
+        await settleRemovedAfterWindowExit({ launchFailureNoted: true });
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      // The real incident: the read ran with nothing stopped, then the removal's kill() set intentionalExit.
+      it('sends the launch report when the stop came after the window read', async () => {
+        await settleRemovedAfterWindowExit({}, 'absent', { afterWindowRead: (held) => { held.intentionalExit = true; } });
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+      });
+
+      // A stop types the agent's exit sequence into a young session, so the prompt after it is the stop's doing.
+      it('keeps the capture report when the stop came before the window read', async () => {
+        await settleRemovedAfterWindowExit({ intentionalExit: true });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+      });
+
+      it('sends the launch report for a shell the sweep retired before the window read', async () => {
+        await settleRemovedAfterWindowExit({ intentionalExit: true, overrideExitCode: 0 });
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+      });
+
+      it('sends no launch report for a late id behind the same exited screen', async () => {
+        await settleRemovedAfterWindowExit({}, 'absent', { outcome: late });
+        expect(sentNames()).not.toContain('AgentLaunchAgentExitedError');
+      });
+
+      it('keeps the capture report when the agent was still running at the read', async () => {
+        await settleRemovedAfterWindowExit({}, 'absent', { outputText: launchCaptures.pwsh7AltScreenHolding });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'other', other_from: 'agent_running' });
+      });
+
+      it('keeps the capture report when the print is a class other than other', async () => {
+        await settleRemovedAfterWindowExit({}, 'absent', { outputText: launchCaptures.pwsh7MissingHead });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1].output_class).not.toBe('other');
+      });
+
+      it('sends the launch report when the store check could not answer', async () => {
+        await settleRemovedAfterWindowExit({}, 'unknown');
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+      });
+
+      // The death at start outranks the unused-terminal drop: the agent exited on its own, so someone should hear.
+      it('sends the launch report for an unused-terminal shape whose agent exited on its own', async () => {
+        await settleRemovedAfterWindowExit({ openingPrompt: 'none' });
+        expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+      });
+
+      // A shell that ran its line after the window is read a capture window later, then the row is removed.
+      it('sends the launch report with the read moment for a shell that ran its line after the window', async () => {
+        vi.useFakeTimers();
+        try {
+          vi.setSystemTime(STARTED_AT_MS + 30_000);
+          const held = session({
+            agentName: 'codex',
+            agentParser: new CodexAdapter() as unknown as AgentParser,
+            agentCliVersion: '0.171.0 (Codex CLI)',
+            resuming: false,
+            status: 'exited',
+            shell: 'pwsh',
+            openingPrompt: 'command_line',
+            sessionIdCreation: 'not_asked',
+            firstOutputAt: STARTED_AT_MS + 900,
+            agentRanAt: STARTED_AT_MS + 60_000,
+            agentRanBy: 'alt_screen',
+            exitedAt: STARTED_AT_MS + 100_000,
+          });
+          let screen = launchCaptures.pwsh7Holding;
+          noteSessionIdCaptureWindowPassed(held, async () => 'absent', async () => 'signed_in', null, { readOutput: async () => screen });
+          await vi.advanceTimersByTimeAsync(28_000);
+          screen = launchCaptures.pwsh7AltScreenExited;
+          held.agentOutputAt = STARTED_AT_MS + 58_000;
+          noteTypedLineRan(held);
+          await vi.advanceTimersByTimeAsync(31_000);
+          reportSessionIdCaptureOutcome(held.id, { kind: 'never', settledBy: 'removed', settledAt: STARTED_AT_MS + 95_000, filesystemScan: 'empty' }, 'exited');
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(sentNames()).toEqual(['AgentLaunchAgentExitedError']);
+          expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'after_line', other_from: 'agent_exited' });
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    });
+
     it('sends nothing more for a session whose launch already reported, so one run never sends both', async () => {
       await settleAtCeiling({ launchFailureNoted: true });
       expect(reportHandledError).not.toHaveBeenCalled();
