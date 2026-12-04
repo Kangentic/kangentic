@@ -105,8 +105,9 @@ export class AutomationRepository {
       const existing = new Map(existingRows.map((row) => [row.id, row.created_at]));
       // A writer that carries no ids (the `kangentic.json` apply on every project
       // open, an agent's kangentic_set_automations) keeps the id of the row with
-      // the same name, type and trigger. Frequency and "once per visit" count
-      // runs by id, so a fresh id would hand every guarded row a clean slate.
+      // the same name ignoring case, type and trigger. Frequency and "once per
+      // visit" count runs by id, so a fresh id would hand every guarded row a
+      // clean slate.
       const idByIdentity = new Map(existingRows.map((row) => [automationIdentity(row.name, row.type, row.trigger), row.id]));
       const explicitIds = new Set(automations.flatMap((automation) => (automation.id ? [automation.id] : [])));
       const usedIds = new Set<string>();
@@ -229,9 +230,15 @@ export function normalizeFinalLine(finalLine: string | null | undefined, trigger
   return normalizeTextMatch(finalLine);
 }
 
-/** What makes a row in a column "the same automation" when a writer carries no id. Names are unique per column. */
+/**
+ * What makes a row in a column "the same automation" when a writer carries no
+ * id. The name is matched as the unique index matches it, so a row sent back
+ * as "merge" is still the "Merge" row it replaces. COLLATE NOCASE folds A-Z
+ * only, so this does too: `toLowerCase()` would also fold "É" to "é", give two
+ * rows the index holds apart one key, and hand one of them the other's id.
+ */
 function automationIdentity(name: string, type: string, trigger: string): string {
-  return `${name}\n${type}\n${trigger}`;
+  return `${name.replace(/[A-Z]/g, (letter) => letter.toLowerCase())}\n${type}\n${trigger}`;
 }
 
 /** A Frequency limit as written is one a writer accepts unchanged: a whole number of at least 1. */

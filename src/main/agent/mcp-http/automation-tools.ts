@@ -38,7 +38,7 @@ const AUTOMATION_TYPE_VALUES: [string, ...string[]] = [FIRST_STABLE_TYPE, ...OTH
  * declare a field that collides with one.
  */
 const AUTOMATION_ROW_SCHEMA = z.object({
-  id: z.string().optional().describe('Existing automation id, to keep this row\'s identity and run history across the write. Omit for a new row. Read one from kangentic_list_automations.'),
+  id: z.string().optional().describe('Existing automation id, to keep this row\'s identity and run history across the write. Read it from the row\'s line in kangentic_list_automations. Omit it for a new row.'),
   name: z.string().max(200).describe('Label for this automation, unique on its column ignoring case. Shown in the Column Manager and in the run log.'),
   type: z.enum(AUTOMATION_TYPE_VALUES).describe('What this automation does. send_message types a message at the column\'s agent; run_script runs a shell script in the task\'s worktree; webhook calls a URL; notify raises a desktop notification; move_to_column (on "turn_end" only) moves the task to another column with a message for the agent there, and ends the list.'),
   on: z.enum(AUTOMATION_TRIGGERS).optional().describe('When it runs: "enter" as a task ENTERS this column, "turn_end" each time the column\'s agent FINISHES A TURN there, "exit" as the task LEAVES. Defaults to "enter". On enter, To Do and Done run only notify and webhook; they run no "turn_end" rows.'),
@@ -69,7 +69,7 @@ const AUTOMATION_ROW_SCHEMA = z.object({
   // shape is flat; a key belonging to another type is dropped on write rather
   // than stored, so a copied row cannot smuggle a stale field through.
   message: z.string().max(4000).optional().describe('send_message: the text typed at the agent. move_to_column: the message for the agent in the column the task moves to (optional). Supports template variables ({{title}}, {{taskNumber}}, {{baseBranch}}, {{fromColumn}}, {{toColumn}}, and on "turn_end" {{agentReply}}, the agent\'s final message of its turn).'),
-  targetColumn: z.string().max(200).optional().describe('move_to_column: the destination column\'s name. Omit for the next column (on the task\'s route in a workflow, else on the board).'),
+  targetColumn: z.string().max(200).optional().describe('move_to_column: the destination column\'s name. Omit for the next column (on the task\'s route in a workflow, else on the board). On a workflow task, a column ahead of the task that its route does not visit, skipped or past its last column, moves it to the next column on its route instead. From the route\'s last column that is Done.'),
   mode: z.enum(['immediate', 'deferred']).optional().describe('send_message: "immediate" types it as soon as the agent is ready, "deferred" waits for the agent to finish its current turn.'),
   script: z.string().max(8000).optional().describe('run_script: the script body, run in the task\'s worktree (or the project checkout when it has none). Every template variable is also exported as a KANGENTIC_* environment variable, which is the quoting-safe way to read one.'),
   // Bounds copied from the manifest field rather than restated, so an agent can
@@ -111,7 +111,7 @@ export function registerAutomationTools(
   server.registerTool(
     'kangentic_list_automations',
     {
-      description: 'Read what happens when a task enters a column, each time its agent finishes a turn there, and when it leaves: the ordered On task enter, On agent turn end and On task exit automations, their types, settings, Conditions (an agent\'s judgment, or a Text match on the agent\'s final line) and Frequency limits, and whether each one can actually run. Omit `column` to read the whole board, which is the right first call for "what does this board do". Pair with kangentic_set_automations to change them.',
+      description: 'Read what happens when a task enters a column, each time its agent finishes a turn there, and when it leaves: the ordered On task enter, On agent turn end and On task exit automations, their types, settings, Conditions (an agent\'s judgment, or a Text match on the agent\'s final line) and Frequency limits, whether each one can actually run, and each row\'s id. Omit `column` to read the whole board, which is the right first call for "what does this board do". Pair with kangentic_set_automations to change them.',
       inputSchema: z.object({
         column: z.string().optional().describe('Column name (case-insensitive, e.g. "Code Review"). Omit to read every column.'),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
@@ -127,7 +127,7 @@ export function registerAutomationTools(
   server.registerTool(
     'kangentic_set_automations',
     {
-      description: 'Replace one column\'s automations WHOLESALE. The array you pass becomes that column\'s entire list, in order, so read the current rows with kangentic_list_automations first and send them back with your change applied. Pass [] to remove them all. Array order is the run order within each trigger group. Carry each existing row\'s `id` through so it keeps its identity and run history; a row with no id is created fresh. Names must be unique within the column, ignoring case.',
+      description: 'Replace one column\'s automations WHOLESALE. The array you pass becomes that column\'s entire list, in order, so read the current rows with kangentic_list_automations first and send them back with your change applied. Pass [] to remove them all. Array order is the run order within each trigger group. Carry each existing row\'s `id` through so it keeps its identity and run history, which is what Frequency limits count. A row with no id keeps the identity of the row with the same name ignoring case, type and "on", or is created fresh. So carry the id when you rename a row or change its type or "on". Names must be unique within the column, ignoring case.',
       inputSchema: z.object({
         column: z.string().describe('Column name (case-insensitive) whose automations to replace.'),
         automations: z.array(AUTOMATION_ROW_SCHEMA).max(50).describe('The column\'s complete new list, in run order. This REPLACES what is there.'),

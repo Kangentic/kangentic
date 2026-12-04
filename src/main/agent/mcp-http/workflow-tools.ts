@@ -61,7 +61,7 @@ const PLANNED_TASK_SCHEMA = z.object({
   project: z.string().optional().describe('Put the task on another registered project\'s board (name or id) when its work is in that repository. Omit for this project. Use only projects the user named.'),
   existingTask: z.string().optional().describe('Take in a task already on that board (its number or id) instead of creating one: in To Do or already started, not in Done or another workflow. It joins where it is, and links name it by this key. Use it to wait on work already in flight: a started one can be a blocker, never the task that waits.'),
   routeStart: z.string().optional().describe(`The first column it visits. ${COLUMN_NAME_DESCRIPTION} Omit to start in the first column after To Do.`),
-  routeLast: z.string().optional().describe(`The last column it visits before Done. ${COLUMN_NAME_DESCRIPTION} Omit to visit through the column before Done.`),
+  routeLast: z.string().optional().describe(`The last column it visits before Done. ${COLUMN_NAME_DESCRIPTION} Omit to visit through the column before Done. A Move to column automation that names a column past it moves the task to the next column on its route instead, which is Done from this column.`),
   skip: z.array(z.string()).optional().describe('Columns inside its route it skips, such as one that only plans the work, for a small, well-understood task. Never skip a column the user\'s process depends on without asking.'),
   labels: z.array(LABEL_ENTRY_SCHEMA).optional().describe(`The task's labels. ${LABEL_ENTRY_GUIDE}`),
   priority: PRIORITY_SCHEMA.optional().describe(`The task's priority. ${PRIORITY_GUIDE} A task on another project's board takes that board's scale.`),
