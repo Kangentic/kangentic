@@ -785,6 +785,20 @@ export interface AgentAdapter {
   readonly restoresPermissionModeOnResume?: boolean;
 
   /**
+   * True when a resume that states a permission mode starts in that mode,
+   * whatever mode the conversation was last in, in and out of plan mode alike.
+   * A move whose destination is on the other side of the plan boundary from the
+   * mode the session reports (`SessionEvent.planMode`) then restarts it with
+   * the destination's mode (`resolveRestartReason`, reason `'plan-mode'`).
+   * Absent: such a move keeps the live session, as before, since a resume that
+   * restored the old mode would cut the turn and change nothing.
+   *
+   * Declare it only from the CLI's own documentation and a probe of the real
+   * CLI's interactive resume.
+   */
+  readonly statedPermissionModeWinsOnResume?: boolean;
+
+  /**
    * How `buildCommand` (or `buildEnv`, or a config file it writes before spawn)
    * connects the agent to Kangentic's MCP server when `mcpServerEnabled` is on.
    * Absent: it does not, because the CLI has no MCP client or nothing wires it yet.

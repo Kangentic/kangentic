@@ -1392,9 +1392,10 @@ export class SessionTelemetry {
    *     ToolStart, fires `onBranchPushed` when that call's ToolEnd arrives
    *   - `maybeSuppressPtyTracker` once a hooks_and_pty agent delivers a
    *     thinking signal
+   *   - the plan-mode trail records a changed `planMode` report, or an
+   *     approved ExitPlanMode as leaving plan mode
    *   - `detectExitPlanMode` fires plan-exit when ExitPlanMode tool
    *     completes (user approved the plan)
-   *   - the plan-mode trail records a changed `planMode` report
    *   - activity engine processes the event (counters + predicate)
    *   - bg-shell watcher baseline re-anchors on BackgroundShellStart
    *
@@ -1438,8 +1439,10 @@ export class SessionTelemetry {
       if (event.type === EventType.Compact) this.usage.recordCompaction(sessionId);
 
       if (suppressesPtyTracker) this.maybeSuppressPtyTracker(sessionId, event, parser);
-      this.detectExitPlanMode(sessionId, event);
+      // The trail before the plan exit: an approval's move reads it to decide
+      // whether the session already left plan mode (`reportedPlanMode`).
       this.planModeTrail.note(sessionId, event, Date.now());
+      this.detectExitPlanMode(sessionId, event);
 
       const prResult = this.prCommandDetector.detect(sessionId, event);
       if (prResult.fireCandidate) {
@@ -1588,6 +1591,11 @@ export class SessionTelemetry {
   /** See `PlanModeTrail.hadLeftPlanModeBy`. */
   hadLeftPlanModeBy(sessionId: string, atMs: number): boolean {
     return this.planModeTrail.hadLeftPlanModeBy(sessionId, atMs);
+  }
+
+  /** See `PlanModeTrail.reportedPlanMode`. */
+  reportedPlanMode(sessionId: string): boolean | null {
+    return this.planModeTrail.reportedPlanMode(sessionId);
   }
 
   getActivityReason(sessionId: string): ActivityReason | null {

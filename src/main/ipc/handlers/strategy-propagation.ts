@@ -125,6 +125,8 @@ export function propagateStrategyToLiveSessions(
       toLane: after,
       project,
       ...resolveReportedEffort(reportedEffortReader, task.session_id),
+      // An edit restarts only for the model or effort it changed (above).
+      planMode: null,
     });
     const restartReason = plan?.restartReason;
     if (!restartReason) continue;

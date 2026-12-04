@@ -1,3 +1,4 @@
+import { AgentTool, EventType } from '../../shared/types';
 import type { SessionEvent } from '../../shared/types';
 
 /** One reported change of a session's plan mode, stamped on the app's clock. */
@@ -20,7 +21,13 @@ const MAX_CHANGES_PER_SESSION = 32;
  * as the changes between reports so a reader can ask what held at a past
  * moment. The turn-end runner asks it whether a task dragged mid-turn into its
  * column's plan exit target had already left plan mode at the move, which makes
- * the rest of the turn the target column's work.
+ * the rest of the turn the target column's work. A move asks what the session
+ * is in now (`reportedPlanMode`), to restart a session whose mode is on the
+ * other side of the plan boundary from its destination column's.
+ *
+ * An approved `ExitPlanMode` (its ToolEnd, which fires only on approval) counts
+ * as an out-of-plan report. The agent's own next report comes at the turn's
+ * Stop, and a plan approval's move runs mid-turn, before that Stop.
  *
  * Stamped when main ingests the event, never with `event.ts`: the bridge stamps
  * `ts` on the agent host's clock, which a WSL guest lets drift from the app's,
@@ -31,15 +38,26 @@ export class PlanModeTrail {
 
   /** Record the event's report, if it carries one and it differs from the last. */
   note(sessionId: string, event: SessionEvent, at: number): void {
-    if (event.planMode === undefined) return;
+    const planMode = planModeReportedBy(event);
+    if (planMode === undefined) return;
     let trail = this.changes.get(sessionId);
     if (!trail) {
       trail = [];
       this.changes.set(sessionId, trail);
     }
-    if (trail.length > 0 && trail[trail.length - 1].planMode === event.planMode) return;
-    trail.push({ at, planMode: event.planMode });
+    if (trail.length > 0 && trail[trail.length - 1].planMode === planMode) return;
+    trail.push({ at, planMode });
     if (trail.length > MAX_CHANGES_PER_SESSION) trail.shift();
+  }
+
+  /**
+   * Whether the session's last report said plan mode, or null when it has
+   * reported nothing since it started or resumed (or its agent never reports).
+   */
+  reportedPlanMode(sessionId: string): boolean | null {
+    const trail = this.changes.get(sessionId);
+    if (!trail || trail.length === 0) return null;
+    return trail[trail.length - 1].planMode;
   }
 
   /**
@@ -59,4 +77,11 @@ export class PlanModeTrail {
   removeSession(sessionId: string): void {
     this.changes.delete(sessionId);
   }
+}
+
+/** The plan mode an event reports: its own `planMode`, or out of plan mode for an approved plan. */
+function planModeReportedBy(event: SessionEvent): boolean | undefined {
+  if (event.planMode !== undefined) return event.planMode;
+  if (event.type === EventType.ToolEnd && event.tool === AgentTool.ExitPlanMode) return false;
+  return undefined;
 }

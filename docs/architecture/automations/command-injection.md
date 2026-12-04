@@ -54,14 +54,26 @@ Kangentic injects a column's message to its agent into a live agent session when
 `prepareInjectionPlan` (`src/main/transition-engine/injection-plan.ts`) decides whether a column
 transition or a column/profile edit must restart the live session, by diffing a **source** against
 a **target** for model and effort. It returns `restartReason`: `'model'` when the target model is
-concrete and differs, else `'effort'` when the target effort is concrete and differs, else `null`.
-A column move with a reason suspends the session and resumes it with `--model` / `--effort` as
-launch flags (phase label `switching-model` or `applying-settings`), carrying the column message or
+concrete and differs, else `'effort'` when the target effort is concrete and differs, else
+`'plan-mode'` when a move crosses the plan boundary (below), else `null`.
+A column move with a reason suspends the session and resumes it with `--model` / `--effort` /
+`--permission-mode` as launch flags (phase label `switching-model` for a model change,
+`applying-settings` for the others), carrying the column message or
 plan-exit continuation as the resume prompt. Where the resume cannot carry it (an adapter whose
 resume takes no prompt, a launch that would flatten its lines, a prompt over 6,000 characters), it
 is typed in once the agent is ready (see [How the resume prompt arrives](../sessions/resume.md#how-the-resume-prompt-arrives)). A restart from a ContextBar pick or a column or Board
 Profile edit resumes idle instead. A null target is the "Default" column and never
 restarts: `--resume` keeps whatever the session runs at.
+
+The plan boundary is judged only for a move (`readLiveSessionFate` passes `planMode`; an edit and
+a ContextBar pick pass none). The source is the mode the session itself last reported
+(`SessionManager.reportedPlanMode`, from the [plan-mode trail](../activity/event-types.md)), never
+`sessions.permission_mode`. The target is the destination's `resolveEffectivePermissionMode`, the
+rule the resume applies. A session that has reported no mode since it started or resumed is not
+judged, nor is a destination whose mode resolves to `default`, for which the resume states no
+flag. Only an adapter that declares `statedPermissionModeWinsOnResume` is: a resume that
+restored the conversation's mode over the flag would cut a turn and change nothing. Details in
+[Transition engine, Priority 3](transition-engine.md#priority-3-active-session-handling).
 
 A column or Board Profile edit (`propagateStrategyToLiveSessions`) restarts every running session
 in that column it changes, each resuming idle. A queued session in that column is not restarted:
@@ -439,7 +451,7 @@ The two contexts solve different problems: `'paste'` confirms one-shot paste sub
 
 ## Files
 
-- `src/main/transition-engine/injection-plan.ts` - decides the `restartReason` (`'model'` / `'effort'` / null) for a column transition or column/profile edit, and builds the auto_command sequence (with its verify mode) + verifier; sources the effort delta from the agent's reported level ahead of the session record's `applied_effort`, counting a silent downgrade of the launch level as applied (`resolveReportedEffort` / `resolveSourceEffort`), and the model delta from `applied_model` alone. `resolveTargetSettings` resolves the target side for a move and a ContextBar pick alike.
+- `src/main/transition-engine/injection-plan.ts` - decides the `restartReason` (`'model'` / `'effort'` / `'plan-mode'` / null) for a column transition or column/profile edit, and builds the auto_command sequence (with its verify mode) + verifier; sources the effort delta from the agent's reported level ahead of the session record's `applied_effort`, counting a silent downgrade of the launch level as applied (`resolveReportedEffort` / `resolveSourceEffort`), and the model delta from `applied_model` alone. `resolveTargetSettings` resolves the target side for a move and a ContextBar pick alike.
 - `src/main/transition-engine/terminal-submit-scheduler.ts` - task-keyed lifecycle: the burst FIFO, fresh-spawn wait, deferred wait, escalation, and outcome reporting.
 - `src/main/automations/turn-end/agent-message-delivery.ts` - the one paste-or-type decision every column message path asks (`shouldPaste`: more than one line or over 1,000 characters, and not a slash command), and the paste after the agent's turn ends.
 - `src/main/transition-engine/turn-completion.ts` - the shared turn-completion predicate, and the `idleWithoutQuietMs` give-up: an idle session whose terminal never goes quiet counts as done after `PAINT_GIVE_UP_MS` (120 s, `paint-give-up.ts`), with a console warning. A turn held only by background work also counts (`acceptHeld`) for the two callers that ask: a running workflow task, and the paste of held messages an opening resume set aside, released at a held turn end.

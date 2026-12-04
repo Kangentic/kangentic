@@ -1,5 +1,6 @@
 import type { IpcContext } from '../ipc-context';
 import type { LiveSessionFate } from './live-session-fate';
+import type { InjectionRestartReason } from '../../transition-engine/injection-plan';
 import { MOVE_MESSAGE_MAX_CHARS } from '../../agent/commands/move-message-limit';
 import type { AutomationRunRepository } from '../../db/repositories/automation-run-repository';
 import { holdTaskMessage } from '../../held-messages/held-messages';
@@ -9,7 +10,7 @@ import { RefusalError } from '../../../shared/refusal';
 /**
  * An exit row's message on a move that restarts the task's agent (kangentic.com #145).
  *
- * A move that changes the model or effort, or that finds its column full,
+ * A move that changes the model or effort, crosses the plan boundary, or finds its column full,
  * suspends the live session right after the exit group and resumes the same
  * conversation (`LiveSessionFate` `'restart'` and `'yield'`). A message typed
  * into the session now is cut off about a second later: the transcript shows
@@ -43,12 +44,19 @@ export function fateCarriesExitMessages(fate: LiveSessionFate | null): fate is C
   return fate?.kind === 'restart' || fate?.kind === 'yield';
 }
 
+/** What a restart changes, as the run's detail names it. */
+const RESTART_CHANGES: Record<InjectionRestartReason, string> = {
+  model: 'model',
+  effort: 'effort',
+  'plan-mode': 'permission mode',
+};
+
 /** The run's detail once the message is carried. */
 function carriedDetail(fate: CarryingFate, columnName: string): string {
   if (fate.kind === 'yield') {
     return `Held: ${columnName} is full, so the agent waits there, and the message goes in its resume prompt.`;
   }
-  return `Held: moving to ${columnName} restarts the agent to change its ${fate.reason}, so the message goes in its resume prompt.`;
+  return `Held: moving to ${columnName} restarts the agent to change its ${RESTART_CHANGES[fate.reason]}, so the message goes in its resume prompt.`;
 }
 
 /**

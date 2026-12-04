@@ -74,7 +74,7 @@ call it.
   of the paused row. A restart re-registers that row under a new id, and the phone's next board
   snapshot carries it.
 - **An exit message on a move that restarts the agent** (kangentic.com #145). A move that changes
-  the model or effort, or finds its column full, suspends the live session and resumes the same
+  the model or effort, crosses the plan boundary, or finds its column full, suspends the live session and resumes the same
   conversation. The exit row's message is not typed into the session the suspend would cut off.
   The exit hook keeps it back, and once the session is suspended, `holdCarriedExitMessages`
   (`src/main/ipc/helpers/exit-message-carry.ts`) holds it, so the resume's `spawnAgent` claims it

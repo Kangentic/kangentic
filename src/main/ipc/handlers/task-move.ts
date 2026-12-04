@@ -782,6 +782,7 @@ export async function handleTaskMove(
           toLane,
           project: liveSessionProject,
           projectId: resolvedProjectId,
+          globalPermissionMode: () => context.configManager.getEffectiveConfig(resolvedProjectPath || undefined).agent.permissionMode,
         });
       }
       // Exit messages kept back from a session this move restarts, held for its
@@ -1261,12 +1262,13 @@ export async function handleTaskMove(
       //   a) Session-track switch (isolated column entry/exit, or
       //      always_spawn_new): suspend; Phase 3 resumes-or-spawns the target
       //   b) Agent change (handoff): suspend + fall through to spawnAgent
-      //   c) Same agent + model or effort change to a concrete value: suspend
-      //      and respawn so --model / --effort land as launch flags (never a
-      //      typed `/model` or `/effort`)
+      //   c) Same agent + model or effort change to a concrete value, or a move
+      //      across the plan boundary from the mode the session reported:
+      //      suspend and respawn so --model / --effort / --permission-mode land
+      //      as launch flags (never a typed `/model`, `/effort` or Shift+Tab)
       //   d) Same agent + column message only: inject it into the running session
-      //   e) Same agent + permission-only or no delta: keep session alive
-      //      (no-op; a permission delta never restarts)
+      //   e) Same agent + a permission delta on one side of the plan boundary,
+      //      or no delta: keep session alive
       // Which one was decided before the exit group (`liveSessionFate`, set
       // whenever there is a session and the destination keeps an agent), and
       // is not decided again here.
@@ -1399,25 +1401,31 @@ export async function handleTaskMove(
           // Fall through to Phase 2/3 (handoff spawn) by not returning null.
         } else {
           // Same agent, live session. For this column transition:
-          //   1. MODEL or EFFORT change to a concrete value -> suspend + `--resume`
-          //      so the resumed spawn re-applies model + effort + permission as
-          //      launch flags and re-delivers the column auto_command / plan-exit
-          //      continuation as its prompt. Neither is ever typed into the PTY:
-          //      a live `/model` left the agent paused after a Planning ->
-          //      Executing handoff, and a mid-turn `/effort` cannot be confirmed.
+          //   1. MODEL or EFFORT change to a concrete value, or a move ACROSS
+          //      THE PLAN BOUNDARY -> suspend + `--resume` so the resumed spawn
+          //      re-applies model + effort + permission as launch flags and
+          //      re-delivers the column auto_command / plan-exit continuation as
+          //      its prompt. None is ever typed into the PTY: a live `/model`
+          //      left the agent paused after a Planning -> Executing handoff, and
+          //      a mid-turn `/effort` cannot be confirmed. The plan boundary is
+          //      judged from the mode the session itself reported, never the
+          //      recorded spawn-time mode: in the canonical Planning -> Executing
+          //      flow the plan was approved and the agent left plan mode
+          //      in-session, which the trail records, so that move keeps the
+          //      session. A session still planning (#1333, moved from Planning
+          //      to an auto column before any approval), or an auto session
+          //      moved into a plan column, restarts in the destination's mode.
           //   2. Column message only (no settings delta) -> inject it live.
-          //   3. PERMISSION-only change, or no change -> keep the live session
-          //      running untouched. A permission delta NEVER restarts: in the
-          //      canonical Planning -> Executing flow the user already approved the
-          //      plan in the terminal and Claude left plan mode in-session, so the
-          //      recorded spawn-time permission mode is a stale signal that must
-          //      not churn the PTY.
+          //   3. A permission change that stays on one side of the plan
+          //      boundary (an approved plan in acceptEdits moved into an auto
+          //      column), or no change -> keep the live session running
+          //      untouched.
           //
           // The model/effort delta is translated by prepareInjectionPlan (through
           // `readLiveSessionFate`), so the restart policy stays in one place
           // (agent-agnostic here).
 
-          // 1. Model or effort change -> suspend + respawn. Checked BEFORE live
+          // 1. Model, effort or plan-boundary change -> suspend + respawn. Checked BEFORE live
           // injection so a settings change is never typed into the PTY. Phase 3
           // re-applies the flags and delivers the auto_command / continuation
           // via spawnAgent, which resolves the column's message itself, so none
@@ -1560,7 +1568,8 @@ export async function handleTaskMove(
           // The fate already said there is no restart. A `restartReason` on this
           // plan is a change that appeared during the exit group (an exit row
           // that typed `/effort`), and the next move applies it: only the
-          // plan's message and verifier are read below.
+          // plan's message and verifier are read below. So the plan boundary,
+          // which only a restart reads, is not judged here.
           const plan = prepareInjectionPlan({
             adapter,
             sessionRepo,
@@ -1569,6 +1578,7 @@ export async function handleTaskMove(
             project,
             autoCommand: pastedMessage ? '' : interpolatedAuto,
             ...resolveReportedEffort(context.sessionManager, task.session_id),
+            planMode: null,
           });
 
           // 2. No settings delta, but a column message (or the task's own
@@ -1637,12 +1647,12 @@ export async function handleTaskMove(
             return null;
           }
 
-          // 3. Permission-only delta, or no delta -> keep the live session alive.
-          // A permission change never restarts (see header); there is no
-          // model/effort delta to apply and no column message to deliver.
+          // 3. A permission delta on one side of the plan boundary, or no delta
+          // -> keep the live session alive. There is no model, effort or plan
+          // boundary change to apply and no column message to deliver.
           console.log(
             `[TASK_MOVE] Task ${task.id.slice(0, 8)} keeping active session alive`
-            + ` (no model/effort change; permission-only or no delta, same agent).`,
+            + ` (no model/effort/plan-mode change, same agent).`,
           );
           // Nothing was injected on this branch, so nothing is pre-delivered:
           // the whole enter group runs, message row included.

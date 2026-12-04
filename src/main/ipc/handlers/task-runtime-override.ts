@@ -139,7 +139,10 @@ export async function applyTaskSettingsToLiveSession(
   // `--model` / `--effort` to set, and `--resume` keeps whatever the session
   // runs at, so restarting would churn for nothing. Same rule a column move
   // applies (`resolveRestartReason`).
-  const restartReason = resolveRestartReason({ sourceModel, targetModel, sourceEffort, targetEffort });
+  // A pick changes no permission mode, so the plan boundary is not judged.
+  const restartReason = resolveRestartReason({
+    sourceModel, targetModel, sourceEffort, targetEffort, sourcePlanMode: null, targetPlanMode: null,
+  });
   if (!restartReason) return { ok: true, mode: 'persisted' };
 
   // Suspend + respawn so the new model/effort reach the CLI as launch flags.
