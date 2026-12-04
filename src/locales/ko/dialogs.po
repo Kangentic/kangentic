@@ -1367,6 +1367,11 @@ msgstr "\"{deletedColumnName}\"을(를) 삭제할 수 없음: {reasonText}"
 msgid "Couldn't discard changes"
 msgstr "변경 내용을 삭제할 수 없습니다"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't enable worktree"
+msgstr "작업 트리를 활성화할 수 없음"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't fetch {baseBranch}"
@@ -2104,9 +2109,10 @@ msgid "Isolated"
 msgstr "격리"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Issues"
-msgstr ""
+msgstr "문제"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy

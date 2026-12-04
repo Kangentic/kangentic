@@ -1180,9 +1180,24 @@ msgstr "所关联跟踪器议题的键，例如 Jira 键或 GitHub 议题编号�
 msgid "The linked tracker issue's URL."
 msgstr "所关联跟踪器议题的 URL。"
 
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is already a git worktree."
+msgstr "项目文件夹已经是 git 工作树。"
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is not a git repository."
+msgstr "项目文件夹不是 git 仓库。"
+
 #: src/shared/task-template-vars.ts
 msgid "The project's name as it reads in the sidebar."
 msgstr "项目在侧边栏中显示的名称。"
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The repository has no commits to branch from yet."
+msgstr "仓库中尚无可用于创建分支的提交。"
 
 #: src/shared/session-resume-eligibility.ts
 msgid "The task is archived."
@@ -1227,6 +1242,11 @@ msgstr "此任务已完成。请将其移出「已完成」列以继续处理。
 #: src/shared/session-resume-eligibility.ts
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "此任务位于「待办」列。请将其移至其他列以启动其智能体。"
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "This task's agent runs on a remote server."
+msgstr "此任务的代理在远程服务器上运行。"
 
 #: src/shared/automation-manifest.ts
 msgctxt "automation field"
@@ -1335,6 +1355,11 @@ msgstr "工作流步骤"
 #: src/shared/task-template-vars.ts
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "工作树目录路径（任务没有工作树时为空）。"
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "Worktrees are turned off for this project."
+msgstr "此项目已关闭工作树。"
 
 #: src/shared/keybindings.ts
 msgid "Wrap the selected description text in a markdown link. Fixed."

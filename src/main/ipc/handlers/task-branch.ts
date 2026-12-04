@@ -26,6 +26,7 @@ import { gitAt } from '../../git/git-client';
 import type { IpcContext } from '../ipc-context';
 import type { Task, TaskSwitchBranchInput, TaskUpdateFromBaseInput, TaskUpdateFromBaseResult } from '../../../shared/types';
 import { RefusalError } from '../../../shared/refusal';
+import { WORKTREE_REFUSALS, isWorktreeRefusalReason } from '../../../shared/worktree-refusals';
 
 export interface CarryResult {
   carriedTracked: boolean;
@@ -159,6 +160,11 @@ export function registerTaskBranchHandlers(context: IpcContext): void {
         // --- Path B: Enable worktree ---
         if (!resolvedProjectPath) throw new RefusalError('No project path available');
 
+        // What a refusal below puts back, read before the writes overwrite it.
+        const previousBaseBranch = task.base_branch;
+        const previousUseWorktree = task.use_worktree;
+        const previousSkipReason = task.worktree_skip_reason ?? null;
+
         // Update base branch and use_worktree before creating the worktree
         tasks.update({
           id: task.id,
@@ -166,13 +172,41 @@ export function registerTaskBranchHandlers(context: IpcContext): void {
           use_worktree: 1,
         });
         Object.assign(task, tasks.getById(task.id));
+        // Start with no skip reason, so a reason after the call is one this call
+        // recorded. The row usually holds one from an earlier start, and both
+        // recordWorktreeSkip's same-reason shortcut and a skip path that records
+        // nothing would otherwise leave that stale reason to be read as this one.
+        tasks.setWorktreeSkipReason(task.id, null);
+        task.worktree_skip_reason = null;
 
         // Create the worktree. The explicit projectId matters: a task-detail
         // window can belong to a background project, and without it a failed
         // base fetch's spawn warning would stamp the ambient (wrong) project.
-        await ensureTaskWorktree(context, task, tasks, resolvedProjectPath, { projectId: resolvedProjectId });
+        // A start that fails without recording a reason of its own puts back the
+        // reason the row held, so the card still says why the task runs in the
+        // project folder.
+        const restoreSkipReasonUnlessRecorded = (): void => {
+          if (task.worktree_skip_reason == null) tasks.setWorktreeSkipReason(task.id, previousSkipReason);
+        };
+        try {
+          await ensureTaskWorktree(context, task, tasks, resolvedProjectPath, { projectId: resolvedProjectId });
+        } catch (error) {
+          restoreSkipReasonUnlessRecorded();
+          throw error;
+        }
         const updatedTask = tasks.getById(task.id);
         if (!updatedTask?.worktree_path) {
+          // ensureTaskWorktree skips on purpose for a folder that cannot have a
+          // worktree and records why on the task it was handed. That is the
+          // user's setup, not a defect (Sentry DESKTOP-70): put the task's
+          // worktree fields back and refuse in words the edit form's toast can show.
+          const skipReason = task.worktree_skip_reason;
+          if (isWorktreeRefusalReason(skipReason)) {
+            tasks.update({ id: task.id, base_branch: previousBaseBranch, use_worktree: previousUseWorktree });
+            tasks.setWorktreeSkipReason(task.id, previousSkipReason);
+            throw new RefusalError(WORKTREE_REFUSALS[skipReason]);
+          }
+          restoreSkipReasonUnlessRecorded();
           throw new Error('Failed to create worktree');
         }
 

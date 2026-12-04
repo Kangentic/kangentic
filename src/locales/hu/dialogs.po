@@ -1367,6 +1367,11 @@ msgstr "A(z) „{deletedColumnName}” nem törölhető: {reasonText}"
 msgid "Couldn't discard changes"
 msgstr "Nem sikerült elvetni a módosításokat"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't enable worktree"
+msgstr "Nem sikerült engedélyezni a worktree-t"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't fetch {baseBranch}"
@@ -2104,9 +2109,10 @@ msgid "Isolated"
 msgstr "Elkülönített"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Issues"
-msgstr ""
+msgstr "Problémák"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy

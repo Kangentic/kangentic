@@ -1439,10 +1439,25 @@ msgstr "リンクされたトラッカーのイシューのキー (Jira のキ�
 msgid "The linked tracker issue's URL."
 msgstr "リンクされたトラッカーのイシューの URL。"
 
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is already a git worktree."
+msgstr "プロジェクトフォルダーはすでに git ワークツリーです。"
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is not a git repository."
+msgstr "プロジェクトフォルダーは git リポジトリではありません。"
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "The project's name as it reads in the sidebar."
 msgstr "サイドバーに表示されるプロジェクト名。"
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The repository has no commits to branch from yet."
+msgstr "リポジトリにはまだブランチの作成元となるコミットがありません。"
 
 #: src/shared/session-resume-eligibility.ts
 #, fuzzy
@@ -1498,6 +1513,11 @@ msgstr "このタスクは完了しています。作業を続けるには、「
 #, fuzzy
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "このタスクは「To Do」にあります。エージェントを開始するには、別の列に移動してください。"
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "This task's agent runs on a remote server."
+msgstr "このタスクのエージェントはリモートサーバーで実行されます。"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1632,6 +1652,11 @@ msgstr "ワークフローのステップ"
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "ワークツリーのディレクトリパス (タスクにない場合は空)。"
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "Worktrees are turned off for this project."
+msgstr "このプロジェクトではワークツリーが無効になっています。"
 
 #: src/shared/keybindings.ts
 #, fuzzy

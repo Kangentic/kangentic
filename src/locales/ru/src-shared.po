@@ -1439,10 +1439,25 @@ msgstr "Ключ связанного тикета трекера, наприм�
 msgid "The linked tracker issue's URL."
 msgstr "URL связанного тикета трекера."
 
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is already a git worktree."
+msgstr "Папка проекта уже является рабочим деревом git."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is not a git repository."
+msgstr "Папка проекта не является репозиторием git."
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "The project's name as it reads in the sidebar."
 msgstr "Название проекта в том виде, в каком оно отображается на боковой панели."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The repository has no commits to branch from yet."
+msgstr "В репозитории ещё нет коммитов для создания ветви."
 
 #: src/shared/session-resume-eligibility.ts
 #, fuzzy
@@ -1498,6 +1513,11 @@ msgstr "Эта задача завершена. Переместите её из
 #, fuzzy
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "Эта задача в столбце «К выполнению». Переместите её в другой столбец, чтобы запустить её агента."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "This task's agent runs on a remote server."
+msgstr "Агент этой задачи работает на удалённом сервере."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1632,6 +1652,11 @@ msgstr "Шаги рабочего процесса"
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "Путь к каталогу рабочего дерева (пусто, если у задачи его нет)."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "Worktrees are turned off for this project."
+msgstr "Рабочие деревья отключены для этого проекта."
 
 #: src/shared/keybindings.ts
 #, fuzzy

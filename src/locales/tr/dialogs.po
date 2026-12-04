@@ -1367,6 +1367,11 @@ msgstr "\"{deletedColumnName}\" silinemedi: {reasonText}"
 msgid "Couldn't discard changes"
 msgstr "Değişiklikler atılamadı"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't enable worktree"
+msgstr "Çalışma ağacı etkinleştirilemedi"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't fetch {baseBranch}"
@@ -2104,9 +2109,10 @@ msgid "Isolated"
 msgstr "Yalıtılmış"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Issues"
-msgstr ""
+msgstr "Sorunlar"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy

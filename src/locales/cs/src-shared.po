@@ -1439,10 +1439,25 @@ msgstr "Klíč propojeného issue v trackeru, například klíč z Jira nebo č�
 msgid "The linked tracker issue's URL."
 msgstr "URL propojeného issue v trackeru."
 
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is already a git worktree."
+msgstr "Složka projektu už je pracovním stromem gitu."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is not a git repository."
+msgstr "Složka projektu není úložiště gitu."
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "The project's name as it reads in the sidebar."
 msgstr "Název projektu tak, jak se zobrazuje v postranním panelu."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The repository has no commits to branch from yet."
+msgstr "Úložiště zatím nemá žádné commity, ze kterých by šlo vytvořit větev."
 
 #: src/shared/session-resume-eligibility.ts
 #, fuzzy
@@ -1498,6 +1513,11 @@ msgstr "Tento úkol je dokončený. Chcete-li na něm dál pracovat, přesuňte 
 #, fuzzy
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "Tento úkol je ve sloupci K provedení. Přesuňte ho do jiného sloupce, aby se spustil jeho agent."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "This task's agent runs on a remote server."
+msgstr "Agent této úlohy běží na vzdáleném serveru."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1632,6 +1652,11 @@ msgstr "Kroky pracovního postupu"
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "Cesta k adresáři pracovního stromu (prázdná, pokud ho úloha nemá)."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "Worktrees are turned off for this project."
+msgstr "Pracovní stromy jsou pro tento projekt vypnuté."
 
 #: src/shared/keybindings.ts
 #, fuzzy

@@ -1439,10 +1439,25 @@ msgstr "A csatolt hibakövető jegy kulcsa, például Jira-kulcs vagy GitHub-iss
 msgid "The linked tracker issue's URL."
 msgstr "A csatolt hibakövető jegy URL-je."
 
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is already a git worktree."
+msgstr "A projektmappa már egy git worktree."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is not a git repository."
+msgstr "A projektmappa nem git-tárház."
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "The project's name as it reads in the sidebar."
 msgstr "A projekt neve, ahogy az oldalsávon megjelenik."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The repository has no commits to branch from yet."
+msgstr "A tárházban még nincs commit, amelyből ágat lehetne létrehozni."
 
 #: src/shared/session-resume-eligibility.ts
 #, fuzzy
@@ -1498,6 +1513,11 @@ msgstr "Ez a feladat elkészült. A további munkához helyezze át a Kész oszl
 #, fuzzy
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "Ez a feladat a Teendők oszlopban van. Az ügynök indításához helyezze át egy másik oszlopba."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "This task's agent runs on a remote server."
+msgstr "A feladat ügynöke távoli kiszolgálón fut."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1632,6 +1652,11 @@ msgstr "Munkafolyamat-lépések"
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "A worktree könyvtárának elérési útja (üres, ha a feladatnak nincs ilyen)."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "Worktrees are turned off for this project."
+msgstr "A worktree-k ki vannak kapcsolva ehhez a projekthez."
 
 #: src/shared/keybindings.ts
 #, fuzzy

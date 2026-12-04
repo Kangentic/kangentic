@@ -1163,6 +1163,11 @@ msgstr "无法删除「{deletedColumnName}」：{reasonText}"
 msgid "Couldn't discard changes"
 msgstr "无法丢弃更改"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't enable worktree"
+msgstr "无法启用工作树"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Couldn't fetch {baseBranch}"
 msgstr "无法拉取 {baseBranch}"
@@ -1778,9 +1783,10 @@ msgid "Isolated"
 msgstr "隔离"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Issues"
-msgstr ""
+msgstr "问题"
 
 #: src/renderer/components/dialogs/image-compress.ts
 msgid "It was still large after compression."

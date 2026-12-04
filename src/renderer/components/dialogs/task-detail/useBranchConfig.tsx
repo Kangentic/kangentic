@@ -10,7 +10,7 @@ import { DEFAULT_AGENT, type Task } from '../../../../shared/types';
  * mode, never the open board's. The state machine itself is the shared
  * `useBranchSettings`, so the New Task dialog cannot drift from this form.
  */
-export function useBranchConfig(task: Task, title: string, isInTodo: boolean) {
+export function useBranchConfig(task: Task, title: string, isInTodo: boolean, isEditing: boolean) {
   const {
     config: { worktreesEnabled, defaultBaseBranch, agentExecution },
     projectId,
@@ -32,12 +32,19 @@ export function useBranchConfig(task: Task, title: string, isInTodo: boolean) {
     useWorktree: task.use_worktree != null ? Boolean(task.use_worktree) : null,
   }), [task.base_branch, task.branch_name, task.use_worktree]);
 
+  // Past To Do the edit form still offers Worktree to a task that has none.
+  const offersWorktreePastTodo = worktreesEnabled && !task.worktree_path;
+
   const settings = useBranchSettings({
     title,
     initial,
     worktreesEnabled,
     defaultBaseBranch,
     active: isInTodo,
+    // Where the form offers Worktree, the folder is probed so the option greys
+    // out where git cannot make one. Only while it shows: on a host, a probe is
+    // a round trip.
+    probesFolder: isInTodo || (isEditing && offersWorktreePastTodo),
     projectPath: projectPath || null,
     remoteAgent,
     // The branch list too: a task opened from another project lists that
@@ -48,7 +55,7 @@ export function useBranchConfig(task: Task, title: string, isInTodo: boolean) {
   const { reset } = settings;
   const resetToTask = useCallback(() => reset(initial), [reset, initial]);
 
-  return { ...settings, resetToTask };
+  return { ...settings, resetToTask, offersWorktreePastTodo };
 }
 
 export type BranchConfigState = ReturnType<typeof useBranchConfig>;
