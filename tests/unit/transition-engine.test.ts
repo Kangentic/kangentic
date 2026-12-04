@@ -37,6 +37,7 @@ import type { ConversationExpiredNotice } from '../../src/shared/types';
 import { OpenCodeCommandBuilder, type OpenCodeCommandOptions } from '../../src/main/agent/adapters/opencode';
 import { CodexCommandBuilder, type CodexCommandOptions } from '../../src/main/agent/adapters/codex';
 import { AgentCliNotFoundError, agentCliNotFoundMessage } from '../../src/main/agent/shared/agent-cli-not-found';
+import { AgentDetector } from '../../src/main/agent/shared/agent-detector';
 import type { AgentExecutionServer, AgentProjectExecution, AgentLaunchOptionInfo, SessionIdCreation, SessionStartReport, SessionUsage } from '../../src/shared/types';
 import { claudeSessionStartLine } from './helpers/claude-session-start';
 import { setRemoteLaunchResolver } from '../../src/main/remote/remote-launch';
@@ -253,6 +254,13 @@ const resolveShimLaunchMock = vi.hoisted(() =>
 
 vi.mock('../../src/main/agent/shared/shim-launch', () => ({
   resolveShimLaunch: resolveShimLaunchMock,
+}));
+
+// Only the replaced-CLI retry describe runs a real AgentDetector; its version
+// probe is doubled so no real binary runs. Every other describe stubs `detect`.
+const execVersionMock = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/agent/shared/exec-version', () => ({
+  execVersion: execVersionMock,
 }));
 
 // The real target resolution, run as on Windows with a distro's facts already
@@ -1152,6 +1160,84 @@ describe('TransitionEngine - the spawn carries the start path (executeSpawnAgent
     await runSpawn(makeTask());
 
     expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ startPath: 'board' }));
+  });
+});
+
+// Sentry DESKTOP-3Q: Claude Code's native installer replaced itself while the app
+// ran, and the start typed the path boot detection had cached. The retry
+// (`resumeTaskSession` with `startPath: 'retry'`) read the same cache and failed
+// the same way. A real detector sits behind the stub adapter here, so the cache
+// under test is the one every spawn reads.
+describe('TransitionEngine - a retry detects the CLI again once it changed on disk (DESKTOP-3Q)', () => {
+  let root: string;
+  let cliPath: string;
+  let movedPath: string;
+
+  function useRealDetector(): void {
+    const detector = new AgentDetector({
+      binaryName: 'kangentic-replaced-cli-test',
+      fallbackPaths: [cliPath, movedPath],
+      parseVersion: (raw) => raw.trim() || null,
+    });
+    mockAdapter.detect.mockImplementation(() => detector.detect(null) as ReturnType<typeof mockAdapter.detect>);
+  }
+
+  function retry(engine: TransitionEngine): Promise<unknown> {
+    return engine.resumeSuspendedSession(makeTask() as never, undefined, undefined, undefined, undefined, undefined, undefined, { startPath: 'retry' });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAdapter.buildCommand.mockImplementation((options: { prompt?: string }) => `claude ${options.prompt ?? ''}`);
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'transition-engine-replaced-cli-'));
+    cliPath = path.join(root, 'claude');
+    movedPath = path.join(root, 'moved-claude');
+    fs.writeFileSync(cliPath, 'claude 2.1.334', { mode: 0o755 });
+    execVersionMock.mockResolvedValue({ stdout: '2.1.334', stderr: '' });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    useRealDetector();
+  });
+
+  afterEach(() => {
+    mockAdapter.detect.mockImplementation(async () => ({ found: true, path: '/usr/bin/claude', version: '1.0.0' }));
+    vi.mocked(console.warn).mockRestore();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('starts the retry with the version on disk now, not the one the first start detected', async () => {
+    const { engine, runSpawn, sessionManager } = makeEngine({});
+    await runSpawn(makeTask());
+    expect(sessionManager.spawn).toHaveBeenLastCalledWith(expect.objectContaining({ agentCliVersion: '2.1.334' }));
+
+    fs.writeFileSync(cliPath, 'claude 2.1.336, written by the update');
+    execVersionMock.mockResolvedValue({ stdout: '2.1.336', stderr: '' });
+    await retry(engine);
+
+    expect(sessionManager.spawn).toHaveBeenLastCalledWith(expect.objectContaining({ startPath: 'retry', agentCliVersion: '2.1.336' }));
+    expect(execVersionMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('types the path the CLI lives at now when the one detected first is gone', async () => {
+    const { engine, runSpawn } = makeEngine({});
+    await runSpawn(makeTask());
+    expect(resolveShimLaunchMock).toHaveBeenLastCalledWith(expect.objectContaining({ agentPath: cliPath }));
+
+    fs.rmSync(cliPath, { force: true });
+    fs.writeFileSync(movedPath, 'claude 2.1.336', { mode: 0o755 });
+    await retry(engine);
+
+    expect(resolveShimLaunchMock).toHaveBeenLastCalledWith(expect.objectContaining({ agentPath: movedPath }));
+  });
+
+  it('fails the retry as not found, rather than typing a dead path, when the CLI is gone everywhere', async () => {
+    const { engine, runSpawn, sessionManager } = makeEngine({});
+    await runSpawn(makeTask());
+    const spawnsBefore = sessionManager.spawn.mock.calls.length;
+
+    fs.rmSync(cliPath, { force: true });
+
+    await expect(retry(engine)).rejects.toThrow(AgentCliNotFoundError);
+    expect(sessionManager.spawn.mock.calls.length).toBe(spawnsBefore);
   });
 });
 

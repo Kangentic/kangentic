@@ -17,7 +17,7 @@ import { describeWslFailure, resolveWslDistroFacts, type WslDistroFacts } from '
 import { execFileAsync, type ExecOutput, type OffMainExecOptions } from '../../utility-process/off-main-exec';
 import { PtyHostExitedError, PtyHostTimeoutError } from '../../pty/host/pty-host-request-errors';
 import { childProcessEnv } from '../../shared/child-env';
-import { recordDetectedCliIdentity } from './cli-identity';
+import { compareCliIdentity, recordDetectedCliIdentity, type CliFileIdentity } from './cli-identity';
 import type { AgentInfo, DetectOptions } from '../agent-adapter';
 import type { StoredCliTarget } from '../../../shared/types';
 
@@ -29,6 +29,12 @@ import type { StoredCliTarget } from '../../../shared/types';
 interface DetectionWalk {
   allowRemembered: boolean;
   usedMemory: boolean;
+  /**
+   * Set when this walk replaces a cached answer whose file changed on disk. A
+   * NOT FOUND it reaches is not kept: an updater caught mid-swap leaves nothing
+   * on PATH for a moment, and kept, that would fail every start until Re-detect.
+   */
+  afterReplacement: boolean;
 }
 
 let firstLiveDetectionListener: (() => void) | null = null;
@@ -76,6 +82,19 @@ type VersionProbe =
 
 /** Appended to a NOT FOUND line that rests on a transient probe failure. */
 const NOT_CACHED_NOTE = 'A probe failed for a reason that says nothing about the install, so this result is not kept and the next detection probes again.';
+
+/** Appended to a NOT FOUND line from a detection that replaced a CLI which changed on disk. */
+const REPLACED_NOT_CACHED_NOTE = 'The CLI found earlier changed on disk, and an update may still be replacing it, so this result is not kept and the next detection probes again.';
+
+/**
+ * Why a NOT FOUND is not kept, or null when it is. A transient probe failure
+ * is named first, since it alone would keep the result out.
+ */
+function notCachedNoteOf(transient: boolean, walk: DetectionWalk): string | null {
+  if (transient) return NOT_CACHED_NOTE;
+  if (walk.afterReplacement) return REPLACED_NOT_CACHED_NOTE;
+  return null;
+}
 
 /** Whether the probe never reached the CLI: the pty host timed out or was gone. */
 function isHostUnanswered(error: unknown): boolean {
@@ -221,6 +240,16 @@ export class AgentDetector {
   private readonly remembered = new Map<string, AgentInfo>();
   /** Remembered detections still running. A live detection never joins one. */
   private readonly rememberedInflight = new Map<string, Promise<AgentInfo>>();
+  /** Told the path of a cached CLI that changed on disk, before it is detected again. */
+  private cliReplacedListener: ((cliPath: string) => void) | null = null;
+  /**
+   * The file each found result's path resolved to when this detector found it.
+   * Kept per result, not read from the shared record in `cli-identity.ts`: a
+   * second key or detector that found the same path and detected again first
+   * would have rewritten that record, and this one's stale answer would read
+   * `same`.
+   */
+  private readonly foundIdentities = new WeakMap<AgentInfo, CliFileIdentity>();
   private readonly platform: NodeJS.Platform;
   private readonly resolveFacts: (distro: string) => Promise<WslDistroFacts>;
   private readonly runWsl: (file: string, args: readonly string[], options: OffMainExecOptions) => Promise<ExecOutput>;
@@ -249,17 +278,27 @@ export class AgentDetector {
    * and that result is kept apart, marked `remembered`: it is shown, never
    * spawned from. A live result, cached or still running, always answers
    * first, so a remembered one is used only until something probes for real.
+   *
+   * A cached CLI is answered only while its path still resolves to the file
+   * this detector found it as (`foundIdentities`). Claude Code's native installer
+   * replaces itself in the background, and a start hours later typed a path that
+   * was gone, and so did its retry (Sentry DESKTOP-3Q). Once the file changed, that
+   * one key is dropped and detected again live, and a NOT FOUND it reaches is not
+   * kept. Other keys, running detections and the remembered map are left alone.
    */
   async detect(overridePath?: string | null, options?: DetectOptions): Promise<AgentInfo> {
     const key = overridePath || '';
     const cachedResult = this.cached.get(key);
-    if (cachedResult) return cachedResult;
+    const afterReplacement = cachedResult !== undefined && this.dropIfReplacedOnDisk(key, cachedResult);
+    if (cachedResult && !afterReplacement) return cachedResult;
     const running = this.inflight.get(key);
     if (running) return running;
-    if (options?.allowRemembered && isAgentProbeStoreEnabled()) return this.detectRemembered(key, overridePath);
+    // A replaced file has no remembered answer worth reading: it is probed live.
+    if (!afterReplacement && options?.allowRemembered && isAgentProbeStoreEnabled()) return this.detectRemembered(key, overridePath);
 
     const generation = this.generation;
-    const detection = this.performDetection(overridePath, { allowRemembered: false, usedMemory: false });
+    const walk: DetectionWalk = { allowRemembered: false, usedMemory: false, afterReplacement };
+    const detection = this.performDetection(overridePath, walk);
     this.inflight.set(key, detection);
     try {
       const result = await detection;
@@ -288,7 +327,7 @@ export class AgentDetector {
     if (running) return running;
 
     const generation = this.generation;
-    const walk: DetectionWalk = { allowRemembered: true, usedMemory: false };
+    const walk: DetectionWalk = { allowRemembered: true, usedMemory: false, afterReplacement: false };
     const detection = this.performDetection(overridePath, walk).then((result) => {
       const current = generation === this.generation && !this.uncacheable.has(result);
       if (!walk.usedMemory) {
@@ -342,6 +381,42 @@ export class AgentDetector {
     return [...paths];
   }
 
+  /**
+   * Who to tell when a cached CLI changed on disk and is about to be detected
+   * again, so an adapter can drop what it keeps per binary (Claude's `--help`
+   * capabilities), which a path alone does not tell apart. One listener per
+   * detector; null clears it.
+   */
+  onCliReplaced(listener: ((cliPath: string) => void) | null): void {
+    this.cliReplacedListener = listener;
+  }
+
+  /**
+   * Drop `key`'s cached answer when the file it found no longer is the file
+   * detection recorded, and say whether it did. A NOT FOUND, and a path with no
+   * record (WSL, a failed read), read as unchanged.
+   */
+  private dropIfReplacedOnDisk(key: string, result: AgentInfo): boolean {
+    if (!result.found || !result.path) return false;
+    if (compareCliIdentity(result.path, this.foundIdentities.get(result)) !== 'changed') return false;
+    this.cached.delete(key);
+    if (this.latest === result) this.latest = null;
+    console.warn(
+      `[agent-detect] ${this.config.binaryName}: ${result.path} (${result.version ?? 'no version'}) changed on disk `
+      + 'since detection found it; detecting again.',
+    );
+    this.cliReplacedListener?.(result.path);
+    return true;
+  }
+
+  /** A found result for `cliPath`, with the file it resolves to now recorded for it. */
+  private foundAt(cliPath: string, version: string | null): AgentInfo {
+    const result: AgentInfo = { found: true, path: cliPath, version };
+    const identity = recordDetectedCliIdentity(cliPath);
+    if (identity) this.foundIdentities.set(result, identity);
+    return result;
+  }
+
   /** Clear cached detection results so the next `detect()` call re-runs. */
   invalidateCache(): void {
     this.generation += 1;
@@ -364,15 +439,15 @@ export class AgentDetector {
       const probe = await this.probeVersion(overridePath, walk);
       if (probe.ok) {
         console.log(`[agent-detect] ${name}: found via override ${overridePath} (${describeVersion(probe)})`);
-        recordDetectedCliIdentity(overridePath);
-        return { found: true, path: overridePath, version: probe.version };
+        return this.foundAt(overridePath, probe.version);
       }
+      const notCachedNote = notCachedNoteOf(probe.transient, walk);
       console.warn(
         `[agent-detect] ${name}: override ${overridePath} did not produce a version (${probe.detail})`
-        + (probe.transient ? `. ${NOT_CACHED_NOTE}` : ''),
+        + (notCachedNote ? `. ${notCachedNote}` : ''),
       );
       const result: AgentInfo = { found: false, path: overridePath, version: null, detectionError: probe.detail };
-      if (probe.transient) this.uncacheable.add(result);
+      if (notCachedNote) this.uncacheable.add(result);
       return result;
     }
 
@@ -419,8 +494,7 @@ export class AgentDetector {
         const probe = await this.probeVersion(matchPath, walk);
         if (probe.ok) {
           console.log(`[agent-detect] ${name}: found via PATH at ${matchPath} (${describeVersion(probe)})`);
-          recordDetectedCliIdentity(matchPath);
-          return { found: true, path: matchPath, version: probe.version };
+          return this.foundAt(matchPath, probe.version);
         }
         if (probe.transient) sawTransientFailure = true;
         console.warn(
@@ -449,8 +523,7 @@ export class AgentDetector {
       const probe = await this.probeVersion(fallbackPath, walk);
       if (probe.ok) {
         console.log(`[agent-detect] ${name}: found via fallback ${fallbackPath} (${describeVersion(probe)})`);
-        recordDetectedCliIdentity(fallbackPath);
-        return { found: true, path: fallbackPath, version: probe.version };
+        return this.foundAt(fallbackPath, probe.version);
       }
       if (probe.transient) sawTransientFailure = true;
     }
@@ -462,15 +535,16 @@ export class AgentDetector {
     // the fallback list or configured as cliPath.
     const pathSegmentCount = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).length;
     const missingCount = fallbackPaths.length - existingFallbacks.length;
+    const notCachedNote = notCachedNoteOf(sawTransientFailure, walk);
     console.warn(
       `[agent-detect] ${name}: NOT FOUND. PATH had ${pathSegmentCount} segments; ` +
       `PATH matches tried: ${pathMatchSummaries.length > 0 ? pathMatchSummaries.join('; ') : 'none'}; ` +
       `${existingFallbacks.length}/${fallbackPaths.length} fallback paths existed but failed version probe; ` +
       `${missingCount} did not exist on disk. Configure cliPath in Settings if installed elsewhere.` +
-      (sawTransientFailure ? ` ${NOT_CACHED_NOTE}` : ''),
+      (notCachedNote ? ` ${notCachedNote}` : ''),
     );
     const notFound: AgentInfo = { found: false, path: null, version: null };
-    if (sawTransientFailure) this.uncacheable.add(notFound);
+    if (notCachedNote) this.uncacheable.add(notFound);
     return notFound;
   }
 

@@ -28,8 +28,15 @@ vi.mock('../../src/main/agent/adapters/claude/capability-discovery', () => ({
   rescanClaudeModels: rescanModelsMock,
 }));
 
+// Only the replaced-CLI describe detects; its version probe is doubled so no
+// real binary runs.
+vi.mock('../../src/main/agent/shared/exec-version', () => ({
+  execVersion: vi.fn(),
+}));
+
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import { claudeProjectSlug } from '../../src/main/agent/adapters/claude/transcript-parser';
+import { execVersion } from '../../src/main/agent/shared/exec-version';
 
 // A model id learned from live telemetry that discovery did not list (an old
 // dated pin, a [1m] form) used to render raw in the pickers. The agent list
@@ -133,6 +140,68 @@ describe('ClaudeAdapter.discoverCapabilities', () => {
 
     expect(rescanModelsMock).not.toHaveBeenCalled();
     expect(capabilities.modelDisplayNames).toBeUndefined();
+  });
+});
+
+// Sentry DESKTOP-3Q: Claude's native installer replaces the binary in place, at
+// the same path, so a cache keyed on the path alone kept the old CLI's `--help`
+// bits for the rest of the run.
+describe('ClaudeAdapter reads --help again once its CLI changed on disk', () => {
+  let root: string;
+  let cliPath: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-claude-adapter-replaced-'));
+    cliPath = path.join(root, 'claude');
+    fs.writeFileSync(cliPath, 'claude 2.1.336', { mode: 0o755 });
+    staticCapabilitiesMock.mockReset();
+    staticCapabilitiesMock.mockResolvedValue({});
+    vi.mocked(execVersion).mockReset();
+    vi.mocked(execVersion).mockResolvedValue({ stdout: '2.1.336 (Claude Code)', stderr: '' });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('keeps the --help bits while the file is unchanged and drops them once it was replaced', async () => {
+    const adapter = new ClaudeAdapter();
+    await adapter.detect(cliPath);
+    await adapter.discoverCapabilities(cliPath);
+    await adapter.detect(cliPath);
+    await adapter.discoverCapabilities(cliPath);
+    expect(staticCapabilitiesMock).toHaveBeenCalledTimes(1);
+
+    fs.writeFileSync(cliPath, 'claude 2.1.337, the update');
+    vi.mocked(execVersion).mockResolvedValue({ stdout: '2.1.337 (Claude Code)', stderr: '' });
+
+    const detection = await adapter.detect(cliPath);
+    await adapter.discoverCapabilities(cliPath);
+
+    expect(detection.version).toBe('2.1.337');
+    expect(staticCapabilitiesMock).toHaveBeenCalledTimes(2);
+  });
+
+  // The listener fires for B's replacement, and A's cached --help bits must survive it.
+  it('keeps the --help bits of one path when a different path was replaced', async () => {
+    const otherPath = path.join(root, 'claude-other');
+    fs.writeFileSync(otherPath, 'claude 2.1.336 other', { mode: 0o755 });
+    const adapter = new ClaudeAdapter();
+    await adapter.detect(cliPath);
+    await adapter.discoverCapabilities(cliPath);
+    await adapter.detect(otherPath);
+    expect(staticCapabilitiesMock).toHaveBeenCalledTimes(1);
+
+    fs.writeFileSync(otherPath, 'claude 2.1.337 other, the update');
+    vi.mocked(execVersion).mockResolvedValue({ stdout: '2.1.337 (Claude Code)', stderr: '' });
+    const detection = await adapter.detect(otherPath);
+    await adapter.discoverCapabilities(cliPath);
+
+    expect(detection.version).toBe('2.1.337');
+    expect(staticCapabilitiesMock).toHaveBeenCalledTimes(1);
   });
 });
 

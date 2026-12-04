@@ -23,6 +23,7 @@ sources:
   - resource: src/main/pty/readers/wsl-hook-inbox.ts
   - resource: src/main/agent/shared/agent-detector.ts
   - resource: src/main/agent/shared/agent-probe-store.ts
+  - resource: src/main/agent/shared/cli-identity.ts
 ---
 # Shells and paths
 
@@ -433,7 +434,8 @@ dead shims cannot push the real install out of it. npm's third shim file is exte
 what `which` returns on macOS and Linux, so there the skip does not apply and a dead shim costs
 one probe before the search moves on.
 
-A detection result is cached until a re-detect, except a NOT FOUND that rests on a probe failure
+A detection result is cached until a re-detect, or until the file it found changes on disk
+(below), except a NOT FOUND that rests on a probe failure
 that says nothing about the install. Two failures count: a `--version` that exits 0 having printed
 nothing, and a pty host that never answered the exec. Both turned up at a preview's boot, with
 every agent probed at once. Claude, Qwen, Grok, Agy and Oz came back empty in the same
@@ -442,6 +444,18 @@ NOT FOUND failed the next spawn with "Claude Code not found on PATH". Now the ne
 one a spawn runs, probes again. The renderer's agent list is not pushed a correction, so the
 status bar and Settings show the miss until the list next loads. A NOT FOUND from another tool's
 output, a missing file, or a failed exit is still cached.
+
+A cached CLI is also dropped once its file changed on disk. Before it answers from the cache,
+`detect` asks `compareCliIdentity` (`src/main/agent/shared/cli-identity.ts`) whether the path
+still resolves to the file that answer was found as: the same real path, device, inode, size and
+modified time. Each detector keeps that identity per answer, so a second cache key or a second
+detector that found the same path is still dropped after the first one detects again. On `changed` that one entry is detected again live, and the adapter is told
+(`onCliReplaced`), so Claude drops the `--help` capabilities it kept for the path. Claude Code's
+native installer replaces itself in the background, and after 8 hours up a start typed the path
+boot detection had found, which was gone, and so did its retry (Sentry DESKTOP-3Q). A NOT FOUND
+that this re-detection reaches is not kept, because an update caught mid-swap leaves nothing on
+`PATH` for a moment. A path with no record (a WSL path, a file that could not be read) answers from
+the cache as before. The check costs one realpath and one stat per call.
 
 A launch does not probe to draw its lists. Each probe's answer is kept across launches in
 `agent-probe-cache.json` in the config folder (`src/main/agent/shared/agent-probe-store.ts`),

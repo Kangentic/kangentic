@@ -111,7 +111,11 @@ export class CodexAdapter implements AgentAdapter {
   /** Codex's own model list, per binary (model-catalog.ts). */
   private readonly modelCatalog = new CodexModelCatalogCache();
 
-  /** The last whole `discoverCapabilities` answer per binary, and how long it is kept. */
+  /**
+   * The last whole `discoverCapabilities` answer per binary, and how long it is kept. Not dropped
+   * when the detector sees the binary replaced (`onCliReplaced`), unlike Claude's `--help` cache:
+   * every entry here expires on its own time to live.
+   */
   private readonly capabilitiesCache = new Map<string, { capabilities: AgentCapabilities; at: number; ttlMs: number }>();
 
   /**
