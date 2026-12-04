@@ -9,7 +9,8 @@
  * the next turn, because the engine can notice a turn after the turn has
  * written text, and a read landing in that gap would already cover the text. A
  * copy taken at idle predates any later turn. A plan approval re-anchors at the
- * approval; a fresh spawn has no anchor.
+ * approval. A fresh spawn whose conversation id was minted at spawn and which
+ * opened on a prompt anchors at byte 0 of that conversation; any other has none.
  *
  * One refinement: the read a Stop starts can land after the commit to idle, so
  * a copy taken while a read is pending keeps settling. Each read that lands
@@ -529,8 +530,8 @@ describe('SessionManager turn-end transcript anchor', () => {
       expect(anchors()).toEqual([at(100), null]);
     });
 
-    it('never follows a running read for a seed stamp, which has no anchor to move', () => {
-      // A fresh spawn's prompt rides the command line, so its turn has no
+    it('never follows a running read for a seed stamp with no anchor to move', () => {
+      // A fresh spawn whose conversation id was not minted at spawn has no
       // anchor; a read running at the stamp must not give it one when it lands.
       position = at(300);
       readInFlight = true;
@@ -711,7 +712,7 @@ describe('SessionManager turn-end transcript anchor', () => {
       expect(announced.at(-1)?.anchor).toEqual(at(100));
     });
 
-    it('announces no open turn for a seed start, which has no anchor', () => {
+    it('announces no open turn for a seed start whose conversation id was not minted at spawn', () => {
       position = at(300);
 
       getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 1000, 'seed');
@@ -719,6 +720,107 @@ describe('SessionManager turn-end transcript anchor', () => {
       expect(announced).toEqual([
         { sessionId, taskId: 'task-anchor', projectId: 'project-anchor', anchor: null, turnStartedAt: null },
       ]);
+    });
+
+    // kangentic.com #173: the owner signed off during a Design agent's first turn, and the turn
+    // had no anchor, so its user messages were never read and the card stayed.
+    describe('a fresh spawn whose conversation id was minted at spawn', () => {
+      const SEED_ANCHOR: TranscriptAnchor = { agentSessionId: 'agent-minted-1', byteOffset: 0, opensConversation: true };
+
+      function markFreshSpawn(fields: Partial<Pick<ManagedSession, 'mintedAgentSessionId' | 'agentSessionId' | 'openingPrompt'>>): void {
+        const registry = (manager as unknown as { registry: SessionRegistry }).registry;
+        const session = registry.get(sessionId);
+        if (!session) throw new Error('The placeholder is not in the registry.');
+        Object.assign(session, { mintedAgentSessionId: true, agentSessionId: 'agent-minted-1', openingPrompt: 'command_line', ...fields });
+      }
+
+      it('anchors the seeded turn at the start of its conversation and announces it', () => {
+        markFreshSpawn({});
+        position = at(300);
+
+        getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 1000, 'seed');
+
+        expect(announced).toEqual([
+          { sessionId, taskId: 'task-anchor', projectId: 'project-anchor', anchor: SEED_ANCHOR, turnStartedAt: 1000 },
+        ]);
+        expect(manager.currentTurnAnchor(sessionId)).toEqual(SEED_ANCHOR);
+        getTurnEdgeCallbacks(manager).onTurnEnded(sessionId, 1000, 1);
+        expect(anchors()).toEqual([SEED_ANCHOR]);
+      });
+
+      it('anchors a typed opening the same way, which is Kangentic\'s too', () => {
+        markFreshSpawn({ openingPrompt: 'typed' });
+        getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 1000, 'seed');
+        expect(manager.currentTurnAnchor(sessionId)).toEqual(SEED_ANCHOR);
+      });
+
+      it('never moves the seed anchor when a read running at the stamp lands', () => {
+        markFreshSpawn({});
+        position = at(300);
+        readInFlight = true;
+        getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 1000, 'seed');
+
+        position = at(900);
+        readInFlight = false;
+        manager.transcriptReadLanded(sessionId);
+
+        getTurnEdgeCallbacks(manager).onTurnEnded(sessionId, 1000, 1);
+        expect(anchors()).toEqual([SEED_ANCHOR]);
+      });
+
+      it('stays unanchored with no opening prompt, where the first message could be the owner\'s', () => {
+        markFreshSpawn({ openingPrompt: 'none' });
+        getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 1000, 'seed');
+        expect(manager.currentTurnAnchor(sessionId)).toBeNull();
+
+        markFreshSpawn({ openingPrompt: undefined });
+        getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 2000, 'seed');
+        expect(manager.currentTurnAnchor(sessionId)).toBeNull();
+      });
+
+      it('stays unanchored when the id was not minted (an agent that names it once it runs)', () => {
+        markFreshSpawn({ mintedAgentSessionId: false });
+        getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 1000, 'seed');
+        expect(manager.currentTurnAnchor(sessionId)).toBeNull();
+      });
+
+      it('stays unanchored when the conversation id is missing or empty, whatever minted it', () => {
+        markFreshSpawn({ agentSessionId: undefined });
+        getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 1000, 'seed');
+        expect(manager.currentTurnAnchor(sessionId)).toBeNull();
+
+        markFreshSpawn({ agentSessionId: '' });
+        getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 2000, 'seed');
+        expect(manager.currentTurnAnchor(sessionId)).toBeNull();
+      });
+
+      it('announces nothing again for an unanchored seed, or for an id with no stored turn', () => {
+        markFreshSpawn({ openingPrompt: 'none' });
+        getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 1000, 'seed');
+        announced.length = 0;
+
+        manager.reannounceOpenTurn(sessionId);
+        expect(announced).toEqual([]);
+
+        manager.reannounceOpenTurn('no-such-session');
+        expect(announced).toEqual([]);
+      });
+
+      it('announces the live open turn again on request, and nothing once its turn end took it', () => {
+        markFreshSpawn({});
+        getTurnEdgeCallbacks(manager).onTurnStarted(sessionId, 1000, 'seed');
+        announced.length = 0;
+
+        manager.reannounceOpenTurn(sessionId);
+        expect(announced).toEqual([
+          { sessionId, taskId: 'task-anchor', projectId: 'project-anchor', anchor: SEED_ANCHOR, turnStartedAt: 1000 },
+        ]);
+
+        getTurnEdgeCallbacks(manager).onTurnEnded(sessionId, 1000, 1);
+        announced.length = 0;
+        manager.reannounceOpenTurn(sessionId);
+        expect(announced).toEqual([]);
+      });
     });
 
     /** A registry row of another kind than a task session, which no turn-end row runs for. */

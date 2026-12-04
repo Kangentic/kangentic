@@ -479,6 +479,20 @@ describe('resumeSuspendedSessions: a recovered spawn that waits for a slot', () 
   });
 });
 
+// kangentic.com #173: a fresh start's seeded first turn is announced inside the spawn, before its
+// record exists, so the open turn a later restart would carry found no row to land on.
+describe('resumeSuspendedSessions: the new record\'s open turn', () => {
+  it('is announced again once the record is written', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ startOver: 'never-started', mintedAgentSessionId: true }));
+    const sessionManager = Object.assign(makeSessionManager(), { reannounceOpenTurn: vi.fn() });
+
+    await runRecovery(sessionManager);
+
+    expect(sessionManager.reannounceOpenTurn).toHaveBeenCalledWith('prepared-session');
+    expect(sessionRepoInsertMock.mock.invocationCallOrder[0]).toBeLessThan(sessionManager.reannounceOpenTurn.mock.invocationCallOrder[0]);
+  });
+});
+
 describe('resumeSuspendedSessions: the default base branch for the recap', () => {
   it('hands the project\'s board default base branch to the spawn preparation', async () => {
     prepareAgentSpawnMock.mockResolvedValue(preparedSpawn());

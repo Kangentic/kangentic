@@ -56,14 +56,30 @@ function textOf(entry: TranscriptEntry): string {
  *
  * Kangentic's own typed text is still in here: the transcript cannot tell it
  * from a person's. The caller drops it (`typed-message-ledger.ts`).
+ *
+ * `skipsOpening` is for a read from the start of a conversation Kangentic
+ * opened with a prompt (`TranscriptAnchor.opensConversation`). That opening is
+ * never counted. The skip takes the first user or slash-command entry. If a
+ * reader parses the opening as a command, the command takes the skip, so the
+ * owner's next message still counts. A `session_boundary` is a reader's
+ * marker, never an opening, and passes the skip on. Queued messages are never
+ * skipped.
  */
 export function turnUserMessages(
   entries: ReadonlyArray<TranscriptEntry>,
   queued: ReadonlyArray<{ text: string; ts: number }> = [],
+  options: { skipsOpening?: boolean } = {},
 ): string[] {
   const messages: Array<{ text: string; ts: number; order: number }> = [];
+  let openingPending = options.skipsOpening === true;
   for (const entry of entries) {
-    if (entry.kind !== 'user' || !isRealPrompt(entry)) continue;
+    if (!isRealPrompt(entry)) continue;
+    const isSessionBoundary = entry.kind === 'system' && entry.subtype === 'session_boundary';
+    if (openingPending && !isSessionBoundary) {
+      openingPending = false;
+      continue;
+    }
+    if (entry.kind !== 'user') continue;
     messages.push({ text: entry.text, ts: entry.ts, order: messages.length });
   }
   for (const message of queued) {

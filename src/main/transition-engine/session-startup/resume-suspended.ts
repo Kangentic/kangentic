@@ -842,6 +842,9 @@ export async function resumeSuspendedSessions(
         // message in it: the new record's first turn end reads from where it
         // began (`carried-owner-turn.ts`). Never moves anything here.
         carryInterruptedTurn(sessionRepo, input.record.id, newSession.id);
+        // A fresh start's seeded first turn was announced before this row
+        // existed (#173). After the carry, which reads the OLD row only.
+        sessionManager.reannounceOpenTurn?.(newSession.id);
         // Record what this resume applied (the `--model` / `--effort` flags land
         // on every resume) so a later column move diffs against the true value.
         sessionRepo.updateAppliedSettings(newSession.id, {

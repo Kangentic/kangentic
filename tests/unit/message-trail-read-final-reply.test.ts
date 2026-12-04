@@ -148,6 +148,21 @@ describe('readFinalReply from where the turn began', () => {
     expect((await readFinalReply(adapter, FACTS, anchor))?.text).toBe('All green.');
   });
 
+  // kangentic.com #173: a fresh spawn's first turn now carries a byte-0 seed anchor where it had
+  // none. Its reply must be the one the unanchored read gave, on a first turn past the tail cap.
+  it('reads the same reply from a fresh spawn\'s seed anchor as with no anchor, on a first turn past the cap', async () => {
+    let firstTurn = humanPrompt('p1', 'Design this task. When the owner says "signed off", stop.');
+    for (let index = 0; index < 11; index += 1) {
+      firstTurn += assistantTool(`t${index}`, `toolu_${index}`, 'Bash') + toolResult(`r${index}`, `toolu_${index}`, 'x'.repeat(200 * 1024));
+    }
+    fs.writeFileSync(file, firstTurn + assistantText('a9', 'Recorded the picks.') + turnEnd('t1'));
+    const seedAnchor: TranscriptAnchor = { agentSessionId: AGENT_SESSION_ID, byteOffset: 0, opensConversation: true };
+
+    const unanchored = await readFinalReply(adapter, FACTS);
+    expect(unanchored?.text).toBe('Recorded the picks.');
+    expect(await readFinalReply(adapter, FACTS, seedAnchor)).toEqual(unanchored);
+  });
+
   it('falls back to the tail read, and says so, when the anchor lies past the end of the file', async () => {
     fs.writeFileSync(file, PREVIOUS_TURN + notification('n1') + assistantTool('a2', 'toolu_1', 'TaskOutput') + toolResult('r1', 'toolu_1'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

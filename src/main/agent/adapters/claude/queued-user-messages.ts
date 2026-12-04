@@ -6,16 +6,17 @@ import { unwrapPastedContent } from './pasted-content';
 /**
  * The most a queued-message read takes from the transcript, from the turn's
  * anchor: the user-message read's own bound (`TURN_USER_MESSAGES_MAX_WINDOWS`
- * in `message-trail-read.ts`, 8 MB) plus room for a turn that grew while it
+ * in `message-trail-read.ts`, 32 MB) plus room for a turn that grew while it
  * was read. A read that cannot reach the end of the file answers null: an
- * unseen queued message could be the one that counts.
+ * unseen queued message could be the one that counts. A fresh spawn's first
+ * turn reads from byte 0, and kangentic.com #173's was 10.22 MB at its end.
  *
  * One read, not a walk of small windows: a window walk skips a line longer
  * than its window, and a Design turn's screenshot lines pass 1 MB, so the walk
  * would lose a queued message or refuse the turns this read exists for. The
  * read allocates the turn's own size, from the anchor to the end of the file.
  */
-const QUEUED_READ_MAX_BYTES = 10 * 1024 * 1024;
+export const QUEUED_READ_MAX_BYTES = 34 * 1024 * 1024;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

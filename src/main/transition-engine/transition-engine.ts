@@ -1525,6 +1525,10 @@ export class TransitionEngine {
     // this its prompt (a column message naming "signed off") would read as the
     // user's message. Recorded as the original, before any shim flattening.
     if (record.prompt) recordKangenticTypedInProject(this.getConfig().projectId, record.sessionId, record.prompt);
+    // A fresh spawn's seeded first turn was announced inside the spawn, before
+    // this row existed, so its open turn found no row to land on. Announced
+    // again now, a restart in the first turn still carries it (#173).
+    this.sessionManager.reannounceOpenTurn?.(record.sessionId);
     // Record the model/effort this spawn/resume actually applied via the CLI
     // flags (the same `spawnOverrides` that fed `commandOptions`). This is the
     // ground truth a later column transition diffs against, so a move into a
