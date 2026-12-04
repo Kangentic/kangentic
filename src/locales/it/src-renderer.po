@@ -535,9 +535,10 @@ msgid "blocked"
 msgstr "bloccata"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Blocked"
-msgstr ""
+msgstr "Bloccata"
 
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
@@ -556,9 +557,10 @@ msgid "Change not saved to disk"
 msgstr "Modifica non salvata su disco"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Checks"
-msgstr ""
+msgstr "Controlli"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -621,9 +623,10 @@ msgid "closed"
 msgstr "chiusa"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Closed"
-msgstr ""
+msgstr "Chiusa"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -661,9 +664,10 @@ msgid "conflicts"
 msgstr "conflitti"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Conflicts"
-msgstr ""
+msgstr "Conflitti"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1040,9 +1044,10 @@ msgid "draft"
 msgstr "bozza"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Draft"
-msgstr ""
+msgstr "Bozza"
 
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
@@ -1316,9 +1321,10 @@ msgid "merged"
 msgstr "unita"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Merged"
-msgstr ""
+msgstr "Unita"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
@@ -1493,9 +1499,10 @@ msgid "open"
 msgstr "aperta"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Open"
-msgstr ""
+msgstr "Aperta"
 
 #: src/renderer/hooks/useCommandBar.ts
 #, fuzzy
@@ -1633,9 +1640,10 @@ msgid "queued"
 msgstr "in coda"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Queued"
-msgstr ""
+msgstr "In coda"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1658,9 +1666,10 @@ msgid "ready"
 msgstr "pronta"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Ready"
-msgstr ""
+msgstr "Pronta"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1739,9 +1748,10 @@ msgid "running"
 msgstr "in esecuzione"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Running"
-msgstr ""
+msgstr "In esecuzione"
 
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy

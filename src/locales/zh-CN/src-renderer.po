@@ -452,9 +452,10 @@ msgid "blocked"
 msgstr "受阻"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Blocked"
-msgstr ""
+msgstr "受阻"
 
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "Can't move To Do"
@@ -470,9 +471,10 @@ msgid "Change not saved to disk"
 msgstr "更改未保存到磁盘"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Checks"
-msgstr ""
+msgstr "检查失败"
 
 #: src/renderer/lib/pr-state.ts
 msgid "checks failing"
@@ -524,9 +526,10 @@ msgid "closed"
 msgstr "已关闭"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Closed"
-msgstr ""
+msgstr "已关闭"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Closing now will discard your unsaved edits to this task."
@@ -557,9 +560,10 @@ msgid "conflicts"
 msgstr "有冲突"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Conflicts"
-msgstr ""
+msgstr "有冲突"
 
 #: src/renderer/App.tsx
 msgid "Conversation moved"
@@ -869,9 +873,10 @@ msgid "draft"
 msgstr "草稿"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Draft"
-msgstr ""
+msgstr "草稿"
 
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "Drag failed"
@@ -1095,9 +1100,10 @@ msgid "merged"
 msgstr "已合并"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Merged"
-msgstr ""
+msgstr "已合并"
 
 #: src/renderer/hooks/useDictation.ts
 msgid "Microphone access was denied. Enable it in your OS settings."
@@ -1239,9 +1245,10 @@ msgid "open"
 msgstr "开放"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Open"
-msgstr ""
+msgstr "开放"
 
 #: src/renderer/hooks/useCommandBar.ts
 msgid "Open a project first."
@@ -1354,9 +1361,10 @@ msgid "queued"
 msgstr "排队中"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Queued"
-msgstr ""
+msgstr "排队中"
 
 #: src/renderer/App.tsx
 msgid "Ran again"
@@ -1375,9 +1383,10 @@ msgid "ready"
 msgstr "就绪"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Ready"
-msgstr ""
+msgstr "就绪"
 
 #: src/renderer/lib/pr-state.ts
 msgid "Ready to merge as of the last PR refresh"
@@ -1443,9 +1452,10 @@ msgid "running"
 msgstr "运行中"
 
 #: src/renderer/lib/pr-state.ts
+#, fuzzy
 msgctxt "PR state on a board card"
 msgid "Running"
-msgstr ""
+msgstr "运行中"
 
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
