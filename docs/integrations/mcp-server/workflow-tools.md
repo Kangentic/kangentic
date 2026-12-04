@@ -19,8 +19,9 @@ end (or a plan is approved, or the task's own agent moves it with `kangentic_mov
 task moves to the next column on its route. A column with no agent, an agent that reports no turn
 end, or no Automation agent set up is a human gate: a person drags the card on. So is a column whose
 only Move to column rows send a task back: when the agent has finished what it can do alone, the
-card stops and the owner gets a notice. A row that names a column the route does not visit moves
-the task to the route's next column instead.
+card stops and the owner gets a notice. A Move to column row that names a column ahead of the task
+which the route does not visit (skipped, or past its last column) moves the task to the route's next
+column instead. A row that sends the task back keeps the column it names.
 
 An agent that decides its task needs no change ends its final message with the line
 `No changes needed: <why>`. Kangentic checks the branch (no commits ahead of its base, a clean
@@ -125,7 +126,9 @@ workflow; it joins where it is, so a plan can wait on work already in flight by 
 A started one can be a link's `blocker` but not its `blocked` end, since only a task in To Do waits),
 `routeStart`, `routeLast`, `skip` (column names), `labels` (plain names or `{ name, color }`, as
 [kangentic_create_task](task-tools.md#kangentic_create_task) takes them) and `priority` (an index
-into the project's priority scale; a task on this board is checked against it).
+into the project's priority scale; a task on this board is checked against it). A Move to column
+automation that names a column past `routeLast` moves the task to the next column on its route
+instead, which is Done from `routeLast` itself.
 
 It also takes `planApproval`: `automatic` has Kangentic approve the task's plan, so it moves on by
 itself (a question the agent asks the user still waits), and `manual` waits for the user. Omitted or
