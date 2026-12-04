@@ -8041,14 +8041,26 @@
           // writes anything (KEEP IN SYNC with startWorkflow in
           // src/main/workflows/workflow-service.ts): it is still there, can
           // still join, a started one's route still holds its column, and a
-          // started one is no link's waiting end.
+          // started one is no link's waiting end. One already in Done and in no
+          // other workflow joins as finished (mirrors finishedTakeIn in
+          // workflow-service.ts), and a link where it waits is dropped.
           var cannotWaitByKey = {};
+          var finishedKeys = {};
+          var countedFinished = [];
           draft.tasks.forEach(function (planned) {
             if (!planned.existing_task_id) return;
             var board = boardOf(entry, planned);
             var existing = tasks.find(function (task) { return task.id === planned.existing_task_id; });
             if (!existing) throw new Error('"' + planned.title + '" takes in a board task that is gone. Save the plan again without it.');
-            var refusal = joinRefusalOf(existing, board);
+            if (placeOf(existing) === 'done' && !existing.workflow_id) {
+              finishedKeys[planned.key] = true;
+              countedFinished.push({ projectId: board, taskId: existing.id, displayId: existing.display_id });
+              return;
+            }
+            // One that finished in another workflow is refused for that, not for being done.
+            var refusal = placeOf(existing) === 'done' && existing.workflow_id
+              ? '#' + existing.display_id + ' is already in a workflow.'
+              : joinRefusalOf(existing, board);
             if (refusal) throw new Error('"' + planned.title + '" takes in a board task that can no longer join: ' + refusal + ' Save the plan again without it.');
             var lane = laneOf(existing.swimlane_id);
             if (lane && lane.role !== 'todo') {
@@ -8058,6 +8070,9 @@
             }
             if (placeOf(existing) !== 'todo') cannotWaitByKey[planned.key] = '#' + existing.display_id + ' has started. Only a task in To Do can wait for another.';
           });
+          if (countedFinished.length === draft.tasks.length) {
+            throw new Error('"' + entry.workflow.title + '" has nothing left to run: every task it takes in is already done. Save a plan with a task that still has work to do.');
+          }
           draft.links.forEach(function (link) {
             if (!cannotWaitByKey[link.blocked]) return;
             var titleOf = function (key) { var found = draft.tasks.find(function (task) { return task.key === key; }); return found ? found.title : key; };
@@ -8088,6 +8103,7 @@
             idByKey[planned.key] = row.id;
           });
           draft.links.forEach(function (link) {
+            if (finishedKeys[link.blocked]) return;
             links.push({ workflow_id: workflowId, blocker_task_id: idByKey[link.blocker], blocked_task_id: idByKey[link.blocked] });
           });
           var source = entry.workflow.source_task_id ? tasks.find(function (task) { return task.id === entry.workflow.source_task_id; }) : null;
@@ -8107,6 +8123,7 @@
           entry.workflow.started_at = now();
           entry.workflow.revision += 1;
           emit(homeOf(entry), workflowId, true);
+          return { countedFinished: countedFinished };
         },
         pause: async function (projectId, workflowId) {
           var entry = requireEntry(projectId, workflowId);

@@ -238,6 +238,11 @@ msgstr "{branchPill} verrà creato da {basePill} nella cartella del progetto"
 msgid "{count, plural, one {Couldn't pause # agent} other {Couldn't pause # agents}}"
 msgstr "{count, plural, one {Impossibile mettere in pausa # agente} many {Impossibile mettere in pausa # di agenti} other {Impossibile mettere in pausa # agenti}}"
 
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "{count, plural, one {Counted # task as finished} other {Counted # tasks as finished}}"
+msgstr "{count, plural, one {# attività conteggiata come completata} many {# di attività conteggiate come completate} other {# attività conteggiate come completate}}"
+
 #: src/renderer/components/TemplateTextField.tsx
 #, fuzzy
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
@@ -488,6 +493,11 @@ msgstr "Gli agenti si sospendono durante il riavvio e riprendono dopo."
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "Tutti gli account hanno raggiunto il limite"
+
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "Already in Done: {tasks}."
+msgstr "Già in Done: {tasks}."
 
 #: src/renderer/components/ErrorBoundary.tsx
 #, fuzzy

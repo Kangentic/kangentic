@@ -73,7 +73,18 @@ src/main/workflows/
   Start's re-check all ask one rule, `joinRefusal`: a task joins unless it is archived, in Done, in
   another workflow, or on a board with no To Do or no Done column. To Do or started does not
   matter to joining. It matters only where the task would wait: only a task in To Do (or planned)
-  can be a link's waiting end, so a started task joins as a blocker. A link takes its outside end in first
+  can be a link's waiting end, so a started task joins as a blocker.
+
+  Start makes one exception to the Done refusal. A take-in that reached Done or the archive after
+  the plan was saved, and is in no other workflow, did the plan's work on its own route, so Start
+  counts it as finished (`finishedTakeIn`) instead of refusing the plan. It joins in Done, which
+  the engine reads as finished, so a link where it blocks holds nothing. A link where it waits is
+  dropped, as `waitsFor` leaves out a task in Done, and Start's link count is the links it wrote.
+  The Start reply and the Workflows view's toast name each one. A plan whose every task is a
+  finished take-in is refused, since nothing is left to run. A deleted take-in is still refused,
+  and so is one that finished in another workflow, named as already in a workflow.
+
+  A link takes its outside end in first
   (`takeIntoWorkflow`, route following its board, its automations pause lifted) and writes the link
   second, since a link to a task outside the workflow reads as gone. So every link stays inside one
   workflow and the engine needs no notion of an outside blocker: a started task that joins is driven
@@ -546,6 +557,7 @@ src/main/workflows/
   phone: 3 agents paused, 2 tasks had no live agent, 1 failed (#917)`. Their report
   (`WorkflowPauseReport`, `WorkflowResumeReport`) is the IPC answer, where a Pause that could not
   stop an agent raises a toast naming its task, the MCP reply's counts, and the phone's board-tool
-  result.
+  result. Start answers a `WorkflowStartReport` the same way: its `countedFinished` take-ins raise
+  a toast naming them.
 - **MCP:** thirteen workflow tools in their own category (`workflow-tools.ts`,
   `workflow-commands.ts`). Only list, get, pause and resume reach the phone's board-tool path.

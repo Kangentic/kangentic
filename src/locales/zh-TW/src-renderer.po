@@ -201,6 +201,11 @@ msgstr "{branchPill} 將在專案資料夾中從 {basePill} 建立"
 msgid "{count, plural, one {Couldn't pause # agent} other {Couldn't pause # agents}}"
 msgstr "{count, plural, other {無法暫停 # 個代理}}"
 
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "{count, plural, one {Counted # task as finished} other {Counted # tasks as finished}}"
+msgstr "{count, plural, other {已將 # 個任務計為完成}}"
+
 #: src/renderer/components/TemplateTextField.tsx
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, other {未知的變數：{variableNames}。將依原樣傳送。}}"
@@ -412,6 +417,11 @@ msgstr "重新啟動期間代理會暫停，之後恢復。"
 #: src/renderer/lib/account-toasts.ts
 msgid "All accounts at their limit"
 msgstr "所有帳戶均已達上限"
+
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "Already in Done: {tasks}."
+msgstr "已位於 Done 欄：{tasks}。"
 
 #: src/renderer/components/ErrorBoundary.tsx
 msgid "An unexpected error occurred."

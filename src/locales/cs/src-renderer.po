@@ -238,6 +238,11 @@ msgstr "{branchPill} se vytvoří z {basePill} ve složce projektu"
 msgid "{count, plural, one {Couldn't pause # agent} other {Couldn't pause # agents}}"
 msgstr "{count, plural, one {Nepodařilo se pozastavit # agenta} few {Nepodařilo se pozastavit # agenty} many {Nepodařilo se pozastavit # agenta} other {Nepodařilo se pozastavit # agentů}}"
 
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "{count, plural, one {Counted # task as finished} other {Counted # tasks as finished}}"
+msgstr "{count, plural, one {Jako dokončená byla započítána # úloha} few {Jako dokončené byly započítány # úlohy} many {Jako dokončené bylo započítáno # úlohy} other {Jako dokončené bylo započítáno # úloh}}"
+
 #: src/renderer/components/TemplateTextField.tsx
 #, fuzzy
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
@@ -488,6 +493,11 @@ msgstr "Agenti se během restartu pozastaví a poté pokračují."
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "Všechny účty dosáhly limitu"
+
+#: src/renderer/stores/workflow-store.ts
+#, fuzzy
+msgid "Already in Done: {tasks}."
+msgstr "Již ve sloupci Done: {tasks}."
 
 #: src/renderer/components/ErrorBoundary.tsx
 #, fuzzy

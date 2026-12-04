@@ -817,7 +817,9 @@ describe('workflow operations', () => {
   });
 
   // #1211: existingTask takes in a task already started, so a plan can wait on work in flight.
-  it('takes in a board task already started, where it is, and Start refuses one that reached Done since', async () => {
+  // A take-in that reached Done before Start did the plan's work: Start counts
+  // it as finished instead of refusing, but a plan with nothing else to run is refused.
+  it('takes in a board task already started, where it is, and Start refuses a plan whose only task reached Done since', async () => {
     const executing = lanesOf('home').find((lane) => lane.name === 'Executing')!;
     const done = lanesOf('home').find((lane) => lane.role === 'done')!;
     const inFlight = tasksOf('home').create({ title: 'In flight', description: '', swimlane_id: executing.id });
@@ -836,11 +838,76 @@ describe('workflow operations', () => {
 
     await service.startWorkflow(context, 'home', workflow.id);
     expect(tasksOf('home').getById(inFlight.id)).toMatchObject({ workflow_id: workflow.id, swimlane_id: executing.id });
-    await expect(service.startWorkflow(context, 'home', other.id)).rejects.toThrow(/can no longer join/);
+    await expect(service.startWorkflow(context, 'home', other.id)).rejects.toThrow(/has nothing left to run/);
+    expect(tasksOf('home').getById(landed.id)!.workflow_id).toBeNull();
+    expect(service.requireWorkflow('home', other.id).state).toBe('draft');
+    // Save is a person choosing the task, so it still refuses one in Done.
     expect(() => service.savePlan(context, 'home', other.id, {
       tasks: [{ key: 'landed', title: 'Landed later', existingTask: landed.id }],
       links: [],
     })).toThrow(WORKFLOW_REFUSALS.cannotJoinDone(`#${landed.display_id}`));
+  });
+
+  it('Start counts a take-in that reached Done as finished: it joins in Done, keeps the link it blocks, and drops the one it waits on', async () => {
+    const todo = lanesOf('home').find((lane) => lane.role === 'todo')!;
+    const done = lanesOf('home').find((lane) => lane.role === 'done')!;
+    const landed = tasksOf('home').create({ title: 'Design pass', description: '', swimlane_id: todo.id });
+    const workflow = service.createWorkflow('home', {});
+    service.savePlan(context, 'home', workflow.id, {
+      tasks: [
+        { key: 'research', title: 'Research' },
+        { key: 'design', title: 'Design pass', existingTask: landed.id },
+        { key: 'build', title: 'Build it' },
+      ],
+      links: [{ blocker: 'research', blocked: 'design' }, { blocker: 'design', blocked: 'build' }],
+    });
+    // It ran its own route and landed while the plan sat unstarted.
+    (harness.dbs.get('home') as Database.Database).prepare('UPDATE tasks SET swimlane_id = ? WHERE id = ?').run(done.id, landed.id);
+
+    const result = await service.startWorkflow(context, 'home', workflow.id);
+
+    expect(result.countedFinished).toEqual([{ projectId: 'home', taskId: landed.id, displayId: landed.display_id }]);
+    expect(tasksOf('home').getById(landed.id)).toMatchObject({ workflow_id: workflow.id, swimlane_id: done.id });
+    const view = service.readWorkflow(context, 'home', workflow.id);
+    const links = new TaskLinkRepository(harness.dbs.get('home') as Database.Database).listForWorkflow(workflow.id);
+    expect(links.map((link) => [link.blocker_task_id, link.blocked_task_id])).toEqual([[landed.id, taskTitled(view, 'Build it').taskId]]);
+    expect(result.linkCount).toBe(1);
+    // The canvas still shows its node, in Done, waiting on nothing.
+    expect(taskTitled(view, 'Design pass')).toMatchObject({ taskId: landed.id, place: 'done', waitsFor: [] });
+  });
+
+  it('Start counts an archived take-in as finished whatever column it was archived from', async () => {
+    const lane = (name: string) => lanesOf('home').find((candidate) => candidate.name === name)!;
+    const inReview = tasksOf('home').create({ title: 'In review', description: '', swimlane_id: lane('Code Review').id });
+    const workflow = service.createWorkflow('home', {});
+    service.savePlan(context, 'home', workflow.id, {
+      tasks: [{ key: 'review', title: 'In review', existingTask: inReview.id, routeLast: 'Code Review' }, { key: 'next', title: 'Release' }],
+      links: [{ blocker: 'review', blocked: 'next' }],
+    });
+    // Moved past its saved route, then archived: the route check would refuse it if it ran.
+    (harness.dbs.get('home') as Database.Database).prepare('UPDATE tasks SET swimlane_id = ?, archived_at = ? WHERE id = ?')
+      .run(lane('Testing').id, new Date().toISOString(), inReview.id);
+
+    const result = await service.startWorkflow(context, 'home', workflow.id);
+
+    expect(result.countedFinished.map((finished) => finished.taskId)).toEqual([inReview.id]);
+    expect(result.linkCount).toBe(1);
+  });
+
+  it('Start still refuses a take-in that finished as a member of another workflow', async () => {
+    const todo = lanesOf('home').find((lane) => lane.role === 'todo')!;
+    const done = lanesOf('home').find((lane) => lane.role === 'done')!;
+    const shared = tasksOf('home').create({ title: 'Shared step', description: '', swimlane_id: todo.id });
+    const first = service.createWorkflow('home', {});
+    const second = service.createWorkflow('home', {});
+    const takeIn = { key: 'shared', title: 'Shared step', existingTask: shared.id };
+    service.savePlan(context, 'home', first.id, { tasks: [takeIn], links: [] });
+    service.savePlan(context, 'home', second.id, { tasks: [takeIn, { key: 'next', title: 'Release' }], links: [] });
+    await service.startWorkflow(context, 'home', first.id);
+    (harness.dbs.get('home') as Database.Database).prepare('UPDATE tasks SET swimlane_id = ? WHERE id = ?').run(done.id, shared.id);
+
+    await expect(service.startWorkflow(context, 'home', second.id)).rejects.toThrow(WORKFLOW_REFUSALS.inAnotherWorkflow(`#${shared.display_id}`));
+    expect(tasksOf('home').getById(shared.id)!.workflow_id).toBe(first.id);
   });
 
   // A started task the plan takes in must be on its route, or the step check
