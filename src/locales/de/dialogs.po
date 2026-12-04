@@ -1367,6 +1367,11 @@ msgstr "„{deletedColumnName}“ konnte nicht gelöscht werden: {reasonText}"
 msgid "Couldn't discard changes"
 msgstr "Änderungen konnten nicht verworfen werden"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't enable worktree"
+msgstr "Worktree konnte nicht aktiviert werden"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't fetch {baseBranch}"
@@ -2104,9 +2109,10 @@ msgid "Isolated"
 msgstr "Isoliert"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Issues"
-msgstr ""
+msgstr "Issues"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy

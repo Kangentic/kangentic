@@ -18,6 +18,8 @@ import { describeIpcError, asSentence, ipcErrorWasReported, ipcFailureToastField
 import { sessionFailureBody, sessionToggleFailureToast, toastIfReconnectedResume } from '../../../utils/session-toggle';
 import { openTaskFromNotification } from '../../../utils/open-task-from-notification';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
+import { WORKTREE_REFUSAL_MESSAGES, worktreeRefusalReasonOf } from '../../../../shared/worktree-refusals';
+import { translateText } from '../../../i18n/translate';
 
 // agent-focus-ok: this file takes no main-process push. The scan reads the
 // window's own `onClose()` callback as one. The task a toast card opens here is
@@ -476,11 +478,21 @@ export function useTaskActions(input: {
           // report-ok: main's IPC wrap reports a handler's rejection, and the toast shows the
           // reason while the form stays open.
           console.error('switchBranch failed:', error);
-          useToastStore.getState().addToast({
-            title: i18n._(msg`Couldn't switch branch`),
-            ...ipcFailureToastFields(error, ''),
-            variant: 'warning',
-          });
+          // Main refuses in English when the project cannot have a worktree, so
+          // the reason is matched and shown in the session language.
+          const worktreeRefusal = worktreeRefusalReasonOf(describeIpcError(error, ''));
+          useToastStore.getState().addToast(worktreeRefusal
+            ? {
+              title: i18n._(msg`Couldn't enable worktree`),
+              message: translateText(WORKTREE_REFUSAL_MESSAGES[worktreeRefusal]),
+              reported: ipcErrorWasReported(error),
+              variant: 'warning',
+            }
+            : {
+              title: i18n._(msg`Couldn't switch branch`),
+              ...ipcFailureToastFields(error, ''),
+              variant: 'warning',
+            });
           return;
         }
       } else {

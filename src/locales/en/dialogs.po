@@ -1109,6 +1109,10 @@ msgstr "Couldn't delete \"{deletedColumnName}\": {reasonText}"
 msgid "Couldn't discard changes"
 msgstr "Couldn't discard changes"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+msgid "Couldn't enable worktree"
+msgstr "Couldn't enable worktree"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Couldn't fetch {baseBranch}"
 msgstr "Couldn't fetch {baseBranch}"

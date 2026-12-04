@@ -1367,6 +1367,11 @@ msgstr "Impossible de supprimer « {deletedColumnName} » : {reasonText}"
 msgid "Couldn't discard changes"
 msgstr "Impossible d'abandonner les modifications"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't enable worktree"
+msgstr "Impossible d'activer l'arborescence de travail"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't fetch {baseBranch}"
@@ -2104,9 +2109,10 @@ msgid "Isolated"
 msgstr "Isolée"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Issues"
-msgstr ""
+msgstr "Tickets"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy

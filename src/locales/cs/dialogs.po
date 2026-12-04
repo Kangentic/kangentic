@@ -1367,6 +1367,11 @@ msgstr "Nelze smazat „{deletedColumnName}“: {reasonText}"
 msgid "Couldn't discard changes"
 msgstr "Změny se nepodařilo zahodit"
 
+#: src/renderer/components/dialogs/task-detail/useTaskActions.ts
+#, fuzzy
+msgid "Couldn't enable worktree"
+msgstr "Pracovní strom nelze povolit"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't fetch {baseBranch}"
@@ -2104,9 +2109,10 @@ msgid "Isolated"
 msgstr "Izolovaná"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+#, fuzzy
 msgctxt "completed task metric"
 msgid "Issues"
-msgstr ""
+msgstr "Problémy"
 
 #: src/renderer/components/dialogs/image-compress.ts
 #, fuzzy

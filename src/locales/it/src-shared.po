@@ -1439,10 +1439,25 @@ msgstr "La chiave della issue collegata nel tracker, ad esempio una chiave Jira 
 msgid "The linked tracker issue's URL."
 msgstr "L'URL della issue collegata nel tracker."
 
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is already a git worktree."
+msgstr "La cartella del progetto è già un albero di lavoro git."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is not a git repository."
+msgstr "La cartella del progetto non è un repository git."
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "The project's name as it reads in the sidebar."
 msgstr "Il nome del progetto come appare nella barra laterale."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The repository has no commits to branch from yet."
+msgstr "Il repository non ha ancora commit da cui creare un ramo."
 
 #: src/shared/session-resume-eligibility.ts
 #, fuzzy
@@ -1498,6 +1513,11 @@ msgstr "Questo task è completato. Spostalo fuori da Completato per continuare a
 #, fuzzy
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "Questo task è in Da fare. Spostalo in un'altra colonna per avviare il suo agente."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "This task's agent runs on a remote server."
+msgstr "L'agente di questa attività viene eseguito su un server remoto."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1632,6 +1652,11 @@ msgstr "Passaggi del flusso di lavoro"
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "Percorso della directory dell'albero di lavoro (vuoto se l'attività non ne ha uno)."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "Worktrees are turned off for this project."
+msgstr "Gli alberi di lavoro sono disattivati per questo progetto."
 
 #: src/shared/keybindings.ts
 #, fuzzy

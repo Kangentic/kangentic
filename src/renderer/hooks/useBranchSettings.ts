@@ -26,10 +26,15 @@ export interface UseBranchSettingsOptions {
   defaultBaseBranch: string;
   /**
    * Whether the settings are still editable. While true the hook fetches the
-   * branch list (for the exists check) and probes the project folder (for the
-   * structural blockers); past To Do neither is needed.
+   * branch list (for the exists check). The folder probe follows `probesFolder`.
    */
   active: boolean;
+  /**
+   * Whether to probe the project folder for the structural blockers. Defaults
+   * to `active`. The edit form also probes past To Do while the task has no
+   * worktree, because it still offers the Worktree option there (DESKTOP-70).
+   */
+  probesFolder?: boolean;
   /** The HOSTING project's path, never assumed to be the open board's. */
   projectPath: string | null;
   /**
@@ -52,6 +57,7 @@ export interface UseBranchSettingsOptions {
  */
 export function useBranchSettings(options: UseBranchSettingsOptions) {
   const { title, initial, worktreesEnabled, defaultBaseBranch, active, projectPath, remoteAgent, projectId = null } = options;
+  const probesFolder = options.probesFolder ?? active;
 
   const [baseBranch, setBaseBranch] = useState(initial.baseBranch);
   const [customBranchName, setCustomBranchName] = useState(initial.customBranchName);
@@ -76,13 +82,13 @@ export function useBranchSettings(options: UseBranchSettingsOptions) {
   }, [active, projectId]);
 
   useEffect(() => {
-    if (!active || !projectPath) return;
+    if (!probesFolder || !projectPath) return;
     let cancelled = false;
     fetchProjectProbe(projectPath)
       .then((result) => { if (!cancelled) setProbe(result); })
       .catch(() => { if (!cancelled) setProbe(null); });
     return () => { cancelled = true; };
-  }, [active, projectPath]);
+  }, [probesFolder, projectPath]);
 
   const blocker = useMemo<WorktreeBlocker | null>(
     () => resolveWorktreeBlocker({ probe, remoteAgent }),

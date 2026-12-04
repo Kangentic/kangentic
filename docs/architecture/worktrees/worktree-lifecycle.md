@@ -13,6 +13,8 @@ sources:
   - resource: src/main/git/fetch-throttle.ts
   - resource: src/shared/slugify.ts
   - resource: src/shared/worktree-choice.ts
+  - resource: src/shared/worktree-refusals.ts
+  - resource: src/main/ipc/handlers/task-branch.ts
   - resource: src/main/ipc/helpers/task-git.ts
   - resource: src/main/transition-engine/session-startup/missing-worktree.ts
   - resource: src/main/transition-engine/resource-cleanup.ts
@@ -226,7 +228,20 @@ persisted: the task keeps its worktree.
 The renderer decides the three structural reasons and the remote case up front as well, from the
 project path probe (`isGitRepo`, `isInsideWorktree`, `hasCommits`) and the agent execution map, so
 the Branch row's hint and its disabled Worktree option state the outcome before the spawn
-(`src/renderer/utils/worktree-placement.tsx`). The persisted reason is still the ground truth.
+(`src/renderer/utils/worktree-placement.tsx`). The task-detail edit form probes past To Do too,
+while Worktrees is on and the task has no worktree, because it still offers the Worktree option there. The persisted
+reason is still the ground truth.
+
+Turning a worktree on from the edit form (`TASK_SWITCH_BRANCH`'s enable path) treats a skip as a
+refusal, not a failure. When `ensureTaskWorktree` comes back with no worktree and a recorded reason
+other than `worktree-missing`, the handler puts `use_worktree`, `base_branch` and the skip reason
+back as they were. It then throws a `RefusalError` with that reason's English sentence from
+`src/shared/worktree-refusals.ts`, and the edit form's toast shows the same reason translated.
+The handler clears the skip reason before the call, so a reason left from an earlier start is never
+read as this one, and puts the earlier reason back when the start fails without recording its own.
+No worktree and no recorded reason is still a plain `Error`, reported as a defect
+(Sentry DESKTOP-70). So is a `worktree-missing` reason. That path rolls back only the skip reason:
+`use_worktree` and `base_branch` keep the values the enable wrote.
 
 The no-commits guard lives inside `WorktreeManager.ensureWorktree` (via `resolveWorktreeBase`), not
 in `ensureTaskWorktree` itself, so every `ensureWorktree` caller gets the identical fallback and
@@ -297,8 +312,9 @@ that error goes depends on the entry point:
   `task:spawnBlocked`. A refusal (To Do, Done, archived) is not a failure and stays silent there.
 - **`TASK_SWITCH_BRANCH`** (`src/main/ipc/handlers/task-branch.ts`) calls `ensureTaskWorktree`
   uncaught, so the error propagates as a rejected `ipcMain.handle` promise - Electron forwards it
-  to the renderer's `invoke()` call, not a toast from this list, but however the branch-switch UI
-  surfaces a rejected mutation.
+  to the renderer's `invoke()` call, and the edit form's save toasts it as "Couldn't switch
+  branch". A skip with a recorded reason is a refusal instead, toasted as "Couldn't enable
+  worktree" with the reason (above).
 
 Those are all the entry points, and every one of them now surfaces the failure. The list used to
 carry a fourth, the `create_worktree` transition action, which caught the error and logged to

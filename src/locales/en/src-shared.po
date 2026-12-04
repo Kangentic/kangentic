@@ -1160,9 +1160,21 @@ msgstr "The linked tracker issue's key, such as a Jira key or a GitHub issue num
 msgid "The linked tracker issue's URL."
 msgstr "The linked tracker issue's URL."
 
+#: src/shared/worktree-refusals.ts
+msgid "The project folder is already a git worktree."
+msgstr "The project folder is already a git worktree."
+
+#: src/shared/worktree-refusals.ts
+msgid "The project folder is not a git repository."
+msgstr "The project folder is not a git repository."
+
 #: src/shared/task-template-vars.ts
 msgid "The project's name as it reads in the sidebar."
 msgstr "The project's name as it reads in the sidebar."
+
+#: src/shared/worktree-refusals.ts
+msgid "The repository has no commits to branch from yet."
+msgstr "The repository has no commits to branch from yet."
 
 #: src/shared/session-resume-eligibility.ts
 msgid "The task is archived."
@@ -1207,6 +1219,10 @@ msgstr "This task is complete. Move it out of Done to continue working on it."
 #: src/shared/session-resume-eligibility.ts
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "This task is in To Do. Move it to another column to start its agent."
+
+#: src/shared/worktree-refusals.ts
+msgid "This task's agent runs on a remote server."
+msgstr "This task's agent runs on a remote server."
 
 #: src/shared/automation-manifest.ts
 msgctxt "automation field"
@@ -1315,6 +1331,10 @@ msgstr "Workflow steps"
 #: src/shared/task-template-vars.ts
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "Worktree directory path (empty if the task has none)."
+
+#: src/shared/worktree-refusals.ts
+msgid "Worktrees are turned off for this project."
+msgstr "Worktrees are turned off for this project."
 
 #: src/shared/keybindings.ts
 msgid "Wrap the selected description text in a markdown link. Fixed."

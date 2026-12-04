@@ -1439,10 +1439,25 @@ msgstr "Bağlı izleyici kaydının anahtarı; örneğin bir Jira anahtarı veya
 msgid "The linked tracker issue's URL."
 msgstr "Bağlı izleyici kaydının URL'si."
 
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is already a git worktree."
+msgstr "Proje klasörü zaten bir git çalışma ağacı."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is not a git repository."
+msgstr "Proje klasörü bir git deposu değil."
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "The project's name as it reads in the sidebar."
 msgstr "Projenin kenar çubuğunda görünen adı."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The repository has no commits to branch from yet."
+msgstr "Depoda henüz dal oluşturulacak commit yok."
 
 #: src/shared/session-resume-eligibility.ts
 #, fuzzy
@@ -1498,6 +1513,11 @@ msgstr "Bu görev tamamlandı. Üzerinde çalışmaya devam etmek için Tamamlan
 #, fuzzy
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "Bu görev Yapılacaklar sütununda. Ajanını başlatmak için başka bir sütuna taşıyın."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "This task's agent runs on a remote server."
+msgstr "Bu görevin ajanı uzak bir sunucuda çalışıyor."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1632,6 +1652,11 @@ msgstr "İş akışı adımları"
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "Çalışma ağacı dizin yolu (görevin çalışma ağacı yoksa boş)."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "Worktrees are turned off for this project."
+msgstr "Bu proje için çalışma ağaçları kapalı."
 
 #: src/shared/keybindings.ts
 #, fuzzy

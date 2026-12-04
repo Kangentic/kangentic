@@ -1439,10 +1439,25 @@ msgstr "연결된 트래커 이슈의 키(예: Jira 키 또는 GitHub 이슈 번
 msgid "The linked tracker issue's URL."
 msgstr "연결된 트래커 이슈의 URL."
 
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is already a git worktree."
+msgstr "프로젝트 폴더가 이미 git 작업 트리입니다."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The project folder is not a git repository."
+msgstr "프로젝트 폴더가 git 리포지토리가 아닙니다."
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "The project's name as it reads in the sidebar."
 msgstr "사이드바에 표시되는 프로젝트 이름."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "The repository has no commits to branch from yet."
+msgstr "리포지토리에 아직 분기할 커밋이 없습니다."
 
 #: src/shared/session-resume-eligibility.ts
 #, fuzzy
@@ -1498,6 +1513,11 @@ msgstr "이 작업은 완료되었습니다. 계속 작업하려면 완료 열�
 #, fuzzy
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "이 작업은 할 일 열에 있습니다. 에이전트를 시작하려면 다른 열로 이동하세요."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "This task's agent runs on a remote server."
+msgstr "이 작업의 에이전트는 원격 서버에서 실행됩니다."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
@@ -1632,6 +1652,11 @@ msgstr "워크플로 단계"
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "작업 트리 디렉터리 경로(작업에 작업 트리가 없으면 비어 있음)."
+
+#: src/shared/worktree-refusals.ts
+#, fuzzy
+msgid "Worktrees are turned off for this project."
+msgstr "이 프로젝트에서는 작업 트리가 꺼져 있습니다."
 
 #: src/shared/keybindings.ts
 #, fuzzy
