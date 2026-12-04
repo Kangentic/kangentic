@@ -625,7 +625,7 @@ describe('task branch', () => {
   async function loadTaskBranch(git: GitDoubles, worktreeDirectory: string) {
     const { handlers, electronMock } = capturingIpcMain();
     const currentTask = { id: TASK_ID, title: USER_TEXT, session_id: null, worktree_path: null as string | null, base_branch: null, branch_name: null };
-    const tasks = { getById: vi.fn(() => currentTask), update: vi.fn() };
+    const tasks = { getById: vi.fn(() => currentTask), update: vi.fn(), setWorktreeSkipReason: vi.fn() };
     installMocks({
       electron: electronMock,
       '../../src/main/git/git-client': async () => ({
