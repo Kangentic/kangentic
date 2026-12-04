@@ -1,9 +1,10 @@
 /**
- * Guards two MCP context-weight optimizations that trim the fixed token cost
+ * Guards three MCP context-weight optimizations that trim the fixed token cost
  * every spawned agent pays (tool schemas + instructions live in the agent's
  * system prompt):
  *
- *   1. The kangentic_browser_* family (~14 tools, ~3.6k tokens) is registered
+ *   1. The kangentic_browser_* family (26 tools, about 12.6k tokens where an agent
+ *      loads every schema) is registered
  *      ONLY when browser automation is enabled. When it is off, every
  *      CDP-driving tool is already blocked by the withGuest capability gate (and
  *      the one non-gated tool, list_panes, could only report panes the agent
@@ -11,10 +12,15 @@
  *      old unconditional path the disabled server still exposes browser tools;
  *      on the gated path it does not.
  *   2. The per-tool `project` selector description is a concise pointer, not the
- *      full routing paragraph repeated on ~28 tools (~4.5k tokens of dup). The
+ *      full routing paragraph repeated on all 62 project-aware tools. The
  *      full rule lives once in the server instructions. Red-green: the old
  *      paragraph repeated the phrasing examples per tool; the new one defers
  *      them to the instructions.
+ *   3. The text repeated per tool stays short, because an agent whose CLI loads
+ *      every schema pays it once per tool. The registered `project` property,
+ *      the browser tools' `sessionId` and `taskId` properties, and the
+ *      kangentic_create_task description each have a length ceiling that the
+ *      untrimmed text exceeds. These are caps, not prose snapshots.
  *
  * Heavy leaf modules are stubbed so mcp-http-server imports under node.
  */
@@ -78,6 +84,16 @@ function makeResolver(): RequestResolver {
   } as unknown as RequestResolver;
 }
 
+const PROJECT_SELECTOR_MAX_LENGTH = 250;
+// kangentic_list_worktrees carries its own 285-character `project` text, so the
+// per-tool cap sits above it and below the old shared paragraph (about 370).
+const PER_TOOL_PROJECT_MAX_LENGTH = 300;
+// Measured when set: selector 217, sessionId 229 (was about 430), taskId 115
+// (was about 170), create_task 1687 (was about 2,900).
+const BROWSER_SESSION_MAX_LENGTH = 270;
+const BROWSER_TASK_MAX_LENGTH = 135;
+const CREATE_TASK_MAX_LENGTH = 2000;
+
 const fakeTaskCounter: TaskCounter = { tryReserve: () => true, limit: () => 100 };
 
 function configReader(enabled: boolean): () => ResolvedBrowserAutomationConfig {
@@ -113,6 +129,31 @@ async function listToolNames(
   await client.close();
   await server.close();
   return tools.map((tool) => tool.name);
+}
+
+/** Build a configured server and read its full advertised tool definitions. */
+async function listTools(browserEnabled: boolean) {
+  const server = buildConfiguredMcpServer(
+    makeResolver(),
+    fakeTaskCounter,
+    configReader(browserEnabled),
+    undefined,
+    { projectId: 'p1' },
+  );
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'guard', version: '1.0.0' });
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  const { tools } = await client.listTools();
+  await client.close();
+  await server.close();
+  return tools;
+}
+
+/** The description of one input property on a registered tool, or undefined when it has none. */
+function propertyDescription(tool: { inputSchema: { properties?: unknown } }, property: string): string | undefined {
+  const properties = (tool.inputSchema.properties ?? {}) as Record<string, { description?: string } | undefined>;
+  return properties[property]?.description;
 }
 
 /** A minimal, valid SteeringToolDependencies stub - only the shape matters for gating. */
@@ -166,6 +207,44 @@ describe('project-selector description dedup', () => {
     const instructions = buildServerInstructions(makeResolver());
     expect(instructions).toContain('PROJECT ROUTING RULE');
     expect(instructions).toContain("X's backlog");
+  });
+});
+
+describe('per-tool description weight', () => {
+  // Agents whose CLI loads every tool schema pay each repeated description once
+  // per tool, so these ceilings sit just above the trimmed text and below the
+  // text it replaced. They are length caps, not prose snapshots.
+  it('keeps the `project` description short on every registered tool that takes one', async () => {
+    const tools = await listTools(true);
+    const withProject = tools.filter((tool) => propertyDescription(tool, 'project') !== undefined);
+    expect(withProject.length).toBeGreaterThan(20);
+    for (const tool of withProject) {
+      const description = propertyDescription(tool, 'project') ?? '';
+      expect(description.length, `${tool.name} project description`).toBeLessThan(PER_TOOL_PROJECT_MAX_LENGTH);
+    }
+    // The shared text itself stays tight, since 61 tools repeat it.
+    expect(PROJECT_SELECTOR_DESCRIPTION.length).toBeLessThan(PROJECT_SELECTOR_MAX_LENGTH);
+  });
+
+  it('keeps the sessionId and taskId descriptions short on every kangentic_browser_* tool', async () => {
+    const tools = (await listTools(true)).filter((tool) => tool.name.startsWith('kangentic_browser_'));
+    const withSession = tools.filter((tool) => propertyDescription(tool, 'sessionId') !== undefined);
+    const withTask = tools.filter((tool) => propertyDescription(tool, 'taskId') !== undefined);
+    expect(withSession.length).toBeGreaterThan(10);
+    expect(withTask.length).toBeGreaterThan(10);
+    for (const tool of withSession) {
+      expect((propertyDescription(tool, 'sessionId') ?? '').length, `${tool.name} sessionId`).toBeLessThan(BROWSER_SESSION_MAX_LENGTH);
+    }
+    for (const tool of withTask) {
+      expect((propertyDescription(tool, 'taskId') ?? '').length, `${tool.name} taskId`).toBeLessThan(BROWSER_TASK_MAX_LENGTH);
+    }
+  });
+
+  it('keeps the kangentic_create_task description well under its untrimmed size', async () => {
+    const tools = await listTools(false);
+    const createTask = tools.find((tool) => tool.name === 'kangentic_create_task');
+    expect(createTask).toBeDefined();
+    expect((createTask?.description ?? '').length).toBeLessThan(CREATE_TASK_MAX_LENGTH);
   });
 });
 

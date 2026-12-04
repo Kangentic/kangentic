@@ -90,9 +90,9 @@ import { BROWSER_PANE_OPEN_PURPOSES, BROWSER_PANE_REASON_MAX_LENGTH } from '../.
  */
 
 const SESSION_DESC =
-  'Optional browser surface handle (pane_… or lane_…) from kangentic_browser_open_pane or kangentic_browser_list_panes. A handle names exactly one tab for its lifetime; if that tab is gone the call fails with surface-gone and names your current surface. Must be in your own project. Omit to use your own one surface, your task\'s or your Command Terminal\'s (its visible pane, or the offscreen form of it). This is NOT a Kangentic agent session id.';
+  'Surface handle (pane_… or lane_…) from kangentic_browser_open_pane or kangentic_browser_list_panes, in your own project. It names one tab; a gone tab fails with surface-gone. Omit to use your own surface. Not an agent session id.';
 const TASK_DESC =
-  "Optional Kangentic taskId whose Browser surface to target. An alternative to sessionId, and must likewise be a task in your own project. Omit both to use your own surface.";
+  'A taskId in your own project whose Browser surface to target, instead of sessionId. Omit both for your own surface.';
 
 const TARGET_SHAPE = {
   sessionId: z.string().optional().describe(SESSION_DESC),
