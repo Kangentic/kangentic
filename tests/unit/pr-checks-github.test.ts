@@ -172,7 +172,9 @@ describe('gitHubPRConnector.fetchCheckLog over a real failed job log', () => {
 
   it('reads the job named in the check url and returns the output ending at the last error line, columns stripped', async () => {
     const tail = await gitHubPRConnector.fetchCheckLog!('/repo', 784, actionsCheck, 6_000);
-    expect(state.calls.map((call) => call.args)).toEqual([['run', 'view', '--job', LOG_JOB_ID, '--log-failed']]);
+    expect(state.calls.map((call) => call.args)).toEqual([
+      ['run', 'view', '--repo=github.com/Kangentic/kangentic', '--job', LOG_JOB_ID, '--log-failed'],
+    ]);
     expect(tail).not.toBeNull();
     expect(tail!.length).toBeLessThanOrEqual(6_000);
     expect(tail!.endsWith('##[error]Process completed with exit code 1.')).toBe(true);

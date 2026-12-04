@@ -6,7 +6,7 @@
 
 ## Connectors
 
-* [GitHub connector](github.md) - How the gh-based connector detects PR URLs, maps state and merge readiness (mergeStateStatus, the check rollup classes, required checks not yet reported, the viewer's merge-bypass probe), filters commit-tier candidates, caps gh at three concurrent calls, and treats a repo mismatch as unavailable.
+* [GitHub connector](github.md) - How the gh-based connector detects PR URLs, maps state and merge readiness (mergeStateStatus, the check rollup classes, required checks not yet reported, the viewer's merge-bypass probe), filters commit-tier candidates, caps gh at three concurrent calls, names the repository with --repo from the git remotes, and treats a repo mismatch or a folder that is not a git repository as unavailable.
 * [Azure DevOps connector](azure-devops.md) - How the az-based connector parses Azure remotes, resolves by branch, number and the pullrequestquery commit tier that sees completed PRs only, builds the PR URL, folds mergeStatus and branch-policy evaluations into readiness, contains policy-fetch failures, and caps az at two concurrent calls.
 
 ## Linking and refresh

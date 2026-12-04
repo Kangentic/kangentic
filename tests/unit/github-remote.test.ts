@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildGitHubCommitWebUrl, firstGitHubRemote, parseGitHubRemote } from '../../src/main/pr/adapters/github/github-remote';
+import { buildGitHubCommitWebUrl, firstGitHubRemote, githubRepositorySpec, parseGitHubRemote } from '../../src/main/pr/adapters/github/github-remote';
 import { buildAzureCommitWebUrl, parseAzureRemote } from '../../src/main/pr/adapters/azure-devops/azure-remote';
 
 const SHA = 'f4657fd6cf9f208ad2fe4e4bc9fae99f0edfca55';
@@ -39,6 +39,13 @@ describe('parseGitHubRemote', () => {
   it('firstGitHubRemote skips the remotes that are not GitHub\'s', () => {
     expect(firstGitHubRemote(['https://gitlab.com/group/project.git', 'git@github.com:owner/repo.git'])).toEqual({ host: 'github.com', owner: 'owner', repo: 'repo' });
     expect(firstGitHubRemote([])).toBeNull();
+  });
+
+  it('githubRepositorySpec is the [HOST/]OWNER/REPO value gh --repo takes', () => {
+    expect(githubRepositorySpec({ host: 'github.com', owner: 'owner', repo: 'repo' }))
+      .toBe('github.com/owner/repo');
+    expect(githubRepositorySpec({ host: 'github.mycorp.com', owner: 'team', repo: 'service' }))
+      .toBe('github.mycorp.com/team/service');
   });
 });
 
