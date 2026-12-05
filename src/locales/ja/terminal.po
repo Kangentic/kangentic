@@ -221,11 +221,6 @@ msgstr "モデル完了"
 msgid "Newer match"
 msgstr "新しい一致"
 
-#: src/renderer/components/terminal/TerminalPanel.tsx
-#, fuzzy
-msgid "No active sessions. Drag a task into a column that starts an agent."
-msgstr "アクティブなセッションはありません。エージェントを開始する列にタスクをドラッグしてください。"
-
 #: src/renderer/components/terminal/ActivityLog.tsx
 #, fuzzy
 msgid "No activity yet for {filteredLabel}..."

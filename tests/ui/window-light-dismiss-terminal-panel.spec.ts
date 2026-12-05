@@ -16,11 +16,9 @@
  * `TerminalPanel.tsx` and `useClickOutsideToClose.ts` for why each is kept; do not
  * re-derive xterm's cursor CSS here.
  *
- * Test A: the empty panel dismisses. This passes because EVERYTHING in the shell
- * dismisses now, not because of any per-state marking on the panel. (It predates
- * the inversion, when the panel opted into being a dismiss surface only while no
- * live pane was mounted, via a `hasLiveTerminal` conditional that no longer
- * exists. Same outcome, different reason.)
+ * Test A: with no session the panel takes no height (#1353), so there is no empty
+ * panel to click: that space belongs to the board, which dismisses like the rest of
+ * the shell.
  * Test B: a mounted live terminal pane must never dismiss. This is the
  * load-bearing guard for both exclusions above.
  * Test B2: the ContextBar below the pane - a SIBLING, not a child, so the pane
@@ -114,7 +112,7 @@ async function dispatchCleanClickOn(page: Page, selector: string): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
-// Test A: empty terminal panel light-dismisses
+// Test A: with no session the panel takes no height
 // ---------------------------------------------------------------------------
 
 const EMPTY_PROJECT_ID = `proj-term-empty-dismiss-${RUN_SUFFIX}`;
@@ -169,42 +167,22 @@ function buildEmptyPanelPreConfig(): string {
   `;
 }
 
-test('empty terminal panel dead space light-dismisses the open task-detail window', async () => {
-  const { browser, page } = await launchWithState(buildEmptyPanelPreConfig());
-  try {
-    await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-    await setPolicy(page, 'single');
-
-    await openWindow(page, 'Empty Panel Task');
-    await pollWindowCount(page, 1);
-
-    // No running sessions anywhere -> the panel shows its empty state.
-    await page.locator('[data-testid="terminal-panel-empty"]').waitFor({ state: 'visible', timeout: 5000 });
-
-    // Dismisses because the panel is ordinary shell inside AppLayout's
-    // `data-dismiss-layer="board"` subtree, and nothing here is excluded - NOT because the
-    // panel opts into being a dismiss surface in this particular state.
-    await dispatchCleanClickOn(page, '[data-testid="terminal-panel-empty"]');
-    await pollWindowCount(page, 0);
-  } finally {
-    await browser.close();
-  }
-});
-
-test('empty terminal panel folds to its strip and still shows the hint', async () => {
-  // With no session in the project, the panel is the 36px strip with the
-  // "drag a task into a column" hint and no drag edge, so the board gets the
-  // height back (#1251, 4B). The same seed as the dismiss case above.
+test('with no session the panel takes no height and has no drag edge', async () => {
+  // With no session in the project, the panel has nothing to render: no tabs, no expand
+  // control, and no hint, so the board takes its height (#1353). With no surface there is no
+  // panel dead space to light-dismiss from either; that space is the board's now.
   const { browser, page } = await launchWithState(buildEmptyPanelPreConfig());
   try {
     await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
     const empty = page.locator('[data-testid="terminal-panel-empty"]');
-    await expect(empty).toBeVisible({ timeout: 5000 });
+    await expect(empty).toBeAttached({ timeout: 5000 });
     await expect(empty).toHaveAttribute('data-state', 'no-sessions');
-    await expect(page.locator('[data-testid="terminal-panel-container"]')).toHaveAttribute('data-collapsed', 'true');
-    await expect.poll(() => page.locator('[data-testid="terminal-panel-container"]').evaluate(
-      (element) => Math.round(element.getBoundingClientRect().height),
-    )).toBe(36);
+    await expect(empty).toHaveText('');
+    const container = page.locator('[data-testid="terminal-panel-container"]');
+    await expect(container).toHaveAttribute('data-collapsed', 'true');
+    await expect.poll(() => container.evaluate(
+      (element) => element.getBoundingClientRect().height,
+    )).toBeLessThan(1);
     await expect(page.locator('[data-testid="terminal-resize-handle"]')).toHaveCount(0);
   } finally {
     await browser.close();

@@ -46,7 +46,7 @@ import { WindowLayer, isWindowDormant, useWindowStore } from '../../window-manag
 import { useSidebarResize } from '../../hooks/useSidebarResize';
 import { useElementHeight } from '../../hooks/useElementHeight';
 import { useTerminalResize, COLLAPSED_HEIGHT } from '../../hooks/useTerminalResize';
-import { resolveTerminalForceCollapse } from '../../utils/terminal-force-collapse';
+import { forceCollapseTakesNoHeight, resolveTerminalForceCollapse } from '../../utils/terminal-force-collapse';
 import { derivePanelSessions } from '../../utils/panel-sessions';
 import { useCommandBar } from '../../hooks/useCommandBar';
 import { useSearchPalette } from '../../hooks/useSearchPalette';
@@ -171,9 +171,10 @@ export function AppLayout() {
       currentProjectId,
     });
   });
-  // The one collapse with nothing to render: every session's terminal is in a detail window,
-  // so the panel has no tab bar and no expand control, and its container takes no height.
-  const everyPanelSessionDetached = terminalForceCollapse === 'every-session-detached';
+  // The collapses with nothing to render: every session's terminal is in a detail window, or the
+  // project has no session at all. The panel has no tab bar and no expand control, so its
+  // container takes no height.
+  const panelTakesNoHeight = forceCollapseTakesNoHeight(terminalForceCollapse);
   // Releasing that arm is a restore step, not a user action. A project whose restored
   // detail windows leave OTHER sessions behind now ends up expanded rather than
   // collapsed, so without this the panel would slide open a second or two after
@@ -184,7 +185,7 @@ export function AppLayout() {
     (s) => s.pendingDetailWindowsProjectId !== null && s.pendingDetailWindowsProjectId === currentProjectId,
   );
   // The first session list is a restore step too. Before it lands every project reads as
-  // having no session ('no-sessions', the strip), so a project with running agents would
+  // having no session ('no-sessions', no height), so a project with running agents would
   // slide open when the list arrives after the switch's snap window. The key changes in the
   // commit that applies the list, so the panel snaps to its height instead.
   const sessionsHydrated = useSessionStore((s) => s.sessionsHydrated);
@@ -209,12 +210,12 @@ export function AppLayout() {
     terminalForceCollapsed,
     `${currentProjectId ?? 'none'}:${detailWindowRestorePending ? 'restoring' : 'settled'}:${sessionsHydrated ? 'listed' : 'unlisted'}`,
   );
-  // With every session detached the panel renders nothing, so its container takes no height
-  // instead of a blank strip. It stays mounted, so closing the window animates it back up from
-  // 0. A user collapse keeps the strip, which carries the tabs and the expand control. The 0
-  // never applies to an expanded panel, because the same `terminalForceCollapse` value that
-  // gives it also collapses the panel.
-  const terminalPanelHeight = everyPanelSessionDetached
+  // With every session detached, or no session at all, the panel renders nothing, so its
+  // container takes no height instead of a blank strip. It stays mounted, so closing the window or
+  // starting the first agent animates it up from 0. A user collapse keeps the strip, which
+  // carries the tabs and the expand control. The 0 never applies to an expanded panel, because the
+  // same `terminalForceCollapse` value that gives it also collapses the panel.
+  const terminalPanelHeight = panelTakesNoHeight
     ? 0
     : terminal.collapsed ? COLLAPSED_HEIGHT : terminal.height;
   const commandBar = useCommandBar();
@@ -368,7 +369,7 @@ export function AppLayout() {
       : useKnowledgeGraphStore.getState().toggle(currentProject?.id ?? null)
   ));
   useKeybinding('view.toggleSidebar', () => sidebar.toggle());
-  // With no session the strip has no toggle to show, so the shortcut would flip only the saved
+  // With no session the panel is not on screen, so the shortcut would flip only the saved
   // collapse, out of sight, and the project's first agent would then open folded.
   useKeybinding('view.toggleTerminalPanel', () => terminal.onToggleCollapse(), {
     enabled: terminalForceCollapse !== 'no-sessions',
@@ -714,7 +715,7 @@ export function AppLayout() {
                       )}
 
                       {/* Terminal panel, at `terminalPanelHeight` (0 with every session
-                          detached, see there). */}
+                          detached or no session at all, see there). */}
                       <div
                         ref={terminalPanelContainerRef}
                         data-testid="terminal-panel-container"

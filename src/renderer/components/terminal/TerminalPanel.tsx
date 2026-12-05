@@ -138,21 +138,16 @@ export function TerminalPanel({ collapsed = false, showContent = true, onToggleC
   );
 
   if (visibleSessions.length === 0) {
-    // Two different nothings. With no sessions at all, the hint is the only place a
-    // new user is told how to start an agent, so it stays, and AppLayout folds the
-    // panel to its strip ('no-sessions'), which is all the hint needs. When every session is
-    // detached to a detail window the panel is force-collapsed and takes no height
-    // (AppLayout sizes the container to 0, see `isEveryPanelSessionDetached`), and that
-    // hint would be a lie - those agents are running, just somewhere else - so this
-    // stays blank.
+    // Two nothings, both blank: no session in the project, or every session detached to a
+    // detail window. AppLayout sizes the container to 0 for either (`forceCollapseTakesNoHeight`),
+    // so the board takes the height. The welcome checklist, not this panel, teaches a new user
+    // how to start an agent (#1353). `data-state` says which nothing holds, for tests.
     return (
       <div
         data-testid="terminal-panel-empty"
         data-state={everyPanelSessionDetached ? 'detached' : 'no-sessions'}
-        className="h-full bg-surface flex items-center justify-center text-fg-disabled text-sm"
-      >
-        {everyPanelSessionDetached ? null : <Trans>No active sessions. Drag a task into a column that starts an agent.</Trans>}
-      </div>
+        className="h-full bg-surface"
+      />
     );
   }
 

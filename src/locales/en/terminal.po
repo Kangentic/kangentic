@@ -179,10 +179,6 @@ msgstr "Model done"
 msgid "Newer match"
 msgstr "Newer match"
 
-#: src/renderer/components/terminal/TerminalPanel.tsx
-msgid "No active sessions. Drag a task into a column that starts an agent."
-msgstr "No active sessions. Drag a task into a column that starts an agent."
-
 #: src/renderer/components/terminal/ActivityLog.tsx
 msgid "No activity yet for {filteredLabel}..."
 msgstr "No activity yet for {filteredLabel}..."

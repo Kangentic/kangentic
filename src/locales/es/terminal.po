@@ -221,11 +221,6 @@ msgstr "Modelo terminado"
 msgid "Newer match"
 msgstr "Coincidencia más reciente"
 
-#: src/renderer/components/terminal/TerminalPanel.tsx
-#, fuzzy
-msgid "No active sessions. Drag a task into a column that starts an agent."
-msgstr "No hay sesiones activas. Arrastre una tarea a una columna que inicie un agente."
-
 #: src/renderer/components/terminal/ActivityLog.tsx
 #, fuzzy
 msgid "No activity yet for {filteredLabel}..."

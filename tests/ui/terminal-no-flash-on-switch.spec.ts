@@ -99,7 +99,7 @@ const preConfigScript = `
     });
 
     // A running session in A gives the panel a tab, so only the restore arm decides whether
-    // it collapses. With no session at all, the panel holds itself at its strip ('no-sessions').
+    // it collapses. With no session at all, the panel holds itself at zero height ('no-sessions').
     state.sessions.push({
       id: '${SESSION_A_ID}',
       taskId: '${TASK_A_ID}',
@@ -320,9 +320,9 @@ test.describe('terminal panel - no flash on project switch', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The no-session hold and the first session list (#1251, 4B).
+// The no-session hold and the first session list (#1353).
 //
-// With no running session in the project shown, the panel holds itself at its 36px strip
+// With no running session in the project shown, the panel holds itself at zero height
 // WITHOUT writing the user's own collapse or saved height, and the toggle shortcut does
 // nothing. Before the first session list lands every project reads as sessionless, so the
 // list's arrival must SNAP the panel to its height rather than slide it open.
@@ -332,8 +332,8 @@ const HOLD_PROJECT_ID = 'proj-hold';
 const HOLD_TASK_ID = 'task-hold';
 const HOLD_SESSION_ID = 'sess-hold';
 const SAVED_PANEL_HEIGHT = 320;
-// Playwright runs the strip and the saved height through layout, so a few pixels of slack
-// covers rounding and the content-column clamp without hiding a wrong height (36 vs 320).
+// Playwright runs the saved height through layout, so a few pixels of slack covers rounding
+// and the content-column clamp without hiding a wrong height (0 vs 320).
 const HEIGHT_TOLERANCE_PX = 6;
 
 interface HoldOptions {
@@ -342,6 +342,9 @@ interface HoldOptions {
   /** Delay, in ms, the mock adds to `sessions.list()`; 0 leaves it untouched. */
   holdSessionListMs: number;
 }
+
+// The collapsed strip's height (`COLLAPSED_HEIGHT` in AppLayout).
+const COLLAPSED_STRIP_HEIGHT = 36;
 
 function holdSessionRow(): string {
   return `{
@@ -453,7 +456,9 @@ async function launchHold(options: HoldOptions): Promise<{ browser: Browser; pag
   await gotoVite(page, VITE_URL);
   await page.waitForLoadState('load');
   await page.waitForSelector('text=Kangentic', { timeout: 15000 });
-  await page.locator('[data-testid="terminal-panel-container"]').waitFor({ state: 'visible', timeout: 15000 });
+  // Attached, not visible: with no session the container is 0 tall, which Playwright never
+  // counts as visible.
+  await page.locator('[data-testid="terminal-panel-container"]').waitFor({ state: 'attached', timeout: 15000 });
   return { browser, page };
 }
 
@@ -476,10 +481,10 @@ test.describe('terminal panel - no-session hold', () => {
     try {
       const container = page.locator('[data-testid="terminal-panel-container"]');
 
-      await test.step('no session: the panel holds at its strip', async () => {
+      await test.step('no session: the panel takes no height', async () => {
         await expect(container).toHaveAttribute('data-collapsed', 'true');
         await expect(page.locator('[data-testid="terminal-panel-empty"]')).toHaveAttribute('data-state', 'no-sessions');
-        await expect.poll(() => panelHeight(page)).toBeCloseTo(36, -1);
+        await expect.poll(() => panelHeight(page)).toBe(0);
         await expect(page.locator('[data-testid="terminal-resize-handle"]')).toHaveCount(0);
       });
 
@@ -528,6 +533,65 @@ test.describe('terminal panel - no-session hold', () => {
     }
   });
 
+  test('the user\'s own collapse survives the no-session hold: the next session opens the 36px strip, not the saved height', async () => {
+    // The user collapses with a session running (the one write this test expects), the session
+    // ends, and a new one starts. The hold must give the strip back, still collapsed.
+    const { browser, page } = await launchHold({ withSession: true, holdSessionListMs: 0 });
+    try {
+      const container = page.locator('[data-testid="terminal-panel-container"]');
+      let collapseWrites: unknown[] = [];
+      const sessionRow = {
+        id: HOLD_SESSION_ID,
+        taskId: HOLD_TASK_ID,
+        projectId: HOLD_PROJECT_ID,
+        pid: 7001,
+        status: 'running',
+        shell: 'bash',
+        cwd: `/mock/${HOLD_PROJECT_ID}`,
+        startedAt: new Date().toISOString(),
+        exitCode: null,
+      };
+
+      await test.step('the user collapses the panel while a session runs', async () => {
+        await expect(container).toHaveAttribute('data-collapsed', 'false', { timeout: 10000 });
+        await page.locator('body').click({ position: { x: 5, y: 5 } });
+        await page.keyboard.press('ControlOrMeta+Shift+J');
+        await expect(container).toHaveAttribute('data-collapsed', 'true');
+        await expect.poll(async () => (await userPanelWrites(page)).length).toBeGreaterThan(0);
+        // The toggle's updater may run twice under StrictMode, so count the writes instead of pinning one.
+        collapseWrites = await userPanelWrites(page);
+        for (const write of collapseWrites) expect(write).toEqual({ terminal: { panelCollapsed: true } });
+        await expect
+          .poll(async () => Math.abs((await panelHeight(page)) - COLLAPSED_STRIP_HEIGHT), { timeout: 5000 })
+          .toBeLessThanOrEqual(HEIGHT_TOLERANCE_PX);
+      });
+
+      await test.step('the last session goes: the panel takes no height, not the strip', async () => {
+        await page.evaluate((row) => {
+          (window as unknown as { __mockFireRemoved: (id: string, session: object, projectId: string) => void })
+            .__mockFireRemoved(row.id, row, row.projectId);
+        }, sessionRow);
+        await expect(page.locator('[data-testid="terminal-panel-empty"]')).toHaveAttribute('data-state', 'no-sessions');
+        await expect.poll(() => panelHeight(page), { timeout: 5000 }).toBe(0);
+      });
+
+      await test.step('the next session opens the strip, still collapsed, and nothing is rewritten', async () => {
+        await page.evaluate((row) => {
+          (window as unknown as { __mockFireStatus: (id: string, session: object) => void })
+            .__mockFireStatus(row.id, row);
+        }, sessionRow);
+        await expect
+          .poll(async () => Math.abs((await panelHeight(page)) - COLLAPSED_STRIP_HEIGHT), { timeout: 5000 })
+          .toBeLessThanOrEqual(HEIGHT_TOLERANCE_PX);
+        await expect(container).toHaveAttribute('data-collapsed', 'true');
+        // Only the user's own collapse: the hold wrote neither a collapse nor a height.
+        expect(await userPanelWrites(page)).toEqual(collapseWrites);
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('a slow first session list snaps the panel open instead of sliding it', async () => {
     const { browser, page } = await launchHold({ withSession: true, holdSessionListMs: 900 });
     try {
@@ -542,8 +606,8 @@ test.describe('terminal panel - no-session hold', () => {
       const heightsSeen = await page.evaluate(
         () => (window as unknown as { __panelHeightsSeen: number[] }).__panelHeightsSeen,
       );
-      // Non-vacuous: the panel really was at its strip before the list landed.
-      expect(heightsSeen[0]).toBeLessThanOrEqual(40);
+      // Non-vacuous: the panel really was held at zero height before the list landed.
+      expect(heightsSeen[0]).toBeLessThanOrEqual(1);
       expect(heightsSeen.at(-1)).toBeGreaterThanOrEqual(SAVED_PANEL_HEIGHT - HEIGHT_TOLERANCE_PX);
       // And no height transition ever ran on the way up.
       const transitions = await page.evaluate(

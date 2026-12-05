@@ -221,11 +221,6 @@ msgstr "Модель завершила работу"
 msgid "Newer match"
 msgstr "Следующее совпадение"
 
-#: src/renderer/components/terminal/TerminalPanel.tsx
-#, fuzzy
-msgid "No active sessions. Drag a task into a column that starts an agent."
-msgstr "Нет активных сеансов. Перетащите задачу в столбец, который запускает агента."
-
 #: src/renderer/components/terminal/ActivityLog.tsx
 #, fuzzy
 msgid "No activity yet for {filteredLabel}..."
