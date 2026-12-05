@@ -48,6 +48,8 @@ function plannedTask(title: string) {
     column: 'To Do',
     board: null,
     route: ['Planning', 'Executing'],
+    wait: [],
+    boardWait: [],
     waitsFor: [],
     place: 'planned',
     runSettings: {
