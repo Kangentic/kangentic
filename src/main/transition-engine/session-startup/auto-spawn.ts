@@ -19,7 +19,7 @@ import { withTaskLock } from '../../ipc/task-lifecycle-lock';
 import { orderByColumnEntry } from '../column-capacity';
 import { isMoveInFlight } from '../../ipc/handlers/task-move-controllers';
 import { isResumeInFlight } from '../../ipc/handlers/session-resume-controllers';
-import { isTaskWorkflowPaused } from '../../workflows/workflow-home';
+import { isTaskHeldByWorkflowPause } from '../../workflows/workflow-home';
 import { applyProfileToLane, findTaskProfile } from '../column-strategy';
 import { resolveIsolatedSwimlaneId } from '../session-isolation';
 import { prepareAgentSpawn, type PreparedSpawn } from './prepare-spawn';
@@ -154,8 +154,10 @@ async function handOffFirstAgents(
  *
  * - A task a board path is working on (`boardSpawnInFlight`). Its own spawn
  *   follows, in its worktree and with its prompt.
- * - A task in a paused workflow (`isTaskWorkflowPaused`). A paused workflow
- *   starts nothing by itself; its Resume starts the agent. A session a person
+ * - A task in a paused workflow (`isTaskHeldByWorkflowPause`). A paused workflow
+ *   starts nothing by itself; its Resume starts the agent. A task a person
+ *   reopened out of Done is not held: the reopen's pause leaves its agent
+ *   working, so it starts here as any task would. A session a person
  *   resumed during the pause, running at quit, is restored by the resume pass,
  *   and one a pty host crash took is brought back by the `lostScope` pass,
  *   which does not skip it.
@@ -266,7 +268,7 @@ export async function autoSpawnTasks(
       }
       // Not in a pty-host-loss pass: that one brings back agents that were
       // running, and in a paused workflow those are agents a person resumed.
-      if (!lostScope && isTaskWorkflowPaused(task, projectId)) {
+      if (!lostScope && isTaskHeldByWorkflowPause(task, projectId)) {
         console.log(`[AUTO_SPAWN] Skipped task ${task.id}: its workflow is paused, and the workflow's Resume starts its agent`);
         continue;
       }

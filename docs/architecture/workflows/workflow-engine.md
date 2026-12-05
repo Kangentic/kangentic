@@ -533,8 +533,10 @@ src/main/workflows/
     own agent) passed the lock under a running workflow. Its Phase 3 skips the spawn when that
     workflow paused during the unlocked Phase 2. The card stays where it landed, and Resume brings
     its agent back there.
-  - The startup auto-spawn pass skips a paused workflow's tasks (`isTaskWorkflowPaused`), except in
-    a pty-host-loss pass (`lostScope`), which brings back agents a person had resumed.
+  - The startup auto-spawn pass skips a paused workflow's tasks (`isTaskHeldByWorkflowPause`), except in
+    a pty-host-loss pass (`lostScope`), which brings back agents a person had resumed. A task listed
+    in `reopened_tasks` is not skipped: the reopen's pause leaves its agent working, so a restart
+    starts it as it would any task.
 
   Hands, the `automation` and `auto-move` origins and the task's own agent still pass the lock. A
   card a person works during a pause is an ordinary card and may run on through its board (decided

@@ -384,12 +384,14 @@ msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are
 msgstr "{taskCount, plural, one {# görev tekrar panoda.} other {# görev tekrar panoda.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, one {{taskLabels} görevi Tamamlandı sütununa taşındığında otomatik olarak devam eder.} other {{taskLabels} görevleri Tamamlandı sütununa taşındığında otomatik olarak devam eder.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {Task {taskLabels} was moved to Done.} other {Tasks {taskLabels} were moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, one {{taskLabels} görevi Tamamlandı sütununa taşındı.} other {{taskLabels} görevleri Tamamlandı sütununa taşındı.}}"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -2169,16 +2171,19 @@ msgid "Workflow complete: {workflowTitle}"
 msgstr "İş akışı tamamlandı: {workflowTitle}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow paused"
-msgstr ""
+msgstr "İş akışı duraklatıldı"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow resumed"
-msgstr ""
+msgstr "İş akışı devam ettirildi"
 
 #: src/renderer/utils/workflow-refusal.ts
+#, fuzzy
 msgid "Workflow running"
-msgstr ""
+msgstr "İş akışı çalışıyor"
 
 #: src/renderer/App.tsx
 #, fuzzy

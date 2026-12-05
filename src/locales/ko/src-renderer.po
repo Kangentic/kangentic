@@ -384,12 +384,14 @@ msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are
 msgstr "{taskCount, plural, other {작업 #개가 보드로 돌아왔습니다.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, other {작업 {taskLabels}이(가) 완료 열로 이동되면 자동으로 재개됩니다.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {Task {taskLabels} was moved to Done.} other {Tasks {taskLabels} were moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, other {작업 {taskLabels}이(가) 완료 열로 이동되었습니다.}}"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -2169,16 +2171,19 @@ msgid "Workflow complete: {workflowTitle}"
 msgstr "워크플로 완료: {workflowTitle}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow paused"
-msgstr ""
+msgstr "워크플로 일시 중지됨"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow resumed"
-msgstr ""
+msgstr "워크플로 재개됨"
 
 #: src/renderer/utils/workflow-refusal.ts
+#, fuzzy
 msgid "Workflow running"
-msgstr ""
+msgstr "워크플로 실행 중"
 
 #: src/renderer/App.tsx
 #, fuzzy

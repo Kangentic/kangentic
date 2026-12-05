@@ -83,8 +83,9 @@ msgid "{label} is in {workflowTitle}, which is paused. Resume it to move its tas
 msgstr "{label} gehört zu {workflowTitle}, und dieser Workflow ist pausiert. Setzen Sie ihn fort, um seine Aufgaben zu verschieben."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is in {workflowTitle}. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo."
-msgstr ""
+msgstr "{label} gehört zu {workflowTitle}. Um die Aufgabe zurück nach To Do zu senden und ihre Verknüpfungen zu behalten, pausieren Sie den Workflow und rufen Sie kangentic_send_workflow_task_to_todo auf."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -967,8 +968,9 @@ msgid "Paste text or an image into the terminal (Ctrl+Shift+V also pastes)."
 msgstr "Text oder Bild in das Terminal einfügen (Strg+Umschalt+V fügt ebenfalls ein)."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Pause the workflow to move tasks."
-msgstr ""
+msgstr "Pausieren Sie den Workflow, um Aufgaben zu verschieben."
 
 #: src/shared/workflow-waiting.ts
 #, fuzzy

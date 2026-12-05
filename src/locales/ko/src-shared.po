@@ -83,8 +83,9 @@ msgid "{label} is in {workflowTitle}, which is paused. Resume it to move its tas
 msgstr "{label}이(가) 속한 {workflowTitle}이(가) 일시 중지되었습니다. 작업을 이동하려면 다시 시작하세요."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{label} is in {workflowTitle}. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo."
-msgstr ""
+msgstr "{label}은(는) {workflowTitle}에 속해 있습니다. 링크를 유지한 채 할 일로 되돌리려면 워크플로를 일시 중지하고 kangentic_send_workflow_task_to_todo를 호출하세요."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -967,8 +968,9 @@ msgid "Paste text or an image into the terminal (Ctrl+Shift+V also pastes)."
 msgstr "터미널에 텍스트나 이미지를 붙여넣습니다(Ctrl+Shift+V로도 붙여넣기 가능)."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Pause the workflow to move tasks."
-msgstr ""
+msgstr "작업을 이동하려면 워크플로를 일시 중지하세요."
 
 #: src/shared/workflow-waiting.ts
 #, fuzzy

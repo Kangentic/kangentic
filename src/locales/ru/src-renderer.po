@@ -384,12 +384,14 @@ msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are
 msgstr "{taskCount, plural, one {# задача снова на доске.} few {# задачи снова на доске.} many {# задач снова на доске.} other {# задачи снова на доске.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, one {Процесс возобновится автоматически, когда задача {taskLabels} будет перемещена в столбец «Готово».} few {Процесс возобновится автоматически, когда задачи {taskLabels} будут перемещены в столбец «Готово».} many {Процесс возобновится автоматически, когда задачи {taskLabels} будут перемещены в столбец «Готово».} other {Процесс возобновится автоматически, когда задачи {taskLabels} будут перемещены в столбец «Готово».}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {Task {taskLabels} was moved to Done.} other {Tasks {taskLabels} were moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, one {Задача {taskLabels} перемещена в столбец «Готово».} few {Задачи {taskLabels} перемещены в столбец «Готово».} many {Задачи {taskLabels} перемещены в столбец «Готово».} other {Задачи {taskLabels} перемещены в столбец «Готово».}}"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -2169,16 +2171,19 @@ msgid "Workflow complete: {workflowTitle}"
 msgstr "Рабочий процесс завершён: {workflowTitle}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow paused"
-msgstr ""
+msgstr "Рабочий процесс приостановлен"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow resumed"
-msgstr ""
+msgstr "Рабочий процесс возобновлён"
 
 #: src/renderer/utils/workflow-refusal.ts
+#, fuzzy
 msgid "Workflow running"
-msgstr ""
+msgstr "Рабочий процесс выполняется"
 
 #: src/renderer/App.tsx
 #, fuzzy
