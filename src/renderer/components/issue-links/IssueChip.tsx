@@ -6,10 +6,10 @@ import { useLinkOpener } from '../../hooks/useLinkOpener';
 import { HeaderActionButton } from '../HeaderActionButton';
 import { LinkListMenu, type LinkListEditItem, type LinkListItem } from '../LinkListMenu';
 import { Pill } from '../Pill';
-import { StackedPill } from '../StackedPill';
+import { StackChevron } from '../StackChevron';
 import { Tooltip } from '../Tooltip';
 import { ArtifactPlatformLogo } from '../VendorMark';
-import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SHEET_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-classes';
+import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-classes';
 import type { IssueTracker } from '../../../shared/issue-reference';
 import type { Task, TaskIssueLink } from '../../../shared/types';
 
@@ -173,37 +173,36 @@ export function IssueChip({ task, variant, onEdit, testId }: IssueChipProps) {
   }
 
   // The card (#1342): the tracker's mark and the first issue's title, drawn as
-  // the artifact pill draws its mark and name, on a stacked pill when there are
-  // more, with no count and no open icon. The id is in the tip and the label,
-  // not on the pill, so it never sits beside the card's own number. With no
-  // title yet (the lookup pending or failed) the pill shows the id. The pill
+  // the artifact pill draws its mark and name, then a chevron when there are
+  // more (#1349), with no count and no open icon. The id is in the tip and the
+  // label, not on the pill, so it never sits beside the card's own number. With
+  // no title yet (the lookup pending or failed) the pill shows the id. The pill
   // takes its share of the row, centered while the title fits.
   return (
     <span ref={anchorRef} className={CARD_SLOT_CLASS}>
-      <StackedPill stacked={!only} sheetClassName={CARD_SHEET_CLASS} className="flex-1">
-        <Tooltip
-          label={only ? issueTipLabel(only) : countLabel}
-          destination={only?.url}
-          rows={only ? opener.rows : undefined}
-          enabled={!menuOpen}
+      <Tooltip
+        label={only ? issueTipLabel(only) : countLabel}
+        destination={only?.url}
+        rows={only ? opener.rows : undefined}
+        enabled={!menuOpen}
+      >
+        <Pill
+          shape="square"
+          size="card"
+          onClick={handleClick}
+          aria-expanded={only ? undefined : menuOpen}
+          aria-haspopup={only ? undefined : 'menu'}
+          aria-label={only ? openLabel : countLabel}
+          className={`w-full min-w-0 whitespace-nowrap transition-colors ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
+          data-testid={testId}
+          data-issue-count={count}
+          data-issue-tracker={first.tracker}
         >
-          <Pill
-            shape="square"
-            size="card"
-            onClick={handleClick}
-            aria-expanded={only ? undefined : menuOpen}
-            aria-haspopup={only ? undefined : 'menu'}
-            aria-label={only ? openLabel : countLabel}
-            className={`w-full min-w-0 whitespace-nowrap transition-colors ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
-            data-testid={testId}
-            data-issue-count={count}
-            data-issue-tracker={first.tracker}
-          >
-            <ArtifactPlatformLogo platformId={first.tracker} size={13} />
-            <span className="min-w-0 truncate">{first.title || first.display_id}</span>
-          </Pill>
-        </Tooltip>
-      </StackedPill>
+          <ArtifactPlatformLogo platformId={first.tracker} size={13} />
+          <span className="min-w-0 truncate">{first.title || first.display_id}</span>
+          {!only && <StackChevron />}
+        </Pill>
+      </Tooltip>
       {menu}
     </span>
   );

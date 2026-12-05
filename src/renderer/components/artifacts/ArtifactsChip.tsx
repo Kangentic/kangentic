@@ -5,10 +5,10 @@ import { plural } from '@lingui/core/macro';
 import { useLinkOpener } from '../../hooks/useLinkOpener';
 import { HeaderActionButton } from '../HeaderActionButton';
 import { Pill } from '../Pill';
-import { StackedPill } from '../StackedPill';
+import { StackChevron } from '../StackChevron';
 import { Tooltip } from '../Tooltip';
 import { ArtifactPlatformLogo } from '../VendorMark';
-import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SHEET_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-classes';
+import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-classes';
 import { listArtifacts } from '../../../shared/task-artifacts';
 import type { Task } from '../../../shared/types';
 import { ArtifactsMenu } from './ArtifactsMenu';
@@ -120,36 +120,35 @@ export function ArtifactsChip({ task, variant, onEdit, testId }: ArtifactsChipPr
     );
   }
 
-  // The card (#1317): the first artifact's mark and name, on a
-  // stacked pill when there are more, with no count and no open icon. One
-  // artifact's tip names it and says what each click opens; a stack's tip says
-  // how many, and its click opens the menu. The pill centers a name that fits
-  // its share of the row and cuts one that does not at the right (#1342).
+  // The card (#1317): the first artifact's mark and name, then a chevron when
+  // there are more (#1349), with no count and no open icon. One artifact's tip
+  // names it and says what each click opens; a stack's tip says how many, and
+  // its click opens the menu. The pill centers a name that fits its share of
+  // the row and cuts one that does not at the right (#1342); the chevron stays.
   const first = items[0];
   return (
     <span ref={anchorRef} className={CARD_SLOT_CLASS}>
-      <StackedPill stacked={!only} sheetClassName={CARD_SHEET_CLASS} className="flex-1">
-        <Tooltip
-          label={only ? `${only.name}, ${only.tool}` : countLabel}
-          destination={only?.artifact.url}
-          rows={only ? opener.rows : undefined}
-          enabled={!menuOpen}
+      <Tooltip
+        label={only ? `${only.name}, ${only.tool}` : countLabel}
+        destination={only?.artifact.url}
+        rows={only ? opener.rows : undefined}
+        enabled={!menuOpen}
+      >
+        <Pill
+          shape="square"
+          size="card"
+          onClick={handleClick}
+          aria-expanded={only ? undefined : menuOpen}
+          aria-haspopup={only ? undefined : 'menu'}
+          className={`w-full min-w-0 transition-colors ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
+          data-testid={testId}
+          data-artifact-count={count}
         >
-          <Pill
-            shape="square"
-            size="card"
-            onClick={handleClick}
-            aria-expanded={only ? undefined : menuOpen}
-            aria-haspopup={only ? undefined : 'menu'}
-            className={`w-full min-w-0 transition-colors ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
-            data-testid={testId}
-            data-artifact-count={count}
-          >
-            <ArtifactPlatformLogo platformId={first.platformId} size={13} />
-            <span className="min-w-0 truncate">{first.name}</span>
-          </Pill>
-        </Tooltip>
-      </StackedPill>
+          <ArtifactPlatformLogo platformId={first.platformId} size={13} />
+          <span className="min-w-0 truncate">{first.name}</span>
+          {!only && <StackChevron />}
+        </Pill>
+      </Tooltip>
       {menu}
     </span>
   );

@@ -12,7 +12,7 @@ sources:
   - resource: src/main/artifacts/artifact-domain-report.ts
   - resource: src/main/agent/commands/artifact-params.ts
   - resource: src/renderer/components/artifacts/ArtifactsChip.tsx
-  - resource: src/renderer/components/StackedPill.tsx
+  - resource: src/renderer/components/StackChevron.tsx
   - resource: src/renderer/components/LinkListMenu.tsx
   - resource: src/renderer/components/board/task-card-view.tsx
   - resource: src/renderer/components/artifacts/ArtifactsMenu.tsx
@@ -217,7 +217,7 @@ nameless rows borrowed the project's name for their link.
 
 | Place | One artifact | Several |
 |---|---|---|
-| Board card | The tool's logo and the name; a click opens it | One stacked pill with the first artifact's logo and name; a click opens the menu |
+| Board card | The tool's logo and the name; a click opens it | One stacked pill with the first artifact's logo and name, then a chevron; a click opens the menu |
 | Task window header | An icon button; a click opens it | The same button; a click opens the menu |
 | Completed task strip | The count; a click opens it | The count; a click opens the menu |
 | Task window actions menu | One item that opens it | An Artifacts flyout |
@@ -237,10 +237,12 @@ whole, beside an artifact too. No text on these pills is trimmed to its cap heig
 number lines up with its icons and with the text in the pill beside it.
 
 Every pill on the card, labels included, is the `card` Pill size: 22px tall with 6px ends, set 6px
-apart. Several artifacts share one stacked pill: the first
-artifact's logo and name, with a narrower sheet drawn just past its right edge (`StackedPill`),
-and no count. The count is in its tip. A card pill draws no open-link icon, because its tip says
-what each click opens. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
+apart. Several artifacts share one stacked pill: the first artifact's logo and name, then a
+chevron (`StackChevron`, #1349), and no count. The chevron is the mark every menu button in the
+app draws, because a stack's click opens its menu where one link's click opens the link. It sits
+inside the pill, so a stacked pill is as wide as the pill it shares a row with. The issue pill
+marks a stack the same way. The count is in its tip. A card pill draws no open-link icon, because
+its tip says what each click opens. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
 `showTaskIssues`, `showTaskPullRequests`, all on by default), and a card with nothing to show
 draws no row. The menu is `LinkListMenu`, which the issue pill opens too.
 

@@ -47,6 +47,7 @@ interface SeedTask {
   /** A running session, so the task window opens on its header and not the edit form. */
   running?: boolean;
   prNumber?: number;
+  description?: string;
 }
 
 interface Seed {
@@ -80,7 +81,7 @@ function preConfigScript(seed: Seed): string {
           });
         }
         state.tasks.push({
-          id: entry.id, display_id: index + 1, title: entry.title, description: '',
+          id: entry.id, display_id: index + 1, title: entry.title, description: entry.description || '',
           swimlane_id: laneIds[entry.lane], position: index, agent: 'claude', session_id: sessionId,
           worktree_path: null, branch_name: null, base_branch: 'main', archived_at: null,
           created_at: timestamp, updated_at: timestamp,
@@ -149,6 +150,7 @@ test.describe('Issues on a board card', () => {
       tasks: [{
         id: 'task-all', title: 'All three kinds', lane: 'To Do',
         artifacts: [FIGMA], issues: [issueLink(7, 'Login fails on Safari')], prNumber: 42,
+        description: 'Safari drops the session cookie after the redirect.',
       }],
     });
     const row = links(page, 'task-all');
@@ -201,6 +203,18 @@ test.describe('Issues on a board card', () => {
       expect(Math.abs(measured.firstLineToPullRequest - 6)).toBeLessThan(2.5);
     });
 
+    await test.step('the excerpt sits 6px under the link row, the gap the labels keep (#1349)', async () => {
+      const gap = await page.evaluate(() => {
+        const cardElement = document.querySelector('[data-task-id="task-all"]') as HTMLElement;
+        const rowBottom = (cardElement.querySelector('[data-testid="task-card-links"]') as HTMLElement).getBoundingClientRect().bottom;
+        const excerptTop = (cardElement.querySelector('[data-testid="task-card-description"]') as HTMLElement).getBoundingClientRect().top;
+        return excerptTop - rowBottom;
+      });
+      // It was 4px, so the band stops short of it.
+      expect(gap).toBeGreaterThan(5);
+      expect(gap).toBeLessThan(7.5);
+    });
+
     await test.step('the issue pill shows the tracker mark and the title, its id in the name, and no count', async () => {
       await expect(issue).toHaveText('Login fails on Safari');
       await expect(issue).toHaveAttribute('data-issue-tracker', 'github');
@@ -236,15 +250,54 @@ test.describe('Issues on a board card', () => {
   test('two issues show one stacked pill with no count, and a click opens a menu of two rows', async () => {
     test.setTimeout(45_000);
     const page = await openBoard({
-      tasks: [{ id: 'task-two', title: 'Two issues', lane: 'To Do', issues: [issueLink(7), issueLink(8, 'Second issue')] }],
+      tasks: [
+        { id: 'task-two', title: 'Two issues', lane: 'To Do', artifacts: [FIGMA], issues: [issueLink(7), issueLink(8, 'Second issue')] },
+        {
+          id: 'task-long', title: 'Long first title', lane: 'To Do',
+          issues: [issueLink(9, 'An issue title so long that it can never fit in half of a board card link row '.repeat(4)), issueLink(10, 'Other')],
+        },
+      ],
     });
     const pill = issuePill(page, 'task-two');
     const menuRows = page.getByTestId('task-card-issues-menu-row');
     await expect(pill).toBeVisible();
 
-    await test.step('one pill wrapped in the stacked sheet, showing the first issue and no count', async () => {
+    await test.step('the issue stack and the artifact share the row as equal halves, 6px apart (#1349)', async () => {
+      const measured = await page.evaluate(() => {
+        const read = (testId: string) => (document.querySelector(`[data-task-id="task-two"] [data-testid="${testId}"]`) as HTMLElement).getBoundingClientRect();
+        const issueBox = read('task-card-issues');
+        const artifactBox = read('task-card-artifacts');
+        return { issueWidth: issueBox.width, artifactWidth: artifactBox.width, gap: artifactBox.left - issueBox.right };
+      });
+      // The old wrapper reserved 4px past the stack: its half drew 4px narrower and the gap read 10px.
+      expect(Math.abs(measured.issueWidth - measured.artifactWidth)).toBeLessThan(2);
+      expect(Math.abs(measured.gap - 6)).toBeLessThan(2.5);
+    });
+
+    await test.step('a cut name keeps the chevron whole and inside the pill', async () => {
+      const longPill = issuePill(page, 'task-long');
+      await expect(longPill.locator('[data-stacked-pill]')).toHaveCount(1);
+      const measured = await longPill.evaluate((pillElement) => {
+        const nameElement = pillElement.querySelector('span.truncate') as HTMLElement;
+        const chevron = pillElement.querySelector('[data-stacked-pill]') as SVGElement;
+        const pillBox = pillElement.getBoundingClientRect();
+        const chevronBox = chevron.getBoundingClientRect();
+        return {
+          nameCut: nameElement.scrollWidth > nameElement.clientWidth + 1,
+          chevronWidth: chevronBox.width,
+          insideLeft: chevronBox.left - pillBox.left,
+          insideRight: pillBox.right - chevronBox.right,
+        };
+      });
+      expect(measured.nameCut).toBe(true);
+      expect(measured.chevronWidth).toBeGreaterThan(0);
+      expect(measured.insideLeft).toBeGreaterThanOrEqual(-0.5);
+      expect(measured.insideRight).toBeGreaterThanOrEqual(-0.5);
+    });
+
+    await test.step('one pill with a chevron inside it, showing the first issue and no count', async () => {
       // The first issue has no title, so the pill shows its id.
-      await expect(links(page, 'task-two').locator('[data-stacked-pill]')).toHaveCount(1);
+      await expect(pill.locator('[data-stacked-pill]')).toHaveCount(1);
       await expect(card(page, 'task-two').getByTestId('task-card-issues')).toHaveCount(1);
       await expect(pill).toHaveText('#7');
       await expect(pill).toHaveAttribute('data-issue-count', '2');

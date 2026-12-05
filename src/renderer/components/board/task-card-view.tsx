@@ -604,6 +604,9 @@ function TitleRowActivityMark({ activityMark, toneClass, activityReason, isIdle,
 function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }: TaskCardBodyProps) {
   const { displayState, isIdle, isThinking, activityMark, activityMarkTone, activityReason, shownTrail, trailMode } = view;
   const isCompactDensity = density === 'compact';
+  // The gap over each block under the title or the link row: the excerpt, the
+  // message trail and the labels (#1349). Compact density keeps 4px.
+  const underTitleGapClass = isCompactDensity ? 'mt-1' : 'mt-1.5';
   // The description slot's clamp per density. Compact used to print no excerpt
   // at all; it now always shows exactly one line, so a compact board still says
   // what each agent is doing. Shared with the monitor card through
@@ -707,20 +710,23 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
 
       {/* One tone for every line, the `text-fg-muted` the newest line already
           had. Nothing on this card gets brighter or dimmer than it is today;
-          the well is what says the agent wrote this. */}
+          the well is what says the agent wrote this. The well and the excerpt
+          sit 6px under the title or the link row, the gap the labels keep
+          under them, so every gap under the title is one size (#1349);
+          compact density keeps 4px, as its labels do. */}
       {isCompactDensity && displayState.kind === 'queued' ? (
         <QueuedCompactLine sessionId={view.sessionId} />
       ) : isCompactDensity && (displayState.kind === 'suspended' || displayState.kind === 'exited') && displayState.startBlockedReason ? (
         <StartBlockedCompactLine reason={displayState.startBlockedReason} />
       ) : shownTrail && trailMode ? (
-        <div className="mt-1">
+        <div className={underTitleGapClass}>
           <CardMessageTrail entries={shownTrail} lines={excerptLines} mode={trailMode} lineClass="text-fg-muted" terminal />
         </div>
       ) : task.description ? (
-        <div className={`text-xs text-fg-faint mt-1 ${EXCERPT_CLAMP_CLASS[excerptLines]}`} data-testid="task-card-description">{stripMarkdown(task.description)}</div>
+        <div className={`text-xs text-fg-faint ${underTitleGapClass} ${EXCERPT_CLAMP_CLASS[excerptLines]}`} data-testid="task-card-description">{stripMarkdown(task.description)}</div>
       ) : null}
 
-      <div className={isCompactDensity ? 'mt-1' : 'mt-1.5'}>
+      <div className={underTitleGapClass}>
         <TaskPills labels={view.shownLabels} labelColors={view.labelColors} size="card" />
       </div>
 

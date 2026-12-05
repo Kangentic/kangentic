@@ -11,9 +11,6 @@ export const CARD_REST_CLASS = 'bg-surface-hover/50 text-fg-muted ring-1 ring-fg
 /** A pill while its menu is open: the same shape, pressed. */
 export const CARD_PRESSED_CLASS = 'bg-surface-hover text-fg ring-1 ring-fg-muted/35';
 
-/** A stack's sheet: the pill's resting fill, so the two read as one pile. */
-export const CARD_SHEET_CLASS = 'bg-surface-hover/50 ring-1 ring-fg-muted/20';
-
 /**
  * The wrapper of a pill on a card's link row (#1342): an equal share of its
  * row, whatever its content, so two pills split a row in halves and one alone
