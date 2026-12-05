@@ -414,6 +414,18 @@ describe('TASK_SET_RUNTIME_OVERRIDE handler', () => {
     expect(getInjectionSequence).not.toHaveBeenCalled();
   });
 
+  // OpenCode 2's resume keeps the session's own model and variant, so a
+  // restart would cut the turn and change neither: the pick waits for the
+  // next fresh session instead.
+  it('keeps the session running and persists the pick when the agent\'s resume keeps its own model', async () => {
+    mockAgentRegistryGet.mockReturnValue({ resumeKeepsSessionModel: true });
+
+    const result = await callHandler({ taskId: 'task-1', model: 'sonnet', effort: 'high' });
+
+    expect(result).toEqual({ ok: true, mode: 'persisted' });
+    expect(hoisted.restartSessionForSettingsChange).not.toHaveBeenCalled();
+  });
+
   it('a running session with a changed concrete target restarts and never touches the queue', async () => {
     hoisted.liveStatus.value = 'running';
     mockAgentRegistryGet.mockReturnValue({ getInjectionSequence: vi.fn(() => ['/model sonnet']) });

@@ -674,8 +674,9 @@ export interface AgentAdapter {
   /**
    * Register who to tell when a `discoverCapabilities` answer stopped waiting
    * for a read that has since landed, so an inventory built without that read
-   * is dropped. Claude's cold wait is the one that exists. An adapter holds one
-   * listener, and a later call replaces it.
+   * is dropped and every window reloads its list. Claude's cold wait and
+   * OpenCode 2's first `opencode models` read are the ones that exist. An
+   * adapter holds one listener, and a later call replaces it.
    */
   onCapabilitiesChanged?(listener: () => void): void;
 
@@ -799,6 +800,19 @@ export interface AgentAdapter {
   readonly statedPermissionModeWinsOnResume?: boolean;
 
   /**
+   * True when a resumed session runs the model and effort it last ran on,
+   * whatever the resume asks for. A model or effort change then restarts
+   * nothing (`resolveRestartReason`): the restart would cut the turn and change
+   * neither, so the change waits for the task's next fresh session. Absent: a
+   * change to a concrete model or effort restarts the session with it, as
+   * before.
+   *
+   * Declare it only from a probe of the real CLI's interactive resume. It may
+   * be a getter, when the answer depends on the detected CLI version.
+   */
+  readonly resumeKeepsSessionModel?: boolean;
+
+  /**
    * How `buildCommand` (or `buildEnv`, or a config file it writes before spawn)
    * connects the agent to Kangentic's MCP server when `mcpServerEnabled` is on.
    * Absent: it does not, because the CLI has no MCP client or nothing wires it yet.
@@ -835,9 +849,19 @@ export interface AgentAdapter {
    * id is null and `outcome` says why (`failed`, `timeout`, `no_id`), which the
    * session-id report sends as a fixed tag; never throws. A workflow's agent
    * calls it on every fresh start. A task, startup recovery, and a Command
-   * Terminal call it when `reportsLaunchSessionId` is not true.
+   * Terminal call it when `reportsLaunchSessionId` is not true. `not_asked` is
+   * a CLI whose installed version takes no id of Kangentic's at all.
+   *
+   * `executionTarget` is the agent server a remote-mode spawn runs on
+   * (`SpawnCommandOptions.executionTarget`), passed only for one: the
+   * conversation is created there, in the server's working directory.
    */
-  createSessionId?(cliPath: string, workingDirectory: string, place?: CliPlace | null): Promise<SessionIdCreation>;
+  createSessionId?(
+    cliPath: string,
+    workingDirectory: string,
+    place?: CliPlace | null,
+    executionTarget?: ResolvedExecutionTarget,
+  ): Promise<SessionIdCreation>;
 
   /**
    * True when this launch reports its own conversation id, so a fresh start
@@ -1384,8 +1408,13 @@ export interface AgentAdapter {
    * thousands of tool-use ids and only the spawning ones are ever referenced. An
    * adapter that omits it records no links, which costs nothing and is the right
    * answer for an agent with no subagent concept.
+   *
+   * A list when the agent's versions name the tool differently (OpenCode 1's
+   * `task`, OpenCode 2's `subagent`). Declare every name rather than pick one by
+   * the detected version: the conversation indexer reads this in the retrieval
+   * worker, whose adapters never detect a CLI.
    */
-  readonly subagentSpawnToolName?: string;
+  readonly subagentSpawnToolName?: string | readonly string[];
 
   /**
    * The agent's file-changing tools, and the input field that names the file:

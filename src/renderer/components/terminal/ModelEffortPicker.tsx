@@ -6,6 +6,7 @@ import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useKnownModels, useModelAliases, useModelContextWindows, useModelDisplayNames } from '../../hooks/useKnownModels';
 import { planModelPickerRows, type ModelDisplayGroup } from '../../../shared/model-id';
+import { sessionEffortLevels } from '../../../shared/effort-levels';
 import { aliasRowView, modelContextBadgeLabel, modelRowLabel } from '../../utils/format-tokens';
 import { resolveEffortDisplay, resolveModelDisplay } from '../../utils/pill-provenance';
 import { ContextBarPopover } from './ContextBarPopover';
@@ -159,13 +160,15 @@ export function ModelEffortPicker({
     }
   };
 
-  const effortOptions = agentCapabilities?.effortLevels ?? [];
+  const taskModelOverride = task?.model_override ?? null;
+  const taskEffortOverride = task?.effort_override ?? null;
+  // An agent whose session takes the model's own levels offers the levels of
+  // the model the session runs on (or would run on), not an agent-wide list.
+  const sessionModel = liveModelId ?? taskModelOverride ?? swimlaneModelOverride ?? projectDefaultModel;
+  const effortOptions = sessionEffortLevels(agentCapabilities, sessionModel);
   const supportsModel = !!agentCapabilities?.supportsModelOverride
     && (modelOptions.length > 0 || modelAliases.length > 0);
   const supportsEffort = effortOptions.length > 0;
-
-  const taskModelOverride = task?.model_override ?? null;
-  const taskEffortOverride = task?.effort_override ?? null;
   // Effort fallback chain: live status (truth) -> task override -> swimlane
   // override -> project default. It covers the window before the agent's first
   // status write, where a configured tier is the best answer available. What it

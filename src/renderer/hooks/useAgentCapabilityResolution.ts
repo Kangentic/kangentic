@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useConfigStore } from '../stores/config-store';
 import type { AgentDetectionInfo } from '../../shared/types';
+import { sessionEffortLevels } from '../../shared/effort-levels';
 import { useKnownModels } from './useKnownModels';
 
 export interface AgentCapabilityResolution {
@@ -12,7 +13,11 @@ export interface AgentCapabilityResolution {
    *  `discoveredModelsByAgent` cache. The single source of truth that backs
    *  every model dropdown in the app. */
   models: string[];
-  /** Convenience: `capabilities.effortLevels ?? []`. */
+  /**
+   * The levels a session may pick: `capabilities.effortLevels ?? []`, or, for
+   * an agent whose session takes the model's own levels
+   * (`sessionEffortFollowsModel`), the levels of `model` (none without one).
+   */
   effortLevels: string[];
   /** Convenience: `capabilities.supportsModelOverride ?? false`. */
   supportsModelOverride: boolean;
@@ -42,8 +47,12 @@ export interface AgentCapabilityResolution {
  * Pass `null` to opt out of capability lookup entirely (returns empty /
  * undefined fields but still surfaces `availableAgents` and
  * `canPickAgent` for the dropdown).
+ *
+ * `model` is the model the session would run on (the pick, else what it
+ * inherits). It changes only `effortLevels`, and only for an agent whose levels
+ * follow the model.
  */
-export function useAgentCapabilityResolution(effectiveAgent: string | null): AgentCapabilityResolution {
+export function useAgentCapabilityResolution(effectiveAgent: string | null, model?: string | null): AgentCapabilityResolution {
   const agentList = useConfigStore((state) => state.agentList);
   const models = useKnownModels(effectiveAgent);
   // Memoize the derived shape so consumers see stable identity when the
@@ -55,7 +64,8 @@ export function useAgentCapabilityResolution(effectiveAgent: string | null): Age
     const info = effectiveAgent
       ? agentList.find((entry) => entry.name === effectiveAgent)
       : undefined;
-    const effortLevels = info?.capabilities?.effortLevels ?? [];
+    const capabilities = info?.capabilities;
+    const effortLevels = sessionEffortLevels(capabilities, model);
     // An agent on an SSH host carries no capabilities: they come from running the CLI, and this computer
     // does not run the host's. Without this the model row vanished for every remote project. The picker
     // then has no list, so it is the free-form field the rest of the app falls back to, and what is typed
@@ -68,5 +78,5 @@ export function useAgentCapabilityResolution(effectiveAgent: string | null): Age
     const availableAgents = agentList.filter((entry) => entry.found);
     const canPickAgent = availableAgents.length > 1;
     return { info, models, effortLevels, supportsModelOverride, availableAgents, canPickAgent };
-  }, [agentList, effectiveAgent, models]);
+  }, [agentList, effectiveAgent, models, model]);
 }

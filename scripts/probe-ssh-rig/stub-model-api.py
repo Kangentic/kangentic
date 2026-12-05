@@ -5,15 +5,30 @@ Every request is logged. The reply to a chat request is one short assistant line
 streamed or not as the client asked. The first reply of a session asks for one shell tool call when
 the request offers a tool whose name looks like a shell, so a transcript holds a tool call and result.
 It speaks three dialects: OpenAI chat completions, OpenAI Responses (Codex), and Gemini's generateContent.
+
+On chat completions a marker in the newest user message scripts one OpenCode 2 tool instead, when the
+request offers it, and the reply after its result is the plain line:
+  probe-question    the `question` tool, which asks the user through a form (`form.created`)
+  probe-subagent    the `subagent` tool, which runs a `general` child session
+  probe-kangentic   Code Mode's `execute`: `search(...)` for Kangentic's MCP tools, then a call to the first hit
+The log goes to STUB_API_LOG, or /tmp/stub-api.log.
 """
 import json
+import os
+import re
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-LOG = open('/tmp/stub-api.log', 'a', buffering=1)
+LOG = open(os.environ.get('STUB_API_LOG') or '/tmp/stub-api.log', 'a', buffering=1)
 MODEL = 'stub-model'
 REPLY = 'Stub reply from the probe model.'
+QUESTION_INPUT = {'questions': [{'header': 'Probe', 'question': 'Which option should the probe take?',
+                                 'options': [{'label': 'First', 'description': 'The first option'},
+                                             {'label': 'Second', 'description': 'The second option'}]}]}
+SUBAGENT_INPUT = {'agent': 'general', 'description': 'probe child', 'prompt': 'Say hello from the child session.'}
+KANGENTIC_SEARCH = 'const found = await search({ query: "current task", namespace: "kangentic" });\nreturn found.items.map((item) => item.path);'
+KANGENTIC_PATH = re.compile(r'tools\.[\w.]*kangentic_\w+')
 
 
 def is_shell_name(name):
@@ -36,6 +51,58 @@ def shell_tool(body):
 
 def has_tool_result(body):
     return any(message.get('role') == 'tool' for message in body.get('messages') or [])
+
+
+def message_text(message):
+    content = message.get('content')
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return '\n'.join(part.get('text', '') for part in content if isinstance(part, dict))
+    return ''
+
+
+def newest_user_text(body):
+    users = [message for message in body.get('messages') or [] if message.get('role') == 'user']
+    return message_text(users[-1]) if users else ''
+
+
+def tool_results_since_user(body):
+    """The tool results after the newest user message, oldest first."""
+    results = []
+    for message in body.get('messages') or []:
+        if message.get('role') == 'user':
+            results = []
+        elif message.get('role') == 'tool':
+            results.append(message_text(message))
+    return results
+
+
+def offers_tool(body, wanted):
+    return any((tool.get('function') or {}).get('name') == wanted for tool in body.get('tools') or [])
+
+
+def scripted_call(body):
+    """The scripted OpenCode 2 tool call a marker asks for, as (name, input), or None for the plain flow."""
+    text = newest_user_text(body)
+    results = tool_results_since_user(body)
+    if 'probe-question' in text and offers_tool(body, 'question') and not results:
+        return 'question', QUESTION_INPUT
+    if 'probe-subagent' in text and offers_tool(body, 'subagent') and not results:
+        return 'subagent', SUBAGENT_INPUT
+    if 'probe-kangentic' in text and offers_tool(body, 'execute'):
+        if not results:
+            return 'execute', {'code': KANGENTIC_SEARCH}
+        if len(results) == 1:
+            found = KANGENTIC_PATH.search(results[0])
+            if found:
+                return 'execute', {'code': f'return await {found.group(0)}({{}});'}
+    return None
+
+
+def is_scripted(body):
+    text = newest_user_text(body)
+    return any(marker in text for marker in ('probe-question', 'probe-subagent', 'probe-kangentic'))
 
 
 def responses_shell_tool(body):
@@ -94,12 +161,20 @@ class Handler(BaseHTTPRequestHandler):
         if ':generateContent' in self.path or ':streamGenerateContent' in self.path:
             self.answer_gemini(body)
             return
+        scripted = scripted_call(body)
         tool = shell_tool(body)
-        call_tool = tool is not None and not has_tool_result(body)
-        LOG.write(f'POST {self.path} stream={body.get("stream")} tools={len(body.get("tools") or [])} messages={len(body.get("messages") or [])} call={call_tool}\n')
+        # A marked prompt runs only its own script, so the default shell call never comes first.
+        call_tool = scripted is None and not is_scripted(body) and tool is not None and not has_tool_result(body)
+        LOG.write(f'POST {self.path} stream={body.get("stream")} tools={len(body.get("tools") or [])} messages={len(body.get("messages") or [])} call={call_tool} scripted={scripted[0] if scripted else None}\n')
+        if os.environ.get('STUB_API_LOG_BODIES'):
+            LOG.write(json.dumps(body) + '\n')
         usage = {'prompt_tokens': 1234, 'completion_tokens': 56, 'total_tokens': 1290}
         created = int(time.time())
-        if call_tool:
+        if scripted:
+            name, arguments = scripted
+            message = {'role': 'assistant', 'content': None, 'tool_calls': [{'index': 0, 'id': f'call_probe_{name}_{len(tool_results_since_user(body)) + 1}', 'type': 'function', 'function': {'name': name, 'arguments': json.dumps(arguments)}}]}
+            finish = 'tool_calls'
+        elif call_tool:
             name, field = tool
             arguments = json.dumps({field: 'echo probe-tool-output'})
             message = {'role': 'assistant', 'content': None, 'tool_calls': [{'index': 0, 'id': 'call_probe_1', 'type': 'function', 'function': {'name': name, 'arguments': arguments}}]}

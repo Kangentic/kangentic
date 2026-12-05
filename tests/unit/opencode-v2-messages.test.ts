@@ -1,14 +1,18 @@
 /**
  * OpenCode 2 `session_message` records mapped to transcript entries: the REAL rows
- * captured from OpenCode 2.2.5 (sanitized), plus the shapes the capture lacks.
+ * captured from OpenCode 2.2.5 and 2.4.5 (sanitized; 2.4.5 with its `session_part`
+ * rows), plus the shapes the captures lack.
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  foldOpenCodeV2Parts,
+  groupOpenCodeV2Parts,
   openCodeV2CreatedMs,
   openCodeV2RowEntries,
   type OpenCodeV2MessageRow,
+  type OpenCodeV2PartRow,
 } from '../../src/main/agent/adapters/opencode/v2-messages';
 import { mapOpenCodeRemoteEntries } from '../../src/main/agent/adapters/opencode/transcript-parser';
 
@@ -63,6 +67,81 @@ describe('replaying captured OpenCode 2.2.5 rows', () => {
     if (result.kind !== 'tool_result') throw new Error('expected a tool_result entry');
     expect(result.isError).toBe(true);
     expect(result.content.startsWith('This non-interactive run cannot ask the user for permission')).toBe(true);
+  });
+});
+
+/** Rows captured from OpenCode 2.4.5, which writes an answer's blocks to `session_part` and leaves `content: []`. */
+const rows245 = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'opencode-2.4.5-session-rows.json'), 'utf-8'),
+) as {
+  sessions: Record<string, string>;
+  session_message: CapturedRow[];
+  session_part: Array<OpenCodeV2PartRow & { session_id: string }>;
+};
+
+function rows245Of(name: string): { messages: CapturedRow[]; parts: Map<string, OpenCodeV2PartRow[]> } {
+  const sessionId = rows245.sessions[name];
+  return {
+    messages: rows245.session_message.filter((row) => row.session_id === sessionId).sort((left, right) => left.seq - right.seq),
+    parts: groupOpenCodeV2Parts(rows245.session_part.filter((row) => row.session_id === sessionId)),
+  };
+}
+
+describe('replaying captured OpenCode 2.4.5 rows, whose answers are in session_part', () => {
+  it('reads no answer from the message rows alone, which is what #1120 showed', () => {
+    const { messages } = rows245Of('shell');
+    expect(messages.filter((row) => row.type === 'assistant').every((row) => JSON.parse(row.data).content.length === 0)).toBe(true);
+    expect(mapOpenCodeRemoteEntries(openCodeV2RowEntries(messages)).map((entry) => entry.kind)).toEqual(['user']);
+  });
+
+  it('folds the parts back in: the shell call, its result and the closing text', () => {
+    const { messages, parts } = rows245Of('shell');
+    const entries = mapOpenCodeRemoteEntries(openCodeV2RowEntries(messages, parts));
+    expect(entries.map((entry) => entry.kind)).toEqual(['user', 'assistant', 'tool_result', 'assistant']);
+    expect(entries[1]).toMatchObject({ kind: 'assistant', model: 'stub-model', blocks: [{ type: 'tool_use', id: 'call_probe_1', name: 'shell' }] });
+    expect(entries[2]).toMatchObject({ kind: 'tool_result', toolUseId: 'call_probe_1', isError: false });
+    expect((entries[2] as { content: string }).content.trim()).toBe('probe-tool-output');
+    expect(entries[3]).toMatchObject({ kind: 'assistant', blocks: [{ type: 'text', text: 'Stub reply from the probe model.' }] });
+  });
+
+  it('turns a question a run could not ask into an error result', () => {
+    const { messages, parts } = rows245Of('question');
+    const entries = mapOpenCodeRemoteEntries(openCodeV2RowEntries(messages, parts));
+    const result = entries.find((entry) => entry.kind === 'tool_result');
+    expect(result).toMatchObject({ toolUseId: 'call_probe_question_1', isError: true });
+  });
+});
+
+describe('foldOpenCodeV2Parts', () => {
+  const part = (ordinal: number, data: Record<string, unknown>): OpenCodeV2PartRow => ({
+    message_id: 'msg_1', ordinal, type: String(data.type), data: JSON.stringify(data),
+  });
+
+  it('puts the parts in ordinal order before the content still inline, and puts each row\'s type back', () => {
+    const folded = foldOpenCodeV2Parts('assistant', { content: [{ type: 'text', text: 'inline' }] }, [
+      part(1, { type: 'text', text: 'second' }),
+      { message_id: 'msg_1', ordinal: 0, type: 'reasoning', data: JSON.stringify({ text: 'first' }) },
+    ]);
+    expect(folded.content).toEqual([
+      { type: 'reasoning', text: 'first' },
+      { type: 'text', text: 'second' },
+      { type: 'text', text: 'inline' },
+    ]);
+  });
+
+  it('leaves a record with no parts, and a record that is not an answer, as it was', () => {
+    const data = { content: [{ type: 'text', text: 'inline' }] };
+    expect(foldOpenCodeV2Parts('assistant', data, undefined)).toBe(data);
+    expect(foldOpenCodeV2Parts('assistant', data, [])).toBe(data);
+    expect(foldOpenCodeV2Parts('user', { text: 'hi' }, [part(0, { type: 'text', text: 'x' })])).toEqual({ text: 'hi' });
+  });
+
+  it('skips a part whose data is not JSON and keeps the rest', () => {
+    const folded = foldOpenCodeV2Parts('assistant', { content: [] }, [
+      { message_id: 'msg_1', ordinal: 0, type: 'text', data: '{not json' },
+      part(1, { type: 'text', text: 'kept' }),
+    ]);
+    expect(folded.content).toEqual([{ type: 'text', text: 'kept' }]);
   });
 });
 

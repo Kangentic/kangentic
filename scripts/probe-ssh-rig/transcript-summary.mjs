@@ -4,7 +4,7 @@
  *
  * It joins two files the run leaves behind: the versions scripts/probe-ssh-rig/transcript-clis.sh
  * recorded ("<name><TAB><version>" per CLI) and vitest's JSON report of
- * tests/unit/remote-transcript-real-cli.test.ts. A test belongs to the CLI its title starts with
+ * tests/unit/remote-transcript-real-cli.test.ts and tests/unit/opencode-db-real-cli.test.ts. A test belongs to the CLI its title starts with
  * ("Codex: a search finds the rollout..."), so a red row names the CLI and the version it ran.
  *
  * It exits 1 unless every CLI installed, every test ran, and every test passed. That matters because

@@ -126,6 +126,7 @@ export KANGENTIC_TRANSCRIPT_RIG=1
 export PATH="$HOME/.kimi-code/bin:$HOME/.local/bin:$HOME/codex/node_modules/.bin:$HOME/gemini/node_modules/.bin:$HOME/aider/bin:\$PATH"
 export OPENCODE1_BIN="$HOME/opencode-1/opencode"
 export OPENCODE2_BIN="$HOME/opencode-2/opencode"
+export OPENCODE2_DB="$HOME/opencode-2/data/opencode/opencode.db"
 export STUB_API_KEY=stub
 export STUB_BASE_URL=http://127.0.0.1:$STUB_PORT
 export GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:$STUB_PORT GEMINI_API_KEY=stub

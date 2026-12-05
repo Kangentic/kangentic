@@ -109,7 +109,7 @@ export function AgentTab({ config, globalConfig, agentList }: {
     models: defaultModelOptions,
     effortLevels: defaultEffortOptions,
     supportsModelOverride: showDefaultModelPicker,
-  } = useAgentCapabilityResolution(effectiveAgent);
+  } = useAgentCapabilityResolution(effectiveAgent, project?.default_model ?? null);
   const defaultModelContextWindows = useModelContextWindows(effectiveAgent);
   const defaultModelDisplayNames = useModelDisplayNames(effectiveAgent);
   const defaultModelAliases = useModelAliases(effectiveAgent);

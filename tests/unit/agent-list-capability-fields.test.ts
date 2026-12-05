@@ -23,7 +23,7 @@ vi.mock('../../src/main/agent/agent-registry', () => ({
   },
 }));
 
-import { listAgents, resetAgentListForTests } from '../../src/main/agent/agent-list';
+import { listAgents, resetAgentListForTests, setAgentListHooks } from '../../src/main/agent/agent-list';
 
 const PASTED_IMAGE_NATIVE_EXTENSIONS = ['png', 'jpg'];
 const PASTED_IMAGE_REFERENCE_TEMPLATE = 'Read this image: {path} ';
@@ -48,17 +48,22 @@ beforeEach(() => {
 });
 
 describe('listAgents - a capability read that lands late', () => {
-  it('rebuilds on the next call, and subscribes to each adapter once', async () => {
+  it('rebuilds on the next call, tells the windows, and subscribes to each adapter once', async () => {
     let tellInventory: () => void = () => undefined;
     const onCapabilitiesChanged = vi.fn((listener: () => void) => { tellInventory = listener; });
     const detect = vi.fn(async () => ({ found: false, path: null, version: null }));
+    const onChanged = vi.fn();
+    setAgentListHooks({ onChanged });
     mockGetOrThrow.mockReturnValue({ ...buildFakeAdapter(), detect, onCapabilitiesChanged });
 
     await listAgents({});
     await listAgents({});
     expect(detect).toHaveBeenCalledTimes(1);
+    expect(onChanged).not.toHaveBeenCalled();
 
     tellInventory();
+    // The windows hold the list they last read, so an open picker reloads to offer what landed.
+    expect(onChanged).toHaveBeenCalledTimes(1);
     await listAgents({});
 
     expect(detect).toHaveBeenCalledTimes(2);

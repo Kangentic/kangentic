@@ -5,7 +5,13 @@ import { interpolateTemplate } from '../../shared/template-utils';
 import { cliPathForTarget, pulledProjectRoot, type CliPlace, type CliTarget } from '../../shared/cli-target';
 import { kangenticMcpServer, type KangenticMcpServer } from '../../shared/kangentic-mcp-server';
 import { buildHooks, packagedPluginScript, removeLeftoverPlugin } from './hook-manager';
-import { isOpenCodeV2, OPENCODE_REMOTE_NEEDS_V1, openCodeSupportsAutoApprove } from './version';
+import {
+  isOpenCodeV2,
+  OPENCODE_REMOTE_NEEDS_SERVER_FLAG,
+  OPENCODE_REMOTE_SESSION_NOT_CREATED,
+  openCodeHasServerFlag,
+  openCodeSupportsAutoApprove,
+} from './version';
 import type { PermissionMode, ResolvedExecutionTarget } from '../../../../shared/types';
 
 export interface OpenCodeCommandOptions {
@@ -25,6 +31,11 @@ export interface OpenCodeCommandOptions {
   mcpServerUrl?: string;
   mcpServerToken?: string;
   model?: string;
+  /**
+   * The model's reasoning variant (OpenCode 2 only, fresh spawn with a model):
+   * named in config with the model (`openCodeV2ModelSelection`). OpenCode 1's
+   * TUI takes none.
+   */
   effort?: string;
   /**
    * The detected `opencode --version`, or null when detection has not run.
@@ -123,7 +134,10 @@ export function activityPluginRoot(options: Pick<OpenCodeCommandOptions, 'projec
  * per user account that reads `OPENCODE_CONFIG_CONTENT` only when it starts.
  * So a V2 spawn is
  *
- *   opencode --standalone [--session <id> | --prompt <text>]
+ *   opencode --standalone [--session <id>] [--prompt <text>]
+ *
+ * where a resume names its session and no prompt, and a fresh spawn on 2.2.5
+ * or later names the session id the adapter minted for it beside its prompt.
  *
  * `--standalone` gives the TUI a private `opencode serve --stdio` child that
  * inherits this spawn's env and ends when the TUI's stdin pipe to it closes,
@@ -175,11 +189,12 @@ export class OpenCodeCommandBuilder {
     // project directory to write it into; the server's filesystem is not
     // ours to touch).
     if (options.executionTarget) {
-      // `attach` and the server API remote mode speaks are OpenCode 1's.
-      // Thrown, so the spawn is blocked with the reason rather than started
-      // with flags OpenCode 2 rejects.
-      if (openCode2) throw new Error(OPENCODE_REMOTE_NEEDS_V1);
-      return buildOpenCodeAttachCommand(options, options.executionTarget, shell);
+      if (!openCode2) return buildOpenCodeAttachCommand(options, options.executionTarget, shell);
+      // OpenCode 2 has no `attach`: its TUI drives a server session with
+      // `--server`, from 2.2.5. Thrown, so the spawn is blocked with the
+      // reason rather than started with flags an older OpenCode 2 rejects.
+      if (!openCodeHasServerFlag(options.cliVersion)) throw new Error(OPENCODE_REMOTE_NEEDS_SERVER_FLAG);
+      return buildOpenCodeServerCommand(options, options.executionTarget, shell);
     }
 
     if (namesActivityPlugin(options)) {
@@ -206,11 +221,11 @@ export class OpenCodeCommandBuilder {
     if (openCode2) {
       parts.push('--standalone');
       if (autoApprove) parts.push('--auto');
-      if (options.resume && options.sessionId) {
-        parts.push('--session', quoteArg(options.sessionId, shell));
-      } else if (options.prompt) {
-        parts.push('--prompt', quotePrompt(options.prompt, shell));
-      }
+      // A fresh spawn carries an id only when the adapter minted one
+      // (`createSessionId`, 2.2.5 and later): the TUI opens a new session
+      // under it, with the prompt or without (measured on 2.4.5).
+      if (options.sessionId) parts.push('--session', quoteArg(options.sessionId, shell));
+      if (!(options.resume && options.sessionId) && options.prompt) parts.push('--prompt', quotePrompt(options.prompt, shell));
       return parts.join(' ');
     }
 
@@ -284,7 +299,15 @@ export class OpenCodeCommandBuilder {
     // target host is loopback or genuinely remote. There is currently no
     // way for Kangentic to deliver its MCP tools to a remote OpenCode
     // session; see the `remoteModeCaveat` on the adapter.
-    if (options.executionTarget) return null;
+    //
+    // OpenCode 2's TUI started with `--server` is that same kind of client. It
+    // reads the server's password from `OPENCODE_PASSWORD` and sends it with the
+    // user `opencode` (measured on 2.4.5), which is all it is given.
+    if (options.executionTarget) {
+      if (!isOpenCodeV2(options.cliVersion)) return null;
+      const { auth } = options.executionTarget;
+      return auth.kind === 'basic' && auth.password ? { OPENCODE_PASSWORD: auth.password } : null;
+    }
 
     const inlineConfig: Record<string, unknown> = {};
     // OpenCode 2's TUI has no `--agent` or `--model`, so a fresh V2 spawn
@@ -297,7 +320,7 @@ export class OpenCodeCommandBuilder {
       const agentName = mapPermissionModeToAgent(options.permissionMode);
       if (agentName) inlineConfig.default_agent = agentName;
       const model = options.model?.trim();
-      if (model) inlineConfig.model = model;
+      if (model) inlineConfig.model = openCodeV2ModelSelection(model, options.effort);
     }
 
     if (namesActivityPlugin(options)) {
@@ -326,6 +349,30 @@ export class OpenCodeCommandBuilder {
   interpolateTemplate(template: string, variables: Record<string, string>): string {
     return interpolateTemplate(template, variables);
   }
+}
+
+/**
+ * OpenCode 2's config `model` for a spawn: the `provider/model` string, or with
+ * an effort the structured selection `{ providerID, model, variant }`
+ * (`Config.ModelSelection`, `packages/schema/src/config/model.ts` at v2.4.5).
+ *
+ * The string form cannot carry the variant to the TUI. Measured on 2.4.5 against
+ * a stub provider: `"provider/model#high"` sent no reasoning effort, because the
+ * TUI reads a string `model` with its variant dropped (`configuredModel` in
+ * `packages/tui/src/context/local.tsx`), and the server takes a config model only
+ * as its fallback, with no variant. The structured form sent `high`, opening a
+ * new session under `--session <id>` as a spawn does. A variant the user picked
+ * for that model in OpenCode itself (ctrl+t, kept in its `model.json`) still wins:
+ * with one saved as `low`, the same spawn sent `low`.
+ *
+ * The provider is the id up to its first `/`, as `opencode models` prints
+ * `<providerID>/<modelID>` and a model id may hold a `/` itself.
+ */
+export function openCodeV2ModelSelection(model: string, effort: string | undefined): string | { providerID: string; model: string; variant: string } {
+  const separator = model.indexOf('/');
+  const variant = effort?.trim();
+  if (!variant || separator <= 0 || separator === model.length - 1) return model;
+  return { providerID: model.slice(0, separator), model: model.slice(separator + 1), variant };
 }
 
 /**
@@ -376,6 +423,35 @@ function buildOpenCodeAttachCommand(
     parts.push('--prompt', quotePrompt(options.prompt, shell));
   }
 
+  return parts.join(' ');
+}
+
+/**
+ * Build `opencode --server <url> [--auto] --session <id> [--prompt <text>]`,
+ * OpenCode 2's remote mode (2.2.5 and later).
+ *
+ * The TUI given `--server` makes a session it creates itself in this
+ * computer's working directory, which on the server is no directory at all. So
+ * the adapter creates the session on the server first, in the configured
+ * working directory (`createSessionId`), and the TUI opens it by id: a fresh
+ * spawn with no id is refused here rather than started in the wrong place. The
+ * server's own config names the agent and the model, so neither is passed, and
+ * the password rides `OPENCODE_PASSWORD` (`buildOpenCodeEnv`), never the
+ * command line. Never `--standalone`, which would start a local server instead.
+ */
+function buildOpenCodeServerCommand(
+  options: OpenCodeCommandOptions,
+  target: ResolvedExecutionTarget,
+  shell?: string,
+): string {
+  if (!options.sessionId) throw new Error(OPENCODE_REMOTE_SESSION_NOT_CREATED);
+  const parts: string[] = [
+    quoteArg(options.cliTarget ? options.cliTarget.linuxCliPath : options.opencodePath, shell),
+    '--server', quoteArg(target.url, shell),
+  ];
+  if (passesAutoApprove(options)) parts.push('--auto');
+  parts.push('--session', quoteArg(options.sessionId, shell));
+  if (!options.resume && options.prompt) parts.push('--prompt', quotePrompt(options.prompt, shell));
   return parts.join(' ');
 }
 

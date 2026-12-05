@@ -1,0 +1,387 @@
+{
+  "opencode": "2.4.5",
+  "sessions": {
+    "shell": "ses_db892a6c4ffeNl4K3YiK16mCuS",
+    "codemode": "ses_db8909033ffexmUy8ygEO7PCrV",
+    "question": "ses_db88fd0f4ffeUsCYwQyvFYfjqi",
+    "subagent": "ses_db88fa1c9ffemXrz0s09H0udNv",
+    "subagentChild": "ses_db88f9f4fffeMY4zgqWaMefG5G"
+  },
+  "session_v2": [
+    {
+      "id": "ses_db892a6c4ffeNl4K3YiK16mCuS",
+      "parent_id": null,
+      "title": "Stub reply from the probe model.",
+      "agent": null,
+      "time_created": 1796494678342
+    },
+    {
+      "id": "ses_db8909033ffexmUy8ygEO7PCrV",
+      "parent_id": null,
+      "title": "Stub reply from the probe model.",
+      "agent": null,
+      "time_created": 1796494815189
+    },
+    {
+      "id": "ses_db88fd0f4ffeUsCYwQyvFYfjqi",
+      "parent_id": null,
+      "title": "Stub reply from the probe model.",
+      "agent": null,
+      "time_created": 1796494864146
+    },
+    {
+      "id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "parent_id": null,
+      "title": "Stub reply from the probe model.",
+      "agent": null,
+      "time_created": 1796494876222
+    },
+    {
+      "id": "ses_db88f9f4fffeMY4zgqWaMefG5G",
+      "parent_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "title": "probe child",
+      "agent": "general",
+      "time_created": 1796494876855
+    }
+  ],
+  "session_message": [
+    {
+      "id": "msg_2477060b8002ExmPFaCUKoqw0E",
+      "session_id": "ses_db88f9f4fffeMY4zgqWaMefG5G",
+      "type": "user",
+      "seq": 4,
+      "time_created": 1796494876878,
+      "time_updated": 1796494876879,
+      "data": "{\"time\":{\"created\":1796494876878},\"text\":\"You are a subagent spawned by another session.\\nSay hello from the child session.\"}"
+    },
+    {
+      "id": "msg_2477060d1001ag8rnYwvHZ6JEy",
+      "session_id": "ses_db88f9f4fffeMY4zgqWaMefG5G",
+      "type": "assistant",
+      "seq": 5,
+      "time_created": 1796494876882,
+      "time_updated": 1796494877627,
+      "data": "{\"time\":{\"created\":1796494876882,\"firstToken\":1796494876909,\"streamed\":1796494876913,\"completed\":1796494877626},\"agent\":\"general\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2477063c1001R2d9WDMiEPzqNi",
+      "session_id": "ses_db88f9f4fffeMY4zgqWaMefG5G",
+      "type": "assistant",
+      "seq": 13,
+      "time_created": 1796494877635,
+      "time_updated": 1796494877643,
+      "data": "{\"time\":{\"created\":1796494877635,\"firstToken\":1796494877640,\"streamed\":1796494877642,\"completed\":1796494877643},\"agent\":\"general\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"stop\",\"rawFinish\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2477063cd001qSd35uJcjJjz6g",
+      "session_id": "ses_db88f9f4fffeMY4zgqWaMefG5G",
+      "type": "idle",
+      "seq": 19,
+      "time_created": 1796494877645,
+      "time_updated": 1796494877645,
+      "data": "{\"time\":{\"created\":1796494877645},\"outcome\":\"succeeded\"}"
+    },
+    {
+      "id": "msg_247705e42001jzazyI62W2vVJ5",
+      "session_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "type": "user",
+      "seq": 4,
+      "time_created": 1796494876794,
+      "time_updated": 1796494876794,
+      "data": "{\"time\":{\"created\":1796494876794},\"text\":\"probe-subagent run a child\",\"files\":[]}"
+    },
+    {
+      "id": "msg_247706085001umqWo9Hw1mhbXL",
+      "session_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "type": "assistant",
+      "seq": 7,
+      "time_created": 1796494876808,
+      "time_updated": 1796494876861,
+      "data": "{\"time\":{\"created\":1796494876808,\"firstToken\":1796494876834,\"streamed\":1796494876842,\"completed\":1796494876861},\"agent\":\"build\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2477060c4001SzMMg5aUTM0FGv",
+      "session_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "type": "assistant",
+      "seq": 15,
+      "time_created": 1796494876870,
+      "time_updated": 1796494876890,
+      "data": "{\"time\":{\"created\":1796494876870,\"firstToken\":1796494876886,\"streamed\":1796494876889,\"completed\":1796494876890},\"agent\":\"build\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"stop\",\"rawFinish\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2477060dc001IjW1C649z6OGB1",
+      "session_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "type": "idle",
+      "seq": 21,
+      "time_created": 1796494876892,
+      "time_updated": 1796494876893,
+      "data": "{\"time\":{\"created\":1796494876892},\"outcome\":\"succeeded\"}"
+    },
+    {
+      "id": "msg_2477060ba001yqK3G22KYLuWO7",
+      "session_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "type": "synthetic",
+      "seq": 24,
+      "time_created": 1796494877654,
+      "time_updated": 1796494877654,
+      "data": "{\"metadata\":{\"source\":\"subagent\",\"childID\":\"ses_db88f9f4fffeMY4zgqWaMefG5G\",\"agent\":\"General\",\"state\":\"completed\"},\"time\":{\"created\":1796494877654},\"text\":\"<background-result kind=\\\"subagent\\\" sessionID=\\\"ses_db88f9f4fffeMY4zgqWaMefG5G\\\" state=\\\"completed\\\" description=\\\"probe child\\\">\\nStub reply from the probe model.\\n</background-result>\",\"description\":\"probe child\"}"
+    },
+    {
+      "id": "msg_2477063d9001028TiYiegENMfx",
+      "session_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "type": "assistant",
+      "seq": 25,
+      "time_created": 1796494877659,
+      "time_updated": 1796494877667,
+      "data": "{\"time\":{\"created\":1796494877659,\"firstToken\":1796494877663,\"streamed\":1796494877666,\"completed\":1796494877666},\"agent\":\"build\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"stop\",\"rawFinish\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2477063e4001e3eRd6pfWHlAON",
+      "session_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "type": "idle",
+      "seq": 31,
+      "time_created": 1796494877668,
+      "time_updated": 1796494877668,
+      "data": "{\"time\":{\"created\":1796494877668},\"outcome\":\"succeeded\"}"
+    },
+    {
+      "id": "msg_247702f1a001KLIqRRJecmObm8",
+      "session_id": "ses_db88fd0f4ffeUsCYwQyvFYfjqi",
+      "type": "user",
+      "seq": 4,
+      "time_created": 1796494864733,
+      "time_updated": 1796494864733,
+      "data": "{\"time\":{\"created\":1796494864733},\"text\":\"probe-question ask me something\",\"files\":[]}"
+    },
+    {
+      "id": "msg_247703168001pmjfjN14X27abX",
+      "session_id": "ses_db88fd0f4ffeUsCYwQyvFYfjqi",
+      "type": "assistant",
+      "seq": 7,
+      "time_created": 1796494864746,
+      "time_updated": 1796494864801,
+      "data": "{\"time\":{\"created\":1796494864746,\"firstToken\":1796494864780,\"streamed\":1796494864787,\"completed\":1796494864800},\"agent\":\"build\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2477031a9001CQSg259jyUce94",
+      "session_id": "ses_db88fd0f4ffeUsCYwQyvFYfjqi",
+      "type": "assistant",
+      "seq": 15,
+      "time_created": 1796494864812,
+      "time_updated": 1796494864820,
+      "data": "{\"time\":{\"created\":1796494864812,\"firstToken\":1796494864816,\"streamed\":1796494864819,\"completed\":1796494864820},\"agent\":\"build\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"stop\",\"rawFinish\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2477031b6001bVofY6sWQ3Mjdx",
+      "session_id": "ses_db88fd0f4ffeUsCYwQyvFYfjqi",
+      "type": "idle",
+      "seq": 21,
+      "time_created": 1796494864822,
+      "time_updated": 1796494864823,
+      "data": "{\"time\":{\"created\":1796494864822},\"outcome\":\"succeeded\"}"
+    },
+    {
+      "id": "msg_2476f6fea0019FFp7YOxaPHf3k",
+      "session_id": "ses_db8909033ffexmUy8ygEO7PCrV",
+      "type": "user",
+      "seq": 4,
+      "time_created": 1796494816052,
+      "time_updated": 1796494816052,
+      "data": "{\"time\":{\"created\":1796494816052},\"text\":\"probe-kangentic find the current task\",\"files\":[]}"
+    },
+    {
+      "id": "msg_2476f7343001LRml24P7oO3LlX",
+      "session_id": "ses_db8909033ffexmUy8ygEO7PCrV",
+      "type": "assistant",
+      "seq": 7,
+      "time_created": 1796494816071,
+      "time_updated": 1796494816167,
+      "data": "{\"time\":{\"created\":1796494816071,\"firstToken\":1796494816105,\"streamed\":1796494816115,\"completed\":1796494816166},\"agent\":\"build\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2476f73af001dEvMNVhRZPMrhd",
+      "session_id": "ses_db8909033ffexmUy8ygEO7PCrV",
+      "type": "assistant",
+      "seq": 15,
+      "time_created": 1796494816179,
+      "time_updated": 1796494816209,
+      "data": "{\"time\":{\"created\":1796494816179,\"firstToken\":1796494816186,\"streamed\":1796494816191,\"completed\":1796494816208},\"agent\":\"build\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2476f73d7001JcxvwgBI1jcilx",
+      "session_id": "ses_db8909033ffexmUy8ygEO7PCrV",
+      "type": "assistant",
+      "seq": 23,
+      "time_created": 1796494816217,
+      "time_updated": 1796494816228,
+      "data": "{\"time\":{\"created\":1796494816217,\"firstToken\":1796494816223,\"streamed\":1796494816226,\"completed\":1796494816227},\"agent\":\"build\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"stop\",\"rawFinish\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2476f73e70015uGycaAJTKqrx3",
+      "session_id": "ses_db8909033ffexmUy8ygEO7PCrV",
+      "type": "idle",
+      "seq": 29,
+      "time_created": 1796494816231,
+      "time_updated": 1796494816232,
+      "data": "{\"time\":{\"created\":1796494816231},\"outcome\":\"succeeded\"}"
+    },
+    {
+      "id": "msg_2476d594d001DfkfQJtMrzAEZE",
+      "session_id": "ses_db892a6c4ffeNl4K3YiK16mCuS",
+      "type": "user",
+      "seq": 4,
+      "time_created": 1796494678754,
+      "time_updated": 1796494678754,
+      "data": "{\"time\":{\"created\":1796494678754},\"text\":\"plain turn please\",\"files\":[]}"
+    },
+    {
+      "id": "msg_2476d5aec0019pcHqZlAc16q58",
+      "session_id": "ses_db892a6c4ffeNl4K3YiK16mCuS",
+      "type": "assistant",
+      "seq": 7,
+      "time_created": 1796494678767,
+      "time_updated": 1796494680081,
+      "data": "{\"time\":{\"created\":1796494678767,\"firstToken\":1796494679185,\"streamed\":1796494679189,\"completed\":1796494680081},\"agent\":\"build\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"tool-calls\",\"rawFinish\":\"tool_calls\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2476d601b001GLgTAKrS555Zi1",
+      "session_id": "ses_db892a6c4ffeNl4K3YiK16mCuS",
+      "type": "assistant",
+      "seq": 15,
+      "time_created": 1796494680094,
+      "time_updated": 1796494680110,
+      "data": "{\"time\":{\"created\":1796494680094,\"firstToken\":1796494680106,\"streamed\":1796494680109,\"completed\":1796494680110},\"agent\":\"build\",\"model\":{\"id\":\"stub-model\",\"providerID\":\"stub\",\"variant\":\"default\"},\"content\":[],\"finish\":\"stop\",\"rawFinish\":\"stop\",\"cost\":0,\"tokens\":{\"input\":1234,\"output\":56,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}"
+    },
+    {
+      "id": "msg_2476d6031001MfbNwhTyntr6lj",
+      "session_id": "ses_db892a6c4ffeNl4K3YiK16mCuS",
+      "type": "idle",
+      "seq": 21,
+      "time_created": 1796494680113,
+      "time_updated": 1796494680114,
+      "data": "{\"time\":{\"created\":1796494680113},\"outcome\":\"succeeded\"}"
+    }
+  ],
+  "session_part": [
+    {
+      "message_id": "msg_2477060d1001ag8rnYwvHZ6JEy",
+      "session_id": "ses_db88f9f4fffeMY4zgqWaMefG5G",
+      "ordinal": 0,
+      "type": "tool",
+      "call_id": "call_probe_1",
+      "time_created": 1796494876910,
+      "time_updated": 1796494877625,
+      "data": "{\"type\":\"tool\",\"id\":\"call_probe_1\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"echo probe-tool-output\"},\"content\":[{\"type\":\"text\",\"text\":\"probe-tool-output\\r\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796494876910,\"ran\":1796494876912,\"completed\":1796494877625}}"
+    },
+    {
+      "message_id": "msg_2477063c1001R2d9WDMiEPzqNi",
+      "session_id": "ses_db88f9f4fffeMY4zgqWaMefG5G",
+      "ordinal": 0,
+      "type": "text",
+      "call_id": null,
+      "time_created": 1796494877640,
+      "time_updated": 1796494877642,
+      "data": "{\"type\":\"text\",\"text\":\"Stub reply from the probe model.\"}"
+    },
+    {
+      "message_id": "msg_247706085001umqWo9Hw1mhbXL",
+      "session_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "ordinal": 0,
+      "type": "tool",
+      "call_id": "call_probe_subagent_1",
+      "time_created": 1796494876835,
+      "time_updated": 1796494876859,
+      "data": "{\"type\":\"tool\",\"id\":\"call_probe_subagent_1\",\"name\":\"subagent\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"agent\":\"general\",\"description\":\"probe child\",\"prompt\":\"Say hello from the child session.\"},\"content\":[{\"type\":\"text\",\"text\":\"The subagent is working in the background (sessionID: ses_db88f9f4fffeMY4zgqWaMefG5G). You will receive a <background-result kind=\\\"subagent\\\"> message when it goes idle, and again after each later round of work.\\nDO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.\\nWork on non-overlapping tasks, or briefly tell the user what you launched and end your response.\\nTo send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.\"}],\"metadata\":{\"sessionID\":\"ses_db88f9f4fffeMY4zgqWaMefG5G\",\"status\":\"running\",\"truncated\":false}},\"time\":{\"created\":1796494876835,\"ran\":1796494876841,\"completed\":1796494876859}}"
+    },
+    {
+      "message_id": "msg_2477060c4001SzMMg5aUTM0FGv",
+      "session_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "ordinal": 0,
+      "type": "text",
+      "call_id": null,
+      "time_created": 1796494876886,
+      "time_updated": 1796494876888,
+      "data": "{\"type\":\"text\",\"text\":\"Stub reply from the probe model.\"}"
+    },
+    {
+      "message_id": "msg_2477063d9001028TiYiegENMfx",
+      "session_id": "ses_db88fa1c9ffemXrz0s09H0udNv",
+      "ordinal": 0,
+      "type": "text",
+      "call_id": null,
+      "time_created": 1796494877664,
+      "time_updated": 1796494877665,
+      "data": "{\"type\":\"text\",\"text\":\"Stub reply from the probe model.\"}"
+    },
+    {
+      "message_id": "msg_247703168001pmjfjN14X27abX",
+      "session_id": "ses_db88fd0f4ffeUsCYwQyvFYfjqi",
+      "ordinal": 0,
+      "type": "tool",
+      "call_id": "call_probe_question_1",
+      "time_created": 1796494864781,
+      "time_updated": 1796494864799,
+      "data": "{\"type\":\"tool\",\"id\":\"call_probe_question_1\",\"name\":\"question\",\"executed\":false,\"state\":{\"status\":\"error\",\"input\":{\"questions\":[{\"header\":\"Probe\",\"question\":\"Which option should the probe take?\",\"options\":[{\"label\":\"First\",\"description\":\"The first option\"},{\"label\":\"Second\",\"description\":\"The second option\"}]}]},\"error\":{\"type\":\"tool.execution\",\"message\":\"This non-interactive run cannot ask the user questions, so the question was cancelled. Continue without an answer; make reasonable assumptions and state them.\"}},\"time\":{\"created\":1796494864781,\"ran\":1796494864786,\"completed\":1796494864799}}"
+    },
+    {
+      "message_id": "msg_2477031a9001CQSg259jyUce94",
+      "session_id": "ses_db88fd0f4ffeUsCYwQyvFYfjqi",
+      "ordinal": 0,
+      "type": "text",
+      "call_id": null,
+      "time_created": 1796494864817,
+      "time_updated": 1796494864819,
+      "data": "{\"type\":\"text\",\"text\":\"Stub reply from the probe model.\"}"
+    },
+    {
+      "message_id": "msg_2476f7343001LRml24P7oO3LlX",
+      "session_id": "ses_db8909033ffexmUy8ygEO7PCrV",
+      "ordinal": 0,
+      "type": "tool",
+      "call_id": "call_probe_execute_1",
+      "time_created": 1796494816106,
+      "time_updated": 1796494816164,
+      "data": "{\"type\":\"tool\",\"id\":\"call_probe_execute_1\",\"name\":\"execute\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"code\":\"const found = await search({ query: \\\"current task\\\", namespace: \\\"kangentic\\\" });\\nreturn found.items.map((item) => item.path);\"},\"content\":[{\"type\":\"text\",\"text\":\"[\\\"tools.kangentic.kangentic_get_current_task\\\",\\\"tools.kangentic.kangentic_list_tasks\\\"]\"}],\"metadata\":{\"toolCalls\":[{\"tool\":\"search\",\"status\":\"completed\",\"input\":{\"query\":\"current task\",\"namespace\":\"kangentic\"}}],\"truncated\":false}},\"time\":{\"created\":1796494816106,\"ran\":1796494816114,\"completed\":1796494816164}}"
+    },
+    {
+      "message_id": "msg_2476f73af001dEvMNVhRZPMrhd",
+      "session_id": "ses_db8909033ffexmUy8ygEO7PCrV",
+      "ordinal": 0,
+      "type": "tool",
+      "call_id": "call_probe_execute_2",
+      "time_created": 1796494816187,
+      "time_updated": 1796494816206,
+      "data": "{\"type\":\"tool\",\"id\":\"call_probe_execute_2\",\"name\":\"execute\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"code\":\"return await tools.kangentic.kangentic_get_current_task({});\"},\"content\":[{\"type\":\"text\",\"text\":\"stub result of kangentic_get_current_task: task #1 \\\"Probe task\\\"\"}],\"metadata\":{\"toolCalls\":[{\"tool\":\"kangentic.kangentic_get_current_task\",\"status\":\"completed\"}],\"truncated\":false}},\"time\":{\"created\":1796494816187,\"ran\":1796494816190,\"completed\":1796494816206}}"
+    },
+    {
+      "message_id": "msg_2476f73d7001JcxvwgBI1jcilx",
+      "session_id": "ses_db8909033ffexmUy8ygEO7PCrV",
+      "ordinal": 0,
+      "type": "text",
+      "call_id": null,
+      "time_created": 1796494816223,
+      "time_updated": 1796494816225,
+      "data": "{\"type\":\"text\",\"text\":\"Stub reply from the probe model.\"}"
+    },
+    {
+      "message_id": "msg_2476d5aec0019pcHqZlAc16q58",
+      "session_id": "ses_db892a6c4ffeNl4K3YiK16mCuS",
+      "ordinal": 0,
+      "type": "tool",
+      "call_id": "call_probe_1",
+      "time_created": 1796494679186,
+      "time_updated": 1796494680079,
+      "data": "{\"type\":\"tool\",\"id\":\"call_probe_1\",\"name\":\"shell\",\"executed\":false,\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"echo probe-tool-output\"},\"content\":[{\"type\":\"text\",\"text\":\"probe-tool-output\\r\\n\"}],\"metadata\":{\"status\":\"completed\",\"truncated\":false,\"exit\":0}},\"time\":{\"created\":1796494679186,\"ran\":1796494679188,\"completed\":1796494680079}}"
+    },
+    {
+      "message_id": "msg_2476d601b001GLgTAKrS555Zi1",
+      "session_id": "ses_db892a6c4ffeNl4K3YiK16mCuS",
+      "ordinal": 0,
+      "type": "text",
+      "call_id": null,
+      "time_created": 1796494680106,
+      "time_updated": 1796494680108,
+      "data": "{\"type\":\"text\",\"text\":\"Stub reply from the probe model.\"}"
+    }
+  ]
+}

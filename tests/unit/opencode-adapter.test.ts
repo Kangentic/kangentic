@@ -36,12 +36,23 @@ const helpReads = vi.hoisted(() => ({
   modelsOutput: '',
   // While set, the `opencode models` answer waits on it, so a test holds a read in flight.
   modelsGate: null as Promise<void> | null,
+  // The options of the last `opencode models` read (its cwd and env).
+  modelsOptions: null as { cwd?: string; env?: Record<string, string | undefined> } | null,
+  // What the V2 plugin's catalog mode writes during a `models` read, at the
+  // path the read's env names; null writes none (the plugin did not load).
+  catalog: null as string | null,
 }));
 vi.mock('../../src/main/utility-process/off-main-exec', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/main/utility-process/off-main-exec')>();
-  const answer = async (commandLine: string) => {
+  const nodeFs = await import('node:fs');
+  const answer = async (commandLine: string, options?: { cwd?: string; env?: Record<string, string | undefined> }) => {
     const isModelsRead = commandLine.includes('models');
     if (isModelsRead && helpReads.modelsGate) await helpReads.modelsGate;
+    if (isModelsRead) {
+      helpReads.modelsOptions = options ?? null;
+      const catalogPath = options?.env?.KANGENTIC_OPENCODE_CATALOG_PATH;
+      if (catalogPath && helpReads.catalog !== null) nodeFs.writeFileSync(catalogPath, helpReads.catalog);
+    }
     return { stdout: isModelsRead ? helpReads.modelsOutput : helpReads.helpText, stderr: '' };
   };
   return {
@@ -49,13 +60,15 @@ vi.mock('../../src/main/utility-process/off-main-exec', async (importOriginal) =
     execAsync: (...args: Parameters<typeof actual.execAsync>) => {
       if (!helpReads.armed) return actual.execAsync(...args);
       helpReads.calls.push(String(args[0]));
-      return answer(String(args[0]));
+      const options = typeof args[1] === 'object' && args[1] !== null ? args[1] as { cwd?: string; env?: Record<string, string | undefined> } : undefined;
+      return answer(String(args[0]), options);
     },
     execFileAsync: (...args: Parameters<typeof actual.execFileAsync>) => {
       if (!helpReads.armed) return actual.execFileAsync(...args);
       const commandLine = `${String(args[0])} ${(Array.isArray(args[1]) ? args[1] : []).join(' ')}`;
       helpReads.calls.push(commandLine);
-      return answer(commandLine);
+      const options = typeof args[2] === 'object' && args[2] !== null ? args[2] as { cwd?: string; env?: Record<string, string | undefined> } : undefined;
+      return answer(commandLine, options);
     },
   };
 });
@@ -112,7 +125,15 @@ import {
   OpenCodeCommandBuilder,
 } from '../../src/main/agent/adapters/opencode';
 import { openCodeTranscriptSourcePath } from '../../src/main/agent/adapters/opencode/transcript-parser';
-import { isOpenCodeV2, openCodeMajorVersion } from '../../src/main/agent/adapters/opencode/version';
+import { openCodeV2ModelSelection } from '../../src/main/agent/adapters/opencode/command-builder';
+import {
+  isOpenCodeV2,
+  openCodeHasArchivedRun,
+  openCodeHasServerFlag,
+  openCodeMajorVersion,
+  openCodeTakesNewSessionId,
+} from '../../src/main/agent/adapters/opencode/version';
+import { mintOpenCodeSessionId } from '../../src/main/agent/adapters/opencode/session-id';
 import { isDistroOpenCodeV2 } from '../../src/main/agent/adapters/opencode/distro-sessions';
 import type { CliPlace, CliTarget } from '../../src/main/agent/shared/cli-target';
 import { resolvePluginScript } from '../../src/main/agent/shared/bridge-utils';
@@ -696,6 +717,11 @@ describe('OpenCode Adapter', () => {
       vi.restoreAllMocks();
     });
 
+    /** A V2 discovery starts its model read in the background; wait for it so it lands in this test. */
+    const waitForV2ModelRead = (): Promise<void> => vi.waitFor(() => {
+      expect(helpReads.calls.filter((call) => call.includes('models --standalone'))).toHaveLength(1);
+    });
+
     it('detects the path again, and reports the model override for a V2 without reading help', async () => {
       helpReads.armed = true;
       vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(null);
@@ -704,8 +730,9 @@ describe('OpenCode Adapter', () => {
       const capabilities = await adapter.discoverCapabilities('/opt/opencode2/bin/opencode');
 
       expect(detectSpy).toHaveBeenCalledWith('/opt/opencode2/bin/opencode');
-      expect(capabilities).toEqual({ supportsModelOverride: true, effortLevels: [] });
-      expect(helpReads.calls).toEqual([]);
+      expect(capabilities).toEqual({ supportsModelOverride: true, effortLevels: [], sessionEffortFollowsModel: true });
+      await waitForV2ModelRead();
+      expect(helpReads.calls.filter((call) => call.includes('--help'))).toEqual([]);
     });
 
     it('takes the OpenCode 1 path, reading help, when the detection rejects', async () => {
@@ -727,6 +754,7 @@ describe('OpenCode Adapter', () => {
       await adapter.discoverCapabilities('/opt/opencode2/bin/opencode');
 
       expect(detectSpy).not.toHaveBeenCalled();
+      await waitForV2ModelRead();
     });
   });
 
@@ -894,11 +922,10 @@ describe('OpenCode Adapter', () => {
       });
     });
 
-    it('asks for no list when the help has no --model, or on OpenCode 2', async () => {
+    it('asks for no list when the help has no --model', async () => {
       helpReads.helpText = 'opencode [project]\n';
       expect(await adapter.discoverCapabilities('/usr/bin/opencode')).toEqual({ supportsModelOverride: false, effortLevels: [] });
-      vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.2.5');
-      expect(await adapter.discoverCapabilities('/usr/bin/opencode')).toEqual({ supportsModelOverride: true, effortLevels: [] });
+      await settle();
       expect(modelReads()).toBe(0);
     });
 
@@ -1540,6 +1567,31 @@ describe('OpenCode 2 spawns', () => {
       expect(command).toBe('/usr/bin/opencode --standalone --session ses_abc123def456');
     });
 
+    it('starts a fresh session under the id the adapter minted, with its prompt or without', () => {
+      const withPrompt = builder.buildOpenCodeCommand({ ...base, permissionMode: 'plan', sessionId: 'ses_db8813178ffeBM4eX6jwrIiH7u', prompt: 'fix the bug', cliVersion: V2 });
+      expect(withPrompt).toBe(`/usr/bin/opencode --standalone --session ses_db8813178ffeBM4eX6jwrIiH7u --prompt ${q('fix the bug')}`);
+      const bare = builder.buildOpenCodeCommand({ ...base, permissionMode: 'plan', sessionId: 'ses_db8813178ffeBM4eX6jwrIiH7u', cliVersion: V2 });
+      expect(bare).toBe('/usr/bin/opencode --standalone --session ses_db8813178ffeBM4eX6jwrIiH7u');
+      // A fresh spawn with an id still names its agent and model, as any fresh spawn does.
+      expect(configOf(builder.buildOpenCodeEnv({ ...base, permissionMode: 'plan', model: 'p/m', sessionId: 'ses_x', cliVersion: V2 })))
+        .toEqual({ default_agent: 'plan', model: 'p/m' });
+    });
+
+    // A string `model` loses its variant in the TUI (measured on 2.4.5: no effort
+    // sent), so an effort makes it the structured selection, split at the first `/`.
+    it('names an effort as the variant of a structured model, split at the first slash', () => {
+      const modelFor = (model: string | undefined, effort: string | undefined): unknown =>
+        configOf(builder.buildOpenCodeEnv({ ...base, permissionMode: 'plan', model, effort, cliVersion: V2 })).model;
+      expect(modelFor('openrouter/anthropic/claude-sonnet-4.5', 'high'))
+        .toEqual({ providerID: 'openrouter', model: 'anthropic/claude-sonnet-4.5', variant: 'high' });
+      expect(modelFor('stub/stub-model', undefined)).toBe('stub/stub-model');
+      expect(modelFor('stub/stub-model', '  ')).toBe('stub/stub-model');
+      expect(modelFor(undefined, 'high')).toBeUndefined();
+      // An id with no provider cannot be split, so it stays the string OpenCode resolves itself.
+      expect(openCodeV2ModelSelection('stub-model', 'high')).toBe('stub-model');
+      expect(openCodeV2ModelSelection('stub/', 'high')).toBe('stub/');
+    });
+
     it('keeps the OpenCode 1 command for a V1 or unknown version', () => {
       for (const cliVersion of ['1.18.31', null]) {
         const command = builder.buildOpenCodeCommand({ ...base, permissionMode: 'plan', model: 'anthropic/claude-sonnet', prompt: 'fix the bug', cliVersion });
@@ -1547,10 +1599,10 @@ describe('OpenCode 2 spawns', () => {
       }
     });
 
-    it('blocks a remote-mode spawn with the reason, since attach is OpenCode 1\'s', () => {
+    it('blocks a remote-mode spawn on an OpenCode 2 with no --server, since attach is OpenCode 1\'s', () => {
       const executionTarget = { url: 'http://10.0.0.5:4096', auth: { kind: 'none' as const }, workingDirectory: '/srv/project' };
-      expect(() => builder.buildOpenCodeCommand({ ...base, permissionMode: 'plan', executionTarget, cliVersion: V2 }))
-        .toThrow(/remote mode needs OpenCode 1/);
+      expect(() => builder.buildOpenCodeCommand({ ...base, permissionMode: 'plan', executionTarget, sessionId: 'ses_x', cliVersion: 'v2.1.0' }))
+        .toThrow(/remote mode needs OpenCode 1, or OpenCode 2\.2\.5/);
     });
   });
 
@@ -1581,6 +1633,46 @@ describe('OpenCode 2 spawns', () => {
       const config = configOf(builder.buildOpenCodeEnv({ ...base, ...mcp, permissionMode: 'plan', model: 'anthropic/claude-sonnet', cliVersion: '1.18.31' }));
       expect(Object.keys(config)).toEqual(['mcp']);
       expect(builder.buildOpenCodeEnv({ ...base, permissionMode: 'plan', cliVersion: '1.18.31' })).toBeNull();
+    });
+  });
+
+  describe('a session id Kangentic mints (OpenCode 2.2.5 and later)', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('mints ids shaped and ordered like OpenCode\'s own: ses_, 12 hex, 14 base-62, newer first', () => {
+      const pattern = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/;
+      const older = mintOpenCodeSessionId(1_796_495_831_000);
+      const sameMillisecond = mintOpenCodeSessionId(1_796_495_831_000);
+      const newer = mintOpenCodeSessionId(1_796_495_832_000);
+      for (const id of [older, sameMillisecond, newer]) expect(id).toMatch(pattern);
+      // OpenCode lists sessions newest first by id: a later id sorts before an earlier one.
+      expect([older, newer, sameMillisecond].sort()).toEqual([newer, sameMillisecond, older]);
+      // OpenCode 2.4.5 named a session `ses_db892a6c4ffe...` 11 ms before writing its row at
+      // 1796494678342 (tests/fixtures/opencode-2.4.5-session-rows.json): the same millisecond mints the same prefix.
+      expect(mintOpenCodeSessionId(1_796_494_678_331).slice(0, 16)).toBe('ses_db892a6c4ffe');
+    });
+
+    it('creates an id only on a version whose TUI opens a session under one, and runs no CLI for it', async () => {
+      const adapter = new OpenCodeAdapter();
+      const detect = vi.spyOn(OpenCodeDetector.prototype, 'detect');
+      const version = vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion');
+      for (const [cliVersion, expected] of [['v2.4.5', 'ok'], ['v2.2.5', 'ok'], ['v2.2.4', 'not_asked'], ['v2.0.23', 'not_asked'], ['1.18.31', 'not_asked']] as const) {
+        version.mockReturnValue(cliVersion);
+        const created = await adapter.createSessionId('/usr/bin/opencode', '/home/dev/project');
+        expect(created.outcome).toBe(expected);
+        if (expected === 'ok') expect(created.agentSessionId).toMatch(/^ses_[0-9a-f]{12}/);
+        else expect(created.agentSessionId).toBeNull();
+      }
+      expect(detect).not.toHaveBeenCalled();
+    });
+
+    it('gates each V2 flag on the release that added it', () => {
+      expect([openCodeTakesNewSessionId('v2.2.5'), openCodeTakesNewSessionId('v2.2.4'), openCodeTakesNewSessionId('3.0.0'), openCodeTakesNewSessionId('1.19.5')])
+        .toEqual([true, false, true, false]);
+      expect([openCodeHasServerFlag('v2.2.5'), openCodeHasServerFlag('v2.1.9')]).toEqual([true, false]);
+      expect([openCodeHasArchivedRun('v2.2.6'), openCodeHasArchivedRun('v2.2.5'), openCodeHasArchivedRun('v2.4.0')]).toEqual([true, false, true]);
     });
   });
 
@@ -1623,6 +1715,119 @@ describe('OpenCode 2 spawns', () => {
       // Kept past the session's release: OpenCode 2 unloads a plugin whose file goes away.
       adapter.removeHooks(projectDir, 'session-v2');
       expect(fs.existsSync(v2Plugin)).toBe(true);
+    });
+  });
+
+  // The model list and each model's variants on 2.4.5: `opencode models --standalone`
+  // prints the ids, and the V2 plugin's catalog mode (run during that read in the
+  // answer home) writes names and variants. Both fixtures are that real run on the rig.
+  describe('models and effort', () => {
+    const CLI = '/opt/opencode2/bin/opencode';
+    const readFixture = (file: string): string => fs.readFileSync(path.resolve(__dirname, '../fixtures', file), 'utf-8');
+
+    beforeEach(() => {
+      vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('2.4.5');
+      helpReads.armed = true;
+      helpReads.modelsOutput = readFixture('opencode-models-2.4.5.txt');
+      helpReads.catalog = readFixture('opencode-v2-catalog-2.4.5.json');
+    });
+
+    afterEach(() => {
+      helpReads.armed = false;
+      helpReads.calls.length = 0;
+      helpReads.modelsOutput = '';
+      helpReads.catalog = null;
+      helpReads.modelsOptions = null;
+      vi.restoreAllMocks();
+    });
+
+    const modelOf = (env: Record<string, string> | null): unknown => configOf(env).model;
+    const spawnOptions = (overrides: Partial<SpawnCommandOptions>): SpawnCommandOptions => makeOptions({ agentPath: CLI, prompt: 'go', ...overrides });
+
+    // An unforced discovery answers before its read lands, so the agent list
+    // would keep an inventory with no models or variants until something forced
+    // a rescan. The adapter says when the read it did not wait for arrives.
+    it('tells the agent list once a read an unforced discovery did not wait for lands, and not again with the list in hand', async () => {
+      const adapter = new OpenCodeAdapter();
+      const listener = vi.fn();
+      adapter.onCapabilitiesChanged(listener);
+
+      const first = await adapter.discoverCapabilities(CLI);
+      expect(first.effortLevelsByModel).toBeUndefined();
+      await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+
+      const second = await adapter.discoverCapabilities(CLI);
+      expect(second.effortLevelsByModel?.['stub/stub-model']).toEqual(['low', 'high']);
+      expect(helpReads.calls).toHaveLength(1);
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    // A resumed V2 TUI ran its last variant whatever config named, so a
+    // settings change must not restart a live V2 session for nothing.
+    it('declares that a resume keeps the session\'s own model on OpenCode 2 only', () => {
+      const adapter = new OpenCodeAdapter();
+      expect(adapter.resumeKeepsSessionModel).toBe(true);
+      vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
+      expect(adapter.resumeKeepsSessionModel).toBe(false);
+      vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(null);
+      expect(adapter.resumeKeepsSessionModel).toBe(false);
+    });
+
+    // The indexer links a main-thread spawn call to its turn by these names, in
+    // the retrieval worker, whose adapter has no detected version. OpenCode
+    // 2.4.5's subagent tool is `subagent`, not V1's `task`.
+    it('names both majors\' spawning tools whatever version is detected', () => {
+      vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(null);
+      expect(new OpenCodeAdapter().subagentSpawnToolName).toEqual(['task', 'subagent']);
+    });
+
+    it('reads `models --standalone` in the answer home with the catalog path, and lists only the variants OpenCode gave', async () => {
+      const adapter = new OpenCodeAdapter();
+      const capabilities = await adapter.discoverCapabilities(CLI, true);
+
+      expect(helpReads.calls).toHaveLength(1);
+      expect(helpReads.calls[0]).toContain(CLI);
+      expect(helpReads.calls[0]).toMatch(/ models --standalone$/);
+      expect(helpReads.modelsOptions?.env?.KANGENTIC_OPENCODE_CATALOG_PATH).toMatch(/opencode-catalog\.json$/);
+      // The read runs where the plugin is installed, so `opencode models` loads it.
+      const answerHome = helpReads.modelsOptions?.cwd ?? '';
+      expect(fs.existsSync(path.join(answerHome, '.opencode', 'plugins', 'kangentic-activity', 'index.js'))).toBe(true);
+      expect(capabilities.sessionEffortFollowsModel).toBe(true);
+      expect(capabilities.models).toContain('stub/stub-model');
+      expect(capabilities.modelDisplayNames?.['opencode/big-pickle']).toBe('Big Pickle');
+      expect(capabilities.effortLevelsByModel?.['stub/stub-model']).toEqual(['low', 'high']);
+      expect(capabilities.effortLevelsByModel?.['opencode/hy4-flash-free']).toEqual(['none', 'high']);
+      // A model with no variants gets no entry, so no effort is offered for it.
+      expect(capabilities.effortLevelsByModel).not.toHaveProperty('opencode/big-pickle');
+    });
+
+    it('lists the printed models with no effort when the catalog was not written', async () => {
+      helpReads.catalog = null;
+      const capabilities = await new OpenCodeAdapter().discoverCapabilities(CLI, true);
+      expect(capabilities.models).toHaveLength(13);
+      expect(capabilities).not.toHaveProperty('effortLevelsByModel');
+    });
+
+    it('names the model with its variant in config, as the structured selection the TUI keeps', async () => {
+      const adapter = new OpenCodeAdapter();
+      await adapter.discoverCapabilities(CLI, true);
+      expect(modelOf(adapter.buildEnv(spawnOptions({ model: 'stub/stub-model', effort: 'high' }))))
+        .toEqual({ providerID: 'stub', model: 'stub-model', variant: 'high' });
+    });
+
+    it('drops a level the model has no variant for, and passes the model alone', async () => {
+      const adapter = new OpenCodeAdapter();
+      await adapter.discoverCapabilities(CLI, true);
+      expect(modelOf(adapter.buildEnv(spawnOptions({ model: 'stub/stub-model', effort: 'xhigh' })))).toBe('stub/stub-model');
+      expect(modelOf(adapter.buildEnv(spawnOptions({ model: 'opencode/big-pickle', effort: 'high' })))).toBe('opencode/big-pickle');
+    });
+
+    it('passes a level before any list was read, and none without a model', () => {
+      const adapter = new OpenCodeAdapter();
+      expect(modelOf(adapter.buildEnv(spawnOptions({ model: 'stub/stub-model', effort: 'high' }))))
+        .toEqual({ providerID: 'stub', model: 'stub-model', variant: 'high' });
+      const withoutModel = adapter.buildEnv(spawnOptions({ effort: 'high' }));
+      expect(withoutModel === null ? undefined : configOf(withoutModel).model).toBeUndefined();
     });
   });
 });

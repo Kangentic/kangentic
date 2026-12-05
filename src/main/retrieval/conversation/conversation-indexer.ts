@@ -124,9 +124,9 @@ interface AdapterLike {
     place?: CliPlace | null,
     reportedPath?: string | null,
   ) => Promise<ParsedSubagentUsage>;
-  /** The agent's subagent-spawning tool name, or undefined when it has none.
+  /** The agent's subagent-spawning tool name or names, or undefined when it has none.
    *  Read rather than matched here, so no agent name reaches this layer. */
-  subagentSpawnToolName?: string;
+  subagentSpawnToolName?: string | readonly string[];
 }
 
 /**

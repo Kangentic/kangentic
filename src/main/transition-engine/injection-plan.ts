@@ -238,9 +238,16 @@ export function resolveRestartReason(input: {
   targetEffort: string | null;
   sourcePlanMode: boolean | null;
   targetPlanMode: boolean | null;
+  /**
+   * The adapter's `resumeKeepsSessionModel`: a resume runs the session's own
+   * model and effort, so a change to either restarts nothing.
+   */
+  resumeKeepsSessionModel?: boolean;
 }): InjectionRestartReason | null {
-  if (input.targetModel !== null && input.targetModel !== input.sourceModel) return 'model';
-  if (input.targetEffort !== null && input.targetEffort !== input.sourceEffort) return 'effort';
+  if (input.resumeKeepsSessionModel !== true) {
+    if (input.targetModel !== null && input.targetModel !== input.sourceModel) return 'model';
+    if (input.targetEffort !== null && input.targetEffort !== input.sourceEffort) return 'effort';
+  }
   if (input.sourcePlanMode !== null && input.targetPlanMode !== null && input.sourcePlanMode !== input.targetPlanMode) {
     return 'plan-mode';
   }
@@ -377,8 +384,12 @@ export function prepareInjectionPlan(input: InjectionPlanInput): InjectionPlan |
   //
   // A level the model silently downgrades restarts only the first move into a
   // column asking for it (`resolveSourceEffort`, step 2). Removing that one
-  // restart needs per-model effort levels, and adapters discover
-  // `effortLevels` per agent from `--help`, not per model.
+  // restart would need the session's own model judged against the target's
+  // levels, which the source side does not track.
+  //
+  // An adapter whose resume keeps the session's own model and effort
+  // (`resumeKeepsSessionModel`, OpenCode 2) restarts for neither: the change
+  // waits for the task's next fresh session.
   //
   // A move across the plan boundary restarts too, judged from the mode the
   // session itself reported: a plan session moved into a column that does not
@@ -391,6 +402,7 @@ export function prepareInjectionPlan(input: InjectionPlanInput): InjectionPlan |
     sourceEffort,
     targetEffort,
     ...resolvePlanBoundary({ adapter, task, toLane, planMode }),
+    resumeKeepsSessionModel: adapter?.resumeKeepsSessionModel,
   });
 
   // The only thing ever typed into a task session's PTY is the auto_command.

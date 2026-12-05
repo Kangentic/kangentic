@@ -506,3 +506,128 @@ describe('the tail and history pages of a session', () => {
     expect(capped.length).toBeLessThan(entries.length);
   });
 });
+
+/**
+ * From 2.4.0 OpenCode writes an answer's blocks to `session_part` and leaves the
+ * message row's `content` as `[]` (#1120). These read a database built from rows
+ * captured on 2.4.5, and hand-built rows for the mixes a session migrated across
+ * 2.4 holds.
+ */
+describe('an OpenCode 2.4 session whose answers are in session_part', () => {
+  interface FixtureMessage { id: string; session_id: string; type: string; seq: number; time_created: number; time_updated: number; data: string }
+  interface FixturePart { message_id: string; session_id: string; ordinal: number; type: string; call_id: string | null; time_created: number; time_updated: number; data: string }
+  const captured = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'opencode-2.4.5-session-rows.json'), 'utf-8'),
+  ) as { sessions: Record<string, string>; session_message: FixtureMessage[]; session_part: FixturePart[] };
+
+  let directory: string;
+  let dbPath: string;
+
+  function buildDatabase(messages: FixtureMessage[], parts: FixturePart[]): void {
+    const DatabaseConstructor = loadBetterSqlite3();
+    if (!DatabaseConstructor) throw new Error('better-sqlite3 should load in the unit tier');
+    const database = new DatabaseConstructor(dbPath);
+    database.exec('CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL, seq INTEGER NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL)');
+    // The 2.4.5 table: keyed by (message_id, ordinal), with the block's type and a tool's id as columns.
+    database.exec(`CREATE TABLE session_part (message_id TEXT NOT NULL, session_id TEXT NOT NULL, ordinal INTEGER NOT NULL, type TEXT NOT NULL,
+      call_id TEXT, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (message_id, ordinal))`);
+    const insertMessage = database.prepare('INSERT INTO session_message VALUES (@id, @session_id, @type, @seq, @time_created, @time_updated, @data)');
+    const insertPart = database.prepare('INSERT INTO session_part VALUES (@message_id, @session_id, @ordinal, @type, @call_id, @time_created, @time_updated, @data)');
+    database.transaction(() => {
+      for (const message of messages) insertMessage.run(message);
+      for (const part of parts) insertPart.run(part);
+    })();
+    database.close();
+  }
+
+  function message(id: string, seq: number, type: string, data: object): FixtureMessage {
+    return { id, session_id: 'ses_mixed24', type, seq, time_created: 1000 + seq, time_updated: 1000 + seq, data: JSON.stringify(data) };
+  }
+  function part(messageId: string, ordinal: number, data: { type: string } & Record<string, unknown>): FixturePart {
+    const { type, ...rest } = data;
+    return {
+      message_id: messageId, session_id: 'ses_mixed24', ordinal, type, call_id: typeof rest.id === 'string' ? rest.id : null,
+      time_created: 5000 + ordinal, time_updated: 5000 + ordinal, data: JSON.stringify(rest),
+    };
+  }
+
+  beforeEach(() => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-opencode-parts-'));
+    dbPath = path.join(directory, 'opencode.db');
+    setParseWindowBytesForTests(64 * 1024 * 1024);
+  });
+
+  afterEach(() => {
+    setParseWindowBytesForTests();
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('reads a captured 2.4.5 turn: the shell call, its result and the closing answer', () => {
+    buildDatabase(captured.session_message, captured.session_part);
+    const { entries, totalPosition } = readOpenCodeTailAtPath(dbPath, captured.sessions.shell);
+    expect(entries.map((entry) => entry.kind)).toEqual(['user', 'assistant', 'tool_result', 'assistant']);
+    expect(entries[1]).toMatchObject({ kind: 'assistant', blocks: [{ type: 'tool_use', id: 'call_probe_1', name: 'shell' }] });
+    expect(entries[2]).toMatchObject({ kind: 'tool_result', toolUseId: 'call_probe_1', isError: false });
+    expect(entries[3]).toMatchObject({ kind: 'assistant', blocks: [{ type: 'text', text: 'Stub reply from the probe model.' }] });
+
+    // A session's size is its message rows and its part rows, as V1 counts `message` and `part`.
+    const sessionId = captured.sessions.shell;
+    const size = [...captured.session_message, ...captured.session_part]
+      .filter((row) => row.session_id === sessionId)
+      .reduce((sum, row) => sum + row.data.length, 0);
+    expect(totalPosition).toBe(size);
+  });
+
+  it('reads a session migrated across 2.4: inline content, part rows, and one message with both', () => {
+    buildDatabase(
+      [
+        message('m1', 1, 'user', { text: 'Before 2.4' }),
+        message('m2', 2, 'assistant', { content: [{ type: 'text', text: 'Inline answer' }] }),
+        message('m3', 3, 'user', { text: 'After 2.4' }),
+        message('m4', 4, 'assistant', { content: [] }),
+        message('m5', 5, 'assistant', { content: [{ type: 'text', text: 'Inline tail' }] }),
+      ],
+      [
+        part('m4', 1, { type: 'text', text: 'Part answer' }),
+        part('m4', 0, { type: 'reasoning', text: 'Part thinking' }),
+        part('m5', 0, { type: 'tool', id: 'call_both', name: 'shell', state: { status: 'completed', input: {}, content: [{ type: 'text', text: 'ok' }] } }),
+      ],
+    );
+    const { entries } = readOpenCodeTailAtPath(dbPath, 'ses_mixed24');
+    expect(entries.map((entry) => entry.kind)).toEqual(['user', 'assistant', 'user', 'assistant', 'assistant', 'tool_result']);
+    expect(entries[1]).toMatchObject({ blocks: [{ type: 'text', text: 'Inline answer' }] });
+    expect(entries[3]).toMatchObject({ blocks: [{ type: 'thinking', text: 'Part thinking' }, { type: 'text', text: 'Part answer' }] });
+    // The parts come first and the content still inline after them, as upstream folds them.
+    expect(entries[4]).toMatchObject({ blocks: [{ type: 'tool_use', id: 'call_both' }, { type: 'text', text: 'Inline tail' }] });
+    expect(entries[5]).toMatchObject({ toolUseId: 'call_both', content: 'ok' });
+  });
+
+  it('pages a session whose answers are in parts: the pages before the tail tile it', () => {
+    const messages: FixtureMessage[] = [];
+    const parts: FixturePart[] = [];
+    for (let turn = 0; turn < 30; turn += 1) {
+      messages.push(message(`u${String(turn).padStart(3, '0')}`, turn * 2, 'user', { text: `Question ${turn}` }));
+      const answerId = `a${String(turn).padStart(3, '0')}`;
+      messages.push(message(answerId, turn * 2 + 1, 'assistant', { content: [] }));
+      parts.push(part(answerId, 0, { type: 'text', text: `Answer ${turn}` }));
+      parts.push(part(answerId, 1, { type: 'tool', id: `call_${turn}`, name: 'shell', state: { status: 'completed', input: {}, content: [{ type: 'text', text: `out ${turn}` }] } }));
+    }
+    buildDatabase(messages, parts);
+    const whole = readOpenCodeTailAtPath(dbPath, 'ses_mixed24');
+    expect(whole.entries).toHaveLength(90);
+    setParseWindowBytesForTests(1500);
+    const tail = readOpenCodeTailAtPath(dbPath, 'ses_mixed24');
+    const notice = tail.entries[0];
+    if (notice.kind !== 'system' || !notice.earlierHistory) throw new Error('the tail should open with a pageable notice');
+    const backward: TranscriptEntry[][] = [];
+    let cursor = notice.earlierHistory.cursor;
+    for (let guard = 0; guard < 200; guard += 1) {
+      const result = readOpenCodeTranscriptPage(dbPath, 'ses_mixed24', { direction: 'before', cursor, maxBytes: 700 });
+      if (result.status !== 'ok') throw new Error(`expected a page, got ${JSON.stringify(result)}`);
+      backward.unshift(result.page.entries);
+      if (result.page.reachedStart) break;
+      cursor = result.page.startCursor;
+    }
+    expect(backward.flat().concat(tail.entries.slice(1))).toEqual(whole.entries);
+  });
+});

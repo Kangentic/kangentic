@@ -177,11 +177,16 @@ const SPAWN_CLOCK_SLACK_MS = 1_000;
 // know which OpenCode releases we last observed the schema match.
 // Single source of truth - the class JSDoc above also mentions these
 // versions for context; bump both together when re-verifying.
-const VERIFIED_AGAINST_OPENCODE_VERSION = '1.14.25 and 2.2.5';
+const VERIFIED_AGAINST_OPENCODE_VERSION = '1.14.25, 2.2.5 and 2.4.5';
 
 // Required columns on a session table (`session` or `session_v2`). Missing
 // any of these means the parser's read path will fail silently in production.
 const REQUIRED_SESSION_COLUMNS = ['id', 'directory', 'time_created'] as const;
+
+// Required columns on `session_part` (OpenCode 2.4.0 and later), which the
+// transcript, tool and subagent readers fold into each assistant message. A
+// database from before 2.4.0 has no such table, which is not a mismatch.
+const REQUIRED_PART_COLUMNS = ['message_id', 'session_id', 'ordinal', 'type', 'call_id', 'time_created', 'data'] as const;
 
 /**
  * The tables a session row can be in. OpenCode 1 writes `session`.
@@ -227,29 +232,35 @@ export function verifyOpenCodeSchemaOnce(
     const columnsOf = (table: string): Set<string> => new Set(
       database.prepare<[], { name: string }>(`PRAGMA table_info("${table}")`).all().map((row) => row.name),
     );
+    const warn = (problem: string, consequence: string): void => {
+      const version = getAgentVersion?.() ?? null;
+      const versionSuffix = version ? ` (detected version: ${version})` : '';
+      console.warn(
+        `[opencode] opencode.db schema mismatch: ${problem}${versionSuffix}. ` +
+          `${consequence} ` +
+          `Verified against ${VERIFIED_AGAINST_OPENCODE_VERSION}.`,
+      );
+    };
+    const missingIn = (table: string, required: ReadonlyArray<string>, columns: Set<string>): string => {
+      const columnList = required.filter((column) => !columns.has(column)).map((column) => `\`${column}\``).join(', ');
+      return `missing column(s) ${columnList} in \`${table}\` table`;
+    };
+
+    const partColumns = columnsOf('session_part');
+    if (partColumns.size > 0 && !REQUIRED_PART_COLUMNS.every((column) => partColumns.has(column))) {
+      warn(missingIn('session_part', REQUIRED_PART_COLUMNS, partColumns), 'Transcripts will be missing the agent\'s replies until this is fixed.');
+    }
+
     // Either session table with every column the read needs is enough.
     const v2Columns = columnsOf('session_v2');
     if (REQUIRED_SESSION_COLUMNS.every((column) => v2Columns.has(column))) return;
     const v1Columns = columnsOf('session');
     if (REQUIRED_SESSION_COLUMNS.every((column) => v1Columns.has(column))) return;
 
-    const warn = (problem: string): void => {
-      const version = getAgentVersion?.() ?? null;
-      const versionSuffix = version ? ` (detected version: ${version})` : '';
-      console.warn(
-        `[opencode] opencode.db schema mismatch: ${problem}${versionSuffix}. ` +
-          `Resume will fall back to fresh sessions until this is fixed. ` +
-          `Verified against ${VERIFIED_AGAINST_OPENCODE_VERSION}.`,
-      );
-    };
-    const missingIn = (table: string, columns: Set<string>): string => {
-      const columnList = REQUIRED_SESSION_COLUMNS.filter((column) => !columns.has(column)).map((column) => `\`${column}\``).join(', ');
-      return `missing column(s) ${columnList} in \`${table}\` table`;
-    };
-
-    if (v2Columns.size > 0) warn(missingIn('session_v2', v2Columns));
-    else if (v1Columns.size === 0) warn('`session` table is missing');
-    else warn(missingIn('session', v1Columns));
+    const resumeConsequence = 'Resume will fall back to fresh sessions until this is fixed.';
+    if (v2Columns.size > 0) warn(missingIn('session_v2', REQUIRED_SESSION_COLUMNS, v2Columns), resumeConsequence);
+    else if (v1Columns.size === 0) warn('`session` table is missing', resumeConsequence);
+    else warn(missingIn('session', REQUIRED_SESSION_COLUMNS, v1Columns), resumeConsequence);
   } catch {
     // PRAGMA itself failed - leave the flag set so we don't loop and
     // let the real SELECT below decide whether the DB is usable.
@@ -381,13 +392,34 @@ export function openCodeCredentialCount(dbPath: string): number {
 }
 
 /**
- * Resolve the absolute path to OpenCode's SQLite DB. The path is
- * fixed at `<homedir>/.local/share/opencode/opencode.db` on every
- * platform (verified on Windows 11 with OpenCode 1.14.25 - the docs
- * also list this as the canonical location for macOS/Linux).
+ * Resolve the absolute path to OpenCode's SQLite DB:
+ * `<data>/opencode/opencode.db`, where `<data>` is `XDG_DATA_HOME` when it is
+ * an absolute path and `<homedir>/.local/share` otherwise, on every platform.
+ * Verified on Windows 11 with OpenCode 1.14.25 (the home default) and 2.4.5,
+ * whose `opencode debug paths` names the database under `XDG_DATA_HOME` when
+ * it is set; the docs list the same location for macOS and Linux.
  */
 export function openCodeDbPath(): string {
-  return path.join(os.homedir(), '.local', 'share', 'opencode', 'opencode.db');
+  return path.join(openCodeDataHome(), 'opencode', 'opencode.db');
+}
+
+/**
+ * This computer's data folder OpenCode keeps its own folder in: `XDG_DATA_HOME`
+ * when absolute, else `~/.local/share`. It is read from Kangentic's own
+ * environment. A value set only in a shell profile reaches the TUI the PTY's
+ * login shell starts and not this process (an app started from the Dock or a
+ * desktop entry), so such a database is read at the default place, as it was
+ * before `XDG_DATA_HOME` was read at all.
+ */
+export function openCodeDataHome(): string {
+  const dataHome = process.env.XDG_DATA_HOME;
+  return dataHome && isRootedPath(dataHome) ? dataHome : path.join(os.homedir(), '.local', 'share');
+}
+
+/** An absolute path that names its drive or share on Windows, where `\data` or `/home/x` resolve against the current drive. */
+function isRootedPath(candidate: string): boolean {
+  if (process.platform === 'win32') return /^(?:[a-zA-Z]:[\\/]|[\\/]{2}[^\\/])/.test(candidate);
+  return path.isAbsolute(candidate);
 }
 
 /**

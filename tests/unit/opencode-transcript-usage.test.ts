@@ -14,6 +14,7 @@ import {
   readOpenCodeToolCountsAtPath,
   readOpenCodeToolResultTokensAtPath,
   readOpenCodeTranscriptUsageAtPath,
+  toolResultText,
 } from '../../src/main/agent/adapters/opencode/transcript-usage';
 import { parseOpenCodeTranscriptAtPath, readOpenCodeTranscriptWindowAtPath } from '../../src/main/agent/adapters/opencode/transcript-parser';
 
@@ -398,5 +399,88 @@ describe('readOpenCodeToolCountsAtPath', () => {
     database.close();
     expect(readOpenCodeToolCountsAtPath(dbPath, SESSION)?.toolBreakdown.map((row) => [row.toolName, row.callCount]))
       .toEqual([['read', 1], ['shell', 1]]);
+  });
+});
+
+/**
+ * From 2.4.0 a tool call is a `session_part` row, sized in SQLite (#1120). The
+ * captured 2.4.5 rows prove the SQL sizes a call from the same fields as the
+ * transcript's `toolResultText`. Their text is all in the Basic Multilingual
+ * Plane, where SQLite's code points and JavaScript's UTF-16 units agree. The
+ * hand-built rows cover a session migrated across 2.4.
+ */
+describe('OpenCode 2.4 tool calls stored in session_part', () => {
+  interface FixtureMessage { id: string; session_id: string; type: string; seq: number; time_created: number; time_updated: number; data: string }
+  interface FixturePart { message_id: string; session_id: string; ordinal: number; type: string; call_id: string | null; time_created: number; time_updated: number; data: string }
+  const captured = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'opencode-2.4.5-session-rows.json'), 'utf-8'),
+  ) as { sessions: Record<string, string>; session_message: FixtureMessage[]; session_part: FixturePart[] };
+
+  const PART_SCHEMA = `CREATE TABLE session_part (message_id TEXT NOT NULL, session_id TEXT NOT NULL, ordinal INTEGER NOT NULL, type TEXT NOT NULL,
+    call_id TEXT, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (message_id, ordinal))`;
+
+  function build(messages: FixtureMessage[], parts: FixturePart[]): void {
+    const database = openDatabase();
+    createTables(database);
+    database.exec(PART_SCHEMA);
+    const insertMessage = database.prepare('INSERT INTO session_message VALUES (@id, @session_id, @type, @seq, @time_created, @time_updated, @data)');
+    const insertPart = database.prepare('INSERT INTO session_part VALUES (@message_id, @session_id, @ordinal, @type, @call_id, @time_created, @time_updated, @data)');
+    for (const row of messages) insertMessage.run(row);
+    for (const row of parts) insertPart.run(row);
+    database.close();
+  }
+
+  function message(id: string, seq: number, data: object): FixtureMessage {
+    return { id, session_id: SESSION, type: 'assistant', seq, time_created: seq * 1000, time_updated: seq * 1000, data: JSON.stringify(data) };
+  }
+  function toolPart(messageId: string, ordinal: number, createdMs: number, id: string, name: string, state: object): FixturePart {
+    return {
+      message_id: messageId, session_id: SESSION, ordinal, type: 'tool', call_id: id,
+      time_created: createdMs, time_updated: createdMs, data: JSON.stringify({ id, name, state }),
+    };
+  }
+
+  it('counts and sizes every captured 2.4.5 call the way the transcript reads its result', () => {
+    build(captured.session_message, captured.session_part);
+    for (const name of ['shell', 'question', 'subagent']) {
+      const sessionId = captured.sessions[name];
+      const toolParts = captured.session_part.filter((row) => row.session_id === sessionId && row.type === 'tool');
+      expect(toolParts.length).toBeGreaterThan(0);
+      const expected: Record<string, number> = {};
+      for (const row of toolParts) {
+        const block = JSON.parse(row.data) as { name: string; state: unknown };
+        expected[block.name] = (expected[block.name] ?? 0) + Math.ceil(toolResultText(block.state).length / 4);
+      }
+      expect(readOpenCodeToolResultTokensAtPath(dbPath, sessionId)).toEqual(expected);
+      expect(readOpenCodeToolCountsAtPath(dbPath, sessionId)?.toolCallCount).toBe(toolParts.length);
+    }
+  });
+
+  it('reads inline calls and part calls of one session, a part call once at its last stored result', () => {
+    build(
+      [
+        message('m1', 1, { content: [{ type: 'tool', id: 'call_inline', name: 'read', state: { status: 'completed', content: [{ type: 'text', text: 'a'.repeat(8) }] } }] }),
+        message('m2', 2, { content: [] }),
+        message('m3', 3, { content: [] }),
+      ],
+      [
+        toolPart('m2', 0, 2000, 'call_part', 'shell', { status: 'running', content: [] }),
+        toolPart('m3', 0, 3000, 'call_part', 'shell', { status: 'completed', content: [{ type: 'text', text: 'b'.repeat(4) }, { type: 'text', text: 'c'.repeat(8) }] }),
+        toolPart('m3', 1, 3000, 'call_error', 'edit', { status: 'error', error: { type: 'x', message: 'e'.repeat(16) } }),
+      ],
+    );
+    expect(readOpenCodeToolResultTokensAtPath(dbPath, SESSION)).toEqual({ read: 2, shell: 3, edit: 4 });
+    expect(readOpenCodeToolCountsAtPath(dbPath, SESSION)?.toolBreakdown.map((row) => [row.toolName, row.callCount]))
+      .toEqual([['edit', 1], ['read', 1], ['shell', 1]]);
+  });
+
+  it('keeps a part call to the window by the part\'s own time, since inclusive and until exclusive', () => {
+    build(
+      [message('m1', 1, { content: [] })],
+      [1000, 2000, 3000].map((createdMs, index) => toolPart('m1', index, createdMs, `call_${createdMs}`, `tool_${createdMs}`, { status: 'completed', content: [] })),
+    );
+    expect(readOpenCodeToolCountsAtPath(dbPath, SESSION, { sinceMs: 2000, untilMs: 3000 })?.toolBreakdown.map((row) => row.toolName))
+      .toEqual(['tool_2000']);
+    expect(readOpenCodeToolResultTokensAtPath(dbPath, SESSION, { sinceMs: 4000 })).toEqual({});
   });
 });

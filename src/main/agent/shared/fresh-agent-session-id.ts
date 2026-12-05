@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentAdapter, FreshLaunch } from '../agent-adapter';
-import type { SessionIdCreation, SessionIdCreationOutcome } from '../../../shared/types';
+import type { ResolvedExecutionTarget, SessionIdCreation, SessionIdCreationOutcome } from '../../../shared/types';
 import type { CliPlace } from './cli-target';
 
 /** A fresh conversation's id, or null, and how the launch got it (the session-id report's `create_chat` tag). */
@@ -32,6 +32,8 @@ export async function resolveFreshAgentSessionId(
     signal?: AbortSignal;
     /** Where the CLI runs when it is not on this computer (a WSL distro, an SSH host): the chat is made there. */
     place?: CliPlace | null;
+    /** The agent server a remote-mode spawn runs on: the chat is made on that server. */
+    executionTarget?: ResolvedExecutionTarget;
   },
 ): Promise<FreshAgentSessionId> {
   if (adapter.supportsCallerSessionId) return { agentSessionId: randomUUID(), sessionIdCreation: 'not_asked' };
@@ -45,11 +47,16 @@ export async function resolveFreshAgentSessionId(
   }
   const { signal } = input;
   if (signal?.aborted) return { agentSessionId: null, sessionIdCreation: 'aborted' };
-  // The place goes only when the CLI runs somewhere else, so a spawn on this computer calls it exactly as before.
-  const created = (input.place
-    ? adapter.createSessionId(input.cliPath, input.workingDirectory, input.place)
-    : adapter.createSessionId(input.cliPath, input.workingDirectory)
-  ).then(
+  // The place and the server go only when the CLI runs somewhere else, so a spawn on this computer calls it exactly as before.
+  let creation: Promise<SessionIdCreation>;
+  if (input.executionTarget) {
+    creation = adapter.createSessionId(input.cliPath, input.workingDirectory, input.place ?? null, input.executionTarget);
+  } else if (input.place) {
+    creation = adapter.createSessionId(input.cliPath, input.workingDirectory, input.place);
+  } else {
+    creation = adapter.createSessionId(input.cliPath, input.workingDirectory);
+  }
+  const created = creation.then(
     (creation: SessionIdCreation): FreshAgentSessionId => ({ agentSessionId: creation.agentSessionId, sessionIdCreation: creation.outcome }),
     // report-ok: the contract says never throws; a rejection anyway is reported as the fixed `failed` tag.
     (): FreshAgentSessionId => ({ agentSessionId: null, sessionIdCreation: 'failed' }),

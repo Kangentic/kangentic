@@ -6,7 +6,7 @@ import { capToNewestEntries, parseWindowBytes, prependTruncationMarker } from '.
 import { timeSyncWork } from '../../../diagnostics/event-loop-lag';
 import { loadBetterSqlite3, openCodeDbPath } from './session-history-parser';
 import type { OpenCodeRemoteMessageEntry } from './remote-client';
-import { openCodeV2RowEntries, type OpenCodeV2MessageRow } from './v2-messages';
+import { groupOpenCodeV2Parts, openCodeV2RowEntries, type OpenCodeV2MessageRow, type OpenCodeV2PartRow } from './v2-messages';
 
 /**
  * Parse an OpenCode session into agent-agnostic `TranscriptEntry[]` for the
@@ -131,6 +131,16 @@ interface MessageExtent {
  */
 export type MessageStore = 'v1' | 'v2';
 
+/**
+ * Whether a query failed only because the database lacks the table. An
+ * OpenCode 1 database has no `session_message`, a fresh OpenCode 2 one may have
+ * no `message`, and one from before 2.4.0 has no `session_part`. Any other
+ * failure is a failed read.
+ */
+export function isMissingTableError(error: unknown): boolean {
+  return error instanceof Error && /no such table/i.test(error.message);
+}
+
 /** The session's newest `time_created` in `table`, or null for none or no such table. */
 function newestMessageAt(database: DatabaseType.Database, table: 'message' | 'session_message', sessionId: string): number | null {
   try {
@@ -138,11 +148,64 @@ function newestMessageAt(database: DatabaseType.Database, table: 'message' | 'se
       .prepare<[string], { newest: number | null }>(`SELECT MAX(time_created) AS newest FROM ${table} WHERE session_id = ?`)
       .get(sessionId)?.newest ?? null;
   } catch (error) {
-    // An OpenCode 1 database has no `session_message`, and a fresh OpenCode 2
-    // one may have no `message`. Any other failure is a failed read.
-    if (error instanceof Error && /no such table/i.test(error.message)) return null;
+    if (isMissingTableError(error)) return null;
     throw error;
   }
+}
+
+/** One end of a `(seq, id)` range of a session's `session_message` rows. */
+export interface OpenCodeV2MessageBound {
+  order: number;
+  id: string;
+}
+
+/**
+ * The `session_part` rows of a session's messages, grouped by message in
+ * `ordinal` order: the messages `[first, last]` by `(seq, id)` when a range is
+ * given, else all of them. Empty on a database from before 2.4.0, which has no
+ * `session_part`, so a caller folds nothing in and reads the inline content.
+ */
+export function readV2PartRows(
+  database: DatabaseType.Database,
+  sessionId: string,
+  range?: { first: OpenCodeV2MessageBound; last: OpenCodeV2MessageBound },
+): Map<string, OpenCodeV2PartRow[]> {
+  try {
+    const rows = range
+      ? database
+        .prepare<[string, string, number, string, number, string], OpenCodeV2PartRow>(
+          `SELECT message_id, ordinal, type, data FROM session_part WHERE session_id = ? AND message_id IN (
+             SELECT id FROM session_message WHERE session_id = ? AND (seq, id) >= (?, ?) AND (seq, id) <= (?, ?)
+           ) ORDER BY message_id ASC, ordinal ASC`,
+        )
+        .all(sessionId, sessionId, range.first.order, range.first.id, range.last.order, range.last.id)
+      : database
+        .prepare<[string], OpenCodeV2PartRow>(
+          'SELECT message_id, ordinal, type, data FROM session_part WHERE session_id = ? ORDER BY message_id ASC, ordinal ASC',
+        )
+        .all(sessionId);
+    return groupOpenCodeV2Parts(rows);
+  } catch (error) {
+    if (isMissingTableError(error)) return new Map();
+    throw error;
+  }
+}
+
+/** Each message's `session_part` size in characters of `data`, or none before 2.4.0. */
+function v2PartSizes(database: DatabaseType.Database, sessionId: string): Map<string, number> {
+  const sizes = new Map<string, number>();
+  try {
+    for (const row of database
+      .prepare<[string], { messageId: string; size: number | null }>(
+        'SELECT message_id AS messageId, SUM(length(data)) AS size FROM session_part WHERE session_id = ? GROUP BY message_id',
+      )
+      .all(sessionId)) {
+      sizes.set(row.messageId, row.size ?? 0);
+    }
+  } catch (error) {
+    if (!isMissingTableError(error)) throw error;
+  }
+  return sizes;
 }
 
 export function storeOf(database: DatabaseType.Database, sessionId: string): MessageStore {
@@ -155,6 +218,8 @@ export function storeOf(database: DatabaseType.Database, sessionId: string): Mes
 /** Every message of a session in order, sized from SQLite's own `length()`, without reading any data. */
 function messageExtents(database: DatabaseType.Database, sessionId: string, store: MessageStore): MessageExtent[] {
   if (store === 'v2') {
+    // A message's size is its row plus its part rows (2.4 and later), as V1 adds `part` below.
+    const partSizes = v2PartSizes(database, sessionId);
     let position = 0;
     return database
       .prepare<[string], { id: string; order: number; size: number }>(
@@ -162,7 +227,7 @@ function messageExtents(database: DatabaseType.Database, sessionId: string, stor
       )
       .all(sessionId)
       .map((message) => {
-        const extent = { id: message.id, order: message.order, size: message.size ?? 0, position };
+        const extent = { id: message.id, order: message.order, size: (message.size ?? 0) + (partSizes.get(message.id) ?? 0), position };
         position += extent.size;
         return extent;
       });
@@ -189,7 +254,7 @@ function messageExtents(database: DatabaseType.Database, sessionId: string, stor
   });
 }
 
-/** An OpenCode 2 session's `session_message` rows `[first, last]`, mapped like an export's messages. */
+/** An OpenCode 2 session's `session_message` rows `[first, last]` with their part rows, mapped like an export's messages. */
 function readV2Messages(database: DatabaseType.Database, sessionId: string, first: MessageExtent, last: MessageExtent): TranscriptEntry[] {
   const rows = database
     .prepare<[string, number, string, number, string], OpenCodeV2MessageRow>(
@@ -198,7 +263,7 @@ function readV2Messages(database: DatabaseType.Database, sessionId: string, firs
        ORDER BY seq ASC, id ASC`,
     )
     .all(sessionId, first.order, first.id, last.order, last.id);
-  return mapOpenCodeRemoteEntries(openCodeV2RowEntries(rows));
+  return mapOpenCodeRemoteEntries(openCodeV2RowEntries(rows, readV2PartRows(database, sessionId, { first, last })));
 }
 
 /** Read and map the messages `extents[from, to)`, each entry stamped with its message's position. */
