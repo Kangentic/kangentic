@@ -201,7 +201,7 @@ function parseTranscriptLine(
     // A paste keeps its text and loses Claude's wrapper around it.
     const stripped = unwrapPastedContent(stripSystemReminders(userText)).trim();
     if (stripped.length === 0) return;
-    entries.push({ kind: 'user', uuid, ts, text: stripped });
+    entries.push({ kind: 'user', uuid, ts, text: stripped, ...(isInterruptRecord(raw, stripped) ? { interrupt: true } : {}) });
     return;
   }
 
@@ -905,6 +905,21 @@ export function locateClaudeTranscriptFile(agentSessionId: string, cwd: string, 
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The line Claude writes when the person stops a turn: "[Request interrupted by user]", with " for tool use" mid-tool. */
+const INTERRUPT_LINE_PREFIX = '[Request interrupted by user';
+
+/**
+ * Whether a user record is Claude's own note that the person stopped the turn
+ * (Esc), not a message they sent. Claude writes it as a user entry carrying
+ * `interruptedMessageId` (the reply it cut off) and `rowSource: "harness"`
+ * (measured on a 2026-12-05 transcript). The fixed line alone counts too, for
+ * a record written without those fields.
+ */
+function isInterruptRecord(raw: Record<string, unknown>, text: string): boolean {
+  if (typeof raw.interruptedMessageId === 'string') return true;
+  return text.startsWith(INTERRUPT_LINE_PREFIX) && text.endsWith(']') && !text.includes('\n');
 }
 
 /**

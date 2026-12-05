@@ -27,39 +27,77 @@ describe('turnUserMessages', () => {
   it('lists the turn\'s user messages oldest first, merging queued ones by time', () => {
     const entries = [user('Make the header bold', 100), assistant('Done.', 200)];
     const queued = [{ text: 'signed off', ts: 150 }];
-    expect(turnUserMessages(entries, queued)).toEqual(['Make the header bold', 'signed off']);
+    expect(turnUserMessages(entries, queued)).toEqual({ messages: ['Make the header bold', 'signed off'] });
   });
 
   it('leaves out a background job\'s notification and the agent\'s own text', () => {
     const entries = [user('<task-notification>build done</task-notification>', 100), assistant('signed off', 200)];
-    expect(turnUserMessages(entries, [{ text: '<task-notification>x</task-notification>', ts: 300 }])).toEqual([]);
+    expect(turnUserMessages(entries, [{ text: '<task-notification>x</task-notification>', ts: 300 }])).toEqual({ messages: [] });
+  });
+
+  describe('the owner\'s stop (Esc), #1352', () => {
+    function stop(ts: number): TranscriptEntry {
+      return { kind: 'user', uuid: `stop-${ts}`, ts, text: '[Request interrupted by user]', interrupt: true };
+    }
+
+    it('is not a message, and is placed after the messages before it', () => {
+      const entries = [user('signed off', 100), assistant('Moving on.', 150), stop(200), user('wait one more thing', 300)];
+      expect(turnUserMessages(entries)).toEqual({ messages: ['signed off', 'wait one more thing'], interruptedAfter: 1 });
+    });
+
+    it('places the last stop among queued messages by time', () => {
+      const entries = [user('first', 100), stop(200), user('second', 300), stop(400)];
+      expect(turnUserMessages(entries, [{ text: 'queued', ts: 350 }])).toEqual({ messages: ['first', 'second', 'queued'], interruptedAfter: 3 });
+    });
+
+    it('reads a message stamped in the stop\'s own millisecond as before it', () => {
+      const entries = [user('signed off', 200), stop(200), user('later', 300)];
+      expect(turnUserMessages(entries)).toEqual({ messages: ['signed off', 'later'], interruptedAfter: 1 });
+    });
+
+    it('reads a queued message stamped in the stop\'s own millisecond as before it', () => {
+      const entries = [user('first', 100), stop(200), user('later', 300)];
+      expect(turnUserMessages(entries, [{ text: 'queued', ts: 200 }])).toEqual({ messages: ['first', 'queued', 'later'], interruptedAfter: 2 });
+    });
+
+    it('lets the last of several stops decide, whatever order they were read in', () => {
+      const entries = [user('first', 100), stop(200), user('second', 300), stop(400), user('third', 500)];
+      expect(turnUserMessages(entries)).toEqual({ messages: ['first', 'second', 'third'], interruptedAfter: 2 });
+      const reversed = [user('first', 100), stop(400), user('second', 300), stop(200), user('third', 500)];
+      expect(turnUserMessages(reversed)).toEqual({ messages: ['first', 'second', 'third'], interruptedAfter: 2 });
+    });
+
+    it('never takes the opening\'s skip', () => {
+      const entries = [stop(50), user('Say "signed off" when done', 100), user('signed off', 200)];
+      expect(turnUserMessages(entries, [], { skipsOpening: true })).toEqual({ messages: ['signed off'], interruptedAfter: 0 });
+    });
   });
 
   describe('skipsOpening (a read from the start of a conversation Kangentic opened)', () => {
     it('leaves out the first prompt only, and keeps every later one and every queued one', () => {
       const entries = [user('Say "signed off" when done', 100), assistant('Working.', 200), user('signed off', 300)];
       const queued = [{ text: 'looks good', ts: 250 }];
-      expect(turnUserMessages(entries, queued, { skipsOpening: true })).toEqual(['looks good', 'signed off']);
+      expect(turnUserMessages(entries, queued, { skipsOpening: true })).toEqual({ messages: ['looks good', 'signed off'] });
     });
 
     it('skips a background job\'s notification before the opening, never the opening\'s turn after it', () => {
       const entries = [user('<task-notification>x</task-notification>', 50), user('Say "signed off"', 100)];
-      expect(turnUserMessages(entries, [], { skipsOpening: true })).toEqual([]);
+      expect(turnUserMessages(entries, [], { skipsOpening: true })).toEqual({ messages: [] });
     });
 
     it('takes the skip on an opening read as a slash-command entry, so the owner\'s next message counts', () => {
       const command = { kind: 'system', subtype: 'command', uuid: 'command-1', ts: 100, text: '/code-review' } as TranscriptEntry;
-      expect(turnUserMessages([command, user('signed off', 200)], [], { skipsOpening: true })).toEqual(['signed off']);
+      expect(turnUserMessages([command, user('signed off', 200)], [], { skipsOpening: true })).toEqual({ messages: ['signed off'] });
     });
 
     it('passes a session boundary by, so the opening after it still takes the skip', () => {
       const boundary = { kind: 'system', subtype: 'session_boundary', uuid: 'boundary-1', ts: 50, text: 'Session resumed' } as TranscriptEntry;
       const entries = [boundary, user('Say "signed off" when done', 100), user('signed off', 200)];
-      expect(turnUserMessages(entries, [], { skipsOpening: true })).toEqual(['signed off']);
+      expect(turnUserMessages(entries, [], { skipsOpening: true })).toEqual({ messages: ['signed off'] });
     });
 
     it('never skips a queued message, even with no prompt in the entries', () => {
-      expect(turnUserMessages([], [{ text: 'signed off', ts: 100 }], { skipsOpening: true })).toEqual(['signed off']);
+      expect(turnUserMessages([], [{ text: 'signed off', ts: 100 }], { skipsOpening: true })).toEqual({ messages: ['signed off'] });
     });
   });
 });
@@ -128,7 +166,7 @@ describe('readTurnUserMessages fails closed', () => {
 
   it('reads the turn from its own anchor when every condition holds (the control)', async () => {
     const startBytes: number[] = [];
-    expect(await readTurnUserMessages(adapterOf({ startBytes }), FACTS, ANCHOR, fileSize)).toEqual(['signed off']);
+    expect(await readTurnUserMessages(adapterOf({ startBytes }), FACTS, ANCHOR, fileSize)).toEqual({ messages: ['signed off'] });
     expect(startBytes[0]).toBe(ANCHOR.byteOffset);
   });
 

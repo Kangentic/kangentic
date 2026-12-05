@@ -509,6 +509,39 @@ describe('matchUserMessage', () => {
         .toEqual({ met: false, reason: 'Your message 2 of 2 since the turn a restart cut off matched a ! pattern.' });
       expect(matchUserMessage('*signed off*', carried(['one', 'two'])))
         .toEqual({ met: false, reason: 'None of your 2 messages since the turn a restart cut off matched a pattern.' });
+      expect(matchUserMessage('*signed off*', { ...carried(['signed off']), interruptedAfter: 1 }))
+        .toEqual({ met: false, reason: 'Your message in the turn a restart cut off matched, but you stopped the turn after it.' });
+      expect(matchUserMessage('*signed off*', { ...carried(['signed off', 'wait']), interruptedAfter: 1 }))
+        .toEqual({ met: false, reason: 'Your message 1 of 2 since the turn a restart cut off matched, but you stopped the turn after it.' });
+    });
+  });
+
+  // #1352: Esc after the message that matched takes the match back. Nothing else of the rule moves.
+  describe('a stop (Esc) after the message that matched', () => {
+    const read = (messages: string[], interruptedAfter?: number) => ({ readable: true as const, messages, interruptedAfter });
+
+    it('does not run the row, and says the owner stopped the turn', () => {
+      expect(matchUserMessage('*signed off*', read(['signed off'], 1)))
+        .toEqual({ met: false, reason: 'Your message matched, but you stopped the turn after it.' });
+      expect(matchUserMessage('*signed off*', read(['signed off', 'wait one more thing'], 1)))
+        .toEqual({ met: false, reason: 'Your message 1 of 2 in this turn matched, but you stopped the turn after it.' });
+    });
+
+    it('runs the row on a match sent after the stop', () => {
+      expect(matchUserMessage('*signed off*', read(['wait', 'signed off'], 1)))
+        .toEqual({ met: true, reason: 'Your message 2 of 2 in this turn matched.' });
+    });
+
+    it('leaves a ! match and a turn with no stop as they were', () => {
+      expect(matchUserMessage('*signed off*\n!*not signed off*', read(['not signed off'], 1)))
+        .toEqual({ met: false, reason: 'Your message matched a ! pattern.' });
+      expect(matchUserMessage('*signed off*', read(['signed off'])))
+        .toEqual({ met: true, reason: 'Your message matched.' });
+    });
+
+    it('counts the stop among messages with words only', () => {
+      expect(matchUserMessage('*signed off*', read(['   ', 'signed off', 'wait'], 2)))
+        .toEqual({ met: false, reason: 'Your message 1 of 2 in this turn matched, but you stopped the turn after it.' });
     });
   });
 });

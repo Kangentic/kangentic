@@ -6,6 +6,7 @@ import type { AutomationRunStatus, AutomationType, ColumnAutomation, Swimlane } 
 import type { AutomationRunRepository, RunConditionAnswer } from '../db/repositories/automation-run-repository';
 import { automationRegistry, type AutomationRegistry } from './automation-registry';
 import { createChokepointReporter } from '../analytics/handled-report';
+import { applyParkedRevision } from './sent-message-runs';
 import { userFacingDetailOf } from '../pty/paste-engine';
 import type { ConditionCheckLimits } from './condition-check/condition-check';
 import { interpolateAutomationConfig, interpolateTextMatch } from './interpolate-config';
@@ -104,19 +105,18 @@ export interface RunAutomationsOptions {
   /** Overrides the per-adapter budgets. Exit groups pass the short-lock cap. */
   groupBudgetMs?: number;
   /**
-   * Rows this caller has already delivered itself, skipped WITHOUT a run record.
+   * Rows this caller has already delivered itself, by automation id, each with
+   * the run id the caller minted for it. Not sent again: recorded "Sent with
+   * the move." under that id, which the caller's delivery outcome revises when
+   * the message never arrives (`reviseSentRun`).
    *
    * One caller needs it: the warm live-injection path bundles the column's
    * first message into the same keystroke burst as a `/model` or `/effort`
    * change, because a live session should receive one burst rather than two.
    * It then runs the rest of the group through here, and this is what stops the
    * message going out a second time.
-   *
-   * No run row, deliberately. The row DID run, and the delivering caller
-   * reports its real outcome on the auto-command channel; writing a second
-   * record here would double-count it in the log the user reads.
    */
-  alreadyDelivered?: ReadonlySet<string>;
+  alreadyDelivered?: ReadonlyMap<string, string>;
   /**
    * A recovery move (out of Done) delivers nothing to the agent: restoring a
    * Done task is usually to inspect it, not to re-run the column's work, so
@@ -331,7 +331,9 @@ export async function runAutomations(options: RunAutomationsOptions): Promise<Au
   for (const automation of automations) {
     signal.throwIfAborted();
 
-    const runId = randomUUID();
+    // A row the caller delivered itself is recorded under the id the caller
+    // minted, so its delivery's outcome can revise it (`reviseSentRun`).
+    const runId = options.alreadyDelivered?.get(automation.id) ?? randomUUID();
     const started: Parameters<AutomationRunRepository['start']>[0] = { id: runId, automation, taskId: context.task.id };
     const record = (status: AutomationRunStatus, detail: string | null): void => {
       const outcome: AutomationRunOutcome = {
@@ -360,6 +362,7 @@ export async function runAutomations(options: RunAutomationsOptions): Promise<Au
     if (options.alreadyDelivered?.has(automation.id)) {
       runs.recordDeliveredByCaller(started, SENT_WITH_THE_MOVE);
       record('succeeded', SENT_WITH_THE_MOVE);
+      applyParkedRevision(runs, runId);
       continue;
     }
 
@@ -556,6 +559,8 @@ export async function runAutomations(options: RunAutomationsOptions): Promise<Au
         const outcome = await adapter.execute(config, { ...context, runId, signal: combined, automationName: automation.name });
         runs.finish(runId, 'succeeded', outcome.detail, attempt);
         record('succeeded', outcome.detail);
+        // A message handed off for delivery whose outcome came back first.
+        applyParkedRevision(runs, runId);
         lastError = null;
         break;
       } catch (error) {

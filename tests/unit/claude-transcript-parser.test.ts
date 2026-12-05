@@ -101,6 +101,57 @@ describe('parseClaudeTranscript', () => {
     expect(entries).toEqual([]);
   });
 
+  // #1352: Claude's record of the owner's Esc. Keys and nesting from a real transcript
+  // (2026-12-05, sanitized). Read as a message, it let the sign-off before it move the card.
+  it('marks Claude\'s stop record as a stop, and an owner\'s message as none', async () => {
+    tmpFile = writeFixture([
+      { type: 'user', uuid: 'owner-1', timestamp: '2026-12-05T20:33:20.000Z', message: { role: 'user', content: 'signed off' } },
+      {
+        type: 'user',
+        uuid: 'stop-1',
+        timestamp: '2026-12-05T20:33:33.675Z',
+        rowSource: 'harness',
+        interruptedMessageId: 'msg_mock',
+        message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] },
+      },
+      { type: 'user', uuid: 'stop-2', timestamp: '2026-12-05T20:33:34.000Z', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } },
+      { type: 'user', uuid: 'owner-2', timestamp: '2026-12-05T20:33:36.385Z', message: { role: 'user', content: 'wait one more thing' } },
+    ]);
+    const entries = await parseClaudeTranscript(tmpFile);
+    const flags = entries.map((entry) => (entry.kind === 'user' ? [entry.uuid, entry.interrupt === true] : null));
+    expect(flags).toEqual([['owner-1', false], ['stop-1', true], ['stop-2', true], ['owner-2', false]]);
+    const windowed = await parseClaudeTranscriptWindow(tmpFile, 0, 1_000_000);
+    expect(windowed.entries.filter((entry) => entry.kind === 'user' && entry.interrupt === true)).toHaveLength(2);
+  });
+
+  // The stop record is told by `interruptedMessageId` when it is a string, and otherwise
+  // only by the whole fixed line: a person's text that merely resembles it is a message.
+  it('reads a stop by a string interruptedMessageId, and a lookalike message as no stop', async () => {
+    const record = (uuid: string, text: string, extra: object = {}) => ({
+      type: 'user',
+      uuid,
+      timestamp: '2026-12-05T20:40:00.000Z',
+      ...extra,
+      message: { role: 'user', content: text },
+    });
+    tmpFile = writeFixture([
+      record('id-string', 'anything the harness wrote', { rowSource: 'harness', interruptedMessageId: 'msg_mock' }),
+      record('id-number', 'ordinary text', { interruptedMessageId: 42 }),
+      record('no-closing', '[Request interrupted by user for tool use'),
+      record('multi-line', '[Request interrupted by user]\nand then I kept typing]'),
+      record('plain-line', '[Request interrupted by user]'),
+    ]);
+    const entries = await parseClaudeTranscript(tmpFile);
+    const flags = entries.map((entry) => (entry.kind === 'user' ? [entry.uuid, entry.interrupt === true] : null));
+    expect(flags).toEqual([
+      ['id-string', true],
+      ['id-number', false],
+      ['no-closing', false],
+      ['multi-line', false],
+      ['plain-line', true],
+    ]);
+  });
+
   // The `permissionDecision` shapes Claude Code 2.1.302 wrote in a probe (a
   // hook approval) and in a real session (a user approval), on the
   // entry carrying the plan exit's result.

@@ -243,6 +243,7 @@ function makeHarness() {
       suspend: vi.fn(async () => { hoisted.events.push('suspend'); }),
       getSession: vi.fn((id: string) => ({ id, status: 'running' })),
       awaitInputReady: vi.fn(async () => true),
+      pasteQueuesMidTurn: vi.fn(() => false),
       isAgentLaunching: vi.fn(() => false),
       awaitAgentLaunched: vi.fn(async () => true),
       findLiveSessionByTaskId: vi.fn(() => null),

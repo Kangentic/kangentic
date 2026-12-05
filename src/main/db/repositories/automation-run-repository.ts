@@ -54,6 +54,9 @@ interface AutomationRunRow {
   final_line_reason: string | null;
 }
 
+/** What `reviseOutcome` did: revised the row, found it not finished yet, or found it settled another way. */
+export type RunRevisionResult = 'revised' | 'not_finished' | 'settled';
+
 /** The Automation agent's answer for a run's Condition, recorded on the run row. */
 export interface RunConditionAnswer {
   met: boolean;
@@ -216,6 +219,26 @@ export class AutomationRunRepository {
    */
   updateDetail(id: string, detail: string): void {
     this.db.prepare('UPDATE automation_runs SET detail = ? WHERE id = ?').run(detail, id);
+  }
+
+  /**
+   * Revise a run the log recorded as sent once its message turns out not to
+   * have gone: an enter message finishes `succeeded` ("Sent") when it is
+   * handed off, and a later move can cancel it, or the delivery can fail
+   * (`sent-message-runs.ts`). Only a `succeeded` row changes, and its times
+   * stay. `not_finished` when the row is not written yet or still `running`,
+   * so the revision can wait for it; `settled` when it already ended another
+   * way (revised, failed, skipped), so nothing will apply one later. Both
+   * statuses it writes are executed ones, so a row's Frequency and resume
+   * checks read it as before.
+   */
+  reviseOutcome(id: string, status: 'failed' | 'interrupted', detail: string): RunRevisionResult {
+    const changed = this.db
+      .prepare("UPDATE automation_runs SET status = ?, detail = ? WHERE id = ? AND status = 'succeeded'")
+      .run(status, detail, id).changes > 0;
+    if (changed) return 'revised';
+    const row = this.db.prepare('SELECT status FROM automation_runs WHERE id = ?').get(id) as { status: string } | undefined;
+    return row === undefined || row.status === 'running' ? 'not_finished' : 'settled';
   }
 
   /**

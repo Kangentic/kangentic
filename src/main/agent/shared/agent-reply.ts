@@ -64,15 +64,24 @@ function textOf(entry: TranscriptEntry): string {
  * owner's next message still counts. A `session_boundary` is a reader's
  * marker, never an opening, and passes the skip on. Queued messages are never
  * skipped.
+ *
+ * The agent's record of a stop (an entry with `interrupt`, the person's Esc)
+ * is not a message: it is counted apart, as `interruptedAfter`, the number of
+ * messages before the last stop. It never takes the opening's skip.
  */
 export function turnUserMessages(
   entries: ReadonlyArray<TranscriptEntry>,
   queued: ReadonlyArray<{ text: string; ts: number }> = [],
   options: { skipsOpening?: boolean } = {},
-): string[] {
+): TurnUserMessages {
   const messages: Array<{ text: string; ts: number; order: number }> = [];
+  let lastStop: number | null = null;
   let openingPending = options.skipsOpening === true;
   for (const entry of entries) {
+    if (entry.kind === 'user' && entry.interrupt === true) {
+      lastStop = lastStop === null ? entry.ts : Math.max(lastStop, entry.ts);
+      continue;
+    }
     if (!isRealPrompt(entry)) continue;
     const isSessionBoundary = entry.kind === 'system' && entry.subtype === 'session_boundary';
     if (openingPending && !isSessionBoundary) {
@@ -89,7 +98,21 @@ export function turnUserMessages(
   }
   // Stable: two messages stamped in the same millisecond keep their read order.
   messages.sort((left, right) => (left.ts - right.ts) || (left.order - right.order));
-  return messages.map((message) => message.text);
+  const texts = messages.map((message) => message.text);
+  if (lastStop === null) return { messages: texts };
+  // A message stamped in the stop's own millisecond reads as before it: Claude
+  // writes the stop after the message it took back.
+  const stopTs = lastStop;
+  return { messages: texts, interruptedAfter: messages.filter((message) => message.ts <= stopTs).length };
+}
+
+/**
+ * The user's messages in one turn (`turnUserMessages`), and how many of them
+ * came before the person last stopped the turn, when they did.
+ */
+export interface TurnUserMessages {
+  messages: string[];
+  interruptedAfter?: number;
 }
 
 export function finalAgentReply(entries: ReadonlyArray<TranscriptEntry>): AgentReply | null {

@@ -31,6 +31,7 @@ import {
   readUserMessagesInTurn,
   sessionReportsUserMessages,
 } from '../../src/main/automations/turn-end/final-reply-reader';
+import { matchUserMessage } from '../../src/shared/final-line-match';
 import type { SessionRepository } from '../../src/main/db/repositories/session-repository';
 import type Database from 'better-sqlite3';
 
@@ -55,7 +56,7 @@ describe('readUserMessagesInTurn', () => {
   beforeEach(() => {
     hoisted.call.mockReset();
     hoisted.personMessagesInTurn.mockReset();
-    hoisted.call.mockResolvedValue(['signed off']);
+    hoisted.call.mockResolvedValue({ messages: ['signed off'] });
     hoisted.personMessagesInTurn.mockReturnValue({ readable: true, messages: ['signed off'] });
   });
 
@@ -88,14 +89,29 @@ describe('readUserMessagesInTurn', () => {
     );
     // Keyed on the record's id, not the id the caller passed (the agent's, here),
     // and on no earlier record: only a read carried across a restart spans one.
-    expect(hoisted.personMessagesInTurn).toHaveBeenCalledWith(PROJECT_DB, 'record-id-1', ['signed off'], []);
+    expect(hoisted.personMessagesInTurn).toHaveBeenCalledWith(PROJECT_DB, 'record-id-1', { messages: ['signed off'] }, []);
+  });
+
+  it('keeps the worker\'s interruptedAfter through to the read, so a sign-off before the stop is not met', async () => {
+    const turn = { messages: ['signed off', 'later'], interruptedAfter: 1 };
+    hoisted.call.mockResolvedValue(turn);
+    // The real ledger keeps the stop's place; the mock here stands in for it, so assert what reaches it.
+    hoisted.personMessagesInTurn.mockImplementation((_db: unknown, _id: string, userMessages: typeof turn) => ({
+      readable: true, messages: userMessages.messages, interruptedAfter: userMessages.interruptedAfter,
+    }));
+    const read = await readUserMessagesInTurn({ sessionId: 'session-1', transcriptAnchor: ANCHOR }, repositoryWith(RECORD), PROJECT_DB);
+    expect(hoisted.personMessagesInTurn).toHaveBeenCalledWith(PROJECT_DB, 'record-id-1', turn, []);
+    expect(read).toEqual({ readable: true, messages: ['signed off', 'later'], interruptedAfter: 1 });
+    // The stop came after "signed off": the same messages with no stop meet the match, with it they do not.
+    expect(matchUserMessage('signed off', { readable: true, messages: turn.messages }).met).toBe(true);
+    expect(matchUserMessage('signed off', read).met).toBe(false);
   });
 
   it('hands the ledger the earlier records a read carried across a restart spans', async () => {
     await readUserMessagesInTurn(
       { sessionId: 'agent-1', transcriptAnchor: ANCHOR }, repositoryWith(RECORD), PROJECT_DB, undefined, ['record-before-restart'],
     );
-    expect(hoisted.personMessagesInTurn).toHaveBeenCalledWith(PROJECT_DB, 'record-id-1', ['signed off'], ['record-before-restart']);
+    expect(hoisted.personMessagesInTurn).toHaveBeenCalledWith(PROJECT_DB, 'record-id-1', { messages: ['signed off'] }, ['record-before-restart']);
   });
 
   it('is unreadable when the worker answers null, and hands the ledger the null', async () => {
@@ -129,7 +145,7 @@ describe('readUserMessagesInTurn', () => {
     it('retries once, and reads from the next worker', async () => {
       hoisted.call
         .mockRejectedValueOnce(new hoisted.RetrievalUnavailableError('restarting'))
-        .mockResolvedValueOnce(['signed off']);
+        .mockResolvedValueOnce({ messages: ['signed off'] });
       const pending = readUserMessagesInTurn({ sessionId: 'session-1', transcriptAnchor: ANCHOR }, repositoryWith(RECORD), PROJECT_DB);
       await vi.advanceTimersByTimeAsync(AGENT_REPLY_RETRY_DELAY_MS);
       expect(await pending).toEqual({ readable: true, messages: ['signed off'] });

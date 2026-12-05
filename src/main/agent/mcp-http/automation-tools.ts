@@ -145,7 +145,7 @@ export function registerAutomationTools(
   server.registerTool(
     'kangentic_get_automation_runs',
     {
-      description: 'Read the automation run log: what ran, when, whether it succeeded, and why it did not. This is how to answer "did my automation work" and how to see a failure\'s detail after the fact. Ask by task (everything that ran for one card) or by column (every run of that column\'s automations). A run left "interrupted" was in flight when Kangentic last quit; the shutdown path is synchronous, so it could not be finished, and nothing is retried automatically.',
+      description: 'Read the automation run log: what ran, when, whether it succeeded, and why it did not. This is how to answer "did my automation work" and how to see a failure\'s detail after the fact. Ask by task (everything that ran for one card) or by column (every run of that column\'s automations). A run left "interrupted" was in flight when Kangentic last quit; the shutdown path is synchronous, so it could not be finished, and nothing is retried automatically. An On task enter message reads "interrupted" too when a later move cancelled it before it was sent, and "failed" when its delivery failed after it was recorded as sent.',
       inputSchema: z.object({
         task: z.string().optional().describe('Task id or #number. Returns every automation run recorded for that task, newest first.'),
         column: z.string().optional().describe('Column name. Returns runs of the automations that column holds now, newest first.'),

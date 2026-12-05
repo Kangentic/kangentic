@@ -295,6 +295,7 @@ function makeSpawnDeps(deps: SpawnDeps = {}) {
       findLiveSessionByTaskId: vi.fn(() => undefined),
       awaitAgentReady: vi.fn(async () => true),
       awaitInputReady: vi.fn(async () => true),
+      pasteQueuesMidTurn: vi.fn(() => false),
       isAgentLaunching: vi.fn(() => false),
       awaitAgentLaunched: vi.fn(async () => true),
       getSession: vi.fn(() => ({ id: SESSION_ID, status: deps.queued ? 'queued' : 'running' })),

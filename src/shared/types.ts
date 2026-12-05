@@ -8264,6 +8264,16 @@ export interface AdapterRuntimeStrategy {
   readonly idlePromptEndsOpenTurn?: boolean;
 
   /**
+   * A message pasted while a turn runs is queued by the CLI and taken in that
+   * turn, not dropped or mixed into its output. Set, a column's `immediate`
+   * multi-line message on a live session is pasted as soon as nothing else is
+   * typing for the task, instead of after the turn ends
+   * (`pasteAgentMessageInBackground`). Set it only for an agent whose queued
+   * input is measured or documented. Unset keeps the turn-end wait.
+   */
+  readonly pasteQueuesMidTurn?: boolean;
+
+  /**
    * How the agent's real CLI session ID is captured for resume support.
    * Omit entirely for agents that don't support resume (e.g. Ollama) or
    * that use caller-owned IDs (e.g. Claude Code's --session-id, Aider's
@@ -8944,7 +8954,10 @@ export type TranscriptEntry =
   // history (`TranscriptEntryOrigin`). Absent elsewhere, and on older archives.
   // tsPrecision: set by a parser whose agent's clock is coarser than a
   // millisecond (`TranscriptTimestampPrecision`), on every variant.
-  | { kind: 'user'; uuid: string; ts: number; tsPrecision?: TranscriptTimestampPrecision; text: string; origin?: TranscriptEntryOrigin }
+  // interrupt: the agent's own record that the person stopped the turn (Esc),
+  // set by a parser whose agent writes one. Shown as written; the turn-end read
+  // counts it as a stop, never as a message (`turnUserMessages`).
+  | { kind: 'user'; uuid: string; ts: number; tsPrecision?: TranscriptTimestampPrecision; text: string; origin?: TranscriptEntryOrigin; interrupt?: true }
   // agentName is set only when this entry was stitched into a cross-session
   // task-level view (resolveTaskTranscript) whose sessions used different
   // agents - the role badge prefers it over the response's single top-level

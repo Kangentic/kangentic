@@ -7,7 +7,7 @@
  *
  * The turn wait is mocked so each test decides when the agent's turn ends.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { TurnCompletionResult } from '../../src/main/transition-engine/turn-completion';
 import type { InjectionReport } from '../../src/main/transition-engine/terminal-submit-scheduler';
 import { PAINT_GIVE_UP_MS } from '../../src/main/transition-engine/paint-give-up';
@@ -42,7 +42,7 @@ import {
   needsPaste,
   shouldPaste,
 } from '../../src/main/automations/turn-end/agent-message-delivery';
-import { AGENT_NOT_STARTED_REASON } from '../../src/main/transition-engine/terminal-submit-scheduler';
+import { AGENT_NOT_STARTED_REASON, TerminalSubmitScheduler } from '../../src/main/transition-engine/terminal-submit-scheduler';
 import { supersedeMessageDeliveries } from '../../src/main/automations/turn-end/turn-end-passes';
 import { PasteSubmitError } from '../../src/main/pty/paste-engine';
 import { RefusalError } from '../../src/shared/refusal';
@@ -60,10 +60,14 @@ function makeContext(sessionStatus: string | null = 'running') {
       awaitInputReady: vi.fn(async () => true),
       isAgentLaunching: vi.fn(() => false),
       awaitAgentLaunched: vi.fn(async () => true),
+      // An agent whose CLI takes a paste while a turn runs (Claude).
+      pasteQueuesMidTurn: vi.fn(() => false),
+      readPendingDraft: vi.fn(async (): Promise<string | null> => null),
     },
     terminalSubmitScheduler: {
       scheduleKeystrokes: vi.fn(),
       hasPending: vi.fn(() => false),
+      awaitIdle: vi.fn(async (): Promise<'idle' | 'timeout' | 'aborted'> => 'idle'),
     },
     terminalSubmit: {
       submitContent: vi.fn(async () => undefined),
@@ -597,6 +601,280 @@ describe('deliverAgentMessageInBackground', () => {
     expect(reports.map((report) => report.outcome)).toEqual(['failed']);
     expect(reports[0].textReachedAgent).toBeUndefined();
     consoleErrorSpy.mockRestore();
+  });
+
+  // A paste the keys guard holds behind a tool call is inside `submitContent`
+  // but has written nothing. Superseded there, its run row must read "before
+  // the message was sent". Red: the call starting counted as text reaching the
+  // agent, and the preview's row read "while the message was being sent".
+  it.each([
+    { label: 'before its first byte', error: new PasteSubmitError('aborted', 'paste-engine: aborted before write', { beforeWrite: true }), expected: false },
+    { label: 'after it began writing', error: new PasteSubmitError('aborted', 'paste-engine: aborted during output settle'), expected: undefined },
+  ])('says whether a paste superseded $label reached the agent', async ({ error, expected }) => {
+    const context = makeContext();
+    context.terminalSubmit.submitContent.mockImplementationOnce((_sessionId: string, _text: string, options: { signal: AbortSignal }) =>
+      new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(error))));
+    const reports: InjectionReport[] = [];
+    deliverAgentMessageInBackground(context as never, {
+      taskId: TASK_ID,
+      sessionId: SESSION_ID,
+      message: MULTI_LINE,
+      mode: 'immediate',
+      verifier: null,
+      onOutcome: (report) => reports.push(report),
+    });
+    await settle();
+    turnWaits[0].resolve('completed');
+    await settle();
+    expect(context.terminalSubmit.submitContent).toHaveBeenCalledTimes(1);
+    supersedeMessageDeliveries(TASK_ID);
+    await settle();
+
+    expect(reports.map((report) => report.outcome)).toEqual(['cancelled']);
+    expect(reports[0].textReachedAgent).toBe(expected);
+  });
+
+  // #1352: a card dragged back mid-turn waited for the turn to end, and the
+  // agent went on with the column it had left.
+  describe('into a running turn, for an agent that queues a mid-turn paste', () => {
+    function deliverImmediate(context: ReturnType<typeof makeContext>, reports: InjectionReport[], extra: { mode?: 'immediate' | 'deferred'; freshlySpawned?: boolean } = {}): void {
+      deliverAgentMessageInBackground(context as never, {
+        taskId: TASK_ID,
+        sessionId: SESSION_ID,
+        message: MULTI_LINE,
+        mode: extra.mode ?? 'immediate',
+        verifier: null,
+        ...(extra.freshlySpawned ? { freshlySpawned: true } : {}),
+        onOutcome: (report) => reports.push(report),
+      });
+    }
+
+    it('pastes once the scheduler is done with the task, with no turn end', async () => {
+      const context = makeContext();
+      context.sessionManager.pasteQueuesMidTurn.mockReturnValue(true);
+      let becomeIdle: (result: 'idle') => void = () => undefined;
+      context.terminalSubmitScheduler.awaitIdle.mockImplementationOnce(() => new Promise((resolve) => { becomeIdle = resolve; }));
+      const reports: InjectionReport[] = [];
+      deliverImmediate(context, reports);
+      await settle();
+      expect(context.terminalSubmitScheduler.awaitIdle).toHaveBeenCalledWith(TASK_ID, expect.any(Number), expect.any(AbortSignal));
+      // Red: pasting before the scheduler is idle lands over a burst.
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+
+      becomeIdle('idle');
+      await settle();
+      // Red: without the capability the paste waits here for a turn end.
+      expect(turnWaits).toHaveLength(0);
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledWith(
+        SESSION_ID,
+        MULTI_LINE,
+        expect.objectContaining({ automated: true }),
+      );
+      expect(reports.map((report) => report.outcome)).toEqual(['unconfirmed']);
+    });
+
+    it('keeps the turn wait for a fresh spawn, a deferred row, and an agent without the capability', async () => {
+      const cases: Array<{ capable: boolean; mode: 'immediate' | 'deferred'; freshlySpawned: boolean }> = [
+        { capable: true, mode: 'immediate', freshlySpawned: true },
+        { capable: true, mode: 'deferred', freshlySpawned: false },
+        { capable: false, mode: 'immediate', freshlySpawned: false },
+      ];
+      for (const testCase of cases) {
+        await resetPastes();
+        const context = makeContext();
+        context.sessionManager.pasteQueuesMidTurn.mockReturnValue(testCase.capable);
+        deliverImmediate(context, [], testCase);
+        await settle();
+        expect(turnWaits, JSON.stringify(testCase)).toHaveLength(1);
+        expect(context.terminalSubmitScheduler.awaitIdle).not.toHaveBeenCalled();
+        expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+      }
+    });
+
+    it('waits for the turn over the owner\'s half-typed draft, which the paste would send', async () => {
+      const context = makeContext();
+      context.sessionManager.pasteQueuesMidTurn.mockReturnValue(true);
+      context.sessionManager.readPendingDraft.mockResolvedValue('and also chec');
+      deliverImmediate(context, []);
+      await settle();
+      // Red: pasting now joins the draft, and the Enter sends both.
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+      expect(turnWaits).toHaveLength(1);
+
+      turnWaits[0].resolve('completed');
+      await settle();
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledTimes(1);
+    });
+
+    // The draft read is an await, so a burst can be scheduled during it. Red:
+    // pasting on the earlier idle answer types over that burst.
+    it('waits out a burst scheduled during the draft read before it pastes', async () => {
+      const context = makeContext();
+      context.sessionManager.pasteQueuesMidTurn.mockReturnValue(true);
+      let finishDraftRead: (draft: string | null) => void = () => undefined;
+      context.sessionManager.readPendingDraft.mockImplementationOnce(() => new Promise((resolve) => { finishDraftRead = resolve; }));
+      // The burst shows up as pending on the first look after the draft read only.
+      context.terminalSubmitScheduler.hasPending.mockReturnValueOnce(true).mockReturnValue(false);
+      let becomeIdleAgain: (result: 'idle') => void = () => undefined;
+      context.terminalSubmitScheduler.awaitIdle
+        .mockResolvedValueOnce('idle')
+        .mockImplementationOnce(() => new Promise((resolve) => { becomeIdleAgain = resolve; }));
+      const reports: InjectionReport[] = [];
+      deliverImmediate(context, reports);
+      await settle();
+      expect(context.terminalSubmitScheduler.awaitIdle).toHaveBeenCalledTimes(1);
+
+      finishDraftRead(null);
+      await settle();
+      expect(context.terminalSubmitScheduler.awaitIdle).toHaveBeenCalledTimes(2);
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+      expect(turnWaits).toHaveLength(0);
+
+      becomeIdleAgain('idle');
+      await settle();
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledTimes(1);
+      expect(reports.map((report) => report.outcome)).toEqual(['unconfirmed']);
+    });
+
+    it('fails with the session-gone reason when the session ended during the scheduler wait', async () => {
+      const context = makeContext();
+      context.sessionManager.pasteQueuesMidTurn.mockReturnValue(true);
+      let status = 'running';
+      context.sessionManager.getSession.mockImplementation((id: string) => ({ id, status }));
+      context.terminalSubmitScheduler.awaitIdle.mockImplementationOnce(async () => {
+        status = 'exited';
+        return 'idle';
+      });
+      const reports: InjectionReport[] = [];
+      deliverImmediate(context, reports);
+      await settle();
+
+      expect(reports.map((report) => [report.outcome, report.reason, report.textReachedAgent])).toEqual([
+        ['failed', 'The session was no longer running.', false],
+      ]);
+      expect(context.sessionManager.readPendingDraft).not.toHaveBeenCalled();
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+
+    // Red: without the check after the read, a move that superseded the
+    // delivery during it still pastes.
+    it('reports a move during the draft read as cancelled, with nothing pasted', async () => {
+      const context = makeContext();
+      context.sessionManager.pasteQueuesMidTurn.mockReturnValue(true);
+      let finishDraftRead: (draft: string | null) => void = () => undefined;
+      context.sessionManager.readPendingDraft.mockImplementationOnce(() => new Promise((resolve) => { finishDraftRead = resolve; }));
+      const reports: InjectionReport[] = [];
+      deliverImmediate(context, reports);
+      await settle();
+      expect(context.sessionManager.readPendingDraft).toHaveBeenCalledTimes(1);
+
+      supersedeMessageDeliveries(TASK_ID);
+      finishDraftRead(null);
+      await settle();
+
+      expect(reports.map((report) => [report.outcome, report.textReachedAgent])).toEqual([['cancelled', false]]);
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+
+    // Red: treating '' as a draft sends the paste to wait for a turn end.
+    it('pastes at once over an empty draft, which is nothing to join, unlike a typed one', async () => {
+      const context = makeContext();
+      context.sessionManager.pasteQueuesMidTurn.mockReturnValue(true);
+      context.sessionManager.readPendingDraft.mockResolvedValue('');
+      const reports: InjectionReport[] = [];
+      deliverImmediate(context, reports);
+      await settle();
+
+      expect(turnWaits).toHaveLength(0);
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledTimes(1);
+      expect(reports.map((report) => report.outcome)).toEqual(['unconfirmed']);
+    });
+
+    it('reports a move during the scheduler wait as cancelled, and a wait that ran out as failed', async () => {
+      const aborted = makeContext();
+      aborted.sessionManager.pasteQueuesMidTurn.mockReturnValue(true);
+      aborted.terminalSubmitScheduler.awaitIdle.mockResolvedValueOnce('aborted');
+      const abortedReports: InjectionReport[] = [];
+      deliverImmediate(aborted, abortedReports);
+      await settle();
+      expect(abortedReports.map((report) => [report.outcome, report.textReachedAgent])).toEqual([['cancelled', false]]);
+
+      await resetPastes();
+      const timedOut = makeContext();
+      timedOut.sessionManager.pasteQueuesMidTurn.mockReturnValue(true);
+      timedOut.terminalSubmitScheduler.awaitIdle.mockResolvedValueOnce('timeout');
+      const timedOutReports: InjectionReport[] = [];
+      deliverImmediate(timedOut, timedOutReports);
+      await settle();
+      expect(timedOutReports.map((report) => report.outcome)).toEqual(['failed']);
+      expect(timedOut.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('TerminalSubmitScheduler.awaitIdle', () => {
+  function schedulerWith(hasPending: () => boolean): { awaitIdle: TerminalSubmitScheduler['awaitIdle'] } {
+    // The wait reads only `hasPending`, so it runs on that alone.
+    const fake = { hasPending };
+    return { awaitIdle: (taskId, timeoutMs, signal) => TerminalSubmitScheduler.prototype.awaitIdle.call(fake as never, taskId, timeoutMs, signal) };
+  }
+
+  it('resolves idle once the task has nothing pending', async () => {
+    let pendingChecks = 0;
+    const scheduler = schedulerWith(() => ++pendingChecks < 3);
+    await expect(scheduler.awaitIdle(TASK_ID, 5_000, new AbortController().signal)).resolves.toBe('idle');
+    expect(pendingChecks).toBe(3);
+  });
+
+  it('times out while a burst stays pending, and stops at an abort', async () => {
+    const scheduler = schedulerWith(() => true);
+    await expect(scheduler.awaitIdle(TASK_ID, 150, new AbortController().signal)).resolves.toBe('timeout');
+
+    const moved = new AbortController();
+    const waiting = scheduler.awaitIdle(TASK_ID, 5_000, moved.signal);
+    moved.abort();
+    await expect(waiting).resolves.toBe('aborted');
+  });
+
+  describe('with fake timers and a burst that stays pending', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    // Red: an abort that waited out the poll sleep would still be unresolved
+    // at 10 ms, and its timer would stay pending.
+    it('ends at an abort well inside the poll, leaving no timer behind', async () => {
+      const scheduler = schedulerWith(() => true);
+      const moved = new AbortController();
+      let outcome: string | null = null;
+      void scheduler.awaitIdle(TASK_ID, 60_000, moved.signal).then((result) => { outcome = result; });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(outcome).toBeNull();
+      expect(vi.getTimerCount()).toBe(1);
+
+      moved.abort();
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect(outcome).toBe('aborted');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // Red: a sleep of a whole poll past the deadline resolves at 100 ms, not 30.
+    it('times out at the deadline when it is shorter than the poll', async () => {
+      const scheduler = schedulerWith(() => true);
+      let outcome: string | null = null;
+      void scheduler.awaitIdle(TASK_ID, 30, new AbortController().signal).then((result) => { outcome = result; });
+      await vi.advanceTimersByTimeAsync(29);
+      expect(outcome).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(2);
+
+      expect(outcome).toBe('timeout');
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });
 

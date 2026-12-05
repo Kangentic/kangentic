@@ -6,7 +6,7 @@ import { timeSyncWork } from '../diagnostics/event-loop-lag';
 import { placeFromStored, type CliPlace } from './shared/cli-target';
 import { assistantMessagePreviews } from './shared/message-preview';
 import { getCachedTranscript } from './transcript-cache';
-import { finalAgentReply, turnUserMessages, type AgentReply } from './shared/agent-reply';
+import { finalAgentReply, turnUserMessages, type AgentReply, type TurnUserMessages } from './shared/agent-reply';
 import { canReadTurnUserMessages } from './shared/transcript-reader-capability';
 import type { TranscriptAnchor } from './shared/transcript-anchor';
 import {
@@ -199,7 +199,7 @@ export async function readTurnUserMessages(
   facts: MessageTrailReadFacts,
   since: TranscriptAnchor | null,
   fileSize: (filePath: string) => Promise<number> = statSize,
-): Promise<string[] | null> {
+): Promise<TurnUserMessages | null> {
   const parseWindow = adapter.parseTranscriptWindow;
   const locateFile = adapter.locateSessionHistoryFile;
   const readQueued = adapter.readQueuedUserMessages;

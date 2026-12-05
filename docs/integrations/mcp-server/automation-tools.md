@@ -7,6 +7,8 @@ sources:
   - resource: src/main/agent/mcp-http/automation-tools.ts
   - resource: src/main/agent/commands/automation-commands.ts
   - resource: src/main/agent/commands/running-work-guard.ts
+  - resource: src/main/automations/sent-message-runs.ts
+    title: an enter message's Sent row revised from its delivery's outcome
   - resource: src/shared/automation-manifest.ts
     title: AUTOMATION_MANIFEST
 ---
@@ -238,7 +240,10 @@ automations that column holds now). Newest first.
 
 Each run carries its status (`running`, `succeeded`, `failed`, `skipped`, `interrupted`), the
 `detail` (the failure reason, the skip reason, or a one-line success such as `HTTP 204` or
-`exit 0`), the attempt count, and its timestamps. A run whose row has a Condition also shows whether
+`exit 0`), the attempt count, and its timestamps. An On task enter message is recorded `Sent` when
+it is handed off. When a later move cancels it before it is sent, its row turns `interrupted` with
+"The move was superseded before the message was sent.", and when its delivery fails, `failed` with
+the reason. A run whose row has a Condition also shows whether
 the Automation agent found it met or not met, and the agent's one-line reason. A run whose row has a
 Text match shows `[text match met: ...]` or `[text match not met: ...]` with the line it read
 (`The final line reads "Verdict: Blocked".`), and no check line, since no agent was asked. For a

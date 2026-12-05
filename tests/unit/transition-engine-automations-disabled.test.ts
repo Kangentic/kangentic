@@ -38,6 +38,8 @@ import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repo
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { TransitionEngine } from '../../src/main/transition-engine/transition-engine';
 import { AGENT_PAUSED_REASON, SENT_WITH_THE_MOVE } from '../../src/main/automations/automation-runner';
+import { reviseSentRun, SUPERSEDED_BEFORE_SENT } from '../../src/main/automations/sent-message-runs';
+import type { InjectionReport } from '../../src/main/transition-engine/terminal-submit-scheduler';
 import { AUTOMATIONS_DISABLED_REASON as AUTOMATIONS_DISABLED_REASON_DESCRIPTOR } from '../../src/shared/automation-manifest';
 import { englishText } from '../../src/shared/i18n/english';
 
@@ -130,7 +132,7 @@ describe('TransitionEngine and a task with its automations disabled', () => {
     });
   }
 
-  function groupOptions(extra: { onlyIds?: ReadonlySet<string>; alreadyDelivered?: ReadonlySet<string>; onlyRowsNeedingAgent?: boolean; agentPaused?: boolean } = {}) {
+  function groupOptions(extra: { onlyIds?: ReadonlySet<string>; alreadyDelivered?: ReadonlyMap<string, string>; onlyRowsNeedingAgent?: boolean; agentPaused?: boolean } = {}) {
     return {
       signal: new AbortController().signal,
       startAgent,
@@ -327,7 +329,7 @@ describe('TransitionEngine and a task with its automations disabled', () => {
       const delivered = rows[deliveredIndex];
       const held = rows[heldIndex];
 
-      const summary = await engine.executeTransition(task, column, 'enter', groupOptions({ alreadyDelivered: new Set([delivered.id]) }));
+      const summary = await engine.executeTransition(task, column, 'enter', groupOptions({ alreadyDelivered: new Map([[delivered.id, 'run-sent-with-move']]) }));
 
       // The outcomes, in the group's order.
       expect(summary.outcomes.map((outcome) => outcome.automationId)).toEqual(rows.map((row) => row.id));
@@ -353,10 +355,27 @@ describe('TransitionEngine and a task with its automations disabled', () => {
       expect(legacySpawnAgent).not.toHaveBeenCalled();
     });
 
+    // The delivery can be cancelled before the engine writes the delivered row
+    // (the revision parks under the run id). The engine writes the row under the
+    // id the move named, then applies the parked revision.
+    it('writes the delivered row under the move\'s run id and applies a revision that arrived before it', async () => {
+      const task = createTask(true);
+      const delivered = rowsByTrigger.enter[0];
+      reviseSentRun(runs, 'run-sent-with-move', { outcome: 'cancelled', textReachedAgent: false } as InjectionReport);
+
+      const summary = await engine.executeTransition(task, column, 'enter', groupOptions({ alreadyDelivered: new Map([[delivered.id, 'run-sent-with-move']]) }));
+
+      // Red: a fresh id for the row, or no `applyParkedRevision`, leaves it "Sent".
+      expect(summary.outcomes.find((outcome) => outcome.automationId === delivered.id)?.runId).toBe('run-sent-with-move');
+      const matching = runs.listForTask(task.id).filter((run) => run.automation_id === delivered.id);
+      expect(matching).toHaveLength(1);
+      expect(matching[0]).toMatchObject({ id: 'run-sent-with-move', status: 'interrupted', detail: SUPERSEDED_BEFORE_SENT });
+    });
+
     it('records every row as skipped when the move delivered none', async () => {
       const task = createTask(true);
 
-      const summary = await engine.executeTransition(task, column, 'enter', groupOptions({ alreadyDelivered: new Set<string>() }));
+      const summary = await engine.executeTransition(task, column, 'enter', groupOptions({ alreadyDelivered: new Map<string, string>() }));
 
       expect(summary.outcomes.map((outcome) => outcome.status)).toEqual(['skipped', 'skipped']);
       expect(runs.listForTask(task.id).every((run) => run.detail === AUTOMATIONS_DISABLED_REASON)).toBe(true);
@@ -365,7 +384,7 @@ describe('TransitionEngine and a task with its automations disabled', () => {
     it('ignores an id that names no row of the group', async () => {
       const task = createTask(true);
 
-      const summary = await engine.executeTransition(task, column, 'enter', groupOptions({ alreadyDelivered: new Set(['not-a-row-of-this-group']) }));
+      const summary = await engine.executeTransition(task, column, 'enter', groupOptions({ alreadyDelivered: new Map([['not-a-row-of-this-group', 'run-elsewhere']]) }));
 
       expect(summary.outcomes.map((outcome) => outcome.status)).toEqual(['skipped', 'skipped']);
       expect(runs.listForTask(task.id).some((run) => run.detail === SENT_WITH_THE_MOVE)).toBe(false);

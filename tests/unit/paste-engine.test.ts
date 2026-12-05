@@ -487,7 +487,7 @@ describe('PasteEngine.pasteAndSubmit', () => {
     await tick();
 
     await expect(promise).rejects.toBeInstanceOf(PasteSubmitError);
-    await expect(promise).rejects.toMatchObject({ code: 'aborted' });
+    await expect(promise).rejects.toMatchObject({ code: 'aborted', beforeWrite: true });
     expect(mockSessionManager.writeRawCalls).toHaveLength(0);
     expect(mockSessionManager.writeCalls).toHaveLength(0);
   });
@@ -508,6 +508,9 @@ describe('PasteEngine.pasteAndSubmit', () => {
 
     await expect(promise).rejects.toBeInstanceOf(PasteSubmitError);
     await expect(promise).rejects.toMatchObject({ code: 'aborted' });
+    // Some of the paste was written, so it is not marked as stopped before the write.
+    const thrown: unknown = await promise.catch((error: unknown) => error);
+    expect((thrown as PasteSubmitError).beforeWrite).toBeUndefined();
     // Enter not sent after abort
     expect(mockSessionManager.writeRawCalls).toHaveLength(1);
     expect(mockSessionManager.writeCalls).toHaveLength(0);
@@ -1020,7 +1023,34 @@ describe('PasteEngine.pasteAndSubmit for an automated sender', () => {
     const error = await settled;
     expect(error).toBeInstanceOf(PasteSubmitError);
     expect((error as PasteSubmitError).code).toBe('aborted');
+    // Held at the writing stage: nothing of the message reached the agent, and
+    // the delivery's run row reads "before the message was sent" off this flag.
+    expect((error as PasteSubmitError).beforeWrite).toBe(true);
     expect(mockSessionManager.writeRawCalls).toHaveLength(0);
+    expect(mockSessionManager.writeCalls).toHaveLength(0);
+  });
+
+  // The same hold at the Enter comes after the write: the text is in the
+  // prompt, so an abort there must not claim nothing reached the agent.
+  it('does not mark an abort during a hold at the Enter as before the write', async () => {
+    const controller = new AbortController();
+    const promise = engine.pasteAndSubmit('s1', 'hello', { automated: true, source: 'workflow-nudge', signal: controller.signal });
+    const settled = promise.catch((error: unknown) => error);
+    await tick();
+    mockSessionManager.flushDrain();
+    await tick();
+    expect(mockSessionManager.writeRawCalls).toHaveLength(1);
+
+    mockSessionManager.blocker = 'a permission prompt is open';
+    await settleAfterWrite();
+    expect(mockSessionManager.writeCalls).toHaveLength(0);
+    controller.abort();
+    await tick();
+
+    const error = await settled;
+    expect(error).toBeInstanceOf(PasteSubmitError);
+    expect((error as PasteSubmitError).code).toBe('aborted');
+    expect((error as PasteSubmitError).beforeWrite).toBeUndefined();
     expect(mockSessionManager.writeCalls).toHaveLength(0);
   });
 
