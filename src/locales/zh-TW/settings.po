@@ -388,6 +388,16 @@ msgstr "未繫結的按鍵"
 msgid "Analytics"
 msgstr "分析"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Analytics and data collection policy"
+msgstr "分析與資料收集政策"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "Analytics ID"
+msgstr "分析 ID"
+
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgctxt "between agent names"
 msgid "and"
@@ -401,10 +411,6 @@ msgstr "與"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Animations"
 msgstr "動畫"
-
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Anonymous analytics and data collection policy"
-msgstr "匿名分析與資料收集政策"
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 msgid "API key (optional)"
@@ -420,8 +426,9 @@ msgid "App icon badge"
 msgstr "應用程式圖示徽章"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "App launches, operating system and version, architecture, and app language"
-msgstr ""
+msgstr "應用程式啟動、作業系統與版本、架構及應用程式語言"
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 msgid "Appearance"
@@ -878,13 +885,14 @@ msgstr "複製"
 msgid "Copy \"{loginCommand}\" to clipboard"
 msgstr "將「{loginCommand}」複製到剪貼簿"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "Copy analytics ID"
+msgstr "複製分析 ID"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Copy files"
 msgstr "複製檔案"
-
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Copy install id"
-msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Copy pairing link"
@@ -1318,12 +1326,14 @@ msgid "For a pull request read whose output could not be read, a fixed code for 
 msgstr "提取要求讀取的輸出無法讀取時，描述其形式的固定代碼與大小範圍（絕不包含輸出內容）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
-msgstr ""
+msgstr "代理啟動失敗時，電腦是否連線及能否查詢名稱（絕不包含所連網路）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
-msgstr ""
+msgstr "聽寫未及時完成時，引擎與模型類型、按住時長的範圍，以及聽寫程序的回應方式（絕不包含說話內容）"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Foreground"
@@ -1561,10 +1571,6 @@ msgstr "檢查橋接"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "安裝需要登入的代理程式後，其帳戶會顯示於此。"
-
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Install id"
-msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2312,8 +2318,9 @@ msgid "Questions"
 msgstr "問題"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Quote it to ask us to delete your data."
-msgstr ""
+msgstr "要求我們刪除你的資料時，請提供此 ID。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Rate limits"
@@ -2670,8 +2677,9 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "用量達 100% 的工作階段會改用清單中的下一個帳戶。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
-msgstr ""
+msgstr "將 <0>KANGENTIC_TELEMETRY=0</0> 設為環境變數，即可停用所有遙測（分析與錯誤回報）。設定 <1>KANGENTIC_ERROR_REPORTING=0</1> 則只停用錯誤回報，並保留使用分析。"
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 msgid "Setting not saved"
@@ -2712,24 +2720,27 @@ msgid "Show each task's #N number on its card"
 msgstr "在卡片上顯示每個任務的 #N 編號"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's artifact links on its card"
-msgstr ""
+msgstr "在卡片上顯示每個任務的產物連結"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Show each task's labels on its card"
 msgstr "在卡片上顯示每個任務的標籤"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's linked issues on its card"
-msgstr ""
+msgstr "在卡片上顯示每個任務連結的問題"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Show each task's priority meter on its card"
 msgstr "在卡片上顯示每個任務的優先級條"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's pull request on its card"
-msgstr ""
+msgstr "在卡片上顯示每個任務的提取要求"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Show the status bar at the bottom of the window"
@@ -3288,16 +3299,18 @@ msgid "Usage"
 msgstr "使用量"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
-msgstr ""
+#, fuzzy
+msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An analytics ID, not linked to your name, email or account, is sent with each event."
+msgstr "使用分析會傳送到 Kangentic 自有的伺服器，該伺服器執行開放原始碼分析平台 Umami。不使用 Cookie。你的 IP 位址用於判斷國家、地區與城市，且絕不儲存。每個事件都會附帶一個分析 ID，與你的姓名、電子郵件或帳戶皆無關聯。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Usage bar and percentage"
 msgstr "使用量長條與百分比"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage counts with an anonymous install id. Never your content."
-msgstr ""
+#, fuzzy
+msgid "Usage counts with an analytics ID. Never your content."
+msgstr "附帶分析 ID 的使用次數，絕不包含你的內容。"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Use {TERMINAL_FONT_SIZE_MIN} to {TERMINAL_FONT_SIZE_MAX}."
@@ -3331,8 +3344,9 @@ msgid "Username"
 msgstr "使用者名稱"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Usernames, emails, or account names"
-msgstr ""
+msgstr "使用者名稱、電子郵件或帳戶名稱"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Vector search is unavailable - showing keyword matches. ({vecError})"

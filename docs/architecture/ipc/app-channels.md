@@ -182,7 +182,7 @@ Detach a registered UI surface (`stats` for usage stats, `changes` for git chang
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `analytics:trackRendererError` | send | Report a renderer-side error to main, with a `RendererErrorContext` (`boundary`, `panel?`) saying where it came from. See [Error reporting (Sentry)](../../telemetry/error-reporting.md). |
-| `analytics:getClientId` | invoke | The anonymous install id analytics events carry, or null before startup resolves it; Settings > Privacy shows it with a Copy button. See [Usage analytics](../../telemetry/usage-analytics.md). |
+| `analytics:getClientId` | invoke | The analytics ID every usage event carries, or null before startup resolves it; Settings > Privacy shows it with a Copy button. See [Usage analytics](../../telemetry/usage-analytics.md). |
 | `analytics:trackFeatureUsed` | send | Report one use of a curated adoption feature; main re-validates against `ANALYTICS_FEATURES` and dedups to once per feature per day. See [Usage analytics](../../telemetry/usage-analytics.md). |
 
 ## App (2 channels)

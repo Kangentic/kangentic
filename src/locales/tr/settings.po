@@ -452,6 +452,16 @@ msgstr "atanmamış bir tuş"
 msgid "Analytics"
 msgstr "Analiz"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Analytics and data collection policy"
+msgstr "Analiz ve veri toplama politikası"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "Analytics ID"
+msgstr "Analiz kimliği"
+
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
 msgctxt "between agent names"
@@ -469,11 +479,6 @@ msgstr "ve"
 msgid "Animations"
 msgstr "Animasyonlar"
 
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Anonymous analytics and data collection policy"
-msgstr "Anonim analiz ve veri toplama politikası"
-
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
 msgid "API key (optional)"
@@ -490,8 +495,9 @@ msgid "App icon badge"
 msgstr "Uygulama simgesi rozeti"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "App launches, operating system and version, architecture, and app language"
-msgstr ""
+msgstr "Uygulama başlatmaları, işletim sistemi ve sürümü, mimari ve uygulama dili"
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 #, fuzzy
@@ -1041,14 +1047,15 @@ msgstr "Kopyala"
 msgid "Copy \"{loginCommand}\" to clipboard"
 msgstr "\"{loginCommand}\" komutunu panoya kopyala"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "Copy analytics ID"
+msgstr "Analiz kimliğini kopyala"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Copy files"
 msgstr "Dosyaları kopyala"
-
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Copy install id"
-msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1563,12 +1570,14 @@ msgid "For a pull request read whose output could not be read, a fixed code for 
 msgstr "Çıktısı okunamayan bir pull request okuması için biçimine dair sabit bir kod ve bir boyut aralığı (çıktının kendisi asla)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
-msgstr ""
+msgstr "Başlatılamayan bir ajan için bilgisayarın çevrimiçi olup olmadığı ve adları çözümleyip çözümleyemediği (hangi ağ olduğu asla)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
-msgstr ""
+msgstr "Zamanında bitmeyen dikte için motor ve model türü, basılı tutmanın ne kadar sürdüğüne dair bir aralık ve dikte işleminin nasıl yanıt verdiği (söylenenler asla)"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -1851,10 +1860,6 @@ msgstr "İnceleme köprüsü"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Oturum açan bir ajan yükleyin, hesapları burada görünür."
-
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Install id"
-msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2729,8 +2734,9 @@ msgid "Questions"
 msgstr "Sorular"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Quote it to ask us to delete your data."
-msgstr ""
+msgstr "Verilerinizin silinmesini istemek için bu kimliği belirtin."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3156,8 +3162,9 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "%100'e ulaşan oturumlar listedeki sonraki hesapta sürer."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
-msgstr ""
+msgstr "Tüm telemetriyi (analiz ve hata raporlama) devre dışı bırakmak için <0>KANGENTIC_TELEMETRY=0</0> ortam değişkenini ayarlayın. Kullanım analizini koruyup yalnızca hata raporlamayı devre dışı bırakmak için <1>KANGENTIC_ERROR_REPORTING=0</1> ayarlayın."
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 #, fuzzy
@@ -3207,8 +3214,9 @@ msgid "Show each task's #N number on its card"
 msgstr "Her görevin #N numarasını kartında göster"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's artifact links on its card"
-msgstr ""
+msgstr "Her görevin yapıt bağlantılarını kartında göster"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3216,8 +3224,9 @@ msgid "Show each task's labels on its card"
 msgstr "Her görevin etiketlerini kartında göster"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's linked issues on its card"
-msgstr ""
+msgstr "Her görevin bağlı sorunlarını kartında göster"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3225,8 +3234,9 @@ msgid "Show each task's priority meter on its card"
 msgstr "Her görevin öncelik göstergesini kartında göster"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's pull request on its card"
-msgstr ""
+msgstr "Her görevin pull request'ini kartında göster"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3868,8 +3878,9 @@ msgid "Usage"
 msgstr "Kullanım"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
-msgstr ""
+#, fuzzy
+msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An analytics ID, not linked to your name, email or account, is sent with each event."
+msgstr "Kullanım analizi, açık kaynaklı bir analiz platformu olan Umami'yi çalıştıran Kangentic'in kendi sunucusuna gönderilir. Çerez yok. IP adresinizden ülke, bölge ve şehir belirlenir; IP adresiniz asla saklanmaz. Her olayla birlikte adınıza, e-postanıza veya hesabınıza bağlı olmayan bir analiz kimliği gönderilir."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3877,8 +3888,9 @@ msgid "Usage bar and percentage"
 msgstr "Kullanım çubuğu ve yüzdesi"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage counts with an anonymous install id. Never your content."
-msgstr ""
+#, fuzzy
+msgid "Usage counts with an analytics ID. Never your content."
+msgstr "Analiz kimliğiyle kullanım sayıları. İçeriğiniz asla."
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -3916,8 +3928,9 @@ msgid "Username"
 msgstr "Kullanıcı adı"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Usernames, emails, or account names"
-msgstr ""
+msgstr "Kullanıcı adları, e-postalar veya hesap adları"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy

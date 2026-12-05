@@ -13,12 +13,13 @@ function TileHeading({ children }: { children: ReactNode }) {
 }
 
 /**
- * The anonymous install id analytics events carry, with a Copy button, so a user
- * can quote it when asking for their data to be deleted. The check beside the
- * button is the confirmation, so a copy raises no toast. Shows nothing while
- * main has no id yet (analytics resolves it at startup).
+ * The analytics ID every usage event carries, with a Copy button, so a user can
+ * quote it when asking for their data to be deleted. It is the name the mobile
+ * app uses. The check beside the button is the confirmation, so a copy raises
+ * no toast. Shows nothing while main has no id yet (analytics resolves it at
+ * startup).
  */
-function InstallIdTile() {
+function AnalyticsIdTile() {
   const { t } = useLingui();
   const [clientId, setClientId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -26,8 +27,8 @@ function InstallIdTile() {
   useEffect(() => {
     let cancelled = false;
     window.electronAPI.analytics.getClientId().then(
-      (installId) => {
-        if (!cancelled) setClientId(installId);
+      (resolvedClientId) => {
+        if (!cancelled) setClientId(resolvedClientId);
       },
       // report-ok: the IPC wrap in main reports a failed handler; the tile then stays empty.
       () => {},
@@ -46,20 +47,20 @@ function InstallIdTile() {
   if (!clientId) return null;
   return (
     <CardTile>
-      <TileHeading><Trans>Install id</Trans></TileHeading>
+      <TileHeading><Trans>Analytics ID</Trans></TileHeading>
       <div className="flex items-center gap-2">
-        <code className="font-mono text-xs text-fg-secondary select-text" data-testid="privacy-install-id">
+        <code className="font-mono text-xs text-fg-secondary select-text" data-testid="privacy-analytics-id">
           {clientId}
         </code>
         <button
           type="button"
-          data-testid="privacy-install-id-copy"
-          aria-label={t`Copy install id`}
+          data-testid="privacy-analytics-id-copy"
+          aria-label={t`Copy analytics ID`}
           onClick={() => {
             navigator.clipboard.writeText(clientId).then(
               () => setCopied(true),
               // report-ok: the OS refused the clipboard write, and the button shows no check.
-              (error: unknown) => console.warn('[privacy] install id copy failed:', error),
+              (error: unknown) => console.warn('[privacy] analytics ID copy failed:', error),
             );
           }}
           className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg cursor-pointer"
@@ -81,7 +82,7 @@ export function PrivacyTab() {
       <SettingsCard
         icon={<ChartColumn size={16} />}
         label={t`Analytics`}
-        description={t`Usage counts with an anonymous install id. Never your content.`}
+        description={t`Usage counts with an analytics ID. Never your content.`}
         searchIds={['privacy.info']}
       >
         <CardTile>
@@ -121,7 +122,7 @@ export function PrivacyTab() {
             <Trans>
               Usage analytics go to Kangentic&apos;s own server, which runs Umami, an
               open-source analytics platform. No cookies. Your IP address gives a
-              country, region and city, and is never stored. An anonymous install id, not linked
+              country, region and city, and is never stored. An analytics ID, not linked
               to your name, email or account, is sent with each event.
             </Trans>
           </p>
@@ -133,7 +134,7 @@ export function PrivacyTab() {
             </Trans>
           </p>
         </CardTile>
-        <InstallIdTile />
+        <AnalyticsIdTile />
       </SettingsCard>
 
       <SettingsCard

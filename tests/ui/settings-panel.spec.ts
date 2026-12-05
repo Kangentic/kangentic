@@ -99,19 +99,24 @@ test.describe('Settings Panel', () => {
     await closeSettings();
   });
 
-  // The install id is what a user quotes to ask for their analytics data to be
+  // The analytics ID is what a user quotes to ask for their analytics data to be
   // deleted, so the Privacy tab has to show main's id (the mock's fixed one).
-  test('shows the install id on the Privacy tab', async () => {
+  test('shows the analytics ID on the Privacy tab', async () => {
     await openSettings();
     await page.getByRole('button', { name: 'Privacy' }).click();
-    await expect(page.getByTestId('privacy-install-id')).toHaveText('3f9a6c2e8b1d4f7a9e0c5b2d6a8f1e4c');
-    await expect(page.getByTestId('privacy-install-id-copy')).toBeVisible();
+    await expect(page.getByTestId('privacy-analytics-id')).toHaveText('3f9a6c2e8b1d4f7a9e0c5b2d6a8f1e4c');
+    await expect(page.getByTestId('privacy-analytics-id-copy')).toBeVisible();
+    // The user-facing words: the tile heading and the Copy button's accessible name.
+    // exact keeps the heading from matching the description's lowercase "analytics ID".
+    await expect(page.getByTestId('settings-panel').getByText('Analytics ID', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy analytics ID' })).toBeVisible();
+    await expect(page.getByTestId('privacy-analytics-id-copy')).toHaveAccessibleName('Copy analytics ID');
     await closeSettings();
   });
 
   // Main has no id until analytics resolves it at startup; the tile must show
   // nothing then, not an empty code box with a Copy button.
-  test('hides the install tile on the Privacy tab while main has no id', async () => {
+  test('hides the analytics ID tile on the Privacy tab while main has no id', async () => {
     await page.evaluate(() => {
       (window as unknown as { __mockAnalyticsClientId: string | null }).__mockAnalyticsClientId = null;
     });
@@ -120,8 +125,8 @@ test.describe('Settings Panel', () => {
       await page.getByRole('button', { name: 'Privacy' }).click();
       // Anchor on a sibling tile so the absence is read after the tab mounted.
       await expect(page.getByTestId('settings-panel')).toContainText('Privacy');
-      await expect(page.getByTestId('privacy-install-id')).toHaveCount(0);
-      await expect(page.getByTestId('privacy-install-id-copy')).toHaveCount(0);
+      await expect(page.getByTestId('privacy-analytics-id')).toHaveCount(0);
+      await expect(page.getByTestId('privacy-analytics-id-copy')).toHaveCount(0);
       await closeSettings();
     } finally {
       await page.evaluate(() => {
@@ -130,7 +135,7 @@ test.describe('Settings Panel', () => {
     }
   });
 
-  test('copy button writes the install id to the clipboard and shows a check', async () => {
+  test('copy button writes the analytics ID to the clipboard and shows a check', async () => {
     await page.evaluate(() => {
       const holder = window as unknown as { __copiedValue?: string };
       Object.defineProperty(navigator, 'clipboard', {
@@ -146,9 +151,9 @@ test.describe('Settings Panel', () => {
     try {
       await openSettings();
       await page.getByRole('button', { name: 'Privacy' }).click();
-      const displayedId = (await page.getByTestId('privacy-install-id').textContent()) ?? '';
+      const displayedId = (await page.getByTestId('privacy-analytics-id').textContent()) ?? '';
       expect(displayedId).not.toBe('');
-      const copyButton = page.getByTestId('privacy-install-id-copy');
+      const copyButton = page.getByTestId('privacy-analytics-id-copy');
       await expect(copyButton.locator('svg.lucide-check')).toHaveCount(0);
       await copyButton.click();
       await expect(copyButton.locator('svg.lucide-check')).toBeVisible();
