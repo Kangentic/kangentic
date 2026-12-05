@@ -13,6 +13,8 @@ sources:
   - resource: src/main/agent/adapters/kilo/paths.ts
   - resource: src/main/agent/adapters/kilo/version.ts
   - resource: src/main/agent/adapters/kilo/transcript-cleanup.ts
+  - resource: src/main/agent/adapters/kilo/index.ts
+  - resource: src/main/agent/adapters/kilo/session-id.ts
 ---
 # Kilo CLI
 
