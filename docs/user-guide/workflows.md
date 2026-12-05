@@ -38,7 +38,9 @@ window over the canvas, whichever project's board it is on, and the open project
 These windows belong to the page: the board never shows them, and going back to the list, or
 leaving the page, closes them. A task is open in one place only, so opening it on the page closes
 its window on the board, and Open on board (in a card's menu and the inspector) leaves the page and
-opens it on its board.
+opens it on its board. With the page in its own window, opening a workflow from a card, a toast or
+a task's Workflow panel raises that window on the workflow, and the page stays out of the main
+window.
 
 **On the canvas.** Drag a card by its body to place it, and drag empty space or scroll to pan
 (Ctrl or Cmd with the wheel zooms). Fit view and Auto layout, which puts moved cards back in the
@@ -75,7 +77,8 @@ them as on any task. Deleting a project does to its workflows what deleting each
 A workflow it was home to goes, and its tasks on other boards become ordinary tasks. A task
 elsewhere that waited only on its tasks starts. A running or paused workflow left with no task is
 deleted; a finished one stays. A plan with a task on that board refuses to start until you save it
-again without that task.
+again without that task. A workflow deleted somewhere else (its agent, an MCP call, the other
+window) takes the page back to the list.
 
 **The workflow agent.** The pane on the left is the workflow's own agent. It reads the code and the
 board and changes only this workflow's plan, through Kangentic's workflow tools. It runs on the
