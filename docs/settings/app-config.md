@@ -149,7 +149,7 @@ All six modes are available in both the global App Settings "Permissions" dropdo
 
 ## Remote Execution
 
-An agent adapter can declare `remoteExecution` on `AgentAdapter` (`src/main/agent/agent-adapter.ts`) to support attaching to a server the user runs, instead of always spawning a local process. Today only OpenCode declares it (`opencode attach <url> --dir <serverPath>`). The fields live inline in the Agent settings tab, right after the CLI Path row, and render only when the currently-selected agent declares the capability (`AgentExecutionFields` in `src/renderer/components/settings/tabs/agent-execution-fields.tsx`) - an agent without it (everyone else) shows none of these rows, since the Agent tab only ever displays the one currently-selected agent.
+An agent adapter can declare `remoteExecution` on `AgentAdapter` (`src/main/agent/agent-adapter.ts`) to support attaching to a server the user runs, instead of always spawning a local process. OpenCode declares it (`opencode attach <url> --dir <serverPath>`), and so does the Kilo CLI (`kilo attach <url> --dir <serverPath> --session <id>`, after it makes the session on the server; see [Kilo CLI](../integrations/agents/kilo-cli.md#remote-execution)). The fields live inline in the Agent settings tab, right after the CLI Path row, and render only when the currently-selected agent declares the capability (`AgentExecutionFields` in `src/renderer/components/settings/tabs/agent-execution-fields.tsx`) - an agent without it (everyone else) shows none of these rows, since the Agent tab only ever displays the one currently-selected agent.
 
 The configuration splits along a scope seam:
 

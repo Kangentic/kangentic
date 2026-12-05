@@ -481,9 +481,10 @@ function passesAutoApprove(options: OpenCodeCommandOptions): boolean {
 
 /**
  * A prompt as one `--prompt` argument. A non-Unix shell (cmd.exe, PowerShell)
- * gets its double quotes swapped for single quotes first.
+ * gets its double quotes swapped for single quotes first. Exported for the Kilo
+ * CLI's builder, whose TUI takes `--prompt` the same way.
  */
-function quotePrompt(prompt: string, shell?: string): string {
+export function quotePrompt(prompt: string, shell?: string): string {
   const needsDoubleQuoteReplacement = shell ? !isUnixLikeShell(shell) : process.platform === 'win32';
   const safePrompt = needsDoubleQuoteReplacement ? prompt.replace(/"/g, "'") : prompt;
   return quoteArg(safePrompt, shell, { multiline: true });

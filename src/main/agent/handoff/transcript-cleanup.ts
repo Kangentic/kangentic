@@ -13,6 +13,7 @@
  * - adapters/grok/transcript-cleanup.ts
  * - adapters/antigravity/transcript-cleanup.ts
  * - adapters/goose/transcript-cleanup.ts
+ * - adapters/kilo/transcript-cleanup.ts
  *
  * This file provides:
  * 1. The dispatcher (cleanTranscriptForHandoff) that routes to the right adapter
@@ -30,6 +31,7 @@ import { cleanOpenCodeTranscript } from '../adapters/opencode/transcript-cleanup
 import { cleanGrokTranscript } from '../adapters/grok/transcript-cleanup';
 import { cleanAntigravityTranscript } from '../adapters/antigravity/transcript-cleanup';
 import { cleanGooseTranscript } from '../adapters/goose/transcript-cleanup';
+import { cleanKiloTranscript } from '../adapters/kilo/transcript-cleanup';
 
 // ---------------------------------------------------------------------------
 // Shared utilities (exported for use by adapter transcript-cleanup files)
@@ -121,7 +123,7 @@ export function finalizeTranscript(text: string): string | null {
  * clean conversation from the raw PTY stream.
  *
  * @param rawTranscript - ANSI-stripped PTY output from TranscriptWriter
- * @param sourceAgent - Agent identifier: 'claude', 'codex', 'gemini', 'qwen', 'aider', 'kimi', 'droid', 'opencode', 'grok', 'antigravity', 'goose'
+ * @param sourceAgent - Agent identifier: 'claude', 'codex', 'gemini', 'qwen', 'aider', 'kimi', 'droid', 'opencode', 'grok', 'antigravity', 'goose', 'kilo'
  * @returns Cleaned transcript text, or null if nothing meaningful remains.
  */
 export function cleanTranscriptForHandoff(
@@ -153,6 +155,8 @@ export function cleanTranscriptForHandoff(
       return cleanAntigravityTranscript(rawTranscript);
     case 'goose':
       return cleanGooseTranscript(rawTranscript);
+    case 'kilo':
+      return cleanKiloTranscript(rawTranscript);
     default:
       // Unknown agents: no TUI-specific cleanup, just basic finalization
       return finalizeTranscript(rawTranscript);

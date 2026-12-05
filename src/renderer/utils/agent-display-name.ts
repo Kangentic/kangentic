@@ -103,6 +103,12 @@ const AGENT_META: Record<string, AgentMeta> = {
     short: 'Goose',
     installUrl: 'https://github.com/aaif-goose/goose',
   },
+  kilo: {
+    display: 'Kilo CLI',
+    short: 'Kilo',
+    installUrl: 'https://kilo.ai/docs/cli',
+    loginCommand: 'kilo auth login',
+  },
 };
 
 /**

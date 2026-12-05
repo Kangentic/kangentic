@@ -46,7 +46,7 @@ describe('canBeWorkflowAgent', () => {
   it('offers the registered agents that reach the MCP server per session and can resume', async () => {
     const { agentRegistry } = await import('../../src/main/agent/agent-registry');
     const eligible = agentRegistry.list().filter((name) => canBeWorkflowAgent(agentRegistry.getOrThrow(name))).sort();
-    expect(eligible).toEqual(['claude', 'codex', 'copilot', 'cursor', 'gemini', 'grok', 'opencode', 'qwen']);
+    expect(eligible).toEqual(['claude', 'codex', 'copilot', 'cursor', 'gemini', 'grok', 'kilo', 'opencode', 'qwen']);
   });
 
   it('refuses a CLI whose fresh launch takes no prompt, since its start types nothing', () => {

@@ -35,6 +35,7 @@ Implementations live next to each adapter. The run's `cwd` is the shared answer 
 | Gemini | Its answer run: `gemini --skip-trust --output-format stream-json --approval-mode plan --session-id <uuid> [--model]`, the chat removed after | stdin (non-TTY headless) |
 | Qwen Code | `qwen --output-format text --chat-recording=false [--model]` | stdin (non-TTY headless) |
 | OpenCode | Its answer run: `opencode run --agent plan --format json --pure [--model]` on OpenCode 1. OpenCode 2 has no `--pure`, so it runs `--standalone` in its place, with the inline config denying `shell` and `edit`. The session is deleted after (with `--standalone` on V2) | stdin |
+| Kilo CLI | Its answer run: `kilo run --agent plan --format json --pure [--model]` with `KILO_NO_DAEMON=1`, then `kilo session delete` | stdin |
 | Kimi | `kimi [--model] --output-format stream-json -p <prompt>` | argument |
 | Cursor | `agent --trust --output-format text [--model] -p "<prompt>"` | positional arg |
 | Droid | `droid exec -o text [--model] [-r] "<prompt>"` | positional arg |

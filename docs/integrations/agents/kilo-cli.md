@@ -1,0 +1,122 @@
+---
+type: Reference
+title: Kilo CLI
+description: The Kilo CLI, an OpenCode 1 fork under KILO_* names, with KILO_NO_DAEMON on every local spawn, the shared OpenCode activity plugin and MCP entry in KILO_CONFIG_CONTENT, an agent.plan allow rule for kangentic_* tools, --auto for Code (Auto-approve), session ids and transcripts from kilo.db, a three Ctrl+C exit, and remote mode that makes the session on the kilo serve server and attaches to it, all measured on 7.8.40.
+tags: [agents, adapter, kilo]
+sources:
+  - resource: src/main/agent/adapters/kilo/kilo-adapter.ts
+  - resource: src/main/agent/adapters/kilo/command-builder.ts
+  - resource: src/main/agent/adapters/kilo/remote-client.ts
+  - resource: src/main/agent/adapters/kilo/detector.ts
+  - resource: src/main/agent/adapters/kilo/paths.ts
+  - resource: src/main/agent/adapters/kilo/version.ts
+  - resource: src/main/agent/adapters/kilo/transcript-cleanup.ts
+---
+# Kilo CLI
+
+The Kilo CLI is Kilo's terminal agent (`kilo`, npm `@kilocode/cli`, https://kilo.ai/docs/cli). It is a different product from the Kilo Code editor extension, which Kangentic does not wrap. Since its 1.0 the CLI is a fork of OpenCode; 7.8.40 is based on OpenCode 1.18.26. Kangentic shows it as "Kilo CLI", and as "Kilo" on a card.
+
+The adapter is its own class, not a subclass of `OpenCodeAdapter`. It owns every Kilo-specific value (binary, env names, data folder, version gates, remote mode) and imports the OpenCode 1 helpers that are pure or take a database path. Kilo's version numbers do not line up with OpenCode's: OpenCode's `isOpenCodeV2` reads 7.8.40 as OpenCode 2. So a Kilo version never reaches an OpenCode helper that branches on OpenCode's major. Capability and model discovery are called with no version, and `--auto` has its own gate in `kilo/version.ts`.
+
+Everything below was measured on Kilo CLI 7.8.40 on Windows 11 in a ConPTY, against a stub OpenAI-compatible model, with the CLI's data folders pointed at scratch copies. Two fixtures from those runs are committed: `tests/fixtures/kilo-plugin-events-7.8.40.json` and `tests/fixtures/kilo-models-verbose-7.8.40.txt`, replayed by `tests/unit/kilo-adapter.test.ts`.
+
+## CLI Detection
+
+`KiloDetector` wraps the shared `AgentDetector` with binary name `kilo` and the alias `kilocode`, which the npm package also installs. On macOS and Linux the fallbacks are `standardUnixFallbackPaths('kilo')` plus `~/.kilo/bin/kilo`, where the curl installer puts it. On Windows the npm shim on PATH is found by `which`. `kilo --version` prints the bare version; the parser also strips a leading `kilo` or `kilocode` and requires a number.
+
+## Command Building
+
+```
+kilo [--auto] [--agent plan|code] [--model <provider/model>] [--prompt <text>]
+kilo [--auto] --session <id>
+```
+
+- The positional argument is a folder, as in OpenCode, so the prompt rides `--prompt`.
+- A resume opens `--session <id>` with no prompt. The message is typed in once the TUI is up (`resumePromptDelivery: 'typed'`): a line typed 2.5 s after the alternate screen gave a `prompt` event then `idle`.
+- `--model` takes the id whole. Gateway ids carry more than one slash (`kilo/aion-labs/aion-2.0`).
+- Every local spawn sets `KILO_NO_DAEMON=1`. With a `kilo daemon` running, plain `kilo` joins the daemon instead of starting its own server, and the daemon never reads the spawn's `KILO_CONFIG_CONTENT`, so the activity plugin did not load (zero events). With the variable set, it did.
+- `KILO_CONFIG_CONTENT` carries the activity plugin, the `kangentic` MCP entry, and the allow rule below.
+
+## Permission Modes
+
+| Kangentic mode | Label | Flag |
+|---|---|---|
+| `plan` | Plan | `--agent plan` |
+| `default` | Default Agent | none (Kilo's default agent) |
+| `acceptEdits` | Code | `--agent code` (the default mode) |
+| `bypassPermissions` | Code (Auto-approve) | `--agent code --auto` |
+
+Kilo's `code` agent is OpenCode's `build` renamed. `--auto` is added on 7.8.40 or later (`kiloSupportsAutoApprove`), on a resume too, and dropped for an unknown or older version.
+
+## Activity Plugin
+
+Kilo loads OpenCode 1 plugins, so the adapter names the same packaged `plugins/opencode/kangentic-activity.mjs` by its file URL in `KILO_CONFIG_CONTENT.plugin`. The plugin's load marker read major 1. It wrote `session_start` (with `{"sessionID":"ses_..."}` in `hookContext`), `prompt`, `tool_start` and `tool_end`, `idle`, and a permission wait as `idle` with `detail: permission` and `waitKind: approval`, plus `status.json` with the model and token totals. No plugin change was needed, and there is no new `EXTERNAL_SCRIPTS` entry.
+
+## Kangentic MCP
+
+`kangenticMcp` is `per-session`: each spawn names Kangentic's server in `KILO_CONFIG_CONTENT.mcp.kangentic` with its own URL and token. Kilo registers an MCP tool as `<server>_<tool>`, so Kangentic's tools are `kangentic_kangentic_*`.
+
+Kilo adds an `ask` rule for every MCP server's tools in its `plan` and `ask` agents. In Plan a `kangentic_*` call stopped on an approval prompt; in Code it ran. A top-level `permission: {"kangentic_*": "allow"}` did not lift it, because Plan applies its MCP rule after the user's rules. `agent.plan.permission` and `agent.ask.permission` with `{"kangentic_*": "allow"}` did, since Kilo merges an agent's own permission last. The spawn sets both. This is the Kilo version of the Claude adapter's `mcp__kangentic` allow rule: it lets Kangentic's own tools through and changes no other permission.
+
+## Session ID Capture
+
+The id is `ses_` plus 26 characters, and Kilo generates it. Three sources, in order:
+
+- The plugin's `session_start` hook (`runtime.sessionId.fromHook`).
+- A poll of `kilo.db` for a session created in the spawn's folder after the spawn (`fromFilesystem`, the OpenCode 1 reader with Kilo's database path).
+- No output scan: Kilo prints no labelled id at launch. On exit it prints `kilo -s ses_...`, which is not needed.
+
+A resume emits no `session_start` until its first prompt; the id is already known from the command. `kilo.db` stores the folder with forward slashes on Windows, and `normalizeCwdForCompare` folds both forms.
+
+## Session store and transcripts
+
+Kilo's data folder is `<data>/kilo`, where `<data>` is `XDG_DATA_HOME` or `~/.local/share`. Kilo honours `XDG_DATA_HOME` on Windows too. The SQLite database is `kilo.db` there, or `KILO_DB` (absolute, or relative to the data folder). It keeps OpenCode 1's `session`, `message` and `part` tables, so the transcript, usage, tool counts, subagents and paged reads use OpenCode 1's `*AtPath` readers with `kiloDbPath()`. The schema canary checks `kilo.db` separately from `opencode.db` and names Kilo in its warning.
+
+`probeAuth` reads `auth.json` in the same folder: a provider key is signed in. A missing or empty file is unknown (`null`), not signed out, because Kilo's gateway lists and runs free models with no sign-in (413 models listed signed out).
+
+## Model picker
+
+`kilo models --verbose` prints OpenCode 1's format, and `parseOpenCodeModels` reads it unchanged. Discovery runs it against the `kilo` binary with no OpenCode version passed, and caches the inventory per CLI path.
+
+## Exit
+
+`['\x03', 800 ms, '\x03', 300 ms, '\x03']`. Measured in three states (idle, a busy turn, an open permission prompt):
+
+- One Ctrl+C at idle only arms "ctrl+c again to exit".
+- Two exit at idle and mid-turn, but not with a permission prompt open: the first rejects the prompt (the tool never runs), the second only arms.
+- Three exit in all three states with code 0.
+- Esc and `/exit` exit in no state.
+
+With a prompt open the exit sometimes lands after the 1500 ms teardown grace (1.23 to 2.29 s from the first key), so the session is force-closed inside its own exit. The cost is nil: the first Ctrl+C already rejected the prompt, and force-closed sessions kept every message in `kilo.db`. `consoleCloseIsGraceful` stays unset, as for OpenCode, since the console close was not measured as Kilo's graceful exit in every state.
+
+First output is the cursor hide (`\x1b[?25l`); the alternate screen arrives 1.0 to 2.5 s after launch.
+
+## Answer runs
+
+`kilo run --agent plan --format json --pure [--model <m>] "<prompt>"` with `KILO_NO_DAEMON=1` and an inline MCP entry and the `agent.plan` allow rule, then `kilo session delete <id>`. `--pure` still loads an MCP server named in `KILO_CONFIG_CONTENT`.
+
+## Remote Execution
+
+A project can run Kilo against a `kilo serve` server instead of on this computer.
+
+- **Auth.** Basic auth, username `kilo` by default (the server answered 401 to `opencode`). A different username goes on the command line as `-u`. The password goes in `KILO_SERVER_PASSWORD`, never on the command line, so it stays out of the scrollback and the process list.
+- **Fresh start.** `createSessionId` makes the session on the server before launch:
+  1. `GET /file?path=.&directory=<folder>`: 200 means the folder exists. The server accepts a session in a folder that does not exist and fails only at the first tool call, so this check comes first.
+  2. `POST /session?directory=<folder>`.
+  3. With a prompt, `POST /session/<id>/prompt_async?directory=<folder>` with the column's agent and the prompt, and no model, so the server's own model runs.
+  4. `kilo attach <url> --dir <folder> [-u <user>] --session <id>`.
+
+  When a step fails, the spawn stops with the reason (folder not found, username or password refused, server unreachable) as a configuration error the user can fix.
+- **Resume.** `kilo attach ... --session <id>`, with the message typed.
+- **Transcript.** `GET /session/<id>/message` through OpenCode's remote reader.
+- **What the server owns.** Providers, models and MCP tools. No activity plugin and no Kangentic MCP reach it, so activity comes from PTY output.
+
+Test connection asks `GET /global/health` and does not check the folder, since it has none to check. The spawn checks it.
+
+The remote target is remembered per folder for the transcript reads. Like OpenCode's, that map is empty after a restart until the task is resumed.
+
+## Not supported
+
+- No WSL distro and no SSH host: `supportsWslCli` is off and there is no `remoteCliName`.
+- No command-injection verifier: Kilo's flush-on-submit timing was not measured.
+- No Kilo mark yet. The card shows the generic agent icon until kangentic.com publishes one.

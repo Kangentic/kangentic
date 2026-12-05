@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Agent adapter interface
-description: The AgentAdapter methods and required properties, the fifteen-agent matrix of resume flags and MCP delivery, which agents may take their first prompt typed, agent resolution order, per-agent first-output and exit key sequences, session history file locations, the launch overlay lift, and the task_xml prompt template.
+description: The AgentAdapter methods and required properties, the sixteen-agent matrix of resume flags and MCP delivery, which agents may take their first prompt typed, agent resolution order, per-agent first-output and exit key sequences, session history file locations, the launch overlay lift, and the task_xml prompt template.
 tags: [agents, adapters]
 sources:
   - resource: src/main/agent/agent-adapter.ts
@@ -15,7 +15,7 @@ sources:
 ---
 # Agent adapter interface
 
-Kangentic supports fifteen AI coding agents: Claude Code, Codex CLI, Gemini CLI, Antigravity CLI, Qwen Code, Cursor CLI, GitHub Copilot CLI, OpenCode, Aider, Oz CLI (Warp), Kimi Code, Droid, Ollama, Grok Build, and Goose CLI. Each agent is wrapped behind a common `AgentAdapter` interface that handles CLI detection, command building, permission mapping, session lifecycle hooks, and cross-agent handoff. This concept covers the shared contract. Each agent's own details are in its concept in this folder, listed in the [index](index.md).
+Kangentic supports sixteen AI coding agents: Claude Code, Codex CLI, Gemini CLI, Antigravity CLI, Qwen Code, Cursor CLI, GitHub Copilot CLI, OpenCode, Kilo CLI, Aider, Oz CLI (Warp), Kimi Code, Droid, Ollama, Grok Build, and Goose CLI. Each agent is wrapped behind a common `AgentAdapter` interface that handles CLI detection, command building, permission mapping, session lifecycle hooks, and cross-agent handoff. This concept covers the shared contract. Each agent's own details are in its concept in this folder, listed in the [index](index.md).
 
 ## Agent Adapter Interface
 
@@ -42,7 +42,7 @@ The optional members, methods included (`discoverCapabilities`, `getExitSequence
 
 | Property | Type | Purpose |
 |----------|------|---------|
-| `name` | `string` | Unique identifier (`'claude'`, `'codex'`, `'gemini'`, `'qwen'`, `'cursor'`, `'copilot'`, `'opencode'`, `'aider'`, `'warp'`, `'kimi'`, `'droid'`, `'ollama'`, `'grok'`, `'antigravity'`, `'goose'`) |
+| `name` | `string` | Unique identifier (`'claude'`, `'codex'`, `'gemini'`, `'qwen'`, `'cursor'`, `'copilot'`, `'opencode'`, `'aider'`, `'warp'`, `'kimi'`, `'droid'`, `'ollama'`, `'grok'`, `'antigravity'`, `'goose'`, `'kilo'`) |
 | `displayName` | `string` | Human-readable product name |
 | `sessionType` | `SessionRecord['session_type']` | Value stored in the sessions DB table |
 | `supportsCallerSessionId` | `boolean` | True when the CLI accepts a caller-supplied session ID via `--session-id` (Claude, Qwen, Copilot and Gemini, among others), or when the caller's id names the conversation some other way (Aider: the id names its chat history file, see [Aider](aider.md#chat-history-and-resume)). When false, Kangentic captures the agent's own ID via `runtime.sessionId` for `--resume`, or, for an adapter with `createSessionId` (Cursor's `create-chat`), asks the CLI for an ID before a fresh start. See `createSessionId` and `reportsLaunchSessionId` in [optional-properties.md](optional-properties.md). |
@@ -66,6 +66,7 @@ The optional members, methods included (`discoverCapabilities`, `getExitSequence
 | Kimi Code | `kimi-adapter.ts` | `kimi` | `--session <id>` (captured) | `typed` | Yes (`wire.jsonl`) | No | `<cwd>/.kimi-code/mcp.json` | No (`KIMI_CODE_TRUST_WORKSPACE=1` per process) |
 | Droid | `droid-adapter.ts` | `droid` | `--resume <uuid>` | `command-line` | Partial (events.jsonl via a per-session `--settings` file; turn ends stay on the PTY tracker) | Per-session `--settings` (hooks only) | `<cwd>/.factory/mcp.json` + `buildEnv` token | No |
 | OpenCode | `opencode-adapter.ts` | `opencode` | Plugin/PTY-captured `ses_<id>` (auto-generated) | `typed` | Yes (plugin JSONL via `tool.execute.before/after`, `chat.message`, `experimental.session.compacting` and `event` `session.*` (child sessions as subagents), `question.asked` and `permission.asked`; the plugin also writes `status.json`) | No (`opencode.json` + `OPENCODE_CONFIG_CONTENT` env) | `OPENCODE_CONFIG_CONTENT` (local spawns only) | No (auth via `opencode auth login` -> `~/.local/share/opencode/auth.json`) |
+| Kilo CLI | `kilo-adapter.ts` | `kilo` (alias `kilocode`) | `--session <ses_id>` (captured from the plugin or `kilo.db`; a remote one made on the server first) | `typed` | Yes (the OpenCode activity plugin, named in `KILO_CONFIG_CONTENT`) | No | `KILO_CONFIG_CONTENT` plus an `agent.plan`/`agent.ask` allow rule (local spawns only) | No (auth via `kilo auth login` -> `<data>/kilo/auth.json`) |
 | Ollama | `ollama-adapter.ts` | `ollama` | No | `no-resume` | No | No | Not possible (CLI has no MCP client) | No |
 | Grok Build | `grok-adapter.ts` | `grok` | `--session-id <uuid>` (caller-owned) / `--resume <id>` | `typed` | Yes (events.jsonl via Claude-compatible hooks; usage from `updates.jsonl` tail) | No (wholly-owned `.grok/hooks/kangentic.json` + `.grok/config.toml` sentinel block) | `[mcp_servers.kangentic]` block in `<cwd>/.grok/config.toml` with `${VAR}` env refs + `buildEnv` URL/token | Yes (`~/.grok/trusted_folders.toml`, cascades from project root) |
 | Antigravity CLI | `antigravity-adapter.ts` | `agy` | `--conversation <id>` | `command-line` | Yes (events.jsonl via `.agents/hooks.json`, plus status.json from a per-session status line when `--help` lists `--settings`) | Yes (`.agents/hooks.json`, named-hook merge; a per-session `--settings` file that carries the status line and the saved trust and guard keys) | Workspace plugin `.agents/plugins/kangentic/` (`serverUrl` + token header) | Yes (`trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json`) |
@@ -125,6 +126,7 @@ no prompt in a fresh git repository on Windows (120 by 32 cells), watching for 1
 | Not declared | Gemini, Droid | The promptless launch never entered the alternate screen, so the spawn could never adopt it. Gemini drew its folder trust and Droid its sign-in on the main screen |
 | Not declared yet | Kimi | Its first prompt is typed on every launch (`freshPromptDelivery`), but Kimi Code 2.x has not been run live to see where it draws its input box |
 | Not declared | Codex, OpenCode, Copilot, Grok, Antigravity, Qwen | Each entered the alternate screen within 2.3 s and drew its boot screens inside it: Codex's sign-in, OpenCode's update offer, a selection menu over Copilot's input box, Grok's data-sharing opt-in, Antigravity's sign-in and folder trust. Qwen showed none in the run, but draws nothing before the alternate screen, so its recorded update and MCP approval screens are inside it too. Being in the alternate screen does not mean the input box is up |
+| Not declared | Kilo | Measured on 7.8.40: the alternate screen at 1.0 to 2.5 s. It is OpenCode 1's TUI, whose update offer draws inside it |
 | Not declared yet | Goose | Opens `goose session` with no prompt; not installed where the others were measured |
 | Not declared | Aider | `--message` sends one message and exits; without it Aider is an interactive chat, a different run |
 | Not declared | Cursor | With a prompt, only its `default`, `acceptEdits` and `plan` modes are interactive, and every other mode is a `stream-json` print run. With none, every mode opens its session screen, so the mode it runs in changes with the prompt. That promptless launch has not been measured |
@@ -134,7 +136,7 @@ no prompt in a fresh git repository on Windows (120 by 32 cells), watching for 1
 `tests/unit/first-prompt-typed-parity.test.ts` holds every registered adapter to this table and
 builds each declared adapter's fresh command with no prompt.
 
-The Kangentic MCP column, by `kangenticMcp`: Claude, Codex, Copilot, OpenCode, Grok, Cursor,
+The Kangentic MCP column, by `kangenticMcp`: Claude, Codex, Copilot, OpenCode, Kilo, Grok, Cursor,
 Qwen, Gemini and Oz are `'per-session'`; Droid, Antigravity and Kimi are `'shared-folder'`, because each
 writes the session's literal URL into a file in the working directory. Gemini moved to a fixed
 `settings.json` entry whose URL and token are `${KANGENTIC_MCP_URL}` and `${KANGENTIC_MCP_TOKEN}`
@@ -187,6 +189,7 @@ below for what does.
 | Kimi Code | `\x1b[?25l` (cursor hide) | Full-screen TUI hides the cursor when it starts drawing (assumed; not yet checked against a real 2.x run) |
 | Droid | `\x1b[?25l` (cursor hide) | Ink-based TUI, same pattern as Claude (verified empirically) |
 | OpenCode | `\x1b[?25l` (cursor hide) | Full-screen TUI initializes alternate screen buffer with cursor hide on first frame |
+| Kilo CLI | `\x1b[?25l` (cursor hide) | OpenCode 1's TUI; first output at 70 to 140 ms, the alternate screen at 1.0 to 2.5 s (measured on 7.8.40) |
 | Ollama | `data.length > 0` | Ollama streams output immediately (no alternate screen buffer) |
 | Grok Build | `\x1b[?25l` (cursor hide) | Rust alt-screen TUI; the cursor-hide arrives in the very first output chunk, before the alt-screen switch (verified via node-pty against grok 1.0.0) |
 | Antigravity CLI | `data.length > 0` | First paint (logo + welcome banner) arrives as one plain-text burst well under a second after spawn (verified against agy 1.1.13) |
@@ -265,6 +268,7 @@ An adapter whose `consoleCloseIsGraceful(platform)` answers true is never typed 
 | Kimi Code | `Esc`, 400 ms, `/exit` | Esc stops a running turn, and the docs' `/exit` quits. It skips Ctrl+C, whose first press on an idle prompt only arms a status-bar exit that any other key cancels. Built from the docs, not probed |
 | Droid | `Ctrl+C`, `/quit` | Triggers clean shutdown of the Ink TUI |
 | OpenCode | `Ctrl+C` | Verified 2026-04-28: PTY exits in ~1s. `/exit` and `/quit` are not recognized slash commands. |
+| Kilo CLI | `Ctrl+C`, 800 ms, `Ctrl+C`, 300 ms, `Ctrl+C` | Measured on 7.8.40: one Ctrl+C at idle only arms the exit, two exit at idle and mid-turn, and an open permission prompt takes the first as its rejection, so the third is what exits there. Esc and `/exit` exit in no state. See [Kilo CLI](kilo-cli.md#exit) |
 | Ollama | `Ctrl+C`, `/bye` | `/bye` exits the interactive REPL; harmless after a one-shot run has already exited |
 | Grok Build | `Ctrl+C`, `/quit` | `/quit` exits cleanly (probe-verified exit 0) and prints the conversation dump that transcript cleanup anchors on |
 | Antigravity CLI | `Ctrl+C`, `Ctrl+C` | First Ctrl+C prints "press ctrl+c again to exit" (or cancels a running turn); the second exits gracefully, printing the `agy --conversation=<uuid>` resume summary (the fromOutput capture source) and flushing `cache/last_conversations.json`. Measured on 1.1.13. The CLI reference now lists `/exit` (alias `/quit`), unmeasured, so the pair stays |
@@ -292,6 +296,7 @@ During cross-agent handoff, each adapter's `locateSessionHistoryFile()` finds th
 | Oz CLI (Warp) | N/A | Returns null (no CLI-accessible session history) |
 | Kimi Code | `~/.kimi-code/sessions/<workspaceId>/<sessionId>/agents/main/wire.jsonl` (or under `$KIMI_CODE_HOME`) | `session_index.jsonl` names each session's folder, so the id finds it and no folder name is computed. A single existence check (`locateKimiWireFile`). The 20 polls at 500 ms belong to the live reader, `KimiSessionHistoryParser.locate` |
 | OpenCode | `~/.local/share/opencode/opencode.db` (SQLite `session` table, or `session_v2` for OpenCode 2) | Read-only WAL handle; returns the database path when the session id has a row in `session` or `session_v2`. Null for a remote target or a WSL place, whose database this process does not read. For an SSH place it returns the copy of the host's export, `<mirror>/.kangentic/transcripts/opencode/<id>.json`, once that has arrived |
+| Kilo CLI | `<data>/kilo/kilo.db`, or `KILO_DB` (SQLite, OpenCode 1's `session` table) | The OpenCode 1 reader with Kilo's database path: the path when the session id has a row. Null for a remote target |
 | Droid | `~/.factory/sessions/<cwd-slug>/<sessionId>.jsonl` | Direct path construction, polled up to 10 times at 500 ms because Droid creates the file after the spawn returns. For an SSH place, the mirrored copy of the host's file once it has arrived |
 | Ollama | N/A | Returns null (no CLI-accessible session history) |
 | Grok Build | `$GROK_HOME` (else `~/.grok`) `/sessions/<encodeURIComponent(cwd)>/<sessionId>/chat_history.jsonl` | Deterministic path construction (session id is caller-owned via `-s`) plus a strict existence check, scoped to the given cwd (the `resume-cwd-migration` reachability gate depends on a cross-cwd match NOT counting). It names the transcript `parseTranscriptWindow` walks, so the index, archive and message trail offset the right file. The attach-time `runtime.sessionHistory.locate` tails `updates.jsonl` for telemetry instead, and additionally polls ~60s and falls back to a sessions-root scan for encoding mismatches |

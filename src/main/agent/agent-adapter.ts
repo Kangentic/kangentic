@@ -855,12 +855,18 @@ export interface AgentAdapter {
    * `executionTarget` is the agent server a remote-mode spawn runs on
    * (`SpawnCommandOptions.executionTarget`), passed only for one: the
    * conversation is created there, in the server's working directory.
+   *
+   * `launch` is that remote spawn's mode and first prompt, passed only with
+   * `executionTarget`, for a CLI whose attach command takes no prompt or agent
+   * (the Kilo CLI's `attach`): the adapter starts the first turn on the server
+   * itself, and the attached TUI then shows it running.
    */
   createSessionId?(
     cliPath: string,
     workingDirectory: string,
     place?: CliPlace | null,
     executionTarget?: ResolvedExecutionTarget,
+    launch?: FreshLaunch,
   ): Promise<SessionIdCreation>;
 
   /**

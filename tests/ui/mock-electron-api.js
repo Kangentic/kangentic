@@ -4912,10 +4912,36 @@
             supportsSummarize: true,
             kangenticMcp: 'per-session',
             supportsWorkflowAgent: true,
-            // KEEP IN SYNC with OpenCodeAdapter.remoteExecution.info - the only
-            // agent that declares this capability today, so the Agent tab's
-            // remote-execution rows have exactly one agent to render them for
-            // in tests.
+            // KEEP IN SYNC with OpenCodeAdapter.remoteExecution.info. OpenCode and
+            // the Kilo CLI below are the two agents that declare this capability.
+            remoteExecution: {
+              urlPlaceholder: 'http://10.0.0.5:4096',
+              authKind: 'basic',
+              workingDirectoryScope: 'per-invocation',
+              remoteModeCaveat: 'The server is the authority for providers, models, and MCP tools in remote mode.',
+            },
+          },
+          {
+            name: 'kilo', displayName: 'Kilo CLI', found: false, path: null, version: null,
+            // KEEP IN SYNC with KiloAdapter.permissions in src/main/agent/adapters/kilo/kilo-adapter.ts
+            permissions: [
+              { mode: 'plan', label: 'Plan' },
+              { mode: 'default', label: 'Default Agent' },
+              { mode: 'acceptEdits', label: 'Code' },
+              { mode: 'bypassPermissions', label: 'Code (Auto-approve)' },
+            ],
+            defaultPermission: 'acceptEdits',
+            // KEEP IN SYNC with KiloAdapter.liveTelemetryUnsupported
+            liveTelemetryUnsupported: {
+              unavailableLabel: 'Telemetry: TUI only',
+              unavailableTitle:
+                'A local Kilo CLI session reports telemetry once its first turn starts. A remote one never does.\n' +
+                'The TUI shows the model, context and cost.',
+            },
+            supportsSummarize: true,
+            kangenticMcp: 'per-session',
+            supportsWorkflowAgent: true,
+            // KEEP IN SYNC with KiloAdapter.remoteExecution.info
             remoteExecution: {
               urlPlaceholder: 'http://10.0.0.5:4096',
               authKind: 'basic',

@@ -15,16 +15,16 @@ function adapterWith(createSessionId: AgentAdapter['createSessionId']): Pick<Age
 }
 
 describe('resolveFreshAgentSessionId execution target', () => {
-  it('passes a null place and the target when only a target is set', async () => {
+  it('passes a null place, the target and the launch when only a target is set', async () => {
     const createSessionId = vi.fn(async () => created);
     await resolveFreshAgentSessionId(adapterWith(createSessionId), { ...input, executionTarget });
-    expect(createSessionId).toHaveBeenCalledWith('/bin/agent', '/work', null, executionTarget);
+    expect(createSessionId).toHaveBeenCalledWith('/bin/agent', '/work', null, executionTarget, { permissionMode: 'default', nonInteractive: undefined, prompt: 'go' });
   });
 
   it('passes the place and the target when both are set', async () => {
     const createSessionId = vi.fn(async () => created);
     await resolveFreshAgentSessionId(adapterWith(createSessionId), { ...input, place, executionTarget });
-    expect(createSessionId).toHaveBeenCalledWith('/bin/agent', '/work', place, executionTarget);
+    expect(createSessionId).toHaveBeenCalledWith('/bin/agent', '/work', place, executionTarget, { permissionMode: 'default', nonInteractive: undefined, prompt: 'go' });
   });
 
   it('keeps the 3-arg form for a place with no target', async () => {

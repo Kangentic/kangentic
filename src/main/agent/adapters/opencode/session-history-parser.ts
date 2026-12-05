@@ -11,6 +11,25 @@ import type { SessionIdStoreEvidence } from '../../../../shared/types';
 export { loadBetterSqlite3 };
 
 /**
+ * One session database these readers open, and what its schema warning calls
+ * it. OpenCode's `opencode.db` by default (`openCodeStore`). The Kilo CLI is an
+ * OpenCode 1 fork that keeps the same tables in its own `kilo.db`
+ * (`adapters/kilo/paths.ts`), so its adapter passes that one.
+ */
+export interface OpenCodeSessionStore {
+  dbPath: string;
+  /** The `[tag]` the schema canary's warning opens with. */
+  logTag: string;
+  /** The CLI versions the required columns were last checked against, named in that warning. */
+  verifiedAgainst: string;
+}
+
+/** OpenCode's own database, resolved now (`XDG_DATA_HOME` is read at each call). */
+export function openCodeStore(): OpenCodeSessionStore {
+  return { dbPath: openCodeDbPath(), logTag: 'opencode', verifiedAgainst: VERIFIED_AGAINST_OPENCODE_VERSION };
+}
+
+/**
  * OpenCode persists sessions in a SQLite database (`opencode.db`)
  * inside its data directory. Verified empirically against OpenCode
  * 1.14.25 on Windows: the DB lives at
@@ -83,6 +102,8 @@ export class OpenCodeSessionHistoryParser {
     shouldContinue?: () => boolean;
     /** Injected so tests need no real wait. */
     sleep?: (milliseconds: number) => Promise<void>;
+    /** The database to poll. OpenCode's by default. */
+    store?: OpenCodeSessionStore;
   }): Promise<string | null> {
     const spawnedAtMs = options.spawnedAt.getTime();
     // Match the Codex parser's window shape: ±a few seconds for clock
@@ -93,10 +114,11 @@ export class OpenCodeSessionHistoryParser {
     const cwdKeys = await cwdComparisonKeys(options.cwd);
     const wait = options.sleep ?? sleep;
     const maxAttempts = options.maxAttempts ?? Infinity;
+    const store = options.store ?? openCodeStore();
 
     let waitedMs = 0;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const id = readMatchingSessionId(createdFloorMs, createdCeilMs, cwdKeys, options.getAgentVersion);
+      const id = readMatchingSessionId(store, createdFloorMs, createdCeilMs, cwdKeys, options.getAgentVersion);
       if (id) return id;
       // Past the window by now: this read saw every row the window can hold.
       if (waitedMs > CREATED_WINDOW_MS) return null;
@@ -117,10 +139,12 @@ export class OpenCodeSessionHistoryParser {
   static async locate(options: {
     agentSessionId: string;
     cwd: string;
+    /** The database to look in. OpenCode's by default. */
+    dbPath?: string;
   }): Promise<string | null> {
-    const dbPath = openCodeDbPath();
+    const dbPath = options.dbPath ?? openCodeDbPath();
     if (!fs.existsSync(dbPath)) return null;
-    return sessionIdExists(options.agentSessionId) ? dbPath : null;
+    return sessionIdExists(dbPath, options.agentSessionId) ? dbPath : null;
   }
 
   /**
@@ -149,12 +173,15 @@ export class OpenCodeSessionHistoryParser {
     cwd: string;
     spawnedAt?: Date;
     claimedSessionIds?: ReadonlySet<string>;
+    /** The database to read. OpenCode's by default. */
+    dbPath?: string;
   }): Promise<SessionIdStoreEvidence> {
-    const file = await pathStoreEvidence(openCodeDbPath(), 'file');
+    const dbPath = options.dbPath ?? openCodeDbPath();
+    const file = await pathStoreEvidence(dbPath, 'file');
     if (file !== 'present' || !options.spawnedAt) return file;
     const createdFloorMs = options.spawnedAt.getTime() - SPAWN_CLOCK_SLACK_MS;
     const cwdKeys = await cwdComparisonKeys(options.cwd);
-    const read = readSessionDatabase((database) => readRootSessionRows(database, createdFloorMs, null));
+    const read = readSessionDatabase(dbPath, (database) => readRootSessionRows(database, createdFloorMs, null));
     if (!read) return 'unknown';
     const claimedSessionIds = options.claimedSessionIds;
     const ownRows = read.rows.filter((row) => !claimedSessionIds?.has(row.id));
@@ -197,15 +224,16 @@ const REQUIRED_PART_COLUMNS = ['message_id', 'session_id', 'ordinal', 'type', 'c
  */
 const SESSION_TABLES = ['session_v2', 'session'] as const;
 
-// Process-lifetime guard: the canary fires at most once per process so
-// a long-running app doesn't spam logs on every poll. Reset by
+// Process-lifetime guard: the canary fires at most once per database per
+// process, so a long-running app doesn't spam logs on every poll, and
+// OpenCode's database and Kilo's are each checked. Keyed by path. Reset by
 // `__resetSchemaCanaryForTests` so unit tests can exercise the warn
 // path repeatedly.
-let schemaCanaryRun = false;
+const schemaCanaryRuns = new Set<string>();
 
 /** Test-only hook to reset the once-per-process guard. */
 export function __resetSchemaCanaryForTests(): void {
-  schemaCanaryRun = false;
+  schemaCanaryRuns.clear();
 }
 
 /**
@@ -224,9 +252,10 @@ export function __resetSchemaCanaryForTests(): void {
 export function verifyOpenCodeSchemaOnce(
   database: DatabaseType.Database,
   getAgentVersion?: () => string | null,
+  store: OpenCodeSessionStore = openCodeStore(),
 ): void {
-  if (schemaCanaryRun) return;
-  schemaCanaryRun = true;
+  if (schemaCanaryRuns.has(store.dbPath)) return;
+  schemaCanaryRuns.add(store.dbPath);
 
   try {
     const columnsOf = (table: string): Set<string> => new Set(
@@ -236,9 +265,9 @@ export function verifyOpenCodeSchemaOnce(
       const version = getAgentVersion?.() ?? null;
       const versionSuffix = version ? ` (detected version: ${version})` : '';
       console.warn(
-        `[opencode] opencode.db schema mismatch: ${problem}${versionSuffix}. ` +
+        `[${store.logTag}] ${path.basename(store.dbPath)} schema mismatch: ${problem}${versionSuffix}. ` +
           `${consequence} ` +
-          `Verified against ${VERIFIED_AGAINST_OPENCODE_VERSION}.`,
+          `Verified against ${store.verifiedAgainst}.`,
       );
     };
     const missingIn = (table: string, required: ReadonlyArray<string>, columns: Set<string>): string => {
@@ -281,8 +310,7 @@ interface SessionRow extends SessionIdRow {
  * cannot be opened or read. OpenCode opens its DB in WAL mode; we must NOT
  * change journal mode from a read-only handle. Just read.
  */
-function readSessionDatabase<Result>(read: (database: DatabaseType.Database) => Result): Result | null {
-  const dbPath = openCodeDbPath();
+function readSessionDatabase<Result>(dbPath: string, read: (database: DatabaseType.Database) => Result): Result | null {
   if (!fs.existsSync(dbPath)) return null;
   const DatabaseConstructor = loadBetterSqlite3();
   if (!DatabaseConstructor) return null;
@@ -344,13 +372,14 @@ function readRootSessionRows(
  * unavailable, or no row matches.
  */
 function readMatchingSessionId(
+  store: OpenCodeSessionStore,
   createdFloorMs: number,
   createdCeilMs: number,
   cwdKeys: ReadonlySet<string>,
   getAgentVersion?: () => string | null,
 ): string | null {
-  return readSessionDatabase((database) => {
-    verifyOpenCodeSchemaOnce(database, getAgentVersion);
+  return readSessionDatabase(store.dbPath, (database) => {
+    verifyOpenCodeSchemaOnce(database, getAgentVersion, store);
     const { rows } = readRootSessionRows(database, createdFloorMs, createdCeilMs);
     return rows.find((row) => cwdKeys.has(normalizeCwdForCompare(row.directory)))?.id ?? null;
   });
@@ -360,8 +389,8 @@ function readMatchingSessionId(
  * Confirm a session ID exists in the DB. Used by `locate()` to avoid
  * returning the DB path for a row that was never persisted.
  */
-function sessionIdExists(sessionId: string): boolean {
-  return readSessionDatabase((database) => SESSION_TABLES.some((table) => {
+function sessionIdExists(dbPath: string, sessionId: string): boolean {
+  return readSessionDatabase(dbPath, (database) => SESSION_TABLES.some((table) => {
     try {
       return database.prepare<[string], SessionIdRow>(`SELECT id FROM ${table} WHERE id = ? LIMIT 1`).get(sessionId) !== undefined;
     } catch {

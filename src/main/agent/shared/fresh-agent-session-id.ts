@@ -50,7 +50,9 @@ export async function resolveFreshAgentSessionId(
   // The place and the server go only when the CLI runs somewhere else, so a spawn on this computer calls it exactly as before.
   let creation: Promise<SessionIdCreation>;
   if (input.executionTarget) {
-    creation = adapter.createSessionId(input.cliPath, input.workingDirectory, input.place ?? null, input.executionTarget);
+    // The launch's mode and prompt go only with a server, for an adapter that starts the first turn there.
+    const launch: FreshLaunch = { permissionMode: input.permissionMode, nonInteractive: input.nonInteractive, prompt: input.prompt };
+    creation = adapter.createSessionId(input.cliPath, input.workingDirectory, input.place ?? null, input.executionTarget, launch);
   } else if (input.place) {
     creation = adapter.createSessionId(input.cliPath, input.workingDirectory, input.place);
   } else {

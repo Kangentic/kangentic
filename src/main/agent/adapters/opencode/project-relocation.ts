@@ -36,15 +36,21 @@ import { writeTransaction } from '../../../db/transaction';
  * Best-effort: a missing DB or an unloadable native module is a silent no-op,
  * and a per-row UPDATE that hits a UNIQUE/PK collision is skipped while the rest
  * proceed.
+ *
+ * `dbPath` is OpenCode's database by default. The Kilo CLI, an OpenCode 1 fork,
+ * keeps the same tables in its own `kilo.db` and passes that.
  */
-export async function migrateOpenCodeProjectData(oldProjectPath: string, newProjectPath: string): Promise<void> {
+export async function migrateOpenCodeProjectData(
+  oldProjectPath: string,
+  newProjectPath: string,
+  dbPath: string = openCodeDbPath(),
+): Promise<void> {
   // Resolve up front so the prefix match is consistent with every other adapter
   // (a caller passing a trailing slash or relative path would otherwise skip
   // every row). The IPC caller already resolves, so this is defensive parity.
   const oldResolved = path.resolve(oldProjectPath);
   const newResolved = path.resolve(newProjectPath);
 
-  const dbPath = openCodeDbPath();
   if (!fs.existsSync(dbPath)) return;
 
   const Database = loadBetterSqlite3();
