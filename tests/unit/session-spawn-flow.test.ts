@@ -127,6 +127,19 @@ vi.mock('../../src/main/pty/spawn/typed-launch', async (importOriginal) => {
   };
 });
 
+// The real capture-window note, watched: one test pins which spawns take the host's scheduling mark.
+const noteCaptureWindowOpenedSpy = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/pty/agent-launch-report', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/main/pty/agent-launch-report')>();
+  return {
+    ...original,
+    noteSessionIdCaptureWindowOpened: (...callArguments: Parameters<typeof original.noteSessionIdCaptureWindowOpened>) => {
+      noteCaptureWindowOpenedSpy(...callArguments);
+      return original.noteSessionIdCaptureWindowOpened(...callArguments);
+    },
+  };
+});
+
 // ---- Import under test (after all vi.mock hoisting) ----
 import { performSpawn, DEFAULT_PTY_COLS, DEFAULT_PTY_ROWS } from '../../src/main/pty/lifecycle/session-spawn-flow';
 import { SessionRegistry } from '../../src/main/pty/session-registry';
@@ -3278,6 +3291,26 @@ describe('performSpawn - a session on a remote host (#913)', () => {
     expect(row?.hostId).toBeUndefined();
     expect(row?.pty?.pid).toBe(999);
     expect(lastSpawnParams(context).hostId).toBeUndefined();
+  });
+
+  it('opens the capture window with the registered row, which carries the host on a remote spawn', async () => {
+    noteCaptureWindowOpenedSpy.mockClear();
+    const context = makeContext();
+    await performSpawn(remoteInput(), context);
+
+    expect(noteCaptureWindowOpenedSpy).toHaveBeenCalledTimes(1);
+    // The note skips a session by its host, so the row it is handed must say which host.
+    expect(noteCaptureWindowOpenedSpy.mock.calls[0][0]).toMatchObject({ id: makeInput().id, hostId: 'host-a' });
+  });
+
+  it('opens the capture window for a local spawn with a row that names no host', async () => {
+    noteCaptureWindowOpenedSpy.mockClear();
+    const context = makeContext();
+    await performSpawn(makeInput(), context);
+
+    expect(noteCaptureWindowOpenedSpy).toHaveBeenCalledTimes(1);
+    expect(noteCaptureWindowOpenedSpy.mock.calls[0][0].id).toBe(makeInput().id);
+    expect(noteCaptureWindowOpenedSpy.mock.calls[0][0].hostId).toBeUndefined();
   });
 
   it('turns off the readers that look for the agent\'s transcript on this computer', async () => {
