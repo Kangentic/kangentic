@@ -223,9 +223,12 @@ nameless rows borrowed the project's name for their link.
 | Task window actions menu | One item that opens it | An Artifacts flyout |
 
 A board card's link row has one order on every card, by kind: artifacts, issue, PR (#1317,
-`task-card-view.tsx`). A missing kind leaves no gap. The artifact pill fills the room the issue
-and PR pills leave, so every PR pill ends on the card's right edge, and a long name is cut short
-rather than pushing either off. Every pill on the card, labels included, is the `card` Pill size:
+`task-card-view.tsx`). A missing kind leaves no gap. The row is filled end to end (#1330). With an artifact, the artifact
+pill fills the room the issue and PR pills leave at their own width, so every PR pill ends on the
+card's right edge, and a long name is cut short rather than pushing either off. The PR pill beside
+an artifact shows its state icon and never its word, and drops the icon before the artifact would
+lose its logo. With no artifact, the issue and PR pills split the row in equal halves, or the one
+that shows takes it whole, its content centered. Every pill on the card, labels included, is the `card` Pill size:
 22px tall with 6px ends, set 6px apart. Several artifacts share one stacked pill: the first
 artifact's logo and name, with a narrower sheet drawn just past its right edge (`StackedPill`),
 and no count. The count is in its tip. A card pill draws no open-link icon, because its tip says
