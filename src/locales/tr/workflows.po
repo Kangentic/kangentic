@@ -25,8 +25,8 @@ msgstr "{blockedCount} engellendi"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
-msgid "{count} workflows"
-msgstr "{count} iş akışı"
+msgid "{count, plural, one {# workflow} other {# workflows}}"
+msgstr "{count, plural, one {# iş akışı} other {# iş akışı}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy

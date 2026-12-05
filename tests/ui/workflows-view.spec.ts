@@ -1,9 +1,9 @@
 /**
- * UI tests for the Workflows view around the canvas: the header (picker,
- * Rename, the lifecycle button, Delete, progress, New workflow) in every state
- * and at every width, the inspector (run order, route rail, links, Add
- * blocker, Remove) with the guards it draws, the confirms, the canvas tools,
- * and the board's search applied to the canvas.
+ * UI tests for the Workflows page: its list of workflows and an open workflow.
+ * The open workflow's header (Rename, the lifecycle button, Delete, progress)
+ * in every state and at every width, the inspector (run order, route rail,
+ * links, Add blocker, Remove) with the guards it draws, the confirms, the
+ * canvas tools, and the board's search applied to the canvas.
  *
  * Every refusal a control shows is the sentence main refuses with
  * (`src/shared/workflow-refusals.ts`), so the disabled reasons asserted here
@@ -57,12 +57,9 @@ const MISSING_PROJECT_ID = 'workflows-view-missing';
  * `paused`: board 11's pair, the running workflow paused yesterday at 18:20
  * beside the draft. `across-boards`: the running workflow with one more task,
  * #420, in Done on another board. `all-done`: the running workflow with every
- * task in Done, which has nothing left to run and is still listed. `two-running`:
- * the running workflow beside a second running one that has no tasks of its own.
- * `many-drafts`: twelve unstarted workflows and none running, so the count on the
- * Workflows segment runs to two digits.
+ * task in Done, which has nothing left to run and is still listed.
  */
-type Seed = 'running' | 'draft' | 'empty-draft' | 'one-task-draft' | 'two' | 'paused' | 'across-boards' | 'all-done' | 'two-running' | 'many-drafts';
+type Seed = 'running' | 'draft' | 'empty-draft' | 'one-task-draft' | 'two' | 'paused' | 'across-boards' | 'all-done';
 
 /** What a test adds to a seed beyond its workflows; each is off unless asked for. */
 interface SeedExtras {
@@ -101,18 +98,8 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
     },
   };
   const running = { workflow: { id: 'wf-usage', title: 'Usage budgets', state: seed === 'paused' ? 'paused' : 'running', draft: null, color_slot: 5, agent_name: 'claude' } };
-  // A second running workflow, last in the list so the running one above stays the one the view opens on.
-  const secondRunning = { workflow: { id: 'wf-theme-rollout', title: 'Theme rollout', state: 'running', draft: null, color_slot: 3, agent_name: 'claude' } };
-  // Twelve unstarted workflows shaped like the draft above, each with its own id and title.
-  const manyDrafts = Array.from({ length: 12 }, (_unused, index) => ({
-    workflow: { ...draft.workflow, id: `wf-draft-${index + 1}`, title: `Theme tokens ${index + 1}` },
-  }));
-  const hasRunning = seed === 'running' || seed === 'two' || seed === 'paused' || seed === 'across-boards' || seed === 'all-done' || seed === 'two-running';
-  const workflows = seed === 'many-drafts'
-    ? manyDrafts
-    : seed === 'two-running'
-    ? [running, secondRunning]
-    : seed === 'running' || seed === 'across-boards' || seed === 'all-done' ? [running] : seed === 'two' || seed === 'paused' ? [running, draft] : [draft];
+  const hasRunning = seed === 'running' || seed === 'two' || seed === 'paused' || seed === 'across-boards' || seed === 'all-done';
+  const workflows = seed === 'running' || seed === 'across-boards' || seed === 'all-done' ? [running] : seed === 'two' || seed === 'paused' ? [running, draft] : [draft];
   // A task row and a Done column tagged with the other project are on its board.
   const otherBoard = seed === 'across-boards'
     ? `state.projects.push({ id: '${OTHER_PROJECT_ID}', name: 'kangentic-mobile', path: '/mock/kangentic-mobile', github_url: null, default_agent: 'claude', group_id: null, position: 1, last_opened: seededAt, created_at: seededAt });
@@ -216,7 +203,7 @@ async function launch(seed: Seed, options: { width?: number; sidebarWidth?: numb
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
   // Opened by title: the list is newest first, so a seed with two workflows would otherwise open on either.
-  const opensDraft = seed === 'draft' || seed === 'empty-draft' || seed === 'one-task-draft' || seed === 'many-drafts';
+  const opensDraft = seed === 'draft' || seed === 'empty-draft' || seed === 'one-task-draft';
   await openWorkflowOnPage(page, opensDraft ? 'Theme tokens' : 'Usage budgets');
   await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 15000 });
   return { browser, page };

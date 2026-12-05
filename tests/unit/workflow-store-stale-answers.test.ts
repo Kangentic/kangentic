@@ -15,12 +15,11 @@
  * workflow again itself or the cards stay where the refused save left them.
  *
  * `createWorkflow` and `deleteWorkflow` both wait on main, and the user can act
- * meanwhile: a project switch must not have the new workflow selected over the
- * project now on screen, and a workflow picked while a delete ran must keep its
- * selection.
+ * meanwhile: a create names its own project and selects nothing (the page opens
+ * the workflow), and a workflow picked while a delete ran must keep its selection.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { Workflow, WorkflowDeleteReport, WorkflowDetail, WorkflowSummary, WorkflowViewTask } from '../../src/shared/types';
+import type { Workflow, WorkflowDeleteReport, WorkflowDetail, WorkflowListEntry, WorkflowSummary, WorkflowViewTask } from '../../src/shared/types';
 
 // The project on screen, which a test changes to switch projects mid-call.
 const projectHarness = vi.hoisted(() => ({ currentProjectId: 'p' }));
@@ -86,6 +85,7 @@ interface WorkflowsBridge {
   create: ReturnType<typeof vi.fn>;
   delete: ReturnType<typeof vi.fn>;
   list: ReturnType<typeof vi.fn>;
+  listAll: ReturnType<typeof vi.fn>;
   listSupersessions: ReturnType<typeof vi.fn>;
 }
 
@@ -96,6 +96,7 @@ function installBridge(): WorkflowsBridge {
     create: vi.fn(),
     delete: vi.fn(),
     list: vi.fn(),
+    listAll: vi.fn().mockResolvedValue([]),
     listSupersessions: vi.fn().mockResolvedValue([]),
   };
   (globalThis as unknown as { window: { electronAPI: { workflows: WorkflowsBridge } } }).window = {
@@ -107,7 +108,10 @@ function installBridge(): WorkflowsBridge {
 beforeEach(() => {
   projectHarness.currentProjectId = 'p';
   useWorkflowStore.getState().clearLinks();
-  useWorkflowStore.setState({ projectId: null, selectedWorkflowId: null, detail: null, linkFocus: null });
+  useWorkflowStore.setState({
+    projectId: null, viewProjectId: null, selectedWorkflowId: null, detail: null, linkFocus: null,
+    entries: [], entriesLoaded: false, selectedTaskKey: null,
+  });
 });
 
 describe('showLinks and clearLinks', () => {
@@ -607,7 +611,7 @@ describe('setPositions', () => {
   }
 
   beforeEach(() => {
-    useWorkflowStore.setState({ projectId: 'p', selectedWorkflowId: 'w', detail: placed(null, null) });
+    useWorkflowStore.setState({ projectId: 'p', viewProjectId: 'p', selectedWorkflowId: 'w', detail: placed(null, null) });
   });
 
   it('reads the workflow again when main refuses the save, so the card goes back', async () => {
@@ -645,11 +649,11 @@ describe('deleteWorkflow', () => {
 
   beforeEach(() => {
     useWorkflowStore.setState({
-      projectId: 'p', summaries: [summaryOf('a')], selectedWorkflowId: 'a', detail: detailOf('a'), selectedTaskKey: null,
+      projectId: 'p', viewProjectId: 'p', summaries: [summaryOf('a')], selectedWorkflowId: 'a', detail: detailOf('a'), selectedTaskKey: null,
     });
   });
 
-  it('keeps the workflow the user picked while the delete was in flight', async () => {
+  it('keeps the workflow the user picked while the delete was in flight, and reloads both lists', async () => {
     const bridge = installBridge();
     const deletion = deferred<WorkflowDeleteReport>();
     const reload = deferred<WorkflowSummary[]>();
@@ -660,20 +664,20 @@ describe('deleteWorkflow', () => {
     const deleting = state().deleteWorkflow();
     expect(bridge.delete).toHaveBeenCalledWith('p', 'a', undefined);
     // The user picks another workflow while main deletes the first.
-    state().selectWorkflow('b');
+    state().selectWorkflow('p', 'b');
     deletion.resolve({ deleted: 0, failed: [] });
-    // The picker reload starts only after the delete's own bookkeeping ran.
     await vi.waitFor(() => expect(bridge.list).toHaveBeenCalledTimes(1));
     expect(state().selectedWorkflowId).toBe('b');
+    expect(state().viewProjectId).toBe('p');
 
-    // The reload names another workflow first: were b's selection dropped, the picker would fall back to it.
     reload.resolve([summaryOf('c'), summaryOf('b')]);
     await expect(deleting).resolves.toBe(true);
+    expect(bridge.listAll).toHaveBeenCalledTimes(1);
     expect(state().selectedWorkflowId).toBe('b');
     expect(state().detail?.workflow.id).toBe('b');
   });
 
-  it('clears the selection when the workflow deleted is still the one on screen, so the picker moves on (the control)', async () => {
+  it('clears the selection when the workflow deleted is still the one on screen, and no other is picked for the user (the control)', async () => {
     const bridge = installBridge();
     const reload = deferred<WorkflowSummary[]>();
     bridge.delete.mockResolvedValue({ deleted: 0, failed: [] });
@@ -684,14 +688,17 @@ describe('deleteWorkflow', () => {
     await vi.waitFor(() => expect(bridge.list).toHaveBeenCalledTimes(1));
     // The deleted workflow leaves the view at once, before the reload answers.
     expect(state().selectedWorkflowId).toBeNull();
+    expect(state().viewProjectId).toBeNull();
     expect(state().detail).toBeNull();
 
+    // Even when the reload names another workflow, the store does not select it: the page decides.
     reload.resolve([summaryOf('c')]);
     await expect(deleting).resolves.toBe(true);
-    expect(state().selectedWorkflowId).toBe('c');
+    expect(state().selectedWorkflowId).toBeNull();
+    expect(state().detail).toBeNull();
   });
 
-  it('moves on as soon as main says the workflow is gone, while the delete still waits on its tasks', async () => {
+  it('leaves going back to the list to the page when a push names the workflow, and clears on the delete\'s answer', async () => {
     // Main deletes the workflow, pushes the change, then deletes each task that
     // never started, so the answer can come seconds after the push.
     const bridge = installBridge();
@@ -707,13 +714,16 @@ describe('deleteWorkflow', () => {
     const deleting = state().deleteWorkflow({ deleteNeverStarted: true });
     state().handleChanged({ projectId: 'p', workflowId: 'a' });
 
-    // Off the deleted workflow before the delete has answered.
-    await vi.waitFor(() => expect(state().selectedWorkflowId).toBe('c'));
-    expect(state().detail?.workflow.id).toBe('c');
+    // The push reloads the lists and tries the detail, which fails: the store
+    // moves nothing by itself (the page's vanished-workflow effect does).
+    await vi.waitFor(() => expect(bridge.listAll).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(bridge.get).toHaveBeenCalledWith('p', 'a'));
+    expect(state().selectedWorkflowId).toBe('a');
 
     deletion.resolve({ deleted: 2, failed: [] });
     await expect(deleting).resolves.toBe(true);
-    expect(state().selectedWorkflowId).toBe('c');
+    expect(state().selectedWorkflowId).toBeNull();
+    expect(state().viewProjectId).toBeNull();
   });
 
   it('hands main the choice to delete the tasks that never started, and names the ones it could not', async () => {
@@ -738,56 +748,66 @@ describe('deleteWorkflow', () => {
   });
 });
 
-// A create is a round trip to main too, and the user can switch projects while
-// it runs. The view then shows the other project, so the new workflow is not
-// selected over it.
+// A create is a round trip to main, and it ends with a read of every project's
+// list so the caller (the page store) can open a row that is there. The store
+// selects nothing itself.
 describe('createWorkflow', () => {
   const state = () => useWorkflowStore.getState();
 
-  it('selects the new workflow in the project it was created in (the control)', async () => {
+  function entryOf(workflowId: string): WorkflowListEntry {
+    return { homeProjectId: 'p', projectIds: ['p'], summary: summaryOf(workflowId) };
+  }
+
+  it('resolves after a list read that began after the create returned, and selects nothing', async () => {
     const bridge = installBridge();
     const creation = deferred<Workflow>();
-    bridge.create.mockReturnValue(creation.promise);
-    bridge.list.mockResolvedValue([summaryOf('created')]);
-    bridge.get.mockImplementation(async (_projectId: string, workflowId: string) => detailOf(workflowId));
-    useWorkflowStore.setState({ projectId: 'p', summaries: [], selectedWorkflowId: null, detail: null });
+    const listing = deferred<WorkflowListEntry[]>();
+    const order: string[] = [];
+    bridge.create.mockImplementation(() => creation.promise.then((workflow) => { order.push('create-returned'); return workflow; }));
+    bridge.listAll.mockImplementation(() => { order.push('listAll'); return listing.promise; });
+    useWorkflowStore.setState({ projectId: 'p', viewProjectId: null, selectedWorkflowId: null, detail: null });
 
-    const creating = state().createWorkflow(null);
+    let settled = false;
+    const creating = state().createWorkflow('p', null).then((workflow) => { settled = true; return workflow; });
     expect(bridge.create).toHaveBeenCalledWith('p', null);
+    expect(bridge.listAll).not.toHaveBeenCalled();
     creation.resolve(detailOf('created').workflow);
+    await vi.waitFor(() => expect(bridge.listAll).toHaveBeenCalledTimes(1));
+    // The list read is still out, so the caller is still waiting.
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    listing.resolve([entryOf('created')]);
     await expect(creating).resolves.toMatchObject({ id: 'created' });
 
-    expect(state().projectId).toBe('p');
-    expect(state().selectedWorkflowId).toBe('created');
+    expect(order).toEqual(['create-returned', 'listAll']);
+    expect(state().entries.map((entry) => entry.summary.workflow.id)).toEqual(['created']);
+    expect(state().selectedWorkflowId).toBeNull();
+    expect(state().viewProjectId).toBeNull();
+    expect(bridge.get).not.toHaveBeenCalled();
   });
 
-  it('leaves the project the user switched to alone: the new workflow is not selected over it, though it is still returned', async () => {
+  it('creates in the project it names, whatever project is on screen, and leaves the board\'s list alone', async () => {
     const bridge = installBridge();
-    const creation = deferred<Workflow>();
-    bridge.create.mockReturnValue(creation.promise);
-    bridge.list.mockResolvedValue([]);
-    bridge.get.mockImplementation(async (_projectId: string, workflowId: string) => detailOf(workflowId));
-    // The view already shows project q, loaded by the switch.
-    useWorkflowStore.setState({ projectId: 'q', summaries: [summaryOf('q-first')], selectedWorkflowId: 'q-first', detail: null });
-    // Every write the store makes from here is kept: a wrong one the switch's own
-    // load would overwrite a moment later still reaches the screen for a frame.
-    const writes: Array<{ projectId: string | null; selectedWorkflowId: string | null }> = [];
-    const unsubscribe = useWorkflowStore.subscribe((next) => {
-      writes.push({ projectId: next.projectId, selectedWorkflowId: next.selectedWorkflowId });
-    });
-    try {
-      const creating = state().createWorkflow(null);
-      expect(bridge.create).toHaveBeenCalledWith('p', null);
-      // The user switches projects while main creates the workflow in the first.
-      projectHarness.currentProjectId = 'q';
-      creation.resolve(detailOf('created').workflow);
-      await expect(creating).resolves.toMatchObject({ id: 'created' });
-    } finally {
-      unsubscribe();
-    }
+    bridge.create.mockResolvedValue(detailOf('created').workflow);
+    useWorkflowStore.setState({ projectId: 'q', summaries: [summaryOf('q-first')], selectedWorkflowId: null, detail: null });
+    projectHarness.currentProjectId = 'q';
 
-    expect(writes.filter((write) => write.projectId === 'p' || write.selectedWorkflowId === 'created')).toEqual([]);
+    await expect(state().createWorkflow('p', 'task-1')).resolves.toMatchObject({ id: 'created' });
+
+    expect(bridge.create).toHaveBeenCalledWith('p', 'task-1');
+    expect(bridge.list).not.toHaveBeenCalled();
     expect(state().projectId).toBe('q');
-    expect(state().selectedWorkflowId).toBe('q-first');
+    expect(state().summaries.map((summary) => summary.workflow.id)).toEqual(['q-first']);
+  });
+
+  it('still returns the workflow when the list read after it fails', async () => {
+    const bridge = installBridge();
+    bridge.create.mockResolvedValue(detailOf('created').workflow);
+    bridge.listAll.mockRejectedValue(new Error('every project is busy'));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(state().createWorkflow('p', null)).resolves.toMatchObject({ id: 'created' });
+    logged.mockRestore();
   });
 });

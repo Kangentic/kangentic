@@ -97,7 +97,9 @@ function EmptyWorkflowWelcome() {
 export function WorkflowsView() {
   const { t } = useLingui();
   const detail = useWorkflowStore((state) => state.detail);
-  const entries = useWorkflowStore((state) => state.entries);
+  // The open workflow's row alone: a push that changes another workflow's row
+  // keeps this one's reference (shareEntries), so the view does not re-render.
+  const selected = useWorkflowStore((state) => summaryOf(state.entries, state.selectedWorkflowId));
   const selectedWorkflowId = useWorkflowStore((state) => state.selectedWorkflowId);
   const homeProjectId = useWorkflowStore((state) => state.viewProjectId);
   const selectedTaskKey = useWorkflowStore((state) => state.selectedTaskKey);
@@ -130,8 +132,6 @@ export function WorkflowsView() {
   // The body row's width decides whether the open agent pane takes its own
   // width or floats over the canvas. Only that decision is state, so a window
   // resize re-renders the view when it flips, not at every pixel.
-  // The row exists only outside the empty state, so the observer follows it.
-  const showsBody = true;
   const dockedMin = workflowAgentPaneDockedMin(agentPaneWidth);
   const dockedMinRef = useRef(dockedMin);
   const bodyRowRef = useRef<HTMLDivElement>(null);
@@ -145,7 +145,7 @@ export function WorkflowsView() {
   }, [dockedMin]);
   useLayoutEffect(() => {
     const row = bodyRowRef.current;
-    if (!showsBody || !row) return;
+    if (!row) return;
     // Measured now as well, so the first frame already has the right layout
     // rather than a docked pane that squeezes the canvas to nothing.
     bodyRowWidthRef.current = row.getBoundingClientRect().width;
@@ -158,11 +158,27 @@ export function WorkflowsView() {
     });
     observer.observe(row);
     return () => observer.disconnect();
-  }, [showsBody]);
-
-  useEffect(() => {
-    void useWorkflowStore.getState().loadAllWorkflows();
   }, []);
+
+  // Every project's list, once: pushes keep it current from then on.
+  useEffect(() => {
+    if (!useWorkflowStore.getState().entriesLoaded) void useWorkflowStore.getState().loadAllWorkflows();
+  }, []);
+
+  // A workflow deleted under the view (by its agent, an MCP call, the other
+  // window) takes the page back to its list. Only once its row has been seen:
+  // a workflow created a moment ago may not be in the list yet.
+  const seenInList = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selectedWorkflowId) return;
+    if (selected) {
+      seenInList.current = selectedWorkflowId;
+      return;
+    }
+    if (seenInList.current !== selectedWorkflowId) return;
+    seenInList.current = null;
+    useWorkflowsPageStore.getState().showList();
+  }, [selected, selectedWorkflowId]);
   // Find a task belongs to the workflow it was typed on.
   const [findWorkflowId, setFindWorkflowId] = useState(selectedWorkflowId);
   if (findWorkflowId !== selectedWorkflowId) {
@@ -170,7 +186,6 @@ export function WorkflowsView() {
     setFindQuery('');
   }
 
-  const selected = useMemo(() => summaryOf(entries, selectedWorkflowId), [entries, selectedWorkflowId]);
   const todoLane = useMemo(() => swimlanes.find((lane) => lane.role === 'todo') ?? null, [swimlanes]);
   const doneColumnColor = useMemo(() => swimlanes.find((lane) => lane.role === 'done')?.color ?? 'var(--color-active)', [swimlanes]);
 
@@ -374,8 +389,8 @@ export function WorkflowsView() {
       summary={selected}
       detail={detail}
       planHeld={planHeld}
-      homeProjectId={homeProjectId ?? ''}
-      workflowId={selectedWorkflowId ?? ''}
+      homeProjectId={homeProjectId}
+      workflowId={selectedWorkflowId}
       findQuery={findQuery}
       onFindChange={setFindQuery}
       onBack={() => useWorkflowsPageStore.getState().showList()}

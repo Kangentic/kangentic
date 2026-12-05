@@ -11,8 +11,9 @@
  * It works with no project open: the page sits above every board.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Search, Timer, Workflow as WorkflowIcon } from 'lucide-react';
+import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { WorkflowListEntry } from '../../../shared/types';
 import { useWorkflowStore } from '../../stores/workflow-store';
@@ -47,12 +48,21 @@ function newestFirst(left: WorkflowListEntry, right: WorkflowListEntry): number 
   return right.summary.workflow.created_at.localeCompare(left.summary.workflow.created_at);
 }
 
-/** Wall-clock time since Start, to Finish or to now. A draft has none. */
+/**
+ * Wall-clock time since Start: to Finish, to the Pause that holds it, or to
+ * now. A draft has none. Only a running workflow reads `now`.
+ */
 function runSpanMs(entry: WorkflowListEntry, now: number): number | null {
-  const { started_at: startedAt, finished_at: finishedAt } = entry.summary.workflow;
+  const { started_at: startedAt, finished_at: finishedAt, paused_at: pausedAt } = entry.summary.workflow;
   if (!startedAt) return null;
-  const end = finishedAt ? Date.parse(finishedAt) : now;
+  const stoppedAt = finishedAt ?? pausedAt;
+  const end = stoppedAt ? Date.parse(stoppedAt) : now;
   return Math.max(0, end - Date.parse(startedAt));
+}
+
+/** The clock a row needs: only a running one moves, so the others skip the tick. */
+function rowClock(entry: WorkflowListEntry, now: number): number {
+  return entry.summary.workflow.state === 'running' ? now : 0;
 }
 
 function ProjectChips({ projectIds, names }: { projectIds: string[]; names: ReadonlyMap<string, string> }) {
@@ -76,7 +86,10 @@ function ProjectChips({ projectIds, names }: { projectIds: string[]; names: Read
   );
 }
 
-function WorkflowRow({ entry, names, now }: { entry: WorkflowListEntry; names: ReadonlyMap<string, string>; now: number }) {
+// Memoized: a push keeps each unchanged row's entry (shareEntries), and the
+// clock reaches only running rows, so a reload or a tick re-renders the rows
+// that changed.
+const WorkflowRow = memo(function WorkflowRow({ entry, names, now }: { entry: WorkflowListEntry; names: ReadonlyMap<string, string>; now: number }) {
   const { summary, homeProjectId, projectIds } = entry;
   const { workflow } = summary;
   const spanMs = runSpanMs(entry, now);
@@ -109,7 +122,7 @@ function WorkflowRow({ entry, names, now }: { entry: WorkflowListEntry; names: R
       </span>
     </button>
   );
-}
+});
 
 function Section({ title, testId, entries, folded, searching, onToggle, names, now }: {
   title: string;
@@ -138,7 +151,7 @@ function Section({ title, testId, entries, folded, searching, onToggle, names, n
         <CountBadge count={entries.length} variant="tinted" size="pill" className="text-fg-muted" testId={`${testId}-count`} />
       </button>
       {showRows && entries.map((entry) => (
-        <WorkflowRow key={`${entry.homeProjectId}:${entry.summary.workflow.id}`} entry={entry} names={names} now={now} />
+        <WorkflowRow key={`${entry.homeProjectId}:${entry.summary.workflow.id}`} entry={entry} names={names} now={rowClock(entry, now)} />
       ))}
     </section>
   );
@@ -160,8 +173,9 @@ export function WorkflowsListBody() {
   const hasRunning = entries.some((entry) => entry.summary.workflow.state === 'running');
   const now = useNow(30_000, hasRunning);
 
+  // Every project's list, once: pushes keep it current from then on.
   useEffect(() => {
-    void useWorkflowStore.getState().loadAllWorkflows();
+    if (!useWorkflowStore.getState().entriesLoaded) void useWorkflowStore.getState().loadAllWorkflows();
   }, []);
 
   const names = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);
@@ -172,19 +186,25 @@ export function WorkflowsListBody() {
       name: project.name,
       lastActivityMs: Date.parse(project.last_opened) || 0,
       count,
-      countTip: t`${count} workflows`,
+      countTip: plural(count, { one: '# workflow', other: '# workflows' }),
     };
-  }), [projects, entries, t]);
+  }), [projects, entries]);
   const allProjectIds = useMemo(() => projects.map((project) => project.id), [projects]);
-  const selectedProjectIds = projectFilter ?? allProjectIds;
+  // A project removed since it was picked drops out of the filter, so the
+  // picker's count and the "every project" test read only projects that exist.
+  const liveFilter = useMemo(
+    () => (projectFilter ? projectFilter.filter((projectId) => allProjectIds.includes(projectId)) : null),
+    [projectFilter, allProjectIds],
+  );
+  const selectedProjectIds = liveFilter ?? allProjectIds;
 
   const trimmedQuery = query.trim().toLowerCase();
   const searching = trimmedQuery.length > 0;
   const visible = useMemo(() => entries.filter((entry) => {
-    if (projectFilter && !entry.projectIds.some((projectId) => projectFilter.includes(projectId))) return false;
+    if (liveFilter && !entry.projectIds.some((projectId) => liveFilter.includes(projectId))) return false;
     if (!searching) return true;
     return entry.summary.workflow.title.toLowerCase().includes(trimmedQuery);
-  }), [entries, projectFilter, searching, trimmedQuery]);
+  }), [entries, liveFilter, searching, trimmedQuery]);
   const active = useMemo(() => visible.filter(isActiveEntry).sort(newestFirst), [visible]);
   const finished = useMemo(() => visible.filter((entry) => !isActiveEntry(entry)).sort(newestFirst), [visible]);
 

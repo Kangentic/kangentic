@@ -60,6 +60,7 @@ beforeEach(() => {
   harness.upsertSession.mockClear();
   useWorkflowStore.setState({
     projectId: 'p',
+    viewProjectId: 'p',
     selectedWorkflowId: 'w',
     agentUnavailable: {},
     agentSetupNeeded: {},

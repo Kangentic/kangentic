@@ -38,7 +38,7 @@ const failure = (displayId: number) => ({ projectId: 'p', taskId: `task-${displa
 
 beforeEach(() => {
   harness.addToast.mockClear();
-  useWorkflowStore.setState({ projectId: 'p', selectedWorkflowId: 'w' });
+  useWorkflowStore.setState({ projectId: 'p', viewProjectId: 'p', selectedWorkflowId: 'w' });
 });
 
 describe('pauseWorkflow', () => {

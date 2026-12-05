@@ -42,6 +42,12 @@ describe('popOutInstanceKey', () => {
    * simply never match the renderer's own lookup. Assert every declared global
    * surface collapses, rather than spot-checking the two that exist today.
    */
+  it('keys the Workflows page as one global instance whatever workflow it shows', () => {
+    expect(POP_OUT_SURFACES.workflows.scope).toBe('global');
+    expect(popOutInstanceKey('workflows', {})).toBe('workflows');
+    expect(popOutInstanceKey('workflows', { homeProjectId: 'p1', workflowId: 'w1' })).toBe(popOutInstanceKey('workflows', {}));
+  });
+
   it('every global-scope surface collapses to its bare kind', () => {
     const globalKinds = POPOUT_KINDS.filter((kind) => POP_OUT_SURFACES[kind].scope === 'global');
     expect(globalKinds.length).toBeGreaterThan(1);

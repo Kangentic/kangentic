@@ -21,8 +21,8 @@ msgid "{blockedCount} blocked"
 msgstr "{blockedCount} blocked"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
-msgid "{count} workflows"
-msgstr "{count} workflows"
+msgid "{count, plural, one {# workflow} other {# workflows}}"
+msgstr "{count, plural, one {# workflow} other {# workflows}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{doneCount} of {taskCount} done"

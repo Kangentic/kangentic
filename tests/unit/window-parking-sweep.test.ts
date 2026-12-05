@@ -5,7 +5,7 @@
  * page loaded and the agent's call would time out.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { monitorWindowManager, useWindowStore } from '../../src/renderer/window-manager/store/window-store';
+import { monitorWindowManager, useWindowStore, workflowsWindowManager } from '../../src/renderer/window-manager/store/window-store';
 import { markLayerMounted } from '../../src/renderer/window-manager/store/layer-mount-registry';
 import { monitorDetailAnchor } from '../../src/renderer/window-manager/store/monitor-anchor';
 import { useSessionStore } from '../../src/renderer/stores/session-store';
@@ -86,6 +86,51 @@ describe('sweepHiddenPanes', () => {
     openParked(NOW + 300);
 
     expect(sweepHiddenPanes(NOW)).toBe(NOW + 300);
+  });
+});
+
+describe('monitorMountsDetail on the Workflows page layer', () => {
+  let unmountWorkflowsLayer: (() => void) | null = null;
+
+  beforeEach(() => {
+    workflowsWindowManager.store.setState({ windows: {}, order: [], focusedWindowId: null });
+  });
+
+  afterEach(() => {
+    unmountWorkflowsLayer?.();
+    unmountWorkflowsLayer = null;
+    workflowsWindowManager.store.setState({ windows: {}, order: [], focusedWindowId: null });
+  });
+
+  const openWorkflowsWindow = (dormant: boolean): void => {
+    workflowsWindowManager.store.getState().openWindow({
+      kind: 'task-detail',
+      anchor: monitorDetailAnchor(PROJECT, TASK),
+      sessionId: null,
+      title: 'Task',
+      parked: dormant ? true : undefined,
+    });
+  };
+
+  it('is true for a live window anchored project/task while the layer is mounted', () => {
+    openWorkflowsWindow(false);
+    unmountWorkflowsLayer = markLayerMounted(workflowsWindowManager);
+
+    expect(monitorMountsDetail(PROJECT, TASK)).toBe(true);
+    expect(monitorMountsDetail('project-b', TASK)).toBe(false);
+  });
+
+  it('is false when the layer is not mounted', () => {
+    openWorkflowsWindow(false);
+
+    expect(monitorMountsDetail(PROJECT, TASK)).toBe(false);
+  });
+
+  it('is false for a dormant window', () => {
+    openWorkflowsWindow(true);
+    unmountWorkflowsLayer = markLayerMounted(workflowsWindowManager);
+
+    expect(monitorMountsDetail(PROJECT, TASK)).toBe(false);
   });
 });
 

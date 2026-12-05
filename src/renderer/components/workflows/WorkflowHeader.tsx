@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowLeft, ChevronDown, CirclePlay, Pencil, Play, Search, Trash2, TriangleExclamationPoint, X } from 'lucide-react';
 import type { WorkflowDetail, WorkflowSummary } from '../../../shared/types';
@@ -9,6 +9,7 @@ import { OverlayPopover } from '../OverlayPopover';
 import { Tooltip } from '../Tooltip';
 import { tipLabel } from '../../utils/tooltip';
 import { usePopoverPosition } from '../../hooks/usePopoverPosition';
+import { usePortaledMenuDismiss } from '../../hooks/usePortaledMenuDismiss';
 import { WorkflowsPageHeader } from './WorkflowsPageHeader';
 import { WorkflowProgressPill } from './WorkflowProgressPill';
 import { WorkflowStateChip } from './WorkflowStateChip';
@@ -48,27 +49,7 @@ function WorkflowNameMenu({ summary, onRename, onDelete }: { summary: WorkflowSu
     preferRight: false,
   });
 
-  useEffect(() => {
-    if (!open) return;
-    // Both refs: the menu is portaled out of the trigger's subtree.
-    const handleMouseDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener('mousedown', handleMouseDown, true);
-    document.addEventListener('keydown', handleEscape, true);
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown, true);
-      document.removeEventListener('keydown', handleEscape, true);
-    };
-  }, [open]);
+  usePortaledMenuDismiss(open, () => setOpen(false), triggerRef, menuRef);
 
   const name = summary.workflow.title;
   const choose = (action: () => void): void => {
@@ -125,8 +106,8 @@ interface WorkflowHeaderProps {
   /** The workflow agent's turn is running: what would change its plan waits (Start). */
   planHeld: boolean;
   /** The open workflow, for Open in new window. */
-  homeProjectId: string;
-  workflowId: string;
+  homeProjectId: string | null;
+  workflowId: string | null;
   /** Find a task: filters the canvas by title or number. */
   findQuery: string;
   onFindChange: (query: string) => void;
@@ -251,7 +232,7 @@ export function WorkflowHeader({
 
   return (
     <div data-testid="workflow-header">
-      <WorkflowsPageHeader params={{ homeProjectId, workflowId }} actions={actions}>
+      <WorkflowsPageHeader params={{ homeProjectId: homeProjectId ?? undefined, workflowId: workflowId ?? undefined }} actions={actions}>
         {/* Unboxed and muted, in the list title's icon slot and at its x. */}
         <button
           type="button"

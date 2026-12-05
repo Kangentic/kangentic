@@ -918,6 +918,64 @@ describe('the Workflows view operations', () => {
       report.mockRestore();
     });
 
+    it('leaves out a workflow that cannot be summarized, reports it, and still lists the others', async () => {
+      const { workflowEngineReporter } = await import('../../src/main/workflows/workflow-report');
+      const report = vi.spyOn(workflowEngineReporter, 'report').mockImplementation(() => undefined);
+      const kept = service.createWorkflow('home', {});
+      const broken = service.createWorkflow('home', {});
+      const elsewhere = service.createWorkflow('mobile', {});
+      // A row whose plan cannot be read: summarizing a planned workflow reads its draft.
+      const listAll = WorkflowRepository.prototype.listAll;
+      const listAllSpy = vi.spyOn(WorkflowRepository.prototype, 'listAll').mockImplementation(function (this: InstanceType<typeof WorkflowRepository>) {
+        return listAll.call(this).map((workflow) => (workflow.id === broken.id
+          ? Object.create(workflow, { draft: { get: () => { throw new Error('unreadable plan'); } } })
+          : workflow));
+      });
+
+      try {
+        const ids = view.listAllWorkflowSummaries(context).map((entry) => entry.summary.workflow.id);
+        expect(ids).toHaveLength(2);
+        expect(ids).toEqual(expect.arrayContaining([kept.id, elsewhere.id]));
+        expect(ids).not.toContain(broken.id);
+        expect(report).toHaveBeenCalledTimes(1);
+        expect(report).toHaveBeenCalledWith(expect.any(Error), { tags: { stage: 'view_list_all_summary' } });
+      } finally {
+        listAllSpy.mockRestore();
+        report.mockRestore();
+      }
+    });
+
+    it('lists a started workflow\'s projects with the home first, then each other in the order first seen, once', async () => {
+      database('web');
+      const projects = [
+        { id: 'web', name: 'kangentic-web', path: '/projects/web' },
+        { id: 'mobile', name: 'kangentic-mobile', path: '/projects/mobile' },
+        { id: 'home', name: 'kangentic', path: '/projects/home' },
+      ];
+      // The read walks the projects in this order, so the cards come back web, mobile, home.
+      context.projectRepo = {
+        listHidden: () => [],
+        list: () => projects,
+        getById: (id: string) => projects.find((project) => project.id === id),
+      } as unknown as IpcContext['projectRepo'];
+      const workflow = service.createWorkflow('home', {});
+      service.savePlan(context, 'home', workflow.id, {
+        tasks: [
+          { key: 'web-one', title: 'Web one', project: 'web' },
+          { key: 'web-two', title: 'Web two', project: 'web' },
+          { key: 'phone', title: 'Phone', project: 'mobile' },
+          { key: 'home-one', title: 'Home one' },
+        ],
+        links: [],
+      });
+      await service.startWorkflow(context, 'home', workflow.id);
+
+      const entry = view.listAllWorkflowSummaries(context).find((candidate) => candidate.summary.workflow.id === workflow.id)!;
+
+      expect(entry.summary.taskCount).toBe(4);
+      expect(entry.projectIds).toEqual(['home', 'web', 'mobile']);
+    });
+
     it('lists nothing for a project whose database file is gone, and still lists the rest', () => {
       harness.dbs.delete('mobile');
       const kept = service.createWorkflow('home', {});

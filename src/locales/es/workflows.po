@@ -25,8 +25,8 @@ msgstr "{blockedCount} bloqueadas"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
-msgid "{count} workflows"
-msgstr "{count} flujos de trabajo"
+msgid "{count, plural, one {# workflow} other {# workflows}}"
+msgstr "{count, plural, one {# flujo de trabajo} other {# flujos de trabajo}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy

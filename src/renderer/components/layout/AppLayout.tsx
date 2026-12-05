@@ -92,7 +92,7 @@ export function AppLayout() {
   const monitorPopOut = usePopOut('monitor', {});
   const knowledgeGraphOpen = useKnowledgeGraphStore((s) => s.graphOpen);
   const knowledgeGraphPopOut = usePopOut('knowledge-graph', {});
-  const workflowsOpen = useWorkflowsPageStore((s) => s.pageOpen);
+  const workflowsOpen = useWorkflowsPageStore((state) => state.pageOpen);
   const workflowsPopOut = usePopOut('workflows', {});
   const announcementsOpen = useAnnouncementsStore((s) => s.pageOpen);
   const updatesOpen = useUpdaterStore((s) => s.pageOpen);

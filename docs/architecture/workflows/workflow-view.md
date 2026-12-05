@@ -34,7 +34,10 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   `workflow-view-service.ts`): every workflow on every project, finished ones included, each a
   `WorkflowListEntry` with its home and `projectIds` (the home first, then each board a started or
   planned task is on). A home whose database will not open lists none and is reported
-  (`view_list_all`). Active (draft, running, paused) and Finished are newest first; each folds by
+  (`view_list_all`), and so is a workflow that cannot be summarized, which alone is left out
+  (`view_list_all_summary`). Each read is a full recompute in main, so `loadAllWorkflows` runs one
+  at a time: a call made meanwhile joins one trailing read, and its promise resolves after that
+  read, so `createWorkflow` can open a row that is there. Active (draft, running, paused) and Finished are newest first; each folds by
   its chevron into `AppConfig.workflowsActiveFolded` / `workflowsFinishedFolded`, and a search
   shows its matches through a fold without changing it. The project filter is the shared
   `ProjectsPicker` (the Knowledge Graph's, made generic), and New workflow's
@@ -48,7 +51,12 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
 - **Two stores.** `workflows-page-store.ts` (Pattern E) holds whether the page shows and its view
   (`{ kind: 'list' }` or `{ kind: 'workflow', homeProjectId, workflowId }`), which survives
   `close()`. Every entry point (a card's Open workflow, a toast, a refused move, the task panel)
-  calls its `openWorkflow`, which never switches the open project. `workflow-store.ts` keeps the
+  calls its `openWorkflow`, which never switches the open project. While the page is detached,
+  `openWorkflow` in the main window raises the detached window instead and changes nothing here,
+  so no page appears unasked when that window closes; the detached window stays on the view it
+  has. An open workflow whose row leaves the list (deleted by its agent, an MCP call or the other
+  window) takes the page back to the list, once that row has been seen, so a workflow created a
+  moment ago is not sent back. `workflow-store.ts` keeps the
   board's `summaries` and `homeSummaries` for card strips and locks, the page's `entries`
   (`loadAllWorkflows`, run at boot for the rail mark and on every `workflow:changed`), and the
   open workflow's `viewProjectId`, `selectedWorkflowId` and `detail`.
@@ -59,8 +67,8 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   opening a task here closes its board window and the reverse, through main's displacement. The
   windows live only while their workflow stays open: `closeAllWorkflowWindows` drops them on Back,
   on another workflow, on `close()` and on a detach, so the layer has no workspace persistence and
-  never parks. Open on board closes the page and opens the task on its board; a detached page has
-  none.
+  never parks. A late open that lands after the page left its workflow mounts nothing. Open on
+  board closes the page and opens the task on its board; a detached page has none.
 - **The open header** (`WorkflowHeader`): Back to the list, the name with its chevron menu
   (Rename, Delete workflow, after which the page shows the list), the lifecycle button, the
   progress pill, Find a task (`workflow-find`, which narrows the canvas by title or number in place
