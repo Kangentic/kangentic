@@ -402,13 +402,15 @@ function sessionIdExists(dbPath: string, sessionId: string): boolean {
 
 /**
  * Whether the database holds a session row with this id: `absent` only when
- * the file opened read-only and at least one session table was read whole
- * with no row for it. Null when the file, the native module or every session
- * table is missing, or a read failed, since none of those prove anything.
+ * the file opened read-only, its session tables were read, and they hold
+ * other sessions but none with this id. Null when the file, the native module
+ * or every session table is missing, a read failed, or the tables are empty.
+ * An empty store proves nothing: it may be a default one a CLI made for a
+ * one-off run while the conversations live in a store elsewhere.
  */
 export function openCodeSessionRowPresence(dbPath: string, sessionId: string): 'present' | 'absent' | null {
   return readSessionDatabase(dbPath, (database): 'present' | 'absent' | null => {
-    let tablesRead = 0;
+    let otherRows = 0;
     for (const table of SESSION_TABLES) {
       const columns = database.prepare<[], { name: string }>(`PRAGMA table_info("${table}")`).all();
       // No such table in this database release.
@@ -417,9 +419,9 @@ export function openCodeSessionRowPresence(dbPath: string, sessionId: string): '
       if (database.prepare<[string], SessionIdRow>(`SELECT id FROM ${table} WHERE id = ? LIMIT 1`).get(sessionId) !== undefined) {
         return 'present';
       }
-      tablesRead += 1;
+      otherRows += database.prepare<[], { rowCount: number }>(`SELECT COUNT(*) AS rowCount FROM ${table}`).get()?.rowCount ?? 0;
     }
-    return tablesRead > 0 ? 'absent' : null;
+    return otherRows > 0 ? 'absent' : null;
   });
 }
 

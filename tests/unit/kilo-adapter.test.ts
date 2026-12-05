@@ -575,16 +575,18 @@ CREATE TABLE part (id text PRIMARY KEY, message_id text NOT NULL, session_id tex
     }
   });
 
-  /** A `kilo.db` with OpenCode 1's tables and one session row, `ses_kilo...kept`. */
-  function writeKiloDb(): void {
+  /** A `kilo.db` with OpenCode 1's tables and, unless `empty`, one session row, `ses_kilo...kept`. */
+  function writeKiloDb(options: { empty?: boolean } = {}): void {
     fs.mkdirSync(path.dirname(kiloDbPath()), { recursive: true });
     const DatabaseConstructor = loadBetterSqlite3();
     if (!DatabaseConstructor) throw new Error('better-sqlite3 should load in the unit tier');
     const database = new DatabaseConstructor(kiloDbPath());
     database.exec(SCHEMA);
     const created = Date.now();
-    database.prepare('INSERT INTO session (id, project_id, slug, directory, title, version, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run('ses_kilo0000000000000000kept', 'proj', 'slug', '/work/project', 'Title', MEASURED, created, created);
+    if (!options.empty) {
+      database.prepare('INSERT INTO session (id, project_id, slug, directory, title, version, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run('ses_kilo0000000000000000kept', 'proj', 'slug', '/work/project', 'Title', MEASURED, created, created);
+    }
     database.close();
   }
 
@@ -598,6 +600,12 @@ CREATE TABLE part (id text PRIMARY KEY, message_id text NOT NULL, session_id tex
     // A file that is not a database proves nothing either.
     fs.mkdirSync(path.dirname(kiloDbPath()), { recursive: true });
     fs.writeFileSync(kiloDbPath(), 'not a database');
+    expect(await ask('ses_kilo00000000000000deleted')).toBe(false);
+    fs.rmSync(kiloDbPath(), { force: true });
+
+    // An empty store, such as a default one an answer run made while the TUI
+    // keeps its sessions under another KILO_DB, proves nothing.
+    writeKiloDb({ empty: true });
     expect(await ask('ses_kilo00000000000000deleted')).toBe(false);
     fs.rmSync(kiloDbPath(), { force: true });
 
