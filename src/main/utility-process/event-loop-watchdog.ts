@@ -44,9 +44,12 @@
  * The line never contains the held phrase, so nothing that counts held lines
  * counts it. It has its own count (`StderrTail.notScheduledLinesSeen`), which
  * the retrieval client's timers and the pty host's heartbeat read as the OS,
- * not the process (Sentry DESKTOP-63 and DESKTOP-43 on 0.67.0). It is written at most once a minute
- * (`WATCHDOG_NOT_SCHEDULED_REPEAT_MS`), since a throttled process is late on
- * every check.
+ * not the process (Sentry DESKTOP-63 and DESKTOP-43 on 0.67.0). It is written
+ * for every late check. Through 0.69.0 it was written at most once a minute,
+ * and a 15 s call window that opened under a minute after the last line could
+ * hold a whole gap and still read as none (Sentry DESKTOP-63 on 0.69.0). A
+ * throttled process is late on nearly every check, so the tail keeps only the
+ * newest few of these lines and counts the rest (`NOT_SCHEDULED_LINES_KEPT`).
  *
  * The thread runs inline source (`eval: true`) that requires only `node:`
  * built-ins. It loads no native module, which is unsafe in a worker thread,
@@ -75,11 +78,6 @@ export const WATCHDOG_HELD_CHECKS = 5;
  *  process was not scheduled. The check runs on its own thread, so a held
  *  loop never delays it; only the OS not running the process does. */
 export const WATCHDOG_NOT_SCHEDULED_MS = 3_000;
-/** The shortest gap between two not-scheduled lines. A process the OS keeps
- *  throttling is late on every check, and a line each time would fill the
- *  8 KB stderr tail (`DEFAULT_STDERR_TAIL_BYTES`) and push out what else the
- *  worker wrote. */
-export const WATCHDOG_NOT_SCHEDULED_REPEAT_MS = 60_000;
 
 /**
  * The watchdog thread. Plain CommonJS, because an `eval` worker runs its
@@ -98,14 +96,12 @@ let lastBeat = Atomics.load(header, ${HEARTBEAT_SLOT});
 let checksWithoutBeat = 0;
 let reported = false;
 let lastCheckAt = performance.now();
-let lastNotScheduledLineAt = null;
 setInterval(() => {
   const checkAt = performance.now();
   const lateMs = checkAt - lastCheckAt - checkIntervalMs;
   lastCheckAt = checkAt;
-  const lineDue = lastNotScheduledLineAt === null || checkAt - lastNotScheduledLineAt >= ${WATCHDOG_NOT_SCHEDULED_REPEAT_MS};
-  if (lateMs >= notScheduledMs && lineDue) {
-    lastNotScheduledLineAt = checkAt;
+  // Every late check: a reader counts the lines inside its own window.
+  if (lateMs >= notScheduledMs) {
     // The line gives the whole gap between two checks, not only the lateness.
     try {
       fs.writeSync(fd, prefix + ' ${PROCESS_NOT_SCHEDULED_PHRASE} ' + Math.round((lateMs + checkIntervalMs) / 1000) + ' s\\n');

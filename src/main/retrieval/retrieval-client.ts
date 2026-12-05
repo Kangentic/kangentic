@@ -21,7 +21,10 @@
  *   keeps sticking latches off rather than looping. A call or ready timer whose
  *   window measured something else gets its budget once more first: main's own
  *   loop not running (the timer fired late), or the OS not running the worker
- *   (its watchdog wrote `process not scheduled`). The one exception is a
+ *   (its watchdog wrote `process not scheduled`). With the app in the
+ *   background and the worker's App Nap activity held, a call with no such line
+ *   yet waits a bounded time for one, since the worker writes it only once the
+ *   OS runs it again (`awaitGapLine`). The one exception is a
  *   worker its watchdog says is held in a WAL checkpoint, which holds no write
  *   lock: that call fails and the worker is left to finish, for up to
  *   `CHECKPOINT_HOLD_MAX_MS` (`heldInCheckpoint`).
@@ -51,7 +54,7 @@ import {
   type ChokepointReporter,
 } from '../analytics/handled-report';
 import { isRuntimeDefect } from '../../shared/handled-error-copy';
-import { noteAppNapProcessFailure } from '../analytics/run-state-tags';
+import { noteAppNapProcessFailure, runStateTags } from '../analytics/run-state-tags';
 import { isProcessAppNapState, type AppNapCheckResult, type ProcessAppNapState } from '../platform/app-nap-activity';
 import { RETRIEVAL_APP_NAP_FAILURE_CODES } from './worker/protocol';
 import type {
@@ -86,6 +89,14 @@ export const READY_TIMEOUT_MS = 30_000;
  *  still ends. Time, not a count of calls: calls that were pending together
  *  all time out within one budget. */
 export const CHECKPOINT_HOLD_MAX_MS = 60_000;
+/** How long a call that timed out with the app in the background and the
+ *  worker's App Nap activity held waits for the worker's watchdog to say it was
+ *  not scheduled. The descheduled worker writes that line itself, once the OS
+ *  runs it again, so it can land after main's timer. The longest gap seen on
+ *  the Mac that sent Sentry DESKTOP-63 was 15 s. */
+export const WORKER_GAP_LINE_WAIT_MS = 15_000;
+/** How often that wait looks at the worker's stderr. */
+const WORKER_GAP_LINE_POLL_MS = 1_000;
 
 /** The worker is not available: latched off after crashes, disposed, or it
  *  died or stuck mid-call. Callers answer with their degraded result. */
@@ -111,6 +122,8 @@ interface CallTimerState {
   rearmed: boolean;
   /** Re-armed once already because the worker reported a gap the OS gave it. */
   gapRearmed: boolean;
+  /** Waited once already for a gap line the worker had not written yet (`awaitGapLine`). */
+  gapWaited: boolean;
   /** The latest firing that re-armed it, so the crash record never reads on time after a late one. */
   lateBeforeRearmMs: number;
   /** `StderrTail.notScheduledLinesSeen` when the call was sent, so only a gap inside its window counts. */
@@ -200,6 +213,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
         timeoutMs,
         rearmed: false,
         gapRearmed: false,
+        gapWaited: false,
         lateBeforeRearmMs: 0,
         notScheduledLinesBefore: this.childStderr?.notScheduledLinesSeen() ?? 0,
       });
@@ -486,6 +500,19 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       });
       return;
     }
+    if (!workerNotScheduled && !state.gapWaited && this.mayBeDescheduled()) {
+      // The app is in the background with the worker's activity held, which is
+      // when the OS left a worker unrun for 4 to 15 s at a time (Sentry
+      // DESKTOP-63 on 0.69.0). Its watchdog writes the line once the OS runs it
+      // again, which can be after this timer. So wait a bounded time for it.
+      console.info(`[retrieval] ${method} did not answer in time with the app in the background; waiting for the retrieval worker's watchdog`);
+      entry.timer = this.awaitGapLine(child, requestId, method, {
+        ...state,
+        gapWaited: true,
+        lateBeforeRearmMs: Math.max(state.lateBeforeRearmMs, lateMs),
+      });
+      return;
+    }
     if (this.heldInCheckpoint()) {
       // A PASSIVE checkpoint holds no write lock, and a held write lock is why a
       // stuck worker is killed. A kill would also throw the copy away, so the
@@ -515,6 +542,49 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       appNapActivity: this.workerAppNapState,
     });
     this.drop(new RetrievalUnavailableError(`The retrieval worker did not answer ${method} in time`));
+  }
+
+  /**
+   * Whether the OS may be leaving the worker unrun: the app is in the
+   * background and the worker said it holds its App Nap activity. A focused
+   * app, or a worker with no activity, keeps today's kill.
+   */
+  private mayBeDescheduled(): boolean {
+    return this.workerAppNapState === 'held' && runStateTags().app_focused === 'no';
+  }
+
+  /**
+   * Look at the worker's stderr every `WORKER_GAP_LINE_POLL_MS`, for up to
+   * `WORKER_GAP_LINE_WAIT_MS`. A reply settles the call as usual. A new
+   * not-scheduled line, a new held line, or the bound hands the call back to
+   * `onTimeout`, which re-arms for the gap or kills as before. Returns the timer
+   * `settle` clears.
+   */
+  private awaitGapLine(
+    child: UtilityProcess,
+    requestId: number,
+    method: RetrievalMethod,
+    state: CallTimerState,
+  ): ReturnType<typeof setTimeout> {
+    const startedAt = Date.now();
+    const heldLinesBefore = this.childStderr?.watchdogLinesSeen() ?? 0;
+    const poll = (): ReturnType<typeof setTimeout> => {
+      const timer = setTimeout(() => {
+        const entry = this.pending.get(requestId);
+        if (!entry || child !== this.child) return;
+        const stderr = this.childStderr;
+        const lineArrived = (stderr?.notScheduledLinesSeen() ?? 0) > state.notScheduledLinesBefore;
+        const heldLineArrived = (stderr?.watchdogLinesSeen() ?? 0) > heldLinesBefore;
+        if (lineArrived || heldLineArrived || Date.now() - startedAt >= WORKER_GAP_LINE_WAIT_MS) {
+          this.onTimeout(child, requestId, method, state, 0);
+          return;
+        }
+        entry.timer = poll();
+      }, WORKER_GAP_LINE_POLL_MS);
+      timer.unref();
+      return timer;
+    };
+    return poll();
   }
 
   /**

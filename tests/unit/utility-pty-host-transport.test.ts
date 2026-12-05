@@ -105,6 +105,7 @@ vi.mock('../../src/main/diagnostics/descriptor-table', async (importOriginal) =>
 });
 
 import { WATCHDOG_CHECK_INTERVAL_MS, WATCHDOG_HELD_CHECKS } from '../../src/main/utility-process/event-loop-watchdog';
+import { startWatchdogThreadModel } from './helpers/watchdog-thread-model';
 import { HEARTBEAT_LATE_TIMER_MS, LATE_BEAT_SETTLE_MS, UtilityPtyHostTransport, ptyHostEntryPath, ptyHostSpawnWorkerPath } from '../../src/main/pty/host/utility-pty-host-transport';
 import { reportHandledError } from '../../src/main/analytics/error-reporting';
 import { markPtyHostRunningInMain } from '../../src/main/diagnostics/descriptor-table';
@@ -1184,6 +1185,34 @@ describe('UtilityPtyHostTransport', () => {
         expect(stallReports()).toHaveLength(1);
         expect(stallReports()[0].tags.outcome).toBe('answered');
         expect(console.info).not.toHaveBeenCalledWith(expect.stringContaining('the OS did not run it'));
+      });
+
+      // Red-green, Sentry DESKTOP-63 on 0.69.0: the host's lines come from the watchdog's REAL
+      // thread source on a modeled schedule. Its last gap line was 20 s before this beat, and the
+      // once-a-minute rule wrote nothing for the 11.5 s gap inside it, so the stall was sent.
+      it('counts a gap that came 20 s after the previous gap line as the OS', async () => {
+        const transport = new UtilityPtyHostTransport({ projectsDir: '/mock/projects' });
+        transport.setEventListener(() => undefined);
+        transport.setLifecycleListener({ onHostDown: vi.fn(), onHostUp: vi.fn() });
+        transport.start();
+        const child = latestChild();
+        const model = startWatchdogThreadModel({ prefix: '[pty-host]', write: (text) => hostWrites(text.trimEnd()) });
+        model.checkAt(1_000);
+        model.checkAt(6_000);
+        for (let at = 7_000; at <= 26_000; at += 1_000) model.checkAt(at);
+        child.emit('message', { type: 'ready' });
+        await vi.advanceTimersByTimeAsync(5_000);
+        const pingId = lastRequestId(child);
+        child.emit('message', { type: 'appNapState', state: 'held' });
+        await vi.advanceTimersByTimeAsync(11_000);
+        await vi.advanceTimersByTimeAsync(500);
+        reply(child, pingId, null);
+        // The host runs again: its first check after the gap is 11.5 s after the last.
+        model.checkAt(37_500);
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+        expect(stallReports()).toHaveLength(0);
+        expect(console.info).toHaveBeenCalledWith(expect.stringContaining('the OS did not run it'));
       });
 
       // The tail keeps a held line for hours. Only one written while this beat waited says the

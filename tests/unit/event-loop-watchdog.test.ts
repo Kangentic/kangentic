@@ -26,6 +26,7 @@ import {
   type EventLoopWatchdogOptions,
 } from '../../src/main/utility-process/event-loop-watchdog';
 import { watchdogLine, watchdogLineCount } from '../../src/main/utility-process/stderr-tail';
+import { startWatchdogThreadModel } from './helpers/watchdog-thread-model';
 import * as eventLoopLag from '../../src/main/diagnostics/event-loop-lag';
 import { setSyncSpanLabelSink, timeSyncWork } from '../../src/main/diagnostics/event-loop-lag';
 import { readFinalReply, readTrail, type MessageTrailAdapter } from '../../src/main/agent/message-trail-read';
@@ -149,17 +150,35 @@ describe('event-loop watchdog', () => {
   // The not-scheduled line is the thread's own check running late, which no busy wait on this
   // thread can cause, so a negative threshold stands in for a starved process. This runs on
   // every platform, unlike the SIGSTOP test below.
-  it('writes the not-scheduled line once, in its format, however many checks run late', { timeout: 15_000 }, async () => {
+  // One line per late check, so a reader's window sees a gap whenever its last line was written
+  // (Sentry DESKTOP-63 on 0.69.0: at most one a minute hid a gap inside a 15 s call window).
+  it('writes the not-scheduled line, in its format, for every check that runs late', { timeout: 15_000 }, async () => {
     const file = await start({ checkIntervalMs: 20, heldChecks: 100_000, notScheduledMs: -1_000 });
-    await expect.poll(() => fs.readFileSync(file, 'utf8').length, { timeout: 5_000 }).toBeGreaterThan(0);
-    // Many more checks, each of them late by the threshold's measure, all inside the repeat limit.
-    await delay(20 * 15);
+    const lineCount = (): number => fs.readFileSync(file, 'utf8').split('\n').filter((line) => line.length > 0).length;
+    await expect.poll(lineCount, { timeout: 5_000 }).toBeGreaterThan(2);
 
     const written = fs.readFileSync(file, 'utf8');
-    const lines = written.split('\n').filter((line) => line.length > 0);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^\[test-watchdog\] process not scheduled for \d+ s$/);
+    for (const line of written.split('\n').filter((entry) => entry.length > 0)) {
+      expect(line).toMatch(/^\[test-watchdog\] process not scheduled for \d+ s$/);
+    }
     expect(written).not.toContain('event loop held');
+  });
+
+  // The thread's own source, run on a modeled clock: a throttled process whose last gap line was
+  // written 20 s ago, then a 6 s gap. Red on the once-a-minute source, which wrote nothing for it.
+  it('writes a gap that comes under a minute after the previous one', () => {
+    const lines: string[] = [];
+    const model = startWatchdogThreadModel({ prefix: '[model]', write: (text) => lines.push(text) });
+    model.checkAt(1_000);
+    model.checkAt(6_000);
+    expect(lines).toEqual(['[model] process not scheduled for 5 s\n']);
+    for (let at = 7_000; at <= 26_000; at += 1_000) model.checkAt(at);
+    model.checkAt(32_000);
+    expect(lines).toEqual(['[model] process not scheduled for 5 s\n', '[model] process not scheduled for 6 s\n']);
+    // On-time checks and a check under the threshold write nothing.
+    model.checkAt(33_000);
+    model.checkAt(36_000);
+    expect(lines).toHaveLength(2);
   });
 
   it('names the enclosing step once an inner one has finished', async () => {
