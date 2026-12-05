@@ -1,0 +1,19 @@
+{
+  "_README": "Events the packaged OpenCode activity plugin (plugins/opencode/kangentic-activity.mjs) wrote while Kilo CLI 7.8.40 ran its TUI in a ConPTY on Windows, with the plugin named by file URL in KILO_CONFIG_CONTENT and KILO_NO_DAEMON=1, against a stub OpenAI-compatible model. The plugin's load marker read major 1, so Kilo loads it as an OpenCode 1 plugin. planTurn: `--agent plan --prompt`, one shell tool call then a reply. permissionWait: `--agent plan` with a stdio MCP server named kangentic and no allow rule, so the kangentic_* call waited on approval. The permission.replied notification is the probe's Ctrl+C rejecting that prompt: the tool never ran (no tool_end). No test reads this file yet: the Kilo adapter's unit test replays planTurn and permissionWait by key once the adapter lands (task #1306, after #1348 merges).",
+  "_README_modelsFixture": "Its sibling kilo-models-verbose-7.8.40.txt is `kilo models --verbose` output from the same Kilo CLI 7.8.40 install, signed out, trimmed from 413 models to three. The stub/stub-model block is the probe's stub OpenAI-compatible provider (declared in the scratch kilo.json); the two kilo/aion-labs blocks are Kilo gateway models, listed with no sign-in. parseOpenCodeModels reads it unchanged.",
+  "planTurn": [
+    { "ts": 1796495644825, "type": "session_start", "hookContext": "{\"sessionID\":\"ses_db883e76cffeoowq35O1gTo0JZ\"}" },
+    { "ts": 1796495644928, "type": "prompt" },
+    { "ts": 1796495645748, "type": "tool_start", "tool": "bash", "toolId": "call_probe_1", "detail": "echo probe-tool-output" },
+    { "ts": 1796495646369, "type": "tool_end", "tool": "bash", "toolId": "call_probe_1" },
+    { "ts": 1796495646508, "type": "idle" }
+  ],
+  "permissionWait": [
+    { "ts": 1796495723238, "type": "session_start", "hookContext": "{\"sessionID\":\"ses_db882b521ffe5BJ08rrjDqz1rY\"}" },
+    { "ts": 1796495723281, "type": "prompt" },
+    { "ts": 1796495724002, "type": "tool_start", "tool": "kangentic_kangentic_probe", "toolId": "call_probe_1" },
+    { "ts": 1796495724007, "type": "idle", "detail": "permission", "waitKind": "approval" },
+    { "ts": 1796495744171, "type": "notification", "detail": "permission.replied" },
+    { "ts": 1796495745199, "type": "idle" }
+  ]
+}
