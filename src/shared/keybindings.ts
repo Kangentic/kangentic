@@ -161,9 +161,9 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
   {
     id: 'view.toggleWorkflows',
     label: msg`Open workflows`,
-    description: msg`Open the Workflows view; pressed there, return to the view you came from.`,
+    description: msg`Open the Workflows page; pressed there, go to its list.`,
     group: 'General',
-    scope: 'board',
+    scope: 'global',
     defaultCombo: 'Mod+Shift+L',
     rebindable: true,
   },

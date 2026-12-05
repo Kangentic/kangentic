@@ -10,6 +10,7 @@ import type {
   WorkflowDraft,
   WorkflowDraftTask,
   WorkflowJoinCandidate,
+  WorkflowListEntry,
   WorkflowRouteStep,
   WorkflowStepPlan,
   WorkflowSummary,
@@ -215,7 +216,41 @@ export function listWorkflowSummaries(context: IpcContext, homeProjectId: string
   const homeDb = getExistingProjectDb(homeProjectId);
   if (!homeDb) return [];
   const workflows = new WorkflowRepository(homeDb).listOpen();
-  return workflows.map((workflow) => summarize(context, homeProjectId, workflow));
+  return workflows.map((workflow) => summarize(context, homeProjectId, workflow).summary);
+}
+
+/**
+ * The Workflows page's rows: every workflow on every project, finished ones
+ * included, each with its home and the projects its tasks are on. A home whose
+ * database will not open lists none and is reported; the rest still list.
+ */
+export function listAllWorkflowSummaries(context: IpcContext): WorkflowListEntry[] {
+  const entries: WorkflowListEntry[] = [];
+  for (const project of context.projectRepo.list()) {
+    let workflows: Workflow[];
+    try {
+      const homeDb = getExistingProjectDb(project.id);
+      if (!homeDb) continue;
+      workflows = new WorkflowRepository(homeDb).listAll();
+    } catch (error) {
+      workflowEngineReporter.report(error, { tags: { stage: 'view_list_all' } });
+      continue;
+    }
+    for (const workflow of workflows) {
+      const { summary, projectIds } = summarize(context, project.id, workflow);
+      entries.push({ homeProjectId: project.id, projectIds, summary });
+    }
+  }
+  return entries;
+}
+
+/** The home first, then each other project a task is on, in the order first seen. */
+function spannedProjects(homeProjectId: string, taskProjectIds: Iterable<string>): string[] {
+  const projectIds = [homeProjectId];
+  for (const projectId of taskProjectIds) {
+    if (!projectIds.includes(projectId)) projectIds.push(projectId);
+  }
+  return projectIds;
 }
 
 /**
@@ -229,11 +264,13 @@ export function listWorkflowSupersessions(homeProjectId: string): WorkflowSupers
   return homeDb ? new WorkflowRepository(homeDb).listSupersessions() : [];
 }
 
-function summarize(context: IpcContext, homeProjectId: string, workflow: Workflow): WorkflowSummary {
+function summarize(context: IpcContext, homeProjectId: string, workflow: Workflow): { summary: WorkflowSummary; projectIds: string[] } {
   if (workflow.state === 'draft') {
-    return {
+    const draftTasks = workflow.draft?.tasks ?? [];
+    const projectIds = spannedProjects(homeProjectId, draftTasks.map((planned) => planned.project_id ?? homeProjectId));
+    return { projectIds, summary: {
       workflow,
-      taskCount: workflow.draft?.tasks.length ?? 0,
+      taskCount: draftTasks.length,
       doneCount: 0,
       inProgressCount: 0,
       queuedCount: 0,
@@ -243,9 +280,10 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
       agent: workflowAgentSummary(context, workflow.id),
       stalledTasks: [],
       hiddenBoards: [],
-    };
+    } };
   }
   const { tasks: created, unreadProjectIds, hiddenTasks } = readWorkflowTasks(context, homeProjectId, workflow.id);
+  const projectIds = spannedProjects(homeProjectId, created.map(({ projectId }) => projectId));
   // Each board's columns, read once: every task on it asks for them, twice for one in To Do.
   const lanesByProject = new Map<string, Swimlane[]>();
   const lanesOf = (projectId: string): Swimlane[] => {
@@ -300,7 +338,7 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
       boardTasks[task.id] = { waitingFor, hasLinks: linked.has(task.id), stallReason };
     }
   }
-  return {
+  return { projectIds, summary: {
     workflow,
     taskCount: places.size,
     doneCount,
@@ -312,7 +350,7 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
     agent: workflowAgentSummary(context, workflow.id),
     stalledTasks,
     hiddenBoards: hiddenBoardsOf(hiddenTasks),
-  };
+  } };
 }
 
 // ---------------------------------------------------------------------------

@@ -13,10 +13,12 @@ import controlStopWorkingSvg from '@kangentic/branding/assets/activity/control-s
 import terminalIdleSvg from '@kangentic/branding/assets/activity/terminal-idle.svg?raw';
 import terminalNewSvg from '@kangentic/branding/assets/activity/terminal-new.svg?raw';
 import terminalWorkingSvg from '@kangentic/branding/assets/activity/terminal-working.svg?raw';
+import workflowIdleSvg from '@kangentic/branding/assets/activity/workflow-idle.svg?raw';
+import workflowWorkingSvg from '@kangentic/branding/assets/activity/workflow-working.svg?raw';
 
 /**
  * The activity marks, owned upstream in `@kangentic/branding` (`assets/activity/`) and shared
- * with the website and the mobile app. Twelve marks over eight silhouettes (`activity.json` counts
+ * with the website and the mobile app. Fourteen marks over nine silhouettes (`activity.json` counts
  * `control-pause` and `control-stop` separately) on one 24 grid at stroke 2, `currentColor` only.
  *
  * An agent waiting on the user wears one of four amber marks, told apart by shape: the
@@ -80,6 +82,8 @@ export const ACTIVITY_MARK_NAMES = [
   'control-pause-working',
   'control-stop-idle',
   'control-stop-working',
+  'workflow-idle',
+  'workflow-working',
 ] as const;
 
 export type ActivityMarkName = (typeof ACTIVITY_MARK_NAMES)[number];
@@ -97,6 +101,8 @@ const RAW_MARKS: Record<ActivityMarkName, string> = {
   'control-pause-working': controlPauseWorkingSvg,
   'control-stop-idle': controlStopIdleSvg,
   'control-stop-working': controlStopWorkingSvg,
+  'workflow-idle': workflowIdleSvg,
+  'workflow-working': workflowWorkingSvg,
 };
 
 interface ActivityMarkMeta {
