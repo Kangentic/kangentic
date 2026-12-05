@@ -25,6 +25,10 @@ msgstr ""
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
 msgstr ""
 
+#: src/shared/workflow-refusals.ts
+msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
+msgstr ""
+
 #: src/shared/workflow-waiting.ts
 #, fuzzy
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
@@ -129,21 +133,6 @@ msgstr "{method} an {host}"
 #, fuzzy
 msgid "{state, select, open {PR {number} open} draft {PR {number} draft} merged {PR {number} merged} closed {PR {number} closed} other {PR {number} {state}}}"
 msgstr "{state, select, open {PR {number} offen} draft {PR {number} Entwurf} merged {PR {number} gemergt} closed {PR {number} geschlossen} other {PR {number} {state}}}"
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "{value, select, automatic {Automatic} other {Manual}}, from {boardName}'s {columnName} column."
-msgstr "{value, select, automatic {Automatisch, aus der Spalte {columnName} von {boardName}.} other {Manuell, aus der Spalte {columnName} von {boardName}.}}"
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task ({boardName}'s {columnName} column is {columnValue, select, automatic {Automatic} other {Manual}}), but {waitingAgentName}'s plans still wait for you."
-msgstr "{value, select, automatic {Automatisch} other {Manuell}}, für diese Aufgabe festgelegt (die Spalte {columnName} von {boardName} ist {columnValue, select, automatic {automatisch} other {manuell}}), aber die Pläne von {waitingAgentName} warten weiterhin auf Sie."
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task ({boardName}'s {columnName} column is {columnValue, select, automatic {Automatic} other {Manual}})."
-msgstr "{value, select, automatic {Automatisch} other {Manuell}}, für diese Aufgabe festgelegt (die Spalte {columnName} von {boardName} ist {columnValue, select, automatic {automatisch} other {manuell}})."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -479,6 +468,10 @@ msgstr "Auf Board suchen"
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Fokussiert die Board-Suche oder öffnet die Schnellsuche, wenn das Board nicht angezeigt wird."
 
+#: src/shared/workflow-refusals.ts
+msgid "Follows {columnName}. A task has one plan approval."
+msgstr ""
+
 #: src/shared/automation-describe.ts
 #, fuzzy
 msgid "for label {labels}"
@@ -562,6 +555,10 @@ msgstr "Intel-Macs"
 msgid "Interrupt (cancel)"
 msgstr "Unterbrechen (abbrechen)"
 
+#: src/shared/workflow-refusals.ts
+msgid "It has passed {columnName}, so it can no longer change."
+msgstr ""
+
 #: src/shared/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
@@ -589,6 +586,10 @@ msgstr "Springt zur nächsten Änderung im Diff. Nach der letzten Änderung eine
 #, fuzzy
 msgid "Jump to the previous change in the diff. Before a file's first change, continues into the previous file."
 msgstr "Springt zur vorherigen Änderung im Diff. Vor der ersten Änderung einer Datei geht es in der vorherigen Datei weiter."
+
+#: src/shared/plan-approval.ts
+msgid "Kangentic approves the plan, and the card moves on."
+msgstr ""
 
 #: src/shared/plan-approval.ts
 #, fuzzy
@@ -633,11 +634,6 @@ msgstr "Link"
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Pfad zum Haupt-Checkout des Projekts. Immer das Basis-Repository, auch wenn die Aufgabe einen Worktree hat."
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "Manual, because Kangentic can't approve {agentName}'s plans."
-msgstr "Manuell, da Kangentic Pläne von {agentName} nicht genehmigen kann."
 
 #: src/shared/final-line-match.ts
 #, fuzzy
@@ -1697,6 +1693,10 @@ msgstr "Markierten Beschreibungstext als fetten Markdown-Text formatieren. Fest.
 #, fuzzy
 msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "Markierten Beschreibungstext als kursiven Markdown-Text formatieren. Fest."
+
+#: src/shared/plan-approval.ts
+msgid "You approve the plan. Approving moves the card on."
+msgstr ""
 
 #: src/shared/relay.ts
 #, fuzzy

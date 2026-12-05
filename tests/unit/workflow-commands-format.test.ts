@@ -258,14 +258,21 @@ describe('formatWorkflow: which board a task is on', () => {
       const view = service.readWorkflow(context, 'home', workflow.id);
 
       const line = lineOf(formatWorkflow(view), 'Budgets API');
-      expect(line).toContain('Waits for the user in: Code Review (only a person moves a card out of it), Testing (asked).');
+      // Planning is a Manual plan step (#1352): a person approves its plan, so it is a Wait too.
+      expect(line).toContain('Waits for the user in: Planning (plan approval), Code Review (only a person moves a card out of it), Testing (asked).');
       expect(line).toContain('wait ["Testing"]');
+      // The reply's plan approval clause already names a Manual task, so its Wait clause leaves the plan step out.
       expect(describeWaitsForReply(view.tasks, true, ['Code Review'])).toBe(
         'Waits: [api] in Code Review (only a person moves a card out of it). [api] in Testing (asked). Code Review always waits: only a person moves a card out of it.',
       );
     });
 
-    it('says nothing about Wait when no column waits', () => {
+    it('says nothing about Wait when no column waits, an Automatic plan step included', () => {
+      for (const db of harness.dbs.values()) {
+        const repository = new SwimlaneRepository(db as Database.Database);
+        const planning = repository.list().find((lane) => lane.name === 'Planning')!;
+        repository.update({ id: planning.id, plan_approval: 'automatic' });
+      }
       const workflow = planAcrossBoards(service, context);
       const view = service.readWorkflow(context, 'home', workflow.id);
       expect(formatWorkflow(view)).not.toContain('Waits for the user');

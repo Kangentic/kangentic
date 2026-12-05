@@ -1,6 +1,6 @@
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import type { PlanApproval, TaskPlanApproval } from './types';
+import type { PlanApproval, TaskPlanApproval, WorkflowStepPlan } from './types';
 
 /**
  * Which plan approval a workflow task gets, shared by main (the decision each
@@ -96,32 +96,35 @@ function stillWaits(view: TaskPlanApproval): string {
 /**
  * The renderer's sentences, each a whole message: the parts the agent-facing
  * sentence below is built from (`label`, `cannotApprove`, `decidingColumn`)
- * cannot be translated one by one. Automatic and Manual are an ICU select on
- * the stored value.
+ * cannot be translated one by one.
  */
 const TIPS = {
   cannotApprovePlans: msg({ message: "Kangentic can't approve {agentName}'s plans, so they wait for you." }),
-  manualBecauseCannot: msg({ message: "Manual, because Kangentic can't approve {agentName}'s plans." }),
-  setForTask: msg({ message: "{value, select, automatic {Automatic} other {Manual}}, set for this task ({boardName}'s {columnName} column is {columnValue, select, automatic {Automatic} other {Manual}})." }),
-  setForTaskStillWaits: msg({ message: "{value, select, automatic {Automatic} other {Manual}}, set for this task ({boardName}'s {columnName} column is {columnValue, select, automatic {Automatic} other {Manual}}), but {waitingAgentName}'s plans still wait for you." }),
-  fromColumn: msg({ message: "{value, select, automatic {Automatic} other {Manual}}, from {boardName}'s {columnName} column." }),
 };
+
+const PLAN_STEP_TIPS = {
+  automatic: msg`Kangentic approves the plan, and the card moves on.`,
+  manual: msg`You approve the plan. Approving moves the card on.`,
+};
+
+/** The tip on a plan step's Wait while it can change (#1352): what its plan approval does. Resolve it where it shows. */
+export function planStepWaitTip(value: PlanApproval): MessageDescriptor {
+  return PLAN_STEP_TIPS[value];
+}
+
+/**
+ * Whether a plan step waits for a person to approve the plan (#1352): the
+ * task's plan approval is Manual, or Kangentic cannot approve the step's
+ * agent's plans. A Board Wait waits whatever this says. Main's Wait line and
+ * the inspector's checkbox both read it.
+ */
+export function planStepWaitsForPerson(plan: WorkflowStepPlan, value: PlanApproval): boolean {
+  return value === 'manual' || !plan.canApprove;
+}
 
 /** The reason Automatic is off for an agent Kangentic cannot approve plans for, on every surface that offers it. Resolve it where it shows. */
 export function agentCannotApprovePlans(agentName: string): MessageDescriptor {
   return { ...TIPS.cannotApprovePlans, values: { agentName } };
-}
-
-/** The inspector's tip on the lit option: what happens and where it comes from, in one sentence. Resolve it where it shows. */
-export function taskPlanApprovalTip(view: TaskPlanApproval): MessageDescriptor {
-  if (!view.canApprove && view.agentName) return { ...TIPS.manualBecauseCannot, values: { agentName: view.agentName } };
-  const values = { value: view.value, columnValue: view.columnValue, boardName: view.column.boardName, columnName: view.column.name };
-  if (view.set !== null) {
-    return view.value === 'automatic' && view.waitingAgentName
-      ? { ...TIPS.setForTaskStillWaits, values: { ...values, waitingAgentName: view.waitingAgentName } }
-      : { ...TIPS.setForTask, values };
-  }
-  return { ...TIPS.fromColumn, values };
 }
 
 /**

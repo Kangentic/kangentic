@@ -27,7 +27,8 @@ src/renderer/components/workflows/
   WorkflowCanvasCard.tsx   # the board's card body under the workflow strip, as tall as its content
   canvas-card-heights.ts   # each card's measured height for the layout; an estimate until measured
   canvas-arrange.ts        # what Auto layout moved, so those cards slide and their links hide meanwhile
-  WorkflowInspector.tsx    # run order, a task's plan approval, route rail with Run and Wait, links, Add blocker, footer (canvas and task detail)
+  WorkflowInspector.tsx    # run order, route rail with Run and Wait (a plan step's Wait is its plan approval), links, Add blocker, footer (canvas and task detail)
+  plan-step-wait.ts        # what a plan step's Wait shows, why it locks, and which plan step sets the task's one value
   WorkflowCardMenu.tsx     # the board's TaskContextMenu with Open on board
   TaskWorkflowPanel.tsx    # task detail's workflow panel: the inspector for the task's own workflow
   WorkflowPicker.tsx       # the header's picker, and the workflow state chip
@@ -58,11 +59,13 @@ src/renderer/utils/
   workflow by home project and id (`setRouteIn`, `setWaitIn`, `setLinkIn`, `removeTaskIn`), so task
   detail acts on the task's own workflow whatever the view shows. A reload keeps unchanged objects
   (`shareUnchanged`, `shareSummaries`), so a move re-renders only the cards it changed.
-- **The inspector's route has a Run column and a Wait column** (#1333). A header row under the
-  Route heading labels them "Run" and "Wait", each with an `InfoTip` ("Off skips this column." and
-  "When its agent is done, the card waits for you."). Each route step row has its Run switch and,
+- **The inspector's route has a Run column and a Wait column** (#1333). One header row
+  (`workflow-route-columns`) carries the section's ROUTE heading on its left
+  (`workflow-route-heading`; #1352 moved it there, so the section has no heading line of its own)
+  and labels the two columns "Run" and "Wait" on its right, each with an `InfoTip` ("Off skips
+  this column." and "When its agent is done, the card waits for you."). Each route step row has its Run switch and,
   24px to its right, a Wait checkbox (`workflow-route-wait-<swimlaneId>`, with `data-wait` set to
-  `asked`, `board` or `none`). The To Do and Done rows have no checkbox: a card waits in To Do
+  `asked`, `board`, `plan` for a checked plan step, or `none`; `waitMarker`, `plan-step-wait.ts`). The To Do and Done rows have no checkbox: a card waits in To Do
   until it starts, and Done ends it. The checkbox reads `WorkflowRouteStep.wait`
   (`'asked' | 'board' | null`), which `routeSteps` and `plannedRouteSteps`
   (`src/shared/workflow-route.ts`) fill only when they are given waits; the board card and the
@@ -76,7 +79,25 @@ src/renderer/utils/
   (`requireWorkflowAgentIdle`), and `setViewWait` (`workflow-view-service.ts`) edits the plan of
   a workflow not started or goes through `setTaskWaitsByIds` for a started one. A refusal shows the
   toast "Couldn't change where the task waits". Turning Run off clears that step's Wait, since a
-  route change keeps only the waits still on the route. A step name the row cuts short has a
+  route change keeps only the waits still on the route.
+- **A plan step's Wait is the task's plan approval** (#1352). Main stamps `WorkflowRouteStep.plan`
+  (`{ canApprove, agentName }`) on every column of the task's track that runs in plan mode once
+  its Board Profile is folded in, skipped ones included (`readTaskPlan` and
+  `readPlannedTaskPlan`, `workflow-plan-approval.ts`, which read the task's plan approval in the
+  same pass), and never reports an Asked Wait there.
+  The checkbox (`data-plan-step="true"`) is checked for Manual and clear for Automatic, with the
+  tips "You approve the plan. Approving moves the card on." and "Kangentic approves the plan, and
+  the card moves on." A click calls `onSetTaskPlanApproval` with the value through
+  `normalizeTaskPlanApproval`, never `setWait`. A task has one value, so the first plan step on
+  the route that it has not passed, that is no Board Wait and whose agent can approve plans sets
+  it (`controllingPlanStep`, `plan-step-wait.ts`). Every other plan step shows the same value
+  locked with "Follows {column}. A task has one plan approval." In order, a skipped plan step is
+  clear and locked with the Run reason, a Board Wait one checked and locked with the board's, one
+  whose agent cannot approve plans checked and locked with "Kangentic can't approve {agent}'s
+  plans, so they wait for you.", and a passed one locked with "It has passed {column}, so it can no
+  longer change." Run off therefore adds no row and moves nothing below. There is no Plan
+  approval section above the route any more, in the inspector or in task detail's panel.
+- A step name the row cuts short has a
   Tooltip with the full name. When the workflow spans boards, the board name (a Folder icon,
   `workflow-route-board`) sits on a line above the task's title in the inspector header, and above
   the workflow row in task detail's Workflow panel.

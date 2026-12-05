@@ -25,6 +25,10 @@ msgstr ""
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
 msgstr ""
 
+#: src/shared/workflow-refusals.ts
+msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
+msgstr ""
+
 #: src/shared/workflow-waiting.ts
 #, fuzzy
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
@@ -129,21 +133,6 @@ msgstr "{host} への {method}"
 #, fuzzy
 msgid "{state, select, open {PR {number} open} draft {PR {number} draft} merged {PR {number} merged} closed {PR {number} closed} other {PR {number} {state}}}"
 msgstr "{state, select, open {PR {number} オープン} draft {PR {number} ドラフト} merged {PR {number} マージ済み} closed {PR {number} クローズ済み} other {PR {number} {state}}}"
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "{value, select, automatic {Automatic} other {Manual}}, from {boardName}'s {columnName} column."
-msgstr "{value, select, automatic {自動（{boardName} の {columnName} 列の設定）。} other {手動（{boardName} の {columnName} 列の設定）。}}"
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task ({boardName}'s {columnName} column is {columnValue, select, automatic {Automatic} other {Manual}}), but {waitingAgentName}'s plans still wait for you."
-msgstr "{value, select, automatic {自動} other {手動}}、このタスクで設定されています（{boardName} の {columnName} 列は{columnValue, select, automatic {自動} other {手動}}）が、{waitingAgentName} の計画はまだあなたを待っています。"
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task ({boardName}'s {columnName} column is {columnValue, select, automatic {Automatic} other {Manual}})."
-msgstr "{value, select, automatic {自動} other {手動}}、このタスクで設定されています（{boardName} の {columnName} 列は{columnValue, select, automatic {自動} other {手動}}）。"
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -479,6 +468,10 @@ msgstr "ボード内を検索"
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "ボードの検索にフォーカスします。ボード以外ではクイック検索を開きます。"
 
+#: src/shared/workflow-refusals.ts
+msgid "Follows {columnName}. A task has one plan approval."
+msgstr ""
+
 #: src/shared/automation-describe.ts
 #, fuzzy
 msgid "for label {labels}"
@@ -562,6 +555,10 @@ msgstr "Intel Mac"
 msgid "Interrupt (cancel)"
 msgstr "中断 (キャンセル)"
 
+#: src/shared/workflow-refusals.ts
+msgid "It has passed {columnName}, so it can no longer change."
+msgstr ""
+
 #: src/shared/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
@@ -589,6 +586,10 @@ msgstr "差分の次の変更箇所に移動します。ファイルの最後の
 #, fuzzy
 msgid "Jump to the previous change in the diff. Before a file's first change, continues into the previous file."
 msgstr "差分の前の変更箇所に移動します。ファイルの最初の変更箇所より前では、前のファイルに戻ります。"
+
+#: src/shared/plan-approval.ts
+msgid "Kangentic approves the plan, and the card moves on."
+msgstr ""
 
 #: src/shared/plan-approval.ts
 #, fuzzy
@@ -633,11 +634,6 @@ msgstr "リンク"
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "メインプロジェクトのチェックアウトパス。タスクにワークツリーがある場合も、常にベースリポジトリです。"
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "Manual, because Kangentic can't approve {agentName}'s plans."
-msgstr "手動（Kangentic は {agentName} のプランを承認できないため）。"
 
 #: src/shared/final-line-match.ts
 #, fuzzy
@@ -1697,6 +1693,10 @@ msgstr "選択した説明テキストを Markdown の太字で囲みます。�
 #, fuzzy
 msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "選択した説明テキストを Markdown の斜体で囲みます。変更不可。"
+
+#: src/shared/plan-approval.ts
+msgid "You approve the plan. Approving moves the card on."
+msgstr ""
 
 #: src/shared/relay.ts
 #, fuzzy

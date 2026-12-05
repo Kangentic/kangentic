@@ -23,6 +23,10 @@ msgstr ""
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
 msgstr ""
 
+#: src/shared/workflow-refusals.ts
+msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
+msgstr ""
+
 #: src/shared/workflow-waiting.ts
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
 msgstr "{count, plural, other {受阻於 # 個任務...}}"
@@ -109,18 +113,6 @@ msgstr "{method} 至 {host}"
 #: src/shared/knowledge-graph-task-fields.ts
 msgid "{state, select, open {PR {number} open} draft {PR {number} draft} merged {PR {number} merged} closed {PR {number} closed} other {PR {number} {state}}}"
 msgstr "{state, select, open {PR {number} 開啟中} draft {PR {number} 草稿} merged {PR {number} 已合併} closed {PR {number} 已關閉} other {PR {number} {state}}}"
-
-#: src/shared/plan-approval.ts
-msgid "{value, select, automatic {Automatic} other {Manual}}, from {boardName}'s {columnName} column."
-msgstr "{value, select, automatic {自動} other {手動}}，來自 {boardName} 的 {columnName} 欄。"
-
-#: src/shared/plan-approval.ts
-msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task ({boardName}'s {columnName} column is {columnValue, select, automatic {Automatic} other {Manual}}), but {waitingAgentName}'s plans still wait for you."
-msgstr "{value, select, automatic {自動} other {手動}}，已為此任務設定（{boardName} 的 {columnName} 欄為 {columnValue, select, automatic {自動} other {手動}}），但 {waitingAgentName} 的計畫仍需由你處理。"
-
-#: src/shared/plan-approval.ts
-msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task ({boardName}'s {columnName} column is {columnValue, select, automatic {Automatic} other {Manual}})."
-msgstr "{value, select, automatic {自動} other {手動}}，已為此任務設定（{boardName} 的 {columnName} 欄為 {columnValue, select, automatic {自動} other {手動}}）。"
 
 #: src/shared/workflow-refusals.ts
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
@@ -393,6 +385,10 @@ msgstr "在看板上尋找"
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "將焦點移至看板搜尋；若不在看板上，則開啟快速尋找。"
 
+#: src/shared/workflow-refusals.ts
+msgid "Follows {columnName}. A task has one plan approval."
+msgstr ""
+
 #: src/shared/automation-describe.ts
 msgid "for label {labels}"
 msgstr "標籤為 {labels}"
@@ -465,6 +461,10 @@ msgstr "Intel Mac"
 msgid "Interrupt (cancel)"
 msgstr "中斷（取消）"
 
+#: src/shared/workflow-refusals.ts
+msgid "It has passed {columnName}, so it can no longer change."
+msgstr ""
+
 #: src/shared/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Italian"
@@ -487,6 +487,10 @@ msgstr "跳至差異中的下一個變更。超過檔案的最後一個變更後
 #: src/shared/keybindings.ts
 msgid "Jump to the previous change in the diff. Before a file's first change, continues into the previous file."
 msgstr "跳至差異中的上一個變更。在檔案的第一個變更之前，會繼續跳到上一個檔案。"
+
+#: src/shared/plan-approval.ts
+msgid "Kangentic approves the plan, and the card moves on."
+msgstr ""
 
 #: src/shared/plan-approval.ts
 msgid "Kangentic can't approve {agentName}'s plans, so they wait for you."
@@ -523,10 +527,6 @@ msgstr "連結"
 #: src/shared/task-template-vars.ts
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "主要專案簽出路徑。一律為基礎存放庫，即使任務有工作樹也一樣。"
-
-#: src/shared/plan-approval.ts
-msgid "Manual, because Kangentic can't approve {agentName}'s plans."
-msgstr "手動，因為 Kangentic 無法核准 {agentName} 的計畫。"
 
 #: src/shared/final-line-match.ts
 msgid "Matching a message runs on agent turn end only."
@@ -1398,6 +1398,10 @@ msgstr "將選取的描述文字套用 Markdown 粗體。此快速鍵固定，�
 #: src/shared/keybindings.ts
 msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "將選取的描述文字套用 Markdown 斜體。此快速鍵固定，無法重新繫結。"
+
+#: src/shared/plan-approval.ts
+msgid "You approve the plan. Approving moves the card on."
+msgstr ""
 
 #: src/shared/relay.ts
 msgid "Your phone will refuse to pair with a relay that is not using TLS. Use wss://, or ws:// only for localhost, 127.0.0.1, or [::1]."

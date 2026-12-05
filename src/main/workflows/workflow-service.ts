@@ -19,6 +19,7 @@ import type {
   WorkflowPauseReport,
   WorkflowReopenedTask,
   WorkflowResumeReport,
+  WorkflowStepPlan,
   WorkflowTaskRunSettings,
 } from '../../shared/types';
 import { isTaskPaused, resumeBlockReasonForTask } from '../../shared/session-resume-eligibility';
@@ -68,14 +69,26 @@ import { resolveProjectContext } from '../ipc/helpers/project-repos';
 import { announceTaskBoardChange } from '../ipc/helpers/task-write-announce';
 import { WorkflowRequestError, requireStarted, requireWorkflow } from './workflow-requests';
 import { setTaskPlanApproval } from './workflow-task-plan-approval';
-import { askedWaits, boardWaitReader, type BoardWaitReader, refuseWaitIds, resolveWaitNames, waitsOnRoute } from './workflow-wait';
+import {
+  askedWaits,
+  boardWaitReader,
+  type BoardWaitReader,
+  refuseWaitIds,
+  resolveWaitNames,
+  splitPlanStepWaits,
+  waitsOnRoute,
+} from './workflow-wait';
 import {
   adoptLegacyPlanApproval,
+  readPlannedPlanStepIds,
+  readPlannedTaskPlan,
   readPlannedTaskPlanApproval,
+  readTaskPlan,
   readTaskPlanApproval,
+  readTaskPlanStepIds,
   type PlannedPlanSource,
 } from '../plan-approval/workflow-plan-approval';
-import { normalizeTaskPlanApproval } from '../../shared/plan-approval';
+import { normalizeTaskPlanApproval, planStepWaitsForPerson } from '../../shared/plan-approval';
 
 /**
  * The operations on a workflow: everything an agent (over MCP) or the
@@ -123,6 +136,8 @@ export interface WorkflowTaskView {
   wait: string[];
   /** Its route's Board Waits, by column name: columns whose own rows make the card always wait there. */
   boardWait: string[];
+  /** Its route's plan steps where the card waits for a person to approve the plan (#1352), by column name. */
+  planWait: string[];
   /** Keys of the tasks it waits for. */
   waitsFor: string[];
   /** How it runs: the planned task's settings before Start, the task row's after. */
@@ -285,6 +300,7 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
         const takenInColumn = lanes.find((lane) => lane.id === takenIn.swimlane_id)?.name ?? 'its column';
         column = `${takenInColumn} (#${takenIn.display_id}, taken in at Start)`;
       } else if (planned.existing_task_id) column = 'an unknown column (taken in at Start)';
+      const { planApproval, planSteps } = readPlannedTaskPlan(context, homeProjectId, planned, workflow.plan_approval, lanes);
       return {
         key: planned.key,
         taskId: planned.existing_task_id,
@@ -295,12 +311,12 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
         column,
         place: 'planned',
         route: routeColumns(lanes, routeOfDraft(planned)).map((lane) => lane.name),
-        ...waitNamesOf(readBoard, projectId, lanes, routeOfDraft(planned), planned.wait_swimlane_ids),
+        ...waitNamesOf(readBoard, projectId, lanes, routeOfDraft(planned), planned.wait_swimlane_ids, planSteps, planApproval),
         waitsFor: draft.links.filter((link) => link.blocked === planned.key).map((link) => link.blocker),
         runSettings: runSettingsOf(planned),
         profileName: profileNameOn(context, projectId, planned.profile_id),
         stalled: null,
-        planApproval: readPlannedTaskPlanApproval(context, homeProjectId, planned, workflow.plan_approval, lanes),
+        planApproval,
         ownPlanApproval: planned.plan_approval ?? workflow.plan_approval,
       };
     });
@@ -330,6 +346,7 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
     const lanes = safeLanes(projectId);
     const lane = lanes.find((candidate) => candidate.id === task.swimlane_id);
     const place = task.archived_at || lane?.role === 'done' ? 'done' : lane?.role === 'todo' ? 'todo' : 'working';
+    const { planApproval, planSteps } = readTaskPlan(context, projectId, task, workflow.plan_approval, lanes);
     return {
       key: `#${task.display_id}`,
       taskId: task.id,
@@ -340,12 +357,12 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
       column: lane?.name ?? 'an unknown column',
       place,
       route: routeColumns(lanes, task).map((candidate) => candidate.name),
-      ...waitNamesOf(readBoard, projectId, lanes, task, task.wait_swimlane_ids),
+      ...waitNamesOf(readBoard, projectId, lanes, task, task.wait_swimlane_ids, planSteps, planApproval),
       waitsFor: links.filter((link) => link.blocked_task_id === task.id).flatMap(blockerKeys),
       runSettings: runSettingsOf(task),
       profileName: profileNameOn(context, projectId, task.profile_id),
       stalled: place === 'done' ? null : stallOf(projectId, task),
-      planApproval: readTaskPlanApproval(context, projectId, task, workflow.plan_approval, lanes),
+      planApproval,
       ownPlanApproval: task.plan_approval ?? workflow.plan_approval,
     };
   });
@@ -401,20 +418,33 @@ function profileNameOn(context: IpcContext, projectId: string, profileId: string
   return boardProfilesOf(context, projectId).find((profile) => profile.id === profileId)?.name ?? null;
 }
 
-/** A task's Asked Waits and its route's Board Waits, as column names in route order. */
+/**
+ * A task's Asked Waits, its route's Board Waits, and its plan steps that wait
+ * for a person to approve the plan, as column names in route order. A plan
+ * step's Wait is its plan approval (#1352), so it is never an Asked Wait.
+ */
 function waitNamesOf(
   readBoard: BoardWaitReader,
   projectId: string,
   lanes: Swimlane[],
   route: RouteFields,
   waitIds: readonly string[],
-): { wait: string[]; boardWait: string[] } {
+  planSteps: ReadonlyMap<string, WorkflowStepPlan>,
+  planApproval: TaskPlanApproval | null,
+): { wait: string[]; boardWait: string[]; planWait: string[] } {
   const onRoute = routeColumns(lanes, route);
   const asked = new Set(waitsOnRoute(lanes, route, waitIds));
   const board = readBoard(projectId, lanes, route);
+  // A route with a plan step always has a plan approval; the inspector reads a missing one as Manual too.
+  const value = planApproval?.value ?? 'manual';
+  const planWaits = (laneId: string): boolean => {
+    const plan = planSteps.get(laneId);
+    return plan !== undefined && planStepWaitsForPerson(plan, value);
+  };
   return {
-    wait: onRoute.filter((lane) => asked.has(lane.id) && !board.has(lane.id)).map((lane) => lane.name),
+    wait: onRoute.filter((lane) => asked.has(lane.id) && !board.has(lane.id) && !planSteps.has(lane.id)).map((lane) => lane.name),
     boardWait: onRoute.filter((lane) => board.has(lane.id)).map((lane) => lane.name),
+    planWait: onRoute.filter((lane) => !board.has(lane.id) && planWaits(lane.id)).map((lane) => lane.name),
   };
 }
 
@@ -825,7 +855,7 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
     }
 
     const plannedRoute = { route_start_swimlane_id: routeStart, route_last_swimlane_id: routeLast, skipped_swimlane_ids: skipped };
-    const waits = askedWaits(projectId, lanes, plannedRoute, resolveWaitNames(lanes, plannedRoute, entry.wait ?? [], `"${key}"`, `${label}: `), readBoard);
+    const namedWaits = resolveWaitNames(lanes, plannedRoute, entry.wait ?? [], `"${key}"`, `${label}: `);
 
     const runSettings = resolvePlannedRunSettings(context, projectId, entry, `${label}: `);
     // A task taken in keeps the settings it has on its board; Start only adds it to the workflow.
@@ -844,6 +874,9 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
       profile_id: runSettings.profile_id,
       agent_override: runSettings.agent_override,
     };
+    // A plan step named in wait is manual plan approval, not an Asked Wait (#1352).
+    const split = splitPlanStepWaits(lanes, namedWaits, readPlannedPlanStepIds(context, homeProjectId, source, lanes), entry.planApproval ?? null, `${label}: `);
+    const waits = askedWaits(projectId, lanes, plannedRoute, split.waits, readBoard);
     return {
       ...source,
       title: entry.title.trim(),
@@ -857,7 +890,7 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
       // The columns' own value is stored as nothing, so the task keeps following
       // them. A route with no plan column keeps the value as given: it decides
       // nothing until the route gains one.
-      plan_approval: plannedPlanApproval(context, homeProjectId, source, entry.planApproval ?? null, lanes),
+      plan_approval: plannedPlanApproval(context, homeProjectId, source, split.planApproval, lanes),
       ...runSettings,
     };
   });
@@ -1652,8 +1685,40 @@ export function setTaskRoute(
       ? resolved.task.skipped_swimlane_ids
       : [...new Set(input.skip.map((name) => routeColumnId(lanes, name, 'skip', label)!).filter(Boolean))],
   };
-  const waits = input.wait === undefined || input.wait === null ? undefined : resolveWaitNames(lanes, next, input.wait, label, '');
-  return applyTaskRoute(context, homeProjectId, workflowId, resolved, next, waits);
+  const named = input.wait === undefined || input.wait === null ? undefined : resolveWaitNames(lanes, next, input.wait, label, '');
+  if (named === undefined) return applyTaskRoute(context, homeProjectId, workflowId, resolved, next);
+  return applyStartedWaits(context, homeProjectId, workflowId, workflow, resolved, next, named);
+}
+
+/**
+ * A started task's route with its checked wait list, plan steps taken out
+ * (`splitPlanStepWaits`): a plan step named there sets Manual plan approval
+ * after the route is written, unless the task already has it. Refused before
+ * anything is written when the plan approval can no longer change.
+ */
+function applyStartedWaits(
+  context: IpcContext,
+  homeProjectId: string,
+  workflowId: string,
+  workflow: Workflow,
+  resolved: ResolvedWorkflowTask,
+  route: Pick<Task, 'route_start_swimlane_id' | 'route_last_swimlane_id' | 'skipped_swimlane_ids'>,
+  waitIds: string[],
+): Task {
+  const label = `#${resolved.task.display_id}`;
+  const routed = { ...resolved.task, ...route };
+  const split = splitPlanStepWaits(resolved.lanes, waitIds, readTaskPlanStepIds(context, resolved.projectId, routed, resolved.lanes), null, '');
+  let setManual = false;
+  if (split.namesPlanStep) {
+    const view = readTaskPlanApproval(context, resolved.projectId, resolved.task, workflow.plan_approval, resolved.lanes);
+    if (view?.value !== 'manual') {
+      if (placeOf(resolved) === 'done') throw new WorkflowRequestError(WORKFLOW_REFUSALS.planDone(label));
+      if (view?.passed) throw new WorkflowRequestError(WORKFLOW_REFUSALS.planPassed(label, view.column.name));
+      setManual = true;
+    }
+  }
+  const task = applyTaskRoute(context, homeProjectId, workflowId, resolved, route, split.waits);
+  return setManual ? setTaskPlanApproval(context, homeProjectId, workflowId, { taskId: task.id, projectId: resolved.projectId }, 'manual') : task;
 }
 
 /** A started task's Asked Waits, by swimlane ids (the Workflows view). Same rules as `setTaskRoute`'s `wait`. */
@@ -1668,7 +1733,7 @@ export function setTaskWaitsByIds(
   const resolved = resolveWorkflowTask(context, homeProjectId, workflow, input.taskId, input.projectId);
   const waits = [...new Set(input.waits)];
   refuseWaitIds(resolved.lanes, resolved.task, waits, `#${resolved.task.display_id}`, '');
-  return applyTaskRoute(context, homeProjectId, workflowId, resolved, resolved.task, waits);
+  return applyStartedWaits(context, homeProjectId, workflowId, workflow, resolved, resolved.task, waits);
 }
 
 /** A started task's route, by swimlane ids (the Workflows view). Same rules as `setTaskRoute`. */
@@ -1765,15 +1830,25 @@ export function addWorkflowTask(
     skipped_swimlane_ids: (input.skip ?? []).map((name) => routeColumnId(lanes, name, 'skip', label)!).filter(Boolean),
   };
   refuseReversedRoute(lanes, route.route_start_swimlane_id, route.route_last_swimlane_id, label);
-  const waits = askedWaits(projectId, lanes, route, resolveWaitNames(lanes, route, input.wait ?? [], label, `${label}: `));
+  const namedWaits = resolveWaitNames(lanes, route, input.wait ?? [], label, `${label}: `);
   const runSettings = input.runSettings ?? resolvePlannedRunSettings(context, projectId, input, `${label}: `);
+  // A plan step named in wait is manual plan approval, not an Asked Wait (#1352).
+  const planSteps = readPlannedPlanStepIds(context, homeProjectId, {
+    key: label,
+    project_id: projectId === homeProjectId ? null : projectId,
+    ...route,
+    profile_id: runSettings.profile_id,
+    agent_override: runSettings.agent_override,
+  }, lanes);
+  const split = splitPlanStepWaits(lanes, namedWaits, planSteps, input.planApproval ?? null, `${label}: `);
+  const waits = askedWaits(projectId, lanes, route, split.waits);
   const membership = workflowMembership(context, homeProjectId, workflowId, {
     key: label,
     projectId,
     route,
     waits,
     runSettings,
-    planApproval: input.planApproval ?? null,
+    planApproval: split.planApproval,
     lanes,
   });
   // Resolve the blockers before anything is written. A board task outside the

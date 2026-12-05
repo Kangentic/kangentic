@@ -592,9 +592,12 @@ export const handleSetTaskRoute: CommandHandler = (params, context) => {
     const route = task?.route ?? [];
     const listedWait = has('wait') ? stringListParam(params, 'wait') ?? [] : [];
     const waits = task ? describeWaitsForReply([task], false, listedBoardWaits([task], [{ key: task.key, wait: listedWait }])) : '';
+    // A plan step in `wait` sets the task's plan approval (#1352), so a reply to a
+    // wait list says where it stands, as kangentic_add_workflow_task's does.
+    const planApproval = has('wait') && task?.planApproval ? ` ${taskPlanApprovalSentence(task.planApproval)}` : '';
     return {
       success: true,
-      message: `#${updated.display_id}'s route is now ${route.length > 0 ? route.join(' > ') : 'straight to Done'}.${waits ? ` ${waits}` : ''}`,
+      message: `#${updated.display_id}'s route is now ${route.length > 0 ? route.join(' > ') : 'straight to Done'}.${waits ? ` ${waits}` : ''}${planApproval}`,
     };
   } catch (error) {
     return reportWorkflowCommandFailure('set_task_route', error);

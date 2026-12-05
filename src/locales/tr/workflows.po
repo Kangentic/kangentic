@@ -169,11 +169,6 @@ msgstr "Ajan duraklatıldı"
 msgid "Another project"
 msgstr "Başka bir proje"
 
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgid "Approve this task's plans for you. Questions the agent asks still wait."
-msgstr "Bu görevin planlarını sizin yerinize onaylar. Ajanın sorduğu sorular yine bekler."
-
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
 msgid "Ask for changes"
@@ -183,12 +178,6 @@ msgstr "Değişiklik iste"
 #, fuzzy
 msgid "Auto layout"
 msgstr "Otomatik düzen"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgctxt "plan approval"
-msgid "Automatic"
-msgstr "Otomatik"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -400,12 +389,6 @@ msgstr "Yükleniyor..."
 msgid "Make this task wait for another"
 msgstr "Bu görevin başka bir görevi beklemesini sağla"
 
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgctxt "plan approval"
-msgid "Manual"
-msgstr "Manuel"
-
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
 msgid "Moved selected node {direction, select, left {left} right {right} up {up} down {down} other {}}. New position, x: {x}, y: {y}"
@@ -521,11 +504,6 @@ msgstr "{pausedTime} duraklatıldı"
 #, fuzzy
 msgid "Paused: {boards} is on a removed host"
 msgstr "Duraklatıldı: {boards} kaldırılan bir ana bilgisayarda"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgid "Plan approval"
-msgstr "Plan onayı"
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
@@ -856,8 +834,3 @@ msgstr "İş akışları"
 msgctxt "agent pane state"
 msgid "Working"
 msgstr "Çalışıyor"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgid "You approve this task's plans."
-msgstr "Bu görevin planlarını siz onaylarsınız."

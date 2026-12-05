@@ -3,21 +3,20 @@
  * shared by main (the decision each session's approver reads, the MCP tools)
  * and the Workflows inspector: the order it resolves in, the guard for an agent
  * that cannot approve plans, the normalization a write goes through, and the
- * sentences the inspector's tip and kangentic_get_workflow print.
+ * sentences a plan step's Wait tip and kangentic_get_workflow print.
  */
 import { describe, it, expect } from 'vitest';
 import {
   agentCannotApprovePlans,
   normalizeTaskPlanApproval,
+  planStepWaitTip,
   taskPlanApproval,
   taskPlanApprovalSentence,
-  taskPlanApprovalTip,
   type WorkflowPlanColumn,
 } from '../../src/shared/plan-approval';
 import { englishText } from '../../src/shared/i18n/english';
 
 /** The tips are messages; an English session shows these words. */
-const tipOf = (view: Parameters<typeof taskPlanApprovalTip>[0]) => englishText(taskPlanApprovalTip(view));
 const cannotApproveOf = (agentName: string) => englishText(agentCannotApprovePlans(agentName));
 
 function column(overrides: Partial<WorkflowPlanColumn> = {}): WorkflowPlanColumn {
@@ -82,11 +81,9 @@ describe('a route mixing plan columns whose agents can and cannot approve plans'
     });
   });
 
-  it('the tip and the sentence say that agent\'s plans still wait for the user', () => {
+  it('the sentence says that agent\'s plans still wait for the user', () => {
     const view = taskPlanApproval('automatic', mixedRoute, 'kangentic', false)!;
 
-    expect(tipOf(view))
-      .toBe('Automatic, set for this task (kangentic\'s Replan column is Manual), but Codex CLI\'s plans still wait for you.');
     expect(taskPlanApprovalSentence(view))
       .toBe('Plan approval: Automatic, set for this task (its Replan column is Manual), but Codex CLI\'s plans still wait for you.');
   });
@@ -96,7 +93,6 @@ describe('a route mixing plan columns whose agents can and cannot approve plans'
     const view = taskPlanApproval('automatic', capableRoute, 'kangentic', false)!;
 
     expect(view).toMatchObject({ value: 'automatic', canApprove: true, agentName: null, waitingAgentName: null });
-    expect(tipOf(view)).toBe('Automatic, set for this task (kangentic\'s Planning column is Manual).');
     expect(taskPlanApprovalSentence(view)).toBe('Plan approval: Automatic, set for this task (its Planning column is Manual).');
   });
 
@@ -105,11 +101,9 @@ describe('a route mixing plan columns whose agents can and cannot approve plans'
     const followsColumns = taskPlanApproval(null, mixedRoute, 'kangentic', false)!;
 
     expect(setManual).toMatchObject({ value: 'manual', set: 'manual' });
-    expect(tipOf(setManual)).toBe('Manual, set for this task (kangentic\'s Replan column is Manual).');
     expect(taskPlanApprovalSentence(setManual)).toBe('Plan approval: Manual, set for this task (its Replan column is Manual).');
 
     expect(followsColumns).toMatchObject({ value: 'manual', set: null });
-    expect(tipOf(followsColumns)).toBe('Manual, from kangentic\'s Replan column.');
     expect(taskPlanApprovalSentence(followsColumns)).toBe('Plan approval: Manual, from kangentic\'s Replan column.');
   });
 });
@@ -130,14 +124,11 @@ describe('normalizeTaskPlanApproval', () => {
 describe('the sentences', () => {
   const leftAlone = taskPlanApproval(null, [column()], 'kangentic', false)!;
   const setManual = taskPlanApproval('manual', [column()], 'kangentic', false)!;
-  const setAutomatic = taskPlanApproval('automatic', [column({ planApproval: 'manual' })], 'kangentic-mobile', false)!;
   const cannotApprove = taskPlanApproval(null, [column({ agentCanApprove: false, agentName: 'Codex CLI' })], 'kangentic', false)!;
 
-  it('the inspector\'s tip names the column a task follows, or says it was set and what the column gives', () => {
-    expect(tipOf(leftAlone)).toBe('Automatic, from kangentic\'s Planning column.');
-    expect(tipOf(setManual)).toBe('Manual, set for this task (kangentic\'s Planning column is Automatic).');
-    expect(tipOf(setAutomatic)).toBe('Automatic, set for this task (kangentic-mobile\'s Planning column is Manual).');
-    expect(tipOf(cannotApprove)).toBe('Manual, because Kangentic can\'t approve Codex CLI\'s plans.');
+  it('a plan step\'s Wait tip says what each value does (#1352)', () => {
+    expect(englishText(planStepWaitTip('automatic'))).toBe('Kangentic approves the plan, and the card moves on.');
+    expect(englishText(planStepWaitTip('manual'))).toBe('You approve the plan. Approving moves the card on.');
   });
 
   it('kangentic_get_workflow says the value and where it comes from', () => {

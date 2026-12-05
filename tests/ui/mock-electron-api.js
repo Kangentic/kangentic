@@ -7780,13 +7780,36 @@
         var onRoute = routeColumns(task, projectId).map(function (lane) { return lane.id; });
         var current = laneOf(task.swimlane_id);
         var waits = { asked: task.wait_swimlane_ids || [], board: boardWaitIdsOf(projectId) };
+        var plans = planStepsOf(task, projectId);
         return candidates(projectId).map(function (lane) {
           if (place === 'working' && current && lane.id === current.id) return step(lane, 'current', waits);
           if (onRoute.indexOf(lane.id) === -1) return step(lane, 'skipped', waits);
           if (place === 'done') return step(lane, 'done', waits);
           if (place === 'working' && current && lane.position < current.position) return step(lane, 'done', waits);
           return step(lane, 'ahead', waits);
+        }).map(function (built) {
+          // KEEP IN SYNC with withPlanSteps in src/main/workflows/workflow-view-service.ts:
+          // a plan step's Wait is the task's plan approval, never an Asked Wait (#1352).
+          var plan = plans[built.swimlaneId] || null;
+          return Object.assign(built, { plan: plan, wait: plan && built.wait === 'asked' ? null : built.wait });
         });
+      }
+      // The plan-mode columns of a task's whole track, on its route or skipped,
+      // keyed by lane id, with whether their agent can approve plans.
+      // KEEP IN SYNC with readTaskPlan's planSteps in src/main/plan-approval/workflow-plan-approval.ts.
+      // Like taskPlanApprovalOf, it folds no Board Profile.
+      function planStepsOf(task, projectId) {
+        var project = projects.find(function (candidate) { return candidate.id === projectId; });
+        var plans = {};
+        candidates(projectId).forEach(function (lane) {
+          if (lane.permission_mode !== 'plan') return;
+          var agentName = task.agent_override || lane.agent_override || (project && project.default_agent) || 'claude';
+          plans[lane.id] = {
+            canApprove: PLAN_APPROVING_AGENTS.indexOf(agentName) !== -1,
+            agentName: AGENT_DISPLAY_NAMES[agentName] || agentName,
+          };
+        });
+        return plans;
       }
 
       // A board's To Do and Done columns, as main's readWorkflowDetail reads
@@ -8506,13 +8529,29 @@
           if (!Array.isArray(swimlaneIds)) throw new Error('The columns to wait in must be a list of column ids.');
           var entry = requireEntry(projectId, workflowId);
           var ids = swimlaneIds.filter(function (id, index) { return swimlaneIds.indexOf(id) === index; });
+          // A plan step named here is Manual plan approval, never an Asked Wait (#1352).
+          // KEEP IN SYNC with splitPlanStepWaits in src/main/workflows/workflow-wait.ts.
+          function splitPlanSteps(task, board) {
+            var plans = planStepsOf(task, board);
+            return {
+              waits: ids.filter(function (id) { return !plans[id]; }),
+              namesPlanStep: ids.some(function (id) { return Boolean(plans[id]); }),
+            };
+          }
+          // The stored Manual, as storedPlanApproval normalizes it.
+          function storedManual(task, board, place) {
+            var view = taskPlanApprovalOf(entry, Object.assign({}, task, { plan_approval: null }), board, place);
+            return view && view.columnValue === 'manual' && !entry.workflow.plan_approval ? null : 'manual';
+          }
           if (entry.workflow.state === 'draft') {
             editDraft(entry, function (draft) {
               var planned = draft.tasks.find(function (task) { return task.key === key; });
               if (!planned) throw new Error('That task is no longer in the plan.');
               var board = boardOf(entry, planned);
               refuseWaits(planned, board, ids, '"' + planned.title + '"');
-              planned.wait_swimlane_ids = askedWaitsOn(planned, board, ids);
+              var plannedSplit = splitPlanSteps(planned, board);
+              planned.wait_swimlane_ids = askedWaitsOn(planned, board, plannedSplit.waits);
+              if (plannedSplit.namesPlanStep) planned.plan_approval = storedManual(planned, board, 'planned');
             });
             return;
           }
@@ -8521,7 +8560,11 @@
           if (placeOf(task) === 'done') throw new Error(label + ' is done and stays with its workflow.');
           var taskBoard = boardOf(entry, task);
           refuseWaits(task, taskBoard, ids, label);
-          var next = askedWaitsOn(task, taskBoard, ids);
+          var split = splitPlanSteps(task, taskBoard);
+          var planView = split.namesPlanStep ? taskPlanApprovalOf(entry, task, taskBoard, placeOf(task)) : null;
+          var setManual = Boolean(planView && planView.value !== 'manual');
+          if (setManual && planView.passed) throw new Error(label + ' has passed ' + planView.column.name + '. Its plan approval can no longer change.');
+          var next = askedWaitsOn(task, taskBoard, split.waits);
           var current = laneOf(task.swimlane_id);
           if (placeOf(task) === 'working' && current) {
             // A Wait at or before the column the task is in stays as it is.
@@ -8533,6 +8576,7 @@
             }
           }
           task.wait_swimlane_ids = next;
+          if (setManual) task.plan_approval = storedManual(task, taskBoard, placeOf(task));
           entry.workflow.revision += 1;
           emit(homeOf(entry), workflowId, true);
         },

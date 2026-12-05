@@ -11,6 +11,7 @@ import type {
   WorkflowDraftTask,
   WorkflowJoinCandidate,
   WorkflowRouteStep,
+  WorkflowStepPlan,
   WorkflowSummary,
   WorkflowSupersession,
   WorkflowTaskInput,
@@ -35,7 +36,12 @@ import { isInWorkflow } from './workflow-home';
 import { workflowAgentSummary } from './workflow-agent';
 import { hiddenBoardsOf, linkEndState, readWorkflowTasks } from './workflow-tasks';
 import { isNeverStarted } from './workflow-never-started';
-import { adoptLegacyPlanApproval, readPlannedTaskPlanApproval, readTaskPlanApproval } from '../plan-approval/workflow-plan-approval';
+import {
+  adoptLegacyPlanApproval,
+  readPlannedPlanStepIds,
+  readPlannedTaskPlan,
+  readTaskPlan,
+} from '../plan-approval/workflow-plan-approval';
 import {
   MAX_WORKFLOW_TASKS,
   WorkflowRequestError,
@@ -60,7 +66,7 @@ import {
   workflowTasks,
 } from './workflow-service';
 import { setTaskPlanApproval } from './workflow-task-plan-approval';
-import { askedWaits, boardWaitReader, type BoardWaitReader, refuseWaitIds, waitsOnRoute } from './workflow-wait';
+import { askedWaits, boardWaitReader, type BoardWaitReader, refuseWaitIds, splitPlanStepWaits, waitsOnRoute } from './workflow-wait';
 
 /**
  * The Workflows view's side of the workflow operations: a read model shaped
@@ -80,6 +86,17 @@ import { askedWaits, boardWaitReader, type BoardWaitReader, refuseWaitIds, waits
 
 function plannedSteps(readBoard: BoardWaitReader, projectId: string, lanes: Swimlane[], planned: WorkflowDraftTask): WorkflowRouteStep[] {
   return plannedRouteSteps(lanes, planned, { asked: planned.wait_swimlane_ids, board: readBoard(projectId, lanes, planned) });
+}
+
+/**
+ * Mark each plan-mode step (#1352). A plan step's Wait is the task's plan
+ * approval, so an Asked Wait never shows there; a Board Wait still does.
+ */
+function withPlanSteps(steps: WorkflowRouteStep[], planSteps: ReadonlyMap<string, WorkflowStepPlan>): WorkflowRouteStep[] {
+  return steps.map((step) => {
+    const plan = planSteps.get(step.swimlaneId) ?? null;
+    return { ...step, plan, wait: plan && step.wait === 'asked' ? null : step.wait };
+  });
 }
 
 /** When the task last left each column, from its recorded moves. */
@@ -120,6 +137,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
       const projectId = planned.project_id ?? homeProjectId;
       noteProject(projectId);
       const lanes = safeLanes(projectId);
+      const { planApproval, planSteps } = readPlannedTaskPlan(context, homeProjectId, planned, workflow.plan_approval, lanes);
       return {
         key: planned.key,
         projectId,
@@ -129,12 +147,12 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
         displayId: null,
         place: 'planned',
         swimlaneId: null,
-        steps: plannedSteps(readBoard, projectId, lanes, planned),
+        steps: withPlanSteps(plannedSteps(readBoard, projectId, lanes, planned), planSteps),
         canvasX: planned.canvas_x,
         canvasY: planned.canvas_y,
         unnamedBlockerCount: 0,
         stallReason: null,
-        planApproval: readPlannedTaskPlanApproval(context, homeProjectId, planned, workflow.plan_approval, lanes),
+        planApproval,
       };
     });
     const links = draft.links.map((link): WorkflowViewLink => ({ blockerKey: link.blocker, blockedKey: link.blocked }));
@@ -159,6 +177,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
     noteProject(projectId);
     const lanes = safeLanes(projectId);
     const place = taskPlace(lanes, task);
+    const { planApproval, planSteps } = readTaskPlan(context, projectId, task, workflow.plan_approval, lanes);
     return {
       key: task.id,
       projectId,
@@ -168,15 +187,15 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
       displayId: task.display_id,
       place,
       swimlaneId: task.swimlane_id,
-      steps: routeSteps(lanes, task, place === 'todo' ? new Map() : leftAtByColumn(projectId, task.id), {
+      steps: withPlanSteps(routeSteps(lanes, task, place === 'todo' ? new Map() : leftAtByColumn(projectId, task.id), {
         asked: task.wait_swimlane_ids,
         board: readBoard(projectId, lanes, task),
-      }),
+      }), planSteps),
       canvasX: task.canvas_x,
       canvasY: task.canvas_y,
       unnamedBlockerCount: unnamedBlockers.get(task.id) ?? 0,
       stallReason: place === 'done' ? null : stallOf(projectId, task),
-      planApproval: readTaskPlanApproval(context, projectId, task, workflow.plan_approval, lanes),
+      planApproval,
     };
   });
   // A link with an end the detail does not have has nothing to draw: it is
@@ -652,7 +671,10 @@ export function setViewWait(context: IpcContext, homeProjectId: string, workflow
       const projectId = planned.project_id ?? homeProjectId;
       const lanes = safeLanes(projectId);
       refuseWaitIds(lanes, planned, waits, `"${planned.title}"`, '');
-      planned.wait_swimlane_ids = askedWaits(projectId, lanes, planned, waits);
+      // A plan step's Wait is the task's plan approval, never an Asked Wait (#1352).
+      const split = splitPlanStepWaits(lanes, waits, readPlannedPlanStepIds(context, homeProjectId, planned, lanes), null, '');
+      planned.wait_swimlane_ids = askedWaits(projectId, lanes, planned, split.waits);
+      if (split.namesPlanStep) planned.plan_approval = plannedPlanApproval(context, homeProjectId, planned, 'manual', lanes);
     });
     return;
   }

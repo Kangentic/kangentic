@@ -154,6 +154,60 @@ describe('the wait list on the workflow command handlers', () => {
     });
   });
 
+  // #1352: a plan step's Wait is the task's plan approval.
+  describe('a plan-mode column in `wait`', () => {
+    /** Planning (plan mode) set to Automatic, so a stored Manual is visible on the task. */
+    function makePlanningAutomatic(): void {
+      new SwimlaneRepository(database).update({ id: laneId('Planning'), plan_approval: 'automatic' });
+    }
+
+    it('kangentic_save_workflow stores Manual plan approval and no Asked Wait, and the started task keeps it', async () => {
+      makePlanningAutomatic();
+      const workflow = service.createWorkflow(PROJECT_ID, {});
+      const response = await commandHandlers.save_workflow(
+        { workflow: workflow.id, tasks: [{ key: 'api', title: 'Budgets API', wait: ['Planning', 'Code Review'] }] },
+        commandContext,
+      );
+      expect(response.success).toBe(true);
+      await service.startWorkflow(ipcContext, PROJECT_ID, workflow.id);
+
+      const api = tasks().listByWorkflow(workflow.id)[0];
+      expect(api.plan_approval).toBe('manual');
+      expect(api.wait_swimlane_ids).toEqual([laneId('Code Review')]);
+    });
+
+    it('is refused beside planApproval "automatic", with how to fix the call, and nothing is saved', async () => {
+      const workflow = service.createWorkflow(PROJECT_ID, {});
+      const response = await commandHandlers.save_workflow(
+        { workflow: workflow.id, tasks: [{ key: 'api', title: 'Budgets API', wait: ['Planning'], planApproval: 'automatic' }] },
+        commandContext,
+      );
+      expect(response.success).toBe(false);
+      expect(response.error).toContain('Planning runs in plan mode, so a Wait there is manual plan approval. Pass planApproval "manual", or take Planning out of wait.');
+      expect(service.readWorkflow(ipcContext, PROJECT_ID, workflow.id)?.draft?.tasks ?? []).toEqual([]);
+    });
+
+    it('kangentic_set_task_route on a started task sets Manual, and kangentic_get_workflow lists it in the Wait line', async () => {
+      makePlanningAutomatic();
+      const workflow = await startedWorkflow([{ key: 'api', title: 'Budgets API' }]);
+      const api = tasks().listByWorkflow(workflow.id)[0];
+      expect(api.plan_approval).toBeNull();
+
+      const response = await commandHandlers.set_task_route(
+        { workflow: workflow.id, task: String(api.display_id), wait: ['Planning'] },
+        commandContext,
+      );
+      expect(response.success).toBe(true);
+      expect(response.message).toContain('Plan approval: Manual, set for this task (its Planning column is Automatic).');
+      const stored = tasks().getById(api.id)!;
+      expect(stored.plan_approval).toBe('manual');
+      expect(stored.wait_swimlane_ids).toEqual([]);
+
+      const read = await commandHandlers.get_workflow({ workflow: workflow.id }, commandContext);
+      expect(read.message).toContain('Planning (plan approval)');
+    });
+  });
+
   describe('reply clauses', () => {
     it('kangentic_save_workflow says a listed Board Wait column always waits', async () => {
       makeCodeReviewAPersonsGate();

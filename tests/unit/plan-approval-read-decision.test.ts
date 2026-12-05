@@ -39,6 +39,7 @@ const { runProjectMigrations } = await import('../../src/main/db/migrations/proj
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { WorkflowRepository } = await import('../../src/main/db/repositories/workflow-repository');
+const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
 const service = await import('../../src/main/workflows/workflow-service');
 const { readPlanApprovalDecision, newDecisionReadCache } = await import('../../src/main/plan-approval/read-decision');
 
@@ -295,6 +296,27 @@ describe('readPlanApprovalDecision', () => {
       taskRepository().move({ taskId: task.id, targetSwimlaneId: laneId('home', 'Planning'), targetPosition: 0 }, { origin: 'workflow' });
 
       expect(read(task.id)?.approve).toBe(true);
+    });
+
+    // #1352: the view draws a Board Wait plan step checked and locked, so its plan waits too.
+    it('is Manual in a plan column that is a Board Wait, whatever the task and column say', async () => {
+      editColumn('Planning', { plan_approval: 'automatic' });
+      const { task, setOwn } = await startedWorkflowTaskInPlanning();
+      setOwn('automatic');
+      // Control: Automatic while Planning is no person's gate.
+      expect(read(task.id)?.approve).toBe(true);
+
+      // Planning's only turn-end row sends the card back, so only a person moves it on.
+      new AutomationRepository(homeDb()).replaceForColumn(laneId('home', 'Planning'), [{
+        name: 'Back',
+        type: 'move_to_column',
+        trigger: 'turn_end',
+        enabled: true,
+        config: { targetColumn: 'To Do' },
+        final_line: 'Verdict: Blocked',
+      }]);
+
+      expect(read(task.id)?.approve).toBe(false);
     });
 
     it('follows a legacy whole-workflow value until it has its own, and the value moves onto the task', async () => {

@@ -7434,10 +7434,25 @@ export interface WorkflowRouteStep {
    * locked), `asked` for the task's own Wait, null for neither.
    */
   wait: WorkflowStepWait;
+  /**
+   * Set when the column runs the task in plan mode once its Board Profile is
+   * folded in, on the route or skipped (#1352): its Wait is then the task's plan
+   * approval, and `wait` is never `asked`. Null for any other column. Left out
+   * where only the board's own track reads the steps.
+   */
+  plan?: WorkflowStepPlan | null;
 }
 
 /** See `WorkflowRouteStep.wait`. */
 export type WorkflowStepWait = 'asked' | 'board' | null;
+
+/** A plan-mode step of a workflow task's route; see `WorkflowRouteStep.plan`. */
+export interface WorkflowStepPlan {
+  /** The agent that would run the task there declares `supportsPlanAutoApproval`. */
+  canApprove: boolean;
+  /** That agent's display name, for the reason its plans always wait. */
+  agentName: string;
+}
 
 /** A board's To Do or Done column: an end of every task's journey on that board. */
 export interface WorkflowColumnEnd {

@@ -139,10 +139,6 @@ msgstr "代理已暫停"
 msgid "Another project"
 msgstr "其他專案"
 
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-msgid "Approve this task's plans for you. Questions the agent asks still wait."
-msgstr "自動為你核准此任務的計畫。代理提出的問題仍會等待你回覆。"
-
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Ask for changes"
 msgstr "要求變更"
@@ -150,11 +146,6 @@ msgstr "要求變更"
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Auto layout"
 msgstr "自動排版"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-msgctxt "plan approval"
-msgid "Automatic"
-msgstr "自動"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgctxt "workflow section"
@@ -327,11 +318,6 @@ msgstr "載入中..."
 msgid "Make this task wait for another"
 msgstr "讓此任務等待另一個任務"
 
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-msgctxt "plan approval"
-msgid "Manual"
-msgstr "手動"
-
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 msgid "Moved selected node {direction, select, left {left} right {right} up {up} down {down} other {}}. New position, x: {x}, y: {y}"
 msgstr "{direction, select, left {已將選取的節點向左移動。新位置，x: {x}，y: {y}} right {已將選取的節點向右移動。新位置，x: {x}，y: {y}} up {已將選取的節點向上移動。新位置，x: {x}，y: {y}} down {已將選取的節點向下移動。新位置，x: {x}，y: {y}} other {已移動選取的節點。新位置，x: {x}，y: {y}}}"
@@ -426,10 +412,6 @@ msgstr "已暫停 {pausedTime}"
 #: src/renderer/components/workflows/WorkflowPicker.tsx
 msgid "Paused: {boards} is on a removed host"
 msgstr "已暫停：{boards} 位於已移除的主機上"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-msgid "Plan approval"
-msgstr "計畫核准"
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 msgid "Press enter or space to select a node. Press escape to cancel."
@@ -700,7 +682,3 @@ msgstr "工作流程"
 msgctxt "agent pane state"
 msgid "Working"
 msgstr "工作中"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-msgid "You approve this task's plans."
-msgstr "由你核准此任務的計畫。"
