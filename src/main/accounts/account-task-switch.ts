@@ -61,6 +61,11 @@ export interface TaskAccountSwitcherDependencies {
   sessionsCanMove(agent: string): boolean | null;
   /** The agent's accounts in run order. */
   ordered(agent: string): AgentAccount[];
+  /**
+   * One account by id, listed or not: a session can run on the agent's own login after the user
+   * removed it from the list (task 1347). Absent: `ordered` only.
+   */
+  accountById?(accountId: string): AgentAccount | null;
   /** Calls `listener` with each session whose turn ends; returns the unsubscribe. */
   onTurnEnded(listener: (sessionId: string) => void): () => void;
   /** Restarts the task's session in place on `accountId`, resuming its conversation. */
@@ -97,7 +102,9 @@ export function createTaskAccountSwitcher(dependencies: TaskAccountSwitcherDepen
     if (!agent || canMove === null) return { ok: false, reason: 'no-accounts', runnable: [], current: null };
     const accounts = dependencies.ordered(agent);
     const nameOf = (account: AgentAccount): string => accountDisplayName(account) ?? 'the agent\'s own login';
-    const currentAccount = accounts.find((account) => account.id === live.accountId) ?? null;
+    const currentAccount = accounts.find((account) => account.id === live.accountId)
+      ?? (live.accountId ? dependencies.accountById?.(live.accountId) : null)
+      ?? null;
     const current = currentAccount ? nameOf(currentAccount) : null;
     const nowSeconds = dependencies.nowSeconds();
     const runnable = accounts.filter((account) => hasRoom(account, nowSeconds) && account.id !== currentAccount?.id).map(nameOf);
