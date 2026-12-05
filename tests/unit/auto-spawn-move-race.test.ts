@@ -147,6 +147,7 @@ vi.mock('../../src/main/workflows/workflow-changed', () => ({ notifyWorkflowOfTa
 vi.mock('../../src/main/workflows/workflow-home', () => ({
   taskWorkflowState: vi.fn(() => (hoisted.workflowPaused ? 'paused' : 'running')),
   isTaskWorkflowPaused: vi.fn(() => hoisted.workflowPaused),
+  isTaskHeldByWorkflowPause: vi.fn(() => hoisted.workflowPaused),
   isInWorkflow: vi.fn(() => false),
   isRunningWorkflowStepTask: vi.fn(() => false),
   workflowOfTask: vi.fn(() => null),

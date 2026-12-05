@@ -324,12 +324,14 @@ msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are
 msgstr "{taskCount, plural, other {# 个任务已回到看板。}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, other {任务 {taskLabels} 移至已完成列后，工作流将自动恢复。}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {Task {taskLabels} was moved to Done.} other {Tasks {taskLabels} were moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, other {任务 {taskLabels} 已移至已完成列。}}"
 
 #: src/renderer/App.tsx
 msgid "{taskCount, plural, one {The task of \"{workflowTitle}\" is in Done.} other {All # tasks of \"{workflowTitle}\" are in Done.}}"
@@ -1807,16 +1809,19 @@ msgid "Workflow complete: {workflowTitle}"
 msgstr "工作流已完成：{workflowTitle}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow paused"
-msgstr ""
+msgstr "工作流已暂停"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow resumed"
-msgstr ""
+msgstr "工作流已恢复"
 
 #: src/renderer/utils/workflow-refusal.ts
+#, fuzzy
 msgid "Workflow running"
-msgstr ""
+msgstr "工作流正在运行"
 
 #: src/renderer/App.tsx
 msgid "Workflow stalled"

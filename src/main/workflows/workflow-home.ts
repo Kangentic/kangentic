@@ -73,6 +73,24 @@ export function isTaskWorkflowPaused(task: Pick<Task, 'workflow_id' | 'workflow_
 }
 
 /**
+ * Does a paused workflow hold this task's agent at startup? A task a person
+ * reopened out of Done is the one the reopen's pause leaves working (#1334),
+ * so it is not held; every other member is. Fails open like
+ * `taskWorkflowState`: an unreadable workflow holds nothing.
+ */
+export function isTaskHeldByWorkflowPause(task: Pick<Task, 'id' | 'workflow_id' | 'workflow_project_id'>, projectId: string): boolean {
+  if (!task.workflow_id) return false;
+  try {
+    const workflow = workflowOfTask(task, projectId);
+    if (workflow?.state !== 'paused') return false;
+    return !(workflow.reopened_tasks ?? []).some((entry) => entry.taskId === task.id);
+  } catch (error) {
+    workflowEngineReporter.report(error, { tags: { stage: 'workflow_state_read' } });
+    return false;
+  }
+}
+
+/**
  * Is the task in a running workflow, in a column between To Do and Done? Its
  * step check judges every turn end there, and says itself when the agent waits
  * on the user or the task stalls, so the generic idle notices leave it alone,

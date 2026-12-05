@@ -384,12 +384,14 @@ msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are
 msgstr "{taskCount, plural, one {# tarefa voltou para o quadro.} many {# de tarefas voltaram para o quadro.} other {# tarefas voltaram para o quadro.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, one {Ele será retomado automaticamente quando a tarefa {taskLabels} for movida para Concluído.} many {Ele será retomado automaticamente quando as tarefas {taskLabels} forem movidas para Concluído.} other {Ele será retomado automaticamente quando as tarefas {taskLabels} forem movidas para Concluído.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {Task {taskLabels} was moved to Done.} other {Tasks {taskLabels} were moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, one {A tarefa {taskLabels} foi movida para Concluído.} many {As tarefas {taskLabels} foram movidas para Concluído.} other {As tarefas {taskLabels} foram movidas para Concluído.}}"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -2169,16 +2171,19 @@ msgid "Workflow complete: {workflowTitle}"
 msgstr "Fluxo de trabalho concluído: {workflowTitle}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow paused"
-msgstr ""
+msgstr "Fluxo de trabalho pausado"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow resumed"
-msgstr ""
+msgstr "Fluxo de trabalho retomado"
 
 #: src/renderer/utils/workflow-refusal.ts
+#, fuzzy
 msgid "Workflow running"
-msgstr ""
+msgstr "Fluxo de trabalho em execução"
 
 #: src/renderer/App.tsx
 #, fuzzy

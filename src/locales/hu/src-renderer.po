@@ -384,12 +384,14 @@ msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are
 msgstr "{taskCount, plural, one {# feladat ismét a táblán van.} other {# feladat ismét a táblán van.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, one {Automatikusan folytatódik, amikor a(z) {taskLabels} feladat a Kész oszlopba kerül.} other {Automatikusan folytatódik, amikor a(z) {taskLabels} feladatok a Kész oszlopba kerülnek.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {Task {taskLabels} was moved to Done.} other {Tasks {taskLabels} were moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, one {A(z) {taskLabels} feladat a Kész oszlopba került.} other {A(z) {taskLabels} feladatok a Kész oszlopba kerültek.}}"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -2169,16 +2171,19 @@ msgid "Workflow complete: {workflowTitle}"
 msgstr "A munkafolyamat elkészült: {workflowTitle}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow paused"
-msgstr ""
+msgstr "A munkafolyamat szünetel"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow resumed"
-msgstr ""
+msgstr "A munkafolyamat folytatódott"
 
 #: src/renderer/utils/workflow-refusal.ts
+#, fuzzy
 msgid "Workflow running"
-msgstr ""
+msgstr "Munkafolyamat fut"
 
 #: src/renderer/App.tsx
 #, fuzzy

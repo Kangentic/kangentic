@@ -384,12 +384,14 @@ msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are
 msgstr "{taskCount, plural, one {# Aufgabe ist wieder auf dem Board.} other {# Aufgaben sind wieder auf dem Board.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, one {Er wird automatisch fortgesetzt, sobald Aufgabe {taskLabels} nach Done verschoben wird.} other {Er wird automatisch fortgesetzt, sobald die Aufgaben {taskLabels} nach Done verschoben werden.}}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "{taskCount, plural, one {Task {taskLabels} was moved to Done.} other {Tasks {taskLabels} were moved to Done.}}"
-msgstr ""
+msgstr "{taskCount, plural, one {Aufgabe {taskLabels} wurde nach Done verschoben.} other {Aufgaben {taskLabels} wurden nach Done verschoben.}}"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -2169,16 +2171,19 @@ msgid "Workflow complete: {workflowTitle}"
 msgstr "Workflow abgeschlossen: {workflowTitle}"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow paused"
-msgstr ""
+msgstr "Workflow pausiert"
 
 #: src/renderer/App.tsx
+#, fuzzy
 msgid "Workflow resumed"
-msgstr ""
+msgstr "Workflow fortgesetzt"
 
 #: src/renderer/utils/workflow-refusal.ts
+#, fuzzy
 msgid "Workflow running"
-msgstr ""
+msgstr "Workflow läuft"
 
 #: src/renderer/App.tsx
 #, fuzzy

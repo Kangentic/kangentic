@@ -36,7 +36,7 @@ const { runProjectMigrations } = await import('../../src/main/db/migrations/proj
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { WorkflowRepository } = await import('../../src/main/db/repositories/workflow-repository');
-const { isRunningWorkflowStepTask } = await import('../../src/main/workflows/workflow-home');
+const { isRunningWorkflowStepTask, isTaskHeldByWorkflowPause } = await import('../../src/main/workflows/workflow-home');
 
 import { openTestDatabase } from './helpers/test-database';
 
@@ -193,5 +193,52 @@ describe('isRunningWorkflowStepTask', () => {
     // A connection closed under the read: every query on it throws.
     databaseOf('home').close();
     expect(isRunningWorkflowStepTask('home', taskId)).toBe(false);
+  });
+
+  // What the startup pass asks before it starts a paused workflow's task (#1334).
+  describe('isTaskHeldByWorkflowPause', () => {
+    const taskRow = (taskId: string) => new TaskRepository(databaseOf('home')).getById(taskId)!;
+    const workflowIdOf = (taskId: string) => taskRow(taskId).workflow_id!;
+
+    it('holds every member of a workflow paused by hand, and none of a running one', () => {
+      const pausedTaskId = addStepTask({ workflowState: 'paused' });
+      const runningTaskId = addStepTask();
+
+      expect(isTaskHeldByWorkflowPause(taskRow(pausedTaskId), 'home')).toBe(true);
+      expect(isTaskHeldByWorkflowPause(taskRow(runningTaskId), 'home')).toBe(false);
+    });
+
+    it('leaves a reopened task working, and holds the rest of the workflow a reopen paused', () => {
+      const reopenedTaskId = addStepTask();
+      const workflowId = workflowIdOf(reopenedTaskId);
+      const otherTask = new TaskRepository(databaseOf('home')).create({
+        title: 'Budgets UI',
+        description: '',
+        swimlane_id: columnId('home', 'middle'),
+        workflow: {
+          workflow_id: workflowId,
+          workflow_project_id: 'home',
+          route_start_swimlane_id: null,
+          route_last_swimlane_id: null,
+          skipped_swimlane_ids: [],
+          canvas_x: null,
+          canvas_y: null,
+        },
+      });
+      new WorkflowRepository(databaseOf('home')).setState(workflowId, 'paused', [{ taskId: reopenedTaskId, reopenedAt: new Date().toISOString() }]);
+
+      expect(isTaskHeldByWorkflowPause(taskRow(reopenedTaskId), 'home')).toBe(false);
+      expect(isTaskHeldByWorkflowPause(taskRow(otherTask.id), 'home')).toBe(true);
+    });
+
+    it('holds nothing for a task in no workflow, or when the workflow cannot be read', () => {
+      expect(isTaskHeldByWorkflowPause(taskRow(addStepTask({ inWorkflow: false })), 'home')).toBe(false);
+
+      const pausedTask = taskRow(addStepTask({ workflowState: 'paused' }));
+      expect(isTaskHeldByWorkflowPause(pausedTask, 'home')).toBe(true);
+      harness.broken.add('home');
+      expect(isTaskHeldByWorkflowPause(pausedTask, 'home')).toBe(false);
+      harness.broken.clear();
+    });
   });
 });
