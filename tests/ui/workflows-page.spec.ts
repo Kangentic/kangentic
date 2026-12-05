@@ -74,6 +74,16 @@ async function launch(): Promise<{ browser: Browser; page: Page }> {
   return { browser, page };
 }
 
+/** The page detached into its own window, booted on what the main window detached from. */
+async function openDetached(browser: Browser, params: { homeProjectId?: string; workflowId?: string }): Promise<Page> {
+  const page = await (await browser.newContext({ viewport: { width: 1600, height: 950 } })).newPage();
+  await page.addInitScript({ path: MOCK_SCRIPT });
+  await page.addInitScript(`${seedScript()}
+    window.electronAPI.popOut.descriptor = { kind: 'workflows', params: ${JSON.stringify(params)} };`);
+  await gotoVite(page, VITE_URL);
+  return page;
+}
+
 const rowNames = (page: Page, section: string) =>
   page.locator(`[data-testid="${section}"] [data-testid="workflows-row-name"]`);
 
@@ -205,6 +215,32 @@ test('the name menu renames the workflow, and Delete goes back to the list', asy
     await page.locator('[data-testid="workflow-delete-confirm-confirm"]').click();
     await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
     await expect(rowNames(page, 'workflows-active')).toHaveText(['Harden the API']);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Open in new window lands on the workflow it detached from, and on the list from the list', async () => {
+  // A pop-out is a renderer of its own: the workflow comes only from the params
+  // the main window's header sent, so a window that ignores them shows the list.
+  await waitForViteReady(VITE_URL);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    await test.step('detached from an open workflow, the window opens on it', async () => {
+      const page = await openDetached(browser, { homeProjectId: HOME_PROJECT_ID, workflowId: 'wf-api' });
+      await expect(page.locator('[data-testid="workflows-view"]')).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('[data-testid="workflow-name"]')).toContainText('Harden the API');
+      // Already its own window: no Open in new window in its header.
+      await expect(page.locator('[data-testid="pop-out-button-workflows"]')).toHaveCount(0);
+      // Back still reaches the list inside the detached window.
+      await page.locator('[data-testid="workflows-back"]').click();
+      await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
+    });
+    await test.step('detached from the list, the window opens on the list', async () => {
+      const page = await openDetached(browser, {});
+      await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('[data-testid="workflows-view"]')).toHaveCount(0);
+    });
   } finally {
     await browser.close();
   }
