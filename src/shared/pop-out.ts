@@ -16,9 +16,9 @@ import type { LocalizedText } from './i18n/text';
 // Type-only, so the types.ts -> pop-out.ts import cycle stays erased at runtime.
 import type { GitDiffRange, GitDiffScope, GitDiffStatus } from './types';
 
-export type PopOutKind = 'stats' | 'changes' | 'browser' | 'monitor' | 'changes-file' | 'knowledge-graph' | 'command-terminal';
+export type PopOutKind = 'stats' | 'changes' | 'browser' | 'monitor' | 'changes-file' | 'knowledge-graph' | 'command-terminal' | 'workflows';
 
-export const POPOUT_KINDS: readonly PopOutKind[] = ['stats', 'changes', 'browser', 'monitor', 'changes-file', 'knowledge-graph', 'command-terminal'];
+export const POPOUT_KINDS: readonly PopOutKind[] = ['stats', 'changes', 'browser', 'monitor', 'changes-file', 'knowledge-graph', 'command-terminal', 'workflows'];
 
 export function isPopOutKind(value: string): value is PopOutKind {
   return (POPOUT_KINDS as readonly string[]).includes(value);
@@ -83,6 +83,19 @@ export interface PopOutProjectParams {
   projectName: string;
 }
 
+/**
+ * Params for the Workflows page, detached. There is only ever one such window
+ * (the kind is global), so nothing here is identity: both fields are a boot
+ * seed naming the workflow the page showed when it was detached. Without them
+ * the window opens on the list.
+ */
+export interface PopOutWorkflowsParams {
+  /** Boot seed: the open workflow's home project. */
+  homeProjectId?: string;
+  /** Boot seed: the open workflow. */
+  workflowId?: string;
+}
+
 export interface PopOutParamsByKind {
   stats: Record<string, never>;
   changes: PopOutTaskParams;
@@ -91,6 +104,7 @@ export interface PopOutParamsByKind {
   'changes-file': PopOutChangesFileParams;
   'knowledge-graph': Record<string, never>;
   'command-terminal': PopOutProjectParams;
+  workflows: PopOutWorkflowsParams;
 }
 
 /**
@@ -99,7 +113,7 @@ export interface PopOutParamsByKind {
  * inline `kind === 'stats'` check so adding a global surface cannot silently fall
  * through to the task-params branch and key as `monitor:undefined:undefined`.
  */
-const GLOBAL_KINDS: readonly PopOutKind[] = ['stats', 'monitor', 'knowledge-graph'];
+const GLOBAL_KINDS: readonly PopOutKind[] = ['stats', 'monitor', 'knowledge-graph', 'workflows'];
 
 /** True for a kind whose params carry no task/project, so a caller must not read
  *  `taskId` / `projectId` off them. Exported so every such branch reads the one
@@ -407,6 +421,40 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
       // The ask box picks who answers from the agent list, which at a launch is
       // the last launch's until main's own read says it differs.
       IPC.AGENT_LIST_CHANGED,
+    ],
+  },
+  // The Workflows page: every project's workflows, and one open on its canvas
+  // with its agent's terminal and the task windows opened over it.
+  workflows: {
+    kind: 'workflows',
+    scope: 'global',
+    title: msg`Workflows`,
+    defaultBounds: { width: 1280, height: 820 },
+    // The canvas beside the agent pane needs this much before either is useful.
+    minSize: { width: 820, height: 520 },
+    needsWebview: false,
+    channels: [
+      // Any workflow change, from the view, an agent or the engine: the list
+      // and the open canvas reload from it.
+      IPC.WORKFLOW_CHANGED,
+      // The agent pane and the task windows are terminal hosts: the same
+      // per-session pushes the 'monitor' window declares, for the same reasons.
+      IPC.SESSION_ACTIVITY,
+      IPC.SESSION_STATUS,
+      IPC.SESSION_REMOVED,
+      IPC.SESSION_EXIT,
+      IPC.SESSION_QUEUE_CHANGED,
+      IPC.SESSION_USAGE,
+      IPC.SESSION_EVENT,
+      IPC.SESSION_MESSAGE_TRAIL,
+      IPC.SESSION_FIRST_OUTPUT,
+      IPC.SESSION_PTY_RESIZED,
+      IPC.TASK_SPAWN_PROGRESS,
+      IPC.BROWSER_OFFSCREEN_SURFACES,
+      IPC.BROWSER_CRASHED_SURFACES,
+      IPC.CONFIG_CHANGED,
+      IPC.AGENT_LIST_CHANGED,
+      ...DICTATION_CHANNELS,
     ],
   },
   // The Command Terminal panel for ONE project, in a window of its own. Its

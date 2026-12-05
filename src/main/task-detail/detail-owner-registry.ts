@@ -28,11 +28,11 @@ export function detailKey(projectId: string, taskId: string): string {
 }
 
 /**
- * Which SURFACE hosts a detail. Both live in the main window, so a webContents id
- * alone cannot tell the board's window layer from the monitor's - they would both
- * answer the same mount push.
+ * Which SURFACE hosts a detail. All three can live in the main window, so a
+ * webContents id alone cannot tell the board's window layer from the monitor's or
+ * the Workflows page's - they would all answer the same mount push.
  */
-export type DetailHost = 'board' | 'monitor';
+export type DetailHost = 'board' | 'monitor' | 'workflows';
 
 /** Who currently holds a task detail. */
 export interface DetailOwner {

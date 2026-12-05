@@ -4845,8 +4845,8 @@ export interface MonitorSnapshot {
  * Where main decided a task detail should open. Mirrors `DetailDestination` in
  * src/main/task-detail/detail-owner-registry.ts, which owns the rules.
  */
-/** Which surface hosts a task detail. Both can live in the main window. */
-export type TaskDetailHost = 'board' | 'monitor';
+/** Which surface hosts a task detail. All three can live in the main window. */
+export type TaskDetailHost = 'board' | 'monitor' | 'workflows';
 
 export interface TaskDetailOwner {
   webContentsId: number;
@@ -5070,6 +5070,10 @@ export interface AppConfig {
    *  persisted key keeps that name). A PR with something to fix opens the section without it. */
   changesChecksOpen: boolean;
   changesHistoryOpen: boolean;
+  /** The Workflows page list's sections the user folded, Active and Finished.
+   *  Pure UI state, written from the section headers, not a Settings row. */
+  workflowsActiveFolded: boolean;
+  workflowsFinishedFolded: boolean;
   /** The Commit dialog's "Push after committing", as last left. */
   gitPushAfterCommit: boolean;
   /** The Create pull request dialog's "Draft PR", as last left. */
@@ -5932,6 +5936,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   diffFlatList: false,
   changesChecksOpen: false,
   changesHistoryOpen: false,
+  workflowsActiveFolded: false,
+  workflowsFinishedFolded: false,
   gitPushAfterCommit: false,
   gitCreatePrAsDraft: false,
   monitor: {
@@ -7616,6 +7622,15 @@ export interface WorkflowSummary {
   stalledTasks: WorkflowStalledTask[];
   /** Projects holding its tasks that are hidden because their SSH host was removed: why it is paused and cannot resume. */
   hiddenBoards: string[];
+}
+
+/** One row of the Workflows page's list: a workflow of any project, finished ones included. */
+export interface WorkflowListEntry {
+  /** The project whose database holds the workflow. */
+  homeProjectId: string;
+  /** The projects its tasks live in, home first. */
+  projectIds: string[];
+  summary: WorkflowSummary;
 }
 
 /** A task a running workflow is stalled on. */
@@ -11010,6 +11025,8 @@ export interface ElectronAPI {
    */
   workflows: {
     list: (projectId: string) => Promise<WorkflowSummary[]>;
+    /** Every workflow of every project, finished ones included: the Workflows page's list. */
+    listAll: () => Promise<WorkflowListEntry[]>;
     /**
      * Every task of the project a workflow replaced at Start, finished
      * workflows included, which `list` leaves out. What the Done column's

@@ -384,6 +384,8 @@
     diffFlatList: false,
     changesChecksOpen: false,
     changesHistoryOpen: false,
+    workflowsActiveFolded: false,
+    workflowsFinishedFolded: false,
     gitPushAfterCommit: false,
     gitCreatePrAsDraft: false,
     terminal: {
@@ -8122,6 +8124,25 @@
           return entries
             .filter(function (entry) { return homeOf(entry) === projectId && entry.workflow.state !== 'done'; })
             .map(summary);
+        },
+        // Every workflow of every project, finished ones included, as main's
+        // listAllWorkflowSummaries returns them: the home first in projectIds,
+        // then each project a task lives in.
+        listAll: async function () {
+          hydrate();
+          return entries.map(function (entry) {
+            var home = homeOf(entry);
+            var projectIds = [home];
+            function note(projectId) {
+              if (projectId && projectIds.indexOf(projectId) === -1) projectIds.push(projectId);
+            }
+            if (entry.workflow.state === 'draft') {
+              ((entry.workflow.draft || { tasks: [] }).tasks || []).forEach(function (planned) { note(planned.project_id); });
+            } else {
+              createdTasks(entry.workflow.id).forEach(function (task) { note(task.project_id); });
+            }
+            return { homeProjectId: home, projectIds: projectIds, summary: summary(entry) };
+          });
         },
         // Main reads the move Start wrote; the mock has no move history, so a
         // seeded started workflow whose source sits in Done stands for one

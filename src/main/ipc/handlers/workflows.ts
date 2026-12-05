@@ -25,6 +25,7 @@ import {
   addCardBlocker,
   addViewTask,
   createWorkflowForView,
+  listAllWorkflowSummaries,
   listJoinCandidates,
   listWorkflowSummaries,
   listWorkflowSupersessions,
@@ -54,6 +55,8 @@ import {
  */
 export function registerWorkflowHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.WORKFLOW_LIST, (_, projectId: string) => listWorkflowSummaries(context, projectId));
+
+  ipcMain.handle(IPC.WORKFLOW_LIST_ALL, () => listAllWorkflowSummaries(context));
 
   ipcMain.handle(IPC.WORKFLOW_LIST_SUPERSESSIONS, (_, projectId: string) => listWorkflowSupersessions(projectId));
 
