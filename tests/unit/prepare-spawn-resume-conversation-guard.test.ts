@@ -739,7 +739,7 @@ describe('prepareAgentSpawn downgrades a resume to fresh when the conversation w
       expect(result.data.startOver).toBe('expired');
       expect(result.data.resumed).toBe(false);
       expect(result.data.agentSessionId).not.toBe(STORED_ID);
-      expect(result.data.prompt).toContain('deleted it after its retention period');
+      expect(result.data.prompt).toContain('no longer has it');
       expect(result.data.prompt).toContain('Startup recovery task');
       const commandOptions = buildCommandMock.mock.calls[0][0] as { resume?: boolean; prompt?: string };
       expect(commandOptions.resume).toBe(false);
@@ -848,7 +848,7 @@ describe('prepareAgentSpawn downgrades a resume to fresh when the conversation w
         expect(result.data.startOver).toBe('expired');
         expect(result.data.resumed).toBe(false);
         expect(result.data.agentSessionId).not.toBe(STORED_ID);
-        expect(result.data.prompt).toContain('deleted it after its retention period');
+        expect(result.data.prompt).toContain('no longer has it');
         expect(buildCommandMock.mock.calls[0][0]).toMatchObject({ resume: false });
         // The task's own records, not another task's or the whole table.
         expect(listForTaskNewestFirst).toHaveBeenCalledTimes(1);

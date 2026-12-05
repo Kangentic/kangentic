@@ -101,7 +101,7 @@ export async function buildExpiredConversationRecap(
     lastActiveDate
       ? `Your previous conversation on this task was last active on ${lastActiveDate}.`
       : 'You had a previous conversation on this task.',
-    `${input.agentDisplayName} deleted it after its retention period, so it cannot be resumed, and this is a new conversation.`,
+    `${input.agentDisplayName} no longer has it, so it cannot be resumed, and this is a new conversation.`,
     input.mode === 'whole-prompt'
       ? 'Below is what Kangentic still holds about the task.'
       : 'Below is what Kangentic still holds about the task, for context.',

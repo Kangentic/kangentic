@@ -78,7 +78,7 @@ function flattenTerminalText(text: string): string {
 const UUID_SOURCE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const SESSION_ID_PATTERN = new RegExp(`MOCK_CLAUDE_SESSION:(${UUID_SOURCE})`);
 const PROMPT_MARKER = 'MOCK_CLAUDE_PROMPT:';
-const RETENTION_PHRASE = flattenTerminalText('deleted it after its retention period');
+const EXPIRED_PHRASE = flattenTerminalText('no longer has it');
 
 /**
  * Everything the mock CLI printed from its own MOCK_CLAUDE_PROMPT: marker on.
@@ -166,7 +166,7 @@ async function readConversationId(page: Page, taskId: string): Promise<string> {
 async function waitForRecapSession(page: Page, taskId: string, firstSessionId: string): Promise<RecapSession> {
   const session = await waitForFlatScrollback(
     page, taskId, firstSessionId,
-    (flat, sessionId) => promptPayload(ownRunOutput(flat, sessionId)).includes(RETENTION_PHRASE),
+    (flat, sessionId) => promptPayload(ownRunOutput(flat, sessionId)).includes(EXPIRED_PHRASE),
     'a new session whose prompt is the expired-conversation recap',
   );
   return { ...session, ownRun: ownRunOutput(session.flat, session.sessionId) };
