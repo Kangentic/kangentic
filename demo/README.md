@@ -2337,7 +2337,7 @@ The cut is lucide's whole icon map (Before first paint, above). Every case lost 
 2.8 MB on a page's first board frame and 0.8 MB on each frame after it, since frames on a page share
 compiled code.
 
-`tests/demo/heap-budget.spec.ts` holds one board frame to 22 MB still and 29 MB looping, through
+`tests/demo/heap-budget.spec.ts` holds one board frame to 22.5 MB still and 29 MB looping, through
 `demo/heap.mjs`. That was about 15 percent over what it read on 2026-10-20: 18.3 and 24.5 MB here,
 and 18.2 and 23.9 to 24.4 MB on Ubuntu 24.04 with the same Chromium build (Playwright 1.63's
 headless shell, run under WSL, three runs each). Repeated reads agree to 0.1 MB still and 0.6 MB
@@ -2350,7 +2350,11 @@ still budget went from 21.5 to 22 MB with the tooltip on every board card's titl
 to back against origin/main on 2026-11-21, five runs each: a still board frame 21.2 MB before and 21.5
 after, four still frames 44.6 and 45.5, a looping frame 25.6 and 25.9. The same build with the two
 title tooltips taken out of a scratch copy read 21.2 and 44.7 again, so they are the whole
-difference: one tooltip per card, which the Monitor card already carried. It
+difference: one tooltip per card, which the Monitor card already carried. The still budget went
+from 22 to 22.5 MB with the card link row's fit (#1330), read back to back against origin/main on
+2026-12-04, three runs each: a still board frame 21.9 MB before (16.1 V8 heap and 5.9 array
+buffers) and 22.1 after (16.2 and 5.9). The measuring copies, the shared resize observer and the
+ten state words are all in that difference, and it was not split further. It
 also fails when the frame's terminal draws without WebGL: headless Chromium has WebGL on both
 platforms, as a visitor's browser does, and a runner without it would measure the DOM renderer,
 which no visitor's tab runs. The icon map coming back reads 21.1 MB, right at the still budget, so
