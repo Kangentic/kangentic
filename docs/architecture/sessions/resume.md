@@ -670,7 +670,7 @@ When a suspended task moves to an active column:
   resume, a restart of the app and an in-place restart for a settings change all
   pass `keepSessionMode`, and `keepsSessionPermissionMode` (`spawn-preamble.ts`)
   then leaves `--permission-mode` off for an agent whose CLI restores the mode
-  itself (`AgentAdapter.restoresPermissionModeOnResume`, Claude). So a session
+  itself (`AgentAdapter.restoresPermissionModeOnResume`, Claude and Kilo CLI, whose builder leaves `--agent` off instead). So a session
   the user switched out of plan mode comes back in the mode it was switched to.
   The flag is still stated when the column's mode differs from the one the
   session was last launched with (the column was edited), when that mode is

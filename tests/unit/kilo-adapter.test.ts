@@ -12,7 +12,11 @@
  * - `tests/fixtures/kilo-plugin-events-7.8.40.json` is what the packaged
  *   OpenCode activity plugin wrote while Kilo ran it. `planTurn` and
  *   `permissionWait` are replayed by key through the adapter's event parser into
- *   the real activity engine.
+ *   the real activity engine. The three `planFollowup*` captures (a `plan_exit`,
+ *   then Kilo's "Ready to implement?" question answered each way) are replayed
+ *   into the real `SessionTelemetry`, which holds the plan approval gate, the
+ *   plan exit callback that moves the card, the plan-mode trail and the
+ *   session id follow.
  *
  * Nothing here starts a Kilo CLI: every read is of a fixture or a temp
  * database, and every server is a fake `fetch`.
@@ -31,6 +35,7 @@ import { activityPluginUrl } from '../../src/main/agent/adapters/opencode/comman
 import { packagedPluginScript } from '../../src/main/agent/adapters/opencode/hook-manager';
 import { loadBetterSqlite3 } from '../../src/main/agent/adapters/opencode/session-history-parser';
 import { ActivityEngine } from '../../src/main/activity-engine/engine';
+import { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
 import { UserConfigurationError } from '../../src/shared/user-configuration-error';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { ResolvedExecutionTarget, SessionEvent } from '../../src/shared/types';
@@ -113,6 +118,133 @@ describe('the plugin events fixture', () => {
   });
 });
 
+describe('the plan follow-up: Kilo\'s answer to "Ready to implement?" is the plan\'s approval', () => {
+  const fixture = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'kilo-plugin-events-7.8.40.json'), 'utf8')) as Record<string, unknown>;
+  const sessionId = 'kilo-session';
+  let telemetry: SessionTelemetry;
+  let planExits: number;
+  let turnStarts: string[];
+  let capturedIds: Array<{ id: string; moved: boolean }>;
+  let spawnedWithId: string | null;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    planExits = 0;
+    turnStarts = [];
+    capturedIds = [];
+    spawnedWithId = null;
+    telemetry = new SessionTelemetry(
+      {
+        onUsageChange: () => {},
+        onActivityChange: () => {},
+        onEvent: () => {},
+        onIdleTimeout: () => {},
+        onPlanExit: () => { planExits += 1; },
+        onPRCandidate: () => {},
+        onAgentSessionId: (_sessionId, agentReportedId, options) => {
+          capturedIds.push({ id: agentReportedId, moved: options?.conversationMoved === true });
+        },
+        agentSessionIdOf: () => spawnedWithId,
+        onTurnStarted: (_sessionId, _turnStartedAt, cause) => { turnStarts.push(cause); },
+        requestSuspend: () => {},
+        isSessionRunning: () => true,
+      },
+      { disableBgShellWatcher: true },
+    );
+    telemetry.initSession(sessionId, new KiloAdapter());
+  });
+  afterEach(() => {
+    telemetry.dispose();
+    vi.useRealTimers();
+  });
+
+  /** Each line the way session-manager hands a batch on: the hooks read raw, the event through the adapter's parser. */
+  function replay(key: string, options: { skipFirstSessionStart?: boolean; onEvent?: (event: SessionEvent) => void } = {}): void {
+    const adapter = new KiloAdapter();
+    let lines = fixture[key] as Array<Record<string, unknown>>;
+    if (options.skipFirstSessionStart) lines = lines.slice(1);
+    for (const line of lines) {
+      const raw = JSON.stringify(line);
+      telemetry.captureHookSessionIds(sessionId, [raw]);
+      telemetry.noteSessionStartHooks(sessionId, [raw]);
+      const event = adapter.runtime.statusFile?.parseEvent(raw) as SessionEvent;
+      telemetry.ingestEvents(sessionId, [event]);
+      options.onEvent?.(event);
+    }
+  }
+
+  it('"Continue here" approves the plan: the card moves, the turn restarts, and the session reads out of plan mode', () => {
+    const waitKinds: Array<string | undefined> = [];
+    const planModes: Array<boolean | null> = [];
+    replay('planFollowupContinue', {
+      onEvent: (event) => {
+        if (event.type === 'idle' && event.detail === 'permission') {
+          const reason = telemetry.getActivityReason(sessionId);
+          waitKinds.push(reason?.kind === 'permission' ? reason.waitKind : undefined);
+        }
+        planModes.push(telemetry.reportedPlanMode(sessionId));
+      },
+    });
+    // The follow-up question waits as a plan approval, not a plain question.
+    expect(waitKinds).toEqual(['approval']);
+    // The prompt to the plan agent reported plan mode; the approval left it.
+    expect(planModes).toContain(true);
+    expect(telemetry.reportedPlanMode(sessionId)).toBe(false);
+    // Kilo's own plan_exit completing is not the approval; the answer is, once.
+    expect(planExits).toBe(1);
+    expect(turnStarts).toContain('plan-approval');
+    // The implementing turn's idle ends it once the engine's idle window passes.
+    vi.advanceTimersByTime(10_000);
+    expect(telemetry.getSessionActivity(sessionId)).toBe('idle');
+  });
+
+  it('"Start new session" approves the plan too, and the session follows Kilo to the new Code session', () => {
+    replay('planFollowupNewSession');
+    expect(planExits).toBe(1);
+    expect(capturedIds).toEqual([
+      { id: 'ses_db7ff5f38ffesp2F2Lw6ytkhAm', moved: false },
+      { id: 'ses_db7ff5500ffexjntOzj6QiKPuv', moved: true },
+    ]);
+  });
+
+  it('a resumed session, which writes no session_start of its own, still follows "Start new session"', () => {
+    spawnedWithId = 'ses_db7ff5f38ffesp2F2Lw6ytkhAm';
+    // The plugin's status.json names no session, and its first write closes the
+    // one-shot hook capture, so the move is measured against the spawned id.
+    const status = new KiloAdapter().runtime.statusFile!.parseStatus(JSON.stringify({
+      kangenticOpenCodeStatus: 1,
+      model: { id: 'stub/stub-model', name: 'stub-model' },
+      contextLimit: 0,
+      context: { input: 1234, output: 56, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+      totals: { input: 1234, output: 56, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+      costUsd: 0,
+    }));
+    expect(status).not.toBeNull();
+    telemetry.processStatusUpdate(sessionId, status!);
+    replay('planFollowupNewSession', { skipFirstSessionStart: true });
+    expect(capturedIds).toEqual([{ id: 'ses_db7ff5500ffexjntOzj6QiKPuv', moved: true }]);
+  });
+
+  it('"Keep refining" approves nothing and the session stays in plan mode', () => {
+    replay('planFollowupKeepRefining');
+    expect(planExits).toBe(0);
+    expect(turnStarts).not.toContain('plan-approval');
+    expect(telemetry.reportedPlanMode(sessionId)).toBe(true);
+    expect(telemetry.getSessionActivity(sessionId)).toBe('idle');
+  });
+
+  it('leaves a question that is not the plan follow-up, and every OpenCode line, as the plugin wrote it', () => {
+    const parse = new KiloAdapter().runtime.statusFile!.parseEvent;
+    expect(parse(JSON.stringify({ ts: 1, type: 'notification', detail: 'question.replied', questionKey: 'other.question', answerKey: 'plan.followup.answer.continue' })))
+      .toEqual({ ts: 1, type: 'notification', detail: 'question.replied' });
+    expect(parse(JSON.stringify({ ts: 1, type: 'idle', detail: 'permission', waitKind: 'question' })))
+      .toEqual({ ts: 1, type: 'idle', detail: 'permission', waitKind: 'question' });
+    expect(parse(JSON.stringify({ ts: 1, type: 'prompt' }))).toEqual({ ts: 1, type: 'prompt' });
+    expect(parse(JSON.stringify({ ts: 1, type: 'prompt', agent: 'code' }))).toEqual({ ts: 1, type: 'prompt', planMode: false });
+    expect(parse('{"ts":1,"type":"idle"')).toBeNull();
+  });
+});
+
 describe('buildKiloCommand on this computer', () => {
   it('opens a Plan column in the plan agent with the model and the prompt', () => {
     expect(buildKiloCommand(spawnOptions({ permissionMode: 'plan', model: 'stub/stub-model', prompt: 'look around' }), MEASURED))
@@ -122,19 +254,39 @@ describe('buildKiloCommand on this computer', () => {
   it('opens Code for acceptEdits and names no agent for the default mode', () => {
     expect(buildKiloCommand(spawnOptions(), MEASURED)).toBe('/usr/local/bin/kilo --agent code');
     expect(buildKiloCommand(spawnOptions({ permissionMode: 'default' }), MEASURED)).toBe('/usr/local/bin/kilo');
+    // A shared column's Claude-shaped modes edit, so they open Code: a resume that named
+    // no agent would restore Plan, and the plan-boundary restart would repeat on every move.
+    for (const permissionMode of ['auto', 'dontAsk'] as const) {
+      expect(buildKiloCommand(spawnOptions({ permissionMode, resume: true, sessionId: 'ses_abc' }), MEASURED))
+        .toBe('/usr/local/bin/kilo --session ses_abc --agent code');
+    }
   });
 
   it('adds --auto for Code (Auto-approve) on the measured release, on a resume too, and not on an older or unknown one', () => {
     expect(buildKiloCommand(spawnOptions({ permissionMode: 'bypassPermissions' }), MEASURED)).toBe('/usr/local/bin/kilo --auto --agent code');
     expect(buildKiloCommand(spawnOptions({ permissionMode: 'bypassPermissions', resume: true, sessionId: 'ses_abc' }), MEASURED))
-      .toBe('/usr/local/bin/kilo --auto --session ses_abc');
+      .toBe('/usr/local/bin/kilo --auto --session ses_abc --agent code');
     expect(buildKiloCommand(spawnOptions({ permissionMode: 'bypassPermissions' }), '7.8.39')).toBe('/usr/local/bin/kilo --agent code');
     expect(buildKiloCommand(spawnOptions({ permissionMode: 'bypassPermissions' }), null)).toBe('/usr/local/bin/kilo --agent code');
   });
 
-  it('resumes by id with no agent and no prompt, since the message is typed in after', () => {
+  it('resumes by id in the column\'s agent and model, with no prompt, since the message is typed in after', () => {
+    // A stated agent wins on resume (Plan to Code and back, measured on 7.8.40), so a
+    // card moved out of a Plan column resumes able to edit.
     expect(buildKiloCommand(spawnOptions({ permissionMode: 'plan', resume: true, sessionId: 'ses_abc', prompt: 'next' }), MEASURED))
+      .toBe('/usr/local/bin/kilo --session ses_abc --agent plan');
+    expect(buildKiloCommand(spawnOptions({ resume: true, sessionId: 'ses_abc', model: 'stub/stub-model-2' }), MEASURED))
+      .toBe('/usr/local/bin/kilo --session ses_abc --agent code --model stub/stub-model-2');
+    expect(buildKiloCommand(spawnOptions({ permissionMode: 'default', resume: true, sessionId: 'ses_abc' }), MEASURED))
       .toBe('/usr/local/bin/kilo --session ses_abc');
+  });
+
+  it('names no agent on a resume that keeps the session\'s own, so a Tab the user pressed survives a pause', () => {
+    expect(buildKiloCommand(spawnOptions({ permissionMode: 'plan', resume: true, sessionId: 'ses_abc', keepSessionPermissionMode: true }), MEASURED))
+      .toBe('/usr/local/bin/kilo --session ses_abc');
+    // A fresh spawn ignores it: there is no session to keep.
+    expect(buildKiloCommand(spawnOptions({ permissionMode: 'plan', keepSessionPermissionMode: true }), MEASURED))
+      .toBe('/usr/local/bin/kilo --agent plan');
   });
 
   it('passes a gateway model id with several slashes whole, and reads it back whole', () => {

@@ -30,20 +30,23 @@ export function kiloServerUsername(auth: Extract<AgentExecutionServerAuth, { kin
  *   default           -> null   (no flag: the user's own `default_agent`, else Code)
  *   acceptEdits       -> "code" (Kilo's full-access agent; it remaps OpenCode's `build` to it)
  *   bypassPermissions -> "code" (plus `--auto` where the CLI has it)
- *   dontAsk / auto    -> null   (Claude-shaped modes another agent's column can carry)
+ *   dontAsk / auto    -> "code" (Claude-shaped modes a shared column can carry; both edit)
  *
- * Measured on 7.8.40: `--agent plan` and `--agent code` each open in that agent
- * (the TUI footer and the session row's `agent` column agree).
+ * Every mode but plan and default names an agent, because a resume that names
+ * none restores the agent the session last ran (measured on 7.8.40), so a Plan
+ * session moved into an `auto` column would come back in Plan and the next
+ * move would restart it again. Measured on 7.8.40: `--agent plan` and
+ * `--agent code` each open in that agent (the TUI footer and the session row's
+ * `agent` column agree).
  */
 export function kiloAgentFor(mode: PermissionMode): 'plan' | 'code' | null {
   switch (mode) {
     case 'plan':
       return 'plan';
-    case 'acceptEdits':
-    case 'bypassPermissions':
-      return 'code';
-    default:
+    case 'default':
       return null;
+    default:
+      return 'code';
   }
 }
 
@@ -52,13 +55,16 @@ export function kiloAgentFor(mode: PermissionMode): 'plan' | 'code' | null {
  * spawn (`executionTarget`).
  *
  *   kilo [--auto] [--agent plan|code] [--model <provider/model>] [--prompt <text>]
- *   kilo [--auto] --session <id>                   (resume, the message typed after)
+ *   kilo [--auto] --session <id> [--agent plan|code] [--model <m>]   (resume, the message typed after)
  *   kilo attach <url> [--dir <path>] [-u <user>] --session <id>
  *
  * The TUI's positional argument is a folder, so the prompt always rides
- * `--prompt`. A resume names no agent, so the session keeps the one the user
- * last picked with Tab. `--auto` is a flag on the TUI process, so a resume of a
- * Code (Auto-approve) column passes it too.
+ * `--prompt`. A resume states the column's agent and model, which Kilo applies
+ * to the session's next turn (measured on 7.8.40: Plan to Code, Code to Plan,
+ * and a model change, each read back from kilo.db). A resume in the column the
+ * session was paused in (`keepSessionPermissionMode`) names no agent, so the
+ * session keeps the one the user last picked with Tab. `--auto` is a flag on
+ * the TUI process, so a resume of a Code (Auto-approve) column passes it too.
  *
  * `remoteFailure` is why the server made no session for a fresh remote spawn,
  * as `createSessionId` found it. Such a spawn is refused here with that reason,
@@ -71,16 +77,13 @@ export function buildKiloCommand(options: SpawnCommandOptions, cliVersion: strin
   const parts: string[] = [quoteArg(options.agentPath, shell)];
   if (options.permissionMode === 'bypassPermissions' && kiloSupportsAutoApprove(cliVersion)) parts.push('--auto');
 
-  if (options.resume && options.sessionId) {
-    parts.push('--session', quoteArg(options.sessionId, shell));
-    return parts.join(' ');
-  }
-
-  const agentName = kiloAgentFor(options.permissionMode);
+  const resuming = Boolean(options.resume && options.sessionId);
+  if (resuming && options.sessionId) parts.push('--session', quoteArg(options.sessionId, shell));
+  const agentName = resuming && options.keepSessionPermissionMode ? null : kiloAgentFor(options.permissionMode);
   if (agentName) parts.push('--agent', quoteArg(agentName, shell));
   const model = options.model?.trim();
   if (model) parts.push('--model', quoteArg(model, shell));
-  if (options.prompt) parts.push('--prompt', quotePrompt(options.prompt, shell));
+  if (!resuming && options.prompt) parts.push('--prompt', quotePrompt(options.prompt, shell));
   return parts.join(' ');
 }
 

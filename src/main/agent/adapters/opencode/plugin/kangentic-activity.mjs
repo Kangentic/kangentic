@@ -261,6 +261,48 @@ function createSessionTracker() {
     return [{ ts: now, type: 'subagent_stop', subagentId: sessionID }];
   }
 
+  // Question request id -> the first question's `questionKey` and each of its
+  // options' label -> `labelKey`, for a CLI that keys its questions (Kilo).
+  const keyedQuestions = new Map();
+
+  /**
+   * Add a keyed question's keys to its wait and reply lines: `questionKey` on
+   * the `question.asked` wait, and on the `question.replied` notification also
+   * `answerKey`, the `labelKey` of the option the first answer named. A reply
+   * carries only the request id and the answer labels, which a CLI translates,
+   * so the keys are remembered from the ask. A question with no key (OpenCode's
+   * own) adds nothing, and its lines stay as they were.
+   */
+  function withQuestionKeys(eventType, properties, line) {
+    if (eventType === 'question.asked') {
+      const first = Array.isArray(properties.questions) ? properties.questions[0] : null;
+      const questionKey = nonEmptyString(first?.questionKey);
+      const requestID = nonEmptyString(properties.id);
+      if (!questionKey) return line;
+      if (requestID) {
+        const answerKeys = new Map();
+        for (const option of Array.isArray(first.options) ? first.options : []) {
+          const label = nonEmptyString(option?.label);
+          const labelKey = nonEmptyString(option?.labelKey);
+          if (label && labelKey) answerKeys.set(label, labelKey);
+        }
+        keyedQuestions.set(requestID, { questionKey, answerKeys });
+      }
+      return { ...line, questionKey };
+    }
+    if (eventType === 'question.replied' || eventType === 'question.rejected') {
+      const requestID = nonEmptyString(properties.requestID);
+      const asked = requestID ? keyedQuestions.get(requestID) : undefined;
+      if (!asked) return line;
+      keyedQuestions.delete(requestID);
+      const firstAnswers = Array.isArray(properties.answers) ? properties.answers[0] : null;
+      const answer = Array.isArray(firstAnswers) ? nonEmptyString(firstAnswers[0]) : null;
+      const answerKey = answer ? asked.answerKeys.get(answer) : undefined;
+      return answerKey ? { ...line, questionKey: asked.questionKey, answerKey } : { ...line, questionKey: asked.questionKey };
+    }
+    return line;
+  }
+
   function sameTokens(first, second) {
     return Boolean(first && second) && Object.keys(first).every((key) => first[key] === second[key]);
   }
@@ -328,7 +370,8 @@ function createSessionTracker() {
         return [];
       }
       const wait = extractWaitEvent(event, now);
-      return wait ? [wait] : [];
+      if (!wait) return [];
+      return [withQuestionKeys(eventType, properties, wait)];
     },
 
     /** `tool.execute.before`: a subagent's call names its child session. */
@@ -346,11 +389,15 @@ function createSessionTracker() {
     /**
      * `chat.message`, `{ sessionID, agent?, model?, messageID? }`: the user's
      * message reached the root session, which starts its turn. A subagent's
-     * prompt is the `task` tool's, inside a turn already running.
+     * prompt is the `task` tool's, inside a turn already running. The primary
+     * agent the message went to (`plan`, `build`, Kilo's `code`) rides along as
+     * `agent`, so an adapter can tell plan mode from the rest; the plugin itself
+     * reads nothing into the name.
      */
     onChatMessage(input, now = Date.now()) {
       if (!input || typeof input !== 'object' || isChild(input.sessionID)) return null;
-      return { ts: now, type: 'prompt' };
+      const agent = nonEmptyString(input.agent);
+      return agent ? { ts: now, type: 'prompt', agent } : { ts: now, type: 'prompt' };
     },
 
     /**
