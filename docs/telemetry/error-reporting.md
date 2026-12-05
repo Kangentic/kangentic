@@ -1473,10 +1473,10 @@ in one Sentry org, one triage surface.
     `host_gap: yes`, the streak is counted once as `app_error` (`source: agent_accounts`, `reason:
     run_timed_out_host_not_scheduled`) and never reported. DESKTOP-4E came back on 0.67.0 as two
     such runs 15 minutes apart on a Mac with no window focused and no agent working, so no App Nap
-    activity was held, and a run that takes about 1.2 s passed its 30 s timeout twice. The watchdog
-    writes at most one such line a minute (`WATCHDOG_NOT_SCHEDULED_REPEAT_MS`), so a run that
-    starts within a minute of an earlier line can miss its gap and still report, with
-    `host_gap: no`.
+    activity was held, and a run that takes about 1.2 s passed its 30 s timeout twice. Through
+    0.69.0 the watchdog wrote at most one such line a minute, so a run that started within a
+    minute of an earlier line could miss its gap and still report, with `host_gap: no`. It now
+    writes one for every late check.
     An `identity-read-failed` whose sign-in run failed carries the same tags, `host_gap` and its
     count included, and the same `cause` context. It also waits for a second failed run in a row, counted apart from usage
     reads, because Sentry DESKTOP-60 was one `claude auth status` that timed out on a host out of
@@ -1718,12 +1718,19 @@ in one Sentry org, one triage surface.
   running the process does, which is what a background app under a throttle such as macOS App Nap
   would show (the 0.65.0 DESKTOP-43 event answered 16 s late with no held line). It reads a
   monotonic clock, which on macOS and Linux does not count a sleep. On Windows it may, so a wake
-  can write the line too, and the event's `since_wake` tells the two apart. A throttled process is
-  late on every check, so the line is written at most once a minute
-  (`WATCHDOG_NOT_SCHEDULED_REPEAT_MS`) and does not fill the 8 KB stderr tail. The phrase shares no
-  words with `event loop held`, so nothing that counts held lines counts it. It has its own count,
-  `StderrTail.notScheduledLinesSeen`, which a trim does not lower, read by the retrieval timers
-  above, the pty host's heartbeat stall and the dictation finalize watch below.
+  can write the line too, and the event's `since_wake` tells the two apart. The line is written for
+  every late check. Through 0.69.0 it was written at most once a minute, and a 15 s call that
+  opened under a minute after the last line could hold a whole gap and still read `worker_gap=no`
+  (Sentry DESKTOP-63 on 0.69.0). A throttled process is late on nearly every check, so the stderr
+  tail keeps only the newest four of these lines (`NOT_SCHEDULED_LINES_KEPT`) and the 8 KB tail
+  never fills with them. The phrase shares no words with `event loop held`, so nothing that counts
+  held lines counts it. It has its own count, `StderrTail.notScheduledLinesSeen`, which counts every
+  line, the ones the tail dropped included, read by the retrieval timers above, the pty host's
+  heartbeat stall and the dictation finalize watch below. The descheduled process writes the line
+  itself, once the OS runs it again, so it can land after main's timer. A retrieval call that times
+  out with no such line, while the app is in the background and the worker said `held`, waits up
+  to 15 s more for one (`WORKER_GAP_LINE_WAIT_MS`). A gap line ends the wait into the gap re-arm, and
+  a held line or the bound ends it into the kill.
 - **A dictation stop the worker does not answer in time reports at its outcome.** Sentry
   DESKTOP-6T was a stop on a machine under memory pressure that waited out the 30 s
   `FINALIZE_TIMEOUT_MS` in `src/main/transcription/dictation-client.ts`. The IPC wrap reported the

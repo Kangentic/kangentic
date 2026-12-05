@@ -38,7 +38,10 @@ import {
   CHECKPOINT_HOLD_MAX_MS,
   INTERACTIVE_TIMEOUT_MS,
   READY_TIMEOUT_MS,
+  WORKER_GAP_LINE_WAIT_MS,
 } from '../../src/main/retrieval/retrieval-client';
+import { setRunStateSource } from '../../src/main/analytics/run-state-tags';
+import { startWatchdogThreadModel } from './helpers/watchdog-thread-model';
 import { errorShapeOf } from '../../src/main/retrieval/worker/protocol';
 import { runStateTags, setAppNapActivitySource } from '../../src/main/analytics/run-state-tags';
 import { longestRetrievalWriteHoldWithin, resetRetrievalWriteHolds, SQLITE_BUSY_LOOKBACK_MS } from '../../src/main/diagnostics/sqlite-busy-holders';
@@ -1655,6 +1658,185 @@ describe('RetrievalClient', () => {
       } finally {
         client.dispose();
         warn.mockRestore();
+      }
+    });
+  });
+
+  // Sentry DESKTOP-63 on 0.69.0: `request_timeout method=transcript.trailRead worker_gap=no
+  // app_nap=held`, from a backgrounded Mac whose worker tail held eleven gap lines of 4 to 15 s.
+  // The worker's stderr here comes from the watchdog's REAL thread source on a modeled schedule
+  // (`watchdog-thread-model.ts`), so what decides whether a gap line exists is the shipped rule.
+  describe('a gap the worker\'s own watchdog writes, on a modeled schedule', () => {
+    /** Main's fake clock and the watchdog's modeled clock, moved together. */
+    function modeledWorkerClock(child: FakeChild): { run: (toMs: number) => void; gap: (toMs: number) => void } {
+      const model = startWatchdogThreadModel({ write: (text) => child.stderr.emit('data', Buffer.from(text)) });
+      let nowMs = 0;
+      return {
+        // The OS runs the worker: a check every second, each on time.
+        run(toMs: number): void {
+          while (nowMs + WATCHDOG_CHECK_INTERVAL_MS <= toMs) {
+            nowMs += WATCHDOG_CHECK_INTERVAL_MS;
+            vi.advanceTimersByTime(WATCHDOG_CHECK_INTERVAL_MS);
+            model.checkAt(nowMs);
+          }
+        },
+        // The OS runs nothing of the worker until `toMs`, while main keeps running.
+        gap(toMs: number): void {
+          vi.advanceTimersByTime(toMs - nowMs);
+          nowMs = toMs;
+          model.checkAt(nowMs);
+        },
+      };
+    }
+
+    /** A ready worker that said it holds its activity, with the app focused, not, or unknown (null). */
+    async function readyHeldWorker(focused: boolean | null, held = true): Promise<{ client: RetrievalClient; recordCrash: ReturnType<typeof vi.spyOn>; child: FakeChild }> {
+      if (focused !== null) setRunStateSource({ mainWindow: () => null, appFocused: () => focused });
+      const policy = new UtilityRestartPolicy({ service: 'test-retrieval', maxCrashes: 3 });
+      const recordCrash = vi.spyOn(policy, 'recordCrash');
+      const client = new RetrievalClient(policy);
+      void client.call('projects.summaries', { projectIds: [] }, { timeoutMs: null }).catch(() => undefined);
+      const child = lastChild();
+      child.emit('message', { type: 'ready' });
+      if (held) child.emit('message', { type: 'appNapState', state: 'held' });
+      await flush();
+      return { client, recordCrash, child };
+    }
+
+    function replyToLastRequest(child: FakeChild): void {
+      const request = sent(child, 'request').at(-1);
+      child.emit('message', { type: 'reply', id: request?.id, ok: true, result: [] });
+    }
+
+    let info: ReturnType<typeof vi.spyOn>;
+    let warn: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      vi.useFakeTimers();
+      info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      setRunStateSource(null);
+      info.mockRestore();
+      warn.mockRestore();
+    });
+
+    // Red-green: the watchdog wrote at most one gap line a minute, so the gap inside this call's
+    // window, 20 s after the last line, left no line, and the worker was killed as stuck.
+    it('re-arms a call whose window holds a gap that came 20 s after the previous one', async () => {
+      const { client, recordCrash, child } = await readyHeldWorker(null);
+      const clock = modeledWorkerClock(child);
+      try {
+        clock.run(1_000);
+        clock.gap(6_000);
+        clock.run(26_000);
+        const call = client.call('projects.summaries', { projectIds: ['project-1'] });
+        await flush();
+        clock.run(28_000);
+        clock.gap(34_000);
+        clock.run(41_000);
+
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledWith(expect.stringContaining('not scheduled while projects.summaries waited'));
+        replyToLastRequest(child);
+        await expect(call).resolves.toEqual([]);
+      } finally {
+        client.dispose();
+      }
+    });
+
+    // Red-green: a gap still under way when main's timer fires has no line yet. In the background
+    // with the activity held the call waits for it, instead of killing a worker the OS was not running.
+    it('waits, in the background with the worker held, for a gap line that lands after the timer', async () => {
+      const { client, recordCrash, child } = await readyHeldWorker(false);
+      const clock = modeledWorkerClock(child);
+      try {
+        const call = client.call('projects.summaries', { projectIds: ['project-1'] });
+        await flush();
+        clock.run(12_000);
+        // The gap runs from 12 s to 22 s; main's timer fires at 15 s.
+        clock.gap(22_000);
+        clock.run(24_000);
+
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledWith(expect.stringContaining('waiting for the retrieval worker\'s watchdog'));
+        expect(info).toHaveBeenCalledWith(expect.stringContaining('not scheduled while projects.summaries waited'));
+        replyToLastRequest(child);
+        await expect(call).resolves.toEqual([]);
+      } finally {
+        client.dispose();
+      }
+    });
+
+    it('does not wait with the app in front, and kills the worker as before', async () => {
+      const { client, recordCrash, child } = await readyHeldWorker(true);
+      const clock = modeledWorkerClock(child);
+      try {
+        const call = client.call('projects.summaries', { projectIds: ['project-1'] });
+        call.catch(() => undefined);
+        await flush();
+        clock.run(12_000);
+        clock.gap(22_000);
+
+        await expect(call).rejects.toBeInstanceOf(RetrievalUnavailableError);
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), expect.objectContaining({ cause: 'request_timeout', workerNotScheduled: false, appNapActivity: 'held' }));
+        expect(child.kill).toHaveBeenCalledTimes(1);
+      } finally {
+        client.dispose();
+      }
+    });
+
+    it('does not wait for a worker that did not say it holds its activity', async () => {
+      const { client, recordCrash } = await readyHeldWorker(false, false);
+      try {
+        const call = client.call('projects.summaries', { projectIds: ['project-1'] });
+        call.catch(() => undefined);
+        await flush();
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+
+        await expect(call).rejects.toBeInstanceOf(RetrievalUnavailableError);
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), expect.objectContaining({ cause: 'request_timeout', appNapActivity: 'unreported' }));
+      } finally {
+        client.dispose();
+      }
+    });
+
+    it('kills the worker once the wait runs out with no line, and says it saw no gap', async () => {
+      const { client, recordCrash, child } = await readyHeldWorker(false);
+      try {
+        const call = client.call('projects.summaries', { projectIds: ['project-1'] });
+        call.catch(() => undefined);
+        await flush();
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+        expect(recordCrash).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(WORKER_GAP_LINE_WAIT_MS);
+        await expect(call).rejects.toBeInstanceOf(RetrievalUnavailableError);
+        expect(recordCrash).toHaveBeenCalledTimes(1);
+        expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), expect.objectContaining({ cause: 'request_timeout', workerNotScheduled: false }));
+        expect(child.kill).toHaveBeenCalledTimes(1);
+      } finally {
+        client.dispose();
+      }
+    });
+
+    it('stops waiting and kills the worker when its watchdog says its loop is held', async () => {
+      const { client, recordCrash, child } = await readyHeldWorker(false);
+      try {
+        const call = client.call('projects.summaries', { projectIds: ['project-1'] });
+        call.catch(() => undefined);
+        await flush();
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+        child.stderr.emit('data', Buffer.from('[retrieval-worker] event loop held 5 s in method:projects.summaries\n'));
+        vi.advanceTimersByTime(WATCHDOG_CHECK_INTERVAL_MS);
+
+        await expect(call).rejects.toBeInstanceOf(RetrievalUnavailableError);
+        expect(recordCrash).toHaveBeenCalledTimes(1);
+        expect(child.kill).toHaveBeenCalledTimes(1);
+      } finally {
+        client.dispose();
       }
     });
   });

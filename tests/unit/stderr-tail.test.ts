@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   StderrTail,
   DEFAULT_STDERR_TAIL_BYTES,
+  NOT_SCHEDULED_LINES_KEPT,
   UTILITY_PROCESS_STDIO,
   captureWorkerStderr,
   redactHomeDirectory,
@@ -146,6 +147,33 @@ describe('StderrTail', () => {
       tail.append(GAP_LINE);
       expect(tail.notScheduledLinesSeen()).toBe(2);
       expect(tail.watchdogLinesSeen()).toBe(1);
+    });
+
+    // The watchdog writes one for every late check, so a throttled worker sends one every few
+    // seconds for as long as it is throttled. The tail must still hold what else it wrote.
+    it('keeps only the newest few, counts every one, and keeps the other lines', () => {
+      const tail = makeTail();
+      tail.append('[retrieval-worker] sqlite-vec unavailable\n');
+      for (let index = 0; index < 200; index += 1) {
+        tail.append(`[retrieval-worker] process not scheduled for ${index} s\n`);
+      }
+      const snapshot = tail.snapshot();
+      expect(snapshot.split('\n').filter((line) => line.includes('not scheduled'))).toEqual(
+        [196, 197, 198, 199].map((seconds) => `[retrieval-worker] process not scheduled for ${seconds} s`),
+      );
+      expect(NOT_SCHEDULED_LINES_KEPT).toBe(4);
+      expect(tail.notScheduledLinesSeen()).toBe(200);
+      expect(snapshot).toContain('sqlite-vec unavailable');
+    });
+
+    it('leaves a line still arriving whole, and counts it once it lands', () => {
+      const tail = makeTail();
+      for (let index = 0; index < 4; index += 1) tail.append(GAP_LINE);
+      tail.append('[retrieval-worker] process not sch');
+      tail.append('eduled for 7 s\n');
+      expect(tail.notScheduledLinesSeen()).toBe(5);
+      expect(tail.snapshot().endsWith('[retrieval-worker] process not scheduled for 7 s')).toBe(true);
+      expect(tail.snapshot().split('\n')).toHaveLength(4);
     });
   });
 });

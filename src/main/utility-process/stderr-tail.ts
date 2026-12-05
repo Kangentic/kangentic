@@ -91,6 +91,7 @@ export class StderrTail implements StderrSource {
     const decoded = typeof chunk === 'string' ? chunk : this.decoder.write(chunk);
     if (decoded.length === 0) return;
     this.text += decoded;
+    this.collapseNotScheduledLines();
     this.trimToBudget();
   }
 
@@ -167,6 +168,28 @@ export class StderrTail implements StderrSource {
     this.watchdogLinesDropped += watchdogLineCount(this.text);
     this.notScheduledLinesDropped += notScheduledLineCount(this.text);
     this.text = '';
+  }
+
+  /** Drops all but the newest `NOT_SCHEDULED_LINES_KEPT` whole not-scheduled
+   *  lines, counting each one dropped. A line still arriving is left alone. */
+  private collapseNotScheduledLines(): void {
+    if (notScheduledLineCount(this.text) <= NOT_SCHEDULED_LINES_KEPT) return;
+    const completeEnd = this.text.lastIndexOf('\n') + 1;
+    if (completeEnd === 0) return;
+    const lines = this.text.slice(0, completeEnd).split('\n');
+    const completeLineCount = lines.reduce((count, line) => count + (line.includes(PROCESS_NOT_SCHEDULED_PHRASE) ? 1 : 0), 0);
+    let toDrop = completeLineCount - NOT_SCHEDULED_LINES_KEPT;
+    if (toDrop <= 0) return;
+    const keptLines: string[] = [];
+    for (const line of lines) {
+      if (toDrop > 0 && line.includes(PROCESS_NOT_SCHEDULED_PHRASE)) {
+        toDrop -= 1;
+        this.notScheduledLinesDropped += notScheduledLineCount(line);
+        continue;
+      }
+      keptLines.push(line);
+    }
+    this.text = keptLines.join('\n') + this.text.slice(completeEnd);
   }
 
   private trimToBudget(): void {
@@ -298,6 +321,13 @@ export const EVENT_LOOP_HELD_PHRASE = 'event loop held';
  *  `notScheduledLineCount` counts it on its own, for the timers that treat a
  *  gap the process reported as scheduling (Sentry DESKTOP-63 on 0.67.0). */
 export const PROCESS_NOT_SCHEDULED_PHRASE = 'process not scheduled for';
+
+/** How many not-scheduled lines a `StderrTail` keeps. The watchdog writes one
+ *  for every late check, and a process the OS keeps throttling is late on
+ *  nearly every check, so a line each time would fill the 8 KB tail and push
+ *  out what else the worker wrote. The tail keeps the newest few for the report
+ *  and `notScheduledLinesSeen` still counts every one. */
+export const NOT_SCHEDULED_LINES_KEPT = 4;
 
 /** How many not-scheduled lines a stderr tail holds. A caller deciding whether a
  *  gap landed inside a window counts with `StderrTail.notScheduledLinesSeen`. */
