@@ -66,7 +66,8 @@
  *    round (it reads collapsed, main reads expanded), since a store that agrees with main hides
  *    a release that writes the whole `terminal` object.
  * 14. The collapse a pending detail-window restore holds keeps the 36px strip and its expand
- *    control. Only the every-session-detached collapse takes the container to zero height.
+ *    control. Only the every-session-detached and no-sessions collapses take the container to
+ *    zero height (`forceCollapseTakesNoHeight`).
  *
  * How to verify RED / GREEN: run this file against `useTerminalResize.ts` and `AppLayout.tsx`
  * from before the fix. Cases 1 to 4 fail there. Cases 5 to 7 each fail against one revert in
@@ -109,9 +110,10 @@ const TASK_TITLE = `Panel Reveal Task ${RUN_ID}`;
 // stores, which do not load in the test runner.
 const COLLAPSED_STRIP_HEIGHT = 36;
 
-function preConfig(): string {
+function preConfig(savedCollapsed = false): string {
   return `
     window.__mockPreConfigure(function (state) {
+      ${savedCollapsed ? 'state.config.terminal.panelCollapsed = true;' : ''}
       var timestamp = new Date().toISOString();
       state.projects.push({
         id: '${PROJECT_ID}',
@@ -183,19 +185,33 @@ function preConfig(): string {
  * pauses them (`page.clock.pauseAt`), so a test can hold the snap window open for as long as
  * its assertions need. It has to be installed before the page loads.
  */
-async function launch(options: { fakeClock?: boolean } = {}): Promise<{ browser: Browser; page: Page }> {
+async function launch(options: { fakeClock?: boolean; savedCollapsed?: boolean } = {}): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
   const page = await context.newPage();
   if (options.fakeClock) await page.clock.install();
   await page.addInitScript({ path: MOCK_SCRIPT });
-  await page.addInitScript(preConfig());
+  await page.addInitScript(preConfig(options.savedCollapsed));
+  if (options.savedCollapsed) {
+    // Every config write, so a test can prove the boot wrote none of the panel's state.
+    await page.addInitScript(`
+      window.__configSetCalls = [];
+      (function () {
+        var originalSet = window.electronAPI.config.set;
+        window.electronAPI.config.set = function (partial) {
+          window.__configSetCalls.push(JSON.parse(JSON.stringify(partial || {})));
+          return originalSet.apply(this, arguments);
+        };
+      })();
+    `);
+  }
   await gotoVite(page, VITE_URL);
   await page.waitForLoadState('load');
   await page.locator('[data-swimlane-name="Executing"]').waitFor({ state: 'visible', timeout: 15000 });
-  // The panel starts expanded with the running session's terminal mounted.
-  await page.locator(SESSION_PANE).waitFor({ state: 'visible', timeout: 10000 });
+  // The panel starts expanded with the running session's terminal mounted, unless the saved
+  // collapse is seeded: then the strip holds no terminal to wait for.
+  if (!options.savedCollapsed) await page.locator(SESSION_PANE).waitFor({ state: 'visible', timeout: 10000 });
   return { browser, page };
 }
 
@@ -978,6 +994,29 @@ test.describe('terminal panel reveal', () => {
     }
   });
 
+  test('a collapse saved in config is the panel\'s state after boot: the strip, not the saved height', async () => {
+    const { browser, page } = await launch({ savedCollapsed: true });
+    try {
+      const container = page.locator(PANEL_CONTAINER);
+      // AppLayout mounts before the first config read lands, so the panel has to adopt the
+      // saved collapse when it arrives.
+      await expect(container).toHaveAttribute('data-collapsed', 'true', { timeout: 10000 });
+      await expect
+        .poll(async () => Math.abs((await readPanelContainerHeight(page)) - COLLAPSED_STRIP_HEIGHT), { timeout: 5000 })
+        .toBeLessThanOrEqual(2);
+      await expect(page.locator('button[aria-label="Expand terminal panel"]')).toBeVisible();
+      // Adopting a saved value is a read: the boot wrote neither the collapse nor the height.
+      const panelWrites = await page.evaluate(() => {
+        const calls = (window as unknown as { __configSetCalls: Array<{ terminal?: Record<string, unknown> }> }).__configSetCalls;
+        return calls.filter((call) => call.terminal && ('panelCollapsed' in call.terminal || 'panelHeight' in call.terminal));
+      });
+      expect(panelWrites).toEqual([]);
+      expect(await readPersistedPanelCollapsed(page)).toBe(true);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('a panel held collapsed for a detail-window restore keeps its strip', async () => {
     const { browser, page } = await launch();
     try {
@@ -985,8 +1024,9 @@ test.describe('terminal panel reveal', () => {
       await expect(container).toHaveClass(/transition-\[height\]/, { timeout: 5000 });
 
       // Arm the restore for the project now shown, with the session's tab still on the panel and
-      // no window open. The panel holds collapsed, but only the every-session-detached collapse
-      // takes the container to zero height: this one is transient and keeps the strip.
+      // no window open. The panel holds collapsed, but only the every-session-detached and
+      // no-sessions collapses take the container to zero height. This one is transient and keeps
+      // the strip.
       await setPendingDetailWindowsProjectId(page, PROJECT_ID);
       await expect(container).toHaveAttribute('data-collapsed', 'true');
       await expect

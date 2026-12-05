@@ -7,6 +7,7 @@ import { derivePanelSessions } from '../utils/panel-sessions';
 import { derivePanelSessionId } from '../utils/focused-sessions';
 import { useSessionStore } from '../stores/session-store';
 import { useProjectStore } from '../stores/project-store';
+import { useConfigStore } from '../stores/config-store';
 
 const MIN_HEIGHT = 100;
 export const COLLAPSED_HEIGHT = 36;
@@ -136,6 +137,23 @@ export function useTerminalResize(
   if (switchKey !== snapKey) {
     setSnapKey(switchKey);
     setSuppressTransition(true);
+  }
+
+  // Adopt the saved collapse once, when the first config read lands. AppLayout mounts before
+  // `loadConfig()` resolves, so the initial state above reads the default, and without this a
+  // panel the user collapsed opened expanded on every launch. Keyed on the load, never on the
+  // value: a toggle writes main without updating the store, so the store's value can be stale
+  // afterwards, and following it would undo the user's last toggle. The adoption is a restore
+  // step, so it snaps rather than animates.
+  const configLoaded = useConfigStore((state) => state.configLoaded);
+  const [savedCollapseAdopted, setSavedCollapseAdopted] = useState(configLoaded);
+  if (configLoaded && !savedCollapseAdopted) {
+    setSavedCollapseAdopted(true);
+    const savedCollapsed = config.terminal.panelCollapsed ?? false;
+    if (savedCollapsed !== collapsed) {
+      setCollapsed(savedCollapsed);
+      setSuppressTransition(true);
+    }
   }
 
   // The panel collapses if the user collapsed it OR a task-detail window is open
