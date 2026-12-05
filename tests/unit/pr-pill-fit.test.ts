@@ -12,7 +12,6 @@ const BASE: PrPillFitInput = {
   iconFormWidth: 78,
   hasStateIcon: true,
   hasWord: true,
-  allowWord: true,
 };
 
 describe('choosePrPillForm', () => {
@@ -27,10 +26,6 @@ describe('choosePrPillForm', () => {
   it('falls back to the number alone a pixel short of the icon', () => {
     expect(choosePrPillForm({ ...BASE, availableWidth: 78 })).toBe('icon');
     expect(choosePrPillForm({ ...BASE, availableWidth: 77 })).toBe('bare');
-  });
-
-  it('never shows the word beside an artifact, however much room there is', () => {
-    expect(choosePrPillForm({ ...BASE, availableWidth: 1000, allowWord: false })).toBe('icon');
   });
 
   it('shows the word with no icon for a state that has none (open, draft, merged, closed)', () => {

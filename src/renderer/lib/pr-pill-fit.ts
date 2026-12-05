@@ -21,8 +21,6 @@ export interface PrPillFitInput {
   hasStateIcon: boolean;
   /** Whether the state has a word (a PR whose state was never tracked does not). */
   hasWord: boolean;
-  /** False beside an artifact, where the PR keeps its natural width and never shows the word. */
-  allowWord: boolean;
 }
 
 /**
@@ -31,7 +29,7 @@ export interface PrPillFitInput {
  */
 export function choosePrPillForm(input: PrPillFitInput): PrPillForm {
   const room = input.availableWidth + 0.5;
-  if (input.allowWord && input.hasWord && input.wordFormWidth <= room) return 'word';
+  if (input.hasWord && input.wordFormWidth <= room) return 'word';
   if (input.hasStateIcon && input.iconFormWidth <= room) return 'icon';
   return 'bare';
 }

@@ -222,14 +222,22 @@ nameless rows borrowed the project's name for their link.
 | Completed task strip | The count; a click opens it | The count; a click opens the menu |
 | Task window actions menu | One item that opens it | An Artifacts flyout |
 
-A board card's link row has one order on every card, by kind: artifacts, issue, PR (#1317,
-`task-card-view.tsx`). A missing kind leaves no gap. The row is filled end to end (#1330). With an artifact, the artifact
-pill fills the room the issue and PR pills leave at their own width, so every PR pill ends on the
-card's right edge, and a long name is cut short rather than pushing either off. The PR pill beside
-an artifact shows its state icon and never its word, and drops the icon before the artifact would
-lose its logo. With no artifact, the issue and PR pills split the row in equal halves, or the one
-that shows takes it whole, its content centered. Every pill on the card, labels included, is the `card` Pill size:
-22px tall with 6px ends, set 6px apart. Several artifacts share one stacked pill: the first
+A board card's link row has one order on every card: issue, artifacts, PR, so it reads as the why,
+the design and the result (#1342, `task-card-view.tsx`). A missing kind leaves no gap. The row is
+filled end to end (#1330). Its pills share it equally, at most two to a row, so two pills split it
+in halves and one takes it whole. A card with an issue, an artifact and a PR puts the issue and the
+artifact on the first row and the PR alone on a second, one 22px row taller.
+
+Every pill centers its content when it fits. A name that does not fit shrinks to the room, so the
+cut name starts at the pill's left and ends in an ellipsis at its right. The issue pill shows the
+tracker's logo and the issue's title, drawn like the artifact pill's logo and name, or the id while
+it has no title. The id is in its tip, so it never sits beside the card's own number. The PR pill
+chooses its form from its own share (`choosePrPillForm`). Its state word shows whenever it fits
+whole, beside an artifact too. No text on these pills is trimmed to its cap height, so the PR's
+number lines up with its icons and with the text in the pill beside it.
+
+Every pill on the card, labels included, is the `card` Pill size: 22px tall with 6px ends, set 6px
+apart. Several artifacts share one stacked pill: the first
 artifact's logo and name, with a narrower sheet drawn just past its right edge (`StackedPill`),
 and no count. The count is in its tip. A card pill draws no open-link icon, because its tip says
 what each click opens. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,

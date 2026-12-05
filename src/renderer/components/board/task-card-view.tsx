@@ -20,7 +20,6 @@ import { PrLink } from '../PrLink';
 import { ArtifactsChip } from '../artifacts/ArtifactsChip';
 import { openArtifactsEditor } from '../artifacts/artifacts-focus';
 import { IssueChip } from '../issue-links/IssueChip';
-import { LINK_ROW_ATTRIBUTE } from '../link-pill-classes';
 import { openIssueLinksEditor } from '../issue-links/issue-links-focus';
 import type {
   ActivityReason, AgentLiveTelemetryUnsupported, AppConfig, AssistantMessageTrailEntry, SessionDisplayState, StartBlockedReason, SuspendedBy, Task,
@@ -613,6 +612,8 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
   const hasArtifacts = view.showArtifacts && (task.artifacts?.length ?? 0) > 0;
   const hasIssues = view.showIssues && (task.issue_links?.length ?? 0) > 0;
   const hasPullRequest = view.showPullRequest && Boolean(task.pr_url);
+  // At most two pills share a row, so a card with all three puts the PR on its own.
+  const prOnOwnRow = hasIssues && hasArtifacts && hasPullRequest;
 
   return (
     <>
@@ -657,16 +658,28 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
         {view.browserAlive && <BrowserAliveGlobe testId="task-card-browser-alive" crash={view.browserCrash} />}
       </div>
 
-      {/* The task's links (#1317): one order on every card, by kind, artifacts,
-          issue, PR, each behind its own Cards switch. A missing kind
-          leaves no gap, and the row is gone when none shows. Compact density
-          hides it, as it hides everything under the title. */}
+      {/* The task's links (#1317, #1342): one order on every card, issue,
+          artifacts, PR (why, design, result), each behind its own Cards
+          switch. A missing kind leaves no gap, and the row is gone when none
+          shows. Compact density hides it, as it hides everything under the
+          title. */}
       {!isCompactDensity && (hasArtifacts || hasIssues || hasPullRequest) && (
-        // One flex row, 6px gaps, filled end to end (#1330). With an artifact,
-        // the artifact pill takes what the issue and PR pills leave at their
-        // own width. Without one, the issue and PR split the row in equal
-        // halves, or one of them takes it all, its content centered.
-        <div className="flex min-w-0 items-center gap-1.5 mt-1.5" data-testid="task-card-links" {...{ [LINK_ROW_ATTRIBUTE]: '' }}>
+        // Pills fill the row end to end with 6px gaps, at most two to a row,
+        // each an equal share (#1342). With all three, the PR takes a second
+        // row of its own. Each pill centers what fits and cuts at the right
+        // what does not.
+        <div
+          className={`flex min-w-0 items-center gap-1.5 mt-1.5 ${prOnOwnRow ? 'flex-wrap' : ''}`}
+          data-testid="task-card-links"
+        >
+          {hasIssues && (
+            <IssueChip
+              task={task}
+              variant="card"
+              onEdit={hideDisplayId ? undefined : () => openIssueLinksEditor(task.id)}
+              testId="task-card-issues"
+            />
+          )}
           {/* Mounted only for a task that has artifacts: the chip subscribes
               to three stores for its link tip, and most cards have none. */}
           {hasArtifacts && (
@@ -677,15 +690,6 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
               testId="task-card-artifacts"
             />
           )}
-          {hasIssues && (
-            <IssueChip
-              task={task}
-              variant="card"
-              fit={hasArtifacts ? 'natural' : 'fill'}
-              onEdit={hideDisplayId ? undefined : () => openIssueLinksEditor(task.id)}
-              testId="task-card-issues"
-            />
-          )}
           {hasPullRequest && task.pr_url && (
             <PrLink
               prUrl={task.pr_url}
@@ -694,7 +698,7 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
               prMergeReadiness={task.pr_merge_readiness}
               taskId={task.id}
               variant="card"
-              fit={hasArtifacts ? 'natural' : 'fill'}
+              cardRow={prOnOwnRow ? 'full' : 'share'}
               testId="task-card-pr-link"
             />
           )}

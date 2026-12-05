@@ -351,7 +351,6 @@ test.describe('Artifacts on a board card', () => {
         gap: parseFloat(getComputedStyle(row).columnGap) || 0,
         chip: chipElement.getBoundingClientRect().width,
         pill: pill ? pill.getBoundingClientRect().width : 0,
-        pillNatural: pill ? pill.scrollWidth : 0,
       };
     }, taskId);
   }
@@ -400,16 +399,14 @@ test.describe('Artifacts on a board card', () => {
     expect(Math.abs(heights.chip - heights.pill)).toBeLessThan(3);
   });
 
-  test('beside a PR pill, one artifact takes the rest and the PR keeps its own width', async () => {
+  test('beside a PR pill, one artifact and the PR split the row in halves', async () => {
     const page = await openBoard({
-      tasks: [{ id: 'task-rest', title: 'Rest', lane: 'To Do', artifacts: [FIGMA], prNumber: 718 }],
+      tasks: [{ id: 'task-halves', title: 'Halves', lane: 'To Do', artifacts: [FIGMA], prNumber: 718 }],
       config: { columnWidth: 'default' },
     });
-    await expect(chip(page, 'task-rest')).toBeVisible();
-    const measured = await measureLinkRow(page, 'task-rest');
-    // Not stretched: the pill is as wide as its own content.
-    expect(Math.abs(measured.pill / measured.pillNatural - 1)).toBeLessThan(0.02);
-    expect(measured.chip).toBeGreaterThan(measured.pill);
+    await expect(chip(page, 'task-halves')).toBeVisible();
+    const measured = await measureLinkRow(page, 'task-halves');
+    expect(Math.abs(measured.chip - measured.pill)).toBeLessThan(2);
     expect(Math.abs((measured.pill + measured.gap + measured.chip) / measured.row - 1)).toBeLessThan(0.02);
   });
 

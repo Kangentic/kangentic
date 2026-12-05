@@ -121,10 +121,9 @@ message once more.
 
 A task keeps links to what it is built from and what it produces: a Figma file, a requirements
 document, a diagram, a page an agent published. They show as a chip on the card, as a button in
-the task window's header, and as a count on a completed task's strip. On the card the chip fills the
-row, or what the issue and PR pills leave of it at their own width. Beside the chip, the PR pill
-shows its state icon but not its state word, and gives up the icon before the chip would lose its
-logo.
+the task window's header, and as a count on a completed task's strip. On the card the chip comes
+after the issue and before the PR. Two pills split the row in halves, and with all three the PR
+takes a second row. A name that fits is centered, and a longer one is cut at the right edge.
 
 - **One artifact**: the chip shows the tool's logo and the artifact's name, and a click opens it.
 - **Several**: the chip shows a count, and a click opens a menu that lists them. Arrow keys move
