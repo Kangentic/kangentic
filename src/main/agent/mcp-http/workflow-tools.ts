@@ -54,10 +54,14 @@ const TASK_PLAN_APPROVAL_SHAPE = {
   ),
 };
 
-/** The `wait` field's description on every tool that takes it (#1333), word for word as signed off. */
+/**
+ * The `wait` field's description on every tool that takes it, as signed off in
+ * #1333, with #1352's sentence on plan-mode columns.
+ */
 const WAIT_DESCRIPTION = 'Columns on this task\'s board where the card stops for the user once that column\'s agent is done. '
   + 'Set one only when the user asked to approve, review or move the card there, or the project\'s instructions say a person moves cards out of it. '
-  + 'Never ask the user, and never decide from a column\'s name. Columns that only a person moves cards out of always wait; leave them out.';
+  + 'Never ask the user, and never decide from a column\'s name. Columns that only a person moves cards out of always wait; leave them out. '
+  + 'A column that runs in plan mode in this list means the user approves the plan there, the same as planApproval "manual".';
 
 const PLANNED_TASK_SCHEMA = z.object({
   key: z.string().max(60).describe('A short key for this task, unique in the plan, used by links ("api", "ui").'),

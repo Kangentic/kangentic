@@ -169,11 +169,6 @@ msgstr "에이전트 일시 중지됨"
 msgid "Another project"
 msgstr "다른 프로젝트"
 
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgid "Approve this task's plans for you. Questions the agent asks still wait."
-msgstr "이 작업의 계획을 대신 승인합니다. 에이전트의 질문은 계속 응답을 기다립니다."
-
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
 msgid "Ask for changes"
@@ -183,12 +178,6 @@ msgstr "변경 요청"
 #, fuzzy
 msgid "Auto layout"
 msgstr "자동 레이아웃"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgctxt "plan approval"
-msgid "Automatic"
-msgstr "자동"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -400,12 +389,6 @@ msgstr "로드 중..."
 msgid "Make this task wait for another"
 msgstr "이 작업이 다른 작업을 기다리게 함"
 
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgctxt "plan approval"
-msgid "Manual"
-msgstr "수동"
-
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
 msgid "Moved selected node {direction, select, left {left} right {right} up {up} down {down} other {}}. New position, x: {x}, y: {y}"
@@ -521,11 +504,6 @@ msgstr "{pausedTime} 일시 중지됨"
 #, fuzzy
 msgid "Paused: {boards} is on a removed host"
 msgstr "일시 중지됨: {boards}이(가) 제거된 호스트에 있음"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgid "Plan approval"
-msgstr "계획 승인"
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
@@ -856,8 +834,3 @@ msgstr "워크플로"
 msgctxt "agent pane state"
 msgid "Working"
 msgstr "작업 중"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgid "You approve this task's plans."
-msgstr "이 작업의 계획을 직접 승인합니다."

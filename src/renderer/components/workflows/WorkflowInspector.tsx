@@ -6,7 +6,8 @@ import { useWorkflowStore } from '../../stores/workflow-store';
 import { FIELD_CONTROL_CLASS } from '../Field';
 import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflow-refusals';
 import { translateText } from '../../i18n/translate';
-import { agentCannotApprovePlans, normalizeTaskPlanApproval, taskPlanApprovalTip } from '../../../shared/plan-approval';
+import { normalizeTaskPlanApproval } from '../../../shared/plan-approval';
+import { planStepWait, waitMarker, type PlanStepWait } from './plan-step-wait';
 import { formatDateTime, formatRelativeTime } from '../../lib/datetime';
 import { ColumnGlyph } from '../../utils/swimlane-icons';
 import { usePopoverPosition } from '../../hooks/usePopoverPosition';
@@ -17,7 +18,6 @@ import { tipLabel } from '../../utils/tooltip';
 import { OverlayPopover } from '../OverlayPopover';
 import { ToggleSwitch } from '../settings/shared';
 import { InfoTip } from '../settings/settings-card';
-import { SegmentedControl, type SegmentedControlOption } from '../SegmentedControl';
 import { useTaskCardViewModel } from '../board/task-card-view';
 import { formatActivityReasonText } from '../board/activity-reason-text';
 import {
@@ -187,13 +187,20 @@ function EndRow({ end, current, color, icon, name }: {
 /** One of the route's two control columns, Run and Wait, so the header labels sit over their controls. */
 const ROUTE_CELL_CLASS = 'flex w-11 shrink-0 justify-center';
 
-/** The Run and Wait headings over the route's controls, each with its tip. */
+/**
+ * The Route section's heading row: ROUTE on the left, where the section's own
+ * heading line used to sit (#1352), and the Run and Wait headings over the
+ * route's controls, each with its tip.
+ */
 function RouteColumnsHeader() {
   const { t } = useLingui();
   const runLabel = t({ message: 'Run', context: 'workflow route column' });
   const waitLabel = t({ message: 'Wait', context: 'workflow route column' });
   return (
-    <div className="flex items-center justify-end h-6 px-2 text-xs text-fg-muted" data-testid="workflow-route-columns">
+    <div className="flex items-center justify-between gap-2 h-6 px-2 text-xs text-fg-muted" data-testid="workflow-route-columns">
+      <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-faint" data-testid="workflow-route-heading">
+        <Trans context="workflow section">Route</Trans>
+      </span>
       <span className="flex items-center gap-6">
         <span className={`${ROUTE_CELL_CLASS} items-center gap-1`}>
           {runLabel}
@@ -212,34 +219,42 @@ function RouteColumnsHeader() {
  * A step's Wait checkbox (#1333). It takes its own click, so it never flips
  * the row's Run switch. A column whose own rows make it a person's gate (a
  * Board Wait) is checked and locked; a skipped step has nothing to wait in.
+ * On a plan step the box is the task's plan approval (#1352), and `planWait`
+ * says what it shows (`planStepWait`).
  */
-function WaitCheckbox({ step, refusal, onToggle }: {
+function WaitCheckbox({ step, refusal, planWait, canSetPlanApproval, onToggle }: {
   step: WorkflowRouteStep;
   refusal: string | null;
+  planWait: PlanStepWait | null;
+  canSetPlanApproval: boolean;
   onToggle: (step: WorkflowRouteStep) => void;
 }) {
   const { t } = useLingui();
   const columnName = step.name;
-  const reason = step.wait === 'board'
-    ? translateText(WORKFLOW_REFUSAL_MESSAGES.boardWait(columnName))
-    : step.state === 'skipped'
-      ? translateText(WORKFLOW_REFUSAL_MESSAGES.waitSkipped(columnName))
-      : refusal;
-  const disabled = reason !== null;
+  const reason = planWait
+    ? planWait.reason
+    : step.wait === 'board'
+      ? translateText(WORKFLOW_REFUSAL_MESSAGES.boardWait(columnName))
+      : step.state === 'skipped'
+        ? translateText(WORKFLOW_REFUSAL_MESSAGES.waitSkipped(columnName))
+        : refusal;
+  const disabled = reason !== null || (planWait !== null && !canSetPlanApproval);
+  const checked = planWait ? planWait.checked : step.wait !== null;
   return (
-    <Tooltip label={reason ?? ''}>
+    <Tooltip label={reason ?? planWait?.tip ?? ''}>
       {/* The span takes the hover a disabled input does not, and stops the
           click before the row reads it as a Run toggle. */}
       <span className={`${ROUTE_CELL_CLASS} items-center h-5`} onClick={(event) => event.stopPropagation()}>
         <input
           type="checkbox"
-          checked={step.wait !== null}
+          checked={checked}
           disabled={disabled}
           onChange={() => onToggle(step)}
           aria-label={t`Wait in ${columnName}`}
           className={`accent-accent ${disabled ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer'}`}
           data-testid={`workflow-route-wait-${step.swimlaneId}`}
-          data-wait={step.wait ?? 'none'}
+          data-wait={waitMarker(step, planWait)}
+          data-plan-step={planWait ? 'true' : undefined}
         />
       </span>
     </Tooltip>
@@ -252,9 +267,10 @@ function WaitCheckbox({ step, refusal, onToggle }: {
  * column (a skipped one struck through, with its switch off), the board's Done
  * column. To Do and Done are locked on: every route starts and ends there.
  */
-function RouteRows({ task, held, onToggle, onToggleWait, doneColumnColor, ends }: {
+function RouteRows({ task, held, canSetPlanApproval, onToggle, onToggleWait, doneColumnColor, ends }: {
   task: WorkflowViewTask;
   held: boolean;
+  canSetPlanApproval: boolean;
   onToggle: (step: WorkflowRouteStep) => void;
   onToggleWait: (step: WorkflowRouteStep) => void;
   doneColumnColor: string;
@@ -329,7 +345,13 @@ function RouteRows({ task, held, onToggle, onToggleWait, doneColumnColor, ends }
                   testId={`workflow-route-switch-${step.swimlaneId}`}
                 />
               </span>
-              <WaitCheckbox step={step} refusal={refusal} onToggle={onToggleWait} />
+              <WaitCheckbox
+                step={step}
+                refusal={refusal}
+                planWait={step.plan ? planStepWait(task, index, held) : null}
+                canSetPlanApproval={canSetPlanApproval}
+                onToggle={onToggleWait}
+              />
             </span>
           </div>
         );
@@ -343,7 +365,6 @@ function RouteRows({ task, held, onToggle, onToggleWait, doneColumnColor, ends }
 // Links
 // ---------------------------------------------------------------------------
 
-/** Where a linked task is, as its card strip names it: To Do until it starts, its column while it works. */
 /** A row's column: a started task's column with its glyph, or To Do when `column` is null. */
 function ColumnLabel({ column, projectName }: {
   column: { name: string; color: string | null; icon: string | null } | null;
@@ -646,78 +667,6 @@ function RunOrderRowMark({ task }: { task: Task }) {
   );
 }
 
-/**
- * A task's own plan approval, above its route. What is lit is what happens:
- * left alone, the value the plan columns on its route give
- * (`TaskPlanApproval.columnValue`); picking the other option sets it on the
- * task, and picking the columns' value again goes back to following them. The
- * lit option's tip says which, so the section carries no line of its own.
- *
- * Shown only while it can decide something: the route has a plan column and the
- * task has not passed it. Automatic is off where no plan column's agent can
- * approve plans, and the whole control waits while the workflow agent works.
- */
-function TaskPlanApprovalSection({ task, held, onSetTaskPlanApproval }: {
-  task: WorkflowViewTask;
-  held: boolean;
-  onSetTaskPlanApproval?: (key: string, planApproval: PlanApproval | null) => void;
-}) {
-  const { t } = useLingui();
-  const view = task.planApproval;
-  // Memoized: SegmentedControl keys its measuring effect on the options array.
-  const options = useMemo((): SegmentedControlOption<PlanApproval>[] => {
-    if (!view) return [];
-    const litTip = translateText(taskPlanApprovalTip(view));
-    const heldReason = held ? translateText(WORKFLOW_REFUSAL_MESSAGES.agentWorking) : undefined;
-    const automaticOff = !view.canApprove && view.agentName ? translateText(agentCannotApprovePlans(view.agentName)) : undefined;
-    return [
-      {
-        value: 'automatic',
-        label: t({ message: 'Automatic', context: 'plan approval' }),
-        tip: view.value === 'automatic' ? litTip : t`Approve this task's plans for you. Questions the agent asks still wait.`,
-        testId: 'workflow-task-plan-approval-automatic',
-        disabled: held || !view.canApprove,
-        disabledReason: heldReason ?? automaticOff,
-      },
-      {
-        value: 'manual',
-        label: t({ message: 'Manual', context: 'plan approval' }),
-        tip: view.value === 'manual' ? litTip : t`You approve this task's plans.`,
-        testId: 'workflow-task-plan-approval-manual',
-        disabled: held,
-        disabledReason: heldReason,
-      },
-    ];
-  }, [view, held, t]);
-  if (!view || view.passed) return null;
-  return (
-    <section
-      className="px-4 py-3.5 border-b border-edge/60"
-      data-testid="workflow-task-plan-approval-section"
-      data-set={view.set ?? 'columns'}
-    >
-      <SectionHeading><Trans>Plan approval</Trans></SectionHeading>
-      <SegmentedControl
-        options={options}
-        value={view.value}
-        onChange={(next) => {
-          // Against what is stored, not what is lit: a task set to Automatic on
-          // an agent that cannot approve plans reads Manual, and picking Manual
-          // must still clear it. Main normalizes too; this only skips a no-op call.
-          const stored = normalizeTaskPlanApproval(next, view.columnValue);
-          if (stored === view.set) return;
-          onSetTaskPlanApproval?.(task.key, stored);
-        }}
-        disabled={held || !onSetTaskPlanApproval}
-        fullWidth
-        quiet
-        ariaLabel={t`Plan approval`}
-        testId="workflow-task-plan-approval"
-      />
-    </section>
-  );
-}
-
 function RunOrderPanel({ detail, visibleKeys, onSelectTask }: WorkflowInspectorProps) {
   const { t } = useLingui();
   const groups = useMemo(() => runOrder(detail)
@@ -810,9 +759,20 @@ function TaskPanel({
     else onSetRoute(task.key, next.columns);
   };
 
-  // The task's Asked Waits with one flipped. A Board Wait is not stored, so it is never sent.
+  // The task's Asked Waits with one flipped. A Board Wait is not stored, so it is
+  // never sent. A plan step's Wait is the task's plan approval (#1352): checking
+  // it sets Manual, clearing it Automatic, stored against the columns' own value.
   const toggleWait = (step: WorkflowRouteStep) => {
-    const asked = task.steps.filter((candidate) => candidate.wait === 'asked').map((candidate) => candidate.swimlaneId);
+    if (step.plan) {
+      const view = task.planApproval;
+      if (!view) return;
+      const next: PlanApproval = view.value === 'manual' ? 'automatic' : 'manual';
+      // Against what is stored, not what shows: main normalizes too; this only skips a no-op call.
+      const stored = normalizeTaskPlanApproval(next, view.columnValue);
+      if (stored !== view.set) onSetTaskPlanApproval?.(task.key, stored);
+      return;
+    }
+    const asked = task.steps.filter((candidate) => candidate.wait === 'asked' && !candidate.plan).map((candidate) => candidate.swimlaneId);
     const next = asked.includes(step.swimlaneId)
       ? asked.filter((id) => id !== step.swimlaneId)
       : [...asked, step.swimlaneId];
@@ -858,12 +818,17 @@ function TaskPanel({
         </div>
       )}
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <TaskPlanApprovalSection task={task} held={held} onSetTaskPlanApproval={onSetTaskPlanApproval} />
-        <section className="px-4 py-3.5 border-b border-edge/60">
-          <SectionHeading>
-            <Trans context="workflow section">Route</Trans>
-          </SectionHeading>
-          <RouteRows task={task} held={held} onToggle={toggleStep} onToggleWait={toggleWait} doneColumnColor={otherBoardDoneColor(detail, task) ?? doneColumnColor} ends={detail.boardEnds[task.projectId] ?? null} />
+        {/* The ROUTE heading sits in the Run / Wait header row (#1352). */}
+        <section className="px-4 pt-2 pb-3.5 border-b border-edge/60" data-testid="workflow-route-section">
+          <RouteRows
+            task={task}
+            held={held}
+            canSetPlanApproval={onSetTaskPlanApproval !== undefined}
+            onToggle={toggleStep}
+            onToggleWait={toggleWait}
+            doneColumnColor={otherBoardDoneColor(detail, task) ?? doneColumnColor}
+            ends={detail.boardEnds[task.projectId] ?? null}
+          />
         </section>
         <section className={`px-4 py-3.5 ${blocking.length > 0 ? 'border-b border-edge/60' : ''}`}>
           <SectionHeading count={blockedBy.length}><Trans context="workflow section">Blocked by</Trans></SectionHeading>

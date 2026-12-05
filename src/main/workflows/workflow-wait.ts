@@ -1,4 +1,4 @@
-import type { ColumnAutomation, Swimlane, Task } from '../../shared/types';
+import type { ColumnAutomation, PlanApproval, Swimlane, Task } from '../../shared/types';
 import { doneColumn, routeCandidates, routeColumns, todoColumn, type RouteFields } from '../../shared/workflow-route';
 import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
 import { getExistingProjectDb } from '../db/database';
@@ -158,6 +158,30 @@ export function refuseWaitIds(lanes: readonly Swimlane[], route: RouteFields, id
       throw new WorkflowRequestError(`${prefix}${WORKFLOW_REFUSALS.waitOffRoute(lane.name, label, first, last)}`);
     }
   }
+}
+
+/**
+ * A wait list with its plan-mode columns taken out (#1352). A plan step's Wait
+ * is the task's plan approval, never an Asked Wait, so naming one asks for
+ * manual plan approval. `planApproval` is what the same call passes: naming a
+ * plan step with "automatic" is refused, since the two say opposite things.
+ * Returns the Asked Waits left and the plan approval to apply (`manual` when a
+ * plan step was named, else `planApproval` as given).
+ */
+export function splitPlanStepWaits(
+  lanes: readonly Swimlane[],
+  waitIds: readonly string[],
+  planStepIds: ReadonlySet<string>,
+  planApproval: PlanApproval | null,
+  prefix: string,
+): { waits: string[]; planApproval: PlanApproval | null; namesPlanStep: boolean } {
+  const planStepId = waitIds.find((id) => planStepIds.has(id));
+  if (planStepId === undefined) return { waits: [...waitIds], planApproval, namesPlanStep: false };
+  if (planApproval === 'automatic') {
+    const name = lanes.find((lane) => lane.id === planStepId)?.name ?? planStepId;
+    throw new WorkflowRequestError(`${prefix}${WORKFLOW_REFUSALS.waitPlanStepAutomatic(name)}`);
+  }
+  return { waits: waitIds.filter((id) => !planStepIds.has(id)), planApproval: 'manual', namesPlanStep: true };
 }
 
 /** A task's Asked Waits that are still on its route: what a route change keeps (Run off clears a Wait). */

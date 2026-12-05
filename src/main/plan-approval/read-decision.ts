@@ -8,6 +8,7 @@ import { loadTaskProfile } from '../ipc/helpers/task-profile';
 import { planExitTargetFor } from '../ipc/helpers/plan-exit-target';
 import type { IpcContext } from '../ipc/ipc-context';
 import { workflowOfTask } from '../workflows/workflow-home';
+import { readBoardWaits } from '../workflows/workflow-wait';
 import { adoptLegacyPlanApproval, readTaskPlanApproval } from './workflow-plan-approval';
 import { resolvePlanApprovalDecision } from './resolve-decision';
 
@@ -109,6 +110,12 @@ export function readPlanApprovalDecision(
       adoptLegacyPlanApproval(context, task.workflow_project_id ?? input.projectId, workflow);
     }
     workflowTaskValue = readTaskPlanApproval(context, input.projectId, task, legacy, lanes)?.value ?? null;
+    // A plan column whose own rows make it a person's gate (a Board Wait) holds
+    // the plan for a person: an approved plan moves the card on, and only a
+    // person moves a card out of it. Its Wait shows checked and locked (#1352).
+    if (workflowTaskValue === 'automatic' && column.permission_mode === 'plan' && readBoardWaits(input.projectId, lanes, task).has(column.id)) {
+      workflowTaskValue = 'manual';
+    }
   }
 
   const rawTarget = planExitTargetFor(context, task, task.swimlane_id, board, projectPath);

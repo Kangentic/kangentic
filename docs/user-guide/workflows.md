@@ -18,10 +18,10 @@ stops waiting for it.
 (Mod+Shift+L). Its header picks the workflow and holds Rename, the lifecycle button (Start,
 Running, which pauses it, or Resume), Delete, the progress, and New workflow. The canvas in the
 middle draws each task as its card with the links between them, and the inspector on the right
-shows the run order, or the selected task's Plan approval (while a plan column is ahead of it), its
-route, what it waits for, and what waits for it, with Open task (Open on its board, for a task on
-another project's board) at the bottom. The board's
-search and filter apply to the canvas too. The Workflows segment shows how many unfinished
+shows the run order, or the selected task's route (with its Run and Wait columns, where a plan
+column's Wait is its Plan approval), what it waits for, and what waits for it, with Open task
+(Open on its board, for a task on another project's board) at the bottom. The board's search and
+filter apply to the canvas too. The Workflows segment shows how many unfinished
 workflows the project has, the same list the picker holds. While one of them runs, the working
 mark takes the count's place; with none at all, the segment shows nothing. In the
 picker's list, a line under each name says what that workflow's agent
@@ -127,24 +127,29 @@ agent may also move its task on itself with `kangentic_move_task` and "next", ex
 column, where its prompt says the approval does it, and not from a column its task already left
 during that turn: after an approval moved the task on, the agent is told it is now doing the next
 column's step instead. Who approves is the task's own **Plan
-approval**, at the top of its panel in the inspector and in task detail's Workflow panel:
-**Automatic** has Kangentic approve the task's plan, and **Manual** leaves it to you. Left alone,
-a task follows the plan columns on its own route: Automatic only when every one is set to
-Automatic and runs an agent Kangentic can approve plans for, Manual otherwise. Picking the other
-option overrides it for that task only, and picking the columns' value again goes back to
-following them. The lit option's tooltip says which ("Manual, set for this task (kangentic's
-Planning column is Automatic)."). On a route where only some plan columns run an agent Kangentic
-can approve plans for, Automatic approves only in those, and the tooltip names the agent whose plans
-still wait. While a plan is approved automatically, an MCP tool your Claude
+approval**, which is the **Wait** checkbox on its plan column's route row, in the inspector and in
+task detail's Workflow panel. Ticked, you approve the plan ("You approve the plan. Approving moves
+the card on."). Cleared, Kangentic approves it ("Kangentic approves the plan, and the card moves
+on."). Left alone, a task follows the plan columns on its own route: Automatic only when every one
+is set to Automatic and runs an agent Kangentic can approve plans for, Manual otherwise. A click
+overrides it for that task only, and clicking back to the columns' value goes back to following
+them. A task has one plan approval. The first plan column on its route sets it, and a later one
+shows the same value, locked ("Follows Planning. A task has one plan approval."). Skip the first,
+and the next one takes over. A plan column whose agent Kangentic cannot approve plans for shows
+ticked and locked, and so does one only you move a card out of. A task's own Automatic stays
+stored there, and applies again once the column runs an agent Kangentic can approve plans for. On
+a route where only some plan columns run an agent Kangentic can approve plans for, Automatic
+approves only in those. While a plan is approved automatically, an MCP tool your Claude
 allow rules name, in the project's settings or your own, runs without a prompt during planning,
 even one Claude's plan mode would ask about. So does Claude's own Artifact tool when it only
 reads, lists or publishes, with no allow rule; deleting an artifact still asks, and a deny or ask
 rule naming `Artifact` keeps it asking. A question the agent asks, and any tool you have not
-allowed, still wait. When no plan column on the route runs an agent Kangentic can approve plans
-for, the task shows Manual and Automatic is disabled. The control is there only while a plan column
-is still ahead of the task; once the task has passed it, or is in Done, it is gone. An agent can
-set it too: `planApproval` on a task in `kangentic_save_workflow` or `kangentic_add_workflow_task`,
-and `kangentic_update_task` for a started workflow task that has not passed its plan column. Without an Automation agent, or in a
+allowed, still wait. Turning Run off on the plan column clears and locks its Wait, and nothing
+else on the panel moves. Once the task has passed its plan column, or is in Done, the Wait is
+locked ("It has passed Planning, so it can no longer change."). An agent can set it too:
+`planApproval` on a task in `kangentic_save_workflow` or `kangentic_add_workflow_task`, a plan
+column in a task's `wait` list (which means Manual), and `kangentic_update_task` for a started
+workflow task that has not passed its plan column. Without an Automation agent, or in a
 column with no agent, you drag the card on yourself.
 
 **A row keeps to the route.** A column's Move to column row that names a column the task's route
@@ -181,7 +186,8 @@ moves the card, and one a send-back row matches still sends it back. An agent th
 route. A column only you move a card out of shows Wait ticked and locked, for every task, because its own rows make it wait; change its
 rows in the column's settings to change that. A skipped step has nothing to wait in, so its
 checkbox is off until you turn Run back on, and turning Run off clears the step's Wait. Once the
-task has reached a step, that step's Wait is locked. To Do and Done have no checkbox. The planning
+task has reached a step, that step's Wait is locked. To Do and Done have no checkbox. On a plan
+column the Wait is the task's Plan approval (above), and approving the plan moves the card on. The planning
 agent sets Wait only when you ask it in the chat to approve, review or move the card at a column,
 or when the project's instructions say a person moves cards out of one. It never asks you whether
 a card should wait.

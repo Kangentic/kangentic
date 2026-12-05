@@ -91,6 +91,9 @@ enabled turn-end rows on the board's order, since no task has a route yet:
 
 - `Wait: on.` for a person's gate (a Board Wait, `boardWaitColumnIds`). The same line also carries
   "Only a person moves a card out of it."
+- `Wait: its plan approval. In wait, it means the user approves the plan, the same as
+  planApproval "manual".` for a column that runs in plan mode (#1352), since a plan step's Wait is
+  the task's plan approval and is never stored as an Asked Wait.
 - `Wait: off unless the user asks.` for any other column, then what decides when a card leaves:
   `Its <row> automation decides when a card leaves.` naming the column's first forward move row,
   or `No automation moves a card out of it.`

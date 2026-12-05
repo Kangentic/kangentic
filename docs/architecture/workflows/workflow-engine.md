@@ -285,6 +285,20 @@ src/main/workflows/
     Waits, reading each column's turn-end rows once per read however many tasks share the board,
     and a board that cannot be read reports and shows none, since the step reads the rows again
     anyway.
+  - **A plan step's Wait is the task's plan approval** (#1352). Plan exit never reads Wait
+    (`planExitTargetFor`), so approving a plan moves a workflow card on along its route. A Wait on a
+    column that runs in plan mode (once its Board Profile is folded in) means the person approves
+    the plan, and is never stored as an Asked Wait. `splitPlanStepWaits` (`workflow-wait.ts`) takes
+    the plan steps out of every wait list before `askedWaits` (`validatePlan`, `addWorkflowTask`,
+    `setTaskRoute`, `setTaskWaitsByIds`, the view's `setViewWait`) and sets the task's plan
+    approval to Manual in the same write, through `plannedPlanApproval` for a planned task and
+    `setTaskPlanApproval` for a started one, which refuses a task in Done or past its plan
+    column first. A call that names a plan step and passes `planApproval: "automatic"` is refused
+    (`WORKFLOW_REFUSALS.waitPlanStepAutomatic`). Leaving a plan step out of a wait list changes
+    nothing, so a full replace on `set_task_route` keeps the task's value. A plan column that is
+    also a Board Wait is Manual whatever the task and column say: `readPlanApprovalDecision`
+    (`read-decision.ts`) checks `readBoardWaits` before it approves. `WorkflowTaskView.planWait`
+    names the plan steps where a person approves the plan, for the Wait line.
   - **Only the agent's own word stops a task, bar one column shape** (owner's decision, 2026-10-31). A reply whose last
     line is `Needs owner: <question>` is `waiting`, matched in code before any check runs
     (`needsOwnerQuestion`, `src/shared/workflow-needs-owner.ts`). It costs no check, and it works

@@ -169,11 +169,6 @@ msgstr "エージェント一時停止中"
 msgid "Another project"
 msgstr "別のプロジェクト"
 
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgid "Approve this task's plans for you. Questions the agent asks still wait."
-msgstr "このタスクのプランを自動で承認します。エージェントからの質問は引き続き応答を待ちます。"
-
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
 msgid "Ask for changes"
@@ -183,12 +178,6 @@ msgstr "変更を依頼"
 #, fuzzy
 msgid "Auto layout"
 msgstr "自動レイアウト"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgctxt "plan approval"
-msgid "Automatic"
-msgstr "自動"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -400,12 +389,6 @@ msgstr "読み込み中..."
 msgid "Make this task wait for another"
 msgstr "このタスクを別のタスクの完了まで待機させる"
 
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgctxt "plan approval"
-msgid "Manual"
-msgstr "手動"
-
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
 msgid "Moved selected node {direction, select, left {left} right {right} up {up} down {down} other {}}. New position, x: {x}, y: {y}"
@@ -521,11 +504,6 @@ msgstr "一時停止 {pausedTime}"
 #, fuzzy
 msgid "Paused: {boards} is on a removed host"
 msgstr "一時停止中: {boards} は削除されたホスト上にあります"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgid "Plan approval"
-msgstr "プランの承認"
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
@@ -856,8 +834,3 @@ msgstr "ワークフロー"
 msgctxt "agent pane state"
 msgid "Working"
 msgstr "作業中"
-
-#: src/renderer/components/workflows/WorkflowInspector.tsx
-#, fuzzy
-msgid "You approve this task's plans."
-msgstr "このタスクのプランはあなたが承認します。"

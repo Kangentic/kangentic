@@ -54,6 +54,8 @@ function describeRun(lane: Swimlane): string {
  */
 function describeWait(lane: Swimlane, lanes: readonly Swimlane[], boardWait: boolean, turnEndRows: readonly ColumnAutomation[]): string {
   if (boardWait) return 'Wait: on.';
+  // A plan step's Wait is the task's plan approval (#1352).
+  if (lane.permission_mode === 'plan') return 'Wait: its plan approval. In wait, it means the user approves the plan, the same as planApproval "manual".';
   const [row] = forwardMoveRowNames(turnEndRows, lanes, lane, null);
   return row === undefined
     ? 'Wait: off unless the user asks. No automation moves a card out of it.'

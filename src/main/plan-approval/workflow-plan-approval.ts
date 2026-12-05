@@ -1,5 +1,5 @@
-import type { PlanApproval, Swimlane, Task, TaskPlanApproval, Workflow, WorkflowDraftTask, WorkflowTaskPlace } from '../../shared/types';
-import { routeColumns, taskPlace, type RouteFields } from '../../shared/workflow-route';
+import type { PlanApproval, Project, Swimlane, Task, TaskPlanApproval, Workflow, WorkflowDraftTask, WorkflowStepPlan, WorkflowTaskPlace } from '../../shared/types';
+import { routeCandidates, routeColumns, taskPlace, type RouteFields } from '../../shared/workflow-route';
 import { taskPlanApproval, type WorkflowPlanColumn } from '../../shared/plan-approval';
 import { agentRegistry } from '../agent/agent-registry';
 import { applyProfileToLane } from '../transition-engine/column-strategy';
@@ -205,17 +205,26 @@ function routedOfTask(projectId: string, task: Task, lanes: Swimlane[]): RoutedT
   };
 }
 
-function resolveRouted(
+/** A column that runs the task in plan mode, with what its agent can do there. */
+interface PlanStep {
+  lane: Swimlane;
+  plan: WorkflowStepPlan;
+}
+
+/**
+ * Each of `columns` that runs the task in plan mode once its Board Profile is
+ * folded in, with whether the agent that would run it there can approve plans.
+ */
+function planStepsOf(
   context: IpcContext,
   routed: RoutedTask,
-  legacy: PlanApproval | null,
+  project: Project | undefined,
   lanes: Swimlane[],
-): TaskPlanApproval | null {
-  const project = context.projectRepo.getById(routed.projectId);
+  columns: readonly Swimlane[],
+): PlanStep[] {
   const profile = loadTaskProfile(context, routed.profileSource, project?.path ?? null);
-  const planLanes: Swimlane[] = [];
-  const planColumns: WorkflowPlanColumn[] = [];
-  for (const lane of routeColumns(lanes, routed.route)) {
+  const steps: PlanStep[] = [];
+  for (const lane of columns) {
     const folded = applyProfileToLane(lane, profile, lanes) ?? lane;
     if (folded.permission_mode !== 'plan') continue;
     const { agent } = resolveTargetAgent({
@@ -225,15 +234,95 @@ function resolveRouted(
       projectDefaultAgent: project?.default_agent ?? null,
     });
     const adapter = agentRegistry.get(agent);
-    planLanes.push(lane);
-    planColumns.push({
-      name: lane.name,
-      planApproval: lane.plan_approval,
-      agentCanApprove: adapter?.supportsPlanAutoApproval === true,
-      agentName: adapter?.displayName ?? agent,
-    });
+    steps.push({ lane, plan: { canApprove: adapter?.supportsPlanAutoApproval === true, agentName: adapter?.displayName ?? agent } });
   }
+  return steps;
+}
+
+/** The plan approval `steps` give, where `steps` are the plan steps on the task's route. */
+function approvalOf(
+  routed: RoutedTask,
+  project: Project | undefined,
+  legacy: PlanApproval | null,
+  lanes: Swimlane[],
+  steps: readonly PlanStep[],
+): TaskPlanApproval | null {
+  const planColumns: WorkflowPlanColumn[] = steps.map(({ lane, plan }) => ({
+    name: lane.name,
+    planApproval: lane.plan_approval,
+    agentCanApprove: plan.canApprove,
+    agentName: plan.agentName,
+  }));
+  const planLanes = steps.map(({ lane }) => lane);
   return taskPlanApproval(routed.set ?? legacy, planColumns, project?.name ?? 'its board', passedPlanColumns(routed, lanes, planLanes));
+}
+
+function resolveRouted(
+  context: IpcContext,
+  routed: RoutedTask,
+  legacy: PlanApproval | null,
+  lanes: Swimlane[],
+): TaskPlanApproval | null {
+  const project = context.projectRepo.getById(routed.projectId);
+  return approvalOf(routed, project, legacy, lanes, planStepsOf(context, routed, project, lanes, routeColumns(lanes, routed.route)));
+}
+
+/**
+ * A task's plan approval with the plan-mode steps of its whole track, keyed by
+ * column id: on its route or skipped, so a step keeps its flag when Run turns
+ * off (#1352). Read together so the Board Profile and each column's agent are
+ * resolved once.
+ */
+export interface TaskPlanRead {
+  planApproval: TaskPlanApproval | null;
+  planSteps: Map<string, WorkflowStepPlan>;
+}
+
+function readRouted(context: IpcContext, routed: RoutedTask, legacy: PlanApproval | null, lanes: Swimlane[]): TaskPlanRead {
+  const project = context.projectRepo.getById(routed.projectId);
+  const steps = planStepsOf(context, routed, project, lanes, routeCandidates(lanes));
+  // The route's columns are an ordered subset of the candidates.
+  const onRoute = new Set(routeColumns(lanes, routed.route).map((lane) => lane.id));
+  return {
+    planApproval: approvalOf(routed, project, legacy, lanes, steps.filter(({ lane }) => onRoute.has(lane.id))),
+    planSteps: new Map(steps.map(({ lane, plan }) => [lane.id, plan])),
+  };
+}
+
+/** A started task's `TaskPlanRead`. `legacy` is as `readTaskPlanApproval` takes it. */
+export function readTaskPlan(context: IpcContext, projectId: string, task: Task, legacy: PlanApproval | null, lanes: Swimlane[]): TaskPlanRead {
+  return readRouted(context, routedOfTask(projectId, task, lanes), legacy, lanes);
+}
+
+/** A planned task's `TaskPlanRead`, before Start. */
+export function readPlannedTaskPlan(
+  context: IpcContext,
+  homeProjectId: string,
+  planned: PlannedPlanSource,
+  legacy: PlanApproval | null,
+  lanes: Swimlane[],
+): TaskPlanRead {
+  return readRouted(context, routedOfPlanned(homeProjectId, planned), legacy, lanes);
+}
+
+/** The ids of a started task's plan-mode columns over its whole track (`TaskPlanRead.planSteps`). */
+export function readTaskPlanStepIds(context: IpcContext, projectId: string, task: Task, lanes: Swimlane[]): Set<string> {
+  return planStepIdsOf(context, routedOfTask(projectId, task, lanes), lanes);
+}
+
+/** `readTaskPlanStepIds` for a planned task, before Start. */
+export function readPlannedPlanStepIds(
+  context: IpcContext,
+  homeProjectId: string,
+  planned: PlannedPlanSource,
+  lanes: Swimlane[],
+): Set<string> {
+  return planStepIdsOf(context, routedOfPlanned(homeProjectId, planned), lanes);
+}
+
+function planStepIdsOf(context: IpcContext, routed: RoutedTask, lanes: Swimlane[]): Set<string> {
+  const project = context.projectRepo.getById(routed.projectId);
+  return new Set(planStepsOf(context, routed, project, lanes, routeCandidates(lanes)).map(({ lane }) => lane.id));
 }
 
 /** In Done, or working in a column after the last plan column on its route. */

@@ -50,6 +50,7 @@ function plannedTask(title: string) {
     route: ['Planning', 'Executing'],
     wait: [],
     boardWait: [],
+    planWait: [],
     waitsFor: [],
     place: 'planned',
     runSettings: {

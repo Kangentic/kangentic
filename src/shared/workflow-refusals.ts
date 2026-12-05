@@ -61,6 +61,15 @@ export const WORKFLOW_REFUSAL_MESSAGES = {
     withValues(msg({ message: '{label} has passed {columnName}. Its plan approval can no longer change.' }), { label, columnName }),
   /** A plan approval change on a task in Done. */
   planDone: (label: string) => withValues(msg({ message: '{label} is done. Its plan approval can no longer change.' }), { label }),
+  /** A plan step's Wait on a task that has moved past that step (#1352). */
+  planStepPassed: (columnName: string) =>
+    withValues(msg({ message: 'It has passed {columnName}, so it can no longer change.' }), { columnName }),
+  /** A later plan step's Wait, which shows the plan approval an earlier plan step sets (#1352). */
+  planStepFollows: (columnName: string) =>
+    withValues(msg({ message: 'Follows {columnName}. A task has one plan approval.' }), { columnName }),
+  /** A wait list naming a plan-mode column, with planApproval "automatic" in the same call (#1352). */
+  waitPlanStepAutomatic: (columnName: string) =>
+    withValues(msg({ message: '{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval "manual", or take {columnName} out of wait.' }), { columnName }),
   /** A plan approval value outside the two, from an IPC, MCP or mobile caller. */
   planApprovalValue: msg`planApproval must be "automatic", "manual", or null.`,
   /** kangentic_save_workflow's removed workflow-level planApproval. */

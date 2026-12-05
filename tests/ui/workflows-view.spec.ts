@@ -891,70 +891,72 @@ test.describe('Workflows inspector plan approval', () => {
     return detail.tasks.find((task) => task.key === wanted)?.task?.plan_approval ?? null;
   }, key);
 
-  test('a task follows its plan column until set, above its route, and the column\'s own value goes back', async () => {
+  // #1352: the plan step's Wait checkbox is the task's plan approval.
+  test('a plan step\'s Wait is the plan approval: checked is Manual, clearing it stores Automatic, and checking it goes back', async () => {
     const { browser, page } = await launch('running');
     try {
-      // The run order carries no plan approval of its own.
+      // No Plan approval section anywhere, with or without a task.
       await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
       await expect(byTestId(page, 'workflow-run-order')).toBeVisible();
       await expect(byTestId(page, 'workflow-task-plan-approval-section')).toHaveCount(0);
 
-      // #419 waits in To Do, so Planning is still ahead of it.
+      // #419 waits in To Do, so Planning (lane-1, the mock's plan column) is still ahead of it.
       await page.locator('[data-testid="workflow-run-order-row"][data-task-key="t419"]').click();
-      const section = byTestId(page, 'workflow-task-plan-approval-section');
-      await expect(section).toBeVisible();
-      const sectionFirst = await page.evaluate(() => {
-        const approval = document.querySelector('[data-testid="workflow-task-plan-approval-section"]');
-        const route = document.querySelector('[data-testid="workflow-route-row"]');
-        return !!approval && !!route && (approval.compareDocumentPosition(route) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-      });
-      expect(sectionFirst).toBe(true);
+      await expect(byTestId(page, 'workflow-task-plan-approval-section')).toHaveCount(0);
+      // ROUTE heads the Run / Wait row, with no heading line of its own.
+      await expect(byTestId(page, 'workflow-route-heading')).toHaveText(/route/i);
+      await expect(byTestId(page, 'workflow-route-columns')).toContainText('Run');
 
-      const automatic = byTestId(page, 'workflow-task-plan-approval-automatic');
-      const manual = byTestId(page, 'workflow-task-plan-approval-manual');
-      // The mock's Planning column is Manual, and the lit option's tip says where that comes from.
-      await expect(manual).toHaveAttribute('aria-checked', 'true');
-      await expect(section).toHaveAttribute('data-set', 'columns');
-      await expect(manual).toHaveAccessibleDescription("Manual, from kangentic's Planning column.");
-      await expect(automatic).toHaveAccessibleDescription("Approve this task's plans for you. Questions the agent asks still wait.");
+      const planning = byTestId(page, 'workflow-route-wait-lane-1');
+      await expect(planning).toHaveAttribute('data-plan-step', 'true');
+      // The mock's Planning column is Manual.
+      await expect(planning).toBeChecked();
+      await expect(planning.locator('..')).toHaveAccessibleDescription('You approve the plan. Approving moves the card on.');
 
-      // Automatic overrides the column for this task only.
-      await automatic.click();
-      await expect(section).toHaveAttribute('data-set', 'automatic');
-      await expect(automatic).toHaveAttribute('aria-checked', 'true');
-      await expect(automatic).toHaveAccessibleDescription("Automatic, set for this task (kangentic's Planning column is Manual).");
-      await expect(manual).toHaveAccessibleDescription("You approve this task's plans.");
+      await planning.click();
+      await expect(planning).not.toBeChecked();
+      await expect(planning.locator('..')).toHaveAccessibleDescription('Kangentic approves the plan, and the card moves on.');
       expect(await storedPlanApproval(page, 't419')).toBe('automatic');
+      // Its Run stays on: a Wait never flips the row.
+      await expect(page.locator('[data-testid="workflow-route-row"]', { hasText: 'Planning' })).not.toHaveAttribute('data-step-state', 'skipped');
 
-      // The column's own value clears the override.
-      await manual.click();
-      await expect(section).toHaveAttribute('data-set', 'columns');
-      await expect(manual).toHaveAttribute('aria-checked', 'true');
+      // The column's own value is stored as nothing.
+      await planning.click();
+      await expect(planning).toBeChecked();
       expect(await storedPlanApproval(page, 't419')).toBeNull();
     } finally {
       await browser.close();
     }
   });
 
-  test('shows only while a plan column is ahead: off the route, past it, and in Done it is gone', async () => {
+  test('Run off clears and locks a plan step\'s Wait with nothing below moving; past it and in Done it locks', async () => {
     const { browser, page } = await launch('running');
     try {
       await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
       await page.locator('[data-testid="workflow-run-order-row"][data-task-key="t419"]').click();
-      const section = byTestId(page, 'workflow-task-plan-approval-section');
-      await expect(section).toBeVisible();
+      const planning = byTestId(page, 'workflow-route-wait-lane-1');
+      await expect(planning).toBeChecked();
+      const executingRow = page.locator('[data-testid="workflow-route-row"]', { hasText: 'Executing' });
+      const before = await executingRow.boundingBox();
 
-      // Planning switched off on #419's route leaves no plan column on it.
-      await page.locator('[data-testid="workflow-route-row"]', { hasText: 'Planning' }).click();
-      await expect(section).toHaveCount(0);
+      await byTestId(page, 'workflow-route-switch-lane-1').click();
+      await expect(page.locator('[data-testid="workflow-route-row"]', { hasText: 'Planning' })).toHaveAttribute('data-step-state', 'skipped');
+      await expect(planning).not.toBeChecked();
+      await expect(planning).toBeDisabled();
+      await expect(planning.locator('..')).toHaveAccessibleDescription('Turn on Run for Planning to wait there.');
+      const after = await executingRow.boundingBox();
+      expect(before).not.toBeNull();
+      expect(after).not.toBeNull();
+      // A shift would be a whole row (34px); 2px absorbs sub-pixel rounding across platforms.
+      expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(2);
 
       // #414 is in Executing, past Planning; #411 is in Done.
       for (const key of ['t414', 't411']) {
         await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
         await page.locator(`[data-testid="workflow-run-order-row"][data-task-key="${key}"]`).click();
         await expect(card(page, key)).toHaveAttribute('data-selected', 'true');
-        await expect(byTestId(page, 'workflow-route-row').first()).toBeVisible();
-        await expect(section, key).toHaveCount(0);
+        await expect(planning, key).toBeDisabled();
+        await expect(planning.locator('..'), key).toHaveAccessibleDescription('It has passed Planning, so it can no longer change.');
       }
     } finally {
       await browser.close();
@@ -1117,9 +1119,13 @@ test.describe('Workflows inspector', () => {
       await expect(page.locator('input[data-testid^="workflow-route-wait-"]')).toHaveCount(stepCount);
 
       // #414 is in Executing: a reached step's Wait is locked for the route's reason.
+      const executing = byTestId(page, 'workflow-route-wait-lane-2');
+      await expect(executing).toBeDisabled();
+      await expect(executing.locator('..')).toHaveAccessibleDescription('#414 has reached Executing. Only the columns after it can change.');
+      // Planning runs in plan mode, so its Wait is the plan approval it has passed (#1352).
       const planning = byTestId(page, 'workflow-route-wait-lane-1');
       await expect(planning).toBeDisabled();
-      await expect(planning.locator('..')).toHaveAccessibleDescription('#414 has reached Executing. Only the columns after it can change.');
+      await expect(planning.locator('..')).toHaveAccessibleDescription('It has passed Planning, so it can no longer change.');
 
       // The Board Wait: on, locked, and the reason is the board's.
       const merge = byTestId(page, 'workflow-route-wait-lane-5');

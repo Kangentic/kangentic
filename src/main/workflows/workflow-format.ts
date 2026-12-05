@@ -65,6 +65,7 @@ export function formatWorkflow(view: WorkflowView): string {
 /** Where the card stops for the user once a column's agent is done (#1333), and why. */
 const ASKED_WAIT = 'asked';
 const BOARD_WAIT = 'only a person moves a card out of it';
+const PLAN_WAIT = 'plan approval';
 
 /** " Waits for the user in: X (asked), Y (only a person moves a card out of it)." or nothing. */
 function describeUserWaits(task: WorkflowTaskView): string {
@@ -72,10 +73,12 @@ function describeUserWaits(task: WorkflowTaskView): string {
   return entries.length > 0 ? ` Waits for the user in: ${entries.join(', ')}.` : '';
 }
 
-/** A task's Waits in route order, each with where it comes from. */
-function userWaitEntries(task: WorkflowTaskView): string[] {
+/** A task's Waits in route order, each with where it comes from; `withPlanWaits` adds its plan steps that wait for the user. */
+function userWaitEntries(task: WorkflowTaskView, withPlanWaits = true): string[] {
   return task.route.flatMap((column) => {
     if (task.boardWait.includes(column)) return [`${column} (${BOARD_WAIT})`];
+    // A plan step waits for the user to approve the plan (#1352).
+    if (task.planWait.includes(column)) return withPlanWaits ? [`${column} (${PLAN_WAIT})`] : [];
     return task.wait.includes(column) ? [`${column} (${ASKED_WAIT})`] : [];
   });
 }
@@ -89,7 +92,8 @@ function userWaitEntries(task: WorkflowTaskView): string[] {
 export function describeWaitsForReply(tasks: readonly WorkflowTaskView[], isDraft: boolean, listedBoardWaits: readonly string[] = []): string {
   const sentences = tasks.flatMap((task) => {
     const name = isDraft || task.displayId === null ? `[${task.key}]` : boardTaskLabel(task.board, task.displayId);
-    return userWaitEntries(task).map((entry) => `${name} in ${entry}.`);
+    // The plan approval clause already names the tasks whose plans wait.
+    return userWaitEntries(task, false).map((entry) => `${name} in ${entry}.`);
   });
   const notes = [...new Set(listedBoardWaits)].map((column) => `${column} always waits: ${BOARD_WAIT}.`);
   if (sentences.length === 0 && notes.length === 0) return '';

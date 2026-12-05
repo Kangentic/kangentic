@@ -7,9 +7,9 @@
  *   value that gets SAVED to Manual (the control would only DISPLAY Manual).
  * - A column that is not in plan mode never sends a plan_approval change, so a
  *   stored Automatic survives an unrelated edit.
- * - A workflow task's own Plan approval offers Automatic only when some plan
- *   column on its route runs an agent that can approve plans, and task detail's
- *   Workflow panel draws the same control.
+ * - A workflow task's plan approval is its plan step's Wait checkbox (#1352):
+ *   it can be cleared (Automatic) only when the step's agent can approve plans,
+ *   and task detail's Workflow panel draws the same checkbox.
  *
  * Every test launches its own page: the mock keeps swimlane state in the page,
  * so a shared page would leak one test's seeded Automatic or agent override
@@ -29,8 +29,10 @@ const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}
 const PROFILE_ID = 'profile-heavy';
 const PROFILE_REASON = 'Plan approval is shared by every profile. Switch to Default to change it.';
 const CODEX_COLUMN_REASON = "Kangentic can't approve Codex CLI's plans, so they wait for you.";
-const TASK_AUTOMATIC_TIP = "Approve this task's plans for you. Questions the agent asks still wait.";
-const TASK_MANUAL_TIP = "You approve this task's plans.";
+const PLAN_STEP_AUTOMATIC_TIP = 'Kangentic approves the plan, and the card moves on.';
+const PLAN_STEP_MANUAL_TIP = 'You approve the plan. Approving moves the card on.';
+/** The seeded board's Planning column, the one that runs in plan mode. */
+const PLANNING_LANE = 'lane-1';
 
 interface BoardLaunchOptions {
   /** Board Profiles the mock serves from the start. */
@@ -219,15 +221,13 @@ interface PlanningSeed {
   planApproval: 'manual' | 'automatic';
   /** An agent override set on each of the workflow's tasks. Left out, the tasks carry none. */
   taskAgentOverride?: string | null;
-  /** A Plan approval stored on each of the workflow's tasks (the task row's own field). Left out, the tasks store none. */
-  taskPlanApproval?: 'manual' | 'automatic' | null;
 }
 
 /**
  * One running workflow whose three tasks wait in To Do, so every column on their
  * default route is "ahead", Planning among them. The Planning lane is seeded with
- * the given agent and Plan approval, and each task with the given agent override
- * and stored Plan approval, before the app loads.
+ * the given agent and Plan approval, and each task with the given agent override,
+ * before the app loads.
  */
 function workflowSeedScript(planning: PlanningSeed): string {
   const workflow = { workflow: { id: WORKFLOW_ID, title: 'Plan approval', state: 'running', draft: null, color_slot: 5 } };
@@ -256,7 +256,7 @@ function workflowSeedScript(planning: PlanningSeed): string {
           id: 't' + row[0], display_id: row[0], title: row[1], description: 'Planned by the workflow agent.',
           swimlane_id: 'lane-0', position: index, agent: 'claude', agent_override: ${JSON.stringify(planning.taskAgentOverride ?? null)}, session_id: null, worktree_path: null, branch_name: null,
           pr_number: null, pr_url: null, pr_state: null, base_branch: null, use_worktree: 0, labels: [], priority: 0,
-          plan_approval: ${JSON.stringify(planning.taskPlanApproval ?? null)},
+          plan_approval: null,
           attachment_count: 0, archived_at: null, workflow_id: '${WORKFLOW_ID}', workflow_project_id: '${WORKFLOW_PROJECT_ID}',
           route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [], canvas_x: null, canvas_y: null,
           created_at: seededAt, updated_at: seededAt,
@@ -286,7 +286,7 @@ async function launchWorkflowPage(
     if (view === 'workflows') {
       await page.locator('[data-testid="view-toggle-workflows"]').click();
       await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 15000 });
-      await expect(page.locator('[data-testid="workflow-task-plan-approval-section"]')).toBeVisible();
+      await expect(page.locator(`[data-testid="workflow-route-wait-${PLANNING_LANE}"]`)).toBeVisible();
     }
     return { browser, page };
   } catch (error) {
@@ -295,60 +295,40 @@ async function launchWorkflowPage(
   }
 }
 
-const automaticOption = (page: Page) => page.locator('[data-testid="workflow-task-plan-approval-automatic"]');
-const manualOption = (page: Page) => page.locator('[data-testid="workflow-task-plan-approval-manual"]');
+/** A plan step's Wait checkbox; its tip sits on the span around it. */
+const planWait = (scope: Page | ReturnType<Page['locator']>) => scope.locator(`[data-testid="workflow-route-wait-${PLANNING_LANE}"]`);
 
-test.describe('Workflow task Plan approval availability', () => {
-  test('where its plan column runs an agent that cannot approve plans, Manual is lit and Automatic is off with the reason', async () => {
+/** Each task's own stored value, read through the bridge the view uses. */
+const readStored = (page: Page) => page.evaluate(async () => {
+  const detail = await window.electronAPI.workflows.get('plan-approval-proj', 'wf-plan-approval');
+  return Object.fromEntries(detail.tasks.map((workflowTask) => [workflowTask.key, workflowTask.task?.plan_approval ?? null]));
+});
+
+test.describe('Workflow task plan approval on its plan step', () => {
+  test('where its plan column runs an agent that cannot approve plans, the Wait is checked and locked with the reason', async () => {
     // Planning is the board's only plan column. A teammate stored Automatic on it,
-    // which Codex can never act on, so the task reads Manual.
+    // which Codex can never act on, so the task waits for a person.
     const { browser, page } = await launchWorkflowPage({ agentOverride: 'codex', planApproval: 'automatic' });
     try {
-      const section = page.locator('[data-testid="workflow-task-plan-approval-section"]');
-      const automatic = automaticOption(page);
-      const manual = manualOption(page);
-
-      await expect(manual).toHaveAttribute('aria-checked', 'true');
-      await expect(automatic).toHaveAttribute('aria-checked', 'false');
-      await expect(section).toHaveAttribute('data-set', 'columns');
-      await expect(automatic).toBeDisabled();
-      await expect(automatic).toHaveAccessibleDescription(CODEX_COLUMN_REASON);
-      // Only Automatic is off. The whole control is also disabled when the host
-      // gives it no setter, which would disable Manual too.
-      await expect(manual).toBeEnabled();
-      await expect(manual).toHaveAccessibleDescription("Manual, because Kangentic can't approve Codex CLI's plans.");
+      const wait = planWait(page);
+      await expect(wait).toBeChecked();
+      await expect(wait).toBeDisabled();
+      await expect(wait).toHaveAttribute('data-plan-step', 'true');
+      await expect(wait.locator('..')).toHaveAccessibleDescription(CODEX_COLUMN_REASON);
+      // No Plan approval section of its own any more.
+      await expect(page.locator('[data-testid="workflow-task-plan-approval-section"]')).toHaveCount(0);
     } finally {
       await browser.close();
     }
   });
 
-  test("picking the lit Manual clears a stale Automatic stored on the task, which a Codex plan column hides", async () => {
-    // Each task stored Automatic back when its plan column ran an agent Kangentic
-    // can approve plans for. The column now runs Codex, so the task reads Manual
-    // (lit) while its own stored value is still Automatic (data-set="automatic").
-    // The pick must be judged against what is stored, not what is lit: judged
-    // against the lit value, Manual is a no-op and the stale override can never
-    // be cleared from the UI.
-    const { browser, page } = await launchWorkflowPage({
-      agentOverride: 'codex',
-      planApproval: 'automatic',
-      taskPlanApproval: 'automatic',
-    });
+  test('with the default Claude plan column, the Wait is checked, and clearing it stores Automatic on the task only', async () => {
+    const { browser, page } = await launchWorkflowPage({ agentOverride: null, planApproval: 'manual' });
     try {
-      const section = page.locator('[data-testid="workflow-task-plan-approval-section"]');
-      const automatic = automaticOption(page);
-      const manual = manualOption(page);
-
-      await expect(manual).toHaveAttribute('aria-checked', 'true');
-      await expect(automatic).toHaveAttribute('aria-checked', 'false');
-      await expect(automatic).toBeDisabled();
-      await expect(section).toHaveAttribute('data-set', 'automatic');
-
-      const readStored = () => page.evaluate(async () => {
-        const detail = await window.electronAPI.workflows.get('plan-approval-proj', 'wf-plan-approval');
-        return Object.fromEntries(detail.tasks.map((workflowTask) => [workflowTask.key, workflowTask.task?.plan_approval ?? null]));
-      });
-      expect(await readStored()).toEqual({ t501: 'automatic', t502: 'automatic', t503: 'automatic' });
+      const wait = planWait(page);
+      await expect(wait).toBeChecked();
+      await expect(wait).toBeEnabled();
+      await expect(wait.locator('..')).toHaveAccessibleDescription(PLAN_STEP_MANUAL_TIP);
 
       // Record what the inspector sends, and forward it untouched.
       await page.evaluate(() => {
@@ -360,94 +340,68 @@ test.describe('Workflow task Plan approval availability', () => {
           return original(projectId, workflowId, key, planApproval);
         };
       });
-
-      await manual.click();
-
-      // The stored value is gone, so the task follows its plan columns again.
-      await expect(section).toHaveAttribute('data-set', 'columns');
-      await expect(manual).toHaveAttribute('aria-checked', 'true');
-      const calls = await page.evaluate(
+      const calls = () => page.evaluate(
         () => (window as unknown as { __planApprovalCalls: Array<{ key: string; planApproval: string | null }> }).__planApprovalCalls,
       );
-      // One call, carrying null (clear the override), not the raw 'manual' pick.
-      expect(calls).toHaveLength(1);
-      expect(calls[0].planApproval).toBeNull();
-      // Only the inspected task changed.
-      const expectedStored: Record<string, string | null> = { t501: 'automatic', t502: 'automatic', t503: 'automatic' };
-      expectedStored[calls[0].key] = null;
-      expect(await readStored()).toEqual(expectedStored);
+
+      await wait.click();
+      await expect(wait).not.toBeChecked();
+      await expect(wait.locator('..')).toHaveAccessibleDescription(PLAN_STEP_AUTOMATIC_TIP);
+      const callsAfterClear = await calls();
+      expect(callsAfterClear).toHaveLength(1);
+      expect(callsAfterClear[0].planApproval).toBe('automatic');
+      const expectedStored: Record<string, string | null> = { t501: null, t502: null, t503: null };
+      expectedStored[callsAfterClear[0].key] = 'automatic';
+      expect(await readStored(page)).toEqual(expectedStored);
+
+      // Checking it again is the column's own Manual, stored as nothing.
+      await wait.click();
+      await expect(wait).toBeChecked();
+      const callsAfterRecheck = await calls();
+      expect(callsAfterRecheck).toHaveLength(2);
+      expect(callsAfterRecheck[1].planApproval).toBeNull();
+      expect(await readStored(page)).toEqual({ t501: null, t502: null, t503: null });
     } finally {
       await browser.close();
     }
   });
 
-  test("a task's own agent beats the plan column's: a Claude task on a Codex column still offers Automatic", async () => {
+  test("a task's own agent beats the plan column's: a Claude task on a Codex column can clear its Wait", async () => {
     // The agent that runs a task in a column is the task's override first, then
     // the column's, then the project's default. The column runs Codex, which
     // cannot approve plans, but every task is pinned to Claude, which can. Were
-    // the column's agent to win, Automatic would be disabled with the reason.
+    // the column's agent to win, the Wait would be checked and locked.
     const { browser, page } = await launchWorkflowPage({
       agentOverride: 'codex',
       planApproval: 'automatic',
       taskAgentOverride: 'claude',
     });
     try {
-      const section = page.locator('[data-testid="workflow-task-plan-approval-section"]');
-      const automatic = automaticOption(page);
-      const manual = manualOption(page);
-
-      await expect(automatic).toBeEnabled();
+      const wait = planWait(page);
+      await expect(wait).toBeEnabled();
       // Not set: the value is the plan column's own Automatic, which now takes effect.
-      await expect(automatic).toHaveAttribute('aria-checked', 'true');
-      await expect(automatic).toHaveAccessibleDescription("Automatic, from kangentic's Planning column.");
-      await expect(manual).toHaveAttribute('aria-checked', 'false');
-      await expect(manual).toHaveAccessibleDescription(TASK_MANUAL_TIP);
-      await expect(section).toHaveAttribute('data-set', 'columns');
+      await expect(wait).not.toBeChecked();
+      await expect(wait.locator('..')).toHaveAccessibleDescription(PLAN_STEP_AUTOMATIC_TIP);
     } finally {
       await browser.close();
     }
   });
 
-  test('with the default Claude plan column, Automatic is offered and enabled', async () => {
-    const { browser, page } = await launchWorkflowPage({ agentOverride: null, planApproval: 'manual' });
-    try {
-      const automatic = automaticOption(page);
-      const manual = manualOption(page);
-
-      await expect(manual).toHaveAttribute('aria-checked', 'true');
-      await expect(automatic).toBeEnabled();
-      await expect(manual).toBeEnabled();
-      await expect(automatic).toHaveAccessibleDescription(TASK_AUTOMATIC_TIP);
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test("task detail's Workflow panel draws the same control, above the route, and a pick sets the task's own value", async () => {
+  test("task detail's Workflow panel draws the same Wait, and a click sets the task's own value", async () => {
     const { browser, page } = await launchWorkflowPage({ agentOverride: null, planApproval: 'manual' }, 'board');
     try {
       await page.locator('[data-board-lanes] [data-task-id="t501"]').click();
       await page.locator('[data-testid="task-detail-edit-scroll"]').waitFor({ state: 'visible' });
       await page.locator('[data-testid="task-detail-dialog"] [data-testid="workflow-toggle"]').click();
       const dialog = page.locator('[data-testid="task-detail-dialog"]');
-      const section = dialog.locator('[data-testid="workflow-task-plan-approval-section"]');
-      await expect(section).toBeVisible();
-      await expect(dialog.locator('[data-testid="workflow-route-row"]').first()).toBeVisible();
-      const sectionFirst = await page.evaluate(() => {
-        const host = document.querySelector('[data-testid="task-detail-dialog"]');
-        const approval = host?.querySelector('[data-testid="workflow-task-plan-approval-section"]');
-        const route = host?.querySelector('[data-testid="workflow-route-row"]');
-        return !!approval && !!route && (approval.compareDocumentPosition(route) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-      });
-      expect(sectionFirst).toBe(true);
+      const wait = planWait(dialog);
+      await expect(wait).toBeChecked();
+      await expect(dialog.locator('[data-testid="workflow-task-plan-approval-section"]')).toHaveCount(0);
+      await expect(dialog.locator('[data-testid="workflow-route-columns"]')).toContainText('Route');
 
-      await dialog.locator('[data-testid="workflow-task-plan-approval-automatic"]').click();
-      await expect(section).toHaveAttribute('data-set', 'automatic');
-      const stored = await page.evaluate(async () => {
-        const detail = await window.electronAPI.workflows.get('plan-approval-proj', 'wf-plan-approval');
-        return detail.tasks.find((task) => task.key === 't501')?.task?.plan_approval ?? null;
-      });
-      expect(stored).toBe('automatic');
+      await wait.click();
+      await expect(wait).not.toBeChecked();
+      await expect.poll(async () => (await readStored(page)).t501).toBe('automatic');
     } finally {
       await browser.close();
     }

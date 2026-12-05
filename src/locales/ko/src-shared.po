@@ -25,6 +25,10 @@ msgstr ""
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
 msgstr ""
 
+#: src/shared/workflow-refusals.ts
+msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
+msgstr ""
+
 #: src/shared/workflow-waiting.ts
 #, fuzzy
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
@@ -129,21 +133,6 @@ msgstr "{host}(으)로 {method}"
 #, fuzzy
 msgid "{state, select, open {PR {number} open} draft {PR {number} draft} merged {PR {number} merged} closed {PR {number} closed} other {PR {number} {state}}}"
 msgstr "{state, select, open {PR {number} 열림} draft {PR {number} 초안} merged {PR {number} 병합됨} closed {PR {number} 닫힘} other {PR {number} {state}}}"
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "{value, select, automatic {Automatic} other {Manual}}, from {boardName}'s {columnName} column."
-msgstr "{value, select, automatic {자동, {boardName}의 {columnName} 열 설정에 따름.} other {수동, {boardName}의 {columnName} 열 설정에 따름.}}"
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task ({boardName}'s {columnName} column is {columnValue, select, automatic {Automatic} other {Manual}}), but {waitingAgentName}'s plans still wait for you."
-msgstr "{value, select, automatic {자동} other {수동}}, 이 작업에 설정됨({boardName}의 {columnName} 열은 {columnValue, select, automatic {자동} other {수동}}). 그러나 {waitingAgentName}의 계획은 여전히 사용자를 기다립니다."
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "{value, select, automatic {Automatic} other {Manual}}, set for this task ({boardName}'s {columnName} column is {columnValue, select, automatic {Automatic} other {Manual}})."
-msgstr "{value, select, automatic {자동} other {수동}}, 이 작업에 설정됨({boardName}의 {columnName} 열은 {columnValue, select, automatic {자동} other {수동}})."
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -479,6 +468,10 @@ msgstr "보드에서 찾기"
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "보드 검색에 포커스를 두거나, 보드가 아닌 경우 빠른 찾기를 엽니다."
 
+#: src/shared/workflow-refusals.ts
+msgid "Follows {columnName}. A task has one plan approval."
+msgstr ""
+
 #: src/shared/automation-describe.ts
 #, fuzzy
 msgid "for label {labels}"
@@ -562,6 +555,10 @@ msgstr "Intel Mac"
 msgid "Interrupt (cancel)"
 msgstr "중단(취소)"
 
+#: src/shared/workflow-refusals.ts
+msgid "It has passed {columnName}, so it can no longer change."
+msgstr ""
+
 #: src/shared/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
@@ -589,6 +586,10 @@ msgstr "diff의 다음 변경 사항으로 이동합니다. 파일의 마지막 
 #, fuzzy
 msgid "Jump to the previous change in the diff. Before a file's first change, continues into the previous file."
 msgstr "diff의 이전 변경 사항으로 이동합니다. 파일의 첫 변경 사항 이전에는 이전 파일로 이어집니다."
+
+#: src/shared/plan-approval.ts
+msgid "Kangentic approves the plan, and the card moves on."
+msgstr ""
 
 #: src/shared/plan-approval.ts
 #, fuzzy
@@ -633,11 +634,6 @@ msgstr "링크"
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "기본 프로젝트 체크아웃 경로. 작업에 작업 트리가 있어도 항상 기본 리포지토리입니다."
-
-#: src/shared/plan-approval.ts
-#, fuzzy
-msgid "Manual, because Kangentic can't approve {agentName}'s plans."
-msgstr "수동, Kangentic이 {agentName}의 계획을 승인할 수 없기 때문입니다."
 
 #: src/shared/final-line-match.ts
 #, fuzzy
@@ -1697,6 +1693,10 @@ msgstr "선택한 설명 텍스트를 마크다운 굵게로 감쌉니다. 변�
 #, fuzzy
 msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "선택한 설명 텍스트를 마크다운 기울임꼴로 감쌉니다. 변경할 수 없습니다."
+
+#: src/shared/plan-approval.ts
+msgid "You approve the plan. Approving moves the card on."
+msgstr ""
 
 #: src/shared/relay.ts
 #, fuzzy
