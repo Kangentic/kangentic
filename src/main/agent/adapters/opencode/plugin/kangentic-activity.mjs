@@ -357,6 +357,11 @@ function createSessionTracker() {
       }
       if (eventType === 'session.idle' || eventType === 'session.error') {
         const sessionID = properties.sessionID;
+        // An error that names no session is not a turn's end. Measured on Kilo
+        // 7.8.40: a skill file whose YAML frontmatter it could not parse
+        // published four `session.error` events with no `sessionID` while the
+        // turn was still starting, and each read as the root's turn ending.
+        if (eventType === 'session.error' && !nonEmptyString(sessionID)) return [];
         if (isChild(sessionID)) return stopChild(sessionID, now);
         // The root's turn is over, so no subagent of it is still running.
         const lines = [];

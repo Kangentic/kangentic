@@ -135,8 +135,9 @@ OpenCode's `task` tool runs a subagent in a child session whose `Session.parentI
 
 - A child's `session.created` writes `subagent_start` with `subagentId` set to the child's session id, and its `session.idle` or `session.error` writes `subagent_stop`. A child the `task` tool continues raises no second `session.created`, so its `session.status` of `busy` starts it again.
 - The root's `session.idle` first stops every subagent still open, then writes `idle`.
+- A `session.error` that names no session writes nothing. Kilo CLI 7.8.40 publishes one for a problem outside any session, such as a skill whose YAML frontmatter it cannot parse, and each used to end the root's turn seconds into it, raising "Agent finished" while the agent still worked.
 - `tool.execute.before` and `tool.execute.after` add `toolId` from their `callID`, and `subagentId` for a call a child makes.
-- `chat.message` (the user's message reaching the root) writes `prompt`, with `agent` set to the primary agent the message went to (`build`, `plan`, Kilo's `code`). The OpenCode adapter passes it through unread; the Kilo CLI adapter reads plan mode from it.
+- `chat.message` (the user's message reaching the root) writes `prompt`, with `agent` set to the primary agent the message went to (`build`, `plan`, Kilo's `code`). The OpenCode adapter drops it, with a question's `questionKey` and `answerKey`; the Kilo CLI adapter reads plan mode from it.
 - `experimental.session.compacting`, which OpenCode calls before it compacts a session, writes `compact`.
 
 Question and permission waits are written whichever session asked, since a subagent's wait is on the user too.
