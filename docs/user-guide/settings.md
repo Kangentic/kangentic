@@ -53,7 +53,9 @@ reset, and a window the account has not opened yet reads Not started. Installed 
 nothing added share the **More agents** card. **Add account** runs the agent's own sign-in in a
 terminal for a new account, or adds an API key file for an agent that reads one. On More agents it
 opens a menu of those agents. Switch to moves an account to the top and restarts that agent's
-running task sessions on it. Remove stops Kangentic using an account for new sessions. Claude Code
+running task sessions on it. Remove stops Kangentic using an account for new sessions. On the
+agent's own sign-in it hides the row, offered only while the agent has another account, and the row
+comes back when that sign-in is the only account again or its login returns. Claude Code
 accounts are sign-ins. Aider, Cursor, Droid and Oz accounts are API key files. Other agents have no
 card yet.
 

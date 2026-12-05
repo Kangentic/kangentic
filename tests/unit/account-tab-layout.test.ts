@@ -10,6 +10,7 @@ import {
   accountSwitchingCards,
   hasOwnAccountsCard,
   isAccountOrderEditable,
+  isOwnLoginRemovable,
   partitionAccountCards,
 } from '../../src/renderer/utils/account-cards';
 import { accountUsageLines, liveRateLimitWindows } from '../../src/renderer/utils/rate-limit-window';
@@ -81,6 +82,23 @@ describe('accountSwitchingCards and isAccountOrderEditable', () => {
     // With no usage there is no reset to sort by: the list is always in the user's order.
     expect(isAccountOrderEditable(quietTwo, 'automatic')).toBe(true);
     expect(isAccountOrderEditable(usageOne, 'manual')).toBe(false);
+  });
+});
+
+// Task #1347: Remove on the own login, only where the card keeps a row to reach the other account by.
+describe('isOwnLoginRemovable', () => {
+  it('offers Remove with another account, never on the only one, and not where the card would lose its rows', () => {
+    const usageTwo = card('claude', { kind: 'folder', reportsUsage: true, accounts: [account('own'), account('work', { kind: 'folder' })] });
+    const usageOne = card('claude', { kind: 'folder', reportsUsage: true, accounts: [account('own')] });
+    // No usage: without the own row its one account would drop to a More agents line with no rows.
+    const quietTwo = card('droid', { accounts: [account('own'), account('key', { kind: 'key-file' })] });
+    const quietThree = card('droid', { accounts: [account('own'), account('key-1', { kind: 'key-file' }), account('key-2', { kind: 'key-file' })] });
+    expect(isOwnLoginRemovable(usageTwo, usageTwo.accounts[0])).toBe(true);
+    expect(isOwnLoginRemovable(usageOne, usageOne.accounts[0])).toBe(false);
+    expect(isOwnLoginRemovable(quietTwo, quietTwo.accounts[0])).toBe(false);
+    expect(isOwnLoginRemovable(quietThree, quietThree.accounts[0])).toBe(true);
+    // Only the own login: a folder row is never the one this asks about.
+    expect(isOwnLoginRemovable(usageTwo, usageTwo.accounts[1])).toBe(false);
   });
 });
 

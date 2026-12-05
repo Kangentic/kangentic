@@ -185,7 +185,8 @@ test.describe('Settings > Accounts: cards and rows', () => {
     }
   });
 
-  test('a signed-out folder row signs in from its menu; a signed-out default row has no menu button', async () => {
+  // Task #1347: the own login signs in from its menu too, Sign in over Remove, as a folder row does.
+  test('a signed-out folder row and a signed-out own login each sign in from their menu', async () => {
     const cards = [{ agent: 'claude', accounts: [
       { id: 'account-1', status: 'signed-out' },
       { id: 'account-2', email: 'two@example.com', status: 'signed-out' },
@@ -193,15 +194,39 @@ test.describe('Settings > Accounts: cards and rows', () => {
     const { browser, page } = await launchPage({ beforeLoad: seedAccounts(cards) });
     try {
       await openAccountsTab(page);
-      // The agent's own login is signed in from its CLI, so its row has nothing to open.
       await expect(page.getByTestId('account-row-account-1')).toContainText('Not signed in');
-      await expect(page.getByTestId('account-row-account-1').getByTestId('account-menu')).toHaveCount(0);
+      await page.getByTestId('account-row-account-1').getByTestId('account-menu').click();
+      const menuItems = page.getByRole('menu').getByRole('button');
+      await expect(menuItems).toHaveText(['Sign in', 'Remove']);
+      await page.getByTestId('account-sign-in').click();
+      await expect.poll(async () => (await accountCalls(page, 'startLogin')).map((call) => call.args), { timeout: 3000 })
+        .toEqual([[{ accountId: 'account-1' }]]);
+      await expect(page.getByTestId('account-login-dialog')).toBeVisible();
+      await page.getByTestId('account-login-close').click();
+      await expect(page.getByTestId('account-login-dialog')).toHaveCount(0);
 
       await page.getByTestId('account-row-account-2').getByTestId('account-menu').click();
       await page.getByTestId('account-sign-in').click();
       await expect.poll(async () => (await accountCalls(page, 'startLogin')).map((call) => call.args), { timeout: 3000 })
-        .toEqual([[{ accountId: 'account-2' }]]);
+        .toEqual([[{ accountId: 'account-1' }], [{ accountId: 'account-2' }]]);
       await expect(page.getByTestId('account-login-dialog')).toBeVisible();
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // Task #1347: Remove on the own login only where its card keeps a row for the other account.
+  test('the own login offers no Remove where its card would lose its rows', async () => {
+    const cards = [{ agent: 'droid', kind: 'key-file', reportsUsage: false, accounts: [
+      { id: 'account-own', email: 'own@example.com' },
+      { id: 'account-key', kind: 'key-file', keyFilePath: '/keys/work.env', keyNames: ['FIRST_KEY'] },
+    ] }];
+    const { browser, page } = await launchPage({ beforeLoad: seedAccounts(cards) });
+    try {
+      await openAccountsTab(page);
+      await expect(page.getByTestId('account-row-account-own')).toBeVisible();
+      await expect(page.getByTestId('account-row-account-own').getByTestId('account-menu')).toHaveCount(0);
+      await expect(page.getByTestId('account-row-account-key').getByTestId('account-menu')).toBeVisible();
     } finally {
       await browser.close();
     }

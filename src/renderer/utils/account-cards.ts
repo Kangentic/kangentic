@@ -1,4 +1,4 @@
-import type { AgentAccountOrderMode, AgentAccountsCard } from '../../shared/agent-accounts';
+import type { AgentAccount, AgentAccountOrderMode, AgentAccountsCard } from '../../shared/agent-accounts';
 
 /**
  * How Settings > Accounts lays out its agents (task #1064). Pure, so the rules are unit-tested.
@@ -11,6 +11,18 @@ import type { AgentAccountOrderMode, AgentAccountsCard } from '../../shared/agen
  */
 export function hasOwnAccountsCard(card: AgentAccountsCard): boolean {
   return card.accounts.length > 1 || card.reportsUsage || card.overrides.length > 0 || card.unsupportedTarget;
+}
+
+/**
+ * Whether `account` is the agent's own login and can be removed from its card (task #1347):
+ * another account is listed, and the card keeps its rows without it. Without the second check, an
+ * agent that reports no usage would drop to a More agents line, which draws no rows, and its last
+ * account could no longer be reached. Main refuses the removal on a one-account agent too. False
+ * for any other row, which Remove deletes on its own terms.
+ */
+export function isOwnLoginRemovable(card: AgentAccountsCard, account: AgentAccount): boolean {
+  if (account.kind !== 'default' || card.accounts.length < 2) return false;
+  return hasOwnAccountsCard({ ...card, accounts: card.accounts.filter((other) => other.id !== account.id) });
 }
 
 /** The agents with a card of their own, and the rest for the More agents card, each in list order. */

@@ -9,6 +9,11 @@ msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
+msgid "{accountToRemoveName} will be removed from the account list."
+msgstr "Účet {accountToRemoveName} bude odebrán ze seznamu účtů."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "{agentName} does not take a key file."
 msgstr "{agentName} nepřijímá soubor s klíčem."
 
@@ -1911,11 +1916,6 @@ msgstr "Pro použití se Kangentic restartuje. Běžící agenti se pozastaví a
 msgid "Kangentic runs {wslAgentList} from WSL."
 msgstr "Kangentic spouští {wslAgentList} z WSL."
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Kangentic stops using it for new sessions."
-msgstr "Kangentic jej přestane používat pro nové relace."
-
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
 msgid "Kangentic turned this off after repeated failures."
@@ -2909,25 +2909,20 @@ msgstr "Vzdálené"
 msgid "Remove"
 msgstr "Odebrat"
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove {accountToRemoveName}?"
-msgstr "Odebrat {accountToRemoveName}?"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Remove a task's worktree when the task completes."
 msgstr "Odebrat pracovní strom úlohy po jejím dokončení."
 
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "Remove account?"
+msgstr "Odebrat účet?"
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Remove host"
 msgstr "Odebrat hostitele"
-
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove this account?"
-msgstr "Odebrat tento účet?"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3722,6 +3717,11 @@ msgstr "Motiv"
 #, fuzzy
 msgid "These use their own sign-in."
 msgstr "Tyto používají vlastní přihlášení."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "This account will be removed from the account list."
+msgstr "Tento účet bude odebrán ze seznamu účtů."
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy

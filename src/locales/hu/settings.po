@@ -9,6 +9,11 @@ msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
+msgid "{accountToRemoveName} will be removed from the account list."
+msgstr "A(z) {accountToRemoveName} fiók el lesz távolítva a fióklistából."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "{agentName} does not take a key file."
 msgstr "{agentName} nem használ kulcsfájlt."
 
@@ -1911,11 +1916,6 @@ msgstr "A Kangentic újraindul a módosítás alkalmazásához. A futó ügynök
 msgid "Kangentic runs {wslAgentList} from WSL."
 msgstr "A Kangentic a WSL-ből futtatja: {wslAgentList}."
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Kangentic stops using it for new sessions."
-msgstr "A Kangentic többé nem használja új munkamenetekhez."
-
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
 msgid "Kangentic turned this off after repeated failures."
@@ -2909,25 +2909,20 @@ msgstr "Távoli"
 msgid "Remove"
 msgstr "Eltávolítás"
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove {accountToRemoveName}?"
-msgstr "{accountToRemoveName} eltávolítása?"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Remove a task's worktree when the task completes."
 msgstr "A feladat worktree-jének eltávolítása a feladat befejezésekor."
 
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "Remove account?"
+msgstr "Eltávolítja a fiókot?"
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Remove host"
 msgstr "Gazdagép eltávolítása"
-
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove this account?"
-msgstr "Eltávolítja ezt a fiókot?"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3722,6 +3717,11 @@ msgstr "Téma"
 #, fuzzy
 msgid "These use their own sign-in."
 msgstr "Ezek saját bejelentkezést használnak."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "This account will be removed from the account list."
+msgstr "Ez a fiók el lesz távolítva a fióklistából."
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy

@@ -9,6 +9,11 @@ msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
+msgid "{accountToRemoveName} will be removed from the account list."
+msgstr "{accountToRemoveName} verrà rimosso dall'elenco degli account."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "{agentName} does not take a key file."
 msgstr "{agentName} non accetta un file di chiavi."
 
@@ -1911,11 +1916,6 @@ msgstr "Kangentic si riavvia per applicare la modifica. Gli agenti in esecuzione
 msgid "Kangentic runs {wslAgentList} from WSL."
 msgstr "Kangentic esegue {wslAgentList} da WSL."
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Kangentic stops using it for new sessions."
-msgstr "Kangentic smette di usarlo per le nuove sessioni."
-
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
 msgid "Kangentic turned this off after repeated failures."
@@ -2909,25 +2909,20 @@ msgstr "Remota"
 msgid "Remove"
 msgstr "Rimuovi"
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove {accountToRemoveName}?"
-msgstr "Rimuovere {accountToRemoveName}?"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Remove a task's worktree when the task completes."
 msgstr "Rimuove l'albero di lavoro di un'attività quando l'attività viene completata."
 
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "Remove account?"
+msgstr "Rimuovere l'account?"
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Remove host"
 msgstr "Rimuovi host"
-
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove this account?"
-msgstr "Rimuovere questo account?"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3722,6 +3717,11 @@ msgstr "Tema"
 #, fuzzy
 msgid "These use their own sign-in."
 msgstr "Questi usano un proprio accesso."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "This account will be removed from the account list."
+msgstr "Questo account verrà rimosso dall'elenco degli account."
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy

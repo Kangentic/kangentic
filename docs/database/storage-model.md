@@ -279,6 +279,7 @@ path of the user's key file and the variable names in it, never a key. See
 | refused_at | TEXT | | NULL |
 | refused_text | TEXT | | NULL |
 | picked_at | TEXT | | NULL |
+| hidden_at | TEXT | | NULL |
 
 Index: `idx_agent_accounts_agent` on `(agent, position)`. `org_id` is the organization the CLI
 reports for the login, null until a sign-in read fills it. With `email` it names one login. `status`
@@ -292,6 +293,10 @@ shown on the row. An answered check turn clears both.
 at most one row per agent. While the account has room, Automatic order keeps it first. It is cleared
 by the first ranking that finds the account without room (at its limit, refused, signed out), with the row when it is removed, by a
 drag and while Order is Manual, and it is not a field of `AgentAccount`.
+`hidden_at` is the UTC time the user removed the agent's own login (task #1347), set only on a
+`default` row. The row stays, since a spawn falls back on it, but it is not listed and gets no check
+turn or usage read. It clears when the home takes a new login, Add account signs in its login, or it
+is the agent's only account again ([agent accounts](../integrations/accounts.md)).
 `history_private` is 1 when the account folder's
 `history.jsonl` could not be hard linked to the agent's home, so that account keeps its own prompt
 history. `last_usage_json` holds the account's last usage windows, read when no session runs on it.
@@ -308,7 +313,9 @@ The name each account removed from the list had, by its id (task #1248). A task'
 store the account id they were published from (`TaskArtifact.account_id`), and the login can still
 open them after the account's row is gone, so the artifacts menu keeps naming it.
 `AgentAccountRepository.delete` writes the row in the same transaction as the delete, for an account
-that has a name (`accountDisplayName`). Local only, like the accounts.
+that has a name (`accountDisplayName`). `hide` writes it the same way for the own login it hides
+(task #1347), and `reveal` deletes it again, since a listed account is not removed. Local only,
+like the accounts.
 
 | Column | Type | Constraints | Default |
 |--------|------|-------------|---------|

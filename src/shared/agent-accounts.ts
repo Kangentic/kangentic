@@ -94,7 +94,18 @@ export interface AgentAccount {
   refusedAt: string | null;
   /** The provider's own words for that refusal, its first sentence, when one was read. */
   refusalText: string | null;
+  /**
+   * UTC ISO time the user removed the agent's own login (`default`) from the list (task #1347), or
+   * null. Only a `default` row is ever hidden; every other row is deleted by Remove. A hidden row is
+   * never listed to the renderer. Absent on a row built by hand reads as listed.
+   */
+  hiddenAt?: string | null;
   createdAt: string;
+}
+
+/** The agent's own login, removed from the list by the user (task #1347). */
+export function isHiddenAccount(account: Pick<AgentAccount, 'hiddenAt'>): boolean {
+  return Boolean(account.hiddenAt);
 }
 
 /**

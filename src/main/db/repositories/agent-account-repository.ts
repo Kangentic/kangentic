@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
 import { getGlobalDb } from '../database';
 import { writeTransaction } from '../transaction';
-import { accountDisplayName, type AgentAccount, type AgentAccountKind, type AgentAccountStatus } from '../../../shared/agent-accounts';
+import { accountDisplayName, isHiddenAccount, type AgentAccount, type AgentAccountKind, type AgentAccountStatus } from '../../../shared/agent-accounts';
 import type { RateLimitWindow } from '../../../shared/types';
 
 interface AgentAccountRow {
@@ -23,6 +23,7 @@ interface AgentAccountRow {
   absent_windows_json: string | null;
   refused_at: string | null;
   refused_text: string | null;
+  hidden_at: string | null;
   created_at: string;
 }
 
@@ -66,6 +67,7 @@ function toAccount(row: AgentAccountRow): AgentAccount {
     absentWindowIds: (parseJsonArray<unknown>(row.absent_windows_json) ?? []).filter((id): id is string => typeof id === 'string'),
     refusedAt: row.refused_at ?? null,
     refusalText: row.refused_text ?? null,
+    hiddenAt: row.hidden_at ?? null,
     createdAt: row.created_at,
   };
 }
@@ -259,20 +261,56 @@ export class AgentAccountRepository {
     const database = this.database();
     const account = this.getById(id);
     if (!account) return;
-    const name = accountDisplayName(account);
     // The reorder inside is a transaction of its own, which nests as a savepoint.
     writeTransaction(database, () => {
-      if (name) {
-        database
-          .prepare('INSERT OR REPLACE INTO removed_agent_accounts (id, agent, name, removed_at) VALUES (?, ?, ?, ?)')
-          .run(id, account.agent, name, new Date().toISOString());
-      }
+      this.keepRemovedName(account, new Date().toISOString());
       database.prepare('DELETE FROM agent_accounts WHERE id = ?').run(id);
       this.reorder(account.agent, this.listForAgent(account.agent).map((remaining) => remaining.id));
     })();
   }
 
-  /** The name each removed account had, by its id. */
+  /**
+   * Hides the agent's own login (task #1347): a `default` row is never deleted, so Remove marks it
+   * instead. Its name is kept by its id as `delete` keeps a removed row's, so a task's artifact links
+   * published from it still name the login while the row is not listed. Any other row is left alone.
+   */
+  hide(id: string): void {
+    const database = this.database();
+    const account = this.getById(id);
+    // Already hidden: the first time stays.
+    if (!account || account.kind !== 'default' || isHiddenAccount(account)) return;
+    const hiddenAt = new Date().toISOString();
+    writeTransaction(database, () => {
+      this.keepRemovedName(account, hiddenAt);
+      // A hidden row takes its Switch to pick with it, as a deleted one does.
+      database.prepare('UPDATE agent_accounts SET hidden_at = ?, picked_at = NULL WHERE id = ?').run(hiddenAt, id);
+    })();
+  }
+
+  /**
+   * Lists a hidden own login again, and forgets the name kept for it while it was hidden. Any
+   * other row is left alone, its kept name included.
+   */
+  reveal(id: string): void {
+    const database = this.database();
+    const account = this.getById(id);
+    if (!account || !isHiddenAccount(account)) return;
+    writeTransaction(database, () => {
+      database.prepare('UPDATE agent_accounts SET hidden_at = NULL WHERE id = ?').run(id);
+      database.prepare('DELETE FROM removed_agent_accounts WHERE id = ?').run(id);
+    })();
+  }
+
+  /** Keeps a row's name by its id in `removed_agent_accounts`, for a row with a name. Call inside a write transaction. */
+  private keepRemovedName(account: AgentAccount, removedAt: string): void {
+    const name = accountDisplayName(account);
+    if (!name) return;
+    this.database()
+      .prepare('INSERT OR REPLACE INTO removed_agent_accounts (id, agent, name, removed_at) VALUES (?, ?, ?, ?)')
+      .run(account.id, account.agent, name, removedAt);
+  }
+
+  /** The name each removed account had, by its id: deleted rows and hidden own logins (task #1347). */
   removedNames(): Record<string, string> {
     const rows = this.database()
       .prepare('SELECT id, name FROM removed_agent_accounts')

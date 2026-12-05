@@ -9,6 +9,11 @@ msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
+msgid "{accountToRemoveName} will be removed from the account list."
+msgstr "{accountToRemoveName} hesap listesinden kaldırılacak."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "{agentName} does not take a key file."
 msgstr "{agentName} anahtar dosyası kullanmaz."
 
@@ -1911,11 +1916,6 @@ msgstr "Kangentic bunu uygulamak için yeniden başlar. Çalışan ajanlar askı
 msgid "Kangentic runs {wslAgentList} from WSL."
 msgstr "Kangentic, {wslAgentList} ajanlarını WSL üzerinden çalıştırır."
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Kangentic stops using it for new sessions."
-msgstr "Kangentic yeni oturumlarda bunu artık kullanmaz."
-
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
 msgid "Kangentic turned this off after repeated failures."
@@ -2909,25 +2909,20 @@ msgstr "Uzak"
 msgid "Remove"
 msgstr "Kaldır"
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove {accountToRemoveName}?"
-msgstr "{accountToRemoveName} kaldırılsın mı?"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Remove a task's worktree when the task completes."
 msgstr "Görev tamamlandığında görevin çalışma ağacını kaldır."
 
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "Remove account?"
+msgstr "Hesap kaldırılsın mı?"
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Remove host"
 msgstr "Ana bilgisayarı kaldır"
-
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove this account?"
-msgstr "Bu hesap kaldırılsın mı?"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3722,6 +3717,11 @@ msgstr "Tema"
 #, fuzzy
 msgid "These use their own sign-in."
 msgstr "Bunlar kendi oturum açma yöntemlerini kullanır."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "This account will be removed from the account list."
+msgstr "Bu hesap, hesap listesinden kaldırılacak."
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy

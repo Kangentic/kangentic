@@ -9,6 +9,11 @@ msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
+msgid "{accountToRemoveName} will be removed from the account list."
+msgstr "{accountToRemoveName}이(가) 계정 목록에서 제거됩니다."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "{agentName} does not take a key file."
 msgstr "{agentName}은(는) 키 파일을 사용하지 않습니다."
 
@@ -1911,11 +1916,6 @@ msgstr "적용하려면 Kangentic이 다시 시작됩니다. 실행 중인 에�
 msgid "Kangentic runs {wslAgentList} from WSL."
 msgstr "Kangentic은 WSL에서 {wslAgentList}을(를) 실행합니다."
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Kangentic stops using it for new sessions."
-msgstr "Kangentic이 새 세션에서 이 계정을 더 이상 사용하지 않습니다."
-
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
 msgid "Kangentic turned this off after repeated failures."
@@ -2909,25 +2909,20 @@ msgstr "원격"
 msgid "Remove"
 msgstr "제거"
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove {accountToRemoveName}?"
-msgstr "{accountToRemoveName}을(를) 제거하시겠습니까?"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Remove a task's worktree when the task completes."
 msgstr "작업이 완료되면 작업의 작업 트리를 제거합니다."
 
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "Remove account?"
+msgstr "계정을 제거하시겠습니까?"
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Remove host"
 msgstr "호스트 제거"
-
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove this account?"
-msgstr "이 계정을 제거하시겠습니까?"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3722,6 +3717,11 @@ msgstr "테마"
 #, fuzzy
 msgid "These use their own sign-in."
 msgstr "이 에이전트는 자체 로그인을 사용합니다."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "This account will be removed from the account list."
+msgstr "이 계정이 계정 목록에서 제거됩니다."
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
