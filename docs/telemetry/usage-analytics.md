@@ -218,6 +218,12 @@ extras: `reason` (`run_timed_out_host_not_scheduled`), `account_problem` (`usage
 watchdog said the OS did not run it between the spawn and the capture, counted once per agent per
 run in place of an `AgentSessionIdCapturedLateError` report; extras: `reason`
 (`late_id_host_not_scheduled`), `agent`, `platform`),
+`task_reap` (a task leftover reap or a leftover-list Stop that ran out of time while the pty host's
+watchdog said the OS did not run it, counted once per stage and code per run in place of a
+`task_reap` report; a reap that failed in pass `first` is run once more first, and counted only when
+that run fails the same way; extras: `reason`
+(`reap_tool_timeout_host_not_scheduled`), `stage` (`reap`, `stop`), `code` (`window_list`,
+`host_timeout`, or another step code that names a timeout), `platform`),
 `secondInstanceNoWindow`, `duplicateCreateWindow`, `createWindowBeforeMcpSettled`,
 `globalDbUnreadable`, and `startupFailure`.
 

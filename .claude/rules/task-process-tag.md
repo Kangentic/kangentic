@@ -201,7 +201,13 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   reports it once per stage and code per launch through `reportTaskReapFailure`
   (`task-reap-failure-report.ts`) with `ReapFailureCode`, a host code or `wsl_error`. `failureReason` stays in
   local logs: it can come from a scan. The one text that leaves is a `reader_load` error, path
-  stripped, since it is about this install and not about a process.
+  stripped, since it is about this install and not about a process. A failure that ran out of time
+  (a `timeout` cause, or `host_timeout`) goes through `settleTaskReapFailure` first: when the pty
+  host's watchdog says the OS did not run the host since the request went out, a reap that failed
+  in pass `first` runs once more as a new request (never a `host_timeout`, whose reap still runs;
+  a retry from a late answer leaves out a task with a live or starting session, since the task lock
+  is long released), and anything else is counted, not reported, without spending the report's key (Sentry
+  DESKTOP-71). Its report otherwise carries `host_gap`.
 - **A host request that got no result is named by the transport's error type, never its text.**
   `UtilityPtyHostTransport` rejects with `PtyHostTimeoutError` when a running host let the budget
   run out, and with `PtyHostExitedError` when the host exited first or was still down
@@ -426,7 +432,9 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   `runTool`;
   `tests/unit/task-reap-failure-report.test.ts` pins the once-per-launch latch, the
   fixed message, the `cause` tag, that no other failure's text reaches the event, and SessionManager's reports,
-  the WSL one included and the three host codes by error type.
+  the WSL one included and the three host codes by error type, and, over a faked watchdog, the
+  one retry in pass `first` (in time and from a late answer, which leaves out a live task), the count in place of a report that
+  leaves the key unspent, no retry for a later pass, a Stop or a `host_timeout`, and `host_gap`.
   `tests/unit/utility-pty-host-transport.test.ts` pins the rejection types, that a request
   queued behind a batch inside its budget does not time out, and that a late answer reaches its
   caller once and never from a host that exited; `task-reap-failure-report.test.ts`,

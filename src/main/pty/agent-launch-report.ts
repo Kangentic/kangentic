@@ -65,7 +65,7 @@ import type { ManagedSession } from './session-registry';
 import { HOST_UNREACHABLE_ERROR_NAME } from '../remote/link/host-unreachable-error';
 import { hostRequestWaitOf, isHostLinkStoppedError } from '../remote/link/host-request-unanswered-error';
 import { HOST_STDERR_SETTLE_MS, hostRequestCauseOf, ptyHostTimeoutFactsOf } from './host/pty-host-request-errors';
-import { hostSchedulingGap, type HostSchedulingGap, type HostSchedulingGapMark } from './host/host-scheduling-gap';
+import { hostSchedulingGap, settledHostGapSince, type HostSchedulingGap, type HostSchedulingGapMark } from './host/host-scheduling-gap';
 import { lateTimerBucket } from '../utility-process/late-timer';
 
 // Re-exported for the callers that also read this file's report functions. A
@@ -1037,7 +1037,7 @@ const captureWindowHostMarks = new WeakMap<ManagedSession, HostSchedulingGapMark
 
 /**
  * Mark where a session's capture window opens, at its spawn, so a late id can ask
- * whether the OS stopped running the pty host inside it (`settledHostGap`). On a
+ * whether the OS stopped running the pty host inside it (`settledHostGapSince`). On a
  * Mac in the background the host and the shell it started go unscheduled for 4 to
  * 15 s at a time, App Nap's activity held or not (Sentry DESKTOP-4C on 0.69.0).
  *
@@ -1048,23 +1048,6 @@ const captureWindowHostMarks = new WeakMap<ManagedSession, HostSchedulingGapMark
 export function noteSessionIdCaptureWindowOpened(session: ManagedSession): void {
   if (typeof session.hostId === 'string') return;
   captureWindowHostMarks.set(session, hostSchedulingGap.mark());
-}
-
-/**
- * Whether the pty host's watchdog wrote a `process not scheduled` line between
- * the spawn's mark and now. A `yes` is the answer at once. Anything else is asked
- * again `HOST_STDERR_SETTLE_MS` later: the host writes its line only once it runs
- * again, so a gap that ended as the id arrived lands just after the outcome.
- * `unknown` at once for a session with no mark, or a mark taken with no host
- * stderr to read, which no later line can change. Never rejects.
- */
-function settledHostGap(mark: HostSchedulingGapMark | null): Promise<HostSchedulingGap> {
-  if (!mark || mark.tail === null) return Promise.resolve('unknown');
-  if (hostSchedulingGap.since(mark) === 'yes') return Promise.resolve('yes');
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(hostSchedulingGap.since(mark)), HOST_STDERR_SETTLE_MS);
-    timer.unref?.();
-  });
 }
 
 /**
@@ -1784,7 +1767,7 @@ function classifiedPrintOf(session: ManagedSession, output: PrintedOutput): Clas
  * typed and a store not `present` (`exitedAtPrintWithNoConversation`), goes to
  * the launch report as a death at start, whatever settled it.
  *
- * A late id whose window held a pty host scheduling gap (`settledHostGap`) is
+ * A late id whose window held a pty host scheduling gap (`settledHostGapSince`) is
  * counted and not reported (`countLateIdHostNotScheduled`). Every capture report
  * it sends says `host_gap`. A death at start goes to the launch report, which
  * does not.
@@ -1855,7 +1838,7 @@ export function reportSessionIdCaptureOutcome(
 
   // Asked from the outcome, so the window is the spawn to the outcome plus the
   // settle, never stretched to whenever a later read finishes.
-  const hostGapEvidence = settledHostGap(pending.hostGapMark);
+  const hostGapEvidence = settledHostGapSince(pending.hostGapMark);
   const lateEvidence = outcome.kind === 'late' ? lateEvidenceSettled(session, outcome.capturedBy) : Promise.resolve();
   const storeEvidence = outcome.kind === 'never' ? settleTimeStoreEvidence(pending) : pending.storeEvidence;
   // The outcome's answer counts a hook layer that loaded after the window. A removal deletes the

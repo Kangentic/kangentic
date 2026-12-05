@@ -14,6 +14,8 @@
  * it constructs it.
  */
 
+import { HOST_STDERR_SETTLE_MS } from './pty-host-request-errors';
+
 /** `unknown`: no host stderr to read (the in-process fallback, no host yet), or the host restarted since the mark. */
 export type HostSchedulingGap = 'yes' | 'no' | 'unknown';
 
@@ -43,3 +45,20 @@ export const hostSchedulingGap: HostSchedulingGapSource = {
   mark: () => currentSource?.mark() ?? NO_HOST_MARK,
   since: (mark) => (currentSource && mark.tail !== null ? currentSource.since(mark) : 'unknown'),
 };
+
+/**
+ * Whether the pty host's watchdog wrote a `process not scheduled` line between
+ * the mark and now. A `yes` is the answer at once. Anything else is asked again
+ * `HOST_STDERR_SETTLE_MS` later: the host writes its line only once it runs
+ * again, so a gap that ended as the work did lands just after the outcome.
+ * `unknown` at once for no mark, or a mark taken with no host stderr to read,
+ * which no later line can change. Never rejects.
+ */
+export function settledHostGapSince(mark: HostSchedulingGapMark | null): Promise<HostSchedulingGap> {
+  if (!mark || mark.tail === null) return Promise.resolve('unknown');
+  if (hostSchedulingGap.since(mark) === 'yes') return Promise.resolve('yes');
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(hostSchedulingGap.since(mark)), HOST_STDERR_SETTLE_MS);
+    timer.unref?.();
+  });
+}

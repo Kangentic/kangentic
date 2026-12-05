@@ -99,7 +99,8 @@ import { TASK_PROCESS_TAG_ENV, isValidTaskTagValue, parseWslShellSpec, type WslS
 import { reapTaggedProcessesInWsl, wslReapSpecs } from './process-tag/wsl-reap';
 import { childProcessEnv } from '../shared/child-env';
 import { resolveTaskDirectories } from './process-tag/task-directories';
-import { hostFailureCodeOf, reportTaskReapFailure } from './task-reap-failure-report';
+import { countTaskReapHostNotScheduled, hostFailureCodeOf, mayAskForRetry, reportTaskReapFailure, settleTaskReapFailure, type TaskReapFailureSettlement, type TaskReapFailureToSettle } from './task-reap-failure-report';
+import { hostSchedulingGap, type HostSchedulingGapMark } from './host/host-scheduling-gap';
 import { sessionManagerReporter } from './session-manager-report';
 import {
   LAUNCH_ABANDON_MS,
@@ -127,7 +128,7 @@ import {
 } from './agent-launch-report';
 import { launchOutputDetailTags, shellAtBarePrompt } from './launch-output-class';
 import { agentProcessPresenceOf, type AgentProcessPresence } from './host/agent-process-presence';
-import { leftoverLogLine, type LeftoverProcessEntry, type StopProcessOutcome, type StopProcessRequest, type StopProcessResult, type TaggedReapResult, type TaskProbeEntry } from './process-tag/tagged-reap';
+import { leftoverLogLine, type LeftoverProcessEntry, type StopProcessOutcome, type StopProcessRequest, type StopProcessResult, type TaggedReapRequest, type TaggedReapResult, type TaskProbeEntry } from './process-tag/tagged-reap';
 
 /** How many captured agent session ids the run keeps for the store checks (`claimedAgentSessionIds`). */
 const CLAIMED_AGENT_SESSION_ID_LIMIT = 512;
@@ -208,12 +209,45 @@ async function removeCommandTerminalDirectory(sessionDirectory: string): Promise
   }
 }
 
-/** Log and report what a host reap answered, whether in time or after main stopped waiting. */
-function noteHostReapResult(result: TaggedReapResult): void {
+/**
+ * Report, count or ask for a retry of a failed reap or Stop
+ * (`settleTaskReapFailure`). Never rejects.
+ */
+function settleReapFailure(failure: TaskReapFailureToSettle): Promise<TaskReapFailureSettlement> {
+  return settleTaskReapFailure(failure).catch((reportError: unknown) => {
+    // report-ok: the reporter itself threw, so there is nothing left to report
+    // through. The reap's own result stands, and the caller never retries.
+    console.warn('[TASK-REAP] a reap failure report failed:', reportError);
+    return 'reported' as const;
+  });
+}
+
+/** What one host reap request gave main in time, its retry's included: the pids it killed and its entries. */
+interface HostReapOutcome {
+  killedPids: number[];
+  entries: LeftoverProcessEntry[];
+}
+
+const NO_HOST_REAP_OUTCOME: HostReapOutcome = { killedPids: [], entries: [] };
+
+/**
+ * Log what a host reap answered, whether in time or after main stopped waiting,
+ * and return its failure for `settleReapFailure`, or null when it did not fail.
+ */
+function noteHostReapResult(result: TaggedReapResult, hostGapMark: HostSchedulingGapMark, mayRetry: boolean): TaskReapFailureToSettle | null {
+  let failure: TaskReapFailureToSettle | null = null;
   if (result.failureReason) {
     console.warn(`[TASK-REAP] reap failed (non-fatal): ${result.failureReason}`);
     const code = result.failureCode ?? 'reap_error';
-    reportTaskReapFailure('reap', code, code === 'reader_load' ? result.failureReason : null, result.failurePass, result.failureCause);
+    failure = {
+      stage: 'reap',
+      code,
+      loadError: code === 'reader_load' ? result.failureReason : null,
+      pass: result.failurePass,
+      cause: result.failureCause,
+      hostGapMark,
+      mayRetry,
+    };
   }
   // Processes whose environment could not be read (elevated on Windows,
   // non-dumpable on Linux, CS_RESTRICT under SIP on macOS) may carry the
@@ -227,14 +261,25 @@ function noteHostReapResult(result: TaggedReapResult): void {
     const line = leftoverLogLine(entry);
     if (line) console.log(`[TASK-REAP] ${line}`);
   }
+  return failure;
 }
 
-/** Log and report a Stop the host ran but could not finish, whether it answered in time or later. */
-function noteHostStopResult(result: StopProcessResult): void {
+/**
+ * Log and report a Stop the host ran but could not finish, whether it answered
+ * in time or later. A Stop is never retried: the user can press it again.
+ */
+function noteHostStopResult(result: StopProcessResult, hostGapMark: HostSchedulingGapMark): void {
   if (!result.failureCode) return;
   console.warn(`[TASK-REAP] stop failed (non-fatal): ${result.failureReason}`);
   // A Stop never loads the reader (the reap that listed the process did), so no load error rides along.
-  reportTaskReapFailure('stop', result.failureCode, null, result.failurePass, result.failureCause);
+  void settleReapFailure({
+    stage: 'stop',
+    code: result.failureCode,
+    pass: result.failurePass,
+    cause: result.failureCause,
+    hostGapMark,
+    mayRetry: false,
+  });
 }
 
 /** A session a host kept running, and what its record counted of this run before the app last let go of it. */
@@ -4412,25 +4457,13 @@ export class SessionManager extends EventEmitter {
       worktreePath: task.worktreePath ? await fsPromises.realpath(task.worktreePath).catch(() => task.worktreePath) : null,
     })))).filter((task) => task.directories.length > 0);
     if (reapTasks.length === 0) return [];
-    try {
-      const result = await this.host.reapTaggedProcesses(
-        { tasks: reapTasks, mainPid: process.pid, stop: options.stop },
-        TASK_REAP_TIMEOUT_MS,
-        (lateResult) => {
-          noteHostReapResult(lateResult);
-          if (lateResult.killedPids.length > 0) {
-            console.log(`[TASK-REAP] a reap that timed out finished later: killed ${lateResult.killedPids.length} leftover process(es) for ${reapTasks.length} task(s): ${lateResult.killedPids.join(', ')}`);
-          }
-          if (lateResult.entries.length > 0) options.onLateEntries?.(lateResult.entries);
-        },
-      );
-      killedPids.push(...result.killedPids);
-      entries.push(...result.entries);
-      noteHostReapResult(result);
-    } catch (error) {
-      console.warn('[TASK-REAP] host reap failed (non-fatal):', error);
-      reportTaskReapFailure('reap', hostFailureCodeOf(error));
-    }
+    const hostReap = await this.requestHostReap(
+      { tasks: reapTasks, mainPid: process.pid, stop: options.stop },
+      true,
+      options.onLateEntries,
+    );
+    killedPids.push(...hostReap.killedPids);
+    entries.push(...hostReap.entries);
     // The distro's reap kills and reports nothing back by name, so it runs only
     // while stopping is on. A CLI path into a distro gives its session a WSL
     // shell of its own whatever shell is configured, so the reap runs in each
@@ -4447,6 +4480,101 @@ export class SessionManager extends EventEmitter {
       console.log(`[TASK-REAP] killed ${killedPids.length} leftover process(es) for ${validTasks.length} task(s): ${killedPids.join(', ')}`);
     }
     return entries;
+  }
+
+  /**
+   * One host reap request, its mark taken as it goes out, so a tool that ran out
+   * of time can ask whether the OS stopped running the pty host meanwhile. A
+   * failure in pass `first` that did (`settleTaskReapFailure`) runs the reap once
+   * more as a new request with its own batch budget: nothing was signalled, and
+   * nothing else reaps a Command Terminal's leftovers later (Sentry DESKTOP-71).
+   * `mayRetry` is false for that second request, so a chain retries once at most,
+   * whether the failure came in time or in a late answer.
+   *
+   * Only a failure that may retry is waited on here: inside a task lock that is
+   * up to `HOST_STDERR_SETTLE_MS` when the gap reads `no`, or one more batch
+   * budget for the retry. Every other one settles behind the caller, so a reap
+   * inside a task lock never waits on the gap's settle to report. Never throws.
+   */
+  private async requestHostReap(
+    request: TaggedReapRequest,
+    mayRetry: boolean,
+    onLateEntries: ((entries: LeftoverProcessEntry[]) => void) | undefined,
+  ): Promise<HostReapOutcome> {
+    const hostGapMark = hostSchedulingGap.mark();
+    let result: TaggedReapResult;
+    try {
+      result = await this.host.reapTaggedProcesses(
+        request,
+        TASK_REAP_TIMEOUT_MS,
+        (lateResult) => {
+          this.settleLateHostReap(request, lateResult, hostGapMark, mayRetry, onLateEntries).catch((error: unknown) => {
+            // The transport's own catch around this callback sees only a synchronous throw.
+            sessionManagerReporter.report(error, { tags: { stage: 'late_reap_answer' } });
+            console.warn('[TASK-REAP] a late reap answer could not be handled:', error);
+          });
+        },
+      );
+    } catch (error) {
+      console.warn('[TASK-REAP] host reap failed (non-fatal):', error);
+      // Never retried: a reap that timed out still runs in the host, and its late answer still comes.
+      void settleReapFailure({ stage: 'reap', code: hostFailureCodeOf(error), hostGapMark, mayRetry: false });
+      return NO_HOST_REAP_OUTCOME;
+    }
+    const failure = noteHostReapResult(result, hostGapMark, mayRetry);
+    if (!failure) return result;
+    if (!mayAskForRetry(failure)) {
+      void settleReapFailure(failure);
+      return result;
+    }
+    if (await settleReapFailure(failure) !== 'retry') return result;
+    const retried = await this.retryHostReapOnce(request, onLateEntries);
+    // The retry's own scan lists every process again, so its entries stand alone:
+    // merged, a process the first answer listed would show twice in the toast.
+    return { killedPids: [...result.killedPids, ...retried.killedPids], entries: retried.entries };
+  }
+
+  /** The one retry `settleTaskReapFailure` asked for, as a new request that may not retry again. */
+  private retryHostReapOnce(
+    request: TaggedReapRequest,
+    onLateEntries: ((entries: LeftoverProcessEntry[]) => void) | undefined,
+  ): Promise<HostReapOutcome> {
+    console.log('[TASK-REAP] a reap tool ran out of time while the OS did not run the pty host: reaping once more');
+    return this.requestHostReap(request, false, onLateEntries);
+  }
+
+  /**
+   * The answer of a host reap main stopped waiting for: logged, its kills and
+   * entries handed on as an answer in time would be, then its failure settled,
+   * which may run the reap once more for the tasks with no live or starting
+   * session. That retry's entries reach `onLateEntries` too, whenever they come.
+   */
+  private async settleLateHostReap(
+    request: TaggedReapRequest,
+    lateResult: TaggedReapResult,
+    hostGapMark: HostSchedulingGapMark,
+    mayRetry: boolean,
+    onLateEntries: ((entries: LeftoverProcessEntry[]) => void) | undefined,
+  ): Promise<void> {
+    const failure = noteHostReapResult(lateResult, hostGapMark, mayRetry);
+    const noteFinished = (outcome: HostReapOutcome): void => {
+      if (outcome.killedPids.length > 0) {
+        console.log(`[TASK-REAP] a reap that timed out finished later: killed ${outcome.killedPids.length} leftover process(es) for ${request.tasks.length} task(s): ${outcome.killedPids.join(', ')}`);
+      }
+      if (outcome.entries.length > 0) onLateEntries?.(outcome.entries);
+    };
+    noteFinished(lateResult);
+    if (!failure || await settleReapFailure(failure) !== 'retry') return;
+    // The caller's task lock is long released. A task that has a live or
+    // starting session again may have that session's detached processes in the
+    // same folders, which the host protects only under a held PTY, so the retry
+    // leaves it out, as the in-distro WSL reap does.
+    const idleTasks = request.tasks.filter((task) => !this.hasLiveOrStartingSession(task.taskId));
+    if (idleTasks.length === 0) {
+      countTaskReapHostNotScheduled(failure.stage, failure.code);
+      return;
+    }
+    noteFinished(await this.retryHostReapOnce({ ...request, tasks: idleTasks }, onLateEntries));
   }
 
   /**
@@ -4517,22 +4645,23 @@ export class SessionManager extends EventEmitter {
     onLateOutcome?: (outcome: StopProcessOutcome) => void,
   ): Promise<StopProcessOutcome> {
     let result: StopProcessResult;
+    const hostGapMark = hostSchedulingGap.mark();
     try {
       result = await this.host.stopReportedProcess(
         { pid, startKey, mainPid: process.pid },
         TASK_REAP_TIMEOUT_MS,
         (lateResult) => {
-          noteHostStopResult(lateResult);
+          noteHostStopResult(lateResult, hostGapMark);
           console.log(`[TASK-REAP] a stop that timed out finished later: ${lateResult.outcome}`);
           onLateOutcome?.(lateResult.outcome);
         },
       );
     } catch (error) {
       console.warn('[TASK-REAP] stop failed (non-fatal):', error);
-      reportTaskReapFailure('stop', hostFailureCodeOf(error));
+      void settleReapFailure({ stage: 'stop', code: hostFailureCodeOf(error), hostGapMark, mayRetry: false });
       return 'failed';
     }
-    noteHostStopResult(result);
+    noteHostStopResult(result, hostGapMark);
     return result.outcome;
   }
 
