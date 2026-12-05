@@ -592,6 +592,12 @@ describe('answer run flags and prompt delivery', () => {
     // DECLARES effort, so a declaration the run ignores is a control that does
     // nothing, and a run that passes it undeclared is a control that is hidden.
     // A new or existing adapter (Qwen included) is covered with no edit here.
+    //
+    // One adapter takes a level only for a model whose levels its discovery
+    // lists (OpenCode 2's reasoning variants, per model). This probe hands it
+    // neither a listed model nor a CLI version, so it reads as passing none; its
+    // own tests (`opencode-adapter.test.ts`) pin the run that does.
+    const effortPerListedModel = new Set(['opencode']);
     const effortProbe = 'effort-probe-level';
     for (const adapter of answeringAdapters) {
       answerSpy.mockClear();
@@ -599,6 +605,11 @@ describe('answer run flags and prompt delivery', () => {
       expect(answerSpy, `${adapter.name} ran once`).toHaveBeenCalledTimes(1);
       const options = (answerSpy.mock.calls[0] as unknown as [RunCliPrintOptions])[0];
       const passesEffort = JSON.stringify([options.args, options.env ?? {}]).includes(effortProbe);
+      if (effortPerListedModel.has(adapter.name)) {
+        expect(adapter.answerCapabilities?.effort, `${adapter.name} declares effort for the models that list levels`).toBe(true);
+        expect(passesEffort, `${adapter.name} passes no level its discovery does not list`).toBe(false);
+        continue;
+      }
       expect(adapter.answerCapabilities?.effort, `${adapter.name} declares effort only if its run passes it`).toBe(passesEffort);
     }
   });

@@ -45,7 +45,7 @@ function sessionIdFromRun(output: string): string {
       const sessionId = event.sessionID ?? event.part?.sessionID;
       if (typeof sessionId === 'string' && sessionId.startsWith('ses')) return sessionId;
     } catch {
-      // report-ok: a run prints lines that are not events; only an event names the session.
+      // A run prints lines that are not events; only an event names the session.
     }
   }
   throw new Error(`The run printed no session id:\n${output.slice(0, 2000)}`);
