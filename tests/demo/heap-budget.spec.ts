@@ -35,9 +35,10 @@ const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
  * measured back to back on 2026-11-12; the README names the cause). It rose again to 22 MB by the
  * 0.3 MB the tooltip on every card's title costs a still board frame (21.2 to 21.5 MB, measured
  * back to back against origin/main on 2026-11-21; the same build with the tooltips taken out read
- * 21.2 again).
+ * 21.2 again). It rose to 22.5 MB by the 0.2 MB the card link row's fit costs a still board frame
+ * (21.9 to 22.1 MB, three runs each, back to back against origin/main on 2026-12-04).
  */
-const BOARD_STILL_BUDGET_MB = 22;
+const BOARD_STILL_BUDGET_MB = 22.5;
 const BOARD_LOOP_BUDGET_MB = 29;
 /** Below this the read is broken, not light: a blank page reads about 0.5 MB. */
 const FLOOR_MB = 5;
