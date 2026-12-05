@@ -44,7 +44,6 @@ test.afterAll(async () => {
 const group = () => page.locator('[data-testid="view-toggle-group"]');
 const boardOption = () => page.locator('[data-testid="view-toggle-board"]');
 const backlogOption = () => page.locator('[data-testid="view-toggle-backlog"]');
-const workflowsOption = () => page.locator('[data-testid="view-toggle-workflows"]');
 
 /** Adds backlog items through the bridge and reloads the store, as a create from the UI would. */
 async function createBacklogItems(target: Page, titles: string[]): Promise<void> {
@@ -112,14 +111,12 @@ test.describe('SegmentedControl', () => {
     // Selection is the view, not just a highlight.
     await expect(page.locator('[data-testid="backlog-view"]')).toBeVisible();
 
-    // On to the third option, then wraps back to the first.
-    await page.keyboard.press('ArrowRight');
-    await expect(workflowsOption()).toHaveAttribute('aria-checked', 'true');
+    // The last option wraps back to the first (Workflows is no longer a third option).
     await page.keyboard.press('ArrowRight');
     await expect(boardOption()).toHaveAttribute('aria-checked', 'true');
 
     await page.keyboard.press('End');
-    await expect(workflowsOption()).toHaveAttribute('aria-checked', 'true');
+    await expect(backlogOption()).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Home');
     await expect(boardOption()).toHaveAttribute('aria-checked', 'true');
   });

@@ -90,6 +90,7 @@ import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, readSavedWindowCount, readSidebarStyleWidth } from './helpers';
+import { openWorkflowsPage, closeWorkflowsPage } from './helpers/workflows-page';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -223,8 +224,7 @@ async function launch(options: { fakeClock?: boolean; savedCollapsed?: boolean }
  * enough.
  */
 async function enterWorkflowsAndDwell(page: Page): Promise<void> {
-  await page.locator('[data-testid="view-toggle-workflows"]').click();
-  await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 15000 });
+  await openWorkflowsPage(page);
   await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 300)));
 }
 
@@ -476,11 +476,11 @@ async function readHeightTransitionClassSettled(page: Page): Promise<boolean> {
 }
 
 test.describe('terminal panel reveal', () => {
-  test('Board -> Workflows -> Board shows the terminal again', async () => {
+  test('Board -> Workflows page -> Board shows the terminal again', async () => {
     const { browser, page } = await launch();
     try {
       await enterWorkflowsAndDwell(page);
-      await page.locator('[data-testid="view-toggle-board"]').click();
+      await closeWorkflowsPage(page);
 
       const container = page.locator(PANEL_CONTAINER);
       await expect(container).toHaveAttribute('data-collapsed', 'false');
@@ -490,21 +490,10 @@ test.describe('terminal panel reveal', () => {
     }
   });
 
-  test('Workflows -> Backlog -> Board shows the terminal again', async () => {
-    const { browser, page } = await launch();
-    try {
-      await enterWorkflowsAndDwell(page);
-      // The release from Workflows happens here, with no panel container rendered.
-      await page.locator('[data-testid="view-toggle-backlog"]').click();
-      await page.locator('[data-testid="view-toggle-board"]').click();
-
-      const container = page.locator(PANEL_CONTAINER);
-      await expect(container).toHaveAttribute('data-collapsed', 'false');
-      await expect(page.locator(SESSION_PANE)).toBeAttached({ timeout: 5000 });
-    } finally {
-      await browser.close();
-    }
-  });
+  // Removed with the board's Workflows view (#1351): 'Workflows -> Backlog -> Board shows the terminal
+  // again'. It drove the panel's release while the view hid it, then left for Backlog with no panel
+  // container rendered. The page is an overlay beside the rail, so it hides no panel and has no such
+  // release; the Backlog -> Board edge is covered by the 'leaving the board in the middle of an expand' case.
 
   test('a detail-window restore that releases after the snap window shows the terminal', async () => {
     const { browser, page } = await launch();

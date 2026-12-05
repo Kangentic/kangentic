@@ -185,13 +185,14 @@ sources:
 | `backlogAttachment:getDataUrl` | invoke | Get data URL for display |
 | `backlogAttachment:open` | invoke | Open attachment in the system default application. Same answer-or-timeout contract and file-manager fallback as `attachment:open` |
 
-## Workflows (23 channels)
+## Workflows (27 channels)
 
-The Workflows view. Every call names the workflow's home project; a task is addressed by its view key (its draft key before Start, its task id after). The handler routes reads and plan edits (list, supersessions, get, create, add, update and remove a task, link, route, wait, positions) through `src/main/workflows/workflow-view-service.ts`, which shapes the read model and edits a planned workflow by key; every rule a started workflow has is enforced once, in `workflow-service.ts`, which the view service calls and the MCP tools reach directly (start, pause, resume, rename and delete go there straight).
+The Workflows page and the board's workflow cards. Every call but `workflow:listAll` names the workflow's home project; a task is addressed by its view key (its draft key before Start, its task id after). The handler routes reads and plan edits (list, supersessions, get, create, add, update and remove a task, link, route, wait, positions) through `src/main/workflows/workflow-view-service.ts`, which shapes the read model and edits a planned workflow by key; every rule a started workflow has is enforced once, in `workflow-service.ts`, which the view service calls and the MCP tools reach directly (start, pause, resume, rename and delete go there straight).
 
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
-| `workflow:list` | invoke | The picker's rows: every unfinished workflow with its done, in progress, queued and blocked counts, and how many of its To Do tasks never started (`neverStartedCount`, for the Delete confirm) |
+| `workflow:listAll` | invoke | The Workflows page's list: every workflow on every project, finished ones included, each a `WorkflowListEntry` with its home project, the projects its tasks are on (home first) and its summary. A home whose database will not open lists none and is reported (`listAllWorkflowSummaries`) |
+| `workflow:list` | invoke | One project's rows, for the board's card strips and locks: every unfinished workflow with its done, in progress, queued and blocked counts, and how many of its To Do tasks never started (`neverStartedCount`, for the Delete confirm) |
 | `workflow:listSupersessions` | invoke | Every task of the project a workflow replaced at Start, by the workflow's current title and color, finished workflows included: the Done row's "Superseded by" line (`WorkflowRepository.listSupersessions`) |
 | `workflow:get` | invoke | One workflow as the view draws it (`WorkflowDetail`): tasks with their route steps, links, card positions, each board's name and To Do and Done columns, and each task's plan approval (`WorkflowViewTask.planApproval`, a `TaskPlanApproval`: its own value, the value that applies, the plan columns' own, whether any plan column on its route runs an agent whose plans Kangentic can approve, the agent that cannot, or with a capable one on the route the agent whose plans still wait, the deciding column and whether the task has passed it; null with no plan column on its route) |
 | `workflow:create` | invoke | New workflow, from a To Do task (its brief) or from nothing |

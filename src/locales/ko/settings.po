@@ -4079,8 +4079,8 @@ msgstr "새 세션에 사용할 에이전트 CLI"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
-msgstr "워크플로 보기의 왼쪽 창에서 각 워크플로를 계획하는 에이전트입니다. 선택하기 전에는 워크플로 에이전트가 시작되지 않습니다."
+msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
+msgstr "워크플로 페이지의 왼쪽 창에서 각 워크플로를 계획하는 에이전트입니다. 선택하기 전에는 워크플로 에이전트가 시작되지 않습니다."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy

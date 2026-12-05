@@ -8,7 +8,7 @@
 
 * [Sessions](sessions/index.md) - An agent session's life: the state machine, spawn flow and queue, suspend and cleanup, resume, crash recovery, shutdown, terminal ownership, output streaming, transient sessions and the agent absence sweep.
 * [Automations](automations/index.md) - What a column move does: the transition engine's priority rules and automation adapters, triggers and Conditions, the Automation agent, and how a column's message is delivered to a live agent and verified.
-* [Workflows](workflows/index.md) - Linked tasks that run through their boards on their own: the workflow engine and its lock, the workflow agent that plans them, and the Workflows view.
+* [Workflows](workflows/index.md) - Linked tasks that run through their boards on their own: the workflow engine and its lock, the workflow agent that plans them, and the Workflows page.
 * [Activity detection](activity/index.md) - How a session is judged thinking, idle or waiting on permission: the activity engine, its event types, the predicate, the watchdog safety nets and background shell tracking.
 * [Worktrees](worktrees/index.md) - A task's git worktree: naming, base branch, creation and the git queue, sparse-checkout and node_modules linking, cleanup, and reaping the processes a task left running.
 

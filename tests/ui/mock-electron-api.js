@@ -279,7 +279,7 @@
    * mirror is only here to keep the fake API self-consistent with listOpen().
    */
   function popOutKeyOf(kind, params) {
-    if (kind === 'stats' || kind === 'monitor' || kind === 'knowledge-graph') return kind;
+    if (kind === 'stats' || kind === 'monitor' || kind === 'knowledge-graph' || kind === 'workflows') return kind;
     if (kind === 'command-terminal') return kind + ':' + (params && params.projectId);
     const taskKey = kind + ':' + (params && params.projectId) + ':' + (params && params.taskId);
     if (kind === 'changes-file') return taskKey + ':' + (params && params.filePath);

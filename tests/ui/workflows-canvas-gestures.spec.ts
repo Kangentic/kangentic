@@ -12,6 +12,7 @@
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, computedColor, settleFrames, pressPortToStartLink } from './helpers';
+import { openWorkflowOnPage, switchWorkflowOnPage } from './helpers/workflows-page';
 
 // Each test launches its own browser, which is slow under a full gate's load.
 test.describe.configure({ mode: 'parallel', timeout: 30_000 });
@@ -111,7 +112,7 @@ async function launch(seed: Seed, options: { fakeClock?: boolean } = {}): Promis
   await page.addInitScript(seedScript(seed));
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-  await page.locator('[data-testid="view-toggle-workflows"]').click();
+  await openWorkflowOnPage(page, seed === 'started' ? 'Relay reconnect' : 'Theme tokens');
   await page.locator('[data-testid="workflow-canvas-card"]').first().waitFor({ state: 'visible', timeout: 15000 });
   return { browser, page };
 }
@@ -448,14 +449,12 @@ test.describe('Workflows canvas gestures', () => {
     // is the one that now waits.
     const { browser, page } = await launch('two-drafts');
     try {
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Theme tokens');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Theme tokens');
       await holdLinkSaves(page);
       await drawLink(page, 'task-1', 'task-3');
       await expect.poll(() => heldLinkSaves(page)).toEqual([{ workflowId: 'wf-draft', blockerKey: 'task-1', blockedKey: 'task-3' }]);
 
-      await byTestId(page, 'workflow-picker').click();
-      await page.locator('[data-testid="workflow-picker-option"][data-workflow-id="wf-other"]').click();
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Relay notes');
+      await switchWorkflowOnPage(page, 'Relay notes');
       // The keys collide across the two drafts, so wait on a card only "Relay notes" has.
       await expect(card(page, 'task-3')).toContainText('Note docs');
       // A selection of its own that is not the task the link names, so the
@@ -722,7 +721,7 @@ test.describe('Workflows canvas gestures', () => {
     // never be what saves them: only the unmount can.
     const { browser, page } = await launch('two-drafts', { fakeClock: true });
     try {
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Theme tokens');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Theme tokens');
       // Paused BEFORE the click, not after. The workflow agent's terminal takes
       // focus from a requestAnimationFrame it queues when it arrives, and that
       // frame is the page clock's: pausing is what fires any still queued, and
@@ -748,9 +747,7 @@ test.describe('Workflows canvas gestures', () => {
       // The card moved and nothing is saved: the rest timer is paused with the clock.
       expect(await placedKeys('wf-draft')).toEqual([]);
 
-      await byTestId(page, 'workflow-picker').click();
-      await page.locator('[data-testid="workflow-picker-option"][data-workflow-id="wf-other"]').click();
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Relay notes');
+      await switchWorkflowOnPage(page, 'Relay notes');
 
       // The place the keys made lands on the workflow it was made on...
       await expect.poll(() => placedKeys('wf-draft'), { timeout: 5_000 }).toEqual(['task-3']);

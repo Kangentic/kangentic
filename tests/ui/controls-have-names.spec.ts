@@ -14,6 +14,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { launchPage, createProject, createTask, waitForBoard, settleFrames } from './helpers';
+import { openWorkflowsPage, closeWorkflowsPage } from './helpers/workflows-page';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -147,9 +148,11 @@ test('backlog, workflows and monitor', async () => {
     await page.locator('[data-testid="new-backlog-task-btn"]').waitFor({ state: 'visible', timeout: 5000 });
     await expectAllControlsNamed(page, 'backlog');
 
-    await page.locator('[data-testid="view-toggle-workflows"]').click();
+    // The Workflows page: its list, then an open workflow's header.
+    await openWorkflowsPage(page);
     await settleFrames(page);
-    await expectAllControlsNamed(page, 'workflows');
+    await expectAllControlsNamed(page, 'workflows list');
+    await closeWorkflowsPage(page);
 
     await page.locator('[data-testid="agent-monitor-button"]').click();
     await page.locator('[data-testid="monitor-grid"]').waitFor({ state: 'visible', timeout: 10000 });

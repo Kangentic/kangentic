@@ -1,28 +1,87 @@
 ---
 type: Reference
-title: Workflows view
-description: "How the Workflows view is built: the lazy third BoardView that keeps @xyflow/react out of the eager bundle, the React Flow canvas, inspector and agent pane components, the single workflow-store, and how main's move lock is asked on the board so a refused card never slides."
+title: Workflows page
+description: "How the Workflows page is built: the app rail page and its list of every project's workflows, the lazy open workflow that keeps @xyflow/react out of the eager bundle, the page's own task-window layer, the React Flow canvas, inspector and agent pane components, the workflow-store and page store, and how main's move lock is asked on the board so a refused card never slides."
 tags: [workflows, renderer, canvas]
 sources:
   - resource: src/renderer/components/workflows/
   - resource: src/renderer/stores/workflow-store.ts
+  - resource: src/renderer/stores/workflows-page-store.ts
+  - resource: src/renderer/components/ProjectsPicker.tsx
+  - resource: src/renderer/pop-out/roots/PopOutWorkflowsRoot.tsx
+  - resource: src/renderer/pop-out/surfaces/workflows-surface.tsx
+  - resource: src/main/workflows/workflow-view-service.ts
   - resource: src/renderer/components/board/WorkflowTaskCardBody.tsx
   - resource: src/renderer/components/board/WorkflowLinksOverlay.tsx
   - resource: src/renderer/utils/board-workflow.ts
   - resource: src/shared/workflow-lock.ts
 ---
-# Workflows view
+# Workflows page
 
-The view is the third `BoardView` (`'board' | 'backlog' | 'workflows'`), loaded on first open
-(`LazyWorkflowsView`), so `@xyflow/react` stays out of the eager bundle; `scripts/build.js` fails a
-build where it is reachable by a static import.
+Workflows is an app rail page (#1351), beside Monitor, Graph and Usage, not a board view: a
+workflow's tasks span projects, so the page never belongs to the open one. `WorkflowsPage` mounts
+beside the rail like `StatsPage` (`z-[42]`, `data-dismiss-layer="workflows"`), with its own
+Escape: on an open workflow it goes back to the list, on the list it closes the page, and it yields
+while a page task window is open or focus is in a field or a terminal. Opening another page closes
+it, and so does the Projects rail item. It detaches as pop-out kind `'workflows'`, whose params
+(`{ homeProjectId?, workflowId? }`) seed the window on the workflow that was open.
+
+`WorkflowsPageBody` shows the list (`WorkflowsListBody`) or one open workflow. Only the open
+workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of the eager bundle;
+`scripts/build.js` fails a build where it is reachable by a static import.
+
+- **The list** reads `workflow:listAll` (`listAllWorkflowSummaries`,
+  `workflow-view-service.ts`): every workflow on every project, finished ones included, each a
+  `WorkflowListEntry` with its home and `projectIds` (the home first, then each board a started or
+  planned task is on). A home whose database will not open lists none and is reported
+  (`view_list_all`). Active (draft, running, paused) and Finished are newest first; each folds by
+  its chevron into `AppConfig.workflowsActiveFolded` / `workflowsFinishedFolded`, and a search
+  shows its matches through a fold without changing it. The project filter is the shared
+  `ProjectsPicker` (the Knowledge Graph's, made generic), and New workflow's
+  `NewWorkflowMenu` asks which project the workflow agent starts in. `WorkflowProgressPill`
+  (`workflow-progress.ts`: a bar per task up to 12, then one shared bar) draws on each row and in
+  the open header.
+- **The rail item** is always an `ActivityMark`: `workflow-working` in `text-active` while a
+  workflow runs, `workflow-idle` in `text-attention` when a running or paused one has
+  `stalledTasks`, else muted. A click, or `view.toggleWorkflows` (Mod+Shift+L, global), runs
+  `toggleFromRail`: from elsewhere it restores the page's last view, on the page it shows the list.
+- **Two stores.** `workflows-page-store.ts` (Pattern E) holds whether the page shows and its view
+  (`{ kind: 'list' }` or `{ kind: 'workflow', homeProjectId, workflowId }`), which survives
+  `close()`. Every entry point (a card's Open workflow, a toast, a refused move, the task panel)
+  calls its `openWorkflow`, which never switches the open project. `workflow-store.ts` keeps the
+  board's `summaries` and `homeSummaries` for card strips and locks, the page's `entries`
+  (`loadAllWorkflows`, run at boot for the rail mark and on every `workflow:changed`), and the
+  open workflow's `viewProjectId`, `selectedWorkflowId` and `detail`.
+- **The page's own task windows.** A canvas card opens through `requestWorkflowsDetail` into
+  `workflowsWindowManager` (`idPrefix: 'wf'`, anchored `projectId:taskId`), a fifth window layer
+  rendered by `WorkflowsDetailLayer` through the Monitor's per-project host, so a task on any board
+  opens over the canvas. `useWorkflowsDetailOwnership` reports the layer as host `'workflows'`, so
+  opening a task here closes its board window and the reverse, through main's displacement. The
+  windows live only while their workflow stays open: `closeAllWorkflowWindows` drops them on Back,
+  on another workflow, on `close()` and on a detach, so the layer has no workspace persistence and
+  never parks. Open on board closes the page and opens the task on its board; a detached page has
+  none.
+- **The open header** (`WorkflowHeader`): Back to the list, the name with its chevron menu
+  (Rename, Delete workflow, after which the page shows the list), the lifecycle button, the
+  progress pill, Find a task (`workflow-find`, which narrows the canvas by title or number in place
+  of the board's filters), and Open in new window.
 
 ```
 src/renderer/components/workflows/
   WorkflowsView.tsx        # header, agent pane, canvas, inspector, dialogs, the canvas card menu
   WorkflowAgentPane.tsx    # the workflow agent's terminal, Pause / Resume, and the plan hold while it works
-  WorkflowHeader.tsx       # picker, Rename, Start / Running / Resume, Delete, progress (a width ladder)
-  WorkflowCanvas.tsx       # React Flow: nodes, lane-routed edges, tools, search hiding
+  WorkflowsPage.tsx        # the in-app page beside the rail: its Escape, its detail layer
+  WorkflowsPageHeader.tsx  # the 49px header, detachable in the app, plain in the pop-out
+  WorkflowsPageBody.tsx    # the list, or one workflow through LazyWorkflowsView
+  WorkflowsListBody.tsx    # toolbar, Active and Finished sections, rows
+  NewWorkflowMenu.tsx      # New workflow's "Pick a project" menu
+  WorkflowProgressPill.tsx # the progress bars and done/total count
+  workflow-progress.ts     # pure: the pill's shape
+  WorkflowStateChip.tsx    # Draft, Running, Paused, Finished
+  WorkflowsDetailLayer.tsx # the page's task-window layer
+  useWorkflowsDetailOwnership.ts # the layer's ownership host, mounted at renderer lifetime
+  WorkflowHeader.tsx       # Back, name menu (Rename, Delete), Start / Running / Resume, progress, Find a task
+  WorkflowCanvas.tsx       # React Flow: nodes, lane-routed edges, tools, Find a task hiding
   WorkflowTaskNode.tsx     # one card: ports, the full-card link target, the drop hint
   WorkflowCanvasCard.tsx   # the board's card body under the workflow strip, as tall as its content
   canvas-card-heights.ts   # each card's measured height for the layout; an estimate until measured
@@ -31,7 +90,6 @@ src/renderer/components/workflows/
   plan-step-wait.ts        # what a plan step's Wait shows, why it locks, and which plan step sets the task's one value
   WorkflowCardMenu.tsx     # the board's TaskContextMenu with Open on board
   TaskWorkflowPanel.tsx    # task detail's workflow panel: the inspector for the task's own workflow
-  WorkflowPicker.tsx       # the header's picker, and the workflow state chip
   WorkflowDialogs.tsx      # Start, Delete, Remove and Rename confirms
   WorkflowStrip.tsx        # the strip on a card (canvas and board) and its step track
   workflow-track.ts        # pure: the track's stops, the board's To Do, the route, the board's Done

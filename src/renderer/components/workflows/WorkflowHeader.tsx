@@ -138,6 +138,25 @@ interface WorkflowHeaderProps {
   onDelete: () => void;
 }
 
+/**
+ * Running and Resume swap in place on Pause and Resume, so both buttons hold the
+ * width of the wider word in the session's language: both labels share one grid
+ * cell and the one not showing is `invisible` (also out of the accessible name),
+ * and both icons sit in one 16px slot. The progress pill beside them never moves.
+ */
+function PauseResumeLabel({ showing }: { showing: 'running' | 'resume' }) {
+  return (
+    <span className="grid">
+      <span className={`col-start-1 row-start-1 ${showing === 'running' ? '' : 'invisible'}`}>
+        <Trans context="workflow state">Running</Trans>
+      </span>
+      <span className={`col-start-1 row-start-1 ${showing === 'resume' ? '' : 'invisible'}`}>
+        <Trans context="workflow action">Resume</Trans>
+      </span>
+    </span>
+  );
+}
+
 export function WorkflowHeader({
   summary,
   detail,
@@ -168,16 +187,16 @@ export function WorkflowHeader({
           className={`${BUTTON} border-active/40 text-active hover:bg-active/10`}
           data-testid="workflow-pause"
         >
-          <ActivityMark mark="control-pause-working" size={16} />
-          <span><Trans context="workflow state">Running</Trans></span>
+          <span className="inline-flex w-4 shrink-0 justify-center"><ActivityMark mark="control-pause-working" size={16} /></span>
+          <PauseResumeLabel showing="running" />
         </button>
       </Tooltip>
     );
   } else if (state === 'paused') {
     lifecycle = (
       <button type="button" onClick={onResume} className={`${BUTTON} ${PRIMARY}`} data-testid="workflow-resume">
-        <CirclePlay size={14} className="shrink-0" />
-        <span><Trans context="workflow action">Resume</Trans></span>
+        <span className="inline-flex w-4 shrink-0 justify-center"><CirclePlay size={14} /></span>
+        <PauseResumeLabel showing="resume" />
       </button>
     );
   } else if (state === 'done') {

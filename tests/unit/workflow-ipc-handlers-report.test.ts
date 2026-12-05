@@ -95,7 +95,7 @@ describe('Workflows view Pause and Resume channels', () => {
     const response = await findHandler(IPC.WORKFLOW_PAUSE)({}, 'proj-1', 'wf-1');
 
     expect(service.pauseWorkflow).toHaveBeenCalledTimes(1);
-    expect(service.pauseWorkflow).toHaveBeenCalledWith(context, 'proj-1', 'wf-1', 'the Workflows view');
+    expect(service.pauseWorkflow).toHaveBeenCalledWith(context, 'proj-1', 'wf-1', 'the Workflows page');
     const expected: WorkflowPauseReport = { paused: 2, notLive: 1, failed };
     expect(response).toStrictEqual(expected);
     expect(response).not.toHaveProperty('workflow');
@@ -107,7 +107,7 @@ describe('Workflows view Pause and Resume channels', () => {
     const response = await findHandler(IPC.WORKFLOW_RESUME)({}, 'proj-1', 'wf-1');
 
     expect(service.resumeWorkflow).toHaveBeenCalledTimes(1);
-    expect(service.resumeWorkflow).toHaveBeenCalledWith(context, 'proj-1', 'wf-1', 'the Workflows view');
+    expect(service.resumeWorkflow).toHaveBeenCalledWith(context, 'proj-1', 'wf-1', 'the Workflows page');
     const expected: WorkflowResumeReport = { resumed: 1, started: 2, alreadyRunning: 3, failed };
     expect(response).toStrictEqual(expected);
     expect(response).not.toHaveProperty('workflow');

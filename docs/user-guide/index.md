@@ -15,7 +15,7 @@
 ## Automating the board
 
 * [Columns and automations](columns-and-automations.md) - Editing a column in the Column Manager (agent, model, effort and permission overrides, Plan approval, After Plan Mode, Isolated session) and its automations: the five types, the enter, turn end and exit triggers, Condition and Frequency, Run again, Pause automations per task, and the built-in Send first message row.
-* [Workflows](workflows.md) - How linked tasks run on their own: the Workflows view (Mod+Shift+L) with its canvas and inspector, the workflow agent pane, planning and Start, blockers and per-task routes, Plan approval, how a task moves on, working one task by hand, card strips and links, why running workflow cards are locked, and what Pause and Resume do.
+* [Workflows](workflows.md) - How linked tasks run on their own: the Workflows page on the app rail (Mod+Shift+L), its list of every project's workflows, the canvas and inspector, the workflow agent pane, planning and Start, blockers and per-task routes, Plan approval, how a task moves on, working one task by hand, card strips and links, why running workflow cards are locked, and what Pause and Resume do.
 
 ## Agents and sessions
 

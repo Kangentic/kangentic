@@ -115,7 +115,7 @@ Keep it short:
 - the workflow's name, and the version: the owner's, or the prediction with its reason (`minor: 2 feat commits on main, 1 on #1208's branch, since v0.63.0`), and any card whose branch could not be read;
 - the cards it waits for, each with its column, and one line on what joining changed for them;
 - the two new tasks by number, from `kangentic_get_workflow` after the start (the site task as `kangentic.com #N`);
-- what comes next: the release task starts when the last card reaches Done, any stop arrives as a `Needs owner:` notice, and the Workflows view shows where it is.
+- what comes next: the release task starts when the last card reaches Done, any stop arrives as a `Needs owner:` notice, and the Workflows page shows where it is.
 
 ## The release brief
 

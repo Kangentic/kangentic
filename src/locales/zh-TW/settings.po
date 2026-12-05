@@ -3470,8 +3470,9 @@ msgid "Which agent CLI to use for new sessions"
 msgstr "新工作階段要使用的代理 CLI"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
-msgstr "工作流程檢視左側窗格中，由哪個代理規劃各工作流程；未選定前不會啟動任何工作流程代理。"
+#, fuzzy
+msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
+msgstr "工作流程頁面左側窗格中，由哪個代理規劃各工作流程；未選定前不會啟動任何工作流程代理。"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 msgid "Which browser a click opens. Cmd+Click opens the other."

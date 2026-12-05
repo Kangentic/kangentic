@@ -83,7 +83,7 @@ src/main/workflows/
   counts it as finished (`finishedTakeIn`) instead of refusing the plan. It joins in Done, which
   the engine reads as finished, so a link where it blocks holds nothing. A link where it waits is
   dropped, as `waitsFor` leaves out a task in Done, and Start's link count is the links it wrote.
-  The Start reply and the Workflows view's toast name each one. A plan whose every task is a
+  The Start reply and the Workflows page's toast name each one. A plan whose every task is a
   finished take-in is refused, since nothing is left to run. A deleted take-in is still refused,
   and so is one that finished in another workflow, named as already in a workflow.
 
@@ -649,7 +649,7 @@ src/main/workflows/
   counted on acceptance and not awaited: an enter list can run a script for minutes, and the
   phone's Resume answers within 10 s. Then the engine wakes, and a task finished during the pause
   lets its dependents start.
-- **The record.** Pause and Resume each log one line naming who asked: the Workflows view, the phone
+- **The record.** Pause and Resume each log one line naming who asked: the Workflows page, the phone
   (`CommandContext.via`), a task's agent, or an MCP client. `[WORKFLOW] Paused "<title>" from the
   phone: 3 agents paused, 2 tasks had no live agent, 1 failed (#917)`. Their report
   (`WorkflowPauseReport`, `WorkflowResumeReport`) is the IPC answer, where a Pause that could not

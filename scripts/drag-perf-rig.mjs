@@ -839,11 +839,16 @@ async function emptyCanvasPoint(vector) {
 
 async function runWorkflowScenario(id, count, perColumn) {
   if (lastWorkflow) {
-    await page.locator('[data-testid="view-toggle-board"]').click();
+    // Back to the board: the Projects rail item closes the Workflows page.
+    await page.locator('[data-testid="app-rail-projects"]').click();
     await page.evaluate(async (previous) => window.electronAPI.workflows.delete(previous.projectId, previous.workflowId), lastWorkflow);
   }
   lastWorkflow = await seedWorkflow(count, perColumn);
-  await page.locator('[data-testid="view-toggle-workflows"]').click();
+  // The Workflows page from the rail, back to its list if it restored an open
+  // workflow, then this scenario's workflow by its row.
+  await page.locator('[data-testid="app-rail-workflows"]').click();
+  if (await page.locator('[data-testid="workflows-back"]').count()) await page.locator('[data-testid="workflows-back"]').click();
+  await page.locator(`[data-testid="workflows-row"][data-workflow-id="${lastWorkflow.workflowId}"]`).click();
   await pollUntil(async () => (await page.locator('[data-testid="workflow-canvas-card"]').count()) >= count, 30000, 250);
   await waitRunningCount(Math.min(4, perColumn), 90000);
   // Let the start burst finish (every free slot spawning an agent) before

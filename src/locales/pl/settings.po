@@ -4079,8 +4079,8 @@ msgstr "Którego CLI agenta używać w nowych sesjach"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
-msgstr "Który agent planuje każdy przepływ pracy w lewym panelu widoku Przepływy pracy. Żaden agent przepływu nie startuje, dopóki nie zostanie wybrany."
+msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
+msgstr "Który agent planuje każdy przepływ pracy w lewym panelu strony Przepływy pracy. Żaden agent przepływu nie startuje, dopóki nie zostanie wybrany."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy

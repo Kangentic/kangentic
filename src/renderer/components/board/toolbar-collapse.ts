@@ -15,7 +15,7 @@
  *
  *   step 0       everything at full, search up to its 21rem cap
  *   step 1       Priorities, Labels, Filter and Import Tasks go icon-only
- *   step 2       Board / Backlog / Workflows go icon-only, keeping their counts
+ *   step 2       Board / Backlog go icon-only, keeping their counts
  *   step 3       Add column / New Task go icon-only, and the two dividers
  *                become gaps
  *
@@ -116,7 +116,7 @@ export function filtersCollapsed(step: number): boolean {
   return step >= 1;
 }
 
-/** Whether the Board / Backlog / Workflows switcher is icon-only at `step`. */
+/** Whether the Board / Backlog switcher is icon-only at `step`. */
 export function switcherCollapsed(step: number): boolean {
   return step >= 2;
 }
@@ -254,7 +254,7 @@ export interface ToolbarControlCollapse {
 export interface ToolbarCollapseClasses {
   /** Priorities, Labels, Filter, and Import Tasks. Collapse at step 1. */
   filterControl: ToolbarControlCollapse;
-  /** Board / Backlog / Workflows. Collapse at step 2. */
+  /** Board / Backlog. Collapse at step 2. */
   viewSwitcherLabel: string;
   /**
    * The switcher's icon, which REPLACES the label rather than joining it, so it

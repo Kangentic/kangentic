@@ -20,6 +20,7 @@ import { test, expect, chromium, type Browser, type Page } from '@playwright/tes
 import path from 'node:path';
 import type { BoardProfile } from '../../src/shared/types';
 import { waitForViteReady, gotoVite, createProject } from './helpers';
+import { openWorkflowOnPage } from './helpers/workflows-page';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -284,8 +285,7 @@ async function launchWorkflowPage(
     await gotoVite(page, VITE_URL);
     await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
     if (view === 'workflows') {
-      await page.locator('[data-testid="view-toggle-workflows"]').click();
-      await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 15000 });
+      await openWorkflowOnPage(page, 'Plan approval');
       await expect(page.locator(`[data-testid="workflow-route-wait-${PLANNING_LANE}"]`)).toBeVisible();
     }
     return { browser, page };

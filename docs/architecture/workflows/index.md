@@ -7,4 +7,4 @@
 
 ## Renderer
 
-* [Workflows view](workflow-view.md) - How the Workflows view is built: the lazy third BoardView that keeps @xyflow/react out of the eager bundle, the React Flow canvas, inspector and agent pane components, the single workflow-store, and how main's move lock is asked on the board so a refused card never slides.
+* [Workflows page](workflow-view.md) - How the Workflows page is built: the app rail page and its list of every project's workflows, the lazy open workflow that keeps @xyflow/react out of the eager bundle, the page's own task-window layer, the React Flow canvas, inspector and agent pane components, the workflow-store and page store, and how main's move lock is asked on the board so a refused card never slides.

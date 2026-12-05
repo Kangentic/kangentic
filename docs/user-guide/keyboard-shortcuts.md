@@ -13,7 +13,7 @@ sources:
 
 Every shortcut is declared in a central registry, and nearly all are **rebindable** under Settings > Hotkeys, where each can be bound to a key chord or a mouse button (middle or side buttons). A click on a link is not a shortcut: it opens the browser chosen under Settings > Behavior > Links, and Ctrl or Cmd click opens the other. Hotkeys also flags conflicts and combos already claimed by the OS or another app. The description-editor keys below are the exception: they are **fixed**, because they are the platform conventions for text formatting. Fixed keys are still listed in Hotkeys for reference, just not editable. `Mod` below is Cmd on macOS and Ctrl on every other platform. `Ctrl` is the Control key everywhere, macOS included. The cycle keys use it because macOS keeps Cmd+Tab and Cmd+\` for itself.
 
-The cycle keys work while a terminal has focus, and the agent loses nothing: the terminal sends Ctrl+Tab as a plain Tab, and Claude Code binds neither Ctrl+Tab nor Ctrl+\`. They do nothing while a dialog, Settings, Quick Find, the Agent Monitor, the Knowledge Graph, Usage Stats or the Announcements page is open, and a terminal inside one of them, such as an Agent Monitor terminal, never receives them either, so a press there cannot reach the agent as Tab or Shift+Tab. On macOS, the system's automatic window tabbing can claim Ctrl+Tab ("Show Next Tab") before the app sees it. If Ctrl+Tab does nothing there, rebind it in Hotkeys.
+The cycle keys work while a terminal has focus, and the agent loses nothing: the terminal sends Ctrl+Tab as a plain Tab, and Claude Code binds neither Ctrl+Tab nor Ctrl+\`. They do nothing while a dialog, Settings, Quick Find, the Agent Monitor, the Knowledge Graph, Usage Stats, the Workflows page or the Announcements page is open, and a terminal inside one of them, such as an Agent Monitor terminal, never receives them either, so a press there cannot reach the agent as Tab or Shift+Tab. On macOS, the system's automatic window tabbing can claim Ctrl+Tab ("Show Next Tab") before the app sees it. If Ctrl+Tab does nothing there, rebind it in Hotkeys.
 
 General:
 
@@ -22,12 +22,12 @@ General:
 - **Mod+Shift+A** - Toggle the Knowledge Graph (a map of what this project's conversation index has learned)
 - **Mod+Shift+M** - Toggle the Agent Monitor (every running agent, across all projects)
 - **Mod+Shift+B** - Switch between Board and Backlog view
-- **Mod+Shift+L** - Open the Workflows view; pressed there, return to the view you came from
+- **Mod+Shift+L** - Open the Workflows page; pressed there, go to its list
 - **Mod+Shift+E** - Toggle the project sidebar
 - **Mod+Shift+J** - Toggle the bottom terminal panel. It does nothing while the project has no session
 - **Mod+Shift+P** - Toggle the Command Terminal window
 - **Mod+Shift+B** inside the Command Terminal - Show or hide the focused terminal's Kangentic browser (a separate binding from the task window's, listed under General in Hotkeys, beside Toggle Command Terminal)
-- **Ctrl+Tab** - Go to the next terminal in this project: each running agent in the order the bottom panel lists it, then each Command Terminal terminal. A workflow's own agent is skipped, so is an agent whose task window is in the detached Agent Monitor, and so is a project whose Command Terminal is popped out into its own window. From Backlog or Workflows it switches to the board first. It lands on the agent's task window when one is open, and otherwise on its panel tab. With the panel hidden in Settings, or while a paired phone streams that agent, it opens the agent's window
+- **Ctrl+Tab** - Go to the next terminal in this project: each running agent in the order the bottom panel lists it, then each Command Terminal terminal. A workflow's own agent is skipped, so is an agent whose task window is in the detached Agent Monitor, and so is a project whose Command Terminal is popped out into its own window. From Backlog it switches to the board first. It lands on the agent's task window when one is open, and otherwise on its panel tab. With the panel hidden in Settings, or while a paired phone streams that agent, it opens the agent's window
 - **Ctrl+Shift+Tab** - Go to the next terminal in any project, walking projects in sidebar order and switching project when the next terminal is in another
 - **Ctrl+\`** / **Ctrl+Shift+\`** - Open the next / previous project in sidebar order, collapsed groups included. The backtick key is matched by its position, so it is the same key on layouts where it types another character
 - Previous terminal in this project / in any project - Listed in Hotkeys as "Not set" for you to bind. Shift already picks the scope on the Tab keys, and Ctrl+Alt+Tab belongs to the Windows task switcher

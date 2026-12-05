@@ -4079,8 +4079,8 @@ msgstr "Welche Agent-CLI für neue Sitzungen verwendet wird"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
-msgstr "Welcher Agent jeden Workflow plant, im linken Bereich der Workflow-Ansicht. Kein Workflow-Agent startet, bis einer gewählt ist."
+msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
+msgstr "Welcher Agent jeden Workflow plant, im linken Bereich der Workflow-Seite. Kein Workflow-Agent startet, bis einer gewählt ist."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy

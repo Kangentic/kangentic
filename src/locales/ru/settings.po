@@ -4079,8 +4079,8 @@ msgstr "CLI агента для новых сеансов"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
-msgstr "Какой агент планирует каждый рабочий процесс на левой панели представления «Рабочие процессы». Пока он не выбран, агент рабочих процессов не запускается."
+msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
+msgstr "Какой агент планирует каждый рабочий процесс на левой панели страницы «Рабочие процессы». Пока он не выбран, агент рабочих процессов не запускается."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy

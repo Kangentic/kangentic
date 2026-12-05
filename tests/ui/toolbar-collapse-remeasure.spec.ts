@@ -59,13 +59,11 @@ const ROW = '[data-testid="view-toggle"]';
 
 /**
  * A project with the default columns, three backlog items so the backlog branch
- * has content and its count pill, and a workflow at rest so the Workflows segment
- * carries its count pill too. The sidebar is at its 400px maximum, the width the
+ * has content and its count pill. The sidebar is at its 400px maximum, the width the
  * rest of the toolbar specs design against.
  */
 function seedScript(): string {
   return `
-    window.__mockWorkflows = [{ workflow: { id: 'remeasure-workflow', title: 'Remeasure', state: 'draft', draft: null } }];
     window.__mockPreConfigure(function (state) {
       var ts = new Date().toISOString();
 
@@ -134,9 +132,8 @@ async function launch(): Promise<{ browser: Browser; page: Page }> {
   await page.waitForLoadState('load');
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('en');
-  // Both count pills widen the row, and they arrive after it mounts. Every reading
-  // below is taken with them in place, so the board's step is the settled one.
-  await expect(page.locator('[data-testid="view-toggle-workflows-count"]')).toHaveText('1');
+  // The backlog count pill widens the row, and it arrives after it mounts. Every reading
+  // below is taken with it in place, so the board's step is the settled one.
   await expect(page.locator('[data-testid="view-toggle-backlog-count"]')).toHaveText('3');
 
   return { browser, page };
