@@ -17,6 +17,9 @@
  *   into the real `SessionTelemetry`, which holds the plan approval gate, the
  *   plan exit callback that moves the card, the plan-mode trail and the
  *   session id follow.
+ * - `tests/fixtures/kilo-7.8.40-resume-missing.txt` is the raw PTY output of
+ *   `kilo --session <id>` for an id the scratch `kilo.db` has no row for (exit 1,
+ *   before the alternate screen), read by the adapter's startup-failure hooks.
  *
  * Nothing here starts a Kilo CLI: every read is of a fixture or a temp
  * database, and every server is a fake `fetch`.
@@ -68,6 +71,28 @@ describe('the models fixture', () => {
     expect(gateway).toHaveLength(2);
     expect(inventory.models).toHaveLength(3);
     for (const model of inventory.models) expect(inventory.displayNames[model]).toBeTruthy();
+  });
+});
+
+describe('the resume-missing fixture', () => {
+  const finalOutput = fs.readFileSync(path.join(FIXTURES, 'kilo-7.8.40-resume-missing.txt'), 'utf8');
+  const adapter = new KiloAdapter();
+  const missingId = 'ses_0000000000000000000000bogus';
+
+  it('names the missing conversation for the id it was told to resume, and no other', () => {
+    expect(adapter.namesMissingConversation(finalOutput, missingId)).toBe(true);
+    expect(adapter.namesMissingConversation(finalOutput, 'ses_db7ff5f38ffesp2F2Lw6ytkhAm')).toBe(false);
+  });
+
+  it('gives the card a sentence for it, and none for other output', () => {
+    expect(adapter.describeStartupFailure(finalOutput, 1)).toMatch(/^Kilo CLI found no session to resume \(ses_00000000\)\./);
+    expect(adapter.describeStartupFailure('Error: something else\r\n', 1)).toBeNull();
+  });
+
+  it('never reads the sentence out of a line that only quotes it', () => {
+    const quoted = `> why does it say Error: Session not found: ${missingId}\r\n`;
+    expect(adapter.namesMissingConversation(quoted, missingId)).toBe(false);
+    expect(adapter.describeStartupFailure(quoted, 1)).toBeNull();
   });
 });
 
@@ -327,6 +352,42 @@ describe('buildKiloEnv on this computer', () => {
 
   it('carries no inline config when there is nothing to add', () => {
     expect(buildKiloEnv(spawnOptions())).toEqual({ KILO_NO_DAEMON: '1' });
+  });
+});
+
+describe('a read-only launch (a workflow\'s own agent)', () => {
+  it('runs Kilo\'s Ask agent on every start, a resume that would keep its agent included, and never auto-approves', () => {
+    const readOnly = { readOnly: true, permissionMode: 'bypassPermissions' as const };
+    expect(buildKiloCommand(spawnOptions({ ...readOnly, prompt: 'plan it' }), MEASURED))
+      .toBe("/usr/local/bin/kilo --agent ask --prompt 'plan it'");
+    expect(buildKiloCommand(spawnOptions({ ...readOnly, resume: true, sessionId: 'ses_abc', keepSessionPermissionMode: true }), MEASURED))
+      .toBe('/usr/local/bin/kilo --session ses_abc --agent ask');
+  });
+
+  it('locks Ask: the catch-all and every tool Kilo seals are denied, only reads and Kangentic\'s tools allowed', () => {
+    const env = buildKiloEnv(spawnOptions({
+      readOnly: true,
+      mcpServerEnabled: true,
+      mcpServerUrl: 'http://127.0.0.1:9000/mcp',
+      mcpServerToken: 'token-1',
+    }));
+    const config = JSON.parse(env?.KILO_CONFIG_CONTENT ?? '{}') as { agent?: Record<string, { permission: Record<string, string> }> };
+    const ask = config.agent?.ask.permission ?? {};
+    // Kilo's own `guarded` list at v7.8.40 plus `edit`: what a user's agent.ask.permission
+    // reopened in the probe, so each must carry Kangentic's deny to take the user's slot.
+    for (const tool of ['*', 'bash', 'edit', 'write', 'task', 'notebook_edit', 'notebook_execute', 'agent_manager', 'repo_clone']) {
+      expect(ask[tool]).toBe('deny');
+    }
+    const allowed = Object.entries(ask).filter(([, action]) => action === 'allow').map(([tool]) => tool);
+    expect(allowed.sort()).toEqual(['glob', 'grep', 'kangentic_*', 'list', 'question', 'read', 'webfetch', 'websearch']);
+    // The deny of the catch-all comes before every allow, so a new key's allow is not undone by it.
+    const keys = Object.keys(ask);
+    expect(keys.indexOf('*')).toBeLessThan(Math.min(...allowed.map((tool) => keys.indexOf(tool))));
+    expect(config.agent?.plan.permission).toEqual({ 'kangentic_*': 'allow' });
+  });
+
+  it('is declared, so the workflow agent asks for it', () => {
+    expect(new KiloAdapter().supportsReadOnlyLaunch).toBe(true);
   });
 });
 

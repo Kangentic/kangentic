@@ -75,11 +75,16 @@ export function buildKiloCommand(options: SpawnCommandOptions, cliVersion: strin
   if (options.executionTarget) return buildKiloAttachCommand(options, options.executionTarget, remoteFailure ?? null);
 
   const parts: string[] = [quoteArg(options.agentPath, shell)];
-  if (options.permissionMode === 'bypassPermissions' && kiloSupportsAutoApprove(cliVersion)) parts.push('--auto');
+  const readOnly = options.readOnly === true;
+  if (!readOnly && options.permissionMode === 'bypassPermissions' && kiloSupportsAutoApprove(cliVersion)) parts.push('--auto');
 
   const resuming = Boolean(options.resume && options.sessionId);
   if (resuming && options.sessionId) parts.push('--session', quoteArg(options.sessionId, shell));
-  const agentName = resuming && options.keepSessionPermissionMode ? null : kiloAgentFor(options.permissionMode);
+  // A read-only launch is Kilo's own Ask agent on every start, resumes included,
+  // locked by `buildKiloEnv` (KILO_READ_ONLY_ASK_PERMISSION).
+  const agentName = readOnly
+    ? KILO_READ_ONLY_AGENT
+    : resuming && options.keepSessionPermissionMode ? null : kiloAgentFor(options.permissionMode);
   if (agentName) parts.push('--agent', quoteArg(agentName, shell));
   const model = options.model?.trim();
   if (model) parts.push('--model', quoteArg(model, shell));
@@ -147,6 +152,9 @@ export function buildKiloEnv(options: SpawnCommandOptions): Record<string, strin
     inlineConfig.mcp = { kangentic: openCodeKangenticMcpEntry({ kind: 'http', url: options.mcpServerUrl, token: options.mcpServerToken }) };
     inlineConfig.agent = KILO_KANGENTIC_TOOL_ALLOW;
   }
+  if (options.readOnly === true) {
+    inlineConfig.agent = { ...KILO_KANGENTIC_TOOL_ALLOW, [KILO_READ_ONLY_AGENT]: { permission: KILO_READ_ONLY_ASK_PERMISSION } };
+  }
 
   const env: Record<string, string> = { KILO_NO_DAEMON: '1' };
   if (Object.keys(inlineConfig).length > 0) env.KILO_CONFIG_CONTENT = JSON.stringify(inlineConfig);
@@ -157,6 +165,53 @@ export function buildKiloEnv(options: SpawnCommandOptions): Record<string, strin
 export const KILO_KANGENTIC_TOOL_ALLOW = {
   plan: { permission: { 'kangentic_*': 'allow' } },
   ask: { permission: { 'kangentic_*': 'allow' } },
+} as const;
+
+/** The agent a read-only launch (`CommandOptions.readOnly`) runs: Kilo's own Ask. */
+export const KILO_READ_ONLY_AGENT = 'ask';
+
+/**
+ * Ask's permissions on a read-only launch. Kilo's Ask is read-only by itself (a
+ * catch-all deny, a read-only shell, `edit` denied, and `write`, `task` and the
+ * rest of its `guarded` tools sealed against config, `kilocode/agent/index.ts`
+ * at v7.8.40), but its docs let `agent.ask.permission` reopen them, and that
+ * key merges after the guard. Measured on 7.8.40 with a project `kilo.json`:
+ * `agent.ask.permission` allowing `bash`, `edit` and `write` gave Ask a working
+ * `write`, and with a trailing `"*": "allow"` it beat in-place denies of those
+ * three too.
+ *
+ * So this set names the catch-all and every tool Kilo seals. `KILO_CONFIG_CONTENT`
+ * merges over the user's object: a key the user also set takes this value in
+ * the user's position, and a new one lands after the user's keys. A user's
+ * `"*"` therefore becomes a deny, and the read tools and Kangentic's own come
+ * after it. Measured against the config above: Ask was offered only `glob`,
+ * `grep`, `question`, `read` and `webfetch`, a forced `write` failed with
+ * nothing written, and a `kangentic_*` tool ran with no prompt. With a second
+ * MCP server beside Kangentic's, Ask was offered only Kangentic's tool, so the
+ * catch-all also does what Claude's `--strict-mcp-config` does. What still
+ * reopens it is a tool the user names after their own `"*"` that this set
+ * does not, which is an allow the user wrote into Kilo's read-only agent by
+ * name. The MCP server's workflow scope stays the guarantee for Kangentic's own
+ * tools.
+ */
+export const KILO_READ_ONLY_ASK_PERMISSION = {
+  '*': 'deny',
+  bash: 'deny',
+  edit: 'deny',
+  write: 'deny',
+  task: 'deny',
+  notebook_edit: 'deny',
+  notebook_execute: 'deny',
+  agent_manager: 'deny',
+  repo_clone: 'deny',
+  read: 'allow',
+  grep: 'allow',
+  glob: 'allow',
+  list: 'allow',
+  question: 'allow',
+  webfetch: 'allow',
+  websearch: 'allow',
+  'kangentic_*': 'allow',
 } as const;
 
 /** The model a command names with `--model`, unquoted, or null. Kilo's TUI takes the flag as OpenCode 1's does. */

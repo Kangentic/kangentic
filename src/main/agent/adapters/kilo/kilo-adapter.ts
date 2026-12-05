@@ -27,6 +27,7 @@ import { interpolateTemplate } from '../../shared/template-utils';
 import { kangenticMcpServer, startRunMcpRelay, type KangenticMcpServer } from '../../shared/kangentic-mcp-server';
 import { KILO_MEASURED_VERSION } from './version';
 import { parseKiloEvent, parseKiloSessionStart } from './event-parser';
+import { describeKiloStartupFailure, kiloNamesMissingConversation } from './startup-failure';
 import type { CliPlace } from '../../shared/cli-target';
 import type {
   AgentAdapter,
@@ -159,6 +160,11 @@ export class KiloAdapter implements AgentAdapter {
   // plan boundary restarts it in the destination's agent. A `default` column
   // names no agent and is never judged (`resolvePlanBoundary`).
   readonly statedPermissionModeWinsOnResume = true;
+  // `--agent ask`, Kilo's own read-only agent, locked in `KILO_CONFIG_CONTENT`
+  // against a user's `agent.ask.permission` reopening it (measured on 7.8.40,
+  // `KILO_READ_ONLY_ASK_PERMISSION` in command-builder.ts). A workflow agent is
+  // always a local launch, so the remote `attach` path never gets `readOnly`.
+  readonly supportsReadOnlyLaunch = true;
   // The TUI's paste handling is OpenCode 1's, which attaches a pasted png,
   // jpg or gif path as an image.
   readonly pastedImageNativeExtensions = ['png', 'jpg', 'jpeg', 'gif'];
@@ -268,6 +274,16 @@ export class KiloAdapter implements AgentAdapter {
       // report-ok: no file, or one that is not JSON, answers the fixed "unknown"; a signed-out Kilo still runs its free models.
       return null;
     }
+  }
+
+  /** See `startup-failure.ts`. */
+  describeStartupFailure(finalOutput: string, exitCode: number): string | null {
+    return describeKiloStartupFailure(finalOutput, exitCode);
+  }
+
+  /** See `startup-failure.ts`. */
+  namesMissingConversation(finalOutput: string, agentSessionId: string): boolean {
+    return kiloNamesMissingConversation(finalOutput, agentSessionId);
   }
 
   buildCommand(options: SpawnCommandOptions): string {

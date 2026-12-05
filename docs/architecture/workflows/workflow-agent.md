@@ -64,7 +64,7 @@ task the workflow was made from, so a long brief can pass the command line's lim
 types it in (`pasteAgentMessageInBackground`) where the adapter's `firstPromptMayBeTyped` answers
 true, and leaves it on the command for the spawn to refuse otherwise ([A prompt too long for its
 command line](../sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)). Where the adapter declares `supportsReadOnlyLaunch` (Claude: `--tools
-Read,Grep,Glob,ToolSearch`, `--strict-mcp-config`, `--no-chrome`) it also has no edit or shell
+Read,Grep,Glob,ToolSearch`, `--strict-mcp-config`, `--no-chrome`; Kilo CLI: `--agent ask` with Ask's permissions locked in `KILO_CONFIG_CONTENT`) it also has no edit or shell
 tools; any other runs in its default mode, and the first message asks it to leave files alone.
 An id the agent reports after launch, or a Claude `/clear` fork's new one, is recorded on the
 workflow by the `'agent-session-id'` listener. A start with no conversation to resume continues
