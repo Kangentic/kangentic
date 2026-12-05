@@ -1,0 +1,170 @@
+stub/stub-model
+{
+  "id": "stub-model",
+  "api": {
+    "id": "stub-model",
+    "npm": "@ai-sdk/openai-compatible",
+    "url": ""
+  },
+  "status": "active",
+  "name": "stub-model",
+  "providerID": "stub",
+  "capabilities": {
+    "temperature": false,
+    "reasoning": false,
+    "attachment": false,
+    "toolcall": true,
+    "input": {
+      "text": true,
+      "audio": false,
+      "image": false,
+      "video": false,
+      "pdf": false
+    },
+    "output": {
+      "text": true,
+      "audio": false,
+      "image": false,
+      "video": false,
+      "pdf": false
+    },
+    "interleaved": false
+  },
+  "cost": {
+    "input": 0,
+    "output": 0,
+    "cache": {
+      "read": 0,
+      "write": 0
+    }
+  },
+  "options": {},
+  "limit": {
+    "context": 0,
+    "output": 0
+  },
+  "headers": {},
+  "family": "",
+  "release_date": "",
+  "variants": {}
+}
+kilo/aion-labs/aion-2.0
+{
+  "id": "aion-labs/aion-2.0",
+  "providerID": "kilo",
+  "name": "AionLabs: Aion-2.0",
+  "api": {
+    "id": "aion-labs/aion-2.0",
+    "url": "https://ai-gateway.kilo.ai/api/v1/",
+    "npm": "@kilocode/kilo-gateway"
+  },
+  "status": "active",
+  "headers": {},
+  "options": {
+    "description": "Aion-2.0 is a variant of DeepSeek V3.2 optimized for immersive roleplaying and storytelling. It is particularly strong at introducing tension, crises, and conflict into stories, making narratives feel more engaging...."
+  },
+  "cost": {
+    "input": 0.7999999999999999,
+    "output": 1.5999999999999999,
+    "cache": {
+      "read": 0.19999999999999998,
+      "write": 0
+    }
+  },
+  "limit": {
+    "context": 131072,
+    "output": 32768
+  },
+  "capabilities": {
+    "temperature": true,
+    "reasoning": true,
+    "attachment": false,
+    "toolcall": true,
+    "input": {
+      "text": true,
+      "audio": false,
+      "image": false,
+      "video": false,
+      "pdf": false
+    },
+    "output": {
+      "text": true,
+      "audio": false,
+      "image": false,
+      "video": false,
+      "pdf": false
+    },
+    "interleaved": false
+  },
+  "release_date": "2026-12-05",
+  "variants": {
+    "thinking": {
+      "reasoning": {
+        "enabled": true,
+        "effort": "high"
+      }
+    }
+  },
+  "isFree": false,
+  "mayTrainOnYourPrompts": false
+}
+kilo/aion-labs/aion-3.0
+{
+  "id": "aion-labs/aion-3.0",
+  "providerID": "kilo",
+  "name": "AionLabs: Aion-3.0",
+  "api": {
+    "id": "aion-labs/aion-3.0",
+    "url": "https://ai-gateway.kilo.ai/api/v1/",
+    "npm": "@kilocode/kilo-gateway"
+  },
+  "status": "active",
+  "headers": {},
+  "options": {
+    "description": "Aion-3.0 is a multi-model roleplaying and storytelling system from AionLabs, built on the GLM family of models. It uses a collaborative generation process in which multiple specialized models each contribute..."
+  },
+  "cost": {
+    "input": 3,
+    "output": 6,
+    "cache": {
+      "read": 0.75,
+      "write": 0
+    }
+  },
+  "limit": {
+    "context": 131072,
+    "output": 32768
+  },
+  "capabilities": {
+    "temperature": true,
+    "reasoning": true,
+    "attachment": false,
+    "toolcall": true,
+    "input": {
+      "text": true,
+      "audio": false,
+      "image": false,
+      "video": false,
+      "pdf": false
+    },
+    "output": {
+      "text": true,
+      "audio": false,
+      "image": false,
+      "video": false,
+      "pdf": false
+    },
+    "interleaved": false
+  },
+  "release_date": "2026-12-05",
+  "variants": {
+    "thinking": {
+      "reasoning": {
+        "enabled": true,
+        "effort": "high"
+      }
+    }
+  },
+  "isFree": false,
+  "mayTrainOnYourPrompts": false
+}
