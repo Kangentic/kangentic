@@ -666,6 +666,45 @@ describe('a session started with no opening prompt', () => {
     expect(registryRowOf(manager, sessionId).agentRanBy).toBe('synthetic_event');
   });
 
+  // Sentry DESKTOP-36 on 0.69.0: the stand-in is no sign of the agent's own, which the
+  // never-captured report reads to tell a shell that never ran the line from a missed id.
+  it('records an event of the agent\'s own only for one Kangentic did not make', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager, 'none');
+    ingestAgentEvent(manager, sessionId, EventType.Prompt, PromptReason.PtyActivity);
+    expect(registryRowOf(manager, sessionId).agentHookObservedAt).toEqual(expect.any(Number));
+    expect(registryRowOf(manager, sessionId).agentOwnEventAt).toBeUndefined();
+    ingestAgentEvent(manager, sessionId, EventType.Prompt);
+    expect(registryRowOf(manager, sessionId).agentOwnEventAt).toEqual(expect.any(Number));
+  });
+
+  it('records any non-synthetic event of the agent\'s own, not only a Prompt', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager, 'none');
+    expect(registryRowOf(manager, sessionId).agentOwnEventAt).toBeUndefined();
+    ingestAgentEvent(manager, sessionId, EventType.ToolStart);
+    expect(registryRowOf(manager, sessionId).agentOwnEventAt).toEqual(expect.any(Number));
+  });
+
+  it('does not record a SessionEnd as an event of the agent\'s own', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager, 'none');
+    ingestAgentEvent(manager, sessionId, EventType.SessionEnd);
+    expect(registryRowOf(manager, sessionId).agentOwnEventAt).toBeUndefined();
+    expect(registryRowOf(manager, sessionId).agentHookObservedAt).toBeUndefined();
+  });
+
+  it('keeps the first event of its own as the stamp', async () => {
+    const manager = makeManager();
+    const sessionId = await spawnAgentSession(manager, 'none');
+    ingestAgentEvent(manager, sessionId, EventType.ToolStart);
+    const firstStamp = registryRowOf(manager, sessionId).agentOwnEventAt;
+    expect(firstStamp).toEqual(expect.any(Number));
+    vi.setSystemTime(Date.now() + 5_000);
+    ingestAgentEvent(manager, sessionId, EventType.ToolStart);
+    expect(registryRowOf(manager, sessionId).agentOwnEventAt).toBe(firstStamp);
+  });
+
   describe('the first sign that the agent ran', () => {
     function enterAltScreen(manager: SessionManager, sessionId: string): void {
       const handler = manager as unknown as { handleHostEvent(event: { type: 'altScreen'; sessionId: string; inAltScreen: boolean }): void };

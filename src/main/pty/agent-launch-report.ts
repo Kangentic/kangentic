@@ -302,14 +302,30 @@ export function preflightTagsOf(input: {
 
 /**
  * True when anything shows the agent ran: its start hook, its first frame, an end
- * signal, any other hook, or a session id it gave itself. The retry reads this,
- * so a run that left any of it is never started a second time.
+ * signal, a line its hooks wrote (a SessionEnd line among them), any other event,
+ * or a session id it gave itself. The retry reads this,
+ * so a run that left any of it is never started a second time. Any event includes
+ * a stand-in Kangentic made with no hook behind it (`isSyntheticSessionEvent`),
+ * such as the PTY tracker's Prompt for a session's first frame, which shell output
+ * alone also produces. Counting it keeps the retry from ever running a prompt twice.
  */
 export function hasAgentRunEvidence(session: ManagedSession): boolean {
+  return hasAgentOwnRunEvidence(session) || typeof session.agentHookObservedAt === 'number';
+}
+
+/**
+ * `hasAgentRunEvidence` without the stand-ins: only signs the agent itself makes
+ * (its SessionStart, its alt screen, its end signal, a line its hooks wrote, an
+ * event of its own such as a status line's, an id it gave). Shell output that never
+ * ran the typed line can make a stand-in, so Sentry DESKTOP-36 on 0.69.0 read as
+ * an agent that ran with none of these.
+ */
+export function hasAgentOwnRunEvidence(session: ManagedSession): boolean {
   return typeof session.agentStartObservedAt === 'number'
     || typeof session.altScreenEnteredAt === 'number'
     || typeof session.agentEndSignaledAt === 'number'
-    || typeof session.agentHookObservedAt === 'number'
+    || typeof session.agentHookLineAt === 'number'
+    || typeof session.agentOwnEventAt === 'number'
     || typeof session.agentIdReportedAt === 'number';
 }
 
@@ -1173,6 +1189,11 @@ interface SessionIdPrint extends ClassifiedPrint {
    * not the agent's own end (`exitedAtPrintWithNoConversation`).
    */
   stoppedAtRead: boolean;
+  /**
+   * The window's class, kept beside a read at the outcome that replaced it for a
+   * launch whose line never ran (`readsAtOutcome`), sent as `window_output_class`.
+   */
+  windowOutputClass?: LaunchOutputClass;
 }
 
 /** Read and classify the session's output now. Never rejects. */
@@ -1212,15 +1233,37 @@ function cancelAfterLineRead(pending: PendingSessionIdReport): void {
  * The print a capture report carries, settled at the outcome. The read after the
  * line if it ran. For a line that ran after the window but whose read was still
  * waiting (`waitingForLineRead`), a read now (`at_outcome`): what the agent drew
- * since beats a shell still loading. Otherwise the window's read, which is also
- * the answer for a shell whose handoff clear is never recognized, where
- * `agentOutputAt` is never set and the window is the moment #1260 picked. A later
- * read that found no ring (the host restarted since) falls back to the window's.
+ * since beats a shell still loading. A never-captured launch whose line never ran
+ * and whose agent showed no sign of its own (`readsAtOutcome`) is read now too, so
+ * the report says what the shell showed at the outcome. That print keeps the
+ * window's class beside it, since Sentry DESKTOP-36 on 0.69.0 carried only the
+ * window's. Every other session keeps the window's read. That includes a shell
+ * whose handoff clear is never recognized and whose agent did show a sign: its
+ * `agentOutputAt` is never set, and the window is the moment #1260 picked. A
+ * later read that found no ring (the host restarted since) falls back to the
+ * window's.
  */
-function settledSessionIdPrint(pending: PendingSessionIdReport, waitingForLineRead: boolean): Promise<SessionIdPrint> {
-  const laterRead = pending.afterLine ?? (waitingForLineRead ? readSessionIdPrint(pending.session, pending.readOutput, 'at_outcome') : null);
+function settledSessionIdPrint(pending: PendingSessionIdReport, waitingForLineRead: boolean, readAtOutcome: boolean): Promise<SessionIdPrint> {
+  const readsNow = !pending.afterLine && (waitingForLineRead || readAtOutcome);
+  const laterRead = pending.afterLine ?? (readsNow ? readSessionIdPrint(pending.session, pending.readOutput, 'at_outcome') : null);
   if (!laterRead) return pending.printAtWindow;
-  return laterRead.then((print) => (print.outputClass === 'not_read' || print.outputClass === 'unreadable' ? pending.printAtWindow : print));
+  const keepsWindowClass = readsNow && readAtOutcome;
+  return laterRead.then((print) => {
+    if (print.outputClass === 'not_read' || print.outputClass === 'unreadable') return pending.printAtWindow;
+    if (!keepsWindowClass) return print;
+    return pending.printAtWindow.then((printAtWindow) => ({ ...print, windowOutputClass: printAtWindow.outputClass }));
+  });
+}
+
+/**
+ * True for a never-captured launch whose shell never ran the typed line by
+ * Kangentic's measure (`agentOutputAt` unset) and whose agent showed no sign of
+ * its own (`hasAgentOwnRunEvidence`): its print is read again at the outcome.
+ * However it settled: a removed or paused row's report says what its shell
+ * showed last too. `mayHaveNeverRanAtCeiling` narrows it to the ceiling.
+ */
+function readsAtOutcome(session: ManagedSession, outcome: SessionIdCaptureOutcome): boolean {
+  return outcome.kind === 'never' && typeof session.agentOutputAt !== 'number' && !hasAgentOwnRunEvidence(session);
 }
 
 /** From the spawn to the shell running the typed line, as a bucket, or `not_run`. */
@@ -1706,6 +1749,93 @@ function exitedAtPrintWithNoConversation(
 }
 
 /**
+ * A never-captured session still running at the ceiling whose shell never ran the
+ * typed line (`agentOutputAt` unset) and whose agent showed no sign of its own
+ * (`hasAgentOwnRunEvidence`), with a store not `present`. Its settled print reads
+ * `other` with no handoff clear (`clear_shape` `none`), since a shell that drew a
+ * clear Kangentic does not recognize did run a line. There was never an agent to
+ * give an id, so this is a launch that never started (Sentry DESKTOP-36 on 0.69.0:
+ * a Codex under zsh whose only sign was the PTY tracker's stand-in for shell output).
+ * A print read after Kangentic or a person stopped it (`stoppedAtRead`) shows the
+ * stop, so it does not count.
+ *
+ * Not a launch the timer and the sweep judge (`launchNeverStarted`, an adapter
+ * that reports its start with no sign at all) and not one whose output named a
+ * cause (`launchFailureIdentifiedAt`): those own the pause and the retry, which
+ * read `launchFailureNoted`, so this route never takes the launch report first.
+ */
+function neverRanAtCeiling(
+  session: ManagedSession,
+  outcome: SessionIdCaptureOutcome,
+  sessionStatus: string | null,
+  print: SessionIdPrint,
+  idStore: SessionIdStoreEvidence | 'unknown',
+): boolean {
+  return mayHaveNeverRanAtCeiling(session, outcome, sessionStatus)
+    && !print.stoppedAtRead
+    && idStore !== 'present'
+    && print.outputClass === 'other'
+    && print.readTags.clear_shape === 'none';
+}
+
+/**
+ * `neverRanAtCeiling` without the store and the print: what is known at the
+ * outcome. `reportSessionIdCaptureOutcome` asks it before the latch check, so
+ * such a session has its print read even after the agent spent its capture
+ * report this run. A launch that never started is not a missed id, which is
+ * all the latch counts.
+ */
+function mayHaveNeverRanAtCeiling(
+  session: ManagedSession,
+  outcome: SessionIdCaptureOutcome,
+  sessionStatus: string | null,
+): boolean {
+  return readsAtOutcome(session, outcome)
+    && outcome.kind === 'never'
+    && outcome.settledBy === 'ceiling'
+    && sessionStatus === 'running'
+    && !launchNeverStarted(session)
+    && typeof session.launchFailureIdentifiedAt !== 'number';
+}
+
+/**
+ * Send a launch `neverRanAtCeiling` found as the session's one launch report, stage
+ * `never_started` with `judge` `id_ceiling`, carrying the capture report's tags and
+ * its `host_gap`: on a Mac in the background the OS can stop running the pty host
+ * and the shell, which this report must not read as a shell that refused the line.
+ * It spends no capture report. A session that already made a launch report sends
+ * nothing more.
+ */
+function reportNeverStartedAtCeiling(
+  session: ManagedSession,
+  captureTags: Record<string, string>,
+  print: SessionIdPrint,
+  hostGap: HostSchedulingGap,
+): void {
+  if (session.launchFailureNoted === true) {
+    // breadcrumb-ok: a session id, a fixed stage and an agent from a fixed list.
+    console.warn(`[AGENT-LAUNCH] session=${session.id.slice(0, 8)} stage=never_started judge=id_ceiling agent=${captureTags.agent} already_reported=yes`);
+    return;
+  }
+  session.launchFailureNoted = true;
+  const tags = {
+    ...launchTagsOf(session),
+    ...captureTags,
+    ...print.readTags,
+    ...windowOutputClassTag(print),
+    output_read: print.outputRead,
+    host_gap: hostGap,
+    judge: 'id_ceiling',
+  };
+  sendClassifiedFailure(session, 'never_started', causeOf(print.outputClass), tags, print.outputClass);
+}
+
+/** The window's class as `window_output_class`, when a read at the outcome replaced it. */
+function windowOutputClassTag(print: SessionIdPrint): Record<string, string> {
+  return print.windowOutputClass ? { window_output_class: print.windowOutputClass } : {};
+}
+
+/**
  * How long the agent lived by the same measure the death-at-start route uses (`agentEndedAt`), beside
  * `agent_ran_for_s`, which counts to the PTY's end. A shell the sweep retired outlives its agent by up
  * to two minutes, so the two differ exactly where DESKTOP-36 could not tell a death at start from a miss.
@@ -1765,7 +1895,11 @@ function classifiedPrintOf(session: ManagedSession, output: PrintedOutput): Clas
  * one, no key and no command of Kangentic's reached. A never-captured one whose
  * read saw its agent exit before Kangentic stopped it, with no prompt, nothing
  * typed and a store not `present` (`exitedAtPrintWithNoConversation`), goes to
- * the launch report as a death at start, whatever settled it.
+ * the launch report as a death at start, whatever settled it. A never-captured
+ * one whose shell never ran the typed line and whose agent showed no sign of its
+ * own is read again at the outcome, and one still running at the ceiling with no
+ * clear in that print (`neverRanAtCeiling`) goes to the launch report as
+ * `never_started`, `judge` `id_ceiling`: there was never an agent to give an id.
  *
  * A late id whose window held a pty host scheduling gap (`settledHostGapSince`) is
  * counted and not reported (`countLateIdHostNotScheduled`). Every capture report
@@ -1792,13 +1926,15 @@ export function reportSessionIdCaptureOutcome(
   // Asked here too, so an agent that already sent this kind waits on nothing,
   // unless the session may still be a death at start, which is not that kind.
   const mayBeDeathAtStart = mayHaveDiedAtStart(session, outcome, sessionStatus);
-  if (outcomeReport.latch.has(pending.agent) && !mayBeDeathAtStart) return;
+  // Nor one that may be a launch that never started, which is not that kind either.
+  const mayHaveNeverRan = mayHaveNeverRanAtCeiling(session, outcome, sessionStatus);
+  if (outcomeReport.latch.has(pending.agent) && !mayBeDeathAtStart && !mayHaveNeverRan) return;
   // Posted now, so a row removed during the waits below cannot lose it. Read for
   // every death at start, however long the clock says it ran (DESKTOP-36). Any
   // other session settles its print now too: the read after its line, a read now
-  // for a line whose read is still waiting, or the window's.
+  // for a line whose read is still waiting or a line that never ran, or the window's.
   const printed = mayBeDeathAtStart ? readPrintedOutput(readOutputOf(session)) : Promise.resolve(null);
-  const settledPrint = mayBeDeathAtStart ? null : settledSessionIdPrint(pending, waitingForLineRead);
+  const settledPrint = mayBeDeathAtStart ? null : settledSessionIdPrint(pending, waitingForLineRead, readsAtOutcome(session, outcome));
 
   function sendCaptureReport(captureTags: Record<string, string>, idStore: SessionIdStoreEvidence | 'unknown', hostGap: HostSchedulingGap): void {
     const agent = captureTags.agent;
@@ -1926,6 +2062,12 @@ export function reportSessionIdCaptureOutcome(
           reportExitedWithNoConversation(session, { ...captureTags, output_read: print.outputRead }, Promise.resolve(print));
           return;
         }
+        // A launch whose shell never ran the typed line had no agent to give an id, so it
+        // is a launch that never started, not a missed capture (DESKTOP-36 on 0.69.0).
+        if (neverRanAtCeiling(session, outcome, sessionStatus, print, idStore)) {
+          reportNeverStartedAtCeiling(session, captureTags, print, hostGap);
+          return;
+        }
         // A never-captured session someone typed into, or Kangentic typed a command
         // into (a typed opening, a column's command), had its screen answered or its
         // prompt lost into it, so its missing id is a real miss. A late id behind an
@@ -1939,7 +2081,7 @@ export function reportSessionIdCaptureOutcome(
           console.warn(`[session-manager] ${pending.agent} ${gave} for session ${sessionId.slice(0, 8)}: it waited on a ${waitingScreen} screen before its first turn, so nothing is reported.`);
           return;
         }
-        sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: print.outputRead, ...print.readTags }, idStore, hostGap);
+        sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: print.outputRead, ...print.readTags, ...windowOutputClassTag(print) }, idStore, hostGap);
       });
       return;
     }
