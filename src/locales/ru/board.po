@@ -67,11 +67,6 @@ msgstr "{count, plural, one {Развернуть столбец {columnName}, #
 msgid "{hostName} is unreachable. Its agents keep running."
 msgstr "Хост {hostName} недоступен. Его агенты продолжают работать."
 
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "{runningWorkflowCount, plural, one {Workflows, # running} other {Workflows, # running}}"
-msgstr "{runningWorkflowCount, plural, one {Рабочие процессы, выполняется: #} few {Рабочие процессы, выполняется: #} many {Рабочие процессы, выполняется: #} other {Рабочие процессы, выполняется: #}}"
-
 #: src/renderer/components/board/column-automations.tsx
 #, fuzzy
 msgid "{total, plural, one {# automation runs here: {enterCount} on enter, {exitCount} on exit} other {# automations run here: {enterCount} on enter, {exitCount} on exit}}"
@@ -131,11 +126,6 @@ msgstr "{unpushedCommitCount, plural, one {{commitCountText} неотправл�
 #, fuzzy
 msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
 msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} коммит есть только в ветви <1>{displayBranch}</1> и будет потерян при её удалении</0>} few {<2>{commitCountText} коммита есть только в ветви <3>{displayBranch}</3> и будут потеряны при её удалении</2>} many {<2>{commitCountText} коммитов есть только в ветви <3>{displayBranch}</3> и будут потеряны при её удалении</2>} other {<2>{commitCountText} коммита есть только в ветви <3>{displayBranch}</3> и будут потеряны при её удалении</2>}}"
-
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "{workflowCount, plural, one {Workflows, # workflow} other {Workflows, # workflows}}"
-msgstr "{workflowCount, plural, one {Рабочие процессы, # процесс} few {Рабочие процессы, # процесса} many {Рабочие процессы, # процессов} other {Рабочие процессы, # процесса}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "A terminal for this task is still running on its host."
@@ -506,12 +496,6 @@ msgstr "Возобновить сеанс"
 msgid "Resuming agent..."
 msgstr "Возобновление агента..."
 
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgctxt "Workflow status"
-msgid "Running"
-msgstr "Выполняется"
-
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Running {toolName}"
@@ -688,16 +672,6 @@ msgstr "Ожидание вашего подтверждения: {duration}"
 #, fuzzy
 msgid "Waiting on you for {duration}"
 msgstr "Ожидание ваших действий: {duration}"
-
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "Workflows"
-msgstr "Рабочие процессы"
-
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "Workflows, {workflowCount, plural, one {# workflow} other {# workflows}}, {runningWorkflowCount, plural, one {# running} other {# running}}"
-msgstr "Рабочие процессы, {workflowCount, plural, one {# процесс} few {# процесса} many {# процессов} other {# процесса}}, {runningWorkflowCount, plural, one {выполняется: #} few {выполняется: #} many {выполняется: #} other {выполняется: #}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

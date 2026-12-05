@@ -16,16 +16,19 @@ msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel} 已在等待 {blockerLabel}。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
-msgstr ""
+msgstr "{columnName} 已在跳过列表中，不能同时在等待列表中。请将其从其中一个列表移除。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
-msgstr ""
+msgstr "{columnName} 不在 {label} 的路线上，该路线从 {routeFirst} 到 {routeLast}。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
-msgstr ""
+msgstr "{columnName} 以计划模式运行，因此在此处等待即为手动计划审批。请传入 planApproval \"manual\"，或将 {columnName} 从等待列表中移除。"
 
 #: src/shared/workflow-waiting.ts
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
@@ -386,8 +389,9 @@ msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "聚焦看板搜索；若不在看板上，则打开快速查找。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
-msgstr ""
+msgstr "跟随 {columnName}。一个任务只有一次计划审批。"
 
 #: src/shared/automation-describe.ts
 msgid "for label {labels}"
@@ -462,8 +466,9 @@ msgid "Interrupt (cancel)"
 msgstr "中断（取消）"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "It has passed {columnName}, so it can no longer change."
-msgstr ""
+msgstr "它已越过 {columnName}，因此无法再更改。"
 
 #: src/shared/dictation-languages.ts
 msgctxt "spoken language"
@@ -489,8 +494,9 @@ msgid "Jump to the previous change in the diff. Before a file's first change, co
 msgstr "跳转到差异中的上一处更改。越过文件的第一处更改后，继续跳转到上一个文件。"
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "Kangentic approves the plan, and the card moves on."
-msgstr ""
+msgstr "Kangentic 会批准计划，卡片随即进入下一步。"
 
 #: src/shared/plan-approval.ts
 msgid "Kangentic can't approve {agentName}'s plans, so they wait for you."
@@ -714,12 +720,14 @@ msgid "One per line, as Name: Value."
 msgstr "每行一个，格式为 名称: 值。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a column between {firstName} and {doneName} can be in wait."
-msgstr ""
+msgstr "只有 {firstName} 与 {doneName} 之间的列可以在等待列表中。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a person moves a card out of {columnName}."
-msgstr ""
+msgstr "只有人工才能将卡片移出 {columnName}。"
 
 #: src/shared/automation-describe.ts
 msgid "only if {condition}"
@@ -793,8 +801,9 @@ msgid "Open the previous project in sidebar order."
 msgstr "按侧边栏顺序打开上一个项目。"
 
 #: src/shared/keybindings.ts
-msgid "Open the Workflows view; pressed there, return to the view you came from."
-msgstr "打开工作流视图；在该视图中按下则返回之前的视图。"
+#, fuzzy
+msgid "Open the Workflows page; pressed there, go to its list."
+msgstr "打开工作流页面；在该页面中按下则转到其列表。"
 
 #: src/shared/keybindings.ts
 msgid "Open workflows"
@@ -1333,8 +1342,9 @@ msgid "Turkish"
 msgstr "土耳其语"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
-msgstr ""
+msgstr "为 {columnName} 开启运行后才能在此等待。"
 
 #: src/shared/dictation-languages.ts
 msgctxt "spoken language"
@@ -1378,6 +1388,11 @@ msgstr "并附带消息"
 msgid "Workflow steps"
 msgstr "工作流步骤"
 
+#: src/shared/pop-out.ts
+#, fuzzy
+msgid "Workflows"
+msgstr "工作流"
+
 #: src/shared/task-template-vars.ts
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "工作树目录路径（任务没有工作树时为空）。"
@@ -1400,8 +1415,9 @@ msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "将所选描述文本包裹为 Markdown 斜体。不可更改。"
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "You approve the plan. Approving moves the card on."
-msgstr ""
+msgstr "由你批准计划。批准后卡片将进入下一步。"
 
 #: src/shared/relay.ts
 msgid "Your phone will refuse to pair with a relay that is not using TLS. Use wss://, or ws:// only for localhost, 127.0.0.1, or [::1]."

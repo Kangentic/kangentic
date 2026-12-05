@@ -49,7 +49,8 @@ import { hmrResyncScheduler } from './utils/hmr-resync-scheduler';
 import { clearSnapPreviewDom } from './window-manager';
 import { clearDropGapDom } from './utils/board-drop-preview';
 import { setRebindCaptureActive } from './utils/rebind-state';
-import { useWindowStore, commandWindowManager, knowledgeGraphWindowManager, monitorWindowManager } from './window-manager/store/window-store';
+import { useWindowStore, commandWindowManager, knowledgeGraphWindowManager, monitorWindowManager, workflowsWindowManager } from './window-manager/store/window-store';
+import { useWorkflowsPageStore } from './stores/workflows-page-store';
 // Whole modules, for the dev-only test handle at the bottom of this file. Each is already in the
 // app's own import graph, so a production build drops these with the block that reads them.
 import * as managerResizeGateModule from './window-manager/terminal/manager-resize-gate';
@@ -1731,6 +1732,8 @@ if (import.meta.env.DEV) {
     commandWindow: commandWindowManager.store,
     knowledgeGraphWindows: knowledgeGraphWindowManager.store,
     monitorWindows: monitorWindowManager.store,
+    workflowsWindows: workflowsWindowManager.store,
+    workflowsPage: useWorkflowsPageStore,
     usageDashboard: useUsageDashboardStore,
     knowledgeGraph: useKnowledgeGraphStore,
     popOut: usePopOutStore,

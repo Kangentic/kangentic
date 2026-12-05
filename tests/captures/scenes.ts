@@ -866,16 +866,24 @@ const HARDEN_API_STEP_TIMELINE: SceneTimelineEvent[] = [
 ];
 
 /**
- * How the workflows scene opens the canvas: the view, the agent pane collapsed, Board, then the
- * view again. The canvas fits its cards when a workflow opens and never on a resize, so only the
- * second open lays them out at the width the collapse gave back. The collapse is store state and
- * survives the round trip. Its workflow's agent has no recording, so the pane would be empty.
+ * The Workflows page's row for the scene's one workflow: each workflow scene seeds a single one,
+ * so the first Active row is it.
+ */
+const FIRST_WORKFLOW_ROW = '[data-testid="workflows-active"] [data-testid="workflows-row"]';
+
+/**
+ * How the workflows scene opens the canvas: the Workflows page, its workflow, the agent pane
+ * collapsed, back to the list, then the workflow again. The canvas fits its cards when a workflow
+ * opens and never on a resize, so only the second open lays them out at the width the collapse gave
+ * back. The collapse is store state and survives the round trip. Its workflow's agent has no
+ * recording, so the pane would be empty.
  */
 const WORKFLOW_VIEW_ROUND_TRIP: DemoBootStep[] = [
-  { click: '[data-testid="view-toggle-workflows"]', waitFor: '[data-testid="workflow-agent-pane-collapse"]' },
+  { click: '[data-testid="app-rail-workflows"]', waitFor: FIRST_WORKFLOW_ROW },
+  { click: FIRST_WORKFLOW_ROW, waitFor: '[data-testid="workflow-agent-pane-collapse"]' },
   { click: '[data-testid="workflow-agent-pane-collapse"]', waitFor: '[data-testid="workflow-agent-pane"][data-collapsed="true"]' },
-  { click: '[data-testid="view-toggle-board"]', waitFor: '[data-swimlane-name="To Do"]' },
-  { click: '[data-testid="view-toggle-workflows"]', waitFor: '[data-testid="workflow-inspector-title"]' },
+  { click: '[data-testid="workflows-back"]', waitFor: FIRST_WORKFLOW_ROW },
+  { click: FIRST_WORKFLOW_ROW, waitFor: '[data-testid="workflow-inspector-title"]' },
 ];
 
 /**
@@ -2488,8 +2496,8 @@ export const SCENES: Record<string, SceneDefinition> = {
   'workflows': {
     name: 'workflows',
     reach: 'boot',
-    description: 'The Workflows view on a running workflow, for the landing page\'s Workflows tab and the Workflows docs page. Six existing contoso cards joined by task patches. The steps collapse the agent pane and then open the view again: the canvas fits its cards only when a workflow opens, never on a resize, so this is how it opens at its full width. The pane is collapsed because the mock\'s workflow agent has no recording. The last click, on empty canvas, clears the task the view selects on open, so every link shows its own state and the inspector shows the run order. The cards sit at their own size with room around them because the canvas never fits past 1:1 (FIT_VIEW_OPTIONS in WorkflowCanvas.tsx). Live, a card is dragged out and Auto layout slides it home while the middleware agent works; when its recorded turn ends, about 90 s in, the timeline moves it to Done and starts Add user auth flow in Planning (HARDEN_API_STEP_TIMELINE), and loop=1 undoes both six seconds later.',
-    alt: 'The Workflows view on Harden the API, a running workflow of six linked cards: two done, two in progress, and two waiting in To Do. Green links run from the done cards and grey links into the waiting ones, beside the run order.',
+    description: 'The Workflows page open on a running workflow, for the landing page\'s Workflows tab and the Workflows docs page. Six existing contoso cards joined by task patches. The steps open the workflow from the page\'s list, collapse the agent pane, go back to the list and open it again: the canvas fits its cards only when a workflow opens, never on a resize, so this is how it opens at its full width. The pane is collapsed because the mock\'s workflow agent has no recording. The last click, on empty canvas, clears the task the canvas selects on open, so every link shows its own state and the inspector shows the run order. The cards sit at their own size with room around them because the canvas never fits past 1:1 (FIT_VIEW_OPTIONS in WorkflowCanvas.tsx). Live, a card is dragged out and Auto layout slides it home while the middleware agent works; when its recorded turn ends, about 90 s in, the timeline moves it to Done and starts Add user auth flow in Planning (HARDEN_API_STEP_TIMELINE), and loop=1 undoes both six seconds later.',
+    alt: 'The Workflows page open on Harden the API, a running workflow of six linked cards: two done, two in progress, and two waiting in To Do. Green links run from the done cards and grey links into the waiting ones, beside the run order.',
     config: DEMO_AUTOMATION_AGENT,
     seeds: WORKFLOW_HARDEN_API_SEEDS,
     tasks: WORKFLOW_HARDEN_API_MEMBERS,
@@ -2532,16 +2540,17 @@ export const SCENES: Record<string, SceneDefinition> = {
   'workflow-draft': {
     name: 'workflow-draft',
     reach: 'boot',
-    description: 'The Workflows view on a workflow planned but not started, for the part of the Workflows docs that shows how one is made: the workflow agent in its pane beside the plan it saved, the planned cards and the link between them, the selected task\'s route and what it waits for in the inspector, and Start in the header. The pane is the recorded agent at the end of its planning: it saved one task, the user asked for the server and the page apart, and it saved the two linked tasks the canvas draws. The last click selects the billing page task, so its link is lit and the inspector names the route task it waits for.',
-    alt: 'The Workflows view on Invoice PDF export, planned but not started: the workflow agent\'s reply after saving two linked tasks, the server route and billing page cards, and the billing page selected, with its route and what it waits for.',
+    description: 'The Workflows page open on a workflow planned but not started, for the part of the Workflows docs that shows how one is made: the workflow agent in its pane beside the plan it saved, the planned cards and the link between them, the selected task\'s route and what it waits for in the inspector, and Start in the header. The pane is the recorded agent at the end of its planning: it saved one task, the user asked for the server and the page apart, and it saved the two linked tasks the canvas draws. The last click selects the billing page task, so its link is lit and the inspector names the route task it waits for.',
+    alt: 'The Workflows page open on Invoice PDF export, planned but not started: the workflow agent\'s reply after saving two linked tasks, the server route and billing page cards, and the billing page selected, with its route and what it waits for.',
     config: WORKFLOW_AGENT_CHOICE,
     seeds: WORKFLOW_INVOICE_DRAFT_SEEDS,
     ready: `${draftCard(PLANNED_BILLING_PAGE)}[data-selected="true"]`,
     focus: '[data-testid="workflows-view"]',
-    // The view, with the agent pane open on its recording, and the billing page selected over the
-    // first task in run order, which the view selects when it opens.
+    // The Workflows page, its one workflow, with the agent pane open on its recording, and the
+    // billing page selected over the first task in run order, which the canvas selects when it opens.
     steps: [
-      { click: '[data-testid="view-toggle-workflows"]', waitFor: '[data-testid="workflow-agent-pane"] .xterm' },
+      { click: '[data-testid="app-rail-workflows"]', waitFor: FIRST_WORKFLOW_ROW },
+      { click: FIRST_WORKFLOW_ROW, waitFor: '[data-testid="workflow-agent-pane"] .xterm' },
       { click: draftCard(PLANNED_BILLING_PAGE), waitFor: `${draftCard(PLANNED_BILLING_PAGE)}[data-selected="true"]` },
     ],
     // The plan reviewed where the recording leaves it: the pointer over the agent's reply, the

@@ -233,6 +233,11 @@ msgstr "Tudásgráf ablak fókuszálása"
 msgid "Focus usage stats window"
 msgstr "Használati statisztika ablak fókuszálása"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Focus workflows window"
+msgstr "Munkafolyamatok ablak fókuszálása"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
@@ -491,6 +496,17 @@ msgstr "Kövesd az ágens munkáját, és írj neki, hogy irányítsd"
 #, fuzzy
 msgid "When you open a project"
 msgstr "Amikor megnyitsz egy projektet"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Workflows"
+msgstr "Munkafolyamatok"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Workflows"
+msgstr "Folyamat"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

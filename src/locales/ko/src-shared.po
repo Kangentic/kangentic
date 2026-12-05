@@ -18,16 +18,19 @@ msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel}은(는) 이미 {blockerLabel}을(를) 기다리고 있습니다."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
-msgstr ""
+msgstr "{columnName}은(는) 건너뛰기 목록에 있으므로 대기 목록에 함께 둘 수 없습니다. 둘 중 한 목록에서 제거하세요."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
-msgstr ""
+msgstr "{columnName}은(는) {label}의 경로에 없습니다. 이 경로는 {routeFirst}에서 {routeLast}까지입니다."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
-msgstr ""
+msgstr "{columnName}은(는) 계획 모드로 실행되므로 이 열의 대기는 수동 계획 승인입니다. planApproval에 \"manual\"을 전달하거나 {columnName}을(를) 대기 목록에서 제거하세요."
 
 #: src/shared/workflow-waiting.ts
 #, fuzzy
@@ -469,8 +472,9 @@ msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "보드 검색에 포커스를 두거나, 보드가 아닌 경우 빠른 찾기를 엽니다."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
-msgstr ""
+msgstr "{columnName} 다음에 옵니다. 작업에는 계획 승인이 하나만 있습니다."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -556,8 +560,9 @@ msgid "Interrupt (cancel)"
 msgstr "중단(취소)"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "It has passed {columnName}, so it can no longer change."
-msgstr ""
+msgstr "{columnName}을(를) 지났으므로 더 이상 변경할 수 없습니다."
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -588,8 +593,9 @@ msgid "Jump to the previous change in the diff. Before a file's first change, co
 msgstr "diff의 이전 변경 사항으로 이동합니다. 파일의 첫 변경 사항 이전에는 이전 파일로 이어집니다."
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "Kangentic approves the plan, and the card moves on."
-msgstr ""
+msgstr "Kangentic이 계획을 승인하면 카드가 다음 단계로 이동합니다."
 
 #: src/shared/plan-approval.ts
 #, fuzzy
@@ -860,12 +866,14 @@ msgid "One per line, as Name: Value."
 msgstr "한 줄에 하나씩, 이름: 값 형식으로 입력합니다."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a column between {firstName} and {doneName} can be in wait."
-msgstr ""
+msgstr "{firstName}과(와) {doneName} 사이의 열만 대기 목록에 둘 수 있습니다."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a person moves a card out of {columnName}."
-msgstr ""
+msgstr "{columnName}에서 카드를 옮길 수 있는 것은 사람뿐입니다."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -955,8 +963,8 @@ msgstr "사이드바 순서에 따라 이전 프로젝트를 엽니다."
 
 #: src/shared/keybindings.ts
 #, fuzzy
-msgid "Open the Workflows view; pressed there, return to the view you came from."
-msgstr "워크플로 보기를 엽니다. 워크플로 보기에서 누르면 이전 보기로 돌아갑니다."
+msgid "Open the Workflows page; pressed there, go to its list."
+msgstr "워크플로 페이지를 엽니다. 워크플로 페이지에서 누르면 해당 목록으로 이동합니다."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1614,8 +1622,9 @@ msgid "Turkish"
 msgstr "튀르키예어"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
-msgstr ""
+msgstr "{columnName}에서 대기하려면 해당 열의 실행을 켜세요."
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -1669,6 +1678,11 @@ msgstr "메시지 포함"
 msgid "Workflow steps"
 msgstr "워크플로 단계"
 
+#: src/shared/pop-out.ts
+#, fuzzy
+msgid "Workflows"
+msgstr "워크플로"
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
@@ -1695,8 +1709,9 @@ msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "선택한 설명 텍스트를 마크다운 기울임꼴로 감쌉니다. 변경할 수 없습니다."
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "You approve the plan. Approving moves the card on."
-msgstr ""
+msgstr "사용자가 계획을 승인합니다. 승인하면 카드가 다음 단계로 이동합니다."
 
 #: src/shared/relay.ts
 #, fuzzy

@@ -18,16 +18,19 @@ msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "Úloha {blockedLabel} už čeká na úlohu {blockerLabel}."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
-msgstr ""
+msgstr "Sloupec {columnName} je v seznamu přeskočení, takže nemůže být zároveň v seznamu čekání. Odeberte ho z jednoho seznamu."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
-msgstr ""
+msgstr "Sloupec {columnName} neleží na trase úlohy {label}, která vede ze sloupce {routeFirst} do sloupce {routeLast}."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
-msgstr ""
+msgstr "Sloupec {columnName} běží v režimu plánování, takže čekání v něm znamená ruční schválení plánu. Předejte planApproval \"manual\" nebo odeberte sloupec {columnName} z čekání."
 
 #: src/shared/workflow-waiting.ts
 #, fuzzy
@@ -469,8 +472,9 @@ msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Přejde do vyhledávání na nástěnce, nebo otevře Rychlé hledání, pokud nejste na nástěnce."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
-msgstr ""
+msgstr "Následuje po sloupci {columnName}. Úloha má jen jedno schválení plánu."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -556,8 +560,9 @@ msgid "Interrupt (cancel)"
 msgstr "Přerušit (zrušit)"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "It has passed {columnName}, so it can no longer change."
-msgstr ""
+msgstr "Úloha už prošla sloupcem {columnName}, takže ji nelze změnit."
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -588,8 +593,9 @@ msgid "Jump to the previous change in the diff. Before a file's first change, co
 msgstr "Přejde na předchozí změnu v rozdílu. Před první změnou souboru pokračuje do předchozího souboru."
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "Kangentic approves the plan, and the card moves on."
-msgstr ""
+msgstr "Kangentic plán schválí a karta se přesune dál."
 
 #: src/shared/plan-approval.ts
 #, fuzzy
@@ -860,12 +866,14 @@ msgid "One per line, as Name: Value."
 msgstr "Jedna na řádek, ve tvaru Název: Hodnota."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a column between {firstName} and {doneName} can be in wait."
-msgstr ""
+msgstr "Čekat lze jen ve sloupci mezi sloupci {firstName} a {doneName}."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a person moves a card out of {columnName}."
-msgstr ""
+msgstr "Kartu ze sloupce {columnName} může přesunout jen člověk."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -955,8 +963,8 @@ msgstr "Otevřít předchozí projekt v pořadí postranního panelu."
 
 #: src/shared/keybindings.ts
 #, fuzzy
-msgid "Open the Workflows view; pressed there, return to the view you came from."
-msgstr "Otevřít zobrazení Pracovní postupy; stisknutím v něm se vrátíte do předchozího zobrazení."
+msgid "Open the Workflows page; pressed there, go to its list."
+msgstr "Otevřít stránku Pracovní postupy; stisknutím na ní přejdete na jejich seznam."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1614,8 +1622,9 @@ msgid "Turkish"
 msgstr "Turečtina"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
-msgstr ""
+msgstr "Zapněte pro sloupec {columnName} možnost Spustit, aby v něm šlo čekat."
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -1669,6 +1678,11 @@ msgstr "se zprávou"
 msgid "Workflow steps"
 msgstr "Kroky pracovního postupu"
 
+#: src/shared/pop-out.ts
+#, fuzzy
+msgid "Workflows"
+msgstr "Pracovní postupy"
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
@@ -1695,8 +1709,9 @@ msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "Obalí vybraný text popisu kurzívou v Markdownu. Pevné."
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "You approve the plan. Approving moves the card on."
-msgstr ""
+msgstr "Plán schvalujete vy. Schválením se karta přesune dál."
 
 #: src/shared/relay.ts
 #, fuzzy

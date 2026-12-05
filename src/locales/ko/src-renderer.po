@@ -338,6 +338,21 @@ msgstr "{processCount, plural, other {{taskCount, plural, other {작업 #개}}�
 msgid "{seconds}s"
 msgstr "{seconds}초"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount, plural, one {# project} other {# projects}}"
+msgstr "{selectedCount, plural, other {프로젝트 #개}}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount} of {selectableCount}"
+msgstr "{selectedCount}/{selectableCount}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount} of {selectableCount} shown"
+msgstr "{selectableCount}개 중 {selectedCount}개 표시됨"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "{sessionIdShort} exited with code {exitCode}."
@@ -412,6 +427,11 @@ msgstr "{worktreeCount, plural, other {작업 트리 #개 중 {failedCount}개�
 #, fuzzy
 msgid "#{displayId} stays in To Do. {reason}"
 msgstr "#{displayId}은(는) 할 일에 남아 있습니다. {reason}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "1 project"
+msgstr "프로젝트 1개"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -499,10 +519,20 @@ msgstr "에이전트 시작됨"
 msgid "Agents pause during a restart and resume after."
 msgstr "에이전트는 재시작 중에 일시 중지되었다가 재시작 후 다시 시작됩니다."
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "All"
+msgstr "전체"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "모든 계정이 한도에 도달함"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "All projects"
+msgstr "모든 프로젝트"
 
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
@@ -736,8 +766,9 @@ msgid "Couldn't change the route"
 msgstr "경로를 변경할 수 없음"
 
 #: src/renderer/stores/workflow-store.ts
+#, fuzzy
 msgid "Couldn't change where the task waits"
-msgstr ""
+msgstr "작업 대기 위치를 변경할 수 없음"
 
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
@@ -1148,6 +1179,11 @@ msgstr "파일 검색을 사용할 수 없습니다."
 msgid "Filter"
 msgstr "필터"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Find a project"
+msgstr "프로젝트 찾기"
+
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Float this window out of the tiled layout"
@@ -1248,6 +1284,11 @@ msgstr "처음으로 이동"
 #, fuzzy
 msgid "just now"
 msgstr "방금 전"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Just the open project"
+msgstr "열린 프로젝트만"
 
 #: src/renderer/hooks/useAddProject.ts
 #, fuzzy
@@ -1465,6 +1506,11 @@ msgstr "사용 가능한 마이크가 없습니다."
 msgid "No project is currently open"
 msgstr "현재 열려 있는 프로젝트가 없습니다"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "No project matches that."
+msgstr "일치하는 프로젝트가 없습니다."
+
 #: src/renderer/hooks/useCommandBar.ts
 #, fuzzy
 msgid "No project open"
@@ -1480,6 +1526,11 @@ msgstr "사유가 제공되지 않았습니다."
 msgctxt "an account with no plan the agent can use"
 msgid "No subscription"
 msgstr "구독 없음"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "None"
+msgstr "없음"
 
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
@@ -1642,6 +1693,11 @@ msgstr "프로젝트 이동됨"
 #, fuzzy
 msgid "Project not available"
 msgstr "프로젝트를 사용할 수 없음"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "프로젝트"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy

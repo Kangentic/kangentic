@@ -23,30 +23,30 @@ msgstr "\"{taskTitle}\": {reason}"
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount}개 차단됨"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
-msgid "{doneCount} of {taskCount}"
-msgstr "{doneCount}/{taskCount}"
+msgid "{count} workflows"
+msgstr "워크플로 {count}개"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{doneCount} of {taskCount} done"
 msgstr "{taskCount}개 중 {doneCount}개 완료"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
 #, fuzzy
-msgid "{idleTasks} idle"
-msgstr "{idleTasks}개 유휴"
+msgid "{doneCount} of {taskCount} tasks done, {inProgressCount} working"
+msgstr "작업 {taskCount}개 중 {doneCount}개 완료, {inProgressCount}개 진행 중"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{inProgressCount} in progress"
 msgstr "{inProgressCount}개 진행 중"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
-msgid "{name}, {countText}"
-msgstr "{name}, {countText}"
+msgid "{name}, workflow actions"
+msgstr "{name}, 워크플로 작업"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -123,9 +123,20 @@ msgstr "{workflowTitle} 완료됨."
 msgid "#{displayId}: {reason}"
 msgstr "#{displayId}: {reason}"
 
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+#, fuzzy
+msgid "About the project"
+msgstr "프로젝트 정보"
+
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgctxt "task activity"
+msgid "Active"
+msgstr "활성"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list section"
 msgid "Active"
 msgstr "활성"
 
@@ -143,26 +154,6 @@ msgstr "차단 작업 추가"
 #, fuzzy
 msgid "Add task"
 msgstr "작업 추가"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent active"
-msgstr "에이전트 활성"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent idle"
-msgstr "에이전트 유휴"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent idle, last message {lastMessageTime}"
-msgstr "에이전트 유휴, 마지막 메시지 {lastMessageTime}"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent paused"
-msgstr "에이전트 일시 중지됨"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -201,6 +192,11 @@ msgstr "취소"
 msgid "Choose a workflow agent"
 msgstr "워크플로 에이전트 선택"
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Clear"
+msgstr "지우기"
+
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy
 msgid "Close workflow panel"
@@ -227,12 +223,6 @@ msgstr "해당 보드의 열"
 msgid "Columns on the {boardName} board"
 msgstr "{boardName} 보드의 열"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgctxt "workflow state"
-msgid "Complete"
-msgstr "완료"
-
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
 msgid "Couldn't delete task"
@@ -243,13 +233,17 @@ msgstr "작업을 삭제할 수 없음"
 msgid "Couldn't move task"
 msgstr "작업을 이동할 수 없음"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "Create your first workflow"
 msgstr "첫 워크플로 만들기"
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Created"
+msgstr "생성일"
+
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
-#: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgid "Delete"
 msgstr "삭제"
@@ -258,6 +252,11 @@ msgstr "삭제"
 #, fuzzy
 msgid "Delete {workflowTitle}?"
 msgstr "{workflowTitle}을(를) 삭제하시겠습니까?"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Delete workflow"
+msgstr "워크플로 삭제"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -274,6 +273,12 @@ msgstr "닫기"
 msgctxt "column role"
 msgid "Done"
 msgstr "완료"
+
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
+#, fuzzy
+msgctxt "workflow state"
+msgid "Draft"
+msgstr "초안"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -300,6 +305,7 @@ msgstr "모든 경로는 {name}에서 시작됨"
 msgid "Failed to load the workflows"
 msgstr "워크플로를 불러오지 못했습니다."
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Find a task"
@@ -309,6 +315,18 @@ msgstr "작업 찾기"
 #, fuzzy
 msgid "Find in terminal"
 msgstr "터미널에서 찾기"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list section"
+msgid "Finished"
+msgstr "완료됨"
+
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
+#, fuzzy
+msgctxt "workflow state"
+msgid "Finished"
+msgstr "완료됨"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -374,7 +392,7 @@ msgstr "해당 보드"
 msgid "its column"
 msgstr "해당 열"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Linked tasks that run through your board on their own."
 msgstr "보드에서 자동으로 실행되는 연결된 작업입니다."
@@ -394,7 +412,12 @@ msgstr "이 작업이 다른 작업을 기다리게 함"
 msgid "Moved selected node {direction, select, left {left} right {right} up {up} down {down} other {}}. New position, x: {x}, y: {y}"
 msgstr "{direction, select, left {선택한 노드를 왼쪽으로 이동했습니다. 새 위치, x: {x}, y: {y}} right {선택한 노드를 오른쪽으로 이동했습니다. 새 위치, x: {x}, y: {y}} up {선택한 노드를 위로 이동했습니다. 새 위치, x: {x}, y: {y}} down {선택한 노드를 아래로 이동했습니다. 새 위치, x: {x}, y: {y}} other {선택한 노드를 이동했습니다. 새 위치, x: {x}, y: {y}}}"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Name"
+msgstr "이름"
+
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "New workflow"
 msgstr "새 워크플로"
@@ -424,21 +447,10 @@ msgstr "일치하는 작업이 없습니다."
 msgid "No tasks yet."
 msgstr "아직 작업이 없습니다."
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-#, fuzzy
-msgid "No workflow to start"
-msgstr "시작할 워크플로 없음"
-
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "No workflows"
 msgstr "워크플로 없음"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgctxt "workflow state"
-msgid "Not started"
-msgstr "시작 안 됨"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
@@ -446,8 +458,9 @@ msgid "Nothing planned yet"
 msgstr "아직 계획된 항목 없음"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Off skips this column."
-msgstr ""
+msgstr "끄면 이 열을 건너뜁니다."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -479,7 +492,7 @@ msgstr "워크플로를 보려면 기본 창을 여세요."
 msgid "Open workflow"
 msgstr "워크플로 열기"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Or right-click a task and choose New workflow."
 msgstr "또는 작업을 마우스 오른쪽 버튼으로 클릭하고 새 워크플로를 선택하세요."
@@ -489,21 +502,16 @@ msgstr "또는 작업을 마우스 오른쪽 버튼으로 클릭하고 새 워�
 msgid "Pause session"
 msgstr "세션 일시 중지"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
 msgctxt "workflow state"
 msgid "Paused"
 msgstr "일시 중지됨"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
-msgid "Paused {pausedTime}"
-msgstr "{pausedTime} 일시 중지됨"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Paused: {boards} is on a removed host"
-msgstr "일시 중지됨: {boards}이(가) 제거된 호스트에 있음"
+msgid "Pick a project"
+msgstr "프로젝트 선택"
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
@@ -519,6 +527,16 @@ msgstr "노드를 선택하려면 Enter 또는 Space 키를 누르세요. 그런
 #, fuzzy
 msgid "Press Start and the tasks run automatically in order until complete."
 msgstr "시작을 누르면 완료될 때까지 작업이 순서대로 자동 실행됩니다."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Progress"
+msgstr "진행률"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "프로젝트"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -583,11 +601,6 @@ msgstr "재개"
 msgid "Resume session"
 msgstr "세션 재개"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-#, fuzzy
-msgid "Resume workflow"
-msgstr "워크플로 재개"
-
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
 msgid "Resuming agent..."
@@ -611,9 +624,10 @@ msgid "Route step refused"
 msgstr "라우팅 단계가 거부됨"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgctxt "workflow route column"
 msgid "Run"
-msgstr ""
+msgstr "실행"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -621,7 +635,7 @@ msgid "Run order"
 msgstr "실행 순서"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
 msgctxt "workflow state"
 msgid "Running"
@@ -636,6 +650,11 @@ msgstr "실행 중. 워크플로 일시 중지"
 #, fuzzy
 msgid "Save"
 msgstr "저장"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Search workflows"
+msgstr "워크플로 검색"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -678,13 +697,7 @@ msgstr "시작"
 msgid "Start {workflowTitle}?"
 msgstr "{workflowTitle}을(를) 시작하시겠습니까?"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-#, fuzzy
-msgid "Start this workflow"
-msgstr "이 워크플로 시작"
-
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
-#: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgid "Start workflow"
 msgstr "워크플로 시작"
@@ -699,10 +712,21 @@ msgstr "에이전트 시작 중..."
 msgid "Starting the workflow agent..."
 msgstr "워크플로 에이전트 시작 중..."
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list column"
+msgid "State"
+msgstr "상태"
+
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Take this task out of the workflow"
 msgstr "이 작업을 워크플로에서 제외"
+
+#: src/renderer/components/workflows/useWorkflowsDetailOwnership.ts
+#, fuzzy
+msgid "Task"
+msgstr "작업"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -733,6 +757,11 @@ msgstr "이전 대화를 재개할 수 없어 에이전트가 새 대화를 시�
 #, fuzzy
 msgid "The workflow agent has not seen this plan"
 msgstr "워크플로 에이전트가 아직 이 계획을 보지 않았습니다"
+
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+#, fuzzy
+msgid "The workflow agent starts in this project. Tasks it creates can span multiple projects."
+msgstr "워크플로 에이전트는 이 프로젝트에서 시작됩니다. 에이전트가 만드는 작업은 여러 프로젝트에 걸칠 수 있습니다."
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy
@@ -771,13 +800,15 @@ msgid "View conversation"
 msgstr "대화 보기"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgctxt "workflow route column"
 msgid "Wait"
-msgstr ""
+msgstr "대기"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Wait in {columnName}"
-msgstr ""
+msgstr "{columnName}에서 대기"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -790,13 +821,19 @@ msgid "Waiting for you"
 msgstr "사용자 대기 중"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "When its agent is done, the card waits for you."
-msgstr ""
+msgstr "에이전트가 완료되면 카드가 사용자를 기다립니다."
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy
 msgid "Workflow"
 msgstr "워크플로"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Workflow actions"
+msgstr "워크플로 작업"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -824,7 +861,8 @@ msgstr "워크플로 에이전트 작업 중"
 msgid "Workflow name"
 msgstr "워크플로 이름"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Workflows"
 msgstr "워크플로"

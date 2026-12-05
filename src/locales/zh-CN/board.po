@@ -57,10 +57,6 @@ msgstr "{count, plural, other {展开 {columnName} 列，# 个任务}}"
 msgid "{hostName} is unreachable. Its agents keep running."
 msgstr "无法访问 {hostName}。其代理仍在运行。"
 
-#: src/renderer/components/board/ViewToggle.tsx
-msgid "{runningWorkflowCount, plural, one {Workflows, # running} other {Workflows, # running}}"
-msgstr "{runningWorkflowCount, plural, other {工作流，# 个运行中}}"
-
 #: src/renderer/components/board/column-automations.tsx
 msgid "{total, plural, one {# automation runs here: {enterCount} on enter, {exitCount} on exit} other {# automations run here: {enterCount} on enter, {exitCount} on exit}}"
 msgstr "{total, plural, other {此处运行 # 个自动化：进入时 {enterCount} 个，退出时 {exitCount} 个}}"
@@ -108,10 +104,6 @@ msgstr "{unpushedCommitCount, plural, other {{commitCountText} 个未推送的�
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
 msgstr "{unpushedCommitCount, plural, other {<2>{commitCountText} 个提交仅存在于分支 <3>{displayBranch}</3> 上，删除分支后将丢失</2>}}"
-
-#: src/renderer/components/board/ViewToggle.tsx
-msgid "{workflowCount, plural, one {Workflows, # workflow} other {Workflows, # workflows}}"
-msgstr "{workflowCount, plural, other {工作流，# 个工作流}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "A terminal for this task is still running on its host."
@@ -418,11 +410,6 @@ msgstr "恢复会话"
 msgid "Resuming agent..."
 msgstr "正在恢复智能体..."
 
-#: src/renderer/components/board/ViewToggle.tsx
-msgctxt "Workflow status"
-msgid "Running"
-msgstr "运行中"
-
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Running {toolName}"
 msgstr "正在运行 {toolName}"
@@ -574,14 +561,6 @@ msgstr "已等待你的批准 {duration}"
 #, fuzzy
 msgid "Waiting on you for {duration}"
 msgstr "已等待你 {duration}"
-
-#: src/renderer/components/board/ViewToggle.tsx
-msgid "Workflows"
-msgstr "工作流"
-
-#: src/renderer/components/board/ViewToggle.tsx
-msgid "Workflows, {workflowCount, plural, one {# workflow} other {# workflows}}, {runningWorkflowCount, plural, one {# running} other {# running}}"
-msgstr "工作流，{workflowCount, plural, other {# 个工作流}}，{runningWorkflowCount, plural, other {# 个运行中}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Worktree missing"

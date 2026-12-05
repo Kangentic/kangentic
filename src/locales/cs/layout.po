@@ -233,6 +233,11 @@ msgstr "Přepnout na okno grafu znalostí"
 msgid "Focus usage stats window"
 msgstr "Přepnout na okno statistik využití"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Focus workflows window"
+msgstr "Přepnout na okno pracovních postupů"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
@@ -491,6 +496,17 @@ msgstr "Sledujte práci agenta a odpovídejte mu, abyste ho usměrnili"
 #, fuzzy
 msgid "When you open a project"
 msgstr "Když otevřete projekt"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Workflows"
+msgstr "Pracovní postupy"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Workflows"
+msgstr "Postupy"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

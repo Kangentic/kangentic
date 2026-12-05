@@ -82,21 +82,6 @@ msgstr "{minutes} min"
 msgid "{scopedProjectCount, plural, one {Ask across # project} other {Ask across # projects}}"
 msgstr "{scopedProjectCount, plural, one {Zapytaj w # projekcie} few {Zapytaj w # projektach} many {Zapytaj w # projektach} other {Zapytaj w # projektu}}"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "{selectedCount, plural, one {# project} other {# projects}}"
-msgstr "{selectedCount, plural, one {# projekt} few {# projekty} many {# projektów} other {# projektu}}"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "{selectedCount} of {indexedCount}"
-msgstr "{selectedCount} z {indexedCount}"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "{selectedCount} of {indexedCount} shown"
-msgstr "Widoczne: {selectedCount} z {indexedCount}"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
 msgid "{shownRegionCount} of {regionCount} shown"
@@ -111,11 +96,6 @@ msgstr "{taskCount, plural, one {Pokaż # zadanie} few {Pokaż # zadania} many {
 #, fuzzy
 msgid "{tokenText} tokens"
 msgstr "Tokeny: {tokenText}"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "1 project"
-msgstr "1 projekt"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
@@ -145,15 +125,9 @@ msgid "Agent"
 msgstr "Agent"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 #, fuzzy
 msgid "All"
 msgstr "Wszystkie"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "All projects"
-msgstr "Wszystkie projekty"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
@@ -413,11 +387,6 @@ msgstr "Filtruj według statusu zadania"
 msgid "Filter by when the conversation was last active"
 msgstr "Filtruj według ostatniej aktywności rozmowy"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "Find a project"
-msgstr "Znajdź projekt"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
 msgid "Find a region"
@@ -487,11 +456,6 @@ msgstr "Indeks"
 #, fuzzy
 msgid "Indexed"
 msgstr "Zindeksowano"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "Just the open project"
-msgstr "Tylko otwarty projekt"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
 #, fuzzy
@@ -575,11 +539,6 @@ msgstr "Brak mapy"
 msgid "No open tasks on this map"
 msgstr "Brak otwartych zadań na tej mapie"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "No project matches that."
-msgstr "Brak pasujących projektów."
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
 #, fuzzy
 msgid "No project open"
@@ -606,7 +565,6 @@ msgid "No session to open"
 msgstr "Brak sesji do otwarcia"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 #, fuzzy
 msgid "None"
 msgstr "Brak"
@@ -699,7 +657,6 @@ msgstr "Projekt"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNoMap.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 #, fuzzy
 msgid "Projects"
 msgstr "Projekty"

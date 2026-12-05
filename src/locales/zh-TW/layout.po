@@ -193,6 +193,11 @@ msgstr "聚焦知識圖譜視窗"
 msgid "Focus usage stats window"
 msgstr "聚焦使用統計視窗"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Focus workflows window"
+msgstr "聚焦工作流程視窗"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
 msgstr "Git {gitVersion} 比建議的 {minimumGitVersion} 舊，工作樹可能無法運作。"
@@ -417,6 +422,17 @@ msgstr "觀看代理運作，並輸入回覆來引導它"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "When you open a project"
 msgstr "開啟專案時"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Workflows"
+msgstr "工作流程"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Workflows"
+msgstr "工作流程"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "You can look around now and install an agent later."

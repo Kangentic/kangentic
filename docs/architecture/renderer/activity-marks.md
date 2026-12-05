@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Activity marks
-description: Why the twelve activity glyphs live upstream in @kangentic/branding, how a question, an approval, a finished turn and a stopped card each get their own mark, why motion must be composited, the cascade and swallowed-click incidents, why the OS reduced-motion preference never stops motion, mark sizing, color, and what stays lucide.
+description: Why the fourteen activity glyphs live upstream in @kangentic/branding, how a question, an approval, a finished turn and a stopped card each get their own mark, why motion must be composited, the cascade and swallowed-click incidents, why the OS reduced-motion preference never stops motion, mark sizing, color, and what stays lucide.
 tags: [activity-marks, branding, motion, design]
 sources:
   - resource: src/renderer/components/ActivityMark.tsx
@@ -14,7 +14,7 @@ sources:
 ---
 # Activity marks
 
-The twelve glyphs that express agent and terminal activity. This document records why they look
+The fourteen glyphs that express agent, terminal and workflow activity. This document records why they look
 and move the way they do, and the measurements behind each choice. The prescriptive version,
 which is what you need when editing a mark consumer, is
 [`.claude/rules/activity-marks.md`](../../../.claude/rules/activity-marks.md).

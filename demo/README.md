@@ -1928,7 +1928,7 @@ too, by `scripts/capture-demo-sessions.mjs` from the dataset rather than from a 
   needs-you, and restores the card and the Monitor. A visitor's own Send stops the choreography,
   so nothing takes it back. Any other note reaches the mock alone, since what the agent would
   answer to it was never recorded. The `browser` scene sends the middleware session's note.
-- A workflow's own agent, which the Workflows view's pane opens, shows the recording of that
+- A workflow's own agent, which the Workflows page's agent pane opens, shows the recording of that
   workflow's agent planning it (`workflow-<workflowId>.json`, the manifest's `workflowAgents`),
   at its end: the agent saved its plan and ended its turn, so the pane opens idle on its final
   frame. A workflow with no recording keeps the mock's empty session (Workflows above).
@@ -1951,7 +1951,7 @@ resize bookkeeping: a task session at the task window (154 wide), the Command Te
 its single window (154 wide), a session with a `tiled` sibling once more at one pane of a tiled
 pair (115 wide), and a Command Terminal boot at both sizes its window can open at (154 wide alone,
 115 wide tiled beside an existing terminal), the frame picking one at spawn time, and a workflow's
-own agent at the Workflows view's agent pane (84 by 55, with no context bar). A grid moves with
+own agent at the Workflows page's agent pane (84 by 55, with no context bar). A grid moves with
 the device scale, since the renderer rounds the cell to device pixels, so each surface in the
 manifest names the scale it was measured at: the two single windows at scale 1 (the demo tier's
 launch; at the rig's 2x the default window fits 142, and the floating scenes size their window to

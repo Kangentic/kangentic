@@ -18,16 +18,19 @@ msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel} ya espera a {blockerLabel}."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
-msgstr ""
+msgstr "{columnName} está en skip, así que no puede estar también en wait. Quítala de una de las listas."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
-msgstr ""
+msgstr "{columnName} no está en la ruta de {label}, que va de {routeFirst} a {routeLast}."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
-msgstr ""
+msgstr "{columnName} se ejecuta en modo plan, así que un Wait allí es aprobación manual del plan. Pasa planApproval \"manual\" o quita {columnName} de wait."
 
 #: src/shared/workflow-waiting.ts
 #, fuzzy
@@ -469,8 +472,9 @@ msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Enfoca la búsqueda del tablero o abre la búsqueda rápida si no está en el tablero."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
-msgstr ""
+msgstr "Sigue a {columnName}. Una tarea tiene una sola aprobación del plan."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -556,8 +560,9 @@ msgid "Interrupt (cancel)"
 msgstr "Interrumpir (cancelar)"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "It has passed {columnName}, so it can no longer change."
-msgstr ""
+msgstr "Ya pasó {columnName}, así que ya no puede cambiar."
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -588,8 +593,9 @@ msgid "Jump to the previous change in the diff. Before a file's first change, co
 msgstr "Salta al cambio anterior del diff. Antes del primer cambio de un archivo, continúa en el archivo anterior."
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "Kangentic approves the plan, and the card moves on."
-msgstr ""
+msgstr "Kangentic aprueba el plan y la tarjeta avanza."
 
 #: src/shared/plan-approval.ts
 #, fuzzy
@@ -860,12 +866,14 @@ msgid "One per line, as Name: Value."
 msgstr "Uno por línea, como Nombre: Valor."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a column between {firstName} and {doneName} can be in wait."
-msgstr ""
+msgstr "Solo una columna entre {firstName} y {doneName} puede estar en wait."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a person moves a card out of {columnName}."
-msgstr ""
+msgstr "Solo una persona puede sacar una tarjeta de {columnName}."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -955,8 +963,8 @@ msgstr "Abrir el proyecto anterior en el orden de la barra lateral."
 
 #: src/shared/keybindings.ts
 #, fuzzy
-msgid "Open the Workflows view; pressed there, return to the view you came from."
-msgstr "Abrir la vista Flujos de trabajo; si se pulsa allí, volver a la vista anterior."
+msgid "Open the Workflows page; pressed there, go to its list."
+msgstr "Abrir la página Flujos de trabajo; si se pulsa allí, ir a su lista."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1614,8 +1622,9 @@ msgid "Turkish"
 msgstr "Turco"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
-msgstr ""
+msgstr "Activa Run en {columnName} para poder esperar allí."
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -1669,6 +1678,11 @@ msgstr "con un mensaje"
 msgid "Workflow steps"
 msgstr "Pasos del flujo de trabajo"
 
+#: src/shared/pop-out.ts
+#, fuzzy
+msgid "Workflows"
+msgstr "Flujos de trabajo"
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
@@ -1695,8 +1709,9 @@ msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "Aplica cursiva Markdown al texto seleccionado de la descripción. Fijo."
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "You approve the plan. Approving moves the card on."
-msgstr ""
+msgstr "Tú apruebas el plan. Al aprobarlo, la tarjeta avanza."
 
 #: src/shared/relay.ts
 #, fuzzy

@@ -880,6 +880,51 @@ describe('the Workflows view operations', () => {
     expect(() => view.createWorkflowForView(context, 'home', started.id)).toThrow(/Only a task in To Do/);
   });
 
+  describe('the Workflows page list, every project at once (#1351)', () => {
+    it('lists every home\'s workflows, a finished one included, unlike the board\'s own list', () => {
+      const open = service.createWorkflow('home', {});
+      const finished = service.createWorkflow('home', {});
+      new WorkflowRepository(homeDb()).setState(finished.id, 'done');
+      const elsewhere = service.createWorkflow('mobile', {});
+
+      const entries = view.listAllWorkflowSummaries(context);
+      const homeOf = Object.fromEntries(entries.map((entry) => [entry.summary.workflow.id, entry.homeProjectId]));
+      expect(homeOf).toEqual({ [open.id]: 'home', [finished.id]: 'home', [elsewhere.id]: 'mobile' });
+      // The board's list leaves the finished one out; the page keeps it for its Finished section.
+      expect(view.listWorkflowSummaries(context, 'home').map((summary) => summary.workflow.id)).toEqual([open.id]);
+    });
+
+    it('names the home first, then each other board a planned task goes on, once', () => {
+      const workflow = service.createWorkflow('home', {});
+      view.addViewTask(context, 'home', workflow.id, { title: 'Phone' });
+      const second = view.addViewTask(context, 'home', workflow.id, { title: 'Phone budgets' });
+      const third = view.addViewTask(context, 'home', workflow.id, { title: 'Phone sync' });
+      view.updatePlannedTask(context, 'home', workflow.id, second, { title: 'Phone budgets', projectId: 'mobile' });
+      view.updatePlannedTask(context, 'home', workflow.id, third, { title: 'Phone sync', projectId: 'mobile' });
+
+      const entry = view.listAllWorkflowSummaries(context).find((candidate) => candidate.summary.workflow.id === workflow.id)!;
+      expect(entry.projectIds).toEqual(['home', 'mobile']);
+      expect(entry.summary.taskCount).toBe(3);
+    });
+
+    it('skips a home whose database will not open, reports it, and still lists the rest', async () => {
+      const { workflowEngineReporter } = await import('../../src/main/workflows/workflow-report');
+      const report = vi.spyOn(workflowEngineReporter, 'report').mockImplementation(() => undefined);
+      const kept = service.createWorkflow('home', {});
+      harness.dbs.set('mobile', { prepare: () => { throw new Error('SQLITE_CORRUPT'); } });
+
+      expect(view.listAllWorkflowSummaries(context).map((entry) => entry.summary.workflow.id)).toEqual([kept.id]);
+      expect(report).toHaveBeenCalledWith(expect.any(Error), { tags: { stage: 'view_list_all' } });
+      report.mockRestore();
+    });
+
+    it('lists nothing for a project whose database file is gone, and still lists the rest', () => {
+      harness.dbs.delete('mobile');
+      const kept = service.createWorkflow('home', {});
+      expect(view.listAllWorkflowSummaries(context).map((entry) => entry.summary.workflow.id)).toEqual([kept.id]);
+    });
+  });
+
   it('pushes one coalesced change per workflow to the window', () => {
     vi.useFakeTimers();
     setWorkflowChangedWindow(() => context.mainWindow);

@@ -5,7 +5,7 @@
 // whole component tree in the store's import graph - and neither module
 // self-accepts, so a Fast Refresh anywhere in it would re-evaluate the store and
 // hand a second instance to a mounted tree (hmr-patterns Pattern E).
-import { boardWindowManager, commandWindowManager, knowledgeGraphWindowManager, monitorWindowManager } from '../window-manager/store/window-store';
+import { boardWindowManager, commandWindowManager, knowledgeGraphWindowManager, monitorWindowManager, workflowsWindowManager } from '../window-manager/store/window-store';
 import { isLayerMounted } from '../window-manager/store/layer-mount-registry';
 import { isWindowDormant } from '../window-manager/store/types';
 import { useSessionStore } from '../stores/session-store';
@@ -107,6 +107,7 @@ const TERMINAL_WINDOW_LAYERS = [
   commandWindowManager,
   monitorWindowManager,
   knowledgeGraphWindowManager,
+  workflowsWindowManager,
   boardWindowManager,
 ];
 

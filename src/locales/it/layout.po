@@ -233,6 +233,11 @@ msgstr "Porta in primo piano la finestra Grafo della conoscenza"
 msgid "Focus usage stats window"
 msgstr "Porta in primo piano la finestra Statistiche di utilizzo"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Focus workflows window"
+msgstr "Porta in primo piano la finestra Workflow"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
@@ -491,6 +496,17 @@ msgstr "Osserva un agente al lavoro e rispondi per guidarlo"
 #, fuzzy
 msgid "When you open a project"
 msgstr "Quando apri un progetto"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Workflows"
+msgstr "Workflow"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Workflows"
+msgstr "Workflow"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

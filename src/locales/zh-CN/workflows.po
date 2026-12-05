@@ -20,25 +20,28 @@ msgstr "「{taskTitle}」：{reason}"
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount} 个受阻"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "{doneCount} of {taskCount}"
-msgstr "{doneCount}/{taskCount}"
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "{count} workflows"
+msgstr "{count} 个工作流"
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{doneCount} of {taskCount} done"
 msgstr "已完成 {doneCount}/{taskCount}"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "{idleTasks} idle"
-msgstr "{idleTasks} 个空闲"
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
+msgid "{doneCount} of {taskCount} tasks done, {inProgressCount} working"
+msgstr "已完成 {doneCount}/{taskCount} 个任务，{inProgressCount} 个进行中"
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{inProgressCount} in progress"
 msgstr "{inProgressCount} 个进行中"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "{name}, {countText}"
-msgstr "{name}，{countText}"
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "{name}, workflow actions"
+msgstr "{name}，工作流操作"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -102,10 +105,21 @@ msgstr "{workflowTitle} 已完成。"
 msgid "#{displayId}: {reason}"
 msgstr "#{displayId}：{reason}"
 
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+#, fuzzy
+msgid "About the project"
+msgstr "关于项目"
+
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgctxt "task activity"
 msgid "Active"
 msgstr "活跃"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list section"
+msgid "Active"
+msgstr "进行中"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Add a task to this workflow"
@@ -118,22 +132,6 @@ msgstr "添加阻塞项"
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Add task"
 msgstr "添加任务"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Agent active"
-msgstr "智能体活动中"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Agent idle"
-msgstr "智能体空闲"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Agent idle, last message {lastMessageTime}"
-msgstr "智能体空闲，最后消息：{lastMessageTime}"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Agent paused"
-msgstr "智能体已暂停"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Another project"
@@ -165,6 +163,11 @@ msgstr "取消"
 msgid "Choose a workflow agent"
 msgstr "选择工作流智能体"
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Clear"
+msgstr "清除"
+
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 msgid "Close workflow panel"
 msgstr "关闭工作流面板"
@@ -186,11 +189,6 @@ msgstr "所在看板上的列"
 msgid "Columns on the {boardName} board"
 msgstr "{boardName} 看板上的列"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgctxt "workflow state"
-msgid "Complete"
-msgstr "已完成"
-
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Couldn't delete task"
 msgstr "无法删除任务"
@@ -199,18 +197,27 @@ msgstr "无法删除任务"
 msgid "Couldn't move task"
 msgstr "无法移动任务"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 msgid "Create your first workflow"
 msgstr "创建你的第一个工作流"
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Created"
+msgstr "创建时间"
+
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
-#: src/renderer/components/workflows/WorkflowHeader.tsx
 msgid "Delete"
 msgstr "删除"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Delete {workflowTitle}?"
 msgstr "删除 {workflowTitle}？"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Delete workflow"
+msgstr "删除工作流"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Deletes the agent conversation. Nothing else changes."
@@ -224,6 +231,12 @@ msgstr "关闭"
 msgctxt "column role"
 msgid "Done"
 msgstr "已完成"
+
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
+#, fuzzy
+msgctxt "workflow state"
+msgid "Draft"
+msgstr "草稿"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Drag to resize"
@@ -245,6 +258,7 @@ msgstr "每条路线都从 {name} 开始"
 msgid "Failed to load the workflows"
 msgstr "加载工作流失败"
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Find a task"
@@ -253,6 +267,18 @@ msgstr "查找任务"
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Find in terminal"
 msgstr "在终端中查找"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list section"
+msgid "Finished"
+msgstr "已完成"
+
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
+#, fuzzy
+msgctxt "workflow state"
+msgid "Finished"
+msgstr "已完成"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Fit every card in view"
@@ -306,7 +332,7 @@ msgstr "其看板"
 msgid "its column"
 msgstr "其所在列"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Linked tasks that run through your board on their own."
 msgstr "在看板上自动运行的关联任务。"
 
@@ -322,7 +348,12 @@ msgstr "让此任务等待另一个任务"
 msgid "Moved selected node {direction, select, left {left} right {right} up {up} down {down} other {}}. New position, x: {x}, y: {y}"
 msgstr "{direction, select, left {已将所选节点向左移动。新位置，x：{x}，y：{y}} right {已将所选节点向右移动。新位置，x：{x}，y：{y}} up {已将所选节点向上移动。新位置，x：{x}，y：{y}} down {已将所选节点向下移动。新位置，x：{x}，y：{y}} other {已移动所选节点。新位置，x：{x}，y：{y}}}"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Name"
+msgstr "名称"
+
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 msgid "New workflow"
 msgstr "新建工作流"
 
@@ -347,26 +378,18 @@ msgstr "没有匹配的任务。"
 msgid "No tasks yet."
 msgstr "暂无任务。"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-msgid "No workflow to start"
-msgstr "没有可启动的工作流"
-
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "No workflows"
 msgstr "暂无工作流"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgctxt "workflow state"
-msgid "Not started"
-msgstr "未开始"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Nothing planned yet"
 msgstr "尚未规划任何任务"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Off skips this column."
-msgstr ""
+msgstr "关闭则跳过此列。"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Open on {otherBoardName}"
@@ -392,7 +415,7 @@ msgstr "打开主窗口以查看工作流。"
 msgid "Open workflow"
 msgstr "打开工作流"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Or right-click a task and choose New workflow."
 msgstr "或右键单击任务，然后选择「新建工作流」。"
 
@@ -400,18 +423,15 @@ msgstr "或右键单击任务，然后选择「新建工作流」。"
 msgid "Pause session"
 msgstr "暂停会话"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
 msgctxt "workflow state"
 msgid "Paused"
 msgstr "已暂停"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Paused {pausedTime}"
-msgstr "暂停时间：{pausedTime}"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Paused: {boards} is on a removed host"
-msgstr "已暂停：{boards} 位于已移除的主机上"
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+#, fuzzy
+msgid "Pick a project"
+msgstr "选择项目"
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 msgid "Press enter or space to select a node. Press escape to cancel."
@@ -424,6 +444,16 @@ msgstr "按 Enter 或空格选择节点，然后可用方向键移动节点，�
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Press Start and the tasks run automatically in order until complete."
 msgstr "按「启动」后，任务将按顺序自动运行，直至完成。"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Progress"
+msgstr "进度"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "项目"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Put moved cards back in the automatic layout"
@@ -476,10 +506,6 @@ msgstr "恢复"
 msgid "Resume session"
 msgstr "恢复会话"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-msgid "Resume workflow"
-msgstr "恢复工作流"
-
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Resuming agent..."
 msgstr "正在恢复智能体..."
@@ -499,16 +525,17 @@ msgid "Route step refused"
 msgstr "无法更改路线步骤"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgctxt "workflow route column"
 msgid "Run"
-msgstr ""
+msgstr "运行"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Run order"
 msgstr "运行顺序"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
 msgctxt "workflow state"
 msgid "Running"
 msgstr "运行中"
@@ -520,6 +547,11 @@ msgstr "运行中。暂停工作流"
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Save"
 msgstr "保存"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Search workflows"
+msgstr "搜索工作流"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Show the workflow agent"
@@ -554,12 +586,7 @@ msgstr "启动"
 msgid "Start {workflowTitle}?"
 msgstr "启动 {workflowTitle}？"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-msgid "Start this workflow"
-msgstr "启动此工作流"
-
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
-#: src/renderer/components/workflows/WorkflowHeader.tsx
 msgid "Start workflow"
 msgstr "启动工作流"
 
@@ -571,9 +598,20 @@ msgstr "正在启动智能体..."
 msgid "Starting the workflow agent..."
 msgstr "正在启动工作流智能体..."
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list column"
+msgid "State"
+msgstr "状态"
+
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Take this task out of the workflow"
 msgstr "将此任务移出工作流"
+
+#: src/renderer/components/workflows/useWorkflowsDetailOwnership.ts
+#, fuzzy
+msgid "Task"
+msgstr "任务"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Task {sourceTaskLabel} moves to Done."
@@ -598,6 +636,11 @@ msgstr "无法恢复之前的对话，因此智能体开始了新的对话。"
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "The workflow agent has not seen this plan"
 msgstr "工作流智能体尚未查看此计划"
+
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+#, fuzzy
+msgid "The workflow agent starts in this project. Tasks it creates can span multiple projects."
+msgstr "工作流代理在此项目中启动。它创建的任务可跨多个项目。"
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 msgid "The workflow this task is in could not be loaded."
@@ -629,13 +672,15 @@ msgid "View conversation"
 msgstr "查看对话"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgctxt "workflow route column"
 msgid "Wait"
-msgstr ""
+msgstr "等待"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Wait in {columnName}"
-msgstr ""
+msgstr "在 {columnName} 中等待"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Waiting for a free agent slot..."
@@ -646,12 +691,18 @@ msgid "Waiting for you"
 msgstr "等待你处理"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "When its agent is done, the card waits for you."
-msgstr ""
+msgstr "其代理完成后，卡片将等待你处理。"
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 msgid "Workflow"
 msgstr "工作流"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Workflow actions"
+msgstr "工作流操作"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Workflow agent"
@@ -674,7 +725,8 @@ msgstr "工作流智能体正在运行"
 msgid "Workflow name"
 msgstr "工作流名称"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Workflows"
 msgstr "工作流"
 

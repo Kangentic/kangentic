@@ -380,6 +380,7 @@ export function AppLayout() {
   });
   useKeybinding('stats.toggle', () => (statsPopOut.isOpen ? statsPopOut.focus() : useUsageDashboardStore.getState().toggle()));
   useKeybinding('monitor.toggle', () => (monitorPopOut.isOpen ? monitorPopOut.focus() : useMonitorStore.getState().toggle()));
+  useKeybinding('view.toggleWorkflows', () => (workflowsPopOut.isOpen ? workflowsPopOut.focus() : useWorkflowsPageStore.getState().toggleFromRail()));
   useKeybinding('knowledgeGraph.toggle', () => (
     knowledgeGraphPopOut.isOpen
       ? knowledgeGraphPopOut.focus()

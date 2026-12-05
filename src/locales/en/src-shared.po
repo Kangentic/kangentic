@@ -777,8 +777,8 @@ msgid "Open the previous project in sidebar order."
 msgstr "Open the previous project in sidebar order."
 
 #: src/shared/keybindings.ts
-msgid "Open the Workflows view; pressed there, return to the view you came from."
-msgstr "Open the Workflows view; pressed there, return to the view you came from."
+msgid "Open the Workflows page; pressed there, go to its list."
+msgstr "Open the Workflows page; pressed there, go to its list."
 
 #: src/shared/keybindings.ts
 msgid "Open workflows"
@@ -1351,6 +1351,10 @@ msgstr "with a message"
 #: src/shared/background-call-jobs.ts
 msgid "Workflow steps"
 msgstr "Workflow steps"
+
+#: src/shared/pop-out.ts
+msgid "Workflows"
+msgstr "Workflows"
 
 #: src/shared/task-template-vars.ts
 msgid "Worktree directory path (empty if the task has none)."

@@ -18,16 +18,19 @@ msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel} wartet bereits auf {blockerLabel}."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
-msgstr ""
+msgstr "{columnName} steht in skip und kann daher nicht zugleich in wait stehen. Entfernen Sie die Spalte aus einer der Listen."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
-msgstr ""
+msgstr "{columnName} liegt nicht auf der Route von {label}, die von {routeFirst} bis {routeLast} reicht."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
-msgstr ""
+msgstr "{columnName} läuft im Planmodus, daher ist ein Wait dort eine manuelle Planfreigabe. Übergeben Sie planApproval „manual“ oder entfernen Sie {columnName} aus wait."
 
 #: src/shared/workflow-waiting.ts
 #, fuzzy
@@ -469,8 +472,9 @@ msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Fokussiert die Board-Suche oder öffnet die Schnellsuche, wenn das Board nicht angezeigt wird."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
-msgstr ""
+msgstr "Folgt auf {columnName}. Eine Aufgabe hat nur eine Planfreigabe."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -556,8 +560,9 @@ msgid "Interrupt (cancel)"
 msgstr "Unterbrechen (abbrechen)"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "It has passed {columnName}, so it can no longer change."
-msgstr ""
+msgstr "{columnName} wurde bereits durchlaufen, daher ist keine Änderung mehr möglich."
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -588,8 +593,9 @@ msgid "Jump to the previous change in the diff. Before a file's first change, co
 msgstr "Springt zur vorherigen Änderung im Diff. Vor der ersten Änderung einer Datei geht es in der vorherigen Datei weiter."
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "Kangentic approves the plan, and the card moves on."
-msgstr ""
+msgstr "Kangentic genehmigt den Plan, und die Karte wird weiterverschoben."
 
 #: src/shared/plan-approval.ts
 #, fuzzy
@@ -860,12 +866,14 @@ msgid "One per line, as Name: Value."
 msgstr "Einer pro Zeile, als Name: Wert."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a column between {firstName} and {doneName} can be in wait."
-msgstr ""
+msgstr "Nur eine Spalte zwischen {firstName} und {doneName} kann in wait stehen."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a person moves a card out of {columnName}."
-msgstr ""
+msgstr "Nur eine Person kann eine Karte aus {columnName} verschieben."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -955,8 +963,8 @@ msgstr "Vorheriges Projekt in der Reihenfolge der Seitenleiste öffnen."
 
 #: src/shared/keybindings.ts
 #, fuzzy
-msgid "Open the Workflows view; pressed there, return to the view you came from."
-msgstr "Workflows-Ansicht öffnen; dort gedrückt, zur vorherigen Ansicht zurückkehren."
+msgid "Open the Workflows page; pressed there, go to its list."
+msgstr "Workflows-Seite öffnen; dort gedrückt, zur zugehörigen Liste wechseln."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1614,8 +1622,9 @@ msgid "Turkish"
 msgstr "Türkisch"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
-msgstr ""
+msgstr "Aktivieren Sie Run für {columnName}, um dort zu warten."
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -1669,6 +1678,11 @@ msgstr "mit einer Nachricht"
 msgid "Workflow steps"
 msgstr "Workflow-Schritte"
 
+#: src/shared/pop-out.ts
+#, fuzzy
+msgid "Workflows"
+msgstr "Workflows"
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
@@ -1695,8 +1709,9 @@ msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "Markierten Beschreibungstext als kursiven Markdown-Text formatieren. Fest."
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "You approve the plan. Approving moves the card on."
-msgstr ""
+msgstr "Du genehmigst den Plan. Mit der Genehmigung wird die Karte weiterverschoben."
 
 #: src/shared/relay.ts
 #, fuzzy

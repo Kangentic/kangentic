@@ -338,6 +338,21 @@ msgstr "{processCount, plural, one {{taskCount, plural, one {# feladat} other {#
 msgid "{seconds}s"
 msgstr "{seconds} mp"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount, plural, one {# project} other {# projects}}"
+msgstr "{selectedCount, plural, one {# projekt} other {# projekt}}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount} of {selectableCount}"
+msgstr "{selectedCount}/{selectableCount}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount} of {selectableCount} shown"
+msgstr "{selectedCount}/{selectableCount} látható"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "{sessionIdShort} exited with code {exitCode}."
@@ -412,6 +427,11 @@ msgstr "{worktreeCount, plural, one {# worktree közül {failedCount} nem távol
 #, fuzzy
 msgid "#{displayId} stays in To Do. {reason}"
 msgstr "#{displayId} a Teendők oszlopban marad. {reason}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "1 project"
+msgstr "1 projekt"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -499,10 +519,20 @@ msgstr "Az ügynök elindult"
 msgid "Agents pause during a restart and resume after."
 msgstr "Az ügynökök az újraindítás alatt szünetelnek, utána folytatják a munkát."
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "All"
+msgstr "Összes"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "Minden fiók elérte a korlátját"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "All projects"
+msgstr "Összes projekt"
 
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
@@ -736,8 +766,9 @@ msgid "Couldn't change the route"
 msgstr "Nem sikerült módosítani az útvonalat"
 
 #: src/renderer/stores/workflow-store.ts
+#, fuzzy
 msgid "Couldn't change where the task waits"
-msgstr ""
+msgstr "Nem sikerült módosítani, hol várakozzon a feladat"
 
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
@@ -1148,6 +1179,11 @@ msgstr "A fájlkeresés nem érhető el."
 msgid "Filter"
 msgstr "Szűrés"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Find a project"
+msgstr "Projekt keresése"
+
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Float this window out of the tiled layout"
@@ -1248,6 +1284,11 @@ msgstr "Ugrás az elejére"
 #, fuzzy
 msgid "just now"
 msgstr "épp most"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Just the open project"
+msgstr "Csak a megnyitott projekt"
 
 #: src/renderer/hooks/useAddProject.ts
 #, fuzzy
@@ -1465,6 +1506,11 @@ msgstr "Nem érhető el mikrofon."
 msgid "No project is currently open"
 msgstr "Jelenleg nincs megnyitott projekt"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "No project matches that."
+msgstr "Nincs ilyen projekt."
+
 #: src/renderer/hooks/useCommandBar.ts
 #, fuzzy
 msgid "No project open"
@@ -1480,6 +1526,11 @@ msgstr "Nincs megadva ok."
 msgctxt "an account with no plan the agent can use"
 msgid "No subscription"
 msgstr "Nincs előfizetés"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "None"
+msgstr "Nincs"
 
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
@@ -1642,6 +1693,11 @@ msgstr "Projekt áthelyezve"
 #, fuzzy
 msgid "Project not available"
 msgstr "A projekt nem érhető el"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "Projektek"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
