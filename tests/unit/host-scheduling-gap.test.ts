@@ -4,8 +4,9 @@
  * were never set, every timed-out read would read `unknown` and report as
  * before, with nothing failing. These pin the delegation and that default.
  */
-import { afterEach, describe, expect, it } from 'vitest';
-import { hostSchedulingGap, setHostSchedulingGapSource, type HostSchedulingGapMark } from '../../src/main/pty/host/host-scheduling-gap';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hostSchedulingGap, setHostSchedulingGapSource, settledHostGapSince, type HostSchedulingGap, type HostSchedulingGapMark } from '../../src/main/pty/host/host-scheduling-gap';
+import { HOST_STDERR_SETTLE_MS } from '../../src/main/pty/host/pty-host-request-errors';
 
 describe('hostSchedulingGap', () => {
   afterEach(() => {
@@ -38,5 +39,65 @@ describe('hostSchedulingGap', () => {
     setHostSchedulingGapSource({ mark: () => ({ tail: {}, seen: 0 }), since: () => 'yes' });
 
     expect(hostSchedulingGap.since(mark)).toBe('unknown');
+  });
+});
+
+describe('settledHostGapSince', () => {
+  const tail = {};
+
+  afterEach(() => {
+    setHostSchedulingGapSource(null);
+    vi.useRealTimers();
+  });
+
+  it('answers yes at once, with no timer set', async () => {
+    vi.useFakeTimers();
+    setHostSchedulingGapSource({ mark: () => ({ tail, seen: 0 }), since: () => 'yes' });
+
+    const answer = settledHostGapSince(hostSchedulingGap.mark());
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await answer).toBe('yes');
+  });
+
+  it('asks again after the settle when the first answer is no, and takes the later answer', async () => {
+    vi.useFakeTimers();
+    let current: HostSchedulingGap = 'no';
+    setHostSchedulingGapSource({ mark: () => ({ tail, seen: 0 }), since: () => current });
+    let answered: HostSchedulingGap | null = null;
+
+    const pending = settledHostGapSince(hostSchedulingGap.mark()).then((answer) => { answered = answer; });
+    expect(vi.getTimerCount()).toBe(1);
+
+    // The host writes its line once it runs again, just after the work ended.
+    current = 'yes';
+    await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS - 1);
+    expect(answered).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    await pending;
+
+    expect(answered).toBe('yes');
+  });
+
+  it('stays no when no line arrives within the settle', async () => {
+    vi.useFakeTimers();
+    setHostSchedulingGapSource({ mark: () => ({ tail, seen: 0 }), since: () => 'no' });
+
+    const pending = settledHostGapSince(hostSchedulingGap.mark());
+    await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+
+    expect(await pending).toBe('no');
+  });
+
+  it('answers unknown at once, with no timer, for no mark and for a mark taken with no host stderr', async () => {
+    vi.useFakeTimers();
+    setHostSchedulingGapSource({ mark: () => ({ tail, seen: 0 }), since: () => 'yes' });
+
+    const noMark = settledHostGapSince(null);
+    const noTail = settledHostGapSince({ tail: null, seen: 0 });
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await noMark).toBe('unknown');
+    expect(await noTail).toBe('unknown');
   });
 });
