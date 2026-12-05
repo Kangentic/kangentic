@@ -70,8 +70,8 @@ msgid "{label} is in {workflowTitle}, which is paused. Resume it to move its tas
 msgstr "{label} 位於已暫停的 {workflowTitle} 中。請繼續該工作流程，才能移動其任務。"
 
 #: src/shared/workflow-refusals.ts
-msgid "{label} is in {workflowTitle}. Remove it from the workflow to move it to To Do."
-msgstr "{label} 位於 {workflowTitle} 中。請將它從工作流程移除，才能移至「待辦」。"
+msgid "{label} is in {workflowTitle}. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo."
+msgstr ""
 
 #: src/shared/workflow-refusals.ts
 msgid "{label} is locked while {workflowTitle} runs."
@@ -795,6 +795,10 @@ msgstr "貼上為純文字"
 #: src/shared/keybindings.ts
 msgid "Paste text or an image into the terminal (Ctrl+Shift+V also pastes)."
 msgstr "將文字或影像貼到終端機（Ctrl+Shift+V 也可貼上）。"
+
+#: src/shared/workflow-refusals.ts
+msgid "Pause the workflow to move tasks."
+msgstr ""
 
 #: src/shared/workflow-waiting.ts
 msgctxt "workflow state"

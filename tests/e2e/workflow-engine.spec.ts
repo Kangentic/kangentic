@@ -341,7 +341,7 @@ test.describe('Workflow engine', () => {
     };
 
     // A task waiting on another stays locked: only the engine starts it.
-    expect(await attempt(waiting, 'Executing')).toMatch(/is locked while Engine .* runs\./);
+    expect(await attempt(waiting, 'Executing')).toBe('Pause the workflow to move tasks.');
     expect(await columnOf(workflow, waiting)).toBe('To Do');
 
     // The running one's turn ends on a reply the step reads as not done, so

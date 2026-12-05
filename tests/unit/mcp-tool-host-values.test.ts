@@ -79,7 +79,7 @@ const NO_PATH: Record<string, readonly string[]> = {
   'workflows, by id and title': [
     'kangentic_list_workflows', 'kangentic_get_workflow', 'kangentic_save_workflow', 'kangentic_start_workflow', 'kangentic_pause_workflow',
     'kangentic_resume_workflow', 'kangentic_delete_workflow', 'kangentic_add_workflow_task', 'kangentic_remove_from_workflow',
-    'kangentic_link_workflow_tasks', 'kangentic_unlink_workflow_tasks',
+    'kangentic_link_workflow_tasks', 'kangentic_unlink_workflow_tasks', 'kangentic_send_workflow_task_to_todo',
   ],
   'counts and spans of time': ['kangentic_get_task_stats', 'kangentic_get_usage_stats', 'kangentic_get_activity_intervals'],
   'commits and files by their repository paths, which name the same thing on both machines': ['kangentic_get_task_report'],

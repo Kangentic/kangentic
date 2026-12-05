@@ -271,9 +271,29 @@ export function registerWorkflowTools(
   );
 
   server.registerTool(
+    'kangentic_send_workflow_task_to_todo',
+    {
+      description: 'Send a started task of a paused workflow back to To Do, keeping its links. Its agent\'s session ends and its worktree is removed, as a move to To Do does, and it starts again once every task it waits for is in Done and the workflow runs. Refused while the workflow runs: pause it first with kangentic_pause_workflow. The reply names what it still waits for.',
+      inputSchema: z.object({
+        workflow: z.string().describe(WORKFLOW_DESCRIPTION),
+        task: z.string().describe(TASK_SELECTOR_DESCRIPTION),
+        taskProject: z.string().optional().describe(TASK_PROJECT_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ workflow, task, taskProject, project }) => withProject(resolver, project, (ctx) => callHandler(
+      'send_workflow_task_to_todo',
+      { workflow, task, taskProject: taskProject ?? null },
+      ctx,
+      'Failed to send the task back to To Do',
+    )),
+  );
+
+  server.registerTool(
     'kangentic_remove_from_workflow',
     {
-      description: 'Take a task out of its workflow. It stays where it is, as an ordinary task, and its links are removed. A task in Done stays with its workflow.',
+      description: 'Take a task out of its workflow. It stays where it is, as an ordinary task, and its links are removed, so a task in To Do that waited only on it no longer waits; the reply names those. To send a task back to To Do and keep its links, use kangentic_send_workflow_task_to_todo instead. A task in Done stays with its workflow.',
       inputSchema: z.object({
         workflow: z.string().describe(WORKFLOW_DESCRIPTION),
         task: z.string().describe(TASK_SELECTOR_DESCRIPTION),

@@ -5,6 +5,7 @@ import type {
   WorkflowDraft,
   WorkflowDraftLink,
   WorkflowDraftTask,
+  WorkflowReopenedTask,
   WorkflowState,
   WorkflowSupersession,
 } from '../../../shared/types';
@@ -39,6 +40,7 @@ interface WorkflowRow {
   started_at: string | null;
   finished_at: string | null;
   paused_at?: string | null;
+  reopened_tasks?: string | null;
   agent_name: string | null;
   agent_session_id: string | null;
   agent_cwd?: string | null;
@@ -234,13 +236,29 @@ export class WorkflowRepository {
     ).run(new Date().toISOString(), id);
   }
 
-  /** Done stamps `finished_at`; paused stamps `paused_at`, which any other state clears. */
-  setState(id: string, state: Exclude<WorkflowState, 'draft'>): void {
+  /**
+   * Done stamps `finished_at`; paused stamps `paused_at`, which any other state
+   * clears. `reopened_tasks` is set by a reopen's pause (`reopenedTasks`) and
+   * cleared by every other state change, so a manual Resume and a completion
+   * both end the wait, and a pause by hand never starts one.
+   */
+  setState(id: string, state: Exclude<WorkflowState, 'draft'>, reopenedTasks: WorkflowReopenedTask[] | null = null): void {
     const now = new Date().toISOString();
     const finishedAt = state === 'done' ? now : null;
     const pausedAt = state === 'paused' ? now : null;
-    this.db.prepare('UPDATE workflows SET state = ?, finished_at = ?, paused_at = ?, revision = revision + 1 WHERE id = ?')
-      .run(state, finishedAt, pausedAt, id);
+    const reopened = state === 'paused' && reopenedTasks && reopenedTasks.length > 0 ? JSON.stringify(reopenedTasks) : null;
+    this.db.prepare('UPDATE workflows SET state = ?, finished_at = ?, paused_at = ?, reopened_tasks = ?, revision = revision + 1 WHERE id = ?')
+      .run(state, finishedAt, pausedAt, reopened, id);
+  }
+
+  /**
+   * Replace a reopen-paused workflow's list of reopened tasks; null or empty
+   * clears it, which leaves the pause standing as a manual one. Changes no plan,
+   * so the revision stays.
+   */
+  setReopenedTasks(id: string, reopenedTasks: WorkflowReopenedTask[] | null): void {
+    const value = reopenedTasks && reopenedTasks.length > 0 ? JSON.stringify(reopenedTasks) : null;
+    this.db.prepare('UPDATE workflows SET reopened_tasks = ? WHERE id = ?').run(value, id);
   }
 
   /** Any change to a started workflow's tasks, links or routes. */
@@ -368,6 +386,8 @@ function mapRow(row: WorkflowRow): Workflow {
     started_at: row.started_at,
     finished_at: row.finished_at,
     paused_at: row.paused_at ?? null,
+    // Only a paused workflow waits on its reopened tasks.
+    reopened_tasks: WORKFLOW_STATES.has(row.state) && row.state === 'paused' ? parseReopenedTasks(row.reopened_tasks) : null,
     agent_name: row.agent_name ?? null,
     agent_session_id: row.agent_session_id ?? null,
     agent_cwd: row.agent_cwd ?? null,
@@ -376,6 +396,27 @@ function mapRow(row: WorkflowRow): Workflow {
     // Narrowed: anything this build does not know follows the columns.
     plan_approval: isPlanApproval(row.plan_approval) ? row.plan_approval : null,
   };
+}
+
+/** A stored list of reopened tasks; a malformed entry is dropped, and none reads as null. */
+function parseReopenedTasks(raw: string | null | undefined): WorkflowReopenedTask[] | null {
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // report-ok: malformed JSON in a column only Kangentic writes reads as no reopen, which leaves a manual pause.
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const entries = parsed.flatMap((value): WorkflowReopenedTask[] => {
+    if (typeof value !== 'object' || value === null) return [];
+    const entry = value as Record<string, unknown>;
+    return typeof entry.taskId === 'string' && typeof entry.reopenedAt === 'string'
+      ? [{ taskId: entry.taskId, reopenedAt: entry.reopenedAt }]
+      : [];
+  });
+  return entries.length > 0 ? entries : null;
 }
 
 /** A stored list of project ids; anything malformed reads as none. */

@@ -309,6 +309,14 @@ msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are
 msgstr "{taskCount, plural, one {# task is back on the board.} other {# tasks are back on the board.}}"
 
 #: src/renderer/App.tsx
+msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
+msgstr "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
+
+#: src/renderer/App.tsx
+msgid "{taskCount, plural, one {Task {taskLabels} was moved to Done.} other {Tasks {taskLabels} were moved to Done.}}"
+msgstr "{taskCount, plural, one {Task {taskLabels} was moved to Done.} other {Tasks {taskLabels} were moved to Done.}}"
+
+#: src/renderer/App.tsx
 msgid "{taskCount, plural, one {The task of \"{workflowTitle}\" is in Done.} other {All # tasks of \"{workflowTitle}\" are in Done.}}"
 msgstr "{taskCount, plural, one {The task of \"{workflowTitle}\" is in Done.} other {All # tasks of \"{workflowTitle}\" are in Done.}}"
 
@@ -1736,9 +1744,17 @@ msgstr "Workflow complete"
 msgid "Workflow complete: {workflowTitle}"
 msgstr "Workflow complete: {workflowTitle}"
 
+#: src/renderer/App.tsx
+msgid "Workflow paused"
+msgstr "Workflow paused"
+
+#: src/renderer/App.tsx
+msgid "Workflow resumed"
+msgstr "Workflow resumed"
+
 #: src/renderer/utils/workflow-refusal.ts
-msgid "Workflow controls this task"
-msgstr "Workflow controls this task"
+msgid "Workflow running"
+msgstr "Workflow running"
 
 #: src/renderer/App.tsx
 msgid "Workflow stalled"

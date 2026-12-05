@@ -2534,6 +2534,13 @@ function migrateWorkflows(db: Database.Database): void {
   if (!workflowColumnNames.has('paused_at')) {
     db.exec('ALTER TABLE workflows ADD COLUMN paused_at TEXT DEFAULT NULL');
   }
+  // The tasks a person reopened out of Done, which paused the workflow, and when
+  // (#1334): a JSON array of `{ taskId, reopenedAt }`. The workflow resumes once
+  // each is back in Done after its time. NULL for a pause that was no reopen's;
+  // cleared by any state change but to paused.
+  if (!workflowColumnNames.has('reopened_tasks')) {
+    db.exec('ALTER TABLE workflows ADD COLUMN reopened_tasks TEXT DEFAULT NULL');
+  }
 
   // Legacy: the whole-workflow plan approval older versions picked. Nothing
   // writes it now; `adoptLegacyPlanApproval` copies a value left here onto the

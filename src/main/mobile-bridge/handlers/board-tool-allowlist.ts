@@ -120,7 +120,9 @@ export const MOBILE_EXCLUDED_BOARD_TOOLS: ReadonlySet<string> = new Set([
   // or resumes one (classified in the protocol tuples); everything else stays
   // on the desktop. Planning one (save, add task, link, unlink, routes,
   // remove, the project access its agent asks for) is the workflow agent's
-  // job beside the canvas, where the plan can be seen whole. Start is the
+  // job beside the canvas, where the plan can be seen whole. A phone sends a
+  // paused workflow's card back to To Do by dragging it (`move-task`), so the
+  // send-back tool stays off too. Start is the
   // plan's approval, made where the plan is on screen, and delete cannot be
   // undone: both stay with the desktop's Workflows view and its confirms.
   'save_workflow',
@@ -130,6 +132,7 @@ export const MOBILE_EXCLUDED_BOARD_TOOLS: ReadonlySet<string> = new Set([
   'unlink_workflow_tasks',
   'set_task_route',
   'remove_from_workflow',
+  'send_workflow_task_to_todo',
   'request_project_access',
   'delete_workflow',
 ]);

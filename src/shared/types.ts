@@ -7265,6 +7265,12 @@ export interface Workflow {
   finished_at: string | null;
   /** When it was last paused, while it is paused (the picker's "Paused yesterday 18:20"); null otherwise. */
   paused_at: string | null;
+  /**
+   * The done tasks a person reopened, which paused it (#1334), each with when.
+   * It resumes on its own once every one still in it is back in Done after its
+   * time. Null for a pause that was no reopen's, and whenever it is not paused.
+   */
+  reopened_tasks: WorkflowReopenedTask[] | null;
   /** The agent that last ran as the workflow's agent; null until it first starts. Set with a
    *  null `agent_session_id`, it names an agent whose conversation cannot be resumed, so the
    *  next start is a new conversation from the saved plan. */
@@ -7293,6 +7299,25 @@ export interface Workflow {
    * read it between the task's own value and its plan columns.
    */
   plan_approval: PlanApproval | null;
+}
+
+/** A done task a person moved out of Done, which paused its workflow, and when (UTC ISO). */
+export interface WorkflowReopenedTask {
+  taskId: string;
+  reopenedAt: string;
+}
+
+/**
+ * Pushed when a reopen pauses a workflow, or its reopened tasks being back in
+ * Done resume it (#1334), for the "Workflow paused" and "Workflow resumed" toasts.
+ */
+export interface WorkflowReopenNoticeEvent {
+  /** The workflow's home project. */
+  projectId: string;
+  workflowId: string;
+  kind: 'paused' | 'resumed';
+  /** The reopened tasks the notice names ("Task #15"). */
+  taskDisplayIds: number[];
 }
 
 /** A workflow task whose agent its workflow's Pause or Resume could not stop or bring back. */
@@ -10085,6 +10110,8 @@ export interface ElectronAPI {
     onWorkflowCompleted: (callback: (event: WorkflowCompletedEvent) => void) => () => void;
     /** A running workflow stalled on a task (`WorkflowStalledEvent`). */
     onWorkflowStalled: (callback: (event: WorkflowStalledEvent) => void) => () => void;
+    /** A reopen paused a workflow, or its reopened tasks being back in Done resumed it (`WorkflowReopenNoticeEvent`). */
+    onWorkflowReopenNotice: (callback: (event: WorkflowReopenNoticeEvent) => void) => () => void;
     onSpawnProgress: (callback: (taskId: string, label: string | null) => void) => () => void;
     /**
      * Queryable snapshot of in-flight spawn-progress labels (keyed by taskId).

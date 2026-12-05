@@ -162,7 +162,7 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
         },
       } : undefined}
       onToggleAutomations={offersAutomationsSwitch(task, workflow !== null) ? () => { void toggleTaskAutomations(task, viewTask.projectId); } : undefined}
-      moveRefusal={(laneId) => boardMoveRefusal(workflow, task, swimlanes.find((lane) => lane.id === laneId), stopped)}
+      moveRefusal={(laneId) => boardMoveRefusal(workflow, task, swimlanes.find((lane) => lane.id === laneId), stopped, laneRole)}
       // Every card here is in a started workflow, so Backlog and Archive are refused.
       sendAwayRefusal={sendAwayRefusal(workflow, task, stopped) ?? t`Remove #${displayId} from its workflow first.`}
       onEdit={() => openHere(true)}

@@ -17,6 +17,7 @@ import type {
   WorkflowDraftTask,
   WorkflowFinishedTakeIn,
   WorkflowPauseReport,
+  WorkflowReopenedTask,
   WorkflowResumeReport,
   WorkflowTaskRunSettings,
 } from '../../shared/types';
@@ -1143,17 +1144,24 @@ export async function pauseWorkflow(
   homeProjectId: string,
   workflowId: string,
   source: string,
-  options: { callerSessionId?: string | null } = {},
+  options: { callerSessionId?: string | null; reopenedTasks?: WorkflowReopenedTask[] } = {},
 ): Promise<{ workflow: Workflow; callerPausesAfterTurn: boolean } & WorkflowPauseReport> {
   const workflow = requireWorkflow(homeProjectId, workflowId);
   if (workflow.state !== 'running') throw new WorkflowRequestError(`"${workflow.title}" is ${describeState(workflow)}, so there is nothing to pause.`);
-  new WorkflowRepository(getProjectDb(homeProjectId)).setState(workflowId, 'paused');
+  // A reopen's pause stores its tasks in the same write as the state, so two
+  // reopens racing each other cannot both pause, and the wait is never missing
+  // from a paused row (`pauseForReopen`).
+  const reopenedTasks = options.reopenedTasks ?? [];
+  new WorkflowRepository(getProjectDb(homeProjectId)).setState(workflowId, 'paused', reopenedTasks);
+  // The reopened tasks are the person's: their agents come back with the move
+  // out of Done, so the pause leaves them alone.
+  const exceptTaskIds = new Set(reopenedTasks.map((entry) => entry.taskId));
   // Before the sessions suspend: a pending nudge must not land on a paused workflow.
   cancelWorkflowRecovery(workflowId);
   // The header flips to Resume at once; the sessions suspend after.
   notifyWorkflowChanged(homeProjectId, workflowId);
   announceWorkflowBoards(context, homeProjectId, workflowId);
-  const members = workflowTasks(context, homeProjectId, workflowId);
+  const members = workflowTasks(context, homeProjectId, workflowId).filter(({ task }) => !exceptTaskIds.has(task.id));
   // A turn that ended just before the Pause may still be running its column's
   // rows (a Condition check, a Move to column) or a step check: stop them, so
   // no row moves a card on and starts the next column's agent.
@@ -1732,18 +1740,69 @@ export function addWorkflowTask(
   return created;
 }
 
-/** Take a task out of its workflow: it stays where it is, as an ordinary task, its links removed. */
+/** A To Do task a removal's links held: its display number, and what it still waits for. */
+export interface RemovalDependent {
+  displayId: number;
+  /** The display numbers of its other blockers not yet in Done; empty when the removal freed it. */
+  stillWaitsFor: number[];
+}
+
+/** What a removal did: the task, and the To Do tasks that waited on it. */
+export interface WorkflowRemoval {
+  task: Task;
+  /** Waited only on the removed task: nothing holds them now. */
+  freed: RemovalDependent[];
+  /** Waited on the removed task and on others still out of Done. */
+  stillWaiting: RemovalDependent[];
+}
+
+/**
+ * The To Do tasks that wait on `taskId`, read before its links go, so the
+ * reply can say which of them nothing holds any more. Display numbers only,
+ * read off the workflow's own tasks: a dependent on an unread board is left out.
+ */
+function dependentsOfRemoval(context: IpcContext, homeProjectId: string, workflowId: string, taskId: string): Pick<WorkflowRemoval, 'freed' | 'stillWaiting'> {
+  const links = new TaskLinkRepository(getProjectDb(homeProjectId)).listForWorkflow(workflowId);
+  const members = new Map(workflowTasks(context, homeProjectId, workflowId).map((entry) => [entry.task.id, entry]));
+  const placeById = (id: string): 'todo' | 'working' | 'done' | null => {
+    const member = members.get(id);
+    return member ? placeOf({ ...member, lanes: safeLanes(member.projectId) }) : null;
+  };
+  const freed: RemovalDependent[] = [];
+  const stillWaiting: RemovalDependent[] = [];
+  for (const link of links) {
+    if (link.blocker_task_id !== taskId) continue;
+    const dependent = members.get(link.blocked_task_id);
+    if (!dependent || placeById(dependent.task.id) !== 'todo') continue;
+    const others = links
+      .filter((other) => other.blocked_task_id === dependent.task.id && other.blocker_task_id !== taskId)
+      .map((other) => members.get(other.blocker_task_id))
+      .filter((blocker): blocker is NonNullable<typeof blocker> => blocker !== undefined && placeById(blocker.task.id) !== 'done')
+      .map((blocker) => blocker.task.display_id)
+      .sort((left, right) => left - right);
+    (others.length === 0 ? freed : stillWaiting).push({ displayId: dependent.task.display_id, stillWaitsFor: others });
+  }
+  const byNumber = (left: RemovalDependent, right: RemovalDependent): number => left.displayId - right.displayId;
+  return { freed: freed.sort(byNumber), stillWaiting: stillWaiting.sort(byNumber) };
+}
+
+/**
+ * Take a task out of its workflow: it stays where it is, as an ordinary task,
+ * its links removed. Says which of the To Do tasks that waited on it are now
+ * free, since the links go with it (#1334).
+ */
 export function removeFromWorkflow(
   context: IpcContext,
   homeProjectId: string,
   workflowId: string,
   input: { task: string; project?: string | null },
-): Task {
+): WorkflowRemoval {
   const workflow = requireWorkflow(homeProjectId, workflowId);
   const resolved = resolveWorkflowTask(context, homeProjectId, workflow, input.task, input.project);
   if (placeOf(resolved) === 'done') {
     throw new WorkflowRequestError(WORKFLOW_REFUSALS.doneStays(`#${resolved.task.display_id}`));
   }
+  const dependents = dependentsOfRemoval(context, homeProjectId, workflowId, resolved.task.id);
   const tasks = new TaskRepository(getProjectDb(resolved.projectId));
   // Two databases, so two writes: links first. A failure after it leaves a
   // member with no links, which the user can remove again; the other order
@@ -1757,7 +1816,52 @@ export function removeFromWorkflow(
   announceBoardChange(context, resolved.projectId);
   wakeWorkflowEngine();
   notifyWorkflowChanged(homeProjectId, workflowId);
-  return tasks.getById(resolved.task.id)!;
+  return { task: tasks.getById(resolved.task.id)!, ...dependents };
+}
+
+/**
+ * Send a started task of a paused workflow back to To Do, keeping its links
+ * (#1334): its session ends and its worktree goes, as a To Do move does, and
+ * it waits for its blockers again. Only while paused, so no engine start or
+ * step races it; the move checks that again under its task lock. Returns the
+ * task and its blockers not yet in Done.
+ */
+export async function sendWorkflowTaskToTodo(
+  context: IpcContext,
+  homeProjectId: string,
+  workflowId: string,
+  input: { task: string; project?: string | null },
+): Promise<{ task: Task; waitsFor: number[] }> {
+  const workflow = requireWorkflow(homeProjectId, workflowId);
+  const resolved = resolveWorkflowTask(context, homeProjectId, workflow, input.task, input.project);
+  const label = `#${resolved.task.display_id}`;
+  // Agent text only, so English and no catalog entry.
+  if (workflow.state !== 'paused') {
+    throw new WorkflowRequestError(`"${workflow.title}" is ${workflow.state === 'running' ? 'running' : 'not started or finished'}. Pause it first (kangentic_pause_workflow), then send ${label} back to To Do.`);
+  }
+  if (placeOf(resolved) === 'todo') throw new WorkflowRequestError(`${label} is in To Do already. Nothing changed.`);
+  const todo = todoColumn(resolved.lanes);
+  if (!todo) throw new WorkflowRequestError(`${label}'s board has no To Do column.`);
+  const { projectPath } = resolveProjectContext(context, resolved.projectId);
+  const tasks = new TaskRepository(getProjectDb(resolved.projectId));
+  await handleTaskMove(
+    context,
+    { taskId: resolved.task.id, targetSwimlaneId: todo.id, targetPosition: tasks.list(todo.id).length },
+    'agent',
+    resolved.projectId,
+    projectPath,
+    { moveReason: `Sent back to To Do in ${workflow.title}`, workflowSendBack: { workflowId } },
+  );
+  const members = new Map(workflowTasks(context, homeProjectId, workflowId).map((entry) => [entry.task.id, entry]));
+  const waitsFor = new TaskLinkRepository(getProjectDb(homeProjectId)).listBlockersOf(resolved.task.id)
+    .map((link) => members.get(link.blocker_task_id))
+    .filter((blocker): blocker is NonNullable<typeof blocker> => blocker !== undefined
+      && placeOf({ ...blocker, lanes: safeLanes(blocker.projectId) }) !== 'done')
+    .map((blocker) => blocker.task.display_id)
+    .sort((left, right) => left - right);
+  wakeWorkflowEngine();
+  notifyWorkflowChanged(homeProjectId, workflowId);
+  return { task: tasks.getById(resolved.task.id)!, waitsFor };
 }
 
 /** An unfinished task a started workflow's delete made an ordinary task again. */

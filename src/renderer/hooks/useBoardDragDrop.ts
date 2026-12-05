@@ -28,7 +28,7 @@ import { useWorkflowStore } from '../stores/workflow-store';
 import { beginBoardDrag, endBoardDrag } from '../lib/session-update-coalescer';
 import { IntentKeyboardSensor } from '../utils/intent-keyboard-sensor';
 import { KEYBOARD_SENSOR_OPTIONS, POINTER_SENSOR_OPTIONS } from '../utils/dnd-sensor-options';
-import { boardWorkflowNow, refusedBoardMove, showWorkflowRefusal, taskStoppedNow } from '../utils/workflow-refusal';
+import { boardWorkflowNow, refusedBoardMove, refusedRestore, showWorkflowRefusal, taskStoppedNow } from '../utils/workflow-refusal';
 import { isLockedOnBoard } from '../utils/board-workflow';
 import {
   CARD_GAP_PX,
@@ -417,9 +417,12 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
         refused = known;
       } else {
         // An archived card is not in `tasks`; its drop restores rather than
-        // moves, and nothing refuses a restore.
-        const movingTask = useBoardStore.getState().tasks.find((candidate) => candidate.id === activeId);
-        refused = movingTask ? refusedBoardMove(movingTask, targetLaneId, swimlanes) !== null : false;
+        // moves, and a restore is a move out of Done.
+        const boardState = useBoardStore.getState();
+        const movingTask = boardState.tasks.find((candidate) => candidate.id === activeId);
+        const restoringTask = movingTask ? undefined : boardState.archivedTasks.find((candidate) => candidate.id === activeId);
+        if (movingTask) refused = refusedBoardMove(movingTask, targetLaneId, swimlanes) !== null;
+        else if (restoringTask) refused = refusedRestore(restoringTask, swimlanes.find((lane) => lane.id === targetLaneId)) !== null;
         refusalByLaneRef.current.set(targetLaneId, refused);
       }
     }
@@ -555,12 +558,14 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
       const swimlaneId = taskToSwimlane.get(id);
       if (swimlaneId) {
         const state = useBoardStore.getState();
-        const task = state.tasks.find((candidate) => candidate.id === id)
-          ?? state.archivedTasks.find((candidate) => candidate.id === id);
+        const liveTask = state.tasks.find((candidate) => candidate.id === id);
+        const task = liveTask ?? state.archivedTasks.find((candidate) => candidate.id === id);
         if (task) {
           const workflow = task.workflow_id ? boardWorkflowNow(task) : null;
-          const stopped = taskStoppedNow(task, state.swimlanes.find((lane) => lane.id === task.swimlane_id)?.role);
-          lockedLaneRef.current = workflow && isLockedOnBoard(workflow, stopped) ? task.swimlane_id : null;
+          // An archived card shows in Done, whatever lane its row names.
+          const laneRole = liveTask ? state.swimlanes.find((lane) => lane.id === task.swimlane_id)?.role : 'done';
+          const stopped = taskStoppedNow(task, laneRole);
+          lockedLaneRef.current = workflow && isLockedOnBoard(workflow, stopped, laneRole) ? task.swimlane_id : null;
           setActiveTask(task);
           dragOriginRef.current = task.swimlane_id;
           const sourceElement = document.querySelector(`[data-task-id="${id}"]`);
@@ -695,6 +700,15 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
       // Dropped back on Done column - no-op
       const doneLane = swimlanes.find((swimlane) => swimlane.role === 'done');
       if (doneLane && targetSwimlaneId === doneLane.id) return;
+
+      // A running workflow's Done card reopens anywhere but To Do.
+      const restoreRefusal = refusedRestore(archivedTask, swimlanes.find((lane) => lane.id === targetSwimlaneId));
+      if (restoreRefusal) {
+        clearDropGap();
+        useBoardStore.getState().loadBoard();
+        showWorkflowRefusal(archivedTask, restoreRefusal, () => useBoardStore.getState().setActiveView('workflows'));
+        return;
+      }
 
       // A drop on a collapsed column opens it, as for a move below.
       expandDroppedOnLane(targetSwimlaneId);

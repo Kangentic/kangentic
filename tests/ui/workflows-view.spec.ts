@@ -1125,7 +1125,7 @@ test.describe('Workflows inspector', () => {
       // The canvas draws every link, so the menu does not offer to show them.
       await expect(menu.locator('[data-testid="context-show-workflow-links"]')).toHaveCount(0);
       await expect(menu.locator('[data-testid="context-move-to"]').filter({ hasText: 'Code Review' }))
-        .toHaveAccessibleDescription('#419 is locked while Usage budgets runs.');
+        .toHaveAccessibleDescription('Pause the workflow to move tasks.');
       await expect(menu.locator('[data-testid="context-archive-task"]')).toHaveAttribute('aria-disabled', 'true');
 
       // Open on board: Board, with the task's window open.
@@ -1147,8 +1147,8 @@ test.describe('Workflows inspector', () => {
       const rows = menu.locator('[data-testid="context-move-to"]');
       await expect(rows.filter({ hasText: 'Code Review' })).not.toHaveAttribute('aria-disabled', 'true');
       await expect(rows.filter({ hasText: 'Testing' })).not.toHaveAttribute('aria-disabled', 'true');
-      // To Do stays refused, with the sentence that says what to do instead of the lock's.
-      await expect(rows.filter({ hasText: 'To Do' })).toHaveAccessibleDescription('#414 is in Usage budgets. Remove it from the workflow to move it to To Do.');
+      // To Do stays refused while it runs, with the sentence that says to pause it.
+      await expect(rows.filter({ hasText: 'To Do' })).toHaveAccessibleDescription('Pause the workflow to move tasks.');
       await expect(menu.locator('[data-testid="context-send-to-backlog"]')).toHaveAccessibleDescription('Remove #414 from Usage budgets first.');
       await expect(menu.locator('[data-testid="context-archive-task"]')).toHaveAccessibleDescription('Remove #414 from Usage budgets first.');
     } finally {

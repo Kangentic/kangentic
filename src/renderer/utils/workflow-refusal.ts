@@ -45,15 +45,41 @@ export function refusedBoardMove(
   swimlanes: readonly Pick<Swimlane, 'id' | 'role'>[],
 ): string | null {
   if (!task.workflow_id || task.swimlane_id === targetSwimlaneId) return null;
-  const stopped = taskStoppedNow(task, swimlanes.find((lane) => lane.id === task.swimlane_id)?.role);
-  return boardMoveRefusal(boardWorkflowNow(task), task, swimlanes.find((lane) => lane.id === targetSwimlaneId), stopped);
+  const fromRole = swimlanes.find((lane) => lane.id === task.swimlane_id)?.role;
+  const stopped = taskStoppedNow(task, fromRole);
+  return boardMoveRefusal(boardWorkflowNow(task), task, swimlanes.find((lane) => lane.id === targetSwimlaneId), stopped, fromRole);
+}
+
+/**
+ * A restore of a Done card (a drop or a menu Restore), asked before it
+ * moves: a restore is a move out of Done. The card's own lane is not on the
+ * board, so the role is Done by definition.
+ */
+export function refusedRestore(
+  task: Pick<Task, 'id' | 'display_id' | 'swimlane_id' | 'workflow_id' | 'workflow_project_id'>,
+  target: Pick<Swimlane, 'id' | 'role'> | null | undefined,
+): string | null {
+  if (!task.workflow_id) return null;
+  return boardMoveRefusal(boardWorkflowNow(task), task, target, false, 'done');
+}
+
+/** The toast's card opens the workflow on its Workflows tab, on this task when one is named. */
+export function openWorkflowFromToast(
+  homeProjectId: string,
+  workflowId: string,
+  taskId: string | undefined,
+  openWorkflowsView: () => void,
+): void {
+  openWorkflowsView();
+  useWorkflowStore.getState().openWorkflow(homeProjectId, workflowId, taskId);
 }
 
 /**
  * Say why, and show it: the refusal as a toast whose card opens the workflow
  * on this task, and the links overlay on the card, so what it waits on or
  * holds up is on screen without leaving the board. `openWorkflowsView` is the
- * caller's (the board store owns the view switch).
+ * caller's (the board store owns the view switch). A person's move is only
+ * ever refused while the workflow runs, so the title says it runs.
  */
 export function showWorkflowRefusal(
   task: Pick<Task, 'id' | 'workflow_id' | 'workflow_project_id'>,
@@ -62,14 +88,11 @@ export function showWorkflowRefusal(
 ): void {
   const workflow = boardWorkflowNow(task);
   useToastStore.getState().addToast({
-    title: i18n._(msg`Workflow controls this task`),
+    title: i18n._(msg`Workflow running`),
     message: refusal,
     variant: 'info',
     onOpen: workflow
-      ? () => {
-        openWorkflowsView();
-        useWorkflowStore.getState().openWorkflow(workflow.homeProjectId, workflow.workflowId, task.id);
-      }
+      ? () => openWorkflowFromToast(workflow.homeProjectId, workflow.workflowId, task.id, openWorkflowsView)
       : undefined,
   });
   if (workflow) void useWorkflowStore.getState().showLinks(task.id, workflow.homeProjectId, workflow.workflowId);

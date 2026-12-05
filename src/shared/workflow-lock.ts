@@ -14,7 +14,8 @@ import { isMoveByAPerson } from './task-move-origin';
  * card's column, so a refused move never shows the card moving first. The
  * answer is a sentence for the person or agent that asked, or null to allow.
  *
- * The rules (the plan's "Running, pausing, the lock" and "Revise and return"):
+ * The rules (the plan's "Running, pausing, the lock" and "Revise and return",
+ * and #1334's reopen):
  * - A task in a running workflow moves by the workflow and its automations, and
  *   by its OWN agent (main session or an isolated column's), whose
  *   `kangentic_move_task` is how a column's work reports itself done. Other agents
@@ -22,22 +23,24 @@ import { isMoveByAPerson } from './task-move-origin';
  *   person may move it once it stops: in motion, locked; stopped, the owner's
  *   (owner's decision, 2026-11-05). In motion means the agent is working, sits at
  *   a prompt, a turn-end pass is acting on its reply, a message is on its way to
- *   it, or it is starting. A card that stopped moves anywhere but To Do, as a
- *   paused workflow's card does, and the route carries on from where it lands
- *   (`nextOnRoute` works from any column). A card still in To Do stays locked,
- *   because only the engine starts it, and so does a card in Done, because moving
- *   it out would un-finish a blocker.
+ *   it, or it is starting. A card that stopped moves anywhere but To Do, and the
+ *   route carries on from where it lands (`nextOnRoute` works from any column). A
+ *   card still in To Do stays locked, because only the engine starts it.
+ * - A person may take a running workflow's card out of Done (anywhere but To Do),
+ *   to keep working with its agent. Moving it out un-finishes a blocker its
+ *   dependents may have started on, so the caller pauses the workflow first
+ *   (`pauseForReopen`), and the workflow resumes once the card is back in Done.
  * - A paused workflow moves none of its cards itself: a step move or an
  *   engine start that raced the Pause is refused here, under the move's task
- *   lock. A person moves its cards by hand, except into To Do. A card a person
- *   works while it is paused is an ordinary card, so its column automations,
- *   its own agent and a plan approval still move it.
- * - No workflow task moves into To Do by any path: that move kills the session
- *   and deletes the worktree and branch. Remove it from the workflow first.
- *   A person moving a running workflow's card reads the lock's own sentence
- *   for To Do as for every other column (boards 6 and 1d): the card is locked
- *   outright, so the To Do row says nothing different. A paused or stopped
- *   card, and any agent, read the To Do sentence, which says what to do instead.
+ *   lock. A person moves its cards anywhere by hand, To Do included: the move
+ *   ends the card's session and keeps its links, so it waits for its blockers
+ *   again. A card a person works while it is paused is an ordinary card, so its
+ *   column automations, its own agent and a plan approval still move it.
+ * - Every move a person makes that a running workflow refuses reads one
+ *   sentence, `pauseToMove`, whatever the column.
+ * - No agent moves a workflow task into To Do here. The paused workflow's
+ *   send-back tool makes that move on its own check, and the To Do sentence
+ *   names it.
  * - Reordering within a column is presentation and is never refused.
  */
 export type WorkflowMoveOrigin = 'renderer' | 'agent' | 'mobile' | 'auto-move' | 'automation' | 'workflow';
@@ -48,6 +51,8 @@ export interface WorkflowMoveCheck {
   workflowState: WorkflowState;
   origin: WorkflowMoveOrigin;
   fromSwimlaneId: string;
+  /** The role of the column the card leaves: a person may take it out of Done while the workflow runs. */
+  fromRole: SwimlaneRole | null;
   toSwimlaneId: string;
   toRole: SwimlaneRole | null;
   /** The mover is the task's own agent session. */
@@ -73,25 +78,22 @@ export function workflowMoveRefusalMessage(check: WorkflowMoveCheck): MessageDes
   if (check.fromSwimlaneId === check.toSwimlaneId) return null;
   if (check.workflowState === 'draft' || check.workflowState === 'done') return null;
   const label = `#${check.displayId}`;
-  const byHand = isMoveByAPerson(check.origin);
-  // A stopped card in a running workflow is the person's to move, as a paused one is.
-  const lockedForHands = check.workflowState === 'running' && !check.taskStopped;
-  if (check.toRole === 'todo') {
-    return byHand && lockedForHands
-      ? WORKFLOW_REFUSAL_MESSAGES.locked(label, check.workflowTitle)
-      : WORKFLOW_REFUSAL_MESSAGES.toDoNeedsRemove(label, check.workflowTitle);
+  if (isMoveByAPerson(check.origin)) {
+    if (check.workflowState === 'paused') return null;
+    if (check.toRole === 'todo') return WORKFLOW_REFUSAL_MESSAGES.pauseToMove;
+    // Reopened: the caller pauses the workflow before the card leaves Done.
+    if (check.fromRole === 'done') return null;
+    // A stopped card in a running workflow is the person's to move, as a paused one is.
+    return check.taskStopped ? null : WORKFLOW_REFUSAL_MESSAGES.pauseToMove;
   }
+  if (check.toRole === 'todo') return WORKFLOW_REFUSAL_MESSAGES.toDoNeedsRemove(label, check.workflowTitle);
   if (check.origin === 'workflow') {
     return check.workflowState === 'paused' ? WORKFLOW_REFUSAL_MESSAGES.pausedForAgents(label, check.workflowTitle) : null;
   }
   if (check.origin === 'automation' || check.origin === 'auto-move') return null;
   if (check.origin === 'agent' && check.moverIsTaskAgent) return null;
 
-  if (check.workflowState === 'paused') {
-    if (byHand) return null;
-    return WORKFLOW_REFUSAL_MESSAGES.pausedForAgents(label, check.workflowTitle);
-  }
-  if (byHand && check.taskStopped) return null;
+  if (check.workflowState === 'paused') return WORKFLOW_REFUSAL_MESSAGES.pausedForAgents(label, check.workflowTitle);
   return WORKFLOW_REFUSAL_MESSAGES.locked(label, check.workflowTitle);
 }
 

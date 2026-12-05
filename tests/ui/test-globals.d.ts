@@ -119,6 +119,8 @@ declare global {
     __mockWorkflowStalls?: Record<string, string>;
     /** Pushes `workflow:stalled` (a running workflow stalled on a task) to every `tasks.onWorkflowStalled` subscriber. Installed once the subscription exists. */
     __mockFireWorkflowStalled?: (stalled: import('../../src/shared/types').WorkflowStalledEvent) => void;
+    /** Pushes `workflow:reopenNotice` (a reopen paused a workflow, or its reopened tasks are back in Done and it resumed) to every `tasks.onWorkflowReopenNotice` subscriber. Installed once the subscription exists. */
+    __mockFireWorkflowReopenNotice?: (notice: import('../../src/shared/types').WorkflowReopenNoticeEvent) => void;
     /** Pushes `session:idleTimeout` (a session auto-suspended after N idle minutes) to every `sessions.onIdleTimeout` subscriber. Installed once the subscription exists. `projectId` may be omitted by main for a session with no project. */
     __mockFireIdleTimeout?: (sessionId: string, taskId: string, minutes: number, projectId?: string) => void;
 

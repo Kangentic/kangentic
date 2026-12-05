@@ -248,9 +248,9 @@ where you can still reorder it. In motion means its agent is working or sits at 
 is on its way to it, Kangentic is acting on its last reply, or it is starting. Once it stops, you
 can drag it to any column but To Do, and its route carries on from where it lands. That includes a
 card that ended on a Needs owner line, and a card with no agent. The new column's automations run
-as on any move. A card still in To Do stays locked, because only the workflow starts it, and so
-does a card in Done. A refused move leaves the card where it is, says why in a toast that opens the
-workflow when clicked, and shows the card's links. The menu keeps Move to, Backlog and Archive,
+as on any move. A card still in To Do stays locked, because only the workflow starts it. A refused
+move leaves the card where it is and shows the card's links. A toast titled "Workflow running"
+says "Pause the workflow to move tasks." and opens the workflow when clicked. The menu keeps Move to, Backlog and Archive,
 disabled with the same reason. Backlog and Archive stay off for a stopped card too, since both take
 the task out of its workflow. A phone offers a stopped card the next column on its route. Pause the
 workflow (the Running button) to stop every agent in it and move its cards by hand, and Resume it
@@ -274,6 +274,23 @@ agent's own `kangentic_move_task` moves it, so it can run on through its board. 
 the Pause stopped stays paused when you drag it, until you resume it. Its new column's automations
 that need no agent (a script, a webhook, a notification) still run, and the ones that need the
 agent, such as a column message, wait for its Resume. The automation log says so on each one.
+
+While paused, you can also drag a started card back to To Do. It keeps its links, so it waits for
+its blockers again and starts once they are in Done and the workflow runs. The move ends its session
+and removes its worktree like any move to To Do, and the Reset confirm shows only when that would
+lose work. An agent does the same with `kangentic_send_workflow_task_to_todo`. Removing a task from
+the workflow instead drops its links, and the tasks that waited only on it stop waiting.
+
+**Reopening a done task.** You can drag a card out of Done even while its workflow runs, to work on
+it some more with its agent. A blocker that leaves Done is no longer finished, so the workflow
+pauses at once: every other agent in it pauses, and the reopened card's agent comes back and works.
+A toast says "Workflow paused" and "It resumes automatically when Task #15 is moved to Done." While
+it is paused you can move any card anywhere, so a task that started too early can go back to To Do.
+When the reopened card is back in Done, whoever moved it there, the workflow resumes by itself and
+a toast says "Workflow resumed". With several cards reopened, it resumes when the last one is back.
+Only a pause a reopen made resumes by itself: a workflow you paused by hand stays paused until you
+press Resume, and a Resume you press first just runs. A phone's drag counts as yours. An agent still
+cannot move a card out of Done.
 
 Resume brings back every agent the Pause stopped, each in the column its task is in now, and starts
 one, with the column's message, for a task in an agent column that has none. An agent already

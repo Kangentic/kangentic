@@ -384,6 +384,14 @@ msgid "{taskCount, plural, one {# task is back on the board.} other {# tasks are
 msgstr "{taskCount, plural, one {# tâche est de retour sur le tableau.} many {# de tâches sont de retour sur le tableau.} other {# tâches sont de retour sur le tableau.}}"
 
 #: src/renderer/App.tsx
+msgid "{taskCount, plural, one {It resumes automatically when Task {taskLabels} is moved to Done.} other {It resumes automatically when Tasks {taskLabels} are moved to Done.}}"
+msgstr ""
+
+#: src/renderer/App.tsx
+msgid "{taskCount, plural, one {Task {taskLabels} was moved to Done.} other {Tasks {taskLabels} were moved to Done.}}"
+msgstr ""
+
+#: src/renderer/App.tsx
 #, fuzzy
 msgid "{taskCount, plural, one {The task of \"{workflowTitle}\" is in Done.} other {All # tasks of \"{workflowTitle}\" are in Done.}}"
 msgstr "{taskCount, plural, one {La tâche de \"{workflowTitle}\" est dans Terminé.} many {Les # de tâches de \"{workflowTitle}\" sont dans Terminé.} other {Les # tâches de \"{workflowTitle}\" sont dans Terminé.}}"
@@ -2160,10 +2168,17 @@ msgstr "Workflow terminé"
 msgid "Workflow complete: {workflowTitle}"
 msgstr "Workflow terminé : {workflowTitle}"
 
+#: src/renderer/App.tsx
+msgid "Workflow paused"
+msgstr ""
+
+#: src/renderer/App.tsx
+msgid "Workflow resumed"
+msgstr ""
+
 #: src/renderer/utils/workflow-refusal.ts
-#, fuzzy
-msgid "Workflow controls this task"
-msgstr "Le workflow contrôle cette tâche"
+msgid "Workflow running"
+msgstr ""
 
 #: src/renderer/App.tsx
 #, fuzzy

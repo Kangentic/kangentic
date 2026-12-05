@@ -155,7 +155,8 @@ Operates on the workflow's home project DB.
 | `writeDraftLayout(id, draft)` | Store where hands placed a not-started workflow's cards, leaving the revision alone: a card move changes no plan |
 | `rename(id, title)` | Rename, bumping the revision |
 | `markStarted(id)` | Running, the plan spent (its tasks now exist), `started_at` stamped |
-| `setState(id, state)` | Running, paused or done; done stamps `finished_at`, paused stamps `paused_at`, and any other state clears it |
+| `setState(id, state, reopenedTasks?)` | Running, paused or done; done stamps `finished_at`, paused stamps `paused_at`, and any other state clears it. A pause a reopen made passes its `reopenedTasks`, stored in `reopened_tasks` in the same write; every other state, and a pause with none, clears it |
+| `setReopenedTasks(id, entries)` | Replace a reopen-paused workflow's list of reopened tasks, or null to forget it so the pause stands as a manual one |
 | `bumpRevision(id)` | Any change to a started workflow's tasks, links or routes |
 | `setAgentConversation(id, conversation)` | The workflow agent's conversation (`agent_name`, `agent_session_id`, `agent_cwd`, and `agent_cli_target` when its CLI ran in a WSL distro), or null to forget it so the next open starts a new one. A null `agentSessionId` records an agent whose id is not known yet. The revision stays |
 | `forgetAgentSessionId(id)` | Clear `agent_session_id` only, after a resume finds no conversation: the agent stays recorded, so the next start continues from the saved plan. The revision stays |

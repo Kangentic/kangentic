@@ -13,7 +13,7 @@ import { useSshStore } from './stores/ssh-store';
 import { useSessionStore } from './stores/session-store';
 import { useBacklogStore } from './stores/backlog-store';
 import { useWorkflowStore } from './stores/workflow-store';
-import { boardWorkflowNow } from './utils/workflow-refusal';
+import { boardWorkflowNow, openWorkflowFromToast } from './utils/workflow-refusal';
 import { useToastStore } from './stores/toast-store';
 import { useLeftoverProcessesStore } from './stores/leftover-processes-store';
 import { describeLeftoverReport } from './lib/leftover-processes';
@@ -1484,6 +1484,36 @@ export function App() {
           variant: 'warning',
           onOpen: () => { openTaskFromNotification(stalled.projectId, stalled.taskId); },
         });
+      }));
+    }
+    // A person reopened a done task and its workflow paused around it, or the
+    // reopened tasks are back in Done and it resumed (#1334). The person did
+    // the reopen, so it shows whichever project is on screen; its card opens
+    // the workflow.
+    if (tasks?.onWorkflowReopenNotice) {
+      cleanups.push(tasks.onWorkflowReopenNotice((notice) => {
+        const taskCount = notice.taskDisplayIds.length;
+        if (taskCount === 0) return;
+        const taskLabels = notice.taskDisplayIds.map((displayId) => `#${displayId}`).join(', ');
+        useToastStore.getState().addToast(notice.kind === 'paused'
+          ? {
+            title: i18n._(msg`Workflow paused`),
+            message: i18n._(msg`${plural(taskCount, {
+              one: `It resumes automatically when Task ${taskLabels} is moved to Done.`,
+              other: `It resumes automatically when Tasks ${taskLabels} are moved to Done.`,
+            })}`),
+            variant: 'info',
+            onOpen: () => openWorkflowFromToast(notice.projectId, notice.workflowId, undefined, () => useBoardStore.getState().setActiveView('workflows')),
+          }
+          : {
+            title: i18n._(msg`Workflow resumed`),
+            message: i18n._(msg`${plural(taskCount, {
+              one: `Task ${taskLabels} was moved to Done.`,
+              other: `Tasks ${taskLabels} were moved to Done.`,
+            })}`),
+            variant: 'info',
+            onOpen: () => openWorkflowFromToast(notice.projectId, notice.workflowId, undefined, () => useBoardStore.getState().setActiveView('workflows')),
+          });
       }));
     }
     // A workflow or its tasks changed, whoever changed it: the Workflows view

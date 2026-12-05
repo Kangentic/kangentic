@@ -60,9 +60,18 @@ export const WORKFLOW_REFUSAL_MESSAGES = {
   /** A move of a running workflow's task that only the workflow may make. */
   locked: (label: string, workflowTitle: string) =>
     withValues(msg({ message: '{label} is locked while {workflowTitle} runs.' }), { label, workflowTitle }),
-  /** A move into To Do, which would delete the task's worktree and branch. */
+  /**
+   * An agent's move into To Do, which ends the task's session and deletes its
+   * worktree. The paused workflow's send-back tool makes that move and keeps
+   * the task's links.
+   */
   toDoNeedsRemove: (label: string, workflowTitle: string) =>
-    withValues(msg({ message: '{label} is in {workflowTitle}. Remove it from the workflow to move it to To Do.' }), { label, workflowTitle }),
+    withValues(msg({ message: '{label} is in {workflowTitle}. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo.' }), { label, workflowTitle }),
+  /**
+   * Any move a person makes that a running workflow refuses: a card its agent
+   * is working, or a move into To Do. The phone reads it too.
+   */
+  pauseToMove: msg`Pause the workflow to move tasks.`,
   /**
    * A paused workflow's task moved by another task's agent, or by the workflow
    * itself (a step move or a start that raced the Pause). A person may still

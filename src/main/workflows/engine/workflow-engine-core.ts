@@ -40,6 +40,14 @@ export interface CoreTask {
   startColumnId: string | null;
   /** Whether that column starts an agent, so a start takes a slot. */
   startTakesSlot: boolean;
+  /** When it last entered Done (UTC ISO), while it is there; null otherwise. */
+  archivedAt: string | null;
+}
+
+/** A done task a person reopened, which paused its workflow, and when (UTC ISO). */
+export interface CoreReopenedTask {
+  taskId: string;
+  reopenedAt: string;
 }
 
 export interface CoreLink {
@@ -59,6 +67,8 @@ export interface CoreWorkflow {
   links: CoreLink[];
   /** Links with an end that is provably gone: dropped, and never read as holding a task. */
   goneLinks: CoreLink[];
+  /** The reopened tasks a reopen's pause waits on, or null for any other pause and any other state. */
+  reopenedTasks: CoreReopenedTask[] | null;
 }
 
 export type CoreIntent =
@@ -73,7 +83,14 @@ export type CoreIntent =
     takesSlot: boolean;
   }
   | { kind: 'complete'; workflowId: string; homeProjectId: string }
-  | { kind: 'drop-links'; workflowId: string; homeProjectId: string; links: CoreLink[] };
+  | { kind: 'drop-links'; workflowId: string; homeProjectId: string; links: CoreLink[] }
+  /**
+   * Every task a reopen paused the workflow for is back in Done: resume it.
+   * `taskIds` are the reopened tasks still in it. With none left (each was
+   * removed or deleted), `taskIds` is empty and the host only forgets the wait,
+   * so the pause stands as a manual one.
+   */
+  | { kind: 'resume-reopened'; workflowId: string; homeProjectId: string; taskIds: string[] };
 
 function taskKey(projectId: string, taskId: string): string {
   return `${projectId}\n${taskId}`;
@@ -143,8 +160,12 @@ export function planPass(
       continue;
     }
     // A paused workflow starts nothing; it can still complete (a person may
-    // drag its last card to Done while it is paused).
-    if (workflow.state !== 'running') continue;
+    // drag its last card to Done while it is paused), which wins over a resume.
+    if (workflow.state !== 'running') {
+      const resume = reopenResume(workflow);
+      if (resume) intents.push(resume);
+      continue;
+    }
     for (const task of readyTasks(workflow)) {
       if (inFlight.has(inFlightKey(task.projectId, task.taskId))) continue;
       if (task.startTakesSlot) {
@@ -167,6 +188,30 @@ export function planPass(
     }
   }
   return intents;
+}
+
+/**
+ * A reopen-paused workflow whose reopened tasks are all back in Done: each
+ * still in it is done and entered Done after it was reopened. Edge-triggered by
+ * those times, never by "is in Done": between the pause and the move that takes
+ * the task out, it is still in Done from before. A reopened task a person sent
+ * on to To Do holds the pause, since the pause said it waits for Done.
+ */
+export function reopenResume(workflow: CoreWorkflow): CoreIntent | null {
+  if (workflow.state !== 'paused' || !workflow.reopenedTasks || workflow.reopenedTasks.length === 0) return null;
+  const byId = new Map(workflow.tasks.map((task) => [task.taskId, task]));
+  const members = workflow.reopenedTasks.filter((entry) => byId.has(entry.taskId));
+  const back = members.every((entry) => {
+    const task = byId.get(entry.taskId)!;
+    return task.place === 'done' && task.archivedAt !== null && task.archivedAt > entry.reopenedAt;
+  });
+  if (!back) return null;
+  return {
+    kind: 'resume-reopened',
+    workflowId: workflow.workflowId,
+    homeProjectId: workflow.homeProjectId,
+    taskIds: members.map((entry) => entry.taskId),
+  };
 }
 
 /** The key `planPass` reads `inFlight` by. */

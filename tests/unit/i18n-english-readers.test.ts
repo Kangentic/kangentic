@@ -132,6 +132,7 @@ describe('the workflow move lock (what the move handlers and the MCP move tool t
     workflowState: 'running',
     origin: 'renderer',
     fromSwimlaneId: 'executing',
+    fromRole: null,
     toSwimlaneId: 'review',
     toRole: null,
     moverIsTaskAgent: false,
@@ -140,8 +141,11 @@ describe('the workflow move lock (what the move handlers and the MCP move tool t
   it('throws English while the board shows the translation', () => {
     const message = workflowMoveRefusalMessage(lockedCheck);
     expect(message).not.toBeNull();
-    expect(translateText(message ?? '')).toBe(`${PSEUDO_MARKER}#414 is locked while Usage budgets runs.`);
-    expect(workflowMoveRefusal(lockedCheck)).toBe('#414 is locked while Usage budgets runs.');
+    expect(translateText(message ?? '')).toBe(`${PSEUDO_MARKER}Pause the workflow to move tasks.`);
+    expect(workflowMoveRefusal(lockedCheck)).toBe('Pause the workflow to move tasks.');
+    const agentMessage = workflowMoveRefusalMessage({ ...lockedCheck, origin: 'agent' });
+    expect(translateText(agentMessage ?? '')).toBe(`${PSEUDO_MARKER}#414 is locked while Usage budgets runs.`);
+    expect(workflowMoveRefusal({ ...lockedCheck, origin: 'agent' })).toBe('#414 is locked while Usage budgets runs.');
   });
 
   it('throws English for the pausedForAgents and To Do sentences too', () => {
@@ -151,7 +155,7 @@ describe('the workflow move lock (what the move handlers and the MCP move tool t
     expect(translateText(workflowMoveRefusalMessage(paused) ?? '')).toContain(PSEUDO_MARKER);
     expect(translateText(workflowMoveRefusalMessage(toDo) ?? '')).toContain(PSEUDO_MARKER);
     expect(workflowMoveRefusal(paused)).toBe('#414 is in Usage budgets, which is paused. Resume it to move its tasks.');
-    expect(workflowMoveRefusal(toDo)).toBe('#414 is in Usage budgets. Remove it from the workflow to move it to To Do.');
+    expect(workflowMoveRefusal(toDo)).toBe('#414 is in Usage budgets. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo.');
   });
 });
 

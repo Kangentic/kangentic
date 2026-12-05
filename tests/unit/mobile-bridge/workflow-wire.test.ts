@@ -127,7 +127,7 @@ describe('workflowWireFacts', () => {
     expect(facts.get('t-2')).toMatchObject({
       waiting_for: ['#414'],
       route: ['plan', 'exec', 'review'],
-      lock_reason: '#415 is locked while Usage budgets runs.',
+      lock_reason: 'Pause the workflow to move tasks.',
       gate_target_id: null,
     });
     // One summaries read per home project, however many of its tasks are here.
@@ -138,9 +138,15 @@ describe('workflowWireFacts', () => {
     listSummaries.mockReturnValue([summary(workflow({}), { 't-1': { waitingFor: [] } })]);
     agents.set('t-1', activity);
     expect(workflowWireFacts(context, 'proj-1', [task({ workflow_id: 'wf-1' })]).get('t-1')).toMatchObject({
-      lock_reason: '#414 is locked while Usage budgets runs.',
+      lock_reason: 'Pause the workflow to move tasks.',
       gate_target_id: null,
     });
+  });
+
+  it('leaves a card in Done of a running workflow unlocked, since a person may reopen it', () => {
+    listSummaries.mockReturnValue([summary(workflow({}), { 't-1': { waitingFor: [] } })]);
+    const facts = workflowWireFacts(context, 'proj-1', [task({ workflow_id: 'wf-1', swimlane_id: 'done' })]);
+    expect(facts.get('t-1')?.lock_reason).toBeNull();
   });
 
   it('names Done for a stopped card at the last column of its route', () => {

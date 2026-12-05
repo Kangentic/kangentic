@@ -68,7 +68,8 @@ import {
   pasteAgentMessageInBackground,
   shouldPaste,
 } from '../../automations/turn-end/agent-message-delivery';
-import { checkWorkflowMove, readTaskForWorkflowPrecheck } from '../../workflows/workflow-lock-check';
+import { checkWorkflowMove, isReopenMove, readTaskForWorkflowPrecheck } from '../../workflows/workflow-lock-check';
+import type { ReopenRecord } from '../../workflows/workflow-reopen';
 import { readWorkflowPromptFacts } from '../../workflows/workflow-prompt-facts';
 import { notifyWorkflowOfTask } from '../../workflows/workflow-changed';
 import { isTaskWorkflowPaused, taskWorkflowState } from '../../workflows/workflow-home';
@@ -404,12 +405,25 @@ export async function handleTaskMove(
     expectedFromSwimlaneId?: string;
     carriesMessage?: boolean;
     ownerRequested?: Promise<boolean>;
+    // `workflowSendBack` is `kangentic_send_workflow_task_to_todo`'s move
+    // (#1334): a paused workflow's task into To Do, links kept. It takes the
+    // place of the lock's answer, and holds only while the workflow is still
+    // paused and the task still in it, asked again under the task lock.
+    workflowSendBack?: { workflowId: string };
   },
 ): Promise<void> {
   // A workflow task's lock, asked BEFORE anything below aborts work in flight:
   // a refused drag must not cancel the workflow's own move of the same task.
   // Asked again inside the lock, against the reconciled row.
   const workflowCheck = (task: Task, checkProjectId: string): void => {
+    const sendBack = options?.workflowSendBack;
+    if (sendBack) {
+      if (task.workflow_id !== sendBack.workflowId) throw new RefusalError(`#${task.display_id} is no longer in that workflow. Nothing changed.`);
+      if (taskWorkflowState(task, checkProjectId) !== 'paused') {
+        throw new RefusalError(`#${task.display_id}'s workflow is no longer paused. Pause it, then send #${task.display_id} back to To Do.`);
+      }
+      return;
+    }
     const refusal = checkWorkflowMove(context, {
       projectId: checkProjectId,
       task,
@@ -420,9 +434,20 @@ export async function handleTaskMove(
     if (refusal) throw new RefusalError(refusal);
   };
   const precheckProjectId = projectId ?? context.currentProjectId;
+  // A person taking a done workflow task back out of Done pauses its workflow
+  // before the move, so no other agent runs on the blocker it un-finishes
+  // (#1334). Kept for a move that then fails, which takes the pause back.
+  let reopenRecords: ReopenRecord[] = [];
   if (precheckProjectId) {
     const precheckTask = readTaskForWorkflowPrecheck(precheckProjectId, input.taskId);
-    if (precheckTask) workflowCheck(precheckTask, precheckProjectId);
+    if (precheckTask) {
+      workflowCheck(precheckTask, precheckProjectId);
+      if (isReopenMove(precheckProjectId, precheckTask, input.targetSwimlaneId, origin)) {
+        // Loaded on use: the workflow service imports this module.
+        const { pauseForReopen } = await import('../../workflows/workflow-reopen');
+        reopenRecords = await pauseForReopen(context, precheckProjectId, [precheckTask]);
+      }
+    }
   }
 
   // Abort any in-flight move or promotion BEFORE queueing on the lock - the
@@ -2091,6 +2116,13 @@ export async function handleTaskMove(
   try {
     await (logProjectName ? runWithProjectLogContext(logProjectName, runMove) : runMove());
     moveSucceeded = true;
+  } catch (error) {
+    // A reopen whose card never left Done takes its pause back.
+    if (reopenRecords.length > 0 && precheckProjectId) {
+      const { undoReopen } = await import('../../workflows/workflow-reopen');
+      await undoReopen(context, precheckProjectId, reopenRecords);
+    }
+    throw error;
   } finally {
     // Announce iff the DB write committed - NOT merely "iff the move succeeded".
     //
