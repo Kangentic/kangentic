@@ -181,15 +181,25 @@ function hostGapMarkOf(error: object): HostSchedulingGapMark | null {
   return typeof fields.seen === 'number' && typeof fields.tail === 'object' ? (mark as HostSchedulingGapMark) : null;
 }
 
-/** The app is in the background holding its App Nap activity: when a Mac left it unrun for seconds at a time. */
-function mayBeDescheduled(): boolean {
+/**
+ * Main is in the background holding its App Nap activity: when a Mac left the
+ * app unrun for seconds at a time. Reads main's activity, where the retrieval
+ * client's `workerMayBeDescheduled` reads the worker's.
+ */
+function appMayBeDescheduled(): boolean {
   const tags = runStateTags();
   return tags.app_focused === 'no' && tags.app_nap_activity === 'held';
 }
 
-function reportDriverError(error: unknown, capability: BrowserCapability, entry: BrowserPaneEntry, hostGap?: HostSchedulingGap): void {
+/** `failureTags` are read when the capture failed, so a report sent after the wait still names that surface. */
+function reportDriverError(
+  error: unknown,
+  capability: BrowserCapability,
+  failureTags: Record<string, string>,
+  hostGap?: HostSchedulingGap,
+): void {
   browserDriverReporter.report(error, {
-    tags: { capability, kind: 'driver-error', ...captureFailureTags(error, entry) },
+    tags: { capability, kind: 'driver-error', ...failureTags },
     // Sent, and kept out of the latch key, so it spends none of the chokepoint's keys.
     ...(hostGap ? { detailTags: { host_gap: hostGap } } : {}),
   });
@@ -209,8 +219,9 @@ function routeDriverError(error: unknown, capability: BrowserCapability, entry: 
     countUnavailableCapture(unavailableShape, surface);
     return;
   }
+  const failureTags = captureFailureTags(error, entry);
   if (!isScreenshotTimeout(error)) {
-    reportDriverError(error, capability, entry);
+    reportDriverError(error, capability, failureTags);
     return;
   }
   const mark = hostGapMarkOf(error);
@@ -221,8 +232,8 @@ function routeDriverError(error: unknown, capability: BrowserCapability, entry: 
     countUnavailableCapture('not_scheduled', surface);
     return;
   }
-  if (!mark || mark.tail === null || !mayBeDescheduled()) {
-    reportDriverError(error, capability, entry, hostGapNow);
+  if (!mark || mark.tail === null || !appMayBeDescheduled()) {
+    reportDriverError(error, capability, failureTags, hostGapNow);
     return;
   }
   const waitStartedAt = Date.now();
@@ -234,12 +245,12 @@ function routeDriverError(error: unknown, capability: BrowserCapability, entry: 
         return;
       }
       if (Date.now() - waitStartedAt >= CAPTURE_HOST_GAP_WAIT_MS) {
-        reportDriverError(error, capability, entry, hostGap);
+        reportDriverError(error, capability, failureTags, hostGap);
         return;
       }
       poll();
     }, CAPTURE_HOST_GAP_POLL_MS);
-    timer.unref?.();
+    timer.unref();
   };
   poll();
 }
@@ -672,7 +683,8 @@ export async function withGuest<T>(
         const data = await runWithDriveTier(options.capability, () => fn(webContents, target.entry));
         report('ok');
         return { ok: true, data } as DriverResult<T>;
-      } catch (error) { // report-ok: the kinds below are expected outcomes, and every driver-error goes to routeDriverError, which reports it through browserDriverReporter or counts it as browser_capture_unavailable on every path
+      } catch (error) {
+        // report-ok: the kinds below are expected outcomes, and routeDriverError reports or counts every driver-error.
         // Its own kind rather than a `driver-error`: the page did nothing wrong,
         // and the agent has a specific fix (pass a selector).
         if (error instanceof KeyboardFocusNotInGuestError) {
