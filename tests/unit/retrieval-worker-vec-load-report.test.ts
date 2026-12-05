@@ -85,12 +85,12 @@ describe('retrieval worker: a sqlite-vec load failure', () => {
 
     expect(handledErrors).toHaveLength(1);
     const [report] = handledErrors;
-    expect(report).toMatchObject({ type: 'handledError', code: 'sqlite_vec_load', loadCause: 'bad_image', fileExists: true });
+    expect(report).toMatchObject({ type: 'handledError', code: 'sqlite_vec_load', loadCause: 'bad_image', fileExists: true, dirExists: true });
     // Only fixed shapes cross: no path, no loader words.
     const wire = JSON.stringify(report);
     expect(wire).not.toContain(directory.replace(/\\/g, '\\\\'));
     expect(wire).not.toContain('vec0');
-    const allowedKeys = new Set(['type', 'code', 'errorName', 'errorCode', 'loadCause', 'fileExists']);
+    const allowedKeys = new Set(['type', 'code', 'errorName', 'errorCode', 'loadCause', 'fileExists', 'dirExists']);
     expect(Object.keys(report).filter((key) => !allowedKeys.has(key))).toEqual([]);
   });
 });

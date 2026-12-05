@@ -55,6 +55,7 @@ import {
 } from '../analytics/handled-report';
 import { isRuntimeDefect } from '../../shared/handled-error-copy';
 import { noteAppNapProcessFailure, runStateTags } from '../analytics/run-state-tags';
+import { firstRunAfterUpdate } from '../analytics/usage';
 import { isProcessAppNapState, type AppNapCheckResult, type ProcessAppNapState } from '../platform/app-nap-activity';
 import { RETRIEVAL_APP_NAP_FAILURE_CODES } from './worker/protocol';
 import type {
@@ -776,6 +777,9 @@ function reportRetrievalWorkerFailure(message: Extract<FromWorkerMessage, { type
   const tags: Record<string, string> = { code: message.code };
   if (message.loadCause !== undefined) tags.load_cause = isVecLoadCause(message.loadCause) ? message.loadCause : 'other';
   if (typeof message.fileExists === 'boolean') tags.vec_file_exists = message.fileExists ? 'yes' : 'no';
+  if (typeof message.dirExists === 'boolean') tags.vec_dir_exists = message.dirExists ? 'yes' : 'no';
+  // Read in main: whether an installer just ran is main's to know, not the worker's.
+  if (message.code === 'sqlite_vec_load') tags.first_run_after_update = firstRunAfterUpdate();
   // The fingerprint leaves the cause out, so DESKTOP-4Q keeps grouping its events.
   sendHandledFailure('retrieval_worker', error, tags, {}, ['retrieval-worker', message.code, message.errorCode ?? message.errorName ?? 'none']);
 }
