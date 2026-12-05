@@ -19,7 +19,8 @@ const DIALOG_FIELD = '[data-testid="workflow-agent-prompt-dialog-field"]';
 async function openWorkflowsTab(page: Page): Promise<void> {
   await page.locator('[data-testid="settings-button"]').click();
   await page.locator('h2:has-text("Settings")').waitFor({ state: 'visible', timeout: 3000 });
-  await page.getByRole('button', { name: 'Workflows', exact: true }).click();
+  // Scoped to Settings: the app rail has a Workflows item of the same name.
+  await page.locator('[data-testid="settings-panel"]').getByRole('button', { name: 'Workflows', exact: true }).click();
   await expect(page.locator(FIELD)).toBeVisible({ timeout: 3000 });
 }
 

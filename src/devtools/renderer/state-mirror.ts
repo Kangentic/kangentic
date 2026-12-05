@@ -17,6 +17,7 @@ import { useToastStore } from '../../renderer/stores/toast-store';
 import { useUpdaterStore } from '../../renderer/stores/updater-store';
 import { useUsageDashboardStore } from '../../renderer/stores/usage-dashboard-store';
 import { useWorkflowStore } from '../../renderer/stores/workflow-store';
+import { useWorkflowsPageStore } from '../../renderer/stores/workflows-page-store';
 import type { RendererStateSnapshot, StoreStateResult } from '../shared/types';
 import { readStoreStateFrom, type ReadableStore } from './store-state';
 
@@ -103,6 +104,8 @@ const PREVIEW_STORES: Record<string, ReadableStore> = {
   // the completeness test matches the key to the filename stem.
   'usage-dashboard': useUsageDashboardStore,
   workflow: useWorkflowStore,
+  // Quoted because the file stem is kebab-case (workflows-page-store.ts).
+  'workflows-page': useWorkflowsPageStore,
 };
 
 /**
