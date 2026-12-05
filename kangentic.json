@@ -261,6 +261,25 @@
           "effortOverride": "high"
         }
       }
+    },
+    {
+      "id": "1d4f760a-5df8-4c68-a6aa-0d4d2e9d1f3f",
+      "name": "Fable",
+      "description": "Runs Design, Planning and Executing on Fable instead of Opus. Every other column keeps its own settings.",
+      "columns": {
+        "4873bb89-9291-4f05-a2f7-e93f2dcc0c26": {
+          "modelOverride": "fable",
+          "effortOverride": "high"
+        },
+        "dc9f2b38-5882-4182-8f09-923f2a583b08": {
+          "modelOverride": "fable",
+          "effortOverride": "high"
+        },
+        "3c7e9a52-1f4b-4d8e-9a6c-5b2d0e8f7a14": {
+          "modelOverride": "fable",
+          "effortOverride": "high"
+        }
+      }
     }
   ],
   "_modifiedBy": "7ef4fd0cb484"
