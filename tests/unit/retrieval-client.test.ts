@@ -1542,6 +1542,112 @@ describe('RetrievalClient', () => {
       }
     });
 
+    // DESKTOP-63's silent shape: a fork the OS never ran far enough to start its watchdog
+    // writes nothing, so its own tail cannot say the OS left it unrun. The worker before it can.
+    describe('a silent fork after a worker the OS did not run', () => {
+      interface SilentForkSetup {
+        held?: boolean;
+        focused?: boolean;
+        previousWroteGap?: boolean;
+      }
+
+      afterEach(() => {
+        setRunStateSource(null);
+      });
+
+      /** A first worker that wrote a gap line (or not) and exited, then a second fork that stays silent. */
+      async function silentForkAfterGap({ held = true, focused = false, previousWroteGap = true }: SilentForkSetup = {}) {
+        setRunStateSource({ mainWindow: () => null, appFocused: () => focused });
+        const policy = new UtilityRestartPolicy({ service: 'test-retrieval', maxCrashes: 5, backoffMs: [0] });
+        const recordCrash = vi.spyOn(policy, 'recordCrash');
+        const client = new RetrievalClient(policy);
+        client.setAppNapHeld(held);
+        const firstCall = client.call('projects.summaries', { projectIds: [] }, { timeoutMs: null });
+        firstCall.catch(() => undefined);
+        const firstChild = lastChild();
+        firstChild.emit('spawn');
+        firstChild.emit('message', { type: 'ready' });
+        await flush();
+        if (previousWroteGap) writeNotScheduledLine(firstChild);
+        firstChild.emit('exit', 1);
+        await expect(firstCall).rejects.toBeInstanceOf(RetrievalUnavailableError);
+        recordCrash.mockClear();
+
+        const call = client.call('projects.summaries', { projectIds: [] }, { timeoutMs: null });
+        call.catch(() => undefined);
+        const child = lastChild();
+        expect(child).not.toBe(firstChild);
+        child.emit('spawn');
+        return { client, recordCrash, call, child };
+      }
+
+      // Red-green: before the fork re-arm this counted a crash and killed the silent fork.
+      it('waits once more, and counts no crash, in the background with main held', async () => {
+        vi.useFakeTimers();
+        const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { client, recordCrash, call, child } = await silentForkAfterGap();
+        try {
+          expireReadyTimer();
+
+          expect(recordCrash).not.toHaveBeenCalled();
+          expect(child.kill).not.toHaveBeenCalled();
+          expect(info).toHaveBeenCalledWith(expect.stringContaining('after a worker the OS did not run'));
+
+          child.emit('message', { type: 'ready' });
+          await flush();
+          const [request] = sent(child, 'request');
+          child.emit('message', { type: 'reply', id: request.id, ok: true, result: [] });
+          await expect(call).resolves.toEqual([]);
+        } finally {
+          client.dispose();
+          info.mockRestore();
+          warn.mockRestore();
+        }
+      });
+
+      it('waits only once, and still counts a fork that stays silent', async () => {
+        vi.useFakeTimers();
+        const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { client, recordCrash, call, child } = await silentForkAfterGap();
+        try {
+          expireReadyTimer();
+          expireReadyTimer();
+
+          expect(recordCrash).toHaveBeenCalledTimes(1);
+          expect(recordCrash).toHaveBeenCalledWith(null, expect.anything(), { cause: 'ready_timeout', spawned: true, readyTimerLate: 'on_time', workerNotScheduled: false, appNapActivity: 'unreported' });
+          await expect(call).rejects.toThrow('did not start in time');
+        } finally {
+          client.dispose();
+          info.mockRestore();
+          warn.mockRestore();
+        }
+      });
+
+      it.each([
+        { label: 'the app is in front', setup: { focused: true } },
+        { label: 'main holds no App Nap activity', setup: { held: false } },
+        { label: 'the worker before it wrote no gap line', setup: { previousWroteGap: false } },
+      ])('counts the crash at once when $label', async ({ setup }) => {
+        vi.useFakeTimers();
+        const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { client, recordCrash, call, child } = await silentForkAfterGap(setup);
+        try {
+          expireReadyTimer();
+
+          expect(recordCrash).toHaveBeenCalledTimes(1);
+          expect(child.kill).toHaveBeenCalledTimes(1);
+          await expect(call).rejects.toThrow('did not start in time');
+        } finally {
+          client.dispose();
+          info.mockRestore();
+          warn.mockRestore();
+        }
+      });
+    });
+
     async function readyWorker():Promise<{ client: RetrievalClient; recordCrash: ReturnType<typeof vi.spyOn>; child: FakeChild }> {
       const policy = new UtilityRestartPolicy({ service: 'test-retrieval', maxCrashes: 3 });
       const recordCrash = vi.spyOn(policy, 'recordCrash');

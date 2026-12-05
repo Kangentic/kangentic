@@ -173,6 +173,10 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
    *  a worker that is not answering cannot be asked. `unreported` from each
    *  fork until the worker says, so one that never ran reads apart from `none`. */
   private workerAppNapState: ProcessAppNapState = 'unreported';
+  /** The last worker to go wrote a `process not scheduled` line. A new fork's
+   *  tail starts empty, so this is what tells its ready timer the OS was already
+   *  leaving the worker unrun. Cleared when a worker says ready. */
+  private previousWorkerNotScheduled = false;
 
   constructor(restartPolicy?: UtilityRestartPolicy) {
     super();
@@ -317,8 +321,11 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     // Set the moment `ready` is handled, before any promise callback runs, so
     // a ready timer that fired just ahead of it can tell.
     let readySeen = false;
+    // Read at the fork: the drop of this fork sets the flag again for the next one.
+    const previousWorkerNotScheduled = this.previousWorkerNotScheduled;
     const markReady = (): void => {
       readySeen = true;
+      this.previousWorkerNotScheduled = false;
       resolveReady();
     };
     // A caller awaiting readiness gets the rejection; nobody else must see it
@@ -340,12 +347,21 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     // a worker that wrote `process not scheduled for 4 s` was still killed as a
     // failed start). So it is re-armed once too, on a budget of its own, since a
     // main that was late may already have used the first. The fork's tail is
-    // new, so any such line in it was written inside this window. A fork the OS
-    // never ran writes nothing, and still counts. On Windows a wake from sleep
-    // can write the line too, which costs a stuck worker one more budget there.
+    // new, so any such line in it was written inside this window. On Windows a
+    // wake from sleep can write the line too, which costs a stuck worker one
+    // more budget there.
+    //
+    // A fork the OS never ran far enough to start its watchdog writes nothing:
+    // the silent `ready_timeout spawned=yes worker_gap=no app_nap=unreported`
+    // shape (DESKTOP-63, three of six crashes on 0.67.0). Its own state always
+    // reads `unreported`, so the evidence comes from around it: main holds its
+    // App Nap activity, the app is in the background, and the worker before it
+    // wrote a gap line. Then it waits once more too (`forkGapRearmed`). A
+    // native load that hangs looks the same and still counts, a budget later.
     let readyTimer: ReturnType<typeof setTimeout> | null = null;
     let rearmed = false;
     let gapRearmed = false;
+    let forkGapRearmed = false;
     // How late the firing that re-armed it was. The report keeps the later of
     // the two, so a first firing that measured a held main is never lost to an
     // on-time second one (DESKTOP-63 is triaged on this field).
@@ -375,6 +391,13 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
         gapRearmed = true;
         lateBeforeRearmMs = Math.max(lateBeforeRearmMs, lateMs);
         console.info('[retrieval] the retrieval worker was not scheduled during its start; waiting again');
+        armReadyTimer();
+        return;
+      }
+      if (!workerNotScheduled && !forkGapRearmed && previousWorkerNotScheduled && this.appNapHeld && runStateTags().app_focused === 'no') {
+        forkGapRearmed = true;
+        lateBeforeRearmMs = Math.max(lateBeforeRearmMs, lateMs);
+        console.info('[retrieval] the retrieval worker has not started, in the background after a worker the OS did not run; waiting again');
         armReadyTimer();
         return;
       }
@@ -611,6 +634,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     // never the current child's, whether it lands before or after a
     // replacement was forked.
     if (child !== this.child) return;
+    this.previousWorkerNotScheduled = stderrTail.notScheduledLinesSeen() > 0;
     this.child = null;
     this.ready = null;
     this.failReady = null;
@@ -630,6 +654,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
    *  `error`, and its exit, whenever it lands, is not read as a crash. */
   private drop(error: RetrievalUnavailableError): void {
     const child = this.child;
+    if (child) this.previousWorkerNotScheduled = (this.childStderr?.notScheduledLinesSeen() ?? 0) > 0;
     this.child = null;
     this.ready = null;
     this.failReady?.(error);
