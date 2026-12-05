@@ -520,7 +520,8 @@ test.describe('Workflow agent prompt editor', () => {
 
   /** From an open Settings panel: Workflows tab, then the card's Expand. */
   async function expandPromptEditor(): Promise<void> {
-    await page.getByRole('button', { name: 'Workflows', exact: true }).click();
+    // Scoped to Settings: the app rail has a Workflows item of the same name.
+    await settingsPanel().getByRole('button', { name: 'Workflows', exact: true }).click();
     await page.locator('[data-testid="workflow-agent-prompt-expand"]').click();
     await expect(promptDialog()).toBeVisible();
   }
