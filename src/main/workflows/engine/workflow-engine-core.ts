@@ -88,9 +88,10 @@ export type CoreIntent =
    * Every task a reopen paused the workflow for is back in Done: resume it.
    * `taskIds` are the reopened tasks still in it. With none left (each was
    * removed or deleted), `taskIds` is empty and the host only forgets the wait,
-   * so the pause stands as a manual one.
+   * so the pause stands as a manual one. `waitedOn` is the whole wait this
+   * pass read, so the resume can tell a wait that changed since.
    */
-  | { kind: 'resume-reopened'; workflowId: string; homeProjectId: string; taskIds: string[] };
+  | { kind: 'resume-reopened'; workflowId: string; homeProjectId: string; taskIds: string[]; waitedOn: CoreReopenedTask[] };
 
 function taskKey(projectId: string, taskId: string): string {
   return `${projectId}\n${taskId}`;
@@ -211,6 +212,7 @@ export function reopenResume(workflow: CoreWorkflow): CoreIntent | null {
     workflowId: workflow.workflowId,
     homeProjectId: workflow.homeProjectId,
     taskIds: members.map((entry) => entry.taskId),
+    waitedOn: workflow.reopenedTasks,
   };
 }
 

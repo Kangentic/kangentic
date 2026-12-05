@@ -130,8 +130,13 @@ export class WorkflowEngineHost {
   private readonly failedStarts = new Map<string, FailedStart>();
   /** Workflows whose gone links would not delete, logged once until a delete goes through. */
   private readonly failedDrops = new Set<string>();
-  /** Workflows whose resume after a reopen is in flight, so a pass meanwhile does not start a second. */
+  /**
+   * Workflows whose resume after a reopen is in flight, or waiting out its
+   * backoff after a failure, so a pass meanwhile does not start a second.
+   */
   private readonly reopenResumes = new Set<string>();
+  /** A failed resume after a reopen: how many in a row, and the timer that lets the next pass try again. */
+  private readonly failedReopenResumes = new Map<string, { attempts: number; timer: ReturnType<typeof setTimeout> | null }>();
   private readonly durationsMs: number[] = [];
   /** The workflows on each hidden board, by project (`workflowsOnHiddenBoards`). */
   private readonly hiddenBoardWorkflows = new Map<string, string[]>();
@@ -185,6 +190,10 @@ export class WorkflowEngineHost {
       if (failure.timer) clearTimeout(failure.timer);
     }
     this.failedStarts.clear();
+    for (const failure of this.failedReopenResumes.values()) {
+      if (failure.timer) clearTimeout(failure.timer);
+    }
+    this.failedReopenResumes.clear();
   }
 
   /** A resume: the workflow's failed starts are tried on the next pass, not when their backoff runs out. */
@@ -694,16 +703,36 @@ export class WorkflowEngineHost {
       return;
     }
     this.reopenResumes.add(intent.workflowId);
-    resumeAfterReopen(this.context, intent.homeProjectId, intent.workflowId, intent.taskIds)
-      .catch((error: unknown) => {
-        // The workflow stays paused, with Resume to run it; the wait is kept, so the next pass asks again.
-        workflowEngineReporter.report(error, { tags: { stage: 'reopen_resume' } });
-        console.error(`[WORKFLOW] Could not resume workflow ${intent.workflowId.slice(0, 8)} after its reopened tasks:`, error);
-      })
-      .finally(() => {
+    resumeAfterReopen(this.context, intent.homeProjectId, intent.workflowId, intent.taskIds, intent.waitedOn)
+      .then(() => {
+        this.failedReopenResumes.delete(intent.workflowId);
         this.reopenResumes.delete(intent.workflowId);
         this.wake();
+      }, (error: unknown) => {
+        // The reporter latches once per key, so a resume that keeps failing reports once.
+        workflowEngineReporter.report(error, { tags: { stage: 'reopen_resume' } });
+        this.recordFailedReopenResume(intent.workflowId, error);
       });
+  }
+
+  /**
+   * The workflow stays paused, with Resume to run it, and keeps its wait. The
+   * next pass may try again once the backoff runs out (`START_RETRY_DELAYS_MS`),
+   * so a resume that keeps failing is not retried on every pass.
+   */
+  private recordFailedReopenResume(workflowId: string, error: unknown): void {
+    const attempts = (this.failedReopenResumes.get(workflowId)?.attempts ?? 0) + 1;
+    const delayMs = START_RETRY_DELAYS_MS[Math.min(attempts, START_RETRY_DELAYS_MS.length) - 1];
+    console.error(`[WORKFLOW] Could not resume workflow ${workflowId.slice(0, 8)} after its reopened tasks (attempt ${attempts}, retrying in ${Math.round(delayMs / 1000)}s):`, error);
+    const failure = { attempts, timer: null as ReturnType<typeof setTimeout> | null };
+    failure.timer = setTimeout(() => {
+      failure.timer = null;
+      this.reopenResumes.delete(workflowId);
+      this.wake();
+    }, delayMs);
+    // A pending retry never keeps the app from quitting.
+    failure.timer.unref?.();
+    this.failedReopenResumes.set(workflowId, failure);
   }
 
   private async startTask(intent: Extract<CoreIntent, { kind: 'start' }>, workflowTitle: string): Promise<void> {

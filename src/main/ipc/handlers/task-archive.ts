@@ -111,6 +111,7 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
     // but the worktree/checkout/spawn awaits below must not race with
     // TASK_DELETE / TASK_MOVE / etc.
     const restoration = withTaskLock(input.id, async () => {
+      refuseLockedRestore(context, resolvedProjectId, tasks.getById(input.id), input.targetSwimlaneId);
       // Determine position at end of target lane
       const laneTasks = tasks.list(input.targetSwimlaneId);
       const position = laneTasks.length;
@@ -256,6 +257,7 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
         // previous `continue`) just complete the lock for that task and move
         // the outer loop to the next id.
         await withTaskLock(id, async () => {
+          refuseLockedRestore(context, resolvedProjectId, tasks.getById(id), targetSwimlaneId);
           const laneTasks = tasks.list(targetSwimlaneId);
           const position = laneTasks.length;
           const task = tasks.unarchive(id, targetSwimlaneId, position);
@@ -363,14 +365,24 @@ async function guardRestore(
   for (const taskId of taskIds) {
     const task = tasks.getById(taskId);
     if (!task?.workflow_id) continue;
-    const refusal = checkWorkflowMove(context, { projectId, task, toSwimlaneId: targetSwimlaneId, origin: 'renderer', moverIsTaskAgent: false });
-    if (refusal) throw new RefusalError(refusal);
+    refuseLockedRestore(context, projectId, task, targetSwimlaneId);
     if (isReopenMove(projectId, task, targetSwimlaneId, 'renderer')) reopened.push(task);
   }
   if (reopened.length === 0) return [];
   // Loaded on use: the workflow service imports the session handlers this file shares.
   const { pauseForReopen } = await import('../../workflows/workflow-reopen');
   return pauseForReopen(context, projectId, reopened);
+}
+
+/**
+ * Throw the workflow lock's sentence when it refuses this restore. Asked once
+ * before the pause and again under the task lock, against the row as it is
+ * then, as a move's in-lock check does: a workflow can resume in between.
+ */
+function refuseLockedRestore(context: IpcContext, projectId: string, task: Task | undefined, targetSwimlaneId: string): void {
+  if (!task?.workflow_id) return;
+  const refusal = checkWorkflowMove(context, { projectId, task, toSwimlaneId: targetSwimlaneId, origin: 'renderer', moverIsTaskAgent: false });
+  if (refusal) throw new RefusalError(refusal);
 }
 
 /** A restore that failed takes back the pause its reopen made, for each card still in Done. */

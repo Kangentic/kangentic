@@ -1495,6 +1495,7 @@ export function App() {
         const taskCount = notice.taskDisplayIds.length;
         if (taskCount === 0) return;
         const taskLabels = notice.taskDisplayIds.map((displayId) => `#${displayId}`).join(', ');
+        const openWorkflow = () => openWorkflowFromToast(notice.projectId, notice.workflowId, undefined, () => useBoardStore.getState().setActiveView('workflows'));
         useToastStore.getState().addToast(notice.kind === 'paused'
           ? {
             title: i18n._(msg`Workflow paused`),
@@ -1503,7 +1504,7 @@ export function App() {
               other: `It resumes automatically when Tasks ${taskLabels} are moved to Done.`,
             })}`),
             variant: 'info',
-            onOpen: () => openWorkflowFromToast(notice.projectId, notice.workflowId, undefined, () => useBoardStore.getState().setActiveView('workflows')),
+            onOpen: openWorkflow,
           }
           : {
             title: i18n._(msg`Workflow resumed`),
@@ -1512,7 +1513,7 @@ export function App() {
               other: `Tasks ${taskLabels} were moved to Done.`,
             })}`),
             variant: 'info',
-            onOpen: () => openWorkflowFromToast(notice.projectId, notice.workflowId, undefined, () => useBoardStore.getState().setActiveView('workflows')),
+            onOpen: openWorkflow,
           });
       }));
     }

@@ -9,7 +9,7 @@ import { useToastStore } from '../toast-store';
 import { useProjectStore } from '../project-store';
 import { describeIpcError, ipcFailureToastFields } from '../../lib/ipc-error';
 import { isWorkflowLockMessage } from '../../utils/board-workflow';
-import { boardWorkflowNow, refusedRestore, showWorkflowRefusal } from '../../utils/workflow-refusal';
+import { boardWorkflowNow, refuseRestoreIfLocked, showWorkflowRefusal } from '../../utils/workflow-refusal';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
 import { applyStructuralSharing } from './structural-sharing';
@@ -185,11 +185,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
     // A restore is a move out of Done: a running workflow's card reopens
     // anywhere but To Do. Every restore path (drop, menu, Completed dialog,
     // task detail) asks here, before anything moves.
-    const restoreRefusal = refusedRestore(archivedRecord, targetLane);
-    if (restoreRefusal) {
-      showWorkflowRefusal(archivedRecord, restoreRefusal, () => get().setActiveView('workflows'));
-      return;
-    }
+    if (refuseRestoreIfLocked(archivedRecord, targetLane, () => get().setActiveView('workflows'))) return;
     const targetLaneTasks = previousTasks
       .filter((task) => task.swimlane_id === input.targetSwimlaneId)
       .sort((firstTask, secondTask) => firstTask.position - secondTask.position);
@@ -426,11 +422,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
     const refusalTargetLane = get().swimlanes.find((lane) => lane.id === targetSwimlaneId);
     for (const record of get().archivedTasks) {
       if (!ids.includes(record.id)) continue;
-      const restoreRefusal = refusedRestore(record, refusalTargetLane);
-      if (restoreRefusal) {
-        showWorkflowRefusal(record, restoreRefusal, () => get().setActiveView('workflows'));
-        return;
-      }
+      if (refuseRestoreIfLocked(record, refusalTargetLane, () => get().setActiveView('workflows'))) return;
     }
     const prevArchived = get().archivedTasks;
     const prevArchivedTotalCount = get().archivedTotalCount;

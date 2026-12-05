@@ -28,7 +28,7 @@ import { useWorkflowStore } from '../stores/workflow-store';
 import { beginBoardDrag, endBoardDrag } from '../lib/session-update-coalescer';
 import { IntentKeyboardSensor } from '../utils/intent-keyboard-sensor';
 import { KEYBOARD_SENSOR_OPTIONS, POINTER_SENSOR_OPTIONS } from '../utils/dnd-sensor-options';
-import { boardWorkflowNow, refusedBoardMove, refusedRestore, showWorkflowRefusal, taskStoppedNow } from '../utils/workflow-refusal';
+import { boardWorkflowNow, refuseRestoreIfLocked, refusedBoardMove, refusedRestore, showWorkflowRefusal, taskStoppedNow } from '../utils/workflow-refusal';
 import { isLockedOnBoard } from '../utils/board-workflow';
 import {
   CARD_GAP_PX,
@@ -702,11 +702,10 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
       if (doneLane && targetSwimlaneId === doneLane.id) return;
 
       // A running workflow's Done card reopens anywhere but To Do.
-      const restoreRefusal = refusedRestore(archivedTask, swimlanes.find((lane) => lane.id === targetSwimlaneId));
-      if (restoreRefusal) {
+      const restoreTargetLane = swimlanes.find((lane) => lane.id === targetSwimlaneId);
+      if (refuseRestoreIfLocked(archivedTask, restoreTargetLane, () => useBoardStore.getState().setActiveView('workflows'))) {
         clearDropGap();
         useBoardStore.getState().loadBoard();
-        showWorkflowRefusal(archivedTask, restoreRefusal, () => useBoardStore.getState().setActiveView('workflows'));
         return;
       }
 

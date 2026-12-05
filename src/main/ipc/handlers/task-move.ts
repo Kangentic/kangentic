@@ -2116,12 +2116,13 @@ export async function handleTaskMove(
   try {
     await (logProjectName ? runWithProjectLogContext(logProjectName, runMove) : runMove());
     moveSucceeded = true;
+    // A move can also end without an error and leave the card in Done: a newer
+    // move of the task replaced it. Its pause is taken back the same way; for a
+    // card that did leave Done this changes nothing.
+    await undoReopenIfStillInDone(context, precheckProjectId, reopenRecords);
   } catch (error) {
     // A reopen whose card never left Done takes its pause back.
-    if (reopenRecords.length > 0 && precheckProjectId) {
-      const { undoReopen } = await import('../../workflows/workflow-reopen');
-      await undoReopen(context, precheckProjectId, reopenRecords);
-    }
+    await undoReopenIfStillInDone(context, precheckProjectId, reopenRecords);
     throw error;
   } finally {
     // Announce iff the DB write committed - NOT merely "iff the move succeeded".
@@ -2187,6 +2188,24 @@ export async function handleTaskMove(
         autoLinkPRForTask(context, input.taskId, announceProjectId);
       }
     }
+  }
+}
+
+/**
+ * Take back the reopen pause of a move whose card is still in Done from before
+ * (#1334). `undoReopen` leaves a card that left Done, and a later reopen's
+ * entry, alone, so this runs however the move ended. It never throws: a move
+ * that worked must not read as failed because its cleanup did.
+ */
+async function undoReopenIfStillInDone(context: IpcContext, projectId: string | null, records: ReopenRecord[]): Promise<void> {
+  if (records.length === 0 || !projectId) return;
+  try {
+    // Loaded on use: the workflow service imports this module.
+    const { undoReopen } = await import('../../workflows/workflow-reopen');
+    await undoReopen(context, projectId, records);
+  } catch (error) {
+    // The workflow stays paused, with Resume to run it.
+    taskMoveReporter.report(error, { tags: { stage: 'reopen_undo' } });
   }
 }
 

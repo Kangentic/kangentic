@@ -155,15 +155,15 @@ function preConfig(seedEdits: string): string {
  * it, #1334). That is a move the lock refuses for a card that is not locked, the
  * case `dropGapTarget`'s `refused` covers.
  */
-const PAUSED_WORKFLOW_CARD_ID = PLANNING_IDS[0];
-const PAUSED_WORKFLOW_INIT = `
+const RUNNING_WORKFLOW_CARD_ID = PLANNING_IDS[0];
+const RUNNING_WORKFLOW_INIT = `
   window.__mockWorkflows = [{
     workflow: { id: '${WORKFLOW_ID}', title: 'Drop Gap Plan', state: 'running', color_slot: 5, agent_name: 'claude' },
   }];
 `;
-const PAUSED_WORKFLOW_SEED = `
+const RUNNING_WORKFLOW_SEED = `
   state.tasks.forEach(function (seeded) {
-    if (seeded.id !== '${PAUSED_WORKFLOW_CARD_ID}') return;
+    if (seeded.id !== '${RUNNING_WORKFLOW_CARD_ID}') return;
     seeded.workflow_id = '${WORKFLOW_ID}';
     seeded.workflow_project_id = '${PROJECT_ID}';
     seeded.labels = [];
@@ -856,13 +856,13 @@ test('a move the workflow lock would refuse parts nothing, though the card is no
   // drag by hand into To Do is refused. The board asks the lock as the ghost enters a
   // column, so a refused column parts nothing and shows no slot card.
   const { browser, page } = await launch({
-    initScript: PAUSED_WORKFLOW_INIT,
-    seedEdits: PAUSED_WORKFLOW_SEED,
-    workflowStripOn: PAUSED_WORKFLOW_CARD_ID,
+    initScript: RUNNING_WORKFLOW_INIT,
+    seedEdits: RUNNING_WORKFLOW_SEED,
+    workflowStripOn: RUNNING_WORKFLOW_CARD_ID,
   });
   try {
     const todoFirst = await box(page, card(MOVER_ID));
-    const drag = await pickUp(page, card(PAUSED_WORKFLOW_CARD_ID));
+    const drag = await pickUp(page, card(RUNNING_WORKFLOW_CARD_ID));
     const ghostHeight = (await box(page, OVERLAY)).height;
 
     // Over To Do's first card: To Do is the drop target (its highlight is the

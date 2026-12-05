@@ -45,6 +45,8 @@ const harness = vi.hoisted(() => ({
   handleTaskMove: vi.fn(),
   notifySpawnBlocked: vi.fn(),
   announceWorkflowStall: vi.fn(),
+  resumeAfterReopen: vi.fn(),
+  forgetReopenWait: vi.fn(),
 }));
 
 // Every database here is open, so the engine never looks at an unopened one.
@@ -78,6 +80,11 @@ vi.mock('../../src/main/workflows/workflow-changed', () => ({
 }));
 vi.mock('../../src/main/workflows/workflow-runtime', () => ({ setWorkflowRuntimeContext: vi.fn() }));
 vi.mock('../../src/main/workflows/workflow-recovery', () => ({ announceWorkflowStall: harness.announceWorkflowStall }));
+// The resume after a reopen is the service's; here only how the host carries it out is pinned.
+vi.mock('../../src/main/workflows/workflow-reopen', () => ({
+  resumeAfterReopen: harness.resumeAfterReopen,
+  forgetReopenWait: harness.forgetReopenWait,
+}));
 
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
@@ -165,6 +172,8 @@ describe('the workflow engine host', () => {
     harness.handleTaskMove.mockReset();
     harness.notifySpawnBlocked.mockReset();
     harness.announceWorkflowStall.mockReset();
+    harness.resumeAfterReopen.mockReset();
+    harness.forgetReopenWait.mockReset();
     startTimes = [];
     freeAgentSlots = 10;
     harness.dbs.clear();
@@ -637,6 +646,83 @@ describe('the workflow engine host', () => {
 
       for (const taskId of first.taskIds) expect(engine.failedStart('home', taskId)).toBeNull();
       expect(engine.failedStart('home', second.taskIds[0])).not.toBeNull();
+    });
+  });
+
+  describe('the resume after a reopen (#1334)', () => {
+    /**
+     * A workflow a reopen paused, waiting on its first task, which a person has
+     * since put back in Done: the engine finds it ready to resume. A second task
+     * waits in To Do, so the workflow is not complete.
+     */
+    function reopenPausedWithTaskBackInDone(): { workflowId: string; reopenedTaskId: string } {
+      const { workflowId, taskIds: [reopenedTaskId] } = runningWorkflow('Usage budgets', 2);
+      new WorkflowRepository(dbOf('home')).setState(workflowId, 'paused', [{ taskId: reopenedTaskId, reopenedAt: '2026-10-04T11:00:00.000Z' }]);
+      dbOf('home').prepare('UPDATE tasks SET archived_at = ? WHERE id = ?').run('2026-10-04T11:30:00.000Z', reopenedTaskId);
+      return { workflowId, reopenedTaskId };
+    }
+
+    it('runs one resume at a time per workflow: a pass while it is in flight starts no second', async () => {
+      const { workflowId, reopenedTaskId } = reopenPausedWithTaskBackInDone();
+      let finish: () => void = () => undefined;
+      harness.resumeAfterReopen.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+
+      await advance(DEBOUNCE_MS);
+      expect(harness.resumeAfterReopen).toHaveBeenCalledTimes(1);
+      expect(harness.resumeAfterReopen).toHaveBeenCalledWith(
+        context, 'home', workflowId, [reopenedTaskId], [{ taskId: reopenedTaskId, reopenedAt: '2026-10-04T11:00:00.000Z' }],
+      );
+
+      engine.wake();
+      await advance(DEBOUNCE_MS);
+      expect(harness.resumeAfterReopen).toHaveBeenCalledTimes(1);
+
+      // Settled (the mock changed nothing, so the wait still stands): the next pass asks again.
+      finish();
+      await advance(DEBOUNCE_MS);
+      expect(harness.resumeAfterReopen).toHaveBeenCalledTimes(2);
+    });
+
+    it('only forgets the wait when none of its reopened tasks is still in the workflow, and resumes nothing', async () => {
+      const { workflowId } = runningWorkflow('Usage budgets', 1);
+      new WorkflowRepository(dbOf('home')).setState(workflowId, 'paused', [{ taskId: 'a-task-that-left', reopenedAt: '2026-10-04T11:00:00.000Z' }]);
+
+      await advance(DEBOUNCE_MS);
+
+      expect(harness.forgetReopenWait).toHaveBeenCalledWith('home', workflowId);
+      expect(harness.resumeAfterReopen).not.toHaveBeenCalled();
+    });
+
+    it('retries a failed resume only after the backoff, not on the next wake', async () => {
+      reopenPausedWithTaskBackInDone();
+      harness.resumeAfterReopen.mockRejectedValue(new Error('the database is busy'));
+
+      await advance(DEBOUNCE_MS);
+      expect(harness.resumeAfterReopen).toHaveBeenCalledTimes(1);
+
+      // Wakes well inside the 30 s backoff try nothing.
+      engine.wake();
+      await advance(10_000);
+      engine.wake();
+      await advance(10_000);
+      expect(harness.resumeAfterReopen).toHaveBeenCalledTimes(1);
+
+      // The backoff ends: its timer lets the next pass ask again.
+      await advance(10_000 + DEBOUNCE_MS);
+      expect(harness.resumeAfterReopen).toHaveBeenCalledTimes(2);
+    });
+
+    it('holds a pending retry on a timer that never keeps the app from quitting, and dispose clears it', async () => {
+      reopenPausedWithTaskBackInDone();
+      harness.resumeAfterReopen.mockRejectedValue(new Error('the database is busy'));
+      await advance(DEBOUNCE_MS * 2);
+      expect(vi.getTimerCount()).toBe(1);
+      const failures = (engine as unknown as { failedReopenResumes: Map<string, { timer: { hasRef(): boolean } | null }> }).failedReopenResumes;
+      expect([...failures.values()][0].timer?.hasRef()).toBe(false);
+
+      engine.dispose();
+
+      expect(vi.getTimerCount()).toBe(0);
     });
   });
 
