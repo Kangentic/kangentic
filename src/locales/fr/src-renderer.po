@@ -1643,7 +1643,7 @@ msgstr "en file"
 #, fuzzy
 msgctxt "PR state on a board card"
 msgid "Queued"
-msgstr "En file d'attente"
+msgstr "En file"
 
 #: src/renderer/App.tsx
 #, fuzzy

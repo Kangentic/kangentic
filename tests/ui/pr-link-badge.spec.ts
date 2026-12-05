@@ -4,8 +4,8 @@
  *
  * Seeds a Code Review task with a linked, open PR and a running session (so the
  * detail dialog opens on TaskDetailHeader, not the edit form), then asserts the
- * two surfaces that let a user open the linked PR: the board card's pill (PR
- * number, the state's tint, a trailing external-link icon, and a "PR #287" tooltip
+ * two surfaces that let a user open the linked PR: the board card's pill (the PR
+ * glyph and `#287`, the state's tint, no open icon, and a "PR #287" tooltip
  * with the state as its detail and one "Open in default browser" row, since no
  * Kangentic browser is open for the task, which a click and a Ctrl+click both use)
  * and the detail header's `...` kebab "View pull request #287" entry (which opens the same URL). The header's compact icon

@@ -39,6 +39,9 @@ const TASKS: SeedTask[] = [
   { id: 'task-issue-only', issueNumber: 8 },
   { id: 'task-art-pr', artifacts: [FIGMA], prNumber: 303, prState: 'open', readiness: 'conflicting' },
   { id: 'task-art-all', artifacts: [FIGMA], issueNumber: 9, prNumber: 304, prState: 'open', readiness: 'running' },
+  { id: 'task-halves-long', issueNumber: 10, prNumber: 306, prState: 'open', readiness: 'conflicting' },
+  // A PR linked before state tracking: a number, no state, so no icon and no word to show.
+  { id: 'task-untracked', prNumber: 305 },
 ];
 
 function preConfigScript(locale: string): string {
@@ -220,6 +223,12 @@ test('the issue and PR pills fill the link row at every column width', async () 
       const issueInset = issueOnly.issueInset;
       expect(Math.abs((issueInset?.left ?? 0) - (issueInset?.right ?? 0))).toBeLessThan(3);
 
+      // A PR whose state was never tracked has no icon and no word: the number alone, no rule.
+      const untracked = page.locator('[data-task-id="task-untracked"] [data-testid="task-card-pr-link"]');
+      await expect(untracked).toHaveAttribute('data-pr-form', 'bare');
+      await expect(untracked).toHaveText('#305');
+      await expect(untracked.locator('svg')).toHaveCount(1);
+
       for (const taskId of ['task-art-pr', 'task-art-all']) {
         const besideArtifact = await measureCard(page, taskId);
         expect(besideArtifact.pullRequestForm, taskId).not.toBe('word');
@@ -277,6 +286,18 @@ test('in Russian, a longer state word falls back to the icon instead of overflow
       // Whatever form fits, a word that shows is the translated one, whole.
       if (await pullRequestOnly.getAttribute('data-pr-form') === 'word') {
         await expect(pullRequestOnly).not.toHaveText(/Checks$/);
+      }
+      // Half a row holds the longest Russian word ("Конфликты") only at Wide. Measured
+      // at 1920px: the word form is 139px, the half slot 98 (Narrow), 122 (Default)
+      // and 170 (Wide), and the icon form is 72px. So the word falls back to the icon
+      // below Wide, with about 17px or more to spare either way.
+      const halvesLong = page.locator('[data-task-id="task-halves-long"] [data-testid="task-card-pr-link"]');
+      if (columnWidth === 'wide') {
+        await expect(halvesLong).toHaveAttribute('data-pr-form', 'word');
+        await expect(halvesLong).toHaveText(/Конфликты$/);
+      } else {
+        await expect(halvesLong).toHaveAttribute('data-pr-form', 'icon');
+        await expect(halvesLong).not.toHaveText(/Конфликты/);
       }
     });
   }

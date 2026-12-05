@@ -86,7 +86,7 @@ const preConfig = `
       sessionId: '${PR_SESSION_ID}', projectId: '${PROJECT_ID}', projectName: 'Monitor Priority',
       taskId: 'task-with-pr', taskTitle: 'Ship the pull request link', outputPeek: [], displayId: 1060,
       columnName: 'Executing', commandTerminalBranch: null, priority: 0, labels: [],
-      prUrl: 'https://github.com/owner/repo/pull/7', prNumber: 7, prState: 'open',
+      prUrl: 'https://github.com/owner/repo/pull/7', prNumber: 7, prState: 'open', prMergeReadiness: 'running',
       agentName: 'claude', modelDisplayName: 'Sonnet 5', effort: 'medium', permissionMode: 'auto',
       startedAt: '2026-01-01T00:02:00.000Z', exitedAt: null,
       status: 'running', activity: 'thinking', activityReason: null,
@@ -172,6 +172,11 @@ test('the Pull requests setting hides the PR link on monitor cards (#1317)', asy
   try {
     const prLink = monitorCard(page, PR_SESSION_ID).locator('[data-testid="monitor-card-pr-link"]');
     await expect(prLink).toBeVisible();
+    // The Monitor card keeps the default pill: "PR #N", an open icon, and the
+    // pulse ring while checks run. The board card's pill (#1330) has none of these.
+    await expect(prLink).toHaveText(/PR #\d+/);
+    await expect(prLink.locator('.lucide-external-link')).toHaveCount(1);
+    await expect(page.locator('[data-testid="monitor-card-pr-link-pulse"]')).toHaveCount(1);
     await setConfig(page, { showTaskPullRequests: false });
     await expect(prLink).toHaveCount(0);
     await setConfig(page, { showTaskPullRequests: true });
