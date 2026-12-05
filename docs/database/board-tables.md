@@ -572,6 +572,7 @@ own boards and point back with `tasks.workflow_id` / `workflow_project_id`.
 | agent_pty_rows | INTEGER | | NULL |
 | paused_at | TEXT | | NULL |
 | plan_approval | TEXT | | NULL |
+| reopened_tasks | TEXT | | NULL |
 
 `state` is `draft` (not started), `running`, `paused` or `done`; a value this build does not know
 reads as paused, so the engine leaves it alone. A draft keeps its planned tasks and links in
@@ -612,6 +613,13 @@ pane's size rather than the spawn default.
 `paused_at` is when a paused workflow was paused, stamped by `setState` on Pause and cleared by
 every other state, so it is set only while the workflow is paused. The Workflows picker reads it
 for the paused row's "Paused yesterday 18:20". A workflow paused before the column existed has none.
+
+`reopened_tasks` is set only on a pause a reopen made (#1334): a JSON array of
+`{ "taskId", "reopenedAt" }`, the done tasks a person took back out of Done and the UTC time of
+each reopen. The engine resumes the workflow once every listed task still in it is back in Done
+with `archived_at` later than its `reopenedAt`. `setState` writes it with the pause and clears it
+on every other state, so a manual Resume ends the wait. NULL is any other pause, which waits for
+Resume. A read drops an entry that is not that shape.
 
 `plan_approval` is legacy: one plan approval for every task in the workflow, which v0.47.0 to
 v0.50.0 wrote from the inspector and `kangentic_save_workflow`. Nothing writes it now; plan approval

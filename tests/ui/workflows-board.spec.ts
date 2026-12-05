@@ -36,6 +36,7 @@ const TASKS: Array<[number, string, number]> = [
 ];
 const LINKS: Array<[number, number]> = [[411, 413], [412, 414], [413, 415], [413, 416], [414, 417], [415, 418], [416, 418], [417, 418], [419, 418]];
 const LOCKED = '#414 is locked while Usage budgets runs.';
+const PAUSE_TO_MOVE = 'Pause the workflow to move tasks.';
 
 interface Options {
   /** `done`: the workflow finished, so every one of its tasks is in Done and it leaves the picker. */
@@ -378,7 +379,7 @@ test.describe('Workflow tasks on the board', () => {
       for (const row of await moveRows.all()) await expect(row).toHaveAttribute('aria-disabled', 'true');
       // While it runs, every row says the lock, To Do included (boards 6 and 1d).
       for (const name of ['To Do', 'Planning', 'Code Review', 'Testing', 'Merge']) {
-        await expect(moveRows.filter({ hasText: name })).toHaveAccessibleDescription(LOCKED);
+        await expect(moveRows.filter({ hasText: name })).toHaveAccessibleDescription(PAUSE_TO_MOVE);
       }
       for (const testId of ['context-send-to-backlog', 'context-archive-task']) {
         await expect(menu.locator(`[data-testid="${testId}"]`)).toHaveAccessibleDescription(LOCKED);
@@ -402,7 +403,7 @@ test.describe('Workflow tasks on the board', () => {
     }
   });
 
-  test('a paused workflow\'s card moves by hand except to To Do, and Backlog and Archive say to remove it first', async () => {
+  test('a paused workflow\'s card moves by hand, To Do included, and Backlog and Archive say to remove it first', async () => {
     const { browser, page } = await launch({ state: 'paused' });
     try {
       await expect(boardCard(page, 't419').locator('[data-testid="workflow-status-bar"]')).toHaveText('Paused');
@@ -412,8 +413,7 @@ test.describe('Workflow tasks on the board', () => {
       await expect(boardCard(page, 't414').locator('[data-testid="workflow-card-paused"]')).toHaveCount(0);
       await openMenu(page, 't414');
       const menu = byTestId(page, 'task-context-menu');
-      await expect(menu.locator('[data-testid="context-move-to"]').filter({ hasText: 'To Do' }))
-        .toHaveAccessibleDescription('#414 is in Usage budgets. Remove it from the workflow to move it to To Do.');
+      await expect(menu.locator('[data-testid="context-move-to"]').filter({ hasText: 'To Do' })).not.toHaveAttribute('aria-disabled', 'true');
       await expect(menu.locator('[data-testid="context-move-to"]').filter({ hasText: 'Code Review' })).not.toHaveAttribute('aria-disabled', 'true');
       await expect(menu.locator('[data-testid="context-send-to-backlog"]')).toHaveAccessibleDescription('Remove #414 from Usage budgets first.');
     } finally {
@@ -432,7 +432,7 @@ test.describe('Workflow tasks on the board', () => {
     }
   });
 
-  test('a stopped card\'s menu moves it to any column but To Do, and says to remove it first for To Do and Archive', async () => {
+  test('a stopped card\'s menu moves it to any column but To Do, and says to pause the workflow for To Do and to remove it first for Archive', async () => {
     // Code Review starts no agent here, so no agent runs on the card at all.
     const { browser, page } = await launch({ gateLanes: [3], lane414: 3 });
     try {
@@ -441,7 +441,7 @@ test.describe('Workflow tasks on the board', () => {
       const rows = menu.locator('[data-testid="context-move-to"]');
       await expect(rows.filter({ hasText: 'Testing' })).not.toHaveAttribute('aria-disabled', 'true');
       await expect(rows.filter({ hasText: 'Executing' })).not.toHaveAttribute('aria-disabled', 'true');
-      await expect(rows.filter({ hasText: 'To Do' })).toHaveAccessibleDescription('#414 is in Usage budgets. Remove it from the workflow to move it to To Do.');
+      await expect(rows.filter({ hasText: 'To Do' })).toHaveAccessibleDescription(PAUSE_TO_MOVE);
       await expect(menu.locator('[data-testid="context-archive-task"]')).toHaveAccessibleDescription('Remove #414 from Usage budgets first.');
     } finally {
       await browser.close();
@@ -529,7 +529,7 @@ test.describe('Workflow tasks on the board', () => {
 
       await expect(page.locator('[data-swimlane-name="Executing"] [data-task-id="t414"]')).toBeVisible();
       await expect(page.locator('[data-swimlane-name="Code Review"] [data-task-id="t414"]')).toHaveCount(0);
-      expect(await toastCountRightNow(page, LOCKED)).toBe(0);
+      expect(await toastCountRightNow(page, PAUSE_TO_MOVE)).toBe(0);
       await expect(overlay).toHaveAttribute('data-focus-task-id', 't414');
     } finally {
       await browser.close();
@@ -586,12 +586,12 @@ test.describe('Workflow tasks on the board', () => {
     // #414 has stopped in Code Review, which starts no agent, so a person may drag
     // it anywhere but To Do.
     const { browser, page } = await launch({ gateLanes: [3], lane414: 3 });
-    const refusal = '#414 is in Usage budgets. Remove it from the workflow to move it to To Do.';
+    const refusal = PAUSE_TO_MOVE;
     try {
       await dragToColumn(page, 't414', 'To Do');
       const toast = page.locator('[data-testid="toast"]').filter({ hasText: refusal });
       await expect(toast).toBeVisible();
-      await expect(toast.getByTestId('toast-title')).toHaveText('Workflow controls this task');
+      await expect(toast.getByTestId('toast-title')).toHaveText('Workflow running');
       await expect(toast.getByTestId('toast-body')).toHaveText(refusal);
       // A timed toast has no button: the card itself opens the workflow, so it
       // takes clicks. The click is the next test's; here the links stay up.
@@ -628,7 +628,7 @@ test.describe('Workflow tasks on the board', () => {
       await byTestId(page, 'task-context-menu').locator('[data-testid="context-move-to"]').filter({ hasText: 'Code Review' }).click();
       const toast = page.locator('[data-testid="toast"]').filter({ hasText: LOCKED });
       await expect(toast).toBeVisible();
-      await expect(toast.getByTestId('toast-title')).toHaveText('Workflow controls this task');
+      await expect(toast.getByTestId('toast-title')).toHaveText('Workflow running');
       await expect(toast).toHaveAttribute('data-variant', 'info');
       // Not the move-failure toast, whose title is "Couldn't move task".
       expect(await toastCountRightNow(page, "Couldn't move task")).toBe(0);

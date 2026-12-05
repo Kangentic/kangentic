@@ -16,6 +16,7 @@ import {
   inFlightKey,
   isComplete,
   planPass,
+  reopenResume,
   readyTasks,
   wouldCreateCycle,
   type CoreTask,
@@ -101,6 +102,7 @@ function coreTask(taskId: string, place: CoreTask['place'], extra: Partial<CoreT
     todoPosition: 0,
     startColumnId: 'executing',
     startTakesSlot: true,
+    archivedAt: place === 'done' ? '2026-10-03T00:00:00.000Z' : null,
     ...extra,
   };
 }
@@ -110,7 +112,7 @@ function link(blocker: string, blocked: string) {
 }
 
 function workflow(tasks: CoreTask[], links = [] as ReturnType<typeof link>[], extra: Partial<CoreWorkflow> = {}): CoreWorkflow {
-  return { workflowId: 'w1', homeProjectId: 'home', state: 'running', startedAt: '2026-10-04T00:00:00.000Z', tasks, links, goneLinks: [], ...extra };
+  return { workflowId: 'w1', homeProjectId: 'home', state: 'running', startedAt: '2026-10-04T00:00:00.000Z', tasks, links, goneLinks: [], reopenedTasks: null, ...extra };
 }
 
 describe('the start and completion plan', () => {
@@ -225,6 +227,74 @@ describe('the start and completion plan', () => {
   });
 });
 
+describe('resuming after a reopen', () => {
+  const REOPENED_AT = '2026-10-05T00:00:00.000Z';
+  const BEFORE = '2026-10-04T12:00:00.000Z';
+  const AFTER = '2026-10-05T00:00:01.000Z';
+  const reopened = (...taskIds: string[]) => taskIds.map((taskId) => ({ taskId, reopenedAt: REOPENED_AT }));
+  const paused = (tasks: CoreTask[], reopenedTasks: CoreWorkflow['reopenedTasks']) =>
+    workflow(tasks, [], { state: 'paused', reopenedTasks });
+  const resume = (taskIds: string[]) => ({ kind: 'resume-reopened', workflowId: 'w1', homeProjectId: 'home', taskIds });
+
+  it('resumes once every listed task entered Done after it was reopened', () => {
+    const plan = paused(
+      [coreTask('t1', 'done', { archivedAt: AFTER }), coreTask('t2', 'done', { archivedAt: AFTER }), coreTask('t3', 'working')],
+      reopened('t1', 't2'),
+    );
+    expect(reopenResume(plan)).toEqual(resume(['t1', 't2']));
+    expect(planPass([plan], 4, new Set())).toEqual([resume(['t1', 't2'])]);
+  });
+
+  it('waits while one listed task is still out of Done', () => {
+    const plan = paused(
+      [coreTask('t1', 'done', { archivedAt: AFTER }), coreTask('t2', 'working'), coreTask('t3', 'working')],
+      reopened('t1', 't2'),
+    );
+    expect(reopenResume(plan)).toBeNull();
+    expect(planPass([plan], 4, new Set())).toEqual([]);
+  });
+
+  it('does not resume for a listed task still in Done from before the reopen: the pause came before the move committed', () => {
+    for (const archivedAt of [BEFORE, REOPENED_AT]) {
+      const plan = paused([coreTask('t1', 'done', { archivedAt }), coreTask('t2', 'working')], reopened('t1'));
+      expect(reopenResume(plan)).toBeNull();
+    }
+  });
+
+  it('holds while a listed task sits in To Do', () => {
+    const plan = paused([coreTask('t1', 'todo'), coreTask('t2', 'working')], reopened('t1'));
+    expect(reopenResume(plan)).toBeNull();
+  });
+
+  it('never resumes a pause by hand, or a workflow that runs', () => {
+    const tasks = [coreTask('t1', 'done', { archivedAt: AFTER }), coreTask('t2', 'working')];
+    expect(reopenResume(paused(tasks, null))).toBeNull();
+    expect(reopenResume(paused(tasks, []))).toBeNull();
+    expect(reopenResume(workflow(tasks, [], { state: 'running', reopenedTasks: reopened('t1') }))).toBeNull();
+  });
+
+  it('lets completion win over a resume', () => {
+    const plan = paused(
+      [coreTask('t1', 'done', { archivedAt: AFTER }), coreTask('t2', 'done', { archivedAt: AFTER })],
+      reopened('t1'),
+    );
+    expect(planPass([plan], 4, new Set())).toEqual([{ kind: 'complete', workflowId: 'w1', homeProjectId: 'home' }]);
+  });
+
+  it('plans a resume with no task ids when every listed task is gone, so the host only forgets the wait', () => {
+    const plan = paused([coreTask('t2', 'working')], reopened('t1'));
+    expect(reopenResume(plan)).toEqual(resume([]));
+  });
+
+  it('starts nothing while paused, even when a resume is planned', () => {
+    const plan = paused(
+      [coreTask('t1', 'done', { archivedAt: AFTER }), coreTask('t2', 'todo')],
+      reopened('t1'),
+    );
+    expect(planPass([plan], 4, new Set())).toEqual([resume(['t1'])]);
+  });
+});
+
 describe('the loop check', () => {
   const links = [
     { blockerTaskId: 'a', blockedTaskId: 'b' },
@@ -250,6 +320,7 @@ describe('the move lock', () => {
       workflowState: 'running',
       origin: 'renderer',
       fromSwimlaneId: 'executing',
+      fromRole: null,
       toSwimlaneId: 'review',
       toRole: null,
       moverIsTaskAgent: false,
@@ -258,8 +329,34 @@ describe('the move lock', () => {
     };
   }
 
-  it('refuses a drag of a running workflow task, naming the workflow', () => {
-    expect(workflowMoveRefusal(check({}))).toBe('#414 is locked while Usage budgets runs.');
+  const LOCKED = '#414 is locked while Usage budgets runs.';
+  const PAUSE_TO_MOVE = 'Pause the workflow to move tasks.';
+  const SEND_BACK = '#414 is in Usage budgets. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo.';
+
+  it('refuses a drag of a running workflow task, telling the person to pause the workflow', () => {
+    expect(workflowMoveRefusal(check({}))).toBe(PAUSE_TO_MOVE);
+  });
+
+  it('lets a person take a running workflow task out of Done, and refuses a card taken from any other column', () => {
+    for (const origin of ['renderer', 'mobile'] as const) {
+      expect(workflowMoveRefusal(check({ origin, fromSwimlaneId: 'done', fromRole: 'done' }))).toBeNull();
+      expect(workflowMoveRefusal(check({ origin, fromSwimlaneId: 'planning', fromRole: null }))).toBe(PAUSE_TO_MOVE);
+    }
+  });
+
+  it('refuses Done to To Do while the workflow runs: a reopen goes to a working column', () => {
+    expect(workflowMoveRefusal(check({ fromSwimlaneId: 'done', fromRole: 'done', toSwimlaneId: 'todo', toRole: 'todo' }))).toBe(PAUSE_TO_MOVE);
+  });
+
+  it('lets a person move a paused workflow task to To Do, and out of Done', () => {
+    expect(workflowMoveRefusal(check({ workflowState: 'paused', toSwimlaneId: 'todo', toRole: 'todo' }))).toBeNull();
+    expect(workflowMoveRefusal(check({ workflowState: 'paused', origin: 'mobile', toSwimlaneId: 'todo', toRole: 'todo' }))).toBeNull();
+    expect(workflowMoveRefusal(check({ workflowState: 'paused', fromSwimlaneId: 'done', fromRole: 'done' }))).toBeNull();
+  });
+
+  it('still refuses an agent taking a task out of Done while the workflow runs', () => {
+    expect(workflowMoveRefusal(check({ origin: 'agent', fromSwimlaneId: 'done', fromRole: 'done' }))).toBe(LOCKED);
+    expect(workflowMoveRefusal(check({ origin: 'agent', fromSwimlaneId: 'done', fromRole: 'done', toSwimlaneId: 'todo', toRole: 'todo' }))).toBe(SEND_BACK);
   });
 
   it('lets the workflow, its automations, plan exit and the task\'s own agent move it', () => {
@@ -275,24 +372,21 @@ describe('the move lock', () => {
   });
 
   describe('a stopped card, which is the owner\'s to move', () => {
-    const LOCKED = '#414 is locked while Usage budgets runs.';
-    const REMOVE_FIRST = '#414 is in Usage budgets. Remove it from the workflow to move it to To Do.';
-
     it.each(['renderer', 'mobile'] as const)('lets a person (%s) move it to any column, a column its route skips included', (origin) => {
       for (const toSwimlaneId of ['review', 'testing', 'merge']) {
-        expect(workflowMoveRefusal(check({ origin, toSwimlaneId, taskStopped: false }))).toBe(LOCKED);
+        expect(workflowMoveRefusal(check({ origin, toSwimlaneId, taskStopped: false }))).toBe(PAUSE_TO_MOVE);
         expect(workflowMoveRefusal(check({ origin, toSwimlaneId, taskStopped: true }))).toBeNull();
       }
     });
 
     it('lets a person move it to Done', () => {
       const toDone = { toSwimlaneId: 'done', toRole: 'done' as const };
-      expect(workflowMoveRefusal(check({ ...toDone, taskStopped: false }))).toBe(LOCKED);
+      expect(workflowMoveRefusal(check({ ...toDone, taskStopped: false }))).toBe(PAUSE_TO_MOVE);
       expect(workflowMoveRefusal(check({ ...toDone, taskStopped: true }))).toBeNull();
     });
 
-    it('still refuses To Do, with the sentence that says to remove it first', () => {
-      expect(workflowMoveRefusal(check({ toSwimlaneId: 'todo', toRole: 'todo', taskStopped: true }))).toBe(REMOVE_FIRST);
+    it('still refuses To Do, with the sentence that says to pause the workflow', () => {
+      expect(workflowMoveRefusal(check({ toSwimlaneId: 'todo', toRole: 'todo', taskStopped: true }))).toBe(PAUSE_TO_MOVE);
     });
 
     it('still refuses another task\'s agent: only a person may take a stopped card', () => {
@@ -304,11 +398,10 @@ describe('the move lock', () => {
     });
   });
 
-  it('lets a paused workflow\'s cards move by hand, but never into To Do', () => {
+  it('lets a paused workflow\'s cards move by hand, To Do included', () => {
     expect(workflowMoveRefusal(check({ workflowState: 'paused' }))).toBeNull();
     expect(workflowMoveRefusal(check({ workflowState: 'paused', origin: 'mobile' }))).toBeNull();
-    expect(workflowMoveRefusal(check({ workflowState: 'paused', toSwimlaneId: 'todo', toRole: 'todo' })))
-      .toBe('#414 is in Usage budgets. Remove it from the workflow to move it to To Do.');
+    expect(workflowMoveRefusal(check({ workflowState: 'paused', toSwimlaneId: 'todo', toRole: 'todo' }))).toBeNull();
   });
 
   it('refuses the paused workflow\'s own move, a step move or a start that raced the Pause', () => {
@@ -333,14 +426,12 @@ describe('the move lock', () => {
     expect(workflowMoveRefusal(check({ origin: 'agent', moverIsTaskAgent: true, toSwimlaneId: 'todo', toRole: 'todo' }))).not.toBeNull();
   });
 
-  it('says the lock for a person moving a running card to To Do, and the To Do sentence to an agent', () => {
+  it('says pause-to-move for a person moving a running card to To Do, and the send-back sentence to an agent', () => {
     const toDo = { toSwimlaneId: 'todo', toRole: 'todo' as const };
-    expect(workflowMoveRefusal(check(toDo))).toBe('#414 is locked while Usage budgets runs.');
-    expect(workflowMoveRefusal(check({ ...toDo, origin: 'mobile' }))).toBe('#414 is locked while Usage budgets runs.');
-    expect(workflowMoveRefusal(check({ ...toDo, origin: 'agent', moverIsTaskAgent: true })))
-      .toBe('#414 is in Usage budgets. Remove it from the workflow to move it to To Do.');
-    expect(workflowMoveRefusal(check({ ...toDo, origin: 'workflow' })))
-      .toBe('#414 is in Usage budgets. Remove it from the workflow to move it to To Do.');
+    expect(workflowMoveRefusal(check(toDo))).toBe(PAUSE_TO_MOVE);
+    expect(workflowMoveRefusal(check({ ...toDo, origin: 'mobile' }))).toBe(PAUSE_TO_MOVE);
+    expect(workflowMoveRefusal(check({ ...toDo, origin: 'agent', moverIsTaskAgent: true }))).toBe(SEND_BACK);
+    expect(workflowMoveRefusal(check({ ...toDo, origin: 'workflow' }))).toBe(SEND_BACK);
   });
 
   it('never refuses a reorder, or a task in a finished workflow', () => {
@@ -349,8 +440,7 @@ describe('the move lock', () => {
   });
 
   describe('as a message, for the board to show in the session language', () => {
-    const LOCKED = '#414 is locked while Usage budgets runs.';
-    const TO_DO_NEEDS_REMOVE = '#414 is in Usage budgets. Remove it from the workflow to move it to To Do.';
+    const TO_DO_NEEDS_REMOVE = SEND_BACK;
     const PAUSED_FOR_AGENTS = '#414 is in Usage budgets, which is paused. Resume it to move its tasks.';
     const toDo = { toSwimlaneId: 'todo', toRole: 'todo' as const };
 
@@ -359,15 +449,15 @@ describe('the move lock', () => {
     // HEAD:src/shared/workflow-refusals.ts`), which the module before this change returned.
     // The rows cover every refusing branch of `workflowMoveRefusalMessage`.
     const REFUSING: Array<[string, Partial<WorkflowMoveCheck>, string]> = [
-      ['a person dragging a running workflow task', {}, LOCKED],
-      ['the phone moving a running workflow task', { origin: 'mobile' }, LOCKED],
+      ['a person dragging a running workflow task', {}, PAUSE_TO_MOVE],
+      ['the phone moving a running workflow task', { origin: 'mobile' }, PAUSE_TO_MOVE],
       ['another agent moving a running workflow task', { origin: 'agent' }, LOCKED],
-      ['a person moving a running workflow task to To Do', toDo, LOCKED],
-      ['the phone moving a running workflow task to To Do', { ...toDo, origin: 'mobile' }, LOCKED],
+      ['a person moving a running workflow task to To Do', toDo, PAUSE_TO_MOVE],
+      ['the phone moving a running workflow task to To Do', { ...toDo, origin: 'mobile' }, PAUSE_TO_MOVE],
+      ['a person moving a done task of a running workflow to To Do', { ...toDo, fromSwimlaneId: 'done', fromRole: 'done' }, PAUSE_TO_MOVE],
       ['an agent moving a running workflow task to To Do', { ...toDo, origin: 'agent' }, TO_DO_NEEDS_REMOVE],
       ['the task\'s own agent moving a running workflow task to To Do', { ...toDo, origin: 'agent', moverIsTaskAgent: true }, TO_DO_NEEDS_REMOVE],
       ['the workflow moving a task to To Do', { ...toDo, origin: 'workflow' }, TO_DO_NEEDS_REMOVE],
-      ['a person moving a paused workflow task to To Do', { ...toDo, workflowState: 'paused' }, TO_DO_NEEDS_REMOVE],
       ['another agent moving a paused workflow task', { workflowState: 'paused', origin: 'agent' }, PAUSED_FOR_AGENTS],
     ];
 
@@ -381,6 +471,8 @@ describe('the move lock', () => {
       ['the task\'s own agent', { origin: 'agent', moverIsTaskAgent: true }],
       ['a person moving a paused workflow task by hand', { workflowState: 'paused' }],
       ['the phone moving a paused workflow task by hand', { workflowState: 'paused', origin: 'mobile' }],
+      ['a person moving a paused workflow task to To Do', { workflowState: 'paused', toSwimlaneId: 'todo', toRole: 'todo' }],
+      ['a person reopening a done task of a running workflow', { fromSwimlaneId: 'done', fromRole: 'done' }],
       ['a person moving a stopped card to any other column', { taskStopped: true }],
       ['the phone moving a stopped card to any other column', { taskStopped: true, origin: 'mobile' }],
     ];

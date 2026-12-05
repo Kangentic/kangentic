@@ -310,6 +310,29 @@ that has started can change only the columns after the one it is in.
 Take a task out of its workflow. It stays where it is as an ordinary task, and its links are
 removed. A task in Done stays with its workflow.
 
+The links go with it, so the reply names the To Do tasks that waited on it: the ones that no
+longer wait on anything, and each one that still waits for another blocker. To send a task back to
+To Do and keep its links, use `kangentic_send_workflow_task_to_todo` instead.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `workflow` | string | Yes | The workflow's id or exact title. |
+| `task` | string | Yes | Task number or id. |
+| `taskProject` | string | No | The project it is on, when not the workflow's. |
+| `project` | string | No | Project name or UUID. Omit for the active project. |
+
+## kangentic_send_workflow_task_to_todo
+
+Send a started task of a paused workflow back to To Do and keep its links. The move is an
+ordinary move to To Do: the task's session ends and its worktree is removed. The task then waits
+for its blockers again and starts once they are all in Done and the workflow runs. The reply
+names the blockers not yet in Done.
+
+The tool refuses while the workflow runs, and says to pause it first with
+`kangentic_pause_workflow`. The move checks again under the task's lock that the workflow is still
+paused and the task still in it, so a Resume that lands first refuses the move. A paired phone
+does not get this tool. A person on the phone drags the card to To Do instead.
+
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `workflow` | string | Yes | The workflow's id or exact title. |

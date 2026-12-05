@@ -39,6 +39,7 @@ import {
   handleUnlinkWorkflowTasks,
   handleSetTaskRoute,
   handleRemoveFromWorkflow,
+  handleSendWorkflowTaskToTodo,
   handleRequestProjectAccess,
   handleDeleteWorkflow,
 } from './workflow-commands';
@@ -106,6 +107,7 @@ export const commandHandlers: Record<string, CommandHandler> = {
   unlink_workflow_tasks: handleUnlinkWorkflowTasks,
   set_task_route: handleSetTaskRoute,
   remove_from_workflow: handleRemoveFromWorkflow,
+  send_workflow_task_to_todo: handleSendWorkflowTaskToTodo,
   request_project_access: handleRequestProjectAccess,
   delete_workflow: handleDeleteWorkflow,
 };

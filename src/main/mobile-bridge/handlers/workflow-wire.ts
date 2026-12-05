@@ -87,9 +87,10 @@ export function workflowWireFacts(context: IpcContext, projectId: string, tasks:
       waiting_for: boardTask?.waitingFor ?? [],
       // The card is locked as the desktop board locks it (`isLockedOnBoard`,
       // where a drag stays in its column): while the workflow runs and it is in
-      // motion. A paused workflow's cards move by hand.
-      lock_reason: workflow.state === 'running' && !stopped
-        ? WORKFLOW_REFUSALS.locked(`#${task.display_id}`, workflow.title)
+      // motion. A paused workflow's cards move by hand, and so does a card in
+      // Done, which a person may reopen (the workflow pauses around it).
+      lock_reason: workflow.state === 'running' && !stopped && lane?.role !== 'done'
+        ? WORKFLOW_REFUSALS.pauseToMove
         : null,
       gate_target_id: gateTargetId,
       // A running or paused workflow's task cannot pause its automations. The

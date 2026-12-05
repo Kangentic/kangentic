@@ -24,6 +24,8 @@ import type { SwimlaneRole, Task, TaskUnarchiveInput } from '../../../shared/typ
 import { restoredLaneOrder } from '../../../shared/restore-lane-order';
 import type { IpcContext } from '../ipc-context';
 import { RefusalError } from '../../../shared/refusal';
+import { checkWorkflowMove, isReopenMove } from '../../workflows/workflow-lock-check';
+import type { ReopenRecord } from '../../workflows/workflow-reopen';
 
 /**
  * Restoring an archived task into a To Do lane is a full reset, exactly as
@@ -99,6 +101,10 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
     if (!resolvedProjectId) throw new RefusalError('No project is currently open');
 
     const { tasks, swimlanes, automations, automationRuns, attachments: attachmentRepo } = getProjectRepos(context, resolvedProjectId);
+
+    // A restore is a person's move out of Done: the workflow lock asks first,
+    // and a reopen pauses the workflow before the card leaves Done (#1334).
+    const reopenRecords = await guardRestore(context, resolvedProjectId, [input.id], input.targetSwimlaneId);
 
     // Serialize the unarchive + spawn flow against any other in-flight
     // lifecycle op for this task. Unarchive writes the DB row synchronously,
@@ -220,6 +226,9 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
     // throw in the spawn steps has still put the card back on the board.
     try {
       return await restoration;
+    } catch (error) {
+      await undoRestoreReopen(context, resolvedProjectId, reopenRecords);
+      throw error;
     } finally {
       announceTaskWrite(context, event, resolvedProjectId, { change: 'task-updated', ids: [input.id] });
     }
@@ -231,6 +240,11 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
 
     const { tasks, swimlanes, automations, automationRuns, attachments: attachmentRepo } = getProjectRepos(context, resolvedProjectId);
     const toLane = swimlanes.getById(targetSwimlaneId);
+
+    // The batch restores whole or not at all as far as the lock goes: one
+    // refused card refuses it before any card moves. One pause covers every
+    // reopened card of a workflow.
+    const reopenRecords = await guardRestore(context, resolvedProjectId, ids, targetSwimlaneId);
 
     // Announced however the batch settles: each task is unarchived as the loop
     // reaches it, so a throw partway has still put the earlier ones back.
@@ -324,8 +338,44 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
           }
         });
       }
+    } catch (error) {
+      await undoRestoreReopen(context, resolvedProjectId, reopenRecords);
+      throw error;
     } finally {
       announceTaskWrite(context, event, resolvedProjectId, { change: 'task-updated', ids });
     }
   });
+}
+
+/**
+ * The workflow lock for a restore, and the reopen pause it makes. Each task is
+ * read as it is now: an archived one is in Done. A refused one throws the
+ * lock's sentence, which the board shows as its refusal toast.
+ */
+async function guardRestore(
+  context: IpcContext,
+  projectId: string,
+  taskIds: readonly string[],
+  targetSwimlaneId: string,
+): Promise<ReopenRecord[]> {
+  const { tasks } = getProjectRepos(context, projectId);
+  const reopened: Task[] = [];
+  for (const taskId of taskIds) {
+    const task = tasks.getById(taskId);
+    if (!task?.workflow_id) continue;
+    const refusal = checkWorkflowMove(context, { projectId, task, toSwimlaneId: targetSwimlaneId, origin: 'renderer', moverIsTaskAgent: false });
+    if (refusal) throw new RefusalError(refusal);
+    if (isReopenMove(projectId, task, targetSwimlaneId, 'renderer')) reopened.push(task);
+  }
+  if (reopened.length === 0) return [];
+  // Loaded on use: the workflow service imports the session handlers this file shares.
+  const { pauseForReopen } = await import('../../workflows/workflow-reopen');
+  return pauseForReopen(context, projectId, reopened);
+}
+
+/** A restore that failed takes back the pause its reopen made, for each card still in Done. */
+async function undoRestoreReopen(context: IpcContext, projectId: string, records: ReopenRecord[]): Promise<void> {
+  if (records.length === 0) return;
+  const { undoReopen } = await import('../../workflows/workflow-reopen');
+  await undoReopen(context, projectId, records);
 }

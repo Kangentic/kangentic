@@ -72,36 +72,44 @@ describe('the footer of a card in To Do', () => {
 });
 
 describe('the lock on the board', () => {
-  it('refuses every move of a running workflow\'s card with the lock\'s sentence, To Do included', () => {
+  const PAUSE_TO_MOVE = 'Pause the workflow to move tasks.';
+
+  it('refuses every move of a running workflow card in motion with pause-to-move, To Do included', () => {
     const workflow = boardWorkflow();
     // Locked: a drag of it stays in its own column.
-    expect(isLockedOnBoard(workflow, false)).toBe(true);
-    expect(boardMoveRefusal(workflow, TASK, { id: 'review', role: null })).toBe('#414 is locked while Usage budgets runs.');
-    expect(boardMoveRefusal(workflow, TASK, { id: 'todo', role: 'todo' })).toBe('#414 is locked while Usage budgets runs.');
+    expect(isLockedOnBoard(workflow, false, null)).toBe(true);
+    expect(boardMoveRefusal(workflow, TASK, { id: 'review', role: null }, false, null)).toBe(PAUSE_TO_MOVE);
+    expect(boardMoveRefusal(workflow, TASK, { id: 'todo', role: 'todo' }, false, null)).toBe(PAUSE_TO_MOVE);
     // Reordering in its own column is never refused.
-    expect(boardMoveRefusal(workflow, TASK, { id: 'executing', role: null })).toBeNull();
+    expect(boardMoveRefusal(workflow, TASK, { id: 'executing', role: null }, false, null)).toBeNull();
+  });
+
+  it('lets a person take a running workflow card out of Done, but not into To Do', () => {
+    const workflow = boardWorkflow();
+    const doneTask = { ...TASK, swimlane_id: 'done' };
+    expect(isLockedOnBoard(workflow, false, 'done')).toBe(false);
+    expect(boardMoveRefusal(workflow, doneTask, { id: 'review', role: null }, false, 'done')).toBeNull();
+    expect(boardMoveRefusal(workflow, doneTask, { id: 'todo', role: 'todo' }, false, 'done')).toBe(PAUSE_TO_MOVE);
   });
 
   it('lets a person move a stopped card to any column but To Do', () => {
     const workflow = boardWorkflow();
-    expect(isLockedOnBoard(workflow, true)).toBe(false);
-    expect(boardMoveRefusal(workflow, TASK, { id: 'review', role: null }, true)).toBeNull();
-    expect(boardMoveRefusal(workflow, TASK, { id: 'testing', role: null }, true)).toBeNull();
-    expect(boardMoveRefusal(workflow, TASK, { id: 'done', role: 'done' }, true)).toBeNull();
-    expect(boardMoveRefusal(workflow, TASK, { id: 'todo', role: 'todo' }, true))
-      .toBe('#414 is in Usage budgets. Remove it from the workflow to move it to To Do.');
+    expect(isLockedOnBoard(workflow, true, null)).toBe(false);
+    expect(boardMoveRefusal(workflow, TASK, { id: 'review', role: null }, true, null)).toBeNull();
+    expect(boardMoveRefusal(workflow, TASK, { id: 'testing', role: null }, true, null)).toBeNull();
+    expect(boardMoveRefusal(workflow, TASK, { id: 'done', role: 'done' }, true, null)).toBeNull();
+    expect(boardMoveRefusal(workflow, TASK, { id: 'todo', role: 'todo' }, true, null)).toBe(PAUSE_TO_MOVE);
   });
 
   it('tells a stopped card to remove it first for Backlog and Archive, not that it is locked', () => {
     expect(sendAwayRefusal(boardWorkflow(), TASK, true)).toBe('Remove #414 from Usage budgets first.');
   });
 
-  it('lets a paused workflow\'s card move by hand except into To Do', () => {
+  it('lets a paused workflow card move by hand, To Do included', () => {
     const workflow = boardWorkflow({ state: 'paused' });
-    expect(isLockedOnBoard(workflow, false)).toBe(false);
-    expect(boardMoveRefusal(workflow, TASK, { id: 'review', role: null })).toBeNull();
-    expect(boardMoveRefusal(workflow, TASK, { id: 'todo', role: 'todo' }))
-      .toBe('#414 is in Usage budgets. Remove it from the workflow to move it to To Do.');
+    expect(isLockedOnBoard(workflow, false, null)).toBe(false);
+    expect(boardMoveRefusal(workflow, TASK, { id: 'review', role: null }, false, null)).toBeNull();
+    expect(boardMoveRefusal(workflow, TASK, { id: 'todo', role: 'todo' }, false, null)).toBeNull();
   });
 
   it('keeps Backlog and Archive from taking a task out of its workflow', () => {
@@ -110,11 +118,12 @@ describe('the lock on the board', () => {
     expect(sendAwayRefusal(null, TASK)).toBeNull();
   });
 
-  it('tells main\'s lock refusals from any other failure', () => {
+  it('tells the lock refusals main writes from any other failure', () => {
     const workflow = boardWorkflow();
+    expect(isWorkflowLockMessage(PAUSE_TO_MOVE, TASK, workflow)).toBe(true);
     expect(isWorkflowLockMessage('#414 is locked while Usage budgets runs.', TASK, workflow)).toBe(true);
     expect(isWorkflowLockMessage('#414 is in Usage budgets, which is paused. Resume it to move its tasks.', TASK, workflow)).toBe(true);
     expect(isWorkflowLockMessage('Worktree is dirty', TASK, workflow)).toBe(false);
-    expect(isWorkflowLockMessage('#414 is locked while Usage budgets runs.', TASK, null)).toBe(false);
+    expect(isWorkflowLockMessage(PAUSE_TO_MOVE, TASK, null)).toBe(false);
   });
 });

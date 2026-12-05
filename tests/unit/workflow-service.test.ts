@@ -75,6 +75,8 @@ const { SwimlaneRepository } = await import('../../src/main/db/repositories/swim
 const { TaskLinkRepository } = await import('../../src/main/db/repositories/task-link-repository');
 const { WorkflowRepository } = await import('../../src/main/db/repositories/workflow-repository');
 const service = await import('../../src/main/workflows/workflow-service');
+const reopen = await import('../../src/main/workflows/workflow-reopen');
+const { sendToRenderer } = await import('../../src/main/ipc/send-to-renderer');
 const { isSessionInOwnCall } = await import('../../src/main/ipc/handlers/own-call-turn-wait');
 const { setWorkflowWake } = await import('../../src/main/workflows/workflow-wake');
 const { setWorkflowCatchUp } = await import('../../src/main/workflows/workflow-catch-up');
@@ -89,6 +91,7 @@ import {
 } from '../../src/main/workflows/workflow-recovery-state';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { IPC } from '../../src/shared/ipc-channels';
 
 describe('workflow operations', () => {
   let context: IpcContext;
@@ -1143,8 +1146,220 @@ describe('workflow operations', () => {
       .toThrow(/has started/);
 
     const removed = service.removeFromWorkflow(context, 'home', workflow.id, { task: String(ui.display_id) });
-    expect(removed.workflow_id).toBeNull();
+    expect(removed.task.workflow_id).toBeNull();
+    // Nothing waited on the Budgets UI task, so it frees and holds nothing.
+    expect(removed.freed).toEqual([]);
+    expect(removed.stillWaiting).toEqual([]);
     expect(new TaskLinkRepository(harness.dbs.get('home') as Database.Database).listBlockersOf(ui.id)).toEqual([]);
+  });
+
+  it('says which To Do tasks a removal freed and which still wait on another blocker', async () => {
+    const workflow = service.createWorkflow('home', {});
+    service.savePlan(context, 'home', workflow.id, {
+      title: 'Usage budgets',
+      tasks: [{ key: 'a', title: 'Blocker A' }, { key: 'b', title: 'Blocker B' }, { key: 'c', title: 'Dependent C' }, { key: 'd', title: 'Dependent D' }],
+      links: [{ blocker: 'a', blocked: 'c' }, { blocker: 'b', blocked: 'c' }, { blocker: 'a', blocked: 'd' }],
+    });
+    await service.startWorkflow(context, 'home', workflow.id);
+    const byTitle = (title: string) => tasksOf('home').listByWorkflow(workflow.id).find((task) => task.title === title)!;
+    const [blockerA, blockerB, dependentC, dependentD] = ['Blocker A', 'Blocker B', 'Dependent C', 'Dependent D'].map(byTitle);
+
+    const first = service.removeFromWorkflow(context, 'home', workflow.id, { task: String(blockerA.display_id) });
+    // D waited only on A, so nothing holds it. C still waits for B.
+    expect(first.freed).toEqual([{ displayId: dependentD.display_id, stillWaitsFor: [] }]);
+    expect(first.stillWaiting).toEqual([{ displayId: dependentC.display_id, stillWaitsFor: [blockerB.display_id] }]);
+
+    const second = service.removeFromWorkflow(context, 'home', workflow.id, { task: String(blockerB.display_id) });
+    expect(second.freed).toEqual([{ displayId: dependentC.display_id, stillWaitsFor: [] }]);
+    expect(second.stillWaiting).toEqual([]);
+  });
+
+  describe('sending a task back to To Do, links kept (#1334)', () => {
+    async function startedWithUiExecuting() {
+      const workflow = service.createWorkflow('home', {});
+      service.savePlan(context, 'home', workflow.id, plan());
+      await service.startWorkflow(context, 'home', workflow.id);
+      const ui = tasksOf('home').listByWorkflow(workflow.id).find((task) => task.title === 'Budgets UI')!;
+      const api = tasksOf('home').listByWorkflow(workflow.id).find((task) => task.title === 'Budgets API')!;
+      const executing = lanesOf('home').find((lane) => lane.name === 'Executing')!;
+      tasksOf('home').move({ taskId: ui.id, targetSwimlaneId: executing.id, targetPosition: 0 }, { origin: 'workflow' });
+      return { workflow, ui, api };
+    }
+
+    it('refuses while the workflow runs, naming the pause tool, and moves nothing', async () => {
+      const { workflow, ui } = await startedWithUiExecuting();
+      vi.mocked(handleTaskMove).mockClear();
+
+      await expect(service.sendWorkflowTaskToTodo(context, 'home', workflow.id, { task: String(ui.display_id) }))
+        .rejects.toThrow(/running\. Pause it first \(kangentic_pause_workflow\)/);
+      expect(handleTaskMove).not.toHaveBeenCalled();
+    });
+
+    it('moves a started task of a paused workflow to To Do and keeps its links', async () => {
+      const { workflow, ui, api } = await startedWithUiExecuting();
+      await service.pauseWorkflow(context, 'home', workflow.id, 'a test');
+      const todo = lanesOf('home').find((lane) => lane.role === 'todo')!;
+      vi.mocked(handleTaskMove).mockClear();
+      // The real move needs sessions and git; this one does what the database
+      // side of it does, so the reply reads the board as the move left it.
+      vi.mocked(handleTaskMove).mockImplementationOnce(async (_context, input) => {
+        tasksOf('home').move({ taskId: input.taskId, targetSwimlaneId: input.targetSwimlaneId, targetPosition: input.targetPosition }, { origin: 'workflow' });
+      });
+      const links = new TaskLinkRepository(harness.dbs.get('home') as Database.Database);
+      const blockersBefore = links.listBlockersOf(ui.id).map((link) => link.blocker_task_id);
+      expect(blockersBefore).toEqual([api.id]);
+
+      const sent = await service.sendWorkflowTaskToTodo(context, 'home', workflow.id, { task: String(ui.display_id) });
+
+      expect(handleTaskMove).toHaveBeenCalledWith(
+        context,
+        expect.objectContaining({ taskId: ui.id, targetSwimlaneId: todo.id }),
+        'agent',
+        'home',
+        expect.any(String),
+        expect.objectContaining({ workflowSendBack: { workflowId: workflow.id } }),
+      );
+      expect(sent.task.swimlane_id).toBe(todo.id);
+      expect(sent.task.workflow_id).toBe(workflow.id);
+      // The task waits for the API task again, because the link survived.
+      expect(sent.waitsFor).toEqual([api.display_id]);
+      expect(links.listBlockersOf(ui.id).map((link) => link.blocker_task_id)).toEqual(blockersBefore);
+    });
+
+    it('says a task already in To Do has nothing to send back', async () => {
+      const { workflow, api } = await startedWithUiExecuting();
+      await service.pauseWorkflow(context, 'home', workflow.id, 'a test');
+      await expect(service.sendWorkflowTaskToTodo(context, 'home', workflow.id, { task: String(api.display_id) }))
+        .rejects.toThrow(/in To Do already/);
+    });
+  });
+
+  describe('a person reopening a done task (#1334)', () => {
+    const workflowRow = (workflowId: string) => new WorkflowRepository(harness.dbs.get('home') as Database.Database).getById(workflowId)!;
+    const noticesSent = () => vi.mocked(sendToRenderer).mock.calls
+      .filter(([, channel]) => channel === IPC.WORKFLOW_REOPEN_NOTICE)
+      .map(([, , payload]) => payload);
+
+    async function runningWorkflow() {
+      const workflow = service.createWorkflow('home', {});
+      service.savePlan(context, 'home', workflow.id, plan());
+      await service.startWorkflow(context, 'home', workflow.id);
+      const find = (title: string) => tasksOf('home').listByWorkflow(workflow.id).find((task) => task.title === title)!;
+      vi.mocked(sendToRenderer).mockClear();
+      return { workflow, api: find('Budgets API'), ui: find('Budgets UI') };
+    }
+
+    /** The task has been in Done since before any reopen. */
+    function archiveFromBefore(taskId: string): void {
+      (harness.dbs.get('home') as Database.Database).prepare('UPDATE tasks SET archived_at = ? WHERE id = ?').run('2020-01-01T00:00:00.000Z', taskId);
+    }
+
+    it('pauses a running workflow with the task stored, and says so', async () => {
+      const { workflow, api } = await runningWorkflow();
+
+      const records = await reopen.pauseForReopen(context, 'home', [api]);
+
+      const row = workflowRow(workflow.id);
+      expect(row.state).toBe('paused');
+      expect(row.reopened_tasks).toEqual([{ taskId: api.id, reopenedAt: expect.any(String) }]);
+      expect(records).toEqual([{ homeProjectId: 'home', workflowId: workflow.id, taskIds: [api.id] }]);
+      expect(noticesSent()).toEqual([{ projectId: 'home', workflowId: workflow.id, kind: 'paused', taskDisplayIds: [api.display_id] }]);
+    });
+
+    it('adds a second reopen to the wait without a second notice', async () => {
+      const { workflow, api, ui } = await runningWorkflow();
+      await reopen.pauseForReopen(context, 'home', [api]);
+
+      const records = await reopen.pauseForReopen(context, 'home', [ui]);
+
+      expect(workflowRow(workflow.id).reopened_tasks?.map((entry) => entry.taskId)).toEqual([api.id, ui.id]);
+      expect(records).toEqual([{ homeProjectId: 'home', workflowId: workflow.id, taskIds: [ui.id] }]);
+      expect(noticesSent()).toHaveLength(1);
+    });
+
+    it('leaves a workflow a person paused by hand as it is', async () => {
+      const { workflow, api } = await runningWorkflow();
+      await service.pauseWorkflow(context, 'home', workflow.id, 'a test');
+
+      const records = await reopen.pauseForReopen(context, 'home', [api]);
+
+      expect(records).toEqual([]);
+      expect(workflowRow(workflow.id).state).toBe('paused');
+      expect(workflowRow(workflow.id).reopened_tasks).toBeNull();
+      expect(noticesSent()).toEqual([]);
+    });
+
+    it('ignores a task that is in no workflow', async () => {
+      const { api } = await runningWorkflow();
+      expect(await reopen.pauseForReopen(context, 'home', [{ ...api, workflow_id: null }])).toEqual([]);
+    });
+
+    it('takes back a reopen whose move failed: the wait empties and the workflow resumes quietly', async () => {
+      const { workflow, api } = await runningWorkflow();
+      const records = await reopen.pauseForReopen(context, 'home', [api]);
+      vi.mocked(sendToRenderer).mockClear();
+      // The move failed, so the task is still in Done from before the reopen.
+      archiveFromBefore(api.id);
+
+      await reopen.undoReopen(context, 'home', records);
+
+      expect(workflowRow(workflow.id).state).toBe('running');
+      expect(workflowRow(workflow.id).reopened_tasks).toBeNull();
+      expect(noticesSent()).toEqual([]);
+    });
+
+    it('keeps the pause while another reopen still waits, and resumes when the last is taken back', async () => {
+      const { workflow, api, ui } = await runningWorkflow();
+      const [recordApi] = await reopen.pauseForReopen(context, 'home', [api]);
+      const [recordUi] = await reopen.pauseForReopen(context, 'home', [ui]);
+      archiveFromBefore(api.id);
+      archiveFromBefore(ui.id);
+
+      await reopen.undoReopen(context, 'home', [recordUi]);
+      expect(workflowRow(workflow.id).state).toBe('paused');
+      expect(workflowRow(workflow.id).reopened_tasks?.map((entry) => entry.taskId)).toEqual([api.id]);
+
+      await reopen.undoReopen(context, 'home', [recordApi]);
+      expect(workflowRow(workflow.id).state).toBe('running');
+    });
+
+    it('leaves a task that did leave Done in the wait when a later step of its move failed', async () => {
+      const { workflow, api } = await runningWorkflow();
+      const records = await reopen.pauseForReopen(context, 'home', [api]);
+      // Out of Done: no archive time.
+
+      await reopen.undoReopen(context, 'home', records);
+
+      expect(workflowRow(workflow.id).state).toBe('paused');
+      expect(workflowRow(workflow.id).reopened_tasks?.map((entry) => entry.taskId)).toEqual([api.id]);
+    });
+
+    it('resumes once the engine finds the reopened tasks back in Done, and says which', async () => {
+      const { workflow, api, ui } = await runningWorkflow();
+      await reopen.pauseForReopen(context, 'home', [api, ui]);
+      vi.mocked(sendToRenderer).mockClear();
+
+      await reopen.resumeAfterReopen(context, 'home', workflow.id, [ui.id, api.id]);
+
+      expect(workflowRow(workflow.id).state).toBe('running');
+      expect(workflowRow(workflow.id).reopened_tasks).toBeNull();
+      expect(noticesSent()).toEqual([{
+        projectId: 'home',
+        workflowId: workflow.id,
+        kind: 'resumed',
+        taskDisplayIds: [api.display_id, ui.display_id].sort((left, right) => left - right),
+      }]);
+    });
+
+    it('forgets the wait so the pause stands as a manual one', async () => {
+      const { workflow, api } = await runningWorkflow();
+      await reopen.pauseForReopen(context, 'home', [api]);
+
+      reopen.forgetReopenWait('home', workflow.id);
+
+      expect(workflowRow(workflow.id).state).toBe('paused');
+      expect(workflowRow(workflow.id).reopened_tasks).toBeNull();
+    });
   });
 
   it('releasing a started task clears its own plan approval with the rest of its membership', async () => {

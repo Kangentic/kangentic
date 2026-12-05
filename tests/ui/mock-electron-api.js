@@ -2277,6 +2277,22 @@
           if (listenerIndex >= 0) listeners.splice(listenerIndex, 1);
         };
       },
+      onWorkflowReopenNotice: function (callback) {
+        // Tests can fire this via window.__mockFireWorkflowReopenNotice({ projectId, workflowId, kind, taskDisplayIds }).
+        if (!window.__mockWorkflowReopenNoticeListeners) window.__mockWorkflowReopenNoticeListeners = [];
+        window.__mockWorkflowReopenNoticeListeners.push(callback);
+        if (!window.__mockFireWorkflowReopenNotice) {
+          window.__mockFireWorkflowReopenNotice = function (notice) {
+            var listeners = (window.__mockWorkflowReopenNoticeListeners || []).slice();
+            for (var i = 0; i < listeners.length; i++) { listeners[i](notice); }
+          };
+        }
+        return function () {
+          var listeners = window.__mockWorkflowReopenNoticeListeners || [];
+          var listenerIndex = listeners.indexOf(callback);
+          if (listenerIndex >= 0) listeners.splice(listenerIndex, 1);
+        };
+      },
       onMovedByMobile: function (callback) {
         // Tests can fire this via window.__mockFireTaskMovedByMobile(projectId).
         if (!window.__mockTaskMovedByMobileListeners) window.__mockTaskMovedByMobileListeners = [];

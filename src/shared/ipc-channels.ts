@@ -74,6 +74,10 @@ export const IPC = {
   // stopped it. The Workflow Stalled toast (`WorkflowStalledEvent`); main
   // raises the desktop notification itself.
   WORKFLOW_STALLED: 'workflow:stalled',
+  // A person reopened a done task, which paused its workflow, or the reopened
+  // tasks are back in Done and it resumed: the "Workflow paused" and "Workflow
+  // resumed" toasts (`WorkflowReopenNoticeEvent`).
+  WORKFLOW_REOPEN_NOTICE: 'workflow:reopenNotice',
   TASK_SPAWN_BLOCKED: 'task:spawnBlocked',
   // A project's Stop script failed for a task. Nothing else changed.
   STOP_SCRIPT_FAILED: 'task:stopScriptFailed',

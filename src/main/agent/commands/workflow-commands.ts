@@ -26,6 +26,7 @@ import {
   resolveWorkflow,
   resumeWorkflow,
   savePlan,
+  sendWorkflowTaskToTodo,
   setTaskRoute,
   startWorkflow,
   unlinkTasks,
@@ -33,6 +34,7 @@ import {
   type NeverStartedDeletion,
   type PlannedTaskInput,
   type ReleasedWorkflowTask,
+  type WorkflowRemoval,
 } from '../../workflows/workflow-service';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { LABELS_NOT_A_LIST, priorityScaleError, priorityScaleOf, splitLabelEntries } from './label-and-priority';
@@ -568,16 +570,52 @@ export const handleSetTaskRoute: CommandHandler = (params, context) => {
   }
 };
 
+function displayList(displayIds: number[]): string {
+  return listOf(displayIds.map((displayId) => `#${displayId}`));
+}
+
+/** " #17 and #18 no longer wait on anything and start when the workflow runs. #21 still waits for #19." or nothing. */
+function removalDependentsClause(removal: WorkflowRemoval): string {
+  let clause = '';
+  if (removal.freed.length > 0) {
+    const freed = removal.freed.map((dependent) => dependent.displayId);
+    clause += ` ${displayList(freed)} no longer ${freed.length === 1 ? 'waits' : 'wait'} on anything and ${freed.length === 1 ? 'starts' : 'start'} when the workflow runs.`;
+  }
+  for (const dependent of removal.stillWaiting) {
+    clause += ` #${dependent.displayId} still waits for ${displayList(dependent.stillWaitsFor)}.`;
+  }
+  return clause;
+}
+
 export const handleRemoveFromWorkflow: CommandHandler = (params, context) => {
   try {
     const workflow = workflowParam(params, context);
-    const removed = removeFromWorkflow(requireWorkflowRuntimeContext(), context.projectId, workflow.id, {
+    const removal = removeFromWorkflow(requireWorkflowRuntimeContext(), context.projectId, workflow.id, {
       task: stringParam(params, 'task', true),
       project: stringParam(params, 'taskProject'),
     });
-    return { success: true, message: `Removed #${removed.display_id} from "${workflow.title}". It stays where it is, as an ordinary task.` };
+    return {
+      success: true,
+      message: `Removed #${removal.task.display_id} from "${workflow.title}". It stays where it is, as an ordinary task.${removalDependentsClause(removal)}`,
+    };
   } catch (error) {
     return reportWorkflowCommandFailure('remove_from_workflow', error);
+  }
+};
+
+export const handleSendWorkflowTaskToTodo: CommandHandler = async (params, context) => {
+  try {
+    const workflow = workflowParam(params, context);
+    const { task, waitsFor } = await sendWorkflowTaskToTodo(requireWorkflowRuntimeContext(), context.projectId, workflow.id, {
+      task: stringParam(params, 'task', true),
+      project: stringParam(params, 'taskProject'),
+    });
+    const waits = waitsFor.length > 0
+      ? `It keeps its links and starts once ${displayList(waitsFor)} ${waitsFor.length === 1 ? 'is' : 'are'} in Done and the workflow runs.`
+      : 'It keeps its links and starts when the workflow runs.';
+    return { success: true, message: `Sent #${task.display_id} back to To Do in "${workflow.title}". ${waits}` };
+  } catch (error) {
+    return reportWorkflowCommandFailure('send_workflow_task_to_todo', error);
   }
 };
 

@@ -7,7 +7,9 @@ import { useSessionStore } from '../session-store';
 import { withoutSessionsForTasks } from '../session-store/session-index';
 import { useToastStore } from '../toast-store';
 import { useProjectStore } from '../project-store';
-import { ipcFailureToastFields } from '../../lib/ipc-error';
+import { describeIpcError, ipcFailureToastFields } from '../../lib/ipc-error';
+import { isWorkflowLockMessage } from '../../utils/board-workflow';
+import { boardWorkflowNow, refusedRestore, showWorkflowRefusal } from '../../utils/workflow-refusal';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
 import { applyStructuralSharing } from './structural-sharing';
@@ -180,6 +182,14 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
     if (!archivedRecord) return;
 
     const targetLane = get().swimlanes.find((lane) => lane.id === input.targetSwimlaneId);
+    // A restore is a move out of Done: a running workflow's card reopens
+    // anywhere but To Do. Every restore path (drop, menu, Completed dialog,
+    // task detail) asks here, before anything moves.
+    const restoreRefusal = refusedRestore(archivedRecord, targetLane);
+    if (restoreRefusal) {
+      showWorkflowRefusal(archivedRecord, restoreRefusal, () => get().setActiveView('workflows'));
+      return;
+    }
     const targetLaneTasks = previousTasks
       .filter((task) => task.swimlane_id === input.targetSwimlaneId)
       .sort((firstTask, secondTask) => firstTask.position - secondTask.position);
@@ -297,6 +307,12 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
       // Re-derived rather than snapshot-restored, so a session push that landed
       // during the await window is not clobbered.
       if (targetLane?.role === 'todo') await useSessionStore.getState().syncSessions();
+      // Main's lock refused a restore the board's copy of the workflow allowed.
+      const message = describeIpcError(err);
+      if (isWorkflowLockMessage(message, archivedRecord, boardWorkflowNow(archivedRecord))) {
+        showWorkflowRefusal(archivedRecord, message, () => get().setActiveView('workflows'));
+        return;
+      }
       useToastStore.getState().addToast({
         title: i18n._(msg`Couldn't restore task`),
         ...ipcFailureToastFields(err),
@@ -406,6 +422,16 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
   },
 
   bulkUnarchiveTasks: async (ids, targetSwimlaneId) => {
+    // The batch restores whole or not at all, so one refused card refuses it.
+    const refusalTargetLane = get().swimlanes.find((lane) => lane.id === targetSwimlaneId);
+    for (const record of get().archivedTasks) {
+      if (!ids.includes(record.id)) continue;
+      const restoreRefusal = refusedRestore(record, refusalTargetLane);
+      if (restoreRefusal) {
+        showWorkflowRefusal(record, restoreRefusal, () => get().setActiveView('workflows'));
+        return;
+      }
+    }
     const prevArchived = get().archivedTasks;
     const prevArchivedTotalCount = get().archivedTotalCount;
     const idSet = new Set(ids);

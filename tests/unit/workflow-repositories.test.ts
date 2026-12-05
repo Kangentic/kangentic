@@ -249,6 +249,89 @@ describe('workflow tables', () => {
     });
   });
 
+  describe('the reopened tasks a reopen pause waits on (`reopened_tasks`)', () => {
+    const entries = [
+      { taskId: 'task-a', reopenedAt: '2026-11-30T10:00:00.000Z' },
+      { taskId: 'task-b', reopenedAt: '2026-11-30T10:00:01.000Z' },
+    ];
+
+    it('has the column, nullable text, added once however often the migration runs', () => {
+      const { database } = freshDatabase();
+      runProjectMigrations(database);
+      const matching = (database.pragma('table_info(workflows)') as Array<{ name: string; type: string; notnull: number }>)
+        .filter((column) => column.name === 'reopened_tasks');
+      expect(matching).toHaveLength(1);
+      expect(matching[0].type).toBe('TEXT');
+      expect(matching[0].notnull).toBe(0);
+    });
+
+    it('is stored by a pause, and cleared by Resume and by Done', () => {
+      const { workflows } = freshDatabase();
+      const workflow = workflows.create({});
+      workflows.markStarted(workflow.id);
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+
+      workflows.setState(workflow.id, 'paused', entries);
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toEqual(entries);
+
+      workflows.setState(workflow.id, 'running');
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+
+      workflows.setState(workflow.id, 'paused', entries);
+      workflows.setState(workflow.id, 'done');
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+    });
+
+    it('is never stored by a pause by hand, an empty list, or any state but paused', () => {
+      const { workflows } = freshDatabase();
+      const workflow = workflows.create({});
+      workflows.markStarted(workflow.id);
+      workflows.setState(workflow.id, 'paused');
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+      workflows.setState(workflow.id, 'paused', []);
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+      workflows.setState(workflow.id, 'running', entries);
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+    });
+
+    it('is replaced by setReopenedTasks, and an empty or null list leaves a pause by hand', () => {
+      const { workflows } = freshDatabase();
+      const workflow = workflows.create({});
+      workflows.markStarted(workflow.id);
+      workflows.setState(workflow.id, 'paused', entries);
+      const revision = workflows.getById(workflow.id)!.revision;
+
+      workflows.setReopenedTasks(workflow.id, [entries[1]]);
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toEqual([entries[1]]);
+      // A change of the wait is not a change of the plan.
+      expect(workflows.getById(workflow.id)!.revision).toBe(revision);
+
+      workflows.setReopenedTasks(workflow.id, []);
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+      workflows.setReopenedTasks(workflow.id, entries);
+      workflows.setReopenedTasks(workflow.id, null);
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+      expect(workflows.getById(workflow.id)!.state).toBe('paused');
+    });
+
+    it('drops a malformed stored entry, and reads an unreadable value as none', () => {
+      const { database, workflows } = freshDatabase();
+      const workflow = workflows.create({});
+      workflows.markStarted(workflow.id);
+      workflows.setState(workflow.id, 'paused');
+      const store = (value: string) => database.prepare('UPDATE workflows SET reopened_tasks = ? WHERE id = ?').run(value, workflow.id);
+
+      store(JSON.stringify([entries[0], { taskId: 5, reopenedAt: 'x' }, { taskId: 'task-c' }, null, 'text']));
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toEqual([entries[0]]);
+      store(JSON.stringify([{ taskId: 5 }]));
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+      store('{not json');
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+      store(JSON.stringify({ taskId: 'task-a', reopenedAt: 'x' }));
+      expect(workflows.getById(workflow.id)!.reopened_tasks).toBeNull();
+    });
+  });
+
   it('records the workflow agent\'s conversation without changing the plan\'s revision', () => {
     const { workflows } = freshDatabase();
     const workflow = workflows.create({ title: 'Usage budgets' });

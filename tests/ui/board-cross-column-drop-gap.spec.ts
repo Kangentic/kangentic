@@ -148,16 +148,17 @@ function preConfig(seedEdits: string): string {
 }
 
 /**
- * Planning's first card joins a PAUSED workflow. A paused workflow's card is
- * not locked on the board (`isLockedOnBoard` needs it running), so it drags
- * anywhere, but `workflowMoveRefusal` still refuses a drag by hand into To Do,
- * which would delete its worktree and branch. That is a move the lock refuses
- * for a card that is not locked, the case `dropGapTarget`'s `refused` covers.
+ * Planning's first card joins a RUNNING workflow, with no session, so it has
+ * stopped. A stopped card is not locked on the board (`isLockedOnBoard` needs it
+ * in motion), so it drags to any other column, but `workflowMoveRefusal` still
+ * refuses a drag by hand into To Do while the workflow runs (a paused one allows
+ * it, #1334). That is a move the lock refuses for a card that is not locked, the
+ * case `dropGapTarget`'s `refused` covers.
  */
 const PAUSED_WORKFLOW_CARD_ID = PLANNING_IDS[0];
 const PAUSED_WORKFLOW_INIT = `
   window.__mockWorkflows = [{
-    workflow: { id: '${WORKFLOW_ID}', title: 'Drop Gap Plan', state: 'paused', color_slot: 5, agent_name: 'claude' },
+    workflow: { id: '${WORKFLOW_ID}', title: 'Drop Gap Plan', state: 'running', color_slot: 5, agent_name: 'claude' },
   }];
 `;
 const PAUSED_WORKFLOW_SEED = `
@@ -850,9 +851,9 @@ test('a move main rejects leaves no gap behind, and the card goes back', async (
 });
 
 test('a move the workflow lock would refuse parts nothing, though the card is not locked', async () => {
-  // Planning's first card is in a paused workflow: free to drag anywhere (the
-  // lock holds a RUNNING workflow's card to its column), but a drag by hand
-  // into To Do is refused. The board asks the lock as the ghost enters a
+  // Planning's first card is a stopped card of a running workflow: free to drag
+  // to another column (the lock holds a card in motion to its column), but a
+  // drag by hand into To Do is refused. The board asks the lock as the ghost enters a
   // column, so a refused column parts nothing and shows no slot card.
   const { browser, page } = await launch({
     initScript: PAUSED_WORKFLOW_INIT,
@@ -885,7 +886,7 @@ test('a move the workflow lock would refuse parts nothing, though the card is no
     // Released there: the refusal says why, the card stays in Planning, and
     // still nothing is left parted.
     await page.mouse.up();
-    await expect(page.locator('[data-testid="toast"]').filter({ hasText: 'Remove it from the workflow to move it to To Do.' }))
+    await expect(page.locator('[data-testid="toast"]').filter({ hasText: 'Pause the workflow to move tasks.' }))
       .toBeVisible({ timeout: 3000 });
     await expect.poll(() => laneOrder(page, 'Planning'), { timeout: 3000 }).toEqual(PLANNING_IDS);
     await expect.poll(() => gapResidue(page), { timeout: 3000 }).toEqual([]);

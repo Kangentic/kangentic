@@ -63,11 +63,33 @@ export function checkWorkflowMove(
     workflowState,
     origin: args.origin,
     fromSwimlaneId: task.swimlane_id,
+    // An archived task is in Done, whichever lane its row still names.
+    fromRole: task.archived_at ? 'done' : fromLane?.role ?? null,
     toSwimlaneId: args.toSwimlaneId,
     toRole: toLane?.role ?? null,
     moverIsTaskAgent: args.moverIsTaskAgent,
     taskStopped,
   });
+}
+
+/**
+ * Is this a person reopening a done workflow task: a hand move out of Done into
+ * a working column? Its workflow pauses around it first (`pauseForReopen`). A
+ * move into To Do is no reopen: a running workflow refuses it, and a paused one
+ * lets it through as a send-back. False when the board cannot be read.
+ */
+export function isReopenMove(projectId: string, task: Task, toSwimlaneId: string, origin: WorkflowMoveOrigin): boolean {
+  if (!task.workflow_id || !isMoveByAPerson(origin)) return false;
+  try {
+    const lanes = new SwimlaneRepository(getProjectDb(projectId));
+    const inDone = Boolean(task.archived_at) || lanes.getById(task.swimlane_id)?.role === 'done';
+    const toRole = lanes.getById(toSwimlaneId)?.role;
+    return inDone && toRole !== undefined && toRole !== 'done' && toRole !== 'todo';
+  } catch {
+    // report-ok: the move reads the board again under its lock and reports there. No pause
+    // here leaves the workflow running, which the lock already allowed for this move.
+    return false;
+  }
 }
 
 /**
@@ -85,13 +107,15 @@ export function checkWorkflowMoveForAgent(
   try {
     const workflow = workflowOfTask(task, projectId);
     if (!workflow) return null;
-    const toLane = new SwimlaneRepository(getProjectDb(projectId)).getById(toSwimlaneId);
+    const lanes = new SwimlaneRepository(getProjectDb(projectId));
+    const toLane = lanes.getById(toSwimlaneId);
     return workflowMoveRefusal({
       displayId: task.display_id,
       workflowTitle: workflow.title,
       workflowState: workflow.state,
       origin: 'agent',
       fromSwimlaneId: task.swimlane_id,
+      fromRole: lanes.getById(task.swimlane_id)?.role ?? null,
       toSwimlaneId,
       toRole: toLane?.role ?? null,
       moverIsTaskAgent,
@@ -174,8 +198,8 @@ export function readTaskForWorkflowPrecheck(projectId: string, taskId: string): 
  * and so is an agent that ended on `Needs owner:`, which ends its turn.
  *
  * To Do is not stopped: no agent runs there, but only the engine starts a card
- * from it, once its blockers are done. Nor is Done: moving a card out would
- * un-finish a blocker its dependents already started on.
+ * from it, once its blockers are done. Nor is Done: a card leaves Done by the
+ * lock's reopen rule, which pauses the workflow first (`pauseForReopen`).
  */
 export function isWorkflowTaskStopped(context: IpcContext, task: Task, column: Swimlane): boolean {
   if (column.role === 'todo' || column.role === 'done') return false;

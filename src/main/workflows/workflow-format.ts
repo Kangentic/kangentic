@@ -14,6 +14,17 @@ export function describeState(workflow: Workflow): string {
   return workflow.state === 'draft' ? 'not started' : workflow.state === 'done' ? 'complete' : workflow.state;
 }
 
+/** The reopened tasks a reopen's pause waits on, as "#15", in number order. */
+function reopenedLabels(view: WorkflowView): string[] {
+  const waiting = new Set((view.workflow.reopened_tasks ?? []).map((entry) => entry.taskId));
+  if (waiting.size === 0) return [];
+  return view.tasks
+    .filter((task) => task.taskId !== null && waiting.has(task.taskId) && task.displayId !== null)
+    .map((task) => task.displayId!)
+    .sort((left, right) => left - right)
+    .map((displayId) => `#${displayId}`);
+}
+
 /** The text an agent reads back for a workflow. */
 export function formatWorkflow(view: WorkflowView): string {
   const { workflow } = view;
@@ -21,6 +32,10 @@ export function formatWorkflow(view: WorkflowView): string {
     `Workflow "${workflow.title}" (id ${workflow.id}), ${describeState(workflow)}, revision ${workflow.revision}.`,
   ];
   if (workflow.brief) lines.push(`Brief: ${workflow.brief}`);
+  const reopened = reopenedLabels(view);
+  if (reopened.length > 0) {
+    lines.push(`Paused until ${listOf(reopened)} ${reopened.length === 1 ? 'is' : 'are'} back in Done: a person reopened ${reopened.length === 1 ? 'it' : 'them'}, and the workflow resumes by itself then.`);
+  }
   if (view.hiddenBoards.length > 0) {
     lines.push(`Held: it has tasks on ${view.hiddenBoards.join(', ')}, whose SSH host was removed. Only adding the host again brings them back, and it cannot resume or complete until then. The tasks below are the ones that can be read.`);
   }

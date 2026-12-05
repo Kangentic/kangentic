@@ -205,7 +205,7 @@ describe('reads of a project id that workflow data stores, after that project is
       it('is allowed as an ordinary task, with no read failure logged and its home not opened', async () => {
         const { move } = await handMoveOfHomeTask();
         // The control: the same move is refused while the home is there.
-        expect(move()).toMatch(/is locked while/);
+        expect(move()).toBe('Pause the workflow to move tasks.');
 
         deleteProject('mobile');
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

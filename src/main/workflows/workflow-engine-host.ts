@@ -28,6 +28,7 @@ import {
 import { announceBoardChange } from './workflow-board-announce';
 import { linkEndState } from './workflow-tasks';
 import { announceWorkflowComplete } from './workflow-complete';
+import { forgetReopenWait, resumeAfterReopen } from './workflow-reopen';
 import { endWorkflowAgent } from './workflow-agent';
 import { notifyWorkflowChanged, setWorkflowChangedWindow } from './workflow-changed';
 import { probeWorkflowProject, type WorkflowProjectProbe } from './workflow-project-probe';
@@ -129,6 +130,8 @@ export class WorkflowEngineHost {
   private readonly failedStarts = new Map<string, FailedStart>();
   /** Workflows whose gone links would not delete, logged once until a delete goes through. */
   private readonly failedDrops = new Set<string>();
+  /** Workflows whose resume after a reopen is in flight, so a pass meanwhile does not start a second. */
+  private readonly reopenResumes = new Set<string>();
   private readonly durationsMs: number[] = [];
   /** The workflows on each hidden board, by project (`workflowsOnHiddenBoards`). */
   private readonly hiddenBoardWorkflows = new Map<string, string[]>();
@@ -598,6 +601,7 @@ export class WorkflowEngineHost {
       tasks,
       links,
       goneLinks,
+      reopenedTasks: workflow.reopened_tasks,
     };
   }
 
@@ -637,6 +641,10 @@ export class WorkflowEngineHost {
       this.dropLinks(intent);
       return;
     }
+    if (intent.kind === 'resume-reopened') {
+      this.resumeReopened(intent);
+      return;
+    }
     if (intent.kind === 'complete') {
       try {
         new WorkflowRepository(getProjectDb(intent.homeProjectId)).setState(intent.workflowId, 'done');
@@ -665,6 +673,35 @@ export class WorkflowEngineHost {
       .finally(() => {
         this.inFlight.delete(key);
         this.inFlightSlots.delete(key);
+        this.wake();
+      });
+  }
+
+  /**
+   * A reopen's pause whose tasks are back in Done: resume it, once at a time
+   * per workflow. With none of its reopened tasks still in it, the wait is only
+   * forgotten and the pause stands, since there is nothing left it waited on.
+   */
+  private resumeReopened(intent: Extract<CoreIntent, { kind: 'resume-reopened' }>): void {
+    if (this.reopenResumes.has(intent.workflowId)) return;
+    if (intent.taskIds.length === 0) {
+      try {
+        forgetReopenWait(intent.homeProjectId, intent.workflowId);
+        console.log(`[WORKFLOW] No reopened task of ${intent.workflowId.slice(0, 8)} is still in it; it stays paused`);
+      } catch (error) {
+        workflowEngineReporter.report(error, { tags: { stage: 'reopen_forget' } });
+      }
+      return;
+    }
+    this.reopenResumes.add(intent.workflowId);
+    resumeAfterReopen(this.context, intent.homeProjectId, intent.workflowId, intent.taskIds)
+      .catch((error: unknown) => {
+        // The workflow stays paused, with Resume to run it; the wait is kept, so the next pass asks again.
+        workflowEngineReporter.report(error, { tags: { stage: 'reopen_resume' } });
+        console.error(`[WORKFLOW] Could not resume workflow ${intent.workflowId.slice(0, 8)} after its reopened tasks:`, error);
+      })
+      .finally(() => {
+        this.reopenResumes.delete(intent.workflowId);
         this.wake();
       });
   }
@@ -720,7 +757,8 @@ export class WorkflowEngineHost {
 function withoutUnreadOutcomes(intents: CoreIntent[], snapshots: CoreWorkflow[], unreadProjectIds: ReadonlySet<string>): CoreIntent[] {
   const linksByWorkflow = new Map(snapshots.map((snapshot) => [snapshot.workflowId, snapshot.links]));
   return intents.filter((intent) => {
-    if (intent.kind === 'complete') return false;
+    // A reopened task on the unread board may still be out of Done.
+    if (intent.kind === 'complete' || intent.kind === 'resume-reopened') return false;
     if (intent.kind === 'drop-links') return true;
     return !(linksByWorkflow.get(intent.workflowId) ?? []).some((link) => (
       link.blockedProjectId === intent.projectId
@@ -749,6 +787,7 @@ function coreTask(projectId: string, task: Task, lanes: Swimlane[]): CoreTask {
     todoPosition: task.position,
     startColumnId: start?.id ?? null,
     startTakesSlot: start?.auto_spawn ?? false,
+    archivedAt: task.archived_at ?? null,
   };
 }
 

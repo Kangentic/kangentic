@@ -83,9 +83,8 @@ msgid "{label} is in {workflowTitle}, which is paused. Resume it to move its tas
 msgstr "Úloha {label} je v pracovním postupu {workflowTitle}, který je pozastavený. Pro přesun jeho úloh ho obnovte."
 
 #: src/shared/workflow-refusals.ts
-#, fuzzy
-msgid "{label} is in {workflowTitle}. Remove it from the workflow to move it to To Do."
-msgstr "Úloha {label} je v pracovním postupu {workflowTitle}. Pro přesun do To Do ji z pracovního postupu odeberte."
+msgid "{label} is in {workflowTitle}. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo."
+msgstr ""
 
 #: src/shared/workflow-refusals.ts
 #, fuzzy
@@ -966,6 +965,10 @@ msgstr "Vložit jako prostý text"
 #, fuzzy
 msgid "Paste text or an image into the terminal (Ctrl+Shift+V also pastes)."
 msgstr "Vložit text nebo obrázek do terminálu (vkládá také Ctrl+Shift+V)."
+
+#: src/shared/workflow-refusals.ts
+msgid "Pause the workflow to move tasks."
+msgstr ""
 
 #: src/shared/workflow-waiting.ts
 #, fuzzy

@@ -201,6 +201,34 @@ describe('formatWorkflow: which board a task is on', () => {
     });
   });
 
+  describe('a workflow paused by a reopen', () => {
+    const pausedLine = (text: string): string | undefined => text.split('\n').find((candidate) => candidate.startsWith('Paused until'));
+
+    it('names the reopened tasks it waits on, and says nothing for any other pause', async () => {
+      const workflow = planAcrossBoards(service, context);
+      await service.startWorkflow(context, 'home', workflow.id);
+      const view = service.readWorkflow(context, 'home', workflow.id);
+      const created = view.tasks.filter((task) => task.taskId !== null && task.displayId !== null);
+      expect(created.length).toBeGreaterThan(1);
+
+      expect(pausedLine(formatWorkflow(view))).toBeUndefined();
+
+      const [first, second] = created;
+      const reopenedAt = new Date().toISOString();
+      const one = pausedLine(formatWorkflow({
+        ...view,
+        workflow: { ...view.workflow, state: 'paused', reopened_tasks: [{ taskId: first.taskId!, reopenedAt }] },
+      }));
+      expect(one).toBe(`Paused until #${first.displayId} is back in Done: a person reopened it, and the workflow resumes by itself then.`);
+
+      const both = pausedLine(formatWorkflow({
+        ...view,
+        workflow: { ...view.workflow, state: 'paused', reopened_tasks: [{ taskId: second.taskId!, reopenedAt }, { taskId: first.taskId!, reopenedAt }] },
+      }));
+      expect(both).toContain('are back in Done: a person reopened them');
+    });
+  });
+
   describe('a draft', () => {
     it('puts a planned task\'s other project in its settings, as save_workflow\'s project, and no board in its In clause', () => {
       const workflow = planAcrossBoards(service, context);

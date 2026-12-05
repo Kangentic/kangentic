@@ -565,19 +565,19 @@ describe('the Workflows view operations', () => {
       });
       // To Do runs no agent, but it is the queue: a ready task and a waiting one
       // both stay for the engine, as the board's lock shows them.
-      expect(byHand(docs.id, 'Planning')).toMatch(/is locked while/);
-      expect(byHand(ui.id, 'Planning')).toMatch(/is locked while/);
+      expect(byHand(docs.id, 'Planning')).toBe('Pause the workflow to move tasks.');
+      expect(byHand(ui.id, 'Planning')).toBe('Pause the workflow to move tasks.');
 
       // Started, with no agent: stopped, so the owner's to move.
       tasks.move({ taskId: api.id, targetSwimlaneId: laneId('home', 'Executing'), targetPosition: 0 }, { origin: 'workflow' });
       expect(byHand(api.id, 'Code Review')).toBeNull();
       expect(byHand(api.id, 'Testing')).toBeNull();
       expect(byHand(api.id, 'Done')).toBeNull();
-      expect(byHand(api.id, 'To Do')).toMatch(/Remove it from the workflow to move it to To Do/);
+      expect(byHand(api.id, 'To Do')).toBe('Pause the workflow to move tasks.');
 
       // The same card with its agent working: in motion, so locked.
       workingTaskIds.add(api.id);
-      expect(byHand(api.id, 'Code Review')).toMatch(/is locked while/);
+      expect(byHand(api.id, 'Code Review')).toBe('Pause the workflow to move tasks.');
     });
 
     describe('when the lock cannot read the task\'s workflow', () => {

@@ -1,4 +1,4 @@
-import type { Swimlane, Task, Workflow, WorkflowBoardTask, WorkflowState, WorkflowSummary } from '../../shared/types';
+import type { Swimlane, SwimlaneRole, Task, Workflow, WorkflowBoardTask, WorkflowState, WorkflowSummary } from '../../shared/types';
 import { workflowMoveRefusalMessage } from '../../shared/workflow-lock';
 import { WORKFLOW_REFUSAL_MESSAGES, WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
 import { translateText } from '../i18n/translate';
@@ -79,11 +79,12 @@ export function boardWorkflowOf(
 /**
  * Only its workflow moves this card: the workflow runs, and the card
  * is in motion. A stopped card is the person's (`stopped`, read by
- * `taskStoppedNow`). A drag of a locked card stays in its own column, to reorder
- * it there (`useBoardDragDrop`), and reaches no other.
+ * `taskStoppedNow`), and so is a card in Done, which a person may reopen (the
+ * workflow pauses around it). A drag of a locked card stays in its own column,
+ * to reorder it there (`useBoardDragDrop`), and reaches no other.
  */
-export function isLockedOnBoard(workflow: BoardWorkflow, stopped: boolean): boolean {
-  return workflow.state === 'running' && !stopped;
+export function isLockedOnBoard(workflow: BoardWorkflow, stopped: boolean, columnRole: SwimlaneRole | null | undefined): boolean {
+  return workflow.state === 'running' && !stopped && columnRole !== 'done';
 }
 
 /** Why a person may not move this card to that column, in main's own words; null allows it. */
@@ -92,6 +93,7 @@ export function boardMoveRefusal(
   task: Pick<Task, 'display_id' | 'swimlane_id'>,
   target: Pick<Swimlane, 'id' | 'role'> | null | undefined,
   stopped: boolean,
+  fromRole: SwimlaneRole | null | undefined,
 ): string | null {
   if (!workflow || !target) return null;
   const refusal = workflowMoveRefusalMessage({
@@ -100,6 +102,7 @@ export function boardMoveRefusal(
     workflowState: workflow.state,
     origin: 'renderer',
     fromSwimlaneId: task.swimlane_id,
+    fromRole: fromRole ?? null,
     toSwimlaneId: target.id,
     toRole: target.role ?? null,
     moverIsTaskAgent: false,
@@ -116,7 +119,8 @@ export function boardMoveRefusal(
 export function isWorkflowLockMessage(message: string, task: Pick<Task, 'display_id'>, workflow: BoardWorkflow | null): boolean {
   if (!workflow) return false;
   const label = `#${task.display_id}`;
-  return message === WORKFLOW_REFUSALS.locked(label, workflow.title)
+  return message === WORKFLOW_REFUSALS.pauseToMove
+    || message === WORKFLOW_REFUSALS.locked(label, workflow.title)
     || message === WORKFLOW_REFUSALS.toDoNeedsRemove(label, workflow.title)
     || message === WORKFLOW_REFUSALS.pausedForAgents(label, workflow.title);
 }

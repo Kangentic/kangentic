@@ -39,7 +39,8 @@ src/main/workflows/
   workflow-recovery-state.ts # the tasks under recovery, with no imports, for the move path, the idle sweep and Pause
   workflow-memory-gate.ts    # one queue for nudges: none while memory reads low, one at a time, paced
   workflow-hang-check.ts     # a turn shown working that has written nothing past its agent's limit: interrupt, or tell
-  workflow-service.ts        # create, save the plan, start, pause, resume, link, route, remove, delete
+  workflow-service.ts        # create, save the plan, start, pause, resume, link, route, remove, send back, delete
+  workflow-reopen.ts         # a person's move out of Done: the pause around it, its undo, and the resume once it is back
   workflow-never-started.ts  # a task in To Do with no session, worktree or move out, which a delete may take along
   workflow-limits.ts         # MAX_WORKFLOW_TASKS, imported by the service and the MCP save tool's schema
   workflow-view-service.ts   # the view's read model (detail, summaries) and planned-workflow edits by key
@@ -479,10 +480,18 @@ src/main/workflows/
     (`hasPendingMessageDelivery`, `hasMoveFollowUp`, the terminal submit scheduler); and while it is
     starting or queued. Anything else is stopped, a task with no agent included. A `Needs owner:`
     line ends the turn, so that card is stopped.
-  - A stopped card moves to any column but To Do, as a paused workflow's card does, and the route
-    carries on from where it lands, since `nextOnRoute` works from any column. A card in To Do
-    stays locked, because only the engine starts it, and so does a card in Done, because moving it
-    out would un-finish a blocker. Backlog and Archive stay refused.
+  - A stopped card moves to any column but To Do, and the route carries on from where it lands,
+    since `nextOnRoute` works from any column. A card in To Do stays locked, because only the
+    engine starts it. Backlog and Archive stay refused. Every hand move a running workflow refuses
+    reads one sentence, `pauseToMove` ("Pause the workflow to move tasks."), and the board's toast
+    is titled "Workflow running".
+  - A person may take a card out of Done into any column but To Do, a running workflow's included
+    (#1334, owner's decision 2026-12-05). The lock reads the column the card leaves (`fromRole`;
+    an archived task's is `done`). Moving it out un-finishes a blocker, so the caller pauses the
+    workflow first (see "Reopen" below). An agent still cannot take a card out of Done.
+  - A restore of an archived card (`TASK_UNARCHIVE`, `TASK_BULK_UNARCHIVE`) asks the lock too, as
+    origin `renderer` (`guardRestore` in `task-archive.ts`). Before #1334 nothing asked it there. A
+    bulk restore is refused whole on its first refused card.
   - The board reads the session store at the moment of a drag or a click (`isStoppedOnBoard`,
     `taskStoppedNow`), which holds a drag to its own column (`isLockedOnBoard`). Main sees more, and
     a drag that races a turn gets the refusal toast. The phone reads main's answer: a stopped card
@@ -537,6 +546,33 @@ src/main/workflows/
   agent is resumed in this column." `spawnAgent` still refuses a held pause for every other caller.
   A recovery move out of Done skips that branch: the move restores the worktree Done removed and
   `spawnAgent` refuses the pause, and the later Resume sends the agent nothing.
+
+  A person may move a paused workflow's card into To Do (#1334). The To Do move ends its session
+  and removes its worktree as any To Do move does, and never touches `task_links`, so the card waits
+  for its blockers again. `kangentic_send_workflow_task_to_todo` makes the same move for an agent
+  (`sendWorkflowTaskToTodo`): it passes `handleTaskMove` the `workflowSendBack` option, which
+  replaces the lock's answer and holds only while the workflow is still paused and the task still
+  in it, asked again under the task lock, so a Resume that lands first refuses it.
+- **Reopen** (`workflow-reopen.ts`, #1334). A person's move out of Done into a working column
+  (`isReopenMove`) calls `pauseForReopen` before the move, from `handleTaskMove`'s pre-check and
+  from `guardRestore`. A running workflow pauses through `pauseWorkflow` with
+  `reopenedTasks`, which leaves those tasks out of the pause, so the reopened card's agent comes
+  back with the move while every other agent pauses. The pause writes the list to
+  `workflows.reopened_tasks` (JSON `{ taskId, reopenedAt }[]`) in the same write as the state, and
+  pushes `WORKFLOW_REOPEN_NOTICE` (`kind: 'paused'`). A workflow a reopen already paused appends
+  the tasks with no second notice. A workflow paused by hand stores no list and is left alone.
+  - The engine resumes it. `planPass` emits `resume-reopened` (`reopenResume`) for a paused
+    workflow whose every listed task still in it is in Done with `archivedAt` later than its
+    `reopenedAt`. The times make it fire on the return to Done, never on the card still sitting in
+    Done between the pause and the move that takes it out. A listed card sent on to To Do holds the
+    pause. Completion wins. The host carries it out through `resumeWorkflow` and pushes
+    `WORKFLOW_REOPEN_NOTICE` (`kind: 'resumed'`). With no listed task left in the workflow it only
+    forgets the list, and a resume the workflow refuses (a hidden board) forgets it too, so the
+    pause stands as a manual one. A pass that could not read every board never resumes.
+  - `setState` clears the list on any state but paused, so a manual Resume and completion both end
+    the wait. The list survives a restart.
+  - A move that fails after its reopen paused the workflow calls `undoReopen`: each task still in
+    Done from before its reopen leaves the list, and an emptied list resumes the workflow quietly.
 - **Resume** (`resumeWorkflow`) decides each task in a working column under its lock. A live agent
   is left running, and its last reply goes to the turn-end catch-up (`requestWorkflowCatchUp`,
   which the runner registers with `setWorkflowCatchUp`): a person may have worked it to the end of
@@ -559,5 +595,7 @@ src/main/workflows/
   stop an agent raises a toast naming its task, the MCP reply's counts, and the phone's board-tool
   result. Start answers a `WorkflowStartReport` the same way: its `countedFinished` take-ins raise
   a toast naming them.
-- **MCP:** thirteen workflow tools in their own category (`workflow-tools.ts`,
+- **MCP:** fourteen workflow tools in their own category (`workflow-tools.ts`,
   `workflow-commands.ts`). Only list, get, pause and resume reach the phone's board-tool path.
+  `kangentic_remove_from_workflow`'s reply names the To Do tasks the removal freed and the ones
+  that still wait on another blocker (`WorkflowRemoval`).

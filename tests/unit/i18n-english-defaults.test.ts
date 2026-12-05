@@ -58,8 +58,8 @@ describe('the board', () => {
   const task = { display_id: 4, swimlane_id: 'lane-a' };
 
   it('shows a refused drag in the session language', () => {
-    activateFrench([[WORKFLOW_REFUSAL_MESSAGES.locked('#4', 'Ship it'), '{label} est verrouillé pendant que {workflowTitle} tourne.']]);
-    expect(boardMoveRefusal(workflow, task, { id: 'lane-b', role: null })).toBe('#4 est verrouillé pendant que Ship it tourne.');
+    activateFrench([[WORKFLOW_REFUSAL_MESSAGES.pauseToMove, 'Mettez le workflow en pause pour déplacer des tâches.']]);
+    expect(boardMoveRefusal(workflow, task, { id: 'lane-b', role: null }, false, null)).toBe('Mettez le workflow en pause pour déplacer des tâches.');
   });
 
   it('still recognizes the English sentence main writes while another language is active', () => {

@@ -43,6 +43,7 @@ const PRE_CHANGE_KEYS = [
   'agentWorking',
   'locked',
   'toDoNeedsRemove',
+  'pauseToMove',
   'pausedForAgents',
   'hiddenBoard',
   'noTaskHold',
@@ -92,8 +93,9 @@ const ROWS: RefusalRow[] = [
   {
     key: 'toDoNeedsRemove',
     args: ['#414', 'Usage budgets'],
-    expected: '#414 is in Usage budgets. Remove it from the workflow to move it to To Do.',
+    expected: '#414 is in Usage budgets. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo.',
   },
+  { key: 'pauseToMove', args: [], expected: 'Pause the workflow to move tasks.' },
   {
     key: 'pausedForAgents',
     args: ['#414', 'Usage budgets'],
