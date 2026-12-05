@@ -1686,9 +1686,12 @@ in one Sentry org, one triage surface.
   the fork, and a call timer only lines written after the call was sent. Each ready and request
   timeout line then says whether the worker wrote one, as `worker_gap=yes` or `worker_gap=no`, so
   a crash after a gap reads apart from a worker that ran and stayed stuck. A fork the OS never ran
-  far enough to start its watchdog writes nothing and still counts: that is the silent
+  far enough to start its watchdog writes nothing: that is the silent
   `ready_timeout spawned=yes ready_timer_late=on_time worker_gap=no app_nap=unreported` shape,
-  three of the six 0.67.0 DESKTOP-63 crashes, and a native load that hangs looks the same. Each retrieval crash
+  three of the six 0.67.0 DESKTOP-63 crashes, and a native load that hangs looks the same. Its
+  ready timer waits once more when main holds its App Nap activity, the app is in the background
+  and the worker before it wrote a `process not scheduled` line, which the client carries across
+  the fork (`previousWorkerNotScheduled`, cleared on `ready`). A fork still silent after that counts. Each retrieval crash
   line also carries `app_nap=`, before any `watchdog=`, the worker's own App Nap state as it last told main
   (`held`, `none`, `unsupported`, `failed`, or `unreported` for a worker that never said), and the
   block's `appNapActivity` is the newest crash's. Sentry DESKTOP-63 on 0.66.0 had main's ready
