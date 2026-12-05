@@ -1,10 +1,44 @@
 import { describe, it, expect } from 'vitest';
-import { effortLevelsForModel } from '../../src/shared/effort-levels';
+import { effortLevelsForModel, sessionEffortLevels } from '../../src/shared/effort-levels';
 
 const capabilities = {
   effortLevels: ['low', 'medium'],
   effortLevelsByModel: { 'model-a': ['high', 'max'], 'model-empty': [] as string[] },
 };
+
+describe('sessionEffortLevels', () => {
+  const followsModel = {
+    sessionEffortFollowsModel: true,
+    effortLevels: ['low', 'medium'],
+    effortLevelsByModel: { 'p/a': ['high', 'max'], 'p/b': [] as string[] },
+  };
+
+  it('offers the named model\'s own levels when the session follows the model', () => {
+    expect(sessionEffortLevels(followsModel, 'p/a')).toEqual(['high', 'max']);
+  });
+
+  it('offers none for a model mapped to no levels', () => {
+    expect(sessionEffortLevels(followsModel, 'p/b')).toEqual([]);
+  });
+
+  it('offers none with no model, even when agent-wide levels exist', () => {
+    expect(sessionEffortLevels(followsModel, null)).toEqual([]);
+    expect(sessionEffortLevels(followsModel, undefined)).toEqual([]);
+    expect(sessionEffortLevels(followsModel, '')).toEqual([]);
+  });
+
+  it('offers the agent-wide levels regardless of model when the session does not follow the model', () => {
+    const agentWide = { ...followsModel, sessionEffortFollowsModel: false };
+    expect(sessionEffortLevels(agentWide, 'p/a')).toEqual(['low', 'medium']);
+    expect(sessionEffortLevels(agentWide, null)).toEqual(['low', 'medium']);
+    expect(sessionEffortLevels({ effortLevels: ['low'] }, 'p/a')).toEqual(['low']);
+  });
+
+  it('offers none for null or undefined capabilities', () => {
+    expect(sessionEffortLevels(null, 'p/a')).toEqual([]);
+    expect(sessionEffortLevels(undefined, 'p/a')).toEqual([]);
+  });
+});
 
 describe('effortLevelsForModel', () => {
   it('returns the model\'s own levels when the map lists it', () => {
