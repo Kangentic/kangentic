@@ -3,6 +3,7 @@ import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { replacePathPrefix } from '../../../shared/paths';
 import { RefusalError } from '../../../shared/refusal';
+import { writeTransaction } from '../transaction';
 
 /**
  * The stored-path upkeep the task and backlog attachment tables share.
@@ -67,7 +68,7 @@ export function rewriteFilePathPrefix(
 ): number {
   const select = db.prepare(`SELECT id, file_path FROM ${table}`);
   const update = db.prepare(`UPDATE ${table} SET file_path = ? WHERE id = ?`);
-  return db.transaction(() => {
+  return writeTransaction(db, () => {
     let changed = 0;
     for (const row of select.all() as Array<{ id: string; file_path: string }>) {
       const rewritten = replacePathPrefix(row.file_path, oldPrefix, newPrefix);
@@ -109,7 +110,7 @@ export function healAttachmentRows(
   }
   if (healed.length === 0) return 0;
   const update = db.prepare(`UPDATE ${table} SET file_path = ? WHERE id = ?`);
-  db.transaction(() => {
+  writeTransaction(db, () => {
     for (const row of healed) update.run(row.filePath, row.id);
   })();
   return healed.length;
