@@ -26,20 +26,28 @@ vi.mock('../../src/main/analytics/analytics', () => ({
 }));
 const { reportHandledError } = vi.hoisted(() => ({ reportHandledError: vi.fn() }));
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));
+const { isShuttingDown, sessionManagerReport } = vi.hoisted(() => ({ isShuttingDown: vi.fn(() => false), sessionManagerReport: vi.fn() }));
+vi.mock('../../src/main/shutdown-state', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../src/main/shutdown-state')>()), isShuttingDown }));
+vi.mock('../../src/main/pty/session-manager-report', () => ({ sessionManagerReporter: { report: sessionManagerReport } }));
 
-import { reportTaskReapFailure, resetTaskReapFailureReports } from '../../src/main/pty/task-reap-failure-report';
+import { countTaskReapHostNotScheduled, reportTaskReapFailure, resetTaskReapFailureReports } from '../../src/main/pty/task-reap-failure-report';
 import { SessionManager } from '../../src/main/pty/session-manager';
 import type { LeftoverProcessEntry, StopProcessResult, TaggedReapRequest, TaggedReapResult } from '../../src/main/pty/process-tag/tagged-reap';
 import { setOffMainExecutor } from '../../src/main/utility-process/off-main-exec';
 import { PtyHostExitedError, PtyHostTimeoutError } from '../../src/main/pty/host/pty-host-request-errors';
 import type { HostExecRequest } from '../../src/main/pty/host/protocol';
+import { setHostSchedulingGapSource, type HostSchedulingGap, type HostSchedulingGapMark } from '../../src/main/pty/host/host-scheduling-gap';
+import { trackEvent } from '../../src/main/analytics/analytics';
 
 const TASK = '7a1f2c3d-4b5e-4f60-8a71-92b3c4d5e6f7';
 const EMPTY_REAP: TaggedReapResult = { killedPids: [], unreadableCount: 0, failureReason: null, failureCode: null, failurePass: null, failureCause: null, entries: [] };
 const realPlatform = process.platform;
 
 beforeEach(() => {
-  reportHandledError.mockClear();
+  reportHandledError.mockReset();
+  sessionManagerReport.mockReset();
+  isShuttingDown.mockReset();
+  isShuttingDown.mockReturnValue(false);
   resetTaskReapFailureReports();
 });
 
@@ -47,6 +55,11 @@ type HostStub = {
   reapTaggedProcesses: (request: TaggedReapRequest, timeoutMs: number, onLateResult?: (result: TaggedReapResult) => void) => Promise<TaggedReapResult>;
   stopReportedProcess: (request: unknown, timeoutMs: number, onLateResult?: (result: StopProcessResult) => void) => Promise<StopProcessResult>;
 };
+
+/** Let every settle already under way finish: a report that waits on the gap, a retry's request. */
+function settled(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
 
 function managerWithHost(host: Partial<HostStub>): SessionManager {
   const manager = new SessionManager();
@@ -154,7 +167,7 @@ describe('SessionManager reports a failed reap and a failed Stop', () => {
     expect(reportHandledError).toHaveBeenCalledTimes(1);
     expect(reportHandledError).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'Task leftover reap failed: window_list' }),
-      { source: 'task_reap', stage: 'reap', code: 'window_list', pass: 'second', cause: 'timeout' },
+      { source: 'task_reap', stage: 'reap', code: 'window_list', pass: 'second', cause: 'timeout', host_gap: 'unknown' },
       {},
       ['task-reap', 'reap', 'window_list'],
     );
@@ -275,8 +288,8 @@ describe('SessionManager reports a failed reap and a failed Stop', () => {
       expect(await manager.stopReportedProcess(4242, 'start-4242')).toBe('failed');
     }
     expect(reportHandledError.mock.calls.map((call) => call[1])).toEqual([
-      { source: 'task_reap', stage: 'reap', code: 'host_timeout' },
-      { source: 'task_reap', stage: 'stop', code: 'host_timeout' },
+      { source: 'task_reap', stage: 'reap', code: 'host_timeout', host_gap: 'unknown' },
+      { source: 'task_reap', stage: 'stop', code: 'host_timeout', host_gap: 'unknown' },
       { source: 'task_reap', stage: 'reap', code: 'host_exited' },
       { source: 'task_reap', stage: 'stop', code: 'host_exited' },
       { source: 'task_reap', stage: 'reap', code: 'host_error' },
@@ -311,7 +324,7 @@ describe('SessionManager reports a failed reap and a failed Stop', () => {
       onLateEntries: (late) => { lateEntries.push(late); },
     });
     expect(entries).toEqual([]);
-    expect(reportHandledError.mock.calls.map((call) => call[1])).toEqual([{ source: 'task_reap', stage: 'reap', code: 'host_timeout' }]);
+    expect(reportHandledError.mock.calls.map((call) => call[1])).toEqual([{ source: 'task_reap', stage: 'reap', code: 'host_timeout', host_gap: 'unknown' }]);
     expect(deliverLate).toBeTypeOf('function');
 
     const stopped: LeftoverProcessEntry = { taskId: TASK, pid: 4242, startKey: 'start-4242', label: 'node (vite)', outcome: 'stopped', reason: null, place: 'project' };
@@ -321,7 +334,7 @@ describe('SessionManager reports a failed reap and a failed Stop', () => {
     // The count of processes the scan could not read is logged for a late answer too, as for one in time.
     expect(log).toHaveBeenCalledWith('[TASK-REAP] 2 same-user process(es) had an unreadable environment and were not checked');
     expect(reportHandledError.mock.calls.map((call) => call[1])).toEqual([
-      { source: 'task_reap', stage: 'reap', code: 'host_timeout' },
+      { source: 'task_reap', stage: 'reap', code: 'host_timeout', host_gap: 'unknown' },
       { source: 'task_reap', stage: 'reap', code: 'connection_list', pass: 'last' },
     ]);
     expect(JSON.stringify(reportHandledError.mock.calls)).not.toContain('GetExtendedTcpTable');
@@ -345,15 +358,17 @@ describe('SessionManager reports a failed reap and a failed Stop', () => {
     });
     const lateOutcomes: string[] = [];
     expect(await manager.stopReportedProcess(4242, 'start-4242', (outcome) => { lateOutcomes.push(outcome); })).toBe('failed');
-    expect(reportHandledError.mock.calls.map((call) => call[1])).toEqual([{ source: 'task_reap', stage: 'stop', code: 'host_timeout' }]);
+    expect(reportHandledError.mock.calls.map((call) => call[1])).toEqual([{ source: 'task_reap', stage: 'stop', code: 'host_timeout', host_gap: 'unknown' }]);
 
     deliverLate!({ outcome: 'stopped', failureCode: null, failurePass: null, failureCause: null, failureReason: null });
     deliverLate!({ outcome: 'failed', failureCode: 'window_list', failurePass: 'second', failureCause: 'timeout', failureReason: 'lsappinfo list did not run: timeout' });
+    // A timeout's report waits on the host's scheduling gap, which with no host reads `unknown` a turn later.
+    await settled();
 
     expect(lateOutcomes).toEqual(['stopped', 'failed']);
     expect(reportHandledError.mock.calls.map((call) => call[1])).toEqual([
-      { source: 'task_reap', stage: 'stop', code: 'host_timeout' },
-      { source: 'task_reap', stage: 'stop', code: 'window_list', pass: 'second', cause: 'timeout' },
+      { source: 'task_reap', stage: 'stop', code: 'host_timeout', host_gap: 'unknown' },
+      { source: 'task_reap', stage: 'stop', code: 'window_list', pass: 'second', cause: 'timeout', host_gap: 'unknown' },
     ]);
     expect(JSON.stringify(reportHandledError.mock.calls)).not.toContain('lsappinfo');
     warn.mockRestore();
@@ -420,6 +435,370 @@ describe('SessionManager reports a failed reap and a failed Stop', () => {
     const manager = managerWithHost({ reapTaggedProcesses: async () => ({ killedPids: [], unreadableCount: 0, failureReason: null, failureCode: null, failurePass: null, failureCause: null, entries: [] }) });
     await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: false });
     expect(reportHandledError).not.toHaveBeenCalled();
+  });
+});
+
+// Sentry DESKTOP-71: on a Mac the OS stopped running the pty host for 4 to 15 s, and both
+// `lsappinfo` attempts of a Command Terminal's reap ran out of time in pass `first`, so the
+// reap failed and nothing ever reaped that terminal's leftovers. The host's watchdog line is
+// faked through the same seam `agent-launch-report.test.ts` uses for DESKTOP-4C.
+describe('a reap that ran out of time while the OS did not run the pty host', () => {
+  const HOST_STDERR = {};
+  let gap: HostSchedulingGap = 'yes';
+  let marks: HostSchedulingGapMark[] = [];
+
+  beforeEach(() => {
+    gap = 'yes';
+    marks = [];
+    vi.mocked(trackEvent).mockClear();
+    setHostSchedulingGapSource({
+      mark: () => {
+        const mark = { tail: HOST_STDERR, seen: marks.length };
+        marks.push(mark);
+        return mark;
+      },
+      since: () => gap,
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    setHostSchedulingGapSource(null);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const STOPPED: LeftoverProcessEntry = { taskId: TASK, pid: 4242, startKey: 'start-4242', label: 'node (vite)', outcome: 'stopped', reason: null, place: 'project' };
+
+  function windowListTimedOut(pass: TaggedReapResult['failurePass']): TaggedReapResult {
+    return { ...EMPTY_REAP, failureCode: 'window_list', failureReason: 'lsappinfo list did not run: timeout', failurePass: pass, failureCause: 'timeout' };
+  }
+
+  function hostNotScheduledCounts(): Array<Record<string, unknown>> {
+    return vi.mocked(trackEvent).mock.calls
+      .filter(([name, properties]) => name === 'app_error' && (properties as Record<string, unknown>).reason === 'reap_tool_timeout_host_not_scheduled')
+      .map(([, properties]) => properties as Record<string, unknown>);
+  }
+
+  /** A host that answers each reap request with the next answer in line, the last one from then on. */
+  function managerAnswering(...answers: TaggedReapResult[]): { manager: SessionManager; requests: TaggedReapRequest[] } {
+    const requests: TaggedReapRequest[] = [];
+    const manager = managerWithHost({
+      reapTaggedProcesses: async (request) => {
+        requests.push(request);
+        return answers[Math.min(requests.length, answers.length) - 1];
+      },
+    });
+    return { manager, requests };
+  }
+
+  it('reaps once more as a new host request when nothing was signalled yet, and a retry that works reports nothing', async () => {
+    const { manager, requests } = managerAnswering(windowListTimedOut('first'), { ...EMPTY_REAP, killedPids: [4242], entries: [STOPPED] });
+
+    const entries = await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toEqual(requests[0]);
+    // Each request takes its own mark as it goes out, so the retry's window is its own.
+    expect(marks).toHaveLength(2);
+    expect(entries).toEqual([STOPPED]);
+    await settled();
+    expect(reportHandledError).not.toHaveBeenCalled();
+    expect(hostNotScheduledCounts()).toEqual([]);
+  });
+
+  it('counts a retry that ran out of time again, asks no third time, and leaves the report for a failure with no gap', async () => {
+    const { manager, requests } = managerAnswering(windowListTimedOut('first'));
+
+    expect(await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true })).toEqual([]);
+    await settled();
+
+    expect(requests).toHaveLength(2);
+    expect(reportHandledError).not.toHaveBeenCalled();
+    expect(hostNotScheduledCounts()).toEqual([{
+      source: 'task_reap',
+      message: 'A task leftover reap ran out of time while the OS did not run the pty host',
+      reason: 'reap_tool_timeout_host_not_scheduled',
+      stage: 'reap',
+      code: 'window_list',
+      platform: process.platform,
+    }]);
+
+    // The same failure with no gap, later in the run, still reports: the count spent no latch.
+    // A `no` is asked again after the 1 s settle, since the host writes its line only once it runs.
+    gap = 'no';
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const later = managerAnswering(windowListTimedOut('first'));
+    const reaping = later.manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    // The reap resolves its folders on real I/O first: advance only once its answer is in and the settle's timer is set.
+    while (later.requests.length === 0) await settled();
+    await settled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await reaping).toEqual([]);
+
+    expect(later.requests).toHaveLength(1);
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    expect(reportHandledError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Task leftover reap failed: window_list' }),
+      { source: 'task_reap', stage: 'reap', code: 'window_list', pass: 'first', cause: 'timeout', host_gap: 'no' },
+      {},
+      ['task-reap', 'reap', 'window_list'],
+    );
+  });
+
+  it('counts a timeout in a later pass and never reaps again: the graceful kills already went out', async () => {
+    const { manager, requests } = managerAnswering(windowListTimedOut('second'));
+
+    await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    await settled();
+
+    expect(requests).toHaveLength(1);
+    expect(reportHandledError).not.toHaveBeenCalled();
+    expect(hostNotScheduledCounts().map((properties) => properties.code)).toEqual(['window_list']);
+  });
+
+  it('counts a host request that ran out of time and never retries it, then retries from its late answer', async () => {
+    const requests: TaggedReapRequest[] = [];
+    let deliverLate: ((result: TaggedReapResult) => void) | undefined;
+    const manager = managerWithHost({
+      reapTaggedProcesses: async (request, _timeoutMs, onLateResult) => {
+        requests.push(request);
+        if (requests.length === 1) {
+          deliverLate = onLateResult;
+          throw new PtyHostTimeoutError('reapTaggedProcesses');
+        }
+        return { ...EMPTY_REAP, killedPids: [4242], entries: [STOPPED] };
+      },
+    });
+    const lateEntries: LeftoverProcessEntry[][] = [];
+
+    expect(await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], {
+      stop: true,
+      onLateEntries: (late) => { lateEntries.push(late); },
+    })).toEqual([]);
+    await settled();
+    // The host still runs that reap, and its answer still comes: a second one now would queue behind it.
+    expect(requests).toHaveLength(1);
+    expect(hostNotScheduledCounts().map((properties) => properties.code)).toEqual(['host_timeout']);
+
+    // Its late answer ran out of time on `lsappinfo` in pass `first`: reaped once more, and what
+    // that reap stopped reaches the caller as a late answer's would.
+    deliverLate!(windowListTimedOut('first'));
+    await settled();
+
+    expect(requests).toHaveLength(2);
+    expect(lateEntries).toEqual([[STOPPED]]);
+    expect(reportHandledError).not.toHaveBeenCalled();
+    expect(hostNotScheduledCounts().map((properties) => properties.code)).toEqual(['host_timeout']);
+  });
+
+  it('counts a Stop that ran out of time and never stops again: the user can press Stop once more', async () => {
+    let stops = 0;
+    const manager = managerWithHost({
+      stopReportedProcess: async () => {
+        stops += 1;
+        return { outcome: 'failed', failureCode: 'window_list', failurePass: 'first', failureCause: 'timeout', failureReason: 'lsappinfo list did not run: timeout' };
+      },
+    });
+
+    expect(await manager.stopReportedProcess(4242, 'start-4242')).toBe('failed');
+    await settled();
+
+    expect(stops).toBe(1);
+    expect(reportHandledError).not.toHaveBeenCalled();
+    expect(hostNotScheduledCounts().map((properties) => [properties.stage, properties.code])).toEqual([['stop', 'window_list']]);
+  });
+
+  it('reports a failure that did not run out of time at once, with no gap read', async () => {
+    const { manager, requests } = managerAnswering({ ...EMPTY_REAP, failureCode: 'connection_list', failureReason: 'GetExtendedTcpTable failed with 87', failurePass: 'first' });
+
+    await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+
+    expect(requests).toHaveLength(1);
+    expect(reportHandledError.mock.calls.map((call) => call[1])).toEqual([{ source: 'task_reap', stage: 'reap', code: 'connection_list', pass: 'first' }]);
+    expect(hostNotScheduledCounts()).toEqual([]);
+  });
+
+  it('counts a first-pass timeout and never retries while the app is shutting down', async () => {
+    isShuttingDown.mockReturnValue(true);
+    const { manager, requests } = managerAnswering(windowListTimedOut('first'));
+
+    expect(await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true })).toEqual([]);
+    await settled();
+
+    expect(requests).toHaveLength(1);
+    expect(reportHandledError).not.toHaveBeenCalled();
+    expect(hostNotScheduledCounts().map((properties) => properties.code)).toEqual(['window_list']);
+  });
+
+  describe('a failure that may not retry never holds the caller on the gap settle', () => {
+    /** Resolves true when the reap returned while the settle timer was still pending. */
+    async function returnsBeforeSettle(manager: SessionManager): Promise<boolean> {
+      let returned = false;
+      const reaping = manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true }).then(() => { returned = true; });
+      // The reap resolves its folders on real I/O first: wait for the host request, which takes its mark as it goes out.
+      while (marks.length === 0) await settled();
+      for (let turn = 0; turn < 20 && !returned; turn += 1) await settled();
+      const returnedWithoutTimer = returned;
+      expect(reportHandledError).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await reaping;
+      return returnedWithoutTimer;
+    }
+
+    beforeEach(() => {
+      gap = 'no';
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+    });
+
+    it('for a timeout in a later pass', async () => {
+      const { manager } = managerAnswering(windowListTimedOut('second'));
+
+      expect(await returnsBeforeSettle(manager)).toBe(true);
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toEqual({ source: 'task_reap', stage: 'reap', code: 'window_list', pass: 'second', cause: 'timeout', host_gap: 'no' });
+    });
+
+    it('for a host request that timed out', async () => {
+      const manager = managerWithHost({ reapTaggedProcesses: async () => { throw new PtyHostTimeoutError('reapTaggedProcesses'); } });
+
+      expect(await returnsBeforeSettle(manager)).toBe(true);
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toEqual({ source: 'task_reap', stage: 'reap', code: 'host_timeout', host_gap: 'no' });
+    });
+  });
+
+  it('hands back the kills of both attempts but only the retry\'s entries when the retry runs in time, and says it reaps once more', async () => {
+    const retriedEntry: LeftoverProcessEntry = { ...STOPPED, pid: 5151, startKey: 'start-5151' };
+    const { manager, requests } = managerAnswering(
+      { ...windowListTimedOut('first'), killedPids: [4242], entries: [STOPPED] },
+      { ...EMPTY_REAP, killedPids: [5151], entries: [retriedEntry] },
+    );
+
+    const entries = await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+
+    expect(requests).toHaveLength(2);
+    // The retry's scan lists every process again, so the first answer's entry is not repeated.
+    expect(entries).toEqual([retriedEntry]);
+    const reapOnceMoreLogs = vi.mocked(console.log).mock.calls.filter(([line]) => String(line).includes('reaping once more'));
+    expect(reapOnceMoreLogs).toHaveLength(1);
+    expect(console.log).toHaveBeenCalledWith(`[TASK-REAP] killed 2 leftover process(es) for 1 task(s): 4242, 5151`);
+  });
+
+  it('never retries the retry of a late answer, counts its failure, and logs what a late retry killed', async () => {
+    const requests: TaggedReapRequest[] = [];
+    let deliverLate: ((result: TaggedReapResult) => void) | undefined;
+    const manager = managerWithHost({
+      reapTaggedProcesses: async (request, _timeoutMs, onLateResult) => {
+        requests.push(request);
+        if (requests.length === 1) {
+          deliverLate = onLateResult;
+          throw new PtyHostTimeoutError('reapTaggedProcesses');
+        }
+        // The retry ran out of time in pass `first` again, after killing one process.
+        return { ...windowListTimedOut('first'), killedPids: [4242], entries: [STOPPED] };
+      },
+    });
+    const lateEntries: LeftoverProcessEntry[][] = [];
+    await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true, onLateEntries: (late) => { lateEntries.push(late); } });
+    await settled();
+
+    deliverLate!(windowListTimedOut('first'));
+    await settled();
+    await settled();
+
+    // One request, the late answer's one retry, and no third.
+    expect(requests).toHaveLength(2);
+    expect(reportHandledError).not.toHaveBeenCalled();
+    expect(hostNotScheduledCounts().map((properties) => properties.code)).toEqual(['host_timeout', 'window_list']);
+    expect(lateEntries).toEqual([[STOPPED]]);
+    expect(console.log).toHaveBeenCalledWith('[TASK-REAP] a reap that timed out finished later: killed 1 leftover process(es) for 1 task(s): 4242');
+  });
+
+  it('makes no second request for a late answer whose task has a live or starting session again, and counts the failure once', async () => {
+    const requests: TaggedReapRequest[] = [];
+    let deliverLate: ((result: TaggedReapResult) => void) | undefined;
+    const manager = managerWithHost({
+      reapTaggedProcesses: async (request, _timeoutMs, onLateResult) => {
+        requests.push(request);
+        deliverLate = onLateResult;
+        throw new PtyHostTimeoutError('reapTaggedProcesses');
+      },
+    });
+    const liveTaskIds: string[] = [];
+    Object.assign(manager, { hasLiveOrStartingSession: (taskId: string) => { liveTaskIds.push(taskId); return taskId === TASK; } });
+    await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    await settled();
+
+    deliverLate!(windowListTimedOut('first'));
+    await settled();
+    await settled();
+
+    expect(liveTaskIds).toContain(TASK);
+    expect(requests).toHaveLength(1);
+    expect(reportHandledError).not.toHaveBeenCalled();
+    expect(hostNotScheduledCounts().map((properties) => properties.code)).toEqual(['host_timeout', 'window_list']);
+  });
+
+  it('counts the same stage and code in usage analytics once per run, warns every time, and counts again after a reset', () => {
+    countTaskReapHostNotScheduled('reap', 'window_list');
+    countTaskReapHostNotScheduled('reap', 'window_list');
+
+    expect(hostNotScheduledCounts()).toHaveLength(1);
+    expect(console.warn).toHaveBeenCalledTimes(2);
+
+    resetTaskReapFailureReports();
+    countTaskReapHostNotScheduled('reap', 'window_list');
+
+    expect(hostNotScheduledCounts()).toHaveLength(2);
+    expect(console.warn).toHaveBeenCalledTimes(3);
+  });
+
+  it('still returns the reap and runs no retry when the failure report itself throws', async () => {
+    reportHandledError.mockImplementationOnce(() => { throw new Error('the reporter is down'); });
+    const { manager, requests } = managerAnswering({ ...EMPTY_REAP, killedPids: [4242], entries: [STOPPED], failureCode: 'connection_list', failureReason: 'GetExtendedTcpTable failed with 87', failurePass: 'first' });
+
+    const entries = await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    await settled();
+
+    expect(entries).toEqual([STOPPED]);
+    expect(requests).toHaveLength(1);
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith('[TASK-REAP] a reap failure report failed:', expect.objectContaining({ message: 'the reporter is down' }));
+  });
+
+  it('reports a late answer\'s handler that throws through the session reporter, with no unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => { unhandled.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      let deliverLate: ((result: TaggedReapResult) => void) | undefined;
+      const manager = managerWithHost({
+        reapTaggedProcesses: async (_request, _timeoutMs, onLateResult) => {
+          deliverLate = onLateResult;
+          throw new PtyHostTimeoutError('reapTaggedProcesses');
+        },
+      });
+      const handlerError = new Error('the caller\'s late handler threw');
+      await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], {
+        stop: true,
+        onLateEntries: () => { throw handlerError; },
+      });
+      await settled();
+
+      deliverLate!({ ...EMPTY_REAP, entries: [STOPPED] });
+      await settled();
+      await settled();
+
+      expect(sessionManagerReport).toHaveBeenCalledTimes(1);
+      expect(sessionManagerReport).toHaveBeenCalledWith(handlerError, { tags: { stage: 'late_reap_answer' } });
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });
 

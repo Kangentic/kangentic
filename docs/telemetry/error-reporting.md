@@ -1648,8 +1648,21 @@ in one Sentry org, one triage surface.
   lookup (which runs before any scan), carry no `pass` tag. A `window_list` failure also carries a
   `cause` tag saying how `lsappinfo`'s last attempt failed. `spawn_error`: it never started, or the
   spawn worker lost the run. `exit_code`: it exited non-zero. `signal`: something other than the
-  timeout killed it. `timeout`: it ran past its timeout. `pass` and `cause` stay out of the message
-  and the once-per-launch key, so neither splits the issue. A Stop
+  timeout killed it. `timeout`: it ran past its timeout. A failure that ran out of time (a `timeout`
+  cause, or `host_timeout`) first asks whether the pty host's watchdog said the OS did not run the
+  host since the request went out (`settledHostGapSince`, read again after `HOST_STDERR_SETTLE_MS`).
+  When it did, a reap that failed in pass `first` runs once more as a new host request with its own
+  budget, since nothing was signalled, and reports that run's outcome instead. A retry from a late
+  answer leaves out a task that has a live or starting session again, and with none left it is
+  counted. Any other such
+  failure (a retry that ran out of time too, a later pass, a Stop, a `host_timeout`, whose reap
+  still runs in the host) is counted in usage analytics (`app_error`, `reason:
+  reap_tool_timeout_host_not_scheduled`) and not reported, and it spends no report, so a later
+  failure with no gap in the same run still reports. When the watchdog said nothing, the report
+  carries `host_gap` (`no` or `unknown`). Sentry DESKTOP-71 on 0.69.0 was a Command Terminal's
+  reap on a Mac in the background, whose `lsappinfo` ran out of time twice, and nothing reaps a
+  Command Terminal's leftovers later. `pass`, `cause` and `host_gap` stay out of the message and
+  the once-per-launch key, so none of them splits the issue. A Stop
   that refused a process, such as Kangentic's own tree or a held PTY, is not reported. Neither is
   one that found the process still running after the force kill), an orphan sweep at project open
   that refused to clear most of a folder (`source: orphan_sweep_refused`, `pruneDirectory` in
@@ -1869,7 +1882,15 @@ in one Sentry org, one triage surface.
     `PS C:\project> C> Clear-Host; ...` under ConPTY on PowerShell 7.7 and 5.1.
   - `agent_running`: the prompt did not come back, so the command still holds the terminal.
   - `unknown`: there is no handoff clear, or no prompt in front of the typed line, as on cmd, or a
-    prompt of one character (`$`, `❯`), which an agent's own lines can start with.
+    prompt of one character (`$`, `❯`), which an agent's own lines can start with. It adds
+    `other_unknown_by`, which says which: `no_handoff`, `no_echo` (no row before the clear echoes
+    the typed line after a prompt, or the ring trimmed it away) or `short_prompt`. A one-character
+    prompt is not read even when the newest line is that prompt and nothing else, since an idle
+    agent's input row reads the same and `agent_exited` judges a host launch dead
+    (`shellAtBarePrompt`). Sentry DESKTOP-4Z on 0.69.0, a zsh launch on macOS, read `unknown` with
+    its clear found and could not say which. A line typed before zsh drew its prompt is read: zsh
+    draws the prompt and the line again after the terminal's own echo (`zshTypeaheadBeforePrompt`
+    in `launch-output-captures.json`, beside `zshOneCharPrompt`).
 
   A prompt that changes between draws (an exit status, a clock) reads `agent_running` for a command
   that ended. Through 0.68.0 every PowerShell launch read `unknown` (Sentry DESKTOP-4Z, a Codex on

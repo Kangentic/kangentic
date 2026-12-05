@@ -280,6 +280,21 @@ export function lineTooLongSentence(rawScrollback: string): string | null {
 export type OtherFrom = 'shell' | 'agent_exited' | 'agent_running' | 'unknown';
 
 /**
+ * Why `other_from` read `unknown`, sent beside it as `other_unknown_by`. Sentry
+ * DESKTOP-4Z on 0.69.0, a zsh launch on macOS, read `unknown` with its handoff
+ * clear found, and could not say which of the last two it was.
+ *
+ * - `no_handoff`: the output holds no handoff clear to read the typed line before.
+ * - `no_echo`: no row before the clear echoes the typed line after a prompt, as on
+ *   cmd, or once the ring has trimmed the start of the session away.
+ * - `short_prompt`: a row echoes it, after a prompt of one character (`$`, `❯`).
+ *   Never compared, even for equality with the newest line: an idle agent's own
+ *   input row reads as a lone `❯` or `›` too, and `agent_exited` decides whether
+ *   an SSH host launch is judged dead (`shellAtBarePrompt`).
+ */
+export type OtherUnknownBy = 'no_handoff' | 'no_echo' | 'short_prompt';
+
+/**
  * The two field names a PowerShell error record prints on a line of its own,
  * `+ CategoryInfo          : ObjectNotFound: ...` and `+ FullyQualifiedErrorId : ...`.
  * Only the record's own framing counts, never the words an error holds: a
@@ -409,8 +424,7 @@ type SpawnHandoff = NonNullable<ReturnType<typeof findSpawnHandoffClear>>;
  * on cmd, whose line starts otherwise, or once the ring has trimmed the start of
  * the session away, or when the prompt is one character.
  */
-function typedLaunchOf(rawScrollback: string, handoff: SpawnHandoff): TypedLaunch | null {
-  const shellRows = readableLines(withoutSteppedBackKeys(rawScrollback.slice(0, handoff.index)));
+function typedLaunchOf(rawScrollback: string, handoff: SpawnHandoff, shellRows: readonly string[]): TypedLaunch | null {
   const found = posixPromptOf(shellRows) ?? powershellPromptOf(shellRows);
   if (!found) return null;
   // Only the tail after the clear, as `finalLinesOf` reads: the newest line decides,
@@ -429,21 +443,48 @@ function typedLaunchOf(rawScrollback: string, handoff: SpawnHandoff): TypedLaunc
  * `clear; ` too.
  */
 function posixPromptOf(shellRows: readonly string[]): ShellPrompt | null {
+  const prompt = posixEchoedPrompt(shellRows);
+  return prompt === null ? null : shellPromptOrNull('posix', prompt);
+}
+
+/** The text in front of the typed line on the row `posixPromptOf` reads, whatever its length, or null with none. */
+function posixEchoedPrompt(shellRows: readonly string[]): string | null {
   const echoes = shellRows.filter((row) => (
     textBeforeTypedLine(row, POSIX_TYPED_LINE_START) !== '' && powershellPromptOnRow(row) === ''
   ));
   const echo = echoes.findLast((row) => PROMPT_END_MARK.test(textBeforeTypedLine(row, POSIX_TYPED_LINE_START))) ?? echoes.at(-1);
-  if (echo === undefined) return null;
-  return shellPromptOrNull('posix', textBeforeTypedLine(echo, POSIX_TYPED_LINE_START));
+  return echo === undefined ? null : textBeforeTypedLine(echo, POSIX_TYPED_LINE_START);
 }
 
 /** PowerShell's prompt, from the newest row that echoes its typed line (`powershellPromptOnRow`). */
 function powershellPromptOf(shellRows: readonly string[]): ShellPrompt | null {
+  const prompt = powershellEchoedPrompt(shellRows);
+  return prompt === null ? null : shellPromptOrNull('powershell', prompt);
+}
+
+/** The prompt `powershellPromptOf` reads, whatever its length, or null with none. */
+function powershellEchoedPrompt(shellRows: readonly string[]): string | null {
   for (let rowIndex = shellRows.length - 1; rowIndex >= 0; rowIndex--) {
     const prompt = powershellPromptOnRow(shellRows[rowIndex]);
-    if (prompt !== '') return shellPromptOrNull('powershell', prompt);
+    if (prompt !== '') return prompt;
   }
   return null;
+}
+
+/** The readable rows a shell drew before the spawn's handoff clear, typed keys it stepped back over removed. */
+function shellRowsBeforeHandoff(rawScrollback: string, handoff: SpawnHandoff): string[] {
+  return readableLines(withoutSteppedBackKeys(rawScrollback.slice(0, handoff.index)));
+}
+
+/**
+ * Why `typedLaunchOf` found no prompt in the same rows: a row echoes the typed
+ * line after a prompt `shellPromptOrNull` turns down as too short
+ * (`short_prompt`), or none does (`no_echo`). Read only for a launch already
+ * headed for `unknown`.
+ */
+function missingPromptOf(shellRows: readonly string[]): OtherUnknownBy {
+  const tooShort = (family: TypedLaunchFamily, prompt: string | null): boolean => prompt !== null && shellPromptOrNull(family, prompt) === null;
+  return tooShort('posix', posixEchoedPrompt(shellRows)) || tooShort('powershell', powershellEchoedPrompt(shellRows)) ? 'short_prompt' : 'no_echo';
 }
 
 /**
@@ -457,6 +498,9 @@ function powershellPromptOf(shellRows: readonly string[]): ShellPrompt | null {
  * draws it. Every shape here was printed by a real bash, zsh, or PowerShell under
  * ConPTY (`tests/fixtures/launch-output-captures.json`). Every PowerShell launch
  * of Sentry DESKTOP-4Z read `unknown` here before PowerShell's line was read.
+ *
+ * The answer alone, for tests: the report reads it through
+ * `launchOutputDetailTags`, which adds `other_unknown_by` beside it.
  */
 export function otherFromOf(rawScrollback: string): OtherFrom {
   return otherFromOfLaunch(rawScrollback).otherFrom;
@@ -482,15 +526,20 @@ const SHELL_REFUSAL_SHAPES: Readonly<Record<TypedLaunchFamily, readonly RegExp[]
   powershell: [POWERSHELL_ERROR_POSITION],
 };
 
-/** `otherFromOf`'s answer, with the prompt and lines it was read from. */
-function otherFromOfLaunch(rawScrollback: string): { otherFrom: OtherFrom; launch: TypedLaunch | null } {
+/**
+ * `otherFromOf`'s answer, with the prompt and lines it was read from, and for
+ * `unknown` why (`unknownBy`).
+ */
+function otherFromOfLaunch(rawScrollback: string): { otherFrom: OtherFrom; launch: TypedLaunch | null; unknownBy?: OtherUnknownBy } {
   const finalLines = finalLinesOf(rawScrollback);
   if (finalLines.some((line) => POWERSHELL_ERROR_RECORD_FIELD.test(line))) return { otherFrom: 'shell', launch: null };
   const handoff = findSpawnHandoffClear(rawScrollback, false);
-  const launch = handoff ? typedLaunchOf(rawScrollback, handoff) : null;
+  const shellRows = handoff ? shellRowsBeforeHandoff(rawScrollback, handoff) : [];
+  const launch = handoff ? typedLaunchOf(rawScrollback, handoff, shellRows) : null;
   if (!launch) {
-    const parseRefused = handoff === null && finalLines.some((line) => POWERSHELL_PARSE_ERROR_HEADER.test(line));
-    return { otherFrom: parseRefused ? 'shell' : 'unknown', launch: null };
+    if (handoff) return { otherFrom: 'unknown', launch: null, unknownBy: missingPromptOf(shellRows) };
+    const parseRefused = finalLines.some((line) => POWERSHELL_PARSE_ERROR_HEADER.test(line));
+    return parseRefused ? { otherFrom: 'shell', launch: null } : { otherFrom: 'unknown', launch: null, unknownBy: 'no_handoff' };
   }
   const newest = launch.printed.at(-1);
   if (newest === undefined || !newest.startsWith(launch.prompt)) return { otherFrom: 'agent_running', launch };
@@ -587,7 +636,8 @@ export function unrecognizedTermOf(rawScrollback: string, typedLine: string | nu
 
 /**
  * The tags a launch's class adds, read from the same output: `other_from` and
- * `clear_shape` (`spawnClearShapeOf`) for output that named no cause,
+ * `clear_shape` (`spawnClearShapeOf`) for output that named no cause, with
+ * `other_unknown_by` (`OtherUnknownBy`) when `other_from` reads `unknown`,
  * `startup_screen` for the screen a launch stopped at, and `unrecognized_term`
  * for a term PowerShell or cmd could not run, against `typedLine` (main's copy of
  * what the spawn typed, never sent). Fixed words only.
@@ -599,7 +649,10 @@ export function launchOutputDetailTags(
   typedLine?: string | null,
 ): Record<string, string> {
   if (outputClass === 'other') {
-    return { other_from: otherFromOf(rawScrollback), clear_shape: spawnClearShapeOf(rawScrollback) };
+    const { otherFrom, unknownBy } = otherFromOfLaunch(rawScrollback);
+    const otherTags: Record<string, string> = { other_from: otherFrom, clear_shape: spawnClearShapeOf(rawScrollback) };
+    if (unknownBy) otherTags.other_unknown_by = unknownBy;
+    return otherTags;
   }
   if (outputClass === 'command_not_found') {
     const unrecognizedTerm = unrecognizedTermOf(rawScrollback, typedLine);

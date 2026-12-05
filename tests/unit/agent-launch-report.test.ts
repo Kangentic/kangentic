@@ -1207,6 +1207,63 @@ describe('reportSessionLaunchFailure', () => {
       expect(otherFromOf(holding)).toBe('agent_running');
     });
 
+    // Sentry DESKTOP-4Z on 0.69.0: a zsh launch on macOS read `unknown` with its handoff
+    // clear found, and the report could not say why. Real zsh 5.9 for the two readings.
+    describe('a zsh launch whose prompt is hard to read', () => {
+      it('reads a line typed before zsh drew its prompt, since zsh draws the prompt and the line again', async () => {
+        const tags = await sentTags(launchCaptures.zshTypeaheadBeforePrompt);
+        expect(tags).toMatchObject({ output_class: 'other', other_from: 'agent_exited' });
+        expect(tags).not.toHaveProperty('other_unknown_by');
+        expect(shellAtBarePrompt(launchCaptures.zshTypeaheadBeforePrompt)).toBe(true);
+      });
+
+      it('says the prompt was too short behind a one-character theme prompt, and never judges the shell back at it', async () => {
+        const tags = await sentTags(launchCaptures.zshOneCharPrompt);
+        expect(tags).toMatchObject({ output_class: 'other', other_from: 'unknown', other_unknown_by: 'short_prompt' });
+        expect(JSON.stringify(tags)).not.toContain('Something the agent printed');
+        // Its newest line is exactly the prompt, and still not read: an idle agent's input row is a lone `❯` too.
+        expect(shellAtBarePrompt(launchCaptures.zshOneCharPrompt)).toBe(false);
+      });
+
+      // The captures are Linux zsh, whose clear is `\x1b[H\x1b[2J\x1b[3J` (`ed2`). macOS's
+      // terminfo sends `\x1b[3J\x1b[H\x1b[2J` (`ed3`, as DESKTOP-4Z read), which no capture
+      // holds. The same bytes with only the clear reordered read the same.
+      it.each([
+        ['zshTypeaheadBeforePrompt', launchCaptures.zshTypeaheadBeforePrompt, { other_from: 'agent_exited' }],
+        ['zshOneCharPrompt', launchCaptures.zshOneCharPrompt, { other_from: 'unknown', other_unknown_by: 'short_prompt' }],
+      ])('reads %s the same behind the macOS clear order', (_name, output, expected) => {
+        const LINUX_CLEAR = '\x1b[H\x1b[2J\x1b[3J';
+        expect(output).toContain(LINUX_CLEAR);
+        const macosClear = output.replaceAll(LINUX_CLEAR, '\x1b[3J\x1b[H\x1b[2J');
+        const tags = launchOutputDetailTags(macosClear, 'other');
+        expect(tags).toMatchObject({ ...expected, clear_shape: 'ed3' });
+        if (!('other_unknown_by' in expected)) expect(tags).not.toHaveProperty('other_unknown_by');
+      });
+    });
+
+    describe('other_unknown_by', () => {
+      it.each([
+        ['no handoff clear', '$ claude\r\nsomething the agent printed before it left\r\n$ ', 'no_handoff'],
+        // The typeahead launch with zsh's prompt taken out: only the terminal's own echo of the line is left.
+        ['a handoff clear with no prompt in front of the typed line', launchCaptures.zshTypeaheadBeforePrompt.replaceAll('dev-host% ', ''), 'no_echo'],
+        ['a one-character prompt in front of it', launchCaptures.zshOneCharPrompt, 'short_prompt'],
+        ['a one-character PowerShell prompt in front of its line', launchCaptures.pwsh7OneCharPrompt, 'short_prompt'],
+        // cmd echoes nothing after its clear, so no typed line is found in front of it (recorded under ConPTY).
+        ['cmd with a missing quoted head', launchCaptures.cmdMissingQuotedHead, 'no_echo'],
+        ['cmd with a missing bare head', launchCaptures.cmdMissingBareHead, 'no_echo'],
+      ])('says why other_from read unknown for %s', (_name, output, unknownBy) => {
+        expect(launchOutputDetailTags(output, 'other')).toMatchObject({ other_from: 'unknown', other_unknown_by: unknownBy });
+      });
+
+      it('is sent beside no other answer', () => {
+        for (const output of [launchCaptures.wrappedZshPrintedAndExited, launchCaptures.wrappedZshRefusedLine, launchCaptures.wrappedZshHolding, launchCaptures.pwsh7ParseRefused]) {
+          const tags = launchOutputDetailTags(output, 'other');
+          expect(tags.other_from).not.toBe('unknown');
+          expect(tags).not.toHaveProperty('other_unknown_by');
+        }
+      });
+    });
+
     // PowerShell 7.7 and 5.1 under ConPTY, typed the line performSpawn types. Every
     // PowerShell launch of Sentry DESKTOP-4Z read `unknown` here, so a Codex that died
     // early and one the sweep retired while it still drew read the same.
@@ -2465,6 +2522,7 @@ describe('the session id capture reports', () => {
         exit_by: 'pty',
         output_class: 'other',
         other_from: 'unknown',
+        other_unknown_by: 'no_handoff',
         clear_shape: 'none',
         place: 'local',
         launcher: 'none',
@@ -2940,6 +2998,7 @@ describe('the session id capture reports', () => {
           source: 'agent_session_id',
           output_class: 'other',
           other_from: 'unknown',
+          other_unknown_by: 'no_handoff',
           exit_by: 'sweep',
           exit_code: expect.any(String),
           agent_life_s: '60-300',

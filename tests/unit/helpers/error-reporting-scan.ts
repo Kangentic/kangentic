@@ -47,6 +47,8 @@ export const REPORTER_FUNCTIONS: readonly string[] = [
   'reportMoveSpawnFailure',
   'reportRecoveryPassFailure',
   'reportTaskReapFailure',
+  // session-manager.ts: reports, or counts in place of a report, a failed reap or Stop (`settleTaskReapFailure`).
+  'settleReapFailure',
   'reportSyncWriteFailure',
   'reportStopScriptFailure',
   'reportWorktreeRemovalFailure',
