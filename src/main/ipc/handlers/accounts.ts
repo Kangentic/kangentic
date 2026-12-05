@@ -170,6 +170,8 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     repointSessions: (homeAccountId, toAccountId) => {
       const moved = context.sessionManager.repointAccount(homeAccountId, toAccountId);
       if (moved > 0) console.log(`[ACCOUNTS] ${moved} session(s) follow the login their home now holds`);
+      // The `identity-changed` report says how many moved (Sentry DESKTOP-4R).
+      return moved;
     },
   });
   setAccountService(service);
