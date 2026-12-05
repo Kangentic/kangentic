@@ -221,11 +221,6 @@ msgstr "Model tamamlandı"
 msgid "Newer match"
 msgstr "Daha yeni eşleşme"
 
-#: src/renderer/components/terminal/TerminalPanel.tsx
-#, fuzzy
-msgid "No active sessions. Drag a task into a column that starts an agent."
-msgstr "Etkin oturum yok. Bir görevi, ajan başlatan bir sütuna sürükleyin."
-
 #: src/renderer/components/terminal/ActivityLog.tsx
 #, fuzzy
 msgid "No activity yet for {filteredLabel}..."

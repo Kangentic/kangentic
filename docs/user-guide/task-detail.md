@@ -26,7 +26,7 @@ sources:
 
 The bottom panel shows terminal output for running sessions.
 
-While the project has no session, the panel folds to a thin strip that reads "No active sessions. Drag a task into a column that starts an agent." The strip has no resize handle. The first session that starts opens the panel at your saved height, or leaves it collapsed if you collapsed it.
+While the project has no session, the panel is hidden and the board takes its height. The first session that starts opens the panel at your saved height, or leaves it collapsed if you collapsed it.
 
 ### Session Tabs
 

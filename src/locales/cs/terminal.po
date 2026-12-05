@@ -221,11 +221,6 @@ msgstr "Model dokončen"
 msgid "Newer match"
 msgstr "Novější shoda"
 
-#: src/renderer/components/terminal/TerminalPanel.tsx
-#, fuzzy
-msgid "No active sessions. Drag a task into a column that starts an agent."
-msgstr "Žádné aktivní relace. Přetáhněte úkol do sloupce, který spouští agenta."
-
 #: src/renderer/components/terminal/ActivityLog.tsx
 #, fuzzy
 msgid "No activity yet for {filteredLabel}..."

@@ -6,32 +6,50 @@
  * Covers:
  *   - every session detached to a detail window (zero tabs left) -> collapsed
  *   - some tabs left -> expanded, even while other sessions are detached
- *   - no sessions at all -> collapsed to the strip, which still carries the "drag a task into a
- *     column" hint (#1251, 4B)
+ *   - no sessions at all -> collapsed, and the panel takes no height (#1353)
  *   - pending armed for the project now shown -> collapsed (first-frame-of-switch fix)
  *   - pending armed for a DIFFERENT project (stale arm) -> expanded (project scoping)
  *   - pending null -> expanded
  *
- * And isEveryPanelSessionDetached, the narrower state AppLayout sizes the panel to zero height
- * for: sessions exist and none has a tab. It must stay false with no sessions (the hint state)
- * and whenever any tab is left.
+ * And isEveryPanelSessionDetached: sessions exist and none has a tab. It must stay false with no
+ * sessions and whenever any tab is left.
  *
- * And resolveTerminalForceCollapse, which names the reason so AppLayout can tell the zero-height
- * collapse from the two that keep the strip: no sessions, and the restore arm.
+ * And resolveTerminalForceCollapse, which names the reason, and forceCollapseTakesNoHeight, which
+ * AppLayout sizes the container by: the two reasons with nothing to render take no height, and
+ * the restore arm keeps the strip.
  */
 import { describe, it, expect } from 'vitest';
 import {
+  forceCollapseTakesNoHeight,
   isEveryPanelSessionDetached,
   resolveTerminalForceCollapse,
   shouldForceCollapseTerminal,
 } from '../../src/renderer/utils/terminal-force-collapse';
+
+describe('forceCollapseTakesNoHeight', () => {
+  it('takes no height with every session detached, since the panel has no tab to show', () => {
+    expect(forceCollapseTakesNoHeight('every-session-detached')).toBe(true);
+  });
+
+  it('takes no height with no session in the project, so the board gets the height back', () => {
+    expect(forceCollapseTakesNoHeight('no-sessions')).toBe(true);
+  });
+
+  it('keeps the strip while detail windows restore, since that hold is transient', () => {
+    expect(forceCollapseTakesNoHeight('detail-windows-restoring')).toBe(false);
+  });
+
+  it('keeps the height the panel would have when nothing holds it', () => {
+    expect(forceCollapseTakesNoHeight(null)).toBe(false);
+  });
+});
 
 describe('isEveryPanelSessionDetached', () => {
   it('is true when sessions exist and every one is detached', () => {
     expect(isEveryPanelSessionDetached({ activeSessionCount: 1, visibleSessionCount: 0 })).toBe(true);
   });
 
-  it('is false with no sessions at all, which keeps its hint and its strip', () => {
+  it('is false with no sessions at all, which is its own reason', () => {
     expect(isEveryPanelSessionDetached({ activeSessionCount: 0, visibleSessionCount: 0 })).toBe(false);
   });
 
@@ -69,7 +87,7 @@ describe('shouldForceCollapseTerminal', () => {
     ).toBe(false);
   });
 
-  it('collapses with no sessions at all, to the strip that carries the hint', () => {
+  it('collapses with no sessions at all', () => {
     expect(
       shouldForceCollapseTerminal({
         activeSessionCount: 0,
@@ -171,7 +189,7 @@ describe('resolveTerminalForceCollapse', () => {
     ).toBe('every-session-detached');
   });
 
-  it('names no-sessions when the project shown has no session, which keeps the strip', () => {
+  it('names no-sessions when the project shown has no session', () => {
     expect(
       resolveTerminalForceCollapse({
         activeSessionCount: 0,

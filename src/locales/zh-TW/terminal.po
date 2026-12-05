@@ -192,10 +192,6 @@ msgstr "模型已完成"
 msgid "Newer match"
 msgstr "較新的相符項目"
 
-#: src/renderer/components/terminal/TerminalPanel.tsx
-msgid "No active sessions. Drag a task into a column that starts an agent."
-msgstr "沒有作用中的工作階段。將任務拖曳至會啟動代理的欄。"
-
 #: src/renderer/components/terminal/ActivityLog.tsx
 msgid "No activity yet for {filteredLabel}..."
 msgstr "{filteredLabel} 尚無活動..."
