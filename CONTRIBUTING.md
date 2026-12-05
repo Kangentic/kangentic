@@ -183,7 +183,7 @@ The list is illustrative, not exhaustive. A new subsystem gets a new scope. Exam
 3. Run the quick local pass above (`lint`, `typecheck`, unit, UI)
 4. Sign the CLA when prompted on your first PR
 5. Open the PR. The template prompts you for What / Why / How / Tests and a short checklist
-6. Link any related issues
+6. Put `Fixes #<n>` in the description for the issue it resolves, so the merge closes it
 
 ### What to expect
 
@@ -211,9 +211,8 @@ follow-up commits or wait to batch it into a release first. If anything was appl
 the approval is a good moment to skim it. If you want to hold the merge (more changes are coming, or
 you want a different squash), just say so in the PR thread.
 
-Repeat contributors may be granted write access over time. If you have it, the flow shifts to the
-common team convention: a maintainer approves and you merge your own PR once it is green. Until then,
-the maintainer lands it for you.
+Repeat contributors may be given the Triage role, which lets you assign issues (see Finding Work).
+Merging stays with the maintainer.
 
 ### UI contributions
 
@@ -249,7 +248,25 @@ whether the session was local or remote.
 
 ## Finding Work
 
-Look for issues labeled **good first issue** for approachable tasks. If you want to take on something larger, comment on its issue first, or start a discussion in Ideas if there is no issue yet, so we can agree on the approach.
+Anyone can work on an open issue that has no assignee. An assignee means someone already has it.
+
+- Comment on the issue to say you are taking it, and a maintainer assigns it to you. GitHub only
+  lets a maintainer assign someone who has commented on the issue or has access to the repository,
+  so if you go straight to a PR, leave a short comment on the issue too.
+- Contributors with the Triage role can assign an unassigned issue to themselves. A maintainer
+  gives that role to regular contributors.
+- Issues labeled **good first issue** are a good place to start.
+- For something larger, agree on the approach first: comment on its issue, or start a discussion in
+  [Ideas](https://github.com/Kangentic/kangentic/discussions/categories/ideas) if there is no issue
+  yet.
+- Put `Fixes #<n>` in your PR description, so merging the PR closes the issue.
+- If an assigned issue goes quiet, a maintainer may reassign it.
+
+If you work on this repo from Kangentic's own board, starting a task does the assigning for you.
+When a task leaves To Do, the column's "Assign issue" automation runs
+`scripts/assign-started-issue.mjs` on its linked issue, using your GitHub CLI sign-in. Triage or Write
+assigns you when nobody holds the issue, Maintain or Admin assigns you in place of whoever does, and
+with no role it changes nothing. It never stops the move.
 
 ## Code of Conduct
 

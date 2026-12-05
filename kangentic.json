@@ -7,7 +7,17 @@
       "role": "todo",
       "description": "Holds tasks that have not started. No agent runs here.",
       "icon": "layers",
-      "color": "#6b7280"
+      "color": "#6b7280",
+      "automations": {
+        "onExit": [
+          {
+            "name": "Assign issue",
+            "type": "run_script",
+            "script": "node scripts/assign-started-issue.mjs",
+            "timeoutMinutes": 1
+          }
+        ]
+      }
     },
     {
       "id": "3c7e9a52-1f4b-4d8e-9a6c-5b2d0e8f7a14",
