@@ -4946,7 +4946,11 @@
               urlPlaceholder: 'http://10.0.0.5:4096',
               authKind: 'basic',
               workingDirectoryScope: 'per-invocation',
-              remoteModeCaveat: 'The server is the authority for providers, models, and MCP tools in remote mode.',
+              remoteModeCaveat:
+                'The server is the authority for providers, models, and MCP tools in remote mode. ' +
+                'The Kangentic MCP server and the activity-tracking plugin are not available for remote ' +
+                'Kilo CLI sessions, since the server read its config when it started. ' +
+                'Leave the username empty to use the server default, kilo.',
             },
           },
           {

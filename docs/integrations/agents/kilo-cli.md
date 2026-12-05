@@ -113,6 +113,8 @@ A project can run Kilo against a `kilo serve` server instead of on this computer
 
 Test connection asks `GET /global/health` and does not check the folder, since it has none to check. The spawn checks it.
 
+Activity in remote mode is PTY output alone. Measured with a turn already running at attach, the TUI streamed through the turn and went quiet within 500 ms of its end, so it reads as thinking, then idle. One late repaint was seen: when the session title arrives, Kilo sets the window title and redraws its sidebar, which reads as 3 s of thinking after the first idle (about 20 s later on the stub model, whose title request was slow). Whether that second idle runs a column's On agent turn end automations again was not measured. OpenCode 1's attach draws the same TUI and has the same exposure.
+
 The remote target is remembered per folder for the transcript reads. Like OpenCode's, that map is empty after a restart until the task is resumed.
 
 ## Not supported
