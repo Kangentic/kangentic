@@ -40,6 +40,10 @@ let remoteTarget: boolean;
 let identifyGate: Promise<void> | null;
 /** True when the sessions' re-point handler throws. */
 let repointThrows: boolean;
+/** How many live sessions the re-point handler says it moved. */
+let repointCount: number;
+/** The service's clock, epoch ms. */
+let clockMs: number;
 
 function loginOf(email: string, orgId: string | null = null): AccountIdentity {
   return { signedIn: true, email, orgId, plan: 'Ultra', hasSubscription: true };
@@ -80,21 +84,25 @@ function support(): FolderAccountSupport {
   };
 }
 
-function service(): AccountService {
+/** A second agent on the same stub support, for tests that keep one agent's counts from another's. */
+const OTHER_AGENT = 'other-test-agent';
+
+function service(options: { withoutRepointHandler?: boolean } = {}): AccountService {
   const adapter = { name: AGENT, accounts: support() } as unknown as AgentAdapter;
   return new AccountService({
     repository,
-    getAdapter: (agent) => (agent === AGENT ? adapter : undefined),
+    getAdapter: (agent) => (agent === AGENT || agent === OTHER_AGENT ? adapter : undefined),
     configDir: path.join(root, 'config'),
     readConfig: () => ({ orderMode: 'manual', autoSwitchAtLimit: true }),
     resolveCliPath: async () => '/usr/bin/test-cli',
     reportProblem: (...reportArguments) => { reports.push(reportArguments); },
     usesRemoteTarget: async () => remoteTarget,
-    repointSessions: (homeAccountId, toAccountId) => {
+    repointSessions: options.withoutRepointHandler ? undefined : (homeAccountId, toAccountId) => {
       if (repointThrows) throw new Error('repoint failed');
       repoints.push([homeAccountId, toAccountId]);
+      return repointCount;
     },
-    now: () => NOW_MS,
+    now: () => clockMs,
   });
 }
 
@@ -141,6 +149,8 @@ beforeEach(() => {
   remoteTarget = false;
   identifyGate = null;
   repointThrows = false;
+  repointCount = 0;
+  clockMs = NOW_MS;
 });
 
 afterEach(() => {
@@ -161,7 +171,18 @@ describe('a home whose login was replaced by a listed one', () => {
     expect(listedEmails().filter((email) => email === 'b@example.com')).toHaveLength(1);
     expect(repoints).toEqual([[own.id, folder.id]]);
     // `default_home` says whether the agent's own home was its built-in one (Sentry DESKTOP-4R).
-    expect(changeReports().map(([problem, agent, facts]) => [problem, agent, facts])).toEqual([['identity-changed', AGENT, { kind: 'default', change: 'to-listed', default_home: 'builtin', previous_status: 'ok' }]]);
+    // The rest tell a user's /login from a folder account's process writing into this home.
+    expect(changeReports().map(([problem, agent, facts]) => [problem, agent, facts])).toEqual([['identity-changed', AGENT, {
+      kind: 'default',
+      change: 'to-listed',
+      default_home: 'builtin',
+      previous_status: 'ok',
+      moved_sessions: '0',
+      listed_kind: 'folder',
+      listed_home_holds: 'yes',
+      kangentic_sign_in: 'no',
+      since_own_read: 'unknown',
+    }]]);
     // No email or path leaves in the report.
     expect(JSON.stringify(changeReports())).not.toContain('example.com');
   });
@@ -187,6 +208,153 @@ describe('a home whose login was replaced by a listed one', () => {
   });
 });
 
+/** The facts of the one `to-listed` report sent. */
+function toListedFacts(): ReportArguments[2] {
+  const listed = changeReports().filter(([, , facts]) => facts?.change === 'to-listed');
+  expect(listed).toHaveLength(1);
+  return listed[0][2];
+}
+
+// Sentry DESKTOP-4R: a to-listed report on a Mac could not say whether a user's /login or a folder
+// account's process moved the default home. These facts tell them apart.
+describe('the facts a to-listed report carries', () => {
+  it('says a Kangentic sign-in ended since the row last read its own login', async () => {
+    const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
+    const accountService = service();
+    await accountService.checkHomeIdentity(own.id);
+    await accountService.completeLogin(folder.id);
+    homes.set('own', loginOf('b@example.com'));
+    await accountService.refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'yes', since_own_read: '<5m' });
+  });
+
+  it('says no sign-in when the row read its own login after the last one, on the same clock tick', async () => {
+    const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
+    const accountService = service();
+    await accountService.completeLogin(folder.id);
+    await accountService.checkHomeIdentity(own.id);
+    homes.set('own', loginOf('b@example.com'));
+    await accountService.refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'no', since_own_read: '<5m' });
+  });
+
+  it('buckets the time since the row last read its own login', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    const accountService = service();
+    await accountService.checkHomeIdentity(own.id);
+    clockMs = NOW_MS + 2 * 60 * 60 * 1000;
+    homes.set('own', loginOf('b@example.com'));
+    await accountService.refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'no', since_own_read: '1-6h' });
+  });
+
+  const MINUTE_MS = 60 * 1000;
+  it.each([
+    ['just under 5 minutes', 5 * MINUTE_MS - 1, '<5m'],
+    ['exactly 5 minutes', 5 * MINUTE_MS, '5-60m'],
+    ['30 minutes', 30 * MINUTE_MS, '5-60m'],
+    ['just under 60 minutes', 60 * MINUTE_MS - 1, '5-60m'],
+    ['exactly 60 minutes', 60 * MINUTE_MS, '1-6h'],
+    ['just under 6 hours', 6 * 60 * MINUTE_MS - 1, '1-6h'],
+    ['exactly 6 hours', 6 * 60 * MINUTE_MS, '6h+'],
+    ['a day', 24 * 60 * MINUTE_MS, '6h+'],
+  ])('puts %s since the own-login read in the right bucket', async (_label, elapsedMs, expectedBucket) => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    const accountService = service();
+    await accountService.checkHomeIdentity(own.id);
+    clockMs = NOW_MS + elapsedMs;
+    homes.set('own', loginOf('b@example.com'));
+    await accountService.refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ since_own_read: expectedBucket });
+  });
+
+  it('records the own-login read when a refresh finds the home still holding the row\'s login', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    const accountService = service();
+    await accountService.refreshIdentity(own.id);
+    clockMs = NOW_MS + 30 * MINUTE_MS;
+    homes.set('own', loginOf('b@example.com'));
+    await accountService.refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ since_own_read: '5-60m', kangentic_sign_in: 'no' });
+  });
+
+  it('counts a sign-in on a new row, which ends before the read that settles it', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    const accountService = service();
+    await accountService.checkHomeIdentity(own.id);
+    // A row made for a sign-in: no login yet. Its home answers signed out, so the row is removed.
+    const newRow = repository.insert({ agent: AGENT, kind: 'folder', folderPath: path.join(root, 'config', 'accounts', AGENT, '3'), status: 'signed-out' });
+    fs.mkdirSync(newRow.folderPath!, { recursive: true });
+    await accountService.completeLogin(newRow.id);
+    expect(repository.getById(newRow.id)).toBeNull();
+    homes.set('own', loginOf('b@example.com'));
+    await accountService.refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'yes' });
+  });
+
+  it('does not count another agent\'s sign-in', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    const accountService = service();
+    await accountService.checkHomeIdentity(own.id);
+    const otherFolderPath = path.join(root, 'config', 'accounts', OTHER_AGENT, '1');
+    fs.mkdirSync(otherFolderPath, { recursive: true });
+    const otherRow = repository.insert({ agent: OTHER_AGENT, kind: 'folder', folderPath: otherFolderPath, status: 'signed-out' });
+    await accountService.completeLogin(otherRow.id);
+    homes.set('own', loginOf('b@example.com'));
+    await accountService.refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'no' });
+  });
+
+  it('says unknown moved sessions when the re-point throws, beside the repoint report', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    repointThrows = true;
+    homes.set('own', loginOf('b@example.com'));
+    await service().refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ moved_sessions: 'unknown' });
+  });
+
+  it('says unknown moved sessions when the service has no re-point handler', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    homes.set('own', loginOf('b@example.com'));
+    await service({ withoutRepointHandler: true }).refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ moved_sessions: 'unknown' });
+    expect(repoints).toEqual([]);
+  });
+
+  it('counts the live sessions the re-point moved', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    repointCount = 1;
+    homes.set('own', loginOf('b@example.com'));
+    await service().refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ moved_sessions: '1' });
+  });
+
+  it('caps the moved session count at 2+', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    repointCount = 3;
+    homes.set('own', loginOf('b@example.com'));
+    await service().refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ moved_sessions: '2+' });
+  });
+
+  it('says the listed row\'s home no longer holds the login, as a move would leave it', async () => {
+    const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
+    homes.set('own', loginOf('b@example.com'));
+    homes.set(folder.folderPath!, loginOf('c@example.com'));
+    await service().refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ listed_kind: 'folder', listed_home_holds: 'no' });
+  });
+
+  it('says unknown when the listed row\'s home gives no answer', async () => {
+    const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
+    homes.set('own', loginOf('b@example.com'));
+    homes.delete(folder.folderPath!);
+    await service().refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ listed_home_holds: 'unknown' });
+    expect(JSON.stringify(changeReports())).not.toContain('example.com');
+  });
+});
+
 describe('a home whose login was replaced by a new one', () => {
   it('lists the new login on the home\'s row and keeps the old one on a row of its own', async () => {
     const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
@@ -203,6 +371,11 @@ describe('a home whose login was replaced by a new one', () => {
     expect(kept?.folderPath).not.toBe(folder.folderPath);
     expect(listedEmails().sort()).toEqual(['a@example.com', 'b@example.com', 'c@example.com']);
     expect(changeReports().map(([, , facts]) => facts?.change)).toEqual(['to-new']);
+    // No row named the new login, so there is no listed row to describe.
+    const facts = changeReports()[0][2];
+    expect(facts).toMatchObject({ moved_sessions: '0', kangentic_sign_in: 'no', since_own_read: 'unknown' });
+    expect(facts).not.toHaveProperty('listed_kind');
+    expect(facts).not.toHaveProperty('listed_home_holds');
   });
 
   // A user with one account sees no change: their row is whatever their CLI is signed in to.
@@ -426,6 +599,8 @@ describe('a home whose login a set-aside row already names', () => {
     expect(handed?.status).toBe('replaced');
     expect(handed?.lastUsage).toBeNull();
     expect(changeReports().map(([, , facts]) => facts?.change)).toEqual(['merged']);
+    // The set-aside row is described after it took the replaced login: its kind survives that.
+    expect(changeReports()[0][2]).toMatchObject({ listed_kind: 'folder', listed_home_holds: 'unknown', moved_sessions: '0' });
   });
 });
 

@@ -203,13 +203,47 @@ export interface AccountServiceDependencies {
    * The login in an account's home changed, so every live session running in that home now runs
    * as `toAccountId` (the home's own row, or the row that already names the login it holds). The
    * handler re-points each live session, so usage and the continuation follow the login, not the
-   * home. Its record keeps the home it started in. Absent: sessions keep the account they started on.
+   * home. Its record keeps the home it started in. Returns how many live sessions it moved, which the
+   * `identity-changed` report carries. Absent: sessions keep the account they started on.
    */
-  repointSessions?: (homeAccountId: string, toAccountId: string) => void;
+  repointSessions?: (homeAccountId: string, toAccountId: string) => number;
 }
 
 /** How a home whose login changed was reconciled, for the log and the `identity-changed` report. */
 type IdentityChangeKind = 'to-listed' | 'to-new' | 'merged' | 'already-listed' | 'duplicate';
+
+/** The last read of a row's home that found the row's own login. */
+interface OwnLoginRead {
+  atMs: number;
+  /** The agent's `signInsEnded` count at that read, so a later sign-in orders after it on any clock. */
+  signInsEnded: number;
+}
+
+/**
+ * Time since a row's last read of its own login, as a fixed word for the `identity-changed` report
+ * (Sentry DESKTOP-4R). `unknown` when no read in this run found it.
+ */
+type SinceOwnReadBucket = '<5m' | '5-60m' | '1-6h' | '6h+' | 'unknown';
+
+const MINUTE_MS = 60_000;
+
+function sinceOwnReadBucket(elapsedMs: number | null): SinceOwnReadBucket {
+  if (elapsedMs === null) return 'unknown';
+  if (elapsedMs < 5 * MINUTE_MS) return '<5m';
+  if (elapsedMs < 60 * MINUTE_MS) return '5-60m';
+  if (elapsedMs < 6 * 60 * MINUTE_MS) return '1-6h';
+  return '6h+';
+}
+
+/** How many live sessions a re-point moved, as a fixed word for the `identity-changed` report. */
+type MovedSessionsBucket = '0' | '1' | '2+' | 'unknown';
+
+/** `unknown` when the re-point threw or had no handler. */
+function movedSessionsBucket(moved: number | null): MovedSessionsBucket {
+  if (moved === null) return 'unknown';
+  if (moved <= 0) return '0';
+  return moved === 1 ? '1' : '2+';
+}
 
 /** What runs an account's sign-in in a terminal: the CLI's own login, pointed at the account's home. */
 export interface AccountLoginCommand {
@@ -251,6 +285,16 @@ export class AccountService {
    * of memory, and the number keeps them from counting as two in a row.
    */
   private identityReadsStarted = 0;
+
+  /**
+   * How many Sign in or Add account terminals ended for each agent in this run. `completeLogin`
+   * adds one before its read, so a sign-in that reads back signed out still counts. With
+   * `ownLoginReads` it says whether one ended since a row last read its own login
+   * (`kangentic_sign_in`, Sentry DESKTOP-4R).
+   */
+  private readonly signInsEnded = new Map<string, number>();
+  /** Each row's last read of its home that found its own login, in this run. */
+  private readonly ownLoginReads = new Map<string, OwnLoginRead>();
 
   /** The agents the last checked list held, as saved. Undefined until read; null when nothing is saved. */
   private listedAgents: ListedAgent[] | null | undefined;
@@ -868,6 +912,7 @@ export class AccountService {
     switch (decision.kind) {
       case 'unchanged':
       case 'first-read': {
+        this.noteOwnLoginRead(account);
         this.noteStatusDrop(account, status);
         // A one-account agent's home took another login (`first-read`): a refusal was the old one's.
         if (account.email && !sameLogin(loginOf(account), found)) repository.clearRefusal(account.id);
@@ -886,14 +931,16 @@ export class AccountService {
         this.noteIdentityChanged(account, 'already-listed');
         this.repointSessions(account.id, decision.listedId);
         return;
-      case 'to-listed':
+      case 'to-listed': {
         // The row keeps the login it named, set aside; the login its home holds now is the other
         // row's, and the sessions in this home run as that row.
         repository.updateStatus(account.id, 'replaced');
         repository.clearUsage(account.id);
-        this.noteIdentityChanged(account, 'to-listed');
-        this.repointSessions(account.id, decision.listedId);
+        // Re-pointed before the report, so it says how many live sessions followed the login.
+        const moved = this.repointSessions(account.id, decision.listedId);
+        this.noteIdentityChanged(account, 'to-listed', await this.identityChangeFacts(account, found, moved, decision.listedId));
         return;
+      }
       case 'merged': {
         // The set-aside row that named the new login takes the replaced one instead.
         takeFound(account.id);
@@ -901,8 +948,10 @@ export class AccountService {
         // The refusal was the old login's; this one has not been refused (task #1278).
         repository.clearRefusal(account.id);
         this.setAside({ id: decision.replacedId, plan: account.plan }, loginOf(account));
-        this.noteIdentityChanged(account, 'merged');
-        this.repointSessions(account.id, account.id);
+        const moved = this.repointSessions(account.id, account.id);
+        // The set-aside row is read after `setAside`, which rewrites its login and status, never
+        // its kind or folder.
+        this.noteIdentityChanged(account, 'merged', await this.identityChangeFacts(account, found, moved, decision.replacedId));
         return;
       }
       case 'to-new': {
@@ -912,8 +961,8 @@ export class AccountService {
         // keeps the old login starts unmarked too: it is set aside, and a refused turn marks it again.
         repository.clearRefusal(account.id);
         await this.keepReplacedLogin(account);
-        this.noteIdentityChanged(account, 'to-new');
-        this.repointSessions(account.id, account.id);
+        const moved = this.repointSessions(account.id, account.id);
+        this.noteIdentityChanged(account, 'to-new', await this.identityChangeFacts(account, found, moved, null));
         return;
       }
     }
@@ -970,14 +1019,54 @@ export class AccountService {
    * `account` is the row as it was before the read wrote anything, so `previous_status` says
    * whether it was running (`ok`: a duplicate the list kept) or signed out (a home signed in later).
    */
-  private noteIdentityChanged(account: AgentAccount, change: IdentityChangeKind): void {
+  private noteIdentityChanged(account: AgentAccount, change: IdentityChangeKind, extra: AccountProblemFacts = {}): void {
     console.warn(`[ACCOUNTS] The login in a ${account.kind} account's home of ${account.agent} changed (${change})`);
     this.reportProblem('identity-changed', account.agent, {
       kind: account.kind,
       change,
       default_home: this.defaultHomeOrigin(account.agent),
       previous_status: account.status,
+      ...extra,
     });
+  }
+
+  /** A read of `account`'s home found the row's own login: noted for the next change's report. */
+  private noteOwnLoginRead(account: AgentAccount): void {
+    this.ownLoginReads.set(account.id, { atMs: this.nowMs(), signInsEnded: this.signInsEnded.get(account.agent) ?? 0 });
+  }
+
+  /**
+   * What a `to-listed`, `merged` or `to-new` report says beyond how the home was reconciled, each a
+   * fixed word (Sentry DESKTOP-4R, where a Mac's default home took a folder account's login and the
+   * event could not say whether a user's `/login` or a folder account's own process put it there):
+   * - `moved_sessions`: the live sessions on the home that were re-pointed, `0`, `1` or `2+`.
+   * - `kangentic_sign_in`: whether a Kangentic Sign in or Add account ended since the row's last
+   *   read found its own login.
+   * - `since_own_read`: how long ago that read was.
+   * - `listed_kind` and `listed_home_holds`: the kind of the row that named the login the home now
+   *   holds, and whether that row's own home still records it (`yes` is one login in two homes, a
+   *   copy). For `merged` that row is the set-aside one, which has just taken the replaced login.
+   *   Only when such a row exists (`listedId`), read with no CLI run.
+   */
+  private async identityChangeFacts(
+    account: AgentAccount,
+    found: LoginIdentity,
+    moved: number | null,
+    listedId: string | null,
+  ): Promise<AccountProblemFacts> {
+    const ownRead = this.ownLoginReads.get(account.id);
+    const signInsNow = this.signInsEnded.get(account.agent) ?? 0;
+    const facts: AccountProblemFacts = {
+      moved_sessions: movedSessionsBucket(moved),
+      kangentic_sign_in: signInsNow > (ownRead?.signInsEnded ?? 0) ? 'yes' : 'no',
+      since_own_read: sinceOwnReadBucket(ownRead ? Math.max(0, this.nowMs() - ownRead.atMs) : null),
+    };
+    const listed = listedId ? this.dependencies.repository.getById(listedId) : null;
+    if (!listed) return facts;
+    // Never rejects: `readHomeIdentity` answers null for a home file it cannot read.
+    const listedHomeLogin = await this.homeLoginOf(listed);
+    if (listedHomeLogin === null) return { ...facts, listed_kind: listed.kind, listed_home_holds: 'unknown' };
+    return { ...facts, listed_kind: listed.kind, listed_home_holds: sameLogin(listedHomeLogin, found) ? 'yes' : 'no' };
   }
 
   /**
@@ -991,9 +1080,10 @@ export class AccountService {
     return defaultHomeOrigin(agent, homeEnvVars, this.dependencies.environment?.() ?? process.env);
   }
 
-  private repointSessions(homeAccountId: string, toAccountId: string): void {
+  /** Re-points the home's live sessions; how many moved, or null when nothing could say (no handler, or it threw). */
+  private repointSessions(homeAccountId: string, toAccountId: string): number | null {
     try {
-      this.dependencies.repointSessions?.(homeAccountId, toAccountId);
+      return this.dependencies.repointSessions?.(homeAccountId, toAccountId) ?? null;
     } catch (error) {
       // The list is already right; a session left on its old row only draws usage there.
       console.warn('[ACCOUNTS] Could not move sessions to the login their home holds:', error instanceof Error ? error.name : 'unknown');
@@ -1001,6 +1091,7 @@ export class AccountService {
       // `reason` keys the latch (`problem:agent:reason`), so a thrown re-point is not dropped behind
       // an expected change reported earlier in the run, which carries no reason.
       this.reportProblem('identity-changed', agent, { stage: 'repoint', reason: 'repoint', default_home: this.defaultHomeOrigin(agent) }, error);
+      return null;
     }
   }
 
@@ -1034,7 +1125,10 @@ export class AccountService {
     if (!account || account.kind === 'key-file') return;
     const foundLogin = await this.homeLoginOf(account);
     if (!foundLogin) return;
-    if (account.status !== 'replaced' && sameLogin(loginOf(account), foundLogin)) return;
+    if (account.status !== 'replaced' && sameLogin(loginOf(account), foundLogin)) {
+      this.noteOwnLoginRead(account);
+      return;
+    }
     if (account.status === 'replaced') {
       // Still set aside for the same listed login: nothing to ask the CLI.
       const decision = decideIdentity(account, this.dependencies.repository.listForAgent(account.agent), foundLogin);
@@ -1276,6 +1370,10 @@ export class AccountService {
     const repository = this.dependencies.repository;
     const before = repository.getById(accountId);
     if (!before) return { account: null, duplicateOf: null };
+    // Counted whatever the read finds, before it runs: a sign-in that reads back signed out in its
+    // own folder while another home took its login is what a sign-in landing in the wrong home
+    // looks like, and that home's change can be reported by this very call (`kangentic_sign_in`).
+    this.signInsEnded.set(before.agent, (this.signInsEnded.get(before.agent) ?? 0) + 1);
     // A row made for this sign-in: it never named a login. Only such a row is ever removed here,
     // never the agent's own home or a row that named a login (a Sign in on a row set aside).
     if (before.kind === 'folder' && before.email === null && before.status === 'signed-out') return this.completeNewRowLogin(before);

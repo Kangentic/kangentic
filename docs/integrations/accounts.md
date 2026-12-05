@@ -763,6 +763,26 @@ the row's status before the read. An `already-listed` on a row that was `signed-
 signed in later to a login another row holds, which is expected. One on a row that was `ok` is a
 list that kept the login twice.
 
+A `to-listed`, `merged` or `to-new` report also says where the new login could have come from,
+because Sentry DESKTOP-4R's `to-listed` events on a Mac could not tell a user's `/login` from a
+folder account's own Claude process writing into the default home (probe P5 below):
+
+- `kangentic_sign_in: yes` means a Kangentic Sign in or Add account terminal for this agent ended
+  since the row's last read found its own login. It points at that sign-in landing in the wrong
+  home. It counts a sign-in that read back signed out too, since that is how one landing elsewhere
+  looks from its own folder. With `since_own_read: unknown` no read in this run found the row's
+  own login, so it counts every sign-in since the app started.
+- `moved_sessions` counts the sessions live on that home at the read. `0` rules out a live
+  Kangentic session there, not one that ran `/login` and ended before the read. `unknown` means
+  the move of those sessions failed or no handler was wired.
+- `kangentic_sign_in: no` with `moved_sessions: 0` leaves a terminal outside Kangentic, a session
+  that already ended, or a folder account's own process.
+- `listed_home_holds: yes` says the home of the row that named the login still records it, so one
+  login is live in two homes: a copy. `no` is a move. `unknown` means that home's login could not
+  be read. For `merged` that row is the set-aside one, which takes the replaced login in the same
+  step.
+- `since_own_read` says how long before the change the row last read its own login.
+
 **Sessions follow the login, not the home.** A live session keeps two accounts: `homeAccountId`, the
 home it was spawned in, which never changes, and `accountId`, the login it runs as. When a home's
 login changes, every live session spawned there is re-pointed to the row that names the login the
@@ -1143,7 +1163,7 @@ run, tagged with the agent and the problem, and grouped as one issue per agent a
 | `usage-read-unreadable` | The CLI answered a usage read in a shape the adapter does not know, with the answer's field names (`keys`). For Claude, a fresh cache whose `utilization` names none of the known windows, or is missing or not a record. |
 | `usage-read-empty` | A usage read gave no windows, with the account's kind and a fixed reason (`run-failed`, `state-unreadable`, `state-not-record`, `no-cache`, `cache-stale`, `no-windows`, `no-answer`). `no-cache` is not sent for an account that never stored a reading. `run-failed` is sent from the second failed run in a row, with the tags `run_failure`, `run_exit` and `agent_cli_version`, and for a `timeout` `host_gap` (`yes`, `no`, `unknown`): whether the pty host, which runs the CLI, wrote a `process not scheduled` line during the run. When every failed run in the streak timed out with `host_gap: yes`, it is counted once in usage analytics (`reason: run_timed_out_host_not_scheduled`) and not sent: the OS did not run the host, as on a hidden Mac with no agent working (Sentry DESKTOP-4E). `cache-stale` is sent from the second stale read in a row, with `cache_age` (`under_1h`, `1h_to_1d`, `over_1d` or `unknown`) and `agent_cli_version`. `no-windows` carries `agent_cli_version`. |
 | `identity-read-failed` | A sign-in read gave no answer, with the account's kind and a fixed reason (`run-failed`, `unreadable`). The account kept its status. `unreadable` is sent on the first read. `run-failed` is sent from the second failed run in a row, counted apart from usage reads, with the tags `run_failure`, `run_exit`, `agent_cli_version` and, for a `timeout`, `host_gap`. A streak whose every failed run timed out with `host_gap: yes` is counted once in usage analytics (`run_timed_out_host_not_scheduled`) and not sent, as for a usage read. |
-| `identity-changed` | A home's login was replaced, with the account's kind, how it was reconciled (`to-listed`, `to-new`, `merged`, `already-listed`, `duplicate`), `default_home` and `previous_status` (the row's status before the read), or `stage: repoint` and `reason: repoint` when its sessions could not be moved. |
+| `identity-changed` | A home's login was replaced, with the account's kind, how it was reconciled (`to-listed`, `to-new`, `merged`, `already-listed`, `duplicate`), `default_home` and `previous_status` (the row's status before the read), or `stage: repoint` and `reason: repoint` when its sessions could not be moved. A `to-listed`, `merged` or `to-new` report adds `moved_sessions` (`0`, `1`, `2+`, `unknown`), `kangentic_sign_in` (`yes`, `no`) and `since_own_read` (`<5m`, `5-60m`, `1-6h`, `6h+`, `unknown`), and, when a row named the login the home now holds, `listed_kind` (that row's kind) and `listed_home_holds` (`yes`, `no`, `unknown`). How to read them is under [A login replaced inside a session](#a-login-replaced-inside-a-session). |
 
 Only fixed facts are sent: the agent, the problem, an entry's name, a count. Never a folder path,
 an email or a key. `default_home` says where the agent's own home came from, never the home
@@ -1154,8 +1174,8 @@ itself. It is one of four words:
 - `login-shell`: one the login shell exports, taken at startup.
 - `inherited-ignored`: one that named a Kangentic account folder and was dropped at boot.
 
-`shape`, `link_target` and `cache_age` are fixed words of the same kind. None of the four adds a
-data class, so Settings > Privacy is unchanged.
+`shape`, `link_target`, `cache_age` and the `identity-changed` facts above are fixed words of the
+same kind, about the app's own state. None adds a data class, so Settings > Privacy is unchanged.
 
 A provider's own error text is never sent, because its words can name the
 user's organization: a `detail` fact goes as its class (`classifyFailureDetail`: `usage_limit`,
