@@ -247,7 +247,8 @@ export async function assessResumeConversationWithEvidence(params: ResumeConvers
     return withEvidence('unknown');
   }
 
-  if (reportedPaths.length === 0) return withEvidence('unknown');
+  // With no reported path, only an adapter whose conversations live in one store it finds itself is asked.
+  if (reportedPaths.length === 0 && !adapter.provesConversationGoneWithoutReportedPath) return withEvidence('unknown');
   return withEvidence(await proveConversationGone(adapter, proofArgs) ? 'expired' : 'unknown');
 }
 

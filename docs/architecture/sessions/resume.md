@@ -418,6 +418,10 @@ session manager announces it (`'transcript-path'`) and `persistHookTranscriptPat
   no project's `chats` folder holding one. Gemini deletes chats past
   `general.sessionRetention.maxAge` (30 days by default). Built from its docs and source, not yet
   run against an expired chat.
+  The guard asks only when the agent reported a path, unless the adapter sets
+  `provesConversationGoneWithoutReportedPath`. The Kilo CLI does: it keeps every conversation in
+  `kilo.db` and reports no path, and its proof is a read-only lookup that finds no session row
+  for the id (`adapters/kilo/kilo-adapter.ts`).
 - **`unknown`** is everything else, and resumes exactly as before. Mocked CLIs write no status and
   no row path, so they land here structurally, which is what keeps the E2E resume specs passing.
 

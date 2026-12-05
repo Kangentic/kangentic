@@ -40,6 +40,7 @@ import { loadBetterSqlite3 } from '../../src/main/agent/adapters/opencode/sessio
 import { ActivityEngine } from '../../src/main/activity-engine/engine';
 import { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
 import { UserConfigurationError } from '../../src/shared/user-configuration-error';
+import { assessResumeConversationWithEvidence, type ResumeLineageRecord } from '../../src/main/transition-engine/resume-conversation-guard';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { ResolvedExecutionTarget, SessionEvent } from '../../src/shared/types';
 
@@ -569,6 +570,59 @@ CREATE TABLE part (id text PRIMARY KEY, message_id text NOT NULL, session_id tex
       const transcript = await adapter.parseTranscript('ses_kilo00000000000000000001', project);
       expect(transcript.sourcePath).toBe(kiloDbPath());
       expect(JSON.stringify(transcript.entries)).toContain('hello kilo');
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true });
+    }
+  });
+
+  /** A `kilo.db` with OpenCode 1's tables and one session row, `ses_kilo...kept`. */
+  function writeKiloDb(): void {
+    fs.mkdirSync(path.dirname(kiloDbPath()), { recursive: true });
+    const DatabaseConstructor = loadBetterSqlite3();
+    if (!DatabaseConstructor) throw new Error('better-sqlite3 should load in the unit tier');
+    const database = new DatabaseConstructor(kiloDbPath());
+    database.exec(SCHEMA);
+    const created = Date.now();
+    database.prepare('INSERT INTO session (id, project_id, slug, directory, title, version, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('ses_kilo0000000000000000kept', 'proj', 'slug', '/work/project', 'Title', MEASURED, created, created);
+    database.close();
+  }
+
+  it('proves a conversation gone only when kilo.db was read and holds no row for it', async () => {
+    const adapter = new KiloAdapter();
+    const ask = (agentSessionId: string, extra: { place?: null; cwd?: string } = {}): Promise<boolean> => (
+      adapter.proveConversationGone({ agentSessionId, reportedPaths: [], cwd: extra.cwd ?? '/work/project', place: extra.place })
+    );
+    // No database yet proves nothing.
+    expect(await ask('ses_kilo00000000000000deleted')).toBe(false);
+    // A file that is not a database proves nothing either.
+    fs.mkdirSync(path.dirname(kiloDbPath()), { recursive: true });
+    fs.writeFileSync(kiloDbPath(), 'not a database');
+    expect(await ask('ses_kilo00000000000000deleted')).toBe(false);
+    fs.rmSync(kiloDbPath(), { force: true });
+
+    writeKiloDb();
+    expect(await ask('ses_kilo0000000000000000kept')).toBe(false);
+    expect(await ask('ses_kilo00000000000000deleted')).toBe(true);
+
+    // A folder that runs on a `kilo serve` server keeps its sessions there.
+    adapter.buildCommand(spawnOptions({ cwd: '/work/remote', executionTarget: remoteTarget, sessionId: 'ses_remote' }));
+    expect(await ask('ses_kilo00000000000000deleted', { cwd: '/work/remote' })).toBe(false);
+  });
+
+  it('starts a lineage with turns fresh when kilo.db has no row for it, with no transcript path reported', async () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-kilo-guard-'));
+    try {
+      writeKiloDb();
+      const adapter = new KiloAdapter();
+      const recordWithTurns = (agentSessionId: string): ResumeLineageRecord => ({
+        id: '6fc5d715-77ca-47d6-9c50-8f27ad05e4a7', transcript_path: null, total_input_tokens: 6170, total_output_tokens: 56, total_cost_usd: 0, agent_session_id: agentSessionId,
+      });
+      const assess = (agentSessionId: string) => assessResumeConversationWithEvidence({
+        adapter, agentSessionId, records: [recordWithTurns(agentSessionId)], cwd: project, projectPath: project,
+      });
+      expect((await assess('ses_kilo00000000000000deleted')).verdict).toBe('expired');
+      expect((await assess('ses_kilo0000000000000000kept')).verdict).toBe('unknown');
     } finally {
       fs.rmSync(project, { recursive: true, force: true });
     }
