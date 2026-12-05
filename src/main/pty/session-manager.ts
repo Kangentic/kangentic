@@ -1043,7 +1043,9 @@ export class SessionManager extends EventEmitter {
         const hookSession = event.type === EventType.SessionEnd ? undefined : this.registry.get(sessionId);
         if (hookSession) {
           hookSession.agentHookObservedAt ??= Date.now();
-          this.noteAgentRan(hookSession, isSyntheticSessionEvent(event) ? 'synthetic_event' : 'hook');
+          const synthetic = isSyntheticSessionEvent(event);
+          if (!synthetic) hookSession.agentOwnEventAt ??= Date.now();
+          this.noteAgentRan(hookSession, synthetic ? 'synthetic_event' : 'hook');
         }
         if (event.type === EventType.Prompt) {
           this.tookPrompt.add(sessionId);

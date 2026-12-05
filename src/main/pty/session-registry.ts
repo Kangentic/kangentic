@@ -300,6 +300,14 @@ export interface ManagedSession {
    */
   agentHookObservedAt?: number | null;
   /**
+   * Epoch ms of the first event on the session's event stream that Kangentic did
+   * not make (`isSyntheticSessionEvent` false), SessionEnd aside. A hook's line and
+   * a status line's event both count, which `agentHookLineAt` misses for the
+   * second. Read by `hasAgentOwnRunEvidence`: a stand-in for shell output that
+   * never ran the typed line is no sign the agent ran (Sentry DESKTOP-36 on 0.69.0).
+   */
+  agentOwnEventAt?: number | null;
+  /**
    * Epoch ms of the first line the agent's own hooks wrote to the session's
    * events file (`onEventsParsed`). No stand-in reaches it. The session-id
    * report's `hook_seen` (Sentry DESKTOP-4J's `yes` came from a stand-in).

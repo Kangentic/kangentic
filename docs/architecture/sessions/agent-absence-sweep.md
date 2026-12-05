@@ -86,7 +86,8 @@ undelivered. A later retry on the same install ran its agent 14s after spawn.
 
 So every launch now waits the same way. Past the grace, a session is a candidate when it has
 evidence its agent ran (`hasAgentRunEvidence`: its SessionStart, its first alt-screen entry, any
-hook, an id it reported), or `AGENT_START_CEILING_MS` (2 minutes, declared in
+hook line or event, including the first-frame stand-in Kangentic makes for shell output, an id it
+reported), or `AGENT_START_CEILING_MS` (2 minutes, declared in
 `agent-output-tracker.ts`) has passed, or its output already names a cause
 (`launchFailureIdentifiedAt`). A launch that failed in words the classifier knows is still judged at
 the grace: a conversation the CLI could not find, a line the shell refused as too long, a missing
@@ -491,7 +492,8 @@ rather than a restart.
 the sweep sees what nothing else does. `retireAgentlessSession` checks `launchNeverStarted`
 (`src/main/pty/agent-launch-report.ts`): an adapter that declares `reportsAgentStart`, on a session
 with none of the evidence in `hasAgentRunEvidence`. That is a SessionStart, an alt-screen entry, a
-SessionEnd signal, any other hook event, or a session id the agent gave itself (from a hook, its
+SessionEnd signal, any other hook event, the first-frame stand-in Kangentic makes for shell output,
+or a session id the agent gave itself (from a hook, its
 status line, its output or a file it wrote; an id a caller assigned at spawn proves nothing). The
 report is `stage: never_started`, one of the stages in
 [Error reporting](../../telemetry/error-reporting.md). Every session stamps

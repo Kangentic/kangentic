@@ -1176,8 +1176,14 @@ in one Sentry org, one triage surface.
     running the typed line, on the `after_output_s` edges, or `not_run`. Sentry DESKTOP-4C on
     0.67.0 was a zsh on macOS that ran the line 58 s after the spawn, so the window's read saw the
     shell still loading (`clear_shape: none`, `other_from: unknown`) and never looked at Codex.
-    A shell whose handoff clear Kangentic does not recognize never sets the line's time, so its
-    report keeps the window's read. Sentry
+    A shell whose handoff clear Kangentic does not recognize never sets the line's time. Its
+    report keeps the window's read when its agent showed a sign of its own (its alt screen,
+    SessionStart, a hook line, an event of its own, an end signal or an id). A never-captured
+    session with no such sign whose line never ran is read again at the outcome instead, however
+    it settled. That read replaces the window's unless it found no ring, and the window's class
+    rides beside it as `window_output_class`. Sentry
+    DESKTOP-36 on 0.69.0 carried only the window's read, taken 30 s in while zsh was still loading,
+    and could not say what the shell showed five minutes in. Sentry
     DESKTOP-4C on 0.65.0 was a Codex 0.172.0 with its prompt on the command line that drew output,
     then ran no hook and started no turn for one to five minutes, and could not say what was on
     screen. A startup screen that waits on the user fit every tag. Measured in a preview on Windows
@@ -1310,6 +1316,37 @@ in one Sentry org, one triage surface.
     ceiling rule never saw it. Known gap: this route runs only while the agent's never-captured
     report is unspent this run. Once it is spent, a later such session is dropped before its print
     is read, as it was before this route existed.
+    A launch whose shell never ran the typed line goes to the launch report too, as stage
+    `never_started` with `judge` `id_ceiling`. It carries every tag below, the launch tags, its
+    print's tags and `host_gap`. All of these hold:
+    - it settled at the ceiling still running;
+    - the line never ran (`typed_line_s` `not_run`);
+    - the agent showed no sign of its own: no alt screen, SessionStart, hook line, end signal or
+      id, and no event Kangentic did not make (a status line's event is one);
+    - the store is not `present`;
+    - the print read at the outcome was read before anyone stopped the session, and is `other`
+      with `clear_shape` `none`.
+
+    A clear Kangentic does not recognize means a line did run, so that session keeps the capture
+    report. There was never an agent to give an id. DESKTOP-36 came back on 0.69.0 as a board
+    Codex 0.172.0 under zsh, on the same Mac as DESKTOP-4C. It was in the background for over 30
+    minutes and still running at the ceiling, with no handoff clear in five minutes. The only sign
+    it ran was `agent_ran_by` `synthetic_event`: the PTY tracker's stand-in Prompt for shell output,
+    which zsh's own startup output can produce. For this route a stand-in no longer counts as the
+    agent running. It still counts for `hasAgentRunEvidence`, which the never-started timer, the
+    sweep's pause and the one retry read, so a run that left a stand-in is never started twice.
+    Those read it only for an adapter that reports its start (Claude, Droid). Codex does not, so
+    none of them would have acted on this launch either way. A launch they own (such an adapter
+    with no sign at all) and one whose output named a cause stay theirs. This route never takes
+    their one launch report first. It does take the session's one launch report while the shell is
+    still running, so a `shell_exit` report for the same shell later sends nothing. Why the line
+    never ran is not known: zsh may still have been in its startup files, or those files ate the
+    line. `host_gap` says whether the OS stopped running the pty host meanwhile.
+    Unlike the route above, this one still runs after the agent's never-captured report is spent
+    this run. Every condition but the store and the print is known before the latch check, so a
+    session that meets them still has its print read. One whose print rules it out sends nothing,
+    as before. Known gap: a removed or stopped row whose line never ran still files as a missed
+    id. A person ended it, and whether they gave up is judged elsewhere.
     A terminal nobody used sends nothing either. A never-captured session started with no opening
     prompt (`opening_prompt` `none`), that no prompt reached (`prompt_seen` `no`), and whose store
     reads `absent`, had no conversation, so there was no id to capture. This is DESKTOP-36's
@@ -1436,8 +1473,11 @@ in one Sentry org, one triage surface.
     board session is judged on beside `user_input`), `agent_ran_by`
     (which sign first said the agent ran: `alt_screen`, `hook`, `session_id`, `synthetic_event`
     for an event Kangentic made with no hook behind it, the PTY tracker's stand-in for any shell
-    output among them, `unknown` for a run whose sign was not recorded, or `not_run`; a cmd error line
-    that ran nothing reads `synthetic_event`, which is how DESKTOP-4Z read as an agent that ran),
+    output and a history parser's hint among them, `unknown` for a run whose sign was not recorded, or `not_run`; a cmd error line
+    that ran nothing reads `synthetic_event`, which is how DESKTOP-4Z read as an agent that ran;
+    a launch whose agent showed no sign of its own (`synthetic_event` or `not_run`) and whose line
+    never ran no longer stays in this report when it is still running at the ceiling, and goes to
+    the launch report as `id_ceiling`),
     `typed_line_s` (above), `fs_scan` (what the filesystem pathway did: `none`, `pending`,
     `found`, `empty`, `dropped` for a match another session could own, `failed`), `id_store`
     (`present`, `absent`, `unknown`: whether the agent's own store holds this session, from the
@@ -1817,7 +1857,7 @@ in one Sentry org, one triage surface.
   | `preflight` | A worktree, checkout, session folder or adapter step failed before any PTY, or a Command Terminal, workflow agent or startup recovery start threw | `AgentLaunchPreflightError` |
   | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError`, `PtyHostExitedError`, `RemoteSpawnRefusedLiveError` or `RemoteSpawnRefusedRetiringError` (below), or the plain `Error` every earlier issue was grouped on |
   | `shell_exit` | The shell exited on its own with no sign the agent ran | `AgentLaunchShellExitError` |
-  | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause | `AgentLaunchNeverStartedError` |
+  | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause; or a never-captured launch whose shell never ran the typed line, whose agent showed no sign of its own and that is still running at the ceiling (`judge` `id_ceiling`, sent from the `agent_session_id` report) | `AgentLaunchNeverStartedError` |
   | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure, with no prompt, no session store and no deliberate kill (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
   | `abandoned` | A person, or a quit an update or the OS began, ended a launch that had shown nothing for 15 s | `AgentLaunchAbandonedError` |
   | `pty_port` | A renderer that stays open never got its terminal port | `PtyPortDeliveryError` |
@@ -2011,7 +2051,7 @@ in one Sentry org, one triage surface.
   and ran SessionStart and its status line within 2.1 s. A proxy cannot stand in for a system
   resolver that stalls inside getaddrinfo, or for a signed-in account's startup, so what held
   2E's launch is not yet known.
-  `never_started` adds `judge` (`sweep`, `timer`, `prompt_back`). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. One judged because its output read `other` and the shell's prompt came back after the typed line (`other_from=agent_exited`, Sentry DESKTOP-2E) sends `prompt_back`. An `agent_exited` report with cause
+  `never_started` adds `judge` (`sweep`, `timer`, `prompt_back`, `id_ceiling`). `id_ceiling` is a launch the session-id report found still running at its ceiling with its typed line never run, which also carries that report's tags and `host_gap` (`agent_session_id` above, Sentry DESKTOP-36 on 0.69.0). A launch on an SSH host judged on its output sends `sweep` though no sweep ran, with no `agent_process` tag and a `typed_line_bytes` of 0. One judged because its output read `other` and the shell's prompt came back after the typed line (`other_from=agent_exited`, Sentry DESKTOP-2E) sends `prompt_back`. An `agent_exited` report with cause
   `no_conversation` carries this list, read when the report is made and before its output is read, with the `agent_session_id` report's
   tags over it, which win where both name a fact (`agent`, `agent_cli_version`, `start_path`,
   `shell`), then `output_class`, `other_from` and `clear_shape` as above, `exit_code` (`unknown` with

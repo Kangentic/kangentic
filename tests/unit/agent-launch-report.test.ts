@@ -31,6 +31,7 @@ import {
   isIdentifiedFailureClass,
   isLaunchRetryPointless,
   hasAgentRunEvidence,
+  hasAgentOwnRunEvidence,
   launchNeverStarted,
   launchTagsOf,
   lineTooLongSentence,
@@ -149,6 +150,21 @@ describe('launchNeverStarted', () => {
   it('leaves out an adapter that reports neither signal, whose silence proves nothing', () => {
     expect(launchNeverStarted(session({ reportsAgentStart: false }))).toBe(false);
     expect(launchNeverStarted(session({ reportsAgentStart: undefined }))).toBe(false);
+  });
+
+  it('counts a line the agent\'s hooks wrote, or an event of its own, as evidence alone', () => {
+    expect(hasAgentRunEvidence(session({ agentHookLineAt: NOW }))).toBe(true);
+    expect(hasAgentRunEvidence(session({ agentOwnEventAt: NOW }))).toBe(true);
+    expect(hasAgentOwnRunEvidence(session({ agentHookLineAt: NOW }))).toBe(true);
+    expect(launchNeverStarted(session({ agentHookLineAt: NOW }))).toBe(false);
+  });
+
+  it('counts an event of its own as the agent\'s own evidence, and the stand-in as none', () => {
+    expect(hasAgentOwnRunEvidence(session({ agentOwnEventAt: NOW }))).toBe(true);
+    const standInOnly = session({ agentHookObservedAt: NOW, agentRanAt: NOW, agentRanBy: 'synthetic_event' });
+    expect(hasAgentOwnRunEvidence(standInOnly)).toBe(false);
+    expect(hasAgentRunEvidence(standInOnly)).toBe(true);
+    expect(launchNeverStarted(standInOnly)).toBe(false);
   });
 
   it('takes no evidence from the shell having run the typed line', () => {
@@ -2942,6 +2958,196 @@ describe('the session id capture reports', () => {
       });
     });
 
+    // Sentry DESKTOP-36 on 0.69.0, the second event: a board Codex 0.172.0 under zsh on a Mac,
+    // still running at the ceiling. Its shell never ran the typed line (no handoff clear in five
+    // minutes), and the only sign it ran was the PTY tracker's stand-in Prompt. There was never
+    // an agent to give an id, so it is a launch that never started, not a missed capture.
+    describe('a launch whose shell never ran the typed line (Sentry DESKTOP-36 on 0.69.0, zsh)', () => {
+      /** zsh still loading its startup files: no clear, no typed line run. */
+      const zshStillLoading = 'Last login: Sat Dec  5 16:58:01 on ttys002\r\nloading nvm...\r\n';
+      /** The same shell once it ran the line, with a handoff clear Kangentic did not recognize. */
+      const zshClearedUnrecognized = `${zshStillLoading}\x1b[H\x1b[2J\x1b[3J`;
+
+      interface NeverRanOptions {
+        store?: SessionIdStoreEvidence;
+        /** What the read at the outcome finds. The window's read always finds `zshStillLoading`. */
+        outcomeText?: string;
+        /** How the id capture settled. Defaults to the ceiling. */
+        outcome?: Parameters<typeof reportSessionIdCaptureOutcome>[1];
+        /** The row's status at the outcome. Defaults to `running`; `null` is a removed row. */
+        status?: string | null;
+      }
+
+      async function settleNeverRan(overrides: Partial<ManagedSession> = {}, options: NeverRanOptions = {}): Promise<{ held: ManagedSession; reads: number }> {
+        let reads = 0;
+        const readOutput = async (): Promise<string> => {
+          reads += 1;
+          return reads === 1 ? zshStillLoading : (options.outcomeText ?? zshStillLoading);
+        };
+        const held = session({
+          agentName: 'codex',
+          agentParser: new CodexAdapter() as unknown as AgentParser,
+          agentCliVersion: '0.172.0 (Codex CLI)',
+          resuming: false,
+          status: 'running',
+          shell: '/bin/zsh',
+          openingPrompt: 'command_line',
+          sessionIdCreation: 'not_asked',
+          firstOutputAt: STARTED_AT_MS + 900,
+          // The stand-in Prompt the PTY tracker pushes for shell output, and nothing else.
+          agentHookObservedAt: STARTED_AT_MS + 16_000,
+          agentRanAt: STARTED_AT_MS + 16_000,
+          agentRanBy: 'synthetic_event',
+          ...overrides,
+        });
+        const store = options.store ?? 'absent';
+        noteSessionIdCaptureWindowPassed(held, async () => store, async () => 'signed_in', null, { readOutput });
+        reportSessionIdCaptureOutcome(held.id, options.outcome ?? atCeiling, options.status === undefined ? 'running' : options.status);
+        await flushReportChain();
+        await flushReportChain();
+        return { held, reads };
+      }
+
+      it('sends it to the launch report as never_started, with no capture report', async () => {
+        const { held } = await settleNeverRan();
+        expect(sentNames()).toEqual(['AgentLaunchNeverStartedError']);
+        const eventTags = reportHandledError.mock.calls[0][1] as Record<string, string>;
+        expect(eventTags).toMatchObject({
+          source: 'agent_launch',
+          stage: 'never_started',
+          judge: 'id_ceiling',
+          agent: 'codex',
+          settled_by: 'ceiling',
+          session_status: 'running',
+          agent_ran_by: 'synthetic_event',
+          typed_line_s: 'not_run',
+          hook_seen: 'no',
+          id_store: 'absent',
+          output_class: 'other',
+          clear_shape: 'none',
+          output_read: 'at_outcome',
+          window_output_class: 'other',
+        });
+        expect(eventTags.host_gap).toBeDefined();
+        expect(held.launchFailureNoted).toBe(true);
+      });
+
+      it('reads the output again at the outcome, beside the window\'s read', async () => {
+        const { reads } = await settleNeverRan();
+        expect(reads).toBe(2);
+      });
+
+      // A host restarted since the window holds no ring, so its empty answer is no output at all.
+      it('keeps the window\'s print when the read at the outcome finds no ring', async () => {
+        await settleNeverRan({}, { outcomeText: '' });
+        expect(sentNames()).toEqual(['AgentLaunchNeverStartedError']);
+        const eventTags = reportHandledError.mock.calls[0][1] as Record<string, string>;
+        expect(eventTags).toMatchObject({ output_read: 'window', output_class: 'other', clear_shape: 'none' });
+        expect(eventTags.window_output_class).toBeUndefined();
+      });
+
+      it('sends nothing more for a session whose launch already reported', async () => {
+        await settleNeverRan({ launchFailureNoted: true });
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+
+      // A launch that never started is not a missed id, so Codex's spent capture report does not hide it.
+      it('still sends one once the agent\'s capture report is spent this run, and no second capture report', async () => {
+        await settleNeverRan({ id: 'session-spent-long-id', altScreenEnteredAt: STARTED_AT_MS + 2_000 });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        await settleNeverRan({ id: 'session-never-ran-long-id' });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError', 'AgentLaunchNeverStartedError']);
+        await settleNeverRan({ id: 'session-cleared-long-id' }, { outcomeText: zshClearedUnrecognized });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError', 'AgentLaunchNeverStartedError']);
+      });
+
+      // Any sign only the agent makes says it ran, and its missing id is a real miss.
+      it.each<[string, Partial<ManagedSession>]>([
+        ['a line its own hooks wrote', { agentHookLineAt: STARTED_AT_MS + 20_000 }],
+        ['its alt screen', { altScreenEnteredAt: STARTED_AT_MS + 20_000 }],
+        ['its SessionStart', { agentStartObservedAt: STARTED_AT_MS + 20_000 }],
+        // A status line's events come with no hook line, so only this field records them.
+        ['an event of its own with no hook line', { agentOwnEventAt: STARTED_AT_MS + 20_000 }],
+        ['its end signal', { agentEndSignaledAt: STARTED_AT_MS + 20_000 }],
+        ['an id it gave', { agentIdReportedAt: STARTED_AT_MS + 20_000 }],
+      ])('keeps the capture report for one that showed %s', async (_label, overrides) => {
+        await settleNeverRan(overrides);
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'window' });
+      });
+
+      // The route is the ceiling of a row still running, nothing else.
+      it.each<[string, NeverRanOptions]>([
+        ['a ceiling that found the row exited', { status: 'exited' }],
+        ['a ceiling that found the row suspended', { status: 'suspended' }],
+        ['a removed row', { outcome: never, status: null }],
+        ['a removal that still read the row as running', { outcome: never, status: 'running' }],
+      ])('does not send it as never_started for %s', async (_label, options) => {
+        await settleNeverRan({}, options);
+        expect(sentNames()).not.toContain('AgentLaunchNeverStartedError');
+      });
+
+      it('does not send it as never_started once the launch named a failure', async () => {
+        await settleNeverRan({ launchFailureIdentifiedAt: STARTED_AT_MS + 10_000 });
+        expect(sentNames()).not.toContain('AgentLaunchNeverStartedError');
+      });
+
+      // A print read after Kangentic or a person stopped it shows the stop, not the shell.
+      it('does not send it as never_started when the read at the outcome came after a stop', async () => {
+        await settleNeverRan({ intentionalExit: true });
+        expect(sentNames()).not.toContain('AgentLaunchNeverStartedError');
+      });
+
+      // The read at the outcome is wider than the route: a removed or paused row reads too.
+      it.each<[string, NeverRanOptions]>([
+        ['a removed row', { outcome: never, status: null }],
+        ['a suspended row removed at the outcome', { outcome: never, status: 'suspended' }],
+      ])('reads the output again for %s, and carries the window\'s class beside it', async (_label, options) => {
+        const { reads } = await settleNeverRan({}, { ...options, outcomeText: zshClearedUnrecognized });
+        expect(reads).toBe(2);
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'at_outcome', window_output_class: 'other' });
+      });
+
+      it('reads once for a late id, which is no never-captured outcome', async () => {
+        const { reads } = await settleNeverRan({}, { outcome: late });
+        expect(reads).toBe(1);
+      });
+
+      it('keeps the capture report when the read at the outcome found a clear Kangentic did not recognize', async () => {
+        await settleNeverRan({}, { outcomeText: zshClearedUnrecognized });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'at_outcome', window_output_class: 'other' });
+        expect(reportHandledError.mock.calls[0][1].clear_shape).not.toBe('none');
+      });
+
+      it('keeps the capture report when the store holds a conversation', async () => {
+        await settleNeverRan({}, { store: 'present' });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+      });
+
+      it('keeps the capture report for a shell that ran the line', async () => {
+        await settleNeverRan({ agentOutputAt: STARTED_AT_MS + 2_000 });
+        expect(sentNames()).toEqual(['AgentSessionIdNotCapturedError']);
+        expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_read: 'window' });
+      });
+
+      // An adapter that reports its start, with no sign at all, belongs to the timer and the sweep,
+      // which own its pause and its retry. This route must not take its one launch report first.
+      it('leaves a silent launch of an adapter that reports its start to the timer and the sweep', async () => {
+        const { held } = await settleNeverRan({
+          agentName: 'claude',
+          agentParser: new ClaudeAdapter() as unknown as AgentParser,
+          reportsAgentStart: true,
+          agentHookObservedAt: undefined,
+          agentRanAt: undefined,
+          agentRanBy: undefined,
+        });
+        expect(sentNames()).not.toContain('AgentLaunchNeverStartedError');
+        expect(held.launchFailureNoted).not.toBe(true);
+      });
+    });
+
     it('sends nothing more for a session whose launch already reported, so one run never sends both', async () => {
       await settleAtCeiling({ launchFailureNoted: true });
       expect(reportHandledError).not.toHaveBeenCalled();
@@ -4162,6 +4368,7 @@ describe('the session id capture reports', () => {
       resuming: false,
       openingPrompt: 'command_line',
       firstOutputAt: STARTED_AT_MS + 900,
+      altScreenEnteredAt: STARTED_AT_MS + 1_200,
       agentRanAt: STARTED_AT_MS + 1_200,
       agentRanBy: 'alt_screen',
     };
