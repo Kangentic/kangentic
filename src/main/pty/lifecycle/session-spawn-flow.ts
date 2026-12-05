@@ -39,6 +39,7 @@ import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, directLaunchOfBatchShi
 import { buildTypedLaunch, launcherFilePath, launchRefusal, TYPED_LINE_BYTE_BUDGET, type TypedLaunch, type TypedLaunchInput } from '../spawn/typed-launch';
 import { accountHomeEnvOf } from '../spawn/account-home-env';
 import { sessionManagerReporter } from '../session-manager-report';
+import { noteSessionIdCaptureWindowOpened } from '../agent-launch-report';
 
 /**
  * Default PTY dimensions a session is spawned at, before any renderer-driven
@@ -920,6 +921,9 @@ export async function performSpawn(
   // Not for a remote session: its filesystem pathway looks for the agent's transcript folder on THIS
   // computer, where the host's does not exist. The hook and output pathways need no init, and a
   // caller-owned id (Claude's `--session-id`) is already known.
+  // The capture window opens here, so a late id's report can ask whether the OS stopped running
+  // the pty host inside it (Sentry DESKTOP-4C on 0.69.0). A session on an SSH host takes no mark.
+  noteSessionIdCaptureWindowOpened(session);
   if (!remotePlan) {
     context.sessionIdManager.init(
       id,

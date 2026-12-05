@@ -36,6 +36,7 @@ import {
   lineTooLongSentence,
   logLaunchStep,
   preflightTagsOf,
+  noteSessionIdCaptureWindowOpened,
   noteSessionIdCaptureWindowPassed,
   noteTypedLineRan,
   placeTagOf,
@@ -78,6 +79,7 @@ import { HostRequestUnansweredError, noteHostRequestWait } from '../../src/main/
 import { fromPtyHostError, toPtyHostError } from '../../src/main/pty/host/protocol';
 import { HOST_STDERR_SETTLE_MS, PtyHostExitedError, PtyHostTimeoutError, noteTimeoutFacts } from '../../src/main/pty/host/pty-host-request-errors';
 import { SESSION_ID_CAPTURE_SOURCES } from '../../src/main/pty/lifecycle/session-id-manager';
+import { setHostSchedulingGapSource, type HostSchedulingGap } from '../../src/main/pty/host/host-scheduling-gap';
 import type { AgentParser, SessionIdHookLoadEvidence, SessionIdLoginEvidence, SessionIdStoreEvidence, StoredCliTarget } from '../../src/shared/types';
 
 const STARTED_AT = '2026-11-04T12:00:00.000Z';
@@ -1656,6 +1658,8 @@ describe('the session id capture reports', () => {
       // No reader was given, so the window had nothing to read.
       output_class: 'not_read',
       output_read: 'window',
+      // No spawn mark was taken, so the pty host's scheduling is not known.
+      host_gap: 'unknown',
     });
     expect(contexts).toEqual({});
     expect(fingerprint).toEqual(['agent-session-id-not-captured', 'codex']);
@@ -1713,6 +1717,219 @@ describe('the session id capture reports', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  // Sentry DESKTOP-4C on 0.69.0: a Codex under zsh on a Mac in the background,
+  // where the shell ran the typed line 30 to 60 s in and the hook gave the id one
+  // to five minutes in. The same Mac's pty host wrote `process not scheduled` lines
+  // of 4 to 15 s: the OS was not running it, which is no capture defect.
+  describe('a pty host the OS did not run inside the capture window', () => {
+    let hostGapNow: HostSchedulingGap = 'no';
+    const hostTail = {};
+    const lateByHook = {
+      kind: 'late', capturedAfterMs: 120_000, capturedAt: STARTED_AT_MS + 120_000, capturedBy: 'hook', filesystemScan: 'none',
+    } as const;
+    const hiddenMacCodex: Partial<ManagedSession> = {
+      agentName: 'codex',
+      agentCliVersion: '0.172.0',
+      resuming: false,
+      openingPrompt: 'command_line',
+      // The typed line ran 45 s in, so an id at 120 s is late by that output too.
+      agentOutputAt: STARTED_AT_MS + 45_000,
+      agentRanAt: STARTED_AT_MS + 45_000,
+      agentRanBy: 'synthetic_event',
+    };
+
+    beforeEach(() => {
+      hostGapNow = 'no';
+      vi.mocked(trackEvent).mockClear();
+      setHostSchedulingGapSource({ mark: () => ({ tail: hostTail, seen: 0 }), since: () => hostGapNow });
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      setHostSchedulingGapSource(null);
+    });
+
+    /** Spawn, past the window, then the outcome, with the host's scheduling read through the fake source. */
+    function settleFromSpawn(overrides: Partial<ManagedSession>, outcome: Parameters<typeof reportSessionIdCaptureOutcome>[1]): void {
+      const spawned = session({ ...hiddenMacCodex, ...overrides });
+      noteSessionIdCaptureWindowOpened(spawned);
+      noteSessionIdCaptureWindowPassed(spawned, null);
+      reportSessionIdCaptureOutcome(spawned.id, outcome, 'running');
+    }
+
+    const countedLateIds = (): unknown[][] => vi.mocked(trackEvent).mock.calls.filter(
+      ([name, properties]) => name === 'app_error' && (properties as Record<string, unknown>).reason === 'late_id_host_not_scheduled',
+    );
+
+    /** Settle a late id with a gap, the settle run out, for a session of this id. */
+    async function countLateIdWithGap(id: string): Promise<void> {
+      hostGapNow = 'yes';
+      settleFromSpawn({ id }, lateByHook);
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+    }
+
+    it('counts a late id whose window held a gap and sends nothing', async () => {
+      // The fake mark { tail: hostTail, seen: 0 } stands in for a host stderr tail and its line count.
+      hostGapNow = 'yes';
+      settleFromSpawn({}, lateByHook);
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+
+      expect(reportHandledError).not.toHaveBeenCalled();
+      expect(trackEvent).toHaveBeenCalledWith('app_error', {
+        source: 'agent_session_id',
+        message: 'An agent session id came late while the OS did not run the pty host',
+        reason: 'late_id_host_not_scheduled',
+        agent: 'codex',
+        platform: process.platform,
+      });
+      expect(vi.mocked(console.warn).mock.calls.map((call) => String(call[0]))).toContainEqual(
+        expect.stringContaining('the OS did not run the pty host in its window'),
+      );
+    });
+
+    it('counts once per agent per run: a second late id with a gap is logged, not counted', async () => {
+      await countLateIdWithGap('session-1-long-id');
+      vi.mocked(console.warn).mockClear();
+      await countLateIdWithGap('session-2-long-id');
+
+      expect(countedLateIds()).toHaveLength(1);
+      expect(reportHandledError).not.toHaveBeenCalled();
+      expect(vi.mocked(console.warn).mock.calls.map((call) => String(call[0]))).toContainEqual(
+        expect.stringContaining('the OS did not run the pty host in its window'),
+      );
+    });
+
+    it('spends no late report on a counted id: a later late id with no gap still reports', async () => {
+      await countLateIdWithGap('session-1-long-id');
+      await countLateIdWithGap('session-2-long-id');
+
+      hostGapNow = 'no';
+      settleFromSpawn({ id: 'session-3-long-id' }, lateByHook);
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][0].name).toBe('AgentSessionIdCapturedLateError');
+    });
+
+    it('reports a remote session\'s late id with host_gap unknown, whatever the local host did', async () => {
+      hostGapNow = 'yes';
+      settleFromSpawn({ hostId: 'host-1' }, lateByHook);
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ host_gap: 'unknown' });
+      expect(countedLateIds()).toHaveLength(0);
+    });
+
+    it('reports host_gap unknown at once for a mark taken with no host stderr, never asking since', async () => {
+      const since = vi.fn((): HostSchedulingGap => 'yes');
+      setHostSchedulingGapSource({ mark: () => ({ tail: null, seen: 0 }), since });
+      settleFromSpawn({}, lateByHook);
+      // No timer advance beyond flushing microtasks: nothing waits on the settle.
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ host_gap: 'unknown' });
+      expect(since).not.toHaveBeenCalled();
+    });
+
+    it('counts a gap already held at the outcome without waiting out the settle', async () => {
+      hostGapNow = 'yes';
+      settleFromSpawn({}, lateByHook);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(countedLateIds()).toHaveLength(1);
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    it('reports host_gap unknown when the host restarted, after the settle', async () => {
+      hostGapNow = 'unknown';
+      settleFromSpawn({}, lateByHook);
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS - 1);
+      expect(reportHandledError).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ host_gap: 'unknown' });
+      expect(countedLateIds()).toHaveLength(0);
+    });
+
+    it('counts again after resetLaunchReports clears the once-per-run latch', async () => {
+      await countLateIdWithGap('session-1-long-id');
+      resetLaunchReports();
+      await countLateIdWithGap('session-2-long-id');
+
+      expect(countedLateIds()).toHaveLength(2);
+    });
+
+    it('reports one late id per agent: a gap late id after a no-gap one reported sends nothing more', async () => {
+      settleFromSpawn({}, lateByHook);
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+
+      // The outcome drops at once for an agent whose late report is spent, before any gap is read or counted.
+      await countLateIdWithGap('session-2-long-id');
+      expect(countedLateIds()).toHaveLength(0);
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends and counts nothing for an outcome still settling when shutdown starts', async () => {
+      // 'no' at the outcome, so the settle waits; the line lands inside it and would be counted.
+      settleFromSpawn({}, lateByHook);
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS - 1);
+      hostGapNow = 'yes';
+      shuttingDown.value = true;
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(reportHandledError).not.toHaveBeenCalled();
+      expect(countedLateIds()).toHaveLength(0);
+    });
+
+    it('reports the same late id with host_gap no when the host ran throughout', async () => {
+      settleFromSpawn({}, lateByHook);
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS - 1);
+      // The settle has not run out, so nothing is decided yet.
+      expect(reportHandledError).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][0].name).toBe('AgentSessionIdCapturedLateError');
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+        source: 'agent_session_id',
+        agent: 'codex',
+        captured_by: 'hook',
+        agent_ran_by: 'synthetic_event',
+        host_gap: 'no',
+      });
+      expect(countedLateIds()).toHaveLength(0);
+    });
+
+    // The host writes its line only once it runs again, so a gap that ended as the
+    // id arrived lands just after the outcome.
+    it('counts a gap whose line lands within the settle after the outcome', async () => {
+      settleFromSpawn({}, lateByHook);
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS / 2);
+      hostGapNow = 'yes';
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS / 2);
+
+      expect(reportHandledError).not.toHaveBeenCalled();
+      expect(countedLateIds()).toHaveLength(1);
+    });
+
+    // A gap delays an id; it does not lose one. The hook's line is read once the
+    // host runs again, so a missing id still reports, and says the host had a gap.
+    it('still reports a never-captured id whose window held a gap, with host_gap yes', async () => {
+      hostGapNow = 'yes';
+      settleFromSpawn({}, never);
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS);
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][0].name).toBe('AgentSessionIdNotCapturedError');
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ host_gap: 'yes' });
+      expect(countedLateIds()).toHaveLength(0);
     });
   });
 
