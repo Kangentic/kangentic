@@ -166,9 +166,14 @@ describe('the inventory for a remote project', () => {
     expect(claude).toMatchObject({ found: true, hostId: 'host-a', hostStatus: 'found', path: 'claude', version: '2.1.80' });
     // The model list and auth come from running the CLI here, so a host's agents carry none.
     expect(claude?.capabilities).toBeUndefined();
-    expect(agents.filter((entry) => entry.name !== 'claude').every((entry) => entry.found === false && entry.hostStatus === 'missing')).toBe(true);
+    const hostedNames = agentRegistry.list().filter((name) => agentRegistry.getOrThrow(name).remoteCliName);
+    const unhostedNames = agentRegistry.list().filter((name) => !agentRegistry.getOrThrow(name).remoteCliName);
+    expect(agents.filter((entry) => hostedNames.includes(entry.name) && entry.name !== 'claude').every((entry) => entry.found === false && entry.hostStatus === 'missing')).toBe(true);
+    // An agent with no CLI name on a host (Kilo has no WSL or SSH mode) is named unsupported and never probed.
+    expect(unhostedNames).toContain('kilo');
+    expect(agents.filter((entry) => unhostedNames.includes(entry.name)).every((entry) => entry.found === false && entry.unsupportedOnHost === true && entry.hostStatus === undefined)).toBe(true);
     expect(agents.every((entry) => entry.hostId === 'host-a')).toBe(true);
-    expect(probe).toHaveBeenCalledTimes(agentRegistry.list().length);
+    expect(probe).toHaveBeenCalledTimes(hostedNames.length);
     expect(detect).not.toHaveBeenCalled();
   });
 
