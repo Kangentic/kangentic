@@ -349,7 +349,9 @@ export interface FolderAccountSupport extends AccountSupportBase {
    * Who is signed in to `home` (null: the agent's own login), read from the CLI's own files with
    * no CLI run, so it is cheap enough for every turn end. Null when the files give no answer (a
    * file missing or mid-write, no login recorded): no answer is never a change of login. A read
-   * that differs from the row is confirmed with `identify` before anything changes.
+   * that differs from the row is confirmed with `identify` before anything changes. It never
+   * rejects: a file it cannot read is no answer, and the service awaits it after it has written
+   * a change, with no catch of its own.
    */
   readHomeIdentity?(home: string | null): Promise<{ email: string; orgId: string | null } | null>;
   /**
