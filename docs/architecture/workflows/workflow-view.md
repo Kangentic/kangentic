@@ -79,7 +79,7 @@ src/renderer/utils/
   route change keeps only the waits still on the route. A step name the row cuts short has a
   Tooltip with the full name. When the workflow spans boards, the board name (a Folder icon,
   `workflow-route-board`) sits on a line above the task's title in the inspector header, and above
-  the workflow row in task detail's Workflow panel; it used to be a chip on the Route heading.
+  the workflow row in task detail's Workflow panel.
 - **The lock on the board** is main's own predicate (`src/shared/workflow-lock.ts`), asked by the
   drop and by `moveTask` before the card moves, so a refused card never slides and snaps back.
   A card only its workflow moves (`isLockedOnBoard`) is held to its column for the whole drag

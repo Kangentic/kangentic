@@ -177,8 +177,8 @@ and a **Wait** checkbox. Tick Wait, and once that column's agent is done the car
 you instead of moving on, with one notice, the same as a column only you move a card out of. The
 column's own automations still decide what they match: a last line a forward row matches still
 moves the card, and one a send-back row matches still sends it back. An agent that ends on
-`No changes needed:` with nothing on its branch still sends the card to Done. A column only you move a card
-out of shows Wait ticked and locked, for every task, because its own rows make it wait; change its
+`No changes needed:` with nothing on its branch still sends the card to Done, past any Wait on its
+route. A column only you move a card out of shows Wait ticked and locked, for every task, because its own rows make it wait; change its
 rows in the column's settings to change that. A skipped step has nothing to wait in, so its
 checkbox is off until you turn Run back on, and turning Run off clears the step's Wait. Once the
 task has reached a step, that step's Wait is locked. To Do and Done have no checkbox. The planning
