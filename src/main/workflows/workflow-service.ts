@@ -22,7 +22,7 @@ import type {
   WorkflowTaskRunSettings,
 } from '../../shared/types';
 import { isTaskPaused, resumeBlockReasonForTask } from '../../shared/session-resume-eligibility';
-import { routeCandidates, routeColumns, todoColumn, doneColumn } from '../../shared/workflow-route';
+import { routeCandidates, routeColumns, todoColumn, doneColumn, type RouteFields } from '../../shared/workflow-route';
 import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
 import { DEFAULT_RUN_SETTINGS, PERMISSION_MODES, RUN_MODES, hasRunSettings, isPermissionMode, isRunMode } from '../../shared/workflow-run-settings';
 import { isValidGitBranchName } from '../../shared/git-utils';
@@ -68,6 +68,7 @@ import { resolveProjectContext } from '../ipc/helpers/project-repos';
 import { announceTaskBoardChange } from '../ipc/helpers/task-write-announce';
 import { WorkflowRequestError, requireStarted, requireWorkflow } from './workflow-requests';
 import { setTaskPlanApproval } from './workflow-task-plan-approval';
+import { askedWaits, boardWaitReader, type BoardWaitReader, refuseWaitIds, resolveWaitNames, waitsOnRoute } from './workflow-wait';
 import {
   adoptLegacyPlanApproval,
   readPlannedTaskPlanApproval,
@@ -118,6 +119,10 @@ export interface WorkflowTaskView {
   place: 'planned' | 'todo' | 'working' | 'done';
   /** The columns it visits, in order. */
   route: string[];
+  /** Its Asked Waits on its route, by column name: where the user or the project asked it to wait. */
+  wait: string[];
+  /** Its route's Board Waits, by column name: columns whose own rows make the card always wait there. */
+  boardWait: string[];
   /** Keys of the tasks it waits for. */
   waitsFor: string[];
   /** How it runs: the planned task's settings before Start, the task row's after. */
@@ -266,6 +271,8 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
     }
     return name;
   };
+  // Each column's turn-end rows are read once for every task on its board.
+  const readBoard = boardWaitReader();
   if (workflow.state === 'draft') {
     const draft = workflow.draft ?? { tasks: [], links: [] };
     const tasks = draft.tasks.map((planned): WorkflowTaskView => {
@@ -288,6 +295,7 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
         column,
         place: 'planned',
         route: routeColumns(lanes, routeOfDraft(planned)).map((lane) => lane.name),
+        ...waitNamesOf(readBoard, projectId, lanes, routeOfDraft(planned), planned.wait_swimlane_ids),
         waitsFor: draft.links.filter((link) => link.blocked === planned.key).map((link) => link.blocker),
         runSettings: runSettingsOf(planned),
         profileName: profileNameOn(context, projectId, planned.profile_id),
@@ -332,6 +340,7 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
       column: lane?.name ?? 'an unknown column',
       place,
       route: routeColumns(lanes, task).map((candidate) => candidate.name),
+      ...waitNamesOf(readBoard, projectId, lanes, task, task.wait_swimlane_ids),
       waitsFor: links.filter((link) => link.blocked_task_id === task.id).flatMap(blockerKeys),
       runSettings: runSettingsOf(task),
       profileName: profileNameOn(context, projectId, task.profile_id),
@@ -392,6 +401,23 @@ function profileNameOn(context: IpcContext, projectId: string, profileId: string
   return boardProfilesOf(context, projectId).find((profile) => profile.id === profileId)?.name ?? null;
 }
 
+/** A task's Asked Waits and its route's Board Waits, as column names in route order. */
+function waitNamesOf(
+  readBoard: BoardWaitReader,
+  projectId: string,
+  lanes: Swimlane[],
+  route: RouteFields,
+  waitIds: readonly string[],
+): { wait: string[]; boardWait: string[] } {
+  const onRoute = routeColumns(lanes, route);
+  const asked = new Set(waitsOnRoute(lanes, route, waitIds));
+  const board = readBoard(projectId, lanes, route);
+  return {
+    wait: onRoute.filter((lane) => asked.has(lane.id) && !board.has(lane.id)).map((lane) => lane.name),
+    boardWait: onRoute.filter((lane) => board.has(lane.id)).map((lane) => lane.name),
+  };
+}
+
 function routeOfDraft(planned: WorkflowDraftTask): Pick<Task, 'route_start_swimlane_id' | 'route_last_swimlane_id' | 'skipped_swimlane_ids'> {
   return {
     route_start_swimlane_id: planned.route_start_swimlane_id,
@@ -428,6 +454,8 @@ export interface PlannedTaskInput {
   routeLast?: string | null;
   /** Columns inside the route to skip, by name. */
   skip?: string[] | null;
+  /** Its Asked Waits, by column name (#1333). A column that always waits may be listed; it is not stored. */
+  wait?: string[] | null;
   labels?: string[] | null;
   priority?: number | null;
   /** The branch its worktree is cut from; omitted is the board's base branch. */
@@ -762,6 +790,7 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
   const takenExisting = new Set<string>();
   // A planned task that takes in a started board task, by key: it cannot be a link's blocked end.
   const cannotWaitByKey = new Map<string, string>();
+  const readBoard = boardWaitReader();
   const planned: WorkflowDraftTask[] = input.tasks.map((entry, index) => {
     const label = `Task ${index + 1}${typeof entry?.key === 'string' ? ` ("${entry.key}")` : ''}`;
     if (!entry || typeof entry.key !== 'string' || !entry.key.trim()) throw new WorkflowRequestError(`${label} needs a key.`);
@@ -795,6 +824,9 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
       if (waitRefusal) cannotWaitByKey.set(key, waitRefusal);
     }
 
+    const plannedRoute = { route_start_swimlane_id: routeStart, route_last_swimlane_id: routeLast, skipped_swimlane_ids: skipped };
+    const waits = askedWaits(projectId, lanes, plannedRoute, resolveWaitNames(lanes, plannedRoute, entry.wait ?? [], `"${key}"`, `${label}: `), readBoard);
+
     const runSettings = resolvePlannedRunSettings(context, projectId, entry, `${label}: `);
     // A task taken in keeps the settings it has on its board; Start only adds it to the workflow.
     if (existingTaskId && hasRunSettings(runSettings)) {
@@ -817,6 +849,7 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
       title: entry.title.trim(),
       description: typeof entry.description === 'string' ? entry.description : '',
       existing_task_id: existingTaskId,
+      wait_swimlane_ids: waits,
       labels: textLabels(entry.labels),
       priority: typeof entry.priority === 'number' ? entry.priority : 0,
       canvas_x: null,
@@ -971,6 +1004,7 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
             route_start_swimlane_id: planned.route_start_swimlane_id,
             route_last_swimlane_id: planned.route_last_swimlane_id,
             skipped_swimlane_ids: planned.skipped_swimlane_ids,
+            wait_swimlane_ids: planned.wait_swimlane_ids,
             canvas_x: planned.canvas_x,
             canvas_y: planned.canvas_y,
             plan_approval: planned.plan_approval,
@@ -1490,6 +1524,8 @@ function workflowMembership(
     key: string;
     projectId: string;
     route: Pick<TaskWorkflowMembership, 'route_start_swimlane_id' | 'route_last_swimlane_id' | 'skipped_swimlane_ids'>;
+    /** Its Asked Waits, already checked; none when omitted. */
+    waits?: string[];
     runSettings: Pick<PlannedPlanSource, 'profile_id' | 'agent_override'>;
     planApproval: Parameters<typeof plannedPlanApproval>[3];
     lanes: Swimlane[];
@@ -1499,6 +1535,7 @@ function workflowMembership(
     workflow_id: workflowId,
     workflow_project_id: homeProjectId,
     ...member.route,
+    wait_swimlane_ids: member.waits ?? [],
     canvas_x: null,
     canvas_y: null,
     plan_approval: plannedPlanApproval(context, homeProjectId, {
@@ -1593,7 +1630,15 @@ export function setTaskRoute(
   context: IpcContext,
   homeProjectId: string,
   workflowId: string,
-  input: { task: string; project?: string | null; routeStart?: string | null; routeLast?: string | null; skip?: string[] | null },
+  input: {
+    task: string;
+    project?: string | null;
+    routeStart?: string | null;
+    routeLast?: string | null;
+    skip?: string[] | null;
+    /** The complete list of Asked Waits, by column name; omitted keeps them, empty clears them. */
+    wait?: string[] | null;
+  },
 ): Task {
   const workflow = requireWorkflow(homeProjectId, workflowId);
   requireStarted(workflow, 'setting a route');
@@ -1607,7 +1652,23 @@ export function setTaskRoute(
       ? resolved.task.skipped_swimlane_ids
       : [...new Set(input.skip.map((name) => routeColumnId(lanes, name, 'skip', label)!).filter(Boolean))],
   };
-  return applyTaskRoute(context, homeProjectId, workflowId, resolved, next);
+  const waits = input.wait === undefined || input.wait === null ? undefined : resolveWaitNames(lanes, next, input.wait, label, '');
+  return applyTaskRoute(context, homeProjectId, workflowId, resolved, next, waits);
+}
+
+/** A started task's Asked Waits, by swimlane ids (the Workflows view). Same rules as `setTaskRoute`'s `wait`. */
+export function setTaskWaitsByIds(
+  context: IpcContext,
+  homeProjectId: string,
+  workflowId: string,
+  input: { taskId: string; projectId: string; waits: string[] },
+): Task {
+  const workflow = requireWorkflow(homeProjectId, workflowId);
+  requireStarted(workflow, 'setting where a task waits');
+  const resolved = resolveWorkflowTask(context, homeProjectId, workflow, input.taskId, input.projectId);
+  const waits = [...new Set(input.waits)];
+  refuseWaitIds(resolved.lanes, resolved.task, waits, `#${resolved.task.display_id}`, '');
+  return applyTaskRoute(context, homeProjectId, workflowId, resolved, resolved.task, waits);
 }
 
 /** A started task's route, by swimlane ids (the Workflows view). Same rules as `setTaskRoute`. */
@@ -1629,6 +1690,8 @@ function applyTaskRoute(
   workflowId: string,
   resolved: ResolvedWorkflowTask,
   next: Pick<Task, 'route_start_swimlane_id' | 'route_last_swimlane_id' | 'skipped_swimlane_ids'>,
+  /** The complete list of Asked Waits, checked; undefined keeps the task's. */
+  nextWaits?: string[],
 ): Task {
   const label = `#${resolved.task.display_id}`;
   const place = placeOf(resolved);
@@ -1636,12 +1699,22 @@ function applyTaskRoute(
   const lanes = resolved.lanes;
   // Checked on the merged route: changing one end can reverse it against the other.
   refuseReversedRoute(lanes, next.route_start_swimlane_id, next.route_last_swimlane_id, label);
+  // A Wait off the route goes with the column: turning Run off clears it.
+  const readBoard = boardWaitReader();
+  const waits = askedWaits(resolved.projectId, lanes, next, waitsOnRoute(lanes, next, nextWaits ?? resolved.task.wait_swimlane_ids), readBoard);
 
   if (place === 'working') {
     const current = lanes.find((lane) => lane.id === resolved.task.swimlane_id);
-    const before = routeColumns(lanes, resolved.task).filter((lane) => current && lane.position <= current.position).map((lane) => lane.id);
-    const after = routeColumns(lanes, next).filter((lane) => current && lane.position <= current.position).map((lane) => lane.id);
+    const reached = (lane: Swimlane): boolean => Boolean(current && lane.position <= current.position);
+    const before = routeColumns(lanes, resolved.task).filter(reached).map((lane) => lane.id);
+    const after = routeColumns(lanes, next).filter(reached).map((lane) => lane.id);
     if (before.join() !== after.join()) {
+      throw new WorkflowRequestError(WORKFLOW_REFUSALS.stepReached(label, current?.name ?? 'its column'));
+    }
+    // A Wait at or before the column the task is in stays as it is.
+    const reachedWaits = (ids: readonly string[]): string => lanes.filter((lane) => reached(lane) && ids.includes(lane.id)).map((lane) => lane.id).join();
+    const kept = askedWaits(resolved.projectId, lanes, resolved.task, resolved.task.wait_swimlane_ids, readBoard);
+    if (reachedWaits(waits) !== reachedWaits(kept)) {
       throw new WorkflowRequestError(WORKFLOW_REFUSALS.stepReached(label, current?.name ?? 'its column'));
     }
     if (current && routeColumns(lanes, next).length > 0 && next.route_last_swimlane_id) {
@@ -1652,8 +1725,12 @@ function applyTaskRoute(
     }
   }
 
-  const tasks = new TaskRepository(getProjectDb(resolved.projectId));
-  tasks.setRoute(resolved.task.id, next);
+  const db = getProjectDb(resolved.projectId);
+  const tasks = new TaskRepository(db);
+  writeTransaction(db, () => {
+    tasks.setRoute(resolved.task.id, next);
+    tasks.setWaits(resolved.task.id, waits);
+  })();
   new WorkflowRepository(getProjectDb(homeProjectId)).bumpRevision(workflowId);
   announceBoardChange(context, resolved.projectId);
   wakeWorkflowEngine();
@@ -1688,11 +1765,13 @@ export function addWorkflowTask(
     skipped_swimlane_ids: (input.skip ?? []).map((name) => routeColumnId(lanes, name, 'skip', label)!).filter(Boolean),
   };
   refuseReversedRoute(lanes, route.route_start_swimlane_id, route.route_last_swimlane_id, label);
+  const waits = askedWaits(projectId, lanes, route, resolveWaitNames(lanes, route, input.wait ?? [], label, `${label}: `));
   const runSettings = input.runSettings ?? resolvePlannedRunSettings(context, projectId, input, `${label}: `);
   const membership = workflowMembership(context, homeProjectId, workflowId, {
     key: label,
     projectId,
     route,
+    waits,
     runSettings,
     planApproval: input.planApproval ?? null,
     lanes,

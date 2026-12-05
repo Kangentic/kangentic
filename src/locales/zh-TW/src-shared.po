@@ -15,6 +15,14 @@ msgstr "{baseName}，第 {frame} 格"
 msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel} 已在等待 {blockerLabel}。"
 
+#: src/shared/workflow-refusals.ts
+msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
+msgstr ""
+
+#: src/shared/workflow-refusals.ts
+msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
+msgstr ""
+
 #: src/shared/workflow-waiting.ts
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
 msgstr "{count, plural, other {受阻於 # 個任務...}}"
@@ -705,6 +713,14 @@ msgstr "To Do 與 Done 之間每欄一行：執行內容、用途、簽核門檻
 msgid "One per line, as Name: Value."
 msgstr "每行一個，格式為 名稱: 值。"
 
+#: src/shared/workflow-refusals.ts
+msgid "Only a column between {firstName} and {doneName} can be in wait."
+msgstr ""
+
+#: src/shared/workflow-refusals.ts
+msgid "Only a person moves a card out of {columnName}."
+msgstr ""
+
 #: src/shared/automation-describe.ts
 msgid "only if {condition}"
 msgstr "僅在 {condition} 時"
@@ -1315,6 +1331,10 @@ msgstr "切換使用量統計"
 msgctxt "spoken language"
 msgid "Turkish"
 msgstr "土耳其文"
+
+#: src/shared/workflow-refusals.ts
+msgid "Turn on Run for {columnName} to wait there."
+msgstr ""
 
 #: src/shared/dictation-languages.ts
 msgctxt "spoken language"

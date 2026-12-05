@@ -1569,6 +1569,86 @@ describe('workflow operations', () => {
     expect(updated.skipped_swimlane_ids).toEqual([testing.id]);
   });
 
+  // #1333: where a task's card waits for the user, by column name over MCP.
+  describe('a task\'s Waits', () => {
+    const laneId = (name: string) => lanesOf('home').find((lane) => lane.name === name)!.id;
+    const viewOf = (workflowId: string, title: string) =>
+      service.readWorkflow(context, 'home', workflowId).tasks.find((task) => task.title === title)!;
+
+    it('saves a planned task\'s wait with the plan, carries it onto the task at Start, and reads it back by name', async () => {
+      const workflow = service.createWorkflow('home', {});
+      const saved = service.savePlan(context, 'home', workflow.id, plan({
+        tasks: [{ key: 'api', title: 'Budgets API', wait: ['Code Review'] }],
+        links: [],
+      }));
+      expect(saved.draft?.tasks[0].wait_swimlane_ids).toEqual([laneId('Code Review')]);
+
+      await service.startWorkflow(context, 'home', workflow.id);
+
+      const api = tasksOf('home').listByWorkflow(workflow.id)[0];
+      expect(api.wait_swimlane_ids).toEqual([laneId('Code Review')]);
+      expect(viewOf(workflow.id, 'Budgets API')).toMatchObject({ wait: ['Code Review'], boardWait: [] });
+    });
+
+    it('carries a wait onto a board task the plan takes in, as onto one it creates', async () => {
+      const todo = lanesOf('home').find((lane) => lane.role === 'todo')!;
+      const existing = tasksOf('home').create({ title: 'Budgets API', description: '', swimlane_id: todo.id });
+      const workflow = service.createWorkflow('home', {});
+      service.savePlan(context, 'home', workflow.id, {
+        tasks: [{ key: 'api', title: 'Budgets API', existingTask: String(existing.display_id), wait: ['Testing'] }],
+        links: [],
+      });
+
+      await service.startWorkflow(context, 'home', workflow.id);
+
+      expect(tasksOf('home').getById(existing.id)!.wait_swimlane_ids).toEqual([laneId('Testing')]);
+    });
+
+    it('refuses a wait in skip, on To Do or Done, off the route, or on no column, saving nothing', () => {
+      const workflow = service.createWorkflow('home', {});
+      const attempts: Array<[service.PlanInput['tasks'][number], RegExp]> = [
+        [{ key: 'api', title: 'A', skip: ['Testing'], wait: ['Testing'] }, /in skip, so it cannot also be in wait/],
+        [{ key: 'api', title: 'A', wait: ['Done'] }, /Only a column between/],
+        [{ key: 'api', title: 'A', routeLast: 'Executing', wait: ['Testing'] }, /is not on "api"'s route/],
+        [{ key: 'api', title: 'A', wait: ['Nowhere'] }, /is not a column on that task's board/],
+      ];
+      for (const [task, message] of attempts) {
+        expect(() => service.savePlan(context, 'home', workflow.id, plan({ tasks: [task], links: [] }))).toThrow(message);
+      }
+      expect(service.readWorkflow(context, 'home', workflow.id).tasks).toEqual([]);
+    });
+
+    it('takes a wait list on setTaskRoute as the whole list, and clears a wait its new skip runs past', async () => {
+      const workflow = service.createWorkflow('home', {});
+      service.savePlan(context, 'home', workflow.id, plan());
+      await service.startWorkflow(context, 'home', workflow.id);
+      const ui = tasksOf('home').listByWorkflow(workflow.id).find((task) => task.title === 'Budgets UI')!;
+
+      service.setTaskRoute(context, 'home', workflow.id, { task: String(ui.display_id), wait: ['Code Review', 'Testing'] });
+      expect(tasksOf('home').getById(ui.id)!.wait_swimlane_ids).toEqual([laneId('Code Review'), laneId('Testing')]);
+
+      // Run off clears the Wait: skipping Testing drops its wait and keeps the other.
+      service.setTaskRoute(context, 'home', workflow.id, { task: String(ui.display_id), skip: ['Testing'] });
+      expect(tasksOf('home').getById(ui.id)!.wait_swimlane_ids).toEqual([laneId('Code Review')]);
+
+      service.setTaskRoute(context, 'home', workflow.id, { task: String(ui.display_id), wait: [] });
+      expect(tasksOf('home').getById(ui.id)!.wait_swimlane_ids).toEqual([]);
+    });
+
+    it('refuses a wait change at a column the task has reached', async () => {
+      const workflow = service.createWorkflow('home', {});
+      service.savePlan(context, 'home', workflow.id, plan());
+      await service.startWorkflow(context, 'home', workflow.id);
+      const ui = tasksOf('home').listByWorkflow(workflow.id).find((task) => task.title === 'Budgets UI')!;
+      tasksOf('home').move({ taskId: ui.id, targetSwimlaneId: laneId('Code Review'), targetPosition: 0 }, { origin: 'workflow' });
+
+      expect(() => service.setTaskRoute(context, 'home', workflow.id, { task: String(ui.display_id), wait: ['Code Review'] }))
+        .toThrow(/has reached Code Review\. Only the columns after it can change/);
+      service.setTaskRoute(context, 'home', workflow.id, { task: String(ui.display_id), wait: ['Testing'] });
+      expect(tasksOf('home').getById(ui.id)!.wait_swimlane_ids).toEqual([laneId('Testing')]);
+    });
+  });
+
   describe('a route that starts after it ends', () => {
     // An empty route sends a task straight to Done when its blockers clear, with
     // no agent having worked it, so every writer of a route refuses this order.

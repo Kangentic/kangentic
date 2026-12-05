@@ -735,6 +735,10 @@ msgstr "계획 승인을 변경할 수 없음"
 msgid "Couldn't change the route"
 msgstr "경로를 변경할 수 없음"
 
+#: src/renderer/stores/workflow-store.ts
+msgid "Couldn't change where the task waits"
+msgstr ""
+
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
 msgid "Couldn't check account"

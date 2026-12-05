@@ -67,6 +67,7 @@ export function plannedAsTask(viewTask: WorkflowViewTask): Task {
     route_start_swimlane_id: planned?.route_start_swimlane_id ?? null,
     route_last_swimlane_id: planned?.route_last_swimlane_id ?? null,
     skipped_swimlane_ids: planned?.skipped_swimlane_ids ?? [],
+    wait_swimlane_ids: planned?.wait_swimlane_ids ?? [],
     canvas_x: viewTask.canvasX,
     canvas_y: viewTask.canvasY,
     plan_approval: planned?.plan_approval ?? null,

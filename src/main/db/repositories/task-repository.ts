@@ -25,11 +25,13 @@ import { IssueLinkRepository, ISSUE_LINKS_SELECT_COLUMN, parseIssueLinksColumn }
  * Raw row from SQLite - labels and skipped columns stored as JSON strings, the
  * switch as 0/1, plus the main-only columns `rowToTask` strips.
  */
-interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'automations_disabled' | 'artifacts' | 'issue_links'> {
+interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'wait_swimlane_ids' | 'automations_disabled' | 'artifacts' | 'issue_links'> {
   labels: string;
   /** The task's issue links as a JSON array (`ISSUE_LINKS_SELECT_COLUMN`). */
   issue_links_json?: string | null;
   skipped_swimlane_ids: string | null;
+  /** Absent on a row read before the column existed. */
+  wait_swimlane_ids?: string | null;
   automations_disabled: number;
   /** A JSON array of `TaskArtifact`. Absent on a row read before the column existed. */
   artifacts?: string | null;
@@ -59,6 +61,7 @@ function rowToTask(row: TaskRow): Task {
     route_start_swimlane_id: row.route_start_swimlane_id ?? null,
     route_last_swimlane_id: row.route_last_swimlane_id ?? null,
     skipped_swimlane_ids: parseStringList(row.skipped_swimlane_ids),
+    wait_swimlane_ids: parseStringList(row.wait_swimlane_ids),
     canvas_x: row.canvas_x ?? null,
     canvas_y: row.canvas_y ?? null,
     plan_approval: isPlanApproval(row.plan_approval) ? row.plan_approval : null,
@@ -141,7 +144,7 @@ export function applyProfileExclusivity(next: ExclusiveFields, requested: Partia
  */
 const WORKFLOW_COLUMNS = [
   'workflow_id', 'workflow_project_id', 'route_start_swimlane_id',
-  'route_last_swimlane_id', 'skipped_swimlane_ids', 'canvas_x', 'canvas_y', 'plan_approval',
+  'route_last_swimlane_id', 'skipped_swimlane_ids', 'wait_swimlane_ids', 'canvas_x', 'canvas_y', 'plan_approval',
 ] as const;
 
 /** What a release writes: every workflow column, cleared. No `updated_at`, as for membership. */
@@ -459,6 +462,7 @@ export class TaskRepository {
       route_start_swimlane_id: input.workflow?.route_start_swimlane_id ?? null,
       route_last_swimlane_id: input.workflow?.route_last_swimlane_id ?? null,
       skipped_swimlane_ids: input.workflow?.skipped_swimlane_ids ?? [],
+      wait_swimlane_ids: input.workflow?.wait_swimlane_ids ?? [],
       canvas_x: input.workflow?.canvas_x ?? null,
       canvas_y: input.workflow?.canvas_y ?? null,
       plan_approval: input.workflow?.plan_approval ?? null,
@@ -651,6 +655,14 @@ export class TaskRepository {
     );
   }
 
+  /** A workflow task's Asked Waits. Same no-`updated_at` reasoning as the route. */
+  setWaits(taskId: string, waitSwimlaneIds: string[]): void {
+    this.db.prepare('UPDATE tasks SET wait_swimlane_ids = ? WHERE id = ?').run(
+      waitSwimlaneIds.length > 0 ? JSON.stringify(waitSwimlaneIds) : null,
+      taskId,
+    );
+  }
+
   /**
    * Where a hand placed the card on the Workflows canvas (null, null for the
    * auto layout). Never bumps `updated_at`: the retrieval worker re-indexes a
@@ -723,6 +735,7 @@ export class TaskRepository {
       membership?.route_start_swimlane_id ?? null,
       membership?.route_last_swimlane_id ?? null,
       membership && membership.skipped_swimlane_ids.length > 0 ? JSON.stringify(membership.skipped_swimlane_ids) : null,
+      membership?.wait_swimlane_ids && membership.wait_swimlane_ids.length > 0 ? JSON.stringify(membership.wait_swimlane_ids) : null,
       membership?.canvas_x ?? null,
       membership?.canvas_y ?? null,
       membership?.plan_approval ?? null,

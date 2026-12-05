@@ -789,6 +789,7 @@
       route_start_swimlane_id: null,
       route_last_swimlane_id: null,
       skipped_swimlane_ids: [],
+      wait_swimlane_ids: [],
       canvas_x: null,
       canvas_y: null,
       plan_approval: null,
@@ -7673,8 +7674,68 @@
       // KEEP IN SYNC with todoColumn and doneColumn in src/shared/workflow-route.ts.
       function todoLane(projectId) { return boardLanes(projectId).find(function (lane) { return lane.role === 'todo' && !lane.is_ghost; }); }
       function doneLane(projectId) { return boardLanes(projectId).find(function (lane) { return lane.role === 'done' && !lane.is_ghost; }); }
-      function step(lane, state) {
-        return { swimlaneId: lane.id, name: lane.name, color: lane.color || null, icon: lane.icon || null, state: state, finishedAt: null };
+      // `waits` is { asked: ids, board: ids }; a skipped step waits for no one.
+      // KEEP IN SYNC with step() in src/shared/workflow-route.ts.
+      function step(lane, state, waits) {
+        var wait = null;
+        if (waits && state !== 'skipped') {
+          if (waits.board.indexOf(lane.id) !== -1) wait = 'board';
+          else if (waits.asked.indexOf(lane.id) !== -1) wait = 'asked';
+        }
+        return { swimlaneId: lane.id, name: lane.name, color: lane.color || null, icon: lane.icon || null, state: state, finishedAt: null, wait: wait };
+      }
+      // A person's gate by its own turn-end rows (a Board Wait): a row on the
+      // user's message that moves the card forward, or agent rows that all send
+      // it back. A simplified read of isSendBackOnly and columnExitRows in
+      // src/main/workflows/workflow-step-condition.ts: Move to column rows with a
+      // Text match, their target by name or the next column.
+      function boardWaitIdsOf(projectId) {
+        hydrateSeededAutomations();
+        var lanes = boardLanes(projectId).filter(function (lane) { return !lane.is_ghost; })
+          .sort(function (left, right) { return left.position - right.position; });
+        function isForward(target, from) { return target.role === 'done' || target.position > from.position; }
+        return candidates(projectId).filter(function (lane) {
+          var targets = automations.filter(function (row) {
+            return row.swimlane_id === lane.id && row.enabled !== false && row.trigger === 'turn_end'
+              && row.type === 'move_to_column' && typeof row.final_line === 'string' && row.final_line.trim() !== '';
+          }).map(function (row) {
+            var named = row.config && typeof row.config.targetColumn === 'string' ? row.config.targetColumn.trim().toLowerCase() : '';
+            var target = !named || named === 'next'
+              ? lanes.find(function (candidate) { return candidate.position > lane.position; })
+              : lanes.find(function (candidate) { return candidate.name.trim().toLowerCase() === named; });
+            return { source: row.text_match_source === 'user' ? 'user' : 'agent', target: target && target.id !== lane.id ? target : null };
+          });
+          if (targets.some(function (row) { return row.source === 'user' && row.target && isForward(row.target, lane); })) return true;
+          var agentTargets = targets.filter(function (row) { return row.source === 'agent' && row.target; });
+          return agentTargets.length > 0 && !agentTargets.some(function (row) { return isForward(row.target, lane); });
+        }).map(function (lane) { return lane.id; });
+      }
+      // The Asked Waits a route keeps: on the route, and not a Board Wait.
+      // KEEP IN SYNC with waitsOnRoute and askedWaits in src/main/workflows/.
+      function askedWaitsOn(route, projectId, ids) {
+        var onRoute = routeColumns(route, projectId).map(function (lane) { return lane.id; });
+        var board = boardWaitIdsOf(projectId);
+        return (ids || []).filter(function (id) { return onRoute.indexOf(id) !== -1 && board.indexOf(id) === -1; });
+      }
+      // KEEP IN SYNC with refuseWaitIds in src/main/workflows/workflow-wait.ts
+      // and the texts in src/shared/workflow-refusals.ts.
+      function refuseWaits(route, projectId, ids, label) {
+        var list = candidates(projectId);
+        var onRoute = routeColumns(route, projectId);
+        ids.forEach(function (id) {
+          var lane = list.find(function (candidate) { return candidate.id === id; });
+          if (!lane) {
+            var todo = todoLane(projectId);
+            var done = doneLane(projectId);
+            throw new Error('Only a column between ' + (todo ? todo.name : 'To Do') + ' and ' + (done ? done.name : 'Done') + ' can be in wait.');
+          }
+          if ((route.skipped_swimlane_ids || []).indexOf(id) !== -1) throw new Error(lane.name + ' is in skip, so it cannot also be in wait. Take it out of one list.');
+          if (!onRoute.some(function (column) { return column.id === id; })) {
+            var first = onRoute[0] ? onRoute[0].name : (list[0] ? list[0].name : '');
+            var last = onRoute.length ? onRoute[onRoute.length - 1].name : first;
+            throw new Error(lane.name + ' is not on ' + label + '\'s route, which runs ' + first + ' to ' + last + '.');
+          }
+        });
       }
 
       function createdTasks(workflowId) {
@@ -7704,12 +7765,13 @@
       function stepsOf(task, place, projectId) {
         var onRoute = routeColumns(task, projectId).map(function (lane) { return lane.id; });
         var current = laneOf(task.swimlane_id);
+        var waits = { asked: task.wait_swimlane_ids || [], board: boardWaitIdsOf(projectId) };
         return candidates(projectId).map(function (lane) {
-          if (place === 'working' && current && lane.id === current.id) return step(lane, 'current');
-          if (onRoute.indexOf(lane.id) === -1) return step(lane, 'skipped');
-          if (place === 'done') return step(lane, 'done');
-          if (place === 'working' && current && lane.position < current.position) return step(lane, 'done');
-          return step(lane, 'ahead');
+          if (place === 'working' && current && lane.id === current.id) return step(lane, 'current', waits);
+          if (onRoute.indexOf(lane.id) === -1) return step(lane, 'skipped', waits);
+          if (place === 'done') return step(lane, 'done', waits);
+          if (place === 'working' && current && lane.position < current.position) return step(lane, 'done', waits);
+          return step(lane, 'ahead', waits);
         });
       }
 
@@ -7937,6 +7999,8 @@
         task.route_start_swimlane_id = route.route_start_swimlane_id;
         task.route_last_swimlane_id = route.route_last_swimlane_id;
         task.skipped_swimlane_ids = route.skipped_swimlane_ids;
+        // Start copies the planned task's Asked Waits.
+        task.wait_swimlane_ids = (route.wait_swimlane_ids || []).slice();
         // A workflow column like the route: Start copies the planned task's.
         task.plan_approval = route.plan_approval || null;
       }
@@ -7953,6 +8017,7 @@
         task.route_start_swimlane_id = null;
         task.route_last_swimlane_id = null;
         task.skipped_swimlane_ids = [];
+        task.wait_swimlane_ids = [];
         task.plan_approval = null;
       }
 
@@ -8241,7 +8306,7 @@
                 // Main stores the workflow's own project as null.
                 project_id: input.projectId && input.projectId !== homeOf(entry) ? input.projectId : null,
                 existing_task_id: null,
-                route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [],
+                route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [], wait_swimlane_ids: [],
                 labels: input.labels || [], priority: input.priority || 0, canvas_x: null, canvas_y: null,
                 plan_approval: null,
               }, runSettingsOver(null, input)));
@@ -8283,6 +8348,7 @@
                 planned.route_start_swimlane_id = null;
                 planned.route_last_swimlane_id = null;
                 planned.skipped_swimlane_ids = [];
+                planned.wait_swimlane_ids = [];
                 current.base_branch = null;
                 current.profile_id = null;
               }
@@ -8349,7 +8415,7 @@
               var key = 'task-' + index;
               draft.tasks.push({
                 key: key, title: card.title, description: '', project_id: cardProjectId === homeOf(entry) ? null : cardProjectId,
-                existing_task_id: card.id, route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [],
+                existing_task_id: card.id, route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [], wait_swimlane_ids: [],
                 labels: [], priority: 0, canvas_x: null, canvas_y: null, plan_approval: null,
                 base_branch: null, use_worktree: null, run_mode: 'column_settings', profile_id: null, agent_override: null,
                 model_override: null, effort_override: null, permission_mode: null,
@@ -8410,11 +8476,49 @@
               var planned = draft.tasks.find(function (task) { return task.key === key; });
               if (!planned) throw new Error('That task is no longer in the plan.');
               Object.assign(planned, routeOn(planned));
+              // Run off clears that column's Wait.
+              planned.wait_swimlane_ids = askedWaitsOn(planned, boardOf(entry, planned), planned.wait_swimlane_ids);
             });
             return;
           }
           var task = requireTask(entry, key);
           Object.assign(task, routeOn(task));
+          task.wait_swimlane_ids = askedWaitsOn(task, boardOf(entry, task), task.wait_swimlane_ids);
+          entry.workflow.revision += 1;
+          emit(homeOf(entry), workflowId, true);
+        },
+        // KEEP IN SYNC with setViewWait in src/main/workflows/workflow-view-service.ts.
+        setWait: async function (projectId, workflowId, key, swimlaneIds) {
+          if (!Array.isArray(swimlaneIds)) throw new Error('The columns to wait in must be a list of column ids.');
+          var entry = requireEntry(projectId, workflowId);
+          var ids = swimlaneIds.filter(function (id, index) { return swimlaneIds.indexOf(id) === index; });
+          if (entry.workflow.state === 'draft') {
+            editDraft(entry, function (draft) {
+              var planned = draft.tasks.find(function (task) { return task.key === key; });
+              if (!planned) throw new Error('That task is no longer in the plan.');
+              var board = boardOf(entry, planned);
+              refuseWaits(planned, board, ids, '"' + planned.title + '"');
+              planned.wait_swimlane_ids = askedWaitsOn(planned, board, ids);
+            });
+            return;
+          }
+          var task = requireTask(entry, key);
+          var label = '#' + task.display_id;
+          if (placeOf(task) === 'done') throw new Error(label + ' is done and stays with its workflow.');
+          var taskBoard = boardOf(entry, task);
+          refuseWaits(task, taskBoard, ids, label);
+          var next = askedWaitsOn(task, taskBoard, ids);
+          var current = laneOf(task.swimlane_id);
+          if (placeOf(task) === 'working' && current) {
+            // A Wait at or before the column the task is in stays as it is.
+            var reached = function (list) {
+              return list.filter(function (id) { var lane = laneOf(id); return lane && lane.position <= current.position; }).sort().join();
+            };
+            if (reached(next) !== reached(askedWaitsOn(task, taskBoard, task.wait_swimlane_ids))) {
+              throw new Error(label + ' has reached ' + current.name + '. Only the columns after it can change.');
+            }
+          }
+          task.wait_swimlane_ids = next;
           entry.workflow.revision += 1;
           emit(homeOf(entry), workflowId, true);
         },

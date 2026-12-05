@@ -56,10 +56,44 @@ export function formatWorkflow(view: WorkflowView): string {
       const stalled = task.stalled ? ` Stalled: ${task.stalled}` : '';
       // What happens and where it comes from, so an agent never reads a board's columns to learn it.
       const planApproval = ` ${taskPlanApprovalSentence(task.planApproval)}`;
-      lines.push(`- ${label} ${task.title}. In ${task.column}${board}. Route: ${route}.${waits}${settings}${planApproval}${stalled}`);
+      lines.push(`- ${label} ${task.title}. In ${task.column}${board}. Route: ${route}.${waits}${describeUserWaits(task)}${settings}${planApproval}${stalled}`);
     }
   }
   return lines.join('\n');
+}
+
+/** Where the card stops for the user once a column's agent is done (#1333), and why. */
+const ASKED_WAIT = 'asked';
+const BOARD_WAIT = 'only a person moves a card out of it';
+
+/** " Waits for the user in: X (asked), Y (only a person moves a card out of it)." or nothing. */
+function describeUserWaits(task: WorkflowTaskView): string {
+  const entries = userWaitEntries(task);
+  return entries.length > 0 ? ` Waits for the user in: ${entries.join(', ')}.` : '';
+}
+
+/** A task's Waits in route order, each with where it comes from. */
+function userWaitEntries(task: WorkflowTaskView): string[] {
+  return task.route.flatMap((column) => {
+    if (task.boardWait.includes(column)) return [`${column} (${BOARD_WAIT})`];
+    return task.wait.includes(column) ? [`${column} (${ASKED_WAIT})`] : [];
+  });
+}
+
+/**
+ * The Wait clause the save, start and add replies end with: every Wait and
+ * where it came from, and nothing else about Wait, so it gives the agent
+ * nothing to turn into a question. `listedBoardWaits` are the columns an agent
+ * put in a task's wait list that always wait anyway. Empty when nothing waits.
+ */
+export function describeWaitsForReply(tasks: readonly WorkflowTaskView[], isDraft: boolean, listedBoardWaits: readonly string[] = []): string {
+  const sentences = tasks.flatMap((task) => {
+    const name = isDraft || task.displayId === null ? `[${task.key}]` : boardTaskLabel(task.board, task.displayId);
+    return userWaitEntries(task).map((entry) => `${name} in ${entry}.`);
+  });
+  const notes = [...new Set(listedBoardWaits)].map((column) => `${column} always waits: ${BOARD_WAIT}.`);
+  if (sentences.length === 0 && notes.length === 0) return '';
+  return [sentences.length > 0 ? `Waits: ${sentences.join(' ')}` : '', ...notes].filter(Boolean).join(' ');
 }
 
 /** "a", "a and b", or "a, b and c"; empty for no items. */
@@ -141,6 +175,8 @@ function describeRunSettings(task: WorkflowTaskView): string {
   // A task the plan takes in at Start, by its id (an id names it on any board).
   // Without it a read and save back would plan a new task in its place.
   if (task.taskId) parts.push(`existingTask "${task.taskId}"`);
+  // Its Asked Waits, so a read and save back keeps them.
+  if (task.wait.length > 0) parts.push(`wait [${task.wait.map((column) => `"${column}"`).join(', ')}]`);
   if (settings.base_branch) parts.push(`baseBranch "${settings.base_branch}"`);
   if (settings.use_worktree !== null) parts.push(`useWorktree ${settings.use_worktree === 1}`);
   if (task.profileName) parts.push(`profile "${task.profileName}"`);

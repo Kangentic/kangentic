@@ -912,6 +912,8 @@ const api: ElectronAPI = {
       ipcRenderer.invoke(IPC.WORKFLOW_ADD_CARD_BLOCKER, projectId, workflowId, blockedKey, cardProjectId, cardTaskId),
     setRoute: (projectId, workflowId, key, swimlaneIds) =>
       ipcRenderer.invoke(IPC.WORKFLOW_SET_ROUTE, projectId, workflowId, key, swimlaneIds),
+    setWait: (projectId, workflowId, key, swimlaneIds) =>
+      ipcRenderer.invoke(IPC.WORKFLOW_SET_WAIT, projectId, workflowId, key, swimlaneIds),
     setPositions: (projectId, workflowId, positions) =>
       ipcRenderer.invoke(IPC.WORKFLOW_SET_POSITIONS, projectId, workflowId, positions),
     agentOpen: (projectId, workflowId, cols, rows) => ipcRenderer.invoke(IPC.WORKFLOW_AGENT_OPEN, projectId, workflowId, cols, rows),

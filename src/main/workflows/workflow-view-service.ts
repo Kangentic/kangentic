@@ -54,11 +54,13 @@ import {
   runSettingsOf,
   safeLanes,
   setTaskRouteByIds,
+  setTaskWaitsByIds,
   stallReader,
   unlinkTasks,
   workflowTasks,
 } from './workflow-service';
 import { setTaskPlanApproval } from './workflow-task-plan-approval';
+import { askedWaits, boardWaitReader, type BoardWaitReader, refuseWaitIds, waitsOnRoute } from './workflow-wait';
 
 /**
  * The Workflows view's side of the workflow operations: a read model shaped
@@ -76,8 +78,8 @@ import { setTaskPlanApproval } from './workflow-task-plan-approval';
 // Reading
 // ---------------------------------------------------------------------------
 
-function plannedSteps(lanes: Swimlane[], planned: WorkflowDraftTask): WorkflowRouteStep[] {
-  return plannedRouteSteps(lanes, planned);
+function plannedSteps(readBoard: BoardWaitReader, projectId: string, lanes: Swimlane[], planned: WorkflowDraftTask): WorkflowRouteStep[] {
+  return plannedRouteSteps(lanes, planned, { asked: planned.wait_swimlane_ids, board: readBoard(projectId, lanes, planned) });
 }
 
 /** When the task last left each column, from its recorded moves. */
@@ -109,6 +111,8 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
     projectNames[projectId] ??= projectNameOf(context, projectId);
     if (!(projectId in ends)) ends[projectId] = boardEnds(safeLanes(projectId));
   };
+  // Each column's turn-end rows are read once for every card on its board.
+  const readBoard = boardWaitReader();
 
   if (workflow.state === 'draft') {
     const draft = workflow.draft ?? { tasks: [], links: [] };
@@ -125,7 +129,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
         displayId: null,
         place: 'planned',
         swimlaneId: null,
-        steps: plannedSteps(lanes, planned),
+        steps: plannedSteps(readBoard, projectId, lanes, planned),
         canvasX: planned.canvas_x,
         canvasY: planned.canvas_y,
         unnamedBlockerCount: 0,
@@ -164,7 +168,10 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
       displayId: task.display_id,
       place,
       swimlaneId: task.swimlane_id,
-      steps: routeSteps(lanes, task, place === 'todo' ? new Map() : leftAtByColumn(projectId, task.id)),
+      steps: routeSteps(lanes, task, place === 'todo' ? new Map() : leftAtByColumn(projectId, task.id), {
+        asked: task.wait_swimlane_ids,
+        board: readBoard(projectId, lanes, task),
+      }),
       canvasX: task.canvas_x,
       canvasY: task.canvas_y,
       unnamedBlockerCount: unnamedBlockers.get(task.id) ?? 0,
@@ -328,13 +335,14 @@ function requireCreated(context: IpcContext, homeProjectId: string, workflowId: 
 
 /** A task the view adds to a plan: the board's whole route, and no hand-placed spot yet. */
 function plannedTask(
-  fields: Omit<WorkflowDraftTask, 'route_start_swimlane_id' | 'route_last_swimlane_id' | 'skipped_swimlane_ids' | 'canvas_x' | 'canvas_y'>,
+  fields: Omit<WorkflowDraftTask, 'route_start_swimlane_id' | 'route_last_swimlane_id' | 'skipped_swimlane_ids' | 'wait_swimlane_ids' | 'canvas_x' | 'canvas_y'>,
 ): WorkflowDraftTask {
   return {
     ...fields,
     route_start_swimlane_id: null,
     route_last_swimlane_id: null,
     skipped_swimlane_ids: [],
+    wait_swimlane_ids: [],
     canvas_x: null,
     canvas_y: null,
   };
@@ -434,6 +442,8 @@ export function updatePlannedTask(context: IpcContext, homeProjectId: string, wo
         planned.route_start_swimlane_id = null;
         planned.route_last_swimlane_id = null;
         planned.skipped_swimlane_ids = [];
+        // Columns of the old board.
+        planned.wait_swimlane_ids = [];
         // Set against the old board's plan columns: it follows the new board's.
         planned.plan_approval = null;
         current = { ...current, base_branch: null, profile_id: null };
@@ -607,11 +617,14 @@ export function setViewRoute(context: IpcContext, homeProjectId: string, workflo
   if (workflow.state === 'draft') {
     editDraft(homeProjectId, workflowId, (draft) => {
       const planned = requirePlanned(draft, key);
-      const route = routeFromColumns(safeLanes(planned.project_id ?? homeProjectId), swimlaneIds);
+      const lanes = safeLanes(planned.project_id ?? homeProjectId);
+      const route = routeFromColumns(lanes, swimlaneIds);
       if (!route) throw new WorkflowRequestError(WORKFLOW_REFUSALS.routeEmpty);
       planned.route_start_swimlane_id = route.route_start_swimlane_id;
       planned.route_last_swimlane_id = route.route_last_swimlane_id;
       planned.skipped_swimlane_ids = route.skipped_swimlane_ids;
+      // Run off clears that column's Wait.
+      planned.wait_swimlane_ids = waitsOnRoute(lanes, route, planned.wait_swimlane_ids);
     });
     return;
   }
@@ -619,6 +632,32 @@ export function setViewRoute(context: IpcContext, homeProjectId: string, workflo
   const route = routeFromColumns(safeLanes(projectId), swimlaneIds);
   if (!route) throw new WorkflowRequestError(WORKFLOW_REFUSALS.routeEmpty);
   setTaskRouteByIds(context, homeProjectId, workflowId, { taskId: task.id, projectId, route });
+}
+
+/**
+ * The Wait checkboxes: the task's card stops for the user in exactly these
+ * columns once their agent is done (its Asked Waits). A column that always
+ * waits (a Board Wait) is not stored.
+ */
+export function setViewWait(context: IpcContext, homeProjectId: string, workflowId: string, key: string, swimlaneIds: string[]): void {
+  if (!Array.isArray(swimlaneIds) || swimlaneIds.some((id) => typeof id !== 'string')) {
+    throw new WorkflowRequestError('The columns to wait in must be a list of column ids.');
+  }
+  const workflow = requireWorkflow(homeProjectId, workflowId);
+  requireViewMayChange(workflow);
+  const waits = [...new Set(swimlaneIds)];
+  if (workflow.state === 'draft') {
+    editDraft(homeProjectId, workflowId, (draft) => {
+      const planned = requirePlanned(draft, key);
+      const projectId = planned.project_id ?? homeProjectId;
+      const lanes = safeLanes(projectId);
+      refuseWaitIds(lanes, planned, waits, `"${planned.title}"`, '');
+      planned.wait_swimlane_ids = askedWaits(projectId, lanes, planned, waits);
+    });
+    return;
+  }
+  const { projectId, task } = requireCreated(context, homeProjectId, workflowId, key);
+  setTaskWaitsByIds(context, homeProjectId, workflowId, { taskId: task.id, projectId, waits });
 }
 
 /** The task's Plan approval section: its own value, or null to follow its plan columns. */

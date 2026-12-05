@@ -735,6 +735,10 @@ msgstr "Impossible de modifier l'approbation du plan"
 msgid "Couldn't change the route"
 msgstr "Impossible de modifier la route"
 
+#: src/renderer/stores/workflow-store.ts
+msgid "Couldn't change where the task waits"
+msgstr ""
+
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
 msgid "Couldn't check account"

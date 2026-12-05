@@ -233,6 +233,25 @@ test.describe('Workflows canvas', () => {
     }
   });
 
+  // #1333: the board a task's route columns are on reads above its title, out
+  // of the Route heading, where the Run and Wait labels now sit.
+  test('once a task is on another board, the inspector names that board above the task\'s title', async () => {
+    const { browser, page } = await launch('acrossBoards');
+    try {
+      await page.locator('[data-testid="view-toggle-workflows"]').click();
+      await card(page, 'task-3').click();
+      const header = page.locator('[data-testid="workflow-inspector-title"]');
+      const boardLine = header.locator('[data-testid="workflow-route-board"]');
+      await expect(boardLine).toHaveText('workflows-mobile');
+      await expect(page.locator('[data-testid="workflow-route-board"]')).toHaveCount(1);
+      const boardBox = await boardLine.boundingBox();
+      const titleBox = await header.getByText('Budgets in board_summary').boundingBox();
+      expect(boardBox && titleBox && boardBox.y + boardBox.height <= titleBox.y + 1).toBe(true);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('a selected task\'s links: what feeds it, what it feeds, flowing, and every other link faded', async () => {
     // Sign-off B and 2: the board overlay's colors (a pending blocker's link a
     // brighter grey, a dependent's the accent), dashes flowing from blocker to

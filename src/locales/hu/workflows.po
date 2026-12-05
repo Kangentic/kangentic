@@ -463,6 +463,10 @@ msgid "Nothing planned yet"
 msgstr "Még nincs semmi tervezve"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "Off skips this column."
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Open on {otherBoardName}"
 msgstr "Megnyitás itt: {otherBoardName}"
@@ -629,6 +633,11 @@ msgid "Route step refused"
 msgstr "Útválasztási lépés elutasítva"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+msgctxt "workflow route column"
+msgid "Run"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Run order"
 msgstr "Futtatási sorrend"
@@ -783,6 +792,15 @@ msgstr "Teendő"
 msgid "View conversation"
 msgstr "Beszélgetés megtekintése"
 
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgctxt "workflow route column"
+msgid "Wait"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "Wait in {columnName}"
+msgstr ""
+
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
 msgid "Waiting for a free agent slot..."
@@ -792,6 +810,10 @@ msgstr "Várakozás szabad ügynökhelyre..."
 #, fuzzy
 msgid "Waiting for you"
 msgstr "Rád vár"
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "When its agent is done, the card waits for you."
+msgstr ""
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy

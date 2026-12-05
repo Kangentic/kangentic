@@ -103,6 +103,7 @@ export function WorkflowsView() {
   const setPositionsIn = useWorkflowStore((state) => state.setPositionsIn);
   const setLink = useWorkflowStore((state) => state.setLink);
   const setRoute = useWorkflowStore((state) => state.setRoute);
+  const setWait = useWorkflowStore((state) => state.setWait);
   const addTask = useWorkflowStore((state) => state.addTask);
   const updateTask = useWorkflowStore((state) => state.updateTask);
   const removeTask = useWorkflowStore((state) => state.removeTask);
@@ -355,6 +356,10 @@ export function WorkflowsView() {
     void setRoute(key, columns);
   }, [setRoute]);
 
+  const setWaitFromInspector = useCallback((key: string, columns: string[]) => {
+    void setWait(key, columns);
+  }, [setWait]);
+
   const sourceTaskLabel = useMemo(() => {
     const sourceId = selected?.workflow.source_task_id;
     if (!sourceId) return null;
@@ -480,6 +485,7 @@ export function WorkflowsView() {
             onOpenTask={openTask}
             onRequestRemove={(key) => setDialog({ kind: 'remove', key })}
             onSetRoute={setRouteFromInspector}
+            onSetWait={setWaitFromInspector}
             onSetLink={setLinkFromInspector}
             onRefuse={refuse}
             onSetTaskPlanApproval={(key, next) => { void setTaskPlanApproval(key, next); }}

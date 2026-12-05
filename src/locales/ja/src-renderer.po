@@ -735,6 +735,10 @@ msgstr "プラン承認を変更できませんでした"
 msgid "Couldn't change the route"
 msgstr "ルートを変更できませんでした"
 
+#: src/renderer/stores/workflow-store.ts
+msgid "Couldn't change where the task waits"
+msgstr ""
+
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
 msgid "Couldn't check account"

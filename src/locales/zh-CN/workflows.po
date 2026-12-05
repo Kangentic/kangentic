@@ -379,6 +379,10 @@ msgid "Nothing planned yet"
 msgstr "尚未规划任何任务"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "Off skips this column."
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Open on {otherBoardName}"
 msgstr "在 {otherBoardName} 上打开"
 
@@ -513,6 +517,11 @@ msgid "Route step refused"
 msgstr "无法更改路线步骤"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+msgctxt "workflow route column"
+msgid "Run"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Run order"
 msgstr "运行顺序"
 
@@ -637,6 +646,15 @@ msgstr "待办"
 msgid "View conversation"
 msgstr "查看对话"
 
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgctxt "workflow route column"
+msgid "Wait"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "Wait in {columnName}"
+msgstr ""
+
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Waiting for a free agent slot..."
 msgstr "正在等待空闲的智能体槽位..."
@@ -644,6 +662,10 @@ msgstr "正在等待空闲的智能体槽位..."
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Waiting for you"
 msgstr "等待你处理"
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "When its agent is done, the card waits for you."
+msgstr ""
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 msgid "Workflow"

@@ -21,7 +21,8 @@ const { runProjectMigrations } = await import('../../src/main/db/migrations/proj
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
-const { describeColumnsForPlanning, PERSON_GATE_LINE } = await import('../../src/main/workflows/workflow-agent-prompt');
+const { describeColumnsForPlanning } = await import('../../src/main/workflows/workflow-agent-prompt');
+const { PERSON_GATE_LINE } = await import('../../src/main/workflows/workflow-wait');
 
 import { openTestDatabase } from './helpers/test-database';
 
@@ -44,14 +45,14 @@ describe('{{columns}}', () => {
 
   it('names each column a task can visit, and no counts before any task has finished', () => {
     const lines = describeColumnsForPlanning('home').split('\n');
-    expect(lines[0]).toMatch(/^1\. Planning: An agent in plan mode, whose plan the user approves unless a task sets its own planApproval\.$/);
+    expect(lines[0]).toMatch(/^1\. Planning: An agent in plan mode, whose plan the user approves unless a task sets its own planApproval\. Wait: /);
     expect(lines.some((line) => line.includes('finished tasks'))).toBe(false);
   });
 
   it('says when Kangentic approves a plan column\'s plans', () => {
     new SwimlaneRepository(db).update({ id: lane('Planning'), plan_approval: 'automatic' });
     const lines = describeColumnsForPlanning('home').split('\n');
-    expect(lines[0]).toMatch(/^1\. Planning: An agent in plan mode, whose plan Kangentic approves unless a task sets its own planApproval\.$/);
+    expect(lines[0]).toMatch(/^1\. Planning: An agent in plan mode, whose plan Kangentic approves unless a task sets its own planApproval\. Wait: /);
   });
 
   it('counts how many of the last finished tasks went through each column', () => {
@@ -108,6 +109,44 @@ describe('{{columns}}', () => {
 
     it('says nothing of the kind on a column with no exit rows', () => {
       expect(describeColumnsForPlanning('home')).not.toContain(PERSON_GATE_LINE);
+    });
+
+    // #1333: the line the planning prompt's Wait rule reads, in its three shapes.
+    describe('its Wait clause', () => {
+      it('is on at a person\'s gate', () => {
+        setTurnEndRows('Code Review', [{ name: 'Back', finalLine: 'Verdict: Blocked', targetColumn: 'Executing' }]);
+        expect(lineOf('Code Review')).toContain('Wait: on.');
+      });
+
+      it('names the row that decides when a card leaves a column with a forward row', () => {
+        setTurnEndRows('Code Review', [
+          { name: 'Back', finalLine: 'Verdict: Blocked', targetColumn: 'Executing' },
+          { name: 'On to Testing', finalLine: 'Verdict: Ready', targetColumn: 'Testing' },
+        ]);
+        expect(lineOf('Code Review')).toContain('Wait: off unless the user asks. Its On to Testing automation decides when a card leaves.');
+      });
+
+      it('says no automation moves a card out of a column with no rows', () => {
+        expect(lineOf('Code Review')).toContain('Wait: off unless the user asks. No automation moves a card out of it.');
+      });
+
+      it('is left off every line when the board\'s automation rows cannot be read', () => {
+        setTurnEndRows('Code Review', [{ name: 'Back', finalLine: 'Verdict: Blocked', targetColumn: 'Executing' }]);
+        const readSpy = vi.spyOn(AutomationRepository.prototype, 'listForColumn').mockImplementation(() => {
+          throw new Error('automation read failed');
+        });
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+          const lines = describeColumnsForPlanning('home').split('\n');
+          // Every column is still listed, with no clause that would claim what the rows say.
+          expect(lines.length).toBeGreaterThan(1);
+          expect(lines.some((line) => line.includes('Wait:'))).toBe(false);
+          expect(lines.some((line) => line.includes(PERSON_GATE_LINE))).toBe(false);
+        } finally {
+          readSpy.mockRestore();
+          warnSpy.mockRestore();
+        }
+      });
     });
 
     it('ignores a disabled forward row, so an enabled send-back row still makes a gate', () => {

@@ -48,6 +48,13 @@ over MCP can pick a route that skips the columns its work does not need without 
 `kangentic_get_column_detail` call per column. A column with no description prints one line, as
 before.
 
+A column whose own turn-end rows make it a person's gate (a Board Wait, see
+[Workflow engine](../../architecture/workflows/workflow-engine.md)) prints
+`Only a person moves a card out of it.` on an indented line below its own, and its entry in
+`data` carries `personGate: true`. A workflow card always waits there, so any agent learns it from
+this survey, not only the workflow agent from its prompt. The handler reads it with
+`boardWaitColumnIds` on the board's order, since the survey has no route.
+
 ## kangentic_get_column_detail
 
 Get detailed column configuration: description, auto-spawn, permission mode, session track, plan approval, plan exit target, and visual settings.

@@ -96,9 +96,12 @@ function personGateCondition(column: Pick<Swimlane, 'name' | 'description'>, rou
 export function workflowStepCondition(
   column: Pick<Swimlane, 'name' | 'description'>,
   route: StepRoute,
-  options: { sendBackOnly?: boolean } = {},
+  options: { waits?: boolean } = {},
 ): string {
-  if (options.sendBackOnly) return personGateCondition(column, route);
+  // A person's gate by its rows, or the task's own Wait (`waitsAt`): the same
+  // predicate decides the verdict, so the wording never says "gate" while the
+  // verdict moves the card on. It holds at the last column too.
+  if (options.waits) return personGateCondition(column, route);
   if (route.isLast) {
     return `The ${column.name} step is the last on the task's route (${routeLine(route, column.name)}). The task is finished when `
       + 'the agent\'s final message reports its work as done, not as still under way (a progress note such as "running the tests '
@@ -195,14 +198,51 @@ export function columnExitRows(
   column: Swimlane,
   route: RouteFields | null,
 ): StepExitRow[] {
-  const facts = { autoSpawn: column.auto_spawn, role: column.role };
   const exitRows: StepExitRow[] = [];
   for (const row of turnEndRows) {
-    if (!hasFinalLine(row) || !automationMovesTask(row.type) || !canColumnRun(row.type, facts, 'turn_end').ok) continue;
-    const target = resolveMoveTarget(columns, column.id, automationMoveTargetName(row.type, row.config), route);
+    if (!hasFinalLine(row)) continue;
+    const target = turnEndMoveTarget(row, columns, column, route);
+    if (target === null) continue;
     exitRows.push({ finalLine: row.final_line, source: textMatchSourceOf(row), target: target.ok ? target.column : null });
   }
   return exitRows;
+}
+
+/**
+ * The names of a column's turn-end rows that move a task to a later column,
+ * Text match or not: the rows that decide when a card leaves, which the
+ * planner's Wait line names (`describeColumnsForPlanning`). Unlike
+ * `columnExitRows` it keeps a row with no Text match, since such a row still
+ * moves the card when its turn ends.
+ */
+export function forwardMoveRowNames(
+  turnEndRows: readonly ColumnAutomation[],
+  columns: readonly Swimlane[],
+  column: Swimlane,
+  route: RouteFields | null,
+): string[] {
+  const names: string[] = [];
+  for (const row of turnEndRows) {
+    const target = turnEndMoveTarget(row, columns, column, route);
+    if (target?.ok && isForwardOf(target.column, column)) names.push(row.name);
+  }
+  return names;
+}
+
+/**
+ * Where a turn-end row of `column` sends a task, resolved as the row's own move
+ * resolves it, or null for a row that moves nothing or cannot run in the
+ * column: the filter both readers of a column's moving rows share.
+ */
+function turnEndMoveTarget(
+  row: ColumnAutomation,
+  columns: readonly Swimlane[],
+  column: Swimlane,
+  route: RouteFields | null,
+): ReturnType<typeof resolveMoveTarget> | null {
+  if (!automationMovesTask(row.type)) return null;
+  if (!canColumnRun(row.type, { autoSpawn: column.auto_spawn, role: column.role }, 'turn_end').ok) return null;
+  return resolveMoveTarget(columns, column.id, automationMoveTargetName(row.type, row.config), route);
 }
 
 /** The rows, of either source, whose Text match can match some text. */
@@ -258,6 +298,13 @@ export function isSendBackOnly(column: Pick<Swimlane, 'position'>, exitRows: rea
  * - Null otherwise (no exit rows, or rows with no column): the check alone
  *   judges, as on a column whose forward exit is the step itself.
  *
+ * `waits` is the task's own Wait at this column (#1333): the card stops for the
+ * user once the column's agent is done. It turns every answer the step would
+ * have moved the card on, or nudged, into `stopsHere`: no exit rows, and no
+ * match in a column with a forward row. A forward row that matches still
+ * moves the card, since the column's own rule decides, and a send-back match
+ * and an empty reply are refused as above.
+ *
  * The reason is a fact, never the line to type: a reviewer nudged with "end on
  * Verdict: Ready" could type just that. A row whose Text match can match no
  * line is not an exit, since it never runs.
@@ -266,13 +313,15 @@ export function stepExitVerdict(
   column: Pick<Swimlane, 'name' | 'position'>,
   exitRows: readonly StepExitRow[],
   agentReply: string | null,
+  options: { waits?: boolean } = {},
 ): StepExitVerdict | null {
   const exits = agentExitRows(exitRows);
   const line = finalMatchLine(agentReply);
   if (exits.length === 0) {
     // Only rows on the user's message: a forward one is the person's way on,
-    // so the step never moves the task out and the card stops (#1078).
-    if (!hasUserForwardRow(column, exitRows)) return null;
+    // so the step never moves the task out and the card stops (#1078). A Wait
+    // stops it the same way on a column with no rows at all.
+    if (!options.waits && !hasUserForwardRow(column, exitRows)) return null;
     if (line === null) return { accepted: false, reason: 'the turn ended without a final message' };
     return { accepted: true, stopsHere: true };
   }
@@ -285,9 +334,9 @@ export function stepExitVerdict(
   if (line !== null && sendBack?.target) {
     return { accepted: false, reason: `the final line, "${shownFinalLine(line)}", sends the task back to ${sendBack.target.name}` };
   }
-  const sendBackOnly = isSendBackOnly(column, exitRows);
-  if (!sendBackOnly && !exits.some(isForward)) return null;
+  const stops = options.waits === true || isSendBackOnly(column, exitRows);
+  if (!stops && !exits.some(isForward)) return null;
   if (line === null) return { accepted: false, reason: 'the turn ended without a final message' };
-  if (sendBackOnly) return { accepted: true, stopsHere: true };
+  if (stops) return { accepted: true, stopsHere: true };
   return { accepted: false, reason: `the final line, "${shownFinalLine(line)}", is not one ${column.name} moves the task on from` };
 }

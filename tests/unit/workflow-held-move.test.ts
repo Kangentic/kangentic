@@ -270,6 +270,7 @@ describe('a held move across the turn-end runner and workflow recovery', () => {
       route_start_swimlane_id: null,
       route_last_swimlane_id: null,
       skipped_swimlane_ids: [],
+      wait_swimlane_ids: [],
       automations_disabled: 0,
     };
     nextLane = nextOnRoute(lanes, hoisted.task as never, workingLane.id)!;
@@ -551,6 +552,19 @@ describe('a held move across the turn-end runner and workflow recovery', () => {
         '/mock/project',
         expect.objectContaining({ fromTurnEndGroup: true }),
       );
+    });
+
+    // #1333: the line is read in code before the step check, so a Wait at this
+    // column does not hold it. Chosen: a branch with no change has no PR for a
+    // person to approve. The alternative, a Wait that holds this card too, would
+    // stop it before the no-change move.
+    it('moves the task to Done even from a column the task waits in', async () => {
+      hoisted.task = { ...hoisted.task, wait_swimlane_ids: [workingLane.id] };
+
+      await endTurn(41, NO_CHANGES_REPLY);
+
+      expect(hoisted.task.swimlane_id).toBe(doneLane.id);
+      expect(stepChecks()).toBe(0);
     });
 
     it('records the agent\'s reason in the run log', async () => {
