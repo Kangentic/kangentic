@@ -14,6 +14,7 @@
  */
 
 import fs from 'node:fs';
+import path from 'node:path';
 import { format } from 'node:util';
 import type Database from 'better-sqlite3';
 import { closeProjectDb, configureProjectDbAccess, getProjectDb, projectDbPath, setProjectDbInitializer, setWalAutoCheckpoint } from '../../db/database';
@@ -130,6 +131,7 @@ function initialize(message: InitMessage): void {
           ...errorShapeOf(error),
           loadCause: vecLoadCause(loadMessage),
           fileExists: fs.existsSync(vecLoadablePath),
+          dirExists: fs.existsSync(path.dirname(vecLoadablePath)),
         });
       }
     }

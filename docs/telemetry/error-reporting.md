@@ -1136,9 +1136,17 @@ in one Sentry org, one triage surface.
     message described the wrong file until the load dropped the extension's suffix
     (`withoutLibrarySuffix`): SQLite retries a failed load with the suffix appended and keeps the
     last error, so every failure read "module could not be found". On Windows, `not_found` with
-    `vec_file_exists: yes` usually means a DLL the extension links against is missing. The
-    fingerprint leaves the cause out, so the issue keeps grouping. Both are fixed words of the kind
-    Settings > Privacy already discloses ("a fixed failure code"), so that list did not change.
+    `vec_file_exists: yes` usually means a DLL the extension links against is missing. Two more
+    came after DESKTOP-4Q on 0.69.0 reported the file itself gone. `vec_dir_exists` (`yes`, `no`)
+    says whether the folder the path names was there, the platform package
+    (`sqlite-vec-windows-x64`), read by the worker. `first_run_after_update` (`yes`, `no`,
+    `unknown`) says whether this run is the first of its version, read in main from the usage
+    flags' `lastRunVersion` before `trackUpdateOutcome` overwrites it (`firstRunAfterUpdate` in
+    `src/main/analytics/usage.ts`). A first-ever run reads `yes` too, and `unknown` means the flags
+    never loaded or the check had not run. A missing folder, or a first run, points at the
+    installer. A folder with only the DLL gone on a later run points at something that removed it.
+    The fingerprint leaves all of these out, so the issue keeps grouping. All are fixed words of the
+    kind Settings > Privacy already discloses ("a fixed failure code"), so that list did not change.
     `vec_file_exists` says only whether Kangentic's own bundled extension file was at the path
     Kangentic resolved for it. It describes the install, not anything the user made or opened, so
     it is part of that failure code rather than a new data class.

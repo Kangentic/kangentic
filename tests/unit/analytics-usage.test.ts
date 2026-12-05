@@ -21,6 +21,7 @@ import {
   trackFeatureUsed,
   trackMilestone,
   trackUpdateOutcome,
+  firstRunAfterUpdate,
   bucketTaskCount,
   claimArtifactDomainReport,
   resetUsageAnalyticsForTests,
@@ -255,6 +256,35 @@ describe('trackUpdateOutcome', () => {
       fromVersion: '1.3.0',
       toVersion: '1.2.9',
     });
+  });
+});
+
+// DESKTOP-4Q's report says whether the run is the first of its version, so a file an installer
+// left out reads apart from one removed later. Red-green: read after the overwrite, every run
+// reads `no`.
+describe('firstRunAfterUpdate', () => {
+  it('reads unknown before trackUpdateOutcome runs', () => {
+    initUsageAnalytics(flagsPath);
+    expect(firstRunAfterUpdate()).toBe('unknown');
+  });
+
+  it('reads yes on a first-ever run and on the first run of a new version, and no on a repeat', async () => {
+    initUsageAnalytics(flagsPath);
+    trackUpdateOutcome('1.2.3');
+    expect(firstRunAfterUpdate()).toBe('yes');
+    await flushWrites(lastRunVersionIs('1.2.3'));
+
+    resetUsageAnalyticsForTests();
+    initUsageAnalytics(flagsPath);
+    trackUpdateOutcome('1.2.3');
+    expect(firstRunAfterUpdate()).toBe('no');
+
+    resetUsageAnalyticsForTests();
+    initUsageAnalytics(flagsPath);
+    trackUpdateOutcome('1.3.0');
+    expect(firstRunAfterUpdate()).toBe('yes');
+    // A second call in the same run, after the overwrite, keeps what the run started as.
+    expect(firstRunAfterUpdate()).toBe('yes');
   });
 });
 

@@ -231,6 +231,9 @@ function isVersionDowngrade(fromVersion: string, toVersion: string): boolean {
   return false;
 }
 
+export type FirstRunAfterUpdate = 'yes' | 'no' | 'unknown';
+let firstRunOfVersion: FirstRunAfterUpdate = 'unknown';
+
 /**
  * Detect an applied update (or rollback) by comparing this run's version with
  * the persisted previous run's. Fired once per launch from index.ts. A failed
@@ -240,6 +243,9 @@ function isVersionDowngrade(fromVersion: string, toVersion: string): boolean {
 export function trackUpdateOutcome(currentVersion: string): void {
   if (!usageFlags) return;
   const previousVersion = usageFlags.lastRunVersion;
+  // Read before the overwrite below. A first-ever run reads `yes` too: the
+  // first run of this version, after an update or a fresh install alike.
+  firstRunOfVersion = previousVersion === currentVersion ? 'no' : 'yes';
   if (previousVersion === currentVersion) return;
   if (previousVersion) {
     trackEvent('update_outcome', {
@@ -250,6 +256,15 @@ export function trackUpdateOutcome(currentVersion: string): void {
   }
   usageFlags.lastRunVersion = currentVersion;
   persistUsageFlags();
+}
+
+/**
+ * Whether this run is the first of its version, for a report that may say
+ * whether an installer left a file out (Sentry DESKTOP-4Q). `unknown` when the
+ * flags never loaded or `trackUpdateOutcome` has not run yet.
+ */
+export function firstRunAfterUpdate(): FirstRunAfterUpdate {
+  return firstRunOfVersion;
 }
 
 /** Settles once every flag write queued so far has landed (or failed). Tests
@@ -265,4 +280,5 @@ export function resetUsageAnalyticsForTests(): void {
   usageFlags = null;
   usageFlagsPath = null;
   featureUsedDay.clear();
+  firstRunOfVersion = 'unknown';
 }

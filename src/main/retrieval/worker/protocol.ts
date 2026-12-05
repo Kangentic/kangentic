@@ -92,6 +92,9 @@ export interface HandledErrorMessage {
   loadCause?: VecLoadCause;
   /** Whether the extension's file was at the path main resolved. */
   fileExists?: boolean;
+  /** Whether the folder that path names was there: the platform package
+   *  (`sqlite-vec-windows-x64`), so a missing folder reads apart from a lone missing file. */
+  dirExists?: boolean;
 }
 
 /** Something main should react to that the worker noticed on its own. */

@@ -10,10 +10,17 @@ import path from 'node:path';
  * line-count-client.test.ts.
  */
 
-const { mockFork, mockSendHandledFailure, mockReportHandledError } = vi.hoisted(() => ({
+const { mockFork, mockSendHandledFailure, mockReportHandledError, firstRunOfVersion } = vi.hoisted(() => ({
   mockFork: vi.fn(),
   mockSendHandledFailure: vi.fn(),
   mockReportHandledError: vi.fn(),
+  // What main's usage flags say about this run, read into the sqlite_vec_load report.
+  firstRunOfVersion: { value: 'unknown' as 'yes' | 'no' | 'unknown' },
+}));
+
+vi.mock('../../src/main/analytics/usage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/analytics/usage')>()),
+  firstRunAfterUpdate: () => firstRunOfVersion.value,
 }));
 
 vi.mock('electron', () => ({
@@ -364,7 +371,7 @@ describe('RetrievalClient', () => {
     expect(source).toBe('retrieval_worker');
     expect(error).toMatchObject({ name: 'Error', code: 'ERR_DLOPEN_FAILED', message: 'The retrieval worker reported sqlite_vec_load' });
     // DESKTOP-4Q: the loader's reason and whether the file was there, as fixed words.
-    expect(tags).toEqual({ code: 'sqlite_vec_load', load_cause: 'not_found', vec_file_exists: 'yes' });
+    expect(tags).toEqual({ code: 'sqlite_vec_load', load_cause: 'not_found', vec_file_exists: 'yes', first_run_after_update: 'unknown' });
     expect(contexts).toEqual({});
     expect(fingerprint).toEqual(['retrieval-worker', 'sqlite_vec_load', 'ERR_DLOPEN_FAILED']);
     // The worker's own message never crosses the wire, so none of its path or words reach the report.
@@ -389,19 +396,34 @@ describe('RetrievalClient', () => {
       return { tags: mockSendHandledFailure.mock.calls[0][2], sentReport: JSON.stringify(mockSendHandledFailure.mock.calls[0]) };
     }
 
-    it('says vec_file_exists no when the file was missing', async () => {
-      const { tags } = await reportedTags({ loadCause: 'not_found', fileExists: false });
-      expect(tags).toEqual({ code: 'sqlite_vec_load', load_cause: 'not_found', vec_file_exists: 'no' });
+    afterEach(() => {
+      firstRunOfVersion.value = 'unknown';
     });
 
-    it('carries only the code when the message has neither a cause nor a file flag', async () => {
+    it('says vec_file_exists no when the file was missing', async () => {
+      const { tags } = await reportedTags({ loadCause: 'not_found', fileExists: false });
+      expect(tags).toEqual({ code: 'sqlite_vec_load', load_cause: 'not_found', vec_file_exists: 'no', first_run_after_update: 'unknown' });
+    });
+
+    // DESKTOP-4Q on 0.69.0: `vec0.dll` missing with the loader saying not_found. Whether its
+    // folder is gone too, and whether an installer just ran, say installer from removal.
+    it.each([
+      { label: 'a missing folder on the first run of a version', dirExists: false, firstRun: 'yes' as const, expected: { vec_dir_exists: 'no', first_run_after_update: 'yes' } },
+      { label: 'a lone missing file on a later run', dirExists: true, firstRun: 'no' as const, expected: { vec_dir_exists: 'yes', first_run_after_update: 'no' } },
+    ])('says whether the folder was there and whether this run is the first of its version, for $label', async ({ dirExists, firstRun, expected }) => {
+      firstRunOfVersion.value = firstRun;
+      const { tags } = await reportedTags({ loadCause: 'not_found', fileExists: false, dirExists });
+      expect(tags).toEqual({ code: 'sqlite_vec_load', load_cause: 'not_found', vec_file_exists: 'no', ...expected });
+    });
+
+    it('carries only the code and the run when the message has neither a cause nor a file flag', async () => {
       const { tags } = await reportedTags({});
-      expect(tags).toEqual({ code: 'sqlite_vec_load' });
+      expect(tags).toEqual({ code: 'sqlite_vec_load', first_run_after_update: 'unknown' });
     });
 
     it('sends a cause outside the six as other, and none of its text', async () => {
       const { tags, sentReport } = await reportedTags({ loadCause: 'secret detail at C:\\Users\\dev\\vec0.dll' });
-      expect(tags).toEqual({ code: 'sqlite_vec_load', load_cause: 'other' });
+      expect(tags).toEqual({ code: 'sqlite_vec_load', load_cause: 'other', first_run_after_update: 'unknown' });
       expect(sentReport).not.toContain('secret detail');
       expect(sentReport).not.toContain('Users');
     });
