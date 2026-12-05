@@ -35,6 +35,31 @@ describe('boardEnds', () => {
   });
 });
 
+describe('step Wait marker (#1333)', () => {
+  const waitOf = (steps: ReturnType<typeof routeSteps>, id: string) => steps.find((entry) => entry.swimlaneId === id)?.wait;
+
+  it('reports board when a column is both a Board Wait and an Asked Wait (board beats asked)', () => {
+    const waits = { asked: ['Executing'], board: new Set(['Executing']) };
+    expect(waitOf(routeSteps(LANES, at('Executing'), new Map(), waits), 'Executing')).toBe('board');
+    expect(waitOf(plannedRouteSteps(LANES, ROUTE, waits), 'Executing')).toBe('board');
+  });
+
+  it('reports asked for an Asked Wait alone, and null for a column in neither set', () => {
+    const waits = { asked: ['Testing'], board: new Set<string>() };
+    const steps = routeSteps(LANES, at('Executing'), new Map(), waits);
+    expect(waitOf(steps, 'Testing')).toBe('asked');
+    expect(waitOf(steps, 'Merge')).toBeNull();
+  });
+
+  it('reports null for a skipped step even when its column is in either set', () => {
+    const waits = { asked: ['Planning'], board: new Set(['Planning'])};
+    expect(waitOf(routeSteps(LANES, at('Executing'), new Map(), waits), 'Planning')).toBeNull();
+    expect(waitOf(plannedRouteSteps(LANES, ROUTE, waits), 'Planning')).toBeNull();
+    // Control: the skipped column is a candidate step and it is skipped.
+    expect(routeSteps(LANES, at('Executing')).find((entry) => entry.swimlaneId === 'Planning')?.state).toBe('skipped');
+  });
+});
+
 describe('trackStops', () => {
   it('draws a planned task at To Do, its route ahead, Done last, and no skipped column', () => {
     expect(shape(trackStops(plannedRouteSteps(LANES, ROUTE), ENDS, 'planned'))).toEqual([

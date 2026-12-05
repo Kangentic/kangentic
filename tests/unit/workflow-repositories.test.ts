@@ -449,6 +449,21 @@ describe('workflow tables', () => {
     expect(workflows.getById(workflow.id)!.draft!.tasks.map((task) => task.plan_approval)).toEqual(['manual', null, null]);
   });
 
+  it('reads a planned task\'s Asked Waits defensively: a draft from before Wait reads none, and a non-string entry is dropped', () => {
+    const { database, workflows } = freshDatabase();
+    const workflow = workflows.create({ title: 'Usage budgets' });
+    database.prepare('UPDATE workflows SET draft_json = ? WHERE id = ?').run(JSON.stringify({
+      tasks: [
+        { key: 'old', title: 'Saved before Wait' },
+        { key: 'mixed', title: 'Mixed', wait_swimlane_ids: ['a', 3, null] },
+        { key: 'bad', title: 'Not a list', wait_swimlane_ids: 'a' },
+      ],
+      links: [],
+    }), workflow.id);
+
+    expect(workflows.getById(workflow.id)!.draft!.tasks.map((task) => task.wait_swimlane_ids)).toEqual([[], ['a'], []]);
+  });
+
   describe('the workflow agent\'s PTY grid', () => {
     const columnsOf = (database: ReturnType<typeof freshDatabase>['database']) =>
       database.pragma('table_info(workflows)') as Array<{ name: string; type: string; notnull: number }>;
