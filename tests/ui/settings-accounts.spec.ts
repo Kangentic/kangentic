@@ -114,9 +114,12 @@ test.describe('Settings > Accounts', () => {
         await expect(noFiveHour.getByTestId('account-usage-not-started')).toHaveCount(0);
       });
 
-      await test.step('the agent own login has no Remove', async () => {
-        // The first seeded account is the agent's own login (`default`), signed in.
-        await expect(page.getByTestId('account-row-account-1').getByTestId('account-menu')).toHaveCount(0);
+      await test.step('the agent own login has Remove while other accounts are listed', async () => {
+        // The first seeded account is the agent's own login (`default`), signed in (task #1347).
+        await page.getByTestId('account-row-account-1').getByTestId('account-menu').click();
+        await expect(page.getByRole('menu').getByRole('button')).toHaveText(['Remove']);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('menu').getByRole('button')).toHaveCount(0);
       });
 
       await test.step('the Order row shows its description inline, with no info tip', async () => {
@@ -321,8 +324,8 @@ test.describe('Settings > Accounts', () => {
   });
 
   // A login replaced in its home (a /login in a session) reads as signed out: the row keeps its
-  // email, says Not signed in, draws no usage, and a folder row offers Sign in.
-  test('a replaced account reads as signed out: its label, no usage, and Sign in on a folder row only', async () => {
+  // email, says Not signed in, draws no usage, and offers Sign in (the own login too, task #1347).
+  test('a replaced account reads as signed out: its label, no usage, and Sign in on every row', async () => {
     const replacedUsage = [fiveHour(30, 2 * HOUR), sevenDay(40, 2 * DAY)];
     const { browser, page } = await launchPage({
       beforeLoad: seedAccounts([{
@@ -344,10 +347,13 @@ test.describe('Settings > Accounts', () => {
         }
       });
 
-      await test.step('the folder row offers Sign in, the agent own home row has no menu', async () => {
-        await expect(page.getByTestId('account-row-account-1').getByTestId('account-menu')).toHaveCount(0);
-        await page.getByTestId('account-row-account-2').getByTestId('account-menu').click();
-        await expect(page.getByTestId('account-sign-in')).toBeVisible();
+      await test.step('the folder row and the agent own home row each offer Sign in over Remove', async () => {
+        for (const id of ['account-1', 'account-2']) {
+          await page.getByTestId(`account-row-${id}`).getByTestId('account-menu').click();
+          await expect(page.getByRole('menu').getByRole('button')).toHaveText(['Sign in', 'Remove']);
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('menu').getByRole('button')).toHaveCount(0);
+        }
       });
     } finally {
       await browser.close();
@@ -597,12 +603,23 @@ test.describe('Settings > Accounts', () => {
       await page.getByTestId('account-row-account-2').getByTestId('account-menu').click();
       await page.getByTestId('account-remove').click();
       const confirm = page.getByTestId('account-remove-confirm');
-      await expect(confirm).toContainText('Remove two@example.com?');
+      await expect(confirm).toContainText('Remove account?');
+      await expect(confirm).toContainText('two@example.com will be removed from the account list.');
+      await expect(confirm).not.toContainText('new sessions');
       expect(await accountCalls(page, 'remove')).toHaveLength(0);
 
       await page.getByTestId('account-remove-confirm-confirm').click();
       await expect(page.getByTestId('account-row-account-2')).toHaveCount(0);
       await expect(page.getByTestId('account-row-account-1')).toBeVisible();
+
+      // Task #1347: the own login takes the same confirm, and Remove asks main to take it off.
+      await page.getByTestId('account-row-account-1').getByTestId('account-menu').click();
+      await page.getByTestId('account-remove').click();
+      await expect(confirm).toContainText('one@example.com will be removed from the account list.');
+      await page.getByTestId('account-remove-confirm-confirm').click();
+      await expect.poll(async () => (await accountCalls(page, 'remove')).map((call) => call.args), { timeout: 3000 })
+        .toEqual([['account-2'], ['account-1']]);
+      await expect(page.getByTestId('account-row-account-1')).toHaveCount(0);
     } finally {
       await browser.close();
     }

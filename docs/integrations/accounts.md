@@ -39,7 +39,7 @@ the login they already have, and a spawn sets no extra variable.
 
 | Kind | What it is | What a spawn sets |
 |---|---|---|
-| `default` | The agent's own home (`~/.claude`), account #1. Kangentic never moves, renames or overwrites what is in it, and it cannot be removed. | Nothing. |
+| `default` | The agent's own home (`~/.claude`), account #1. Kangentic never moves, renames or overwrites what is in it. Remove hides its row instead of deleting it ("Removing the own login" below). | Nothing. |
 | `folder` | A folder of Kangentic's, `<configDir>/accounts/<agent>/<n>`, holding only that account's login. | The CLI's home variable (`CLAUDE_CONFIG_DIR`), or for Grok the variable naming its login file. |
 | `key-file` | An API key in a file the user owns. Kangentic stores the path and the variable names, never a key. | The file's keys the agent reads. |
 
@@ -54,6 +54,8 @@ sentence. While `refused_at` is set, a row whose stored status is `ok` reads `no
 `picked_at` (task #1279) is the UTC time Switch to picked the account under Automatic order, set on at
 most one row per agent (see "Order"). The repository reads it through its own query
 (`pickedFor`), and it is not a field of `AgentAccount`.
+`hidden_at` (task #1347) is the UTC time the user removed the agent's own login, set only on a
+`default` row (`AgentAccount.hiddenAt`, see "Removing the own login").
 The two settings are global, under `agent.accounts`: `orderMode` (`automatic` or `manual`) and
 `autoSwitchAtLimit`.
 
@@ -411,7 +413,7 @@ A drag sets Manual, which keeps the saved order. Switch to leaves the order mode
 (`picked_at`) and leaves the saved positions alone, so a later Manual order is still the user's
 own. `ordered()` puts the pick first while it has room, so the follower, the spawn chooser, the
 continuation, background runs and the tab's Active row all keep it. Once it has none (at its limit,
-refused, signed out or removed) `ordered()` drops the pick rather than skip it, so the account does
+refused, signed out, or hidden as a removed own login) `ordered()` drops the pick rather than skip it, so the account does
 not jump back to the top when its window resets: Automatic order resumes. The pick is kept across a
 restart, and a drag, another Switch to and a save that sets Order to Manual drop it. Manual holds
 no pick, so a trip through Manual and back to Automatic sorts afresh. A drag on an agent that
@@ -585,7 +587,41 @@ stores. The per-task switch's own message still names the account it was asked f
 `removed_agent_accounts` (global database) in the same transaction. A task's artifact links store
 the account id they were published from (`TaskArtifact.account_id`, [artifacts](artifacts.md)), and
 the login can still open them after its row is gone, so the artifacts menu keeps naming it. The
-list Settings > Accounts receives carries the names as `AgentAccountsList.removedNames`.
+list Settings > Accounts receives carries the names as `AgentAccountsList.removedNames`. A hidden
+own login keeps its name there the same way (`hide`), and drops it when it is listed again (`reveal`).
+
+### Removing the own login
+
+The agent's own login (`default`) is the CLI's own home and what a spawn falls back on, so Remove
+never deletes its row (task #1347). `AccountService.remove` sets `hidden_at` (a UTC time, global
+database) instead, and only while another account is listed; with none it returns false. Nothing
+in `~/.claude` changes, and the login stays signed in for the user's own terminal.
+
+A hidden row is left out of `ordered()`, so the tab, the order follower, the continuation, Switch
+to and `kangentic_switch_account` never offer it, and `switchTo` refuses its id. A spawn takes a
+listed account, and runs on the own login only when none can be prepared, as before. A resume of
+a conversation that stays on its account (`conversationsStayOnAccount`) still finds the hidden row
+that wrote it. A session already running on the hidden row still moves at its limit: the
+continuation and the switch tool look its account up by id (`accountById`), and a session on it
+is not counted against the accounts it can move to. The row gets no check turn (`checkPlan`
+answers from its mark), no usage read and no read before ranking. Each scheduled pass runs only
+the cheap home check on it (`checkHomeIdentity`, no CLI run unless the home's record names another
+login), first, ahead of the refused branch. The login watch and the home check still count the
+hidden row, so the home stays watched.
+
+It is listed again, with no UI of its own, when:
+
+- its home takes a login no row lists (`applyIdentity`'s `to-new` or `merged`, or any read whose
+  login differs from the stored one). The removed login is kept on no row: `to-new` adds no
+  set-aside row, and in `merged` the set-aside row that named the new login is left with no login.
+- another row's home takes its login (`already-listed` or `to-listed` naming the hidden row). That
+  home's sessions now run as the hidden row, so it is listed again.
+- Add account signs in its login. The duplicate check lists the hidden row again and removes the
+  new one, and the dialog names it.
+- it is the agent's only account again (`revealOwnLoginWhenAlone`): after a Remove of another
+  row, or a sign-in that did not finish and removed the row Add account made.
+
+When the hidden row's own home takes a login another row lists, it stays hidden (`to-listed`).
 
 ## Usage
 
@@ -815,8 +851,8 @@ An Add account that signs in a set-aside row's login hands that row the new fold
 running in its old folder keep following the login that folder holds. For the agent's
 own home, which cannot move, the new folder keeps the login and the home's row stays set aside with
 no email. The tab offers
-Sign in on a signed-out or set-aside folder row. The agent's own home has no menu item for it yet:
-the backend runs its sign-in, and the item waits for its design.
+Sign in on a signed-out or set-aside folder row, and on the agent's own row while it reads Not
+signed in (task #1347), except where the CLI runs in WSL (`unsupportedTarget`).
 
 **An agent switches with a tool, not `/login`.** `kangentic_switch_account` restarts the calling
 task's own session on a listed account once its turn ends. Its description, which every agent with
@@ -1026,6 +1062,15 @@ reached" label takes that slot, drawn like Active in the row's neutral tone with
 since the red bar already says why. Its tip names when the account frees, and it has no tip when no reset time is known. It is the one slot that
 grows to fit its words, ending on the same right edge as Active and Switch to. The rest of the row
 mutes, whichever window is full, while the label and the menu stay at full strength.
+
+Each row's menu sits after its action slot. A folder row offers Sign in while it reads Not signed in,
+then Remove, in every state. The own row (task #1347) offers Sign in on the same terms where
+Kangentic can run its CLI's sign-in (a folder agent not in WSL), and Remove only while
+`isOwnLoginRemovable` holds: another account is listed, and the agent keeps its own card without
+the row. An agent that reports no usage would otherwise drop to a More agents line, which
+draws no rows. A one-account card's signed-in own row has no menu. Remove asks first, with one
+confirm for every row: "Remove account?" over "<name> will be removed from the account list.", or
+"This account" for an own login whose email is not read yet.
 
 While it waits, the tab never goes blank (task #1202). An empty, unchecked list draws one skeleton
 card: its icon and name are still bars (`SettingsCard`'s `placeholder`), the header has an empty

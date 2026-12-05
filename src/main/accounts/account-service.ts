@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentAdapter } from '../agent/agent-adapter';
-import type { AgentAccount, AgentAccountStatus, AgentAccountsCard, AgentAccountsConfig, AgentAccountsList, ListedAgent } from '../../shared/agent-accounts';
+import { isHiddenAccount, type AgentAccount, type AgentAccountStatus, type AgentAccountsCard, type AgentAccountsConfig, type AgentAccountsList, type ListedAgent } from '../../shared/agent-accounts';
 import type { RateLimitWindow, ResumeAccountMatch } from '../../shared/types';
 import type { AgentAccountRepository } from '../db/repositories/agent-account-repository';
 import { accountsRootOf, provisionAccountFolder, type AccountFolderProblemCode } from './account-folder';
@@ -329,9 +329,10 @@ export class AccountService {
    * follower, the spawn chooser, the continuation and the tab's Active row all keep the pick. Once
    * it has none (at its limit, refused, signed out or gone) the pick is dropped, not skipped, so
    * the account does not jump back to the top when its window resets: Automatic order resumes.
+   * The agent's own login the user removed (task #1347) is not among them.
    */
   ordered(agent: string): AgentAccount[] {
-    const accounts = this.dependencies.repository.listForAgent(agent);
+    const accounts = this.listedFor(agent);
     const mode = this.dependencies.readConfig().orderMode;
     if (mode !== 'automatic' || !this.followsOrderMode(agent)) return accounts;
     const nowSeconds = this.nowSeconds();
@@ -346,6 +347,33 @@ export class AccountService {
       return sorted;
     }
     return [picked, ...sorted.filter((account) => account.id !== pickedId)];
+  }
+
+  /** The agent's rows in position order, less its own login when the user removed it (task #1347). */
+  private listedFor(agent: string): AgentAccount[] {
+    return this.dependencies.repository.listForAgent(agent).filter((account) => !isHiddenAccount(account));
+  }
+
+  /** The agent's own login (`default`) row, listed or removed (task #1347). */
+  private ownLoginRow(agent: string): AgentAccount | undefined {
+    return this.dependencies.repository.listForAgent(agent).find((account) => account.kind === 'default');
+  }
+
+  /** Lists a removed own login again (task #1347). Nothing for a row that is listed. */
+  private revealIfHidden(account: AgentAccount, why: string): void {
+    if (!isHiddenAccount(account)) return;
+    this.dependencies.repository.reveal(account.id);
+    console.info(`[ACCOUNTS] The removed own login of ${account.agent} ${why}; it is listed again`);
+  }
+
+  /**
+   * Lists the agent's own login again once nothing else is listed (task #1347): it is then what the
+   * agent runs on, and a card with no row would leave the user nothing to sign in with.
+   */
+  private revealOwnLoginWhenAlone(agent: string): void {
+    if (this.listedFor(agent).length > 0) return;
+    const own = this.ownLoginRow(agent);
+    if (own) this.revealIfHidden(own, 'is its only account again');
   }
 
   /** Where Kangentic keeps a new folder account for `agent`. */
@@ -383,8 +411,7 @@ export class AccountService {
   ensureDefaultAccount(agent: string): AgentAccount | null {
     const adapter = this.dependencies.getAdapter(agent);
     if (!adapter?.accounts) return null;
-    const existing = this.dependencies.repository.listForAgent(agent).find((account) => account.kind === 'default');
-    return existing ?? this.dependencies.repository.insert({ agent, kind: 'default' });
+    return this.ownLoginRow(agent) ?? this.dependencies.repository.insert({ agent, kind: 'default' });
   }
 
   /**
@@ -512,6 +539,9 @@ export class AccountService {
   private async runPlanCheck(accountId: string): Promise<'answered' | 'refused'> {
     const account = this.dependencies.repository.getById(accountId);
     if (!account) return 'refused';
+    // The own login the user removed (task #1347) runs no check turn: a passing one would not list
+    // it again, and the turn would spend the user's plan on a login they took off the list.
+    if (isHiddenAccount(account)) return account.refusedAt ? 'refused' : 'answered';
     const support = this.dependencies.getAdapter(account.agent)?.accounts;
     const cliPath = support?.kind === 'folder' && support.checkPlan && account.kind !== 'key-file'
       ? await this.dependencies.resolveCliPath?.(account.agent)
@@ -909,13 +939,26 @@ export class AccountService {
     const takeFound = (rowId: string): void => {
       repository.updateIdentity(rowId, { email: found.email, orgId: found.orgId, plan: identity.plan, status });
     };
+    // The own login the user removed (task #1347) stays hidden while its home holds that login, or
+    // a login another row lists. When a login no row names lands in its home (`first-read` or
+    // `unchanged` with a new login, `merged`, `to-new`), it is listed again with that login. When
+    // another row's home takes the removed login (`already-listed` or `to-listed` naming the hidden
+    // row), it is listed again too: that home's sessions now run as it.
+    const newLogin = 'took another login';
+    const loginSignedInElsewhere = (listedId: string): void => {
+      const listed = repository.getById(listedId);
+      if (listed) this.revealIfHidden(listed, 'was signed in to another account\'s home');
+    };
     switch (decision.kind) {
       case 'unchanged':
       case 'first-read': {
         this.noteOwnLoginRead(account);
         this.noteStatusDrop(account, status);
         // A one-account agent's home took another login (`first-read`): a refusal was the old one's.
-        if (account.email && !sameLogin(loginOf(account), found)) repository.clearRefusal(account.id);
+        if (account.email && !sameLogin(loginOf(account), found)) {
+          repository.clearRefusal(account.id);
+          this.revealIfHidden(account, newLogin);
+        }
         // The email as the CLI spells it now, and an org id a row from before them did not have.
         repository.updateIdentity(account.id, { email: found.email, orgId: found.orgId ?? account.orgId, plan: identity.plan, status });
         // A row set aside whose login is back in its home: its sessions run as it again.
@@ -929,6 +972,7 @@ export class AccountService {
       case 'already-listed':
         this.setAside(account, NO_LOGIN);
         this.noteIdentityChanged(account, 'already-listed');
+        loginSignedInElsewhere(decision.listedId);
         this.repointSessions(account.id, decision.listedId);
         return;
       case 'to-listed': {
@@ -936,6 +980,7 @@ export class AccountService {
         // row's, and the sessions in this home run as that row.
         repository.updateStatus(account.id, 'replaced');
         repository.clearUsage(account.id);
+        loginSignedInElsewhere(decision.listedId);
         // Re-pointed before the report, so it says how many live sessions followed the login.
         const moved = this.repointSessions(account.id, decision.listedId);
         this.noteIdentityChanged(account, 'to-listed', await this.identityChangeFacts(account, found, moved, decision.listedId));
@@ -947,7 +992,9 @@ export class AccountService {
         repository.clearUsage(account.id);
         // The refusal was the old login's; this one has not been refused (task #1278).
         repository.clearRefusal(account.id);
-        this.setAside({ id: decision.replacedId, plan: account.plan }, loginOf(account));
+        // A removed own login is kept on no row (task #1347): the set-aside row takes no login.
+        this.setAside({ id: decision.replacedId, plan: account.plan }, isHiddenAccount(account) ? NO_LOGIN : loginOf(account));
+        this.revealIfHidden(account, newLogin);
         const moved = this.repointSessions(account.id, account.id);
         // The set-aside row is read after `setAside`, which rewrites its login and status, never
         // its kind or folder.
@@ -960,7 +1007,9 @@ export class AccountService {
         // The refusal was the old login's; this one has not been refused (task #1278). The row that
         // keeps the old login starts unmarked too: it is set aside, and a refused turn marks it again.
         repository.clearRefusal(account.id);
-        await this.keepReplacedLogin(account);
+        // A removed own login is not kept on a row of its own: the user took it off the list.
+        if (isHiddenAccount(account)) this.revealIfHidden(account, newLogin);
+        else await this.keepReplacedLogin(account);
         const moved = this.repointSessions(account.id, account.id);
         this.noteIdentityChanged(account, 'to-new', await this.identityChangeFacts(account, found, moved, null));
         return;
@@ -1241,6 +1290,8 @@ export class AccountService {
   async refreshUsage(accountId: string): Promise<boolean> {
     const account = this.dependencies.repository.getById(accountId);
     if (!account || account.kind === 'key-file') return false;
+    // The own login the user removed (task #1347) has no row to show a reading on.
+    if (isHiddenAccount(account)) return false;
     // A `replaced` row's home holds another login, whose usage is not this row's. A login the CLI
     // says has no subscription (an API key) has no plan windows to read.
     if (account.status === 'signed-out' || account.status === 'not-found' || account.status === 'replaced' || account.status === 'no-subscription') {
@@ -1315,7 +1366,7 @@ export class AccountService {
     if (!readStaleAccounts || !this.followsOrderMode(agent)) return;
     const support = this.dependencies.getAdapter(agent)?.accounts;
     if (support?.kind !== 'folder' || !support.readIdleUsage) return;
-    const accounts = this.dependencies.repository.listForAgent(agent);
+    const accounts = this.listedFor(agent);
     if (accounts.length < 2) return;
     await readStaleAccounts(accounts);
   }
@@ -1400,6 +1451,8 @@ export class AccountService {
     if (read === 'skipped' || read === 'no-answer') return { account: repository.getById(before.id), duplicateOf: null };
     if (!read.identity.signedIn) {
       repository.delete(before.id);
+      // A row removed while this sign-in ran may have left only the own login the user removed.
+      this.revealOwnLoginWhenAlone(before.agent);
       this.changed();
       return { account: null, duplicateOf: null };
     }
@@ -1432,10 +1485,12 @@ export class AccountService {
       return { account: repository.getById(before.id), duplicateOf: null };
     }
     if (duplicateOf) {
-      // Already listed: nothing is added, and the dialog names the existing row.
+      // Already listed: nothing is added, and the dialog names the existing row. The own login the
+      // user removed (task #1347) is listed again instead: signing in to it is asking for it back.
       repository.delete(before.id);
+      this.revealIfHidden(duplicateOf, 'was signed in through Add account');
       this.changed();
-      return { account: null, duplicateOf };
+      return { account: null, duplicateOf: repository.getById(duplicateOf.id) ?? duplicateOf };
     }
     const ownRow = await this.ownHomeHolding(before.agent, found);
     if (ownRow) {
@@ -1449,8 +1504,9 @@ export class AccountService {
       const confirmed = await this.refreshIdentity(ownRow.id);
       if (confirmed?.email && sameLogin(loginOf(confirmed), found)) {
         repository.delete(before.id);
+        this.revealIfHidden(confirmed, 'was signed in through Add account');
         this.changed();
-        return { account: null, duplicateOf: confirmed };
+        return { account: null, duplicateOf: repository.getById(confirmed.id) ?? confirmed };
       }
     }
     await this.applyIdentity(before, read.identity, read.linked);
@@ -1463,7 +1519,7 @@ export class AccountService {
    * records `login` (read with no CLI run). Null otherwise. A stored-email check cannot see this row.
    */
   private async ownHomeHolding(agent: string, login: LoginIdentity): Promise<AgentAccount | null> {
-    const own = this.dependencies.repository.listForAgent(agent).find((account) => account.kind === 'default');
+    const own = this.ownLoginRow(agent);
     if (!own || own.email || own.status === 'replaced') return null;
     const homeLogin = await this.homeLoginOf(own);
     return homeLogin && sameLogin(homeLogin, login) ? own : null;
@@ -1501,14 +1557,22 @@ export class AccountService {
 
   /**
    * Kangentic stops using the account for new sessions. Its folder and sign-in stay on disk, so
-   * removing a row never signs anyone out. The agent's own login is not a Kangentic account and
-   * cannot be removed.
+   * removing a row never signs anyone out. The agent's own login has no row of Kangentic's to
+   * delete, so it is hidden instead (task #1347), and only while another account is listed: with
+   * none it is what the agent runs on. A removal that leaves only a hidden own login lists it again.
    */
   remove(accountId: string): boolean {
-    const account = this.dependencies.repository.getById(accountId);
-    if (!account || account.kind === 'default') return false;
-    // The row takes its Switch to pick with it, so Automatic order simply resumes.
-    this.dependencies.repository.delete(accountId);
+    const repository = this.dependencies.repository;
+    const account = repository.getById(accountId);
+    if (!account) return false;
+    if (account.kind === 'default') {
+      if (isHiddenAccount(account) || !this.listedFor(account.agent).some((other) => other.id !== accountId)) return false;
+      // The row takes its Switch to pick with it, so Automatic order simply resumes.
+      repository.hide(accountId);
+    } else {
+      repository.delete(accountId);
+      this.revealOwnLoginWhenAlone(account.agent);
+    }
     this.emptyUsageStreaks.delete(accountId);
     this.identityRunFailures.delete(accountId);
     this.changed();
@@ -1562,7 +1626,9 @@ export class AccountService {
    */
   switchTo(accountId: string): boolean {
     const account = this.dependencies.repository.getById(accountId);
-    if (!account || !hasRoom(account, this.nowSeconds())) return false;
+    // A removed own login (task #1347) is not on the list a Switch to is picked from; a stale tab or
+    // a click that races the removal would move running sessions onto it.
+    if (!account || isHiddenAccount(account) || !hasRoom(account, this.nowSeconds())) return false;
     const holdsPick = this.dependencies.readConfig().orderMode === 'automatic' && this.followsOrderMode(account.agent);
     if (holdsPick) {
       this.dependencies.repository.setPick(account.agent, accountId);
@@ -1672,9 +1738,11 @@ export class AccountService {
       : undefined;
     // The account the conversation was written on, for an agent that can only resume it there.
     // Taken while it is signed in, even full: a limit is a wait, a refused resume is a dead end.
+    // Read from every row: a removed own login (task #1347) still holds its conversations.
     const support = adapter.accounts;
     const conversationAccount = support.kind === 'folder' && support.conversationsStayOnAccount && conversationAccountId !== undefined
-      ? ordered.find((account) => (conversationAccountId === null ? account.kind === 'default' : account.id === conversationAccountId) && account.status === 'ok')
+      ? this.dependencies.repository.listForAgent(agent)
+        .find((account) => (conversationAccountId === null ? account.kind === 'default' : account.id === conversationAccountId) && account.status === 'ok')
       : undefined;
     const preferred = overrideAccountId
       ? [override ?? null]
@@ -1697,9 +1765,12 @@ export class AccountService {
       return { id: candidate.id, agent, kind: candidate.kind, env };
     }
     // More than one account and none could be prepared: the spawn runs on the agent's own login,
-    // which is the `default` row, with nothing added to its env.
+    // which is the `default` row, with nothing added to its env. Read from every row: a removed own
+    // login (task #1347) is still what the CLI runs on with nothing added.
     this.reportProblem('spawn-account-unresolved', agent, { accounts: ordered.length, named: Boolean(overrideAccountId) });
-    const ownLogin = ordered.find((account) => account.kind === 'default');
+    const ownLogin = this.ownLoginRow(agent);
+    // `ordered` is passed on for the folder homes a conversation's files may sit in; the own
+    // login's home is added by `carryConversation` itself, listed or not.
     if (ownLogin) await this.carryConversation(adapter, ownLogin, ordered, resume);
     return ownLogin ? { id: ownLogin.id, agent, kind: 'default', env: {} } : null;
   }

@@ -9,6 +9,11 @@ msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
+msgid "{accountToRemoveName} will be removed from the account list."
+msgstr "{accountToRemoveName} 将从账户列表中移除。"
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "{agentName} does not take a key file."
 msgstr "{agentName} 不使用密钥文件。"
 
@@ -1616,11 +1621,6 @@ msgstr "Kangentic 将重启以应用此设置。运行中的智能体会被挂�
 msgid "Kangentic runs {wslAgentList} from WSL."
 msgstr "Kangentic 从 WSL 运行 {wslAgentList}。"
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Kangentic stops using it for new sessions."
-msgstr "Kangentic 将不再在新会话中使用它。"
-
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 msgid "Kangentic turned this off after repeated failures."
 msgstr "因多次失败，Kangentic 已关闭此功能。"
@@ -2464,24 +2464,19 @@ msgstr "远程"
 msgid "Remove"
 msgstr "移除"
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove {accountToRemoveName}?"
-msgstr "移除 {accountToRemoveName}？"
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Remove a task's worktree when the task completes."
 msgstr "任务完成时删除其工作树。"
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "Remove account?"
+msgstr "移除账户？"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Remove host"
 msgstr "移除主机"
-
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove this account?"
-msgstr "移除此账户？"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Removing \"{removeName}\" forgets the connection, and nothing is deleted."
@@ -3164,6 +3159,11 @@ msgstr "主题"
 #, fuzzy
 msgid "These use their own sign-in."
 msgstr "这些智能体使用各自的登录。"
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "This account will be removed from the account list."
+msgstr "此账户将从账户列表中移除。"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy

@@ -14,7 +14,7 @@ import {
 } from '../../../../shared/agent-accounts';
 import { useAccountsStore } from '../../../stores/accounts-store';
 import { useToastStore } from '../../../stores/toast-store';
-import { accountSwitchingCards, isAccountOrderEditable, partitionAccountCards } from '../../../utils/account-cards';
+import { accountSwitchingCards, isAccountOrderEditable, isOwnLoginRemovable, partitionAccountCards } from '../../../utils/account-cards';
 import { agentDisplayName } from '../../../utils/agent-display-name';
 import { KEYBOARD_SENSOR_OPTIONS, POINTER_SENSOR_OPTIONS } from '../../../utils/dnd-sensor-options';
 import { useHmrGeneration } from '../../../utils/hmr-generation';
@@ -94,7 +94,10 @@ export function AccountsTab({ globalConfig }: { globalConfig: AppConfig }) {
   };
   const dragged = accountById(draggedAccountId);
   const accountToRemoveName = accountToRemove ? accountDisplayName(accountToRemove) : null;
-  const removeTitle = accountToRemoveName ? t`Remove ${accountToRemoveName}?` : t`Remove this account?`;
+  // The own login before its email is read has no name to give (task #1347).
+  const removeMessage = accountToRemoveName
+    ? t`${accountToRemoveName} will be removed from the account list.`
+    : t`This account will be removed from the account list.`;
 
   const reportFailure = (title: string, message: string): void => {
     useToastStore.getState().addToast({ title, message, variant: 'error' });
@@ -152,6 +155,8 @@ export function AccountsTab({ globalConfig }: { globalConfig: AppConfig }) {
     usageWindows: card.usageWindows,
     switchMovesSessions: card.switchMovesSessions,
     keyFileAgent: card.kind === 'key-file',
+    // The own home's sign-in is the CLI's own, which Kangentic cannot run where the CLI is in WSL.
+    ownSignInAvailable: card.kind === 'folder' && !card.unsupportedTarget,
     now,
   });
 
@@ -251,6 +256,7 @@ export function AccountsTab({ globalConfig }: { globalConfig: AppConfig }) {
                     account={account}
                     active={card.activeAccountId === account.id && rowProps.reorderable}
                     {...rowProps}
+                    ownRemovable={isOwnLoginRemovable(card, account)}
                     onSwitchTo={() => { void useAccountsStore.getState().switchTo(account.id); }}
                     onSignIn={() => { void signInAgain(account); }}
                     onRemove={() => setAccountToRemove(account)}
@@ -268,6 +274,7 @@ export function AccountsTab({ globalConfig }: { globalConfig: AppConfig }) {
                         account={dragged.account}
                         active={card.activeAccountId === dragged.account.id}
                         {...rowProps}
+                        ownRemovable={isOwnLoginRemovable(card, dragged.account)}
                         onSwitchTo={() => undefined}
                         onSignIn={() => undefined}
                         onRemove={() => undefined}
@@ -357,8 +364,8 @@ export function AccountsTab({ globalConfig }: { globalConfig: AppConfig }) {
         <ConfirmDialog
           testId="account-remove-confirm"
           variant="danger"
-          title={removeTitle}
-          message={t`Kangentic stops using it for new sessions.`}
+          title={t`Remove account?`}
+          message={removeMessage}
           confirmLabel={t`Remove`}
           onConfirm={() => {
             void useAccountsStore.getState().remove(accountToRemove.id);

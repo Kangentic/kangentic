@@ -1,4 +1,4 @@
-import type { AgentAccount } from '../../shared/agent-accounts';
+import { isHiddenAccount, type AgentAccount } from '../../shared/agent-accounts';
 import type { ChokepointReporter } from '../analytics/handled-report';
 import type { AccountService } from './account-service';
 import { multiAccountAgents } from './account-order';
@@ -259,6 +259,14 @@ export class AccountUsageRefresher {
     const accounts = this.options.listAccounts();
     const multiAccount = multiAccountAgents(accounts);
     for (const account of accounts) {
+      // The agent's own login the user removed (task #1347): no check turn and no usage read run on
+      // it, refused or not. Only its home's own record is compared with the row, with no CLI run
+      // unless they differ, which is how another login landing in that home lists it again. First,
+      // before the refused branch: the row the user removes is usually a refused one.
+      if (isHiddenAccount(account)) {
+        if (scope !== 'requested') void this.identifyAccount(account.id, true);
+        continue;
+      }
       // A refused account is checked on every pass but the tab's, a one-account agent's too: the
       // check is its only way back, and its usage is not read while it is marked (task #1278).
       if (account.refusedAt && account.kind !== 'key-file') {
@@ -337,7 +345,7 @@ export class AccountUsageRefresher {
     const multiAccount = multiAccountAgents(accounts);
     let soonestMs: number | null = null;
     for (const account of accounts) {
-      if (!multiAccount.has(account.agent)) continue;
+      if (!multiAccount.has(account.agent) || isHiddenAccount(account)) continue;
       for (const window of account.lastUsage ?? []) {
         const resetMs = window.resetsAt * 1000;
         if (resetMs > this.now() && (soonestMs === null || resetMs < soonestMs)) soonestMs = resetMs;

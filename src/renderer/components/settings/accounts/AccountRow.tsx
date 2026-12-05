@@ -54,6 +54,13 @@ export interface AccountRowProps {
   switchMovesSessions: boolean;
   /** The agent's accounts are key files, so its own row is what it runs on with none. */
   keyFileAgent: boolean;
+  /** Kangentic can run the CLI's own sign-in in the agent's own home (task #1347): a folder agent, not in WSL. */
+  ownSignInAvailable: boolean;
+  /**
+   * The agent's own login can be removed (task #1347): another account is listed, and the card
+   * keeps its rows without this one. Removing it hides the row; the login stays signed in.
+   */
+  ownRemovable: boolean;
   /** Epoch ms, ticked by the tab, for the reset times and the tracks' time marks. */
   now: number;
   /** Moves the account to the top and its agent's running sessions onto it. */
@@ -145,7 +152,7 @@ function isAccountSkipped(account: AgentAccount, now: number): boolean {
  * menu). Under it, one line per usage window the agent has.
  */
 function AccountRowContent({
-  account, active, reorderable, reportsUsage, usageWindows, switchMovesSessions, keyFileAgent, now, onSwitchTo, onSignIn, onRemove, onTryAgain, checking, grip,
+  account, active, reorderable, reportsUsage, usageWindows, switchMovesSessions, keyFileAgent, ownSignInAvailable, ownRemovable, now, onSwitchTo, onSignIn, onRemove, onTryAgain, checking, grip,
 }: AccountRowProps & { grip: React.ReactNode }) {
   const { t } = useLingui();
   const skipped = isAccountSkipped(account, now);
@@ -187,9 +194,12 @@ function AccountRowContent({
   const lines = showsUsage
     ? accountUsageLines(usageWindows, liveRateLimitWindows(account.lastUsage ?? [], now), account.lastUsage !== null, account.absentWindowIds ?? [])
     : [];
-  // The agent's own login has nothing in the menu (it is signed in from the CLI, and cannot be
-  // removed), so it gets none, signed out or not.
-  const hasMenu = account.kind !== 'default';
+  // The agent's own login (task #1347) signs in where Kangentic can run its CLI's own sign-in, and
+  // is removed only while another account is listed. A one-account card's signed-in own row has
+  // neither, so it keeps no menu.
+  const offersSignIn = signedOut && (account.kind === 'folder' || (account.kind === 'default' && ownSignInAvailable));
+  const offersRemove = account.kind !== 'default' || ownRemovable;
+  const hasMenu = offersSignIn || offersRemove;
 
   return (
     <>
@@ -302,10 +312,10 @@ function AccountRowContent({
           >
             {(close) => (
               <>
-                {signedOut && account.kind === 'folder' ? (
+                {offersSignIn ? (
                   <KebabMenuItem icon={<LogIn size={14} />} label={t`Sign in`} onClick={() => { close(); onSignIn(); }} data-testid="account-sign-in" />
                 ) : null}
-                {account.kind !== 'default' ? (
+                {offersRemove ? (
                   <KebabMenuItem icon={<Trash2 size={14} />} label={t`Remove`} destructive onClick={() => { close(); onRemove(); }} data-testid="account-remove" />
                 ) : null}
               </>

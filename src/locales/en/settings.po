@@ -8,6 +8,10 @@ msgstr ""
 "Language: en\n"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
+msgid "{accountToRemoveName} will be removed from the account list."
+msgstr "{accountToRemoveName} will be removed from the account list."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
 msgid "{agentName} does not take a key file."
 msgstr "{agentName} does not take a key file."
 
@@ -1544,10 +1548,6 @@ msgstr "Kangentic restarts to apply this. Running agents are suspended and resum
 msgid "Kangentic runs {wslAgentList} from WSL."
 msgstr "Kangentic runs {wslAgentList} from WSL."
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-msgid "Kangentic stops using it for new sessions."
-msgstr "Kangentic stops using it for new sessions."
-
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 msgid "Kangentic turned this off after repeated failures."
 msgstr "Kangentic turned this off after repeated failures."
@@ -2352,21 +2352,17 @@ msgstr "Remote"
 msgid "Remove"
 msgstr "Remove"
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-msgid "Remove {accountToRemoveName}?"
-msgstr "Remove {accountToRemoveName}?"
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Remove a task's worktree when the task completes."
 msgstr "Remove a task's worktree when the task completes."
 
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+msgid "Remove account?"
+msgstr "Remove account?"
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Remove host"
 msgstr "Remove host"
-
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-msgid "Remove this account?"
-msgstr "Remove this account?"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Removing \"{removeName}\" forgets the connection, and nothing is deleted."
@@ -3007,6 +3003,10 @@ msgstr "Theme"
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 msgid "These use their own sign-in."
 msgstr "These use their own sign-in."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+msgid "This account will be removed from the account list."
+msgstr "This account will be removed from the account list."
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 msgid "This account's folder is on another drive, so its prompt history stays its own."

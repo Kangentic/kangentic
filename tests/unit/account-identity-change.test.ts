@@ -828,3 +828,52 @@ describe('a re-point that throws', () => {
     expect(repointReports[0][1]).toBe(AGENT);
   });
 });
+
+// Task #1347: the own login the user removed stays hidden while its home holds that login, and
+// comes back on its own when another login lands there or Add account signs its login in.
+describe('a removed own login', () => {
+  function removedOwnAndFolder(): { own: AgentAccount; folder: AgentAccount; accountService: AccountService } {
+    const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
+    const accountService = service();
+    expect(accountService.remove(own.id)).toBe(true);
+    return { own, folder, accountService };
+  }
+
+  it('stays hidden while its home holds the removed login', async () => {
+    const { own, accountService } = removedOwnAndFolder();
+    await accountService.checkHomeIdentity(own.id);
+    await accountService.refreshIdentity(own.id);
+    expect(repository.getById(own.id)?.hiddenAt).not.toBeNull();
+  });
+
+  it('is listed again with a login no row names, found by the cheap home check, and keeps no row for the removed login', async () => {
+    const { own, accountService } = removedOwnAndFolder();
+    homes.set('own', loginOf('c@example.com'));
+    await accountService.checkHomeIdentity(own.id);
+    const after = repository.getById(own.id);
+    expect(after?.hiddenAt).toBeNull();
+    expect(after?.email).toBe('c@example.com');
+    expect(listedEmails()).toEqual(['c@example.com', 'b@example.com']);
+    expect(accountService.ordered(AGENT).map((account) => account.id)).toContain(own.id);
+  });
+
+  it('stays hidden when its home takes the login a folder account lists', async () => {
+    const { own, accountService } = removedOwnAndFolder();
+    homes.set('own', loginOf('b@example.com'));
+    await accountService.refreshIdentity(own.id);
+    expect(repository.getById(own.id)?.status).toBe('replaced');
+    expect(repository.getById(own.id)?.hiddenAt).not.toBeNull();
+  });
+
+  it('is listed again, with no new row, when Add account signs its login in', async () => {
+    const { own, accountService } = removedOwnAndFolder();
+    const created = await accountService.createFolderAccount(AGENT);
+    homes.set(created!.folderPath!, loginOf('a@example.com'));
+    const result = await accountService.completeLogin(created!.id);
+    expect(result.account).toBeNull();
+    expect(result.duplicateOf?.id).toBe(own.id);
+    expect(repository.getById(created!.id)).toBeNull();
+    expect(repository.getById(own.id)?.hiddenAt).toBeNull();
+    expect(listedEmails()).toEqual(['a@example.com', 'b@example.com']);
+  });
+});

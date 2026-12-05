@@ -203,6 +203,15 @@ export function runGlobalMigrations(db: Database.Database): void {
     db.exec('ALTER TABLE agent_accounts ADD COLUMN picked_at TEXT DEFAULT NULL');
   }
 
+  // Migration: the agent's own login removed from Settings > Accounts (task #1347). `hidden_at` is a
+  // UTC ISO time, set only on a `default` row: that row cannot be deleted (it is the CLI's own home,
+  // and it is what a spawn falls back on), so Remove hides it instead. A hidden row is not listed
+  // and takes no session while another account can run. It comes back when its home takes another
+  // login, when Add account signs in its login, or when it is the agent's only account again.
+  if (!accountColumns.some((column) => column.name === 'hidden_at')) {
+    db.exec('ALTER TABLE agent_accounts ADD COLUMN hidden_at TEXT DEFAULT NULL');
+  }
+
   // Migration: the name of each account removed from Settings > Accounts (task #1248). A task's
   // artifact links record the account id they were published from, and that id keeps naming the
   // login that can open them after the account's row is gone. Local only, like the accounts.

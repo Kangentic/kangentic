@@ -9,6 +9,11 @@ msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
+msgid "{accountToRemoveName} will be removed from the account list."
+msgstr "Учётная запись {accountToRemoveName} будет убрана из списка."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
 msgid "{agentName} does not take a key file."
 msgstr "{agentName} не использует файл ключей."
 
@@ -1911,11 +1916,6 @@ msgstr "Для применения Kangentic перезапустится. Ра
 msgid "Kangentic runs {wslAgentList} from WSL."
 msgstr "Kangentic запускает {wslAgentList} из WSL."
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Kangentic stops using it for new sessions."
-msgstr "Kangentic перестанет использовать её для новых сеансов."
-
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
 msgid "Kangentic turned this off after repeated failures."
@@ -2909,25 +2909,20 @@ msgstr "Удалённый"
 msgid "Remove"
 msgstr "Убрать"
 
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove {accountToRemoveName}?"
-msgstr "Убрать {accountToRemoveName}?"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Remove a task's worktree when the task completes."
 msgstr "Удалять рабочее дерево задачи после её завершения."
 
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "Remove account?"
+msgstr "Убрать учётную запись?"
+
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Remove host"
 msgstr "Убрать хост"
-
-#: src/renderer/components/settings/tabs/AccountsTab.tsx
-#, fuzzy
-msgid "Remove this account?"
-msgstr "Убрать эту учётную запись?"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3722,6 +3717,11 @@ msgstr "Тема"
 #, fuzzy
 msgid "These use their own sign-in."
 msgstr "Эти агенты используют собственный вход."
+
+#: src/renderer/components/settings/tabs/AccountsTab.tsx
+#, fuzzy
+msgid "This account will be removed from the account list."
+msgstr "Эта учётная запись будет убрана из списка."
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy

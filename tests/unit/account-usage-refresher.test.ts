@@ -231,6 +231,24 @@ describe('AccountUsageRefresher.refreshAll', () => {
     expect(reads).toEqual([]);
   });
 
+  // Task #1347: the own login the user removed runs no turn and no usage read, refused or not. Only
+  // its home's record is compared, which is how another login landing there lists it again.
+  it('gives a removed own login only the cheap home check, though it is refused', async () => {
+    const hidden = {
+      ...account('own', 'multi', null),
+      kind: 'default' as const,
+      status: 'no-subscription' as const,
+      refusedAt: '2026-12-01T16:38:46.000Z',
+      hiddenAt: '2026-12-05T10:00:00.000Z',
+    };
+    const { refresher, reads } = rig([hidden, account('other', 'multi', null)]);
+    await refresher.refreshAll('scheduled');
+    expect(reads).toEqual(['home:own', 'home:other', 'usage:other']);
+    reads.length = 0;
+    await refresher.refreshAll('requested');
+    expect(reads).toEqual(['usage:other']);
+  });
+
   it('queues a check turn for a refused account while a sign-in read of the same account is already queued', async () => {
     const refused = { ...account('own', 'solo-agent', null), kind: 'default' as const, status: 'no-subscription' as const, refusedAt: '2026-12-01T16:38:46.000Z' };
     const { refresher, reads } = rig([refused]);

@@ -430,6 +430,8 @@ does not fail soft: a failed read or write throws to its caller, the account ser
 | `clearPick(agent)` | Clear the agent's pick; true when there was one |
 | `clearAllPicks()` | Clear every agent's pick (Order is Manual, which holds none); true when there was one |
 | `setHistoryPrivate(id, historyPrivate)` | Record whether the account keeps its own prompt history |
+| `hide(id)` | Remove the agent's own login (`default` rows only) from the list: set `hidden_at`, drop its pick and keep its name in `removed_agent_accounts`, in one transaction. A row already hidden is left as it is |
+| `reveal(id)` | List a hidden own login again: clear `hidden_at` and forget the name `hide` kept. A listed row is left as it is |
 | `removedNames()` | The name each removed account had, by its id, from `removed_agent_accounts` |
 | `updateUsage(id, windows, absentWindowIds?)` | Write the account's last usage windows (`last_usage_json`) and stamp `last_usage_at`. `absentWindowIds`, from an idle read or a live report that brings a window back, replaces `absent_windows_json`; left out, the column keeps its value |
 | `reorder(agent, orderedIds)` | Rewrite one agent's positions to the given order, 1-based, in one transaction. Ids not listed keep their order after the listed ones |

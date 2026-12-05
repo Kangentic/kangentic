@@ -664,12 +664,87 @@ describe('AccountService.remove, reorder and switchTo', () => {
     return folderService(folderSupport({ readIdleUsage: async () => [] }));
   }
 
-  it('refuses to remove the default row', () => {
+  it('refuses to remove the own login while it is the agent\'s only account', () => {
     const accountService = folderService();
     const own = accountService.ensureDefaultAccount(AGENT)!;
     expect(accountService.remove(own.id)).toBe(false);
-    expect(repository.getById(own.id)).not.toBeNull();
+    expect(repository.getById(own.id)?.hiddenAt).toBeNull();
     expect(changeCount).toBe(0);
+  });
+
+  // Task #1347: the own login has no row of Kangentic's to delete, so Remove hides it.
+  it('hides the own login when another account is listed, and adds no second own row', async () => {
+    const accountService = folderService();
+    const own = repository.insert({ agent: AGENT, kind: 'default', email: 'own@example.com' });
+    const folder = insertFolderAccount('ok', 'work@example.com');
+
+    expect(accountService.remove(own.id)).toBe(true);
+
+    expect(repository.getById(own.id)?.hiddenAt).toEqual(expect.any(String));
+    expect(accountService.ordered(AGENT).map((account) => account.id)).toEqual([folder.id]);
+    // The tab lists and the spawn path both run `ensureDefaultAccount`; neither adds another own row.
+    accountService.ensureDefaultAccount(AGENT);
+    expect(repository.listForAgent(AGENT).filter((account) => account.kind === 'default')).toHaveLength(1);
+    const list = await accountService.listForTab();
+    expect(list.removedNames).toEqual({ [own.id]: 'own@example.com' });
+    // A second Remove of a hidden row changes nothing.
+    expect(accountService.remove(own.id)).toBe(false);
+  });
+
+  it('lists a hidden own login again once removing another account leaves it alone', () => {
+    const accountService = folderService();
+    const own = repository.insert({ agent: AGENT, kind: 'default', email: 'own@example.com' });
+    const folder = insertFolderAccount('ok', 'work@example.com');
+    accountService.remove(own.id);
+
+    expect(accountService.remove(folder.id)).toBe(true);
+
+    expect(repository.getById(own.id)?.hiddenAt).toBeNull();
+    expect(accountService.ordered(AGENT).map((account) => account.id)).toEqual([own.id]);
+    expect((repository.removedNames())[own.id]).toBeUndefined();
+  });
+
+  // Without it the card would hold no row at all, and nothing on the tab could bring the login back.
+  it('lists a hidden own login again when an unfinished Add account was all that was left', async () => {
+    const accountService = folderService();
+    const own = repository.insert({ agent: AGENT, kind: 'default', email: 'own@example.com' });
+    const folder = insertFolderAccount('ok', 'work@example.com');
+    accountService.remove(own.id);
+    const created = await accountService.createFolderAccount(AGENT);
+    // The folder row goes while the new sign-in still runs, so the new row keeps the own login hidden.
+    accountService.remove(folder.id);
+    expect(repository.getById(own.id)?.hiddenAt).toEqual(expect.any(String));
+
+    identity = SIGNED_OUT;
+    await accountService.completeLogin(created!.id);
+
+    expect(repository.getById(created!.id)).toBeNull();
+    expect(accountService.ordered(AGENT).map((account) => account.id)).toEqual([own.id]);
+  });
+
+  it('starts a spawn on a listed account, and on the hidden own login when none can be prepared', async () => {
+    const accountService = folderService();
+    const own = repository.insert({ agent: AGENT, kind: 'default', email: 'own@example.com' });
+    const good = insertFolderAccount('ok', 'work@example.com');
+    repository.reorder(AGENT, [own.id, good.id]);
+    accountService.remove(own.id);
+    expect((await accountService.resolveForSpawn(AGENT))?.id).toBe(good.id);
+
+    repository.updateStatus(good.id, 'signed-out');
+    expect(await accountService.resolveForSpawn(AGENT)).toEqual({ id: own.id, agent: AGENT, kind: 'default', env: {} });
+  });
+
+  it('runs no check turn on a hidden own login', async () => {
+    const checkPlan = vi.fn(async () => ({ outcome: 'answered' as const }));
+    const accountService = folderService(folderSupport({ checkPlan }));
+    const own = repository.insert({ agent: AGENT, kind: 'default', email: 'own@example.com' });
+    insertFolderAccount('ok', 'work@example.com');
+    repository.setRefusal(own.id, new Date(NOW_MS).toISOString(), 'No plan.');
+    accountService.remove(own.id);
+
+    expect(await accountService.checkPlan(own.id)).toBe('refused');
+    expect(checkPlan).not.toHaveBeenCalled();
+    expect(repository.getById(own.id)?.refusedAt).not.toBeNull();
   });
 
   it('removes a folder account row and leaves its folder on disk', async () => {
