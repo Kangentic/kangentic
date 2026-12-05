@@ -1109,10 +1109,10 @@ the count must not read as that badge. It is the 16px `sm` size with a bold 11px
 full-strength ring. It first shipped to the preview at the solid badge's 14px with a 60 percent
 ring, and the owner could not make the digit out.
 
-The pages the rail opens (Agent Monitor, Knowledge Graph, Usage Stats, Announcements) open and
+The pages the rail opens (Agent Monitor, Knowledge Graph, Usage Stats, Workflows, Announcements) open and
 close in place, with no motion and no close button. The rail is how you leave them: Projects, a
 second click on the page's own lit item, or Escape. They first slid in from the window's right,
-then from the rail's edge, and the owner asked for neither. On Monitor, Graph and Usage the
+then from the rail's edge, and the owner asked for neither. On Monitor, Graph, Usage and Workflows the
 header's top-right control is a pill that reads "Open in new window", in the Command Terminal
 pill's look at rest. Every rail page's header is 49px (`PAGE_HEADER_CLASS`, `app-chrome.ts`), so
 switching pages on the rail does not move the header edge.
