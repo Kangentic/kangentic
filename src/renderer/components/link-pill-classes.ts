@@ -1,7 +1,8 @@
 /**
- * The classes a card's link pills share: the artifacts chip and the issue pill
- * (#1317). A leaf module, so neither pill's component module is imported by the
- * other just for its classes, and an edit to one does not refresh the other.
+ * The classes a card's link pills share: the issue pill, the artifacts chip and
+ * the PR pill (#1317, #1342). A leaf module, so no pill's component module is
+ * imported by another just for its classes, and an edit to one does not
+ * refresh the others.
  */
 
 /** A pill at rest. */
@@ -14,26 +15,16 @@ export const CARD_PRESSED_CLASS = 'bg-surface-hover text-fg ring-1 ring-fg-muted
 export const CARD_SHEET_CLASS = 'bg-surface-hover/50 ring-1 ring-fg-muted/20';
 
 /**
- * How a card's issue or PR pill takes its room on the link row (#1330). `fill`
- * shares the row in equal parts with the other `fill` pills (one pill alone
- * takes it all), its content centered. `natural` keeps its own width, beside
- * an artifact pill that takes the rest.
+ * The wrapper of a pill on a card's link row (#1342): an equal share of its
+ * row, whatever its content, so two pills split a row in halves and one alone
+ * takes it all. The pill inside centers its content when it fits. A name that
+ * does not fit is a `min-w-0 truncate` span, which shrinks to the room, so the
+ * cut content starts at the pill's left edge with no measuring.
  */
-export type CardLinkFit = 'fill' | 'natural';
+export const CARD_SLOT_CLASS = 'relative flex min-w-0 flex-1 basis-0';
 
-/** The wrapper of a `fill` pill: an equal share of the row, whatever its content. */
-export const CARD_FILL_SLOT_CLASS = 'relative flex min-w-0 flex-1 basis-0';
-
-/** The wrapper of a `natural` pill. */
-export const CARD_NATURAL_SLOT_CLASS = 'relative flex flex-shrink-0';
-
-/**
- * Marks the card's link row, and the one pill on it that takes the leftover
- * room (the artifact pill). A PR pill beside it reads how much of that room is
- * spare before it keeps its state icon.
- */
-export const LINK_ROW_ATTRIBUTE = 'data-link-row';
-export const LINK_ROW_GROW_ATTRIBUTE = 'data-link-row-grow';
+/** The PR's slot when a card shows all three pills: a row of its own, under the issue and artifact (#1342). */
+export const CARD_FULL_ROW_SLOT_CLASS = 'relative flex min-w-0 basis-full';
 
 /** A completed task's strip metric. */
 export const METRIC_CLASS = 'inline-flex items-center gap-[5px] rounded text-fg hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-accent';

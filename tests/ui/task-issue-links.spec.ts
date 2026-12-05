@@ -143,12 +143,12 @@ const issuePill = (page: Page, taskId: string) => card(page, taskId).getByTestId
 const dialog = (page: Page) => page.getByTestId('task-detail-dialog');
 
 test.describe('Issues on a board card', () => {
-  test('the row runs artifacts, issue, PR in one 22px line with 6px gaps, and the issue pill shows its tracker and id', async () => {
+  test('with all three, issue and artifact share a 22px row and the PR takes the next, 6px apart; the issue pill shows its tracker and title', async () => {
     test.setTimeout(45_000);
     const page = await openBoard({
       tasks: [{
         id: 'task-all', title: 'All three kinds', lane: 'To Do',
-        artifacts: [FIGMA], issues: [issueLink(7)], prNumber: 42,
+        artifacts: [FIGMA], issues: [issueLink(7, 'Login fails on Safari')], prNumber: 42,
       }],
     });
     const row = links(page, 'task-all');
@@ -160,22 +160,24 @@ test.describe('Issues on a board card', () => {
     await expect(issue).toBeVisible();
     await expect(pullRequest).toBeVisible();
 
-    await test.step('the pills sit in the order artifacts, issue, PR on one line', async () => {
+    await test.step('issue then artifact on the first line, the PR alone on the second', async () => {
       const boxes = await page.evaluate(() => {
         const read = (testId: string) => {
           const box = (document.querySelector(`[data-task-id="task-all"] [data-testid="${testId}"]`) as HTMLElement).getBoundingClientRect();
-          return { left: box.left, right: box.right, top: box.top, height: box.height };
+          return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, height: box.height };
         };
         return { artifacts: read('task-card-artifacts'), issue: read('task-card-issues'), pullRequest: read('task-card-pr-link') };
       });
-      expect(boxes.artifacts.right).toBeLessThanOrEqual(boxes.issue.left + 1);
-      expect(boxes.issue.right).toBeLessThanOrEqual(boxes.pullRequest.left + 1);
-      // One flex row: the three share a vertical centre.
-      const centres = [boxes.artifacts, boxes.issue, boxes.pullRequest].map((box) => box.top + box.height / 2);
-      expect(Math.max(...centres) - Math.min(...centres)).toBeLessThan(3);
+      expect(boxes.issue.right).toBeLessThanOrEqual(boxes.artifacts.left + 1);
+      // The issue and the artifact share a vertical centre.
+      expect(Math.abs((boxes.issue.top + boxes.issue.height / 2) - (boxes.artifacts.top + boxes.artifacts.height / 2))).toBeLessThan(3);
+      // The PR sits under both, from the issue's left edge to the artifact's right.
+      expect(boxes.pullRequest.top).toBeGreaterThan(boxes.issue.bottom);
+      expect(Math.abs(boxes.pullRequest.left - boxes.issue.left)).toBeLessThan(2);
+      expect(Math.abs(boxes.pullRequest.right - boxes.artifacts.right)).toBeLessThan(2);
     });
 
-    await test.step('every pill is about 22px tall and the gaps are about 6px', async () => {
+    await test.step('every pill is about 22px tall and the gaps are about 6px, across and down', async () => {
       const measured = await page.evaluate(() => {
         const read = (testId: string) => (document.querySelector(`[data-task-id="task-all"] [data-testid="${testId}"]`) as HTMLElement).getBoundingClientRect();
         const artifactsBox = read('task-card-artifacts');
@@ -184,8 +186,8 @@ test.describe('Issues on a board card', () => {
         const rowElement = document.querySelector('[data-task-id="task-all"] [data-testid="task-card-links"]') as HTMLElement;
         return {
           heights: [artifactsBox.height, issueBox.height, pullRequestBox.height],
-          artifactToIssue: issueBox.left - artifactsBox.right,
-          issueToPullRequest: pullRequestBox.left - issueBox.right,
+          issueToArtifact: artifactsBox.left - issueBox.right,
+          firstLineToPullRequest: pullRequestBox.top - issueBox.bottom,
           declaredGap: parseFloat(getComputedStyle(rowElement).columnGap),
         };
       });
@@ -195,12 +197,12 @@ test.describe('Issues on a board card', () => {
       }
       expect(measured.declaredGap).toBeGreaterThan(5);
       expect(measured.declaredGap).toBeLessThan(7);
-      expect(Math.abs(measured.artifactToIssue - 6)).toBeLessThan(2.5);
-      expect(Math.abs(measured.issueToPullRequest - 6)).toBeLessThan(2.5);
+      expect(Math.abs(measured.issueToArtifact - 6)).toBeLessThan(2.5);
+      expect(Math.abs(measured.firstLineToPullRequest - 6)).toBeLessThan(2.5);
     });
 
-    await test.step('the issue pill shows the tracker mark and the id, and no count', async () => {
-      await expect(issue).toHaveText('#7');
+    await test.step('the issue pill shows the tracker mark and the title, its id in the name, and no count', async () => {
+      await expect(issue).toHaveText('Login fails on Safari');
       await expect(issue).toHaveAttribute('data-issue-tracker', 'github');
       await expect(issue).toHaveAttribute('data-issue-count', '1');
       await expect(issue.locator('svg')).toHaveCount(1);
@@ -208,7 +210,7 @@ test.describe('Issues on a board card', () => {
       await expect(row.locator('[data-stacked-pill]')).toHaveCount(0);
     });
 
-    await test.step('the PR pill shows the glyph and #42, with no word and no open-link icon', async () => {
+    await test.step('the PR pill shows the glyph and #42, with no open-link icon', async () => {
       await expect(pullRequest).toHaveText('#42');
       await expect(pullRequest).toHaveAccessibleName('PR #42');
       await expect(pullRequest.locator('svg')).toHaveCount(1);
@@ -241,6 +243,7 @@ test.describe('Issues on a board card', () => {
     await expect(pill).toBeVisible();
 
     await test.step('one pill wrapped in the stacked sheet, showing the first issue and no count', async () => {
+      // The first issue has no title, so the pill shows its id.
       await expect(links(page, 'task-two').locator('[data-stacked-pill]')).toHaveCount(1);
       await expect(card(page, 'task-two').getByTestId('task-card-issues')).toHaveCount(1);
       await expect(pill).toHaveText('#7');
@@ -456,7 +459,8 @@ test.describe('Editing issues', () => {
       (window as unknown as { __releaseIssueLookup?: () => void }).__releaseIssueLookup?.();
     });
 
-    await expect(issuePill(page, 'task-pending')).toHaveText('#12');
+    // The lookup found a title, so the pill shows it in place of the id.
+    await expect(issuePill(page, 'task-pending')).toHaveText('Held lookup');
     const sent = await page.evaluate(() => (window as unknown as TestWindow).electronAPI.tasks.__updateCalls ?? []);
     const withLinks = sent.filter((call) => call.issueLinkChanges !== undefined);
     expect(withLinks).toHaveLength(1);

@@ -9,21 +9,13 @@ import { Pill } from '../Pill';
 import { StackedPill } from '../StackedPill';
 import { Tooltip } from '../Tooltip';
 import { ArtifactPlatformLogo } from '../VendorMark';
-import {
-  CARD_FILL_SLOT_CLASS,
-  CARD_NATURAL_SLOT_CLASS,
-  CARD_PRESSED_CLASS,
-  CARD_REST_CLASS,
-  CARD_SHEET_CLASS,
-  METRIC_CLASS,
-  type CardLinkFit,
-} from '../link-pill-classes';
+import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SHEET_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-classes';
 import type { IssueTracker } from '../../../shared/issue-reference';
 import type { Task, TaskIssueLink } from '../../../shared/types';
 
 /**
  * Where a task's linked issues show (#1317):
- * - `card`: the pill on a board card's link row, between artifacts and the PR.
+ * - `card`: the pill on a board card's link row, first in it (#1342).
  * - `header`: an icon button in the task window's header, before Artifacts.
  * - `metric`: a completed task's strip, before Artifacts.
  */
@@ -34,8 +26,6 @@ interface IssueChipProps {
   variant: IssueChipVariant;
   /** Opens the task's edit form at Issues, from the menu's last row. Absent where the task cannot be edited. */
   onEdit?: () => void;
-  /** On the card: how the pill takes its room on the link row (`CardLinkFit`). */
-  fit?: CardLinkFit;
   testId: string;
 }
 
@@ -89,7 +79,7 @@ export function IssueRowContent({ link }: { link: TaskIssueLink }) {
  * On a card the control sits inside the card's own click and drag target, so
  * its click stops there.
  */
-export function IssueChip({ task, variant, onEdit, fit = 'fill', testId }: IssueChipProps) {
+export function IssueChip({ task, variant, onEdit, testId }: IssueChipProps) {
   const { t } = useLingui();
   const links = useMemo(() => task.issue_links ?? [], [task.issue_links]);
   const opener = useLinkOpener(task.id);
@@ -182,14 +172,15 @@ export function IssueChip({ task, variant, onEdit, fit = 'fill', testId }: Issue
     );
   }
 
-  // The card: the tracker's mark and the issue's own id, stacked
-  // when there are more, with no count and no open icon. A `fill` pill takes
-  // an equal share of the row with its id centered, the stack's sheet inside
-  // that share (#1330).
-  const fills = fit === 'fill';
+  // The card (#1342): the tracker's mark and the first issue's title, drawn as
+  // the artifact pill draws its mark and name, on a stacked pill when there are
+  // more, with no count and no open icon. The id is in the tip and the label,
+  // not on the pill, so it never sits beside the card's own number. With no
+  // title yet (the lookup pending or failed) the pill shows the id. The pill
+  // takes its share of the row, centered while the title fits.
   return (
-    <span ref={anchorRef} className={fills ? CARD_FILL_SLOT_CLASS : CARD_NATURAL_SLOT_CLASS}>
-      <StackedPill stacked={!only} sheetClassName={CARD_SHEET_CLASS} className={fills ? 'flex-1' : undefined}>
+    <span ref={anchorRef} className={CARD_SLOT_CLASS}>
+      <StackedPill stacked={!only} sheetClassName={CARD_SHEET_CLASS} className="flex-1">
         <Tooltip
           label={only ? issueTipLabel(only) : countLabel}
           destination={only?.url}
@@ -203,13 +194,13 @@ export function IssueChip({ task, variant, onEdit, fit = 'fill', testId }: Issue
             aria-expanded={only ? undefined : menuOpen}
             aria-haspopup={only ? undefined : 'menu'}
             aria-label={only ? openLabel : countLabel}
-            className={`min-w-0 whitespace-nowrap transition-colors ${fills ? 'w-full' : ''} ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
+            className={`w-full min-w-0 whitespace-nowrap transition-colors ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
             data-testid={testId}
             data-issue-count={count}
             data-issue-tracker={first.tracker}
           >
             <ArtifactPlatformLogo platformId={first.tracker} size={13} />
-            {first.display_id}
+            <span className="min-w-0 truncate">{first.title || first.display_id}</span>
           </Pill>
         </Tooltip>
       </StackedPill>

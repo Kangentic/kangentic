@@ -1,19 +1,13 @@
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ExternalLink, type LucideIcon } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { Pill, PILL_CARD_SIZE_CLASS, PILL_TEXT_CLASS } from './Pill';
+import { Pill, PILL_CARD_SIZE_CLASS } from './Pill';
 import { Tooltip } from './Tooltip';
 import { useLinkOpener } from '../hooks/useLinkOpener';
 import { prStatePresentation, prPillPresentation, prCardPresentation, prMergeReadinessTooltip } from '../lib/pr-state';
 import { choosePrPillForm, type PrPillForm } from '../lib/pr-pill-fit';
 import { observeResize } from '../utils/shared-resize-observer';
-import {
-  CARD_FILL_SLOT_CLASS,
-  CARD_NATURAL_SLOT_CLASS,
-  LINK_ROW_ATTRIBUTE,
-  LINK_ROW_GROW_ATTRIBUTE,
-  type CardLinkFit,
-} from './link-pill-classes';
+import { CARD_FULL_ROW_SLOT_CLASS, CARD_SLOT_CLASS } from './link-pill-classes';
 import type { PRMergeReadiness, PRState } from '../../shared/types';
 
 interface PrLinkProps {
@@ -36,8 +30,11 @@ interface PrLinkProps {
    * after the number (`prCardPresentation`). `default` is every other surface.
    */
   variant?: 'default' | 'card';
-  /** On the card: how the pill takes its room on the link row (`CardLinkFit`). */
-  fit?: CardLinkFit;
+  /**
+   * On the card: `share` takes an equal share of the link row, `full` a row of
+   * its own under the issue and artifact, when the card shows all three (#1342).
+   */
+  cardRow?: 'share' | 'full';
   testId: string;
   className?: string;
 }
@@ -141,26 +138,9 @@ function StatePart({ form, stateIcon: StateIcon, word }: { form: PrPillForm; sta
     <>
       <StateDivider />
       {icon}
-      <span className={`${PILL_TEXT_CLASS} text-[11px] opacity-65`}>{word}</span>
+      <span className="text-[11px] opacity-65">{word}</span>
     </>
   );
-}
-
-/**
- * The room a `natural` PR pill could have beside the artifact pill: its own
- * width plus whatever the artifact has past its logo-only width. Keeping the
- * state icon must never push the artifact under its logo (#1330, 3A).
- */
-function roomBesideArtifact(slot: HTMLElement): number {
-  const row = slot.closest(`[${LINK_ROW_ATTRIBUTE}]`);
-  const grow = row?.querySelector<HTMLElement>(`[${LINK_ROW_GROW_ATTRIBUTE}]`);
-  if (!grow) return slot.offsetWidth;
-  const growStyle = getComputedStyle(grow);
-  // The logo's drawn size, an attribute: an SVG has no offsetWidth, and its
-  // client rect is skewed while the card is tilted under a drag.
-  const logoWidth = Number(grow.querySelector('svg')?.getAttribute('width') ?? 0);
-  const logoOnlyWidth = parseFloat(growStyle.paddingLeft) + parseFloat(growStyle.paddingRight) + logoWidth;
-  return slot.offsetWidth + grow.offsetWidth - logoOnlyWidth;
 }
 
 /**
@@ -171,12 +151,15 @@ function roomBesideArtifact(slot: HTMLElement): number {
  *
  * Which form shows is measured, in the current language: two invisible copies
  * of the pill give the `word` and `icon` widths, and the slot's room comes from
- * one shared ResizeObserver. A `fill` pill's slot is an equal share of the row
- * whatever it holds, so the choice cannot feed back into the room it measures.
- * A `natural` pill beside an artifact never shows the word, and drops its icon
- * when keeping it would leave the artifact less than its logo.
+ * one shared ResizeObserver. The slot is a share of the row, or a row of its
+ * own, whatever it holds, so the choice cannot feed back into the room it
+ * measures. The form that shows always fits, so the content stays centered.
+ *
+ * The text is not trimmed to its cap height (#1342), as the issue title and
+ * the artifact name beside it are not: trimmed, the number sat up to 1.2px
+ * above its icons and above the text in the next pill.
  */
-function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, fit = 'fill', testId }: PrLinkProps) {
+function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, cardRow = 'share', testId }: PrLinkProps) {
   const { t } = useLingui();
   const openTip = usePrOpenTip(prNumber, prState, prMergeReadiness);
   const opener = useLinkOpener(taskId);
@@ -184,9 +167,6 @@ function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, fit = 
   const slotRef = useRef<HTMLSpanElement>(null);
   const wordCopyRef = useRef<HTMLSpanElement>(null);
   const iconCopyRef = useRef<HTMLSpanElement>(null);
-  // A `fill` pill measures its own equal share and may show the word. A
-  // `natural` one measures the room beside the artifact and never does.
-  const fills = fit === 'fill';
   const [form, setForm] = useState<PrPillForm>(stateIcon ? 'icon' : 'bare');
 
   const choose = useCallback(() => {
@@ -194,40 +174,33 @@ function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, fit = 
     if (!slot) return;
     // Layout widths, not client rects: the drag overlay tilts the card, and a
     // rotated box's rect is wider than the box.
-    const availableWidth = fills ? slot.offsetWidth : roomBesideArtifact(slot);
     const next = choosePrPillForm({
-      availableWidth,
+      availableWidth: slot.offsetWidth,
       wordFormWidth: wordCopyRef.current?.offsetWidth ?? Infinity,
       iconFormWidth: iconCopyRef.current?.offsetWidth ?? Infinity,
       hasStateIcon: stateIcon !== null,
       hasWord: word !== '',
-      allowWord: fills,
     });
     setForm((previous) => (previous === next ? previous : next));
-  }, [fills, stateIcon, word]);
+  }, [stateIcon, word]);
 
   // Re-choose when the content changes (a new state, number or language) and
-  // whenever the room does: the slot for a `fill` pill. For a `natural` one,
-  // the row (the column resizes) and the artifact pill beside it, whose width
-  // moves when an issue pill joins or leaves the row at a fixed row width.
+  // whenever the slot resizes: the column, or a pill joining or leaving the row.
   useLayoutEffect(() => {
     choose();
     const slot = slotRef.current;
     if (!slot) return undefined;
-    const row = fills ? null : slot.closest(`[${LINK_ROW_ATTRIBUTE}]`);
-    const grow = row?.querySelector(`[${LINK_ROW_GROW_ATTRIBUTE}]`) ?? null;
-    const watched = [row ?? slot, grow].filter((element): element is Element => element !== null);
-    const stopObserving = watched.map((element) => observeResize(element, choose));
+    const stopObserving = observeResize(slot, choose);
     // A web font that lands after the first layout changes every width measured.
     let cancelled = false;
     void document.fonts?.ready.then(() => { if (!cancelled) choose(); });
     return () => {
       cancelled = true;
-      for (const stop of stopObserving) stop();
+      stopObserving();
     };
     // `prNumber` is read by neither, but a new number changes the copies'
-    // widths without resizing a `fill` slot, so it has to re-measure.
-  }, [choose, fills, prNumber]);
+    // widths without resizing the slot, so it has to re-measure.
+  }, [choose, prNumber]);
 
   // pr_number can be null (a PR linked before number tracking); fall back to a
   // bare "PR" label rather than rendering the literal string "PR #null".
@@ -236,13 +209,14 @@ function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, fit = 
   const content = (shown: PrPillForm) => (
     <>
       <Glyph size={13} className="flex-shrink-0" aria-hidden="true" />
-      <span className={PILL_TEXT_CLASS}>{prLabel}</span>
+      {/* An element, not bare text: `Pill` trims a bare text child to its cap height. */}
+      <span>{prLabel}</span>
       <StatePart form={shown} stateIcon={stateIcon} word={word} />
     </>
   );
 
   return (
-    <span ref={slotRef} className={fills ? CARD_FILL_SLOT_CLASS : CARD_NATURAL_SLOT_CLASS}>
+    <span ref={slotRef} className={cardRow === 'full' ? CARD_FULL_ROW_SLOT_CLASS : CARD_SLOT_CLASS}>
       {/* The label is the pill's aria-label, so the tip does not read it again, and the
           state and readiness detail still reach a screen reader. */}
       <Tooltip label={openTip.label} detail={openTip.detail} rows={opener.rows}>
@@ -254,7 +228,7 @@ function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, fit = 
             event.stopPropagation();
             opener.open(prUrl, event);
           }}
-          className={`min-w-0 whitespace-nowrap transition-colors ${fills ? 'w-full' : ''} ${toneClass} hover:brightness-125`}
+          className={`w-full min-w-0 whitespace-nowrap transition-colors ${toneClass} hover:brightness-125`}
           data-testid={testId}
           data-pr-state={prState ?? 'unknown'}
           data-pr-readiness={prMergeReadiness ?? ''}

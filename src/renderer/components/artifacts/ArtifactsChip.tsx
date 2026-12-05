@@ -8,7 +8,7 @@ import { Pill } from '../Pill';
 import { StackedPill } from '../StackedPill';
 import { Tooltip } from '../Tooltip';
 import { ArtifactPlatformLogo } from '../VendorMark';
-import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SHEET_CLASS, LINK_ROW_GROW_ATTRIBUTE, METRIC_CLASS } from '../link-pill-classes';
+import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SHEET_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-classes';
 import { listArtifacts } from '../../../shared/task-artifacts';
 import type { Task } from '../../../shared/types';
 import { ArtifactsMenu } from './ArtifactsMenu';
@@ -16,8 +16,8 @@ import { useArtifactAccountNames } from './useArtifactAccountNames';
 
 /**
  * Where a task's artifacts show (#1056):
- * - `card`: the chip on a board card's link row, first in it. It fills the room
- *   the issue and PR pills leave (`task-card-view.tsx`).
+ * - `card`: the chip on a board card's link row, after the issue and before
+ *   the PR, in an equal share of its row (`task-card-view.tsx`, #1342).
  * - `header`: an icon button in the task window's header.
  * - `metric`: the count in a completed task's strip.
  */
@@ -123,11 +123,11 @@ export function ArtifactsChip({ task, variant, onEdit, testId }: ArtifactsChipPr
   // The card (#1317): the first artifact's mark and name, on a
   // stacked pill when there are more, with no count and no open icon. One
   // artifact's tip names it and says what each click opens; a stack's tip says
-  // how many, and its click opens the menu.
+  // how many, and its click opens the menu. The pill centers a name that fits
+  // its share of the row and cuts one that does not at the right (#1342).
   const first = items[0];
   return (
-    // Fills the room the issue and PR pills leave at their own width.
-    <span ref={anchorRef} className="relative flex min-w-0 flex-1">
+    <span ref={anchorRef} className={CARD_SLOT_CLASS}>
       <StackedPill stacked={!only} sheetClassName={CARD_SHEET_CLASS} className="flex-1">
         <Tooltip
           label={only ? `${only.name}, ${only.tool}` : countLabel}
@@ -138,16 +138,12 @@ export function ArtifactsChip({ task, variant, onEdit, testId }: ArtifactsChipPr
           <Pill
             shape="square"
             size="card"
-            justify="start"
             onClick={handleClick}
             aria-expanded={only ? undefined : menuOpen}
             aria-haspopup={only ? undefined : 'menu'}
             className={`w-full min-w-0 transition-colors ${menuOpen ? CARD_PRESSED_CLASS : CARD_REST_CLASS}`}
             data-testid={testId}
             data-artifact-count={count}
-            // The PR pill beside it gives up its state icon before this pill
-            // goes under its logo (#1330).
-            {...{ [LINK_ROW_GROW_ATTRIBUTE]: '' }}
           >
             <ArtifactPlatformLogo platformId={first.platformId} size={13} />
             <span className="min-w-0 truncate">{first.name}</span>
