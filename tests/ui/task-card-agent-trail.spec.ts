@@ -290,6 +290,16 @@ test.describe('cardPreview: agent message trail on the board card', () => {
     await expect(trailLines(trail)).toHaveClass(/line-clamp-3/);
     await expect(card.getByTestId('task-card-description')).toHaveCount(0);
 
+    // The trail's wrapper sits 6px under the title row in default density, the gap the
+    // excerpt and the labels keep (#1349). It was 4px.
+    const trailGap = await card.evaluate((cardElement) => {
+      const titleRow = cardElement.querySelector('[data-card-title-row]') as HTMLElement;
+      const wrapper = (cardElement.querySelector('[data-testid="task-card-trail"]') as HTMLElement).parentElement as HTMLElement;
+      return wrapper.getBoundingClientRect().top - titleRow.getBoundingClientRect().bottom;
+    });
+    expect(trailGap).toBeGreaterThan(5);
+    expect(trailGap).toBeLessThan(7.5);
+
     // A new message arrives: the slot swaps to it with no click and no reload.
     await fireTrail(page, RUNNING_SESSION_ID, [...FOUR_LINES, FIFTH_LINE]);
     await expect(trailLines(trail)).toHaveText([FIFTH_LINE.text]);
@@ -361,6 +371,15 @@ test.describe('cardPreview: agent message trail on the board card', () => {
     const idleCard = page.locator(`[data-task-id="${IDLE_TASK_ID}"]`);
     await expect(idleCard.getByTestId('task-card-description')).toHaveText(IDLE_DESCRIPTION);
     await expect(idleCard.getByTestId('task-card-description')).toHaveClass(/truncate/);
+
+    // Compact density keeps 4px under the title row, where default takes 6px (#1349).
+    const compactGap = await idleCard.evaluate((cardElement) => {
+      const titleRow = cardElement.querySelector('[data-card-title-row]') as HTMLElement;
+      const excerpt = cardElement.querySelector('[data-testid="task-card-description"]') as HTMLElement;
+      return excerpt.getBoundingClientRect().top - titleRow.getBoundingClientRect().bottom;
+    });
+    expect(compactGap).toBeGreaterThan(3);
+    expect(compactGap).toBeLessThan(5);
 
     await updateConfig(page, { cardDensity: 'comfortable' });
     await expect(trail).toHaveAttribute('data-lines', '5');
