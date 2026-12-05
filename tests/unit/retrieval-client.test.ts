@@ -1628,6 +1628,44 @@ describe('RetrievalClient', () => {
         }
       });
 
+      // The field's order: a worker that wrote gap lines is killed (drop, not an exit), then the
+      // next fork stays silent. The flag comes from the killed worker's tail on this path.
+      it('waits once more after a worker main killed for not starting despite its gap lines', async () => {
+        vi.useFakeTimers();
+        const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        setRunStateSource({ mainWindow: () => null, appFocused: () => false });
+        const { client, recordCrash, call: firstCall, child: firstChild } = startWorker();
+        client.setAppNapHeld(true);
+        try {
+          writeNotScheduledLine(firstChild);
+          expireReadyTimer();
+          expireReadyTimer();
+          expect(firstChild.kill).toHaveBeenCalledTimes(1);
+          await expect(firstCall).rejects.toThrow('did not start in time');
+          recordCrash.mockClear();
+
+          const call = client.call('projects.summaries', { projectIds: [] }, { timeoutMs: null });
+          call.catch(() => undefined);
+          const child = lastChild();
+          expect(child).not.toBe(firstChild);
+          child.emit('spawn');
+          expireReadyTimer();
+
+          expect(recordCrash).not.toHaveBeenCalled();
+          expect(child.kill).not.toHaveBeenCalled();
+          child.emit('message', { type: 'ready' });
+          await flush();
+          const [request] = sent(child, 'request');
+          child.emit('message', { type: 'reply', id: request.id, ok: true, result: [] });
+          await expect(call).resolves.toEqual([]);
+        } finally {
+          client.dispose();
+          info.mockRestore();
+          warn.mockRestore();
+        }
+      });
+
       it('waits only once, and still counts a fork that stays silent', async () => {
         vi.useFakeTimers();
         const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
