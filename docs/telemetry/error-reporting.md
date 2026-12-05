@@ -3056,7 +3056,7 @@ this".
 
 ## Investigating an issue
 
-- **Affected-install counts:** the same anonymous, non-reversible `clientId` documented under
+- **Affected-install counts:** the same pseudonymous, non-reversible `clientId` documented under
   [Unique Installs](usage-analytics.md#unique-installs) is attached as the Sentry user id, so an issue's Users column means
   "installs affected." It contains no personal data and shares the same kill switches. The
   release that sends usage analytics to Umami alone cuts the id from 64 characters to 32, so

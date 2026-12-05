@@ -10694,7 +10694,7 @@ export interface ElectronAPI {
     /** Report one use of a curated adoption feature (fire-and-forget; main
      *  validates against ANALYTICS_FEATURES and dedups to once per day). */
     trackFeatureUsed: (feature: string) => void;
-    /** The anonymous install id analytics events carry, for Settings > Privacy to
+    /** The analytics ID every usage event carries, for Settings > Privacy to
      *  show. Null until startup resolves it. */
     getClientId: () => Promise<string | null>;
     /** Synchronous boot value mirroring main's single Sentry decision (read
