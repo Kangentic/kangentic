@@ -3,7 +3,7 @@ import { KiloDetector } from './detector';
 import { buildKiloCommand, buildKiloEnv, KILO_KANGENTIC_TOOL_ALLOW, kiloModelFromCommand } from './command-builder';
 import { createKiloServerSession, kiloServerTarget, probeKiloServer } from './remote-client';
 import { kiloAuthPath, kiloDbPath } from './paths';
-import { OpenCodeSessionHistoryParser, type OpenCodeSessionStore } from '../opencode/session-history-parser';
+import { OpenCodeSessionHistoryParser, openCodeSessionRowPresence, type OpenCodeSessionStore } from '../opencode/session-history-parser';
 import {
   capOpenCodeRemoteEntries,
   mapOpenCodeRemoteEntries,
@@ -398,6 +398,24 @@ export class KiloAdapter implements AgentAdapter {
   /** The first full-screen frame hides the cursor as it enters the alternate screen. */
   detectFirstOutput(data: string): boolean {
     return data.includes('\x1b[?25l');
+  }
+
+  // Kilo keeps every conversation in `kilo.db` and reports no transcript path,
+  // so the resume check asks `proveConversationGone` with none.
+  readonly provesConversationGoneWithoutReportedPath = true;
+
+  /**
+   * True only when `kilo.db` opened read-only and its session table holds no
+   * row for the id. A resume of such an id prints "Error: Session not found"
+   * and exits (`startup-failure.ts`), so the spawn starts fresh instead. A
+   * missing or unreadable database, a WSL or SSH place, and a folder that runs
+   * on a `kilo serve` server prove nothing. A remote lineage does not reach
+   * this after a restart either: it has no plugin, so no turns are on record.
+   */
+  async proveConversationGone(params: { agentSessionId: string; cwd: string; place?: CliPlace | null }): Promise<boolean> {
+    if (params.place) return false;
+    if (this.remoteTargetsByCwd.has(params.cwd)) return false;
+    return openCodeSessionRowPresence(kiloDbPath(), params.agentSessionId) === 'absent';
   }
 
   async locateSessionHistoryFile(agentSessionId: string, cwd: string): Promise<string | null> {

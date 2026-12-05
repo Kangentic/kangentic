@@ -1197,6 +1197,9 @@ export interface AgentAdapter {
    *
    * Omitted, the check never reports a conversation gone, and the agent
    * resumes as it always did.
+   *
+   * For a lineage with turns, the guard asks only when the agent reported a
+   * path, unless `provesConversationGoneWithoutReportedPath` is set.
    */
   proveConversationGone?(params: {
     agentSessionId: string;
@@ -1204,6 +1207,16 @@ export interface AgentAdapter {
     cwd: string;
     place?: CliPlace | null;
   }): Promise<boolean>;
+
+  /**
+   * Optional: true when `proveConversationGone` needs no reported path, because
+   * the agent keeps every conversation in one store the adapter finds itself
+   * (the Kilo CLI's `kilo.db`) and reports no per-conversation file. The guard
+   * then asks for proof on a lineage with turns even when no path was reported.
+   * Leave it unset for an agent whose history is one file per conversation:
+   * without a reported path, its proof would judge by a default location.
+   */
+  readonly provesConversationGoneWithoutReportedPath?: boolean;
 
   /**
    * Optional: `proveConversationGone` for a conversation on an SSH host, asked of

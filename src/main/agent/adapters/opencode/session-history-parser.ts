@@ -401,6 +401,29 @@ function sessionIdExists(dbPath: string, sessionId: string): boolean {
 }
 
 /**
+ * Whether the database holds a session row with this id: `absent` only when
+ * the file opened read-only and at least one session table was read whole
+ * with no row for it. Null when the file, the native module or every session
+ * table is missing, or a read failed, since none of those prove anything.
+ */
+export function openCodeSessionRowPresence(dbPath: string, sessionId: string): 'present' | 'absent' | null {
+  return readSessionDatabase(dbPath, (database): 'present' | 'absent' | null => {
+    let tablesRead = 0;
+    for (const table of SESSION_TABLES) {
+      const columns = database.prepare<[], { name: string }>(`PRAGMA table_info("${table}")`).all();
+      // No such table in this database release.
+      if (columns.length === 0) continue;
+      // A failed read throws out to `readSessionDatabase`, which answers null.
+      if (database.prepare<[string], SessionIdRow>(`SELECT id FROM ${table} WHERE id = ? LIMIT 1`).get(sessionId) !== undefined) {
+        return 'present';
+      }
+      tablesRead += 1;
+    }
+    return tablesRead > 0 ? 'absent' : null;
+  });
+}
+
+/**
  * How many saved credentials an OpenCode 2 database holds (`credential`, where
  * V2 keeps provider sign-ins), or 0 when the file, the table or the native
  * module is missing. Counts rows only; no credential value is read.
