@@ -19,8 +19,11 @@ import { msg } from '@lingui/core/runtime-macro';
 import { useEffect } from 'react';
 import { workflowsWindowManager } from '../../window-manager';
 import { useDetailOwnershipSync } from '../../window-manager/bridge/useDetailOwnershipSync';
+// The Monitor's anchor shape ("project/task"), shared as is: both layers key a
+// window by the task's project and id, whichever board it is on.
 import { monitorDetailAnchor, parseMonitorAnchor } from '../../window-manager/store/monitor-anchor';
 import { useSessionStore } from '../../stores/session-store';
+import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
 
 /**
  * Anchors whose next mount should open straight into edit mode. Consumed once,
@@ -67,6 +70,11 @@ export function useWorkflowsDetailOwnership(): void {
     if (!ownership?.onOpenHere) return;
     return ownership.onOpenHere((projectId, taskId, host) => {
       if (host !== 'workflows') return;
+      // A late answer that lands after the page left its workflow (back to the
+      // list, or closed) opens nothing: this layer's windows live only over an
+      // open workflow. The ownership report then tells main nothing mounted.
+      const page = useWorkflowsPageStore.getState();
+      if (!page.pageOpen || page.view.kind !== 'workflow') return;
       const store = workflowsWindowManager.store.getState();
       const anchor = monitorDetailAnchor(projectId, taskId);
       // agent-focus-ok: this push is only ever a user's request from the Workflows

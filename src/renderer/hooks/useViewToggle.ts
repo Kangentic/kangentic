@@ -6,7 +6,7 @@ import { useKeybinding } from './useKeybinding';
  * The view shortcut, read from the central keybinding registry:
  * Ctrl/Cmd+Shift+B switches Board and Backlog. Fires only when a project is open.
  *
- * Ctrl/Cmd+Shift+L (the Workflows page) is global, and the app rail binds it.
+ * Ctrl/Cmd+Shift+L (the Workflows page) is global, and AppLayout binds it.
  */
 export function useViewToggle() {
   const activeView = useBoardStore((state) => state.activeView);

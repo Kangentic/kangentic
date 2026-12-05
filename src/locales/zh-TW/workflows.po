@@ -22,8 +22,8 @@ msgstr "{blockedCount} 個受阻"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
-msgid "{count} workflows"
-msgstr "{count} 個工作流程"
+msgid "{count, plural, one {# workflow} other {# workflows}}"
+msgstr "{count, plural, other {# 個工作流程}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{doneCount} of {taskCount} done"
@@ -640,7 +640,7 @@ msgstr "工作流程代理尚未看過此計畫"
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "The workflow agent starts in this project. Tasks it creates can span multiple projects."
-msgstr "工作流程代理程式會在此專案中啟動。它建立的任務可跨多個專案。"
+msgstr "工作流程代理會在此專案中啟動。它建立的任務可跨多個專案。"
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 msgid "The workflow this task is in could not be loaded."
@@ -693,7 +693,7 @@ msgstr "等待你處理"
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "When its agent is done, the card waits for you."
-msgstr "代理程式完成後，卡片會等待您處理。"
+msgstr "代理完成後，卡片會等待你處理。"
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 msgid "Workflow"

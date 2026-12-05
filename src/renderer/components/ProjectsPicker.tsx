@@ -22,6 +22,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { OverlayPopover } from './OverlayPopover';
 import { Tooltip } from './Tooltip';
 import { usePopoverPosition } from '../hooks/usePopoverPosition';
+import { usePortaledMenuDismiss } from '../hooks/usePortaledMenuDismiss';
 
 export interface ProjectsPickerItem {
   id: string;
@@ -112,32 +113,7 @@ export function ProjectsPicker({
     project.name.toLowerCase().includes(query.trim().toLowerCase());
   const selected = new Set(selectedIds);
 
-  // Outside click checks BOTH refs: the menu is portaled out of the trigger's
-  // subtree, so a click inside it would otherwise read as outside.
-  useEffect(() => {
-    if (!open) return;
-    const closeOnOutsidePress = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
-      setOpenState(false);
-      setQuery('');
-    };
-    // Escape closes the picker, not the page under it: a capture-phase
-    // listener registered only while open, as the comboboxes do.
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      setOpenState(false);
-      setQuery('');
-      triggerRef.current?.focus();
-    };
-    document.addEventListener('mousedown', closeOnOutsidePress, true);
-    document.addEventListener('keydown', closeOnEscape, true);
-    return () => {
-      document.removeEventListener('mousedown', closeOnOutsidePress, true);
-      document.removeEventListener('keydown', closeOnEscape, true);
-    };
-  }, [open]);
+  usePortaledMenuDismiss(open, () => setOpen(false), triggerRef, menuRef);
 
   useEffect(() => {
     if (open) searchRef.current?.focus();

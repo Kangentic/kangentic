@@ -8,12 +8,13 @@
  * (`.claude/rules/popover-escapes-clipping.md`).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Info, Plus } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { OverlayPopover } from '../OverlayPopover';
 import { Tooltip } from '../Tooltip';
 import { usePopoverPosition } from '../../hooks/usePopoverPosition';
+import { usePortaledMenuDismiss } from '../../hooks/usePortaledMenuDismiss';
 import { useProjectStore } from '../../stores/project-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
 import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
@@ -39,28 +40,7 @@ export function NewWorkflowMenu({ variant }: NewWorkflowMenuProps) {
     [projects],
   );
 
-  useEffect(() => {
-    if (!open) return;
-    // Both refs: the menu is portaled out of the trigger's subtree.
-    const handleMouseDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    // An open menu consumes its own Escape, so the page under it stays.
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    document.addEventListener('mousedown', handleMouseDown, true);
-    document.addEventListener('keydown', handleEscape, true);
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown, true);
-      document.removeEventListener('keydown', handleEscape, true);
-    };
-  }, [open]);
+  usePortaledMenuDismiss(open, () => setOpen(false), triggerRef, menuRef);
 
   const create = async (projectId: string): Promise<void> => {
     setOpen(false);

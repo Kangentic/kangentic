@@ -436,23 +436,23 @@ test.describe('Workflows canvas', () => {
       const segment = (view: string) => page.locator(`[data-testid="view-toggle-${view}"]`);
       await page.locator('body').click({ position: { x: 600, y: 500 } });
       // First open: the list. A row opens the workflow.
-      await page.keyboard.press('Control+Shift+L');
+      await page.keyboard.press('ControlOrMeta+Shift+L');
       await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
       await openWorkflowOnPage(page);
       await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
       // Leaving by the rail keeps where the page was: the shortcut brings the open workflow back.
       await closeWorkflowsPage(page);
       await expect(segment('board')).toHaveAttribute('aria-checked', 'true');
-      await page.keyboard.press('Control+Shift+L');
+      await page.keyboard.press('ControlOrMeta+Shift+L');
       await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
       // Pressed on the page, it goes to the list.
-      await page.keyboard.press('Control+Shift+L');
+      await page.keyboard.press('ControlOrMeta+Shift+L');
       await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
 
       // Leaving the page returns to the board view it came from.
       await closeWorkflowsPage(page);
       await segment('backlog').click();
-      await page.keyboard.press('Control+Shift+L');
+      await page.keyboard.press('ControlOrMeta+Shift+L');
       await expect(page.locator('[data-testid="workflows-page"]')).toBeVisible();
       await closeWorkflowsPage(page);
       await expect(segment('backlog')).toHaveAttribute('aria-checked', 'true');

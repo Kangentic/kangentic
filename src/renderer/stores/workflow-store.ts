@@ -208,8 +208,12 @@ interface WorkflowModuleState {
   detailGeneration: number;
   /** The same, for the board's list. */
   listGeneration: number;
-  /** The same, for every project's list. */
-  entriesGeneration: number;
+  /**
+   * The read of every project's list in flight, which every caller in the
+   * meantime joins, and whether one of them asked for another read after it.
+   */
+  entriesLoad: Promise<void> | null;
+  entriesRerun: boolean;
   /** The same, for other projects' lists. */
   homeGeneration: number;
   /** The same, for the supersessions. */
@@ -238,7 +242,8 @@ const workflowModuleState = sharedModuleState<WorkflowModuleState>(
   () => ({
     detailGeneration: 0,
     listGeneration: 0,
-    entriesGeneration: 0,
+    entriesLoad: null,
+    entriesRerun: false,
     homeGeneration: 0,
     supersessionGeneration: 0,
     linkGeneration: 0,
@@ -611,18 +616,37 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
       set({ projectId, summaries: sameProject ? shareSummaries(previous.summaries, summaries) : summaries });
     },
 
-    loadAllWorkflows: async () => {
-      const generation = ++workflowModuleState.entriesGeneration;
-      let entries: WorkflowListEntry[];
-      try {
-        entries = await window.electronAPI.workflows.listAll();
-      } catch (error) {
-        // report-ok: main's IPC wrap reports a handler's rejection, and the last list stays.
-        console.error('[workflow-store] Failed to load every workflow:', describeIpcError(error));
-        return;
+    loadAllWorkflows: () => {
+      // One read at a time: every project's list is a full recompute in main,
+      // and a run of pushes would otherwise start one each. A call while a read
+      // is in flight asks for one more read after it and waits for that one,
+      // so an awaited load always read after the call that asked for it.
+      if (workflowModuleState.entriesLoad) {
+        workflowModuleState.entriesRerun = true;
+        return workflowModuleState.entriesLoad;
       }
-      if (generation !== workflowModuleState.entriesGeneration) return;
-      set({ entries: shareEntries(get().entries, entries), entriesLoaded: true });
+      const readUntilCurrent = async (): Promise<void> => {
+        try {
+          do {
+            workflowModuleState.entriesRerun = false;
+            let entries: WorkflowListEntry[];
+            try {
+              entries = await window.electronAPI.workflows.listAll();
+            } catch (error) {
+              // report-ok: main's IPC wrap reports a handler's rejection, and the last list stays.
+              console.error('[workflow-store] Failed to load every workflow:', describeIpcError(error));
+              continue;
+            }
+            set({ entries: shareEntries(get().entries, entries), entriesLoaded: true });
+          } while (workflowModuleState.entriesRerun);
+        } finally {
+          // Cleared in the same tick the loop ends, so a call after the last
+          // read starts a read of its own instead of joining a finished one.
+          workflowModuleState.entriesLoad = null;
+        }
+      };
+      workflowModuleState.entriesLoad = readUntilCurrent();
+      return workflowModuleState.entriesLoad;
     },
 
     loadSupersessions: async () => {
@@ -741,8 +765,9 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
         detail = await window.electronAPI.workflows.get(projectId, selectedWorkflowId);
       } catch (error) {
         // report-ok: main's IPC wrap reports a handler's rejection. The usual one is a
-        // workflow deleted under the view (by an agent, or another surface), and the list
-        // reload that follows moves the view on.
+        // workflow deleted under the view (by an agent, or another surface): the list reload
+        // that follows drops its row, and the open view goes back to the list
+        // (WorkflowsView's vanished-workflow effect).
         console.warn('[workflow-store] Failed to load workflow:', describeIpcError(error));
         return;
       }

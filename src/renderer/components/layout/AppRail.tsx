@@ -91,6 +91,13 @@ function RailItem({ name, icon, ariaLabel, tip, tipDetail, keys, active = false,
   );
 }
 
+/** The Workflows mark's tone: the app's attention and working colors, or the rail's own. */
+const WORKFLOWS_TONE_CLASS: Record<'attention' | 'working' | 'quiet', string | undefined> = {
+  attention: 'text-attention',
+  working: 'text-active',
+  quiet: undefined,
+};
+
 /** A hairline between the rail's groups. Projects and Settings are the two items one sets apart. */
 function RailRule() {
   return <div className="w-9 h-px my-0.5 flex-shrink-0 bg-edge" aria-hidden="true" />;
@@ -301,7 +308,7 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
           <ActivityMark
             mark={workflowsTone === 'working' ? 'workflow-working' : 'workflow-idle'}
             size={20}
-            className={workflowsTone === 'attention' ? 'text-attention' : workflowsTone === 'working' ? 'text-active' : undefined}
+            className={WORKFLOWS_TONE_CLASS[workflowsTone]}
             data-testid="app-rail-workflows-mark"
             data-tone={workflowsTone}
           />

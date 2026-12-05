@@ -86,8 +86,8 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
   );
   // The Workflows view's agent pane, while it has a terminal mounted.
   // The agent pane's session, only while the Workflows page shows in this window.
-  const workflowsPageOpen = useWorkflowsPageStore((s) => s.pageOpen);
-  const paneSessionId = useWorkflowStore((s) => s.agentPaneSessionId);
+  const workflowsPageOpen = useWorkflowsPageStore((state) => state.pageOpen);
+  const paneSessionId = useWorkflowStore((state) => state.agentPaneSessionId);
   const workflowAgentSessionId = workflowsPageOpen ? paneSessionId : null;
 
   // Per-layer window fingerprints (same joined-primitive idiom): re-run the

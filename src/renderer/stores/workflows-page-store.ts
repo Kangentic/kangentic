@@ -1,6 +1,7 @@
 import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore } from './hmr-store-pin';
 import { useWorkflowStore } from './workflow-store';
+import { usePopOutStore } from './pop-out-store';
 import { workflowsWindowManager } from '../window-manager/store/window-store';
 
 /**
@@ -79,6 +80,14 @@ const workflowsPageStoreInitializer: StateCreator<WorkflowsPageStore> = (set, ge
   },
 
   openWorkflow: (homeProjectId, workflowId, taskKey = null) => {
+    // While the page is detached, its window is the page: this one shows no
+    // page, so raise that window instead of opening one here that would appear
+    // unasked the moment the window closes. A pop-out's own store is never
+    // filled, so in the detached window this is never true.
+    if (usePopOutStore.getState().isOpen('workflows', {})) {
+      void window.electronAPI.popOut.focus('workflows', {});
+      return;
+    }
     if (!isSameWorkflow(get().view, homeProjectId, workflowId)) closeAllWorkflowWindows();
     set({ pageOpen: true, view: { kind: 'workflow', homeProjectId, workflowId } });
     useWorkflowStore.getState().selectWorkflow(homeProjectId, workflowId, taskKey);

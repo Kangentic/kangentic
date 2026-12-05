@@ -222,7 +222,8 @@ export function listWorkflowSummaries(context: IpcContext, homeProjectId: string
 /**
  * The Workflows page's rows: every workflow on every project, finished ones
  * included, each with its home and the projects its tasks are on. A home whose
- * database will not open lists none and is reported; the rest still list.
+ * database will not open lists none, and a workflow that cannot be summarized
+ * is left out. Each is reported, and the rest still list.
  */
 export function listAllWorkflowSummaries(context: IpcContext): WorkflowListEntry[] {
   const entries: WorkflowListEntry[] = [];
@@ -237,8 +238,13 @@ export function listAllWorkflowSummaries(context: IpcContext): WorkflowListEntry
       continue;
     }
     for (const workflow of workflows) {
-      const { summary, projectIds } = summarize(context, project.id, workflow);
-      entries.push({ homeProjectId: project.id, projectIds, summary });
+      // One workflow that cannot be summarized costs its own row, not the page.
+      try {
+        const { summary, projectIds } = summarize(context, project.id, workflow);
+        entries.push({ homeProjectId: project.id, projectIds, summary });
+      } catch (error) {
+        workflowEngineReporter.report(error, { tags: { stage: 'view_list_all_summary' } });
+      }
     }
   }
   return entries;
@@ -268,7 +274,7 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
   if (workflow.state === 'draft') {
     const draftTasks = workflow.draft?.tasks ?? [];
     const projectIds = spannedProjects(homeProjectId, draftTasks.map((planned) => planned.project_id ?? homeProjectId));
-    return { projectIds, summary: {
+    const summary: WorkflowSummary = {
       workflow,
       taskCount: draftTasks.length,
       doneCount: 0,
@@ -280,7 +286,8 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
       agent: workflowAgentSummary(context, workflow.id),
       stalledTasks: [],
       hiddenBoards: [],
-    } };
+    };
+    return { projectIds, summary };
   }
   const { tasks: created, unreadProjectIds, hiddenTasks } = readWorkflowTasks(context, homeProjectId, workflow.id);
   const projectIds = spannedProjects(homeProjectId, created.map(({ projectId }) => projectId));
@@ -338,7 +345,7 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
       boardTasks[task.id] = { waitingFor, hasLinks: linked.has(task.id), stallReason };
     }
   }
-  return { projectIds, summary: {
+  const summary: WorkflowSummary = {
     workflow,
     taskCount: places.size,
     doneCount,
@@ -350,7 +357,8 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
     agent: workflowAgentSummary(context, workflow.id),
     stalledTasks,
     hiddenBoards: hiddenBoardsOf(hiddenTasks),
-  } };
+  };
+  return { projectIds, summary };
 }
 
 // ---------------------------------------------------------------------------

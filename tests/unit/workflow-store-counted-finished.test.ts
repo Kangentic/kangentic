@@ -35,7 +35,7 @@ const finished = (displayId: number) => ({ projectId: 'proj-2', taskId: `task-${
 beforeEach(() => {
   harness.addToast.mockClear();
   harness.openTask.mockClear();
-  useWorkflowStore.setState({ projectId: 'p', selectedWorkflowId: 'w' });
+  useWorkflowStore.setState({ projectId: 'p', viewProjectId: 'p', selectedWorkflowId: 'w' });
 });
 
 describe('startWorkflow', () => {

@@ -531,7 +531,8 @@ describe('store report sites', () => {
 
   describe('workflow actions', () => {
     beforeEach(() => {
-      useWorkflowStore.setState({ projectId: PROJECT_A.id, selectedWorkflowId: 'workflow-a' });
+      // The open workflow carries its own home: actions read viewProjectId, not the board's projectId.
+      useWorkflowStore.setState({ projectId: PROJECT_A.id, viewProjectId: PROJECT_A.id, selectedWorkflowId: 'workflow-a' });
     });
 
     it('reports a change to the selected workflow that no handler took as workflows/action', async () => {
@@ -590,19 +591,19 @@ describe('store report sites', () => {
       expectReported('workflows', 'agent_pause', rejection);
     });
 
-    it('reports a created workflow it cannot select as workflows/create', async () => {
-      const failure = rendererDefect();
-      const create = vi.fn(async () => unreadableRow({ id: 'workflow-new', title: USER_TITLE }, 'id', failure));
-      vi.stubGlobal('window', {
-        electronAPI: { projects: { getCurrent: async () => PROJECT_A }, workflows: { create } },
-      });
-      await useProjectStore.getState().loadCurrent();
+    it('reports a create that no handler took as workflows/create', async () => {
+      const rejection = unregisteredChannel('workflow:create');
+      const create = vi.fn(async () => { throw rejection; });
+      const listAll = vi.fn(async () => []);
+      vi.stubGlobal('window', { electronAPI: { workflows: { create, listAll } } });
 
-      const created = await useWorkflowStore.getState().createWorkflow(null);
+      const created = await useWorkflowStore.getState().createWorkflow(PROJECT_A.id, null);
 
-      expect(create).toHaveBeenCalledTimes(1);
+      expect(create).toHaveBeenCalledWith(PROJECT_A.id, null);
       expect(created).toBeNull();
-      expectReported('workflows', 'create', failure);
+      // Nothing was created, so no list read follows.
+      expect(listAll).not.toHaveBeenCalled();
+      expectReported('workflows', 'create', rejection);
     });
 
     it('reports a home list it cannot share with the one it holds as workflows/home_summaries', async () => {

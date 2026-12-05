@@ -42,17 +42,14 @@ const TODO_LANE = { id: 'todo', role: 'todo' as const };
 const WORKING_LANE = { id: 'executing', role: null };
 
 describe('refuseRestoreIfLocked', () => {
-  const openWorkflowsView = vi.fn();
-
   beforeEach(() => {
     harness.addToast.mockClear();
     harness.showLinks.mockClear();
-    openWorkflowsView.mockClear();
     useWorkflowStore.setState({ summaries: [summaryOf('running')], homeSummaries: {}, showLinks: harness.showLinks });
   });
 
   it('refuses a restore to To Do while the workflow runs, with the Workflow running toast', () => {
-    expect(refuseRestoreIfLocked(DONE_TASK, TODO_LANE, openWorkflowsView)).toBe(true);
+    expect(refuseRestoreIfLocked(DONE_TASK, TODO_LANE)).toBe(true);
 
     expect(harness.addToast).toHaveBeenCalledTimes(1);
     expect(harness.addToast).toHaveBeenCalledWith(expect.objectContaining({
@@ -64,7 +61,7 @@ describe('refuseRestoreIfLocked', () => {
   });
 
   it('allows a restore to a working column: it is a reopen, and says nothing', () => {
-    expect(refuseRestoreIfLocked(DONE_TASK, WORKING_LANE, openWorkflowsView)).toBe(false);
+    expect(refuseRestoreIfLocked(DONE_TASK, WORKING_LANE)).toBe(false);
 
     expect(harness.addToast).not.toHaveBeenCalled();
     expect(harness.showLinks).not.toHaveBeenCalled();
@@ -72,8 +69,8 @@ describe('refuseRestoreIfLocked', () => {
 
   it('allows a restore to To Do once the workflow is paused, and for a task in no workflow', () => {
     useWorkflowStore.setState({ summaries: [summaryOf('paused')] });
-    expect(refuseRestoreIfLocked(DONE_TASK, TODO_LANE, openWorkflowsView)).toBe(false);
-    expect(refuseRestoreIfLocked({ ...DONE_TASK, workflow_id: null, workflow_project_id: null }, TODO_LANE, openWorkflowsView)).toBe(false);
+    expect(refuseRestoreIfLocked(DONE_TASK, TODO_LANE)).toBe(false);
+    expect(refuseRestoreIfLocked({ ...DONE_TASK, workflow_id: null, workflow_project_id: null }, TODO_LANE)).toBe(false);
     expect(harness.addToast).not.toHaveBeenCalled();
   });
 });

@@ -25,8 +25,8 @@ msgstr "Blokováno: {blockedCount}"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
-msgid "{count} workflows"
-msgstr "Pracovní postupy: {count}"
+msgid "{count, plural, one {# workflow} other {# workflows}}"
+msgstr "{count, plural, one {Pracovní postupy: #} few {Pracovní postupy: #} other {Pracovní postupy: #}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
