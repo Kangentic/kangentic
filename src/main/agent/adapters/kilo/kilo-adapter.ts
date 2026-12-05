@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { KiloDetector } from './detector';
-import { buildKiloCommand, buildKiloEnv, KILO_KANGENTIC_TOOL_ALLOW, kiloModelFromCommand } from './command-builder';
-import { createKiloServerSession, kiloServerTarget, probeKiloServer } from './remote-client';
+import { buildKiloCommand, buildKiloEnv, KILO_KANGENTIC_TOOL_ALLOW } from './command-builder';
+import { abandonKiloServerSession, createKiloServerSession, kiloServerTarget, probeKiloServer } from './remote-client';
 import { kiloAuthPath, kiloDbPath } from './paths';
 import { OpenCodeSessionHistoryParser, openCodeSessionRowPresence, type OpenCodeSessionStore } from '../opencode/session-history-parser';
 import {
@@ -17,17 +17,19 @@ import { parseOpenCodeStatus } from '../opencode/status-parser';
 import { readOpenCodeToolCountsAtPath, readOpenCodeToolResultTokensAtPath, readOpenCodeTranscriptUsageAtPath } from '../opencode/transcript-usage';
 import { OPENCODE_V1_SUBAGENT_TOOL, readOpenCodeSubagentUsageAtPath, statOpenCodeSubagentsAtPath } from '../opencode/subagent-usage';
 import { LOAD_MARKER_CLOCK_SLACK_MS, readPluginLoadEvidence } from '../opencode/hook-manager';
-import { discoverOpenCodeCapabilities, discoverOpenCodeModels, type OpenCodeModelInventory } from '../opencode/capability-discovery';
+import { discoverOpenCodeCapabilities, discoverOpenCodeModels } from '../opencode/capability-discovery';
+import { OpenCodeModelInventoryCache } from '../opencode/model-inventory-cache';
 import { extractOpenCodeAnswer, openCodeAnswerEvents, openCodeSessionId } from '../opencode/answer-stream';
-import { openCodeKangenticMcpEntry } from '../opencode/command-builder';
+import { openCodeKangenticMcpEntry, openCodeModelFromCommand } from '../opencode/command-builder';
 import { buildSummarizePrompt, titleFromAnswer } from '../../shared/auto-name';
-import { outsideChatRuns, spawnCli } from '../../shared/cli-print';
+import { startCliCleanup } from '../../shared/cli-print';
 import { runCliPrintAnswer, forwardStreamLines, ANSWER_STREAM_OUTPUT_BUDGET } from '../../shared/cli-answer';
 import { interpolateTemplate } from '../../shared/template-utils';
 import { kangenticMcpServer, startRunMcpRelay, type KangenticMcpServer } from '../../shared/kangentic-mcp-server';
 import { KILO_MEASURED_VERSION } from './version';
 import { parseKiloEvent, parseKiloSessionStart } from './event-parser';
 import { describeKiloStartupFailure, kiloNamesMissingConversation } from './startup-failure';
+import { isKiloSessionId } from './session-id';
 import type { CliPlace } from '../../shared/cli-target';
 import type {
   AgentAdapter,
@@ -217,18 +219,11 @@ export class KiloAdapter implements AgentAdapter {
 
   invalidateDetectionCache(): void {
     this.detector.invalidateCache();
-    if (this.modelInventory) this.modelInventory = { ...this.modelInventory, stale: true };
-    this.pendingModelRead = null;
+    this.modelInventory.markStale();
   }
 
-  /** The last `kilo models --verbose` read, per CLI path. Stale after a re-detection. */
-  private modelInventory: { cliPath: string; inventory: OpenCodeModelInventory | null; stale: boolean } | null = null;
-
-  /** The `kilo models` read in flight, so concurrent asks share one run. */
-  private pendingModelRead: { cliPath: string; read: Promise<OpenCodeModelInventory | null> } | null = null;
-
-  /** Told when a read an unforced discovery did not wait for lands with a different list. */
-  private capabilitiesListener: (() => void) | null = null;
+  /** The last `kilo models --verbose` read, per CLI path, kept by OpenCode's rules. */
+  private readonly modelInventory = new OpenCodeModelInventoryCache();
 
   async ensureTrust(_workingDirectory: string): Promise<void> {
     // Kilo has no trust dialog.
@@ -258,6 +253,15 @@ export class KiloAdapter implements AgentAdapter {
     }
     this.remoteFailuresByCwd.delete(workingDirectory);
     return { agentSessionId: created.sessionId, outcome: 'ok' };
+  }
+
+  /**
+   * A remote spawn that stopped before `kilo attach` started leaves the session
+   * `createSessionId` made, with its first turn running on the server and no
+   * terminal on it. Stop that turn and remove the session (`abandonKiloServerSession`).
+   */
+  abandonFreshSession(sessionId: string, executionTarget: ResolvedExecutionTarget): void {
+    void abandonKiloServerSession(executionTarget, sessionId);
   }
 
   /**
@@ -329,11 +333,13 @@ export class KiloAdapter implements AgentAdapter {
       // one (the plan follow-up's "Start new session", `/new`) switches the
       // session's id (`statusFile.parseSessionStart`).
       followsSessionStartMoves: true,
+      // An id in Kilo's shape only (`isKiloSessionId`), as `parseKiloSessionStart`
+      // reads the same plugin line: anything else falls to the database poll.
       fromHook(hookContext: string): string | null {
         try {
           const context = JSON.parse(hookContext) as { sessionID?: unknown; session_id?: unknown };
           const sessionId = context.sessionID ?? context.session_id;
-          return typeof sessionId === 'string' && sessionId.length > 0 ? sessionId : null;
+          return isKiloSessionId(sessionId) ? sessionId : null;
         } catch {
           // report-ok: a hook context that is not JSON carries no id; the database poll is the fallback.
           return null;
@@ -511,50 +517,27 @@ export class KiloAdapter implements AgentAdapter {
   async discoverCapabilities(cliPath: string, forceRefresh = false): Promise<AgentCapabilities> {
     const capabilities = await discoverOpenCodeCapabilities(cliPath, null);
     if (!capabilities.supportsModelOverride) return capabilities;
-    const entry = this.modelInventory?.cliPath === cliPath ? this.modelInventory : undefined;
-    let inventory: OpenCodeModelInventory | null | undefined = entry?.inventory;
-    if (forceRefresh || !entry || entry.stale) {
-      const read = this.readModelInventory(cliPath, entry?.inventory);
-      if (forceRefresh) {
-        inventory = await read;
-      } else {
-        const answered = JSON.stringify(inventory ?? null);
-        void read.then((landed) => {
-          if (JSON.stringify(landed) !== answered) this.capabilitiesListener?.();
-        });
-      }
-    }
+    const inventory = await this.modelInventory.inventoryFor(cliPath, forceRefresh, () => discoverOpenCodeModels(cliPath, null));
     if (!inventory) return capabilities;
     return { ...capabilities, models: inventory.models, modelDisplayNames: inventory.displayNames };
   }
 
   onCapabilitiesChanged(listener: () => void): void {
-    this.capabilitiesListener = listener;
+    this.modelInventory.onChanged(listener);
   }
 
-  /** Read the CLI's models and keep them; a failed read keeps the last list. */
-  private readModelInventory(cliPath: string, fallback: OpenCodeModelInventory | null | undefined): Promise<OpenCodeModelInventory | null> {
-    if (this.pendingModelRead?.cliPath === cliPath) return this.pendingModelRead.read;
-    const read: Promise<OpenCodeModelInventory | null> = discoverOpenCodeModels(cliPath, null).then((fresh) => {
-      const inventory = fresh ?? fallback ?? null;
-      if (this.pendingModelRead?.read === read) this.modelInventory = { cliPath, inventory, stale: false };
-      return inventory;
-    }).finally(() => {
-      if (this.pendingModelRead?.read === read) this.pendingModelRead = null;
-    });
-    this.pendingModelRead = { cliPath, read };
-    return read;
-  }
-
-  /** The model a command names with `--model`, labelled with Kilo's own name for it when the list has been read. */
+  /**
+   * The model a command names with `--model`, labelled with Kilo's own name for
+   * it when the list has been read. Kilo's TUI takes the flag as OpenCode 1's does.
+   */
   configuredModelFromCommand(command: string): { id: string; displayName: string } | null {
-    const id = kiloModelFromCommand(command);
+    const id = openCodeModelFromCommand(command);
     if (!id) return null;
     return { id, displayName: this.modelDisplayName(id) ?? id };
   }
 
   modelDisplayName(modelId: string): string | null {
-    return this.modelInventory?.inventory?.displayNames[modelId] ?? null;
+    return this.modelInventory.displayName(modelId);
   }
 
   /** OpenCode 1's file-writing tools, which Kilo keeps: `edit` and `write`, each naming `filePath`. */
@@ -618,13 +601,8 @@ export class KiloAdapter implements AgentAdapter {
     } finally {
       stopRelay();
       // The id came from the CLI's output, so it reaches the command line only in an id's shape.
-      if (sessionId && /^[\w-]+$/.test(sessionId)) {
-        const deletion = outsideChatRuns(() => spawnCli(cliPath, ['session', 'delete', sessionId as string], cwd, { KILO_NO_DAEMON: '1' }, null));
-        deletion.on('error', () => undefined);
-        deletion.stdin.on('error', () => undefined);
-        deletion.stdout.resume();
-        deletion.stderr.resume();
-        deletion.stdin.end();
+      if (isKiloSessionId(sessionId)) {
+        startCliCleanup(cliPath, ['session', 'delete', sessionId], cwd, { KILO_NO_DAEMON: '1' }, null);
       }
     }
   }

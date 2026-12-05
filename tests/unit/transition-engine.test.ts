@@ -3223,6 +3223,62 @@ describe('TransitionEngine - the id of a fresh agent session', () => {
     // The per-session directory is created after the check, so it is never made.
     expect(fs.mkdirSync).not.toHaveBeenCalled();
   });
+
+  // A remote spawn that stops after the adapter made its server conversation must
+  // drop it (`abandonFreshSession`), since the first turn may already run there.
+  //
+  // Red-green: removing `abandonFreshSession()` from the prepareLaunch catch or from
+  // the `sessionManager.spawn` catch in executeSpawnAgent fails the matching case
+  // below. Dropping the `executionTarget` or `mintedAgentSessionId` guard fails the
+  // local-spawn case or lets a resume abandon its own conversation.
+  describe('a spawn that stops after the adapter made a server conversation abandons it', () => {
+    const abandonFreshSession = vi.fn((_sessionId: string, _target: unknown): void => {});
+    const abandoningAdapter = mockAdapter as unknown as { abandonFreshSession?: typeof abandonFreshSession };
+    const remoteServers = { claude: { url: 'http://10.0.0.9:5100', auth: { kind: 'none' as const } } };
+    const remoteExecution = { claude: { mode: 'remote' as const, workingDirectory: '/srv/remote-project' } };
+
+    beforeEach(() => {
+      abandonFreshSession.mockClear();
+      createSessionId.mockImplementation(async () => ({ agentSessionId: 'ses_x', outcome: 'ok' }));
+      abandoningAdapter.abandonFreshSession = abandonFreshSession;
+    });
+
+    afterEach(() => {
+      delete abandoningAdapter.abandonFreshSession;
+    });
+
+    it('abandons it when the command cannot be built', async () => {
+      mockAdapter.buildCommand.mockImplementation(() => { throw new Error('cannot build'); });
+      const { runSpawn } = makeEngine({ executionServers: remoteServers, execution: remoteExecution });
+
+      await expect(runSpawn(makeTask())).rejects.toThrow('cannot build');
+
+      expect(abandonFreshSession).toHaveBeenCalledTimes(1);
+      expect(abandonFreshSession).toHaveBeenCalledWith('ses_x', expect.objectContaining({ url: 'http://10.0.0.9:5100' }));
+    });
+
+    it('abandons it when the session manager rejects the spawn', async () => {
+      const sessionManager = makeSessionManager();
+      sessionManager.spawn.mockImplementation(async () => { throw new Error('pty refused'); });
+      const { runSpawn } = makeEngine({ sessionManager, executionServers: remoteServers, execution: remoteExecution });
+
+      await expect(runSpawn(makeTask())).rejects.toThrow('pty refused');
+
+      expect(abandonFreshSession).toHaveBeenCalledWith('ses_x', expect.objectContaining({ url: 'http://10.0.0.9:5100' }));
+    });
+
+    it('abandons nothing when the spawn succeeds, or when it runs on this computer', async () => {
+      const remote = makeEngine({ executionServers: remoteServers, execution: remoteExecution });
+      await remote.runSpawn(makeTask());
+      expect(abandonFreshSession).not.toHaveBeenCalled();
+
+      const sessionManager = makeSessionManager();
+      sessionManager.spawn.mockImplementation(async () => { throw new Error('pty refused'); });
+      const local = makeEngine({ sessionManager });
+      await expect(local.runSpawn(makeTask())).rejects.toThrow('pty refused');
+      expect(abandonFreshSession).not.toHaveBeenCalled();
+    });
+  });
 });
 
 // A remote task's attachments are copied to the host before its agent starts (spawnAgentWithPull's

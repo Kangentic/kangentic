@@ -1,4 +1,4 @@
-import { authHeaders, trimTrailingSlash, type FetchLike } from '../opencode/remote-client';
+import { authHeaders, REQUEST_TIMEOUT_MS, trimTrailingSlash, type FetchLike } from '../opencode/remote-client';
 import { kiloAgentFor, kiloServerUsername } from './command-builder';
 import type { FreshLaunch } from '../../agent-adapter';
 import type { AgentExecutionServer, AgentExecutionServerAuth, RemoteServerStatus, ResolvedExecutionTarget } from '../../../../shared/types';
@@ -10,7 +10,7 @@ import type { AgentExecutionServer, AgentExecutionServerAuth, RemoteServerStatus
  * names its folder with `?directory=`.
  */
 
-const REQUEST_TIMEOUT_MS = 10_000;
+const KILO_REMOTE_AUTH_FAILED = 'The Kilo CLI server refused the username or password. Check them with Test connection.';
 
 /** Basic auth as `kilo serve` expects it: the configured username, or `kilo` when none is set. */
 export function kiloAuthHeaders(auth: AgentExecutionServerAuth): Record<string, string> {
@@ -144,4 +144,27 @@ export async function createKiloServerSession(
   }
 }
 
-const KILO_REMOTE_AUTH_FAILED = 'The Kilo CLI server refused the username or password. Check them with Test connection.';
+/**
+ * Stop and remove a session `createKiloServerSession` made for a spawn that
+ * then stopped before `kilo attach` started. `POST /session/<id>/abort` ends
+ * the first turn the session was started with, and `DELETE /session/<id>`
+ * removes it from the server's list. Both are OpenCode 1 routes, which Kilo
+ * keeps. Never throws: a request that fails leaves the session on the server,
+ * which is where it was before this ran.
+ */
+export async function abandonKiloServerSession(
+  target: ResolvedExecutionTarget,
+  sessionId: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<void> {
+  const base = trimTrailingSlash(target.url);
+  const headers = kiloAuthHeaders(target.auth);
+  const query = directoryQuery(target.workingDirectory?.trim() || null);
+  const sessionUrl = `${base}/session/${encodeURIComponent(sessionId)}`;
+  try {
+    await fetchImpl(withQuery(`${sessionUrl}/abort`, query), { method: 'POST', headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    await fetchImpl(withQuery(sessionUrl, query), { method: 'DELETE', headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  } catch {
+    // report-ok: an unreachable server keeps a session nobody attached to, which costs the user nothing they started.
+  }
+}

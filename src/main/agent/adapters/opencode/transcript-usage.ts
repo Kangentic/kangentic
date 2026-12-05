@@ -135,20 +135,25 @@ END`;
  * SQLite and windowed on the part's own `time_created`, as V1 windows `part`,
  * so a session's tool outputs never leave SQLite. A message written before 2.4
  * keeps its calls inline in `content`, which is walked here as it always was.
+ *
+ * A row whose `data` is not JSON is skipped, as `parseJsonRecord` skips it,
+ * rather than failing the whole session's read. The result sizes are counted
+ * only `withCharacters`: the tool counts need ids and names alone.
  */
-function v2ToolCalls(database: DatabaseType.Database, sessionId: string, timeWindow: TimeWindow): V2ToolCall[] {
+function v2ToolCalls(database: DatabaseType.Database, sessionId: string, timeWindow: TimeWindow, withCharacters: boolean): V2ToolCall[] {
   const calls: V2ToolCall[] = [];
   const inlineClause = windowClause(timeWindow);
   const rows = database
     .prepare<Array<string | number>, { seq: number; data: string }>(`SELECT seq, data FROM session_message WHERE session_id = ? AND type = 'assistant'
-       AND json_array_length(data, '$.content') > 0${inlineClause.sql} ORDER BY seq ASC`)
+       AND CASE WHEN json_valid(data) THEN json_array_length(data, '$.content') ELSE 0 END > 0${inlineClause.sql} ORDER BY seq ASC`)
     .all(sessionId, ...inlineClause.values);
   for (const row of rows) {
     const content = parseJsonRecord(row.data)?.content;
     if (!Array.isArray(content)) continue;
     content.forEach((item, index) => {
       if (isRecord(item) && item.type === 'tool' && typeof item.id === 'string' && typeof item.name === 'string') {
-        calls.push({ id: item.id, name: item.name, characters: toolResultText(item.state).length, seq: row.seq, index });
+        const characters = withCharacters ? toolResultText(item.state).length : 0;
+        calls.push({ id: item.id, name: item.name, characters, seq: row.seq, index });
       }
     });
   }
@@ -157,9 +162,9 @@ function v2ToolCalls(database: DatabaseType.Database, sessionId: string, timeWin
     const partRows = database
       .prepare<Array<string | number>, { callId: unknown; tool: unknown; characters: number | null; seq: number; ordinal: number }>(
         `SELECT coalesce(part.call_id, json_extract(part.data, '$.id')) AS callId, json_extract(part.data, '$.name') AS tool,
-                ${PART_RESULT_CHARACTERS} AS characters, message.seq AS seq, part.ordinal AS ordinal
+                ${withCharacters ? PART_RESULT_CHARACTERS : '0'} AS characters, message.seq AS seq, part.ordinal AS ordinal
          FROM session_part AS part JOIN session_message AS message ON message.id = part.message_id
-         WHERE part.session_id = ? AND part.type = 'tool'${partClause.sql}`,
+         WHERE part.session_id = ? AND part.type = 'tool' AND json_valid(part.data)${partClause.sql}`,
       )
       .all(sessionId, ...partClause.values);
     for (const row of partRows) {
@@ -196,7 +201,7 @@ export function readOpenCodeToolResultTokensAtPath(dbPath: string, sessionId: st
   return withDatabase<Record<string, number> | null>(dbPath, null, (database) => {
     const resultByCall = new Map<string, { name: string; characters: number }>();
     if (storeOf(database, sessionId) === 'v2') {
-      for (const call of v2ToolCalls(database, sessionId, timeWindow)) {
+      for (const call of v2ToolCalls(database, sessionId, timeWindow, true)) {
         resultByCall.set(call.id, { name: call.name, characters: call.characters });
       }
     } else {
@@ -231,7 +236,7 @@ export function readOpenCodeToolResultTokensAtPath(dbPath: string, sessionId: st
  */
 export function readOpenCodeToolCountsAtPath(dbPath: string, sessionId: string, timeWindow: TimeWindow = {}): TranscriptToolCounts | null {
   return withDatabase<TranscriptToolCounts | null>(dbPath, null, (database) => {
-    const calls = storeOf(database, sessionId) === 'v2' ? v2ToolCalls(database, sessionId, timeWindow) : v1ToolCalls(database, sessionId, timeWindow);
+    const calls = storeOf(database, sessionId) === 'v2' ? v2ToolCalls(database, sessionId, timeWindow, false) : v1ToolCalls(database, sessionId, timeWindow);
     const seen = new Set<string>();
     const countsByName = new Map<string, number>();
     for (const call of calls) {

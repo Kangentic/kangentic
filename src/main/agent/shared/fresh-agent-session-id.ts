@@ -25,7 +25,7 @@ export interface FreshAgentSessionId {
  * CLI run itself ends on its own timeout.
  */
 export async function resolveFreshAgentSessionId(
-  adapter: Pick<AgentAdapter, 'supportsCallerSessionId' | 'createSessionId' | 'reportsLaunchSessionId'>,
+  adapter: Pick<AgentAdapter, 'supportsCallerSessionId' | 'createSessionId' | 'reportsLaunchSessionId' | 'abandonFreshSession'>,
   input: FreshLaunch & {
     cliPath: string;
     workingDirectory: string;
@@ -65,10 +65,19 @@ export async function resolveFreshAgentSessionId(
   );
   if (!signal) return created;
   return new Promise<FreshAgentSessionId>((resolve) => {
-    const onAbort = (): void => resolve({ agentSessionId: null, sessionIdCreation: 'aborted' });
+    let abandoned = false;
+    const onAbort = (): void => {
+      abandoned = true;
+      resolve({ agentSessionId: null, sessionIdCreation: 'aborted' });
+    };
     signal.addEventListener('abort', onAbort, { once: true });
     void created.then((result) => {
       signal.removeEventListener('abort', onAbort);
+      // The spawn stopped waiting, so it never learns this id. A conversation
+      // made on a server may already be running its first turn there.
+      if (abandoned && result.agentSessionId && input.executionTarget) {
+        adapter.abandonFreshSession?.(result.agentSessionId, input.executionTarget);
+      }
       resolve(result);
     });
   });

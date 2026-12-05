@@ -870,6 +870,15 @@ export interface AgentAdapter {
   ): Promise<SessionIdCreation>;
 
   /**
+   * Drop a conversation `createSessionId` made on an agent server for a spawn
+   * that then stopped before its terminal started (a move aborted it, or a
+   * launch step threw). For an adapter whose `createSessionId` starts the first
+   * turn on the server, that turn would otherwise run on with nothing attached.
+   * Fire and forget: it never throws and nothing waits on it.
+   */
+  abandonFreshSession?(sessionId: string, executionTarget: ResolvedExecutionTarget): void;
+
+  /**
    * True when this launch reports its own conversation id, so a fresh start
    * must not create one first. Cursor's print path does (`stream-json` init).
    * Its session screen does not. Omitted, a fresh start that has

@@ -410,7 +410,7 @@ function sessionIdExists(dbPath: string, sessionId: string): boolean {
  */
 export function openCodeSessionRowPresence(dbPath: string, sessionId: string): 'present' | 'absent' | null {
   return readSessionDatabase(dbPath, (database): 'present' | 'absent' | null => {
-    let otherRows = 0;
+    let holdsOtherRows = false;
     for (const table of SESSION_TABLES) {
       const columns = database.prepare<[], { name: string }>(`PRAGMA table_info("${table}")`).all();
       // No such table in this database release.
@@ -419,9 +419,10 @@ export function openCodeSessionRowPresence(dbPath: string, sessionId: string): '
       if (database.prepare<[string], SessionIdRow>(`SELECT id FROM ${table} WHERE id = ? LIMIT 1`).get(sessionId) !== undefined) {
         return 'present';
       }
-      otherRows += database.prepare<[], { rowCount: number }>(`SELECT COUNT(*) AS rowCount FROM ${table}`).get()?.rowCount ?? 0;
+      // Whether any row exists, never how many: a count reads the whole table.
+      holdsOtherRows ||= database.prepare<[], { one: number }>(`SELECT 1 AS one FROM ${table} LIMIT 1`).get() !== undefined;
     }
-    return otherRows > 0 ? 'absent' : null;
+    return holdsOtherRows ? 'absent' : null;
   });
 }
 

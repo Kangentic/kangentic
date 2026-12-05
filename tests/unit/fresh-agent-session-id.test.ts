@@ -83,6 +83,45 @@ describe('resolveFreshAgentSessionId', () => {
     expect(createSessionId).toHaveBeenCalledOnce();
   });
 
+  it('abandons a server conversation that lands after the spawn stopped waiting', async () => {
+    // Red-green: drop the `abandoned` branch in resolveFreshAgentSessionId and
+    // the server keeps a session with its first turn running and no terminal.
+    const controller = new AbortController();
+    let answer: (creation: SessionIdCreation) => void = () => undefined;
+    const createSessionId = vi.fn(() => new Promise<SessionIdCreation>((resolve) => { answer = resolve; }));
+    const abandonFreshSession = vi.fn();
+    const executionTarget = { url: 'http://server.test:4096', auth: { kind: 'basic' as const, username: '', password: 'secret' }, workingDirectory: '/srv/work' };
+    const pending = resolveFreshAgentSessionId({
+      supportsCallerSessionId: false,
+      createSessionId,
+      reportsLaunchSessionId: () => false,
+      abandonFreshSession,
+    }, { cliPath: '/bin/kilo', workingDirectory: '/work', permissionMode: 'default', prompt: 'go', signal: controller.signal, executionTarget });
+    controller.abort();
+    await expect(pending).resolves.toEqual({ agentSessionId: null, sessionIdCreation: 'aborted' });
+    expect(abandonFreshSession).not.toHaveBeenCalled();
+    answer({ agentSessionId: 'ses_landedlate0000', outcome: 'ok' });
+    await vi.waitFor(() => expect(abandonFreshSession).toHaveBeenCalledWith('ses_landedlate0000', executionTarget));
+  });
+
+  it('abandons nothing for a late local chat, which has no server turn running', async () => {
+    const controller = new AbortController();
+    let answer: (creation: SessionIdCreation) => void = () => undefined;
+    const abandonFreshSession = vi.fn();
+    const pending = resolveFreshAgentSessionId({
+      supportsCallerSessionId: false,
+      createSessionId: () => new Promise<SessionIdCreation>((resolve) => { answer = resolve; }),
+      reportsLaunchSessionId: () => false,
+      abandonFreshSession,
+    }, { cliPath: '/bin/cursor-agent', workingDirectory: '/work', permissionMode: 'default', prompt: 'go', signal: controller.signal });
+    controller.abort();
+    await pending;
+    answer({ agentSessionId: 'chat-late', outcome: 'ok' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(abandonFreshSession).not.toHaveBeenCalled();
+  });
+
   it('asks for no chat when the spawn was aborted before it started', async () => {
     const controller = new AbortController();
     controller.abort();

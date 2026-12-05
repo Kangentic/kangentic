@@ -379,6 +379,28 @@ export function outsideChatRuns<T>(work: () => T): T {
 }
 
 /**
+ * Start a cleanup run nobody waits on, such as an answer run's session delete,
+ * outside the chat's runs (`outsideChatRuns`). Its output is drained so a full
+ * pipe cannot stall it, and a failed start or a pipe the run closed first (a
+ * delete that exits at once because the session is already gone) is ignored:
+ * a cleanup that does not run leaves a session in the CLI's list, nothing more.
+ */
+export function startCliCleanup(
+  cliPath: string,
+  args: string[],
+  cwd: string,
+  env?: Record<string, string | undefined>,
+  cliTarget?: CliTarget | null,
+): void {
+  const cleanup = outsideChatRuns(() => spawnCli(cliPath, args, cwd, env, cliTarget));
+  cleanup.on('error', () => undefined);
+  cleanup.stdin.on('error', () => undefined);
+  cleanup.stdout.resume();
+  cleanup.stderr.resume();
+  cleanup.stdin.end();
+}
+
+/**
  * Stop every CLI still running. Synchronous, for the quit path: each stop is a
  * signal or a `taskkill` started in place (`stopCli`). A run in the pty host is
  * also stopped from here by pid: a host that runs out its exit wait is torn

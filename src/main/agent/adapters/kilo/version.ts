@@ -22,6 +22,13 @@ export function kiloVersionParts(version: string | null | undefined): [number, n
 export const KILO_MEASURED_VERSION = '7.8.40';
 
 /**
+ * The first release known to take `--auto`: the one it was measured on. Kept
+ * apart from `KILO_MEASURED_VERSION`, so measuring a newer release does not
+ * raise it and take the flag from a release that has it.
+ */
+export const KILO_AUTO_APPROVE_FLOOR = '7.8.40';
+
+/**
  * Whether the TUI takes `--auto`, "auto-approve permissions that are not
  * explicitly denied", which Kilo inherits from OpenCode 1.17.12. Measured on
  * 7.8.40. No changelog names the first Kilo release to carry it, so the floor
@@ -30,7 +37,7 @@ export const KILO_MEASURED_VERSION = '7.8.40';
  */
 export function kiloSupportsAutoApprove(version: string | null | undefined): boolean {
   const parts = kiloVersionParts(version);
-  const floor = kiloVersionParts(KILO_MEASURED_VERSION);
+  const floor = kiloVersionParts(KILO_AUTO_APPROVE_FLOOR);
   if (!parts || !floor) return false;
   for (let index = 0; index < 3; index += 1) {
     if (parts[index] !== floor[index]) return parts[index] > floor[index];

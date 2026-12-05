@@ -1,5 +1,6 @@
 import { AgentTool, EventType, IdleReason } from '../../../../shared/types';
 import type { SessionEvent, SessionStartReport } from '../../../../shared/types';
+import { isKiloSessionId } from './session-id';
 
 /**
  * Kilo's plan follow-up question, asked after a plan agent's `plan_exit` saved
@@ -19,9 +20,6 @@ const KILO_PLAN_IMPLEMENT_ANSWER_KEYS: ReadonlySet<string> = new Set([
   'plan.followup.answer.continue',
   'plan.followup.answer.newSession',
 ]);
-
-/** Kilo's session ids: `ses_` and 26 letters and digits, measured on 7.8.40. */
-const KILO_SESSION_ID = /^ses_[A-Za-z0-9]{8,64}$/;
 
 /**
  * One line of the shared activity plugin's output, as Kilo's session reads it.
@@ -89,6 +87,6 @@ export function parseKiloSessionStart(hookContext: string): SessionStartReport |
   }
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
   const sessionId = (payload as Record<string, unknown>).sessionID;
-  if (typeof sessionId !== 'string' || !KILO_SESSION_ID.test(sessionId)) return null;
+  if (!isKiloSessionId(sessionId)) return null;
   return { agentSessionId: sessionId, movesConversation: true, inBackgroundSession: false };
 }

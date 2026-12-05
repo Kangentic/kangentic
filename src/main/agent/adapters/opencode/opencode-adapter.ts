@@ -24,7 +24,8 @@ import {
   readPluginLoadEvidence,
   removeHooks as removeOpenCodeHooks,
 } from './hook-manager';
-import { discoverOpenCodeCapabilities, discoverOpenCodeModels, type OpenCodeModelInventory } from './capability-discovery';
+import { discoverOpenCodeCapabilities, discoverOpenCodeModels } from './capability-discovery';
+import { OpenCodeModelInventoryCache } from './model-inventory-cache';
 import { probeOpenCodeServer, fetchOpenCodeSessionMessages } from './remote-client';
 import {
   createOpenCodeV2Session,
@@ -33,7 +34,7 @@ import {
   probeOpenCodeV2Server,
 } from './remote-client-v2';
 import { buildSummarizePrompt, titleFromAnswer } from '../../shared/auto-name';
-import { outsideChatRuns, spawnCli } from '../../shared/cli-print';
+import { startCliCleanup } from '../../shared/cli-print';
 import { runCliPrintAnswer, forwardStreamLines, ANSWER_STREAM_OUTPUT_BUDGET } from '../../shared/cli-answer';
 import { SharedFolderHolds } from '../../shared/shared-folder-holds';
 import { extractOpenCodeAnswer, openCodeAnswerEvents, openCodeSessionId } from './answer-stream';
@@ -422,24 +423,12 @@ export class OpenCodeAdapter implements AgentAdapter {
     forgetDistroOpenCodeVersions();
     this.hostVersions.clear();
     // The CLI at the path may be another one now, so its list is read again,
-    // but kept as the fallback a failed read answers with. A read in flight is
-    // dropped and not kept.
-    if (this.modelInventory) this.modelInventory = { ...this.modelInventory, stale: true };
-    this.pendingModelRead = null;
+    // but kept as the fallback a failed read answers with.
+    this.modelInventory.markStale();
   }
 
-  /**
-   * The last `opencode models` read, per CLI path (`discoverCapabilities`).
-   * Null inventory: the read failed. Stale: a re-detection since, so the next
-   * ask reads again.
-   */
-  private modelInventory: { cliPath: string; inventory: OpenCodeModelInventory | null; stale: boolean } | null = null;
-
-  /** The `opencode models` read in flight, per CLI path, so concurrent asks share one run. */
-  private pendingModelRead: { cliPath: string; read: Promise<OpenCodeModelInventory | null> } | null = null;
-
-  /** Told when a read an unforced discovery did not wait for lands with a different list (`onCapabilitiesChanged`). */
-  private capabilitiesListener: (() => void) | null = null;
+  /** The last `opencode models` read, per CLI path (`discoverCapabilities`). */
+  private readonly modelInventory = new OpenCodeModelInventoryCache();
 
   /**
    * The version of the CLI at `cliPath`: the cached detection's, or, when the
@@ -1083,35 +1072,15 @@ export class OpenCodeAdapter implements AgentAdapter {
    * `opencode models --verbose` on OpenCode 1 (`parseOpenCodeModels`), and on
    * OpenCode 2 `opencode models --standalone` with the catalog the plugin reads,
    * which also gives each model's reasoning variants (`effortLevelsByModel`).
-   * The list is kept per CLI path until a forced refresh (a model dropdown
-   * opening) or a re-detection, since each read starts the CLI's provider layer.
-   *
-   * The agent list waits on the discovery of every agent it reads before it
-   * answers (`agent-list.ts`), so an unforced call starts the read and answers with
-   * the list it has (none on a first call), rather than holding every agent's
-   * row for the CLI's provider start. A forced call (an opening dropdown,
-   * which re-detects every CLI first) waits for a fresh read.
+   * The list is kept per CLI path, and an unforced call answers with the list
+   * it has while the read runs (`OpenCodeModelInventoryCache`). A forced call
+   * (an opening dropdown, which re-detects every CLI first) waits for a fresh read.
    */
   async discoverCapabilities(cliPath: string, forceRefresh = false): Promise<AgentCapabilities> {
     const version = await this.versionFor(cliPath);
     const capabilities = await discoverOpenCodeCapabilities(cliPath, version);
     if (!capabilities.supportsModelOverride) return capabilities;
-    const entry = this.modelInventory?.cliPath === cliPath ? this.modelInventory : undefined;
-    let inventory: OpenCodeModelInventory | null | undefined = entry?.inventory;
-    if (forceRefresh || !entry || entry.stale) {
-      const read = this.readModelInventory(cliPath, version, entry?.inventory);
-      if (forceRefresh) {
-        inventory = await read;
-      } else {
-        // This answer went out without the read, so an inventory built from it
-        // lacks the models and variants. Say so once the read lands, unless it
-        // found what this answer already had.
-        const answered = JSON.stringify(inventory ?? null);
-        void read.then((landed) => {
-          if (JSON.stringify(landed) !== answered) this.capabilitiesListener?.();
-        });
-      }
-    }
+    const inventory = await this.modelInventory.inventoryFor(cliPath, forceRefresh, () => discoverOpenCodeModels(cliPath, version));
     if (!inventory) return capabilities;
     return {
       ...capabilities,
@@ -1128,7 +1097,7 @@ export class OpenCodeAdapter implements AgentAdapter {
    * the probe store keeps) gets the models and variants.
    */
   onCapabilitiesChanged(listener: () => void): void {
-    this.capabilitiesListener = listener;
+    this.modelInventory.onChanged(listener);
   }
 
   /**
@@ -1137,7 +1106,7 @@ export class OpenCodeAdapter implements AgentAdapter {
    * null when no list with a catalog has been read for this CLI.
    */
   private modelVariants(cliPath: string, model: string): string[] | null {
-    const byModel = this.modelInventory?.cliPath === cliPath ? this.modelInventory.inventory?.effortLevelsByModel : undefined;
+    const byModel = this.modelInventory.inventoryOf(cliPath)?.effortLevelsByModel;
     if (!byModel) return null;
     return effortLevelsForModel({ effortLevels: [], effortLevelsByModel: byModel }, model);
   }
@@ -1156,27 +1125,6 @@ export class OpenCodeAdapter implements AgentAdapter {
   }
 
   /**
-   * Read the CLI's models and keep them. A read that fails (a timeout, a
-   * provider error) keeps the last list read from this CLI, even one a
-   * re-detection marked stale, rather than emptying the picker. A call joins a
-   * read already in flight for the same path.
-   */
-  private readModelInventory(cliPath: string, version: string | null, fallback: OpenCodeModelInventory | null | undefined): Promise<OpenCodeModelInventory | null> {
-    if (this.pendingModelRead?.cliPath === cliPath) return this.pendingModelRead.read;
-    const read: Promise<OpenCodeModelInventory | null> = discoverOpenCodeModels(cliPath, version).then((fresh) => {
-      const inventory = fresh ?? fallback ?? null;
-      // A re-detection while this ran dropped it (`invalidateDetectionCache`):
-      // the CLI at this path may be another one now, so its list is not kept.
-      if (this.pendingModelRead?.read === read) this.modelInventory = { cliPath, inventory, stale: false };
-      return inventory;
-    }).finally(() => {
-      if (this.pendingModelRead?.read === read) this.pendingModelRead = null;
-    });
-    this.pendingModelRead = { cliPath, read };
-    return read;
-  }
-
-  /**
    * The model a V1 command names with `--model provider/model`, labelled with
    * the name `opencode models` gave it when the list has been read, else the
    * id. An OpenCode 2 spawn names its model in `OPENCODE_CONFIG_CONTENT`, not
@@ -1190,7 +1138,7 @@ export class OpenCodeAdapter implements AgentAdapter {
 
   /** The CLI's own name for a model id, from the last `opencode models` read. */
   modelDisplayName(modelId: string): string | null {
-    return this.modelInventory?.inventory?.displayNames[modelId] ?? null;
+    return this.modelInventory.displayName(modelId);
   }
 
   /**
@@ -1311,18 +1259,10 @@ export class OpenCodeAdapter implements AgentAdapter {
       // After the answer, not before it: the delete is its own process, and
       // the reader is not kept waiting on it. The id is read from the CLI's
       // output, so it goes on the command line only in the shape an id has.
-      // Its output is drained so a full pipe cannot stall it. It is not the
-      // chat's run, so the chat ending right after the answer cannot stop it.
+      // It is not the chat's run, so the chat ending right after the answer
+      // cannot stop it (`startCliCleanup`).
       if (sessionId && /^[\w-]+$/.test(sessionId)) {
-        const deleteArgs = openCodeSessionDeleteArgs(sessionId, openCode2);
-        const deletion = outsideChatRuns(() => spawnCli(cliPath, deleteArgs, cwd, undefined, cliTarget));
-        deletion.on('error', () => undefined);
-        // A delete that exits at once (the session already gone) can close the
-        // pipe under the `end` below, as `runResolvedCliPrint` guards its own.
-        deletion.stdin.on('error', () => undefined);
-        deletion.stdout.resume();
-        deletion.stderr.resume();
-        deletion.stdin.end();
+        startCliCleanup(cliPath, openCodeSessionDeleteArgs(sessionId, openCode2), cwd, undefined, cliTarget);
       }
     }
   }

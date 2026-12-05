@@ -1,17 +1,21 @@
-import { finalLinesOf } from '../../shared/user-setup-failure';
-
 /**
- * The whole line Kilo CLI 7.8.40 prints for `kilo --session <id>` of a session
- * its database has no row for, then exits 1 about 3 s in, before the alternate
- * screen (measured in a ConPTY through cmd.exe against a scratch `kilo.db`).
+ * What Kilo prints when a launch fails, read off its final output.
  *
  * There is no `identifyUserSetupFailure`: Kilo ships as a compiled binary whose
  * strings cannot be read out, and no sign-in failure was measured. Its gateway
  * runs free models with no sign-in, so a launch rarely fails for want of one.
  */
+import { finalLinesOf } from '../../shared/user-setup-failure';
+import { KILO_SESSION_ID_SOURCE } from './session-id';
+
+/**
+ * The start of the line Kilo CLI 7.8.40 prints for `kilo --session <id>` of a
+ * session its database has no row for, then exits 1 about 3 s in, before the
+ * alternate screen (measured in a ConPTY through cmd.exe against a scratch `kilo.db`).
+ */
 const RESUME_MISS_LEAD = 'Error: Session not found: ';
 /** The lead with its id captured, as a whole line. The lead holds no regex metacharacter. */
-const RESUME_MISS = new RegExp(`^${RESUME_MISS_LEAD}(ses_[A-Za-z0-9]{8,64})$`);
+const RESUME_MISS = new RegExp(`^${RESUME_MISS_LEAD}(${KILO_SESSION_ID_SOURCE})$`);
 
 /** See `AgentAdapter.namesMissingConversation`. The refusal, for this id, as a whole line. */
 export function kiloNamesMissingConversation(finalOutput: string, agentSessionId: string): boolean {

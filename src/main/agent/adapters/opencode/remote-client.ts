@@ -16,7 +16,8 @@ export interface FetchLike {
 /** OpenCode 2's fixed Basic auth username (`migrate-v1.mdx`, "Server authentication"). */
 export const OPENCODE_V2_USERNAME = 'opencode';
 
-const REQUEST_TIMEOUT_MS = 10_000;
+/** How long one request to a remote OpenCode or Kilo server may take. */
+export const REQUEST_TIMEOUT_MS = 10_000;
 
 /** OpenCode server message row - `GET /session/:id/message` entry.
  *  UNVERIFIED against a live server (no running instance was available while

@@ -148,6 +148,8 @@ A project can run Kilo against a `kilo serve` server instead of on this computer
   4. `kilo attach <url> --dir <folder> [-u <user>] --session <id>`.
 
   When a step fails, the spawn stops with the reason (folder not found, username or password refused, server unreachable) as a configuration error the user can fix.
+
+  A spawn that stops after step 3 and before `attach` starts (a move aborted it, or a launch step threw) calls `abandonFreshSession`, which sends `POST /session/<id>/abort` and `DELETE /session/<id>`, so the first turn does not run on with no terminal attached.
 - **Resume.** `kilo attach ... --session <id>`, with the message typed. `attach` takes no `--agent`, so a remote session resumes in the agent it last used, and with no plugin it reports no plan mode, so a move across the plan boundary does not restart it. The plan follow-up still shows in the attached TUI, but with no plugin Kangentic does not see the answer, so the card does not move on its own.
 - **Transcript.** `GET /session/<id>/message` through OpenCode's remote reader.
 - **What the server owns.** Providers, models and MCP tools. No activity plugin and no Kangentic MCP reach it, so activity comes from PTY output.
