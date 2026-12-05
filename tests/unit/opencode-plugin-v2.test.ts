@@ -19,7 +19,7 @@ interface V2Plugin {
   id: string;
   setup(ctx: unknown): Promise<(() => void) | undefined>;
   helpers: {
-    extractEvent(event: unknown, isNewSession: (sessionID: string) => boolean): PluginEventLine[];
+    extractEvent(event: unknown, isNewSession: (sessionID: string) => boolean, now?: number, isQuestionForm?: (formId: string) => boolean): PluginEventLine[];
     extractToolStartEvent(hookEvent: unknown): PluginEventLine;
   };
 }
@@ -67,15 +67,36 @@ describe('the OpenCode 2 activity plugin', () => {
     expect(JSON.parse(lines[0].hookContext ?? '{}')).toEqual({ sessionID: SESSION });
   });
 
-  it('maps the waits on the user and their answers, as OpenCode 1 did', async () => {
+  it('maps the waits on the user and their answers: a permission, and a question asked through a form', async () => {
     const { helpers } = await loadPlugin();
     const never = () => false;
     expect(helpers.extractEvent({ type: 'permission.asked', data: { sessionID: SESSION, action: 'read' } }, never))
       .toEqual([expect.objectContaining({ type: 'idle', detail: 'permission', waitKind: 'approval' })]);
-    expect(helpers.extractEvent({ type: 'question.asked', data: { sessionID: SESSION } }, never))
-      .toEqual([expect.objectContaining({ type: 'idle', detail: 'permission', waitKind: 'question' })]);
     expect(helpers.extractEvent({ type: 'permission.replied', data: { sessionID: SESSION, reply: 'reject' } }, never))
       .toEqual([expect.objectContaining({ type: 'notification', detail: 'permission.replied' })]);
+    const question = { id: 'frm_1', sessionID: SESSION, title: 'Questions', metadata: { kind: 'question' }, fields: [] };
+    expect(helpers.extractEvent({ type: 'form.created', data: { form: question } }, never))
+      .toEqual([expect.objectContaining({ type: 'idle', detail: 'permission', waitKind: 'question' })]);
+    const isQuestionForm = (formId: string) => formId === 'frm_1';
+    for (const answered of ['form.replied', 'form.cancelled']) {
+      expect(helpers.extractEvent({ type: answered, data: { id: 'frm_1', sessionID: SESSION } }, never, 1, isQuestionForm))
+        .toEqual([expect.objectContaining({ type: 'notification', detail: answered })]);
+    }
+  });
+
+  it('opens no wait for a form that is not a question, or that belongs to no session (an MCP elicitation)', async () => {
+    const { helpers } = await loadPlugin();
+    const seen: string[] = [];
+    const isNew = (sessionID: string) => (seen.push(sessionID), true);
+    expect(helpers.extractEvent({ type: 'form.created', data: { form: { id: 'frm_g', sessionID: 'global', metadata: { kind: 'question' }, fields: [] } } }, isNew))
+      .toEqual([]);
+    expect(helpers.extractEvent({ type: 'form.replied', data: { id: 'frm_g', sessionID: 'global', answer: {} } }, isNew, 1, () => true))
+      .toEqual([]);
+    expect(seen).toEqual([]);
+    expect(helpers.extractEvent({ type: 'form.created', data: { form: { id: 'frm_2', sessionID: SESSION, metadata: { kind: 'other' }, fields: [] } } }, () => false))
+      .toEqual([]);
+    expect(helpers.extractEvent({ type: 'form.replied', data: { id: 'frm_2', sessionID: SESSION, answer: {} } }, () => false, 1, () => false))
+      .toEqual([]);
   });
 
   it('ends a turn that fails or is interrupted', async () => {
@@ -105,9 +126,7 @@ describe('the OpenCode 2 activity plugin', () => {
     ['session.execution.cancelled', { type: 'interrupted' }],
     ['session.execution.canceled', { type: 'interrupted' }],
     ['session.execution.aborted', { type: 'interrupted' }],
-    ['question.replied', { type: 'notification', detail: 'question.replied' }],
-    ['question.rejected', { type: 'notification', detail: 'question.rejected' }],
-  ])('maps the unmeasured event name %s', async (eventType, expected) => {
+  ])('maps the turn-ending event name %s', async (eventType, expected) => {
     const { helpers } = await loadPlugin();
     const lines = helpers.extractEvent({ type: eventType, data: { sessionID: SESSION } }, () => false);
     expect(lines).toEqual([expect.objectContaining(expected)]);
@@ -215,6 +234,7 @@ describe('the OpenCode 2 activity plugin on each recorded version', () => {
     app: Record<string, string>;
     event: Record<string, string>;
     tool: Record<string, string>;
+    model?: Record<string, string>;
     subscribeReturns: { asyncIterable: boolean; thenable: boolean };
   }
   type Recorded = { kind: 'event' | 'execute.before' | 'execute.after'; payload: unknown };
@@ -251,13 +271,17 @@ describe('the OpenCode 2 activity plugin on each recorded version', () => {
   }
 
   it('recorded the contract the plugin relies on, the same on every version', () => {
-    expect(Object.keys(contexts).sort()).toEqual(['2.0.23', '2.2.5', '2.4.1']);
+    expect(Object.keys(contexts).sort()).toEqual(['2.0.23', '2.2.5', '2.4.1', '2.4.5']);
     for (const recorded of Object.values(contexts)) {
       expect(recorded.event.subscribe).toBe('function(1)');
       expect(recorded.tool.hook).toBe('function(2)');
       expect(recorded.subscribeReturns).toEqual({ asyncIterable: true, thenable: false });
       expect(recorded.app.version).toBe('string');
+      expect(recorded.topLevelKeys).toContain('model');
     }
+    // The catalog lookup (a session's context size and name, and discovery's
+    // variants) calls `ctx.model.list`; 2.4.5 is the version its members were recorded on.
+    expect(contexts['2.4.5'].model?.list).toBe('function(2)');
   });
 
   it.each(['2.0.23', '2.4.1'])('writes the whole turn OpenCode %s handed it, from a linked worktree', async (version) => {
@@ -354,33 +378,67 @@ describe('createV2SessionTracker', () => {
     expect(tracker.toolStart({ tool: 'grep', sessionID: CHILD, input: { pattern: 'x' } }, 1)).toMatchObject({ type: 'tool_start', subagentId: CHILD });
   });
 
-  it('stops a subagent still open before the root\'s turn ends, and keeps a subagent\'s wait', async () => {
+  it('passes on a subagent\'s question, and its answer, as the task\'s wait', async () => {
     const tracker = await createTracker();
     tracker.onEvent({ type: 'session.created', data: { sessionID: CHILD, parentID: SESSION } }, 1);
-    expect(types(tracker.onEvent({ type: 'question.asked', data: { sessionID: CHILD } }, 1)))
+    const form = { id: 'frm_child', sessionID: CHILD, title: 'Questions', metadata: { kind: 'question' }, fields: [] };
+    expect(types(tracker.onEvent({ type: 'form.created', data: { form } }, 1)))
       .toEqual([{ type: 'idle', detail: 'permission', waitKind: 'question' }]);
-    expect(types(tracker.onEvent({ type: 'session.execution.interrupted', data: { sessionID: SESSION } }, 1))).toEqual([
-      { type: 'session_start' },
-      { type: 'subagent_stop', subagentId: CHILD },
-      { type: 'interrupted' },
-    ]);
+    expect(types(tracker.onEvent({ type: 'form.cancelled', data: { id: 'frm_child', sessionID: CHILD } }, 1)))
+      .toEqual([{ type: 'notification', detail: 'form.cancelled' }]);
   });
 
   it.each([
-    ['permission.asked', 'approval'],
-    ['question.asked', 'question'],
-  ])('keeps a subagent open through the root\'s %s wait, and stops it when the root\'s turn ends', async (askedType, waitKind) => {
+    ['permission.asked', { type: 'permission.asked', data: { sessionID: SESSION } }, 'approval'],
+    ['question form', { type: 'form.created', data: { form: { id: 'frm_root', sessionID: SESSION, metadata: { kind: 'question' }, fields: [] } } }, 'question'],
+  ])('keeps a subagent open through the root\'s %s wait and the root\'s idle, until the subagent ends', async (_name, asked, waitKind) => {
     const tracker = await createTracker();
     tracker.onEvent({ type: 'session.execution.started', data: { sessionID: SESSION } }, 1);
     expect(types(tracker.onEvent({ type: 'session.created', data: { sessionID: CHILD, parentID: SESSION } }, 1)))
       .toEqual([{ type: 'subagent_start', subagentId: CHILD }]);
 
     // The root waits on the user while its subagent still runs: the wait is not the turn's end.
-    expect(types(tracker.onEvent({ type: askedType, data: { sessionID: SESSION } }, 1)))
-      .toEqual([{ type: 'idle', detail: 'permission', waitKind }]);
+    expect(types(tracker.onEvent(asked, 1))).toEqual([{ type: 'idle', detail: 'permission', waitKind }]);
 
-    expect(types(tracker.onEvent({ type: 'session.execution.succeeded', data: { sessionID: SESSION } }, 1))).toEqual([
-      { type: 'subagent_stop', subagentId: CHILD },
+    // OpenCode 2.4 runs a subagent in the background: the root's turn ends first, and the child goes on.
+    expect(types(tracker.onEvent({ type: 'session.execution.succeeded', data: { sessionID: SESSION } }, 1))).toEqual([{ type: 'idle' }]);
+    expect(types(tracker.onEvent({ type: 'session.execution.succeeded', data: { sessionID: CHILD } }, 1)))
+      .toEqual([{ type: 'subagent_stop', subagentId: CHILD }]);
+  });
+
+  /** A captured 2.4.5 event stream (`{ kind: 'event', payload }` lines), as the plugin's subscription hands it. */
+  function captured245(name: 'question' | 'subagent'): unknown[] {
+    return fs.readFileSync(path.resolve(__dirname, '../fixtures', `opencode-v2-plugin-events-2.4.5-${name}.jsonl`), 'utf-8')
+      .split('\n').filter((line) => line.trim().length > 0)
+      .map((line) => (JSON.parse(line) as { payload: unknown }).payload);
+  }
+
+  it('replays a real 2.4.5 question: the form opens the wait and its answer ends it, before the turn ends', async () => {
+    const tracker = await createTracker();
+    const lines = types(captured245('question').flatMap((event) => tracker.onEvent(event, 1)));
+    expect(lines).toEqual([
+      { type: 'session_start' },
+      { type: 'prompt' },
+      { type: 'idle', detail: 'permission', waitKind: 'question' },
+      { type: 'notification', detail: 'form.replied' },
+      { type: 'idle' },
+    ]);
+  });
+
+  it('replays a real 2.4.5 background subagent: the child stays open past the root\'s idle and stops at its own end', async () => {
+    const tracker = await createTracker();
+    const events = captured245('subagent');
+    const child = (events.find((event) => (event as { type: string }).type === 'session.created') as { data: { sessionID: string } }).data.sessionID;
+    const lines = types(events.flatMap((event) => tracker.onEvent(event, 1)));
+    expect(lines).toEqual([
+      { type: 'session_start' },
+      { type: 'prompt' },
+      { type: 'subagent_start', subagentId: child },
+      // The root's first turn ends while the child still runs.
+      { type: 'idle' },
+      { type: 'subagent_stop', subagentId: child },
+      // The child's result wakes the root for a second turn.
+      { type: 'prompt' },
       { type: 'idle' },
     ]);
   });
@@ -492,5 +550,266 @@ describe('createV2SessionTracker', () => {
     await vi.waitFor(() => expect(fs.existsSync(path.join(directory, 'status.json'))).toBe(true));
     cleanup?.();
     expect(JSON.parse(fs.readFileSync(path.join(directory, 'status.json'), 'utf-8')).model).toEqual({ id: 'openai/gpt-5' });
+  });
+});
+
+/**
+ * OpenCode's own model catalog, which 2.4.5 hands a plugin as `ctx.model.list`
+ * (`{ location, data: Model.Info[] }`, `packages/schema/src/model.ts`). It gives a
+ * session its context size and model name, and discovery each model's variants.
+ * The entry below has the fields that 2.4.5 listed for the rig's stub model,
+ * and a `settings` field holding a credential, which must not be copied.
+ */
+describe('the OpenCode 2 model catalog', () => {
+  const STUB_MODEL = {
+    id: 'stub-model',
+    modelID: 'stub-model',
+    providerID: 'stub',
+    name: 'stub-model',
+    variants: [{ id: 'default', settings: {} }, { id: 'low', settings: { reasoningEffort: 'low' } }, { id: 'high', settings: { reasoningEffort: 'high' } }],
+    limit: { context: 64000, input: 0, output: 8000 },
+    settings: { apiKey: 'sk-not-copied' },
+  };
+  const FAST_MODEL = { ...STUB_MODEL, id: 'stub-model-fast', name: 'Stub Fast', variants: [], limit: { context: 32000 } };
+  const listed = { location: { directory: '/work' }, data: [STUB_MODEL, FAST_MODEL] };
+
+  interface CatalogHelpers {
+    catalogEntries(listed: unknown): Array<Record<string, unknown>>;
+    catalogEntryFor(entries: Array<Record<string, unknown>>, reference: { key: string }): Record<string, unknown> | null;
+    createV2SessionTracker(): {
+      onEvent(event: unknown, now?: number): unknown[];
+      takeStatusChange(): boolean;
+      status(): Record<string, unknown> | null;
+      modelRef(): { key: string; providerID: string; id: string } | null;
+      noteModelInfo(key: string, info: Record<string, unknown> | null): void;
+    };
+  }
+  const helpersOf = async (): Promise<CatalogHelpers> => (await loadPlugin() as unknown as { helpers: CatalogHelpers }).helpers;
+  const stepOn = (id: string) => ({ type: 'session.step.started', data: { sessionID: SESSION, assistantMessageID: 'msg_1', model: { id, providerID: 'stub' } } });
+
+  it('copies each model\'s id, name, variant ids and context, and nothing of its settings', async () => {
+    const { catalogEntries } = await helpersOf();
+    const entries = catalogEntries(listed);
+    expect(entries).toEqual([
+      { id: 'stub/stub-model', name: 'stub-model', variants: ['low', 'high'], context: 64000 },
+      { id: 'stub/stub-model-fast', modelId: 'stub/stub-model', name: 'Stub Fast', variants: [], context: 32000 },
+    ]);
+    expect(JSON.stringify(entries)).not.toContain('sk-not-copied');
+    expect(catalogEntries([STUB_MODEL])).toHaveLength(1);
+    expect(catalogEntries({ data: [{ id: 'no-provider' }] })).toEqual([]);
+  });
+
+  it('finds a step\'s model by its own id first, then by the base id a faster one shares', async () => {
+    const { catalogEntries, catalogEntryFor } = await helpersOf();
+    const entries = catalogEntries(listed);
+    expect(catalogEntryFor(entries, { key: 'stub/stub-model' })?.name).toBe('stub-model');
+    expect(catalogEntryFor(entries, { key: 'stub/stub-model-fast' })?.name).toBe('Stub Fast');
+    expect(catalogEntryFor(entries.slice(1), { key: 'stub/stub-model' })?.name).toBe('Stub Fast');
+    expect(catalogEntryFor(entries, { key: 'stub/other' })).toBeNull();
+  });
+
+  it('writes the size and name once the catalog answers for the model the root runs on', async () => {
+    const { createV2SessionTracker } = await helpersOf();
+    const tracker = createV2SessionTracker();
+    tracker.onEvent(stepOn('stub-model'), 1);
+    expect(tracker.modelRef()).toEqual({ key: 'stub/stub-model', providerID: 'stub', id: 'stub-model' });
+    tracker.takeStatusChange();
+    expect(tracker.status()).toMatchObject({ model: { id: 'stub/stub-model' }, contextLimit: 0 });
+
+    // An answer for another model changes nothing written.
+    tracker.noteModelInfo('stub/other', { name: 'Other', context: 1 });
+    expect(tracker.takeStatusChange()).toBe(false);
+    tracker.noteModelInfo('stub/stub-model', { name: 'stub-model', context: 64000 });
+    expect(tracker.takeStatusChange()).toBe(true);
+    expect(tracker.status()).toMatchObject({ model: { id: 'stub/stub-model', name: 'stub-model' }, contextLimit: 64000 });
+    // An unknown answer keeps the size unknown.
+    tracker.onEvent(stepOn('unlisted'), 1);
+    tracker.noteModelInfo('stub/unlisted', null);
+    expect(tracker.status()).toMatchObject({ model: { id: 'stub/unlisted' }, contextLimit: 0 });
+  });
+
+  it('asks the catalog once per model and writes the size into status.json', async () => {
+    const plugin = await loadPlugin();
+    const list = vi.fn(async () => listed);
+    let delivered: () => void = () => undefined;
+    const done = new Promise<void>((resolve) => { delivered = resolve; });
+    const cleanup = await plugin.setup({
+      location: { directory: '/work' },
+      model: { list },
+      event: {
+        subscribe: () => (async function* () {
+          yield stepOn('stub-model');
+          yield stepOn('stub-model');
+          delivered();
+        })(),
+      },
+      tool: { hook: async () => undefined },
+    });
+    await done;
+    await vi.waitFor(() => expect(JSON.parse(fs.readFileSync(path.join(directory, 'status.json'), 'utf-8')).contextLimit).toBe(64000));
+    cleanup?.();
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledWith({ location: { directory: '/work' } });
+  });
+
+  it('in catalog mode writes the catalog, rewrites it when a provider arrives, and writes no session files', async () => {
+    const catalogFile = path.join(directory, 'opencode-catalog.json');
+    vi.stubEnv('KANGENTIC_OPENCODE_CATALOG_PATH', catalogFile);
+    const plugin = await loadPlugin();
+    let answer: unknown = { data: [FAST_MODEL] };
+    let sendUpdate: () => void = () => undefined;
+    const update = new Promise<void>((resolve) => { sendUpdate = resolve; });
+    const hook = vi.fn();
+    const cleanup = await plugin.setup({
+      model: { list: async () => answer },
+      event: {
+        subscribe: () => (async function* () {
+          await update;
+          yield { type: 'provider.updated', data: {} };
+        })(),
+      },
+      tool: { hook },
+    });
+    const ids = () => (JSON.parse(fs.readFileSync(catalogFile, 'utf-8')) as { models: Array<{ id: string }> }).models.map((entry) => entry.id);
+    expect(ids()).toEqual(['stub/stub-model-fast']);
+
+    answer = listed;
+    sendUpdate();
+    await vi.waitFor(() => expect(ids()).toEqual(['stub/stub-model', 'stub/stub-model-fast']));
+    cleanup?.();
+    expect(hook).not.toHaveBeenCalled();
+    expect(fs.readdirSync(directory)).toEqual(['opencode-catalog.json']);
+  });
+
+  it('writes the catalog of a real 2.4.5 `ctx.model.list` answer with its variants in order and no settings', async () => {
+    const recorded = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../fixtures/opencode-v2-model-list-2.4.5.json'), 'utf-8')) as { data: Array<Record<string, unknown>> };
+    // The recorded answer lists no "default" variant, so one is added to a copy of a model to see it dropped.
+    const withDefault = recorded.data.map((model) => (model.id === 'stub-model'
+      ? { ...model, variants: [{ id: 'default', settings: {} }, ...(model.variants as unknown[])] }
+      : model));
+    const catalogFile = path.join(directory, 'opencode-catalog.json');
+    vi.stubEnv('KANGENTIC_OPENCODE_CATALOG_PATH', catalogFile);
+    const plugin = await loadPlugin();
+    const cleanup = await plugin.setup({
+      model: { list: async () => ({ ...recorded, data: withDefault }) },
+      event: { subscribe: () => (async function* () { /* no events */ })() },
+      tool: { hook: async () => undefined },
+    });
+    cleanup?.();
+
+    const raw = fs.readFileSync(catalogFile, 'utf-8');
+    const written = JSON.parse(raw) as { models: Array<{ id: string; variants: string[]; context: number; name?: string }> };
+    const byId = (id: string) => written.models.find((entry) => entry.id === id);
+    expect(written.models).toHaveLength(3);
+    expect(byId('opencode/seaglass-alpha-free')?.variants).toEqual(['minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+    expect(byId('opencode/seaglass-alpha-free')?.context).toBe(1048576);
+    expect(byId('opencode/big-pickle')?.variants).toEqual([]);
+    expect(byId('stub/stub-model')?.variants).toEqual(['low', 'high']);
+    // Nothing of a model's settings, where a provider's key and address live.
+    for (const forbidden of ['settings', 'apiKey', 'baseURL', 'reasoningEffort', '127.0.0.1:18471', 'opencode.ai/inference']) {
+      expect(raw).not.toContain(forbidden);
+    }
+  });
+
+  it('leaves no temporary file behind when the rename onto the catalog path fails', async () => {
+    // A directory at the catalog path makes the rename throw.
+    const catalogFile = path.join(directory, 'opencode-catalog.json');
+    fs.mkdirSync(catalogFile);
+    vi.stubEnv('KANGENTIC_OPENCODE_CATALOG_PATH', catalogFile);
+    const plugin = await loadPlugin();
+    const cleanup = await plugin.setup({
+      model: { list: async () => listed },
+      event: { subscribe: () => (async function* () { /* no events */ })() },
+      tool: { hook: async () => undefined },
+    });
+    cleanup?.();
+    expect(fs.readdirSync(directory)).toEqual(['opencode-catalog.json']);
+    expect(fs.statSync(catalogFile).isDirectory()).toBe(true);
+  });
+
+  describe('a model the catalog has not listed yet', () => {
+    interface EventFeed {
+      subscribe: () => AsyncGenerator<unknown>;
+      push(event: unknown): void;
+      close(): void;
+    }
+    function eventFeed(): EventFeed {
+      const queue: unknown[] = [];
+      let wake: (() => void) | null = null;
+      let closed = false;
+      return {
+        push(event) { queue.push(event); wake?.(); },
+        close() { closed = true; wake?.(); },
+        subscribe: () => (async function* () {
+          while (!closed) {
+            if (queue.length === 0) {
+              await new Promise<void>((resolve) => { wake = resolve; });
+              continue;
+            }
+            yield queue.shift();
+          }
+        })(),
+      };
+    }
+    /** Lets the plugin's promise chains settle: the lookup's answer and the status write that follows it. */
+    const settle = async (): Promise<void> => {
+      for (let turn = 0; turn < 5; turn += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+    };
+    const statusContext = (): number => JSON.parse(fs.readFileSync(path.join(directory, 'status.json'), 'utf-8')).contextLimit as number;
+
+    async function startPlugin(list: ReturnType<typeof vi.fn>): Promise<{ feed: EventFeed; stop: () => void }> {
+      const plugin = await loadPlugin();
+      const feed = eventFeed();
+      const cleanup = await plugin.setup({ location: { directory: '/work' }, model: { list }, event: { subscribe: feed.subscribe }, tool: { hook: async () => undefined } });
+      return { feed, stop: () => { feed.close(); cleanup?.(); } };
+    }
+
+    it('is asked about again after a provider update, and the size lands in status.json', async () => {
+      const list = vi.fn()
+        .mockResolvedValueOnce({ data: [] })
+        .mockResolvedValue(listed);
+      const { feed, stop } = await startPlugin(list);
+      feed.push(stepOn('stub-model'));
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+      await settle();
+      feed.push({ type: 'provider.updated', data: {} });
+      feed.push(stepOn('stub-model'));
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(statusContext()).toBe(64000));
+      stop();
+    });
+
+    it('is not asked about again by another step alone', async () => {
+      const list = vi.fn().mockResolvedValue({ data: [] });
+      const { feed, stop } = await startPlugin(list);
+      feed.push(stepOn('stub-model'));
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+      await settle();
+      feed.push(stepOn('stub-model'));
+      feed.push(stepOn('stub-model'));
+      // A call that must not happen cannot be polled for: give a latent ask a budget, then count.
+      await settle();
+      expect(list).toHaveBeenCalledTimes(1);
+      stop();
+    });
+
+    it('is asked about again by the next step when the update arrived while the first ask was still pending', async () => {
+      let answerFirst: (value: unknown) => void = () => undefined;
+      const list = vi.fn()
+        .mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve; }))
+        .mockResolvedValue(listed);
+      const { feed, stop } = await startPlugin(list);
+      feed.push(stepOn('stub-model'));
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+      feed.push({ type: 'model.updated', data: {} });
+      await settle();
+      answerFirst({ data: [] });
+      await settle();
+      expect(list).toHaveBeenCalledTimes(1);
+      feed.push(stepOn('stub-model'));
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(statusContext()).toBe(64000));
+      stop();
+    });
   });
 });

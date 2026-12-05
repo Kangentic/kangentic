@@ -290,6 +290,15 @@ export interface AgentCapabilities {
    */
   effortLevelsByModel?: Record<string, string[]>;
   /**
+   * True when an interactive session takes the chosen model's own levels
+   * (`effortLevelsByModel`), so the column, task and project pickers offer
+   * `effortLevelsForModel(capabilities, model)` rather than the agent-wide
+   * `effortLevels`. OpenCode 2 sets it: a session runs the model's reasoning
+   * variant. Unset, the pickers read `effortLevels` (Droid, whose interactive
+   * session takes no effort).
+   */
+  sessionEffortFollowsModel?: boolean;
+  /**
    * True when the CLI accepts a model override flag (e.g. Claude `--model <alias>`).
    * Set independently of `models`: when true and `models` has entries, the
    * renderer shows a dropdown; when true and `models` is empty/undefined, the
@@ -9058,10 +9067,14 @@ export type OpeningPromptDelivery = 'command_line' | 'typed' | 'none';
  */
 export type SessionIdCreationOutcome = 'ok' | 'failed' | 'timeout' | 'no_id' | 'aborted' | 'not_asked';
 
-/** What an agent CLI's `createSessionId` answered: the id it created, or why there is none. */
+/**
+ * What an agent CLI's `createSessionId` answered: the id it created, or why there is none.
+ * `not_asked` is an adapter whose CLI at this version takes no id of Kangentic's
+ * (an OpenCode before 2.2.5), so the id is captured after launch as before.
+ */
 export type SessionIdCreation =
   | { agentSessionId: string; outcome: 'ok' }
-  | { agentSessionId: null; outcome: 'failed' | 'timeout' | 'no_id' };
+  | { agentSessionId: null; outcome: 'failed' | 'timeout' | 'no_id' | 'not_asked' };
 
 /** Whether an agent's session store exists (`sessionId.storeEvidence`). */
 export type SessionIdStoreEvidence = 'present' | 'absent' | 'unknown';

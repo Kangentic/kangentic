@@ -14,6 +14,10 @@ import type { OpenCodeRemoteMessageEntry, OpenCodeRemotePart } from './remote-cl
  *                         a failed tool: state { status: 'error', input, error: { type, message } }, no content
  *   synthetic, agent-switched, idle, ...   (not conversation)
  *
+ * From 2.4.0 the assistant's `content` is `[]` in the row and its blocks are in
+ * `session_part` (`foldOpenCodeV2Parts`). `session export` and the server's
+ * message route fold them back in, so only the database readers fold.
+ *
  * OpenCode 1 kept a message and its parts apart (`message` / `part`), and its
  * server API and `export` return `{ info, parts }`. This turns an OpenCode 2
  * record into that `{ info, parts }` entry, so every reader keeps one mapper
@@ -65,8 +69,71 @@ export interface OpenCodeV2MessageRow {
   data: string;
 }
 
-/** `session_message` rows as `{ info, parts }` entries, without the rows that are not conversation or whose `data` does not parse. */
-export function openCodeV2RowEntries(rows: ReadonlyArray<OpenCodeV2MessageRow>): OpenCodeRemoteMessageEntry[] {
+/**
+ * A `session_part` row as the database readers select it. OpenCode 2.4.0 turned
+ * on `experimental.part_rows`: an assistant message's content blocks are written
+ * one per row here (`packages/core/src/session/projector.ts` at v2.4.5), keyed
+ * by `(message_id, ordinal)`, and the message row keeps `content: []`. `data` is
+ * the block itself; `type` is its own column too (`call_id` is a tool's `id`).
+ */
+export interface OpenCodeV2PartRow {
+  message_id: string;
+  ordinal: number;
+  type: string;
+  data: string;
+}
+
+/**
+ * An assistant record with its `session_part` rows folded back into
+ * `content`, as upstream's `SessionHistory.withParts`
+ * (`packages/core/src/session/history.ts` at v2.4.5) does for every reader:
+ * the parts in `ordinal` order, each with its row's `type` put back, then any
+ * content still inline (a message written before 2.4). A record with no part
+ * rows, or that is not an assistant message, is returned as it was. A part
+ * whose `data` does not parse is skipped.
+ */
+export function foldOpenCodeV2Parts(
+  type: string,
+  data: Record<string, unknown>,
+  partRows: ReadonlyArray<OpenCodeV2PartRow> | undefined,
+): Record<string, unknown> {
+  if (type !== 'assistant' || !partRows || partRows.length === 0) return data;
+  const folded: unknown[] = [];
+  for (const row of [...partRows].sort((left, right) => left.ordinal - right.ordinal)) {
+    let part: unknown;
+    try {
+      part = JSON.parse(row.data);
+    } catch {
+      // report-ok: one unreadable block is left out of the conversation, as a message whose data does not parse is.
+      continue;
+    }
+    if (isRecord(part)) folded.push({ ...part, type: row.type });
+  }
+  const inline = Array.isArray(data.content) ? data.content : [];
+  return { ...data, content: [...folded, ...inline] };
+}
+
+/** Part rows grouped by their message, each group in `ordinal` order. */
+export function groupOpenCodeV2Parts(rows: ReadonlyArray<OpenCodeV2PartRow>): Map<string, OpenCodeV2PartRow[]> {
+  const byMessage = new Map<string, OpenCodeV2PartRow[]>();
+  for (const row of rows) {
+    const group = byMessage.get(row.message_id);
+    if (group) group.push(row);
+    else byMessage.set(row.message_id, [row]);
+  }
+  for (const group of byMessage.values()) group.sort((left, right) => left.ordinal - right.ordinal);
+  return byMessage;
+}
+
+/**
+ * `session_message` rows as `{ info, parts }` entries, without the rows that
+ * are not conversation or whose `data` does not parse. `partsByMessage` holds
+ * the rows' `session_part` rows (2.4 and later), folded in first.
+ */
+export function openCodeV2RowEntries(
+  rows: ReadonlyArray<OpenCodeV2MessageRow>,
+  partsByMessage?: ReadonlyMap<string, ReadonlyArray<OpenCodeV2PartRow>>,
+): OpenCodeRemoteMessageEntry[] {
   return rows.flatMap((row) => {
     let data: unknown;
     try {
@@ -74,7 +141,8 @@ export function openCodeV2RowEntries(rows: ReadonlyArray<OpenCodeV2MessageRow>):
     } catch {
       return [];
     }
-    const entry = isRecord(data) ? openCodeV2MessageEntry(row.id, row.type, row.time_created, data) : null;
+    if (!isRecord(data)) return [];
+    const entry = openCodeV2MessageEntry(row.id, row.type, row.time_created, foldOpenCodeV2Parts(row.type, data, partsByMessage?.get(row.id)));
     return entry ? [entry] : [];
   });
 }

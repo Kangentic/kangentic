@@ -56,6 +56,10 @@ delete process.env.QWEN_HOME;
 delete process.env.GEMINI_CLI_HOME;
 delete process.env.COPILOT_HOME;
 delete process.env.CLAUDE_CONFIG_DIR;
+// OpenCode's `opencode.db` and Goose's sessions sit under XDG_DATA_HOME when it
+// is set, and the OpenCode and Goose suites sandbox them by mocking the home
+// directory, so a developer's own value would point them at the real database.
+delete process.env.XDG_DATA_HOME;
 
 afterAll(() => {
   try {

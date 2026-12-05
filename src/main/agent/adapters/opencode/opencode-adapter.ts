@@ -1,11 +1,10 @@
 import { identifyOpenCodeUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { OpenCodeDetector } from './detector';
 import { OpenCodeCommandBuilder } from './command-builder';
-import { OpenCodeSessionHistoryParser, openCodeCredentialCount } from './session-history-parser';
+import { OpenCodeSessionHistoryParser, openCodeCredentialCount, openCodeDataHome } from './session-history-parser';
 import { createOpenCodeCommandInjectionVerifier } from './command-injection-verifier';
 import {
   capOpenCodeRemoteEntries,
@@ -18,7 +17,7 @@ import {
 import { migrateOpenCodeProjectData } from './project-relocation';
 import { parseOpenCodeStatus } from './status-parser';
 import { readOpenCodeToolCountsAtPath, readOpenCodeToolResultTokensAtPath, readOpenCodeTranscriptUsageAtPath } from './transcript-usage';
-import { readOpenCodeSubagentUsageAtPath, statOpenCodeSubagentsAtPath } from './subagent-usage';
+import { OPENCODE_V1_SUBAGENT_TOOL, OPENCODE_V2_SUBAGENT_TOOL, readOpenCodeSubagentUsageAtPath, statOpenCodeSubagentsAtPath } from './subagent-usage';
 import {
   LOAD_MARKER_CLOCK_SLACK_MS,
   LOAD_MARKER_DISTRO_CLOCK_SLACK_MS,
@@ -27,13 +26,26 @@ import {
 } from './hook-manager';
 import { discoverOpenCodeCapabilities, discoverOpenCodeModels, type OpenCodeModelInventory } from './capability-discovery';
 import { probeOpenCodeServer, fetchOpenCodeSessionMessages } from './remote-client';
+import {
+  createOpenCodeV2Session,
+  fetchOpenCodeV2SessionMessages,
+  mapOpenCodeV2Messages,
+  probeOpenCodeV2Server,
+} from './remote-client-v2';
 import { buildSummarizePrompt, titleFromAnswer } from '../../shared/auto-name';
 import { outsideChatRuns, spawnCli } from '../../shared/cli-print';
 import { runCliPrintAnswer, forwardStreamLines, ANSWER_STREAM_OUTPUT_BUDGET } from '../../shared/cli-answer';
 import { SharedFolderHolds } from '../../shared/shared-folder-holds';
 import { extractOpenCodeAnswer, openCodeAnswerEvents, openCodeSessionId } from './answer-stream';
 import { activityPluginRoot, installsActivityPlugin, openCodeKangenticMcpEntry, openCodeModelFromCommand } from './command-builder';
-import { isOpenCodeV2, OPENCODE_REMOTE_NEEDS_V1 } from './version';
+import {
+  isOpenCodeV2,
+  OPENCODE_REMOTE_NEEDS_SERVER_FLAG,
+  openCodeHasArchivedRun,
+  openCodeHasServerFlag,
+  openCodeTakesNewSessionId,
+} from './version';
+import { mintOpenCodeSessionId } from './session-id';
 import { captureDistroOpenCodeSessionId, distroSessionExportArgs, exportDistroOpenCodeSession, forgetDistroOpenCodeVersions, isDistroOpenCodeV2, isSessionId } from './distro-sessions';
 import { openCodeExportFrom, openCodeExportToolCounts, openCodeExportToolResultTokens, openCodeExportUsage, readOpenCodeExportFile } from './export-reader';
 import { cliPathForTarget, execCliForTarget, hostPathForTarget, parseWslCliPath, placeFromStored, remoteExportPath, resolveCliTarget, targetOfPlace, type CliPlace, type SshCliPlace } from '../../shared/cli-target';
@@ -68,11 +80,14 @@ import type {
   RemoteServerStatus,
   RemoteTranscriptSnapshot,
   ResolvedExecutionTarget,
+  SessionIdCreation,
   StoredCliTarget,
+  TranscriptEntry,
   TranscriptToolCounts,
   TranscriptUsage,
 } from '../../../../shared/types';
 import { ActivityDetection } from '../../../../shared/types';
+import { effortLevelsForModel } from '../../../../shared/effort-levels';
 
 /** What the transcript readers are asked with: the session, where it ran, and an optional time window. */
 interface OpenCodeTranscriptReadInput {
@@ -145,12 +160,27 @@ function readExportWindow(filePath: string, startPosition: number): ParsedTransc
  * of an answer and still loads MCP servers. OpenCode 2 has no `--pure`, and its
  * `run` joins or starts the user's shared background service unless told
  * `--standalone`; that service would never read this run's inline config.
+ *
+ * On OpenCode 2 an effort is the model's variant, `--model provider/model#variant`
+ * (`opencode run --help` at 2.4.5), and from 2.2.6 `--archived` keeps the run's
+ * session out of the user's session lists even when the delete after it fails.
  */
-export function openCodeAnswerArgs(model: string | null | undefined, openCode2: boolean): string[] {
+export function openCodeAnswerArgs(options: {
+  model: string | null | undefined;
+  effort?: string | null;
+  version: string | null | undefined;
+}): string[] {
+  const openCode2 = isOpenCodeV2(options.version);
+  const model = options.model?.trim();
+  // A variant is an id such as `high`; anything else is dropped rather than put
+  // in an argument an npm `.cmd` shim hands to cmd.exe.
+  const effort = options.effort?.trim();
+  const variant = openCode2 && model && effort && /^[\w.-]+$/.test(effort) ? effort : undefined;
   return [
     'run', '--agent', 'plan', '--format', 'json',
     openCode2 ? '--standalone' : '--pure',
-    ...(model ? ['--model', model] : []),
+    ...(openCodeHasArchivedRun(options.version) ? ['--archived'] : []),
+    ...(model ? ['--model', variant ? `${model}#${variant}` : model] : []),
   ];
 }
 
@@ -208,10 +238,12 @@ export function openCodeAnswerConfig(server: KangenticMcpServer | null, openCode
  *    (Auto-approve) adds the TUI's own `--auto` (auto-approve what is not
  *    explicitly denied) on a CLI that has it (1.17.12 and later, and
  *    OpenCode 2), on a resume too.
- *  - Remote execution: declares `remoteExecution` so a project can attach
- *    to a user-run `opencode serve` instead of spawning locally
- *    (`opencode attach <url> --dir <serverPath>`). See command-builder.ts
- *    (`buildOpenCodeAttachCommand`) and remote-client.ts for the HTTP side.
+ *  - Remote execution: declares `remoteExecution` so a project can drive a
+ *    user-run `opencode serve` instead of spawning locally: OpenCode 1 with
+ *    `opencode attach <url> --dir <serverPath>`, OpenCode 2 from 2.2.5 with
+ *    `--server <url>` on a session created on the server. See command-builder.ts
+ *    (`buildOpenCodeAttachCommand`, `buildOpenCodeServerCommand`) and
+ *    remote-client.ts / remote-client-v2.ts for the HTTP side.
  *    Local behavior above is completely unchanged when no project has
  *    opted an OpenCode session into remote mode.
  */
@@ -228,6 +260,22 @@ export class OpenCodeAdapter implements AgentAdapter {
    * continues, so a message is typed in once the resume is ready.
    */
   readonly resumePromptDelivery = 'typed' as const;
+  /**
+   * OpenCode 2's resumed TUI runs the session's own last model and variant.
+   * Measured on 2.4.5 against the stub provider: a session started on the
+   * `low` variant, then resumed with a structured `model` naming `high` in
+   * `OPENCODE_CONFIG_CONTENT`, sent its next turn at `low`, with no saved
+   * ctrl+t preference in the scratch state folder. A restart for a model or
+   * effort change would cut the turn and change neither. OpenCode 1 is
+   * unmeasured, so it keeps restarting as before.
+   *
+   * The answer is this computer's detected OpenCode: the restart decision has
+   * no session place to read. A task on an SSH host running the other major
+   * restarts, or does not, by this computer's major.
+   */
+  get resumeKeepsSessionModel(): boolean {
+    return isOpenCodeV2(this.detector.getCachedVersion());
+  }
   // Its plugin hook and labelled banner (`runtime.sessionId`).
   readonly capturesInteractiveSessionId = true;
   // The whole config in `OPENCODE_CONFIG_CONTENT`, the session's own env.
@@ -311,6 +359,10 @@ export class OpenCodeAdapter implements AgentAdapter {
   // A host's CLI is never detected here, so the builders' choice of OpenCode 1 or 2 flags comes from this.
   private readonly hostVersions = new Map<string, string>();
 
+  // Remote servers whose last transcript came from the OpenCode 2 message route,
+  // by URL. Read only where no CLI was detected (`parseRemoteTranscript`).
+  private readonly openCodeV2Servers = new Set<string>();
+
   /** Declares OpenCode's own dialect of the generic remote-execution capability. */
   readonly remoteExecution = {
     info: {
@@ -320,16 +372,19 @@ export class OpenCodeAdapter implements AgentAdapter {
       remoteModeCaveat:
         'The server is the authority for providers, models, and MCP tools in remote mode. '
         + 'The Kangentic MCP server and the activity-tracking plugin are not available for remote '
-        + 'OpenCode sessions - attach has no way to push local config into an already-running server. '
-        + 'Remote mode needs OpenCode 1 on both ends.',
+        + 'OpenCode sessions - the terminal has no way to push local config into an already-running server. '
+        + 'Remote mode needs the same major version on both ends, and OpenCode 2.2.5 or later for OpenCode 2.',
     },
-    // A local OpenCode 2 cannot attach (`OPENCODE_REMOTE_NEEDS_V1`), so the
-    // connection test says so before it reaches the server.
-    probeServer: async (server: AgentExecutionServer): Promise<RemoteServerStatus> => (
-      isOpenCodeV2(this.detector.getCachedVersion())
-        ? { reachable: false, reason: OPENCODE_REMOTE_NEEDS_V1 }
-        : probeOpenCodeServer(server)
-    ),
+    // The connection test speaks the local CLI's major: OpenCode 1 attaches to an
+    // OpenCode 1 server, and OpenCode 2 drives an OpenCode 2 server with
+    // `--server`, which an OpenCode 2 before 2.2.5 lacks, so that one says so
+    // before it reaches the server.
+    probeServer: async (server: AgentExecutionServer): Promise<RemoteServerStatus> => {
+      const version = this.detector.getCachedVersion();
+      if (!isOpenCodeV2(version)) return probeOpenCodeServer(server);
+      if (!openCodeHasServerFlag(version)) return { reachable: false, reason: OPENCODE_REMOTE_NEEDS_SERVER_FLAG };
+      return probeOpenCodeV2Server(server);
+    },
     knownTargets: (): Array<[string, ResolvedExecutionTarget]> => [...this.remoteTargetsByCwd],
     adoptTargets: (targets: ReadonlyArray<[string, ResolvedExecutionTarget]>): void => {
       // Main's entries are the whole truth: a cwd main cleared (a local
@@ -383,6 +438,9 @@ export class OpenCodeAdapter implements AgentAdapter {
   /** The `opencode models` read in flight, per CLI path, so concurrent asks share one run. */
   private pendingModelRead: { cliPath: string; read: Promise<OpenCodeModelInventory | null> } | null = null;
 
+  /** Told when a read an unforced discovery did not wait for lands with a different list (`onCapabilitiesChanged`). */
+  private capabilitiesListener: (() => void) | null = null;
+
   /**
    * The version of the CLI at `cliPath`: the cached detection's, or, when the
    * cache has none, a fresh detection's. A helper run's caller can keep a path
@@ -407,6 +465,41 @@ export class OpenCodeAdapter implements AgentAdapter {
     // async step that runs before the synchronous `buildCommand` and `buildEnv` pick OpenCode 1 or 2
     // flags and plugin (#913).
     if (place?.kind === 'ssh') await this.probeHostVersion(place);
+  }
+
+  /**
+   * A new session's id, before launch, on an OpenCode 2 that opens a session
+   * under an id it is given (2.2.5 and later, `openCodeTakesNewSessionId`). The
+   * id is minted here, as OpenCode mints its own (`session-id.ts`), and runs no
+   * CLI; the launch passes it with `--session`, and the TUI makes the session
+   * under it at the first prompt. Kangentic then knows the id from the start, so
+   * two sessions started in one folder at once can no longer take each other's
+   * row from the database poll. OpenCode 1, and an OpenCode 2 before 2.2.5, take
+   * no id of Kangentic's: those answer `not_asked`, and the plugin, the banner
+   * and the database poll capture the id as before.
+   *
+   * A remote-mode spawn on OpenCode 2 (`executionTarget`) creates its session
+   * on the server instead, in the configured working directory, because the
+   * TUI given `--server` would make its own in this computer's folder
+   * (`remote-client-v2.ts`). When the server makes none, the id is null and the
+   * builder refuses the launch. OpenCode 1's `attach` makes its own session on
+   * the server, so it is not asked.
+   */
+  async createSessionId(
+    cliPath: string,
+    _workingDirectory: string,
+    place?: CliPlace | null,
+    executionTarget?: ResolvedExecutionTarget,
+  ): Promise<SessionIdCreation> {
+    if (place?.kind === 'ssh') await this.probeHostVersion(place);
+    const version = place?.kind === 'ssh' ? this.hostVersions.get(hostVersionKey(place)) ?? null : await this.versionFor(cliPath);
+    if (executionTarget) {
+      if (!openCodeHasServerFlag(version)) return { agentSessionId: null, outcome: 'not_asked' };
+      const created = await createOpenCodeV2Session(executionTarget, { directory: executionTarget.workingDirectory });
+      return created ? { agentSessionId: created, outcome: 'ok' } : { agentSessionId: null, outcome: 'failed' };
+    }
+    if (!openCodeTakesNewSessionId(version)) return { agentSessionId: null, outcome: 'not_asked' };
+    return { agentSessionId: mintOpenCodeSessionId(), outcome: 'ok' };
   }
 
   /** `opencode --version` on the host, once per host and binary, kept for the builders. A failure is not kept. */
@@ -456,7 +549,7 @@ export class OpenCodeAdapter implements AgentAdapter {
     try {
       const distroDataHome = place?.facts.env.XDG_DATA_HOME?.trim();
       const dataHome = !place
-        ? path.join(os.homedir(), '.local', 'share')
+        ? openCodeDataHome()
         : distroDataHome?.startsWith('/') ? hostPathForTarget(distroDataHome, place) : path.join(place.facts.homeUnc, '.local', 'share');
       // OpenCode 2 keeps credentials in its database's `credential` table and
       // imports a V1 `auth.json` into it at start (measured on 2.2.5), so a V2
@@ -519,8 +612,13 @@ export class OpenCodeAdapter implements AgentAdapter {
   }
 
   buildEnv(options: SpawnCommandOptions): Record<string, string> | null {
-    const { agentPath, ...rest } = options;
-    return this.commandBuilder.buildOpenCodeEnv({ opencodePath: agentPath, cliVersion: this.cliVersionFor(agentPath, options.cliTarget), ...rest });
+    const { agentPath, effort, ...rest } = options;
+    return this.commandBuilder.buildOpenCodeEnv({
+      opencodePath: agentPath,
+      cliVersion: this.cliVersionFor(agentPath, options.cliTarget),
+      ...rest,
+      effort: this.spawnEffort(agentPath, options.model, effort),
+    });
   }
 
   interpolateTemplate(template: string, variables: Record<string, string>): string {
@@ -776,15 +874,58 @@ export class OpenCodeAdapter implements AgentAdapter {
     };
   }
 
+  /**
+   * A remote-mode session's transcript, from the server's message API in the
+   * local CLI's major: each major's server answers only its own routes. Where
+   * no version was detected (the retrieval worker's copy of this adapter), the
+   * OpenCode 1 route is asked first and the OpenCode 2 one when it gives
+   * nothing, since a server answers the other major's route with its web app.
+   * An OpenCode 2 server folds the 2.4 `session_part` rows into each message,
+   * so its answer needs no fold here.
+   */
+  private async parseRemoteTranscript(target: ResolvedExecutionTarget, agentSessionId: string): Promise<ParsedTranscript> {
+    const version = this.detector.getCachedVersion();
+    // With no version, a server that answered the OpenCode 2 route before is
+    // asked that route first, so each index pass does not spend a request on
+    // the OpenCode 1 route it cannot answer.
+    const askV1First = version === null ? !this.openCodeV2Servers.has(target.url) : !isOpenCodeV2(version);
+    if (askV1First) {
+      const messages = await fetchOpenCodeSessionMessages(target, agentSessionId);
+      if (version !== null || messages.length > 0) {
+        return {
+          entries: capOpenCodeRemoteEntries(mapOpenCodeRemoteEntries(messages)),
+          sourcePath: `${target.url}/session/${agentSessionId}/message`,
+        };
+      }
+    }
+    const { messages, complete } = await fetchOpenCodeV2SessionMessages(target, agentSessionId);
+    // A server that answered nothing may have been replaced by an OpenCode 1
+    // one, so it goes back to being asked the OpenCode 1 route first.
+    if (version === null) {
+      if (messages.length > 0) this.openCodeV2Servers.add(target.url);
+      else this.openCodeV2Servers.delete(target.url);
+    }
+    const entries = capOpenCodeRemoteEntries(mapOpenCodeV2Messages(messages));
+    // Paging stopped before the start, so older messages were never read and
+    // their size is unknown. The cap adds its own notice when it cut instead.
+    const notice: TranscriptEntry | null = complete || entries.length === 0 || entries[0].kind === 'system'
+      ? null
+      : {
+          kind: 'system',
+          subtype: 'truncated',
+          uuid: `kangentic-truncated:${agentSessionId}:server`,
+          ts: entries[0].ts,
+          text: 'Earlier messages of this conversation are not shown. The server was not asked for them.',
+        };
+    return {
+      entries: notice ? [notice, ...entries] : entries,
+      sourcePath: `${target.url}/api/session/${agentSessionId}/message`,
+    };
+  }
+
   async parseTranscript(agentSessionId: string, cwd: string, place?: CliPlace | null): Promise<ParsedTranscript> {
     const target = this.remoteTargetsByCwd.get(cwd);
-    if (target) {
-      const messages = await fetchOpenCodeSessionMessages(target, agentSessionId);
-      return {
-        entries: capOpenCodeRemoteEntries(mapOpenCodeRemoteEntries(messages)),
-        sourcePath: `${target.url}/session/${agentSessionId}/message`,
-      };
-    }
+    if (target) return this.parseRemoteTranscript(target, agentSessionId);
     // A session on a host reads the copy of its export. Nothing on this computer can ask the host from
     // here, and this runs in the retrieval worker, so a copy that has not arrived reads as no transcript yet.
     const exported = remoteExportPath(place, this.name, agentSessionId);
@@ -862,8 +1003,14 @@ export class OpenCodeAdapter implements AgentAdapter {
    */
   readonly scopesTranscriptReadsByTime = true;
 
-  /** The `task` tool that runs a subagent, by the name its calls carry in a transcript. */
-  readonly subagentSpawnToolName = 'task';
+  /**
+   * The tools that run a subagent, by the names their calls carry in a
+   * transcript: OpenCode 1's `task` and OpenCode 2's `subagent` (2.4.5, which
+   * offers no `task`). Both, not one picked by version: the indexer reads this
+   * in the retrieval worker, which never detects the CLI, and a database holds
+   * sessions of both majors.
+   */
+  readonly subagentSpawnToolName = [OPENCODE_V1_SUBAGENT_TOOL, OPENCODE_V2_SUBAGENT_TOOL] as const;
 
   /**
    * A staleness signature over a local session's subagent sessions
@@ -874,7 +1021,7 @@ export class OpenCodeAdapter implements AgentAdapter {
     return statOpenCodeSubagentsAtPath(openCodeTranscriptSourcePath(), agentSessionId);
   }
 
-  /** Each subagent answer's tokens, from the session's `task` child sessions (`subagent-usage.ts`). */
+  /** Each subagent answer's tokens, from the session's child sessions (`subagent-usage.ts`). */
   async parseSubagentUsage(agentSessionId: string, cwd: string, place?: CliPlace | null): Promise<ParsedSubagentUsage> {
     const sourcePath = openCodeTranscriptSourcePath();
     if (!this.localSessionId({ agentSessionId, cwd, place })) {
@@ -925,10 +1072,12 @@ export class OpenCodeAdapter implements AgentAdapter {
   }
 
   /**
-   * The model override flag, and on OpenCode 1 the models `opencode models
-   * --verbose` lists with the CLI's own names (`parseOpenCodeModels`). The list
-   * is kept per CLI path until a forced refresh (a model dropdown opening) or a
-   * re-detection, since each read starts the CLI's provider layer.
+   * The model override flag and the models OpenCode lists with its own names:
+   * `opencode models --verbose` on OpenCode 1 (`parseOpenCodeModels`), and on
+   * OpenCode 2 `opencode models --standalone` with the catalog the plugin reads,
+   * which also gives each model's reasoning variants (`effortLevelsByModel`).
+   * The list is kept per CLI path until a forced refresh (a model dropdown
+   * opening) or a re-detection, since each read starts the CLI's provider layer.
    *
    * The agent list waits on the discovery of every agent it reads before it
    * answers (`agent-list.ts`), so an unforced call starts the read and answers with
@@ -939,16 +1088,64 @@ export class OpenCodeAdapter implements AgentAdapter {
   async discoverCapabilities(cliPath: string, forceRefresh = false): Promise<AgentCapabilities> {
     const version = await this.versionFor(cliPath);
     const capabilities = await discoverOpenCodeCapabilities(cliPath, version);
-    if (!capabilities.supportsModelOverride || isOpenCodeV2(version)) return capabilities;
+    if (!capabilities.supportsModelOverride) return capabilities;
     const entry = this.modelInventory?.cliPath === cliPath ? this.modelInventory : undefined;
     let inventory: OpenCodeModelInventory | null | undefined = entry?.inventory;
     if (forceRefresh || !entry || entry.stale) {
-      const read = this.readModelInventory(cliPath, entry?.inventory);
-      if (forceRefresh) inventory = await read;
-      else void read;
+      const read = this.readModelInventory(cliPath, version, entry?.inventory);
+      if (forceRefresh) {
+        inventory = await read;
+      } else {
+        // This answer went out without the read, so an inventory built from it
+        // lacks the models and variants. Say so once the read lands, unless it
+        // found what this answer already had.
+        const answered = JSON.stringify(inventory ?? null);
+        void read.then((landed) => {
+          if (JSON.stringify(landed) !== answered) this.capabilitiesListener?.();
+        });
+      }
     }
     if (!inventory) return capabilities;
-    return { ...capabilities, models: inventory.models, modelDisplayNames: inventory.displayNames };
+    return {
+      ...capabilities,
+      models: inventory.models,
+      modelDisplayNames: inventory.displayNames,
+      ...(inventory.effortLevelsByModel ? { effortLevelsByModel: inventory.effortLevelsByModel } : {}),
+    };
+  }
+
+  /**
+   * An agent inventory built from an unforced discovery holds no models until
+   * the read it started lands. The agent list drops its inventories then, so
+   * the next reader (MCP effort validation, the workflow agent, the next build
+   * the probe store keeps) gets the models and variants.
+   */
+  onCapabilitiesChanged(listener: () => void): void {
+    this.capabilitiesListener = listener;
+  }
+
+  /**
+   * The reasoning variants OpenCode 2's catalog listed for `model`, from the
+   * last `opencode models` read of `cliPath`: empty when the model has none,
+   * null when no list with a catalog has been read for this CLI.
+   */
+  private modelVariants(cliPath: string, model: string): string[] | null {
+    const byModel = this.modelInventory?.cliPath === cliPath ? this.modelInventory.inventory?.effortLevelsByModel : undefined;
+    if (!byModel) return null;
+    return effortLevelsForModel({ effortLevels: [], effortLevelsByModel: byModel }, model);
+  }
+
+  /**
+   * The effort a spawn passes: dropped when the last catalog read says the
+   * model has no such variant (a column's level kept after its model changed).
+   * With no read yet it is passed, and OpenCode's TUI itself drops a variant the
+   * model lacks (`preferredSelection` in `packages/tui/src/context/local.tsx` at
+   * v2.4.5), so it never reaches a request.
+   */
+  private spawnEffort(cliPath: string, model: string | undefined, effort: string | undefined): string | undefined {
+    if (!effort || !model) return undefined;
+    const variants = this.modelVariants(cliPath, model.trim());
+    return variants === null || variants.includes(effort) ? effort : undefined;
   }
 
   /**
@@ -957,9 +1154,9 @@ export class OpenCodeAdapter implements AgentAdapter {
    * re-detection marked stale, rather than emptying the picker. A call joins a
    * read already in flight for the same path.
    */
-  private readModelInventory(cliPath: string, fallback: OpenCodeModelInventory | null | undefined): Promise<OpenCodeModelInventory | null> {
+  private readModelInventory(cliPath: string, version: string | null, fallback: OpenCodeModelInventory | null | undefined): Promise<OpenCodeModelInventory | null> {
     if (this.pendingModelRead?.cliPath === cliPath) return this.pendingModelRead.read;
-    const read: Promise<OpenCodeModelInventory | null> = discoverOpenCodeModels(cliPath).then((fresh) => {
+    const read: Promise<OpenCodeModelInventory | null> = discoverOpenCodeModels(cliPath, version).then((fresh) => {
       const inventory = fresh ?? fallback ?? null;
       // A re-detection while this ran dropped it (`invalidateDetectionCache`):
       // the CLI at this path may be another one now, so its list is not kept.
@@ -1017,10 +1214,16 @@ export class OpenCodeAdapter implements AgentAdapter {
     return titleFromAnswer(await this.answerFromContext(buildSummarizePrompt(prompt), cliPath, cwd, options?.model, {
       runDirectory: options?.runDirectory,
       onUsage: options?.onUsage,
+      effort: options?.effort,
     }));
   }
 
-  readonly answerCapabilities = { streaming: true, search: true, model: true, effort: false };
+  /**
+   * `effort` is true for both majors, and the levels decide: a run passes one
+   * only when discovery lists it for the run's model (`effortLevelsForModel`),
+   * which OpenCode 2's catalog does per model and OpenCode 1 never does.
+   */
+  readonly answerCapabilities = { streaming: true, search: true, model: true, effort: true };
 
   /**
    * Answer a question from retrieved conversation passages (Knowledge Graph Ask).
@@ -1074,7 +1277,8 @@ export class OpenCodeAdapter implements AgentAdapter {
       : null;
     // The cached version is read here without an await, so the run starts in
     // this tick as before; only a cache miss waits on a detection (`versionFor`).
-    const openCode2 = isOpenCodeV2(this.detector.getCachedVersion(cliPath) ?? await this.versionFor(cliPath));
+    const version = this.detector.getCachedVersion(cliPath) ?? await this.versionFor(cliPath);
+    const openCode2 = isOpenCodeV2(version);
     const inlineConfig = openCodeAnswerConfig(server, openCode2);
     const stopRelay = startRunMcpRelay(options?.runDirectory ?? cwd, server);
     let sessionId: string | null = null;
@@ -1084,7 +1288,7 @@ export class OpenCodeAdapter implements AgentAdapter {
         cliTarget,
         // The model flag is OMITTED when none is chosen: passing an
         // empty value is an error.
-        args: openCodeAnswerArgs(model, openCode2),
+        args: openCodeAnswerArgs({ model, effort: options?.effort, version }),
         prompt,
         cwd,
         extractRaw: extractOpenCodeAnswer,

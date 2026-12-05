@@ -139,9 +139,13 @@ export async function applyTaskSettingsToLiveSession(
   // `--model` / `--effort` to set, and `--resume` keeps whatever the session
   // runs at, so restarting would churn for nothing. Same rule a column move
   // applies (`resolveRestartReason`).
-  // A pick changes no permission mode, so the plan boundary is not judged.
+  // A pick changes no permission mode, so the plan boundary is not judged. An
+  // agent whose resume keeps the session's own model and effort is left
+  // running: the pick is saved for its next fresh session.
+  const sessionAgentName = task.agent ?? context.sessionManager.getSessionAgentName(task.session_id) ?? null;
   const restartReason = resolveRestartReason({
     sourceModel, targetModel, sourceEffort, targetEffort, sourcePlanMode: null, targetPlanMode: null,
+    resumeKeepsSessionModel: sessionAgentName ? agentRegistry.get(sessionAgentName)?.resumeKeepsSessionModel : undefined,
   });
   if (!restartReason) return { ok: true, mode: 'persisted' };
 

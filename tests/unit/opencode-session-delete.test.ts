@@ -13,7 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { OpenCodeAdapter, OpenCodeDetector } from '../../src/main/agent/adapters/opencode';
-import { openCodeAnswerConfig } from '../../src/main/agent/adapters/opencode/opencode-adapter';
+import { openCodeAnswerArgs, openCodeAnswerConfig } from '../../src/main/agent/adapters/opencode/opencode-adapter';
 import type { KangenticMcpServer } from '../../src/main/agent/shared/kangentic-mcp-server';
 import { runCliForChat, stopAllCliRuns, stopCliRunsForChat } from '../../src/main/agent/shared/cli-print';
 import { setOffMainCliSpawner, type CliChildProcess, type OffMainCliOptions } from '../../src/main/utility-process/off-main-cli';
@@ -233,6 +233,40 @@ describe('OpenCode answer on OpenCode 2', () => {
       { action: 'shell', resource: '*', effect: 'deny' },
       { action: 'edit', resource: '*', effect: 'deny' },
     ]);
+  });
+
+  // `opencode run --help` at 2.4.5: `--model` takes `provider/model#variant`, and
+  // `--archived` (2.2.6) keeps the run out of session lists if the delete fails.
+  it('names the effort as the model\'s variant and archives the run on 2.2.6 or later', async () => {
+    detectedVersion = '2.4.5';
+    const answer = runCliForChat('chat-1', () => adapter.answerFromContext('Which row?', CLI_PATH, WORKING_DIRECTORY, 'stub/stub-model', { effort: 'high' }));
+    spawned[0].run.stdout.emit('data', Buffer.from(answerOutput(SESSION_ID)));
+    spawned[0].run.emit('exit', 0, null);
+    spawned[0].run.emit('close', 0, null);
+    await answer;
+
+    expect(spawned[0].args).toEqual(['run', '--agent', 'plan', '--format', 'json', '--standalone', '--archived', '--model', 'stub/stub-model#high']);
+  });
+
+  it('declares the effort answer capability', () => {
+    expect(adapter.answerCapabilities.effort).toBe(true);
+  });
+
+  it('forwards the title run\'s effort into the answer run as the model\'s variant', async () => {
+    detectedVersion = '2.4.5';
+    const title = runCliForChat('chat-1', () => adapter.summarize('Fix the login bug', CLI_PATH, WORKING_DIRECTORY, { model: 'stub/stub-model', effort: 'high' }));
+    spawned[0].run.stdout.emit('data', Buffer.from(answerOutput(SESSION_ID)));
+    spawned[0].run.emit('exit', 0, null);
+    spawned[0].run.emit('close', 0, null);
+    await title.catch(() => undefined);
+
+    expect(spawned[0].args).toEqual(['run', '--agent', 'plan', '--format', 'json', '--standalone', '--archived', '--model', 'stub/stub-model#high']);
+  });
+
+  it('passes no variant without a model, nor on OpenCode 1', () => {
+    expect(openCodeAnswerArgs({ model: null, effort: 'high', version: '2.4.5' })).not.toContain('--model');
+    expect(openCodeAnswerArgs({ model: 'anthropic/claude-sonnet-4-5', effort: 'high', version: '1.18.31' }))
+      .toEqual(['run', '--agent', 'plan', '--format', 'json', '--pure', '--model', 'anthropic/claude-sonnet-4-5']);
   });
 
   it('keeps OpenCode 1\'s flags and adds no config for an OpenCode 1 answer', async () => {

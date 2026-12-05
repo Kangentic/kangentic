@@ -1,6 +1,6 @@
 /**
- * An OpenCode 1 session's `task` subagents, read from `opencode.db`
- * (`subagent-usage.ts`). Rows are shaped from OpenCode 1.18.31's source: the
+ * A session's subagents, read from `opencode.db` (`subagent-usage.ts`). The
+ * OpenCode 2 cases are at the end. OpenCode 1 rows are shaped from 1.18.31's source: the
  * child session's `parent_id` (`packages/core/src/session/sql.ts`), the parent's
  * `task` part with `state.metadata.sessionId` naming the child and
  * `state.input.subagent_type` (`packages/opencode/src/tool/task.ts`), and each
@@ -223,7 +223,7 @@ describe('readOpenCodeSubagentUsageAtPath', () => {
     expect(statOpenCodeSubagentsAtPath(dbPath, ROOT)).toBeNull();
   });
 
-  it('reads no subagents from a database with no session table (OpenCode 2 only)', () => {
+  it('reads no subagents from a database with no session table and no session_v2', () => {
     const DatabaseConstructor = loadBetterSqlite3();
     if (!DatabaseConstructor) throw new Error('better-sqlite3 should load in the unit tier');
     const database = new DatabaseConstructor(dbPath);
@@ -267,5 +267,137 @@ describe('statOpenCodeSubagentsAtPath', () => {
     expect(after?.totalSize).toBeGreaterThan(before?.totalSize ?? 0);
     expect(after?.maxMtimeMs).toBe(4000);
     expect(statOpenCodeSubagentsAtPath(dbPath, 'ses_unrelated')).toBeNull();
+  });
+});
+
+/**
+ * OpenCode 2's `subagent` tool (#1124). The captured 2.4.5 rows are a root
+ * session that ran one child through the stub provider: the call is a
+ * `session_part` row whose `state.metadata.sessionID` names the child, and
+ * the child's `session_v2` row has `parent_id`. The hand-built rows cover a
+ * call stored inline (before 2.4.0) and a migrated database.
+ */
+describe('OpenCode 2 subagents', () => {
+  interface FixtureSession { id: string; parent_id: string | null; time_created: number }
+  interface FixtureMessage { id: string; session_id: string; type: string; seq: number; time_created: number; time_updated: number; data: string }
+  interface FixturePart { message_id: string; session_id: string; ordinal: number; type: string; call_id: string | null; time_created: number; time_updated: number; data: string }
+  const captured = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'opencode-2.4.5-session-rows.json'), 'utf-8'),
+  ) as { sessions: Record<string, string>; session_v2: FixtureSession[]; session_message: FixtureMessage[]; session_part: FixturePart[] };
+  const PARENT = captured.sessions.subagent;
+  const CAPTURED_CHILD = captured.sessions.subagentChild;
+
+  function buildV2(sessions: FixtureSession[], messages: FixtureMessage[], parts: FixturePart[], options: { withParts?: boolean } = {}): void {
+    const database = openDatabase();
+    database.exec('CREATE TABLE session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, time_created INTEGER NOT NULL)');
+    database.exec('CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL, seq INTEGER NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL)');
+    if (options.withParts !== false) {
+      database.exec(`CREATE TABLE session_part (message_id TEXT NOT NULL, session_id TEXT NOT NULL, ordinal INTEGER NOT NULL, type TEXT NOT NULL,
+        call_id TEXT, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (message_id, ordinal))`);
+    }
+    const insertSession = database.prepare('INSERT INTO session_v2 VALUES (@id, @parent_id, @time_created)');
+    const insertMessage = database.prepare('INSERT INTO session_message VALUES (@id, @session_id, @type, @seq, @time_created, @time_updated, @data)');
+    for (const row of sessions) insertSession.run({ id: row.id, parent_id: row.parent_id, time_created: row.time_created });
+    for (const row of messages) insertMessage.run(row);
+    if (options.withParts !== false) {
+      const insertPart = database.prepare('INSERT INTO session_part VALUES (@message_id, @session_id, @ordinal, @type, @call_id, @time_created, @time_updated, @data)');
+      for (const row of parts) insertPart.run(row);
+    }
+    database.close();
+  }
+
+  function answer(id: string, sessionId: string, seq: number, data: object): FixtureMessage {
+    return { id, session_id: sessionId, type: 'assistant', seq, time_created: seq * 100, time_updated: seq * 100, data: JSON.stringify(data) };
+  }
+  function subagentCall(id: string, childId: string, agent: string) {
+    return { type: 'tool', id, name: 'subagent', state: { status: 'completed', input: { agent, prompt: 'go' }, metadata: { sessionID: childId } } };
+  }
+
+  it('reads each answer of a captured 2.4.5 child, linked to the subagent call in session_part', () => {
+    buildV2(captured.session_v2, captured.session_message, captured.session_part);
+    const parsed = readOpenCodeSubagentUsageAtPath(dbPath, PARENT);
+    const childAnswers = captured.session_message.filter((row) => row.session_id === CAPTURED_CHILD && row.type === 'assistant');
+    expect(childAnswers.length).toBeGreaterThan(0);
+    expect(parsed).toMatchObject({ directoryPresent: true, complete: true, spawnLinks: [] });
+    expect(parsed.turns.map((turn) => turn.turnUuid)).toEqual(childAnswers.map((row) => row.id));
+    for (const turn of parsed.turns) {
+      expect(turn).toMatchObject({
+        subagentId: CAPTURED_CHILD,
+        agentType: 'general',
+        spawnDepth: 1,
+        parentToolUseId: 'call_probe_subagent_1',
+        model: 'stub-model',
+        usage: { inputTokens: 1234, outputTokens: 56 },
+      });
+    }
+  });
+
+  it('signs a captured 2.4.5 child by its session_message and session_part rows', () => {
+    buildV2(captured.session_v2, captured.session_message, captured.session_part);
+    const childRows = [
+      ...captured.session_message.filter((row) => row.session_id === CAPTURED_CHILD),
+      ...captured.session_part.filter((row) => row.session_id === CAPTURED_CHILD),
+    ];
+    expect(statOpenCodeSubagentsAtPath(dbPath, PARENT)).toEqual({
+      fileCount: 1,
+      totalSize: childRows.reduce((sum, row) => sum + Buffer.byteLength(row.data), 0),
+      maxMtimeMs: Math.max(...childRows.map((row) => row.time_updated)),
+    });
+  });
+
+  it('reads a call stored inline before 2.4.0, and links a nested call to the subagent turn that made it', () => {
+    buildV2(
+      [
+        { id: ROOT, parent_id: null, time_created: 100 },
+        { id: CHILD, parent_id: ROOT, time_created: 200 },
+        { id: GRANDCHILD, parent_id: CHILD, time_created: 300 },
+      ],
+      [
+        answer('msg_root', ROOT, 1, { content: [subagentCall('call_root', CHILD, 'explore')], tokens: tokens(5, 5) }),
+        answer('msg_child', CHILD, 2, { agent: 'explore', model: { id: 'model-a', providerID: 'p' }, content: [subagentCall('call_nested', GRANDCHILD, 'general')], tokens: tokens(10, 2) }),
+        answer('msg_grand', GRANDCHILD, 3, { agent: 'general', model: { id: 'model-b', providerID: 'p' }, content: [], tokens: tokens(7, 1) }),
+      ],
+      [],
+      { withParts: false },
+    );
+    const parsed = readOpenCodeSubagentUsageAtPath(dbPath, ROOT);
+    expect(parsed.turns.map((turn) => [turn.turnUuid, turn.subagentId, turn.agentType, turn.spawnDepth, turn.parentToolUseId, turn.model])).toEqual([
+      ['msg_child', CHILD, 'explore', 1, 'call_root', 'model-a'],
+      ['msg_grand', GRANDCHILD, 'general', 2, 'call_nested', 'model-b'],
+    ]);
+    expect(parsed.spawnLinks).toEqual([{ toolUseId: 'call_nested', turnUuid: 'msg_child' }]);
+  });
+
+  it('still reads the inline calls when another message of the session holds malformed JSON or no content array', () => {
+    buildV2(
+      [
+        { id: ROOT, parent_id: null, time_created: 100 },
+        { id: CHILD, parent_id: ROOT, time_created: 200 },
+      ],
+      [
+        { ...answer('msg_broken', ROOT, 1, {}), data: '{"content": [' },
+        answer('msg_text_content', ROOT, 2, { content: 'not an array' }),
+        answer('msg_root', ROOT, 3, { content: [subagentCall('call_root', CHILD, 'explore')] }),
+        answer('msg_child', CHILD, 4, { agent: 'explore', content: [], tokens: tokens(10, 2) }),
+      ],
+      [],
+      { withParts: false },
+    );
+    const parsed = readOpenCodeSubagentUsageAtPath(dbPath, ROOT);
+    expect(parsed.complete).toBe(true);
+    expect(parsed.turns.map((turn) => [turn.turnUuid, turn.parentToolUseId])).toEqual([['msg_child', 'call_root']]);
+  });
+
+  it('reads a child the migration copied into both session tables once, from the store holding its newest message', () => {
+    buildDatabase();
+    const beforeMigration = readOpenCodeSubagentUsageAtPath(dbPath, ROOT);
+    expect(beforeMigration.turns.length).toBeGreaterThan(0);
+    const database = openDatabase();
+    database.exec('CREATE TABLE session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, time_created INTEGER NOT NULL)');
+    database.exec('CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL, seq INTEGER NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL)');
+    database.prepare('INSERT INTO session_v2 VALUES (?, ?, ?)').run(CHILD, ROOT, 2000);
+    database.close();
+    expect(readOpenCodeSubagentUsageAtPath(dbPath, ROOT)).toEqual(beforeMigration);
+    expect(statOpenCodeSubagentsAtPath(dbPath, ROOT)?.fileCount).toBe(2);
   });
 });

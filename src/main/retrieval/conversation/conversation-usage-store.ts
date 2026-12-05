@@ -179,15 +179,16 @@ export function extractTurnUsageRecords(entries: TranscriptEntry[]): TurnUsageIn
  */
 export function extractTurnSpawnLinks(
   entries: TranscriptEntry[],
-  spawnToolName: string | undefined,
+  spawnToolName: string | readonly string[] | undefined,
 ): SubagentSpawnLink[] {
-  if (!spawnToolName) return [];
+  const spawnToolNames: readonly string[] = typeof spawnToolName === 'string' ? [spawnToolName] : spawnToolName ?? [];
+  if (spawnToolNames.length === 0) return [];
   const links: SubagentSpawnLink[] = [];
   for (const entry of entries) {
     if (entry.kind !== 'assistant') continue;
     for (const block of entry.blocks) {
       if (block.type !== 'tool_use') continue;
-      if (block.name !== spawnToolName) continue;
+      if (!spawnToolNames.includes(block.name)) continue;
       if (block.id.length === 0) continue;
       links.push({ toolUseId: block.id, turnUuid: entry.uuid });
     }
