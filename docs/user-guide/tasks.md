@@ -197,8 +197,8 @@ Right-click any task card on the board to open a context menu with:
 
 The last group holds only the actions that take a task off the active board. Everything else that
 acts on the task sits above the bottom divider, and Move to has its own section between the two
-groups. On a task in a running workflow, Move to, Backlog and
-Archive stay in the menu, disabled, with the reason as their tooltip.
+groups. On a task in a running workflow that is working or waiting in To Do, Move to, Backlog and
+Archive stay in the menu, disabled, with the reason as their tooltip. A task in Done keeps Move to: it reopens the task and pauses the workflow.
 
 An archived card, in the Done column or the Completed Tasks list, has a shorter menu: its task
 ID, Open, View conversation, Show changes, Restore to (each column it can go back to), and
