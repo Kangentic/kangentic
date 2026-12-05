@@ -6,6 +6,7 @@ import { holdGuestRendering, type CaptureHoldOutcome, type CaptureHostState, typ
 import { cpuSpeedLimitBucket, type CpuSpeedLimitBucket } from '../cpu-speed-limit';
 import { AMBIGUOUS_CANDIDATE_LIMIT, AmbiguousSelectorError, parseSelectorCandidates } from './ambiguous-selector';
 import { assertMayActOnPage } from './drive-tier-context';
+import { hostSchedulingGap, type HostSchedulingGapMark } from '../../pty/host/host-scheduling-gap';
 
 /**
  * Wraps `webContents.debugger.attach('1.3')` and exposes typed helpers
@@ -768,8 +769,14 @@ export class ScreenshotNotComposited extends Error {
   readonly hostHold: HoldSettlement;
   readonly guestHold: HoldSettlement;
   readonly cpuSpeedLimit: CpuSpeedLimitBucket;
+  /**
+   * The pty host's not-scheduled line count when the capture started, so the
+   * driver can ask whether the OS left the host unrun inside the capture's
+   * window (`hostSchedulingGap`). Not enumerable: it is an object, never a tag.
+   */
+  declare readonly hostGapMark: HostSchedulingGapMark;
 
-  constructor(diagnostics: CaptureHoldDiagnostics) {
+  constructor(diagnostics: CaptureHoldDiagnostics, hostGapMark: HostSchedulingGapMark = hostSchedulingGap.mark()) {
     // The bound is interpolated, never restated: the agent-facing message, the
     // race below, and the test all have to move together when it changes.
     const seconds = SCREENSHOT_TIMEOUT_MS / 1000;
@@ -794,6 +801,7 @@ export class ScreenshotNotComposited extends Error {
     this.hostHold = diagnostics.hostHold;
     this.guestHold = diagnostics.guestHold;
     this.cpuSpeedLimit = diagnostics.cpuSpeedLimit;
+    Object.defineProperty(this, 'hostGapMark', { value: hostGapMark, enumerable: false });
   }
 }
 
@@ -802,6 +810,8 @@ export async function captureScreenshot(
   options: ScreenshotOptions = {},
 ): Promise<string | null> {
   let timer: NodeJS.Timeout | undefined;
+  // Taken as the capture starts, so a timeout asks only about a gap inside it.
+  const hostGapMark = hostSchedulingGap.mark();
   const captureHold = holdGuestRendering(webContents);
   try {
     const capture = webContents.debugger.sendCommand('Page.captureScreenshot', {
@@ -823,7 +833,7 @@ export async function captureScreenshot(
           hostHold: settlement.host,
           guestHold: settlement.guest,
           cpuSpeedLimit: cpuSpeedLimitBucket(),
-        }));
+        }, hostGapMark));
       }, SCREENSHOT_TIMEOUT_MS);
     });
     const result = await Promise.race([capture, bounded]);
