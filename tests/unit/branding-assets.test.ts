@@ -74,7 +74,10 @@ const ACTIVITY_MARK_CONSUMERS = [
   'src/renderer/components/board/task-card-view.tsx',
   'src/renderer/components/workflows/WorkflowHeader.tsx',
   'src/renderer/components/workflows/WorkflowInspector.tsx',
-  'src/renderer/components/workflows/WorkflowPicker.tsx',
+  // A running workflow's state chip, on the Workflows list rows and in the inspector.
+  'src/renderer/components/workflows/WorkflowStateChip.tsx',
+  // The rail's Workflows item: workflow-working while one runs, workflow-idle otherwise.
+  'src/renderer/components/layout/AppRail.tsx',
   'src/renderer/components/board/ActivityReasonTooltip.tsx',
   'src/renderer/components/sidebar/project-sidebar/SidebarActivityCounts.tsx',
   'src/renderer/components/command-bar/CommandTerminalIcon.tsx',

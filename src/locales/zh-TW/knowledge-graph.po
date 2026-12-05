@@ -67,18 +67,6 @@ msgstr "{minutes} 分"
 msgid "{scopedProjectCount, plural, one {Ask across # project} other {Ask across # projects}}"
 msgstr "{scopedProjectCount, plural, other {跨 # 個專案提問}}"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-msgid "{selectedCount, plural, one {# project} other {# projects}}"
-msgstr "{selectedCount, plural, other {# 個專案}}"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-msgid "{selectedCount} of {indexedCount}"
-msgstr "{selectedCount} / {indexedCount}"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-msgid "{selectedCount} of {indexedCount} shown"
-msgstr "已顯示 {selectedCount} / {indexedCount}"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 msgid "{shownRegionCount} of {regionCount} shown"
 msgstr "已顯示 {shownRegionCount} / {regionCount}"
@@ -90,10 +78,6 @@ msgstr "{taskCount, plural, other {顯示 # 個任務}}"
 #: src/renderer/components/knowledge-graph/KnowledgeGraphCanvas.tsx
 msgid "{tokenText} tokens"
 msgstr "{tokenText} 個 token"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-msgid "1 project"
-msgstr "1 個專案"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 msgid "30 days"
@@ -118,13 +102,8 @@ msgid "Agent"
 msgstr "代理"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 msgid "All"
 msgstr "全部"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-msgid "All projects"
-msgstr "所有專案"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 msgid "Any"
@@ -333,10 +312,6 @@ msgstr "依任務狀態篩選"
 msgid "Filter by when the conversation was last active"
 msgstr "依對話最後活動時間篩選"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-msgid "Find a project"
-msgstr "尋找專案"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 msgid "Find a region"
 msgstr "尋找區域"
@@ -392,10 +367,6 @@ msgstr "索引"
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNodeDetail.tsx
 msgid "Indexed"
 msgstr "已索引"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-msgid "Just the open project"
-msgstr "僅限開啟的專案"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
 msgid "Knowledge Graph"
@@ -463,10 +434,6 @@ msgstr "尚無地圖"
 msgid "No open tasks on this map"
 msgstr "此地圖上沒有未完成的任務"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-msgid "No project matches that."
-msgstr "沒有相符的專案。"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
 msgid "No project open"
 msgstr "未開啟專案"
@@ -488,7 +455,6 @@ msgid "No session to open"
 msgstr "沒有可開啟的工作階段"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 msgid "None"
 msgstr "無"
 
@@ -563,7 +529,6 @@ msgstr "專案"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNoMap.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 msgid "Projects"
 msgstr "專案"
 

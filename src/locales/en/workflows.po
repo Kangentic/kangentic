@@ -20,25 +20,25 @@ msgstr "\"{taskTitle}\": {reason}"
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount} blocked"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "{doneCount} of {taskCount}"
-msgstr "{doneCount} of {taskCount}"
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgid "{count} workflows"
+msgstr "{count} workflows"
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{doneCount} of {taskCount} done"
 msgstr "{doneCount} of {taskCount} done"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "{idleTasks} idle"
-msgstr "{idleTasks} idle"
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+msgid "{doneCount} of {taskCount} tasks done, {inProgressCount} working"
+msgstr "{doneCount} of {taskCount} tasks done, {inProgressCount} working"
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{inProgressCount} in progress"
 msgstr "{inProgressCount} in progress"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "{name}, {countText}"
-msgstr "{name}, {countText}"
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+msgid "{name}, workflow actions"
+msgstr "{name}, workflow actions"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "{neverStarted, plural, one {Also delete its # task that never started} other {Also delete its # tasks that never started}}"
@@ -100,8 +100,17 @@ msgstr "{workflowTitle} is complete."
 msgid "#{displayId}: {reason}"
 msgstr "#{displayId}: {reason}"
 
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+msgid "About the project"
+msgstr "About the project"
+
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgctxt "task activity"
+msgid "Active"
+msgstr "Active"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list section"
 msgid "Active"
 msgstr "Active"
 
@@ -116,22 +125,6 @@ msgstr "Add blocker"
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Add task"
 msgstr "Add task"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Agent active"
-msgstr "Agent active"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Agent idle"
-msgstr "Agent idle"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Agent idle, last message {lastMessageTime}"
-msgstr "Agent idle, last message {lastMessageTime}"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Agent paused"
-msgstr "Agent paused"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Another project"
@@ -163,6 +156,10 @@ msgstr "Cancel"
 msgid "Choose a workflow agent"
 msgstr "Choose a workflow agent"
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+msgid "Clear"
+msgstr "Clear"
+
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 msgid "Close workflow panel"
 msgstr "Close workflow panel"
@@ -184,11 +181,6 @@ msgstr "Columns on its board"
 msgid "Columns on the {boardName} board"
 msgstr "Columns on the {boardName} board"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgctxt "workflow state"
-msgid "Complete"
-msgstr "Complete"
-
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Couldn't delete task"
 msgstr "Couldn't delete task"
@@ -197,18 +189,25 @@ msgstr "Couldn't delete task"
 msgid "Couldn't move task"
 msgstr "Couldn't move task"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 msgid "Create your first workflow"
 msgstr "Create your first workflow"
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgid "Created"
+msgstr "Created"
+
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
-#: src/renderer/components/workflows/WorkflowHeader.tsx
 msgid "Delete"
 msgstr "Delete"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Delete {workflowTitle}?"
 msgstr "Delete {workflowTitle}?"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+msgid "Delete workflow"
+msgstr "Delete workflow"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Deletes the agent conversation. Nothing else changes."
@@ -222,6 +221,11 @@ msgstr "Dismiss"
 msgctxt "column role"
 msgid "Done"
 msgstr "Done"
+
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
+msgctxt "workflow state"
+msgid "Draft"
+msgstr "Draft"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Drag to resize"
@@ -243,6 +247,7 @@ msgstr "Every route starts in {name}"
 msgid "Failed to load the workflows"
 msgstr "Failed to load the workflows"
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Find a task"
 msgstr "Find a task"
@@ -250,6 +255,16 @@ msgstr "Find a task"
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Find in terminal"
 msgstr "Find in terminal"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list section"
+msgid "Finished"
+msgstr "Finished"
+
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
+msgctxt "workflow state"
+msgid "Finished"
+msgstr "Finished"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Fit every card in view"
@@ -303,7 +318,7 @@ msgstr "its board"
 msgid "its column"
 msgstr "its column"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Linked tasks that run through your board on their own."
 msgstr "Linked tasks that run through your board on their own."
 
@@ -319,7 +334,11 @@ msgstr "Make this task wait for another"
 msgid "Moved selected node {direction, select, left {left} right {right} up {up} down {down} other {}}. New position, x: {x}, y: {y}"
 msgstr "Moved selected node {direction, select, left {left} right {right} up {up} down {down} other {}}. New position, x: {x}, y: {y}"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgid "Name"
+msgstr "Name"
+
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 msgid "New workflow"
 msgstr "New workflow"
 
@@ -343,18 +362,9 @@ msgstr "No task matches."
 msgid "No tasks yet."
 msgstr "No tasks yet."
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-msgid "No workflow to start"
-msgstr "No workflow to start"
-
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "No workflows"
 msgstr "No workflows"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgctxt "workflow state"
-msgid "Not started"
-msgstr "Not started"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Nothing planned yet"
@@ -388,7 +398,7 @@ msgstr "Open the main window to see the workflow."
 msgid "Open workflow"
 msgstr "Open workflow"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Or right-click a task and choose New workflow."
 msgstr "Or right-click a task and choose New workflow."
 
@@ -396,18 +406,14 @@ msgstr "Or right-click a task and choose New workflow."
 msgid "Pause session"
 msgstr "Pause session"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
 msgctxt "workflow state"
 msgid "Paused"
 msgstr "Paused"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Paused {pausedTime}"
-msgstr "Paused {pausedTime}"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-msgid "Paused: {boards} is on a removed host"
-msgstr "Paused: {boards} is on a removed host"
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+msgid "Pick a project"
+msgstr "Pick a project"
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 msgid "Press enter or space to select a node. Press escape to cancel."
@@ -420,6 +426,14 @@ msgstr "Press enter or space to select a node. You can then use the arrow keys t
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Press Start and the tasks run automatically in order until complete."
 msgstr "Press Start and the tasks run automatically in order until complete."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgid "Progress"
+msgstr "Progress"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgid "Projects"
+msgstr "Projects"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Put moved cards back in the automatic layout"
@@ -472,10 +486,6 @@ msgstr "Resume"
 msgid "Resume session"
 msgstr "Resume session"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-msgid "Resume workflow"
-msgstr "Resume workflow"
-
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Resuming agent..."
 msgstr "Resuming agent..."
@@ -504,7 +514,7 @@ msgid "Run order"
 msgstr "Run order"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
 msgctxt "workflow state"
 msgid "Running"
 msgstr "Running"
@@ -516,6 +526,10 @@ msgstr "Running. Pause workflow"
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Save"
 msgstr "Save"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgid "Search workflows"
+msgstr "Search workflows"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Show the workflow agent"
@@ -550,12 +564,7 @@ msgstr "Start"
 msgid "Start {workflowTitle}?"
 msgstr "Start {workflowTitle}?"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-msgid "Start this workflow"
-msgstr "Start this workflow"
-
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
-#: src/renderer/components/workflows/WorkflowHeader.tsx
 msgid "Start workflow"
 msgstr "Start workflow"
 
@@ -567,9 +576,18 @@ msgstr "Starting agent..."
 msgid "Starting the workflow agent..."
 msgstr "Starting the workflow agent..."
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list column"
+msgid "State"
+msgstr "State"
+
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Take this task out of the workflow"
 msgstr "Take this task out of the workflow"
+
+#: src/renderer/components/workflows/useWorkflowsDetailOwnership.ts
+msgid "Task"
+msgstr "Task"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Task {sourceTaskLabel} moves to Done."
@@ -594,6 +612,10 @@ msgstr "The earlier conversation could not be resumed, so the agent started a ne
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "The workflow agent has not seen this plan"
 msgstr "The workflow agent has not seen this plan"
+
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+msgid "The workflow agent starts in this project. Tasks it creates can span multiple projects."
+msgstr "The workflow agent starts in this project. Tasks it creates can span multiple projects."
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 msgid "The workflow this task is in could not be loaded."
@@ -649,6 +671,10 @@ msgstr "When its agent is done, the card waits for you."
 msgid "Workflow"
 msgstr "Workflow"
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+msgid "Workflow actions"
+msgstr "Workflow actions"
+
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Workflow agent"
 msgstr "Workflow agent"
@@ -670,7 +696,8 @@ msgstr "Workflow agent is working"
 msgid "Workflow name"
 msgstr "Workflow name"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Workflows"
 msgstr "Workflows"
 

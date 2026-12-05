@@ -23,30 +23,30 @@ msgstr "«{taskTitle}»: {reason}"
 msgid "{blockedCount} blocked"
 msgstr "заблокировано: {blockedCount}"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
-msgid "{doneCount} of {taskCount}"
-msgstr "{doneCount} из {taskCount}"
+msgid "{count} workflows"
+msgstr "Рабочих процессов: {count}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{doneCount} of {taskCount} done"
 msgstr "выполнено {doneCount} из {taskCount}"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
 #, fuzzy
-msgid "{idleTasks} idle"
-msgstr "Простаивают: {idleTasks}"
+msgid "{doneCount} of {taskCount} tasks done, {inProgressCount} working"
+msgstr "Выполнено задач: {doneCount} из {taskCount}, в работе: {inProgressCount}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{inProgressCount} in progress"
 msgstr "в работе: {inProgressCount}"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
-msgid "{name}, {countText}"
-msgstr "{name}, {countText}"
+msgid "{name}, workflow actions"
+msgstr "{name}: действия с рабочим процессом"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -123,11 +123,22 @@ msgstr "{workflowTitle}: завершено."
 msgid "#{displayId}: {reason}"
 msgstr "#{displayId}: {reason}"
 
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+#, fuzzy
+msgid "About the project"
+msgstr "О проекте"
+
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgctxt "task activity"
 msgid "Active"
 msgstr "Активна"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list section"
+msgid "Active"
+msgstr "Активные"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -143,26 +154,6 @@ msgstr "Добавить блокирующую"
 #, fuzzy
 msgid "Add task"
 msgstr "Добавить задачу"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent active"
-msgstr "Агент активен"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent idle"
-msgstr "Агент простаивает"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent idle, last message {lastMessageTime}"
-msgstr "Агент простаивает, последнее сообщение {lastMessageTime}"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent paused"
-msgstr "Агент приостановлен"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -201,6 +192,11 @@ msgstr "Отмена"
 msgid "Choose a workflow agent"
 msgstr "Выберите агента рабочих процессов"
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Clear"
+msgstr "Очистить"
+
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy
 msgid "Close workflow panel"
@@ -227,12 +223,6 @@ msgstr "Столбцы на её доске"
 msgid "Columns on the {boardName} board"
 msgstr "Столбцы на доске {boardName}"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgctxt "workflow state"
-msgid "Complete"
-msgstr "Завершено"
-
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
 msgid "Couldn't delete task"
@@ -243,13 +233,17 @@ msgstr "Не удалось удалить задачу"
 msgid "Couldn't move task"
 msgstr "Не удалось переместить задачу"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "Create your first workflow"
 msgstr "Создайте первый рабочий процесс"
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Created"
+msgstr "Создан"
+
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
-#: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgid "Delete"
 msgstr "Удалить"
@@ -258,6 +252,11 @@ msgstr "Удалить"
 #, fuzzy
 msgid "Delete {workflowTitle}?"
 msgstr "Удалить {workflowTitle}?"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Delete workflow"
+msgstr "Удалить рабочий процесс"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -274,6 +273,12 @@ msgstr "Закрыть"
 msgctxt "column role"
 msgid "Done"
 msgstr "Готово"
+
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
+#, fuzzy
+msgctxt "workflow state"
+msgid "Draft"
+msgstr "Черновик"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -300,6 +305,7 @@ msgstr "Каждый маршрут начинается в {name}"
 msgid "Failed to load the workflows"
 msgstr "Не удалось загрузить рабочие процессы"
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Find a task"
@@ -309,6 +315,18 @@ msgstr "Найти задачу"
 #, fuzzy
 msgid "Find in terminal"
 msgstr "Найти в терминале"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list section"
+msgid "Finished"
+msgstr "Завершенные"
+
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
+#, fuzzy
+msgctxt "workflow state"
+msgid "Finished"
+msgstr "Завершено"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -374,7 +392,7 @@ msgstr "её доске"
 msgid "its column"
 msgstr "своей колонки"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Linked tasks that run through your board on their own."
 msgstr "Связанные задачи, которые сами проходят по вашей доске."
@@ -394,7 +412,12 @@ msgstr "Задача будет ждать другую"
 msgid "Moved selected node {direction, select, left {left} right {right} up {up} down {down} other {}}. New position, x: {x}, y: {y}"
 msgstr "{direction, select, left {Выбранный узел перемещён влево. Новая позиция: x: {x}, y: {y}} right {Выбранный узел перемещён вправо. Новая позиция: x: {x}, y: {y}} up {Выбранный узел перемещён вверх. Новая позиция: x: {x}, y: {y}} down {Выбранный узел перемещён вниз. Новая позиция: x: {x}, y: {y}} other {Выбранный узел перемещён. Новая позиция: x: {x}, y: {y}}}"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Name"
+msgstr "Имя"
+
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "New workflow"
 msgstr "Новый рабочий процесс"
@@ -424,21 +447,10 @@ msgstr "Нет подходящих задач."
 msgid "No tasks yet."
 msgstr "Задач пока нет."
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-#, fuzzy
-msgid "No workflow to start"
-msgstr "Нет рабочего процесса для запуска"
-
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "No workflows"
 msgstr "Нет рабочих процессов"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgctxt "workflow state"
-msgid "Not started"
-msgstr "Не запущено"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
@@ -446,8 +458,9 @@ msgid "Nothing planned yet"
 msgstr "Пока ничего не запланировано"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Off skips this column."
-msgstr ""
+msgstr "«Выкл.» пропускает этот столбец."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -479,7 +492,7 @@ msgstr "Откройте главное окно, чтобы увидеть ра
 msgid "Open workflow"
 msgstr "Открыть рабочий процесс"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Or right-click a task and choose New workflow."
 msgstr "Или щелкните задачу правой кнопкой мыши и выберите «Новый рабочий процесс»."
@@ -489,21 +502,16 @@ msgstr "Или щелкните задачу правой кнопкой мыш�
 msgid "Pause session"
 msgstr "Приостановить сеанс"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
 msgctxt "workflow state"
 msgid "Paused"
 msgstr "Приостановлено"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
-msgid "Paused {pausedTime}"
-msgstr "Приостановлено {pausedTime}"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Paused: {boards} is on a removed host"
-msgstr "Приостановлено: {boards} на удалённом хосте"
+msgid "Pick a project"
+msgstr "Выберите проект"
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
@@ -519,6 +527,16 @@ msgstr "Нажмите Enter или пробел, чтобы выбрать уз
 #, fuzzy
 msgid "Press Start and the tasks run automatically in order until complete."
 msgstr "Нажмите «Запустить», и задачи будут автоматически выполняться по порядку до завершения."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Progress"
+msgstr "Прогресс"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "Проекты"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -583,11 +601,6 @@ msgstr "Возобновить"
 msgid "Resume session"
 msgstr "Возобновить сеанс"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-#, fuzzy
-msgid "Resume workflow"
-msgstr "Возобновить рабочий процесс"
-
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
 msgid "Resuming agent..."
@@ -611,9 +624,10 @@ msgid "Route step refused"
 msgstr "Переход к шагу отклонён"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgctxt "workflow route column"
 msgid "Run"
-msgstr ""
+msgstr "Запуск"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -621,7 +635,7 @@ msgid "Run order"
 msgstr "Порядок запуска"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
 msgctxt "workflow state"
 msgid "Running"
@@ -636,6 +650,11 @@ msgstr "Выполняется. Приостановить рабочий про
 #, fuzzy
 msgid "Save"
 msgstr "Сохранить"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Search workflows"
+msgstr "Поиск рабочих процессов"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -678,13 +697,7 @@ msgstr "Запустить"
 msgid "Start {workflowTitle}?"
 msgstr "Запустить {workflowTitle}?"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-#, fuzzy
-msgid "Start this workflow"
-msgstr "Запустить этот рабочий процесс"
-
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
-#: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgid "Start workflow"
 msgstr "Запустить рабочий процесс"
@@ -699,10 +712,21 @@ msgstr "Запуск агента..."
 msgid "Starting the workflow agent..."
 msgstr "Запуск агента рабочих процессов..."
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list column"
+msgid "State"
+msgstr "Состояние"
+
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Take this task out of the workflow"
 msgstr "Исключить эту задачу из рабочего процесса"
+
+#: src/renderer/components/workflows/useWorkflowsDetailOwnership.ts
+#, fuzzy
+msgid "Task"
+msgstr "Задача"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -733,6 +757,11 @@ msgstr "Не удалось возобновить предыдущую бесе
 #, fuzzy
 msgid "The workflow agent has not seen this plan"
 msgstr "Агент рабочих процессов не видел этот план"
+
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+#, fuzzy
+msgid "The workflow agent starts in this project. Tasks it creates can span multiple projects."
+msgstr "Агент рабочего процесса запускается в этом проекте. Создаваемые им задачи могут охватывать несколько проектов."
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy
@@ -771,13 +800,15 @@ msgid "View conversation"
 msgstr "Показать беседу"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgctxt "workflow route column"
 msgid "Wait"
-msgstr ""
+msgstr "Ожидание"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Wait in {columnName}"
-msgstr ""
+msgstr "Ожидать в {columnName}"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -790,13 +821,19 @@ msgid "Waiting for you"
 msgstr "Ожидает вас"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "When its agent is done, the card waits for you."
-msgstr ""
+msgstr "Когда агент завершит работу, карточка будет ждать вас."
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy
 msgid "Workflow"
 msgstr "Рабочий процесс"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Workflow actions"
+msgstr "Действия с рабочим процессом"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -824,7 +861,8 @@ msgstr "Агент рабочих процессов работает"
 msgid "Workflow name"
 msgstr "Имя рабочего процесса"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Workflows"
 msgstr "Рабочие процессы"

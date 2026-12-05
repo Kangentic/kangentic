@@ -233,6 +233,11 @@ msgstr "Перейти к окну графа знаний"
 msgid "Focus usage stats window"
 msgstr "Перейти к окну статистики использования"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Focus workflows window"
+msgstr "Перейти к окну процессов"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
@@ -491,6 +496,17 @@ msgstr "Следите за работой агента и направляйт�
 #, fuzzy
 msgid "When you open a project"
 msgstr "При открытии проекта"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Workflows"
+msgstr "Рабочие процессы"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Workflows"
+msgstr "Процессы"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

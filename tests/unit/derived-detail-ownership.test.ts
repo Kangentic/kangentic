@@ -111,6 +111,8 @@ describe('task-detail ownership stays derived', () => {
     // Every mount site must therefore be renderer-lifetime, never inside a layer.
     const allowed = [
       'src/renderer/components/monitor/useMonitorDetailOwnership.ts',
+      // Mounted by AppLayout and by the detached Workflows root, never by the page.
+      'src/renderer/components/workflows/useWorkflowsDetailOwnership.ts',
       'src/renderer/window-manager/components/WindowLayer.tsx',
     ];
     const callSites: string[] = [];

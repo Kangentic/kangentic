@@ -263,7 +263,7 @@ describe('window-manager layer isolation', () => {
         [...markedFiles].sort(),
         'The light-dismiss scope marker must exist on the board shell (AppLayout\'s content row '
         + 'and StatusBar, which sits outside it) and on BOTH hosts of every surface that owns a '
-        + 'window layer (the monitor and the Knowledge Graph: each in-app overlay and each pop-out '
+        + 'window layer (the monitor, the Knowledge Graph and Workflows: each in-app overlay and each pop-out '
         + 'root). Losing one silently turns background-close off for that host. '
         + 'Found:\n' + markerLines.join('\n'),
       ).toEqual([
@@ -271,8 +271,10 @@ describe('window-manager layer isolation', () => {
         'src/renderer/components/layout/AppLayout.tsx',
         'src/renderer/components/layout/StatusBar.tsx',
         'src/renderer/components/monitor/MonitorPage.tsx',
+        'src/renderer/components/workflows/WorkflowsPage.tsx',
         'src/renderer/pop-out/roots/PopOutKnowledgeGraphRoot.tsx',
         'src/renderer/pop-out/roots/PopOutMonitorRoot.tsx',
+        'src/renderer/pop-out/roots/PopOutWorkflowsRoot.tsx',
       ]);
     });
 
@@ -292,6 +294,8 @@ describe('window-manager layer isolation', () => {
         'src/renderer/pop-out/roots/PopOutMonitorRoot.tsx': 'monitor',
         'src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx': 'knowledge-graph',
         'src/renderer/pop-out/roots/PopOutKnowledgeGraphRoot.tsx': 'knowledge-graph',
+        'src/renderer/components/workflows/WorkflowsPage.tsx': 'workflows',
+        'src/renderer/pop-out/roots/PopOutWorkflowsRoot.tsx': 'workflows',
       };
 
       const markerLines = collectScopeMarkerLines();

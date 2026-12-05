@@ -82,21 +82,6 @@ msgstr "{minutes}분"
 msgid "{scopedProjectCount, plural, one {Ask across # project} other {Ask across # projects}}"
 msgstr "{scopedProjectCount, plural, other {프로젝트 #개에 걸쳐 질문}}"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "{selectedCount, plural, one {# project} other {# projects}}"
-msgstr "{selectedCount, plural, other {프로젝트 #개}}"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "{selectedCount} of {indexedCount}"
-msgstr "{selectedCount}/{indexedCount}"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "{selectedCount} of {indexedCount} shown"
-msgstr "{indexedCount}개 중 {selectedCount}개 표시"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
 msgid "{shownRegionCount} of {regionCount} shown"
@@ -111,11 +96,6 @@ msgstr "{taskCount, plural, other {작업 #개 표시}}"
 #, fuzzy
 msgid "{tokenText} tokens"
 msgstr "{tokenText}토큰"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "1 project"
-msgstr "프로젝트 1개"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
@@ -145,15 +125,9 @@ msgid "Agent"
 msgstr "에이전트"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 #, fuzzy
 msgid "All"
 msgstr "전체"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "All projects"
-msgstr "모든 프로젝트"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
@@ -413,11 +387,6 @@ msgstr "작업 상태로 필터링"
 msgid "Filter by when the conversation was last active"
 msgstr "대화가 마지막으로 활성화된 시점으로 필터링"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "Find a project"
-msgstr "프로젝트 찾기"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
 msgid "Find a region"
@@ -487,11 +456,6 @@ msgstr "인덱스"
 #, fuzzy
 msgid "Indexed"
 msgstr "인덱싱됨"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "Just the open project"
-msgstr "열린 프로젝트만"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
 #, fuzzy
@@ -575,11 +539,6 @@ msgstr "아직 맵 없음"
 msgid "No open tasks on this map"
 msgstr "이 맵에 열린 작업이 없음"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "No project matches that."
-msgstr "일치하는 프로젝트가 없습니다."
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
 #, fuzzy
 msgid "No project open"
@@ -606,7 +565,6 @@ msgid "No session to open"
 msgstr "열 세션 없음"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 #, fuzzy
 msgid "None"
 msgstr "없음"
@@ -699,7 +657,6 @@ msgstr "프로젝트"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNoMap.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 #, fuzzy
 msgid "Projects"
 msgstr "프로젝트"

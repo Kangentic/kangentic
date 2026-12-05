@@ -338,6 +338,21 @@ msgstr "{processCount, plural, one {{taskCount, plural, one {# görev} other {# 
 msgid "{seconds}s"
 msgstr "{seconds} sn"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount, plural, one {# project} other {# projects}}"
+msgstr "{selectedCount, plural, one {# proje} other {# proje}}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount} of {selectableCount}"
+msgstr "{selectedCount}/{selectableCount}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount} of {selectableCount} shown"
+msgstr "{selectedCount}/{selectableCount} gösteriliyor"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "{sessionIdShort} exited with code {exitCode}."
@@ -412,6 +427,11 @@ msgstr "{worktreeCount, plural, one {# çalışma ağacından {failedCount} tane
 #, fuzzy
 msgid "#{displayId} stays in To Do. {reason}"
 msgstr "#{displayId} Yapılacaklar sütununda kalıyor. {reason}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "1 project"
+msgstr "1 proje"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -499,10 +519,20 @@ msgstr "Ajan başlatıldı"
 msgid "Agents pause during a restart and resume after."
 msgstr "Ajanlar yeniden başlatma sırasında duraklar ve ardından devam eder."
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "All"
+msgstr "Tümü"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "Tüm hesaplar sınırda"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "All projects"
+msgstr "Tüm projeler"
 
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
@@ -736,8 +766,9 @@ msgid "Couldn't change the route"
 msgstr "Rota değiştirilemedi"
 
 #: src/renderer/stores/workflow-store.ts
+#, fuzzy
 msgid "Couldn't change where the task waits"
-msgstr ""
+msgstr "Görevin beklediği yer değiştirilemedi"
 
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
@@ -1148,6 +1179,11 @@ msgstr "Dosya arama kullanılamıyor."
 msgid "Filter"
 msgstr "Filtrele"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Find a project"
+msgstr "Proje bul"
+
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Float this window out of the tiled layout"
@@ -1248,6 +1284,11 @@ msgstr "Başa git"
 #, fuzzy
 msgid "just now"
 msgstr "az önce"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Just the open project"
+msgstr "Yalnızca açık proje"
 
 #: src/renderer/hooks/useAddProject.ts
 #, fuzzy
@@ -1465,6 +1506,11 @@ msgstr "Kullanılabilir mikrofon yok."
 msgid "No project is currently open"
 msgstr "Şu anda açık proje yok"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "No project matches that."
+msgstr "Eşleşen proje yok."
+
 #: src/renderer/hooks/useCommandBar.ts
 #, fuzzy
 msgid "No project open"
@@ -1480,6 +1526,11 @@ msgstr "Herhangi bir neden belirtilmedi."
 msgctxt "an account with no plan the agent can use"
 msgid "No subscription"
 msgstr "Abonelik yok"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "None"
+msgstr "Hiçbiri"
 
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
@@ -1642,6 +1693,11 @@ msgstr "Proje taşındı"
 #, fuzzy
 msgid "Project not available"
 msgstr "Proje kullanılamıyor"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "Projeler"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy

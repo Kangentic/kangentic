@@ -8,10 +8,11 @@ paths:
   - "src/renderer/components/sidebar/**"
   - "src/renderer/components/terminal/**"
   - "src/renderer/components/layout/TitleBar.tsx"
+  - "src/renderer/components/layout/AppRail.tsx"
 ---
 # Rule: activity marks come from branding, move on composited properties, and never eat a click
 
-The twelve glyphs that express agent and terminal activity are owned upstream in
+The fourteen glyphs that express agent, terminal and workflow activity are owned upstream in
 `@kangentic/branding` (`assets/activity/`), so desktop, web, and mobile cannot drift.
 `components/ActivityMark.tsx` is the only consumer. Three classes of bug have shipped from this
 one component: a non-composited animation that stops producing frames whenever the renderer's
@@ -81,10 +82,10 @@ measurements, and the upstream geometry history live in
   root is the reduced-motion strategy (`static` / `keep-dash` / `drop-dash`), NOT a tone, and only
   the web build applies it. Test selectors key off `data-mark`.
 - **Sizes are fixed by role.** Two keylines: 18 for indicators, 20 for controls. Size floors are
-  12 for indicators and 16 for controls. Control marks render at size 20, except the title bar's
+  12 for indicators and 16 for controls. Control marks render at size 20 (the app rail's Workflows item among them), except the title bar's
   Command Terminal pill, which renders its mark at the 16 floor because it sits on one line beside
   the pill's 12px name. Indicators render at 16
-  (`TaskCard`, both sidebar components, and the Workflows tab in `ViewToggle`), 14 in
+  (`TaskCard` and both sidebar components), 14 in
   `TerminalPanel`'s session tabs, where the mark sits beside 12px text (its ring is 10.5px against
   the label's 9px capitals), and 12 in an activity reason's tip. Move the sidebar's two indicator
   components together or the row goes ragged.
@@ -119,11 +120,11 @@ measurements, and the upstream geometry history live in
 ## Scope
 
 Renderer code that renders an activity mark. `IconSlot` has been adopted at `StopButtonIcon`,
-`PauseButtonIcon`, `MonitorCard`'s `StateGlyph`, and `ViewToggle`'s Workflows tab, which swaps its
-count pill for the working mark and passes `grow` so a 2-digit pill can widen the slot. That is
+`PauseButtonIcon` and `MonitorCard`'s `StateGlyph`. That is
 what has been ADOPTED, not where the hazard exists: `MonitorTable`'s `StateCell` (inside
 `DataTable`'s clickable `<tr>`) has the same element-type swap and is still unwrapped.
-`TaskCard` is a mark flip only, with its reason in a Tooltip around the mark, so it is
+The app rail's Workflows item is a mark flip only (`workflow-idle` and `workflow-working`, toned by
+the call site), so it needs no slot. `TaskCard` is a mark flip only, with its reason in a Tooltip around the mark, so it is
 deliberately not a slot candidate. `TerminalPanel`'s session tab is the same: one `ActivityMark`
 in every state, with its reason in the tab's Tooltip. Does not govern lucide icons, which stay
 everywhere else.

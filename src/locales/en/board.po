@@ -55,10 +55,6 @@ msgstr "{count, plural, one {Expand {columnName} column, # task} other {Expand {
 msgid "{hostName} is unreachable. Its agents keep running."
 msgstr "{hostName} is unreachable. Its agents keep running."
 
-#: src/renderer/components/board/ViewToggle.tsx
-msgid "{runningWorkflowCount, plural, one {Workflows, # running} other {Workflows, # running}}"
-msgstr "{runningWorkflowCount, plural, one {Workflows, # running} other {Workflows, # running}}"
-
 #: src/renderer/components/board/column-automations.tsx
 msgid "{total, plural, one {# automation runs here: {enterCount} on enter, {exitCount} on exit} other {# automations run here: {enterCount} on enter, {exitCount} on exit}}"
 msgstr "{total, plural, one {# automation runs here: {enterCount} on enter, {exitCount} on exit} other {# automations run here: {enterCount} on enter, {exitCount} on exit}}"
@@ -106,10 +102,6 @@ msgstr "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} ot
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
 msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-
-#: src/renderer/components/board/ViewToggle.tsx
-msgid "{workflowCount, plural, one {Workflows, # workflow} other {Workflows, # workflows}}"
-msgstr "{workflowCount, plural, one {Workflows, # workflow} other {Workflows, # workflows}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "A terminal for this task is still running on its host."
@@ -409,11 +401,6 @@ msgstr "Resume session"
 msgid "Resuming agent..."
 msgstr "Resuming agent..."
 
-#: src/renderer/components/board/ViewToggle.tsx
-msgctxt "Workflow status"
-msgid "Running"
-msgstr "Running"
-
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Running {toolName}"
 msgstr "Running {toolName}"
@@ -556,14 +543,6 @@ msgstr "Waiting for your approval for {duration}"
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Waiting on you for {duration}"
 msgstr "Waiting on you for {duration}"
-
-#: src/renderer/components/board/ViewToggle.tsx
-msgid "Workflows"
-msgstr "Workflows"
-
-#: src/renderer/components/board/ViewToggle.tsx
-msgid "Workflows, {workflowCount, plural, one {# workflow} other {# workflows}}, {runningWorkflowCount, plural, one {# running} other {# running}}"
-msgstr "Workflows, {workflowCount, plural, one {# workflow} other {# workflows}}, {runningWorkflowCount, plural, one {# running} other {# running}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Worktree missing"

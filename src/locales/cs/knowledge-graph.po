@@ -82,21 +82,6 @@ msgstr "{minutes} min"
 msgid "{scopedProjectCount, plural, one {Ask across # project} other {Ask across # projects}}"
 msgstr "{scopedProjectCount, plural, one {Zeptat se v rámci # projektu} few {Zeptat se v rámci # projektů} many {Zeptat se v rámci # projektu} other {Zeptat se v rámci # projektů}}"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "{selectedCount, plural, one {# project} other {# projects}}"
-msgstr "{selectedCount, plural, one {# projekt} few {# projekty} many {# projektu} other {# projektů}}"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "{selectedCount} of {indexedCount}"
-msgstr "{selectedCount} z {indexedCount}"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "{selectedCount} of {indexedCount} shown"
-msgstr "Zobrazeno {selectedCount} z {indexedCount}"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
 msgid "{shownRegionCount} of {regionCount} shown"
@@ -111,11 +96,6 @@ msgstr "{taskCount, plural, one {Zobrazit # úlohu} few {Zobrazit # úlohy} many
 #, fuzzy
 msgid "{tokenText} tokens"
 msgstr "{tokenText} tokenů"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "1 project"
-msgstr "1 projekt"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
@@ -145,15 +125,9 @@ msgid "Agent"
 msgstr "Agent"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 #, fuzzy
 msgid "All"
 msgstr "Vše"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "All projects"
-msgstr "Všechny projekty"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
@@ -413,11 +387,6 @@ msgstr "Filtrovat podle stavu úkolu"
 msgid "Filter by when the conversation was last active"
 msgstr "Filtrovat podle poslední aktivity konverzace"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "Find a project"
-msgstr "Najít projekt"
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
 msgid "Find a region"
@@ -487,11 +456,6 @@ msgstr "Index"
 #, fuzzy
 msgid "Indexed"
 msgstr "Indexováno"
-
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "Just the open project"
-msgstr "Jen otevřený projekt"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphPage.tsx
 #, fuzzy
@@ -575,11 +539,6 @@ msgstr "Zatím žádná mapa"
 msgid "No open tasks on this map"
 msgstr "Na této mapě nejsou žádné otevřené úkoly"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
-#, fuzzy
-msgid "No project matches that."
-msgstr "Žádný projekt neodpovídá."
-
 #: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
 #, fuzzy
 msgid "No project open"
@@ -606,7 +565,6 @@ msgid "No session to open"
 msgstr "Žádná relace k otevření"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 #, fuzzy
 msgid "None"
 msgstr "Žádné"
@@ -699,7 +657,6 @@ msgstr "Projekt"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNoMap.tsx
-#: src/renderer/components/knowledge-graph/KnowledgeGraphProjectsPicker.tsx
 #, fuzzy
 msgid "Projects"
 msgstr "Projekty"

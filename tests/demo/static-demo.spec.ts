@@ -459,7 +459,8 @@ const SCENE_MARKERS: Record<string, (page: Page) => Promise<void>> = {
     // One blocker is named; two are counted (boardWaiting).
     await expect(page.locator(`[data-task-id="${TASK_AUTH}"] [data-testid="workflow-status-bar"]`)).toContainText('Blocked by #4');
     await expect(page.locator(`[data-task-id="${TASK_API_ERRORS}"] [data-testid="workflow-status-bar"]`)).toContainText('Blocked by 2 tasks');
-    await expect(page.locator('[data-testid="view-toggle-workflows-running"]')).toBeVisible();
+    // The running workflow lights the app rail's Workflows mark green.
+    await expect(page.locator('[data-testid="app-rail-workflows-mark"]')).toHaveAttribute('data-tone', 'working');
   },
   'session-states': async (page) => {
     // The scene's `ready` selector (the Onboarding empty states card existing at all) resolves

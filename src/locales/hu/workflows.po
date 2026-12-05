@@ -23,30 +23,30 @@ msgstr "„{taskTitle}”: {reason}"
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount} blokkolva"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
-msgid "{doneCount} of {taskCount}"
-msgstr "{doneCount} / {taskCount}"
+msgid "{count} workflows"
+msgstr "{count} munkafolyamat"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{doneCount} of {taskCount} done"
 msgstr "{doneCount}/{taskCount} kész"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
 #, fuzzy
-msgid "{idleTasks} idle"
-msgstr "{idleTasks} tétlen"
+msgid "{doneCount} of {taskCount} tasks done, {inProgressCount} working"
+msgstr "{taskCount} feladatból {doneCount} kész, {inProgressCount} folyamatban"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{inProgressCount} in progress"
 msgstr "{inProgressCount} folyamatban"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
-msgid "{name}, {countText}"
-msgstr "{name}, {countText}"
+msgid "{name}, workflow actions"
+msgstr "{name}, munkafolyamat-műveletek"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -123,9 +123,20 @@ msgstr "{workflowTitle} befejeződött."
 msgid "#{displayId}: {reason}"
 msgstr "#{displayId}: {reason}"
 
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+#, fuzzy
+msgid "About the project"
+msgstr "A projektről"
+
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgctxt "task activity"
+msgid "Active"
+msgstr "Aktív"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list section"
 msgid "Active"
 msgstr "Aktív"
 
@@ -143,26 +154,6 @@ msgstr "Blokkoló hozzáadása"
 #, fuzzy
 msgid "Add task"
 msgstr "Feladat hozzáadása"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent active"
-msgstr "Ügynök aktív"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent idle"
-msgstr "Ügynök tétlen"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent idle, last message {lastMessageTime}"
-msgstr "Ügynök tétlen, utolsó üzenet: {lastMessageTime}"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Agent paused"
-msgstr "Ügynök szüneteltetve"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -201,6 +192,11 @@ msgstr "Mégse"
 msgid "Choose a workflow agent"
 msgstr "Válasszon munkafolyamat-ügynököt"
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Clear"
+msgstr "Törlés"
+
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy
 msgid "Close workflow panel"
@@ -227,12 +223,6 @@ msgstr "Oszlopok a saját tábláján"
 msgid "Columns on the {boardName} board"
 msgstr "Oszlopok a(z) {boardName} táblán"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgctxt "workflow state"
-msgid "Complete"
-msgstr "Befejezve"
-
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
 msgid "Couldn't delete task"
@@ -243,13 +233,17 @@ msgstr "Nem sikerült törölni a feladatot"
 msgid "Couldn't move task"
 msgstr "Nem sikerült áthelyezni a feladatot"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "Create your first workflow"
 msgstr "Első munkafolyamat létrehozása"
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Created"
+msgstr "Létrehozva"
+
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
-#: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgid "Delete"
 msgstr "Törlés"
@@ -258,6 +252,11 @@ msgstr "Törlés"
 #, fuzzy
 msgid "Delete {workflowTitle}?"
 msgstr "Törli ezt: {workflowTitle}?"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Delete workflow"
+msgstr "Munkafolyamat törlése"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -274,6 +273,12 @@ msgstr "Elvetés"
 msgctxt "column role"
 msgid "Done"
 msgstr "Kész"
+
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
+#, fuzzy
+msgctxt "workflow state"
+msgid "Draft"
+msgstr "Piszkozat"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -300,6 +305,7 @@ msgstr "Minden útvonal itt kezdődik: {name}"
 msgid "Failed to load the workflows"
 msgstr "Nem sikerült betölteni a munkafolyamatokat"
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Find a task"
@@ -309,6 +315,18 @@ msgstr "Feladat keresése"
 #, fuzzy
 msgid "Find in terminal"
 msgstr "Keresés a terminálban"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list section"
+msgid "Finished"
+msgstr "Befejezett"
+
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
+#, fuzzy
+msgctxt "workflow state"
+msgid "Finished"
+msgstr "Befejezve"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -374,7 +392,7 @@ msgstr "a saját táblája"
 msgid "its column"
 msgstr "a saját oszlopát"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Linked tasks that run through your board on their own."
 msgstr "Összekapcsolt feladatok, amelyek maguktól haladnak végig a táblán."
@@ -394,7 +412,12 @@ msgstr "A feladat várjon egy másikra"
 msgid "Moved selected node {direction, select, left {left} right {right} up {up} down {down} other {}}. New position, x: {x}, y: {y}"
 msgstr "{direction, select, left {A kijelölt csomópont balra mozdult. Új pozíció, x: {x}, y: {y}} right {A kijelölt csomópont jobbra mozdult. Új pozíció, x: {x}, y: {y}} up {A kijelölt csomópont felfelé mozdult. Új pozíció, x: {x}, y: {y}} down {A kijelölt csomópont lefelé mozdult. Új pozíció, x: {x}, y: {y}} other {A kijelölt csomópont elmozdult. Új pozíció, x: {x}, y: {y}}}"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Name"
+msgstr "Név"
+
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "New workflow"
 msgstr "Új munkafolyamat"
@@ -424,21 +447,10 @@ msgstr "Nincs egyező feladat."
 msgid "No tasks yet."
 msgstr "Még nincsenek feladatok."
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-#, fuzzy
-msgid "No workflow to start"
-msgstr "Nincs indítható munkafolyamat"
-
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "No workflows"
 msgstr "Nincsenek munkafolyamatok"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgctxt "workflow state"
-msgid "Not started"
-msgstr "Nincs elindítva"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
@@ -446,8 +458,9 @@ msgid "Nothing planned yet"
 msgstr "Még nincs semmi tervezve"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Off skips this column."
-msgstr ""
+msgstr "Kikapcsolva ez az oszlop kimarad."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -479,7 +492,7 @@ msgstr "A munkafolyamat megtekintéséhez nyisd meg a főablakot."
 msgid "Open workflow"
 msgstr "Munkafolyamat megnyitása"
 
-#: src/renderer/components/workflows/WorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Or right-click a task and choose New workflow."
 msgstr "Vagy kattintson jobb gombbal egy feladatra, és válassza az Új munkafolyamat lehetőséget."
@@ -489,21 +502,16 @@ msgstr "Vagy kattintson jobb gombbal egy feladatra, és válassza az Új munkafo
 msgid "Pause session"
 msgstr "Munkamenet szüneteltetése"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
 msgctxt "workflow state"
 msgid "Paused"
 msgstr "Szüneteltetve"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
-msgid "Paused {pausedTime}"
-msgstr "Szüneteltetve: {pausedTime}"
-
-#: src/renderer/components/workflows/WorkflowPicker.tsx
-#, fuzzy
-msgid "Paused: {boards} is on a removed host"
-msgstr "Szüneteltetve: {boards} egy eltávolított gazdagépen van"
+msgid "Pick a project"
+msgstr "Válasszon projektet"
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
@@ -519,6 +527,16 @@ msgstr "Csomópont kijelöléséhez nyomja meg az Enter vagy a szóköz billenty
 #, fuzzy
 msgid "Press Start and the tasks run automatically in order until complete."
 msgstr "Nyomja meg az Indítás gombot, és a feladatok automatikusan, sorban futnak a befejezésig."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Progress"
+msgstr "Előrehaladás"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "Projektek"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -583,11 +601,6 @@ msgstr "Folytatás"
 msgid "Resume session"
 msgstr "Munkamenet folytatása"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-#, fuzzy
-msgid "Resume workflow"
-msgstr "Munkafolyamat folytatása"
-
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
 msgid "Resuming agent..."
@@ -611,9 +624,10 @@ msgid "Route step refused"
 msgstr "Útválasztási lépés elutasítva"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgctxt "workflow route column"
 msgid "Run"
-msgstr ""
+msgstr "Futtatás"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -621,7 +635,7 @@ msgid "Run order"
 msgstr "Futtatási sorrend"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
 msgctxt "workflow state"
 msgid "Running"
@@ -636,6 +650,11 @@ msgstr "Fut. Munkafolyamat szüneteltetése"
 #, fuzzy
 msgid "Save"
 msgstr "Mentés"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "Search workflows"
+msgstr "Munkafolyamatok keresése"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -678,13 +697,7 @@ msgstr "Indítás"
 msgid "Start {workflowTitle}?"
 msgstr "Elindítja ezt: {workflowTitle}?"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
-#, fuzzy
-msgid "Start this workflow"
-msgstr "A munkafolyamat indítása"
-
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
-#: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgid "Start workflow"
 msgstr "Munkafolyamat indítása"
@@ -699,10 +712,21 @@ msgstr "Ügynök indítása..."
 msgid "Starting the workflow agent..."
 msgstr "Munkafolyamat-ügynök indítása..."
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "workflow list column"
+msgid "State"
+msgstr "Állapot"
+
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Take this task out of the workflow"
 msgstr "A feladat eltávolítása a munkafolyamatból"
+
+#: src/renderer/components/workflows/useWorkflowsDetailOwnership.ts
+#, fuzzy
+msgid "Task"
+msgstr "Feladat"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -733,6 +757,11 @@ msgstr "A korábbi beszélgetést nem sikerült folytatni, ezért az ügynök ú
 #, fuzzy
 msgid "The workflow agent has not seen this plan"
 msgstr "A munkafolyamat-ügynök még nem látta ezt a tervet"
+
+#: src/renderer/components/workflows/NewWorkflowMenu.tsx
+#, fuzzy
+msgid "The workflow agent starts in this project. Tasks it creates can span multiple projects."
+msgstr "A munkafolyamat-ügynök ebben a projektben indul. Az általa létrehozott feladatok több projektre is kiterjedhetnek."
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy
@@ -771,13 +800,15 @@ msgid "View conversation"
 msgstr "Beszélgetés megtekintése"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgctxt "workflow route column"
 msgid "Wait"
-msgstr ""
+msgstr "Várakozás"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "Wait in {columnName}"
-msgstr ""
+msgstr "Várakozás itt: {columnName}"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -790,13 +821,19 @@ msgid "Waiting for you"
 msgstr "Rád vár"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+#, fuzzy
 msgid "When its agent is done, the card waits for you."
-msgstr ""
+msgstr "Ha az ágense végzett, a kártya rád vár."
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy
 msgid "Workflow"
 msgstr "Munkafolyamat"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
+msgid "Workflow actions"
+msgstr "Munkafolyamat-műveletek"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
@@ -824,7 +861,8 @@ msgstr "A munkafolyamat-ügynök dolgozik"
 msgid "Workflow name"
 msgstr "Munkafolyamat neve"
 
-#: src/renderer/components/workflows/WorkflowPicker.tsx
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Workflows"
 msgstr "Munkafolyamatok"

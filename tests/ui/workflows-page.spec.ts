@@ -1,0 +1,211 @@
+/**
+ * The Workflows page (#1351, canvas v46): an app rail page that lists every
+ * project's workflows, Active above Finished, and opens one full width.
+ *
+ * What a user loses if these go: the page as the one place every workflow is
+ * found (another project's, a finished one), the fold that is remembered, a
+ * search that sees into a folded section, the rail and Mod+Shift+L restoring
+ * where the page was, New workflow asking which project's agent plans it, and
+ * the name menu's Rename and Delete, which returns to the list.
+ *
+ * Assertions read state (test ids, data attributes, the mock's store), never
+ * pixels (.claude/rules/cross-platform-parity.md).
+ */
+import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
+import path from 'node:path';
+import { waitForViteReady, gotoVite } from './helpers';
+import { openWorkflowsPage, openWorkflowOnPage, workflowRow, closeWorkflowsPage } from './helpers/workflows-page';
+
+test.describe.configure({ mode: 'parallel' });
+
+const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
+const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
+const HOME_PROJECT_ID = 'wf-page-home';
+const OTHER_PROJECT_ID = 'wf-page-mobile';
+
+const HOURS = 60 * 60 * 1000;
+
+function seedScript(): string {
+  const now = Date.now();
+  const at = (hoursAgo: number) => new Date(now - hoursAgo * HOURS).toISOString();
+  const workflows = [
+    // Newest active: a draft on the other project, with a task planned on this one.
+    {
+      projectId: OTHER_PROJECT_ID,
+      workflow: {
+        id: 'wf-tokens', title: 'Theme tokens', state: 'draft', color_slot: 2, created_at: at(1),
+        draft: {
+          tasks: [{
+            key: 'task-1', title: 'Token table', description: '', project_id: HOME_PROJECT_ID, existing_task_id: null,
+            route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [],
+            labels: [], priority: 0, canvas_x: null, canvas_y: null,
+          }],
+          links: [],
+        },
+      },
+    },
+    { projectId: HOME_PROJECT_ID, workflow: { id: 'wf-api', title: 'Harden the API', state: 'running', color_slot: 3, created_at: at(5), started_at: at(4) } },
+    { projectId: HOME_PROJECT_ID, workflow: { id: 'wf-invoices', title: 'Ship invoices', state: 'done', color_slot: 4, created_at: at(30), started_at: at(29), finished_at: at(27) } },
+  ];
+  return `
+    window.__mockWorkflows = ${JSON.stringify(workflows)};
+    window.__mockPreConfigure(function (state) {
+      var ts = new Date().toISOString();
+      var older = new Date(Date.now() - 86400000).toISOString();
+      state.config.workflows = { agent: 'claude', model: 'haiku', effort: null };
+      state.projects.push({ id: '${HOME_PROJECT_ID}', name: 'kangentic', path: '/mock/kangentic', github_url: null, default_agent: 'claude', group_id: null, position: 0, last_opened: older, created_at: older });
+      state.projects.push({ id: '${OTHER_PROJECT_ID}', name: 'kangentic-mobile', path: '/mock/kangentic-mobile', github_url: null, default_agent: 'claude', group_id: null, position: 1, last_opened: ts, created_at: older });
+      state.DEFAULT_SWIMLANES.forEach(function (swimlane, index) {
+        state.swimlanes.push(Object.assign({}, swimlane, { id: 'lane-' + index, position: index, created_at: ts }));
+      });
+      return { currentProjectId: '${HOME_PROJECT_ID}' };
+    });
+  `;
+}
+
+async function launch(): Promise<{ browser: Browser; page: Page }> {
+  await waitForViteReady(VITE_URL);
+  const browser = await chromium.launch({ headless: true });
+  const page = await (await browser.newContext({ viewport: { width: 1600, height: 950 } })).newPage();
+  await page.addInitScript({ path: MOCK_SCRIPT });
+  await page.addInitScript(seedScript());
+  await gotoVite(page, VITE_URL);
+  await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+  return { browser, page };
+}
+
+const rowNames = (page: Page, section: string) =>
+  page.locator(`[data-testid="${section}"] [data-testid="workflows-row-name"]`);
+
+test('the list shows every project\'s workflows and keeps the page\'s place', async () => {
+  const { browser, page } = await launch();
+  try {
+    await test.step('the rail mark is green while a workflow runs', async () => {
+      await expect(page.locator('[data-testid="app-rail-workflows-mark"]')).toHaveAttribute('data-tone', 'working');
+    });
+
+    await test.step('Active lists both projects\' open workflows newest first, Finished the done one', async () => {
+      await openWorkflowsPage(page);
+      await expect(rowNames(page, 'workflows-active')).toHaveText(['Theme tokens', 'Harden the API']);
+      await expect(rowNames(page, 'workflows-finished')).toHaveText(['Ship invoices']);
+      await expect(page.locator('[data-testid="workflows-active-count"]')).toHaveText('2');
+      // Home first, then the board a planned task goes on.
+      await expect(workflowRow(page, 'Theme tokens').locator('[data-testid="workflows-row-project"]')).toHaveText(['kangentic-mobile', 'kangentic']);
+      await expect(workflowRow(page, 'Theme tokens').locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'draft');
+      await expect(workflowRow(page, 'Ship invoices').locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'done');
+      // A draft has run for no time; a started one shows how long.
+      await expect(workflowRow(page, 'Theme tokens').locator('[data-testid="workflows-row-duration"]')).toHaveCount(0);
+      await expect(workflowRow(page, 'Ship invoices').locator('[data-testid="workflows-row-duration"]')).toHaveCount(1);
+    });
+
+    await test.step('a fold is remembered, and a search sees into it without changing it', async () => {
+      await page.locator('[data-testid="workflows-finished-toggle"]').click();
+      await expect(page.locator('[data-testid="workflows-finished"]')).toHaveAttribute('data-folded', 'true');
+      await expect(rowNames(page, 'workflows-finished')).toHaveCount(0);
+      await page.locator('[data-testid="workflows-search"]').fill('invoices');
+      await expect(rowNames(page, 'workflows-finished')).toHaveText(['Ship invoices']);
+      await expect(rowNames(page, 'workflows-active')).toHaveCount(0);
+      await expect(page.locator('[data-testid="workflows-finished"]')).toHaveAttribute('data-folded', 'true');
+      await page.locator('[data-testid="workflows-search"]').fill('');
+      await expect(rowNames(page, 'workflows-finished')).toHaveCount(0);
+      // Kept app-wide in config, so it holds across a close and reopen.
+      await expect.poll(() => page.evaluate(() => (window as unknown as {
+        __zustandStores: { config: { getState: () => { config: { workflowsFinishedFolded?: boolean } } } };
+      }).__zustandStores.config.getState().config.workflowsFinishedFolded)).toBe(true);
+      await closeWorkflowsPage(page);
+      await openWorkflowsPage(page);
+      await expect(page.locator('[data-testid="workflows-finished"]')).toHaveAttribute('data-folded', 'true');
+      await page.locator('[data-testid="workflows-finished-toggle"]').click();
+      await expect(rowNames(page, 'workflows-finished')).toHaveText(['Ship invoices']);
+    });
+
+    await test.step('the project picker narrows the list to a project\'s workflows', async () => {
+      await page.locator('[data-testid="workflows-projects"]').click();
+      // From all projects, unticking the home leaves only the phone's board.
+      await page.locator(`[data-testid="workflows-projects-row"][data-project-id="${HOME_PROJECT_ID}"]`).click();
+      await page.keyboard.press('Escape');
+      // Theme tokens is the one on the phone's board; the selection always holds at least one project.
+      await expect(rowNames(page, 'workflows-active')).toHaveText(['Theme tokens']);
+      await expect(rowNames(page, 'workflows-finished')).toHaveCount(0);
+      await page.locator('[data-testid="workflows-projects"]').click();
+      await page.locator('[data-testid="workflows-projects-all"]').click();
+      await page.keyboard.press('Escape');
+      await expect(rowNames(page, 'workflows-active')).toHaveCount(2);
+    });
+
+    await test.step('a row opens its workflow, and Back returns to the list', async () => {
+      await workflowRow(page, 'Harden the API').click();
+      await expect(page.locator('[data-testid="workflows-view"]')).toBeVisible();
+      await expect(page.locator('[data-testid="workflow-name-text"]')).toHaveText('Harden the API');
+      await page.locator('[data-testid="workflows-back"]').click();
+      await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
+    });
+
+    await test.step('from the board the rail restores the open workflow; on the page it goes to the list', async () => {
+      await workflowRow(page, 'Harden the API').click();
+      await expect(page.locator('[data-testid="workflows-view"]')).toBeVisible();
+      await closeWorkflowsPage(page);
+      await page.locator('[data-testid="app-rail-workflows"]').click();
+      await expect(page.locator('[data-testid="workflow-name-text"]')).toHaveText('Harden the API');
+      await page.locator('[data-testid="app-rail-workflows"]').click();
+      await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
+    });
+
+    await test.step('Mod+Shift+L does what the rail item does', async () => {
+      await closeWorkflowsPage(page);
+      await page.locator('body').click({ position: { x: 5, y: 5 } });
+      await page.keyboard.press('ControlOrMeta+Shift+L');
+      await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
+      await page.keyboard.press('ControlOrMeta+Shift+L');
+      await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('New workflow asks for a project, then opens the new workflow there', async () => {
+  const { browser, page } = await launch();
+  try {
+    await openWorkflowsPage(page);
+    await page.locator('[data-testid="workflows-new"]').click();
+    const menu = page.locator('[data-testid="workflows-new-menu"]');
+    await expect(menu).toBeVisible();
+    await expect(menu).toContainText('Pick a project');
+    await expect(page.locator('[data-testid="workflows-new-menu-info"]')).toHaveAccessibleDescription(/The workflow agent starts in this project\./);
+    // Most recently used first.
+    await expect(page.locator('[data-testid="workflows-new-menu-project"]')).toHaveText(['kangentic-mobile', 'kangentic']);
+    await page.locator(`[data-testid="workflows-new-menu-project"][data-project-id="${OTHER_PROJECT_ID}"]`).click();
+    await expect(page.locator('[data-testid="workflows-view"]')).toBeVisible();
+    await expect(page.locator('[data-testid="workflow-start"]')).toBeVisible();
+    // Made on the picked project, and listed with the others.
+    await page.locator('[data-testid="workflows-back"]').click();
+    await expect(page.locator('[data-testid="workflows-active-count"]')).toHaveText('3');
+    const homes = await page.evaluate(async () => (await (window as unknown as {
+      electronAPI: { workflows: { listAll: () => Promise<Array<{ homeProjectId: string }>> } };
+    }).electronAPI.workflows.listAll()).map((entry) => entry.homeProjectId));
+    expect(homes.filter((home) => home === OTHER_PROJECT_ID)).toHaveLength(2);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('the name menu renames the workflow, and Delete goes back to the list', async () => {
+  const { browser, page } = await launch();
+  try {
+    await openWorkflowOnPage(page, 'Theme tokens');
+    await page.locator('[data-testid="workflow-name"]').click();
+    await page.locator('[data-testid="workflow-rename"]').click();
+    await page.locator('[data-testid="workflow-rename-input"]').fill('Design tokens');
+    await page.locator('[data-testid="workflow-rename-confirm"]').click();
+    await expect(page.locator('[data-testid="workflow-name-text"]')).toHaveText('Design tokens');
+
+    await page.locator('[data-testid="workflow-name"]').click();
+    await page.locator('[data-testid="workflow-delete"]').click();
+    await page.locator('[data-testid="workflow-delete-confirm-confirm"]').click();
+    await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
+    await expect(rowNames(page, 'workflows-active')).toHaveText(['Harden the API']);
+  } finally {
+    await browser.close();
+  }
+});

@@ -28,6 +28,8 @@ store. It is not a dismissibility switch. There is one declaration per HOST, and
   `"monitor"`
 - `KnowledgeGraphPage.tsx`'s root (the in-app overlay) and `PopOutKnowledgeGraphRoot.tsx` (the
   detached window): `"knowledge-graph"`
+- `WorkflowsPage.tsx`'s root (the in-app page) and `PopOutWorkflowsRoot.tsx` (the detached
+  window): `"workflows"`
 
 Per HOST is the subtlety. The monitor has two hosts that share no root - the pop-out renders
 `LazyMonitor` + `MonitorDetailLayer` without `MonitorPage` - and both mount the hook via
@@ -85,7 +87,7 @@ to decide dismissal (that would make styling silently change behavior):
   marker routed through the helper takes one of the two line-scoped rules instead. It also pins
   that the pointer-cursor heuristic and the `.xterm` exclusion still exist, since its own scope
   assumes both. Runs in CI via `npm run test:unit`.
-- **Test (scope markers):** `tests/unit/window-layer-isolation.test.ts` pins the six marker sites,
+- **Test (scope markers):** `tests/unit/window-layer-isolation.test.ts` pins the eight marker sites,
   fails on a bare unscoped `data-dismiss-layer`, and fails if the retired `data-dismiss-surface`
   returns. The site list is what stops the bare-attribute scan passing vacuously if a marker is
   deleted - under a denylist, a MISSING marker silently disables background-close for that layer.

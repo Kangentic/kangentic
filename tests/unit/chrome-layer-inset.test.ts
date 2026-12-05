@@ -86,8 +86,10 @@ describe('a layer under the title bar starts at the app rail', () => {
       pages.push(path.basename(file));
       if (/useOverlayPhase|overlay-panel-(in|out)/.test(source)) offenders.push(path.relative(rendererRoot, file));
     }
-    // The five pages the rail opens, so the scan cannot pass on an empty list.
-    expect(pages.sort()).toEqual(['AnnouncementsPage.tsx', 'KnowledgeGraphPage.tsx', 'MonitorPage.tsx', 'StatsPage.tsx', 'UpdatesPage.tsx']);
+    // The six pages the rail opens, so the scan cannot pass on an empty list.
+    // The Workflows page's header is its own module, shared with its detached
+    // window, so that is the file that imports the class.
+    expect(pages.sort()).toEqual(['AnnouncementsPage.tsx', 'KnowledgeGraphPage.tsx', 'MonitorPage.tsx', 'StatsPage.tsx', 'UpdatesPage.tsx', 'WorkflowsPageHeader.tsx']);
     expect(offenders, 'a page the rail opens mounts and unmounts with its store flag, with no overlay phase').toEqual([]);
   });
 

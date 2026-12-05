@@ -67,11 +67,6 @@ msgstr "{count, plural, one {Rozwiń kolumnę {columnName}, # zadanie} few {Rozw
 msgid "{hostName} is unreachable. Its agents keep running."
 msgstr "Host {hostName} jest nieosiągalny. Jego agenci nadal działają."
 
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "{runningWorkflowCount, plural, one {Workflows, # running} other {Workflows, # running}}"
-msgstr "{runningWorkflowCount, plural, one {Przepływy pracy, uruchomione: #} few {Przepływy pracy, uruchomione: #} many {Przepływy pracy, uruchomione: #} other {Przepływy pracy, uruchomione: #}}"
-
 #: src/renderer/components/board/column-automations.tsx
 #, fuzzy
 msgid "{total, plural, one {# automation runs here: {enterCount} on enter, {exitCount} on exit} other {# automations run here: {enterCount} on enter, {exitCount} on exit}}"
@@ -131,11 +126,6 @@ msgstr "{unpushedCommitCount, plural, one {{commitCountText} niewypchnięty comm
 #, fuzzy
 msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
 msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit istnieje tylko w gałęzi <1>{displayBranch}</1> i zostanie utracony po usunięciu gałęzi</0>} few {<2>{commitCountText} commity istnieją tylko w gałęzi <3>{displayBranch}</3> i zostaną utracone po usunięciu gałęzi</2>} many {<2>{commitCountText} commitów istnieje tylko w gałęzi <3>{displayBranch}</3> i zostanie utraconych po usunięciu gałęzi</2>} other {<2>{commitCountText} commita istnieje tylko w gałęzi <3>{displayBranch}</3> i zostanie utracone po usunięciu gałęzi</2>}}"
-
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "{workflowCount, plural, one {Workflows, # workflow} other {Workflows, # workflows}}"
-msgstr "{workflowCount, plural, one {Przepływy pracy, # przepływ} few {Przepływy pracy, # przepływy} many {Przepływy pracy, # przepływów} other {Przepływy pracy, # przepływu}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "A terminal for this task is still running on its host."
@@ -506,12 +496,6 @@ msgstr "Wznów sesję"
 msgid "Resuming agent..."
 msgstr "Wznawianie agenta..."
 
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgctxt "Workflow status"
-msgid "Running"
-msgstr "Uruchomione"
-
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Running {toolName}"
@@ -688,16 +672,6 @@ msgstr "Oczekuje na twoją zgodę od {duration}"
 #, fuzzy
 msgid "Waiting on you for {duration}"
 msgstr "Oczekuje na ciebie od {duration}"
-
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "Workflows"
-msgstr "Przepływy pracy"
-
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "Workflows, {workflowCount, plural, one {# workflow} other {# workflows}}, {runningWorkflowCount, plural, one {# running} other {# running}}"
-msgstr "Przepływy pracy, {workflowCount, plural, one {# przepływ} few {# przepływy} many {# przepływów} other {# przepływu}}, {runningWorkflowCount, plural, one {uruchomione: #} few {uruchomione: #} many {uruchomione: #} other {uruchomione: #}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

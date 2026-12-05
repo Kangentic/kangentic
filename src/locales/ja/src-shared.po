@@ -18,16 +18,19 @@ msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel} はすでに {blockerLabel} を待機しています。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
-msgstr ""
+msgstr "{columnName} は skip に含まれているため、wait にも含めることはできません。どちらかのリストから外してください。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
-msgstr ""
+msgstr "{columnName} は {label} のルート上にありません。このルートは {routeFirst} から {routeLast} までです。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
-msgstr ""
+msgstr "{columnName} はプラン モードで実行されるため、そこでの Wait は手動のプラン承認になります。planApproval に \"manual\" を指定するか、{columnName} を wait から外してください。"
 
 #: src/shared/workflow-waiting.ts
 #, fuzzy
@@ -469,8 +472,9 @@ msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "ボードの検索にフォーカスします。ボード以外ではクイック検索を開きます。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
-msgstr ""
+msgstr "{columnName} に従います。タスクのプラン承認は 1 つです。"
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -556,8 +560,9 @@ msgid "Interrupt (cancel)"
 msgstr "中断 (キャンセル)"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "It has passed {columnName}, so it can no longer change."
-msgstr ""
+msgstr "{columnName} を通過済みのため、変更できません。"
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -588,8 +593,9 @@ msgid "Jump to the previous change in the diff. Before a file's first change, co
 msgstr "差分の前の変更箇所に移動します。ファイルの最初の変更箇所より前では、前のファイルに戻ります。"
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "Kangentic approves the plan, and the card moves on."
-msgstr ""
+msgstr "Kangentic がプランを承認し、カードは次に進みます。"
 
 #: src/shared/plan-approval.ts
 #, fuzzy
@@ -860,12 +866,14 @@ msgid "One per line, as Name: Value."
 msgstr "1 行に 1 つ、名前: 値 の形式で入力します。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a column between {firstName} and {doneName} can be in wait."
-msgstr ""
+msgstr "wait に含められるのは {firstName} と {doneName} の間の列のみです。"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a person moves a card out of {columnName}."
-msgstr ""
+msgstr "{columnName} からカードを移動できるのは人のみです。"
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -955,8 +963,8 @@ msgstr "サイドバーの順序で前のプロジェクトを開きます。"
 
 #: src/shared/keybindings.ts
 #, fuzzy
-msgid "Open the Workflows view; pressed there, return to the view you came from."
-msgstr "ワークフロービューを開きます。ワークフロービューで押すと元のビューに戻ります。"
+msgid "Open the Workflows page; pressed there, go to its list."
+msgstr "ワークフロー ページを開きます。ワークフロー ページで押すと一覧に移動します。"
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1614,8 +1622,9 @@ msgid "Turkish"
 msgstr "トルコ語"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
-msgstr ""
+msgstr "そこで待機するには、{columnName} の実行をオンにしてください。"
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -1669,6 +1678,11 @@ msgstr "メッセージ付き"
 msgid "Workflow steps"
 msgstr "ワークフローのステップ"
 
+#: src/shared/pop-out.ts
+#, fuzzy
+msgid "Workflows"
+msgstr "ワークフロー"
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
@@ -1695,8 +1709,9 @@ msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "選択した説明テキストを Markdown の斜体で囲みます。変更不可。"
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "You approve the plan. Approving moves the card on."
-msgstr ""
+msgstr "ユーザーがプランを承認します。承認するとカードが次に進みます。"
 
 #: src/shared/relay.ts
 #, fuzzy

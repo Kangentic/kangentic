@@ -233,6 +233,11 @@ msgstr "Bilgi Grafiği penceresine odaklan"
 msgid "Focus usage stats window"
 msgstr "Kullanım istatistikleri penceresine odaklan"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Focus workflows window"
+msgstr "İş akışları penceresine odaklan"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
@@ -491,6 +496,17 @@ msgstr "Bir ajanın çalışmasını izleyin ve yönlendirmek için yanıt yazı
 #, fuzzy
 msgid "When you open a project"
 msgstr "Bir proje açtığınızda"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Workflows"
+msgstr "İş akışları"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Workflows"
+msgstr "Akışlar"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

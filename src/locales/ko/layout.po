@@ -233,6 +233,11 @@ msgstr "지식 그래프 창에 포커스"
 msgid "Focus usage stats window"
 msgstr "사용 통계 창에 포커스"
 
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Focus workflows window"
+msgstr "워크플로 창에 포커스"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
@@ -491,6 +496,17 @@ msgstr "에이전트의 작업을 지켜보고 입력으로 방향을 조정하�
 #, fuzzy
 msgid "When you open a project"
 msgstr "프로젝트를 열면"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgid "Workflows"
+msgstr "워크플로"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Workflows"
+msgstr "워크플로"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

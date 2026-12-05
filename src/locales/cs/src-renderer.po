@@ -338,6 +338,21 @@ msgstr "{processCount, plural, one {Po {taskCount, plural, one {# úloze} few {#
 msgid "{seconds}s"
 msgstr "{seconds} s"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount, plural, one {# project} other {# projects}}"
+msgstr "{selectedCount, plural, one {# projekt} few {# projekty} many {# projektu} other {# projektů}}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount} of {selectableCount}"
+msgstr "{selectedCount} z {selectableCount}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount} of {selectableCount} shown"
+msgstr "Zobrazeno {selectedCount} z {selectableCount}"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "{sessionIdShort} exited with code {exitCode}."
@@ -412,6 +427,11 @@ msgstr "{worktreeCount, plural, one {{failedCount} z # pracovního stromu se nep
 #, fuzzy
 msgid "#{displayId} stays in To Do. {reason}"
 msgstr "Úloha #{displayId} zůstává ve sloupci K provedení. {reason}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "1 project"
+msgstr "1 projekt"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -499,10 +519,20 @@ msgstr "Agent spuštěn"
 msgid "Agents pause during a restart and resume after."
 msgstr "Agenti se během restartu pozastaví a poté pokračují."
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "All"
+msgstr "Vše"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "Všechny účty dosáhly limitu"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "All projects"
+msgstr "Všechny projekty"
 
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
@@ -736,8 +766,9 @@ msgid "Couldn't change the route"
 msgstr "Trasu se nepodařilo změnit"
 
 #: src/renderer/stores/workflow-store.ts
+#, fuzzy
 msgid "Couldn't change where the task waits"
-msgstr ""
+msgstr "Místo, kde úloha čeká, se nepodařilo změnit"
 
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
@@ -1148,6 +1179,11 @@ msgstr "Vyhledávání souborů není k dispozici."
 msgid "Filter"
 msgstr "Filtr"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Find a project"
+msgstr "Najít projekt"
+
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Float this window out of the tiled layout"
@@ -1248,6 +1284,11 @@ msgstr "Přejít na začátek"
 #, fuzzy
 msgid "just now"
 msgstr "právě teď"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Just the open project"
+msgstr "Jen otevřený projekt"
 
 #: src/renderer/hooks/useAddProject.ts
 #, fuzzy
@@ -1465,6 +1506,11 @@ msgstr "Není k dispozici žádný mikrofon."
 msgid "No project is currently open"
 msgstr "Momentálně není otevřen žádný projekt"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "No project matches that."
+msgstr "Žádný projekt neodpovídá."
+
 #: src/renderer/hooks/useCommandBar.ts
 #, fuzzy
 msgid "No project open"
@@ -1480,6 +1526,11 @@ msgstr "Nebyl uveden žádný důvod."
 msgctxt "an account with no plan the agent can use"
 msgid "No subscription"
 msgstr "Bez předplatného"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "None"
+msgstr "Žádné"
 
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
@@ -1642,6 +1693,11 @@ msgstr "Projekt přesunut"
 #, fuzzy
 msgid "Project not available"
 msgstr "Projekt není k dispozici"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "Projekty"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy

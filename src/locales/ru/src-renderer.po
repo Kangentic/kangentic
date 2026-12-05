@@ -338,6 +338,21 @@ msgstr "{processCount, plural, one {После {taskCount, plural, one {# зад
 msgid "{seconds}s"
 msgstr "{seconds} с"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount, plural, one {# project} other {# projects}}"
+msgstr "{selectedCount, plural, one {# проект} few {# проекта} many {# проектов} other {# проекта}}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount} of {selectableCount}"
+msgstr "{selectedCount} из {selectableCount}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "{selectedCount} of {selectableCount} shown"
+msgstr "Показано: {selectedCount} из {selectableCount}"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "{sessionIdShort} exited with code {exitCode}."
@@ -412,6 +427,11 @@ msgstr "{worktreeCount, plural, one {Не удалось очистить {faile
 #, fuzzy
 msgid "#{displayId} stays in To Do. {reason}"
 msgstr "#{displayId} остаётся в «К выполнению». {reason}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "1 project"
+msgstr "1 проект"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -499,10 +519,20 @@ msgstr "Агент запущен"
 msgid "Agents pause during a restart and resume after."
 msgstr "Агенты приостанавливаются на время перезапуска и затем продолжают работу."
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "All"
+msgstr "Все"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "All accounts at their limit"
 msgstr "Все аккаунты исчерпали лимит"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "All projects"
+msgstr "Все проекты"
 
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
@@ -736,8 +766,9 @@ msgid "Couldn't change the route"
 msgstr "Не удалось изменить маршрут"
 
 #: src/renderer/stores/workflow-store.ts
+#, fuzzy
 msgid "Couldn't change where the task waits"
-msgstr ""
+msgstr "Не удалось изменить место ожидания задачи"
 
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
@@ -1148,6 +1179,11 @@ msgstr "Поиск файлов недоступен."
 msgid "Filter"
 msgstr "Фильтр"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Find a project"
+msgstr "Найти проект"
+
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Float this window out of the tiled layout"
@@ -1248,6 +1284,11 @@ msgstr "Перейти к началу"
 #, fuzzy
 msgid "just now"
 msgstr "только что"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Just the open project"
+msgstr "Только открытый проект"
 
 #: src/renderer/hooks/useAddProject.ts
 #, fuzzy
@@ -1465,6 +1506,11 @@ msgstr "Микрофон недоступен."
 msgid "No project is currently open"
 msgstr "Нет открытого проекта"
 
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "No project matches that."
+msgstr "Нет подходящих проектов."
+
 #: src/renderer/hooks/useCommandBar.ts
 #, fuzzy
 msgid "No project open"
@@ -1480,6 +1526,11 @@ msgstr "Причина не указана."
 msgctxt "an account with no plan the agent can use"
 msgid "No subscription"
 msgstr "Нет подписки"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "None"
+msgstr "Нет"
 
 #: src/renderer/utils/worktree-placement.tsx
 #, fuzzy
@@ -1642,6 +1693,11 @@ msgstr "Проект перемещен"
 #, fuzzy
 msgid "Project not available"
 msgstr "Проект недоступен"
+
+#: src/renderer/components/ProjectsPicker.tsx
+#, fuzzy
+msgid "Projects"
+msgstr "Проекты"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy

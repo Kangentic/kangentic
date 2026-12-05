@@ -90,14 +90,14 @@ describe('deriveFocusedSessionIds', () => {
     expect(result).toEqual([]);
   });
 
-  it('focuses the workflow agent while the Workflows view shows its terminal, and only then', () => {
+  it('focuses the workflow agent it is handed, whatever board view shows', () => {
     // The agent is transient but no Command Terminal, so no slot feeds it in;
-    // without this input its pane's terminal would get no bytes.
-    expect(deriveFocusedSessionIds(makeFocusedInput({ activeView: 'workflows', workflowAgentSessionId: 'sess-agent' })))
-      .toEqual(['sess-agent']);
+    // without this input its pane's terminal would get no bytes. The Workflows
+    // page is not a board view, so the board's own view has no say: the caller
+    // hands the agent in only while the page shows (useFocusedSessionsSync).
     expect(deriveFocusedSessionIds(makeFocusedInput({ activeView: 'board', workflowAgentSessionId: 'sess-agent' })))
-      .toEqual([]);
-    expect(deriveFocusedSessionIds(makeFocusedInput({ activeView: 'workflows', workflowAgentSessionId: null })))
+      .toEqual(['sess-agent']);
+    expect(deriveFocusedSessionIds(makeFocusedInput({ activeView: 'board', workflowAgentSessionId: null })))
       .toEqual([]);
   });
 

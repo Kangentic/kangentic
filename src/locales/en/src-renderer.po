@@ -272,6 +272,18 @@ msgstr "{processCount, plural, one {{taskCount, plural, other {# tasks}} left # 
 msgid "{seconds}s"
 msgstr "{seconds}s"
 
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "{selectedCount, plural, one {# project} other {# projects}}"
+msgstr "{selectedCount, plural, one {# project} other {# projects}}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "{selectedCount} of {selectableCount}"
+msgstr "{selectedCount} of {selectableCount}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "{selectedCount} of {selectableCount} shown"
+msgstr "{selectedCount} of {selectableCount} shown"
+
 #: src/renderer/App.tsx
 msgid "{sessionIdShort} exited with code {exitCode}."
 msgstr "{sessionIdShort} exited with code {exitCode}."
@@ -331,6 +343,10 @@ msgstr "{worktreeCount, plural, one {{failedCount} of # worktree could not be cl
 #: src/renderer/stores/workflow-store.ts
 msgid "#{displayId} stays in To Do. {reason}"
 msgstr "#{displayId} stays in To Do. {reason}"
+
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "1 project"
+msgstr "1 project"
 
 #: src/renderer/lib/pr-state.ts
 msgid "A check or build failed as of the last PR refresh"
@@ -401,9 +417,17 @@ msgstr "Agent started"
 msgid "Agents pause during a restart and resume after."
 msgstr "Agents pause during a restart and resume after."
 
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "All"
+msgstr "All"
+
 #: src/renderer/lib/account-toasts.ts
 msgid "All accounts at their limit"
 msgstr "All accounts at their limit"
+
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "All projects"
+msgstr "All projects"
 
 #: src/renderer/stores/workflow-store.ts
 msgid "Already in Done: {tasks}."
@@ -924,6 +948,10 @@ msgstr "File search unavailable."
 msgid "Filter"
 msgstr "Filter"
 
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "Find a project"
+msgstr "Find a project"
+
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Float this window out of the tiled layout"
 msgstr "Float this window out of the tiled layout"
@@ -1004,6 +1032,10 @@ msgstr "Jump to start"
 #: src/renderer/lib/datetime.ts
 msgid "just now"
 msgstr "just now"
+
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "Just the open project"
+msgstr "Just the open project"
 
 #: src/renderer/hooks/useAddProject.ts
 msgid "Kangentic can't write to that folder."
@@ -1178,6 +1210,10 @@ msgstr "No microphone is available."
 msgid "No project is currently open"
 msgstr "No project is currently open"
 
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "No project matches that."
+msgstr "No project matches that."
+
 #: src/renderer/hooks/useCommandBar.ts
 msgid "No project open"
 msgstr "No project open"
@@ -1190,6 +1226,10 @@ msgstr "No reason was given."
 msgctxt "an account with no plan the agent can use"
 msgid "No subscription"
 msgstr "No subscription"
+
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "None"
+msgstr "None"
 
 #: src/renderer/utils/worktree-placement.tsx
 msgid "Not a git repository"
@@ -1320,6 +1360,10 @@ msgstr "Project moved"
 #: src/renderer/stores/project-store.ts
 msgid "Project not available"
 msgstr "Project not available"
+
+#: src/renderer/components/ProjectsPicker.tsx
+msgid "Projects"
+msgstr "Projects"
 
 #: src/renderer/components/PrLink.tsx
 msgid "Pull request"

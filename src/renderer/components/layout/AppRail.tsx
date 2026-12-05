@@ -9,6 +9,9 @@ import { useUsageDashboardStore } from '../../stores/usage-dashboard-store';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
 import { useAnnouncementsStore, selectUnreadAnnouncementCount } from '../../stores/announcements-store';
+import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
+import { useWorkflowStore } from '../../stores/workflow-store';
+import { ActivityMark } from '../ActivityMark';
 import { usePopOut } from '../../pop-out/usePopOut';
 import { warmStatsDashboard } from '../stats/LazyStatsDashboard';
 import { warmKnowledgeGraph } from '../knowledge-graph/LazyKnowledgeGraph';
@@ -150,6 +153,23 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
   const toggleKnowledgeGraph = useKnowledgeGraphStore((state) => state.toggle);
   const knowledgeGraphPopOut = usePopOut('knowledge-graph', {});
 
+  const workflowsOpen = useWorkflowsPageStore((state) => state.pageOpen);
+  const workflowsPopOut = usePopOut('workflows', {});
+  // The mark says what the workflows are doing. Amber when one that runs or
+  // waits on a pause has a stalled task, since that needs a person; green while
+  // one runs and none does; plain otherwise. Selected as one word, so a list
+  // reload that changes nothing here does not re-render the rail.
+  const workflowsTone = useWorkflowStore((state) => {
+    let running = false;
+    for (const entry of state.entries) {
+      const workflowState = entry.summary.workflow.state;
+      if (workflowState !== 'running' && workflowState !== 'paused') continue;
+      if (entry.summary.stalledTasks.length > 0) return 'attention';
+      if (workflowState === 'running') running = true;
+    }
+    return running ? 'working' : 'quiet';
+  });
+
   const announcementsOpen = useAnnouncementsStore((state) => state.pageOpen);
   const toggleAnnouncements = useAnnouncementsStore((state) => state.togglePage);
   // Select the COUNT, not the history array, so Zustand's Object.is equality
@@ -163,7 +183,8 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
   const monitorShowing = monitorOpen && !monitorPopOut.isOpen;
   const knowledgeGraphShowing = knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen;
   const statsShowing = statsOpen && !statsPopOut.isOpen;
-  const viewShowing = monitorShowing || knowledgeGraphShowing || statsShowing || announcementsOpen || updatesOpen;
+  const workflowsShowing = workflowsOpen && !workflowsPopOut.isOpen;
+  const viewShowing = monitorShowing || knowledgeGraphShowing || statsShowing || workflowsShowing || announcementsOpen || updatesOpen;
 
   // Projects is where a view's close lands, so with one showing it goes back to
   // the board. With none showing it shows or hides the project panel.
@@ -172,6 +193,7 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
       useMonitorStore.getState().close();
       useKnowledgeGraphStore.getState().close();
       useUsageDashboardStore.getState().close();
+      useWorkflowsPageStore.getState().close();
       useAnnouncementsStore.getState().closePage();
       useUpdaterStore.getState().closePage();
       return;
@@ -268,6 +290,28 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         onClick={() => (statsPopOut.isOpen ? statsPopOut.focus() : toggleStats())}
         onMouseEnter={handleStatsHover}
         testId="usage-stats-button"
+      />
+      {/* Under Usage. Its mark is always an ActivityMark, flipping between two
+          marks of one element type, so no IconSlot is needed. Amber and green are
+          the app's own attention and working tones: the rail stays quiet unless a
+          workflow runs or needs someone. */}
+      <RailItem
+        name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Workflows</Trans>}
+        icon={(
+          <ActivityMark
+            mark={workflowsTone === 'working' ? 'workflow-working' : 'workflow-idle'}
+            size={20}
+            className={workflowsTone === 'attention' ? 'text-attention' : workflowsTone === 'working' ? 'text-active' : undefined}
+            data-testid="app-rail-workflows-mark"
+            data-tone={workflowsTone}
+          />
+        )}
+        ariaLabel={t`Workflows`}
+        tip={workflowsPopOut.isOpen ? t`Focus workflows window` : t`Workflows`}
+        keys={workflowsPopOut.isOpen ? undefined : 'view.toggleWorkflows'}
+        active={workflowsShowing}
+        onClick={() => (workflowsPopOut.isOpen ? workflowsPopOut.focus() : useWorkflowsPageStore.getState().toggleFromRail())}
+        testId="app-rail-workflows"
       />
 
       <div className="flex-1 min-h-0" />

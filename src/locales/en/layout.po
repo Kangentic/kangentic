@@ -188,6 +188,10 @@ msgstr "Focus Knowledge Graph window"
 msgid "Focus usage stats window"
 msgstr "Focus usage stats window"
 
+#: src/renderer/components/layout/AppRail.tsx
+msgid "Focus workflows window"
+msgstr "Focus workflows window"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
 msgstr "Git {gitVersion} is older than the recommended {minimumGitVersion} - worktrees may not work."
@@ -396,6 +400,15 @@ msgstr "Watch an agent work and type back to steer it"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "When you open a project"
 msgstr "When you open a project"
+
+#: src/renderer/components/layout/AppRail.tsx
+msgid "Workflows"
+msgstr "Workflows"
+
+#: src/renderer/components/layout/AppRail.tsx
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Workflows"
+msgstr "Workflows"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "You can look around now and install an agent later."

@@ -67,11 +67,6 @@ msgstr "{count, plural, one {Expandir columna {columnName}, # tarea} many {Expan
 msgid "{hostName} is unreachable. Its agents keep running."
 msgstr "{hostName} no está accesible. Sus agentes siguen en ejecución."
 
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "{runningWorkflowCount, plural, one {Workflows, # running} other {Workflows, # running}}"
-msgstr "{runningWorkflowCount, plural, one {Flujos de trabajo, # en ejecución} many {Flujos de trabajo, # en ejecución} other {Flujos de trabajo, # en ejecución}}"
-
 #: src/renderer/components/board/column-automations.tsx
 #, fuzzy
 msgid "{total, plural, one {# automation runs here: {enterCount} on enter, {exitCount} on exit} other {# automations run here: {enterCount} on enter, {exitCount} on exit}}"
@@ -131,11 +126,6 @@ msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit sin enviar} 
 #, fuzzy
 msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
 msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit solo existe en la rama <1>{displayBranch}</1> y se perderá al eliminar la rama</0>} many {<2>{commitCountText} commits solo existen en la rama <3>{displayBranch}</3> y se perderán al eliminar la rama</2>} other {<2>{commitCountText} commits solo existen en la rama <3>{displayBranch}</3> y se perderán al eliminar la rama</2>}}"
-
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "{workflowCount, plural, one {Workflows, # workflow} other {Workflows, # workflows}}"
-msgstr "{workflowCount, plural, one {Flujos de trabajo, # flujo de trabajo} many {Flujos de trabajo, # de flujos de trabajo} other {Flujos de trabajo, # flujos de trabajo}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "A terminal for this task is still running on its host."
@@ -506,12 +496,6 @@ msgstr "Reanudar sesión"
 msgid "Resuming agent..."
 msgstr "Reanudando agente..."
 
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgctxt "Workflow status"
-msgid "Running"
-msgstr "En ejecución"
-
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Running {toolName}"
@@ -688,16 +672,6 @@ msgstr "Esperando tu aprobación desde hace {duration}"
 #, fuzzy
 msgid "Waiting on you for {duration}"
 msgstr "Esperándote desde hace {duration}"
-
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "Workflows"
-msgstr "Flujos de trabajo"
-
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "Workflows, {workflowCount, plural, one {# workflow} other {# workflows}}, {runningWorkflowCount, plural, one {# running} other {# running}}"
-msgstr "Flujos de trabajo, {workflowCount, plural, one {# flujo de trabajo} many {# de flujos de trabajo} other {# flujos de trabajo}}, {runningWorkflowCount, plural, one {# en ejecución} many {# en ejecución} other {# en ejecución}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

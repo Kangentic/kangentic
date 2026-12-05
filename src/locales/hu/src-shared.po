@@ -18,16 +18,19 @@ msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel} már vár erre: {blockerLabel}."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
-msgstr ""
+msgstr "{columnName} a skip listában van, így nem szerepelhet a wait listában is. Vegye ki az egyik listából."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
-msgstr ""
+msgstr "{columnName} nem része {label} útvonalának, amely {routeFirst} és {routeLast} között halad."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
-msgstr ""
+msgstr "{columnName} tervmódban fut, így az ottani várakozás kézi tervjóváhagyást jelent. Adja meg a planApproval \"manual\" értéket, vagy vegye ki a wait listából ezt az oszlopot: {columnName}."
 
 #: src/shared/workflow-waiting.ts
 #, fuzzy
@@ -469,8 +472,9 @@ msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Fókusz a tábla keresőmezőjére, vagy a Gyorskeresés megnyitása, ha nem a táblán van."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
-msgstr ""
+msgstr "{columnName} után következik. Egy feladatnak egyetlen tervjóváhagyása van."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -556,8 +560,9 @@ msgid "Interrupt (cancel)"
 msgstr "Megszakítás (mégse)"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "It has passed {columnName}, so it can no longer change."
-msgstr ""
+msgstr "Már túljutott ezen az oszlopon: {columnName}, így már nem módosítható."
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -588,8 +593,9 @@ msgid "Jump to the previous change in the diff. Before a file's first change, co
 msgstr "Ugrás a diff előző módosítására. A fájl első módosítása előtt az előző fájlban folytatódik."
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "Kangentic approves the plan, and the card moves on."
-msgstr ""
+msgstr "A Kangentic jóváhagyja a tervet, és a kártya továbblép."
 
 #: src/shared/plan-approval.ts
 #, fuzzy
@@ -860,12 +866,14 @@ msgid "One per line, as Name: Value."
 msgstr "Soronként egy, Név: Érték formában."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a column between {firstName} and {doneName} can be in wait."
-msgstr ""
+msgstr "Csak {firstName} és {doneName} közötti oszlop lehet a wait listában."
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Only a person moves a card out of {columnName}."
-msgstr ""
+msgstr "Ebből az oszlopból csak személy mozgathat ki kártyát: {columnName}."
 
 #: src/shared/automation-describe.ts
 #, fuzzy
@@ -955,8 +963,8 @@ msgstr "Az előző projekt megnyitása az oldalsáv sorrendjében."
 
 #: src/shared/keybindings.ts
 #, fuzzy
-msgid "Open the Workflows view; pressed there, return to the view you came from."
-msgstr "A Munkafolyamatok nézet megnyitása; ott lenyomva visszatér az előző nézethez."
+msgid "Open the Workflows page; pressed there, go to its list."
+msgstr "A Munkafolyamatok oldal megnyitása; ott lenyomva a listájához ugrik."
 
 #: src/shared/keybindings.ts
 #, fuzzy
@@ -1614,8 +1622,9 @@ msgid "Turkish"
 msgstr "török"
 
 #: src/shared/workflow-refusals.ts
+#, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
-msgstr ""
+msgstr "A várakozáshoz kapcsolja be a Futtatás beállítást ennél az oszlopnál: {columnName}."
 
 #: src/shared/dictation-languages.ts
 #, fuzzy
@@ -1669,6 +1678,11 @@ msgstr "üzenettel"
 msgid "Workflow steps"
 msgstr "Munkafolyamat-lépések"
 
+#: src/shared/pop-out.ts
+#, fuzzy
+msgid "Workflows"
+msgstr "Munkafolyamatok"
+
 #: src/shared/task-template-vars.ts
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
@@ -1695,8 +1709,9 @@ msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "A kijelölt leírásszöveg dőlt markdown formázása. Rögzített."
 
 #: src/shared/plan-approval.ts
+#, fuzzy
 msgid "You approve the plan. Approving moves the card on."
-msgstr ""
+msgstr "Te hagyod jóvá a tervet. A jóváhagyással a kártya továbblép."
 
 #: src/shared/relay.ts
 #, fuzzy

@@ -32,7 +32,7 @@ the trigger as an `aria-description`.
   label that a JS collapse step hides gets its tip only while hidden, the way `Tabs` gates on
   `iconAlone` and the board toolbar gates on `filtersCollapsed` / `switcherCollapsed` /
   `primaryCollapsed` (`board/toolbar-collapse.ts`). A tip that reports live state (the
-  Workflows option's "2 running") shows at every step. A label that a container query hides keeps its tip at every
+  Changes button's git state) shows at every step. A label that a container query hides keeps its tip at every
   width, because a tip cannot follow a container query (`WorkflowHeader`,
   `CompletedHeaderStrip`).
 - **An optional tip passes straight through.** An empty label holds the tip shut, so

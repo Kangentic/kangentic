@@ -131,6 +131,7 @@ describe('agent-reachable window opens declare their origin', () => {
       'src/renderer/components/command-bar/CommandTerminalLayer.tsx',
       'src/renderer/components/dialogs/task-detail/useTaskActions.ts',
       'src/renderer/components/monitor/useMonitorDetailOwnership.ts',
+      'src/renderer/components/workflows/useWorkflowsDetailOwnership.ts',
       'src/renderer/hooks/useAgentDrivenInvalidation.ts',
       'src/renderer/stores/board-store/archived-tasks-slice.ts',
       'src/renderer/window-manager/bridge/useBrowserPaneRequestBridge.ts',
@@ -138,7 +139,8 @@ describe('agent-reachable window opens declare their origin', () => {
     ]);
     // `useBrowserPaneRequestBridge` is the one that takes an agent's open, and its
     // marker says it opens parked, which the case below pins.
-    // `useTaskDetailWindowBridge` and `useMonitorDetailOwnership` serve only a
+    // `useTaskDetailWindowBridge`, `useMonitorDetailOwnership` and
+    // `useWorkflowsDetailOwnership` serve only a
     // user's request, and their markers say so.
     // `CommandTerminalLayer` is on the list only because `useTrackHeadBranch`
     // subscribes to `git.onDiffChanged` in the same file that opens Command
