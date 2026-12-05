@@ -7550,7 +7550,7 @@
             projectId: seed.projectId || null,
             workflow: Object.assign({
               brief: null, source_task_id: null, state: 'draft', draft: null, color_slot: 1, revision: 1,
-              created_at: now(), started_at: null, finished_at: null, paused_at: null, agent_name: null, agent_session_id: null, agent_cwd: null, agent_read_project_ids: [], plan_approval: null,
+              created_at: now(), started_at: null, finished_at: null, paused_at: null, reopened_tasks: null, agent_name: null, agent_session_id: null, agent_cwd: null, agent_read_project_ids: [], plan_approval: null,
             }, JSON.parse(JSON.stringify(row))),
           });
         });
@@ -8044,7 +8044,7 @@
             id: uuid(), title: 'Untitled workflow',
             brief: source ? [source.title, source.description].filter(Boolean).join('\n\n') : null,
             source_task_id: source ? source.id : null, state: 'draft', draft: { tasks: [], links: [] },
-            color_slot: slot, revision: 1, created_at: now(), started_at: null, finished_at: null, paused_at: null,
+            color_slot: slot, revision: 1, created_at: now(), started_at: null, finished_at: null, paused_at: null, reopened_tasks: null,
             agent_name: null, agent_session_id: null, agent_cwd: null, agent_read_project_ids: [], plan_approval: null,
           };
           entries.unshift({ projectId: projectId, workflow: workflow });

@@ -234,15 +234,16 @@ describe('resuming after a reopen', () => {
   const reopened = (...taskIds: string[]) => taskIds.map((taskId) => ({ taskId, reopenedAt: REOPENED_AT }));
   const paused = (tasks: CoreTask[], reopenedTasks: CoreWorkflow['reopenedTasks']) =>
     workflow(tasks, [], { state: 'paused', reopenedTasks });
-  const resume = (taskIds: string[]) => ({ kind: 'resume-reopened', workflowId: 'w1', homeProjectId: 'home', taskIds });
+  const resume = (taskIds: string[], waitedOn: CoreWorkflow['reopenedTasks']) =>
+    ({ kind: 'resume-reopened', workflowId: 'w1', homeProjectId: 'home', taskIds, waitedOn });
 
-  it('resumes once every listed task entered Done after it was reopened', () => {
+  it('resumes once every listed task entered Done after it was reopened, carrying the wait it read', () => {
     const plan = paused(
       [coreTask('t1', 'done', { archivedAt: AFTER }), coreTask('t2', 'done', { archivedAt: AFTER }), coreTask('t3', 'working')],
       reopened('t1', 't2'),
     );
-    expect(reopenResume(plan)).toEqual(resume(['t1', 't2']));
-    expect(planPass([plan], 4, new Set())).toEqual([resume(['t1', 't2'])]);
+    expect(reopenResume(plan)).toEqual(resume(['t1', 't2'], reopened('t1', 't2')));
+    expect(planPass([plan], 4, new Set())).toEqual([resume(['t1', 't2'], reopened('t1', 't2'))]);
   });
 
   it('waits while one listed task is still out of Done', () => {
@@ -283,7 +284,7 @@ describe('resuming after a reopen', () => {
 
   it('plans a resume with no task ids when every listed task is gone, so the host only forgets the wait', () => {
     const plan = paused([coreTask('t2', 'working')], reopened('t1'));
-    expect(reopenResume(plan)).toEqual(resume([]));
+    expect(reopenResume(plan)).toEqual(resume([], reopened('t1')));
   });
 
   it('starts nothing while paused, even when a resume is planned', () => {
@@ -291,7 +292,7 @@ describe('resuming after a reopen', () => {
       [coreTask('t1', 'done', { archivedAt: AFTER }), coreTask('t2', 'todo')],
       reopened('t1'),
     );
-    expect(planPass([plan], 4, new Set())).toEqual([resume(['t1'])]);
+    expect(planPass([plan], 4, new Set())).toEqual([resume(['t1'], plan.reopenedTasks)]);
   });
 });
 
@@ -444,10 +445,9 @@ describe('the move lock', () => {
     const PAUSED_FOR_AGENTS = '#414 is in Usage budgets, which is paused. Resume it to move its tasks.';
     const toDo = { toSwimlaneId: 'todo', toRole: 'todo' as const };
 
-    // The three sentences are typed out, not read back: they are the pre-change literals of
-    // `WORKFLOW_REFUSALS.locked`, `.toDoNeedsRemove` and `.pausedForAgents` (`git show
-    // HEAD:src/shared/workflow-refusals.ts`), which the module before this change returned.
-    // The rows cover every refusing branch of `workflowMoveRefusalMessage`.
+    // The sentences are typed out, not read back from `WORKFLOW_REFUSALS`, so a change to
+    // one of them fails here. The rows cover every refusing branch of
+    // `workflowMoveRefusalMessage`.
     const REFUSING: Array<[string, Partial<WorkflowMoveCheck>, string]> = [
       ['a person dragging a running workflow task', {}, PAUSE_TO_MOVE],
       ['the phone moving a running workflow task', { origin: 'mobile' }, PAUSE_TO_MOVE],

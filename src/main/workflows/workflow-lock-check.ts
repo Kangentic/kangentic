@@ -12,6 +12,11 @@ import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
 import { workflowOfTask } from './workflow-home';
 import { workflowEngineReporter } from './workflow-report';
 
+/** The role of the column a task is in, for the lock: an archived task is in Done, whichever lane its row still names. */
+function roleOfTaskPlace(task: Pick<Task, 'archived_at'>, laneRole: Swimlane['role'] | undefined): Swimlane['role'] | null {
+  return task.archived_at ? 'done' : laneRole ?? null;
+}
+
 /**
  * Gather what `workflowMoveRefusal` needs for one move, from the databases and
  * config, and ask it. Null allows the move; a string is the refusal to show.
@@ -63,8 +68,7 @@ export function checkWorkflowMove(
     workflowState,
     origin: args.origin,
     fromSwimlaneId: task.swimlane_id,
-    // An archived task is in Done, whichever lane its row still names.
-    fromRole: task.archived_at ? 'done' : fromLane?.role ?? null,
+    fromRole: roleOfTaskPlace(task, fromLane?.role),
     toSwimlaneId: args.toSwimlaneId,
     toRole: toLane?.role ?? null,
     moverIsTaskAgent: args.moverIsTaskAgent,
@@ -82,7 +86,7 @@ export function isReopenMove(projectId: string, task: Task, toSwimlaneId: string
   if (!task.workflow_id || !isMoveByAPerson(origin)) return false;
   try {
     const lanes = new SwimlaneRepository(getProjectDb(projectId));
-    const inDone = Boolean(task.archived_at) || lanes.getById(task.swimlane_id)?.role === 'done';
+    const inDone = roleOfTaskPlace(task, lanes.getById(task.swimlane_id)?.role) === 'done';
     const toRole = lanes.getById(toSwimlaneId)?.role;
     return inDone && toRole !== undefined && toRole !== 'done' && toRole !== 'todo';
   } catch {
@@ -115,7 +119,7 @@ export function checkWorkflowMoveForAgent(
       workflowState: workflow.state,
       origin: 'agent',
       fromSwimlaneId: task.swimlane_id,
-      fromRole: lanes.getById(task.swimlane_id)?.role ?? null,
+      fromRole: roleOfTaskPlace(task, lanes.getById(task.swimlane_id)?.role),
       toSwimlaneId,
       toRole: toLane?.role ?? null,
       moverIsTaskAgent,

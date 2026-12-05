@@ -97,3 +97,18 @@ export function showWorkflowRefusal(
   });
   if (workflow) void useWorkflowStore.getState().showLinks(task.id, workflow.homeProjectId, workflow.workflowId);
 }
+
+/**
+ * Ask the lock about a restore and, when it refuses, show why. True when it
+ * refused, so the caller stops before anything moves.
+ */
+export function refuseRestoreIfLocked(
+  task: Parameters<typeof refusedRestore>[0],
+  target: Parameters<typeof refusedRestore>[1],
+  openWorkflowsView: () => void,
+): boolean {
+  const refusal = refusedRestore(task, target);
+  if (!refusal) return false;
+  showWorkflowRefusal(task, refusal, openWorkflowsView);
+  return true;
+}

@@ -24,31 +24,34 @@ import { workflowTasks } from './workflow-tasks';
  * The wait lives in `workflows.reopened_tasks`, so it survives a restart.
  */
 
-/** What one reopen did to one workflow, so a move that then fails can undo it. */
+/**
+ * What one reopen did to one workflow, so a move that then fails can undo it.
+ * The entries carry their reopen times: an undo takes back only an entry that is
+ * still this reopen's, never a later reopen of the same task.
+ */
 export interface ReopenRecord {
   homeProjectId: string;
   workflowId: string;
-  taskIds: string[];
+  entries: WorkflowReopenedTask[];
 }
 
-/** A task in Done that a person reopened, with the board it is on. */
-interface ReopenTarget {
-  projectId: string;
-  task: Pick<Task, 'id' | 'display_id' | 'workflow_id' | 'workflow_project_id'>;
-}
+/** A task in Done that a person reopened. */
+type ReopenedTaskFields = Pick<Task, 'id' | 'display_id' | 'workflow_id' | 'workflow_project_id'>;
 
 /**
  * Pause each workflow these done tasks are in, before a person's move takes
  * them out of Done. A running workflow pauses with the tasks recorded and says
  * so; one a reopen already paused adds them to its wait, quietly; one paused by
- * hand is left as it is. Returns what it did, for `undoReopen`.
+ * hand is left as it is. Returns what it did, for `undoReopen`. A pause that
+ * fails partway takes back every pause this call made before it rethrows, since
+ * the caller gets no records to undo.
  */
 export async function pauseForReopen(
   context: IpcContext,
   projectId: string,
-  tasks: ReadonlyArray<ReopenTarget['task']>,
+  tasks: ReadonlyArray<ReopenedTaskFields>,
 ): Promise<ReopenRecord[]> {
-  const groups = new Map<string, { homeProjectId: string; workflowId: string; tasks: ReopenTarget['task'][] }>();
+  const groups = new Map<string, { homeProjectId: string; workflowId: string; tasks: ReopenedTaskFields[] }>();
   for (const task of tasks) {
     if (!task.workflow_id) continue;
     const homeProjectId = task.workflow_project_id ?? projectId;
@@ -60,25 +63,38 @@ export async function pauseForReopen(
   const records: ReopenRecord[] = [];
   for (const { homeProjectId, workflowId, tasks: reopened } of groups.values()) {
     const reopenedAt = new Date().toISOString();
-    const entries: WorkflowReopenedTask[] = reopened.map((task) => ({ taskId: task.id, reopenedAt }));
-    const workflow = readWorkflow(homeProjectId, workflowId);
-    if (!workflow) continue;
-    if (workflow.state === 'running') {
-      try {
-        await pauseWorkflow(context, homeProjectId, workflowId, 'a done task being reopened', { reopenedTasks: entries });
-        announceReopenNotice(context, homeProjectId, workflowId, 'paused', reopened.map((task) => task.display_id));
-        records.push({ homeProjectId, workflowId, taskIds: entries.map((entry) => entry.taskId) });
+    const record: ReopenRecord = { homeProjectId, workflowId, entries: reopened.map((task) => ({ taskId: task.id, reopenedAt })) };
+    try {
+      const workflow = readWorkflow(homeProjectId, workflowId);
+      if (!workflow) continue;
+      if (workflow.state === 'running' && await pausedHere(context, record, reopened)) {
+        records.push(record);
         continue;
-      } catch (error) {
-        // Another reopen or a Pause got there first: read it again below.
-        if (!(error instanceof WorkflowRequestError)) throw error;
       }
-    }
-    if (appendReopened(homeProjectId, workflowId, entries)) {
-      records.push({ homeProjectId, workflowId, taskIds: entries.map((entry) => entry.taskId) });
+      if (appendReopened(homeProjectId, workflowId, record.entries)) records.push(record);
+    } catch (error) {
+      // A pause may have been written before the failure: this one, and every
+      // one made before it, which the caller never gets to undo.
+      await undoReopen(context, projectId, [...records, record]);
+      throw error;
     }
   }
   return records;
+}
+
+/**
+ * Pause a running workflow for a reopen and say so. False when another reopen
+ * or a Pause got there first, so the caller reads it again.
+ */
+async function pausedHere(context: IpcContext, record: ReopenRecord, reopened: readonly ReopenedTaskFields[]): Promise<boolean> {
+  try {
+    await pauseWorkflow(context, record.homeProjectId, record.workflowId, 'a done task being reopened', { reopenedTasks: record.entries });
+  } catch (error) {
+    if (error instanceof WorkflowRequestError) return false;
+    throw error;
+  }
+  announceReopenNotice(context, record.homeProjectId, record.workflowId, 'paused', reopened.map((task) => task.display_id));
+  return true;
 }
 
 /** Add reopened tasks to a reopen's pause. False when the workflow is not one (running, done, or paused by hand). */
@@ -93,10 +109,12 @@ function appendReopened(homeProjectId: string, workflowId: string, entries: Work
 }
 
 /**
- * Take back a reopen whose move failed: each task still in Done from before
+ * Take back a reopen whose move did not take its task out of Done (it failed,
+ * or a newer move of the task replaced it): each task still in Done from before
  * its reopen leaves the wait. When the wait empties, the pause the reopen made
  * has nothing left to wait for, so the workflow resumes, quietly. A task the
- * move did take out of Done (it failed later on) stays in the wait.
+ * move did take out of Done (it failed later on) stays in the wait, and so does
+ * one a later reopen recorded again. Safe to call after a move that worked.
  */
 export async function undoReopen(context: IpcContext, projectId: string, records: readonly ReopenRecord[]): Promise<void> {
   for (const record of records) {
@@ -104,10 +122,11 @@ export async function undoReopen(context: IpcContext, projectId: string, records
       const repository = new WorkflowRepository(getProjectDb(record.homeProjectId));
       const workflow = repository.getById(record.workflowId);
       if (workflow?.state !== 'paused' || !workflow.reopened_tasks) continue;
-      const neverLeft = new Set(record.taskIds.filter((taskId) => {
-        const entry = workflow.reopened_tasks!.find((candidate) => candidate.taskId === taskId);
-        return entry !== undefined && stillInDoneFromBefore(projectId, taskId, entry.reopenedAt);
-      }));
+      const neverLeft = new Set(record.entries.filter((recorded) => {
+        // Still this reopen's entry: a later reopen of the task wrote its own time.
+        const current = workflow.reopened_tasks!.find((candidate) => candidate.taskId === recorded.taskId);
+        return current?.reopenedAt === recorded.reopenedAt && stillInDoneFromBefore(projectId, recorded.taskId, recorded.reopenedAt);
+      }).map((recorded) => recorded.taskId));
       if (neverLeft.size === 0) continue;
       const remaining = workflow.reopened_tasks.filter((entry) => !neverLeft.has(entry.taskId));
       if (remaining.length > 0) {
@@ -133,23 +152,42 @@ function stillInDoneFromBefore(projectId: string, taskId: string, reopenedAt: st
 
 /**
  * The engine found every reopened task back in Done: resume the workflow and
- * say so. A resume the workflow refuses (a board hidden since) forgets the
- * wait, so the engine does not ask again every pass, and the workflow waits
- * for its Resume.
+ * say so. `waitedOn` is the wait the engine read. A wait that changed since (a
+ * person reopened a task again) is left for the engine's next pass. The check
+ * and `resumeWorkflow`'s state write run with no await between them, so no
+ * reopen lands in between. A resume the workflow refuses (a board hidden since)
+ * forgets the wait, so the engine does not ask again every pass, and the
+ * workflow waits for its Resume. Any other failure keeps the wait and rethrows,
+ * for the engine to try again later.
  */
-export async function resumeAfterReopen(context: IpcContext, homeProjectId: string, workflowId: string, taskIds: readonly string[]): Promise<void> {
+export async function resumeAfterReopen(
+  context: IpcContext,
+  homeProjectId: string,
+  workflowId: string,
+  taskIds: readonly string[],
+  waitedOn: readonly WorkflowReopenedTask[],
+): Promise<void> {
   const displayIds = reopenedDisplayIds(context, homeProjectId, workflowId, taskIds);
+  if (!sameWait(readWorkflow(homeProjectId, workflowId)?.reopened_tasks ?? null, waitedOn)) {
+    console.log(`[WORKFLOW] The reopen wait of ${workflowId.slice(0, 8)} changed before its resume; the next pass reads it again`);
+    return;
+  }
   try {
     await resumeWorkflow(context, homeProjectId, workflowId, 'its reopened tasks being back in Done');
   } catch (error) {
+    if (!(error instanceof WorkflowRequestError)) throw error;
     forgetReopenWait(homeProjectId, workflowId);
-    if (error instanceof WorkflowRequestError) {
-      console.log(`[WORKFLOW] Reopened tasks of ${workflowId.slice(0, 8)} are back in Done, but it did not resume: ${error.message}`);
-      return;
-    }
-    throw error;
+    console.log(`[WORKFLOW] Reopened tasks of ${workflowId.slice(0, 8)} are back in Done, but it did not resume: ${error.message}`);
+    return;
   }
   announceReopenNotice(context, homeProjectId, workflowId, 'resumed', displayIds);
+}
+
+/** The stored wait is still the one the engine read: the same tasks, each with the same reopen time. */
+function sameWait(stored: readonly WorkflowReopenedTask[] | null, waitedOn: readonly WorkflowReopenedTask[]): boolean {
+  if (!stored || stored.length !== waitedOn.length) return false;
+  const times = new Map(stored.map((entry) => [entry.taskId, entry.reopenedAt]));
+  return waitedOn.every((entry) => times.get(entry.taskId) === entry.reopenedAt);
 }
 
 /** Forget a reopen's wait: the pause stands as a manual one. */

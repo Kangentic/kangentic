@@ -28,10 +28,13 @@ An agent that decides its task needs no change ends its final message with the l
 worktree) and moves the task straight to Done. A question for the owner stays `Needs owner:`.
 
 While a workflow runs, a task in motion is locked. Only the workflow, its column automations, plan
-exit and a task's OWN agent move it; a drag, the phone or another agent is refused with
-"#414 is locked while Usage budgets runs." Once the task stops, a person may move it to any column
-but To Do. Another agent stays refused. A task in To Do stays locked until the workflow starts it.
-Nothing moves a workflow task into To Do. Paused, its cards move by hand except into To Do.
+exit and a task's OWN agent move it. Another agent is refused with "#414 is locked while Usage
+budgets runs.", and a drag or the phone reads "Pause the workflow to move tasks." Once the task
+stops, a person may move it to any column but To Do. A task in To Do stays locked until the
+workflow starts it. A person may take a task out of Done to any column but To Do. The workflow
+pauses around it and resumes once the task is back in Done. Paused, its cards move by hand to any
+column, To Do included, and keep their links. No agent moves a workflow task into To Do except
+through `kangentic_send_workflow_task_to_todo`, while the workflow is paused.
 
 A running or paused workflow's task cannot pause its automations: `kangentic_update_task` refuses
 `automationsDisabled: true` and says what to use instead. To review its plan, set `planApproval` to
@@ -329,7 +332,8 @@ for its blockers again and starts once they are all in Done and the workflow run
 names the blockers not yet in Done.
 
 The tool refuses while the workflow runs, and says to pause it first with
-`kangentic_pause_workflow`. The move checks again under the task's lock that the workflow is still
+`kangentic_pause_workflow`. It also refuses a task in Done, since its dependents may already run on
+its result. The move checks again under the task's lock that the workflow is still
 paused and the task still in it, so a Resume that lands first refuses the move. A paired phone
 does not get this tool. A person on the phone drags the card to To Do instead.
 

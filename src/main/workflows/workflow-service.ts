@@ -1764,26 +1764,38 @@ export interface WorkflowRemoval {
 function dependentsOfRemoval(context: IpcContext, homeProjectId: string, workflowId: string, taskId: string): Pick<WorkflowRemoval, 'freed' | 'stillWaiting'> {
   const links = new TaskLinkRepository(getProjectDb(homeProjectId)).listForWorkflow(workflowId);
   const members = new Map(workflowTasks(context, homeProjectId, workflowId).map((entry) => [entry.task.id, entry]));
-  const placeById = (id: string): 'todo' | 'working' | 'done' | null => {
-    const member = members.get(id);
-    return member ? placeOf({ ...member, lanes: safeLanes(member.projectId) }) : null;
-  };
   const freed: RemovalDependent[] = [];
   const stillWaiting: RemovalDependent[] = [];
   for (const link of links) {
     if (link.blocker_task_id !== taskId) continue;
     const dependent = members.get(link.blocked_task_id);
-    if (!dependent || placeById(dependent.task.id) !== 'todo') continue;
-    const others = links
+    if (!dependent || placeOfMember(dependent) !== 'todo') continue;
+    const otherBlockerIds = links
       .filter((other) => other.blocked_task_id === dependent.task.id && other.blocker_task_id !== taskId)
-      .map((other) => members.get(other.blocker_task_id))
-      .filter((blocker): blocker is NonNullable<typeof blocker> => blocker !== undefined && placeById(blocker.task.id) !== 'done')
-      .map((blocker) => blocker.task.display_id)
-      .sort((left, right) => left - right);
+      .map((other) => other.blocker_task_id);
+    const others = blockersNotDone(members, otherBlockerIds);
     (others.length === 0 ? freed : stillWaiting).push({ displayId: dependent.task.display_id, stillWaitsFor: others });
   }
   const byNumber = (left: RemovalDependent, right: RemovalDependent): number => left.displayId - right.displayId;
   return { freed: freed.sort(byNumber), stillWaiting: stillWaiting.sort(byNumber) };
+}
+
+type WorkflowMember = ReturnType<typeof workflowTasks>[number];
+
+function placeOfMember(member: WorkflowMember): 'todo' | 'working' | 'done' {
+  return placeOf({ ...member, lanes: safeLanes(member.projectId) });
+}
+
+/**
+ * The display numbers of these blockers not yet in Done, in number order. A
+ * blocker missing from `members` (its board is not read) is left out.
+ */
+function blockersNotDone(members: ReadonlyMap<string, WorkflowMember>, blockerTaskIds: readonly string[]): number[] {
+  return blockerTaskIds
+    .map((blockerTaskId) => members.get(blockerTaskId))
+    .filter((blocker): blocker is WorkflowMember => blocker !== undefined && placeOfMember(blocker) !== 'done')
+    .map((blocker) => blocker.task.display_id)
+    .sort((left, right) => left - right);
 }
 
 /**
@@ -1837,9 +1849,12 @@ export async function sendWorkflowTaskToTodo(
   const label = `#${resolved.task.display_id}`;
   // Agent text only, so English and no catalog entry.
   if (workflow.state !== 'paused') {
-    throw new WorkflowRequestError(`"${workflow.title}" is ${workflow.state === 'running' ? 'running' : 'not started or finished'}. Pause it first (kangentic_pause_workflow), then send ${label} back to To Do.`);
+    throw new WorkflowRequestError(`"${workflow.title}" is ${describeState(workflow)}. Pause it first (kangentic_pause_workflow), then send ${label} back to To Do.`);
   }
-  if (placeOf(resolved) === 'todo') throw new WorkflowRequestError(`${label} is in To Do already. Nothing changed.`);
+  const place = placeOf(resolved);
+  if (place === 'todo') throw new WorkflowRequestError(`${label} is in To Do already. Nothing changed.`);
+  // Its dependents may have started on it, and would run on with their blocker undone.
+  if (place === 'done') throw new WorkflowRequestError(`${label} is done, and a done task stays done. Nothing changed.`);
   const todo = todoColumn(resolved.lanes);
   if (!todo) throw new WorkflowRequestError(`${label}'s board has no To Do column.`);
   const { projectPath } = resolveProjectContext(context, resolved.projectId);
@@ -1853,12 +1868,10 @@ export async function sendWorkflowTaskToTodo(
     { moveReason: `Sent back to To Do in ${workflow.title}`, workflowSendBack: { workflowId } },
   );
   const members = new Map(workflowTasks(context, homeProjectId, workflowId).map((entry) => [entry.task.id, entry]));
-  const waitsFor = new TaskLinkRepository(getProjectDb(homeProjectId)).listBlockersOf(resolved.task.id)
-    .map((link) => members.get(link.blocker_task_id))
-    .filter((blocker): blocker is NonNullable<typeof blocker> => blocker !== undefined
-      && placeOf({ ...blocker, lanes: safeLanes(blocker.projectId) }) !== 'done')
-    .map((blocker) => blocker.task.display_id)
-    .sort((left, right) => left - right);
+  const waitsFor = blockersNotDone(
+    members,
+    new TaskLinkRepository(getProjectDb(homeProjectId)).listBlockersOf(resolved.task.id).map((link) => link.blocker_task_id),
+  );
   wakeWorkflowEngine();
   notifyWorkflowChanged(homeProjectId, workflowId);
   return { task: tasks.getById(resolved.task.id)!, waitsFor };

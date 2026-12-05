@@ -254,11 +254,12 @@ export class WorkflowRepository {
   /**
    * Replace a reopen-paused workflow's list of reopened tasks; null or empty
    * clears it, which leaves the pause standing as a manual one. Changes no plan,
-   * so the revision stays.
+   * so the revision stays. Writes only while the row is paused, so a Resume that
+   * landed between the caller's read and this write keeps its cleared column.
    */
   setReopenedTasks(id: string, reopenedTasks: WorkflowReopenedTask[] | null): void {
     const value = reopenedTasks && reopenedTasks.length > 0 ? JSON.stringify(reopenedTasks) : null;
-    this.db.prepare('UPDATE workflows SET reopened_tasks = ? WHERE id = ?').run(value, id);
+    this.db.prepare("UPDATE workflows SET reopened_tasks = ? WHERE id = ? AND state = 'paused'").run(value, id);
   }
 
   /** Any change to a started workflow's tasks, links or routes. */
@@ -387,7 +388,7 @@ function mapRow(row: WorkflowRow): Workflow {
     finished_at: row.finished_at,
     paused_at: row.paused_at ?? null,
     // Only a paused workflow waits on its reopened tasks.
-    reopened_tasks: WORKFLOW_STATES.has(row.state) && row.state === 'paused' ? parseReopenedTasks(row.reopened_tasks) : null,
+    reopened_tasks: row.state === 'paused' ? parseReopenedTasks(row.reopened_tasks) : null,
     agent_name: row.agent_name ?? null,
     agent_session_id: row.agent_session_id ?? null,
     agent_cwd: row.agent_cwd ?? null,

@@ -567,14 +567,24 @@ src/main/workflows/
     workflow whose every listed task still in it is in Done with `archivedAt` later than its
     `reopenedAt`. The times make it fire on the return to Done, never on the card still sitting in
     Done between the pause and the move that takes it out. A listed card sent on to To Do holds the
-    pause. Completion wins. The host carries it out through `resumeWorkflow` and pushes
-    `WORKFLOW_REOPEN_NOTICE` (`kind: 'resumed'`). With no listed task left in the workflow it only
-    forgets the list, and a resume the workflow refuses (a hidden board) forgets it too, so the
-    pause stands as a manual one. A pass that could not read every board never resumes.
+    pause. Completion wins. The intent carries the list the pass read (`waitedOn`), and
+    `resumeAfterReopen` resumes only while the stored list still equals it, with no await between
+    that check and `resumeWorkflow`'s state write: a card reopened again in the meantime wrote a
+    new time, and the next pass reads it. The host carries it out through `resumeWorkflow` and
+    pushes `WORKFLOW_REOPEN_NOTICE` (`kind: 'resumed'`). With no listed task left in the workflow
+    it only forgets the list, and a resume the workflow refuses (a hidden board) forgets it too, so
+    the pause stands as a manual one. Any other failure keeps the list, and the host tries again
+    after the start backoff (`START_RETRY_DELAYS_MS`). A pass that could not read every board never
+    resumes.
   - `setState` clears the list on any state but paused, so a manual Resume and completion both end
     the wait. The list survives a restart.
-  - A move that fails after its reopen paused the workflow calls `undoReopen`: each task still in
-    Done from before its reopen leaves the list, and an emptied list resumes the workflow quietly.
+  - Once its move ends, however it ends, a reopen calls `undoReopen` with the entries it wrote:
+    each task still in Done from before its reopen, whose entry still carries this reopen's time,
+    leaves the list, and an emptied list resumes the workflow quietly. That covers a move that
+    failed and one a newer move of the card replaced, and leaves a later reopen's entry alone. A
+    pause that fails partway (`pauseWorkflow` throwing after its write) takes back the pauses that
+    call made before it rethrows. A restore re-asks the workflow lock under each task's lock, as a
+    move does.
 - **Resume** (`resumeWorkflow`) decides each task in a working column under its lock. A live agent
   is left running, and its last reply goes to the turn-end catch-up (`requestWorkflowCatchUp`,
   which the runner registers with `setWorkflowCatchUp`): a person may have worked it to the end of
