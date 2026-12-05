@@ -620,6 +620,10 @@ msgstr "無法變更計畫核准"
 msgid "Couldn't change the route"
 msgstr "無法變更路由"
 
+#: src/renderer/stores/workflow-store.ts
+msgid "Couldn't change where the task waits"
+msgstr ""
+
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
 msgid "Couldn't check account"

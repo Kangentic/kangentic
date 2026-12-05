@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Workflow engine
-description: "How the workflow engine runs linked tasks: the pure core and its main-process host, wake-ups coalesced to 150 ms with no polling, the boot probe that opens only boards a workflow touches, starts as handleTaskMove with origin workflow, step checks and the recovery of a step that did not finish, the memory gate its nudges wait in, the hung-turn check, the move lock, and project-delete cleanup."
+description: "How the workflow engine runs linked tasks: the pure core and its main-process host, wake-ups coalesced to 150 ms with no polling, the boot probe that opens only boards a workflow touches, starts as handleTaskMove with origin workflow, step checks, Waits and the recovery of a step that did not finish, the memory gate its nudges wait in, the hung-turn check, the move lock, and project-delete cleanup."
 tags: [workflows, engine, scheduling]
 sources:
   - resource: src/main/workflows/
@@ -35,6 +35,8 @@ src/main/workflows/
   workflow-step.ts           # a workflow task's own step at a turn end (the Automation agent judges it), and its verdict
   workflow-step-condition.ts # the step's built-in condition, told the route (the last column asks only "waiting on you?"),
                              #   the second ask of what a stalled agent is stuck on, and the column's exit rows' verdict
+  workflow-wait.ts           # where a task's card waits for the user: Board Waits read from the rows, Asked Waits
+                             #   stored on the task, waitsAt, and the checks on a wait list
   workflow-recovery.ts       # a task whose step did not finish: re-judge, nudge, or one notice, on a schedule that ends
   workflow-recovery-state.ts # the tasks under recovery, with no imports, for the move path, the idle sweep and Pause
   workflow-memory-gate.ts    # one queue for nudges: none while memory reads low, one at a time, paced
@@ -241,9 +243,9 @@ src/main/workflows/
     final message, which gives a person nothing to act on. A board that wants unattended merges says
     so with a forward row. The workflow's planning agent learns the same fact before any task
     exists: `describeColumnsForPlanning` runs `isSendBackOnly` over the same `columnExitRows`
-    (`workflow-step-condition.ts`), on the board's order since there is no route yet, and prints
-    "Only a person moves a card out of it." on that column's `{{columns}}` line, so a route through
-    it is a stop the planner chose. The default planning prompt has it choose each route from the
+    through `boardWaitColumnIds` (`workflow-wait.ts`), on the board's order since there is no route
+    yet, and prints "Only a person moves a card out of it." and "Wait: on." on that column's
+    `{{columns}}` line, so a route through it is a stop the planner chose. The default planning prompt has it choose each route from the
     columns' purposes (the "Its purpose:" on a line) before the visit counts.
   - **A row on the user's message is never an agent exit, and a forward one is a person's gate**
     (#1078). `columnExitRows` records each row's `source`. `stepExitVerdict` matches the agent's
@@ -252,6 +254,37 @@ src/main/workflows/
     row moves the task forward, whatever the agent rows do, and with no agent exit at all such a
     column still answers `stopsHere`, never null, so the step cannot move the card past the
     person's message. The Design column's On to Planning row is this shape.
+  - **A Wait stops the card for the user once the column's agent is done** (#1333). There are two
+    kinds, kept apart everywhere (`src/main/workflows/workflow-wait.ts`). A Board Wait is a person's
+    gate by the column's own rows (`isSendBackOnly`, above): read live from the enabled turn-end
+    rows, the same for every task and teammate, and never stored. An Asked Wait is one the user, or
+    the project's own instructions, asked for: stored on the task as `tasks.wait_swimlane_ids`
+    (a planned task's `WorkflowDraftTask.wait_swimlane_ids`), written by `TaskRepository.setWaits`
+    and cleared with the other workflow columns when a task leaves its workflow. Nothing reads a
+    column's name or position to decide either one. `waitsAt(task, column, exitRows)` is the one
+    predicate for both the check's wording and its verdict, so the wording never says "gate" while
+    the verdict moves the card on. At a Wait the check asks the person's-gate question
+    (`workflowStepCondition(..., { waits })`, "finished what it can do alone"), and
+    `stepExitVerdict(..., { waits })` turns every answer that would have moved the card on, or
+    nudged it, into `stopsHere`. The verdict is read only after a yes: a check that answers no is
+    still a stall and gets its nudge. The column's rows still decide what they match. A final line a
+    forward row matches still moves the card (`accepted: true`). A line only a send-back row matches
+    is still refused, and so is an empty reply, a stall that gets its nudge. Any other line, and any
+    yes in a column with no exit rows at all, stops the card: the step returns `waiting` ("the agent
+    has finished what it can do in Testing, so move the card on when it is ready."), with one notice
+    a visit and no nudge. Before, a column with no exit rows let the check alone decide, and it
+    moved a card the user meant to look at on to the next column. The `No changes needed:` line is
+    read in code before the check, so a card on an empty branch still goes to Done from a Wait.
+    A route change keeps only the Asked Waits still on the route (`waitsOnRoute`), so Run off
+    clears a Wait. `resolveWaitNames` and `refuseWaitIds` check a wait list from MCP or the view:
+    a name not on the board, To Do or Done, a column also in skip, and one off the route are
+    refused (`WORKFLOW_REFUSALS.waitEnds`, `waitInSkip`, `waitOffRoute`). On a started task,
+    `applyTaskRoute` (`workflow-service.ts`) also refuses a change at or before the column it has
+    reached (`stepReached`). A Board Wait named in a wait list is accepted and not stored
+    (`askedWaits`). `boardWaitReader` gives the view and `kangentic_get_workflow` a board's Board
+    Waits, reading each column's turn-end rows once per read however many tasks share the board,
+    and a board that cannot be read reports and shows none, since the step reads the rows again
+    anyway.
   - **Only the agent's own word stops a task, bar one column shape** (owner's decision, 2026-10-31). A reply whose last
     line is `Needs owner: <question>` is `waiting`, matched in code before any check runs
     (`needsOwnerQuestion`, `src/shared/workflow-needs-owner.ts`). It costs no check, and it works
@@ -259,8 +292,8 @@ src/main/workflows/
     spaced dash, so a last sentence that only starts with the words is not the line. The
     `<workflow>` block and every nudge tell the agent to end on that line only for a change from the
     plan, something the owner must weigh in on, or a decision between options, and to act on
-    anything else. No other wording in a reply stops a task. The one other stop is a column with only
-    send-back rows, where the check's yes stops the card (above).
+    anything else. No other wording in a reply stops a task. The other stop is a Wait, a person's
+    gate by its rows or one the user asked for, where the check's yes stops the card (above).
   - **Still working comes from the hook events, never from the reply.** A step judged not done
     whose agent still holds a background shell, or a subagent running past its turn end
     (`SessionManager.getOpenWork`, the activity engine's open-work ledger), is `working`, with no
@@ -317,9 +350,11 @@ src/main/workflows/
     reply whose final line no forward row matches, in a column that has one, is not done. So is a
     yes on a reply only a send-back row matches. Either goes on to the second ask like any no, with
     a reason that quotes the line and never names the line to type, since a nudged reviewer told
-    which line moves it on could type just that. A column with no exit rows, or only send-back
-    rows and no match, is judged by the check alone. Task 916 is why: its review ended "No changes
-    to review.", neither Code Review row matched, and the check moved it to Testing unreviewed.
+    which line moves it on could type just that. A column with only send-back rows and no match
+    stops the card for a person, and an empty reply there is refused as a stall (above). A column
+    with no exit rows is judged by the check alone, unless the task waits there, where its yes
+    stops the card (above). Task 916 is why: its review ended "No changes to review.", neither Code
+    Review row matched, and the check moved it to Testing unreviewed.
   - Forward is by position, not by equality with the route's next column, so a route that skips
     the column a row names still accepts that row's line, and the step moves the task to the
     route's own next column. Frequency is not read: Code Review's "On to Testing" runs once, so a

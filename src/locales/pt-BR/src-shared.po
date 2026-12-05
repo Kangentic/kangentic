@@ -17,6 +17,14 @@ msgstr "{baseName}, quadro {frame}"
 msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel} já aguarda {blockerLabel}."
 
+#: src/shared/workflow-refusals.ts
+msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
+msgstr ""
+
+#: src/shared/workflow-refusals.ts
+msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
+msgstr ""
+
 #: src/shared/workflow-waiting.ts
 #, fuzzy
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
@@ -855,6 +863,14 @@ msgstr "Uma linha por coluna entre A fazer e Concluído: o que executa, sua fina
 msgid "One per line, as Name: Value."
 msgstr "Um por linha, como Nome: Valor."
 
+#: src/shared/workflow-refusals.ts
+msgid "Only a column between {firstName} and {doneName} can be in wait."
+msgstr ""
+
+#: src/shared/workflow-refusals.ts
+msgid "Only a person moves a card out of {columnName}."
+msgstr ""
+
 #: src/shared/automation-describe.ts
 #, fuzzy
 msgid "only if {condition}"
@@ -1600,6 +1616,10 @@ msgstr "Alternar Estatísticas de Uso"
 msgctxt "spoken language"
 msgid "Turkish"
 msgstr "Turco"
+
+#: src/shared/workflow-refusals.ts
+msgid "Turn on Run for {columnName} to wait there."
+msgstr ""
 
 #: src/shared/dictation-languages.ts
 #, fuzzy

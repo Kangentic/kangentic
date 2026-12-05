@@ -463,6 +463,10 @@ msgid "Nothing planned yet"
 msgstr "아직 계획된 항목 없음"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "Off skips this column."
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Open on {otherBoardName}"
 msgstr "{otherBoardName}에서 열기"
@@ -629,6 +633,11 @@ msgid "Route step refused"
 msgstr "라우팅 단계가 거부됨"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+msgctxt "workflow route column"
+msgid "Run"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Run order"
 msgstr "실행 순서"
@@ -783,6 +792,15 @@ msgstr "할 일"
 msgid "View conversation"
 msgstr "대화 보기"
 
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgctxt "workflow route column"
+msgid "Wait"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "Wait in {columnName}"
+msgstr ""
+
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
 msgid "Waiting for a free agent slot..."
@@ -792,6 +810,10 @@ msgstr "사용 가능한 에이전트 슬롯 대기 중..."
 #, fuzzy
 msgid "Waiting for you"
 msgstr "사용자 대기 중"
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "When its agent is done, the card waits for you."
+msgstr ""
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy

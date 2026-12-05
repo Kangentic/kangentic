@@ -469,6 +469,10 @@ function readDraftTask(value: unknown): WorkflowDraftTask[] {
     skipped_swimlane_ids: Array.isArray(entry.skipped_swimlane_ids)
       ? entry.skipped_swimlane_ids.filter((id): id is string => typeof id === 'string')
       : [],
+    // A draft saved before Wait existed has none.
+    wait_swimlane_ids: Array.isArray(entry.wait_swimlane_ids)
+      ? entry.wait_swimlane_ids.filter((id): id is string => typeof id === 'string')
+      : [],
     labels: Array.isArray(entry.labels) ? entry.labels.filter((label): label is string => typeof label === 'string') : [],
     priority: typeof entry.priority === 'number' ? entry.priority : 0,
     canvas_x: numberOrNull(entry.canvas_x),

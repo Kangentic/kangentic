@@ -1,4 +1,6 @@
 import { TaskRepository } from '../../db/repositories/task-repository';
+import { AutomationRepository } from '../../db/repositories/automation-repository';
+import { boardWaitColumnIds } from '../../workflows/workflow-wait';
 import { listBoardColumns } from './column-resolver';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 
@@ -17,6 +19,11 @@ export const handleListColumns: CommandHandler = (
   // a safe stand-in for the done lane's own.
   const hasDoneLane = allSwimlanes.some((swimlane) => swimlane.role === 'done');
   const completedCount = hasDoneLane ? taskRepo.countArchived() : 0;
+  // A person's gate by its own turn-end rows, read as a workflow step reads it
+  // (`boardWaitColumnIds`), so any agent sees it from the survey, not only the
+  // workflow agent's prompt.
+  const automations = new AutomationRepository(db);
+  const personGates = boardWaitColumnIds(allSwimlanes, (laneId) => automations.getForTrigger(laneId, 'turn_end'), null);
 
   const columns = allSwimlanes.map((swimlane) => {
     // One line, since the tool prints it on an indented line of its own. The
@@ -41,6 +48,8 @@ export const handleListColumns: CommandHandler = (
       // carry it: on any other mode the stored value decides nothing
       // (`resolvePlanApprovalDecision`). Sparse, as above.
       ...(swimlane.permission_mode === 'plan' ? { planApproval: swimlane.plan_approval } : {}),
+      // Only a person moves a card out of it. Sparse, as above.
+      ...(personGates.has(swimlane.id) ? { personGate: true as const } : {}),
     };
   });
 

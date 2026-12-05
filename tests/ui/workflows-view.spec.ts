@@ -79,6 +79,8 @@ interface SeedExtras {
    * #1209 in Done, and #1212 in To Do.
    */
   outsideTasks?: boolean;
+  /** This column's only turn-end row sends a task back to Executing, so a person moves a card out of it (a Board Wait). */
+  sendBackOnlyLane?: string;
 }
 
 function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | null = null, extras: SeedExtras = {}): string {
@@ -130,6 +132,12 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
     links.push({ workflow_id: 'wf-usage', blocker_task_id: 't900', blocked_task_id: 't419', blocker_project_id: MISSING_PROJECT_ID });
   }
   const unreadable = extras.missingBlocker === 'unreadable' ? `window.__mockUnreadableProjects = ['${MISSING_PROJECT_ID}'];` : '';
+  const sendBackOnly = extras.sendBackOnlyLane
+    ? `window.__mockAutomations = ${JSON.stringify([{
+      swimlane_id: extras.sendBackOnlyLane, name: 'Back to Executing', type: 'move_to_column', trigger: 'turn_end',
+      config: { targetColumn: 'Executing' }, final_line: 'Changes requested',
+    }])};`
+    : '';
   // Lane 6 is Done: `all-done` puts every one of the running workflow's tasks there.
   const tasks = seed === 'all-done' ? RUNNING_TASKS.map(([number, title]) => [number, title, 6]) : hasRunning ? RUNNING_TASKS : [];
   const sessionSeed = extras.sessionTaskId
@@ -161,6 +169,7 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
     ${pausedAt}
     window.__mockWorkflowLinks = ${JSON.stringify(links)};
     ${unreadable}
+    ${sendBackOnly}
     window.__mockPreConfigure(function (state) {
       var seededAt = new Date().toISOString();
       state.config.sidebar = { width: ${sidebarWidth} };
@@ -201,6 +210,7 @@ async function launch(seed: Seed, options: { width?: number; sidebarWidth?: numb
     skipDeleteConfirm: options.skipDeleteConfirm,
     missingBlocker: options.missingBlocker,
     outsideTasks: options.outsideTasks,
+    sendBackOnlyLane: options.sendBackOnlyLane,
   }));
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
@@ -1089,6 +1099,51 @@ test.describe('Workflows inspector', () => {
       // A step still ahead switches off.
       await byTestId(page, 'workflow-route-switch-lane-3').click();
       await expect(page.locator('[data-testid="workflow-route-row"]').nth(2)).toHaveAttribute('data-step-state', 'skipped');
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // #1333: each step's Wait checkbox, beside its Run switch.
+  test('a step\'s Wait checkbox waits apart from Run, locks where Run or the board decides, and says why', async () => {
+    // Merge (lane-5) only sends a task back, so a person moves a card out of it.
+    const { browser, page } = await launch('running', { sendBackOnlyLane: 'lane-5' });
+    try {
+      await card(page, 't414').click();
+      await expect(byTestId(page, 'workflow-route-columns')).toContainText('Run');
+      await expect(byTestId(page, 'workflow-route-columns')).toContainText('Wait');
+      // To Do and Done carry no checkbox: one per route step.
+      const stepCount = await page.locator('[data-testid="workflow-route-row"]').count();
+      await expect(page.locator('input[data-testid^="workflow-route-wait-"]')).toHaveCount(stepCount);
+
+      // #414 is in Executing: a reached step's Wait is locked for the route's reason.
+      const planning = byTestId(page, 'workflow-route-wait-lane-1');
+      await expect(planning).toBeDisabled();
+      await expect(planning.locator('..')).toHaveAccessibleDescription('#414 has reached Executing. Only the columns after it can change.');
+
+      // The Board Wait: on, locked, and the reason is the board's.
+      const merge = byTestId(page, 'workflow-route-wait-lane-5');
+      await expect(merge).toBeChecked();
+      await expect(merge).toBeDisabled();
+      await expect(merge.locator('..')).toHaveAccessibleDescription('Only a person moves a card out of Merge.');
+
+      // A step ahead waits on a click, and its Run stays on.
+      const review = byTestId(page, 'workflow-route-wait-lane-3');
+      await expect(review).not.toBeChecked();
+      await review.click();
+      await expect(review).toBeChecked();
+      await expect(page.locator('[data-testid="workflow-route-row"]').nth(2)).not.toHaveAttribute('data-step-state', 'skipped');
+
+      // Run off clears its Wait and locks the checkbox, saying how to get it back.
+      const testing = byTestId(page, 'workflow-route-wait-lane-4');
+      await testing.click();
+      await expect(testing).toBeChecked();
+      await byTestId(page, 'workflow-route-switch-lane-4').click();
+      await expect(testing).not.toBeChecked();
+      await expect(testing).toBeDisabled();
+      await expect(testing.locator('..')).toHaveAccessibleDescription('Turn on Run for Testing to wait there.');
+      // The other Wait stands.
+      await expect(review).toBeChecked();
     } finally {
       await browser.close();
     }

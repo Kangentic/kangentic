@@ -177,7 +177,7 @@ describe('workflowStepCondition in a column with only send-back rows', () => {
   const route = { steps: ['Executing', 'Testing', 'Merge', 'Done'], skipped: [], isLast: false };
 
   it('asks whether the agent finished what it can do alone, whatever the column says about a reviewer', () => {
-    const condition = workflowStepCondition(testing, route, { sendBackOnly: true });
+    const condition = workflowStepCondition(testing, route, { waits: true });
     expect(condition).toContain('finished what it can do alone');
     expect(condition).toContain('waits on a person');
     expect(condition).toContain(testing.description);
@@ -185,7 +185,7 @@ describe('workflowStepCondition in a column with only send-back rows', () => {
   });
 
   it('asks the same at the route\'s last column, which a person also moves on', () => {
-    const condition = workflowStepCondition(testing, { ...route, steps: ['Testing', 'Done'], isLast: true }, { sendBackOnly: true });
+    const condition = workflowStepCondition(testing, { ...route, steps: ['Testing', 'Done'], isLast: true }, { waits: true });
     expect(condition).toContain('finished what it can do alone');
   });
 
@@ -377,6 +377,32 @@ describe('stepExitVerdict', () => {
 
   it('ignores a row whose Text match can match no line, since it never runs', () => {
     expect(stepExitVerdict(codeReview, [exitTo('---', 'Testing')], 'No changes to review.')).toBeNull();
+  });
+
+  // #1333: the task's own Wait at this column. The card stops for the user once
+  // the column's agent is done; the column's own rows still decide.
+  describe('at a column the task waits in', () => {
+    const waits = { waits: true };
+
+    it('stops the card in a column with no exit rows, where the check alone would move it on', () => {
+      expect(stepExitVerdict(codeReview, [], 'Done. The PR is open.', waits)).toEqual({ accepted: true, stopsHere: true });
+    });
+
+    it('refuses an empty reply there, as a stall to nudge', () => {
+      expect(stepExitVerdict(codeReview, [], null, waits)).toEqual({ accepted: false, reason: 'the turn ended without a final message' });
+    });
+
+    it('still moves the card on a line a forward row matches', () => {
+      expect(stepExitVerdict(codeReview, REVIEW_ROWS, 'Verdict: Ready', waits)).toEqual({ accepted: true });
+    });
+
+    it('stops the card on a line no row matches, where it would have been nudged', () => {
+      expect(stepExitVerdict(codeReview, REVIEW_ROWS, 'No changes to review.', waits)).toEqual({ accepted: true, stopsHere: true });
+    });
+
+    it('still refuses a line only a send-back row matches', () => {
+      expect(stepExitVerdict(codeReview, REVIEW_ROWS, 'Verdict: Blocked', waits)).toMatchObject({ accepted: false });
+    });
   });
 
   it('quotes a long final line cut short', () => {

@@ -463,6 +463,10 @@ msgid "Nothing planned yet"
 msgstr "Noch nichts geplant"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "Off skips this column."
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Open on {otherBoardName}"
 msgstr "Auf {otherBoardName} öffnen"
@@ -629,6 +633,11 @@ msgid "Route step refused"
 msgstr "Weiterleitungsschritt abgelehnt"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+msgctxt "workflow route column"
+msgid "Run"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Run order"
 msgstr "Ausführungsreihenfolge"
@@ -783,6 +792,15 @@ msgstr "Zu erledigen"
 msgid "View conversation"
 msgstr "Unterhaltung anzeigen"
 
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgctxt "workflow route column"
+msgid "Wait"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "Wait in {columnName}"
+msgstr ""
+
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy
 msgid "Waiting for a free agent slot..."
@@ -792,6 +810,10 @@ msgstr "Warten auf freien Agent-Slot..."
 #, fuzzy
 msgid "Waiting for you"
 msgstr "Wartet auf Sie"
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "When its agent is done, the card waits for you."
+msgstr ""
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy

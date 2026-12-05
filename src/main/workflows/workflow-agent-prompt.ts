@@ -1,5 +1,5 @@
 import type { IpcContext } from '../ipc/ipc-context';
-import type { AutomationTrigger, Swimlane, Workflow } from '../../shared/types';
+import type { AutomationTrigger, ColumnAutomation, Swimlane, Workflow } from '../../shared/types';
 import type { TaskTemplateVarName } from '../../shared/task-template-vars';
 import { getProjectDb } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
@@ -15,7 +15,8 @@ import { doneColumn, routeCandidates } from '../../shared/workflow-route';
 import { isExpectedFailure } from '../analytics/handled-report';
 import { formatWorkflow } from './workflow-format';
 import { workflowEngineReporter } from './workflow-report';
-import { columnExitRows, isSendBackOnly } from './workflow-step-condition';
+import { forwardMoveRowNames } from './workflow-step-condition';
+import { PERSON_GATE_LINE, boardWaitColumnIds } from './workflow-wait';
 
 /**
  * The first message a workflow's own agent gets, resolved from its template
@@ -33,9 +34,6 @@ const TRIGGER_PHRASES: Record<AutomationTrigger, string> = {
   exit: 'when a task leaves',
 };
 
-/** `{{columns}}`'s line for a person's gate (`isSendBackOnly`). */
-export const PERSON_GATE_LINE = 'Only a person moves a card out of it.';
-
 function describeRun(lane: Swimlane): string {
   if (!lane.auto_spawn) return 'No agent starts here.';
   // Who approves the plan is what decides whether a workflow task waits here,
@@ -47,6 +45,19 @@ function describeRun(lane: Swimlane): string {
   const session = lane.session_target === 'isolated' ? ' in a session of its own' : '';
   const command = lane.auto_command?.trim() ? `, which runs ${escapeXml(lane.auto_command.trim())}` : '';
   return `${agent}${session}${command}.`;
+}
+
+/**
+ * `{{columns}}`'s Wait clause (#1333): on for a Board Wait, else off unless the
+ * user asks, with what decides when a card leaves. The planning prompt's Wait
+ * rule reads these words.
+ */
+function describeWait(lane: Swimlane, lanes: readonly Swimlane[], boardWait: boolean, turnEndRows: readonly ColumnAutomation[]): string {
+  if (boardWait) return 'Wait: on.';
+  const [row] = forwardMoveRowNames(turnEndRows, lanes, lane, null);
+  return row === undefined
+    ? 'Wait: off unless the user asks. No automation moves a card out of it.'
+    : `Wait: off unless the user asks. Its ${escapeXml(row)} automation decides when a card leaves.`;
 }
 
 /**
@@ -73,7 +84,9 @@ export function describeColumnsForPlanning(projectId: string): string {
   let finished = 0;
   let visits = new Map<string, number>();
   const automationsByLane = new Map<string, string[]>();
-  const personGates = new Set<string>();
+  const turnEndRowsByLane = new Map<string, ColumnAutomation[]>();
+  let personGates = new Set<string>();
+  let readRows = false;
   try {
     const database = getProjectDb(projectId);
     if (doneLane) ({ finished, visits } = new TaskMoveRepository(database).recentFinishedColumnVisits(doneLane.id, RECENT_FINISHED_TASKS));
@@ -81,13 +94,14 @@ export function describeColumnsForPlanning(projectId: string): string {
     for (const lane of routeLanes) {
       const enabled = automationRepository.listForColumn(lane.id).filter((automation) => automation.enabled);
       automationsByLane.set(lane.id, enabled.map((automation) => `${escapeXml(automation.name)} (${TRIGGER_PHRASES[automation.trigger] ?? automation.trigger})`));
-      // A column whose exit rows only send a task back is a person's gate: a
-      // workflow never moves a card out of it (`stepExitVerdict`), so a route
-      // through it stops there for the owner. Read as the step reads it, on
-      // the board's order, since no task has a route yet.
-      const turnEndRows = enabled.filter((automation) => automation.trigger === 'turn_end');
-      if (isSendBackOnly(lane, columnExitRows(turnEndRows, lanes, lane, null))) personGates.add(lane.id);
+      turnEndRowsByLane.set(lane.id, enabled.filter((automation) => automation.trigger === 'turn_end'));
     }
+    // A person's gate (a Board Wait): a workflow never moves a card out of
+    // it (`stepExitVerdict`), so a route through it stops there for the owner.
+    // Read as the step reads it, on the board's order, since no task has a
+    // route yet.
+    personGates = boardWaitColumnIds(lanes, (laneId) => turnEndRowsByLane.get(laneId) ?? [], null);
+    readRows = true;
   } catch (error) {
     // A database that cannot be read leaves the lines without counts, automations or
     // person gates, so the agent can plan a route through a column only a person moves
@@ -105,6 +119,7 @@ export function describeColumnsForPlanning(projectId: string): string {
     const automations = automationsByLane.get(lane.id) ?? [];
     if (automations.length > 0) parts.push(`Automations: ${automations.join(', ')}.`);
     if (finished > 0) parts.push(`${visits.get(lane.id) ?? 0} of the last ${finished} finished tasks went through it.`);
+    if (readRows) parts.push(describeWait(lane, lanes, personGates.has(lane.id), turnEndRowsByLane.get(lane.id) ?? []));
     return parts.join(' ');
   }).join('\n');
 }

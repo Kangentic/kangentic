@@ -1,11 +1,13 @@
 ---
 type: Reference
 title: Workflow agent
-description: "The transient session that plans a workflow: which agents qualify (per-session MCP, resumable ids), its read-only MCP scope, why there is no fallback to the project agent, start-over from the saved plan, and how its first message, model and effort are read on every start."
+description: "The transient session that plans a workflow: which agents qualify (per-session MCP, resumable ids), its read-only MCP scope, why there is no fallback to the project agent, start-over from the saved plan, how its first message, model and effort are read on every start, and the {{columns}} Wait clause and the prompt's Wait rule."
 tags: [workflows, agent, planning, mcp]
 sources:
   - resource: src/main/workflows/workflow-agent.ts
   - resource: src/main/workflows/workflow-agent-prompt.ts
+  - resource: src/shared/workflow-agent-prompt.ts
+    title: DEFAULT_WORKFLOW_AGENT_PROMPT
   - resource: src/main/workflows/workflow-agent-record.ts
   - resource: src/main/workflows/workflow-agent-effort.ts
   - resource: src/shared/workflow-agent-choice.ts
@@ -78,3 +80,33 @@ changes starts it through the Resume path, so arrival never holds the plan. The 
 `awaitsFirstAgent` (`src/shared/workflow-agent-first-open.ts`), which the pane also reads from
 the picker's summary to open folded to its strip on that workflow, without writing its own
 collapse, and to keep its setup state from promising a start when Settings closes.
+
+## Columns and the Wait rule
+
+The first message's default is `DEFAULT_WORKFLOW_AGENT_PROMPT` (`src/shared/workflow-agent-prompt.ts`),
+which a user can replace with `workflows.agentPrompt`. Its `{{columns}}` keyword
+(`describeColumnsForPlanning`, `src/main/workflows/workflow-agent-prompt.ts`) prints one line per
+column between To Do and Done. Each line ends with a Wait clause (#1333), read from the column's
+enabled turn-end rows on the board's order, since no task has a route yet:
+
+- `Wait: on.` for a person's gate (a Board Wait, `boardWaitColumnIds`). The same line also carries
+  "Only a person moves a card out of it."
+- `Wait: off unless the user asks.` for any other column, then what decides when a card leaves:
+  `Its <row> automation decides when a card leaves.` naming the column's first forward move row,
+  or `No automation moves a card out of it.`
+
+A board whose rows could not be read gets no Wait clause at all, rather than a wrong one.
+
+The default prompt's Wait rule tells the planner what a Wait is: the card stops for the user once
+that column's agent is done, and the column's own automations still move it when their condition
+holds. A column marked "Wait: on" always waits, so the planner leaves it out of a task's `wait`
+list. It puts a column in `wait` only when the user asked in the chat to approve, review or check
+the work, or to move the card themselves, at, before or after a column, or when the project's
+instructions or memory say a person moves cards out of it. It never asks the user whether a card
+should wait, and never decides it from a column's name. "Before" a column means the step before it
+on that task's route; "at" or "after" means that column. A request covers every task whose route
+includes the column unless the user names tasks. On a running workflow it changes `wait` with
+`kangentic_set_task_route`, which refuses a column the task has reached, and it tells the user
+which tasks could not change. A request to stop waiting at a Board Wait gets the answer that the
+column's own automations make it wait, and the user changes those in the column's settings. The
+tool side is in [Workflow tools](../../integrations/mcp-server/workflow-tools.md).

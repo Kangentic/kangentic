@@ -144,6 +144,7 @@ describe('the workflow step and the turn it judged', () => {
       route_start_swimlane_id: null,
       route_last_swimlane_id: null,
       skipped_swimlane_ids: [],
+      wait_swimlane_ids: [],
     };
     activity = { [SESSION_ID]: 'idle' };
     currentWorkSerial = TURN_WORK_SERIAL;
@@ -842,6 +843,89 @@ describe('the workflow step and the turn it judged', () => {
         '/mock/project',
         expect.anything(),
       );
+    });
+
+    // #1333: the incident's column had no rows, so the check alone moved the
+    // card on. A Wait the task carries there stops it for the user instead.
+    describe('at a column the task waits in (an Asked Wait)', () => {
+      beforeEach(() => {
+        hoisted.task = { ...hoisted.task, wait_swimlane_ids: ['lane-review'] };
+      });
+
+      it('stops the card for a person on a yes in a column with no move rows', async () => {
+        checkSaysDone();
+
+        await expect(reviewWithReply(NO_CHANGES_REPLY)).resolves.toMatchObject({ verdict: 'waiting' });
+
+        expect(hoisted.handleTaskMove).not.toHaveBeenCalled();
+        expect(hoisted.recordWorkflowStep).toHaveBeenCalledWith(expect.objectContaining({ met: true }));
+      });
+
+      it('asks the check in the person\'s-gate wording', async () => {
+        checkSaysDone();
+
+        await reviewWithReply(NO_CHANGES_REPLY);
+
+        const rows = (hoisted.checkAutomationConditions.mock.calls[0][1] as { rows: Array<{ condition: string }> }).rows;
+        expect(rows.some((row) => row.condition.includes('finished what it can do alone'))).toBe(true);
+      });
+
+      it('still moves the card on a line a forward row matches', async () => {
+        hoisted.turnEndRows = [BACK_FOR_REVISIONS, ON_TO_DONE];
+        checkSaysDone();
+
+        await expect(reviewWithReply('Verdict: Ready')).resolves.toMatchObject({ verdict: 'done' });
+
+        expectMovedToDone();
+      });
+
+      it('stops the card, rather than nudging, on a line no row matches', async () => {
+        hoisted.turnEndRows = [BACK_FOR_REVISIONS, ON_TO_DONE];
+        checkSaysDone();
+
+        await expect(reviewWithReply(NO_CHANGES_REPLY)).resolves.toMatchObject({ verdict: 'waiting' });
+        expect(hoisted.handleTaskMove).not.toHaveBeenCalled();
+      });
+
+      it('leaves a task waiting in another column to move on here', async () => {
+        hoisted.task = { ...hoisted.task, wait_swimlane_ids: ['lane-executing'] };
+        checkSaysDone();
+
+        await expect(reviewWithReply(NO_CHANGES_REPLY)).resolves.toMatchObject({ verdict: 'done' });
+      });
+    });
+
+    // #1333: the verdict asks for the Wait again after the check, on the task as
+    // the check left it, so a Wait the user set while it was out still counts.
+    it('stops the card for a person when the user set the Wait during the check', async () => {
+      // No Wait before the check: the check's own condition is not the person's-gate wording.
+      hoisted.checkAutomationConditions.mockImplementationOnce(async () => {
+        hoisted.task = { ...hoisted.task, wait_swimlane_ids: ['lane-review'] };
+        return {
+          ok: true,
+          answers: new Map([[WORKFLOW_STEP_CHECK_ID, { met: true, reason: 'The work is done.' }]]),
+          agentName: 'Mock agent',
+          callId: 'call-first',
+        };
+      });
+
+      await expect(reviewWithReply(NO_CHANGES_REPLY)).resolves.toMatchObject({ verdict: 'waiting' });
+
+      const rows = (hoisted.checkAutomationConditions.mock.calls[0][1] as { rows: Array<{ condition: string }> }).rows;
+      expect(rows.some((row) => row.condition.includes('finished what it can do alone'))).toBe(false);
+      expect(hoisted.handleTaskMove).not.toHaveBeenCalled();
+    });
+
+    it('stops the card at a Board Wait, a column whose own rows only send the card back, with no Asked Wait', async () => {
+      hoisted.turnEndRows = [BACK_FOR_REVISIONS];
+      expect((hoisted.task as { wait_swimlane_ids: string[] }).wait_swimlane_ids).toEqual([]);
+      checkSaysDone();
+
+      await expect(reviewWithReply(NO_CHANGES_REPLY)).resolves.toMatchObject({ verdict: 'waiting' });
+
+      const rows = (hoisted.checkAutomationConditions.mock.calls[0][1] as { rows: Array<{ condition: string }> }).rows;
+      expect(rows.some((row) => row.condition.includes('finished what it can do alone'))).toBe(true);
+      expect(hoisted.handleTaskMove).not.toHaveBeenCalled();
     });
 
     it('does not move on a verdict only a send-back row matches, as when that row has spent its runs', async () => {

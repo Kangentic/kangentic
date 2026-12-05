@@ -110,8 +110,24 @@ export function isForwardOf(
 /** A column as a route step names it. */
 export type StepColumn = RouteColumn & Pick<Swimlane, 'name' | 'color' | 'icon'>;
 
-function step(column: StepColumn, state: WorkflowRouteStep['state'], finishedAt: string | null): WorkflowRouteStep {
-  return { swimlaneId: column.id, name: column.name, color: column.color ?? null, icon: column.icon ?? null, state, finishedAt };
+/**
+ * Where a task waits for the user (#1333): its Asked Waits, and the columns
+ * whose own rows make them a person's gate (Board Waits), which main reads
+ * from the rows. Left out, no step shows a Wait.
+ */
+export interface RouteStepWaits {
+  asked: readonly string[];
+  board: ReadonlySet<string>;
+}
+
+function step(column: StepColumn, state: WorkflowRouteStep['state'], finishedAt: string | null, waits?: RouteStepWaits): WorkflowRouteStep {
+  // A skipped column waits for no one: the card never visits it.
+  let wait: WorkflowRouteStep['wait'] = null;
+  if (waits && state !== 'skipped') {
+    if (waits.board.has(column.id)) wait = 'board';
+    else if (waits.asked.includes(column.id)) wait = 'asked';
+  }
+  return { swimlaneId: column.id, name: column.name, color: column.color ?? null, icon: column.icon ?? null, state, finishedAt, wait };
 }
 
 /** A board's To Do and Done columns, the two ends a card's step track draws around the route. */
@@ -140,23 +156,24 @@ export function routeSteps(
   columns: readonly StepColumn[],
   task: RouteFields & Pick<Task, 'swimlane_id' | 'archived_at'>,
   finishedAt: ReadonlyMap<string, string> = new Map(),
+  waits?: RouteStepWaits,
 ): WorkflowRouteStep[] {
   const place = taskPlace(columns, task);
   const onRoute = new Set(routeColumns(columns, task).map((column) => column.id));
   const current = columns.find((column) => column.id === task.swimlane_id);
   return routeCandidates(columns).map((column) => {
-    if (place === 'working' && current && column.id === current.id) return step(column, 'current', null);
-    if (!onRoute.has(column.id)) return step(column, 'skipped', null);
-    if (place === 'done') return step(column, 'done', finishedAt.get(column.id) ?? null);
-    if (place === 'working' && current && column.position < current.position) return step(column, 'done', finishedAt.get(column.id) ?? null);
-    return step(column, 'ahead', null);
+    if (place === 'working' && current && column.id === current.id) return step(column, 'current', null, waits);
+    if (!onRoute.has(column.id)) return step(column, 'skipped', null, waits);
+    if (place === 'done') return step(column, 'done', finishedAt.get(column.id) ?? null, waits);
+    if (place === 'working' && current && column.position < current.position) return step(column, 'done', finishedAt.get(column.id) ?? null, waits);
+    return step(column, 'ahead', null, waits);
   });
 }
 
 /** A planned task's steps: on its route or skipped, none reached yet. */
-export function plannedRouteSteps(columns: readonly StepColumn[], route: RouteFields): WorkflowRouteStep[] {
+export function plannedRouteSteps(columns: readonly StepColumn[], route: RouteFields, waits?: RouteStepWaits): WorkflowRouteStep[] {
   const onRoute = new Set(routeColumns(columns, route).map((column) => column.id));
-  return routeCandidates(columns).map((column) => step(column, onRoute.has(column.id) ? 'ahead' : 'skipped', null));
+  return routeCandidates(columns).map((column) => step(column, onRoute.has(column.id) ? 'ahead' : 'skipped', null, waits));
 }
 
 /**

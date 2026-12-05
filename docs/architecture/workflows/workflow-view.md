@@ -27,7 +27,7 @@ src/renderer/components/workflows/
   WorkflowCanvasCard.tsx   # the board's card body under the workflow strip, as tall as its content
   canvas-card-heights.ts   # each card's measured height for the layout; an estimate until measured
   canvas-arrange.ts        # what Auto layout moved, so those cards slide and their links hide meanwhile
-  WorkflowInspector.tsx    # run order, a task's plan approval, route rail, links, Add blocker, footer (canvas and task detail)
+  WorkflowInspector.tsx    # run order, a task's plan approval, route rail with Run and Wait, links, Add blocker, footer (canvas and task detail)
   WorkflowCardMenu.tsx     # the board's TaskContextMenu with Open on board
   TaskWorkflowPanel.tsx    # task detail's workflow panel: the inspector for the task's own workflow
   WorkflowPicker.tsx       # the header's picker, and the workflow state chip
@@ -55,9 +55,31 @@ src/renderer/utils/
 - **One store** (`workflow-store.ts`): the project's summaries (each carries `boardTasks`, every
   card's waiting-for, the next route column of a stopped card and whether it has links), other projects' summaries for cards on this board, the
   selected workflow's detail, task panels' watched details, and the links overlay. Edits address a
-  workflow by home project and id (`setRouteIn`, `setLinkIn`, `removeTaskIn`), so task detail acts
-  on the task's own workflow whatever the view shows. A reload keeps unchanged objects
+  workflow by home project and id (`setRouteIn`, `setWaitIn`, `setLinkIn`, `removeTaskIn`), so task
+  detail acts on the task's own workflow whatever the view shows. A reload keeps unchanged objects
   (`shareUnchanged`, `shareSummaries`), so a move re-renders only the cards it changed.
+- **The inspector's route has a Run column and a Wait column** (#1333). A header row under the
+  Route heading labels them "Run" and "Wait", each with an `InfoTip` ("Off skips this column." and
+  "When its agent is done, the card waits for you."). Each route step row has its Run switch and,
+  24px to its right, a Wait checkbox (`workflow-route-wait-<swimlaneId>`, with `data-wait` set to
+  `asked`, `board` or `none`). The To Do and Done rows have no checkbox: a card waits in To Do
+  until it starts, and Done ends it. The checkbox reads `WorkflowRouteStep.wait`
+  (`'asked' | 'board' | null`), which `routeSteps` and `plannedRouteSteps`
+  (`src/shared/workflow-route.ts`) fill only when they are given waits; the board card and the
+  Monitor pass none, so it is null there. A Board Wait shows checked and disabled with the tip
+  "Only a person moves a card out of {column}.", a skipped step shows a disabled checkbox with
+  "Turn on Run for {column} to wait there.", and a step the task has reached is locked with the
+  route's existing reason. The checkbox takes its own click, so it never flips the row's Run
+  switch. A toggle sends the task's complete list of Asked Waits through `setWait(key, ids)` (the
+  selected workflow) or `setWaitIn(homeProjectId, workflowId, key, ids)` (task detail), never a
+  Board Wait, to `workflow:setWait`. Main refuses it while the workflow agent works
+  (`requireWorkflowAgentIdle`), and `setViewWait` (`workflow-view-service.ts`) edits the plan of
+  a workflow not started or goes through `setTaskWaitsByIds` for a started one. A refusal shows the
+  toast "Couldn't change where the task waits". Turning Run off clears that step's Wait, since a
+  route change keeps only the waits still on the route. A step name the row cuts short has a
+  Tooltip with the full name. When the workflow spans boards, the board name (a Folder icon,
+  `workflow-route-board`) sits on a line above the task's title in the inspector header, and above
+  the workflow row in task detail's Workflow panel; it used to be a chip on the Route heading.
 - **The lock on the board** is main's own predicate (`src/shared/workflow-lock.ts`), asked by the
   drop and by `moveTask` before the card moves, so a refused card never slides and snaps back.
   A card only its workflow moves (`isLockedOnBoard`) is held to its column for the whole drag

@@ -54,6 +54,11 @@ const TASK_PLAN_APPROVAL_SHAPE = {
   ),
 };
 
+/** The `wait` field's description on every tool that takes it (#1333), word for word as signed off. */
+const WAIT_DESCRIPTION = 'Columns on this task\'s board where the card stops for the user once that column\'s agent is done. '
+  + 'Set one only when the user asked to approve, review or move the card there, or the project\'s instructions say a person moves cards out of it. '
+  + 'Never ask the user, and never decide from a column\'s name. Columns that only a person moves cards out of always wait; leave them out.';
+
 const PLANNED_TASK_SCHEMA = z.object({
   key: z.string().max(60).describe('A short key for this task, unique in the plan, used by links ("api", "ui").'),
   title: z.string().max(300).describe('The task\'s title.'),
@@ -63,6 +68,7 @@ const PLANNED_TASK_SCHEMA = z.object({
   routeStart: z.string().optional().describe(`The first column it visits. ${COLUMN_NAME_DESCRIPTION} Omit to start in the first column after To Do.`),
   routeLast: z.string().optional().describe(`The last column it visits before Done. ${COLUMN_NAME_DESCRIPTION} Omit to visit through the column before Done. A Move to column automation that names a column past it moves the task to the next column on its route instead, which is Done from this column.`),
   skip: z.array(z.string()).optional().describe('Columns inside its route it skips, such as one that only plans the work, for a small, well-understood task. Never skip a column the user\'s process depends on without asking.'),
+  wait: z.array(z.string()).optional().describe(`${WAIT_DESCRIPTION} Omit for none.`),
   labels: z.array(LABEL_ENTRY_SCHEMA).optional().describe(`The task's labels. ${LABEL_ENTRY_GUIDE}`),
   priority: PRIORITY_SCHEMA.optional().describe(`The task's priority. ${PRIORITY_GUIDE} A task on another project's board takes that board's scale.`),
   ...RUN_SETTINGS_SHAPE,
@@ -93,7 +99,7 @@ export function registerWorkflowTools(
   server.registerTool(
     'kangentic_get_workflow',
     {
-      description: 'Read one workflow: its state, its revision (pass it back to kangentic_save_workflow), and each task with its column, its board when that is another project\'s, route, what it waits for, its plan approval and where that comes from, and, before Start, any settings that are not the default (project, base branch, worktree, profile, agent override or planApproval) in kangentic_save_workflow\'s own names.',
+      description: 'Read one workflow: its state, its revision (pass it back to kangentic_save_workflow), and each task with its column, its board when that is another project\'s, route, where it waits for the user (its own wait list, and the columns that always wait), what it waits for, its plan approval and where that comes from, and, before Start, any settings that are not the default (project, base branch, worktree, profile, agent override or planApproval) in kangentic_save_workflow\'s own names.',
       inputSchema: z.object({
         workflow: z.string().describe(WORKFLOW_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
@@ -184,6 +190,7 @@ export function registerWorkflowTools(
         routeStart: z.string().optional().describe(COLUMN_NAME_DESCRIPTION),
         routeLast: z.string().optional().describe(COLUMN_NAME_DESCRIPTION),
         skip: z.array(z.string()).optional().describe('Columns inside its route it skips.'),
+        wait: z.array(z.string()).optional().describe(`${WAIT_DESCRIPTION} Omit for none.`),
         waitsFor: z.array(z.union([
           z.string(),
           z.object({ task: z.string().describe('Its number or id.'), project: z.string().optional().describe(TASK_PROJECT_DESCRIPTION) }),
@@ -194,11 +201,11 @@ export function registerWorkflowTools(
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ workflow, title, description, taskProject, routeStart, routeLast, skip, waitsFor, project, ...runSettings }) => withProject(resolver, project, (ctx) => callHandler(
+    async ({ workflow, title, description, taskProject, routeStart, routeLast, skip, wait, waitsFor, project, ...runSettings }) => withProject(resolver, project, (ctx) => callHandler(
       'add_workflow_task',
       {
         workflow, title, description: description ?? null, taskProject: taskProject ?? null, routeStart: routeStart ?? null,
-        routeLast: routeLast ?? null, skip: skip ?? null, waitsFor: waitsFor ?? null,
+        routeLast: routeLast ?? null, skip: skip ?? null, wait: wait ?? null, waitsFor: waitsFor ?? null,
         // The run settings as given; an absent one stays absent, which the handler reads as its default.
         ...runSettings,
       },
@@ -249,7 +256,7 @@ export function registerWorkflowTools(
   server.registerTool(
     'kangentic_set_task_route',
     {
-      description: 'Change which columns a task in a started workflow visits. A task in To Do can take any route; one that has started can only change the columns after the one it is in. Pass only what changes.',
+      description: 'Change which columns a task in a started workflow visits, and where it waits for the user. A task in To Do can take any route; one that has started can only change the columns after the one it is in. Pass only what changes.',
       inputSchema: z.object({
         workflow: z.string().describe(WORKFLOW_DESCRIPTION),
         task: z.string().describe(TASK_SELECTOR_DESCRIPTION),
@@ -257,15 +264,17 @@ export function registerWorkflowTools(
         routeStart: z.string().nullable().optional().describe(`${COLUMN_NAME_DESCRIPTION} null for the first column after To Do.`),
         routeLast: z.string().nullable().optional().describe(`${COLUMN_NAME_DESCRIPTION} null for the column before Done.`),
         skip: z.array(z.string()).optional().describe('The complete list of columns to skip; an empty list skips none.'),
+        wait: z.array(z.string()).optional().describe(`${WAIT_DESCRIPTION} The complete list; an empty list clears every wait you set, and leaving it out keeps them. Only columns the task has not reached can change.`),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ workflow, task, taskProject, routeStart, routeLast, skip, project }) => withProject(resolver, project, (ctx) => {
+    async ({ workflow, task, taskProject, routeStart, routeLast, skip, wait, project }) => withProject(resolver, project, (ctx) => {
       const params: Record<string, unknown> = { workflow, task, taskProject: taskProject ?? null };
       if (routeStart !== undefined) params.routeStart = routeStart;
       if (routeLast !== undefined) params.routeLast = routeLast;
       if (skip !== undefined) params.skip = skip;
+      if (wait !== undefined) params.wait = wait;
       return callHandler('set_task_route', params, ctx, 'Failed to set the route');
     }),
   );

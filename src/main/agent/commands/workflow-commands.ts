@@ -8,7 +8,7 @@ import { TaskRepository } from '../../db/repositories/task-repository';
 import { requireWorkflowRuntimeContext } from '../../workflows/workflow-runtime';
 import { requestWorkflowAgentProjectAccess } from '../../workflows/workflow-agent';
 import { agentPathsOf } from '../../remote/host-paths';
-import { boardTaskLabel, describePlanApprovalForReply, describeState, formatWorkflow, listOf } from '../../workflows/workflow-format';
+import { boardTaskLabel, describePlanApprovalForReply, describeState, describeWaitsForReply, formatWorkflow, listOf } from '../../workflows/workflow-format';
 import { mcpCommandReporter } from '../mcp-http/tool-reporting';
 import {
   WorkflowRequestError,
@@ -35,6 +35,7 @@ import {
   type PlannedTaskInput,
   type ReleasedWorkflowTask,
   type WorkflowRemoval,
+  type WorkflowTaskView,
 } from '../../workflows/workflow-service';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { LABELS_NOT_A_LIST, priorityScaleError, priorityScaleOf, splitLabelEntries } from './label-and-priority';
@@ -62,6 +63,19 @@ function reportWorkflowCommandFailure(command: string, error: unknown): CommandR
   mcpCommandReporter.report(error, { tags: { command } });
   const message = error instanceof Error ? error.message : String(error);
   return { success: false, error: `The workflow could not be changed: ${message}` };
+}
+
+/**
+ * The columns an agent listed in a task's wait that always wait anyway (Board
+ * Waits), matched by `key` as the save names them, or by task id.
+ */
+function listedBoardWaits(views: readonly WorkflowTaskView[], listed: ReadonlyArray<{ key: string; wait: readonly string[] }>): string[] {
+  return listed.flatMap((entry) => {
+    const view = views.find((candidate) => candidate.key === entry.key || candidate.taskId === entry.key);
+    if (!view) return [];
+    const wanted = new Set(entry.wait.map((name) => name.trim().toLowerCase()));
+    return view.boardWait.filter((column) => wanted.has(column.trim().toLowerCase()));
+  });
 }
 
 /**
@@ -316,6 +330,7 @@ function plannedTasksParam(
       routeStart: plannedText(record, 'routeStart', label),
       routeLast: plannedText(record, 'routeLast', label),
       skip: plannedTextList(record, 'skip', label),
+      wait: plannedTextList(record, 'wait', label),
       labels: labels?.names ?? null,
       priority: typeof priority === 'number' ? priority : null,
       ...runSettingsParams(record, label),
@@ -377,10 +392,15 @@ export const handleSaveWorkflow: CommandHandler = async (params, context) => {
     const linkCount = saved.draft?.links.length ?? 0;
     // Which tasks will stop for a person after planning, said here because the
     // agent that saves usually reports to the user who starts.
-    const planApproval = clauseAfterWrite('save_workflow', () => describePlanApprovalForReply(readWorkflow(runtime, context.projectId, saved.id)));
+    // Then every Wait and where it came from, and a column the agent listed that always waits anyway.
+    const clauses = clauseAfterWrite('save_workflow', () => {
+      const savedView = readWorkflow(runtime, context.projectId, saved.id);
+      const listed = listedBoardWaits(savedView.tasks, tasks.map((task) => ({ key: task.key.trim(), wait: task.wait ?? [] })));
+      return [describePlanApprovalForReply(savedView), describeWaitsForReply(savedView.tasks, true, listed)].filter(Boolean).join(' ');
+    });
     return {
       success: true,
-      message: `Saved: ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'}, ${linkCount} ${linkCount === 1 ? 'link' : 'links'}. "${saved.title}" (id ${saved.id}) is at revision ${saved.revision}.${planApproval ? ` ${planApproval}` : ''} The user starts the workflow when they are ready.`,
+      message: `Saved: ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'}, ${linkCount} ${linkCount === 1 ? 'link' : 'links'}. "${saved.title}" (id ${saved.id}) is at revision ${saved.revision}.${clauses ? ` ${clauses}` : ''} The user starts the workflow when they are ready.`,
       data: { id: saved.id, revision: saved.revision },
     };
   } catch (error) {
@@ -403,7 +423,7 @@ export const handleStartWorkflow: CommandHandler = async (params, context) => {
     const finishedClause = finishedLabels.length > 0 ? ` Already in Done, counted as finished: ${listOf(finishedLabels)}.` : '';
     // Start is where a Manual plan column becomes a card that stops for a
     // person, so the reply names those tasks rather than leave it to a read.
-    const planApproval = clauseAfterWrite('start_workflow', () => describePlanApprovalForReply(view));
+    const planApproval = clauseAfterWrite('start_workflow', () => [describePlanApprovalForReply(view), describeWaitsForReply(view.tasks, false)].filter(Boolean).join(' '));
     return {
       success: true,
       message: `Started "${result.workflow.title}": ${total} ${total === 1 ? 'task' : 'tasks'}, ${result.linkCount} ${result.linkCount === 1 ? 'link' : 'links'}. Tasks with nothing to wait for start as agent slots allow.${finishedClause}${superseded}${planApproval ? ` ${planApproval}` : ''}`,
@@ -486,6 +506,7 @@ export const handleAddWorkflowTask: CommandHandler = async (params, context) => 
       routeStart: stringParam(params, 'routeStart'),
       routeLast: stringParam(params, 'routeLast'),
       skip: stringListParam(params, 'skip'),
+      wait: stringListParam(params, 'wait'),
       waitsFor: waitsForParam(params),
       ...runSettingsParams(params, label),
       planApproval: planApprovalParam(params, label),
@@ -500,7 +521,10 @@ export const handleAddWorkflowTask: CommandHandler = async (params, context) => 
     // way kangentic_get_workflow does, so the two never disagree.
     const planApproval = clauseAfterWrite('add_workflow_task', () => {
       const addedTask = readWorkflow(runtime, context.projectId, workflow.id).tasks.find((task) => task.taskId === created.id);
-      return addedTask?.planApproval ? ` ${taskPlanApprovalSentence(addedTask.planApproval)}` : '';
+      if (!addedTask) return '';
+      const listed = listedBoardWaits([addedTask], [{ key: addedTask.key, wait: input.wait ?? [] }]);
+      const waits = describeWaitsForReply([addedTask], false, listed);
+      return `${addedTask.planApproval ? ` ${taskPlanApprovalSentence(addedTask.planApproval)}` : ''}${waits ? ` ${waits}` : ''}`;
     });
     return {
       success: true,
@@ -561,10 +585,17 @@ export const handleSetTaskRoute: CommandHandler = (params, context) => {
       routeStart: has('routeStart') ? stringParam(params, 'routeStart') : undefined,
       routeLast: has('routeLast') ? stringParam(params, 'routeLast') : undefined,
       skip: has('skip') ? stringListParam(params, 'skip') ?? [] : undefined,
+      wait: has('wait') ? stringListParam(params, 'wait') ?? [] : undefined,
     });
     const view = readWorkflow(requireWorkflowRuntimeContext(), context.projectId, workflow.id);
-    const route = view.tasks.find((task) => task.taskId === updated.id)?.route ?? [];
-    return { success: true, message: `#${updated.display_id}'s route is now ${route.length > 0 ? route.join(' > ') : 'straight to Done'}.` };
+    const task = view.tasks.find((candidate) => candidate.taskId === updated.id);
+    const route = task?.route ?? [];
+    const listedWait = has('wait') ? stringListParam(params, 'wait') ?? [] : [];
+    const waits = task ? describeWaitsForReply([task], false, listedBoardWaits([task], [{ key: task.key, wait: listedWait }])) : '';
+    return {
+      success: true,
+      message: `#${updated.display_id}'s route is now ${route.length > 0 ? route.join(' > ') : 'straight to Done'}.${waits ? ` ${waits}` : ''}`,
+    };
   } catch (error) {
     return reportWorkflowCommandFailure('set_task_route', error);
   }

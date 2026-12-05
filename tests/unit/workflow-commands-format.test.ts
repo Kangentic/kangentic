@@ -31,7 +31,9 @@ vi.mock('../../src/main/ipc/send-to-renderer', () => ({ sendToRenderer: vi.fn() 
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
 const service = await import('../../src/main/workflows/workflow-service');
-const { formatWorkflow, describePlanApprovalForReply, listOf, boardTaskLabel } = await import('../../src/main/workflows/workflow-format');
+const { formatWorkflow, describePlanApprovalForReply, describeWaitsForReply, listOf, boardTaskLabel } = await import('../../src/main/workflows/workflow-format');
+const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
+const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
 
 import { openTestDatabase } from './helpers/test-database';
 import { planAcrossBoards, taskTitled } from './helpers/workflow-plans';
@@ -240,6 +242,34 @@ describe('formatWorkflow: which board a task is on', () => {
       // A task on the home board has no project to keep.
       expect(lineOf(text, 'Budgets API')).not.toContain('project "');
       expect(lineOf(text, 'Budgets UI')).not.toContain('project "');
+    });
+
+    // #1333: a task's Waits, each with where it came from, and an Asked Wait
+    // printed as the wait list save_workflow takes, so a read and save back keeps it.
+    it('names each Wait with its source, and prints the Asked Waits as a wait list save_workflow takes back', () => {
+      const homeDb = harness.dbs.get('home') as Database.Database;
+      const reviewLane = new SwimlaneRepository(homeDb).list().find((lane) => lane.name === 'Code Review')!;
+      new AutomationRepository(homeDb).replaceForColumn(reviewLane.id, [{
+        name: 'Back', type: 'move_to_column', trigger: 'turn_end', enabled: true,
+        config: { targetColumn: 'Executing' }, final_line: 'Verdict: Blocked',
+      }]);
+      const workflow = service.createWorkflow('home', {});
+      service.savePlan(context, 'home', workflow.id, { tasks: [{ key: 'api', title: 'Budgets API', wait: ['Testing'] }], links: [] });
+      const view = service.readWorkflow(context, 'home', workflow.id);
+
+      const line = lineOf(formatWorkflow(view), 'Budgets API');
+      expect(line).toContain('Waits for the user in: Code Review (only a person moves a card out of it), Testing (asked).');
+      expect(line).toContain('wait ["Testing"]');
+      expect(describeWaitsForReply(view.tasks, true, ['Code Review'])).toBe(
+        'Waits: [api] in Code Review (only a person moves a card out of it). [api] in Testing (asked). Code Review always waits: only a person moves a card out of it.',
+      );
+    });
+
+    it('says nothing about Wait when no column waits', () => {
+      const workflow = planAcrossBoards(service, context);
+      const view = service.readWorkflow(context, 'home', workflow.id);
+      expect(formatWorkflow(view)).not.toContain('Waits for the user');
+      expect(describeWaitsForReply(view.tasks, true)).toBe('');
     });
 
     it('keeps the planned task\'s board when the plan is read and sent back: the printed project is one save_workflow takes', () => {

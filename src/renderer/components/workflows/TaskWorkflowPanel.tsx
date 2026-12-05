@@ -99,6 +99,7 @@ export function TaskWorkflowPanel({ task, taskProjectId, onClose }: TaskWorkflow
         onOpenTask={openLinked}
         onRequestRemove={() => setRemoving(true)}
         onSetRoute={(key, columns) => { void useWorkflowStore.getState().setRouteIn(homeProjectId, workflowId, key, columns); }}
+        onSetWait={(key, columns) => { void useWorkflowStore.getState().setWaitIn(homeProjectId, workflowId, key, columns); }}
         onSetLink={(blockerKey, blockedKey, linked) => { void useWorkflowStore.getState().setLinkIn(homeProjectId, workflowId, blockerKey, blockedKey, linked); }}
         onSetTaskPlanApproval={(key, planApproval) => { void useWorkflowStore.getState().setTaskPlanApprovalIn(homeProjectId, workflowId, key, planApproval); }}
         onRefuse={(message) => useToastStore.getState().addToast({ title: t`Route step refused`, message, variant: 'warning' })}

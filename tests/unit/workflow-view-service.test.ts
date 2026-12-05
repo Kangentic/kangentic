@@ -26,6 +26,7 @@ const { TaskRepository } = await import('../../src/main/db/repositories/task-rep
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { WorkflowRepository } = await import('../../src/main/db/repositories/workflow-repository');
 const { AutomationRunRepository } = await import('../../src/main/db/repositories/automation-run-repository');
+const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
 const service = await import('../../src/main/workflows/workflow-service');
 const view = await import('../../src/main/workflows/workflow-view-service');
 const lock = await import('../../src/main/workflows/workflow-lock-check');
@@ -197,6 +198,78 @@ describe('the Workflows view operations', () => {
     expect(() => view.setViewRoute(context, 'home', workflow.id, key, [])).toThrow(/at least one column/);
   });
 
+  // #1333: the inspector's Wait checkbox.
+  describe('a planned task\'s Waits', () => {
+    const waitOf = (workflowId: string) => view.readWorkflowDetail(context, 'home', workflowId).tasks[0].steps
+      .map((step) => [step.name, step.wait]);
+
+    it('stores the Asked Waits the checkboxes send and draws each step\'s Wait', () => {
+      const workflow = service.createWorkflow('home', {});
+      const key = view.addViewTask(context, 'home', workflow.id, { title: 'Budgets API' });
+
+      view.setViewWait(context, 'home', workflow.id, key, [laneId('home', 'Code Review')]);
+
+      expect(new WorkflowRepository(homeDb()).getById(workflow.id)!.draft!.tasks[0].wait_swimlane_ids).toEqual([laneId('home', 'Code Review')]);
+      expect(waitOf(workflow.id)).toEqual([
+        ['Planning', null], ['Executing', null], ['Code Review', 'asked'], ['Testing', null], ['Merge', null],
+      ]);
+    });
+
+    it('drops a Wait when Run turns its column off', () => {
+      const workflow = service.createWorkflow('home', {});
+      const key = view.addViewTask(context, 'home', workflow.id, { title: 'Budgets API' });
+      view.setViewWait(context, 'home', workflow.id, key, [laneId('home', 'Testing')]);
+
+      view.setViewRoute(context, 'home', workflow.id, key, [laneId('home', 'Executing'), laneId('home', 'Code Review')]);
+
+      expect(new WorkflowRepository(homeDb()).getById(workflow.id)!.draft!.tasks[0].wait_swimlane_ids).toEqual([]);
+    });
+
+    it('refuses a Wait on a skipped column, writing nothing', () => {
+      const workflow = service.createWorkflow('home', {});
+      const key = view.addViewTask(context, 'home', workflow.id, { title: 'Budgets API' });
+      view.setViewRoute(context, 'home', workflow.id, key, [laneId('home', 'Executing'), laneId('home', 'Code Review')]);
+
+      expect(() => view.setViewWait(context, 'home', workflow.id, key, [laneId('home', 'Testing')])).toThrow(/is not on "Budgets API"'s route/);
+      expect(new WorkflowRepository(homeDb()).getById(workflow.id)!.draft!.tasks[0].wait_swimlane_ids).toEqual([]);
+    });
+
+    it('refuses the To Do column, the Done column and an unknown id on a planned task, writing nothing', () => {
+      const workflow = service.createWorkflow('home', {});
+      const key = view.addViewTask(context, 'home', workflow.id, { title: 'Budgets API' });
+
+      for (const id of [laneId('home', 'To Do'), laneId('home', 'Done'), 'no-such-column']) {
+        expect(() => view.setViewWait(context, 'home', workflow.id, key, [id])).toThrow(/Only a column between To Do and Done can be in wait\./);
+      }
+      expect(new WorkflowRepository(homeDb()).getById(workflow.id)!.draft!.tasks[0].wait_swimlane_ids).toEqual([]);
+    });
+
+    it('refuses a non-array and a non-string entry on a planned task, keeping its stored Waits', () => {
+      const workflow = service.createWorkflow('home', {});
+      const key = view.addViewTask(context, 'home', workflow.id, { title: 'Budgets API' });
+      view.setViewWait(context, 'home', workflow.id, key, [laneId('home', 'Testing')]);
+
+      expect(() => view.setViewWait(context, 'home', workflow.id, key, undefined as never)).toThrow(/list of column ids/);
+      expect(() => view.setViewWait(context, 'home', workflow.id, key, [1] as never)).toThrow(/list of column ids/);
+
+      expect(new WorkflowRepository(homeDb()).getById(workflow.id)!.draft!.tasks[0].wait_swimlane_ids).toEqual([laneId('home', 'Testing')]);
+    });
+
+    it('draws a Board Wait from the column\'s own send-back row, and never stores it', () => {
+      new AutomationRepository(homeDb()).replaceForColumn(laneId('home', 'Code Review'), [{
+        name: 'Back', type: 'move_to_column', trigger: 'turn_end', enabled: true,
+        config: { targetColumn: 'Executing' }, final_line: 'Verdict: Blocked',
+      }]);
+      const workflow = service.createWorkflow('home', {});
+      const key = view.addViewTask(context, 'home', workflow.id, { title: 'Budgets API' });
+
+      view.setViewWait(context, 'home', workflow.id, key, [laneId('home', 'Code Review')]);
+
+      expect(new WorkflowRepository(homeDb()).getById(workflow.id)!.draft!.tasks[0].wait_swimlane_ids).toEqual([]);
+      expect(waitOf(workflow.id)).toContainEqual(['Code Review', 'board']);
+    });
+  });
+
   it('links planned tasks, refuses a loop or a self-link, and unlinks', () => {
     const workflow = service.createWorkflow('home', {});
     const api = view.addViewTask(context, 'home', workflow.id, { title: 'API' });
@@ -366,6 +439,18 @@ describe('the Workflows view operations', () => {
       expect(detail.tasks.map((task) => task.key).sort()).toEqual([api.id, ui.id, docs.id].sort());
       expect(detail.tasks.every((task) => task.place === 'todo' && task.task?.id === task.key)).toBe(true);
       expect(detail.links).toEqual([{ blockerKey: api.id, blockedKey: ui.id }]);
+    });
+
+    it('sets a started task\'s Wait ahead, and refuses one at the column it has reached', async () => {
+      const { workflow, api } = await started();
+      const tasks = new TaskRepository(homeDb());
+
+      view.setViewWait(context, 'home', workflow.id, api.id, [laneId('home', 'Code Review')]);
+      expect(tasks.getById(api.id)!.wait_swimlane_ids).toEqual([laneId('home', 'Code Review')]);
+
+      tasks.move({ taskId: api.id, targetSwimlaneId: laneId('home', 'Code Review'), targetPosition: 0 }, { origin: 'workflow' });
+      expect(() => view.setViewWait(context, 'home', workflow.id, api.id, [])).toThrow(/has reached Code Review/);
+      expect(tasks.getById(api.id)!.wait_swimlane_ids).toEqual([laneId('home', 'Code Review')]);
     });
 
     it('counts what waits and what is ready for the picker', async () => {
@@ -658,6 +743,44 @@ describe('the Workflows view operations', () => {
       const after = new TaskRepository(homeDb()).getById(ui.id)!;
       expect(after.workflow_id).toBeNull();
       expect(view.readWorkflowDetail(context, 'home', workflow.id).links).toEqual([]);
+    });
+
+    // #1333: the Wait checkbox's refusals on the id path, for a started task.
+    describe('a started task\'s Wait refusals', () => {
+      const storedWaits = (taskId: string) => new TaskRepository(homeDb()).getById(taskId)!.wait_swimlane_ids;
+
+      it('stores an Asked Wait on a route column (control for the refusals below)', async () => {
+        const { workflow, api } = await started();
+        view.setViewWait(context, 'home', workflow.id, api.id, [laneId('home', 'Testing')]);
+        expect(storedWaits(api.id)).toEqual([laneId('home', 'Testing')]);
+      });
+
+      it('refuses the To Do column, the Done column and an unknown id, storing nothing', async () => {
+        const { workflow, api } = await started();
+        for (const id of [laneId('home', 'To Do'), laneId('home', 'Done'), 'no-such-column']) {
+          expect(() => view.setViewWait(context, 'home', workflow.id, api.id, [id])).toThrow(/Only a column between To Do and Done can be in wait\./);
+        }
+        expect(storedWaits(api.id)).toEqual([]);
+      });
+
+      it('refuses a Wait for a task in Done, storing nothing', async () => {
+        const { workflow, api } = await started();
+        new TaskRepository(homeDb()).move({ taskId: api.id, targetSwimlaneId: laneId('home', 'Done'), targetPosition: 0 }, { origin: 'workflow' });
+
+        expect(() => view.setViewWait(context, 'home', workflow.id, api.id, [laneId('home', 'Testing')]))
+          .toThrow(/is done and stays with its workflow\./);
+        expect(storedWaits(api.id)).toEqual([]);
+      });
+
+      it('refuses a malformed payload and leaves the stored Waits unchanged', async () => {
+        const { workflow, api } = await started();
+        view.setViewWait(context, 'home', workflow.id, api.id, [laneId('home', 'Testing')]);
+
+        expect(() => view.setViewWait(context, 'home', workflow.id, api.id, undefined as never)).toThrow(/list of column ids/);
+        expect(() => view.setViewWait(context, 'home', workflow.id, api.id, [1] as never)).toThrow(/list of column ids/);
+
+        expect(storedWaits(api.id)).toEqual([laneId('home', 'Testing')]);
+      });
     });
 
     describe('setting a started task\'s plan approval from the view', () => {

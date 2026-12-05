@@ -16,6 +16,7 @@ import { Tooltip } from '../Tooltip';
 import { tipLabel } from '../../utils/tooltip';
 import { OverlayPopover } from '../OverlayPopover';
 import { ToggleSwitch } from '../settings/shared';
+import { InfoTip } from '../settings/settings-card';
 import { SegmentedControl, type SegmentedControlOption } from '../SegmentedControl';
 import { useTaskCardViewModel } from '../board/task-card-view';
 import { formatActivityReasonText } from '../board/activity-reason-text';
@@ -163,15 +164,85 @@ function EndRow({ end, current, color, icon, name }: {
     >
       {rail}
       <ColumnGlyph column={{ icon, role: end }} size={14} color={color} />
-      <span className="flex-1 min-w-0 truncate text-fg-secondary">{name}</span>
-      <ToggleSwitch
-        checked
-        onChange={() => undefined}
-        disabled
-        disabledReason={end === 'todo' ? t`Every route starts in ${name}` : t`Every route ends in ${name}`}
-        ariaLabel={name}
-      />
+      <Tooltip label={name}>
+        <span className="flex-1 min-w-0 truncate text-fg-secondary">{name}</span>
+      </Tooltip>
+      <span className="flex items-center gap-6">
+        <span className={ROUTE_CELL_CLASS}>
+          <ToggleSwitch
+            checked
+            onChange={() => undefined}
+            disabled
+            disabledReason={end === 'todo' ? t`Every route starts in ${name}` : t`Every route ends in ${name}`}
+            ariaLabel={name}
+          />
+        </span>
+        {/* No Wait here: a card waits in To Do until it starts, and Done ends it. */}
+        <span className={ROUTE_CELL_CLASS} aria-hidden="true" />
+      </span>
     </div>
+  );
+}
+
+/** One of the route's two control columns, Run and Wait, so the header labels sit over their controls. */
+const ROUTE_CELL_CLASS = 'flex w-11 shrink-0 justify-center';
+
+/** The Run and Wait headings over the route's controls, each with its tip. */
+function RouteColumnsHeader() {
+  const { t } = useLingui();
+  const runLabel = t({ message: 'Run', context: 'workflow route column' });
+  const waitLabel = t({ message: 'Wait', context: 'workflow route column' });
+  return (
+    <div className="flex items-center justify-end h-6 px-2 text-xs text-fg-muted" data-testid="workflow-route-columns">
+      <span className="flex items-center gap-6">
+        <span className={`${ROUTE_CELL_CLASS} items-center gap-1`}>
+          {runLabel}
+          <InfoTip label={runLabel} text={t`Off skips this column.`} />
+        </span>
+        <span className={`${ROUTE_CELL_CLASS} items-center gap-1`}>
+          {waitLabel}
+          <InfoTip label={waitLabel} text={t`When its agent is done, the card waits for you.`} />
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A step's Wait checkbox (#1333). It takes its own click, so it never flips
+ * the row's Run switch. A column whose own rows make it a person's gate (a
+ * Board Wait) is checked and locked; a skipped step has nothing to wait in.
+ */
+function WaitCheckbox({ step, refusal, onToggle }: {
+  step: WorkflowRouteStep;
+  refusal: string | null;
+  onToggle: (step: WorkflowRouteStep) => void;
+}) {
+  const { t } = useLingui();
+  const columnName = step.name;
+  const reason = step.wait === 'board'
+    ? translateText(WORKFLOW_REFUSAL_MESSAGES.boardWait(columnName))
+    : step.state === 'skipped'
+      ? translateText(WORKFLOW_REFUSAL_MESSAGES.waitSkipped(columnName))
+      : refusal;
+  const disabled = reason !== null;
+  return (
+    <Tooltip label={reason ?? ''}>
+      {/* The span takes the hover a disabled input does not, and stops the
+          click before the row reads it as a Run toggle. */}
+      <span className={`${ROUTE_CELL_CLASS} items-center h-5`} onClick={(event) => event.stopPropagation()}>
+        <input
+          type="checkbox"
+          checked={step.wait !== null}
+          disabled={disabled}
+          onChange={() => onToggle(step)}
+          aria-label={t`Wait in ${columnName}`}
+          className={`accent-accent ${disabled ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer'}`}
+          data-testid={`workflow-route-wait-${step.swimlaneId}`}
+          data-wait={step.wait ?? 'none'}
+        />
+      </span>
+    </Tooltip>
   );
 }
 
@@ -181,10 +252,11 @@ function EndRow({ end, current, color, icon, name }: {
  * column (a skipped one struck through, with its switch off), the board's Done
  * column. To Do and Done are locked on: every route starts and ends there.
  */
-function RouteRows({ task, held, onToggle, doneColumnColor, ends }: {
+function RouteRows({ task, held, onToggle, onToggleWait, doneColumnColor, ends }: {
   task: WorkflowViewTask;
   held: boolean;
   onToggle: (step: WorkflowRouteStep) => void;
+  onToggleWait: (step: WorkflowRouteStep) => void;
   doneColumnColor: string;
   ends: WorkflowBoardEnds | null;
 }) {
@@ -202,6 +274,7 @@ function RouteRows({ task, held, onToggle, doneColumnColor, ends }: {
   const railFrom = todo ? 0 : firstOn;
   return (
     <div className="-mx-2">
+      <RouteColumnsHeader />
       {todo && (
         <EndRow end="todo" current={isAtToDo(task.place)} color={todo.color ?? 'var(--color-fg-faint)'} icon={todo.icon} name={todo.name} />
       )}
@@ -234,7 +307,9 @@ function RouteRows({ task, held, onToggle, doneColumnColor, ends }: {
               node={<RailNode kind={kind} color={color} />}
             />
             <ColumnGlyph column={{ icon: step.icon, role: null }} size={14} color={on ? color : 'var(--color-fg-disabled)'} />
-            <span className={`flex-1 min-w-0 truncate ${on ? 'text-fg-secondary' : 'text-fg-faint line-through decoration-fg-faint decoration-[1.5px]'}`}>{step.name}</span>
+            <Tooltip label={step.name}>
+              <span className={`flex-1 min-w-0 truncate ${on ? 'text-fg-secondary' : 'text-fg-faint line-through decoration-fg-faint decoration-[1.5px]'}`}>{step.name}</span>
+            </Tooltip>
             {finished && (
               <Tooltip label={formatDateTime(step.finishedAt!)}>
                 <span className="shrink-0 text-xs text-fg-faint whitespace-nowrap">
@@ -242,16 +317,19 @@ function RouteRows({ task, held, onToggle, doneColumnColor, ends }: {
                 </span>
               </Tooltip>
             )}
-            <span onClick={(event) => event.stopPropagation()}>
-              <ToggleSwitch
-                checked={on}
-                onChange={() => onToggle(step)}
-                disabled={!interactive}
-                tip={toggleLabel}
-                disabledReason={refusal ?? undefined}
-                ariaLabel={toggleLabel}
-                testId={`workflow-route-switch-${step.swimlaneId}`}
-              />
+            <span className="flex items-center gap-6">
+              <span className={ROUTE_CELL_CLASS} onClick={(event) => event.stopPropagation()}>
+                <ToggleSwitch
+                  checked={on}
+                  onChange={() => onToggle(step)}
+                  disabled={!interactive}
+                  tip={toggleLabel}
+                  disabledReason={refusal ?? undefined}
+                  ariaLabel={toggleLabel}
+                  testId={`workflow-route-switch-${step.swimlaneId}`}
+                />
+              </span>
+              <WaitCheckbox step={step} refusal={refusal} onToggle={onToggleWait} />
             </span>
           </div>
         );
@@ -529,6 +607,8 @@ export interface WorkflowInspectorProps {
   onOpenTask: (key: string) => void;
   onRequestRemove: (key: string) => void;
   onSetRoute: (key: string, columns: string[]) => void;
+  /** The columns where a task's card waits for the user (its Asked Waits), by swimlane id. */
+  onSetWait: (key: string, columns: string[]) => void;
   onSetLink: (blockerKey: string, blockedKey: string, linked: boolean) => void;
   onRefuse: (message: string) => void;
   /** taskDetail only: the footer's Open workflow. */
@@ -696,6 +776,7 @@ function TaskPanel({
   onOpenTask,
   onRequestRemove,
   onSetRoute,
+  onSetWait,
   onSetLink,
   onRefuse,
   onOpenWorkflow,
@@ -729,44 +810,60 @@ function TaskPanel({
     else onSetRoute(task.key, next.columns);
   };
 
+  // The task's Asked Waits with one flipped. A Board Wait is not stored, so it is never sent.
+  const toggleWait = (step: WorkflowRouteStep) => {
+    const asked = task.steps.filter((candidate) => candidate.wait === 'asked').map((candidate) => candidate.swimlaneId);
+    const next = asked.includes(step.swimlaneId)
+      ? asked.filter((id) => id !== step.swimlaneId)
+      : [...asked, step.swimlaneId];
+    onSetWait(task.key, next);
+  };
+
+  // Which board the route's columns are on, once the workflow spans boards.
+  const boardLine = acrossBoards ? (
+    <Tooltip label={boardName ? t`Columns on the ${boardName} board` : t`Columns on its board`}>
+      <span
+        className="flex items-center gap-1 min-w-0 text-xs text-fg-muted"
+        data-testid="workflow-route-board"
+      >
+        <Folder size={12} className="shrink-0" /><span className="truncate">{boardName}</span>
+      </span>
+    </Tooltip>
+  ) : null;
+
   return (
     <>
       {variant === 'canvas' && (
-        <div className="flex items-center gap-2.5 h-[54px] shrink-0 px-4 border-b border-edge/60" data-testid="workflow-inspector-title">
-          {task.task && <TaskActivityMark task={task.task} size={16} />}
-          <Tooltip label={task.title}>
-            <span className="flex-1 min-w-0 truncate text-base font-semibold text-fg">{task.title}</span>
-          </Tooltip>
-          {task.displayId ? <span className="shrink-0 text-[13px] text-fg-muted tabular-nums">#{task.displayId}</span> : null}
+        <div className={`flex flex-col justify-center gap-0.5 shrink-0 px-4 border-b border-edge/60 ${boardLine ? 'py-2.5' : 'h-[54px]'}`} data-testid="workflow-inspector-title">
+          {boardLine}
+          <div className="flex items-center gap-2.5">
+            {task.task && <TaskActivityMark task={task.task} size={16} />}
+            <Tooltip label={task.title}>
+              <span className="flex-1 min-w-0 truncate text-base font-semibold text-fg">{task.title}</span>
+            </Tooltip>
+            {task.displayId ? <span className="shrink-0 text-[13px] text-fg-muted tabular-nums">#{task.displayId}</span> : null}
+          </div>
         </div>
       )}
       {variant === 'taskDetail' && (
-        <div className="flex items-center gap-2 h-11 shrink-0 px-4 border-b border-edge/60" data-testid="workflow-panel-workflow">
-          <WorkflowIcon size={16} className="shrink-0" style={{ color: workflowColor(detail.workflow.color_slot) }} />
-          <Tooltip label={detail.workflow.title}>
-            <span className="flex-1 min-w-0 truncate text-sm font-semibold text-fg">{detail.workflow.title}</span>
-          </Tooltip>
-          <WorkflowStateChip state={detail.workflow.state} />
+        <div className={`flex flex-col justify-center gap-0.5 shrink-0 px-4 border-b border-edge/60 ${boardLine ? 'py-2' : 'h-11'}`} data-testid="workflow-panel-workflow">
+          {boardLine}
+          <div className="flex items-center gap-2">
+            <WorkflowIcon size={16} className="shrink-0" style={{ color: workflowColor(detail.workflow.color_slot) }} />
+            <Tooltip label={detail.workflow.title}>
+              <span className="flex-1 min-w-0 truncate text-sm font-semibold text-fg">{detail.workflow.title}</span>
+            </Tooltip>
+            <WorkflowStateChip state={detail.workflow.state} />
+          </div>
         </div>
       )}
       <div className="flex-1 min-h-0 overflow-y-auto">
         <TaskPlanApprovalSection task={task} held={held} onSetTaskPlanApproval={onSetTaskPlanApproval} />
         <section className="px-4 py-3.5 border-b border-edge/60">
-          <SectionHeading
-            trailing={acrossBoards ? (
-              <Tooltip label={boardName ? t`Columns on the ${boardName} board` : t`Columns on its board`}>
-                <span
-                  className="ml-auto inline-flex items-center gap-1 text-xs font-medium normal-case tracking-normal text-fg-muted"
-                  data-testid="workflow-route-board"
-                >
-                  <Folder size={12} />{boardName}
-                </span>
-              </Tooltip>
-            ) : undefined}
-          >
+          <SectionHeading>
             <Trans context="workflow section">Route</Trans>
           </SectionHeading>
-          <RouteRows task={task} held={held} onToggle={toggleStep} doneColumnColor={otherBoardDoneColor(detail, task) ?? doneColumnColor} ends={detail.boardEnds[task.projectId] ?? null} />
+          <RouteRows task={task} held={held} onToggle={toggleStep} onToggleWait={toggleWait} doneColumnColor={otherBoardDoneColor(detail, task) ?? doneColumnColor} ends={detail.boardEnds[task.projectId] ?? null} />
         </section>
         <section className={`px-4 py-3.5 ${blocking.length > 0 ? 'border-b border-edge/60' : ''}`}>
           <SectionHeading count={blockedBy.length}><Trans context="workflow section">Blocked by</Trans></SectionHeading>

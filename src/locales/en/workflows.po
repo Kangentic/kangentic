@@ -375,6 +375,10 @@ msgid "Nothing planned yet"
 msgstr "Nothing planned yet"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "Off skips this column."
+msgstr "Off skips this column."
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Open on {otherBoardName}"
 msgstr "Open on {otherBoardName}"
 
@@ -509,6 +513,11 @@ msgid "Route step refused"
 msgstr "Route step refused"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
+msgctxt "workflow route column"
+msgid "Run"
+msgstr "Run"
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Run order"
 msgstr "Run order"
 
@@ -633,6 +642,15 @@ msgstr "To Do"
 msgid "View conversation"
 msgstr "View conversation"
 
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgctxt "workflow route column"
+msgid "Wait"
+msgstr "Wait"
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "Wait in {columnName}"
+msgstr "Wait in {columnName}"
+
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Waiting for a free agent slot..."
 msgstr "Waiting for a free agent slot..."
@@ -640,6 +658,10 @@ msgstr "Waiting for a free agent slot..."
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Waiting for you"
 msgstr "Waiting for you"
+
+#: src/renderer/components/workflows/WorkflowInspector.tsx
+msgid "When its agent is done, the card waits for you."
+msgstr "When its agent is done, the card waits for you."
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 msgid "Workflow"

@@ -14,13 +14,13 @@ import { routeOf } from '../automations/move-target';
 import {
   columnExitRows,
   describeStepRoute,
-  isSendBackOnly,
   stepExitVerdict,
   workflowBlockerConditions,
   workflowStepCondition,
   type StepExitRow,
   type WorkflowBlocker,
 } from './workflow-step-condition';
+import { waitsAt } from './workflow-wait';
 import { workflowOfTask } from './workflow-home';
 import { workflowEngineReporter } from './workflow-report';
 import { needsOwnerQuestion } from '../../shared/workflow-needs-owner';
@@ -406,11 +406,12 @@ export async function runWorkflowStep(
   }
 
   // Read before the check, whose question it decides. The answer below reads
-  // the rows again, so a column added or renamed during the check counts.
-  const sendBackOnly = isSendBackOnly(column, exitRowsForTask(repos, repos.swimlanes.list(), column, task));
+  // the rows again, so a column added or renamed during the check counts. A
+  // person's gate by its rows and the task's own Wait ask the same question.
+  const waits = waitsAt(task, column, exitRowsForTask(repos, repos.swimlanes.list(), column, task));
   const outcome = await checkAutomationConditions(
     deps,
-    ask([{ automationId: WORKFLOW_STEP_CHECK_ID, name: 'Step done', condition: workflowStepCondition(column, route, { sendBackOnly }) }]),
+    ask([{ automationId: WORKFLOW_STEP_CHECK_ID, name: 'Step done', condition: workflowStepCondition(column, route, { waits }) }]),
     { signal: input.signal },
     call,
   );
@@ -441,7 +442,12 @@ export async function runWorkflowStep(
   const columns = checked.met ? repos.swimlanes.list() : [];
   // The column's own exit rows outrank the check's yes: a reply none of them
   // moves forward is not done, whatever the check made of it.
-  const exits = checked.met ? stepExitVerdict(column, exitRowsForTask(repos, columns, column, after.task), agentReply) : null;
+  // The Wait is asked again too (`waitsAt`, the wording's own predicate): one
+  // the user set during the check counts.
+  const exitRows = checked.met ? exitRowsForTask(repos, columns, column, after.task) : [];
+  const exits = checked.met
+    ? stepExitVerdict(column, exitRows, agentReply, { waits: waitsAt(after.task, column, exitRows) })
+    : null;
   const answer = exits && !exits.accepted ? { ...checked, met: false, reason: exits.reason } : checked;
   // The call that gave this answer: a retry's, when the first reply skipped it.
   const answerCallId = answer.callId ?? outcome.callId;

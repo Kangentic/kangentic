@@ -34,6 +34,7 @@ import {
   setViewPlanApproval,
   setViewPositions,
   setViewRoute,
+  setViewWait,
   updatePlannedTask,
 } from '../../workflows/workflow-view-service';
 import {
@@ -137,6 +138,13 @@ export function registerWorkflowHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.WORKFLOW_SET_ROUTE, (_, projectId: string, workflowId: string, key: string, swimlaneIds: string[]) => {
     requireWorkflowAgentIdle(context, workflowId);
     setViewRoute(context, projectId, workflowId, key, Array.isArray(swimlaneIds) ? swimlaneIds : []);
+  });
+
+  ipcMain.handle(IPC.WORKFLOW_SET_WAIT, (_, projectId: string, workflowId: string, key: string, swimlaneIds: string[]) => {
+    requireWorkflowAgentIdle(context, workflowId);
+    // An empty list clears every wait, so only a real list may: a malformed
+    // payload is refused (setViewWait) rather than read as that.
+    setViewWait(context, projectId, workflowId, key, swimlaneIds);
   });
 
   ipcMain.handle(

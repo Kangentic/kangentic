@@ -17,6 +17,7 @@ import { resolveTask } from '../commands/task-resolver';
 import type { InspectedToolName, ToolArgumentNotices } from './tool-call-logging';
 import type { CommandContext } from '../commands';
 import type { PlanApproval } from '../../../shared/types';
+import { PERSON_GATE_LINE } from '../../workflows/workflow-wait';
 import type { ProjectMention } from './project-mention';
 import { LABEL_ENTRY_GUIDE, LABEL_ENTRY_SCHEMA, PRIORITY_GUIDE, PRIORITY_SCHEMA } from './label-priority-schema';
 
@@ -527,7 +528,7 @@ export function registerTaskTools(
   server.registerTool(
     'kangentic_list_columns',
     {
-      description: 'List every column (swimlane) on the Kangentic board, in board order, with names, roles, and task counts. The `(done)` column is included and is where finished work goes - it reports a completed count rather than a live task count, because moving a task there archives it off the board. Never treat the last column in this list as the finish line; read the roles. A column marked `[isolated session]` runs tasks on its own conversation rather than the task\'s main one. A plan-mode column is marked with its plan approval: `[plan approval: Manual]` stops each plan for a person in the task\'s terminal, and `[plan approval: Automatic]` approves it and moves on, where the task\'s agent can approve plans. A column with a description shows it on a `Purpose:` line below: what the column does and which work needs it, so a workflow task\'s route can skip a column its work does not need. Pass `project` to list columns from a different project.',
+      description: 'List every column (swimlane) on the Kangentic board, in board order, with names, roles, and task counts. The `(done)` column is included and is where finished work goes - it reports a completed count rather than a live task count, because moving a task there archives it off the board. Never treat the last column in this list as the finish line; read the roles. A column marked `[isolated session]` runs tasks on its own conversation rather than the task\'s main one. A plan-mode column is marked with its plan approval: `[plan approval: Manual]` stops each plan for a person in the task\'s terminal, and `[plan approval: Automatic]` approves it and moves on, where the task\'s agent can approve plans. A column whose own automations make it a person\'s gate has the line "Only a person moves a card out of it." below: a workflow card always waits for the user there. A column with a description shows it on a `Purpose:` line below: what the column does and which work needs it, so a workflow task\'s route can skip a column its work does not need. Pass `project` to list columns from a different project.',
       inputSchema: z.object({
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
@@ -538,7 +539,7 @@ export function registerTaskTools(
       if (!response.success) {
         return { content: [{ type: 'text' as const, text: `Failed to list columns: ${response.error}` }], isError: true };
       }
-      const columns = response.data as Array<{ name: string; role: string | null; taskCount: number; completedCount?: number; sessionTarget?: 'isolated'; description?: string; planApproval?: PlanApproval }>;
+      const columns = response.data as Array<{ name: string; role: string | null; taskCount: number; completedCount?: number; sessionTarget?: 'isolated'; description?: string; planApproval?: PlanApproval; personGate?: true }>;
       const lines = columns.map((column) => {
         const roleTag = column.role ? ` (${column.role})` : '';
         // The done column breaks the "N task(s)" shape deliberately: its live
@@ -554,7 +555,9 @@ export function registerTaskTools(
         const planTag = column.planApproval === undefined ? '' : PLAN_APPROVAL_TAGS[column.planApproval];
         // The column's purpose, on the line below so the counts stay scannable.
         const purpose = column.description ? `\n  Purpose: ${column.description}` : '';
-        return `- ${column.name}${roleTag}: ${count}${isolationTag}${planTag}${purpose}`;
+        // Its own rows make it a person's gate: a workflow card always waits there.
+        const gate = column.personGate ? `\n  ${PERSON_GATE_LINE}` : '';
+        return `- ${column.name}${roleTag}: ${count}${isolationTag}${planTag}${gate}${purpose}`;
       });
       return { content: [{ type: 'text' as const, text: lines.join('\n') }] };
     }),

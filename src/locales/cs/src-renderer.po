@@ -735,6 +735,10 @@ msgstr "Schválení plánu se nepodařilo změnit"
 msgid "Couldn't change the route"
 msgstr "Trasu se nepodařilo změnit"
 
+#: src/renderer/stores/workflow-store.ts
+msgid "Couldn't change where the task waits"
+msgstr ""
+
 #: src/renderer/stores/accounts-store.ts
 #, fuzzy
 msgid "Couldn't check account"

@@ -77,6 +77,8 @@ interface WorkflowStore {
   removeTask: (key: string) => Promise<boolean>;
   setLink: (blockerKey: string, blockedKey: string, linked: boolean) => Promise<boolean>;
   setRoute: (key: string, swimlaneIds: string[]) => Promise<boolean>;
+  /** The columns where one task's card waits for the user (its Asked Waits) in the selected workflow. */
+  setWait: (key: string, swimlaneIds: string[]) => Promise<boolean>;
   /** Who approves one task's plans in the selected workflow; null follows its plan columns. */
   setTaskPlanApproval: (key: string, planApproval: PlanApproval | null) => Promise<boolean>;
   setPositions: (positions: WorkflowCanvasPosition[] | null) => Promise<boolean>;
@@ -93,6 +95,7 @@ interface WorkflowStore {
   /** `blockedKey` waits for a board task outside the workflow, which joins it where it is. */
   addCardBlockerIn: (homeProjectId: string, workflowId: string, blockedKey: string, card: Pick<WorkflowJoinCandidate, 'projectId' | 'taskId'>) => Promise<boolean>;
   setRouteIn: (homeProjectId: string, workflowId: string, key: string, swimlaneIds: string[]) => Promise<boolean>;
+  setWaitIn: (homeProjectId: string, workflowId: string, key: string, swimlaneIds: string[]) => Promise<boolean>;
   setTaskPlanApprovalIn: (homeProjectId: string, workflowId: string, key: string, planApproval: PlanApproval | null) => Promise<boolean>;
   removeTaskIn: (homeProjectId: string, workflowId: string, key: string) => Promise<boolean>;
   /** Card places for a workflow no longer on the canvas: saved, with nothing drawn. */
@@ -833,6 +836,12 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
       return get().setRouteIn(projectId, selectedWorkflowId, key, swimlaneIds);
     },
 
+    setWait: async (key, swimlaneIds) => {
+      const { projectId, selectedWorkflowId } = get();
+      if (!projectId || !selectedWorkflowId) return false;
+      return get().setWaitIn(projectId, selectedWorkflowId, key, swimlaneIds);
+    },
+
     setTaskPlanApproval: async (key, planApproval) => {
       const { projectId, selectedWorkflowId } = get();
       if (!projectId || !selectedWorkflowId) return false;
@@ -867,6 +876,9 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
 
     setRouteIn: (homeProjectId, workflowId, key, swimlaneIds) =>
       onWorkflow(msg`Couldn't change the route`, () => window.electronAPI.workflows.setRoute(homeProjectId, workflowId, key, swimlaneIds)),
+
+    setWaitIn: (homeProjectId, workflowId, key, swimlaneIds) =>
+      onWorkflow(msg`Couldn't change where the task waits`, () => window.electronAPI.workflows.setWait(homeProjectId, workflowId, key, swimlaneIds)),
 
     setPositionsIn: (homeProjectId, workflowId, positions) =>
       onWorkflow(msg`Couldn't save the layout`, () => window.electronAPI.workflows.setPositions(homeProjectId, workflowId, positions)),

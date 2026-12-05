@@ -136,6 +136,7 @@ Per-column session model (two orthogonal axes; see `src/shared/types.ts` and [Is
 | route_start_swimlane_id | TEXT | | NULL |
 | route_last_swimlane_id | TEXT | | NULL |
 | skipped_swimlane_ids | TEXT | | NULL |
+| wait_swimlane_ids | TEXT | | NULL |
 | canvas_x | REAL | | NULL |
 | canvas_y | REAL | | NULL |
 | plan_approval | TEXT | | NULL |
@@ -151,13 +152,19 @@ Valid permission_mode values: `default`, `plan`, `acceptEdits`, `dontAsk`, `bypa
 `auto`, or NULL when the task pins none. A set value outranks the column's for the task's whole
 life.
 
-The eight workflow columns are NULL on an ordinary task. `workflow_id` names the task's workflow and
+The nine workflow columns are NULL on an ordinary task. `workflow_id` names the task's workflow and
 `workflow_project_id` the project whose database holds it (the task's own project unless the
 workflow put it on another board). The route is `route_start_swimlane_id` (NULL: the first column
 after To Do), `route_last_swimlane_id` (NULL: the column before Done) and `skipped_swimlane_ids` (a
-JSON array, NULL for none), read through `src/shared/workflow-route.ts`. `canvas_x` / `canvas_y`
-are where a hand placed the card on the Workflows canvas. None of them is in `update()`'s column
-list: `setWorkflowMembership`, `setRoute`, `setCanvasPosition` and `setPlanApproval` write them
+JSON array, NULL for none), read through `src/shared/workflow-route.ts`. `wait_swimlane_ids` (a
+JSON array, NULL for none) is the task's Asked Waits (#1333): the route columns where the card
+stops for the user once that column's agent is done, because the user or the project's
+instructions asked for it. A Board Wait, a column whose own rows make it a person's gate, is read
+live from the rows and never stored here (`src/main/workflows/workflow-wait.ts`). A planned task
+carries the same list as `WorkflowDraftTask.wait_swimlane_ids` in the plan JSON. `canvas_x` /
+`canvas_y` are where a hand placed the card on the Workflows canvas. None of them is in `update()`'s
+column list: `setWorkflowMembership`, `setRoute`, `setWaits`, `setCanvasPosition` and
+`setPlanApproval` write them
 without bumping `updated_at`, so a canvas drag never re-indexes the task.
 
 `plan_approval` is a workflow task's own plan approval: `automatic`, `manual`, or NULL. NULL

@@ -43,6 +43,19 @@ export const WORKFLOW_REFUSAL_MESSAGES = {
   /** A route step at or before the column the task is in (finished, current, or skipped on the way). */
   stepReached: (label: string, columnName: string) =>
     withValues(msg({ message: '{label} has reached {columnName}. Only the columns after it can change.' }), { label, columnName }),
+  /** A Wait on a column whose own automations make it a person's gate: always on (a Board Wait). */
+  boardWait: (columnName: string) => withValues(msg({ message: 'Only a person moves a card out of {columnName}.' }), { columnName }),
+  /** A Wait on a column the task's route skips. */
+  waitSkipped: (columnName: string) => withValues(msg({ message: 'Turn on Run for {columnName} to wait there.' }), { columnName }),
+  /** A column named in both a task's skip and wait lists. */
+  waitInSkip: (columnName: string) =>
+    withValues(msg({ message: '{columnName} is in skip, so it cannot also be in wait. Take it out of one list.' }), { columnName }),
+  /** A Wait on the board's To Do or Done column. */
+  waitEnds: (firstName: string, doneName: string) =>
+    withValues(msg({ message: 'Only a column between {firstName} and {doneName} can be in wait.' }), { firstName, doneName }),
+  /** A Wait on a column outside the task's route. */
+  waitOffRoute: (columnName: string, label: string, routeFirst: string, routeLast: string) =>
+    withValues(msg({ message: "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}." }), { columnName, label, routeFirst, routeLast }),
   /** A plan approval change on a task past its last plan column. */
   planPassed: (label: string, columnName: string) =>
     withValues(msg({ message: '{label} has passed {columnName}. Its plan approval can no longer change.' }), { label, columnName }),

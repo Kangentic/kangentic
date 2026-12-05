@@ -1118,6 +1118,13 @@ export interface Task {
   /** Columns inside the route this task skips. Empty for none. */
   skipped_swimlane_ids: string[];
   /**
+   * The task's Asked Waits: route columns where the workflow's step stops the
+   * card for the user once that column's agent is done. Empty for none. A
+   * column whose own rows make it a person's gate always waits and is never
+   * listed here (`isSendBackOnly`).
+   */
+  wait_swimlane_ids: string[];
+  /**
    * Where a hand placed this task's card on the Workflows canvas, or null for
    * the automatic layout. Written without bumping `updated_at`, as
    * `detail_view_state` is, so a card drag never re-indexes the task.
@@ -6972,6 +6979,8 @@ export interface TaskWorkflowMembership {
   route_start_swimlane_id: string | null;
   route_last_swimlane_id: string | null;
   skipped_swimlane_ids: string[];
+  /** Its Asked Waits (`Task.wait_swimlane_ids`). Required, so a rewrite of the membership cannot drop them by leaving them out. */
+  wait_swimlane_ids: string[];
   canvas_x: number | null;
   canvas_y: number | null;
   plan_approval: PlanApproval | null;
@@ -7218,6 +7227,8 @@ export interface WorkflowDraftTask extends WorkflowTaskRunSettings {
   route_start_swimlane_id: string | null;
   route_last_swimlane_id: string | null;
   skipped_swimlane_ids: string[];
+  /** Its Asked Waits, as `Task.wait_swimlane_ids`. */
+  wait_swimlane_ids: string[];
   labels: string[];
   priority: number;
   canvas_x: number | null;
@@ -7408,7 +7419,16 @@ export interface WorkflowRouteStep {
   state: 'done' | 'current' | 'ahead' | 'skipped';
   /** When the task last left this column, for a `done` step. */
   finishedAt: string | null;
+  /**
+   * Whether the card waits for the user here once the column's agent is done:
+   * `board` when the column's own rows make it a person's gate (always on,
+   * locked), `asked` for the task's own Wait, null for neither.
+   */
+  wait: WorkflowStepWait;
 }
+
+/** See `WorkflowRouteStep.wait`. */
+export type WorkflowStepWait = 'asked' | 'board' | null;
 
 /** A board's To Do or Done column: an end of every task's journey on that board. */
 export interface WorkflowColumnEnd {
@@ -10980,6 +11000,8 @@ export interface ElectronAPI {
     addCardBlocker: (projectId: string, workflowId: string, blockedKey: string, cardProjectId: string, cardTaskId: string) => Promise<void>;
     /** The columns of the task's route, by swimlane id; every other column is skipped. */
     setRoute: (projectId: string, workflowId: string, key: string, swimlaneIds: string[]) => Promise<void>;
+    /** The columns where the task's card waits for the user once their agent is done (its Asked Waits), by swimlane id. */
+    setWait: (projectId: string, workflowId: string, key: string, swimlaneIds: string[]) => Promise<void>;
     /** Where hands placed cards; null puts every card back in the automatic layout. */
     setPositions: (projectId: string, workflowId: string, positions: WorkflowCanvasPosition[] | null) => Promise<void>;
     /**

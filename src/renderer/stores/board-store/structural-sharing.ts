@@ -171,6 +171,7 @@ function taskContentsMatch(previous: Task, next: Task): boolean {
 
   return sameStrings(previous.labels ?? [], next.labels ?? [])
     && sameStrings(previous.skipped_swimlane_ids ?? [], next.skipped_swimlane_ids ?? [])
+    && sameStrings(previous.wait_swimlane_ids ?? [], next.wait_swimlane_ids ?? [])
     && sameArtifacts(previous.artifacts ?? [], next.artifacts ?? [])
     && sameIssueLinks(previous.issue_links ?? [], next.issue_links ?? []);
 }

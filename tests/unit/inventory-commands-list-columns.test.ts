@@ -20,10 +20,17 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockTaskRepoList, mockTaskRepoCountArchived, mockSwimlaneRepoList } = vi.hoisted(() => ({
+const { mockTaskRepoList, mockTaskRepoCountArchived, mockSwimlaneRepoList, mockTurnEndRows } = vi.hoisted(() => ({
   mockTaskRepoList: vi.fn(),
   mockTaskRepoCountArchived: vi.fn(),
   mockSwimlaneRepoList: vi.fn(),
+  mockTurnEndRows: vi.fn(),
+}));
+
+vi.mock('../../src/main/db/repositories/automation-repository', () => ({
+  AutomationRepository: class {
+    getForTrigger = mockTurnEndRows;
+  },
 }));
 
 vi.mock('../../src/main/db/repositories/task-repository', () => ({
@@ -69,6 +76,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockTaskRepoList.mockReturnValue([]);
   mockTaskRepoCountArchived.mockReturnValue(0);
+  mockTurnEndRows.mockReturnValue([]);
 });
 
 describe('handleListColumns archived-lane handling', () => {
@@ -246,6 +254,24 @@ describe('handleListColumns session isolation', () => {
     expect(columns.find((column) => column.name === 'Design')?.planApproval).toBe('automatic');
     expect(columns.find((column) => column.name === 'Executing')).not.toHaveProperty('planApproval');
     expect(columns.find((column) => column.name === 'To Do')).not.toHaveProperty('planApproval');
+  });
+
+  // #1333: a column whose own rows only send a task back is a person's gate.
+  // A planner reading the survey must see it, or it routes a card through a
+  // column it then stops in unplanned.
+  it('marks a column whose turn-end rows only send a task back as a person\'s gate', () => {
+    const executing = { id: 'lane-executing', name: 'Executing', role: null, is_archived: false, position: 1, auto_spawn: true };
+    const review = { ...REVIEW_LANE, position: 2, auto_spawn: true };
+    mockSwimlaneRepoList.mockReturnValue([{ ...TODO_LANE, position: 0 }, executing, review, { ...DONE_LANE, position: 3 }]);
+    mockTurnEndRows.mockImplementation((laneId: string) => (laneId === review.id
+      ? [{ id: 'row-back', name: 'Back', type: 'move_to_column', trigger: 'turn_end', enabled: true, config: { targetColumn: 'Executing' }, final_line: 'Verdict: Blocked' }]
+      : []));
+
+    const response = handleListColumns({}, makeContext());
+
+    const columns = response.data as Array<ListedColumn & { personGate?: true }>;
+    expect(columns.find((column) => column.name === 'Code Review')?.personGate).toBe(true);
+    expect(columns.find((column) => column.name === 'Executing')).not.toHaveProperty('personGate');
   });
 
   it('leaves a board with no isolated column byte-for-byte unchanged', () => {

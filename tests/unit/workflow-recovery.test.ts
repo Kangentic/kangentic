@@ -317,6 +317,7 @@ describe('a running workflow task whose turn ends without its step done', () => 
       route_start_swimlane_id: null,
       route_last_swimlane_id: null,
       skipped_swimlane_ids: [],
+      wait_swimlane_ids: [],
       automations_disabled: 0,
     };
     nextLane = nextOnRoute(lanes, hoisted.task as never, workingLane.id)!;

@@ -2500,6 +2500,8 @@ function migrateWorkflows(db: Database.Database): void {
     ['route_start_swimlane_id', 'TEXT'],
     ['route_last_swimlane_id', 'TEXT'],
     ['skipped_swimlane_ids', 'TEXT'],
+    // The task's Asked Waits, a JSON list of column ids; NULL is none.
+    ['wait_swimlane_ids', 'TEXT'],
     ['canvas_x', 'REAL'],
     ['canvas_y', 'REAL'],
     // A workflow task's own plan approval; NULL follows its plan columns.

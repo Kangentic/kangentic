@@ -185,9 +185,9 @@ sources:
 | `backlogAttachment:getDataUrl` | invoke | Get data URL for display |
 | `backlogAttachment:open` | invoke | Open attachment in the system default application. Same answer-or-timeout contract and file-manager fallback as `attachment:open` |
 
-## Workflows (22 channels)
+## Workflows (23 channels)
 
-The Workflows view. Every call names the workflow's home project; a task is addressed by its view key (its draft key before Start, its task id after). The handler routes reads and plan edits (list, supersessions, get, create, add, update and remove a task, link, route, positions) through `src/main/workflows/workflow-view-service.ts`, which shapes the read model and edits a planned workflow by key; every rule a started workflow has is enforced once, in `workflow-service.ts`, which the view service calls and the MCP tools reach directly (start, pause, resume, rename and delete go there straight).
+The Workflows view. Every call names the workflow's home project; a task is addressed by its view key (its draft key before Start, its task id after). The handler routes reads and plan edits (list, supersessions, get, create, add, update and remove a task, link, route, wait, positions) through `src/main/workflows/workflow-view-service.ts`, which shapes the read model and edits a planned workflow by key; every rule a started workflow has is enforced once, in `workflow-service.ts`, which the view service calls and the MCP tools reach directly (start, pause, resume, rename and delete go there straight).
 
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
@@ -208,6 +208,7 @@ The Workflows view. Every call names the workflow's home project; a task is addr
 | `workflow:listJoinCandidates` | invoke | A board's tasks that can join the workflow (not in Done, not archived, in no workflow), for Add blocker |
 | `workflow:addCardBlocker` | invoke | Make a task wait for a board task outside the workflow, which joins it where it is |
 | `workflow:setRoute` | invoke | A task's route, as the column ids it visits |
+| `workflow:setWait` | invoke | A task's Asked Waits, as the complete list of column ids where its card stops for the user (`setWait(projectId, workflowId, key, swimlaneIds)`). Refused while the workflow agent works; a plan not started is edited in place, a started task goes through `setTaskWaitsByIds`, which refuses a column it has reached |
 | `workflow:setPositions` | invoke | Where hands placed cards, or null for the automatic layout; any other payload is refused; changes no plan revision |
 | `workflow:agentOpen` | invoke | The pane shows the workflow agent: an existing session as it is (a paused one stays paused), else a start that resumes its conversation by id, or continues from the saved plan when one is saved (`buildWorkflowAgentContinueMessage`), or sends the first message (`src/main/workflows/workflow-agent.ts`). A workflow with tasks and no agent ever recorded is checked first, before the setting. A start with the Workflow agent setting incomplete spawns nothing and answers `setupNeeded`, and the pane asks for the setting. A workflow with tasks and no agent ever recorded (another session created it over MCP) spawns nothing and answers `startsOnRequest`, and the pane offers Ask for changes |
 | `workflow:agentResume` | invoke | The pane's Resume: start the paused agent again on its own conversation, on the Workflow agent's current model and effort, for a conversation on the chosen agent (`setupNeeded` as for an open). Also the pane's Ask for changes, which starts the agent on a saved plan no agent has seen |

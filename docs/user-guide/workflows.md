@@ -172,10 +172,24 @@ it"), so it puts one on a route only for a task that needs your sign-off there. 
 each route from the columns' descriptions, so a column described as for one kind of work (a design
 column for work someone looks at) stays off the routes of tasks that are not that work.
 
+**Wait.** Any route step can wait for you. In the inspector, each route row has a **Run** switch
+and a **Wait** checkbox. Tick Wait, and once that column's agent is done the card stops there for
+you instead of moving on, with one notice, the same as a column only you move a card out of. The
+column's own automations still decide what they match: a last line a forward row matches still
+moves the card, and one a send-back row matches still sends it back. An agent that ends on
+`No changes needed:` with nothing on its branch still sends the card to Done. A column only you move a card
+out of shows Wait ticked and locked, for every task, because its own rows make it wait; change its
+rows in the column's settings to change that. A skipped step has nothing to wait in, so its
+checkbox is off until you turn Run back on, and turning Run off clears the step's Wait. Once the
+task has reached a step, that step's Wait is locked. To Do and Done have no checkbox. The planning
+agent sets Wait only when you ask it in the chat to approve, review or move the card at a column,
+or when the project's instructions say a person moves cards out of one. It never asks you whether
+a card should wait.
+
 **When a step does not finish.** Nothing an agent writes stops a running workflow's task unless it
 says that only you can settle it: a change from the plan, something you must weigh in on, or a
-decision between options. The one other stop is a column with only send-back rows, where the card
-stops once the agent has finished what it can do alone. The agent says so by ending its reply with a `Needs owner: <the question>` line, which
+decision between options. The one other stop is a Wait (a column with only send-back rows, or a
+step you ticked), where the card stops once the agent has finished what it can do alone. The agent says so by ending its reply with a `Needs owner: <the question>` line, which
 every workflow task is told about. When a turn ends with the step not done:
 
 - **It ends on the Needs owner line.** You get a notice with the question, at once, and nothing is
