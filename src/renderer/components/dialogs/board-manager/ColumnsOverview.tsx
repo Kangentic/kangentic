@@ -17,8 +17,10 @@ import type { SwimlaneRole } from '../../../../shared/types';
  * and nothing is a bare glyph; every cell prints the REAL value, and the
  * emphasis says whether anyone changed it:
  *
- *   - changed on this column: the value in a low-contrast chip
- *   - still what the column came with: the same word, muted, no chip
+ *   - changed on this column, or set by the selected Board Profile: the value
+ *     in a low-contrast chip
+ *   - still what the column came with (or, under a profile, what the column
+ *     itself holds): the same word, muted, no chip
  *   - does not apply here: a muted dash with the reason in its tip
  *
  * The word is always the actual value, never a stand-in. Agent, Model, Effort
@@ -38,7 +40,10 @@ import type { SwimlaneRole } from '../../../../shared/types';
 export interface OverviewValue {
   /** The real value's own wording. Never a stand-in. */
   label: string;
-  /** Someone set this on this column, as opposed to it being what the column came with. */
+  /**
+   * Someone set this on this column, as opposed to it being what the column came
+   * with. With a Board Profile selected: the profile sets it on this column.
+   */
   changed: boolean;
   /** False when the setting does not exist for this column at all. */
   applicable: boolean;

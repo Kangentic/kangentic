@@ -292,13 +292,42 @@ export function foldProfileOverDraft(
   if (!entry) return base;
   const folded: Swimlane = { ...base };
   for (const [laneKey, profileKey] of PROFILE_FIELD_MAP) {
-    if (Object.prototype.hasOwnProperty.call(entry, profileKey)) {
+    if (profileSetsField(profile, base.id, profileKey)) {
       // Safe by construction: PROFILE_FIELD_MAP pairs each lane field with the
       // profile key that carries the same value type.
       (folded as unknown as Record<string, unknown>)[laneKey] = entry[profileKey] ?? null;
     }
   }
   return folded;
+}
+
+/**
+ * Whether a profile sets one strategy field on a column, as opposed to the
+ * column's own value showing through. Key PRESENCE, which `foldProfileOverDraft`
+ * also decides through this function: a stored `null` is the profile clearing
+ * the column's pin, which is a change.
+ */
+export function profileSetsField(
+  profile: BoardProfile | null,
+  columnId: string,
+  profileKey: keyof BoardProfileEntry,
+): boolean {
+  const entry = profile?.columns[columnId];
+  return !!entry && Object.prototype.hasOwnProperty.call(entry, profileKey);
+}
+
+/**
+ * Whether an "All columns" value cell gets its chip. With a profile selected the
+ * chip marks what the profile sets on that column; with none it marks what the
+ * column itself pins.
+ */
+export function overviewValueChanged(
+  profile: BoardProfile | null,
+  columnId: string,
+  profileKey: keyof BoardProfileEntry,
+  columnPins: boolean,
+): boolean {
+  return profile ? profileSetsField(profile, columnId, profileKey) : columnPins;
 }
 
 /**
@@ -1087,11 +1116,14 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
   const hasDirty = dirtyIds.length > 0 || orderDirty || profilesDirty || automationsDirty || pendingDeleteIds.size > 0;
 
   // Rows for the left rail. The inline override hints (agent / isolated) are
-  // suppressed for role-pinned To Do / Done columns, where they never apply.
+  // suppressed for role-pinned To Do / Done columns, where they never apply. With a
+  // profile selected the hints read the profile folded over the column, like the
+  // column page and a spawn do; `dirty` stays the column's own.
   const railRows: RailRow[] = useMemo(() => {
     return laneOrder.flatMap((id) => {
-      const laneDraft = drafts[id];
-      if (!laneDraft) return [];
+      const baseLane = drafts[id];
+      const laneDraft = foldProfileOverDraft(baseLane, activeProfile);
+      if (!baseLane || !laneDraft) return [];
       const applies = laneDraft.role !== 'todo' && laneDraft.role !== 'done';
       const overrideName = laneDraft.agent_override;
       const agentOverrideLabel = applies && overrideName
@@ -1104,7 +1136,7 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
         color: laneDraft.color,
         icon: laneDraft.icon,
         role: laneDraft.role,
-        dirty: newDraftIds.has(id) || isDirty(laneDraft, originals[id]),
+        dirty: newDraftIds.has(id) || isDirty(baseLane, originals[id]),
         agentOverrideLabel,
         isolated: applies && laneDraft.session_target === 'isolated',
         // The DRAFT's counts, not the saved ones, so switching a row off
@@ -1122,13 +1154,21 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
         })(),
       }];
     });
-  }, [laneOrder, drafts, originals, newDraftIds, agentList, automationDrafts, projectDefaultAgent]);
+  }, [laneOrder, drafts, activeProfile, originals, newDraftIds, agentList, automationDrafts, projectDefaultAgent]);
 
   // Rows for the "All columns" overview grid, read from drafts so unsaved edits show.
+  // With a profile selected, each row shows the profile folded over its column, the
+  // same lane the column page and a spawn resolve, and a chip marks what the
+  // profile sets rather than what the column pins.
   const overviewRows: OverviewRow[] = useMemo(() => {
     return laneOrder.flatMap((id) => {
-      const laneDraft = drafts[id];
-      if (!laneDraft) return [];
+      // `baseLane` is the column's own draft and decides `dirty`. `laneDraft` is
+      // that draft with the profile folded over it and decides every cell.
+      const baseLane = drafts[id];
+      const laneDraft = foldProfileOverDraft(baseLane, activeProfile);
+      if (!baseLane || !laneDraft) return [];
+      const chipped = (profileKey: keyof BoardProfileEntry, columnPins: boolean): boolean =>
+        overviewValueChanged(activeProfile, id, profileKey, columnPins);
 
       // Two reasons a cell can be inapplicable, and they are different facts.
       // To Do and Done never run an agent at all; a column whose "Start an agent
@@ -1192,7 +1232,7 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
         role: laneDraft.role,
         dirty:
           newDraftIds.has(id)
-          || isDirty(laneDraft, originals[id])
+          || isDirty(baseLane, originals[id])
           || isColumnDirty(rows, automationOriginals[id] ?? []),
         // A terminal column has no "Start an agent here" at all, so it dashes
         // rather than showing a ghost switch in the off position, which would
@@ -1200,9 +1240,12 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
         autoSpawn: isTerminal
           ? { on: false, applicable: false, reason: agentReason, ariaLabel: startAgentLabel }
           : { on: laneDraft.auto_spawn, applicable: true, ariaLabel: startAgentLabel },
-        agent: value(agentLabel, !!overrideName),
+        agent: value(agentLabel, chipped('agentOverride', !!overrideName)),
         model: {
-          ...value(modelOverride ? modelRowLabel(modelOverride, laneDisplayNames) : defaultLabel, !!modelOverride),
+          ...value(
+            modelOverride ? modelRowLabel(modelOverride, laneDisplayNames) : defaultLabel,
+            chipped('modelOverride', !!modelOverride),
+          ),
           ...(agentApplies && modelOverride
             ? {
                 tip: modelAliasTitle(modelOverride, laneAliases, laneDisplayNames) ?? undefined,
@@ -1210,19 +1253,25 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
               }
             : {}),
         },
-        effort: value(laneDraft.effort_override || defaultLabel, !!laneDraft.effort_override),
+        effort: value(
+          laneDraft.effort_override || defaultLabel,
+          chipped('effortOverride', !!laneDraft.effort_override),
+        ),
         permission: value(
           laneDraft.permission_mode
             ? getPermissionLabel(laneAgentInfo?.permissions ?? DEFAULT_PERMISSIONS, laneDraft.permission_mode)
             : defaultLabel,
-          !!laneDraft.permission_mode,
+          chipped('permissionMode', !!laneDraft.permission_mode),
         ),
         handoff: agentApplies
           ? { on: laneDraft.handoff_context, applicable: true, ariaLabel: handoffLabel }
           : { on: false, applicable: false, reason: agentReason, ariaLabel: handoffLabel },
         session: laneDraft.session_target === 'isolated'
-          ? { ...value(translateText(SESSION_TARGET_LABELS.isolated), true), icon: <IsolatedIcon size={14} /> }
-          : value(translateText(SESSION_TARGET_LABELS.main), false),
+          ? {
+              ...value(translateText(SESSION_TARGET_LABELS.isolated), chipped('sessionTarget', true)),
+              icon: <IsolatedIcon size={14} />,
+            }
+          : value(translateText(SESSION_TARGET_LABELS.main), chipped('sessionTarget', false)),
         oneAtATime: agentApplies
           ? { on: laneDraft.max_agents !== null, applicable: true, ariaLabel: oneAtATimeLabel }
           : { on: false, applicable: false, reason: agentReason, ariaLabel: oneAtATimeLabel },
@@ -1244,8 +1293,8 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
       }];
     });
   }, [
-    laneOrder, drafts, originals, newDraftIds, agentList, projectDefaultAgent, projectDefaultAgentLabel,
-    automationDrafts, automationOriginals, discoveredModelsByAgent, t,
+    laneOrder, drafts, activeProfile, originals, newDraftIds, agentList, projectDefaultAgent,
+    projectDefaultAgentLabel, automationDrafts, automationOriginals, discoveredModelsByAgent, t,
   ]);
 
   // Effective-agent resolution for the column manager: column draft's

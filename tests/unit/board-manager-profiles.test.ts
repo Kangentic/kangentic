@@ -15,7 +15,10 @@ import {
   foldProfileOverDraft,
   diffStrategyAgainstBase,
   carryUnmappedEntryKeys,
+  profileSetsField,
+  overviewValueChanged,
 } from '../../src/renderer/components/dialogs/BoardManagerDialog';
+import { applyProfileToLane } from '../../src/main/transition-engine/column-strategy';
 import type { BoardProfile, BoardProfileEntry, Swimlane } from '../../src/shared/types';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -99,6 +102,109 @@ describe('foldProfileOverDraft', () => {
     expect(folded?.color).toBe('#3b82f6');
     expect(folded?.icon).toBe('square-terminal');
     expect(folded?.position).toBe(2);
+  });
+});
+
+// The All columns table chips a value the selected profile sets. A stored null is
+// the profile clearing the column's pin, which is a change the table must show.
+describe('profileSetsField', () => {
+  const profile = makeProfile({ 'lane-executing': { modelOverride: 'fable', effortOverride: null } });
+
+  it('is true for a key the profile stores a value under', () => {
+    expect(profileSetsField(profile, 'lane-executing', 'modelOverride')).toBe(true);
+  });
+
+  it('is true for a key the profile stores as null', () => {
+    expect(profileSetsField(profile, 'lane-executing', 'effortOverride')).toBe(true);
+  });
+
+  it('is false for a key the entry omits, which inherits the column', () => {
+    expect(profileSetsField(profile, 'lane-executing', 'permissionMode')).toBe(false);
+  });
+
+  it('is false for a column the profile has no entry for', () => {
+    expect(profileSetsField(profile, 'lane-planning', 'modelOverride')).toBe(false);
+  });
+
+  it('is false with no profile selected', () => {
+    expect(profileSetsField(null, 'lane-executing', 'modelOverride')).toBe(false);
+  });
+});
+
+// Whether an All columns value cell gets its chip. With a profile selected the
+// profile decides (key presence, so a stored null counts); with none, the
+// column's own pin does. A column pin the profile leaves alone must NOT chip.
+describe('overviewValueChanged', () => {
+  const profile = makeProfile({ 'lane-executing': { modelOverride: 'fable', effortOverride: null } });
+
+  it('with no profile, returns whether the column pins the value', () => {
+    expect(overviewValueChanged(null, 'lane-executing', 'modelOverride', true)).toBe(true);
+    expect(overviewValueChanged(null, 'lane-executing', 'modelOverride', false)).toBe(false);
+  });
+
+  it('with a profile, is true for a key the profile stores, even when the column pins nothing', () => {
+    expect(overviewValueChanged(profile, 'lane-executing', 'modelOverride', false)).toBe(true);
+  });
+
+  it('with a profile, is true for a stored null (the profile clears the pin)', () => {
+    expect(overviewValueChanged(profile, 'lane-executing', 'effortOverride', false)).toBe(true);
+  });
+
+  it('with a profile, is false for a key it omits even when the column pins a value', () => {
+    expect(overviewValueChanged(profile, 'lane-executing', 'permissionMode', true)).toBe(false);
+  });
+
+  it('with a profile, is false for a column the profile has no entry for', () => {
+    expect(overviewValueChanged(profile, 'lane-planning', 'modelOverride', true)).toBe(false);
+  });
+});
+
+// The renderer fold documents that it mirrors main's applyProfileToLane. Run the
+// same lane and the same entry through both: an omitted key inherits, a stored
+// null clears, and every other strategy field must agree.
+describe('foldProfileOverDraft matches main applyProfileToLane', () => {
+  it('agrees on omitted keys, stored nulls and set values', () => {
+    const lane = makeLane({
+      agent_override: 'codex',
+      model_override: 'claude-opus-5',
+      effort_override: 'high',
+      permission_mode: 'plan',
+      auto_spawn: true,
+      handoff_context: false,
+      session_target: 'main',
+    });
+    const profile = makeProfile({
+      'lane-executing': {
+        modelOverride: null, // stored null: clear the pin
+        // effortOverride omitted: inherit 'high'
+        agentOverride: null,
+        permissionMode: 'auto',
+        autoSpawn: false,
+        sessionTarget: 'isolated',
+      },
+    });
+
+    const renderer = foldProfileOverDraft(lane, profile);
+    const main = applyProfileToLane(lane, profile);
+
+    expect(renderer).toBeDefined();
+    expect(main).not.toBeNull();
+    for (const field of [
+      'agent_override',
+      'model_override',
+      'effort_override',
+      'permission_mode',
+      'auto_spawn',
+      'handoff_context',
+      'session_target',
+      'session_spawn_strategy',
+    ] as const) {
+      expect(renderer?.[field], field).toEqual(main?.[field]);
+    }
+    // Pin the intent too, so two matching wrong answers cannot pass.
+    expect(renderer?.model_override).toBeNull();
+    expect(renderer?.effort_override).toBe('high');
+    expect(renderer?.session_target).toBe('isolated');
   });
 });
 
