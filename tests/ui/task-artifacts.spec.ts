@@ -201,17 +201,18 @@ test.describe('Artifacts on a board card', () => {
     const page = await openBoard({ tasks: [{ id: 'task-many', title: 'Many links', lane: 'To Do', artifacts: [FIGMA, MIRO, WIKI] }] });
     const many = chip(page, 'task-many');
 
-    await test.step('alone, the stacked pill fills the row less its sheet', async () => {
-      // It stopped after its name and left the rest of the row empty.
+    await test.step('alone, the stacked pill fills the row', async () => {
+      // It stopped after its name and left the rest of the row empty. Its chevron sits
+      // inside it (#1349), so it keeps no room past its edge the way the old sheet did.
       await expect(many).toBeVisible();
       const measured = await measureLinkRow(page, 'task-many');
-      // The stacked wrapper keeps 4px for its sheet, so the pill ends just short of the edge.
-      expect(measured.chip / measured.row).toBeGreaterThan(0.95);
+      expect(measured.chip / measured.row).toBeGreaterThan(0.98);
     });
 
-    await test.step('several artifacts show one stacked pill with the first name and no count; a click opens a menu that is not inside the card, and Escape closes it', async () => {
+    await test.step('several artifacts show one pill with the first name, a chevron and no count; a click opens a menu that is not inside the card, and Escape closes it', async () => {
       await expect(many).toHaveText('My File');
-      await expect(card(page, 'task-many').locator('[data-stacked-pill]')).toHaveCount(1);
+      // The chevron is inside the pill: the stack marker is part of the one control.
+      await expect(many.locator('[data-stacked-pill]')).toHaveCount(1);
       await expect(many).toHaveAttribute('data-artifact-count', '3');
       await expect(many).not.toContainText('3');
       await expect(many).toHaveAccessibleDescription('3 artifacts');
@@ -304,7 +305,7 @@ test.describe('Artifacts on a board card', () => {
     await expect(many).toHaveText('My File');
     await expect(many).not.toHaveAttribute('data-count-step');
     await expect(many).toHaveAccessibleDescription('3 artifacts');
-    await expect(card(page, 'task-pr').locator('[data-stacked-pill]')).toHaveCount(1);
+    await expect(many.locator('[data-stacked-pill]')).toHaveCount(1);
 
     const measured = await page.evaluate(() => {
       const cardElement = document.querySelector('[data-task-id="task-pr"]') as HTMLElement;
@@ -317,6 +318,8 @@ test.describe('Artifacts on a board card', () => {
         pillHeight: pillBox.height,
         chipHeight: chipBox.height,
         chipRight: chipBox.right,
+        chipWidth: chipBox.width,
+        pillWidth: pillBox.width,
         pillLeft: pillBox.left,
         pillRight: pillBox.right,
         rowRight: rowElement.getBoundingClientRect().right,
@@ -333,10 +336,11 @@ test.describe('Artifacts on a board card', () => {
     expect(Math.abs(measured.pillRight - measured.rowRight)).toBeLessThan(2.5);
     expect(measured.pillClipped).toBe(false);
     expect(measured.pillText).toBe('#1071');
-    // The stack's sheet and the row's 6px gap sit between the two: about 10px, never overlapping.
+    // Only the row's 6px gap sits between the two, and the halves are equal (#1349): the
+    // old sheet kept 4px past the stack, so its half drew 4px narrower than the PR's.
     const between = measured.pillLeft - measured.chipRight;
-    expect(between).toBeGreaterThan(6);
-    expect(between).toBeLessThan(14);
+    expect(Math.abs(between - 6)).toBeLessThan(2.5);
+    expect(Math.abs(measured.chipWidth - measured.pillWidth)).toBeLessThan(2);
   }
 
   /** The link row's box and its pills' widths, read in one pass. */
@@ -366,6 +370,39 @@ test.describe('Artifacts on a board card', () => {
       await expectStackedPillBesidePr(page);
     });
   }
+
+  test('a stacked artifacts pill whose first name is cut keeps its chevron whole and inside the pill (#1349)', async () => {
+    test.setTimeout(30_000);
+    const added = '2026-11-29T17:08:20.000Z';
+    const page = await openBoard({
+      tasks: [{
+        id: 'task-long', title: 'Long name', lane: 'To Do', artifacts: [],
+        artifactRows: [
+          { url: FIGMA, name: 'A design file name so long that it can never fit in the card link row '.repeat(4), source: 'user', added_at: added },
+          { url: MIRO, name: 'Second', source: 'user', added_at: added },
+        ],
+      }],
+      config: { columnWidth: 'narrow' },
+    });
+    const stack = chip(page, 'task-long');
+    await expect(stack.locator('[data-stacked-pill]')).toHaveCount(1);
+    const measured = await stack.evaluate((pillElement) => {
+      const nameElement = pillElement.querySelector('span.truncate') as HTMLElement;
+      const chevron = pillElement.querySelector('[data-stacked-pill]') as SVGElement;
+      const pillBox = pillElement.getBoundingClientRect();
+      const chevronBox = chevron.getBoundingClientRect();
+      return {
+        nameCut: nameElement.scrollWidth > nameElement.clientWidth + 1,
+        chevronWidth: chevronBox.width,
+        insideLeft: chevronBox.left - pillBox.left,
+        insideRight: pillBox.right - chevronBox.right,
+      };
+    });
+    expect(measured.nameCut).toBe(true);
+    expect(measured.chevronWidth).toBeGreaterThan(0);
+    expect(measured.insideLeft).toBeGreaterThanOrEqual(-0.5);
+    expect(measured.insideRight).toBeGreaterThanOrEqual(-0.5);
+  });
 
   test('hovering the stacked artifacts pill names how many artifacts it stands for', async () => {
     test.setTimeout(30_000);
