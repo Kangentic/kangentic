@@ -176,12 +176,11 @@ export class StderrTail implements StderrSource {
     if (notScheduledLineCount(this.text) <= NOT_SCHEDULED_LINES_KEPT) return;
     const completeEnd = this.text.lastIndexOf('\n') + 1;
     if (completeEnd === 0) return;
-    const lines = this.text.slice(0, completeEnd).split('\n');
-    const completeLineCount = lines.reduce((count, line) => count + (line.includes(PROCESS_NOT_SCHEDULED_PHRASE) ? 1 : 0), 0);
-    let toDrop = completeLineCount - NOT_SCHEDULED_LINES_KEPT;
+    const completeText = this.text.slice(0, completeEnd);
+    let toDrop = notScheduledLineCount(completeText) - NOT_SCHEDULED_LINES_KEPT;
     if (toDrop <= 0) return;
     const keptLines: string[] = [];
-    for (const line of lines) {
+    for (const line of completeText.split('\n')) {
       if (toDrop > 0 && line.includes(PROCESS_NOT_SCHEDULED_PHRASE)) {
         toDrop -= 1;
         this.notScheduledLinesDropped += notScheduledLineCount(line);

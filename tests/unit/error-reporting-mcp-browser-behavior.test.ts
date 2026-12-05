@@ -716,6 +716,16 @@ describe('withGuest reports a driver failure', () => {
         expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', host_gap: 'no' });
       });
 
+      it('reports it at once, with host_gap=no, with the app behind but no App Nap activity held', async () => {
+        setAppNapActivitySource(() => 'none');
+
+        await timeOutParkedCapture();
+
+        // No advance past the capture bound: a 15 s wait for the gap line would still be pending.
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', host_gap: 'no' });
+      });
+
       it('reports it at once, with host_gap=unknown, with no pty host stderr to read', async () => {
         setHostSchedulingGapSource(null);
 

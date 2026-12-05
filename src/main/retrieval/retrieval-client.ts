@@ -326,8 +326,8 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     // Set the moment `ready` is handled, before any promise callback runs, so
     // a ready timer that fired just ahead of it can tell.
     let readySeen = false;
-    // Read at the fork: the drop of this fork sets the flag again for the next one.
-    const previousWorkerNotScheduled = this.previousWorkerNotScheduled;
+    // Read at the fork: the drop of this fork sets the field again for the next one.
+    const notScheduledBeforeThisFork = this.previousWorkerNotScheduled;
     const markReady = (): void => {
       readySeen = true;
       this.previousWorkerNotScheduled = false;
@@ -399,7 +399,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
         armReadyTimer();
         return;
       }
-      if (!workerNotScheduled && !forkGapRearmed && previousWorkerNotScheduled && this.appNapHeld && runStateTags().app_focused === 'no') {
+      if (!workerNotScheduled && !forkGapRearmed && notScheduledBeforeThisFork && this.appNapHeld && runStateTags().app_focused === 'no') {
         forkGapRearmed = true;
         lateBeforeRearmMs = Math.max(lateBeforeRearmMs, lateMs);
         console.info('[retrieval] the retrieval worker has not started, in the background after a worker the OS did not run; waiting again');
@@ -528,7 +528,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       });
       return;
     }
-    if (!workerNotScheduled && !state.gapWaited && this.mayBeDescheduled()) {
+    if (!workerNotScheduled && !state.gapWaited && this.workerMayBeDescheduled()) {
       // The app is in the background with the worker's activity held, which is
       // when the OS left a worker unrun for 4 to 15 s at a time (Sentry
       // DESKTOP-63 on 0.69.0). Its watchdog writes the line once the OS runs it
@@ -575,9 +575,10 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
   /**
    * Whether the OS may be leaving the worker unrun: the app is in the
    * background and the worker said it holds its App Nap activity. A focused
-   * app, or a worker with no activity, keeps today's kill.
+   * app, or a worker with no activity, keeps today's kill. Reads the worker's
+   * own activity, where the browser pane driver's `appMayBeDescheduled` reads main's.
    */
-  private mayBeDescheduled(): boolean {
+  private workerMayBeDescheduled(): boolean {
     return this.workerAppNapState === 'held' && runStateTags().app_focused === 'no';
   }
 

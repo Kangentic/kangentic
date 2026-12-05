@@ -268,6 +268,12 @@ describe('firstRunAfterUpdate', () => {
     expect(firstRunAfterUpdate()).toBe('unknown');
   });
 
+  it('stays unknown when trackUpdateOutcome runs with no flags loaded', () => {
+    // beforeEach reset the module and nothing called initUsageAnalytics.
+    trackUpdateOutcome('1.2.3');
+    expect(firstRunAfterUpdate()).toBe('unknown');
+  });
+
   it('reads yes on a first-ever run and on the first run of a new version, and no on a repeat', async () => {
     initUsageAnalytics(flagsPath);
     trackUpdateOutcome('1.2.3');

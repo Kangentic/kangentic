@@ -1988,6 +1988,56 @@ describe('RetrievalClient', () => {
       }
     });
 
+    // Red-green: read `heldLinesBefore` as 0 and the line written before the wait ends it at the first poll.
+    it('is not ended by a held line written before the wait began, only by the bound', async () => {
+      const { client, recordCrash, child } = await readyHeldWorker(false);
+      try {
+        const call = client.call('projects.summaries', { projectIds: ['project-1'] });
+        call.catch(() => undefined);
+        await flush();
+        vi.advanceTimersByTime(1_000);
+        child.stderr.emit('data', Buffer.from('[retrieval-worker] event loop held 5 s in method:projects.summaries\n'));
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS - 1_000);
+        // The timeout has fired and the wait has begun.
+        vi.advanceTimersByTime(5_000);
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(5_000);
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(WORKER_GAP_LINE_WAIT_MS);
+        await expect(call).rejects.toBeInstanceOf(RetrievalUnavailableError);
+        expect(recordCrash).toHaveBeenCalledTimes(1);
+        expect(child.kill).toHaveBeenCalledTimes(1);
+      } finally {
+        client.dispose();
+      }
+    });
+
+    // Red-green: drop the pending-entry guard or leave the poll timer on the entry and the wait
+    // outlives the reply, killing a worker that answered.
+    it('settles a call whose reply arrives during the wait, and leaves nothing to kill the worker', async () => {
+      const { client, recordCrash, child } = await readyHeldWorker(false);
+      try {
+        const call = client.call('projects.summaries', { projectIds: ['project-1'] });
+        await flush();
+        vi.advanceTimersByTime(INTERACTIVE_TIMEOUT_MS);
+        vi.advanceTimersByTime(2_000);
+        replyToLastRequest(child);
+        await expect(call).resolves.toEqual([]);
+
+        const timersAfterReply = vi.getTimerCount();
+        vi.advanceTimersByTime(2 * WORKER_GAP_LINE_WAIT_MS);
+        // A poll timer the reply failed to clear would fire once and drop out of the count.
+        expect(vi.getTimerCount()).toBe(timersAfterReply);
+        expect(recordCrash).not.toHaveBeenCalled();
+        expect(child.kill).not.toHaveBeenCalled();
+      } finally {
+        client.dispose();
+      }
+    });
+
     it('stops waiting and kills the worker when its watchdog says its loop is held', async () => {
       const { client, recordCrash, child } = await readyHeldWorker(false);
       try {
