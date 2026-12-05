@@ -272,6 +272,10 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     const armedAt = Date.now();
     const timer = setTimeout(() => {
       const lateMs = Math.max(0, Date.now() - armedAt - state.timeoutMs);
+      // No turn before deciding, unlike the ready timer. A stderr chunk can be
+      // queued behind this timer only if main was held, and a hold over
+      // MAIN_TIMER_LATE_MS re-arms below, which lets the chunk land. In the
+      // background with the worker held, awaitGapLine polls for a late line.
       this.onTimeout(child, requestId, method, state, lateMs);
     }, state.timeoutMs);
     timer.unref();

@@ -214,6 +214,8 @@ function routeDriverError(error: unknown, capability: BrowserCapability, entry: 
     return;
   }
   const mark = hostGapMarkOf(error);
+  // Read at once, with no turn first. A host line queued behind the capture's
+  // timer is the background case, and the wait below polls for it there.
   const hostGapNow: HostSchedulingGap = mark ? hostSchedulingGap.since(mark) : 'unknown';
   if (hostGapNow === 'yes') {
     countUnavailableCapture('not_scheduled', surface);
