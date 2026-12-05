@@ -780,7 +780,7 @@ describe('rows the caller already delivered', () => {
       context: context(),
       runs: repository,
       signal: new AbortController().signal,
-      alreadyDelivered: new Set(['already-sent']),
+      alreadyDelivered: new Map([['already-sent', 'run-already-sent']]),
       registry,
     });
 

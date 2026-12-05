@@ -45,7 +45,22 @@ vi.mock('../../src/main/held-messages/held-messages', async (importOriginal) => 
   return { ...actual, claimHeldMessages: vi.fn(() => null) };
 });
 
+// A run row's revision reads the project's automation runs lazily. Delegates to
+// the real lookup unless a test installs its own repositories.
+const projectReposOverride = vi.hoisted(() => ({
+  repos: null as { automationRuns: { reviseOutcome: (id: string, status: string, detail: string) => string } } | null,
+}));
+vi.mock('../../src/main/ipc/helpers/project-repos', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/ipc/helpers/project-repos')>();
+  return {
+    ...actual,
+    getProjectRepos: vi.fn((...callArguments: Parameters<typeof actual.getProjectRepos>) =>
+      projectReposOverride.repos ?? actual.getProjectRepos(...callArguments)),
+  };
+});
+
 import { spawnAgent, QUEUED_WITH_THE_AGENT } from '../../src/main/ipc/helpers/agent-spawn';
+import { SUPERSEDED_BEFORE_SENT } from '../../src/main/automations/sent-message-runs';
 import { hasPendingMessageDelivery, supersedeMessageDeliveries } from '../../src/main/automations/turn-end/turn-end-passes';
 import { OPENING_BOOT_SCREEN_WAIT_MS, OPENING_INPUT_WAIT_MS } from '../../src/main/automations/turn-end/agent-message-delivery';
 import { claimHeldMessages } from '../../src/main/held-messages/held-messages';
@@ -95,7 +110,7 @@ function makeHandle(): EarlyAgentHandle & { discard: ReturnType<typeof vi.fn> } 
  * adopted agent's command line. A test about what waits behind the opening uses
  * a `deferred` row: an `immediate` one joins the opening after the template.
  */
-function makeDeps(args: { columnMessage: string | null; columnMode?: 'immediate' | 'deferred'; typedOpening: string | null; legacyStartRow?: boolean }) {
+function makeDeps(args: { columnMessage: string | null; columnMode?: 'immediate' | 'deferred'; typedOpening: string | null; legacyStartRow?: boolean; runId?: string }) {
   const columnMode = args.columnMode ?? 'immediate';
   const events: string[] = [];
   // What `deliverToAgent` answered the runner with, which becomes the run log's detail.
@@ -119,7 +134,7 @@ function makeDeps(args: { columnMessage: string | null; columnMode?: 'immediate'
       _trigger: string,
       runOptions: {
         startAgent: (pendingPrompt?: PendingPrompt) => Promise<void>;
-        deliverToAgent: (message: string, mode: 'immediate' | 'deferred') => Promise<string | void>;
+        deliverToAgent: (message: string, mode: 'immediate' | 'deferred', signal?: AbortSignal, runId?: string) => Promise<string | void>;
         legacySpawnAgent: (legacyConfig: Record<string, never>) => Promise<void>;
       },
     ) => {
@@ -130,7 +145,7 @@ function makeDeps(args: { columnMessage: string | null; columnMode?: 'immediate'
       }
       if (!args.columnMessage) return { outcomes: [], failures: [], startedAgent: false };
       await runOptions.startAgent({ message: args.columnMessage, mode: columnMode });
-      deliveryDetails.push(await runOptions.deliverToAgent(args.columnMessage, columnMode));
+      deliveryDetails.push(await runOptions.deliverToAgent(args.columnMessage, columnMode, undefined, args.runId));
       return { outcomes: [], failures: [], startedAgent: true };
     }),
     resumeSuspendedSession: vi.fn(async () => {
@@ -159,6 +174,7 @@ function makeDeps(args: { columnMessage: string | null; columnMode?: 'immediate'
       off: sessionEvents.off.bind(sessionEvents),
       awaitAgentReady: vi.fn(async () => true),
       awaitInputReady: vi.fn(async (): Promise<boolean> => true),
+      pasteQueuesMidTurn: vi.fn(() => false),
       isAgentLaunching: vi.fn(() => false),
       awaitAgentLaunched: vi.fn(async (): Promise<boolean> => true),
       getSession: vi.fn(() => ({ id: ADOPTED_SESSION_ID, status: 'running' })),
@@ -242,6 +258,30 @@ describe('spawnAgent with an adopted early agent', () => {
       `paste:${TEMPLATE_PROMPT}`,
       'keystrokes:Run the tests before you finish.',
     ]);
+  });
+
+  it('revises the column message\'s run row when its delivery is cancelled before it was typed', async () => {
+    const reviseOutcome = vi.fn(() => 'revised');
+    projectReposOverride.repos = { automationRuns: { reviseOutcome } };
+    try {
+      const deps = makeDeps({
+        columnMessage: 'Run the tests before you finish.',
+        columnMode: 'deferred',
+        typedOpening: TEMPLATE_PROMPT,
+        runId: 'run-x',
+      });
+      deps.scheduleKeystrokes.mockImplementation((_taskId, _sessionId, commands, options) => {
+        options.onOutcome?.({ outcome: 'cancelled', commands: commands.map((command) => command.text), unconfirmedCommands: [], textReachedAgent: false } as never);
+      });
+
+      await runSpawn(deps, makeHandle(), false);
+
+      // Red: dropping the `revisingSentRun` wrap on the delivery's onOutcome
+      // leaves the row reading "Sent" for a message that never arrived.
+      expect(reviseOutcome).toHaveBeenCalledWith('run-x', 'interrupted', SUPERSEDED_BEFORE_SENT);
+    } finally {
+      projectReposOverride.repos = null;
+    }
   });
 
   it('types a slash-command opening as keystrokes, once, so it runs', async () => {

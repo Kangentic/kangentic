@@ -156,6 +156,16 @@ export function userTextMatchNoneOfReason(count: number): string {
 }
 
 /**
+ * The reasons for a match the owner took back: they stopped the turn (Esc)
+ * after the message that matched, and sent nothing that matched after that.
+ */
+export const USER_TEXT_MATCH_INTERRUPTED_REASON = 'Your message matched, but you stopped the turn after it.';
+
+export function userTextMatchInterruptedAtReason(position: number, count: number): string {
+  return `Your message ${position} of ${count} in this turn matched, but you stopped the turn after it.`;
+}
+
+/**
  * The reasons for a read that reached back to a turn a restart cut off before
  * its Stop (`carried-owner-turn.ts`): the owner's message there, and any after
  * it, decided at this turn end. Worded apart so the run log says why a turn
@@ -176,6 +186,12 @@ export function carriedUserTextMatchRuledOutAtReason(position: number, count: nu
 
 export function carriedUserTextMatchNoneOfReason(count: number): string {
   return `None of your ${count} messages since the turn a restart cut off matched a pattern.`;
+}
+
+export const CARRIED_USER_TEXT_MATCH_INTERRUPTED_REASON = 'Your message in the turn a restart cut off matched, but you stopped the turn after it.';
+
+export function carriedUserTextMatchInterruptedAtReason(position: number, count: number): string {
+  return `Your message ${position} of ${count} since the turn a restart cut off matched, but you stopped the turn after it.`;
 }
 
 /** How much of the final line a reason quotes. */
@@ -454,9 +470,12 @@ export function matchFinalLine(value: string, reply: string | null | undefined):
  * they sent none), or `unreadable` when the read failed or the agent cannot
  * report them. `carriedAcrossRestart` marks a read that began at a turn a
  * restart cut off before its Stop, so the reasons say so.
+ *
+ * `interruptedAfter` is set when the owner stopped the turn (Esc) during the
+ * read: how many of `messages` came before the last stop. Absent with no stop.
  */
 export type UserMessageRead =
-  | { readable: true; messages: readonly string[]; carriedAcrossRestart?: boolean }
+  | { readable: true; messages: readonly string[]; carriedAcrossRestart?: boolean; interruptedAfter?: number }
   | { readable: false };
 
 /**
@@ -476,19 +495,34 @@ export type UserMessageRead =
  * meet nothing, `!` patterns included. The reasons never quote a message: the
  * user's words are read for the match and never stored. With several
  * messages, a reason names the one that decided by its place.
+ *
+ * A stop takes a match back: when the owner pressed Esc after the message
+ * that decided (`interruptedAfter`), a plain match does not run the row. A
+ * match sent after the stop still does. Kangentic types Esc in two places, and
+ * either can write the same stop: the hung-turn Esc (`workflow-hang-check.ts`),
+ * only after 20 quiet minutes, and the Esc before a typed slash command
+ * (`terminal-submit.ts`), only while the agent does not read as thinking.
+ * Neither is meant to fall between a sign-off and that turn's end.
  */
 export function matchUserMessage(value: string, read: UserMessageRead): FinalLineMatch {
   if (!read.readable) return { met: false, reason: USER_TEXT_MATCH_UNREADABLE_REASON };
   // The ledger's read already drops a message with no words (`typedMessageKey`
   // is null exactly when this is empty). The same rule runs here for a read
   // built without it, so the positions a reason names count the same messages.
-  const messages = read.messages.filter((message) => normalizeForMatch(message) !== '');
+  const kept = read.messages.map((message, index) => ({ message, index })).filter(({ message }) => normalizeForMatch(message) !== '');
+  const messages = kept.map(({ message }) => message);
+  // The stop's place among the kept messages: how many of them came before it.
+  const stopIndex = read.interruptedAfter;
+  const keptBeforeStop = stopIndex === undefined ? null : kept.filter(({ index }) => index < stopIndex).length;
   const reasons = read.carriedAcrossRestart === true ? CARRIED_REASONS : TURN_REASONS;
   if (messages.length === 0) return { met: false, reason: reasons.noMessage };
   const count = messages.length;
   for (let index = count - 1; index >= 0; index -= 1) {
     const verdict = textMatchVerdict(value, messages[index]);
     if (verdict === 'silent') continue;
+    if (verdict === 'matched' && keptBeforeStop !== null && index < keptBeforeStop) {
+      return { met: false, reason: count === 1 ? reasons.interrupted : reasons.interruptedAt(index + 1, count) };
+    }
     const met = verdict === 'matched';
     if (count === 1) return { met, reason: met ? reasons.met : reasons.ruledOut };
     return {
@@ -505,8 +539,10 @@ interface UserMessageReasons {
   notMet: string;
   ruledOut: string;
   noMessage: string;
+  interrupted: string;
   metAt(position: number, count: number): string;
   ruledOutAt(position: number, count: number): string;
+  interruptedAt(position: number, count: number): string;
   noneOf(count: number): string;
 }
 
@@ -515,8 +551,10 @@ const TURN_REASONS: UserMessageReasons = {
   notMet: USER_TEXT_MATCH_NOT_MET_REASON,
   ruledOut: USER_TEXT_MATCH_RULED_OUT_REASON,
   noMessage: USER_TEXT_MATCH_NO_MESSAGE_REASON,
+  interrupted: USER_TEXT_MATCH_INTERRUPTED_REASON,
   metAt: userTextMatchMetAtReason,
   ruledOutAt: userTextMatchRuledOutAtReason,
+  interruptedAt: userTextMatchInterruptedAtReason,
   noneOf: userTextMatchNoneOfReason,
 };
 
@@ -525,8 +563,10 @@ const CARRIED_REASONS: UserMessageReasons = {
   notMet: CARRIED_USER_TEXT_MATCH_NOT_MET_REASON,
   ruledOut: CARRIED_USER_TEXT_MATCH_RULED_OUT_REASON,
   noMessage: CARRIED_USER_TEXT_MATCH_NO_MESSAGE_REASON,
+  interrupted: CARRIED_USER_TEXT_MATCH_INTERRUPTED_REASON,
   metAt: carriedUserTextMatchMetAtReason,
   ruledOutAt: carriedUserTextMatchRuledOutAtReason,
+  interruptedAt: carriedUserTextMatchInterruptedAtReason,
   noneOf: carriedUserTextMatchNoneOfReason,
 };
 

@@ -523,6 +523,11 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly runtime: AdapterRuntimeStrategy = {
     // Its Stop hook reaches the engine as an Idle event.
     reportsTurnEnd: true,
+    // A paste while a turn runs is queued (a `queue-operation enqueue` and a
+    // `queued_command` attachment in the transcript) and taken at the next tool
+    // boundary of that same turn. The MCP send tool and the phone have pasted
+    // into a busy Claude this way since #529.
+    pasteQueuesMidTurn: true,
     activity: ActivityDetection.hooks(),
     statusFile: {
       parseStatus: ClaudeStatusParser.parseStatus,

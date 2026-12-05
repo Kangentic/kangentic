@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import { getOpenProjectDb } from '../../db/database';
 import { SessionTypedMessageRepository, typedMessageKey } from '../../db/repositories/session-typed-message-repository';
 import type { UserMessageRead } from '../../../shared/final-line-match';
+import type { TurnUserMessages } from '../../agent/shared/agent-reply';
 
 /**
  * The record of what Kangentic itself typed into a session, and the read of
@@ -84,11 +85,14 @@ export function recordKangenticTypedInProject(projectId: string, sessionId: stri
  * resume spans (`carried-owner-turn.ts`): what Kangentic typed under any of
  * them is left out too, and one whose row is gone or whose record is
  * incomplete makes the read unreadable.
+ *
+ * The owner's last stop (`interruptedAfter`) is placed again among the
+ * messages that are kept, so it still sits after the ones it came after.
  */
 export function personMessagesInTurn(
   projectDb: Database.Database | null,
   sessionId: string,
-  userMessages: readonly string[] | null,
+  userMessages: TurnUserMessages | null,
   earlierRecordIds: readonly string[] = [],
 ): UserMessageRead {
   if (userMessages === null || projectDb === null) return { readable: false };
@@ -98,11 +102,14 @@ export function personMessagesInTurn(
     const repository = new SessionTypedMessageRepository(projectDb);
     const typedKeys = earlierRecordIds.length === 0 ? repository.keysForSession(sessionId) : repository.keysForSessions(recordIds);
     if (typedKeys === null) return { readable: false };
-    const messages = userMessages.filter((message) => {
+    const isOwnersMessage = (message: string): boolean => {
       const key = typedMessageKey(message);
       return key !== null && !typedKeys.has(key);
-    });
-    return { readable: true, messages };
+    };
+    const messages = userMessages.messages.filter(isOwnersMessage);
+    const stopIndex = userMessages.interruptedAfter;
+    if (stopIndex === undefined) return { readable: true, messages };
+    return { readable: true, messages, interruptedAfter: userMessages.messages.slice(0, stopIndex).filter(isOwnersMessage).length };
   } catch (error) {
     console.warn(`[typed-message-ledger] could not read the typed record for session ${sessionId.slice(0, 8)}:`, error);
     return { readable: false };

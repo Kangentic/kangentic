@@ -1,5 +1,7 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { ipcMain } from 'electron';
+import { revisingSentRun } from '../../automations/sent-message-runs';
 import { IPC } from '../../../shared/ipc-channels';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { resolveOwnSessionRecord } from '../../db/repositories/session-own-record';
@@ -66,6 +68,7 @@ import {
   deliverAgentMessageAndWait,
   deliverAgentMessageInBackground,
   pasteAgentMessageInBackground,
+  pasteMidTurn,
   shouldPaste,
 } from '../../automations/turn-end/agent-message-delivery';
 import { checkWorkflowMove, isReopenMove, readTaskForWorkflowPrecheck } from '../../workflows/workflow-lock-check';
@@ -956,7 +959,7 @@ export async function handleTaskMove(
        * For a paused agent (`agentPaused`) a row that needs it is skipped with
        * that reason, and runs at its Resume.
        */
-      const armEnterAutomations = (deliveredMessageId: string | null, agentPaused = false): void => {
+      const armEnterAutomations = (delivered: { automationId: string; runId: string } | null, agentPaused = false): void => {
         runEnterAutomations = async (): Promise<void> => {
         if (!toLane) return;
         try {
@@ -985,9 +988,9 @@ export async function handleTaskMove(
           );
           const enterSummary = await enterEngine.executeTransition(enterTask, toLane, 'enter', {
             signal,
-            alreadyDelivered: deliveredMessageId ? new Set([deliveredMessageId]) : undefined,
+            alreadyDelivered: delivered ? new Map([[delivered.automationId, delivered.runId]]) : undefined,
             agentPaused,
-            deliverToAgent: async (message, mode) => {
+            deliverToAgent: async (message, mode, _signal, runId) => {
               // Re-read, never the Phase-1 snapshot. The enter group runs
               // OUTSIDE withTaskLock on purpose (a run_script row would
               // otherwise hold the lock for its whole budget), so between
@@ -1001,15 +1004,22 @@ export async function handleTaskMove(
               const liveSession = currentTask?.session_id;
               if (!liveSession) return;
               // A one-line message is scheduled as keystrokes; one with line
-              // breaks is pasted once the agent's turn ends, and a move out of
-              // this column cancels it (`supersedeMessageDeliveries`).
+              // breaks is pasted, into the running turn when the agent takes
+              // that (`pasteMidTurn`), else once it ends. A move out of this
+              // column cancels it (`supersedeMessageDeliveries`).
               deliverAgentMessageInBackground(context, {
                 taskId: task.id,
                 sessionId: liveSession,
                 message,
                 mode,
                 verifier: resolveInjectionVerifier(task.agent, sessionRepo, task.id),
-                onOutcome: (report) => reportAutoCommandOutcome(context, tasks, task, report, resolvedProjectId),
+                // "Sent" is recorded when the row hands the message off; a
+                // cancel or a failure afterwards revises that row.
+                onOutcome: revisingSentRun(
+                  () => enterRepos.automationRuns,
+                  runId,
+                  (report) => reportAutoCommandOutcome(context, tasks, task, report, resolvedProjectId),
+                ),
               });
             },
             showNotification: (notification) => showAutomationNotification(context, notification),
@@ -1616,6 +1626,12 @@ export async function handleTaskMove(
             const injectedSessionId = task.session_id;
             const reportOutcome = (report: InjectionReport): void =>
               reportAutoCommandOutcome(context, tasks, task, report, resolvedProjectId);
+            // The column's row is recorded "Sent with the move." under this id,
+            // and the delivery that carries its message revises that row when
+            // the message never arrives (`reviseSentRun`). The burst carries
+            // it only when it is not pasted.
+            const deliveredRunId = deliveredColumnMessage ? randomUUID() : undefined;
+            const reportAndReviseSentRow = revisingSentRun(() => getProjectRepos(context, resolvedProjectId).automationRuns, deliveredRunId, reportOutcome);
             if (plan && plan.sequence.length > 0) {
               context.terminalSubmitScheduler.scheduleKeystrokes(task.id, injectedSessionId, plan.sequence, {
                 verifier: plan.verifier,
@@ -1641,18 +1657,20 @@ export async function handleTaskMove(
                     return restarted.ok;
                   });
                 },
-                onOutcome: reportOutcome,
+                onOutcome: pastedMessage ? reportOutcome : reportAndReviseSentRow,
               });
             }
-            // After the burst, never racing it: the paste waits for the turn to
-            // end and for the scheduler to finish this task's keystrokes. A move
-            // out of the column cancels it (`supersedeMessageDeliveries`).
+            // After the burst, never racing it: the paste waits for the
+            // scheduler to finish this task's keystrokes, and for the turn to
+            // end unless the agent takes a paste mid-turn (`pasteMidTurn`). A
+            // move out of the column cancels it (`supersedeMessageDeliveries`).
             if (pastedMessage) {
               pasteAgentMessageInBackground(context, {
                 taskId: task.id,
                 sessionId: injectedSessionId,
                 message: pastedMessage,
-                onOutcome: reportOutcome,
+                onOutcome: reportAndReviseSentRow,
+                intoRunningTurn: pasteMidTurn(context, injectedSessionId, injectionMode, false),
               });
             }
             const injectedTexts = (plan?.sequence ?? []).map((command) => command.text);
@@ -1668,7 +1686,9 @@ export async function handleTaskMove(
             // answer read back rather than re-derived: a task's MCP-set
             // `auto_command` outranks the column, and in that case the column's
             // row has NOT been delivered and must still run.
-            armEnterAutomations(deliveredColumnMessage ? columnMessage.id : null);
+            armEnterAutomations(deliveredColumnMessage && deliveredRunId !== undefined
+              ? { automationId: columnMessage.id, runId: deliveredRunId }
+              : null);
             return null;
           }
 

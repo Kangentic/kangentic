@@ -167,10 +167,15 @@ export class PasteSubmitError extends Error {
   readonly heldReason?: string;
   /** Set on a `held` throw. */
   readonly heldStage?: PasteHeldStage;
+  /**
+   * Set on an `aborted` throw that came before the first byte of the paste
+   * was written, so nothing of the message reached the agent.
+   */
+  readonly beforeWrite?: true;
   constructor(
     code: PasteSubmitError['code'],
     message: string,
-    details: { facts?: PasteFailureFacts; heldReason?: string; heldStage?: PasteHeldStage } = {},
+    details: { facts?: PasteFailureFacts; heldReason?: string; heldStage?: PasteHeldStage; beforeWrite?: true } = {},
   ) {
     super(message);
     this.name = 'PasteSubmitError';
@@ -178,6 +183,7 @@ export class PasteSubmitError extends Error {
     if (details.facts) this.facts = details.facts;
     if (details.heldReason) this.heldReason = details.heldReason;
     if (details.heldStage) this.heldStage = details.heldStage;
+    if (details.beforeWrite) this.beforeWrite = details.beforeWrite;
   }
 }
 
@@ -531,7 +537,11 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
           ? await waitUntilAutomatedKeysClear(sessionManager, sessionId, { signal, source })
           : await waitForAutomatedKeysClearance(sessionManager, sessionId, { signal, timeoutMs, source });
         if (cleared === 'clear') return;
-        if (cleared === 'aborted') throw new PasteSubmitError('aborted', `paste-engine: ${source} aborted while the session could not take keys`);
+        if (cleared === 'aborted') {
+          throw new PasteSubmitError('aborted', `paste-engine: ${source} aborted while the session could not take keys`, {
+            ...(stage === 'writing' ? { beforeWrite: true as const } : {}),
+          });
+        }
         const reason = cleared === 'exited'
           ? 'the session exited'
           : (sessionManager.automatedKeysBlocker(sessionId) ?? 'the session could not take keys in time');
@@ -576,7 +586,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
 
       try {
         await sessionManager.drain(sessionId);
-        if (linkedSignal.aborted) throw new PasteSubmitError('aborted', 'paste-engine: aborted before write');
+        if (linkedSignal.aborted) throw new PasteSubmitError('aborted', 'paste-engine: aborted before write', { beforeWrite: true });
 
         const writeStart = Date.now();
         await writePackets(sessionManager, sessionId, packets, linkedSignal);

@@ -26,7 +26,7 @@ vi.mock('../../src/main/db/database', () => ({
 import { parseClaudeTranscript } from '../../src/main/agent/adapters/claude/transcript-parser';
 import { queuedHumanMessageOf } from '../../src/main/agent/adapters/claude/queued-user-messages';
 import { unwrapPastedContent } from '../../src/main/agent/adapters/claude/pasted-content';
-import { turnUserMessages } from '../../src/main/agent/shared/agent-reply';
+import { turnUserMessages, type TurnUserMessages } from '../../src/main/agent/shared/agent-reply';
 import {
   personMessagesInTurn,
   recordKangenticTyped,
@@ -64,7 +64,7 @@ function queuedLine(timestamp: string, prompt: string): unknown {
 
 let transcriptDir: string;
 
-async function userMessagesOf(lines: string[]): Promise<string[]> {
+async function userMessagesOf(lines: string[]): Promise<TurnUserMessages> {
   const filePath = path.join(transcriptDir, `${lines.length}-${Date.now()}.jsonl`);
   fs.writeFileSync(filePath, `${lines.join('\n')}\n`);
   return turnUserMessages(await parseClaudeTranscript(filePath));
@@ -173,12 +173,12 @@ describe('unwrapPastedContent', () => {
 describe('the transcript parser around unwrapPastedContent', () => {
   it('trims blank lines around a wrapped paste', async () => {
     const messages = await userMessagesOf([userLine('u1', '2026-11-20T17:54:52.000Z', wrapped('\n\nhello\n\n'))]);
-    expect(messages).toEqual(['hello']);
+    expect(messages.messages).toEqual(['hello']);
   });
 
   it('records no user entry for a wrapper around only whitespace', async () => {
     const messages = await userMessagesOf([userLine('u1', '2026-11-20T17:54:52.000Z', wrapped('  \n \t '))]);
-    expect(messages).toEqual([]);
+    expect(messages.messages).toEqual([]);
   });
 
   // The parser joins an array's text blocks with a newline, then unwraps the whole.
@@ -189,7 +189,7 @@ describe('the transcript parser around unwrapPastedContent', () => {
       timestamp: '2026-11-20T17:54:52.000Z',
       message: { role: 'user', content: [{ type: 'text', text: wrapped('Line one.\nLine two.') }] },
     });
-    expect(await userMessagesOf([line])).toEqual(['Line one.\nLine two.']);
+    expect(await userMessagesOf([line])).toEqual({ messages: ['Line one.\nLine two.'] });
   });
 
   // A fresh spawn's opening is the template, a blank line, then the column
@@ -199,7 +199,7 @@ describe('the transcript parser around unwrapPastedContent', () => {
     recordKangenticTyped({ getSession: () => ({ projectId: PROJECT_ID, taskId: 'task-a' }) }, SESSION_ID, joinedOpening);
     const messages = await userMessagesOf([userLine('u1', '2026-11-20T17:54:52.000Z', wrapped(joinedOpening))]);
 
-    expect(messages).toEqual([joinedOpening]);
+    expect(messages.messages).toEqual([joinedOpening]);
     expect(personMessagesInTurn(hoisted.database, SESSION_ID, messages)).toEqual({ readable: true, messages: [] });
   });
 
@@ -209,14 +209,14 @@ describe('the transcript parser around unwrapPastedContent', () => {
   it('unwraps the paste in a real-shape user line', async () => {
     const fixturePath = path.resolve(__dirname, '../fixtures/claude-pasted-content-user-line.jsonl');
     const messages = turnUserMessages(await parseClaudeTranscript(fixturePath));
-    expect(messages).toEqual(['Review the diff.\nList every finding.']);
+    expect(messages.messages).toEqual(['Review the diff.\nList every finding.']);
   });
 });
 
 describe('a turn whose user text is the Design contract Kangentic pasted', () => {
   it('reads the transcript\'s paste without the wrapper', async () => {
     const messages = await userMessagesOf([userLine('u1', '2026-11-20T17:54:52.000Z', wrapped(designContract))]);
-    expect(messages).toEqual([designContract]);
+    expect(messages.messages).toEqual([designContract]);
   });
 
   it('never satisfies a Text match on the user\'s message', async () => {

@@ -21,6 +21,7 @@ import type {
   SpawnSessionInput,
 } from '../../shared/types';
 import { runAutomations, SENT_WITH_THE_MOVE, type AgentStartReport, type AutomationRunSummary } from '../automations/automation-runner';
+import { applyParkedRevision } from '../automations/sent-message-runs';
 import { automationNeedsAgent, canTaskRunAutomations } from '../../shared/automation-manifest';
 import { englishText } from '../../shared/i18n/english';
 import type { AutomationContext, PendingPrompt } from '../automations/shared/automation-adapter';
@@ -376,8 +377,8 @@ interface AutomationGroupOptions {
   onProgress?: (phase: string) => void;
   fromColumn?: Swimlane | null;
   toColumn?: Swimlane | null;
-  /** Rows the caller delivered itself. See `RunAutomationsOptions`. */
-  alreadyDelivered?: ReadonlySet<string>;
+  /** Rows the caller delivered itself, with their run ids. See `RunAutomationsOptions`. */
+  alreadyDelivered?: ReadonlyMap<string, string>;
   /** A recovery move out of Done. See `RunAutomationsOptions`. */
   suppressAgentMessages?: boolean;
   /** The task's agent is paused. See `RunAutomationsOptions`. */
@@ -535,13 +536,14 @@ export class TransitionEngine {
     task: Task,
     column: Swimlane,
     reason: string,
-    alreadyDelivered: ReadonlySet<string> | undefined,
+    alreadyDelivered: ReadonlyMap<string, string> | undefined,
   ): AutomationRunSummary {
     const summary: AutomationRunSummary = { outcomes: [], failures: [], startedAgent: false };
     for (const automation of automations) {
-      const runId = randomUUID();
+      const runId = alreadyDelivered?.get(automation.id) ?? randomUUID();
       if (alreadyDelivered?.has(automation.id)) {
         this.automationRunRepo?.recordDeliveredByCaller({ id: runId, automation, taskId: task.id }, SENT_WITH_THE_MOVE);
+        if (this.automationRunRepo) applyParkedRevision(this.automationRunRepo, runId);
         summary.outcomes.push({ runId, automationId: automation.id, name: automation.name, type: automation.type, columnName: column.name, status: 'succeeded', detail: SENT_WITH_THE_MOVE });
         continue;
       }

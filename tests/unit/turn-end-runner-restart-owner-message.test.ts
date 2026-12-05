@@ -166,7 +166,8 @@ describe('a turn a restart cut off, and the owner\'s message in it', () => {
     messagesFrom = new Map();
     hoisted.retrievalCall.mockImplementation(async (method: string, params: { since: TranscriptAnchor | null }) => {
       if (method === 'transcript.finalReply') return { text: 'The restart dropped the move.', uuid: 'reply-1', ts: Date.now() };
-      return messagesFrom.get(params.since?.byteOffset ?? -1) ?? null;
+      const messages = messagesFrom.get(params.since?.byteOffset ?? -1);
+      return messages === undefined ? null : { messages };
     });
     hoisted.waitForTurnCompletion.mockImplementation(async () => 'completed');
     hoisted.runWorkflowStep.mockImplementation(async () => undefined);

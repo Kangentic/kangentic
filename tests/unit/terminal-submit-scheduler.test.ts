@@ -1481,6 +1481,38 @@ describe('TerminalSubmitScheduler', () => {
       expect(terminalSubmit.calls[0].aborted).toBe(true);
     });
 
+    // A burst the keys guard is holding (a tool call still open) is aborted
+    // before it types anything. Its report says nothing reached the agent, so
+    // a superseded enter row reads "before the message was sent". Red: the
+    // report left `textReachedAgent` unset, which reads as "while sending".
+    it('reports an in-flight burst aborted before it typed a command as never reaching the agent', async () => {
+      sessionManager.registry.set('s1', { status: 'running' });
+      const onOutcome = vi.fn();
+
+      scheduler.scheduleKeystrokes('task-1', 's1', [plain('Start on this')], { onOutcome });
+      await tick();
+      scheduler.cancel('task-1');
+      await tick();
+
+      expect(onOutcome).toHaveBeenCalledTimes(1);
+      expect(onOutcome.mock.calls[0][0]).toMatchObject({ outcome: 'cancelled', textReachedAgent: false });
+    });
+
+    it('reports an in-flight burst aborted after it typed a command without claiming nothing reached the agent', async () => {
+      sessionManager.registry.set('s1', { status: 'running' });
+      terminalSubmit.nextResult = { ...terminalSubmit.nextResult, deliveries: [{ text: 'Start on this', firstSentAt: null, confirmed: false }] };
+      const onOutcome = vi.fn();
+
+      scheduler.scheduleKeystrokes('task-1', 's1', [plain('Start on this')], { onOutcome });
+      await tick();
+      scheduler.cancel('task-1');
+      await tick();
+
+      expect(onOutcome).toHaveBeenCalledTimes(1);
+      expect(onOutcome.mock.calls[0][0].outcome).toBe('cancelled');
+      expect(onOutcome.mock.calls[0][0].textReachedAgent).toBeUndefined();
+    });
+
     it('drops queued follow-up sequences', async () => {
       sessionManager.registry.set('s1', { status: 'running' });
 

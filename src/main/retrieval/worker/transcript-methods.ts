@@ -22,7 +22,7 @@ import {
 import { formatConversationTail } from '../../agent/shared/conversation-tail';
 import { renderStructuredTranscript, type StructuredTranscriptRequest } from '../../agent/commands/structured-transcript';
 import { readFinalReply, readTrail, readTurnUserMessages } from '../../agent/message-trail-read';
-import type { AgentReply } from '../../agent/shared/agent-reply';
+import type { AgentReply, TurnUserMessages } from '../../agent/shared/agent-reply';
 import type { TranscriptAnchor } from '../../agent/shared/transcript-anchor';
 import type { MessageTrailReadFacts, TrailRead } from '../../agent/message-trail-tracker';
 import type { CommandResponse } from '../../agent/commands/types';
@@ -137,11 +137,12 @@ export interface TranscriptMethods {
    * Text match on the user's message (`readTurnUserMessages`). Null when the
    * turn cannot be read exactly: the caller treats that as unreadable and
    * the row does not run. Kangentic's own typed text is still in it; main
-   * drops it against its typed-message record.
+   * drops it against its typed-message record. `interruptedAfter` places the
+   * owner's last stop (Esc) among the messages.
    */
   'transcript.turnUserMessages': {
     params: { facts: MessageTrailReadFacts; since: TranscriptAnchor | null; remoteTargets: RemoteTargets };
-    result: string[] | null;
+    result: TurnUserMessages | null;
   };
   /**
    * The newest turns of a conversation whose file the agent deleted, as plain

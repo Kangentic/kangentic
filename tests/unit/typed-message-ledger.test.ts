@@ -70,14 +70,14 @@ describe('the Design board rows this test reads', () => {
 describe('a turn whose only user text is Kangentic\'s', () => {
   it('does not run On to Planning on the Design contract Kangentic typed', () => {
     recordKangenticTyped(lookup, SESSION_ID, designContract);
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, [designContract]);
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: [designContract] });
     expect(read).toEqual({ readable: true, messages: [] });
     expect(matchUserMessage(onToPlanningPatterns, read).met).toBe(false);
   });
 
   it('does not run it on the contract a resume put on the command line', () => {
     recordKangenticTypedInProject(PROJECT_ID, SESSION_ID, designContract);
-    expect(matchUserMessage(onToPlanningPatterns, personMessagesInTurn(hoisted.database, SESSION_ID, [designContract])).met).toBe(false);
+    expect(matchUserMessage(onToPlanningPatterns, personMessagesInTurn(hoisted.database, SESSION_ID, { messages: [designContract] })).met).toBe(false);
   });
 
   // The record forgives what delivery changes: keystroke delivery turns line breaks into spaces,
@@ -85,7 +85,7 @@ describe('a turn whose only user text is Kangentic\'s', () => {
   it('drops the contract however its line breaks and case reached the transcript', () => {
     recordKangenticTyped(lookup, SESSION_ID, designContract.replace(/\. /g, '.\n'));
     const asDelivered = designContract.replace(/\s+/g, ' ').toUpperCase();
-    expect(personMessagesInTurn(hoisted.database, SESSION_ID, [asDelivered])).toEqual({ readable: true, messages: [] });
+    expect(personMessagesInTurn(hoisted.database, SESSION_ID, { messages: [asDelivered] })).toEqual({ readable: true, messages: [] });
   });
 
   // Defense in depth: even with no record, the contract's own words rule the row out.
@@ -96,7 +96,7 @@ describe('a turn whose only user text is Kangentic\'s', () => {
   // Every message counts now, so an unrecorded contract earlier in the turn is read too. A
   // question after it matches nothing, which leaves the contract to decide, and it rules itself out.
   it('does not run it on an unrecorded contract followed by a question', () => {
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, [designContract, 'Does this need a follow-up task?']);
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: [designContract, 'Does this need a follow-up task?'] });
     expect(read).toEqual({ readable: true, messages: [designContract, 'Does this need a follow-up task?'] });
     expect(matchUserMessage(onToPlanningPatterns, read).met).toBe(false);
   });
@@ -105,7 +105,7 @@ describe('a turn whose only user text is Kangentic\'s', () => {
 describe('the user\'s own messages', () => {
   it('reads the owner\'s sign-off after Kangentic\'s message, and it runs the row', () => {
     recordKangenticTyped(lookup, SESSION_ID, designContract);
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, [designContract, 'Looks great, design is signed off']);
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: [designContract, 'Looks great, design is signed off'] });
     expect(read).toEqual({ readable: true, messages: ['Looks great, design is signed off'] });
     expect(matchUserMessage(onToPlanningPatterns, read).met).toBe(true);
   });
@@ -113,7 +113,7 @@ describe('the user\'s own messages', () => {
   // kangentic.com #145: the owner signed off, then asked a question while the agent worked. The
   // question matches no pattern, so the sign-off before it still moves the card.
   it('runs the row on a sign-off followed by a question sent mid-turn', () => {
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, ['signed off', 'Should the SSH scene be its own task?']);
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['signed off', 'Should the SSH scene be its own task?'] });
     expect(read).toEqual({ readable: true, messages: ['signed off', 'Should the SSH scene be its own task?'] });
     expect(matchUserMessage(onToPlanningPatterns, read)).toEqual({ met: true, reason: 'Your message 1 of 2 in this turn matched.' });
   });
@@ -121,7 +121,7 @@ describe('the user\'s own messages', () => {
   // The newest message that matches a pattern decides: a later "not signed off" overrules an
   // earlier sign-off.
   it('stops the row on a later refusal', () => {
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, ['signed off', 'wait, this is not signed off yet']);
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['signed off', 'wait, this is not signed off yet'] });
     expect(read).toEqual({ readable: true, messages: ['signed off', 'wait, this is not signed off yet'] });
     expect(matchUserMessage(onToPlanningPatterns, read)).toEqual({
       met: false,
@@ -130,18 +130,44 @@ describe('the user\'s own messages', () => {
   });
 
   it('runs the row on a sign-off after an earlier refusal', () => {
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, ['not signed off', 'ok, signed off']);
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['not signed off', 'ok, signed off'] });
     expect(matchUserMessage(onToPlanningPatterns, read).met).toBe(true);
   });
 
   it('skips a Kangentic message typed after the owner\'s', () => {
     recordKangenticTyped(lookup, SESSION_ID, 'Continue with the canvas.');
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, ['signed off', 'Continue with the canvas.']);
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['signed off', 'Continue with the canvas.'] });
     expect(read).toEqual({ readable: true, messages: ['signed off'] });
   });
 
   it('keeps other feedback from moving the card', () => {
-    expect(matchUserMessage(onToPlanningPatterns, personMessagesInTurn(hoisted.database, SESSION_ID, ['the rest look good'])).met).toBe(false);
+    expect(matchUserMessage(onToPlanningPatterns, personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['the rest look good'] })).met).toBe(false);
+  });
+
+  // #1352: the owner signed off, pressed Esc, then typed a follow-up. The card moved to Planning
+  // on the sign-off the stop took back.
+  it('does not run the row on a sign-off the owner stopped the turn after (#1352 replay)', () => {
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['signed off', 'wait one more thing'], interruptedAfter: 1 });
+    expect(read).toEqual({ readable: true, messages: ['signed off', 'wait one more thing'], interruptedAfter: 1 });
+    expect(matchUserMessage(onToPlanningPatterns, read)).toEqual({
+      met: false,
+      reason: 'Your message 1 of 2 in this turn matched, but you stopped the turn after it.',
+    });
+  });
+
+  it('places the stop again after Kangentic\'s own text is dropped', () => {
+    recordKangenticTyped(lookup, SESSION_ID, 'Continue with the canvas.');
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, {
+      messages: ['Continue with the canvas.', 'signed off', 'wait one more thing'],
+      interruptedAfter: 2,
+    });
+    expect(read).toEqual({ readable: true, messages: ['signed off', 'wait one more thing'], interruptedAfter: 1 });
+    expect(matchUserMessage(onToPlanningPatterns, read).met).toBe(false);
+  });
+
+  it('runs the row on a sign-off sent after the stop', () => {
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['wait', 'ok, signed off'], interruptedAfter: 1 });
+    expect(matchUserMessage(onToPlanningPatterns, read)).toEqual({ met: true, reason: 'Your message 2 of 2 in this turn matched.' });
   });
 });
 
@@ -151,14 +177,14 @@ describe('fails closed', () => {
   });
 
   it('is unreadable with no database', () => {
-    expect(personMessagesInTurn(null, SESSION_ID, ['signed off'])).toEqual({ readable: false });
+    expect(personMessagesInTurn(null, SESSION_ID, { messages: ['signed off'] })).toEqual({ readable: false });
   });
 
   // A record that could not be written leaves Kangentic's text unaccounted for, so the session's
   // reads stop: reading on would hand the contract to the matcher as the user's words.
   it('marks a session whose record had no row, and reads it as unreadable from then on', () => {
     recordKangenticTyped(lookup, 'session-with-no-row', designContract);
-    expect(personMessagesInTurn(hoisted.database, 'session-with-no-row', ['signed off'])).toEqual({ readable: false });
+    expect(personMessagesInTurn(hoisted.database, 'session-with-no-row', { messages: ['signed off'] })).toEqual({ readable: false });
   });
 
   it('marks a session whose project had no open database', () => {
@@ -166,51 +192,51 @@ describe('fails closed', () => {
     hoisted.database = null;
     recordKangenticTyped(lookup, SESSION_ID, designContract);
     hoisted.database = database;
-    expect(personMessagesInTurn(hoisted.database, SESSION_ID, ['signed off'])).toEqual({ readable: false });
+    expect(personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['signed off'] })).toEqual({ readable: false });
   });
 
   // A removed session never ends another turn, so its mark is dropped. A session that is reused
   // (the same id) after that starts with a clean record.
   it('reads again after the session\'s unreliable mark is forgotten and its record is set up', () => {
     recordKangenticTyped(lookup, SESSION_ID + '-gone', designContract);
-    expect(personMessagesInTurn(hoisted.database, SESSION_ID + '-gone', ['signed off'])).toEqual({ readable: false });
+    expect(personMessagesInTurn(hoisted.database, SESSION_ID + '-gone', { messages: ['signed off'] })).toEqual({ readable: false });
 
     forgetTypedMessageSession(SESSION_ID + '-gone');
     insertSession(hoisted.database!, SESSION_ID + '-gone');
     recordKangenticTyped(lookup, SESSION_ID + '-gone', designContract);
 
-    expect(personMessagesInTurn(hoisted.database, SESSION_ID + '-gone', [designContract, 'signed off'])).toEqual({ readable: true, messages: ['signed off'] });
+    expect(personMessagesInTurn(hoisted.database, SESSION_ID + '-gone', { messages: [designContract, 'signed off'] })).toEqual({ readable: true, messages: ['signed off'] });
   });
 
   it('forgets only the session named, so another session stays unreadable', () => {
     recordKangenticTyped(lookup, 'session-no-row-a', designContract);
     recordKangenticTyped(lookup, 'session-no-row-b', designContract);
     forgetTypedMessageSession('session-no-row-a');
-    expect(personMessagesInTurn(hoisted.database, 'session-no-row-a', ['signed off'])).toEqual({ readable: true, messages: ['signed off'] });
-    expect(personMessagesInTurn(hoisted.database, 'session-no-row-b', ['signed off'])).toEqual({ readable: false });
+    expect(personMessagesInTurn(hoisted.database, 'session-no-row-a', { messages: ['signed off'] })).toEqual({ readable: true, messages: ['signed off'] });
+    expect(personMessagesInTurn(hoisted.database, 'session-no-row-b', { messages: ['signed off'] })).toEqual({ readable: false });
   });
 
   it('forgetting a session that was never marked changes nothing', () => {
     forgetTypedMessageSession('session-never-marked');
-    expect(personMessagesInTurn(hoisted.database, SESSION_ID, ['signed off'])).toEqual({ readable: true, messages: ['signed off'] });
+    expect(personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['signed off'] })).toEqual({ readable: true, messages: ['signed off'] });
   });
 
   // The transcript holds the text as the agent saw it, so the record matches on normalized words.
   it('drops a recorded message however it is cased or spaced, and a message with no words, and keeps the rest in order', () => {
     recordKangenticTyped(lookup, SESSION_ID, 'Please   continue\nwith the CANVAS.');
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, [
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: [
       'first thoughts',
       'the owner said: signed off',
       'please continue with the canvas',
       '...',
-    ]);
+    ] });
     expect(read).toEqual({ readable: true, messages: ['first thoughts', 'the owner said: signed off'] });
   });
 
   it('returns no message when every one was recorded', () => {
     recordKangenticTyped(lookup, SESSION_ID, 'one');
     recordKangenticTyped(lookup, SESSION_ID, 'two');
-    expect(personMessagesInTurn(hoisted.database, SESSION_ID, ['one', 'two'])).toEqual({ readable: true, messages: [] });
+    expect(personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['one', 'two'] })).toEqual({ readable: true, messages: [] });
   });
 
   it('never reads a message that matches no pattern as met, nor an unreadable one', () => {
@@ -229,19 +255,19 @@ describe('a read across a recovery resume', () => {
     recordKangenticTypedInProject(PROJECT_ID, EARLIER_RECORD, designContract);
     recordKangenticTyped(lookup, SESSION_ID, 'The Design step is not done yet.');
     const read = personMessagesInTurn(
-      hoisted.database, SESSION_ID, ['signed off', designContract, 'The Design step is not done yet.'], [EARLIER_RECORD],
+      hoisted.database, SESSION_ID, { messages: ['signed off', designContract, 'The Design step is not done yet.'] }, [EARLIER_RECORD],
     );
     expect(read).toEqual({ readable: true, messages: ['signed off'] });
   });
 
   it('is unreadable when an earlier record\'s row is gone', () => {
-    expect(personMessagesInTurn(hoisted.database, SESSION_ID, ['signed off'], ['session-deleted'])).toEqual({ readable: false });
+    expect(personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['signed off'] }, ['session-deleted'])).toEqual({ readable: false });
   });
 
   it('is unreadable when an earlier record is marked unreliable', () => {
     recordKangenticTyped({ getSession: () => undefined }, EARLIER_RECORD, 'anything');
     insertSession(hoisted.database!, EARLIER_RECORD);
-    expect(personMessagesInTurn(hoisted.database, SESSION_ID, ['signed off'], [EARLIER_RECORD])).toEqual({ readable: false });
+    expect(personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['signed off'] }, [EARLIER_RECORD])).toEqual({ readable: false });
   });
 });
 

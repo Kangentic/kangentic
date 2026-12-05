@@ -320,6 +320,7 @@ function makeDeps(args: {
     sessionManager: {
       getSession: vi.fn((id: string) => ({ id, status: 'running' })),
       awaitInputReady: vi.fn(async () => true),
+      pasteQueuesMidTurn: vi.fn(() => false),
       isAgentLaunching: vi.fn(() => false),
       awaitAgentLaunched: vi.fn(async () => true),
       // Read when held messages rode the opening: they count as delivered once it runs.

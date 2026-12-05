@@ -69,7 +69,7 @@ describe('transcript.turnUserMessages', () => {
   });
 
   it('answers the turn\'s user messages for an agent that can report them (the control)', async () => {
-    expect(await turnUserMessages(STUB_SESSION_TYPE)).toEqual(['signed off']);
+    expect(await turnUserMessages(STUB_SESSION_TYPE)).toEqual({ messages: ['signed off'] });
   });
 
   it('answers null, reading nothing, for a session type no adapter handles', async () => {

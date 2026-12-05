@@ -6440,6 +6440,15 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Whether the session's agent queues a message pasted mid-turn and takes it
+   * in that turn (`AdapterRuntimeStrategy.pasteQueuesMidTurn`). False for a
+   * shell or an agent that has not said so.
+   */
+  pasteQueuesMidTurn(sessionId: string): boolean {
+    return this.registry.get(sessionId)?.agentParser?.runtime?.pasteQueuesMidTurn === true;
+  }
+
+  /**
    * The folder the session's command was built for, which its agent works in.
    * Differs from `Session.cwd` when the PTY started in the home folder and the
    * shell moved into this one (a UNC path under cmd).

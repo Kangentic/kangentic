@@ -8,7 +8,7 @@ import { PAINT_GIVE_UP_MS } from '../../transition-engine/paint-give-up';
 import { trackMessageDelivery } from './turn-end-passes';
 import { AGENT_READY_CEILING_MS } from '../../pty/lifecycle/agent-output-tracker';
 import { isSlashCommand } from '../../pty/slash-command';
-import { userFacingDetailOf } from '../../pty/paste-engine';
+import { PasteSubmitError, userFacingDetailOf } from '../../pty/paste-engine';
 import { RefusalError } from '../../../shared/refusal';
 
 /**
@@ -217,21 +217,38 @@ export function deliverAgentMessageInBackground(
     );
     return;
   }
-  pasteAgentMessageInBackground(context, input);
+  pasteAgentMessageInBackground(context, {
+    ...input,
+    intoRunningTurn: pasteMidTurn(context, input.sessionId, input.mode, input.freshlySpawned === true),
+  });
 }
 
 /**
- * Paste a message in the background, once the agent's turn has ended, whatever
- * the row's mode.
+ * Whether a column's multi-line message may go into a running turn rather than
+ * wait for it to end: a live session (not one spawned for this message), an
+ * `immediate` row, and an agent that queues a mid-turn paste and takes it in
+ * that turn (`pasteQueuesMidTurn`). A card pulled back mid-turn then gets its
+ * new column's message in the turn that is running, whatever its length, as a
+ * one-line message already did as keystrokes.
+ */
+export function pasteMidTurn(context: IpcContext, sessionId: string, mode: AutoCommandMode, freshlySpawned: boolean): boolean {
+  return !freshlySpawned && mode === 'immediate' && context.sessionManager.pasteQueuesMidTurn(sessionId);
+}
+
+/**
+ * Paste a message in the background. By default once the agent's turn has
+ * ended, whatever the row's mode; `intoRunningTurn` (`pasteMidTurn`) pastes
+ * into the running turn instead.
  *
- * Always after the turn, for two reasons. A freshly spawned agent's TUI is not
- * ready at once, and its first turn is the earliest a paste can land whole.
+ * After the turn by default, for two reasons. A freshly spawned agent's TUI is
+ * not ready at once, and its first turn is the earliest a paste can land whole.
  * And on a live session a keystroke burst may still be typing (the warm move's
  * `/effort`, an earlier row): a paste written over it would interleave, and
  * the burst's leading Ctrl+U could clear the pasted text before its Enter. So
  * it also waits until the scheduler holds nothing for the task
- * (`hasPending`). The user sees what `immediate` gives keystrokes anyway,
- * since a CLI queues a message typed mid-turn until the turn ends.
+ * (`hasPending`), and a mid-turn paste waits for that alone
+ * (`awaitIdle`). An agent without `pasteQueuesMidTurn` keeps the turn wait,
+ * since nothing says its CLI takes a paste while it works.
  *
  * A move that takes the task to another column cancels it
  * (`supersedeMessageDeliveries`), and the outcome goes to `onOutcome` the way a
@@ -262,6 +279,12 @@ interface BackgroundPasteInput {
   onOutcome: (report: InjectionReport) => void;
   /** The turn wait also takes a turn held only by background work its agent left. */
   acceptHeld?: boolean;
+  /**
+   * Paste without waiting for the agent's turn to end, once nothing else is
+   * typing for the task (`pasteMidTurn`). Unset waits for the turn end, as
+   * every paste did before.
+   */
+  intoRunningTurn?: boolean;
   /**
    * What the paste logs as, before the task id. `held-message` for a paste of
    * held messages alone, so the log never reads it as a column automation.
@@ -326,18 +349,53 @@ async function runBackgroundPaste(
       else report('failed', 'The agent did not reach its input box in time to deliver the message.');
       return;
     }
-    // The turn has to end AND the scheduler has to be done with this task. A
-    // keystroke burst scheduled ahead of the paste (the warm move's `/effort`,
-    // an earlier row) may be waiting on this same turn end; it starts then,
-    // and its typing breaks the quiet the next wait needs, so the loop lands
-    // the paste after it. Each wait takes at least the 1.5 s quiet window, so
-    // the loop never spins. An idle agent whose CLI keeps painting its status
-    // line never gives that window, so the wait takes its turn as over after
-    // the paint give-up (#804): a held message for a resumed session sat out
-    // the whole hour and was lost. A held turn counts only while it is the
-    // turn that ended: one a finishing background shell wakes moves the
-    // session's work serial and paints, so the wait goes on to that turn's end.
-    for (;;) {
+    // Mid-turn: wait only for the scheduler to be done with this task, so the
+    // paste never interleaves with a burst. Not over the owner's half-typed
+    // draft, read once the bursts are done (one may have cleared it): the
+    // paste would join it and its Enter would send both, so that paste waits
+    // for the turn as before. The draft read is an await, so a burst can be
+    // scheduled during it: the scheduler is asked again, with nothing awaited
+    // between that answer and the write, and a new burst is waited out too.
+    let pastesIntoRunningTurn = false;
+    while (input.intoRunningTurn === true) {
+      const idle = await context.terminalSubmitScheduler.awaitIdle(input.taskId, Math.max(0, deadline - Date.now()), signal);
+      if (idle === 'aborted') {
+        report('cancelled', SUPERSEDED_REASON);
+        return;
+      }
+      if (idle === 'timeout') {
+        report('failed', 'Earlier keys for the task were still being typed, so the message was not delivered.');
+        return;
+      }
+      // A burst that ended in a restart left this session behind.
+      if (!isSessionLive(context, input.sessionId)) {
+        report('failed', SESSION_GONE_REASON);
+        return;
+      }
+      const draft = await context.sessionManager.readPendingDraft(input.sessionId);
+      if (signal.aborted) {
+        report('cancelled', SUPERSEDED_REASON);
+        return;
+      }
+      if (draft !== null && draft.length > 0) break;
+      if (!context.terminalSubmitScheduler.hasPending(input.taskId)) {
+        pastesIntoRunningTurn = true;
+        break;
+      }
+    }
+    // Otherwise the turn has to end AND the scheduler has to be done with this
+    // task. A keystroke burst scheduled ahead of the paste (the warm move's
+    // `/effort`, an earlier row) may be waiting on this same turn end; it
+    // starts then, and its typing breaks the quiet the next wait needs, so the
+    // loop lands the paste after it. Each wait takes at least the 1.5 s quiet
+    // window, so the loop never spins. An idle agent whose CLI keeps painting
+    // its status line never gives that window, so the wait takes its turn as
+    // over after the paint give-up (#804): a held message for a resumed
+    // session sat out the whole hour and was lost. A held turn counts only
+    // while it is the turn that ended: one a finishing background shell wakes
+    // moves the session's work serial and paints, so the wait goes on to that
+    // turn's end.
+    while (!pastesIntoRunningTurn) {
       const settled = await waitForTurnCompletion(context.sessionManager, input.sessionId, {
         signal,
         timeoutMs: Math.max(0, deadline - Date.now()),
@@ -363,6 +421,9 @@ async function runBackgroundPaste(
     report('unconfirmed');
   } catch (error) {
     if (signal.aborted) {
+      // The paste engine says when it stopped before writing a byte (held
+      // behind a tool call, say): then nothing of the message reached the agent.
+      if (error instanceof PasteSubmitError && error.beforeWrite) pasteStarted = false;
       report('cancelled', SUPERSEDED_REASON);
       return;
     }

@@ -121,6 +121,24 @@ export interface ScheduleKeystrokesOptions {
  */
 const LATE_CONFIRM_POLL_MS = 1_000;
 
+/** How often `awaitIdle` looks again while a burst for the task is in flight. */
+const IDLE_POLL_MS = 100;
+
+/** Resolve after `durationMs`, or at once when `signal` aborts. Holds no timer after either. */
+function sleepUnlessAborted(durationMs: number, signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, durationMs);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /**
  * Resolve once `check` returns true. Never resolves on abort: the caller
  * races this against the turn-completion wait, which resolves `aborted` on the
@@ -449,6 +467,25 @@ export class TerminalSubmitScheduler {
     return this.deferred.has(taskId) || this.active.has(taskId) || this.launchWaits.has(taskId);
   }
 
+  /**
+   * Wait until nothing is waiting or in flight for this task (`hasPending`
+   * false), for a paste that goes in mid-turn and so has no turn end to wait
+   * behind. A poll, not a hook: the scheduler drops a task's entries at many
+   * places, and a poll cannot miss one. A few map reads every
+   * `IDLE_POLL_MS`, only while a paste waits. An abort ends the sleep at
+   * once, and the last sleep ends at the deadline.
+   */
+  async awaitIdle(taskId: string, timeoutMs: number, signal: AbortSignal): Promise<'idle' | 'timeout' | 'aborted'> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if (signal.aborted) return 'aborted';
+      if (!this.hasPending(taskId)) return 'idle';
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) return 'timeout';
+      await sleepUnlessAborted(Math.min(IDLE_POLL_MS, remainingMs), signal);
+    }
+  }
+
   /** Cancel all pending injections. Called on `killAll`. */
   cancelAll(): void {
     for (const launchWait of this.launchWaits.values()) {
@@ -504,12 +541,17 @@ export class TerminalSubmitScheduler {
         },
       );
 
+      // A delivery is recorded only once its command's text was written, so an
+      // abort with none typed nothing the agent could take (a Ctrl+U clear is
+      // not text), the same fact the held branch below reports.
+      const abortedBeforeTyping = result.outcome === 'aborted' && result.deliveries.length === 0;
       report = {
         ...report,
         outcome: result.outcome === 'aborted' ? 'cancelled' : result.outcome,
         unconfirmedCommands: result.unconfirmedCommands,
         discardedDraft: result.discardedDraft,
         interruptedTurn: result.interruptedTurn,
+        ...(abortedBeforeTyping ? { textReachedAgent: false as const } : {}),
       };
 
       if (result.heldBy) {

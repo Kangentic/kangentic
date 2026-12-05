@@ -36,6 +36,7 @@ import { textLeftToType } from '../../transition-engine/resume-prompt-delivery';
 import type { CommandVerifier } from '../../transition-engine/terminal-submit-scheduler';
 import { reportAutoCommandOutcome } from './auto-command-outcome';
 import type { PendingPrompt } from '../../automations/shared/automation-adapter';
+import { revisingSentRun } from '../../automations/sent-message-runs';
 import { awaitQueuedSessionStart, deliverAgentMessageInBackground, deliverOpeningPromptAndWait, isSlashCommand, OPENING_BOOT_SCREEN_WAIT_MS, OPENING_INPUT_WAIT_MS, pasteAgentMessageInBackground } from '../../automations/turn-end/agent-message-delivery';
 import type { EarlyAgentHandle } from '../../transition-engine/early-agent';
 import { isWorktreeCreationInFlight } from '../../git/worktree-creation-registry';
@@ -1320,7 +1321,7 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     }
   };
 
-  const deliverToAgent = async (message: string, mode: AutoCommandMode): Promise<string | void> => {
+  const deliverToAgent = async (message: string, mode: AutoCommandMode, _signal?: AbortSignal, runId?: string): Promise<string | void> => {
     // A recovery move (out of Done) suppresses the column's messages, so
     // everything downstream degrades naturally rather than re-running work.
     if (options.suppressAutoCommand) return;
@@ -1370,6 +1371,13 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     // An `immediate` message on a fresh spawn rode the opening instead, after
     // the template, unless it is a slash command or the opening had no room.
     // Behind a return recap, once the recap's turn has ended.
+    // The row records "Sent" as it hands the message off; a cancel or a
+    // failure afterwards revises that row (`reviseSentRun`).
+    const reportToRow = revisingSentRun(
+      () => getProjectRepos(context, options.projectId).automationRuns,
+      runId,
+      (report) => reportAutoCommandOutcome(context, tasks, currentTask, report, options.projectId),
+    );
     afterRecapTurn((freshlySpawned, liveSessionId) => {
       deliverAgentMessageInBackground(context, {
         taskId: currentTask.id,
@@ -1379,12 +1387,12 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
         verifier: resolveInjectionVerifier(targetAgent, sessionRepo, currentTask.id),
         freshlySpawned,
         onOutcome: (report) => {
-          reportAutoCommandOutcome(context, tasks, currentTask, report, options.projectId);
+          reportToRow(report);
           if (carried) settleClaimFromReport(carried, report, { flushOnRelease: true });
         },
       });
     }, () => {
-      reportAutoCommandOutcome(context, tasks, currentTask, droppedAfterRecapReport(sessionId, outgoing), options.projectId);
+      reportToRow(droppedAfterRecapReport(sessionId, outgoing));
       carried?.release({ flush: true });
     });
   };

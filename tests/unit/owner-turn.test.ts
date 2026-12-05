@@ -69,7 +69,7 @@ function sessionsWith(anchor: TranscriptAnchor | null, known = true): OwnerTurnS
 
 /** The turn's user messages, as the retrieval worker reads them from the anchor. */
 function turnUserMessages(messages: string[] | null): void {
-  hoisted.call.mockResolvedValue(messages);
+  hoisted.call.mockResolvedValue(messages === null ? null : { messages });
 }
 
 beforeEach(() => {

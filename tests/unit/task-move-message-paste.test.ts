@@ -37,7 +37,7 @@ const hoisted = vi.hoisted(() => ({
   /** Every group the stub runner was asked to run, with the skip list the move handed it. */
   engineRuns: [] as Array<{
     trigger: 'enter' | 'exit';
-    alreadyDelivered: ReadonlySet<string> | undefined;
+    alreadyDelivered: ReadonlyMap<string, string> | undefined;
     agentEndingReason: string | undefined;
   }>,
   /**
@@ -188,7 +188,7 @@ function makeEngine() {
       trigger: 'enter' | 'exit',
       runOptions: {
         signal: AbortSignal;
-        alreadyDelivered?: Set<string>;
+        alreadyDelivered?: ReadonlyMap<string, string>;
         agentEndingReason?: string;
         deliverToAgent: (message: string, mode: AutoCommandMode, signal: AbortSignal, runId: string) => Promise<string | void>;
       },
@@ -253,6 +253,7 @@ vi.mock('../../src/main/pr/pr-linking', () => ({ autoLinkPRForTask: vi.fn() }));
 import { handleTaskMove } from '../../src/main/ipc/handlers/task-move';
 import { prepareInjectionPlan } from '../../src/main/transition-engine/injection-plan';
 import { supersedeMessageDeliveries } from '../../src/main/automations/turn-end/turn-end-passes';
+import { SUPERSEDED_BEFORE_SENT } from '../../src/main/automations/sent-message-runs';
 
 const TASK_ID = 'task-paste-0001';
 const SESSION_ID = 'active-session-1';
@@ -376,7 +377,7 @@ function makeHarness(
     swimlanes: swimlaneRepo,
     actions: { getTransitionsFor: vi.fn(() => []) },
     automations: { listForColumn: vi.fn(listForColumn), getForTrigger: vi.fn(() => []) },
-    automationRuns: { start: vi.fn(), finish: vi.fn(), recordSkipped: vi.fn(), updateDetail: vi.fn() },
+    automationRuns: { start: vi.fn(), finish: vi.fn(), recordSkipped: vi.fn(), updateDetail: vi.fn(), reviseOutcome: vi.fn(() => 'revised') },
     attachments: { deleteByTaskId: vi.fn(), getPathsForTask: vi.fn(() => []) },
   });
 
@@ -397,6 +398,8 @@ function makeHarness(
       suspend: vi.fn(async () => { events.push('suspend'); }),
       getSession: vi.fn((id: string) => ({ id, status: 'running' })),
       awaitInputReady: vi.fn(async () => true),
+      pasteQueuesMidTurn: vi.fn(() => false),
+      readPendingDraft: vi.fn(async (): Promise<string | null> => null),
       isAgentLaunching: vi.fn(() => false),
       awaitAgentLaunched: vi.fn(async () => true),
       findLiveSessionByTaskId: vi.fn(() => null),
@@ -415,6 +418,7 @@ function makeHarness(
       cancel: vi.fn(() => { events.push('scheduler-cancel'); }),
       scheduleKeystrokes: vi.fn(),
       hasPending: vi.fn(() => false),
+      awaitIdle: vi.fn(async (): Promise<'idle' | 'timeout' | 'aborted'> => 'idle'),
     },
     terminalSubmit: {
       // Ends on a later macrotask, so a paste nobody awaits would end after
@@ -838,6 +842,23 @@ describe('On task enter, warm move: the column message and the rows after it', (
     expect(hoisted.reports.map((report) => report.outcome)).toEqual(['unconfirmed']);
   });
 
+  // #1352: a card dragged back mid-turn got its column's message only after
+  // the turn ended, so the agent went on with the column it had left.
+  it('pastes a multi-line first message into the running turn for an agent that queues a mid-turn paste', async () => {
+    hoisted.rows.set(`${LANE_B}:enter`, [{ id: 'row-first', message: MULTI_LINE, mode: 'immediate' }]);
+    const { context } = makeHarness(LANE_A);
+    context.sessionManager.pasteQueuesMidTurn.mockReturnValue(true);
+
+    await move(context, LANE_B);
+
+    // Red: without the capability read the paste waits for a turn end here.
+    await vi.waitFor(() => expect(context.terminalSubmit.submitContent).toHaveBeenCalledTimes(1));
+    expect(context.terminalSubmitScheduler.awaitIdle).toHaveBeenCalledWith(TASK_ID, expect.any(Number), expect.any(AbortSignal));
+    expect(hoisted.turnWaits).toHaveLength(0);
+    await settle();
+    expect([...(enterRun()?.alreadyDelivered?.keys() ?? [])]).toEqual(['row-first']);
+  });
+
   it('keeps a one-line first message in the keystroke burst', async () => {
     hoisted.rows.set(`${LANE_B}:enter`, [{ id: 'row-first', message: '/code-review', mode: 'immediate' }]);
     const { context } = makeHarness(LANE_A);
@@ -851,7 +872,54 @@ describe('On task enter, warm move: the column message and the rows after it', (
     // The unguarded control for the describe below: the burst carries the
     // message, and the enter group is told to skip the row it carried.
     expect(injectionAutoCommand()).toBe('/code-review');
-    expect(enterRun()?.alreadyDelivered).toEqual(new Set(['row-first']));
+    expect([...(enterRun()?.alreadyDelivered?.keys() ?? [])]).toEqual(['row-first']);
+  });
+
+  function cancelledBeforeTyped(): InjectionReport {
+    return { outcome: 'cancelled', textReachedAgent: false } as InjectionReport;
+  }
+
+  it('revises the "Sent with the move." row when the keystroke burst carrying a one-line message is cancelled', async () => {
+    hoisted.rows.set(`${LANE_B}:enter`, [{ id: 'row-first', message: '/code-review', mode: 'immediate' }]);
+    const { context } = makeHarness(LANE_A);
+
+    await move(context, LANE_B);
+
+    const deliveredRunId = enterRun()?.alreadyDelivered?.get('row-first');
+    expect(deliveredRunId).toEqual(expect.any(String));
+    const burstOptions = context.terminalSubmitScheduler.scheduleKeystrokes.mock.calls[0][3] as {
+      onOutcome: (report: InjectionReport) => void;
+    };
+    burstOptions.onOutcome(cancelledBeforeTyped());
+
+    // Red: wiring the burst's onOutcome to the plain reporter (the pasted
+    // branch's choice) leaves the row reading sent.
+    const automationRuns = (mockGetProjectRepos() as { automationRuns: { reviseOutcome: ReturnType<typeof vi.fn> } }).automationRuns;
+    expect(automationRuns.reviseOutcome).toHaveBeenCalledWith(deliveredRunId, 'interrupted', SUPERSEDED_BEFORE_SENT);
+    expect(hoisted.reports.map((report) => report.outcome)).toEqual(['cancelled']);
+  });
+
+  it('revises a later enter row\'s run when its own delivery is cancelled', async () => {
+    hoisted.rows.set(`${LANE_B}:enter`, [
+      { id: 'row-first', message: '/standup', mode: 'immediate' },
+      { id: 'row-second', message: 'Then run the tests.', mode: 'immediate' },
+    ]);
+    const { context } = makeHarness(LANE_A);
+
+    await move(context, LANE_B);
+
+    // The second burst is the enter group's own `deliverToAgent`, handed the
+    // run id the runner recorded the row under (the stub names it `run-<row>`).
+    const groupBurstOptions = context.terminalSubmitScheduler.scheduleKeystrokes.mock.calls[1][3] as {
+      onOutcome: (report: InjectionReport) => void;
+    };
+    groupBurstOptions.onOutcome(cancelledBeforeTyped());
+
+    // Red: dropping the `revisingSentRun` wrap in the group's deliverToAgent
+    // leaves only the auto-command report.
+    const automationRuns = (mockGetProjectRepos() as { automationRuns: { reviseOutcome: ReturnType<typeof vi.fn> } }).automationRuns;
+    expect(automationRuns.reviseOutcome).toHaveBeenCalledWith('run-row-second', 'interrupted', SUPERSEDED_BEFORE_SENT);
+    expect(automationRuns.reviseOutcome).not.toHaveBeenCalledWith('run-row-first', expect.anything(), expect.anything());
   });
 
   it('a settings change restarts the session, and the message is neither typed nor pasted into the old one', async () => {
@@ -911,6 +979,13 @@ describe('On task enter, warm move: the column message and the rows after it', (
     await settle();
     expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
     expect(hoisted.reports.map((report) => report.outcome)).toEqual(['cancelled']);
+    // The row the move recorded "Sent with the move." now reads interrupted,
+    // under the run id the move handed the enter group. Red: the paste's
+    // outcome reaching only the auto-command channel left it reading sent.
+    const deliveredRunId = enterRun()?.alreadyDelivered?.get('row-first');
+    expect(deliveredRunId).toEqual(expect.any(String));
+    const automationRuns = (mockGetProjectRepos() as { automationRuns: { reviseOutcome: ReturnType<typeof vi.fn> } }).automationRuns;
+    expect(automationRuns.reviseOutcome).toHaveBeenCalledWith(deliveredRunId, 'interrupted', SUPERSEDED_BEFORE_SENT);
   });
 
   it('a reorder within the column keeps the enter paste', async () => {
@@ -1012,7 +1087,7 @@ describe('On task enter, warm move: a first message with a Condition or a Freque
     await settle();
 
     expect(injectionAutoCommand()).toBe('/code-review');
-    expect(enterRun()?.alreadyDelivered).toEqual(new Set(['row-first']));
+    expect([...(enterRun()?.alreadyDelivered?.keys() ?? [])]).toEqual(['row-first']);
     // One burst, the injection's; the group skipped the row it carried.
     expect(scheduledBursts(context)).toEqual([['/code-review']]);
   });
@@ -1050,7 +1125,7 @@ describe('On task enter, warm move: a task with its automations disabled is sent
     await settle();
 
     expect(injectionAutoCommand()).toBe('/code-review');
-    expect(enterRun()?.alreadyDelivered).toEqual(new Set(['row-first']));
+    expect([...(enterRun()?.alreadyDelivered?.keys() ?? [])]).toEqual(['row-first']);
     expect(scheduledBursts(context)).toEqual([['/code-review']]);
   });
 
@@ -1145,7 +1220,7 @@ describe('On task enter, warm move: a task with its automations disabled is sent
       // gate reads the stored row) then sends the row itself, so the message is
       // typed by the group and not carried by the burst.
       expect(injectionAutoCommand()).toBe('/code-review');
-      expect(enterRun()?.alreadyDelivered).toEqual(new Set(['row-first']));
+      expect([...(enterRun()?.alreadyDelivered?.keys() ?? [])]).toEqual(['row-first']);
       expect(scheduledBursts(context)).toEqual([['/code-review']]);
     });
   });

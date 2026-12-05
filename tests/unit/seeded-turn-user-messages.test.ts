@@ -114,12 +114,12 @@ describe('a fresh spawn\'s first turn, read from its seed anchor', () => {
     fs.writeFileSync(transcriptPath, firstTurnTranscript({ opening: OPENING, ownerMessage: 'signed off' }));
     expect(fs.statSync(transcriptPath).size).toBeGreaterThan(10 * 1024 * 1024);
 
-    expect(await readTurnUserMessages(adapter, facts(), SEED_ANCHOR)).toEqual(['signed off']);
+    expect(await readTurnUserMessages(adapter, facts(), SEED_ANCHOR)).toEqual({ messages: ['signed off'] });
   });
 
   it('never reads the opening prompt as the owner\'s, though it names the sign-off', async () => {
     fs.writeFileSync(transcriptPath, firstTurnTranscript({ opening: OPENING, ownerMessage: null }));
-    expect(await readTurnUserMessages(adapter, facts(), SEED_ANCHOR)).toEqual([]);
+    expect(await readTurnUserMessages(adapter, facts(), SEED_ANCHOR)).toEqual({ messages: [] });
   });
 
   it('never reads a flattened opening as the owner\'s either (a .cmd shim launch)', async () => {
@@ -127,7 +127,7 @@ describe('a fresh spawn\'s first turn, read from its seed anchor', () => {
     // the ledger recorded, so only its place as the conversation's first prompt keeps it out.
     const flattened = 'Design this task. When the owner says "signed off", record the picks and stop. (flattened)';
     fs.writeFileSync(transcriptPath, firstTurnTranscript({ opening: flattened, ownerMessage: null }));
-    expect(await readTurnUserMessages(adapter, facts(), SEED_ANCHOR)).toEqual([]);
+    expect(await readTurnUserMessages(adapter, facts(), SEED_ANCHOR)).toEqual({ messages: [] });
   });
 
   // tests/fixtures/claude-fresh-conversation-start.jsonl is a sanitized copy of how Claude Code
@@ -136,7 +136,7 @@ describe('a fresh spawn\'s first turn, read from its seed anchor', () => {
   // person's, so only its place tells it apart. Then a human `queued_command` typed mid-turn.
   it('leaves the opening out of a real Claude conversation start and keeps the owner\'s queued sign-off', async () => {
     fs.copyFileSync(path.join(__dirname, '..', 'fixtures', 'claude-fresh-conversation-start.jsonl'), transcriptPath);
-    expect(await readTurnUserMessages(adapter, facts(), SEED_ANCHOR)).toEqual(['signed off']);
+    expect(await readTurnUserMessages(adapter, facts(), SEED_ANCHOR)).toEqual({ messages: ['signed off'] });
   });
 
   it('is unreadable when the opening flag rides an anchor that is not the file\'s start', async () => {
