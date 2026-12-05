@@ -54,6 +54,23 @@ describe('AgentDetector - a CLI inside a WSL distro', () => {
     expect(execVersion).not.toHaveBeenCalled();
   });
 
+  // A path in a distro has no identity on this side (a stat starts the distro), so
+  // the replaced-on-disk check reads it as unchanged: cached, never detected
+  // again, and the replaced listener is never told.
+  it('answers a found distro path from the cache and never calls the replaced listener', async () => {
+    const runWsl = vi.fn(async () => ({ stdout: '2.1.311 (Claude Code)\n', stderr: '' }));
+    const detector = makeDetector(true, { runWsl });
+    const replaced = vi.fn();
+    detector.onCliReplaced(replaced);
+
+    const first = await detector.detect(CLI_PATH);
+    const second = await detector.detect(CLI_PATH);
+
+    expect(second).toBe(first);
+    expect(runWsl).toHaveBeenCalledTimes(1);
+    expect(replaced).not.toHaveBeenCalled();
+  });
+
   // A versionLaunch starts a Windows program directly, which cannot run a
   // distro's Linux binary: the WSL path must be probed in the distro and the
   // hook must never be asked about it.
