@@ -42,7 +42,10 @@ in Opus xhigh and Merge in Sonnet high while another runs the same board more ch
 *identity* (which columns exist, their name, order, role, color, icon, description) is singular across profiles;
 only strategy is profile-scoped. Plan approval is not part of a profile either: it is the column's
 own, every profile shares it, and the Column Manager disables it while a profile is selected. The
-same goes for a column's agent limit.
+same goes for a column's agent limit. With a profile selected, the Column Manager's **All columns**
+table shows each column with the profile applied. A chip marks each agent, model, effort, permission
+and session value the profile sets; a switch the profile sets shows its value with no chip. The
+column list beside it shows the profile's agent and Isolated marks the same way.
 
 Profiles are authored in the Column Manager and stored under a `profiles` key in
 `kangentic.json`. Unlike shortcuts they are **team-only** - never `kangentic.local.json` - because

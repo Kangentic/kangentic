@@ -244,6 +244,166 @@ test.describe('BoardManagerDialog Board Profiles', () => {
     await closeManager();
   });
 
+  // REGRESSION: the All columns table built every row from the column drafts and
+  // never read the selected profile, so a profile that ran Planning on another
+  // model still showed the column's own model there, while the column page and
+  // the spawn both used the profile's.
+  test('All columns shows the selected profile\'s values and chips what it sets', async () => {
+    await openManager('Planning');
+    await createProfile('Haiku planning');
+
+    const dialog = page.locator('[data-testid="board-manager-dialog"]');
+    const modelInput = dialog.locator('input[data-testid="column-model-override"]');
+    await modelInput.click();
+    // Page-scoped: the model menu portals to document.body.
+    await page.locator('[data-model-option][data-model-id="haiku"]').click();
+    await expect(modelInput).toHaveValue(/haiku/i);
+
+    await dialog.locator('[data-testid="board-manager-tab-all"]').click();
+    // Column order: name, Start, Agent, Model.
+    const modelCell = (name: string) =>
+      dialog.locator('[data-testid="board-manager-overview-row"]').filter({ hasText: name }).locator('td').nth(3);
+
+    // The profile sets Planning's model, so the cell reads it in a chip.
+    await expect(modelCell('Planning').locator('[data-state="changed"]')).toHaveText(/haiku/i);
+    // A column the profile leaves alone keeps its own value.
+    await expect(modelCell('Executing')).not.toContainText(/haiku/i);
+
+    // Back on Default, Planning reads its own model again.
+    await page.locator('[data-testid="board-manager-profile-select"]').selectOption('');
+    await expect(modelCell('Planning')).not.toContainText(/haiku/i);
+
+    await closeManager();
+  });
+
+  // The chip, the dirty dot and the dash in the All columns table each read a
+  // different input: the chip reads what the PROFILE sets (not what the column
+  // pins), the dirty dot reads the UNFOLDED draft, and the dash reads the folded
+  // "Start an agent here". Each step opens its own manager from a known state.
+  test('All columns chips per profile key, keeps rows clean on a profile-only edit, and dashes a profile-off column', async () => {
+    // Column order: name 0, Start 1, Agent 2, Model 3, Effort 4, Permissions 5,
+    // Handoff 6, Conversation 7.
+    const dialog = page.locator('[data-testid="board-manager-dialog"]');
+    const cell = (name: string, index: number) =>
+      dialog.locator('[data-testid="board-manager-overview-row"]').filter({ hasText: name }).locator('td').nth(index);
+    const EFFORT = 4;
+    const PERMISSION = 5;
+    const SESSION = 7;
+    const profileSelect = page.locator('[data-testid="board-manager-profile-select"]');
+    const pickFirstOption = async (testId: string) => {
+      await dialog.locator(`input[data-testid="${testId}"]`).click();
+      // Page-scoped: the combobox menu portals to document.body.
+      await page.locator(`[data-testid^="${testId}-option-"]`).first().click();
+    };
+
+    await test.step('a cell wired to another key (Effort, Permissions) chips under a profile', async () => {
+      await openManager('Executing');
+      await createProfile('Chip keys');
+      await pickFirstOption('column-effort-override');
+      await pickFirstOption('column-permission-mode');
+      await dialog.locator('[data-testid="board-manager-tab-all"]').click();
+
+      await expect(cell('Executing', EFFORT).locator('[data-state="changed"]')).toHaveCount(1);
+      await expect(cell('Executing', PERMISSION).locator('[data-state="changed"]')).toHaveCount(1);
+      // A column the profile does not touch chips neither.
+      await expect(cell('Code Review', EFFORT).locator('[data-state="unchanged"]')).toHaveCount(1);
+      await closeManager();
+    });
+
+    await test.step('a value the column pins but the profile leaves alone is not chipped', async () => {
+      await openManager('Code Review');
+      // Pin an isolated conversation on the column under Default. Planning
+      // already pins Permissions (plan) in the fixture.
+      await dialog.locator('[data-testid="column-session-target-isolated"]').click();
+      await dialog.locator('[data-testid="board-manager-tab-all"]').click();
+      await expect(cell('Code Review', SESSION).locator('[data-state="changed"]')).toHaveCount(1);
+      await expect(cell('Planning', PERMISSION).locator('[data-state="changed"]')).toHaveCount(1);
+
+      await createProfile('Leaves alone');
+      await expect(cell('Code Review', SESSION).locator('[data-state="unchanged"]')).toHaveCount(1);
+      await expect(cell('Code Review', SESSION).locator('[data-state="changed"]')).toHaveCount(0);
+      await expect(cell('Planning', PERMISSION).locator('[data-state="unchanged"]')).toHaveCount(1);
+
+      // Back on Default the column's own pins chip again.
+      await profileSelect.selectOption('');
+      await expect(cell('Code Review', SESSION).locator('[data-state="changed"]')).toHaveCount(1);
+      await expect(cell('Planning', PERMISSION).locator('[data-state="changed"]')).toHaveCount(1);
+      await closeManager();
+    });
+
+    await test.step('a profile that clears a pin shows the default label in a chip', async () => {
+      await openManager('Planning');
+      await createProfile('Clears pin');
+      // Planning pins Permissions (plan) on Default, so the form shows it folded.
+      const permissionInput = dialog.locator('input[data-testid="column-permission-mode"]');
+      await permissionInput.locator('..').getByRole('button', { name: 'Clear' }).click();
+      await dialog.locator('[data-testid="board-manager-tab-all"]').click();
+
+      await expect(cell('Planning', PERMISSION).locator('[data-state="changed"]')).toHaveText('Default');
+      await closeManager();
+    });
+
+    await test.step('a profile-only edit does not mark the row dirty', async () => {
+      const dirtyDot = (name: string) =>
+        dialog.locator('[data-testid="board-manager-overview-row"]').filter({ hasText: name }).locator('[aria-label="unsaved changes"]');
+
+      await openManager('Executing');
+      await createProfile('Profile only');
+      await pickFirstOption('column-effort-override');
+      await dialog.locator('[data-testid="board-manager-tab-all"]').click();
+      await expect(cell('Executing', EFFORT).locator('[data-state="changed"]')).toHaveCount(1);
+      await expect(dirtyDot('Executing')).toHaveCount(0);
+
+      // Positive control: the same edit on Default does mark the row, so the
+      // selector above can fail.
+      await profileSelect.selectOption('');
+      await dialog.locator('[data-testid="board-manager-tab"][data-tab-name="Executing"]').click();
+      await pickFirstOption('column-effort-override');
+      await dialog.locator('[data-testid="board-manager-tab-all"]').click();
+      await expect(dirtyDot('Executing')).toHaveCount(1);
+      await closeManager();
+    });
+
+    await test.step('a profile that turns Start an agent off dashes the agent cells', async () => {
+      await openManager('Executing');
+      await createProfile('Start off');
+      await dialog.locator('[role="switch"][aria-label="Start an agent here"]').click();
+      await dialog.locator('[data-testid="board-manager-tab-all"]').click();
+
+      await expect(cell('Executing', 2).locator('[data-state="not-applicable"]')).toHaveCount(1);
+      await expect(cell('Executing', 3).locator('[data-state="not-applicable"]')).toHaveCount(1);
+      // A column the profile leaves running still shows values.
+      await expect(cell('Code Review', 2).locator('[data-state="not-applicable"]')).toHaveCount(0);
+
+      await profileSelect.selectOption('');
+      await expect(cell('Executing', 2).locator('[data-state="not-applicable"]')).toHaveCount(0);
+      await closeManager();
+    });
+  });
+
+  // REGRESSION: the left rail built its Isolated icon and agent hint from the
+  // column drafts, so a profile that ran a column in its own conversation never
+  // showed there, though the column page and a spawn both used the profile's.
+  test('the rail marks a column the selected profile runs Isolated, and drops it on Default', async () => {
+    await openManager('Executing');
+    await createProfile('Rail isolated');
+
+    const dialog = page.locator('[data-testid="board-manager-dialog"]');
+    const railIcons = dialog
+      .locator('[data-testid="board-manager-tab"][data-tab-name="Executing"]')
+      .getByTestId('isolated-icon');
+    await expect(railIcons).toHaveCount(0);
+
+    await dialog.locator('[data-testid="column-session-target-isolated"]').click();
+    await expect(railIcons).toHaveCount(1);
+
+    // Back on Default the column runs on its own conversation again.
+    await page.locator('[data-testid="board-manager-profile-select"]').selectOption('');
+    await expect(railIcons).toHaveCount(0);
+
+    await closeManager();
+  });
+
   test('column identity is not editable while a profile is selected', async () => {
     await openManager('Planning');
 
