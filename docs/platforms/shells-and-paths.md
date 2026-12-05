@@ -608,6 +608,7 @@ adapter that declares `supportsWslCli`; for any other the row shows "No WSL supp
 | [Oz CLI](../integrations/agents/oz-cli.md) | Yes | No |
 | [Qwen Code](../integrations/agents/qwen-code.md) | Yes | No |
 | [Kimi Code](../integrations/agents/kimi-code.md) | Yes | No |
+| [Kilo CLI](../integrations/agents/kilo-cli.md) | No (not supported) | n/a |
 
 Each "No" in the last column is an adapter built from its CLI's own docs and pinned by unit tests: `tests/unit/wsl-adapter-parity.test.ts` builds every distro-capable adapter's command for a NAT distro and fails on a drive or share path, the token in argv, or a missing transport folder, and `tests/unit/wsl-adapter-headless-runs.test.ts` fails a headless run that starts anything but `wsl.exe` for a distro path. Each agent's doc has a WSL section with what was taken from docs.
 

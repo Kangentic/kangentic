@@ -137,6 +137,12 @@ describe('buildKiloCommand on this computer', () => {
       .toBe('/usr/local/bin/kilo --session ses_abc');
   });
 
+  it('passes a gateway model id with several slashes whole, and reads it back whole', () => {
+    const command = buildKiloCommand(spawnOptions({ model: 'kilo/aion-labs/aion-2.0' }), MEASURED);
+    expect(command).toBe('/usr/local/bin/kilo --agent code --model kilo/aion-labs/aion-2.0');
+    expect(new KiloAdapter().configuredModelFromCommand(command)?.id).toBe('kilo/aion-labs/aion-2.0');
+  });
+
   it('compares versions by number, not text', () => {
     expect(kiloSupportsAutoApprove('7.10.0')).toBe(true);
     expect(kiloSupportsAutoApprove('8.0.0')).toBe(true);
