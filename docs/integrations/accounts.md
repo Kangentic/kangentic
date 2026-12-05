@@ -661,7 +661,8 @@ no agent working holds no App Nap activity). The service marks the host's `proce
 lines before each run and reads them `HOST_STDERR_SETTLE_MS` after a timeout, as `host_gap`. When
 every failed run in the streak timed out with `host_gap: yes`, the streak is counted once in
 usage analytics (`run_timed_out_host_not_scheduled`) and never reported. A streak with any other ending,
-or a gap the watchdog did not write (it writes at most one line a minute), reports as above.
+or a gap whose line landed after the settle, reports as above. The watchdog writes a line for every
+late check (through 0.69.0 it wrote at most one a minute).
 
 A stale cache (`cache-stale`) is reported from the second read in a row that gives one, for the same
 reason. The run exited 0 and its own usage fetch refreshed nothing. A network drop, a refused fetch
