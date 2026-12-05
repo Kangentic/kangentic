@@ -230,6 +230,32 @@ describe('validateSpawnOverrides - effortOverride', () => {
     const rejection = await validateSpawnOverrides({ ...BASE, agentOverride: 'codex', effortOverride: 'whatever' });
     expect(rejection).toBeNull();
   });
+
+  describe('an agent whose session effort follows the model', () => {
+    beforeEach(() => {
+      mockListAgents.mockResolvedValue([agentInfo('claude', {
+        supportsModelOverride: true,
+        sessionEffortFollowsModel: true,
+        effortLevels: [],
+        effortLevelsByModel: { 'stub/stub-model': ['low', 'high'] },
+        models: ['stub/stub-model'],
+      })]);
+    });
+
+    it('rejects a level the named model lacks and lists the model\'s own levels', async () => {
+      const rejection = await validateSpawnOverrides({ ...BASE, modelOverride: 'stub/stub-model', effortOverride: 'xhigh' });
+      expect(rejection).toContain('"xhigh"');
+      expect(rejection).toContain('Valid values: low, high');
+    });
+
+    it('accepts a level the named model lists', async () => {
+      expect(await validateSpawnOverrides({ ...BASE, modelOverride: 'stub/stub-model', effortOverride: 'high' })).toBeNull();
+    });
+
+    it('accepts any level when no model is named, since there is nothing to check against', async () => {
+      expect(await validateSpawnOverrides({ ...BASE, effortOverride: 'xhigh' })).toBeNull();
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
