@@ -30,7 +30,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KiloAdapter, kiloAnswerArgs, kiloAnswerEnv } from '../../src/main/agent/adapters/kilo/kilo-adapter';
 import { buildKiloCommand, buildKiloEnv, KILO_REMOTE_SESSION_NOT_CREATED } from '../../src/main/agent/adapters/kilo/command-builder';
-import { createKiloServerSession, kiloServerTarget, probeKiloServer } from '../../src/main/agent/adapters/kilo/remote-client';
+import { abandonKiloServerSession, createKiloServerSession, kiloServerTarget, probeKiloServer } from '../../src/main/agent/adapters/kilo/remote-client';
+import { isKiloSessionId } from '../../src/main/agent/adapters/kilo/session-id';
 import { kiloAuthPath, kiloDataDirectory, kiloDbPath } from '../../src/main/agent/adapters/kilo/paths';
 import { kiloSupportsAutoApprove } from '../../src/main/agent/adapters/kilo/version';
 import { parseOpenCodeModels } from '../../src/main/agent/adapters/opencode/capability-discovery';
@@ -501,6 +502,123 @@ describe('KiloAdapter remote session lifecycle', () => {
   });
 });
 
+describe('abandoning a server session a spawn made and then stopped before attaching', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  interface Call { url: string; method: string; authorization: string | undefined }
+
+  function recordingFetch(behaviour: 'ok' | 'reject'): { fetch: typeof fetch; calls: Call[] } {
+    const calls: Call[] = [];
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      calls.push({ url: String(input), method: init?.method ?? 'GET', authorization: headers.Authorization });
+      if (behaviour === 'reject') throw new TypeError('fetch failed');
+      return new Response(null, { status: 200 });
+    }) as typeof fetch;
+    return { fetch: fetchImpl, calls };
+  }
+
+  const kiloBasic = `Basic ${Buffer.from('kilo:server-secret').toString('base64')}`;
+
+  // Red: dropping the abort request, swapping the two, or sending the folder unencoded fails this.
+  it('aborts the first turn, then deletes the session, in the server folder, as the server default user', async () => {
+    const server = recordingFetch('ok');
+    await abandonKiloServerSession(remoteTarget, 'ses_kilo00000000000000000001', server.fetch);
+
+    const encodedFolder = encodeURIComponent('/srv/project');
+    expect(server.calls).toEqual([
+      { url: `http://10.0.0.5:4096/session/ses_kilo00000000000000000001/abort?directory=${encodedFolder}`, method: 'POST', authorization: kiloBasic },
+      { url: `http://10.0.0.5:4096/session/ses_kilo00000000000000000001?directory=${encodedFolder}`, method: 'DELETE', authorization: kiloBasic },
+    ]);
+  });
+
+  // Red: letting the rejection escape would fail a spawn that is already being torn down.
+  it('never throws when the server cannot be reached', async () => {
+    const server = recordingFetch('reject');
+    await expect(abandonKiloServerSession(remoteTarget, 'ses_kilo00000000000000000001', server.fetch)).resolves.toBeUndefined();
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it('KiloAdapter.abandonFreshSession sends both requests without being awaited', async () => {
+    const server = recordingFetch('ok');
+    vi.stubGlobal('fetch', server.fetch);
+    new KiloAdapter().abandonFreshSession('ses_kilo00000000000000000001', remoteTarget);
+    await vi.waitFor(() => expect(server.calls.map((call) => call.method)).toEqual(['POST', 'DELETE']));
+    expect(server.calls[0].url).toContain('/session/ses_kilo00000000000000000001/abort');
+  });
+});
+
+// The published OpenCode 1 route shapes Kilo keeps (`GET /global/health`,
+// `POST /session`, `GET /file?path=.`), kept as JSON under tests/fixtures/kilo-serve/.
+// They are not a live capture of a `kilo serve`: a hand-written reply would pass
+// whatever the parser reads, so these follow the documented Session.Info and health shapes.
+describe('kilo serve replies in the OpenCode 1 route shapes', () => {
+  const SERVE_FIXTURES = path.join(FIXTURES, 'kilo-serve');
+  const served: Record<string, string> = {
+    '/global/health': 'global-health.json',
+    '/session': 'session-created.json',
+    '/file': 'file-list-empty.json',
+  };
+
+  function fixtureServer(): typeof fetch {
+    return (async (input: string | URL | Request) => {
+      const file = served[new URL(String(input)).pathname];
+      if (!file) return new Response(null, { status: 404 });
+      return new Response(fs.readFileSync(path.join(SERVE_FIXTURES, file), 'utf8'), { status: 200 });
+    }) as typeof fetch;
+  }
+
+  // Red: reading another field than `healthy` and `version`, or `id`, from the reply fails these.
+  it('probes healthy and reports the version', async () => {
+    expect(await probeKiloServer({ url: remoteTarget.url, auth: remoteTarget.auth }, fixtureServer()))
+      .toEqual({ reachable: true, version: '7.8.40' });
+  });
+
+  it('makes a session whose id is the reply\'s id, after the folder check answered []', async () => {
+    const created = await createKiloServerSession(remoteTarget, undefined, fixtureServer());
+    expect(created).toEqual({ sessionId: 'ses_f19901e1fffekSE4Do8fuQuTEb', failure: null });
+    expect(isKiloSessionId(created.sessionId)).toBe(true);
+  });
+});
+
+describe('isKiloSessionId', () => {
+  // Red: loosening the pattern to OpenCode's word-character test accepts the rejected rows.
+  it.each([
+    ['ses_' + 'a'.repeat(8)],
+    ['ses_f19901e1fffekSE4Do8fuQuTEb'],
+    ['ses_' + 'Z9'.repeat(32)],
+  ])('accepts %s', (value) => {
+    expect(isKiloSessionId(value)).toBe(true);
+  });
+
+  it.each([
+    ['another prefix', 'abc_f19901e1fffekSE4Do8fuQuTEb'],
+    ['no prefix', 'f19901e1fffekSE4Do8fuQuTEb'],
+    ['too short', 'ses_' + 'a'.repeat(7)],
+    ['too long', 'ses_' + 'a'.repeat(65)],
+    ['a hyphen', 'ses_abc-defgh12345'],
+    ['whitespace', 'ses_abcdefgh 12345'],
+    ['a trailing newline', 'ses_abcdefgh12345\n'],
+    ['an empty string', ''],
+  ])('rejects %s', (_label, value) => {
+    expect(isKiloSessionId(value)).toBe(false);
+  });
+
+  it('rejects values that are not strings', () => {
+    for (const value of [null, undefined, 42, {}, ['ses_abcdefgh12345']]) expect(isKiloSessionId(value)).toBe(false);
+  });
+
+  it('is what KiloAdapter.runtime.sessionId.fromHook reads, so a non-ses_ id is not captured', () => {
+    const fromHook = new KiloAdapter().runtime.sessionId?.fromHook;
+    expect(fromHook?.(JSON.stringify({ sessionID: 'ses_f19901e1fffekSE4Do8fuQuTEb' }))).toBe('ses_f19901e1fffekSE4Do8fuQuTEb');
+    expect(fromHook?.(JSON.stringify({ session_id: 'ses_f19901e1fffekSE4Do8fuQuTEb' }))).toBe('ses_f19901e1fffekSE4Do8fuQuTEb');
+    expect(fromHook?.(JSON.stringify({ sessionID: 'not-a-kilo-id' }))).toBeNull();
+    expect(fromHook?.(JSON.stringify({ sessionID: '../ses_f19901e1fffekSE4Do8fuQuTEb' }))).toBeNull();
+    expect(fromHook?.(JSON.stringify({ sessionID: 12345678 }))).toBeNull();
+    expect(fromHook?.('not json')).toBeNull();
+  });
+});
+
 describe('paths and the session database', () => {
   let dataHome: string;
   const savedXdg = process.env.XDG_DATA_HOME;
@@ -631,6 +749,42 @@ CREATE TABLE part (id text PRIMARY KEY, message_id text NOT NULL, session_id tex
       });
       expect((await assess('ses_kilo00000000000000deleted')).verdict).toBe('expired');
       expect((await assess('ses_kilo0000000000000000kept')).verdict).toBe('unknown');
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true });
+    }
+  });
+
+  it('judges a remote lineage resumed after an app restart unknown, since it records no turns', async () => {
+    // After a restart the adapter's remoteTargetsByCwd map is empty, so
+    // proveConversationGone cannot tell this id lives on a `kilo serve` server and
+    // would say gone: kilo.db on this computer holds no row for a server session.
+    // What keeps the resume safe is that the guard asks for that proof only when
+    // the lineage had turns, and a remote Kilo lineage leaves its token and cost
+    // totals at zero. Red: if the guard asked the proof for a zero-turn lineage
+    // (or the totals of a remote lineage became non-zero), this verdict would
+    // leave `unknown` and the resume would be replaced by a fresh conversation.
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-kilo-remote-guard-'));
+    try {
+      writeKiloDb();
+      const adapter = new KiloAdapter();
+      const remoteId = 'ses_remote000000000000server';
+      const record = (totals: { input: number; output: number; cost: number }): ResumeLineageRecord => ({
+        id: '6fc5d715-77ca-47d6-9c50-8f27ad05e4a7', transcript_path: null,
+        total_input_tokens: totals.input, total_output_tokens: totals.output, total_cost_usd: totals.cost, agent_session_id: remoteId,
+      });
+      const assess = (totals: { input: number; output: number; cost: number }) => assessResumeConversationWithEvidence({
+        adapter, agentSessionId: remoteId, records: [record(totals)], cwd: project, projectPath: project,
+      });
+
+      const noTurns = await assess({ input: 0, output: 0, cost: 0 });
+      expect(noTurns.verdict).toBe('unknown');
+
+      // Control: the same record with recorded tokens reaches the proof, kilo.db
+      // has no row for it, and the verdict is `expired`. This documents the known
+      // limit: a remote lineage that did record tokens would be misjudged after a
+      // restart. Passing the execution target into the proof is the fix not taken.
+      const withTurns = await assess({ input: 6170, output: 56, cost: 0 });
+      expect(withTurns.verdict).toBe('expired');
     } finally {
       fs.rmSync(project, { recursive: true, force: true });
     }

@@ -504,16 +504,25 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
 
   const command = adapter.buildCommand(commandOptions);
   notePlanApprovalSpawn(sessionRecordId, { sessionDir, bypassAvailable });
+  // A conversation made on an agent server for this spawn, which no caller will
+  // attach to once a step below throws (`abandonFreshSession`).
+  const abandonFreshSession = (): void => {
+    if (!canResume && agentSessionId && executionTarget) adapter.abandonFreshSession?.(agentSessionId, executionTarget);
+  };
   let extraEnv: Record<string, string> | null;
   try {
     extraEnv = buildSessionEnv(adapter, commandOptions);
   } catch (error) {
     // No caller will spawn this command, so nothing else releases its hold.
     releaseCommandHold(adapter, cwd, sessionRecordId);
+    abandonFreshSession();
     throw error;
   }
   // A push that fails means no caller will spawn this command.
-  await pushHostFilesForSpawn(hostFiles, sessionRecordId, () => releaseCommandHold(adapter, cwd, sessionRecordId));
+  await pushHostFilesForSpawn(hostFiles, sessionRecordId, () => {
+    releaseCommandHold(adapter, cwd, sessionRecordId);
+    abandonFreshSession();
+  });
 
   return {
     ok: true,

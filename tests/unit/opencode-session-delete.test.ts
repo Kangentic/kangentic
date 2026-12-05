@@ -13,6 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { OpenCodeAdapter, OpenCodeDetector } from '../../src/main/agent/adapters/opencode';
+import { KiloAdapter } from '../../src/main/agent/adapters/kilo/kilo-adapter';
 import { openCodeAnswerArgs, openCodeAnswerConfig } from '../../src/main/agent/adapters/opencode/opencode-adapter';
 import type { KangenticMcpServer } from '../../src/main/agent/shared/kangentic-mcp-server';
 import { runCliForChat, stopAllCliRuns, stopCliRunsForChat } from '../../src/main/agent/shared/cli-print';
@@ -311,6 +312,47 @@ describe('OpenCode answer after a cache miss', () => {
 
     expect(spawned[0].args).toContain('--pure');
     expect(spawned[0].args).not.toContain('--standalone');
+  });
+});
+
+// Kilo's answer run leaves its session behind the same way, and deletes it through
+// the same `startCliCleanup`, gated by `isKiloSessionId` (`ses_` and 8 to 64 letters
+// and digits) instead of OpenCode's looser word-character test.
+describe('Kilo answer: deleting the session it leaves behind', () => {
+  const KILO_SESSION_ID = 'ses_kilo0000000000000000answer';
+
+  async function kiloAnswerIn(output: string): Promise<string> {
+    const kiloAdapter = new KiloAdapter();
+    const answer = runCliForChat('chat-1', () => kiloAdapter.answerFromContext('Which row?', '/usr/local/bin/kilo', WORKING_DIRECTORY, null));
+    expect(spawned).toHaveLength(1);
+    spawned[0].run.stdout.emit('data', Buffer.from(output));
+    spawned[0].run.emit('exit', 0, null);
+    spawned[0].run.emit('close', 0, null);
+    return answer;
+  }
+
+  // Red-green: drop the `startCliCleanup` call in KiloAdapter.answerFromContext, or
+  // its `KILO_NO_DAEMON` env (a plain `kilo` would join a running daemon), and this fails.
+  it('deletes the session the answer used with `session delete <id>` and KILO_NO_DAEMON=1', async () => {
+    await kiloAnswerIn(answerOutput(KILO_SESSION_ID));
+
+    expect(spawned).toHaveLength(2);
+    expect(spawned[1].command).toBe('/usr/local/bin/kilo');
+    expect(spawned[1].args).toEqual(['session', 'delete', KILO_SESSION_ID]);
+    expect(spawned[1].options.env?.KILO_NO_DAEMON).toBe('1');
+    expect(spawned[1].options.cwd).toBe(WORKING_DIRECTORY);
+  });
+
+  // Red-green: gate the delete on a looser test than `isKiloSessionId` (the OpenCode
+  // one, `/^[\w-]+$/`) and `abc_12345678` and `ses_short` start a delete.
+  it.each([
+    ['another prefix', 'abc_12345678'],
+    ['an id too short', 'ses_short'],
+    ['whitespace', 'ses_abc def12345'],
+    ['a shell separator', 'ses_abc;calc12345'],
+  ])('spawns no delete for an id with %s', async (_label, sessionId) => {
+    await kiloAnswerIn(answerOutput(sessionId));
+    expect(spawned).toHaveLength(1);
   });
 });
 

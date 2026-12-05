@@ -10,6 +10,7 @@ import {
   authHeaders,
   OPENCODE_V2_USERNAME,
   openCodeMajorVersion,
+  REQUEST_TIMEOUT_MS,
   trimTrailingSlash,
   type FetchLike,
 } from './remote-client';
@@ -54,7 +55,6 @@ import {
 /** The parts of the global `fetch` this module uses, injectable for tests. */
 export type OpenCodeV2Fetch = FetchLike;
 
-const REQUEST_TIMEOUT_MS = 10_000;
 const MESSAGE_PAGE_LIMIT = 100;
 const MAX_MESSAGE_PAGES = 20;
 /** The whole paging walk's limit, so a slow server cannot hold a transcript read for every page's timeout in turn. */

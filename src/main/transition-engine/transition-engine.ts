@@ -1269,8 +1269,16 @@ export class TransitionEngine {
     // its CLI runs (`SessionRecord.agent_never_ran_at`).
     const mintedAgentSessionId = !canResume && agentSessionId !== null;
     launch.commandOptions.sessionId = agentSessionId ?? undefined;
+    // A conversation made on an agent server for this spawn is dropped when the
+    // spawn stops before its terminal starts: the adapter may have started its
+    // first turn there (`abandonFreshSession`).
+    const abandonFreshSession = (): void => {
+      const serverTarget = launch.commandOptions.executionTarget;
+      if (mintedAgentSessionId && agentSessionId && serverTarget) adapter.abandonFreshSession?.(agentSessionId, serverTarget);
+    };
     // A move that aborted this spawn while the chat was being created stops
     // here, before the session directory and the command exist.
+    if (signal?.aborted) abandonFreshSession();
     signal?.throwIfAborted();
 
     console.log(
@@ -1286,9 +1294,16 @@ export class TransitionEngine {
     const { statusOutputPath, eventsOutputPath, shell, promptKeptOff } = launch;
     // The opening as launched: the follow-up is in it when it fit.
     prompt = launch.prompt;
-    const { command, extraEnv, rebuildCommand } = this.prepareLaunch(adapter, launch, ptySessionId, cwd, signal);
-    // A push that fails means this command never reaches spawn() to own its hold.
-    await pushHostFilesForSpawn(hostFiles, ptySessionId, () => releaseCommandHold(adapter, cwd, ptySessionId));
+    let preparedLaunch: ReturnType<TransitionEngine['prepareLaunch']>;
+    try {
+      preparedLaunch = this.prepareLaunch(adapter, launch, ptySessionId, cwd, signal);
+      // A push that fails means this command never reaches spawn() to own its hold.
+      await pushHostFilesForSpawn(hostFiles, ptySessionId, () => releaseCommandHold(adapter, cwd, ptySessionId));
+    } catch (error) {
+      abandonFreshSession();
+      throw error;
+    }
+    const { command, extraEnv, rebuildCommand } = preparedLaunch;
 
     // Where an isolated column's pass begins, so the main conversation, resumed
     // after it, can be told the commits it made. Read before the spawn: the
@@ -1341,6 +1356,10 @@ export class TransitionEngine {
       cliTarget: toStoredCliTarget(cliTarget),
       // A remote project's agent runs on its host: the PTY, its cwd and its environment are the host's.
       ...(remoteLaunch ? { remote: remoteLaunch.remote } : {}),
+    }).catch((error: unknown) => {
+      // No session record will name the conversation, so nothing would reach it again.
+      abandonFreshSession();
+      throw error;
     });
 
     console.log(`[spawnAgent] PTY session created: id=${session.id.slice(0, 8)} status=${session.status}`);
