@@ -14,6 +14,7 @@ import type {
   WorkflowDetail,
   WorkflowFinishedTakeIn,
   WorkflowJoinCandidate,
+  WorkflowListEntry,
   WorkflowSummary,
   WorkflowSupersession,
   WorkflowTaskInput,
@@ -30,20 +31,33 @@ import { openTaskFromNotification } from '../utils/open-task-from-notification';
 export type WatchedReadFailure = 'gone' | 'unreadable';
 
 /**
- * The Workflows view's state: the project's unfinished workflows (the picker,
- * and the count on the view's segment), the one on screen, and the selected
- * task. Main is the truth; every change comes back as a `workflow:changed`
- * push, whoever made it, and the store reloads only the workflow it names. It
- * never refetches on board churn (activity, PR refresh): the canvas cards read
- * their live session data from the session store, as board cards do.
+ * The workflows' state: every project's workflows (the Workflows page's list and
+ * the app rail's mark), the open board's unfinished ones (its cards' strips and
+ * locks), the workflow open on the page, and its selected task. Main is the
+ * truth; every change comes back as a `workflow:changed` push, whoever made it,
+ * and the store reloads the list and the workflow it names. It never refetches on
+ * board churn (activity, PR refresh): the canvas cards read their live session
+ * data from the session store, as board cards do.
+ *
+ * The open workflow carries its own home (`viewProjectId`), so it is never the
+ * open board's: the page shows a workflow of any project with no project switch.
+ * Selection comes only from the page (`workflows-page-store`).
  *
  * Card positions are the one optimistic write: a dragged card must stay where
  * it was dropped while the write round-trips.
  */
 interface WorkflowStore {
-  /** The project `summaries` belongs to. */
+  /** The open board's project, which `summaries` belongs to. */
   projectId: string | null;
+  /** The open board's unfinished workflows, for its cards. */
   summaries: WorkflowSummary[];
+  /** Every workflow of every project, finished ones included, home first in each. */
+  entries: WorkflowListEntry[];
+  /** The first `loadAllWorkflows` has answered, so an empty list means none. */
+  entriesLoaded: boolean;
+  loadAllWorkflows: () => Promise<void>;
+  /** The home project of the workflow open on the page. */
+  viewProjectId: string | null;
   selectedWorkflowId: string | null;
   detail: WorkflowDetail | null;
   /** The task the inspector shows, by view key; null shows the run order. */
@@ -60,12 +74,14 @@ interface WorkflowStore {
   supersededBy: Record<string, WorkflowSupersession>;
   loadSupersessions: () => Promise<void>;
 
-  selectWorkflow: (workflowId: string | null, taskKey?: string | null) => void;
+  /** Show a workflow on the page, or none. Called by `workflows-page-store` only. */
+  selectWorkflow: (homeProjectId: string | null, workflowId: string | null, taskKey?: string | null) => void;
   selectTask: (taskKey: string | null) => void;
   loadDetail: () => Promise<void>;
   handleChanged: (event: WorkflowChangedEvent) => void;
 
-  createWorkflow: (sourceTaskId: string | null) => Promise<Workflow | null>;
+  /** A new draft workflow whose home is `projectId`; the caller opens it. */
+  createWorkflow: (projectId: string, sourceTaskId: string | null) => Promise<Workflow | null>;
   renameWorkflow: (title: string) => Promise<boolean>;
   /** With `deleteNeverStarted`, its tasks that never started go with it. */
   deleteWorkflow: (options?: WorkflowDeleteOptions) => Promise<boolean>;
@@ -108,15 +124,6 @@ interface WorkflowStore {
    */
   homeSummaries: Record<string, WorkflowSummary[]>;
   loadHomeSummaries: (homeProjectIds: string[]) => Promise<void>;
-
-  /**
-   * Open the Workflows view on a workflow and one of its tasks. A workflow
-   * whose home is another project opens there: the selection waits in
-   * `pendingOpen` until that project's list arrives, as a task waits in the
-   * session store's pending open.
-   */
-  openWorkflow: (homeProjectId: string, workflowId: string, taskKey?: string | null) => void;
-  pendingOpen: { projectId: string; workflowId: string; taskKey: string | null } | null;
 
   /**
    * The board's links overlay: the card it is on, that card's workflow, and
@@ -199,8 +206,10 @@ interface WorkflowStore {
 interface WorkflowModuleState {
   /** Bumped per detail request, so a slow answer cannot overwrite a newer one. */
   detailGeneration: number;
-  /** The same, for the picker list. */
+  /** The same, for the board's list. */
   listGeneration: number;
+  /** The same, for every project's list. */
+  entriesGeneration: number;
   /** The same, for other projects' lists. */
   homeGeneration: number;
   /** The same, for the supersessions. */
@@ -229,6 +238,7 @@ const workflowModuleState = sharedModuleState<WorkflowModuleState>(
   () => ({
     detailGeneration: 0,
     listGeneration: 0,
+    entriesGeneration: 0,
     homeGeneration: 0,
     supersessionGeneration: 0,
     linkGeneration: 0,
@@ -357,6 +367,28 @@ export function shareSummaries(previous: readonly WorkflowSummary[], next: Workf
 }
 
 /**
+ * The same for every project's list: keep each row a reload did not change, so a
+ * push re-renders only the rows whose workflow changed. Returns `previous` when
+ * nothing did.
+ */
+export function shareEntries(previous: WorkflowListEntry[], next: WorkflowListEntry[]): WorkflowListEntry[] {
+  if (previous.length === 0) return next;
+  const before = new Map(previous.map((entry) => [entry.summary.workflow.id, entry]));
+  const shared = next.map((entry) => {
+    const old = before.get(entry.summary.workflow.id);
+    return old && JSON.stringify(old) === JSON.stringify(entry) ? old : entry;
+  });
+  const same = shared.length === previous.length && shared.every((entry, index) => entry === previous[index]);
+  return same ? previous : shared;
+}
+
+/** One workflow's summary from every project's list, by id. */
+export function summaryOf(entries: readonly WorkflowListEntry[], workflowId: string | null): WorkflowSummary | null {
+  if (!workflowId) return null;
+  return entries.find((entry) => entry.summary.workflow.id === workflowId)?.summary ?? null;
+}
+
+/**
  * The supersessions by source task id, keeping each entry a reload did not
  * change. Every Done row subscribes to its own entry by reference, so a reload
  * re-renders only the rows whose line changed.
@@ -392,7 +424,7 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
     failure: MessageDescriptor,
     run: (projectId: string, workflowId: string) => Promise<Result>,
   ): Promise<{ ok: true; value: Result } | { ok: false }> {
-    const { projectId, selectedWorkflowId } = get();
+    const { viewProjectId: projectId, selectedWorkflowId } = get();
     if (!projectId || !selectedWorkflowId) return { ok: false };
     try {
       return { ok: true, value: await run(projectId, selectedWorkflowId) };
@@ -489,12 +521,14 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
   return {
     projectId: null,
     summaries: [],
+    entries: [],
+    entriesLoaded: false,
     supersededBy: EMPTY_SUPERSESSIONS,
+    viewProjectId: null,
     selectedWorkflowId: null,
     detail: null,
     selectedTaskKey: null,
     homeSummaries: {},
-    pendingOpen: null,
     linkFocus: null,
     linkFocusLoading: false,
     watchedDetails: {},
@@ -519,7 +553,7 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
     },
 
     openAgent: async (grid) => {
-      const { projectId, selectedWorkflowId } = get();
+      const { viewProjectId: projectId, selectedWorkflowId } = get();
       if (!projectId || !selectedWorkflowId) return;
       try {
         applyAgentStatus(selectedWorkflowId, await window.electronAPI.workflows.agentOpen(projectId, selectedWorkflowId, grid?.cols, grid?.rows));
@@ -529,7 +563,7 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
     },
 
     resumeAgent: async (grid) => {
-      const { projectId, selectedWorkflowId } = get();
+      const { viewProjectId: projectId, selectedWorkflowId } = get();
       if (!projectId || !selectedWorkflowId) return;
       try {
         applyAgentStatus(selectedWorkflowId, await window.electronAPI.workflows.agentResume(projectId, selectedWorkflowId, grid?.cols, grid?.rows));
@@ -539,7 +573,7 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
     },
 
     pauseAgent: async () => {
-      const { projectId, selectedWorkflowId } = get();
+      const { viewProjectId: projectId, selectedWorkflowId } = get();
       if (!projectId || !selectedWorkflowId) return;
       try {
         await window.electronAPI.workflows.agentPause(projectId, selectedWorkflowId);
@@ -554,7 +588,7 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
       // Alongside, not after: the Done rows' lines need no summary.
       void get().loadSupersessions();
       if (!projectId) {
-        set({ projectId: null, summaries: [], selectedWorkflowId: null, detail: null, selectedTaskKey: null });
+        set({ projectId: null, summaries: [] });
         return;
       }
       let summaries: WorkflowSummary[];
@@ -565,38 +599,30 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
         // an empty one after a project switch.
         console.error('[workflow-store] Failed to load workflows:', describeIpcError(error));
         // A project switch whose read failed must not leave the old project's
-        // workflow on screen under the new project's header, where its actions
-        // would still reach the old project.
+        // workflows on the new project's cards.
         if (generation === workflowModuleState.listGeneration && get().projectId !== projectId) {
-          set({ projectId, summaries: [], selectedWorkflowId: null, detail: null, selectedTaskKey: null });
+          set({ projectId, summaries: [] });
         }
         return;
       }
       if (generation !== workflowModuleState.listGeneration) return;
       const previous = get();
-      // An Open workflow that switched projects to get here picks its workflow
-      // and task once that project's list arrives.
-      const pending = previous.pendingOpen?.projectId === projectId
-        && summaries.some((summary) => summary.workflow.id === previous.pendingOpen?.workflowId)
-        ? previous.pendingOpen
-        : null;
       const sameProject = previous.projectId === projectId;
-      const keepSelection = pending === null && sameProject && previous.selectedWorkflowId !== null
-        && summaries.some((summary) => summary.workflow.id === previous.selectedWorkflowId);
-      const selectedWorkflowId = pending?.workflowId
-        ?? (keepSelection ? previous.selectedWorkflowId : (summaries[0]?.workflow.id ?? null));
-      set({
-        projectId,
-        summaries: sameProject ? shareSummaries(previous.summaries, summaries) : summaries,
-        selectedWorkflowId,
-        // A workflow that left the picker (finished, deleted) leaves the view.
-        detail: selectedWorkflowId === previous.detail?.workflow.id ? previous.detail : null,
-        selectedTaskKey: pending
-          ? pending.taskKey
-          : selectedWorkflowId === previous.selectedWorkflowId ? previous.selectedTaskKey : null,
-        pendingOpen: previous.pendingOpen?.projectId === projectId ? null : previous.pendingOpen,
-      });
-      if (selectedWorkflowId && (!keepSelection || !get().detail)) await get().loadDetail();
+      set({ projectId, summaries: sameProject ? shareSummaries(previous.summaries, summaries) : summaries });
+    },
+
+    loadAllWorkflows: async () => {
+      const generation = ++workflowModuleState.entriesGeneration;
+      let entries: WorkflowListEntry[];
+      try {
+        entries = await window.electronAPI.workflows.listAll();
+      } catch (error) {
+        // report-ok: main's IPC wrap reports a handler's rejection, and the last list stays.
+        console.error('[workflow-store] Failed to load every workflow:', describeIpcError(error));
+        return;
+      }
+      if (generation !== workflowModuleState.entriesGeneration) return;
+      set({ entries: shareEntries(get().entries, entries), entriesLoaded: true });
     },
 
     loadSupersessions: async () => {
@@ -641,16 +667,6 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
       }));
       if (generation !== workflowModuleState.homeGeneration) return;
       set({ homeSummaries: loaded });
-    },
-
-    openWorkflow: (homeProjectId, workflowId, taskKey = null) => {
-      if (homeProjectId === currentProjectId()) {
-        set({ pendingOpen: null });
-        get().selectWorkflow(workflowId, taskKey);
-        return;
-      }
-      set({ pendingOpen: { projectId: homeProjectId, workflowId, taskKey } });
-      void useProjectStore.getState().openProject(homeProjectId);
     },
 
     showLinks: (taskId, homeProjectId, workflowId) => loadLinks(taskId, homeProjectId, workflowId, true),
@@ -698,19 +714,26 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
       };
     },
 
-    selectWorkflow: (workflowId, taskKey = null) => {
-      if (workflowId === get().selectedWorkflowId) {
+    selectWorkflow: (homeProjectId, workflowId, taskKey = null) => {
+      const previous = get();
+      if (workflowId !== null && workflowId === previous.selectedWorkflowId && homeProjectId === previous.viewProjectId) {
         set({ selectedTaskKey: taskKey });
+        if (!previous.detail) void get().loadDetail();
         return;
       }
-      set({ selectedWorkflowId: workflowId, detail: null, selectedTaskKey: taskKey });
+      set({
+        viewProjectId: workflowId ? homeProjectId : null,
+        selectedWorkflowId: workflowId,
+        detail: null,
+        selectedTaskKey: taskKey,
+      });
       if (workflowId) void get().loadDetail();
     },
 
     selectTask: (taskKey) => set({ selectedTaskKey: taskKey }),
 
     loadDetail: async () => {
-      const { projectId, selectedWorkflowId } = get();
+      const { viewProjectId: projectId, selectedWorkflowId } = get();
       const generation = ++workflowModuleState.detailGeneration;
       if (!projectId || !selectedWorkflowId) return;
       let detail: WorkflowDetail;
@@ -733,10 +756,12 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
     },
 
     handleChanged: (event) => {
-      const { projectId, homeSummaries, linkFocus } = get();
+      const { projectId, viewProjectId, selectedWorkflowId, homeSummaries, linkFocus } = get();
+      // Every push: the page's list and the rail's mark read every project's workflows.
+      void get().loadAllWorkflows();
+      if (event.projectId === viewProjectId && event.workflowId === selectedWorkflowId) void get().loadDetail();
       if (event.projectId === projectId) {
         void get().loadWorkflows();
-        if (event.workflowId === get().selectedWorkflowId) void get().loadDetail();
       } else if (homeSummaries[event.projectId]) {
         // Another project's workflow with a task on this board: its name, state and lock.
         void get().loadHomeSummaries(Object.keys(homeSummaries));
@@ -752,16 +777,11 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
       if (get().watchedDetails[event.workflowId]) void refreshWatched(event.workflowId);
     },
 
-    createWorkflow: async (sourceTaskId) => {
-      const projectId = currentProjectId();
-      if (!projectId) return null;
+    createWorkflow: async (projectId, sourceTaskId) => {
       try {
         const workflow = await window.electronAPI.workflows.create(projectId, sourceTaskId);
-        // A project switch while it was created: the view shows the new
-        // project, so the workflow is not selected over it.
-        if (currentProjectId() !== projectId) return workflow;
-        set({ projectId, selectedWorkflowId: workflow.id, detail: null, selectedTaskKey: null });
-        await get().loadWorkflows();
+        // The push reloads the list too; this one lets the caller open a row that is there.
+        await get().loadAllWorkflows();
         return workflow;
       } catch (error) {
         reportWorkflowFailure(msg`Couldn't create the workflow`, error, 'create');
@@ -780,8 +800,8 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
       if (result.ok) {
         if (result.value.failed.length > 0) reportNotDeleted(result.value.failed);
         // Another workflow picked while the delete ran keeps its selection.
-        if (get().selectedWorkflowId === deletedId) set({ selectedWorkflowId: null, detail: null, selectedTaskKey: null });
-        await get().loadWorkflows();
+        if (get().selectedWorkflowId === deletedId) set({ viewProjectId: null, selectedWorkflowId: null, detail: null, selectedTaskKey: null });
+        await Promise.all([get().loadWorkflows(), get().loadAllWorkflows()]);
       }
       return result.ok;
     },
@@ -817,7 +837,7 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
         window.electronAPI.workflows.updateTask(projectId, workflowId, key, input))).ok,
 
     removeTask: async (key) => {
-      const { projectId, selectedWorkflowId } = get();
+      const { viewProjectId: projectId, selectedWorkflowId } = get();
       if (!projectId || !selectedWorkflowId) return false;
       const ok = await get().removeTaskIn(projectId, selectedWorkflowId, key);
       if (ok && get().selectedTaskKey === key) set({ selectedTaskKey: null });
@@ -825,25 +845,25 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
     },
 
     setLink: async (blockerKey, blockedKey, linked) => {
-      const { projectId, selectedWorkflowId } = get();
+      const { viewProjectId: projectId, selectedWorkflowId } = get();
       if (!projectId || !selectedWorkflowId) return false;
       return get().setLinkIn(projectId, selectedWorkflowId, blockerKey, blockedKey, linked);
     },
 
     setRoute: async (key, swimlaneIds) => {
-      const { projectId, selectedWorkflowId } = get();
+      const { viewProjectId: projectId, selectedWorkflowId } = get();
       if (!projectId || !selectedWorkflowId) return false;
       return get().setRouteIn(projectId, selectedWorkflowId, key, swimlaneIds);
     },
 
     setWait: async (key, swimlaneIds) => {
-      const { projectId, selectedWorkflowId } = get();
+      const { viewProjectId: projectId, selectedWorkflowId } = get();
       if (!projectId || !selectedWorkflowId) return false;
       return get().setWaitIn(projectId, selectedWorkflowId, key, swimlaneIds);
     },
 
     setTaskPlanApproval: async (key, planApproval) => {
-      const { projectId, selectedWorkflowId } = get();
+      const { viewProjectId: projectId, selectedWorkflowId } = get();
       if (!projectId || !selectedWorkflowId) return false;
       return get().setTaskPlanApprovalIn(projectId, selectedWorkflowId, key, planApproval);
     },

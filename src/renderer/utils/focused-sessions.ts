@@ -88,12 +88,12 @@ export function deriveFocusedSessionIds(input: DeriveFocusedSessionIdsInput): st
     }
   }
 
-  // 5. The Workflows view's agent pane, while it shows a terminal. Command
-  // Terminal slots are the only other source of transient sessions here, so
-  // without this the pane's terminal would get no bytes.
+  // 5. The Workflows page's agent pane, while it shows a terminal in this window
+  // (the caller passes it only then). Command Terminal slots are the only other
+  // source of transient sessions here, so without this the pane's terminal would
+  // get no bytes.
   if (
-    input.activeView === 'workflows'
-    && input.workflowAgentSessionId
+    input.workflowAgentSessionId
     && !focusedIds.includes(input.workflowAgentSessionId)
   ) {
     focusedIds.push(input.workflowAgentSessionId);

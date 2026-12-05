@@ -262,7 +262,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
     const lockRefusal = prevTask ? refusedBoardMove(prevTask, input.targetSwimlaneId, get().swimlanes) : null;
     if (prevTask && lockRefusal) {
       if (!switchedAway()) await get().loadBoard();
-      showWorkflowRefusal(prevTask, lockRefusal, () => get().setActiveView('workflows'));
+      showWorkflowRefusal(prevTask, lockRefusal);
       return { ok: false };
     }
 
@@ -503,7 +503,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
       // changed in between): main's sentence, with its workflow, not a failure.
       const message = describeIpcError(err);
       if (prevTask && isWorkflowLockMessage(message, prevTask, boardWorkflowNow(prevTask))) {
-        showWorkflowRefusal(prevTask, message, () => get().setActiveView('workflows'));
+        showWorkflowRefusal(prevTask, message);
         return { ok: false };
       }
       useToastStore.getState().addToast({

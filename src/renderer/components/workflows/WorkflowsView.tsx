@@ -2,11 +2,11 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ReactFlowProvider } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
-import { Plus } from 'lucide-react';
 import type { Task, WorkflowViewTask } from '../../../shared/types';
 import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflow-refusals';
 import { translateText } from '../../i18n/translate';
-import { useWorkflowStore } from '../../stores/workflow-store';
+import { summaryOf, useWorkflowStore } from '../../stores/workflow-store';
+import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
 import { useBoardStore } from '../../stores/board-store';
@@ -15,7 +15,6 @@ import { useConfigStore } from '../../stores/config-store';
 import { describeIpcError, asSentence, ipcErrorWasReported } from '../../lib/ipc-error';
 import { openTaskFromNotification } from '../../utils/open-task-from-notification';
 import { useHmrGeneration } from '../../utils/hmr-generation';
-import { boardTaskFilter, isOpenFilter, matchesBoardTaskFilter } from '../../utils/board-task-filter';
 import { NewTaskDialog } from '../dialogs/NewTaskDialog';
 import { WorkflowCanvas, type WorkflowCanvasTarget } from './WorkflowCanvas';
 import { WorkflowHeader } from './WorkflowHeader';
@@ -25,6 +24,8 @@ import { WorkflowCardMenu } from './WorkflowCardMenu';
 import { DeleteTaskDialog } from '../board/DeleteTaskDialog';
 import { findTask, firstInRunOrder } from './workflow-graph';
 import { NoWorkflowsIllustration } from './NoWorkflowsIllustration';
+import { requestWorkflowsDetail } from './useWorkflowsDetailOwnership';
+import { readPopOutDescriptor } from '../../pop-out/read-descriptor';
 import {
   useWorkflowAgentWorking,
   workflowAgentPaneDockedMin,
@@ -34,14 +35,17 @@ import {
 } from './WorkflowAgentPane';
 
 /**
- * The Workflows view: the header (which workflow, its lifecycle, its
- * progress), the canvas, and the inspector beside it, which never closes so
- * the canvas never shifts. The board's search and filter apply here too (the
- * toolbar row drives both): a card that does not match is hidden with its
- * links, and the rest keep their places.
+ * One workflow open on the Workflows page: the header (back to the list, its
+ * name, its lifecycle, its progress, Find a task), the canvas, and the
+ * inspector beside it, which never closes so the canvas never shifts. Find a
+ * task hides every card that does not match, with its links, and the rest keep
+ * their places.
  *
- * Loaded only when the view first opens (`LazyWorkflowsView`), so the board
- * and the web demo pay nothing for React Flow until then.
+ * A task opens in the page's own window layer, over the canvas, whichever
+ * board it lives on, and no project is switched.
+ *
+ * Loaded only when a workflow first opens (`LazyWorkflowsView`), so the board,
+ * the list and the web demo pay nothing for React Flow until then.
  */
 
 type ViewDialog =
@@ -92,12 +96,11 @@ function EmptyWorkflowWelcome() {
 
 export function WorkflowsView() {
   const { t } = useLingui();
-  const projectId = useProjectStore((state) => state.currentProject?.id ?? null);
   const detail = useWorkflowStore((state) => state.detail);
-  const summaries = useWorkflowStore((state) => state.summaries);
+  const entries = useWorkflowStore((state) => state.entries);
   const selectedWorkflowId = useWorkflowStore((state) => state.selectedWorkflowId);
+  const homeProjectId = useWorkflowStore((state) => state.viewProjectId);
   const selectedTaskKey = useWorkflowStore((state) => state.selectedTaskKey);
-  const selectWorkflow = useWorkflowStore((state) => state.selectWorkflow);
   const selectTask = useWorkflowStore((state) => state.selectTask);
   const setPositions = useWorkflowStore((state) => state.setPositions);
   const setPositionsIn = useWorkflowStore((state) => state.setPositionsIn);
@@ -107,7 +110,6 @@ export function WorkflowsView() {
   const addTask = useWorkflowStore((state) => state.addTask);
   const updateTask = useWorkflowStore((state) => state.updateTask);
   const removeTask = useWorkflowStore((state) => state.removeTask);
-  const createWorkflow = useWorkflowStore((state) => state.createWorkflow);
   const renameWorkflow = useWorkflowStore((state) => state.renameWorkflow);
   const setTaskPlanApproval = useWorkflowStore((state) => state.setTaskPlanApproval);
   const deleteWorkflow = useWorkflowStore((state) => state.deleteWorkflow);
@@ -116,9 +118,7 @@ export function WorkflowsView() {
   const resumeWorkflow = useWorkflowStore((state) => state.resumeWorkflow);
   const swimlanes = useBoardStore((state) => state.swimlanes);
   const boardTasks = useBoardStore((state) => state.tasks);
-  const boardSearchQuery = useBoardStore((state) => state.boardSearchQuery);
-  const priorityFilters = useBoardStore((state) => state.priorityFilters);
-  const labelFilters = useBoardStore((state) => state.labelFilters);
+  const [findQuery, setFindQuery] = useState('');
   const [dialog, setDialog] = useState<ViewDialog | null>(null);
   const [cardMenu, setCardMenu] = useState<{ key: string; position: { x: number; y: number } } | null>(null);
   // React Flow keeps internal subscription state: re-key its provider on a
@@ -131,7 +131,7 @@ export function WorkflowsView() {
   // width or floats over the canvas. Only that decision is state, so a window
   // resize re-renders the view when it flips, not at every pixel.
   // The row exists only outside the empty state, so the observer follows it.
-  const showsBody = summaries.length > 0 || detail !== null;
+  const showsBody = true;
   const dockedMin = workflowAgentPaneDockedMin(agentPaneWidth);
   const dockedMinRef = useRef(dockedMin);
   const bodyRowRef = useRef<HTMLDivElement>(null);
@@ -161,36 +161,31 @@ export function WorkflowsView() {
   }, [showsBody]);
 
   useEffect(() => {
-    void useWorkflowStore.getState().loadWorkflows();
-  }, [projectId]);
+    void useWorkflowStore.getState().loadAllWorkflows();
+  }, []);
+  // Find a task belongs to the workflow it was typed on.
+  const [findWorkflowId, setFindWorkflowId] = useState(selectedWorkflowId);
+  if (findWorkflowId !== selectedWorkflowId) {
+    setFindWorkflowId(selectedWorkflowId);
+    setFindQuery('');
+  }
 
-  const selected = useMemo(
-    () => summaries.find((summary) => summary.workflow.id === selectedWorkflowId) ?? null,
-    [summaries, selectedWorkflowId],
-  );
+  const selected = useMemo(() => summaryOf(entries, selectedWorkflowId), [entries, selectedWorkflowId]);
   const todoLane = useMemo(() => swimlanes.find((lane) => lane.role === 'todo') ?? null, [swimlanes]);
   const doneColumnColor = useMemo(() => swimlanes.find((lane) => lane.role === 'done')?.color ?? 'var(--color-active)', [swimlanes]);
 
-  // The board's search and filter, by the board's own rule. A card reads the
-  // board's live row where the board has it, so it matches on what it shows.
-  const taskFilter = useMemo(() => boardTaskFilter(boardSearchQuery, priorityFilters, labelFilters), [boardSearchQuery, priorityFilters, labelFilters]);
+  // Find a task: a card whose title or number matches stays, the rest hide
+  // with their links. A planned task has no number yet, so only its title counts.
+  const trimmedFind = findQuery.trim().toLowerCase().replace(/^#/, '');
   const visibleKeys = useMemo(() => {
-    if (!detail || isOpenFilter(taskFilter)) return null;
-    const liveById = new Map<string, Task>(boardTasks.map((task) => [task.id, task]));
+    if (!detail || trimmedFind === '') return null;
     const keys = new Set<string>();
     for (const viewTask of detail.tasks) {
-      const row = viewTask.task ? liveById.get(viewTask.task.id) ?? viewTask.task : null;
-      const matches = matchesBoardTaskFilter(row ?? {
-        title: viewTask.title,
-        description: viewTask.planned?.description ?? '',
-        labels: viewTask.planned?.labels ?? [],
-        priority: viewTask.planned?.priority ?? 0,
-        display_id: null,
-      }, taskFilter);
-      if (matches) keys.add(viewTask.key);
+      const displayId = viewTask.task ? String(viewTask.task.display_id) : null;
+      if (viewTask.title.toLowerCase().includes(trimmedFind) || displayId === trimmedFind) keys.add(viewTask.key);
     }
     return keys;
-  }, [detail, taskFilter, boardTasks]);
+  }, [detail, trimmedFind]);
 
   // What the inspector shows on arrival (Final 4). Opening the view, or another
   // workflow, selects the first task in its run order, so the inspector shows a
@@ -248,29 +243,31 @@ export function WorkflowsView() {
       if (viewTask.planned) setDialog({ kind: 'editPlanned', key });
       return;
     }
-    const taskId = viewTask.task.id;
-    const currentProjectId = useProjectStore.getState().currentProject?.id ?? null;
-    if (viewTask.projectId === currentProjectId) {
-      useSessionStore.getState().setDetailTaskId(taskId, { initialEdit: viewTask.place === 'todo' });
-      return;
-    }
-    // A task on another board opens there, as the Agent Monitor's Open on board does.
-    useSessionStore.getState().setPendingOpenTaskId(taskId);
-    void useProjectStore.getState().openProject(viewTask.projectId);
+    // Over the canvas, in the page's own window layer, whichever board it is on.
+    requestWorkflowsDetail(viewTask.projectId, viewTask.task.id, { initialEdit: viewTask.place === 'todo' });
   }, []);
 
-  /** Open on board: Board, with the task's window open; on another board, that project first. */
+  /**
+   * Open on board: the page closes, then the task opens on its board, where its
+   * window lives; on another board, that project first. A detached page has no
+   * board beside it, so it offers no Open on board.
+   */
   const openOnBoard = useCallback((viewTask: WorkflowViewTask) => {
     if (!viewTask.task) return;
     const taskId = viewTask.task.id;
+    useWorkflowsPageStore.getState().close();
     useBoardStore.getState().setActiveView('board');
     if (viewTask.projectId === useProjectStore.getState().currentProject?.id) {
       useSessionStore.getState().setDetailTaskId(taskId);
       return;
     }
-    useSessionStore.getState().setPendingOpenTaskId(taskId);
-    void useProjectStore.getState().openProject(viewTask.projectId);
+    const sessionStore = useSessionStore.getState();
+    sessionStore.setPendingOpenTaskId(taskId);
+    void useProjectStore.getState().openProject(viewTask.projectId).then((outcome) => {
+      if (outcome !== 'opened') sessionStore.setPendingOpenTaskId(null);
+    });
   }, []);
+  const detached = readPopOutDescriptor() !== null;
 
   /** A route step toggle the inspector refused, with its reason as the body. */
   const refuse = useCallback((message: string): void => {
@@ -334,8 +331,8 @@ export function WorkflowsView() {
   const moveCards = useCallback((positions: Array<{ key: string; x: number; y: number }>, workflow: WorkflowCanvasTarget) => {
     // Places saved as the canvas leaves a workflow arrive after the switch has
     // selected the next one: they go to their own workflow, and draw nothing.
-    const { projectId, selectedWorkflowId } = useWorkflowStore.getState();
-    if (workflow.workflowId === selectedWorkflowId && workflow.homeProjectId === projectId) void setPositions(positions);
+    const { viewProjectId, selectedWorkflowId } = useWorkflowStore.getState();
+    if (workflow.workflowId === selectedWorkflowId && workflow.homeProjectId === viewProjectId) void setPositions(positions);
     else void setPositionsIn(workflow.homeProjectId, workflow.workflowId, positions);
   }, [setPositions, setPositionsIn]);
 
@@ -374,49 +371,21 @@ export function WorkflowsView() {
 
   const header = (
     <WorkflowHeader
-      summaries={summaries}
-      selected={selected}
+      summary={selected}
       detail={detail}
       planHeld={planHeld}
-      doneColumnColor={doneColumnColor}
-      onSelect={(workflowId) => selectWorkflow(workflowId)}
+      homeProjectId={homeProjectId ?? ''}
+      workflowId={selectedWorkflowId ?? ''}
+      findQuery={findQuery}
+      onFindChange={setFindQuery}
+      onBack={() => useWorkflowsPageStore.getState().showList()}
       onRename={() => setDialog({ kind: 'rename' })}
       onStart={() => setDialog({ kind: 'start' })}
       onPause={() => { void pauseWorkflow(); }}
       onResume={() => { void resumeWorkflow(); }}
       onDelete={() => setDialog({ kind: 'delete' })}
-      onNew={() => { void createWorkflow(null); }}
     />
   );
-
-  if (summaries.length === 0 && !detail) {
-    return (
-      <div className="flex h-full min-h-0 flex-col" data-testid="workflows-view">
-        {header}
-        {/* A small drawing of what a workflow is, one plain line, the button,
-            and the other way in (Final 7). Static: nothing here moves. */}
-        <div className="flex flex-1 min-h-0 flex-col items-center justify-center px-8 text-center" data-testid="workflows-empty">
-          <NoWorkflowsIllustration />
-          <div className="mt-[18px] text-lg font-semibold text-fg"><Trans>No workflows</Trans></div>
-          <div className="mt-1.5 max-w-[460px] text-sm text-fg-muted" data-testid="workflows-empty-line">
-            <Trans>Linked tasks that run through your board on their own.</Trans>
-          </div>
-          <button
-            type="button"
-            onClick={() => { void createWorkflow(null); }}
-            className="mt-[18px] inline-flex h-9 items-center gap-1.5 rounded px-4 text-sm font-medium bg-accent-emphasis text-accent-on hover:bg-accent"
-            data-testid="workflows-create-first"
-          >
-            <Plus size={15} />
-            <Trans>Create your first workflow</Trans>
-          </button>
-          <div className="mt-3 text-sm text-fg-faint" data-testid="workflows-empty-hint">
-            <Trans>Or right-click a task and choose New workflow.</Trans>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="workflows-view">
@@ -500,7 +469,7 @@ export function WorkflowsView() {
           viewTask={{ ...menuTask, task: menuTask.task }}
           position={cardMenu.position}
           onClose={() => setCardMenu(null)}
-          onOpenOnBoard={openOnBoard}
+          onOpenOnBoard={detached ? undefined : openOnBoard}
           onDelete={deleteTask}
         />
       )}
@@ -527,7 +496,13 @@ export function WorkflowsView() {
       {dialog?.kind === 'delete' && selected && (
         <DeleteWorkflowDialog
           summary={selected}
-          onConfirm={(deleteNeverStarted) => { setDialog(null); void deleteWorkflow({ deleteNeverStarted }); }}
+          onConfirm={(deleteNeverStarted) => {
+            setDialog(null);
+            // A deleted workflow is gone for good, so the page goes back to its list.
+            void deleteWorkflow({ deleteNeverStarted }).then((deleted) => {
+              if (deleted) useWorkflowsPageStore.getState().showList();
+            });
+          }}
           onCancel={() => setDialog(null)}
         />
       )}
@@ -546,20 +521,21 @@ export function WorkflowsView() {
           onCancel={() => setDialog(null)}
         />
       )}
-      {dialog?.kind === 'addTask' && todoLane && (
+      {dialog?.kind === 'addTask' && (
         <NewTaskDialog
-          swimlaneId={todoLane.id}
+          swimlaneId={todoLane?.id ?? ''}
           onClose={() => setDialog(null)}
-          workflow={{ onSubmit: async (input) => (await addTask(input)) !== null }}
+          workflow={{ homeProjectId, onSubmit: async (input) => (await addTask(input)) !== null }}
         />
       )}
-      {dialog?.kind === 'editPlanned' && todoLane && editing?.planned && (
+      {dialog?.kind === 'editPlanned' && editing?.planned && (
         <NewTaskDialog
           // Keyed by the task, so opening another planned task starts a fresh form.
           key={editing.key}
-          swimlaneId={todoLane.id}
+          swimlaneId={todoLane?.id ?? ''}
           onClose={() => setDialog(null)}
           workflow={{
+            homeProjectId,
             title: t`Edit Task`,
             submitLabel: t`Save`,
             // The planned row itself: its board and run settings open as stored.

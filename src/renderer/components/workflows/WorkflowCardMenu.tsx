@@ -7,6 +7,7 @@ import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
 import { useToastStore } from '../../stores/toast-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
+import { requestWorkflowsDetail } from './useWorkflowsDetailOwnership';
 import { describeIpcError, asSentence, ipcErrorWasReported } from '../../lib/ipc-error';
 import { boardMoveRefusal, boardWorkflowOf, sendAwayRefusal } from '../../utils/board-workflow';
 import { taskStoppedNow } from '../../utils/workflow-refusal';
@@ -34,7 +35,8 @@ interface WorkflowCardMenuProps {
   viewTask: WorkflowViewTask & { task: Task };
   position: { x: number; y: number };
   onClose: () => void;
-  onOpenOnBoard: (viewTask: WorkflowViewTask) => void;
+  /** Close the page and open the task on its board. Absent in a detached page, which has no board. */
+  onOpenOnBoard?: (viewTask: WorkflowViewTask) => void;
   onDelete: (task: Task, projectId: string) => void;
 }
 
@@ -47,8 +49,7 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
   const boardSwimlanes = useBoardStore((state) => state.swimlanes);
   // Subscribed, not read once: a push while the menu is open (the workflow
   // pausing) changes which rows are locked, and the menu must say so.
-  const summaries = useWorkflowStore((state) => state.summaries);
-  const homeSummaries = useWorkflowStore((state) => state.homeSummaries);
+  const entries = useWorkflowStore((state) => state.entries);
   const [elsewhere, setElsewhere] = useState<{ task: Task; swimlanes: Swimlane[] } | null>(null);
   const displayKind = useTaskDisplayKind(taskId);
 
@@ -68,8 +69,11 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
   const swimlanes = onThisBoard ? boardSwimlanes : elsewhere?.swimlanes ?? null;
   if (!task || !swimlanes) return null;
 
-  // This view is the workflow's home, so its summary is in this project's list.
-  const workflow = boardWorkflowOf(summaries, homeSummaries, task, currentProjectId);
+  // The page lists every project's workflows, so the task's workflow is read
+  // from that list by its home, whichever board is open.
+  const homeOfTask = task.workflow_project_id ?? viewTask.projectId;
+  const homeList = entries.filter((entry) => entry.homeProjectId === homeOfTask).map((entry) => entry.summary);
+  const workflow = boardWorkflowOf(homeList, {}, task, homeOfTask);
   // A click on a toast about the task opens it, on the task's own board.
   const openTask = () => openTaskFromNotification(viewTask.projectId, taskId);
   const taskTitle = task.title;
@@ -115,9 +119,9 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
       .finally(() => resyncBoardAfterMonitorWrite(viewTask.projectId));
   };
 
+  // The task's window opens over the canvas, in the page's own layer.
   const openHere = (initialEdit: boolean) => {
-    if (onThisBoard) useSessionStore.getState().setDetailTaskId(taskId, { initialEdit });
-    else onOpenOnBoard(viewTask);
+    requestWorkflowsDetail(viewTask.projectId, taskId, { initialEdit });
   };
 
   // A workflow task gets the row too, as its task detail does. "Pause session"
@@ -133,7 +137,7 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
       position={position}
       task={task}
       swimlanes={swimlanes}
-      navigationItem={(
+      navigationItem={onOpenOnBoard && (
         <button
           type="button"
           onClick={() => { onOpenOnBoard(viewTask); onClose(); }}

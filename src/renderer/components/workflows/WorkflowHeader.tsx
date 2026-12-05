@@ -1,141 +1,162 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { TriangleExclamationPoint, CirclePlay, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, CirclePlay, Pencil, Play, Search, Trash2, TriangleExclamationPoint, X } from 'lucide-react';
 import type { WorkflowDetail, WorkflowSummary } from '../../../shared/types';
 import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflow-refusals';
 import { translateText } from '../../i18n/translate';
 import { ActivityMark } from '../ActivityMark';
+import { OverlayPopover } from '../OverlayPopover';
 import { Tooltip } from '../Tooltip';
 import { tipLabel } from '../../utils/tooltip';
-import { WorkflowPicker } from './WorkflowPicker';
-import { countsLine, progressBarTitle, progressText, stalledLine, stalledTip } from './workflow-text';
+import { usePopoverPosition } from '../../hooks/usePopoverPosition';
+import { WorkflowsPageHeader } from './WorkflowsPageHeader';
+import { WorkflowProgressPill } from './WorkflowProgressPill';
+import { WorkflowStateChip } from './WorkflowStateChip';
+import { WorkflowGlyph } from './WorkflowStrip';
+import { stalledLine, stalledTip } from './workflow-text';
 
 /**
- * The Workflows view header, the same controls in the same places in every
- * state (a control that cannot act shows disabled, with its reason, and
- * nothing shifts by a pixel):
+ * The open workflow's header, the same 49px row as the list's:
  *
- *   picker, Rename | Start / Running / Resume | Delete | progress     New workflow
+ *   <- Workflows | [name v] | lifecycle  progress      Find a task | Open in new window
  *
- * Rename, the lifecycle button and Delete share one width, so they read as one
- * kind of control and a state change moves nothing. The lifecycle button is
- * task detail's own Pause / Resume toggle with a word: Running shows the state
- * in the working mark's green and pauses on a click ("Pause workflow"); a
- * paused workflow shows Resume, primary; one not started shows Start, primary.
- * Progress exists only once started, after every control, where it pushes
- * nothing. New workflow acts on no workflow, so it stands alone at the right.
- *
- * At narrower widths (a container query on this row, so a wider sidebar
- * collapses it sooner, as the board toolbar's ladder does) nothing is hidden
- * and nothing moves; what gives way keeps its place and turns its text into a
- * tooltip. Text that is not a control goes first; the lifecycle word goes
- * last. The width sweep in `tests/ui/workflows-view.spec.ts` holds it.
- *
- * A tip cannot follow a container query, so Rename, Delete and the Running
- * button carry the floor's tips ("Rename", "Delete", "Running. Pause
- * workflow") at every width.
+ * The back arrow sits in the list title's icon slot and "Workflows" at its x,
+ * so going back moves nothing. The name's chevron holds Rename and Delete. The
+ * lifecycle button is one control as before: Start (primary) on a draft, the
+ * Running toggle that pauses, Resume (primary) when paused, and a muted
+ * Finished tag once done. The header is an overview only: the canvas says
+ * where each task is, so nothing here repeats that.
  */
-const LADDER = {
-  /** The counts line folds into the bar's tooltip. */
-  counts: 'hidden @[1235px]:inline',
-  /** "Stalled on #412" goes icon-only, its words in its tooltip. */
-  stalledLabel: 'hidden @[1040px]:inline',
-  /** Rename, Delete and New workflow go icon-only. */
-  actionButton: 'w-9 @[1040px]:w-24',
-  actionLabel: 'hidden @[1040px]:inline',
-  newButton: 'w-9 px-0 @[1040px]:w-auto @[1040px]:px-3',
-  /** "2 of 9 done" folds into the bar's tooltip, and the bar narrows. */
-  progressText: 'hidden @[830px]:inline',
-  bar: 'w-12 @[710px]:w-[72px] @[830px]:w-[120px]',
-  /**
-   * The lifecycle word goes last; the row tightens to a 6px gap and 12px
-   * padding; each divider becomes a 4px space; the picker narrows and its
-   * count moves to its tooltip.
-   */
-  row: 'gap-1.5 px-3 @[710px]:gap-3 @[710px]:px-4',
-  lifecycleButton: 'w-9 @[710px]:w-24',
-  lifecycleLabel: 'hidden @[710px]:inline',
-  divider: 'w-0 mx-0.5 @[710px]:w-px @[710px]:mx-0',
-  picker: 'w-[176px] @[710px]:w-[260px]',
-  pickerPill: 'hidden @[710px]:inline-flex',
-} as const;
 
-const BUTTON = 'inline-flex items-center justify-center gap-1.5 h-[34px] shrink-0 rounded border text-[13px] whitespace-nowrap transition-colors disabled:opacity-45 disabled:cursor-not-allowed';
-const NEUTRAL = 'border-edge-input text-fg-secondary hover:bg-surface-hover/40 enabled:hover:text-fg';
+const BUTTON = 'inline-flex items-center justify-center gap-1.5 h-8 shrink-0 rounded border px-3 text-[13px] whitespace-nowrap transition-colors disabled:opacity-45 disabled:cursor-not-allowed';
 const PRIMARY = 'border-accent-emphasis bg-accent-emphasis text-accent-on enabled:hover:bg-accent enabled:hover:border-accent';
 
-function Divider() {
-  return <span className={`block h-5 shrink-0 bg-edge ${LADDER.divider}`} aria-hidden="true" data-testid="workflow-header-divider" />;
+function Rule() {
+  return <span className="block h-5 w-px shrink-0 bg-edge" aria-hidden="true" data-testid="workflow-header-divider" />;
 }
 
-interface ProgressSegment {
-  key: string;
-  color: string;
-  /** How many of the workflow's tasks it stands for. */
-  tasks: number;
-  kind: 'done' | 'working';
-}
+/** The boxed name, whose chevron opens Rename and Delete workflow. */
+function WorkflowNameMenu({ summary, onRename, onDelete }: { summary: WorkflowSummary; onRename: () => void; onDelete: () => void }) {
+  const { t } = useLingui();
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const { style, placement } = usePopoverPosition(triggerRef, menuRef, open, {
+    mode: 'dropdown',
+    strategy: 'fixed',
+    preferVertical: 'below',
+    preferRight: false,
+  });
 
-/**
- * The bar's segments: one for every task in Done, in the Done column's color,
- * then one per working task in its column's color, furthest along first.
- */
-function progressSegments(detail: WorkflowDetail | null, doneColumnColor: string): ProgressSegment[] {
-  if (!detail) return [];
-  const doneTasks = detail.tasks.filter((task) => task.place === 'done').length;
-  const done: ProgressSegment[] = doneTasks > 0 ? [{ key: 'done', color: doneColumnColor, tasks: doneTasks, kind: 'done' }] : [];
-  const working = detail.tasks
-    .filter((task) => task.place === 'working')
-    .map((task) => {
-      const index = task.steps.findIndex((step) => step.state === 'current');
-      return { key: task.key, color: task.steps[index]?.color ?? 'var(--color-fg-faint)', order: index };
-    })
-    .sort((left, right) => right.order - left.order)
-    .map((task): ProgressSegment => ({ key: task.key, color: task.color, tasks: 1, kind: 'working' }));
-  return [...done, ...working];
+  useEffect(() => {
+    if (!open) return;
+    // Both refs: the menu is portaled out of the trigger's subtree.
+    const handleMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener('mousedown', handleMouseDown, true);
+    document.addEventListener('keydown', handleEscape, true);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown, true);
+      document.removeEventListener('keydown', handleEscape, true);
+    };
+  }, [open]);
+
+  const name = summary.workflow.title;
+  const choose = (action: () => void): void => {
+    setOpen(false);
+    action();
+  };
+  const itemClass = 'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-hover focus:bg-surface-hover focus:outline-none';
+
+  return (
+    <>
+      <Tooltip label={name} enabled={!open}>
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen((current) => !current)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={t`${name}, workflow actions`}
+          className={`flex h-8 min-w-0 max-w-[320px] items-center gap-2 rounded border bg-surface-control px-2.5 text-sm text-fg transition-colors ${open ? 'border-accent' : 'border-edge-input hover:border-fg-faint/60'}`}
+          data-testid="workflow-name"
+        >
+          <WorkflowGlyph colorSlot={summary.workflow.color_slot} />
+          <span className="min-w-0 truncate font-medium" data-testid="workflow-name-text">{name}</span>
+          <ChevronDown size={14} className="shrink-0 text-fg-muted" aria-hidden />
+        </button>
+      </Tooltip>
+      <OverlayPopover
+        open={open}
+        popoverRef={menuRef}
+        style={style}
+        portal
+        transformOrigin={placement.vertical === 'above' ? 'bottom left' : 'top left'}
+        className="fixed z-[2147483646] w-48 rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl"
+        data-testid="workflow-name-menu"
+      >
+        <div role="menu" aria-label={t`Workflow actions`}>
+          <button type="button" role="menuitem" onClick={() => choose(onRename)} className={`${itemClass} text-fg`} data-testid="workflow-rename">
+            <Pencil size={13} className="shrink-0 text-fg-muted" />
+            <Trans>Rename</Trans>
+          </button>
+          <button type="button" role="menuitem" onClick={() => choose(onDelete)} className={`${itemClass} text-danger`} data-testid="workflow-delete">
+            <Trash2 size={13} className="shrink-0" />
+            <Trans>Delete workflow</Trans>
+          </button>
+        </div>
+      </OverlayPopover>
+    </>
+  );
 }
 
 interface WorkflowHeaderProps {
-  summaries: WorkflowSummary[];
-  selected: WorkflowSummary | null;
+  summary: WorkflowSummary | null;
   detail: WorkflowDetail | null;
   /** The workflow agent's turn is running: what would change its plan waits (Start). */
   planHeld: boolean;
-  /** The Done column's color on the board, for the progress bar's done segment. */
-  doneColumnColor: string;
-  onSelect: (workflowId: string) => void;
+  /** The open workflow, for Open in new window. */
+  homeProjectId: string;
+  workflowId: string;
+  /** Find a task: filters the canvas by title or number. */
+  findQuery: string;
+  onFindChange: (query: string) => void;
+  onBack: () => void;
   onRename: () => void;
   onStart: () => void;
   onPause: () => void;
   onResume: () => void;
   onDelete: () => void;
-  onNew: () => void;
 }
 
 export function WorkflowHeader({
-  summaries,
-  selected,
+  summary,
   detail,
   planHeld,
-  doneColumnColor,
-  onSelect,
+  homeProjectId,
+  workflowId,
+  findQuery,
+  onFindChange,
+  onBack,
   onRename,
   onStart,
   onPause,
   onResume,
   onDelete,
-  onNew,
 }: WorkflowHeaderProps) {
   const { t } = useLingui();
-  const state = selected?.workflow.state ?? null;
-  const started = state === 'running' || state === 'paused';
-  const renameLabel = t`Rename`;
-  const deleteLabel = t`Delete`;
-  const newWorkflowLabel = t`New workflow`;
-  const segments = useMemo(() => progressSegments(detail, doneColumnColor), [detail, doneColumnColor]);
-  const hasWorkflow = selected !== null;
+  const state = summary?.workflow.state ?? null;
 
-  let lifecycle: React.ReactNode;
+  let lifecycle: React.ReactNode = null;
   if (state === 'running') {
     const pauseLabel = t`Running. Pause workflow`;
     lifecycle = (
@@ -144,132 +165,106 @@ export function WorkflowHeader({
           type="button"
           onClick={onPause}
           aria-label={pauseLabel}
-          className={`${BUTTON} ${LADDER.lifecycleButton} border-active/40 text-active hover:bg-active/10`}
+          className={`${BUTTON} border-active/40 text-active hover:bg-active/10`}
           data-testid="workflow-pause"
         >
           <ActivityMark mark="control-pause-working" size={16} />
-          <span className={LADDER.lifecycleLabel}><Trans context="workflow state">Running</Trans></span>
+          <span><Trans context="workflow state">Running</Trans></span>
         </button>
       </Tooltip>
     );
   } else if (state === 'paused') {
-    const resumeLabel = t`Resume workflow`;
     lifecycle = (
-      <Tooltip label={resumeLabel}>
-        <button type="button" onClick={onResume} aria-label={resumeLabel} className={`${BUTTON} ${PRIMARY} ${LADDER.lifecycleButton}`} data-testid="workflow-resume">
-          <CirclePlay size={14} className="shrink-0" />
-          <span className={LADDER.lifecycleLabel}><Trans context="workflow action">Resume</Trans></span>
-        </button>
-      </Tooltip>
+      <button type="button" onClick={onResume} className={`${BUTTON} ${PRIMARY}`} data-testid="workflow-resume">
+        <CirclePlay size={14} className="shrink-0" />
+        <span><Trans context="workflow action">Resume</Trans></span>
+      </button>
     );
-  } else {
+  } else if (state === 'done') {
+    lifecycle = <WorkflowStateChip state="done" />;
+  } else if (state === 'draft') {
     const empty = (detail?.tasks.length ?? 0) === 0;
-    const reason = !hasWorkflow ? t`No workflow to start` : planHeld ? translateText(WORKFLOW_REFUSAL_MESSAGES.agentWorking) : empty ? t`This workflow has no tasks yet.` : null;
+    const reason = planHeld ? translateText(WORKFLOW_REFUSAL_MESSAGES.agentWorking) : empty ? t`This workflow has no tasks yet.` : null;
     lifecycle = (
-      <Tooltip label={tipLabel({ disabled: reason !== null, disabledReason: reason, tip: t`Start this workflow` })}>
+      <Tooltip label={tipLabel({ disabled: reason !== null, disabledReason: reason, tip: '' })}>
         <button
           type="button"
           onClick={onStart}
           disabled={reason !== null}
-          aria-label={t`Start workflow`}
-          className={`${BUTTON} ${PRIMARY} ${LADDER.lifecycleButton}`}
+          className={`${BUTTON} ${PRIMARY}`}
           data-testid="workflow-start"
         >
           <Play size={12} className="shrink-0" />
-          <span className={LADDER.lifecycleLabel}><Trans context="workflow action">Start</Trans></span>
+          <span><Trans context="workflow action">Start</Trans></span>
         </button>
       </Tooltip>
     );
   }
 
-  const progress = selected && started ? progressText(selected.doneCount, selected.taskCount) : '';
-  const counts = selected && started ? countsLine(selected) : '';
-  const barTitle = progressBarTitle(progress, counts);
+  const findLabel = t`Find a task`;
+  const actions = (
+    <>
+      <div className="relative w-52 shrink-0">
+        <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-muted" aria-hidden />
+        <input
+          value={findQuery}
+          onChange={(event) => onFindChange(event.target.value)}
+          placeholder={findLabel}
+          aria-label={findLabel}
+          className="h-8 w-full rounded border border-edge-input bg-surface-control pl-8 pr-7 text-sm text-fg placeholder:text-fg-muted outline-none focus:border-accent"
+          data-testid="workflow-find"
+        />
+        {findQuery && (
+          <button
+            type="button"
+            onClick={() => onFindChange('')}
+            aria-label={t`Clear`}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-fg-muted hover:text-fg"
+            data-testid="workflow-find-clear"
+          >
+            <X size={12} />
+          </button>
+        )}
+      </div>
+      <Rule />
+    </>
+  );
 
   return (
-    <div className="@container shrink-0 border-b border-edge" data-testid="workflow-header">
-      <div className={`flex items-center h-14 min-w-0 ${LADDER.row}`}>
-        {hasWorkflow && (
+    <div data-testid="workflow-header">
+      <WorkflowsPageHeader params={{ homeProjectId, workflowId }} actions={actions}>
+        {/* Unboxed and muted, in the list title's icon slot and at its x. */}
+        <button
+          type="button"
+          onClick={onBack}
+          className="flex h-8 shrink-0 items-center gap-2 rounded px-1 text-[15px] font-semibold text-fg-muted hover:text-fg"
+          data-testid="workflows-back"
+        >
+          <ArrowLeft size={18} className="shrink-0" aria-hidden />
+          <Trans>Workflows</Trans>
+        </button>
+        {summary && (
           <>
-            <WorkflowPicker
-              summaries={summaries}
-              selected={selected}
-              onSelect={onSelect}
-              controlClassName={LADDER.picker}
-              pillClassName={LADDER.pickerPill}
-            />
-            <Tooltip label={renameLabel}>
-              <button type="button" onClick={onRename} aria-label={renameLabel} className={`${BUTTON} ${NEUTRAL} ${LADDER.actionButton}`} data-testid="workflow-rename">
-                <Pencil size={13} className="shrink-0" />
-                <span className={LADDER.actionLabel}>{renameLabel}</span>
-              </button>
-            </Tooltip>
-            <Divider />
+            <Rule />
+            <WorkflowNameMenu summary={summary} onRename={onRename} onDelete={onDelete} />
+            <Rule />
             {lifecycle}
-            <Divider />
-            <Tooltip label={deleteLabel}>
-              <button
-                type="button"
-                onClick={onDelete}
-                aria-label={deleteLabel}
-                className={`${BUTTON} ${LADDER.actionButton} border-danger/40 text-danger hover:bg-danger/10 hover:border-danger/60`}
-                data-testid="workflow-delete"
-              >
-                <Trash2 size={13} className="shrink-0" />
-                <span className={LADDER.actionLabel}>{deleteLabel}</span>
-              </button>
-            </Tooltip>
-            {started && selected && (
-              <>
-                <Divider />
-                <span className={`shrink-0 text-[13px] text-fg-tertiary whitespace-nowrap tabular-nums ${LADDER.progressText}`} data-testid="workflow-progress">
-                  {progress}
+            <WorkflowProgressPill summary={summary} />
+            {summary.stalledTasks.length > 0 && (
+              <Tooltip label={stalledTip(summary.stalledTasks)}>
+                <span
+                  className="inline-flex shrink-0 items-center text-attention"
+                  role="status"
+                  aria-label={stalledLine(summary.stalledTasks)}
+                  data-testid="workflow-stalled"
+                >
+                  <TriangleExclamationPoint size={14} className="shrink-0" />
                 </span>
-                <Tooltip label={barTitle}>
-                  <span
-                    className={`flex shrink-0 h-1.5 gap-0.5 rounded-full overflow-hidden bg-edge/60 ${LADDER.bar}`}
-                    role="img"
-                    aria-label={barTitle}
-                    data-testid="workflow-progress-bar"
-                  >
-                    {segments.map((segment) => (
-                      <i
-                        key={segment.key}
-                        className="block h-full"
-                        style={{ width: `${(100 * segment.tasks) / Math.max(1, selected.taskCount)}%`, background: segment.color }}
-                        data-segment={segment.kind}
-                      />
-                    ))}
-                  </span>
-                </Tooltip>
-                {selected.stalledTasks.length > 0 && (
-                  <Tooltip label={stalledTip(selected.stalledTasks)}>
-                    <span
-                      className="inline-flex shrink-0 items-center gap-1 text-xs text-warning whitespace-nowrap"
-                      role="status"
-                      aria-label={stalledLine(selected.stalledTasks)}
-                      data-testid="workflow-stalled"
-                    >
-                      <TriangleExclamationPoint size={12} className="shrink-0" />
-                      <span className={LADDER.stalledLabel}>{stalledLine(selected.stalledTasks)}</span>
-                    </span>
-                  </Tooltip>
-                )}
-                {counts && (
-                  <span className={`min-w-0 truncate text-xs text-fg-faint ${LADDER.counts}`} data-testid="workflow-counts">{counts}</span>
-                )}
-              </>
+              </Tooltip>
             )}
           </>
         )}
-        <span className="ml-auto" />
-        <Tooltip label={newWorkflowLabel}>
-          <button type="button" onClick={onNew} aria-label={newWorkflowLabel} className={`${BUTTON} ${NEUTRAL} ${LADDER.newButton}`} data-testid="workflow-new">
-            <Plus size={13} className="shrink-0" />
-            <span className={LADDER.actionLabel}>{newWorkflowLabel}</span>
-          </button>
-        </Tooltip>
-      </div>
+      </WorkflowsPageHeader>
     </div>
   );
 }

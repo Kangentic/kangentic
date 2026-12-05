@@ -6,6 +6,7 @@ import { browserSurface } from './browser-surface';
 import { monitorSurface } from './monitor-surface';
 import { knowledgeGraphSurface } from './knowledge-graph-surface';
 import { commandTerminalSurface } from './command-terminal-surface';
+import { workflowsSurface } from './workflows-surface';
 
 // Side-effect registration: importing this module (once, from PopOutSurfaceRoot)
 // populates the surface registry before any pop-out window's getSurface() call.
@@ -16,3 +17,4 @@ registerSurface(browserSurface);
 registerSurface(monitorSurface);
 registerSurface(knowledgeGraphSurface);
 registerSurface(commandTerminalSurface);
+registerSurface(workflowsSurface);

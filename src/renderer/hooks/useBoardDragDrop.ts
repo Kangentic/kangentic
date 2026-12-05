@@ -703,7 +703,7 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
 
       // A running workflow's Done card reopens anywhere but To Do.
       const restoreTargetLane = swimlanes.find((lane) => lane.id === targetSwimlaneId);
-      if (refuseRestoreIfLocked(archivedTask, restoreTargetLane, () => useBoardStore.getState().setActiveView('workflows'))) {
+      if (refuseRestoreIfLocked(archivedTask, restoreTargetLane)) {
         clearDropGap();
         useBoardStore.getState().loadBoard();
         return;
@@ -736,7 +736,7 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
     if (movingTask && refusal) {
       clearDropGap();
       useBoardStore.getState().loadBoard();
-      showWorkflowRefusal(movingTask, refusal, () => useBoardStore.getState().setActiveView('workflows'));
+      showWorkflowRefusal(movingTask, refusal);
       return;
     }
 

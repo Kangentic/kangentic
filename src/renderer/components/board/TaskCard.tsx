@@ -22,6 +22,7 @@ import { DeleteTaskDialog } from './DeleteTaskDialog';
 import { RESTING_TRANSFORM } from './resting-transform';
 import { OpenWorkflowMenuItem } from './workflow-menu-items';
 import { useWorkflowStore } from '../../stores/workflow-store';
+import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
 import { sendAwayRefusal, type BoardWorkflow } from '../../utils/board-workflow';
 import { boardWorkflowNow, refusedBoardMove, taskStoppedNow } from '../../utils/workflow-refusal';
 import { offersAutomationsSwitch, toggleTaskAutomations } from '../../utils/task-automations';
@@ -177,8 +178,7 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
   const menuSessionToggle = contextMenu ? sessionToggleRowFor(displayState.kind, menuLaneRole, task) : null;
 
   const openTaskWorkflow = (workflow: BoardWorkflow) => {
-    useBoardStore.getState().setActiveView('workflows');
-    useWorkflowStore.getState().openWorkflow(workflow.homeProjectId, workflow.workflowId, task.id);
+    useWorkflowsPageStore.getState().openWorkflow(workflow.homeProjectId, workflow.workflowId, task.id);
   };
 
   // The card's strip appears or clears as the update lands; a lost write says why.
@@ -201,8 +201,11 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
   };
 
   const handleNewWorkflow = async () => {
-    const created = await useWorkflowStore.getState().createWorkflow(task.id);
-    if (created) useBoardStore.getState().setActiveView('workflows');
+    // The open board is the new workflow's home, read at the click.
+    const projectId = useProjectStore.getState().currentProject?.id ?? null;
+    if (!projectId) return;
+    const created = await useWorkflowStore.getState().createWorkflow(projectId, task.id);
+    if (created) useWorkflowsPageStore.getState().openWorkflow(projectId, created.id);
   };
 
   const boardDensity = view.cardDensity;

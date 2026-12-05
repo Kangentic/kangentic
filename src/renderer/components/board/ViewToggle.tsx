@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Columns3, ListTodo, Plus, Workflow as WorkflowIcon } from 'lucide-react';
+import { Columns3, ListTodo, Plus } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
-import { ActivityMark } from '../ActivityMark';
 import { CountBadge } from '../CountBadge';
-import { IconSlot } from '../IconSlot';
 import { Tooltip } from '../Tooltip';
 import { SegmentedControl } from '../SegmentedControl';
 import { ToolbarSearchFilter } from '../ToolbarSearchFilter';
@@ -59,36 +57,9 @@ export const ViewToggle = React.memo(function ViewToggle() {
   const priorities = useConfigStore((state) => state.config.backlog.priorities);
   const labelColors = useConfigStore((state) => state.config.backlog.labelColors);
 
-  // The Workflows segment answers two questions, one at a time: how many
-  // workflows the project has (the count pill, the same list the picker shows,
-  // since main lists only unfinished ones) and whether work is moving on its own
-  // (the working mark, in the count's place while any workflow runs). Never
-  // both, since a number beside or inside the ring reads as that many running.
-  // Loaded per project here, since this row is mounted whenever a project is.
+  // The board's own workflows, for its cards' strips and locks. Loaded per
+  // project here, since this row is mounted whenever a project is.
   const currentProjectId = useProjectStore((state) => state.currentProject?.id ?? null);
-  const workflowCount = useWorkflowStore((state) => (
-    state.projectId === currentProjectId ? state.summaries.length : 0
-  ));
-  const runningWorkflowCount = useWorkflowStore((state) => (
-    state.projectId === currentProjectId
-      ? state.summaries.filter((summary) => summary.workflow.state === 'running').length
-      : 0
-  ));
-  // "Workflows, 2 running" while any runs. The tip and the spoken name both say
-  // it, each as one whole message per shape (running implies a count above zero).
-  // It is live state, so it shows at every step. With nothing running the tip
-  // would only be the name, which the switcher gates below like Board's.
-  const workflowsRunningTip = runningWorkflowCount > 0
-    ? plural(runningWorkflowCount, { one: 'Workflows, # running', other: 'Workflows, # running' })
-    : undefined;
-  let workflowsAriaLabel: string;
-  if (runningWorkflowCount > 0) {
-    workflowsAriaLabel = t`Workflows, ${plural(workflowCount, { one: '# workflow', other: '# workflows' })}, ${plural(runningWorkflowCount, { one: '# running', other: '# running' })}`;
-  } else if (workflowCount > 0) {
-    workflowsAriaLabel = plural(workflowCount, { one: 'Workflows, # workflow', other: 'Workflows, # workflows' });
-  } else {
-    workflowsAriaLabel = t`Workflows`;
-  }
   // "Backlog, 21 items": the count a screen reader hears in place of the pill.
   // Raw, as printed before: a `#` would group a count past 999 ("1,234").
   const backlogItemCount = backlogItems.length;
@@ -124,7 +95,6 @@ export const ViewToggle = React.memo(function ViewToggle() {
   const switcherLabelsHidden = switcherCollapsed(collapseStep);
   const filterLabelsHidden = filtersCollapsed(collapseStep);
   const primaryLabelHidden = primaryCollapsed(collapseStep);
-  // Workflows shares the board's search and filter: its cards are board tasks.
   const boardSearch = activeView !== 'backlog';
 
   const boardLabels = useMemo(() => {
@@ -221,38 +191,6 @@ export const ViewToggle = React.memo(function ViewToggle() {
               ? <CountBadge count={backlogItems.length} variant="tinted" size="pill" testId="view-toggle-backlog-count" />
               : undefined,
           },
-          {
-            value: 'workflows' as const,
-            label: t`Workflows`,
-            testId: 'view-toggle-workflows',
-            // The ring takes no pointer inside the slot below, so it cannot carry a
-            // tip of its own, and the option's tip says what runs. The tip keeps the
-            // tab's name, the SegmentedControl exception one-tooltip.md records. At
-            // the icon-only steps it is the only label the option has left, as
-            // Board's and Backlog's are, so with nothing running it shows only then.
-            tip: workflowsRunningTip ?? (switcherLabelsHidden ? t`Workflows` : undefined),
-            // The count is spoken while the ring hides it from view.
-            ariaLabel: workflowsAriaLabel,
-            icon: <span className={collapse.viewSwitcherIcon}><WorkflowIcon size={16} /></span>,
-            // One slot for both branches: a running workflow swaps the pill for
-            // the picker's Running ring at the sidebar's 16px, an element-type swap
-            // that would otherwise eat a click landing mid-swap
-            // (.claude/rules/activity-marks.md). The slot holds the pill's 18px, so
-            // nothing in the row moves for a count under 10.
-            trailing: workflowCount > 0
-              ? (
-                <IconSlot size={18} grow className="shrink-0">
-                  {runningWorkflowCount > 0
-                    ? (
-                      <span className="inline-flex text-active" data-testid="view-toggle-workflows-running">
-                        <ActivityMark mark="agent-working" size={16} aria-label={t({ message: 'Running', context: 'Workflow status' })} />
-                      </span>
-                    )
-                    : <CountBadge count={workflowCount} variant="tinted" size="pill" testId="view-toggle-workflows-count" />}
-                </IconSlot>
-              )
-              : undefined,
-          },
         ]}
       />
 
@@ -337,7 +275,7 @@ export const ViewToggle = React.memo(function ViewToggle() {
             </button>
           </Tooltip>
         </div>
-      ) : activeView === 'workflows' ? null : (
+      ) : (
         <div key="backlog-actions" className="ml-2 flex items-center gap-2 shrink-0">
           <Tooltip label={primaryLabelHidden ? t`New Task` : ''}>
             <button

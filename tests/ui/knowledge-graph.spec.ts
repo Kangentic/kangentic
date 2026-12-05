@@ -4289,7 +4289,7 @@ test.describe('knowledge graph', () => {
       await picker.click();
       const menu = page.locator('[data-testid="knowledge-graph-projects-menu"]');
       await expect(menu.locator('[data-testid="knowledge-graph-projects-row"]')).toHaveCount(1);
-      const unindexed = menu.locator('[data-testid="knowledge-graph-projects-row-unindexed"]');
+      const unindexed = menu.locator('[data-testid="knowledge-graph-projects-row-unselectable"]');
       await expect(unindexed).toHaveText(/Website/);
       await expect(unindexed).toBeDisabled();
       // The scope is never empty, so with one project there is nothing to add or drop.
@@ -4313,7 +4313,7 @@ test.describe('knowledge graph', () => {
 
       await picker.click();
       const menu = page.locator('[data-testid="knowledge-graph-projects-menu"]');
-      const unindexed = menu.locator('[data-testid="knowledge-graph-projects-row-unindexed"]');
+      const unindexed = menu.locator('[data-testid="knowledge-graph-projects-row-unselectable"]');
       await expect(unindexed).toContainText('Website');
       await expect(unindexed).toBeDisabled();
       await menu.locator('[data-testid="knowledge-graph-projects-row"][data-project-id="project-2"]').click();
@@ -4352,7 +4352,7 @@ test.describe('knowledge graph', () => {
       await search.fill('mob');
       await expect(rows).toHaveCount(1);
       await expect(rows).toContainText('Mobile App');
-      await expect(menu.locator('[data-testid="knowledge-graph-projects-row-unindexed"]')).toHaveCount(0);
+      await expect(menu.locator('[data-testid="knowledge-graph-projects-row-unselectable"]')).toHaveCount(0);
       await search.fill('');
 
       await page.locator('[data-testid="knowledge-graph-projects-all"]').click();

@@ -1348,7 +1348,7 @@ const HMR_DATA: Record<string, WindowManager> | undefined = import.meta.hot?.dat
  *  `import.meta.hot.data` (the block at the bottom of this module), so they are
  *  recovered here. That write MUST stay after these `resolveInstance` calls. */
 function resolveInstance(
-  key: 'boardWindowManager' | 'commandWindowManager' | 'monitorWindowManager' | 'knowledgeGraphWindowManager',
+  key: 'boardWindowManager' | 'commandWindowManager' | 'monitorWindowManager' | 'knowledgeGraphWindowManager' | 'workflowsWindowManager',
   options: WindowManagerStoreOptions,
 ): WindowManager {
   const pinned = HMR_DATA?.[key];
@@ -1408,6 +1408,18 @@ export const knowledgeGraphWindowManager = resolveInstance('knowledgeGraphWindow
 });
 
 /**
+ * The Workflows page's task-detail layer: task windows opened from an open
+ * workflow's canvas, for a task on any board. Anchored by `projectId:taskId` as
+ * the Monitor's are, never persisted, and never parked or retained: its windows
+ * live only while that workflow stays open (`closeAllWorkflowWindows`).
+ */
+export const workflowsWindowManager = resolveInstance('workflowsWindowManager', {
+  idPrefix: 'wf',
+  kind: 'task-detail',
+  anchorToTaskId: monitorAnchorToTaskId,
+});
+
+/**
  * Every window-manager instance in this renderer.
  *
  * Some state the layers feed is renderer-GLOBAL rather than per-layer - notably
@@ -1423,6 +1435,7 @@ export const allWindowManagers: readonly WindowManager[] = [
   commandWindowManager,
   monitorWindowManager,
   knowledgeGraphWindowManager,
+  workflowsWindowManager,
 ];
 
 /** Back-compat: the board instance's bound store hook. Existing engine consumers
@@ -1440,6 +1453,8 @@ if (import.meta.hot) {
   import.meta.hot.data.monitorWindowManager = monitorWindowManager;
   // @ts-expect-error -- Vite handles import.meta.hot
   import.meta.hot.data.knowledgeGraphWindowManager = knowledgeGraphWindowManager;
+  // @ts-expect-error -- Vite handles import.meta.hot
+  import.meta.hot.data.workflowsWindowManager = workflowsWindowManager;
   // Self-accept (Pattern E): an edit to this module re-runs it (resolveInstance
   // refreshes each pinned layer), then invalidate() hands the update on to the
   // importers. It does not reload the page.

@@ -5,6 +5,7 @@ import { useBoardStore } from '../stores/board-store';
 import { useConfigStore } from '../stores/config-store';
 import { useProjectStore } from '../stores/project-store';
 import { useWorkflowStore } from '../stores/workflow-store';
+import { useWorkflowsPageStore } from '../stores/workflows-page-store';
 import { deriveFocusedSessionIds, derivePanelSessionId } from '../utils/focused-sessions';
 import { derivePanelSessions } from '../utils/panel-sessions';
 import { selectCurrentProjectTransientSessionIds, transientKey } from '../stores/session-store/transient-session-slice';
@@ -84,7 +85,10 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
     selectCurrentProjectTransientSessionIds(s.transientSessions, currentProjectId).join(','),
   );
   // The Workflows view's agent pane, while it has a terminal mounted.
-  const workflowAgentSessionId = useWorkflowStore((s) => s.agentPaneSessionId);
+  // The agent pane's session, only while the Workflows page shows in this window.
+  const workflowsPageOpen = useWorkflowsPageStore((s) => s.pageOpen);
+  const paneSessionId = useWorkflowStore((s) => s.agentPaneSessionId);
+  const workflowAgentSessionId = workflowsPageOpen ? paneSessionId : null;
 
   // Per-layer window fingerprints (same joined-primitive idiom): re-run the
   // effect when a window opens/closes/focuses/maximizes or its session binding
@@ -198,7 +202,6 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
     }
 
     const plan = planTerminalVisibility({
-      // The board layer's windows show over Board and Workflows alike.
       boardLayerParked: activeView === 'backlog',
       windows,
       panelSessionId,

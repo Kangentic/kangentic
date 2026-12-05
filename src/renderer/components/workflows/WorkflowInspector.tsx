@@ -33,7 +33,7 @@ import {
   workflowColor,
 } from './workflow-graph';
 import { isAtToDo } from './workflow-track';
-import { WorkflowStateChip } from './WorkflowPicker';
+import { WorkflowStateChip } from './WorkflowStateChip';
 
 /**
  * The Workflows inspector, always open so the canvas never shifts. A workflow
