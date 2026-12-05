@@ -1221,7 +1221,29 @@ in one Sentry org, one triage surface.
     id came with its first stream line). An agent that drew early and gave its id late still
     reports. An id read from the output waits the same 2 s for that output to be noted, since the
     two come from one chunk in either order. The output skip logs a local `console.warn`, and an
-    on-time capture does not spend the agent's one late report. A session removed
+    on-time capture does not spend the agent's one late report.
+
+    A late id whose window held a pty host scheduling gap sends nothing either. The window runs
+    from the spawn, where `noteSessionIdCaptureWindowOpened` takes `hostSchedulingGap.mark()`, to
+    the capture, plus `HOST_STDERR_SETTLE_MS` (1 s), since the host writes its `process not
+    scheduled` line only once it runs again. Such an id is counted as `app_error` (`source:
+    agent_session_id`, `reason: late_id_host_not_scheduled`, `agent`, `platform`) once per agent
+    per run, logged as a local `console.warn` each time, and spends no late report. An agent that
+    already sent its late report this run sends and logs nothing more for a late id. Every
+    `AgentSessionIdCapturedLateError` and `AgentSessionIdNotCapturedError` that is sent carries
+    `host_gap` (`yes`, `no`, or `unknown` with no host stderr to read, a host restarted since the
+    spawn, or a session on an SSH host). A session on a host takes no mark: its agent runs there,
+    and this computer's pty host only relays its id. Sentry DESKTOP-4C on 0.69.0 was a Codex
+    0.172.0 under zsh on a Mac in the background (`app_nap_activity=held`) whose shell ran the
+    typed line 30 to 60 s in and whose hook gave the id one to five minutes in, on the Mac whose
+    pty host wrote 4 to 15 s `process not scheduled` lines (DESKTOP-43). That has a known cost. On a
+    Mac hidden for hours a window that long almost always holds one such line, so `yes` says the
+    OS stopped running the host at some point in it, not that this held the id, and a real capture
+    defect there is counted, not reported. A never-captured id is not routed this way, only
+    tagged: a gap delays an id, it does not lose one, because main reads the hook's line once the
+    host runs again, and a few seconds of gaps cannot account for five minutes with no id.
+
+    A session removed
     with no id, or still without one five minutes after its spawn (a paused row is never removed),
     sends `AgentSessionIdNotCapturedError` with `settled_by` (`removed`, `ceiling`),
     `session_status` and `agent_ran_for_s`: a seconds bucket from the first sign the agent ran to

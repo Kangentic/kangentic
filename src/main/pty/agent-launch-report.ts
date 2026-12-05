@@ -65,6 +65,7 @@ import type { ManagedSession } from './session-registry';
 import { HOST_UNREACHABLE_ERROR_NAME } from '../remote/link/host-unreachable-error';
 import { hostRequestWaitOf, isHostLinkStoppedError } from '../remote/link/host-request-unanswered-error';
 import { HOST_STDERR_SETTLE_MS, hostRequestCauseOf, ptyHostTimeoutFactsOf } from './host/pty-host-request-errors';
+import { hostSchedulingGap, type HostSchedulingGap, type HostSchedulingGapMark } from './host/host-scheduling-gap';
 import { lateTimerBucket } from '../utility-process/late-timer';
 
 // Re-exported for the callers that also read this file's report functions. A
@@ -1024,6 +1025,72 @@ export function reportPtyPortFailure(): void {
 /** Agents whose session id was never captured this run, and those captured late. */
 const neverCapturedSessionIdAgents = new Set<string>();
 const lateSessionIdAgents = new Set<string>();
+/** Agents whose late id this run was counted because the OS did not run the pty host (`countLateIdHostNotScheduled`). */
+const lateIdHostNotScheduledAgents = new Set<string>();
+
+/**
+ * The pty host's scheduling mark taken at each session's spawn, where its capture
+ * window opens. Keyed on the row, so a session that gives its id on time leaves
+ * nothing behind.
+ */
+const captureWindowHostMarks = new WeakMap<ManagedSession, HostSchedulingGapMark>();
+
+/**
+ * Mark where a session's capture window opens, at its spawn, so a late id can ask
+ * whether the OS stopped running the pty host inside it (`settledHostGap`). On a
+ * Mac in the background the host and the shell it started go unscheduled for 4 to
+ * 15 s at a time, App Nap's activity held or not (Sentry DESKTOP-4C on 0.69.0).
+ *
+ * No mark for a session on an SSH host, so its report says `unknown`. Its agent
+ * runs on the host, which this computer's pty host does not stop, and a few
+ * seconds of local gaps delay its id in transit by no more than that.
+ */
+export function noteSessionIdCaptureWindowOpened(session: ManagedSession): void {
+  if (typeof session.hostId === 'string') return;
+  captureWindowHostMarks.set(session, hostSchedulingGap.mark());
+}
+
+/**
+ * Whether the pty host's watchdog wrote a `process not scheduled` line between
+ * the spawn's mark and now. A `yes` is the answer at once. Anything else is asked
+ * again `HOST_STDERR_SETTLE_MS` later: the host writes its line only once it runs
+ * again, so a gap that ended as the id arrived lands just after the outcome.
+ * `unknown` at once for a session with no mark, or a mark taken with no host
+ * stderr to read, which no later line can change. Never rejects.
+ */
+function settledHostGap(mark: HostSchedulingGapMark | null): Promise<HostSchedulingGap> {
+  if (!mark || mark.tail === null) return Promise.resolve('unknown');
+  if (hostSchedulingGap.since(mark) === 'yes') return Promise.resolve('yes');
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(hostSchedulingGap.since(mark)), HOST_STDERR_SETTLE_MS);
+    timer.unref?.();
+  });
+}
+
+/**
+ * Count a late id whose window held a host scheduling gap, in place of its report.
+ * Logged each time, sent to usage analytics once per agent per run, and it spends
+ * no late report, so a late id with no gap later in the run still reports. An
+ * agent whose late report was already sent never gets here: the outcome returns
+ * on its latch before the gap is read.
+ *
+ * Known cost: on a Mac hidden for hours, a window of one to five minutes almost
+ * always holds one such line, so `yes` says the host was not run at some point in
+ * the window, not that this is what held the id. A real capture defect on that
+ * machine is counted here and not reported.
+ */
+function countLateIdHostNotScheduled(agent: string, sessionId: string): void {
+  console.warn(`[session-manager] ${agent} gave its session ID late for session ${sessionId.slice(0, 8)}: the OS did not run the pty host in its window, so nothing is reported.`);
+  if (lateIdHostNotScheduledAgents.has(agent)) return;
+  lateIdHostNotScheduledAgents.add(agent);
+  trackEvent('app_error', {
+    source: 'agent_session_id',
+    message: 'An agent session id came late while the OS did not run the pty host',
+    reason: 'late_id_host_not_scheduled',
+    agent,
+    platform: process.platform,
+  });
+}
 
 /** What each kind of session-id outcome sends: the latch it spends, its error name and fingerprint head. */
 const SESSION_ID_OUTCOME_REPORTS = {
@@ -1105,6 +1172,8 @@ interface PendingSessionIdReport {
    */
   afterLine: Promise<SessionIdPrint> | null;
   afterLineTimer: ReturnType<typeof setTimeout> | null;
+  /** The pty host's scheduling mark from the spawn (`noteSessionIdCaptureWindowOpened`), or null with none. */
+  hostGapMark: HostSchedulingGapMark | null;
 }
 
 /** When the output a capture report carries was read (`output_read`). */
@@ -1300,6 +1369,7 @@ export function noteSessionIdCaptureWindowPassed(
     readOutput,
     afterLine: null,
     afterLineTimer: null,
+    hostGapMark: captureWindowHostMarks.get(session) ?? null,
     agent,
     tags: {
       agent_cli_version: cliVersionTag(session.agentCliVersion),
@@ -1713,6 +1783,11 @@ function classifiedPrintOf(session: ManagedSession, output: PrintedOutput): Clas
  * read saw its agent exit before Kangentic stopped it, with no prompt, nothing
  * typed and a store not `present` (`exitedAtPrintWithNoConversation`), goes to
  * the launch report as a death at start, whatever settled it.
+ *
+ * A late id whose window held a pty host scheduling gap (`settledHostGap`) is
+ * counted and not reported (`countLateIdHostNotScheduled`). Every capture report
+ * it sends says `host_gap`. A death at start goes to the launch report, which
+ * does not.
  */
 export function reportSessionIdCaptureOutcome(
   sessionId: string,
@@ -1742,7 +1817,7 @@ export function reportSessionIdCaptureOutcome(
   const printed = mayBeDeathAtStart ? readPrintedOutput(readOutputOf(session)) : Promise.resolve(null);
   const settledPrint = mayBeDeathAtStart ? null : settledSessionIdPrint(pending, waitingForLineRead);
 
-  function sendCaptureReport(captureTags: Record<string, string>, idStore: SessionIdStoreEvidence | 'unknown'): void {
+  function sendCaptureReport(captureTags: Record<string, string>, idStore: SessionIdStoreEvidence | 'unknown', hostGap: HostSchedulingGap): void {
     const agent = captureTags.agent;
     if (outcome.kind === 'never' && session.launchFailureNoted === true && idStore !== 'present') {
       // Its launch report already said why it never started (a failure its CLI
@@ -1758,18 +1833,29 @@ export function reportSessionIdCaptureOutcome(
       console.warn(`[session-manager] ${agent} gave no session ID for session ${sessionId.slice(0, 8)}: no prompt reached it and nobody used it, so nothing is reported.`);
       return;
     }
+    // A late id whose window the OS did not run the pty host in is counted, not
+    // reported (DESKTOP-4C on 0.69.0, a Mac in the background). A missing one still
+    // reports: a host that runs again reads the hook's line late, it does not lose it.
+    if (outcome.kind === 'late' && hostGap === 'yes') {
+      countLateIdHostNotScheduled(agent, sessionId);
+      return;
+    }
     if (outcomeReport.latch.has(agent)) return;
     outcomeReport.latch.add(agent);
     const error = new Error(`${outcomeReport.message} (${agent})`);
     error.name = outcomeReport.errorName;
     reportHandledError(
       error,
-      { source: 'agent_session_id', ...captureTags },
+      // Whether the pty host's watchdog said the OS did not run it between the spawn and the outcome.
+      { source: 'agent_session_id', ...captureTags, host_gap: hostGap },
       {},
       [outcomeReport.fingerprintHead, agent],
     );
   }
 
+  // Asked from the outcome, so the window is the spawn to the outcome plus the
+  // settle, never stretched to whenever a later read finishes.
+  const hostGapEvidence = settledHostGap(pending.hostGapMark);
   const lateEvidence = outcome.kind === 'late' ? lateEvidenceSettled(session, outcome.capturedBy) : Promise.resolve();
   const storeEvidence = outcome.kind === 'never' ? settleTimeStoreEvidence(pending) : pending.storeEvidence;
   // The outcome's answer counts a hook layer that loaded after the window. A removal deletes the
@@ -1780,7 +1866,7 @@ export function reportSessionIdCaptureOutcome(
     boundedEvidence(outcomeHookLoadCheck ? () => outcomeHookLoadCheck('outcome') : null, HOOK_LOAD_EVIDENCE_ANSWERS, HOOK_LOAD_EVIDENCE_WAIT_MS),
     pending.hookLoadAtWindow,
   ]).then(([atOutcome, atWindow]) => (atOutcome === 'unknown' ? atWindow : atOutcome));
-  void Promise.all([storeEvidence, pending.loginEvidence, pending.nodeEvidence, hookLoadEvidence, lateEvidence]).then(([idStore, login, nodeOnPath, hookLoad]) => {
+  void Promise.all([storeEvidence, pending.loginEvidence, pending.nodeEvidence, hookLoadEvidence, hostGapEvidence, lateEvidence]).then(([idStore, login, nodeOnPath, hookLoad, hostGap]) => {
     if (isShuttingDown()) return;
     if (outcome.kind === 'late' && capturedOnTime(session, outcome.capturedAt)) return;
     if (outcome.kind === 'late' && capturedOnTimeByOutput(session, outcome.capturedAt)) {
@@ -1870,7 +1956,7 @@ export function reportSessionIdCaptureOutcome(
           console.warn(`[session-manager] ${pending.agent} ${gave} for session ${sessionId.slice(0, 8)}: it waited on a ${waitingScreen} screen before its first turn, so nothing is reported.`);
           return;
         }
-        sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: print.outputRead, ...print.readTags }, idStore);
+        sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: print.outputRead, ...print.readTags }, idStore, hostGap);
       });
       return;
     }
@@ -1883,7 +1969,7 @@ export function reportSessionIdCaptureOutcome(
         return;
       }
       // What still files here says what it printed and how it ended (DESKTOP-36 sent neither).
-      sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: 'at_outcome', ...print.readTags, ...exitFactTags(session) }, idStore);
+      sendCaptureReport({ ...captureTags, output_class: print.outputClass, output_read: 'at_outcome', ...print.readTags, ...exitFactTags(session) }, idStore, hostGap);
     });
   });
 }
@@ -2014,5 +2100,6 @@ export function resetLaunchReports(): void {
   slowestTypedLineMs.clear();
   neverCapturedSessionIdAgents.clear();
   lateSessionIdAgents.clear();
+  lateIdHostNotScheduledAgents.clear();
   pendingSessionIdReports.clear();
 }

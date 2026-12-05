@@ -658,6 +658,8 @@ describe('session id not captured', () => {
       // What the window read: nothing here hands the report a reader.
       output_class: 'not_read',
       output_read: 'window',
+      // No pty host here, so its scheduling cannot be read.
+      host_gap: 'unknown',
     });
   });
 

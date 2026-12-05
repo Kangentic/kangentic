@@ -214,6 +214,10 @@ same shell took to run its line, counted in place of an `abandoned` report; extr
 pty host's watchdog said the OS did not run it, counted once per streak in place of a report;
 extras: `reason` (`run_timed_out_host_not_scheduled`), `account_problem` (`usage-read-empty`,
 `identity-read-failed`), `agent`, `platform`),
+`agent_session_id` (an agent's session id that came after the capture window while the pty host's
+watchdog said the OS did not run it between the spawn and the capture, counted once per agent per
+run in place of an `AgentSessionIdCapturedLateError` report; extras: `reason`
+(`late_id_host_not_scheduled`), `agent`, `platform`),
 `secondInstanceNoWindow`, `duplicateCreateWindow`, `createWindowBeforeMcpSettled`,
 `globalDbUnreadable`, and `startupFailure`.
 
