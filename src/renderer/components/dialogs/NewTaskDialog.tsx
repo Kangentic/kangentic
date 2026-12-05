@@ -73,6 +73,8 @@ interface NewTaskDialogProps {
     submitLabel?: string;
     /** The planned task itself, when editing one: its text, its board and its run settings. */
     initial?: WorkflowTaskInitial;
+    /** The workflow's home project: a new task's board until the picker says otherwise. */
+    homeProjectId?: string | null;
     onSubmit: (input: WorkflowTaskInput) => Promise<boolean>;
   };
 }
@@ -141,12 +143,12 @@ export function NewTaskDialog({ swimlaneId, onClose, workflow }: NewTaskDialogPr
   const [runMode, setRunMode] = useState<TaskRunMode>(initialRun.run_mode);
 
   // A workflow task's board: the project picker, first in the form. It starts
-  // on the planned task's board, or the workflow's own (the open project). A
+  // on the planned task's board, or the workflow's own home. A
   // task the plan takes in from a board keeps that board and its own settings,
   // so it shows neither the picker nor the run rows.
   const projects = useProjectStore((s) => s.projects);
   const projectGroups = useProjectStore((s) => s.groups);
-  const homeProjectId = currentProject?.id ?? null;
+  const homeProjectId = workflow?.homeProjectId ?? currentProject?.id ?? null;
   const initialProjectId = initial?.project_id ?? homeProjectId;
   const [taskProjectId, setTaskProjectId] = useState<string | null>(initialProjectId);
   const showsWorkflowRows = showsPlannedTaskRows(workflow !== undefined, initial);

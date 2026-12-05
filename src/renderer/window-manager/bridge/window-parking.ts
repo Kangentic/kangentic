@@ -33,7 +33,7 @@ import { useEffect } from 'react';
 import { useBoardStore } from '../../stores/board-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
-import { monitorWindowManager, useWindowStore } from '../store/window-store';
+import { monitorWindowManager, useWindowStore, workflowsWindowManager } from '../store/window-store';
 import { isLayerMounted, subscribeLayerMounts } from '../store/layer-mount-registry';
 import { monitorDetailAnchor } from '../store/monitor-anchor';
 import { isWindowDormant } from '../store/types';
@@ -81,17 +81,19 @@ export function taskDetailWindowInput(task: Task): {
 }
 
 /**
- * Whether the in-app Agent Monitor is showing this task's detail, so a pane for
- * it mounts there. The layer has to be mounted: the Monitor's windows outlive its
- * overlay, and a window with no layer mounts no pane. The detached Monitor is a
- * renderer of its own that hosts no `<webview>`, so it never answers yes here.
+ * Whether the in-app Agent Monitor or the Workflows page is showing this task's
+ * detail, so a pane for it mounts there. Both layers anchor by `projectId:taskId`.
+ * The layer has to be mounted: the Monitor's windows outlive its overlay, and a
+ * window with no layer mounts no pane. A detached Monitor or Workflows page is a
+ * renderer of its own, so it never answers yes here.
  */
 export function monitorMountsDetail(projectId: string, taskId: string): boolean {
-  if (!isLayerMounted(monitorWindowManager)) return false;
   const anchor = monitorDetailAnchor(projectId, taskId);
-  return Object.values(monitorWindowManager.store.getState().windows).some(
-    (candidate) => candidate.anchor === anchor && !isWindowDormant(candidate),
-  );
+  return [monitorWindowManager, workflowsWindowManager].some((manager) =>
+    isLayerMounted(manager)
+    && Object.values(manager.store.getState().windows).some(
+      (candidate) => candidate.anchor === anchor && !isWindowDormant(candidate),
+    ));
 }
 
 /** True when the task's agent session is running: the guest has an owner worth preserving. */
@@ -218,6 +220,9 @@ export function startParkedWindowReaper(): () => void {
       if (state.windows !== previous.windows) reap();
     }),
     monitorWindowManager.store.subscribe((state, previous) => {
+      if (state.windows !== previous.windows) reap();
+    }),
+    workflowsWindowManager.store.subscribe((state, previous) => {
       if (state.windows !== previous.windows) reap();
     }),
     // The Monitor's windows outlive its overlay, so opening it takes a task too.

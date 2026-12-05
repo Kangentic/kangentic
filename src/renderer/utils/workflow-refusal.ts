@@ -6,6 +6,7 @@ import { useProjectStore } from '../stores/project-store';
 import { useSessionStore } from '../stores/session-store';
 import { useToastStore } from '../stores/toast-store';
 import { useWorkflowStore } from '../stores/workflow-store';
+import { useWorkflowsPageStore } from '../stores/workflows-page-store';
 import { boardMoveRefusal, boardWorkflowOf, type BoardWorkflow } from './board-workflow';
 
 /**
@@ -63,28 +64,20 @@ export function refusedRestore(
   return boardMoveRefusal(boardWorkflowNow(task), task, target, false, 'done');
 }
 
-/** The toast's card opens the workflow on its Workflows tab, on this task when one is named. */
-export function openWorkflowFromToast(
-  homeProjectId: string,
-  workflowId: string,
-  taskId: string | undefined,
-  openWorkflowsView: () => void,
-): void {
-  openWorkflowsView();
-  useWorkflowStore.getState().openWorkflow(homeProjectId, workflowId, taskId);
+/** The toast's card opens the workflow on the Workflows page, on this task when one is named. */
+export function openWorkflowFromToast(homeProjectId: string, workflowId: string, taskId: string | undefined): void {
+  useWorkflowsPageStore.getState().openWorkflow(homeProjectId, workflowId, taskId);
 }
 
 /**
  * Say why, and show it: the refusal as a toast whose card opens the workflow
  * on this task, and the links overlay on the card, so what it waits on or
- * holds up is on screen without leaving the board. `openWorkflowsView` is the
- * caller's (the board store owns the view switch). A person's move is only
+ * holds up is on screen without leaving the board. A person's move is only
  * ever refused while the workflow runs, so the title says it runs.
  */
 export function showWorkflowRefusal(
   task: Pick<Task, 'id' | 'workflow_id' | 'workflow_project_id'>,
   refusal: string,
-  openWorkflowsView: () => void,
 ): void {
   const workflow = boardWorkflowNow(task);
   useToastStore.getState().addToast({
@@ -92,7 +85,7 @@ export function showWorkflowRefusal(
     message: refusal,
     variant: 'info',
     onOpen: workflow
-      ? () => openWorkflowFromToast(workflow.homeProjectId, workflow.workflowId, task.id, openWorkflowsView)
+      ? () => openWorkflowFromToast(workflow.homeProjectId, workflow.workflowId, task.id)
       : undefined,
   });
   if (workflow) void useWorkflowStore.getState().showLinks(task.id, workflow.homeProjectId, workflow.workflowId);
@@ -105,10 +98,9 @@ export function showWorkflowRefusal(
 export function refuseRestoreIfLocked(
   task: Parameters<typeof refusedRestore>[0],
   target: Parameters<typeof refusedRestore>[1],
-  openWorkflowsView: () => void,
 ): boolean {
   const refusal = refusedRestore(task, target);
   if (!refusal) return false;
-  showWorkflowRefusal(task, refusal, openWorkflowsView);
+  showWorkflowRefusal(task, refusal);
   return true;
 }

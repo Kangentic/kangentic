@@ -59,7 +59,8 @@ export { requestMonitorDetail } from './useMonitorDetailOwnership';
 const MONITOR_DETAIL_OVERLAY_BASE_CLASS =
   'fixed right-0 top-10 bottom-9 z-[43] pointer-events-none';
 
-function MonitorDetailContent({ anchor, ...rest }: TaskDetailRenderInput) {
+/** Also the Workflows page layer's content: both anchor by `projectId:taskId`. */
+export function MonitorDetailContent({ anchor, ...rest }: TaskDetailRenderInput) {
   const parsed = parseMonitorAnchor(anchor);
   const close = rest.requestClose;
   const handleUnavailable = useCallback(() => { close(); }, [close]);

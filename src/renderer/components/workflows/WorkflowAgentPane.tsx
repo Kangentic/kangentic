@@ -7,7 +7,7 @@ import { awaitsFirstAgent } from '../../../shared/workflow-agent-first-open';
 import { openWorkflowAgentSettings } from './open-workflow-agent-settings';
 import { useSessionStore } from '../../stores/session-store';
 import { selectAgentSession, useWorkflowAgentWorking } from '../../hooks/useWorkflowAgentWorking';
-import { useWorkflowStore } from '../../stores/workflow-store';
+import { summaryOf, useWorkflowStore } from '../../stores/workflow-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useTerminal } from '../../hooks/useTerminal';
 import { useTerminalRefit } from '../../hooks/useTerminalRefit';
@@ -157,7 +157,7 @@ export function WorkflowAgentPane({ workflowId, floating = false }: { workflowId
   const unavailable = useWorkflowStore((state) => state.agentUnavailable[workflowId] ?? null);
   // The conversation the workflow keeps, which outlives any one session of its agent.
   const conversationId = useWorkflowStore((state) => (
-    state.summaries.find((summary) => summary.workflow.id === workflowId)?.workflow.agent_session_id ?? null
+    summaryOf(state.entries, workflowId)?.workflow.agent_session_id ?? null
   ));
   const collapsed = useWorkflowStore((state) => state.agentPaneCollapsed);
   const setCollapsed = useWorkflowStore((state) => state.setAgentPaneCollapsed);
@@ -168,7 +168,7 @@ export function WorkflowAgentPane({ workflowId, floating = false }: { workflowId
   // resumed. Main pushes the summary again when that happens, after this
   // pane's open has answered.
   const startedOverSessionId = useWorkflowStore((state) => (
-    state.summaries.find((summary) => summary.workflow.id === workflowId)?.agent?.startedOverSessionId ?? null
+    summaryOf(state.entries, workflowId)?.agent?.startedOverSessionId ?? null
   ));
   const [toggling, setToggling] = useState(false);
   // Re-renders the pane when a line is closed; `dismissedStartOvers` keeps it closed across remounts.
@@ -194,7 +194,7 @@ export function WorkflowAgentPane({ workflowId, floating = false }: { workflowId
   // The same rule read from the picker's summary, which is here before main's
   // open answers, so the pane is folded on its first frame.
   const awaitsAgent = useWorkflowStore((state) => {
-    const summary = state.summaries.find((candidate) => candidate.workflow.id === workflowId);
+    const summary = summaryOf(state.entries, workflowId);
     return summary ? awaitsFirstAgent(summary.workflow, summary.taskCount) : false;
   });
   // The workflow whose fold the user lifted on this visit. The pane remounts on
@@ -207,7 +207,7 @@ export function WorkflowAgentPane({ workflowId, floating = false }: { workflowId
   // conversation it can resume, else the setting's (a new workflow's first
   // start, or a new conversation from the saved plan).
   const recordedAgent = useWorkflowStore((state) => {
-    const workflow = state.summaries.find((summary) => summary.workflow.id === workflowId)?.workflow;
+    const workflow = summaryOf(state.entries, workflowId)?.workflow;
     return workflow && workflow.agent_session_id !== null ? workflow.agent_name : null;
   });
   const terminalAgent = recordedAgent ?? choice.agent;

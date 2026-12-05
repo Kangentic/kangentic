@@ -185,7 +185,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
     // A restore is a move out of Done: a running workflow's card reopens
     // anywhere but To Do. Every restore path (drop, menu, Completed dialog,
     // task detail) asks here, before anything moves.
-    if (refuseRestoreIfLocked(archivedRecord, targetLane, () => get().setActiveView('workflows'))) return;
+    if (refuseRestoreIfLocked(archivedRecord, targetLane)) return;
     const targetLaneTasks = previousTasks
       .filter((task) => task.swimlane_id === input.targetSwimlaneId)
       .sort((firstTask, secondTask) => firstTask.position - secondTask.position);
@@ -306,7 +306,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
       // Main's lock refused a restore the board's copy of the workflow allowed.
       const message = describeIpcError(err);
       if (isWorkflowLockMessage(message, archivedRecord, boardWorkflowNow(archivedRecord))) {
-        showWorkflowRefusal(archivedRecord, message, () => get().setActiveView('workflows'));
+        showWorkflowRefusal(archivedRecord, message);
         return;
       }
       useToastStore.getState().addToast({
@@ -422,7 +422,7 @@ export const createArchivedTasksSlice: StateCreator<BoardStore, [], [], Archived
     const refusalTargetLane = get().swimlanes.find((lane) => lane.id === targetSwimlaneId);
     for (const record of get().archivedTasks) {
       if (!ids.includes(record.id)) continue;
-      if (refuseRestoreIfLocked(record, refusalTargetLane, () => get().setActiveView('workflows'))) return;
+      if (refuseRestoreIfLocked(record, refusalTargetLane)) return;
     }
     const prevArchived = get().archivedTasks;
     const prevArchivedTotalCount = get().archivedTotalCount;

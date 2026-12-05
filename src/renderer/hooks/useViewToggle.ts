@@ -3,18 +3,13 @@ import { useProjectStore } from '../stores/project-store';
 import { useKeybinding } from './useKeybinding';
 
 /**
- * The view shortcuts, read from the central keybinding registry:
- * - Ctrl/Cmd+Shift+B switches Board and Backlog; pressed in Workflows, it goes
- *   to Board.
- * - Ctrl/Cmd+Shift+L opens Workflows; pressed there, it returns to the view
- *   you came from.
+ * The view shortcut, read from the central keybinding registry:
+ * Ctrl/Cmd+Shift+B switches Board and Backlog. Fires only when a project is open.
  *
- * Guards:
- * - Only fires when a project is open.
+ * Ctrl/Cmd+Shift+L (the Workflows page) is global, and the app rail binds it.
  */
 export function useViewToggle() {
   const activeView = useBoardStore((state) => state.activeView);
-  const viewBeforeWorkflows = useBoardStore((state) => state.viewBeforeWorkflows);
   const setActiveView = useBoardStore((state) => state.setActiveView);
   const currentProject = useProjectStore((state) => state.currentProject);
 
@@ -22,11 +17,6 @@ export function useViewToggle() {
   useKeybinding(
     'view.toggleBoardBacklog',
     () => setActiveView(activeView === 'board' ? 'backlog' : 'board'),
-    { enabled: !!currentProject, stopPropagation: false },
-  );
-  useKeybinding(
-    'view.toggleWorkflows',
-    () => setActiveView(activeView === 'workflows' ? viewBeforeWorkflows : 'workflows'),
     { enabled: !!currentProject, stopPropagation: false },
   );
 }

@@ -8,7 +8,6 @@ import { SurfaceBoundary } from './SurfaceBoundary';
 import { StatusBar } from './StatusBar';
 import { ProjectSidebar } from '../sidebar/ProjectSidebar';
 import { KanbanBoard } from '../board/KanbanBoard';
-import { LazyWorkflowsView } from '../workflows/LazyWorkflowsView';
 import { ViewToggle } from '../board/ViewToggle';
 import { BacklogView } from '../backlog/BacklogView';
 import { BacklogDialogs } from '../backlog/BacklogDialogs';
@@ -56,6 +55,9 @@ import { useRemoteDetailOwnersSync } from '../../hooks/useRemoteDetailOwnersSync
 import { useMobileTerminalStreamsSync } from '../../hooks/useMobileTerminalStreamsSync';
 import { useSshHostsSync } from '../../hooks/useSshHostsSync';
 import { useMonitorDetailOwnership } from '../monitor/useMonitorDetailOwnership';
+import { useWorkflowsDetailOwnership } from '../workflows/useWorkflowsDetailOwnership';
+import { WorkflowsPage } from '../workflows/WorkflowsPage';
+import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
 import { WindowDictation } from '../dictation/WindowDictation';
 import { useKeybinding } from '../../hooks/useKeybinding';
 import { useCycleShortcuts } from '../../hooks/useCycleShortcuts';
@@ -90,6 +92,8 @@ export function AppLayout() {
   const monitorPopOut = usePopOut('monitor', {});
   const knowledgeGraphOpen = useKnowledgeGraphStore((s) => s.graphOpen);
   const knowledgeGraphPopOut = usePopOut('knowledge-graph', {});
+  const workflowsOpen = useWorkflowsPageStore((s) => s.pageOpen);
+  const workflowsPopOut = usePopOut('workflows', {});
   const announcementsOpen = useAnnouncementsStore((s) => s.pageOpen);
   const updatesOpen = useUpdaterStore((s) => s.pageOpen);
   const setSettingsOpen = useConfigStore((s) => s.setSettingsOpen);
@@ -145,11 +149,7 @@ export function AppLayout() {
     };
   }, [walkthroughStep]);
 
-  // Workflows folds the project sidebar for its canvas and its agent's
-  // terminal, and the user's own choice comes back on the way out. Both edges
-  // land in one frame (`suppressTransition`): the view switch is not the user
-  // moving the sidebar, so it does not slide.
-  const sidebar = useSidebarResize(sidebarLayout, activeView === 'workflows');
+  const sidebar = useSidebarResize(sidebarLayout);
   // The bottom panel drops a task's tab whenever its detail is open (a board window, the in-app
   // Agent Monitor, or the detached monitor), and collapses once no tab is left - see
   // `derivePanelSessions` / `resolveTerminalForceCollapse`. Derived inside ONE selector returning a
@@ -199,10 +199,7 @@ export function AppLayout() {
   // the toolbar's meet even while a banner pushes the toolbar down (#1251, 5A).
   const boardHeadRef = useRef<HTMLDivElement>(null);
   const boardHeadHeight = useElementHeight(boardHeadRef);
-  // The Workflows view collapses the panel for the most canvas, through the same
-  // input a detached task window uses, so the user's own preference is never
-  // overwritten and comes back on the way out.
-  const terminalForceCollapsed = terminalForceCollapse !== null || activeView === 'workflows';
+  const terminalForceCollapsed = terminalForceCollapse !== null;
   const terminal = useTerminalResize(
     terminalLayout,
     terminalContentColRef,
@@ -240,8 +237,7 @@ export function AppLayout() {
     if (commandBarIsOpen) closeCommandBar();
     else openCommandBar();
   }, [commandBarIsOpen, openCommandBar, closeCommandBar]);
-  // Plain Ctrl+F focuses the board search on the board view (and on Workflows,
-  // which shares it); otherwise it falls back to the global search palette
+  // Plain Ctrl+F focuses the board search on the board view; otherwise it falls back to the global search palette
   // (resolved inside useSearchPalette).
   const handlePlainFindKey = useCallback(() => {
     if (activeView === 'backlog') return false;
@@ -251,7 +247,7 @@ export function AppLayout() {
   const searchPalette = useSearchPalette({ onPlainFindKey: handlePlainFindKey });
   useViewToggle();
   // Whether the bottom panel is on screen at all: the Board view, with the panel not
-  // hidden in Settings. Backlog and Workflows render no panel. One flag for both the
+  // hidden in Settings. Backlog renders no panel. One flag for both the
   // render below and the focused-sessions sync, so the two cannot disagree.
   const terminalPanelRendered = terminalPanelVisible !== false && activeView === 'board';
   // TerminalPanel mounts a TerminalTab only while it is rendered AND `showContent`
@@ -266,6 +262,9 @@ export function AppLayout() {
   // because that layer unmounts whenever the monitor is closed or detached while its
   // window store survives - see `useMonitorDetailOwnership`.
   useMonitorDetailOwnership();
+  // The Workflows page's, for the same reason: its layer unmounts when the page
+  // closes or detaches while `workflowsWindowManager`'s store survives.
+  useWorkflowsDetailOwnership();
 
   // Idle-warm the lazy stats chunk (recharts) once per session, off the
   // startup path: the first stats open then resolves from the module cache
@@ -341,6 +340,24 @@ export function AppLayout() {
     if (statsOpen || monitorOpen || knowledgeGraphOpen || updatesOpen) useAnnouncementsStore.getState().closePage();
   }, [statsOpen, monitorOpen, knowledgeGraphOpen, updatesOpen]);
 
+  // The Workflows page (task #1351) is the sixth, on the same terms. Its own
+  // pop-out closes it, which drops its task windows.
+  useEffect(() => {
+    if (workflowsPopOut.isOpen) useWorkflowsPageStore.getState().close();
+  }, [workflowsPopOut.isOpen]);
+  useEffect(() => {
+    if (!workflowsOpen) return;
+    useUsageDashboardStore.getState().close();
+    useMonitorStore.getState().close();
+    useKnowledgeGraphStore.getState().close();
+    useAnnouncementsStore.getState().closePage();
+    useUpdaterStore.getState().closePage();
+    useSessionStore.getState().requestHideCommandBar();
+  }, [workflowsOpen]);
+  useEffect(() => {
+    if (statsOpen || monitorOpen || knowledgeGraphOpen || announcementsOpen || updatesOpen) useWorkflowsPageStore.getState().close();
+  }, [statsOpen, monitorOpen, knowledgeGraphOpen, announcementsOpen, updatesOpen]);
+
   // The Updates page (task #1264) is the fifth page in the slot, on the same terms.
   useEffect(() => {
     if (!updatesOpen) return;
@@ -391,7 +408,8 @@ export function AppLayout() {
       || (monitorOpen && !monitorPopOut.isOpen)
       || (knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen)
       || announcementsOpen
-      || updatesOpen,
+      || updatesOpen
+      || (workflowsOpen && !workflowsPopOut.isOpen),
   });
 
   // Bring the checklist back once the user is done with the surface a step sent them to.
@@ -601,7 +619,7 @@ export function AppLayout() {
                 its Projects item opens the panel again. */}
             <div
               className={`flex-shrink-0 overflow-hidden relative ${sidebar.open ? 'border-r border-edge' : ''} ${
-                sidebar.ready && !sidebar.isResizing && !sidebar.suppressTransition ? 'transition-[width] duration-200 ease-in-out' : ''
+                sidebar.ready && !sidebar.isResizing ? 'transition-[width] duration-200 ease-in-out' : ''
               }`}
               style={{ width: sidebar.open ? sidebar.width : 0 }}
               data-testid="sidebar-area"
@@ -613,7 +631,7 @@ export function AppLayout() {
                   and `inert` keeps Tab out of what is not on screen. */}
               <div
                 className={`h-full ${
-                  sidebar.ready && !sidebar.suppressTransition ? 'transition-opacity duration-200 ease-in-out' : ''
+                  sidebar.ready ? 'transition-opacity duration-200 ease-in-out' : ''
                 } ${sidebar.open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
                 style={{ width: sidebar.width }}
                 inert={!sidebar.open}
@@ -679,17 +697,12 @@ export function AppLayout() {
               {activeView !== 'backlog' ? (
                 <>
                   <div className="flex-1 min-h-0 overflow-hidden">
-                    {activeView === 'workflows' ? <LazyWorkflowsView /> : (
-                      <SurfaceBoundary surface="board">
-                        <KanbanBoard />
-                      </SurfaceBoundary>
-                    )}
+                    <SurfaceBoundary surface="board">
+                      <KanbanBoard />
+                    </SurfaceBoundary>
                   </div>
 
-                  {/* Terminal panel -- completely hidden when disabled in Appearance settings,
-                      and in Workflows, where it is held collapsed (useTerminalResize's
-                      force) and its strip could only say so: the canvas and the agent
-                      take the room, and a task's terminal is a double-click away. */}
+                  {/* Terminal panel -- completely hidden when disabled in Appearance settings. */}
                   {terminalPanelRendered && (
                     <>
                       {/* Resize handle - hidden when collapsed.
@@ -771,6 +784,7 @@ export function AppLayout() {
       {statsOpen && !statsPopOut.isOpen && <StatsPage />}
       {monitorOpen && !monitorPopOut.isOpen && <MonitorPage />}
       {knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen && <KnowledgeGraphPage />}
+      {workflowsOpen && !workflowsPopOut.isOpen && <WorkflowsPage />}
       {announcementsOpen && <AnnouncementsPage />}
       {updatesOpen && <UpdatesPage />}
       {settingsOpen && (

@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { Workflow as WorkflowIcon, X } from 'lucide-react';
 import type { Task } from '../../../shared/types';
 import { useWorkflowStore } from '../../stores/workflow-store';
+import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
 import { useBoardStore } from '../../stores/board-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
@@ -106,12 +107,11 @@ export function TaskWorkflowPanel({ task, taskProjectId, onClose }: TaskWorkflow
         // A popped-out window (the Agent Monitor's) has no Workflows view of its own.
         onOpenWorkflow={inPopOut ? undefined : () => {
           // Task detail is also hosted over the Agent Monitor, the Knowledge Graph
-          // and Stats; the view switches underneath them, so they make way first.
+          // and Stats; the Workflows page replaces them.
           if (useMonitorStore.getState().monitorOpen) useMonitorStore.getState().close();
           if (useKnowledgeGraphStore.getState().graphOpen) useKnowledgeGraphStore.getState().close();
           if (useUsageDashboardStore.getState().statsOpen) useUsageDashboardStore.getState().close();
-          useBoardStore.getState().setActiveView('workflows');
-          useWorkflowStore.getState().openWorkflow(homeProjectId, workflowId, task.id);
+          useWorkflowsPageStore.getState().openWorkflow(homeProjectId, workflowId, task.id);
         }}
       />
     );

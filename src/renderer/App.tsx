@@ -275,6 +275,10 @@ export function App() {
     // the Browser pill show nothing for a task that genuinely has a browser.
     // The initial read is what covers a reload and an HMR update, since a
     // surface can sit unchanged for a whole session.
+    // Every project's workflows: the app rail's Workflows mark reads them
+    // whatever page shows, so they load at boot and then on each workflow push.
+    void useWorkflowStore.getState().loadAllWorkflows();
+
     void useSessionStore.getState().loadBrowserOffscreenTasks();
     const cleanupOffscreenSurfaces = window.electronAPI.browser?.onOffscreenSurfaces?.((taskIds) => {
       useSessionStore.getState().setBrowserOffscreenTasks(taskIds);
@@ -1495,7 +1499,7 @@ export function App() {
         const taskCount = notice.taskDisplayIds.length;
         if (taskCount === 0) return;
         const taskLabels = notice.taskDisplayIds.map((displayId) => `#${displayId}`).join(', ');
-        const openWorkflow = () => openWorkflowFromToast(notice.projectId, notice.workflowId, undefined, () => useBoardStore.getState().setActiveView('workflows'));
+        const openWorkflow = () => openWorkflowFromToast(notice.projectId, notice.workflowId, undefined);
         useToastStore.getState().addToast(notice.kind === 'paused'
           ? {
             title: i18n._(msg`Workflow paused`),
@@ -1517,8 +1521,8 @@ export function App() {
           });
       }));
     }
-    // A workflow or its tasks changed, whoever changed it: the Workflows view
-    // (and its segment's count) reloads that one workflow.
+    // A workflow or its tasks changed, whoever changed it: the Workflows page
+    // list, the rail mark and the open workflow reload from it.
     const workflows = window.electronAPI?.workflows;
     if (workflows?.onChanged) {
       cleanups.push(workflows.onChanged((changed) => useWorkflowStore.getState().handleChanged(changed)));
@@ -1647,6 +1651,7 @@ if (import.meta.hot) {
       useBoardStore.getState().loadAutomations();
       useBacklogStore.getState().loadBacklog();
       useWorkflowStore.getState().loadWorkflows();
+      useWorkflowStore.getState().loadAllWorkflows();
       useWorkflowStore.getState().loadSupersessions();
       useWorkflowStore.getState().loadDetail();
       useWorkflowStore.getState().loadHomeSummaries(Object.keys(useWorkflowStore.getState().homeSummaries));
