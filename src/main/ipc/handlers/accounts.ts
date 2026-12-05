@@ -356,6 +356,7 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     agentOf: (sessionId) => context.sessionManager.getSessionAgentName(sessionId),
     sessionsCanMove: (agent) => sessionsCanMove(agentRegistry.get(agent)?.accounts),
     ordered: (agent) => service.ordered(agent),
+    accountById: (accountId) => repository.getById(accountId),
     onTurnEnded: (listener) => {
       const onTurnEnded = (payload: { sessionId: string }): void => listener(payload.sessionId);
       context.sessionManager.on('turn-ended', onTurnEnded);
@@ -395,6 +396,7 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
     isPlanRefusal: (agent, detail) => agentRegistry.get(agent)?.accounts?.isPlanRefusal?.(detail) ?? false,
     markRefused: (session, detail) => service.notePlanRefused(session.accountId, detail),
     ordered: (agent) => service.ordered(agent),
+    accountById: (accountId) => repository.getById(accountId),
     readUsageNow: (accountId) => refresher.refreshAccount(accountId, true),
     continueOn: (session, accountId, prompt) => inProjectLog(session.projectId, async () => {
       const continued = await restartTaskOn(session, accountId, prompt);

@@ -42,6 +42,11 @@ export interface AccountContinuationDependencies {
   notifyRefusedWaiting?: (session: LimitedSession) => void;
   /** The agent's accounts in run order. */
   ordered: (agent: string) => AgentAccount[];
+  /**
+   * One account by id, listed or not. A session can run on the agent's own login after the user
+   * removed it from the list (task 1347), and `ordered` leaves that row out. Absent: `ordered` only.
+   */
+  accountById?: (accountId: string) => AgentAccount | null;
   /** Reads one account's usage from its CLI now. Resolves when read; a failed read keeps the last values. */
   readUsageNow: (accountId: string) => Promise<void>;
   /**
@@ -183,9 +188,14 @@ export class AccountContinuation {
     }
   }
 
-  /** The account the session runs on, from the agent's current rows. */
+  /**
+   * The account the session runs on, from the agent's current rows. A removed own login is not
+   * listed, and a session already running on it still moves at its limit (task 1347).
+   */
   private accountOf(session: LimitedSession): AgentAccount | undefined {
-    return this.dependencies.ordered(session.agent).find((account) => account.id === session.accountId);
+    return this.dependencies.ordered(session.agent).find((account) => account.id === session.accountId)
+      ?? this.dependencies.accountById?.(session.accountId)
+      ?? undefined;
   }
 
   /**
@@ -264,7 +274,9 @@ export class AccountContinuation {
     if (this.inFlight.has(session.sessionId)) return 'ignored';
     this.inFlight.add(session.sessionId);
     try {
-      if (this.dependencies.ordered(session.agent).length < 2) return 'ignored';
+      // No other account to move to. Counted apart from the session's own, which is not listed when
+      // it is a removed own login (task 1347).
+      if (!this.dependencies.ordered(session.agent).some((account) => account.id !== session.accountId)) return 'ignored';
       await this.dependencies.readUsageNow(session.accountId);
       const sessionAccount = this.accountOf(session);
       if (!sessionAccount) return 'ignored';
@@ -282,8 +294,12 @@ export class AccountContinuation {
       // Each candidate is read before it is chosen. One that turns out full is passed over.
       const tried = new Set<string>([sessionAccount.id]);
       for (;;) {
+        const listed = this.dependencies.ordered(session.agent);
+        // A removed own login is not listed: it leads the list here, so the rotation starts after it
+        // and never picks another row naming its login.
+        const withSession = listed.some((account) => account.id === sessionAccount.id) ? listed : [sessionAccount, ...listed];
         const candidate = nextAccountWithRoom(
-          this.dependencies.ordered(session.agent).filter((account) => account.id === sessionAccount.id || !tried.has(account.id)),
+          withSession.filter((account) => account.id === sessionAccount.id || !tried.has(account.id)),
           sessionAccount.id,
           this.nowSeconds(),
         );

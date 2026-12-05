@@ -4408,6 +4408,8 @@
           return Object.assign({}, card, { accounts: accounts, activeAccountId: active ? active.id : null });
         });
       }
+      // The own login each card's Remove hid (task 1347), by card, so a reseeded card starts with none.
+      var hiddenOwnLogins = new WeakMap();
       function cardOf(accountId) {
         return cards().filter(function (card) {
           return card.accounts.some(function (entry) { return entry.id === accountId; });
@@ -4509,7 +4511,19 @@
           record('remove', [accountId]);
           var card = cardOf(accountId);
           if (!card) return false;
-          card.accounts = card.accounts.filter(function (entry) { return entry.id !== accountId; });
+          var removed = card.accounts.filter(function (entry) { return entry.id === accountId; })[0];
+          var rest = card.accounts.filter(function (entry) { return entry.id !== accountId; });
+          // Mirrors AccountService.remove (task 1347): the agent's own login is hidden, never
+          // deleted, and only while another account is listed. A removal that leaves no listed
+          // account lists the hidden own login again.
+          if (removed.kind === 'default') {
+            if (rest.length === 0) return false;
+            hiddenOwnLogins.set(card, removed);
+          } else if (rest.length === 0 && hiddenOwnLogins.has(card)) {
+            rest = [hiddenOwnLogins.get(card)];
+            hiddenOwnLogins.delete(card);
+          }
+          card.accounts = rest;
           fire('changed');
           return true;
         },
