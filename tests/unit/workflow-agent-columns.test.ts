@@ -126,6 +126,19 @@ describe('{{columns}}', () => {
         expect(lineOf('Code Review')).toContain('Wait: off unless the user asks. Its On to Testing automation decides when a card leaves.');
       });
 
+      // #1352: a plan step's Wait is the task's plan approval.
+      it('says a plan-mode column\'s Wait is its plan approval, the same as planApproval "manual"', () => {
+        expect(lineOf('Planning')).toContain('Wait: its plan approval. In wait, it means the user approves the plan, the same as planApproval "manual".');
+        expect(lineOf('Code Review')).not.toContain('its plan approval');
+      });
+
+      it('says "Wait: on." for a plan-mode column that is also a person\'s gate', () => {
+        new SwimlaneRepository(db).update({ id: lane('Code Review'), permission_mode: 'plan' });
+        setTurnEndRows('Code Review', [{ name: 'Back', finalLine: 'Verdict: Blocked', targetColumn: 'Executing' }]);
+        expect(lineOf('Code Review')).toContain('Wait: on.');
+        expect(lineOf('Code Review')).not.toContain('its plan approval');
+      });
+
       it('says no automation moves a card out of a column with no rows', () => {
         expect(lineOf('Code Review')).toContain('Wait: off unless the user asks. No automation moves a card out of it.');
       });
