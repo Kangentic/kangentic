@@ -133,7 +133,7 @@ Kangentic 的介面提供本頁頂端列出的每種語言。可在 Settings > L
 
 你的看板、任務和對話記錄都保存在本機 SQLite 資料庫中。代理程式 CLI 會使用你自己的帳戶連線到各自的供應商，就像在你的終端機中一樣。
 
-發行組建預設會傳送匿名使用事件（Aptabase）和錯誤報告（Sentry）。使用事件絕不包含任務文字、提示或程式碼。設定 `KANGENTIC_TELEMETRY=0` 可同時關閉兩者，或設定 `KANGENTIC_ERROR_REPORTING=0` 只關閉錯誤報告。應用程式內沒有切換開關。應用程式也會向 GitHub 檢查更新與公告。完整清單請參閱[隱私權政策](https://www.kangentic.com/privacy/)。
+發行組建預設會傳送匿名使用事件（Umami）和錯誤報告（Sentry）。使用事件絕不包含任務文字、提示或程式碼。設定 `KANGENTIC_TELEMETRY=0` 可同時關閉兩者，或設定 `KANGENTIC_ERROR_REPORTING=0` 只關閉錯誤報告。應用程式內沒有切換開關。應用程式也會向 GitHub 檢查更新與公告。完整清單請參閱[隱私權政策](https://www.kangentic.com/privacy/)。
 
 ## 文件
 

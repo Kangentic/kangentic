@@ -130,7 +130,7 @@ Kangentic's interface comes in each language listed at the top of this page. Cha
 
 Your boards, tasks, and transcripts stay in a local SQLite database. The agent CLIs reach their own providers under your own accounts, as they would in your terminal.
 
-Release builds send anonymous usage events (Aptabase) and error reports (Sentry) by default. Usage events never contain task text, prompts, or code. Set `KANGENTIC_TELEMETRY=0` to turn both off, or `KANGENTIC_ERROR_REPORTING=0` to turn off error reports only. There is no in-app switch. The app also checks GitHub for updates and announcements. See the [privacy policy](https://www.kangentic.com/privacy/) for the full list.
+Release builds send anonymous usage events (Umami) and error reports (Sentry) by default. Usage events never contain task text, prompts, or code. Set `KANGENTIC_TELEMETRY=0` to turn both off, or `KANGENTIC_ERROR_REPORTING=0` to turn off error reports only. There is no in-app switch. The app also checks GitHub for updates and announcements. See the [privacy policy](https://www.kangentic.com/privacy/) for the full list.
 
 ## Documentation
 

@@ -33,7 +33,7 @@ const { reportHandledError, trackEvent, commandFault, buildFault, transportFault
 
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));
 
-// The Aptabase count a capture the computer stopped takes instead of a report.
+// The usage analytics count a capture the computer stopped takes instead of a report.
 vi.mock('../../src/main/analytics/analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/analytics/analytics')>()),
   trackEvent,

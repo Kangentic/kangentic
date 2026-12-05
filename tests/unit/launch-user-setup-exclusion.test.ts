@@ -101,7 +101,7 @@ describe('what stays out of Sentry', () => {
   it.each([
     ['a failed login', 'Not logged in. Please run /login', 'login_required'],
     ['a bad configuration', 'Invalid settings file', 'bad_configuration'],
-  ])('sends no event for %s, and counts it in Aptabase', async (_label, output, reason) => {
+  ])('sends no event for %s, and counts it in usage analytics', async (_label, output, reason) => {
     await report(output);
 
     expect(sentry.captureException).not.toHaveBeenCalled();

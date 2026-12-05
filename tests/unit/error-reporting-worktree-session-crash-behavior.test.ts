@@ -41,7 +41,7 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({
   reportHandledError: hoisted.reportHandledError,
 }));
 
-// The Aptabase count a removal sends in place of a report.
+// The usage analytics count a removal sends in place of a report.
 vi.mock('../../src/main/analytics/analytics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/analytics/analytics')>()),
   trackEvent: hoisted.trackEvent,
@@ -320,7 +320,7 @@ describe('worktree removal failure report', () => {
       Object.defineProperty(process, 'platform', platformDescriptor);
     });
 
-    /** The `worktree_removal` counts sent to Aptabase in place of a report. */
+    /** The `worktree_removal` counts sent to usage analytics in place of a report. */
     function removalCounts(): unknown[] {
       return hoisted.trackEvent.mock.calls
         .filter((call) => call[0] === 'app_error' && (call[1] as Record<string, string>).source === 'worktree_removal')

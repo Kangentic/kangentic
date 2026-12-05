@@ -1262,7 +1262,7 @@ export function initUpdater(mainWindow: BrowserWindow, deps?: UpdaterDeps): void
   // un-actionable, so they do not pollute the issue stream.
   //
   // NOTE the two positions below, which are NOT interchangeable and are not
-  // uniform in this handler today. A gate ABOVE trackEvent drops the Aptabase
+  // uniform in this handler today. A gate ABOVE trackEvent drops the analytics
   // count as well; a gate BELOW it keeps the count and drops only the Sentry
   // report. isTransientUpdaterError sits above, which predates the split and
   // was a deliberate choice at the time ("do not pollute app_error"). Every

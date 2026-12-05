@@ -5182,12 +5182,12 @@
         window.__mockTrackFeatureUsedCalls = window.__mockTrackFeatureUsedCalls || [];
         window.__mockTrackFeatureUsedCalls.push(feature);
       },
-      // A fixed, made-up install id in the real id's shape (an HMAC-SHA256
-      // digest, 64 hex characters; see src/main/analytics/client-id.ts).
+      // A fixed, made-up install id in the real id's shape (the first 32 hex
+      // characters of an HMAC-SHA256 digest; see src/main/analytics/client-id.ts).
       getClientId: async function () {
         return window.__mockAnalyticsClientId !== undefined
           ? window.__mockAnalyticsClientId
-          : '3f9a6c2e8b1d4f7a9e0c5b2d6a8f1e4c7b0d3a5e9f2c8b1d6e4a7f0c3b5d9e2a';
+          : '3f9a6c2e8b1d4f7a9e0c5b2d6a8f1e4c';
       },
       // Sentry never initializes under the UI harness.
       errorReportingEnabled: false,

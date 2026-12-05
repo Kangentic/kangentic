@@ -155,7 +155,7 @@ export type AccountProblemCountReason =
    */
   'run_timed_out_host_not_scheduled';
 
-/** Sends an account problem to Aptabase as `app_error`, in place of a Sentry report. */
+/** Sends an account problem to usage analytics as `app_error`, in place of a Sentry report. */
 export function countAccountProblem(problem: AccountProblem, agent: string, reason: AccountProblemCountReason): void {
   console.log(`[ACCOUNTS] Counting but not reporting ${problem} (${agent}): ${reason}`);
   trackEvent('app_error', {

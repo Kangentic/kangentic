@@ -353,8 +353,8 @@ import { getInFlightSpawnProgress, onSpawnProgressChange } from './transition-en
 import { initAnnouncements, updateAnnouncementsWindow, stopAnnouncementTimers } from './announcements';
 import { ensureSpawnHelperPermissions } from './pty/spawn/spawn-helper-permissions';
 
-// Initialize anonymous analytics BEFORE app.whenReady() -- the SDK requires this
-// to register protocol schemes. The analytics module decides whether to activate
+// Initialize anonymous analytics first, so every event startup tracks waits in
+// the Umami client's queue. The analytics module decides whether to activate
 // based on app.isPackaged and the KANGENTIC_TELEMETRY env var.
 initAnalytics();
 
@@ -2149,7 +2149,7 @@ app.whenReady().then(async () => {
   if (!globalDbReady.ok) {
     // Count it. Handling this failure must not also make it invisible: the
     // whole cluster was noticed only because it reached Sentry as an unhandled
-    // rejection. Aptabase rather than Sentry, matching the app_error sources
+    // rejection. Usage analytics rather than Sentry, matching the app_error sources
     // around it, because the cause is environmental and the user has already
     // been shown a dialog naming it.
     trackEvent('app_error', {
@@ -2514,7 +2514,7 @@ app.whenReady().then(async () => {
   // error reporting OFF (the kill switch, or KANGENTIC_ERROR_REPORTING=0)
   // still consumes it silently rather than queuing it for a later launch
   // that might have reporting on. That loses only the Sentry issue - the
-  // local crash JSONs under .kangentic/logs/crashes/ and the Aptabase
+  // local crash JSONs under .kangentic/logs/crashes/ and the analytics
   // gpu_process_gone count exist independent of this report.
   try {
     const pendingGpuEscalation = readPendingGpuEscalation(GPU_HEALTH_FILE_PATH);

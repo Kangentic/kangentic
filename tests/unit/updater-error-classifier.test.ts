@@ -16,10 +16,6 @@ vi.mock('electron-updater', () => ({
     quitAndInstall: vi.fn(),
   },
 }));
-vi.mock('@aptabase/electron/main', () => ({
-  initialize: vi.fn().mockResolvedValue(undefined),
-  trackEvent: vi.fn().mockResolvedValue(undefined),
-}));
 
 import {
   isTransientUpdaterError,
@@ -571,7 +567,7 @@ describe('isElevationDeniedError', () => {
   describe('Precedence against the other two classifiers', () => {
     const desktopR = makeError({ message: 'Command pkexec exited with code 126' });
 
-    it('is the only classifier that claims it, so the Aptabase count survives', () => {
+    it('is the only classifier that claims it, so the usage analytics count survives', () => {
       // isTransientUpdaterError returns ABOVE trackEvent, so if it matched, the
       // "how often is an update declined" volume view would silently vanish.
       expect(isTransientUpdaterError(desktopR)).toBe(false);

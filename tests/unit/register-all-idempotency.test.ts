@@ -233,14 +233,6 @@ vi.mock('../../src/main/agent/adapters/claude/hook-manager', () => ({
 // Must mirror every export register-all.ts imports from this module. A missing one
 // is invisible here (this suite only counts registrations, it never invokes a
 // handler) but throws "is not a function" the moment a test calls one.
-//
-// Not importOriginal'd: the real analytics.ts module-level-imports
-// `@aptabase/electron/main`, a real node_modules package whose own internal
-// `from 'electron'` import is externalized by vitest (bypasses the
-// `vi.mock('electron', ...)` above entirely) and resolves to the real
-// 'electron' npm shim, which has no named exports outside a real Electron
-// process - importOriginal here throws "Named export 'ipcMain' not found" for
-// EVERY test in this file.
 vi.mock('../../src/main/analytics/analytics', () => ({
   trackEvent: vi.fn(),
   sanitizeErrorMessage: vi.fn((message: string) => message),

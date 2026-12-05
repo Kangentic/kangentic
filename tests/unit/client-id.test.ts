@@ -11,7 +11,11 @@ vi.mock('../../src/main/analytics/machine-id', () => ({
   readHashedMachineId: mocks.machineId,
 }));
 
+// umami.ts imports Electron's net for postToUmami, which these tests never call.
+vi.mock('electron', () => ({ net: { request: vi.fn() } }));
+
 import { deriveClientId, resolveClientId } from '../../src/main/analytics/client-id';
+import { buildUmamiPayload } from '../../src/main/analytics/umami';
 
 describe('deriveClientId', () => {
   it('is deterministic for the same machine id and home dir', () => {
@@ -51,13 +55,47 @@ describe('resolveClientId', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('derives from the machine id and caches the result', async () => {
+  it('derives the first 32 characters of the digest from the machine id and caches them', async () => {
     mocks.machineId.mockResolvedValue('hashed-machine-id');
 
     const clientId = await resolveClientId('/home/alice', cacheFilePath);
 
-    expect(clientId).toBe(deriveClientId('hashed-machine-id', '/home/alice'));
+    expect(clientId).toBe(deriveClientId('hashed-machine-id', '/home/alice').slice(0, 32));
+    expect(clientId).toMatch(/^[0-9a-f]{32}$/);
     expect(JSON.parse(fs.readFileSync(cacheFilePath, 'utf-8'))).toEqual({ clientId });
+  });
+
+  it('reads a 64-character cache back as its first 32, the same id a fresh derive gives that install', async () => {
+    const fullDigest = deriveClientId('hashed-machine-id', '/home/alice');
+    fs.writeFileSync(cacheFilePath, JSON.stringify({ clientId: fullDigest }));
+
+    const fromOldCache = await resolveClientId('/home/alice', cacheFilePath);
+    expect(fromOldCache).toBe(fullDigest.slice(0, 32));
+    expect(mocks.machineId).not.toHaveBeenCalled();
+
+    fs.rmSync(cacheFilePath, { force: true });
+    mocks.machineId.mockResolvedValue('hashed-machine-id');
+    expect(await resolveClientId('/home/alice', cacheFilePath)).toBe(fromOldCache);
+  });
+
+  it('reads an older random fallback cache (a dashed UUID) back as its first 32 characters, dashes kept', async () => {
+    const dashedUuid = '123e4567-e89b-12d3-a456-426614174000';
+    fs.writeFileSync(cacheFilePath, JSON.stringify({ clientId: dashedUuid }));
+
+    const clientId = await resolveClientId('/home/alice', cacheFilePath);
+
+    expect(clientId).toBe('123e4567-e89b-12d3-a456-42661417');
+    expect(mocks.machineId).not.toHaveBeenCalled();
+  });
+
+  it('sends Umami the 32-character id as its visitor id', async () => {
+    mocks.machineId.mockResolvedValue('hashed-machine-id');
+    const clientId = await resolveClientId('/home/alice', cacheFilePath);
+
+    const payload = buildUmamiPayload({ clientId, version: '0.70.0', language: 'en-US' }, 'app_launch', { clientId });
+
+    expect(payload.id).toHaveLength(32);
+    expect(payload.id).toBe(clientId);
   });
 
   it('returns the cached id without re-deriving on a second call', async () => {
@@ -71,12 +109,12 @@ describe('resolveClientId', () => {
     expect(mocks.machineId).not.toHaveBeenCalled();
   });
 
-  it('falls back to a random id when the machine-id source is unavailable', async () => {
+  it('falls back to a random 32-hex id (a UUID without its dashes) when the machine-id source is unavailable', async () => {
     mocks.machineId.mockRejectedValue(new Error('no machine id source'));
 
     const clientId = await resolveClientId('/home/alice', cacheFilePath);
 
-    expect(clientId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(clientId).toMatch(/^[0-9a-f]{32}$/);
     expect(JSON.parse(fs.readFileSync(cacheFilePath, 'utf-8'))).toEqual({ clientId });
   });
 
@@ -99,7 +137,7 @@ describe('resolveClientId', () => {
       await vi.advanceTimersByTimeAsync(3000);
       const clientId = await pending;
 
-      expect(clientId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(clientId).toMatch(/^[0-9a-f]{32}$/);
       expect(JSON.parse(fs.readFileSync(cacheFilePath, 'utf-8'))).toEqual({ clientId });
     } finally {
       vi.useRealTimers();

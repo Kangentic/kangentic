@@ -56,7 +56,7 @@ export const README_KEEP = [
   'App Store',
   'Google Play',
   'AGPL-3.0',
-  'Aptabase',
+  'Umami',
   'SQLite',
   'Node.js',
   'macOS',

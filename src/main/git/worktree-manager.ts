@@ -321,7 +321,7 @@ const worktreeRemovalReporter = createChokepointReporter('worktree_removal');
  */
 const NO_HOLDER_COUNTED_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<WorktreeRemovalCaller>(['done_fallback', 'done_retry_delayed', 'startup_retry']);
 
-/** Send a failed removal to Aptabase as a count, in place of a Sentry report. */
+/** Send a failed removal to usage analytics as a count, in place of a Sentry report. */
 function countWorktreeRemovalFailure(
   input: { profile: WorktreeRemovalProfile; caller: WorktreeRemovalCaller },
   errno: string,
@@ -373,13 +373,13 @@ function isUnexplainedFolderRefusal(attempt: GitRemovalAttempt): boolean {
  *   the same for an editor, Explorer, an indexer or antivirus as for a handle of
  *   ours, and another one cannot point at anything new. The folder stays and the
  *   startup retry removes it, so no user sees it. This has a cost. A future
- *   Kangentic handle leak in a worktree shows only as an Aptabase count.
+ *   Kangentic handle leak in a worktree shows only as a usage analytics count.
  * - The cold open's retry (`startup_retry`), on Windows, refused `EBUSY` on the
  *   `rmdir` of a folder inside the worktree (0.68.0) or on the folder itself
  *   (0.67.0, a second install), with the same guards. Both are the owner's calls
  *   on 2026-12-02. At a cold open Kangentic runs nothing in a Done task's
  *   worktree, so the holder is outside the app. The cost is that a folder
- *   something outside the app holds at every launch shows only as an Aptabase
+ *   something outside the app holds at every launch shows only as a usage analytics
  *   count.
  *
  * Every other shape still reports. The history is in

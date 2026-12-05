@@ -588,7 +588,7 @@ describe('spawnAgent - resume failure analytics', () => {
   it('surfaces a missing agent CLI with its remedy, counts it, but keeps it OUT of Sentry', async () => {
     // The DESKTOP-5 contract in one case: a missing CLI is user configuration,
     // so it must reach the USER (with the path-override pointer) and the
-    // Aptabase counter, but never the issue stream. reportHandledError is
+    // usage analytics counter, but never the issue stream. reportHandledError is
     // mocked in this suite, so the exclusion itself is asserted in
     // error-reporting-switch.test.ts; here we assert the call still happens
     // with the typed error, which is what that exclusion keys on.

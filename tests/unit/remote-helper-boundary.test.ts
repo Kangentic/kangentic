@@ -59,7 +59,7 @@ describe('the host helper bundle', () => {
         const normalized = input.replace(/\\/g, '/');
         if (MAIN_ONLY_MODULES.test(normalized)) offenders.push(`${normalized} (main-only module)`);
         if (/src\/devtools\//.test(normalized)) offenders.push(`${normalized} (dev tooling)`);
-        if (/node_modules\/(@sentry|@aptabase)\//.test(normalized)) offenders.push(`${normalized} (main-only package)`);
+        if (/node_modules\/@sentry\//.test(normalized)) offenders.push(`${normalized} (main-only package)`);
         for (const imported of info.imports) {
           if (imported.path === 'koffi' && KOFFI_LOADERS.has(normalized)) continue;
           if (FORBIDDEN_IMPORTS.has(imported.path)) offenders.push(`${normalized} imports ${imported.path}`);

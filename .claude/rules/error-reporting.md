@@ -134,4 +134,4 @@ new report from carrying what a user wrote. The design and every source: [docs/t
 ## Scope
 
 Catch sites and handled-error reports in `src/main/**` and `src/renderer/**`. Uncaught errors
-(Sentry's own handlers) and the Aptabase analytics events are out of scope.
+(Sentry's own handlers) and the usage analytics events are out of scope.

@@ -547,7 +547,7 @@ not reported. Its silence still proves nothing.
 **What the user's own setup causes takes the same path and stops at the filter.** An adapter that
 names a login or configuration failure from its CLI's words (`identifyUserSetupFailure`) makes the
 class `login_required` or `bad_configuration`. That report ends at `reportHandledError` and counts
-in Aptabase ([Error reporting](../../telemetry/error-reporting.md)). A task whose launch failed this
+in usage analytics ([Error reporting](../../telemetry/error-reporting.md)). A task whose launch failed this
 way still pauses, so it keeps its Resume for after the user signs in.
 
 **A shell the sweep cannot judge gets a timer.** Where `canTreeJudgeAgent` is false (a WSL shell, a

@@ -133,7 +133,7 @@ L'interfaccia di Kangentic è disponibile in tutte le lingue elencate in cima a 
 
 Bacheche, attività e trascrizioni restano in un database SQLite locale. Le CLI degli agenti contattano i propri provider con i tuoi account, come farebbero nel tuo terminale.
 
-Le build di release inviano per impostazione predefinita eventi di utilizzo anonimi (Aptabase) e segnalazioni di errore (Sentry). Gli eventi di utilizzo non contengono mai il testo delle attività, i prompt o il codice. Imposta `KANGENTIC_TELEMETRY=0` per disattivarli entrambi, oppure `KANGENTIC_ERROR_REPORTING=0` per disattivare solo le segnalazioni di errore. Non esiste un'opzione nell'app. L'app controlla anche GitHub per aggiornamenti e annunci. Vedi l'[informativa sulla privacy](https://www.kangentic.com/privacy/) per l'elenco completo.
+Le build di release inviano per impostazione predefinita eventi di utilizzo anonimi (Umami) e segnalazioni di errore (Sentry). Gli eventi di utilizzo non contengono mai il testo delle attività, i prompt o il codice. Imposta `KANGENTIC_TELEMETRY=0` per disattivarli entrambi, oppure `KANGENTIC_ERROR_REPORTING=0` per disattivare solo le segnalazioni di errore. Non esiste un'opzione nell'app. L'app controlla anche GitHub per aggiornamenti e annunci. Vedi l'[informativa sulla privacy](https://www.kangentic.com/privacy/) per l'elenco completo.
 
 ## Documentazione
 

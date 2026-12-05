@@ -54,7 +54,7 @@ describe('filterBreadcrumb: console', () => {
     expect(filterBreadcrumb(consoleCrumb([
       '[TASK_MOVE] Injecting 1 command(s) into session: review the checkout flow',
     ]))).toBeNull();
-    expect(filterBreadcrumb(consoleCrumb(['Aptabase: Failed to send event']))).toBeNull();
+    expect(filterBreadcrumb(consoleCrumb(['Analytics: Failed to send event']))).toBeNull();
   });
 
   it.each(CONSOLE_BREADCRUMB_TAGS)('keeps a %s line', (tag) => {

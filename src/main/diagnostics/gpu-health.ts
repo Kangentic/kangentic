@@ -126,7 +126,7 @@ import type { GpuGraphicsStatus } from '../../shared/types';
  * quit-time fatal with `quit_begun` true).
  *
  * Telemetry still follows the restart-policy precedent: `gpu_process_gone`
- * ticks Aptabase on the FIRST fault death and again when the fault count
+ * ticks usage analytics on the FIRST fault death and again when the fault count
  * crosses the threshold (never once per death, and never for a kill or a
  * teardown exit), because an unbounded per-crash count is
  * exactly what made three utility-process crashes read as "71 crashes a day"
@@ -170,7 +170,7 @@ export interface GpuModeChangeRecord {
 }
 
 export interface GpuHealthOptions {
-  /** Fault deaths within the decay window before Aptabase's second tick
+  /** Fault deaths within the decay window before the second analytics tick
    *  fires. No longer gates the durable write, which happens on every death. */
   maxCrashes?: number;
   /** Quiet period after which the crash count resets. */
@@ -193,7 +193,7 @@ export interface GpuHealthOptions {
 }
 
 /** Matches Chromium's own 3-crashes-in-5-minutes judgment. Now the REPORT
- *  threshold and the Aptabase latch point, not the write threshold. */
+ *  threshold and the analytics latch point, not the write threshold. */
 const DEFAULT_MAX_CRASHES = 3;
 const DEFAULT_DECAY_MS = 5 * 60_000;
 
@@ -247,16 +247,16 @@ type CrashPhase = 'first' | 'latched';
 
 let crashCount = 0;
 /** The fault deaths among `crashCount` (isGpuFaultDeath), which is what the
- *  Aptabase `latched` tick counts. Decays with it. */
+ *  analytics `latched` tick counts. Decays with it. */
 let faultCrashCount = 0;
 let firstCrashAt: number | null = null;
 let lastCrashAt: number | null = null;
 let deaths: GpuDeathRecord[] = [];
-/** Per-run Aptabase phase gate, mirroring restart-policy.ts's
+/** Per-run analytics phase gate, mirroring restart-policy.ts's
  *  `trackedCrashPhases` (there keyed by service; GPU has only one). This
  *  Set alone is what holds the telemetry to two ticks per run: it is NOT
  *  cleared by a decay reset, so a second incident later in the same run
- *  updates the record without ticking Aptabase again. It does not gate the
+ *  updates the record without ticking usage analytics again. It does not gate the
  *  write, which happens on every death. */
 const trackedPhases = new Set<CrashPhase>();
 
@@ -404,7 +404,7 @@ export function recordGpuProcessGone(
   };
   if (options.quitBegun === true) death.quitBegun = true;
 
-  // Aptabase counts GPU FAULTS only. A kill, a session-teardown exit or a
+  // Usage analytics counts GPU FAULTS only. A kill, a session-teardown exit or a
   // death after the quit began is still written to the record below for
   // triage, but ticking it would make every Windows shutdown with the app
   // open read as a GPU death on the dashboard.

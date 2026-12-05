@@ -17,7 +17,7 @@ import { normalize } from '@sentry/core';
  *   - the death SEQUENCE is kept, bounded, with the first and last surviving
  *     the trim - it is the only thing that can say which rung of Chromium's
  *     fallback ladder was current each time;
- *   - Aptabase still sees at most two events per run (first + latched), never
+ *   - usage analytics still sees at most two events per run (first + latched), never
  *     one per death, for the same reason restart-policy.ts caps its own count
  *     - an unbounded per-crash tick is what made a handful of looping installs
  *     read as "71 crashes a day";
@@ -259,7 +259,7 @@ describe('recordGpuProcessGone', () => {
     expect(escalation?.count).toBe(3);
   });
 
-  it('sends at most two Aptabase events per run (first + latched), never one per death', () => {
+  it('sends at most two analytics events per run (first + latched), never one per death', () => {
     const clock = makeClock();
     const options = { now: clock.now, maxCrashes: 3, decayMs: 300_000 };
     recordGpuProcessGone(escalationPath, 'crashed', 1, '0.41.0', options);
@@ -286,7 +286,7 @@ describe('recordGpuProcessGone', () => {
 
   /**
    * The sibling of the test above, across a decay boundary. The existing
-   * "sends at most two Aptabase events per run" test never crosses a decay
+   * "sends at most two analytics events per run" test never crosses a decay
    * reset, and the existing decay-boundary test ("latches once three deaths
    * land inside the decay window...") never asserts on trackEvent - so
    * nothing pinned that a SECOND escalation incident, later in the same run,
@@ -300,7 +300,7 @@ describe('recordGpuProcessGone', () => {
    * REAL escalations having occurred, not on the second group failing to
    * latch at all.
    */
-  it('sends exactly two Aptabase events across a run with two decay-separated latch incidents, never a third or fourth', () => {
+  it('sends exactly two analytics events across a run with two decay-separated latch incidents, never a third or fourth', () => {
     const clock = makeClock();
     const options = { now: clock.now, maxCrashes: 3, decayMs: 300_000 };
 
@@ -435,7 +435,7 @@ describe('recordGpuModeObservation (the fallback a launch-failure ladder leaves)
       deaths: [],
       modeChanges: [{ at: '2026-09-23T17:58:54.998Z', compositing: 'disabled_software', webgl: 'disabled_off' }],
     });
-    // A fallback is not a death, so it ticks no Aptabase event.
+    // A fallback is not a death, so it ticks no analytics event.
     expect(mockTrackEvent).not.toHaveBeenCalled();
 
     // The next launch: no exit recorded, and the last run-uptime checkpoint
@@ -1681,7 +1681,7 @@ describe('which GPU exits count as faults', () => {
     // titled by the latest FAULT, so the triage sees the real crash code.
     expect(pending.exitCode).toBe(-1073741205);
     expect(faults.lastFaultDeath?.exitCode).toBe(EXCEPTION_BREAKPOINT_SIGNED);
-    // Aptabase ticked on the first crash and latched on the third, and the
+    // Usage analytics ticked on the first crash and latched on the third, and the
     // two teardown exits after that added nothing.
     expect(mockTrackEvent.mock.calls.map((call) => call[1].phase)).toEqual(['first', 'latched']);
     expect(mockTrackEvent.mock.calls.every((call) => call[1].exitCode === EXCEPTION_BREAKPOINT_SIGNED)).toBe(true);
@@ -1736,7 +1736,7 @@ describe('which GPU exits count as faults', () => {
     });
   });
 
-  it('never ticks Aptabase for kills or session-teardown exits', () => {
+  it('never ticks usage analytics for kills or session-teardown exits', () => {
     const clock = makeClock();
     const nonFaults: Array<[string, number]> = [['killed', 1], ['killed', 1073807364], ['crashed', -1073741205], ['crashed', -1073741510], ['oom', -536870904]];
     for (const [reason, exitCode] of nonFaults) {

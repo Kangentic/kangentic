@@ -133,7 +133,7 @@ Kangentic'in arayüzü bu sayfanın üst kısmında listelenen tüm dillerde sun
 
 Panolarınız, görevleriniz ve konuşma dökümleriniz yerel bir SQLite veritabanında kalır. Ajan CLI'ları, terminalinizde olduğu gibi kendi sağlayıcılarına sizin hesaplarınızla bağlanır.
 
-Sürüm derlemeleri varsayılan olarak anonim kullanım olayları (Aptabase) ve hata raporları (Sentry) gönderir. Kullanım olayları hiçbir zaman görev metni, istem veya kod içermez. İkisini birden kapatmak için `KANGENTIC_TELEMETRY=0`, yalnızca hata raporlarını kapatmak için `KANGENTIC_ERROR_REPORTING=0` ayarlayın. Uygulama içinde bu ayar için bir anahtar yoktur. Uygulama ayrıca güncellemeler ve duyurular için GitHub'ı denetler. Tam liste için [gizlilik politikasına](https://www.kangentic.com/privacy/) bakın.
+Sürüm derlemeleri varsayılan olarak anonim kullanım olayları (Umami) ve hata raporları (Sentry) gönderir. Kullanım olayları hiçbir zaman görev metni, istem veya kod içermez. İkisini birden kapatmak için `KANGENTIC_TELEMETRY=0`, yalnızca hata raporlarını kapatmak için `KANGENTIC_ERROR_REPORTING=0` ayarlayın. Uygulama içinde bu ayar için bir anahtar yoktur. Uygulama ayrıca güncellemeler ve duyurular için GitHub'ı denetler. Tam liste için [gizlilik politikasına](https://www.kangentic.com/privacy/) bakın.
 
 ## Belgeler
 

@@ -225,7 +225,6 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/agent/transcript-cache.ts': 3,
   'src/main/agent/transcript-history.ts': 3,
   'src/main/agent/transcript-service.ts': 4,
-  'src/main/analytics/analytics.ts': 3,
   'src/main/analytics/client-id.ts': 3,
   'src/main/analytics/error-reporting.ts': 6,
   'src/main/analytics/native-crash-event.ts': 1,

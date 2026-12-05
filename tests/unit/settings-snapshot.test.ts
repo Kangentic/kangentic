@@ -12,8 +12,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *     scripts, shortcuts);
  *   - never a raw stored value outside an entry's closed shape - a junk value
  *     under an allowlisted key reads as the literal `other`;
- *   - never a property key over Aptabase's 40-character cap, which would make
- *     the server reject the WHOLE event.
+ *   - never a property key over the 40-character cap, so the wire names stay
+ *     the ones the imported history uses.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -186,7 +186,7 @@ describe('the allowlist stays pinned to the settings registry', () => {
 });
 
 describe('wire shape', () => {
-  it('keeps every property key at or under the Aptabase cap, and the event name under 60', () => {
+  it('keeps every property key at or under the 40-character cap, and the event name under 60', () => {
     for (const entry of SETTINGS_SNAPSHOT_ALLOWLIST) {
       const key = snapshotPropKey(entry);
       expect(key.length, `${key} is ${key.length} chars`).toBeLessThanOrEqual(MAX_ANALYTICS_PROPERTY_KEY_LENGTH);

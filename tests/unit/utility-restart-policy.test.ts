@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  *   - a crash burst CANNOT happen (backoff blocks the immediate respawn),
  *   - the latch is not permanent (decay), and
  *   - exactly ONE Sentry report is produced per latch, not one per crash,
- *     while Aptabase sees at most TWO events per service per app run: the
+ *     while usage analytics sees at most TWO events per service per app run: the
  *     first crash (installs affected) and the latch (installs whose subsystem
  *     gave up). It used to tick on every crash, which read as "71 crashes a
  *     day" when it was a handful of installs looping.
@@ -85,7 +85,7 @@ describe('UtilityRestartPolicy', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // The Aptabase phase latches are per RUN (module scope), not per policy.
+    // The analytics phase latches are per RUN (module scope), not per policy.
     resetUtilityCrashTelemetryForTests();
     // Every crash logs its stderr; keep that out of the test output.
     warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -223,7 +223,7 @@ describe('UtilityRestartPolicy', () => {
     });
   });
 
-  describe('telemetry split - two Aptabase events per service per run, issue once per latch', () => {
+  describe('telemetry split - two analytics events per service per run, issue once per latch', () => {
     it('sends the first crash once, with the service, exit code, and phase, and not the second', () => {
       const { policy, clock } = makePolicy();
       policy.recordCrash(9);
@@ -239,7 +239,7 @@ describe('UtilityRestartPolicy', () => {
       });
     });
 
-    it('reports a recoverable crash to Aptabase but NOT to Sentry', () => {
+    it('reports a recoverable crash to usage analytics but NOT to Sentry', () => {
       const { policy } = makePolicy();
       policy.recordCrash(1);
 
@@ -271,7 +271,7 @@ describe('UtilityRestartPolicy', () => {
         cause: 'exit',
       });
 
-      // The Aptabase side: `first` on crash one, `latched` on crash three, and
+      // The analytics side: `first` on crash one, `latched` on crash three, and
       // nothing for crash two. The crash count is not on the event because it
       // is a constant per phase; the Sentry tag above carries it.
       expect(mockTrackEvent).toHaveBeenCalledTimes(2);
@@ -304,7 +304,7 @@ describe('UtilityRestartPolicy', () => {
       });
     });
 
-    it('a decay re-arms the Sentry latch but never the Aptabase phases: the cap is per run, not per window', () => {
+    it('a decay re-arms the Sentry latch but never the analytics phases: the cap is per run, not per window', () => {
       // Without this, a worker that crashes once every ten minutes would send
       // a "first crash" every ten minutes, which is the tick the reshape
       // exists to remove.
@@ -514,7 +514,7 @@ describe('UtilityRestartPolicy', () => {
       expect(policy.lastCrashDescription).toBe('exited with code unknown');
     });
 
-    it('sends the cause with the Aptabase event, so a hang no longer counts as a fork failure', () => {
+    it('sends the cause with the analytics event, so a hang no longer counts as a fork failure', () => {
       // Both have no exit code, so both send -1. Before the cause rode along,
       // every retrieval timeout read on the dashboard as a fork that threw.
       const { policy, clock } = makePolicy();
@@ -1027,7 +1027,7 @@ describe('UtilityRestartPolicy', () => {
       const { tail, stream } = attachedTail();
       policy.recordCrash(137, tail);
 
-      // The latch is decided now: the subsystem is exhausted and Aptabase already has it.
+      // The latch is decided now: the subsystem is exhausted and usage analytics already has it.
       expect(policy.exhausted).toBe(true);
       expect(mockTrackEvent).toHaveBeenLastCalledWith('utility_worker_crashed', {
         service: 'kangentic-test-worker',

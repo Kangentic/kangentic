@@ -15,9 +15,8 @@
  * dispatch path is drivable without restructuring source). `analytics/usage`
  * is left real (unmocked) so the actual `.some(...)` classification in
  * mcp-http-server.ts is exercised end to end; only the underlying
- * `analytics/analytics` trackEvent sink is mocked (its own module pulls in
- * `@aptabase/electron/main`, which cannot load outside a real Electron
- * process - see the identical note in register-all-idempotency.test.ts).
+ * `analytics/analytics` trackEvent sink is mocked, so the test reads the
+ * events it would send.
  *
  * Heavy leaf modules are stubbed so mcp-http-server imports under node
  * (mirrors the sibling mcp-http-server-*.test.ts files).
@@ -63,9 +62,7 @@ vi.mock('../../src/main/browser/cdp/screenshot', () => ({
 }));
 vi.mock('../../src/devtools/mcp/register', () => ({ registerDevtoolsMcpTools: vi.fn() }));
 
-// analytics.ts module-level-imports '@aptabase/electron/main', a real
-// node_modules package that cannot load outside a real Electron process (see
-// the identical note in register-all-idempotency.test.ts). trackFeatureUsed
+// Only the trackEvent sink is mocked. trackFeatureUsed
 // (analytics/usage.ts) is left REAL so the source's own `.some(...)`
 // initialize-detection is what's under test, not a stand-in for it.
 const mockTrackEvent = vi.fn();

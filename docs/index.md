@@ -19,7 +19,7 @@ okf_version: "0.2"
 ## Shipping and running it
 
 * [Releases](releases/index.md) - Shipping a release: the deployment pipeline, code signing and auto-update, the manual smoke checklist, and the in-app announcements feed.
-* [Telemetry](telemetry/index.md) - What Kangentic reports about itself: anonymous usage events sent to Aptabase and to Kangentic's own Umami server, and their opt-out, and Sentry error and crash reporting with its scrubbing, filtering and symbol upload.
+* [Telemetry](telemetry/index.md) - What Kangentic reports about itself: anonymous usage events sent to Kangentic's own Umami server, and their opt-out, and Sentry error and crash reporting with its scrubbing, filtering and symbol upload.
 
 ## Working on Kangentic
 

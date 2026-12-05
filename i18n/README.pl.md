@@ -133,7 +133,7 @@ Interfejs Kangentic jest dostępny w każdym z języków wymienionych na górze 
 
 Twoje tablice, zadania i transkrypcje pozostają w lokalnej bazie danych SQLite. CLI agentów łączą się z własnymi dostawcami na twoich kontach, tak jak w twoim terminalu.
 
-Wersje wydaniowe domyślnie wysyłają anonimowe zdarzenia użycia (Aptabase) i raporty błędów (Sentry). Zdarzenia użycia nigdy nie zawierają treści zadań, promptów ani kodu. Ustaw `KANGENTIC_TELEMETRY=0`, aby wyłączyć jedno i drugie, lub `KANGENTIC_ERROR_REPORTING=0`, aby wyłączyć tylko raporty błędów. W aplikacji nie ma takiego przełącznika. Aplikacja sprawdza też w GitHub aktualizacje i ogłoszenia. Pełną listę znajdziesz w [polityce prywatności](https://www.kangentic.com/privacy/).
+Wersje wydaniowe domyślnie wysyłają anonimowe zdarzenia użycia (Umami) i raporty błędów (Sentry). Zdarzenia użycia nigdy nie zawierają treści zadań, promptów ani kodu. Ustaw `KANGENTIC_TELEMETRY=0`, aby wyłączyć jedno i drugie, lub `KANGENTIC_ERROR_REPORTING=0`, aby wyłączyć tylko raporty błędów. W aplikacji nie ma takiego przełącznika. Aplikacja sprawdza też w GitHub aktualizacje i ogłoszenia. Pełną listę znajdziesz w [polityce prywatności](https://www.kangentic.com/privacy/).
 
 ## Dokumentacja
 

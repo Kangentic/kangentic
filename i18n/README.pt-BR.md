@@ -133,7 +133,7 @@ A interface do Kangentic está disponível em cada um dos idiomas listados no to
 
 Seus quadros, tarefas e transcrições ficam em um banco de dados SQLite local. As CLIs de agentes acessam os próprios provedores com as suas contas, como fariam no seu terminal.
 
-Os builds de release enviam eventos de uso anônimos (Aptabase) e relatórios de erro (Sentry) por padrão. Os eventos de uso nunca contêm texto de tarefas, prompts ou código. Defina `KANGENTIC_TELEMETRY=0` para desativar os dois, ou `KANGENTIC_ERROR_REPORTING=0` para desativar apenas os relatórios de erro. Não há uma opção dentro do app. O app também consulta o GitHub em busca de atualizações e anúncios. Consulte a [política de privacidade](https://www.kangentic.com/privacy/) para ver a lista completa.
+Os builds de release enviam eventos de uso anônimos (Umami) e relatórios de erro (Sentry) por padrão. Os eventos de uso nunca contêm texto de tarefas, prompts ou código. Defina `KANGENTIC_TELEMETRY=0` para desativar os dois, ou `KANGENTIC_ERROR_REPORTING=0` para desativar apenas os relatórios de erro. Não há uma opção dentro do app. O app também consulta o GitHub em busca de atualizações e anúncios. Consulte a [política de privacidade](https://www.kangentic.com/privacy/) para ver a lista completa.
 
 ## Documentação
 

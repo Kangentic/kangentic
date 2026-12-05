@@ -36,7 +36,7 @@ import { summarizeStderrTail, watchdogLine, type StderrSource } from './stderr-t
  * would be dead code.
  *
  * Telemetry follows the same volume/diagnostic split the spawn paths use, with
- * the Aptabase side shaped as at most two events per service per app run: one
+ * the analytics side shaped as at most two events per service per app run: one
  * on the FIRST crash (how many installs hit this) and one when the cap
  * latches (how many installs' subsystem gave up), each carrying `phase`. It
  * used to tick on every crash, which with three crashes per five-minute decay
@@ -172,7 +172,7 @@ interface UtilityCrashRecord extends UtilityCrashDetail {
 }
 
 /**
- * The Aptabase phases already sent this app run, keyed by service. Module
+ * The analytics phases already sent this app run, keyed by service. Module
  * scope rather than a field on the policy, deliberately: the embed client
  * builds a fresh policy in its constructor and the engine rebuilds that client
  * on every model or acceleration change and whenever warm-hold drops (a
@@ -448,7 +448,7 @@ export class UtilityRestartPolicy {
     );
   }
 
-  /** Send the Aptabase event for `phase` once per service per app run. The
+  /** Send the analytics event for `phase` once per service per app run. The
    *  exit code rides along, -1 when there is none, and so does the cause,
    *  because -1 alone cannot tell a fork that threw from a worker that hung.
    *  The crash count does not, because it is a constant per phase (1 on
