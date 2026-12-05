@@ -365,6 +365,14 @@ msgstr "an unbound key"
 msgid "Analytics"
 msgstr "Analytics"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Analytics and data collection policy"
+msgstr "Analytics and data collection policy"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Analytics ID"
+msgstr "Analytics ID"
+
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgctxt "between agent names"
 msgid "and"
@@ -378,10 +386,6 @@ msgstr "and"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Animations"
 msgstr "Animations"
-
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Anonymous analytics and data collection policy"
-msgstr "Anonymous analytics and data collection policy"
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 msgid "API key (optional)"
@@ -842,13 +846,13 @@ msgstr "Copy"
 msgid "Copy \"{loginCommand}\" to clipboard"
 msgstr "Copy \"{loginCommand}\" to clipboard"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "Copy analytics ID"
+msgstr "Copy analytics ID"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Copy files"
 msgstr "Copy files"
-
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Copy install id"
-msgstr "Copy install id"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Copy pairing link"
@@ -1498,10 +1502,6 @@ msgstr "Inspection bridge"
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Install an agent that signs in, and its accounts show here."
-
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Install id"
-msgstr "Install id"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Install new versions on their own while no agent is working."
@@ -3134,16 +3134,16 @@ msgid "Usage"
 msgstr "Usage"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
-msgstr "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
+msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An analytics ID, not linked to your name, email or account, is sent with each event."
+msgstr "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An analytics ID, not linked to your name, email or account, is sent with each event."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Usage bar and percentage"
 msgstr "Usage bar and percentage"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage counts with an anonymous install id. Never your content."
-msgstr "Usage counts with an anonymous install id. Never your content."
+msgid "Usage counts with an analytics ID. Never your content."
+msgstr "Usage counts with an analytics ID. Never your content."
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Use {TERMINAL_FONT_SIZE_MIN} to {TERMINAL_FONT_SIZE_MAX}."

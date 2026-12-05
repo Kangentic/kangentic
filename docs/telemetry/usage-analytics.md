@@ -21,7 +21,7 @@ sources:
 ---
 # Usage analytics
 
-Kangentic collects anonymous usage statistics to understand adoption and improve the product.
+Kangentic collects usage statistics to understand adoption and improve the product.
 Every product event below goes to Kangentic's own server, which runs [Umami](https://umami.is)
 (see "Our Umami server" below). Earlier releases also sent them to Aptabase, whose
 history was imported into the same server. Crash and error reports are a separate vendor and job, in
@@ -162,7 +162,7 @@ spot.
 
 `costUsd`, `inputTokens`, `outputTokens`, and `toolCalls` are cumulative session metrics, omitted when not yet available (e.g. a session that exited before any usage was recorded). `session_exit` carries `costUsd`/`toolCalls` only, since its token counts would otherwise be a point-in-time context-window snapshot rather than a cumulative total; `task_complete` is the source for cumulative token counts.
 
-Every event carries `clientId`, an anonymous id Kangentic generates (see "Unique Installs" below), as Umami's visitor id rather than a property (see "Our Umami server" below). `app_launch` and the two lifetime-once events, `feature_first_use` and `onboarding_milestone`, still pass it as a `clientId` property, as they did when that was how installs were counted; the Umami client takes it out of the event data, so it is stored once.
+Every event carries `clientId`, a pseudonymous id Kangentic generates (see "Unique Installs" below), as Umami's visitor id rather than a property (see "Our Umami server" below). `app_launch` and the two lifetime-once events, `feature_first_use` and `onboarding_milestone`, still pass it as a `clientId` property, as they did when that was how installs were counted; the Umami client takes it out of the event data, so it is stored once.
 
 `board_snapshot` sends counts only: the number of columns, whether the board deviates from the
 seeded default (compared against `DEFAULT_SWIMLANES` in `src/main/db/migrations/default-data.ts`
@@ -258,7 +258,7 @@ request's user agent and a country, region and city from the IP address, which i
 
 ### Unique Installs
 
-Kangentic generates its own anonymous `clientId` and sends it with every event as Umami's visitor id, so unique installs are Umami's own visitor count (see "Our Umami server" below).
+Kangentic generates its own pseudonymous `clientId` and sends it with every event as Umami's visitor id, so unique installs are Umami's own visitor count (see "Our Umami server" below).
 
 The id is 32 characters everywhere: what Umami receives, what Settings > Privacy shows and copies, the Sentry user, and every event property. `resolveClientId` cuts it to `CLIENT_ID_LENGTH` (32), cached and fresh values alike, so a cache written by an older release with the full 64-character digest reads back as its first 32. An older release's random fallback id was a UUID with dashes, and it reads back as its first 32 characters, dashes included, because those are the 32 the deletion script and the history import key on for that install. Umami keeps only the first 50 characters of an id, so a 64-character id a user quoted for deletion matched nothing on the server; the relay's `delete-install.sh` and the import of the Aptabase history both key on the first 32.
 
@@ -297,10 +297,12 @@ open-source analytics platform:
 
 - No cookies
 - IP addresses are used for a country, region and city lookup only, and never stored
-- No personal data is collected or stored
+- No name, email or account is collected or stored
 
-The visitor id is Kangentic's own anonymous, non-reversible `clientId` (see "Unique Installs"
-above). It contains no personal data.
+The visitor id is Kangentic's own pseudonymous, non-reversible `clientId` (see "Unique Installs"
+above), which Settings > Privacy calls the Analytics ID. It carries no name, email or account. It is
+stable, so the GDPR treats it as personal data rather than anonymous, and kangentic.com/privacy
+says so.
 
 ### Our Umami server
 
@@ -328,8 +330,8 @@ deployed from the kangentic-relay repository. `src/main/analytics/umami.ts` is t
   with no listener it reads as a fatal: an earlier analytics SDK that left the response bare did
   exactly that (DESKTOP-26).
 
-Settings > Privacy shows the install id with a Copy button (`analytics:getClientId`), so a user can
-quote it to ask for their data to be deleted.
+Settings > Privacy shows this id as Analytics ID, with a Copy button (`analytics:getClientId`), so a
+user can quote it to ask for their data to be deleted. The mobile app uses the same name.
 
 All telemetry egress happens in the main process. Renderer errors reach it over IPC (the
 `analytics:trackRendererError` funnel for usage analytics, the Sentry SDK's internal IPC transport for
@@ -361,7 +363,7 @@ environment, so setting them on the launcher's own process is not enough):
 node scripts/worktree-preview.js --env KANGENTIC_TELEMETRY=1 --env KANGENTIC_UMAMI_URL=http://localhost:3000 --env KANGENTIC_ERROR_REPORTING=0
 ```
 
-Each `/api/send` prints as `[umami] <event name, or pageview> <url> id=<first 8 of the install id>
+Each `/api/send` prints as `[umami] <event name, or pageview> <url> id=<first 8 of the analytics ID>
 (<id length> chars) <data>`, so the 32-character id shows on every line. A local Umami works the
 same way, with its own address in the variable.
 
@@ -407,6 +409,6 @@ Add the export to your shell profile (`~/.bashrc`, `~/.zshrc`, etc.) to make it 
 
 ## Data Retention
 
-Usage analytics events are kept on our own Umami server, and the server replaces an install id
+Usage analytics events are kept on our own Umami server, and the server replaces an analytics ID
 that is more than 13 months old, so it no longer links to the install.
 Error reports follow the Sentry organization's plan retention (30 days on the current plan).

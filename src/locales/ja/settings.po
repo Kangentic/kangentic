@@ -452,6 +452,16 @@ msgstr "未割り当てのキー"
 msgid "Analytics"
 msgstr "分析"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Analytics and data collection policy"
+msgstr "分析とデータ収集ポリシー"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "Analytics ID"
+msgstr "分析 ID"
+
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
 msgctxt "between agent names"
@@ -469,11 +479,6 @@ msgstr "と"
 msgid "Animations"
 msgstr "アニメーション"
 
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Anonymous analytics and data collection policy"
-msgstr "匿名の分析とデータ収集ポリシー"
-
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
 msgid "API key (optional)"
@@ -490,8 +495,9 @@ msgid "App icon badge"
 msgstr "アプリアイコンのバッジ"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "App launches, operating system and version, architecture, and app language"
-msgstr ""
+msgstr "アプリの起動、オペレーティングシステムとバージョン、アーキテクチャ、アプリの言語"
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 #, fuzzy
@@ -1041,14 +1047,15 @@ msgstr "コピー"
 msgid "Copy \"{loginCommand}\" to clipboard"
 msgstr "「{loginCommand}」をクリップボードにコピー"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "Copy analytics ID"
+msgstr "分析 ID をコピー"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Copy files"
 msgstr "ファイルのコピー"
-
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Copy install id"
-msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1563,12 +1570,14 @@ msgid "For a pull request read whose output could not be read, a fixed code for 
 msgstr "出力を読み取れなかった pull request の読み取りについて、その形式を示す固定コードとサイズの範囲 (出力そのものは含みません)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
-msgstr ""
+msgstr "起動に失敗したエージェントについて、コンピューターがオンラインで名前解決できたかどうか (接続先のネットワークは含みません)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
-msgstr ""
+msgstr "時間内に完了しなかった音声入力について、エンジンとモデルの種類、保持が続いた時間の範囲、音声入力プロセスの応答内容 (話した内容は含みません)"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -1851,10 +1860,6 @@ msgstr "検査ブリッジ"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "サインインするエージェントを導入すると、ここに表示されます。"
-
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Install id"
-msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2729,8 +2734,9 @@ msgid "Questions"
 msgstr "お問い合わせ"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Quote it to ask us to delete your data."
-msgstr ""
+msgstr "データの削除を依頼する際にこの ID を記載してください。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3156,8 +3162,9 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "100% に達したセッションは一覧の次のアカウントで続行します。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
-msgstr ""
+msgstr "すべてのテレメトリ (分析とエラーレポート) を無効にするには、環境変数 <0>KANGENTIC_TELEMETRY=0</0> を設定します。使用状況の分析を維持したままエラーレポートのみを無効にするには、<1>KANGENTIC_ERROR_REPORTING=0</1> を設定します。"
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 #, fuzzy
@@ -3207,8 +3214,9 @@ msgid "Show each task's #N number on its card"
 msgstr "各タスクの #N 番号をカードに表示する"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's artifact links on its card"
-msgstr ""
+msgstr "各タスクのアーティファクトリンクをカードに表示する"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3216,8 +3224,9 @@ msgid "Show each task's labels on its card"
 msgstr "各タスクのラベルをカードに表示する"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's linked issues on its card"
-msgstr ""
+msgstr "各タスクのリンクされた Issue をカードに表示する"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3225,8 +3234,9 @@ msgid "Show each task's priority meter on its card"
 msgstr "各タスクの優先度メーターをカードに表示する"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's pull request on its card"
-msgstr ""
+msgstr "各タスクの pull request をカードに表示する"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3868,8 +3878,9 @@ msgid "Usage"
 msgstr "使用状況"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
-msgstr ""
+#, fuzzy
+msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An analytics ID, not linked to your name, email or account, is sent with each event."
+msgstr "使用状況の分析データは、オープンソースの分析プラットフォーム Umami を実行する Kangentic 独自のサーバーに送信されます。Cookie は使用しません。IP アドレスから国、地域、都市を判定しますが、IP アドレス自体は保存されません。名前、メールアドレス、アカウントとは紐付かない分析 ID が各イベントと共に送信されます。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3877,8 +3888,9 @@ msgid "Usage bar and percentage"
 msgstr "使用量バーと割合"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage counts with an anonymous install id. Never your content."
-msgstr ""
+#, fuzzy
+msgid "Usage counts with an analytics ID. Never your content."
+msgstr "分析 ID 付きの使用回数。コンテンツは含みません。"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -3916,8 +3928,9 @@ msgid "Username"
 msgstr "ユーザー名"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Usernames, emails, or account names"
-msgstr ""
+msgstr "ユーザー名、メールアドレス、アカウント名"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy

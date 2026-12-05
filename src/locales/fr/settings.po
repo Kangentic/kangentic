@@ -452,6 +452,16 @@ msgstr "une touche non attribuée"
 msgid "Analytics"
 msgstr "Analyses"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Analytics and data collection policy"
+msgstr "Analyses et politique de collecte des données"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "Analytics ID"
+msgstr "ID d'analyse"
+
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
 msgctxt "between agent names"
@@ -469,11 +479,6 @@ msgstr "et"
 msgid "Animations"
 msgstr "Animations"
 
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Anonymous analytics and data collection policy"
-msgstr "Analyses anonymes et politique de collecte des données"
-
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
 msgid "API key (optional)"
@@ -490,8 +495,9 @@ msgid "App icon badge"
 msgstr "Badge de l'icône de l'application"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "App launches, operating system and version, architecture, and app language"
-msgstr ""
+msgstr "Lancements de l'application, système d'exploitation et version, architecture et langue de l'application"
 
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 #, fuzzy
@@ -1041,14 +1047,15 @@ msgstr "Copier"
 msgid "Copy \"{loginCommand}\" to clipboard"
 msgstr "Copier « {loginCommand} » dans le presse-papiers"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "Copy analytics ID"
+msgstr "Copier l'ID d'analyse"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Copy files"
 msgstr "Copier des fichiers"
-
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Copy install id"
-msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1563,12 +1570,14 @@ msgid "For a pull request read whose output could not be read, a fixed code for 
 msgstr "Pour une lecture de pull request dont la sortie n'a pas pu être lue, un code fixe pour sa forme et une plage de taille (jamais la sortie elle-même)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
-msgstr ""
+msgstr "Pour un agent qui n'a pas démarré, si l'ordinateur était en ligne et pouvait résoudre les noms (jamais le réseau utilisé)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
-msgstr ""
+msgstr "Pour une dictée non terminée à temps, le moteur et le type de modèle, une plage indiquant la durée du maintien, et la réponse du processus de dictée (jamais ce qui a été dit)"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -1851,10 +1860,6 @@ msgstr "Pont d'inspection"
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
 msgstr "Installez un agent avec connexion pour voir ses comptes ici."
-
-#: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Install id"
-msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2729,8 +2734,9 @@ msgid "Questions"
 msgstr "Questions"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Quote it to ask us to delete your data."
-msgstr ""
+msgstr "Indiquez-le pour nous demander de supprimer vos données."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3156,8 +3162,9 @@ msgid "Sessions at 100% continue on the next account in the list."
 msgstr "Les sessions à 100 % passent au compte suivant de la liste."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Set <0>KANGENTIC_TELEMETRY=0</0> as an environment variable to disable all telemetry (analytics and error reporting). Set <1>KANGENTIC_ERROR_REPORTING=0</1> to disable only error reporting while keeping usage analytics."
-msgstr ""
+msgstr "Définissez <0>KANGENTIC_TELEMETRY=0</0> comme variable d'environnement pour désactiver toute la télémétrie (analyses et rapports d'erreurs). Définissez <1>KANGENTIC_ERROR_REPORTING=0</1> pour désactiver uniquement les rapports d'erreurs tout en conservant les analyses d'utilisation."
 
 #: src/renderer/components/settings/AppSettingsPanel.tsx
 #, fuzzy
@@ -3207,8 +3214,9 @@ msgid "Show each task's #N number on its card"
 msgstr "Afficher le numéro #N de chaque tâche sur sa carte"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's artifact links on its card"
-msgstr ""
+msgstr "Afficher les liens d'artefacts de chaque tâche sur sa carte"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3216,8 +3224,9 @@ msgid "Show each task's labels on its card"
 msgstr "Afficher les étiquettes de chaque tâche sur sa carte"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's linked issues on its card"
-msgstr ""
+msgstr "Afficher les tickets liés de chaque tâche sur sa carte"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3225,8 +3234,9 @@ msgid "Show each task's priority meter on its card"
 msgstr "Afficher l'indicateur de priorité de chaque tâche sur sa carte"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Show each task's pull request on its card"
-msgstr ""
+msgstr "Afficher la pull request de chaque tâche sur sa carte"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3868,8 +3878,9 @@ msgid "Usage"
 msgstr "Utilisation"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An anonymous install id, not linked to your name, email or account, is sent with each event."
-msgstr ""
+#, fuzzy
+msgid "Usage analytics go to Kangentic's own server, which runs Umami, an open-source analytics platform. No cookies. Your IP address gives a country, region and city, and is never stored. An analytics ID, not linked to your name, email or account, is sent with each event."
+msgstr "Les analyses d'utilisation sont envoyées au serveur de Kangentic, qui exécute Umami, une plateforme d'analyse open source. Aucun cookie. Votre adresse IP permet de déduire un pays, une région et une ville, et n'est jamais stockée. Un ID d'analyse, non lié à votre nom, e-mail ou compte, est envoyé avec chaque événement."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3877,8 +3888,9 @@ msgid "Usage bar and percentage"
 msgstr "Barre d'utilisation et pourcentage"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage counts with an anonymous install id. Never your content."
-msgstr ""
+#, fuzzy
+msgid "Usage counts with an analytics ID. Never your content."
+msgstr "Nombre d'utilisations avec un ID d'analyse. Jamais votre contenu."
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -3916,8 +3928,9 @@ msgid "Username"
 msgstr "Nom d'utilisateur"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Usernames, emails, or account names"
-msgstr ""
+msgstr "Noms d'utilisateur, e-mails ou noms de compte"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
