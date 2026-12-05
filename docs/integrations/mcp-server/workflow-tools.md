@@ -333,7 +333,7 @@ names the blockers not yet in Done.
 
 The tool refuses while the workflow runs, and says to pause it first with
 `kangentic_pause_workflow`. It also refuses a task in Done, since its dependents may already run on
-its result. The move checks again under the task's lock that the workflow is still
+its result, and a task already in To Do, which has nothing to send back. The move checks again under the task's lock that the workflow is still
 paused and the task still in it, so a Resume that lands first refuses the move. A paired phone
 does not get this tool. A person on the phone drags the card to To Do instead.
 
