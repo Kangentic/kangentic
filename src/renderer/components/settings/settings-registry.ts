@@ -278,7 +278,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'knowledgeGraph.taskSummaries', tabId: 'knowledgeGraph', label: msg`Task summaries`, description: msg`A sentence or two per Done task, so questions find it.`, scope: 'global', section: msg`Index`, keywords: ['summary', 'summaries', 'summarize', 'finished', 'done', 'task', 'memory', 'knowledge', 'graph', 'search', 'cost', 'background'] },
   { id: 'knowledgeGraph.sourceCode', tabId: 'knowledgeGraph', label: msg`Source code`, description: msg`The project's code and docs, so answers can explain it.`, scope: 'global', section: msg`Index`, keywords: ['code', 'source', 'codebase', 'repository', 'files', 'docs', 'branch', 'ask', 'answer', 'knowledge', 'graph', 'embed', 'index'] },
   // ── Privacy (synthetic) ──
-  { id: 'privacy.info', tabId: 'privacy', label: msg`Privacy`, description: msg`Anonymous analytics and data collection policy`, scope: 'global', keywords: ['telemetry', 'analytics', 'aptabase', 'gdpr', 'opt out', 'knowledge graph', 'agent'] },
+  { id: 'privacy.info', tabId: 'privacy', label: msg`Privacy`, description: msg`Anonymous analytics and data collection policy`, scope: 'global', keywords: ['telemetry', 'analytics', 'umami', 'gdpr', 'opt out', 'knowledge graph', 'agent'] },
 
   // ── Developer ──
   { id: 'developer.activityDebugOverlay', tabId: 'developer', label: msg`Activity engine debug overlay`, description: msg`A floating panel of each session's activity state and last transitions, also written to .kangentic/debug.`, scope: 'global', keywords: ['debug', 'overlay', 'diagnostic', 'engine', 'activity', 'thinking', 'idle', 'subagent', 'background', 'shell', 'reason', 'spinner'] },

@@ -104,7 +104,7 @@ test.describe('Settings Panel', () => {
   test('shows the install id on the Privacy tab', async () => {
     await openSettings();
     await page.getByRole('button', { name: 'Privacy' }).click();
-    await expect(page.getByTestId('privacy-install-id')).toHaveText('3f9a6c2e8b1d4f7a9e0c5b2d6a8f1e4c7b0d3a5e9f2c8b1d6e4a7f0c3b5d9e2a');
+    await expect(page.getByTestId('privacy-install-id')).toHaveText('3f9a6c2e8b1d4f7a9e0c5b2d6a8f1e4c');
     await expect(page.getByTestId('privacy-install-id-copy')).toBeVisible();
     await closeSettings();
   });

@@ -114,7 +114,7 @@ sources:
 ---
 # Error reporting (Sentry)
 
-Crash and error monitoring is separate from product analytics: Aptabase's `app_error` stays as a
+Crash and error monitoring is separate from product analytics: the usage analytics `app_error` stays as a
 coarse error-rate pulse on the product dashboard, while Sentry (`@sentry/electron`) provides
 grouping, deduplication, symbolicated stack traces, and alerting. Desktop and mobile issues land
 in one Sentry org, one triage surface.
@@ -516,7 +516,7 @@ in one Sentry org, one triage surface.
     `tests/unit/sentry-power-monitor-breadcrumbs.test.ts` runs the installed integration against
     a real client's ring.
   - Request crumbs (`http`, `electron.net`, `fetch`, `xhr`): method and status stay. The URL stays
-    only under a Kangentic prefix (our GitHub repository and release assets, Aptabase), without its
+    only under a Kangentic prefix (our GitHub repository and release assets), without its
     query. Main's fetch also reaches the board adapters and the webhook automation, whose URLs can
     name an organization or hold a secret.
   - Node's `child_process`: the message is path-redacted and `spawnfile` keeps only its file name.
@@ -575,7 +575,7 @@ in one Sentry org, one triage surface.
   is one event. Each surface of the main window has its own boundary (`SurfaceBoundary`: the
   board, sidebar, app rail, title bar, terminal panel, backlog, status bar, settings, search and the Command
   Terminal layer), and so does each task window, so one throw no longer unmounts every terminal.
-  `ErrorBoundary` and `PanelErrorBoundary` also keep the Aptabase funnel.
+  `ErrorBoundary` and `PanelErrorBoundary` also keep the usage analytics funnel.
 - **A first event answers four questions.** Sentry DESKTOP-36, 43, 46, 48, 4J and 4Q each needed
   a later release whose only job was to add tags, and what they lacked had one shape. Each
   question is now answered where every report passes, so a new reporter inherits it:
@@ -1797,7 +1797,7 @@ in one Sentry org, one triage surface.
   `conversation_missing`, `startup_screen`, `login_required`, `bad_configuration`, `other`,
   `not_read`, `unreadable`).
   `login_required` and `bad_configuration` are the user's own setup, so a launch classed as either
-  is counted in Aptabase's `spawn_failed` and never sent (`AgentUserSetupError`, below).
+  is counted in the usage analytics event `spawn_failed` and never sent (`AgentUserSetupError`, below).
   `startup_screen` is a screen the CLI drew before it started and waited on, named by its adapter
   (`AgentParser.namesStartupScreen`), and it adds `startup_screen`: `bypass_warning` or
   `trust_prompt` for Claude Code, and `trust_prompt`, `hooks_review` or `model_migration` for Codex. Such a screen holds the agent before its hooks, status line and
@@ -2228,7 +2228,7 @@ in one Sentry org, one triage surface.
   - `GitUserStateError`: a dirty tree, a branch in use elsewhere, a missing base branch, a path too
     long. `BranchCheckoutBlockedError` is the same.
 
-  Excluded failures still count in Aptabase as `spawn_failed`, with a fixed reason. The CLI's line
+  Excluded failures still count in usage analytics as `spawn_failed`, with a fixed reason. The CLI's line
   that named the failure goes to the user's notice and nowhere else.
 
   **Only a cause identified positively is excluded.** An unknown failure from an installed CLI is
@@ -2574,7 +2574,7 @@ this".
 
 - **A Browser pane capture the computer stopped is counted, not reported.** `withGuest`
   (`src/main/browser/browser-pane-driver.ts`) sends a `ScreenshotNotComposited` whose cause is the
-  computer and not the app to Aptabase as `browser_capture_unavailable`, with `shape` and the
+  computer and not the app to usage analytics as `browser_capture_unavailable`, with `shape` and the
   capture's `surface`, once per pair per run, and never to Sentry. `cpu_limited` is a visible host
   while the OS held the CPU below half speed (`isCpuLimitedTimeout` in `cdp/cdp.ts`). Every other
   timeout still reports with its eight tags. The agent gets the error's own message either way.
@@ -2643,7 +2643,7 @@ this".
   report reads the same for an editor, Explorer, an indexer or antivirus as for a handle of ours,
   and another event cannot point at anything new. No user sees it: the folder stays and the
   startup retry removes it. The owner accepted one cost on 2026-11-25. A future Kangentic
-  folder-handle leak inside a worktree would show only as an Aptabase count, not as a Sentry
+  folder-handle leak inside a worktree would show only as a usage analytics count, not as a Sentry
   issue.
 
   The `rmdir` of a folder inside the worktree (`path_class: other`, `syscall: rmdir`) is counted the
@@ -2660,7 +2660,7 @@ this".
   itself (`path_class: root`): a second install sent that shape from `startup_retry` on 0.67.0. At a
   cold open Kangentic runs nothing in a Done task's worktree, so whatever holds the folder is outside
   the app. The accepted cost is that a folder something outside the app holds at every launch shows
-  only as an Aptabase count, never as a Sentry issue. The last scheduled retry (`done_retry_final`)
+  only as a usage analytics count, never as a Sentry issue. The last scheduled retry (`done_retry_final`)
   still reports, so a folder that outlives a Done move still reaches Sentry once, if the app is
   still open at that step.
 
@@ -2702,7 +2702,7 @@ this".
 - **A recoverable utility crash is counted, not reported.** Only the crash that exhausts the
   restart cap produces a Sentry issue, and only once per latch, except an embed worker that could not
   load a native module (`ERR_DLOPEN_FAILED`), which is reported on its first crash because it
-  stops forking then; Aptabase sees at most two
+  stops forking then; usage analytics sees at most two
   `utility_worker_crashed` events per service per app run, the first crash and the latch. The same
   volume-versus-diagnostic split as `spawn_failed`.
   Every crash does log its stderr tail to the main console as a
@@ -2754,7 +2754,7 @@ this".
   **clears it BEFORE reporting** (so a launch with error reporting
   off - the kill switch, or `KANGENTIC_ERROR_REPORTING=0` - still consumes it silently rather than
   carrying it forward to a later launch that might have reporting on; the local crash JSONs and the
-  `gpu_process_gone` Aptabase count exist either way). The clear is a compare-and-clear against the
+  `gpu_process_gone` analytics count exist either way). The clear is a compare-and-clear against the
   `lastAt` that was reported, because a crash loop can write a FRESH record between the read and the
   clear and an unconditional unlink would take it. The reverse race is not guarded: the writers are
   installed at module scope and each write rebuilds the file from this run's state alone, so a
@@ -3058,7 +3058,9 @@ this".
 
 - **Affected-install counts:** the same anonymous, non-reversible `clientId` documented under
   [Unique Installs](usage-analytics.md#unique-installs) is attached as the Sentry user id, so an issue's Users column means
-  "installs affected." It contains no personal data and shares the same kill switches.
+  "installs affected." It contains no personal data and shares the same kill switches. The
+  release that sends usage analytics to Umami alone cuts the id from 64 characters to 32, so
+  each install shows as a new Sentry user once and an issue's Users count restarts with it.
 - **Investigating an issue:** the `/sentry` skill (`.claude/skills/sentry/SKILL.md`) teaches an
   agent to retrieve and diagnose issues from the org. It retrieves through Sentry's own `sentry`
   CLI (`sentry issue list`, `sentry issue view`, `sentry api`) and keeps the raw API endpoints as

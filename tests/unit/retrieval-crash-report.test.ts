@@ -130,7 +130,7 @@ describe('RetrievalClient crash reporting, end to end through the restart policy
       expect(contexts.utility_process.stderrTail).toBe('event loop held 31 s in index.rebuild');
       expect(contexts.utility_process.appNapActivity).toBe('held');
 
-      // The Aptabase side: first crash was the ready timeout, the latch was the hang.
+      // The analytics side: first crash was the ready timeout, the latch was the hang.
       expect(mockTrackEvent).toHaveBeenCalledTimes(2);
       expect(mockTrackEvent).toHaveBeenNthCalledWith(1, 'utility_worker_crashed', {
         service: 'test-retrieval',

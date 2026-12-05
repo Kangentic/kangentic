@@ -28,8 +28,10 @@ import { trackEvent } from './analytics';
  * there is always a value to read with no project open), against the
  * free-text denylist, and against a junk-value egress probe on every entry.
  *
- * Aptabase caps a property key at 40 characters and rejects the WHOLE event
- * past it, so one registry id carries a shorter wire name (`propKey`).
+ * Property keys stay at or under 40 characters, so one registry id carries a
+ * shorter wire name (`propKey`). The cap was Aptabase's, which rejected the
+ * WHOLE event past it, and it stays so every key in the live data is the
+ * name the imported history uses.
  */
 
 type SnapshotValue = string | number | boolean | undefined;
@@ -37,7 +39,7 @@ type SnapshotValue = string | number | boolean | undefined;
 interface SnapshotEntryBase {
   /** The settings-registry id (settings-registry.ts). Must be scope: 'global'. */
   id: string;
-  /** Wire name when the registry id is over Aptabase's 40-character key cap. */
+  /** Wire name when the registry id is over the 40-character key cap. */
   propKey?: string;
   read: (config: AppConfig) => SnapshotValue;
 }
@@ -71,7 +73,7 @@ export type SettingsSnapshotEntry = BooleanEntry | EnumEntry | NumberEntry | Pat
 /** The literal sent for a stored value outside its entry's closed shape. */
 export const SNAPSHOT_OTHER = 'other';
 
-/** Aptabase's server-side cap on a property key. */
+/** The longest property key an event carries (see the header). */
 export const MAX_ANALYTICS_PROPERTY_KEY_LENGTH = 40;
 
 /**

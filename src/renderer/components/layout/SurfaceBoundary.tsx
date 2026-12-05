@@ -10,7 +10,7 @@ import { PanelErrorBoundary } from '../PanelErrorBoundary';
  * fell back to the root `ErrorBoundary`, which unmounts every terminal and every
  * Browser pane guest in the window.
  *
- * `panel` is the English name the report and the Aptabase event carry; `message`
+ * `panel` is the English name the report and the analytics event carry; `message`
  * is the failure line the user reads, translated. `layout` is where the fallback
  * sits:
  * - `fill`: the surface has a sized box of its own, which the fallback fills.

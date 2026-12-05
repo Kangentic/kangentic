@@ -34,7 +34,7 @@ export function agentCliNotFoundMessage(displayName: string): string {
  *
  * Extending `UserConfigurationError` is what keeps it out of Sentry: a missing
  * CLI is the user's environment, not a defect we can ship a fix for. The
- * Aptabase `spawn_failed` counter still fires, which is where "how often are
+ * usage analytics `spawn_failed` counter still fires, which is where "how often are
  * users hitting a missing CLI" gets answered.
  *
  * Generic via `displayName` on purpose - no agent-name branching outside the

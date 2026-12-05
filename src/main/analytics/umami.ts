@@ -1,9 +1,7 @@
 import { net } from 'electron';
 
 /**
- * Kangentic's own Umami server, which receives every analytics event beside
- * Aptabase while the move off Aptabase runs: this release sends to both, and
- * the cutover release drops Aptabase.
+ * Kangentic's own Umami server, which receives every usage analytics event.
  *
  * Umami is a web analytics platform, so the desktop app describes itself the
  * way a page would: a fixed hostname, the app version as the path, and a
@@ -54,9 +52,10 @@ export interface UmamiContext {
 
 /**
  * The server to post to. `KANGENTIC_UMAMI_URL` replaces it so a local run can
- * point the stream at `scripts/aptabase-sink.mjs` or a local Umami instead of
- * production, the same verification rig `KANGENTIC_APTABASE_APP_KEY` is for
- * Aptabase (docs/telemetry/usage-analytics.md, "Local verification").
+ * point the stream at `scripts/umami-sink.mjs` or a local Umami instead of
+ * production (docs/telemetry/usage-analytics.md, "Local verification"). An env
+ * var rather than a source edit, so the rig never needs a change that could be
+ * committed by accident.
  */
 export function resolveUmamiUrl(environment: NodeJS.ProcessEnv = process.env): string {
   const override = environment.KANGENTIC_UMAMI_URL?.trim();
@@ -183,7 +182,7 @@ export class UmamiClient {
  * throws, and a failed request or response is dropped. The response gets its
  * own `error` listener, because a failure after the headers destroys the
  * response and a Readable with no listener throws to `uncaughtException`
- * (DESKTOP-26, the Aptabase SDK's version of this).
+ * (DESKTOP-26, an earlier analytics SDK that left the response bare).
  */
 export function postToUmami(serverUrl: string, userAgent: string, body: UmamiSendBody): void {
   let request: Electron.ClientRequest;

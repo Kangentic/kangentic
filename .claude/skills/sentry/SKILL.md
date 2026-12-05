@@ -272,7 +272,7 @@ handled forwards), release, environment, and the anonymous install id under `use
   background tokenization was still running when its diff landed. Fixed by DiffViewer's detached
   content swap; `tests/ui/monaco-error-funnel.spec.ts` reproduces the old path.
 - **Cross-reference locally:** the same failure usually has a local trail - `.kangentic/logs/`
-  (crash JSONs, main console), `kangentic_tail_logs`, and the Aptabase `app_error` /
+  (crash JSONs, main console), `kangentic_tail_logs`, and the usage analytics `app_error` /
   `spawn_failed` counts are the volume view of the same signal.
 
 ## Joining an event to the relay

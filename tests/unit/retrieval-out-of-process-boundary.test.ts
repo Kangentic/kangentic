@@ -93,7 +93,7 @@ describe('retrieval out-of-process boundary', () => {
     for (const [input, info] of Object.entries(inputs)) {
       const normalized = input.replace(/\\/g, '/');
       if (/src\/main\/(analytics|ipc|pop-out)\//.test(normalized)) offenders.push(`${normalized} (main-only module)`);
-      if (/node_modules\/(@sentry|@aptabase)\//.test(normalized)) offenders.push(`${normalized} (main-only package)`);
+      if (/node_modules\/@sentry\//.test(normalized)) offenders.push(`${normalized} (main-only package)`);
       for (const imported of info.imports) {
         if (imported.path === 'electron') offenders.push(`${normalized} imports electron`);
       }

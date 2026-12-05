@@ -2,7 +2,7 @@
 
 ## Product events
 
-* [Usage analytics](usage-analytics.md) - The analytics events Kangentic sends to Aptabase and its own Umami server and their properties (app_launch, settings_snapshot, app_error sources, utility_worker_crashed, gpu_process_gone), how clientId and last-run uptime are derived, what is never collected, the KANGENTIC_TELEMETRY switches, and the local sink for checking events.
+* [Usage analytics](usage-analytics.md) - The analytics events Kangentic sends to its own Umami server and their properties (app_launch, settings_snapshot, app_error sources, utility_worker_crashed, gpu_process_gone), how the 32-character clientId and last-run uptime are derived, what is never collected, the KANGENTIC_TELEMETRY switches, and the local sink for checking events.
 
 ## Errors and crashes
 

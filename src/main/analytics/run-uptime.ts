@@ -165,10 +165,9 @@ export function recordRunExit(kind: 'clean' | 'failsafe', nowMs: number = Date.n
 
 /**
  * The previous run's properties for app_launch, or `{}` on a first run. The
- * raw seconds are kept beside the bucket because Aptabase aggregates numeric
- * properties (average, min, max), which is what replaces the dashboard's own
- * Avg. Duration now that no close event lands; the bucket gives the breakdown
- * table.
+ * raw seconds are kept beside the bucket because Umami aggregates numeric
+ * event data (sum, average, min, max), which is what gives a run duration now
+ * that no close event lands; the bucket gives the breakdown table.
  */
 export function previousRunLaunchProps(): Record<string, string | number> {
   if (!previousRun) return {};
@@ -184,7 +183,7 @@ export function previousRunLaunchProps(): Record<string, string | number> {
  * a record written before `at` existed.
  *
  * Deliberately separate from previousRunLaunchProps: that function's return
- * value is spread straight into an Aptabase event, and an exact wall-clock
+ * value is spread straight into an analytics event, and an exact wall-clock
  * timestamp is not a telemetry property. This one is read locally, by
  * gpu-health.ts's report gate.
  */

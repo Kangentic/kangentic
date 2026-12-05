@@ -3,7 +3,7 @@
  *
  * What the dashboards lose if these go: an event that never reaches Umami, an
  * event sent before the install id is known (a made-up visitor), telemetry
- * opt-out ignored for the second destination, or a second client-id call that
+ * opt-out ignored, or a second client-id call that
  * restarts the client and sends the page view and the queue twice.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -11,8 +11,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   netRequest: vi.fn(),
   sentBodies: [] as Array<{ type: string; payload: Record<string, unknown> }>,
-  aptabaseInitialize: vi.fn(),
-  aptabaseTrackEvent: vi.fn(),
 }));
 
 vi.mock('electron', () => ({
@@ -23,11 +21,6 @@ vi.mock('electron', () => ({
     getLocale: () => 'fr-FR',
   },
   net: { request: mocks.netRequest },
-}));
-
-vi.mock('@aptabase/electron/main', () => ({
-  initialize: mocks.aptabaseInitialize,
-  trackEvent: mocks.aptabaseTrackEvent,
 }));
 
 /** Let the already-resolved whenReady callback run. */
@@ -46,8 +39,6 @@ describe('analytics.ts feeds Umami', () => {
     vi.resetModules();
     mocks.netRequest.mockReset();
     mocks.sentBodies.length = 0;
-    mocks.aptabaseInitialize.mockReset().mockResolvedValue(undefined);
-    mocks.aptabaseTrackEvent.mockReset().mockResolvedValue(undefined);
     mocks.netRequest.mockImplementation(() => ({
       setHeader: vi.fn(),
       on: vi.fn(),
@@ -100,7 +91,7 @@ describe('analytics.ts feeds Umami', () => {
     await settle();
 
     expect(mocks.sentBodies).toEqual([]);
-    expect(mocks.aptabaseTrackEvent).not.toHaveBeenCalled();
+    expect(mocks.netRequest).not.toHaveBeenCalled();
   });
 
   it('does not start the client again on a second setAnalyticsClientId', async () => {

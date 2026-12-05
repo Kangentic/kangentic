@@ -133,7 +133,7 @@ Rozhraní Kangentic je k dispozici v každém jazyce uvedeném v horní části 
 
 Vaše nástěnky, úkoly a přepisy zůstávají v místní databázi SQLite. Agentní CLI se připojují ke svým poskytovatelům pod vašimi vlastními účty, stejně jako ve vašem terminálu.
 
-Vydaná sestavení ve výchozím nastavení odesílají anonymní události o používání (Aptabase) a hlášení chyb (Sentry). Události o používání nikdy neobsahují text úkolů, prompty ani kód. Nastavením `KANGENTIC_TELEMETRY=0` vypnete obojí, nastavením `KANGENTIC_ERROR_REPORTING=0` vypnete jen hlášení chyb. V aplikaci žádný přepínač není. Aplikace také kontroluje aktualizace a oznámení na platformě GitHub. Úplný seznam najdete v [zásadách ochrany osobních údajů](https://www.kangentic.com/privacy/).
+Vydaná sestavení ve výchozím nastavení odesílají anonymní události o používání (Umami) a hlášení chyb (Sentry). Události o používání nikdy neobsahují text úkolů, prompty ani kód. Nastavením `KANGENTIC_TELEMETRY=0` vypnete obojí, nastavením `KANGENTIC_ERROR_REPORTING=0` vypnete jen hlášení chyb. V aplikaci žádný přepínač není. Aplikace také kontroluje aktualizace a oznámení na platformě GitHub. Úplný seznam najdete v [zásadách ochrany osobních údajů](https://www.kangentic.com/privacy/).
 
 ## Dokumentace
 

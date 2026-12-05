@@ -119,8 +119,8 @@ export function PrivacyTab() {
           <TileHeading><Trans>How it works</Trans></TileHeading>
           <p className="text-sm text-fg-muted leading-relaxed">
             <Trans>
-              Usage analytics go to Aptabase and to Kangentic&apos;s own server, which runs
-              Umami, an open-source analytics platform. No cookies. Your IP address gives a
+              Usage analytics go to Kangentic&apos;s own server, which runs Umami, an
+              open-source analytics platform. No cookies. Your IP address gives a
               country, region and city, and is never stored. An anonymous install id, not linked
               to your name, email or account, is sent with each event.
             </Trans>

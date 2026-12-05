@@ -6,7 +6,7 @@
  *
  * Errors of this class are deliberately NOT forwarded to Sentry
  * (`reportHandledError` early-returns on them). They are still counted in
- * Aptabase and still surfaced to the user, which is the split that keeps the
+ * usage analytics and still surfaced to the user, which is the split that keeps the
  * "how often are users hitting this" signal without the un-actionable issue.
  *
  * Extend this rather than adding a message pattern to a filter list: a new

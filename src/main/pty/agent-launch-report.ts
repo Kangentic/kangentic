@@ -845,7 +845,7 @@ export type LaunchOutputReader = (() => Promise<string>) | null;
 /**
  * Send a session's failure once its output has been classified. A cause
  * identified as the user's own setup goes the same way and stops at
- * `reportHandledError`, by its type; Aptabase counts it, for the volume.
+ * `reportHandledError`, by its type; usage analytics counts it, for the volume.
  */
 function sendClassifiedFailure(
   session: ManagedSession,

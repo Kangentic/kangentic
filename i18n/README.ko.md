@@ -133,7 +133,7 @@ Kangentic 인터페이스는 이 페이지 상단에 나열된 각 언어로 제
 
 보드, 작업, 대화 기록은 로컬 SQLite 데이터베이스에 저장됩니다. 에이전트 CLI는 터미널에서 실행할 때와 마찬가지로 사용자 계정으로 각 공급자에 연결합니다.
 
-릴리스 빌드는 기본적으로 익명 사용 이벤트(Aptabase)와 오류 보고서(Sentry)를 보냅니다. 사용 이벤트에는 작업 텍스트, 프롬프트, 코드가 절대 포함되지 않습니다. 둘 다 끄려면 `KANGENTIC_TELEMETRY=0`을, 오류 보고서만 끄려면 `KANGENTIC_ERROR_REPORTING=0`을 설정하세요. 앱 내 스위치는 없습니다. 앱은 업데이트와 공지 사항을 확인하기 위해 GitHub에도 접속합니다. 전체 목록은 [개인정보 처리방침](https://www.kangentic.com/privacy/)을 참조하세요.
+릴리스 빌드는 기본적으로 익명 사용 이벤트(Umami)와 오류 보고서(Sentry)를 보냅니다. 사용 이벤트에는 작업 텍스트, 프롬프트, 코드가 절대 포함되지 않습니다. 둘 다 끄려면 `KANGENTIC_TELEMETRY=0`을, 오류 보고서만 끄려면 `KANGENTIC_ERROR_REPORTING=0`을 설정하세요. 앱 내 스위치는 없습니다. 앱은 업데이트와 공지 사항을 확인하기 위해 GitHub에도 접속합니다. 전체 목록은 [개인정보 처리방침](https://www.kangentic.com/privacy/)을 참조하세요.
 
 ## 문서
 

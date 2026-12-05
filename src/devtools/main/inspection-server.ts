@@ -35,10 +35,9 @@ import {
 // inside respondCommand. Eagerly importing them at module top would pull
 // the full agent/analytics import graph into every consumer of this
 // file, including unit tests that transitively load
-// `notifyDevtoolsRefresh` via applyRuntimeConfig - those tests then blow
-// up on aptabase's `import { ipcMain } from 'electron'` because their
-// own `vi.mock('electron', ...)` only takes effect for their own module
-// graph. The cost of the lazy import is one microtask per /command call.
+// `notifyDevtoolsRefresh` via applyRuntimeConfig and would then have to mock
+// everything that graph reaches. The cost of the lazy import is one
+// microtask per /command call.
 import type { IpcContext } from '../../main/ipc/ipc-context';
 import { getProcessMetrics } from '../../main/diagnostics/process-metrics';
 import { getEventLoopLagReport } from '../../main/diagnostics/event-loop-lag';

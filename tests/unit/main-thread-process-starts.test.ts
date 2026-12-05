@@ -107,7 +107,6 @@ const CLASSIFIED_STARTS: Record<string, ClassifiedStart> = {
  * Their starts are the package's own code, which no drop-in reaches.
  */
 const CLASSIFIED_PACKAGES: Record<string, string> = {
-  '@aptabase/electron': 'reads the macOS version with /usr/bin/sw_vers once at start, and starts nothing on Windows or Linux',
   '@sentry/electron': 'additionalContext runs PowerShell or system_profiler only with deviceModelManufacturer on, which main never sets (pinned below)',
   '@sentry/node': 'nodeContextIntegration runs /usr/bin/sw_vers once at init, on macOS only',
   'electron-updater': 'the installer launch at quit-and-install, and one PowerShell signature check after an update downloads when the feed names a publisher',

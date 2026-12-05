@@ -133,7 +133,7 @@ A Kangentic felülete az oldal tetején felsorolt összes nyelven elérhető. A 
 
 A tábláid, feladataid és átirataid egy helyi SQLite-adatbázisban maradnak. Az ágens-CLI-k a saját fiókjaiddal érik el a saját szolgáltatóikat, ahogyan a terminálodban is tennék.
 
-A kiadási buildek alapértelmezés szerint névtelen használati eseményeket (Aptabase) és hibajelentéseket (Sentry) küldenek. A használati események soha nem tartalmaznak feladatszöveget, promptot vagy kódot. Mindkettő kikapcsolásához állítsd be a `KANGENTIC_TELEMETRY=0` értéket, vagy a `KANGENTIC_ERROR_REPORTING=0` értéket, ha csak a hibajelentéseket kapcsolnád ki. Az alkalmazáson belül nincs erre kapcsoló. Az alkalmazás a GitHubon frissítéseket és közleményeket is keres. A teljes listát az [adatvédelmi szabályzat](https://www.kangentic.com/privacy/) tartalmazza.
+A kiadási buildek alapértelmezés szerint névtelen használati eseményeket (Umami) és hibajelentéseket (Sentry) küldenek. A használati események soha nem tartalmaznak feladatszöveget, promptot vagy kódot. Mindkettő kikapcsolásához állítsd be a `KANGENTIC_TELEMETRY=0` értéket, vagy a `KANGENTIC_ERROR_REPORTING=0` értéket, ha csak a hibajelentéseket kapcsolnád ki. Az alkalmazáson belül nincs erre kapcsoló. Az alkalmazás a GitHubon frissítéseket és közleményeket is keres. A teljes listát az [adatvédelmi szabályzat](https://www.kangentic.com/privacy/) tartalmazza.
 
 ## Dokumentáció
 

@@ -57,8 +57,8 @@ vi.mock('electron', async () => {
 });
 
 // Reached transitively via handlers/mcp-tool.ts -> mcp-project-context.ts ->
-// task-move.ts, which imports the real analytics module (pulls in the
-// aptabase-electron package and electron's `app`). Mocked the same way
+// task-move.ts, which imports the real analytics module (pulls in
+// electron's `app` and `net`). Mocked the same way
 // session-manager.test.ts does, since nothing here exercises analytics.
 vi.mock('../../../src/main/analytics/analytics', () => ({
   trackEvent: vi.fn(),

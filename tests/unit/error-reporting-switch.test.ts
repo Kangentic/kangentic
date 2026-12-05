@@ -383,7 +383,7 @@ describe('error reporting runtime behavior (module-state gated)', () => {
 
     it('drops a UserConfigurationError even when fully active', async () => {
       // A missing agent CLI is the user's environment, not a defect we can ship
-      // a fix for, so it is surfaced in-app and counted in Aptabase instead of
+      // a fix for, so it is surfaced in-app and counted in usage analytics instead of
       // becoming an un-actionable issue. The exclusion lives inside
       // reportHandledError so every catch site inherits it.
       // Import the error class AFTER importFreshErrorReporting, never before:

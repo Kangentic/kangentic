@@ -101,7 +101,6 @@ export const KANGENTIC_URL_PREFIXES: readonly string[] = [
   'https://raw.githubusercontent.com/kangentic/',
   'https://release-assets.githubusercontent.com/',
   'https://objects.githubusercontent.com/',
-  'https://us.aptabase.com/',
 ];
 
 const REDACTED_PATH = '<path>';

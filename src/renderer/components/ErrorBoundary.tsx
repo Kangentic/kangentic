@@ -69,7 +69,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
     // Boundary-caught errors never reach Sentry's global handlers (React
     // swallows them). The root's onCaughtError (index.tsx) reports every
     // boundary's catch with its tags and component stack, so it is not reported
-    // here too; the IPC funnel below keeps Aptabase's coarse app_error pulse.
+    // here too; the IPC funnel below keeps the coarse app_error analytics pulse.
     window.electronAPI?.analytics?.trackRendererError(error.message, {
       boundary: 'root',
     });

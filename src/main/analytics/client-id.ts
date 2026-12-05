@@ -16,6 +16,16 @@ const APP_SALT = 'kangentic-analytics-v1';
  */
 const MACHINE_ID_TIMEOUT_MS = 3000;
 
+/**
+ * The install id is the first 32 characters of whatever was derived or cached.
+ * Umami keeps only the first 50 characters of a visitor id, so the whole
+ * 64-character digest never matched what the server stored, and an id a user
+ * quoted from Settings > Privacy for deletion matched nothing. The relay's
+ * `delete-install.sh` and the Aptabase history import key on these same 32,
+ * so changing the length would split every install into two visitors.
+ */
+export const CLIENT_ID_LENGTH = 32;
+
 interface ClientIdCache {
   clientId: string;
 }
@@ -54,11 +64,17 @@ export function deriveClientId(machineIdValue: string, homeDir: string): string 
 }
 
 /**
- * Resolve (and cache) the anonymous client id. Cached in `cacheFilePath`
- * purely as a launch-time optimization. The OS machine id remains the source
- * of truth, so a missing or corrupt cache just re-derives the same value.
- * Falls back to a persisted random id if the OS machine-id source is
- * unavailable (hardened/containerized environments), so startup never fails.
+ * Resolve (and cache) the anonymous client id, CLIENT_ID_LENGTH characters
+ * long. Cached in `cacheFilePath` purely as a launch-time optimization. The OS
+ * machine id remains the source of truth, so a missing or corrupt cache just
+ * re-derives the same value. A cache written by an earlier release holds all
+ * 64 characters, and reads back as the same 32 a fresh derive gives. Falls
+ * back to a persisted random id (a UUID without its dashes) if the OS
+ * machine-id source is unavailable (hardened/containerized environments), so
+ * startup never fails. An earlier release's random id kept its dashes, and its
+ * cache reads back as its first 32 characters, dashes included. Those are the
+ * 32 the deletion script and the history import key on for that install, so
+ * the dashes stay.
  */
 export async function resolveClientId(homeDir: string, cacheFilePath: string): Promise<string> {
   try {
@@ -66,7 +82,7 @@ export async function resolveClientId(homeDir: string, cacheFilePath: string): P
     // Guard the type explicitly: a corrupt cache with a non-string clientId
     // (e.g. a number) would otherwise be returned as-is, breaking the
     // Promise<string> contract. On any mismatch, fall through and re-derive.
-    if (typeof cached.clientId === 'string' && cached.clientId) return cached.clientId;
+    if (typeof cached.clientId === 'string' && cached.clientId) return cached.clientId.slice(0, CLIENT_ID_LENGTH);
   } catch {
     // No cache yet, or unreadable. Derive fresh below.
   }
@@ -74,9 +90,9 @@ export async function resolveClientId(homeDir: string, cacheFilePath: string): P
   let clientId: string;
   try {
     const machineIdValue = await withTimeout(readHashedMachineId(MACHINE_ID_TIMEOUT_MS), MACHINE_ID_TIMEOUT_MS);
-    clientId = deriveClientId(machineIdValue, homeDir);
+    clientId = deriveClientId(machineIdValue, homeDir).slice(0, CLIENT_ID_LENGTH);
   } catch {
-    clientId = randomUUID();
+    clientId = randomUUID().replace(/-/g, '');
   }
 
   try {

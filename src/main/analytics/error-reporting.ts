@@ -32,7 +32,7 @@ import { getDescriptorKindsContext, getDescriptorTableContext, type DescriptorTa
 /**
  * Sentry DSN for the Kangentic desktop project (kangentic.sentry.io, project
  * `desktop`). A DSN is a public routing identifier by design (like
- * DEFAULT_APTABASE_APP_KEY in analytics.ts), not a secret. An empty string would make
+ * UMAMI_DESKTOP_WEBSITE_ID in umami.ts), not a secret. An empty string would make
  * initErrorReporting() a no-op and keep the renderer flag off, so the wiring
  * ships inert if this is ever cleared.
  */
@@ -55,9 +55,9 @@ let previousRunForCrashReports: PreviousRun | null = null;
  *
  * The contract (docs/telemetry/error-reporting.md):
  * - KANGENTIC_TELEMETRY=0/false is the superset kill switch: it disables ALL
- *   telemetry egress, Aptabase and Sentry both. Users who set it were promised
- *   "disables analytics entirely" before Sentry existed; that promise holds.
- * - KANGENTIC_ERROR_REPORTING=0/false disables Sentry alone (Aptabase unaffected).
+ *   telemetry egress, usage analytics and Sentry both. Users who set it were
+ *   promised "disables analytics entirely" before Sentry existed; that promise holds.
+ * - KANGENTIC_ERROR_REPORTING=0/false disables Sentry alone (usage analytics unaffected).
  * - KANGENTIC_ERROR_REPORTING=1/true force-enables Sentry (e.g. in dev), unless
  *   the superset kill switch is set.
  * - Unset inherits the analytics default: KANGENTIC_TELEMETRY=1/true forces on,
@@ -113,7 +113,7 @@ export function setErrorReportingUser(clientId: string): void {
  * User-configuration errors are the one class deliberately excluded. A missing
  * agent CLI (AgentCliNotFoundError) is the user's environment, not a defect we
  * can ship a fix for, so it is un-actionable as an issue: it is surfaced in the
- * app instead, and its Aptabase counter still fires so the volume view ("how
+ * app instead, and its usage analytics counter still fires so the volume view ("how
  * often are users hitting this") survives. The check lives HERE rather than at
  * each catch site because such an error must skip only the Sentry half, whereas
  * the neighbouring isAbortError guards must skip the analytics counter too.
@@ -557,7 +557,7 @@ export function tagRunState(event: ErrorEvent, hint: EventHint): ErrorEvent {
  * enabled. The Electron breadcrumbs integration is replaced by a copy that
  * skips `powerMonitor.speed-limit-change` (see the `integrations` option).
  *
- * Aptabase's app_error stays as the coarse error-rate pulse on the product
+ * The usage analytics app_error stays as the coarse error-rate pulse on the product
  * dashboard; Sentry is the diagnostic tool.
  */
 export function initErrorReporting(options: { previousRun?: PreviousRun | null } = {}): void {
@@ -616,7 +616,7 @@ export function initErrorReporting(options: { previousRun?: PreviousRun | null }
       // we need removed from events we do keep.
       ignoreErrors: [
         // The known-benign Windows `npm start` TTY write artifacts that
-        // index.ts's isSuppressibleUncaughtError filters for Aptabase. Sentry's
+        // index.ts's isSuppressibleUncaughtError filters for usage analytics. Sentry's
         // own global handlers would otherwise report them as crashes.
         //
         // Two different message shapes carry the same benign EPIPE/EAGAIN:

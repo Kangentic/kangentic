@@ -92,7 +92,7 @@ describe('pty host out-of-process boundary', () => {
         const normalized = input.replace(/\\/g, '/');
         if (/src\/main\/(analytics|ipc|pop-out|retrieval)\//.test(normalized)) offenders.push(`${normalized} (main-only module)`);
         if (/src\/devtools\//.test(normalized)) offenders.push(`${normalized} (dev tooling)`);
-        if (/node_modules\/(@sentry|@aptabase)\//.test(normalized)) offenders.push(`${normalized} (main-only package)`);
+        if (/node_modules\/@sentry\//.test(normalized)) offenders.push(`${normalized} (main-only package)`);
         for (const imported of info.imports) {
           if (imported.path === 'electron') offenders.push(`${normalized} imports electron`);
         }

@@ -553,7 +553,7 @@ describe('findForkCallsMissingSharedStdio', () => {
  *
  *  A `utilityProcess.fork` that throws never produced a process, so its catch
  *  must pass `{ cause: 'fork_failed' }` to `recordCrash`. Left bare, the cause
- *  defaults to 'exit' and a fork that threw reaches Aptabase and Sentry as an
+ *  defaults to 'exit' and a fork that threw reaches usage analytics and Sentry as an
  *  exit. The check is a count: a file needs at least as many `recordCrash(`
  *  calls carrying that cause as it has fork calls. Split out from the tree scan
  *  for the same reason as `findForkCallsMissingSharedStdio`. */

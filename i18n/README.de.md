@@ -133,7 +133,7 @@ Die Oberfläche von Kangentic ist in allen Sprachen verfügbar, die oben auf die
 
 Ihre Boards, Aufgaben und Transkripte bleiben in einer lokalen SQLite-Datenbank. Die Agent-CLIs greifen mit Ihren eigenen Konten auf ihre eigenen Anbieter zu, genau wie in Ihrem Terminal.
 
-Release-Builds senden standardmäßig anonyme Nutzungsereignisse (Aptabase) und Fehlerberichte (Sentry). Nutzungsereignisse enthalten niemals Aufgabentext, Prompts oder Code. Setzen Sie `KANGENTIC_TELEMETRY=0`, um beides zu deaktivieren, oder `KANGENTIC_ERROR_REPORTING=0`, um nur die Fehlerberichte zu deaktivieren. Es gibt keinen Schalter in der App. Die App prüft außerdem GitHub auf Updates und Ankündigungen. Die vollständige Liste finden Sie in der [Datenschutzrichtlinie](https://www.kangentic.com/privacy/).
+Release-Builds senden standardmäßig anonyme Nutzungsereignisse (Umami) und Fehlerberichte (Sentry). Nutzungsereignisse enthalten niemals Aufgabentext, Prompts oder Code. Setzen Sie `KANGENTIC_TELEMETRY=0`, um beides zu deaktivieren, oder `KANGENTIC_ERROR_REPORTING=0`, um nur die Fehlerberichte zu deaktivieren. Es gibt keinen Schalter in der App. Die App prüft außerdem GitHub auf Updates und Ankündigungen. Die vollständige Liste finden Sie in der [Datenschutzrichtlinie](https://www.kangentic.com/privacy/).
 
 ## Dokumentation
 
