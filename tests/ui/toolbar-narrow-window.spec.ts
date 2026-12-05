@@ -195,13 +195,26 @@ async function launch(backlogCount = 3, locale = 'en'): Promise<{ browser: Brows
 
 /** Close the project panel (width 0) through the control that owns the state. */
 async function collapseSidebar(page: Page): Promise<void> {
+  const sidebar = page.locator('[data-testid="sidebar-area"]');
   await page.locator('[data-testid="sidebar-collapse-button"]').click();
-  await expect(page.locator('[data-testid="sidebar-area"]')).toHaveAttribute('data-open', 'false');
+  await expect(sidebar).toHaveAttribute('data-open', 'false');
+  // Its width transition has run, so the toolbar is not still re-measuring its labels
+  // under the next click.
+  await expect.poll(() => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width)))
+    .toBeLessThanOrEqual(1);
 }
 
+/**
+ * A click that lands while the toolbar re-renders can be dropped, and a single
+ * click then waits out its whole timeout on a view that was never asked for. So
+ * the click is retried until the view shows.
+ */
 async function switchToBacklog(page: Page): Promise<void> {
-  await page.locator('[data-testid="view-toggle-backlog"]').click();
-  await page.locator('[data-testid="backlog-view"]').waitFor({ state: 'visible', timeout: 10000 });
+  const backlogView = page.locator('[data-testid="backlog-view"]');
+  await expect(async () => {
+    await page.locator('[data-testid="view-toggle-backlog"]').click();
+    await expect(backlogView).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 10000 });
 }
 
 /**
