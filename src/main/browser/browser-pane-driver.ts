@@ -35,6 +35,8 @@ import { readDisplayServer } from './display-server';
 import { isRuntimeDefect } from '../../shared/handled-error-copy';
 import { browserCrashKind } from '../../shared/browser-crash';
 import { guestCrashReason, isGuestCrashed } from './guest-crash-state';
+import { runStateTags } from '../analytics/run-state-tags';
+import { hostSchedulingGap, type HostSchedulingGap, type HostSchedulingGapMark } from '../pty/host/host-scheduling-gap';
 
 /**
  * The single chokepoint every `kangentic_browser_*` MCP tool routes through to
@@ -135,9 +137,11 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
 /**
  * A capture the computer stopped, so it is counted and never sent to Sentry
  * (decision 44 says what was measured). The agent still gets the error's own
- * answer, which names the cause.
+ * answer. `cpu_limited` names its cause there. `not_scheduled` is a timeout
+ * inside which the pty host's own watchdog says the OS did not run it, which is
+ * known only once the host runs again, after the agent has its answer.
  */
-type UnavailableCaptureShape = 'cpu_limited';
+type UnavailableCaptureShape = 'cpu_limited' | 'not_scheduled';
 
 function unavailableCaptureShape(error: unknown): UnavailableCaptureShape | null {
   if (isScreenshotTimeout(error) && isCpuLimitedTimeout(error.hostState, error.cpuSpeedLimit)) return 'cpu_limited';
@@ -156,6 +160,86 @@ function countUnavailableCapture(shape: UnavailableCaptureShape, surface: Captur
   if (countedUnavailableCaptures.has(key)) return;
   countedUnavailableCaptures.add(key);
   trackEvent('browser_capture_unavailable', { shape, surface });
+}
+
+/**
+ * How long a capture timeout waits for the pty host's watchdog before it is
+ * reported, with the app in the background and its App Nap activity held. A
+ * descheduled host writes its `process not scheduled` line only once the OS
+ * runs it again, which can be well after the 5 s capture bound: the Mac that
+ * sent DESKTOP-46's first macOS event lost 4 to 15 s at a time. The agent's
+ * answer does not wait for it.
+ */
+export const CAPTURE_HOST_GAP_WAIT_MS = 15_000;
+const CAPTURE_HOST_GAP_POLL_MS = 1_000;
+
+/** The pty host's gap mark a capture timeout carries, or null for a shape built elsewhere. */
+function hostGapMarkOf(error: object): HostSchedulingGapMark | null {
+  const mark = (error as { hostGapMark?: unknown }).hostGapMark;
+  if (typeof mark !== 'object' || mark === null) return null;
+  const fields = mark as Partial<Record<keyof HostSchedulingGapMark, unknown>>;
+  return typeof fields.seen === 'number' && typeof fields.tail === 'object' ? (mark as HostSchedulingGapMark) : null;
+}
+
+/** The app is in the background holding its App Nap activity: when a Mac left it unrun for seconds at a time. */
+function mayBeDescheduled(): boolean {
+  const tags = runStateTags();
+  return tags.app_focused === 'no' && tags.app_nap_activity === 'held';
+}
+
+function reportDriverError(error: unknown, capability: BrowserCapability, entry: BrowserPaneEntry, hostGap?: HostSchedulingGap): void {
+  browserDriverReporter.report(error, {
+    tags: { capability, kind: 'driver-error', ...captureFailureTags(error, entry) },
+    // Sent, and kept out of the latch key, so it spends none of the chokepoint's keys.
+    ...(hostGap ? { detailTags: { host_gap: hostGap } } : {}),
+  });
+}
+
+/**
+ * Count or report a driver error the agent already has its answer for. A
+ * capture timeout with a host gap inside its window is counted as
+ * `not_scheduled`. With none yet, in the background with the activity held,
+ * it waits up to `CAPTURE_HOST_GAP_WAIT_MS` for the host's line before it
+ * reports. Every capture timeout's report says `host_gap`.
+ */
+function routeDriverError(error: unknown, capability: BrowserCapability, entry: BrowserPaneEntry): void {
+  const surface = captureSurfaceTag(entry);
+  const unavailableShape = unavailableCaptureShape(error);
+  if (unavailableShape) {
+    countUnavailableCapture(unavailableShape, surface);
+    return;
+  }
+  if (!isScreenshotTimeout(error)) {
+    reportDriverError(error, capability, entry);
+    return;
+  }
+  const mark = hostGapMarkOf(error);
+  const hostGapNow: HostSchedulingGap = mark ? hostSchedulingGap.since(mark) : 'unknown';
+  if (hostGapNow === 'yes') {
+    countUnavailableCapture('not_scheduled', surface);
+    return;
+  }
+  if (!mark || mark.tail === null || !mayBeDescheduled()) {
+    reportDriverError(error, capability, entry, hostGapNow);
+    return;
+  }
+  const waitStartedAt = Date.now();
+  const poll = (): void => {
+    const timer = setTimeout(() => {
+      const hostGap = hostSchedulingGap.since(mark);
+      if (hostGap === 'yes') {
+        countUnavailableCapture('not_scheduled', surface);
+        return;
+      }
+      if (Date.now() - waitStartedAt >= CAPTURE_HOST_GAP_WAIT_MS) {
+        reportDriverError(error, capability, entry, hostGap);
+        return;
+      }
+      poll();
+    }, CAPTURE_HOST_GAP_POLL_MS);
+    timer.unref?.();
+  };
+  poll();
 }
 
 /** Test-only: forget which capture shapes this run has counted. */
@@ -586,7 +670,7 @@ export async function withGuest<T>(
         const data = await runWithDriveTier(options.capability, () => fn(webContents, target.entry));
         report('ok');
         return { ok: true, data } as DriverResult<T>;
-      } catch (error) {
+      } catch (error) { // report-ok: the kinds below are expected outcomes, and every driver-error goes to routeDriverError, which reports it through browserDriverReporter or counts it as browser_capture_unavailable on every path
         // Its own kind rather than a `driver-error`: the page did nothing wrong,
         // and the agent has a specific fix (pass a selector).
         if (error instanceof KeyboardFocusNotInGuestError) {
@@ -619,14 +703,7 @@ export async function withGuest<T>(
           } as DriverResult<T>;
         }
         report('driver-error');
-        const unavailableShape = unavailableCaptureShape(error);
-        if (unavailableShape) {
-          countUnavailableCapture(unavailableShape, captureSurfaceTag(target.entry));
-        } else {
-          browserDriverReporter.report(error, {
-            tags: { capability: options.capability, kind: 'driver-error', ...captureFailureTags(error, target.entry) },
-          });
-        }
+        routeDriverError(error, options.capability, target.entry);
         return {
           ok: false,
           error: {

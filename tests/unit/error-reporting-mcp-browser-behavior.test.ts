@@ -148,7 +148,10 @@ import {
 import { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
 import type { BrowserToolDependencies } from '../../src/main/agent/mcp-http/browser-tools';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
+import { setHostSchedulingGapSource } from '../../src/main/pty/host/host-scheduling-gap';
+import { setAppNapActivitySource, setRunStateSource } from '../../src/main/analytics/run-state-tags';
 import {
+  CAPTURE_HOST_GAP_WAIT_MS,
   browserDriverReporter,
   resetUnavailableCaptureCountForTests,
   withGuest,
@@ -626,6 +629,100 @@ describe('withGuest reports a driver failure', () => {
 
         expect(reportHandledError).toHaveBeenCalledTimes(1);
         expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', cpu_speed_limit: 'unknown' });
+      });
+    });
+
+    // DESKTOP-46's first macOS event (0.69.0): a parked pane, both hold sides settled, the app in
+    // the background holding its App Nap activity, on the Mac whose processes went unrun for 4 to
+    // 15 s at a time (DESKTOP-63). The pty host's own watchdog says when the OS did not run it, and
+    // it writes that line only once it runs again, after the 5 s capture bound.
+    describe('routes a timeout with a pty host gap inside it as the computer, not a defect', () => {
+      let hostGap: 'yes' | 'no';
+      let appFocused: boolean;
+      const hostTail = {};
+
+      function unavailableCaptureEvents(): unknown[] {
+        return trackEvent.mock.calls
+          .filter((call) => call[0] === 'browser_capture_unavailable')
+          .map((call) => call[1]);
+      }
+
+      async function timeOutParkedCapture(): Promise<DriverResult<unknown>> {
+        browserPaneRegistry.detachAll();
+        browserPaneRegistry.register({
+          handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null, visibility: 'parked',
+        });
+        vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(true) as never);
+        vi.mocked(BrowserWindow.fromWebContents).mockReturnValue({ isMinimized: () => false, isVisible: () => true } as never);
+        return captureUntilTimeout();
+      }
+
+      beforeEach(() => {
+        hostGap = 'no';
+        appFocused = false;
+        setHostSchedulingGapSource({ mark: () => ({ tail: hostTail, seen: 0 }), since: () => hostGap });
+        setRunStateSource({ mainWindow: () => null, appFocused: () => appFocused });
+        setAppNapActivitySource(() => 'held');
+      });
+
+      afterEach(() => {
+        setHostSchedulingGapSource(null);
+        setRunStateSource(null);
+        setAppNapActivitySource(null);
+      });
+
+      // Red-green: the report was sent the moment the capture timed out, before the host's line
+      // could land, so this flip after the timeout is the case a synchronous read gets wrong.
+      it('counts it as not_scheduled, and sends nothing, when the host\'s gap line lands after the timeout', async () => {
+        const result = await timeOutParkedCapture();
+        expect(result).toMatchObject({ ok: false, error: { kind: 'driver-error' } });
+        expect(reportHandledError).not.toHaveBeenCalled();
+
+        hostGap = 'yes';
+        await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS);
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'not_scheduled', surface: 'parked' }]);
+      });
+
+      it('counts it at once when the host already wrote its gap line', async () => {
+        appFocused = true;
+        hostGap = 'yes';
+
+        await timeOutParkedCapture();
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'not_scheduled', surface: 'parked' }]);
+      });
+
+      it('reports it with host_gap=no once the wait runs out with no gap line', async () => {
+        await timeOutParkedCapture();
+        await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS - 1_000);
+        expect(reportHandledError).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        expect(unavailableCaptureEvents()).toEqual([]);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', surface: 'parked', host_gap: 'no' });
+      });
+
+      it('reports it at once, with host_gap=no, with the app in front', async () => {
+        appFocused = true;
+
+        await timeOutParkedCapture();
+
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', host_gap: 'no' });
+      });
+
+      it('reports it at once, with host_gap=unknown, with no pty host stderr to read', async () => {
+        setHostSchedulingGapSource(null);
+
+        await timeOutParkedCapture();
+
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', host_gap: 'unknown' });
       });
     });
 
