@@ -3,7 +3,10 @@ name: Agent CLIs at their newest versions
 # Runs seven real agent CLIs, each at the newest release its vendor ships, through
 # a whole conversation and a resume, and requires Kangentic's own readers to read
 # what they wrote: Kimi Code, Goose, OpenCode 1 and 2, Codex, Gemini, Aider and
-# Droid (tests/unit/remote-transcript-real-cli.test.ts).
+# Droid (tests/unit/remote-transcript-real-cli.test.ts). OpenCode 2's own
+# opencode.db is also read straight through the local SQLite readers
+# (tests/unit/opencode-db-real-cli.test.ts), since an export folds in the
+# session_part rows those readers must fold themselves (#1120).
 #
 # What it catches that nothing else can: a CLI release that changes what Kangentic
 # reads. Every other tier runs against captures and mock CLIs, which stay green
@@ -38,6 +41,7 @@ on:
       - 'scripts/probe-ssh-rig/transcript-summary.mjs'
       - 'scripts/probe-ssh-rig/stub-model-api.py'
       - 'tests/unit/remote-transcript-real-cli.test.ts'
+      - 'tests/unit/opencode-db-real-cli.test.ts'
       - '.github/workflows/agent-clis.yml'
   schedule:
     # 06:11 UTC. Off the hour so it does not land in the cron rush.
@@ -71,6 +75,7 @@ jobs:
       - name: Copy the checkout into it
         run: docker cp "$GITHUB_WORKSPACE/." kangentic-transcript-rig:/work
       # --ignore-scripts: the tests need no native module built, and none is fetched.
+      # better-sqlite3, which the opencode.db test loads, ships its linux-x64 prebuild in the package.
       - name: Install dependencies in the container
         run: docker exec -w /work kangentic-transcript-rig npm ci --ignore-scripts
       # Exits 1 naming each CLI that did not install. The steps after it still run,
@@ -79,7 +84,7 @@ jobs:
         run: docker exec kangentic-transcript-rig bash /work/scripts/probe-ssh-rig/transcript-clis.sh
       - name: Run each CLI through a conversation and a resume
         if: ${{ !cancelled() }}
-        run: docker exec -w /work kangentic-transcript-rig bash -c '. /root/transcript-rig.env; npx vitest run tests/unit/remote-transcript-real-cli.test.ts --reporter=default --reporter=json --outputFile.json=/root/transcript-rig.results.json'
+        run: docker exec -w /work kangentic-transcript-rig bash -c '. /root/transcript-rig.env; npx vitest run tests/unit/remote-transcript-real-cli.test.ts tests/unit/opencode-db-real-cli.test.ts --reporter=default --reporter=json --outputFile.json=/root/transcript-rig.results.json'
       # The verdict. A file that is missing is a failure there, so the copies may fail quietly here.
       - name: Report each CLI's version and result
         if: ${{ !cancelled() }}

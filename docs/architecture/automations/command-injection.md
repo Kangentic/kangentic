@@ -157,7 +157,10 @@ prompt cache; a resume that also changes `--effort` has not been sampled yet.
     target cannot know the model will downgrade it, so a session at `high` moved into a `max`
     column restarts once, and the moves after that converge. Removing that one restart needs
     per-model effort levels, and adapters discover `effortLevels` per agent, not per model. Only
-    Droid reports levels per model (`effortLevelsByModel`), and only for its headless runs.
+    Droid and OpenCode 2 report levels per model (`effortLevelsByModel`). Droid's serve its
+    headless runs only. OpenCode 2 also sets `sessionEffortFollowsModel`, so its interactive
+    session takes the model's own variant, and it never restarts for an effort change at all
+    (`resumeKeepsSessionModel`).
   - **Model:** `task.model_override ?? record.applied_model ?? null`. Deliberately *not* sourced
     from telemetry: the agent reports a canonical id (`claude-opus-4-8`) while the configured
     values are flag strings (`opus`), so comparing across those id spaces would read "changed" on

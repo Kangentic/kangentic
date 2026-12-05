@@ -27,6 +27,7 @@ import { agentRegistry } from '../agent-registry';
 import { listAgents } from '../agent-list';
 import { parseModelFamily, parseModelId } from '../../../shared/model-id';
 import { DEFAULT_AGENT } from '../../../shared/types';
+import { sessionEffortLevels } from '../../../shared/effort-levels';
 
 /**
  * Upper bound on the capability probe. `listAgents` is cached and in the
@@ -192,7 +193,10 @@ export async function validateSpawnOverrides(
   }
 
   if (effort) {
-    const levels = capabilities.effortLevels ?? [];
+    // An agent whose session takes the model's own levels is checked against
+    // the levels of the model this call names; without one there is nothing to
+    // check against, and the adapter drops a level the model lacks at spawn.
+    const levels = sessionEffortLevels(capabilities, model);
     // Empty covers both "this CLI has no effort flag" and "the probe found
     // nothing"; neither is grounds for rejecting the caller's value.
     if (levels.length > 0 && !levels.some((level) => level.toLowerCase() === effort.toLowerCase())) {

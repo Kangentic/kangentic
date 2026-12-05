@@ -1174,6 +1174,26 @@ describe('resolveRestartReason and restartPhaseFor', () => {
     expect(resolveRestartReason(input)).toBe(expected);
   });
 
+  // OpenCode 2's resume runs the session's own model and variant (measured on
+  // 2.4.5), so a restart for either would cut the turn and change nothing.
+  it('restarts for no model or effort change when the resume keeps the session\'s own, but still for the plan boundary', () => {
+    const keeps = { sourceModel: 'p/a', targetModel: 'p/b', sourceEffort: 'low', targetEffort: 'high', resumeKeepsSessionModel: true };
+    expect(resolveRestartReason({ ...keeps, ...samePlan })).toBeNull();
+    expect(resolveRestartReason({ ...keeps, sourcePlanMode: true, targetPlanMode: false })).toBe('plan-mode');
+  });
+
+  it('keeps a live session whose adapter\'s resume keeps its model, through a move that changes effort', () => {
+    const plan = prepareInjectionPlan({
+      adapter: fakeAdapter({ resumeKeepsSessionModel: true }),
+      sessionRepo: sessionRepoWith({ applied_model: 'p/a', applied_effort: 'low' }),
+      task: { id: 't1', agent: 'fake', permission_mode: null },
+      toLane: lane({ model_override: 'p/b', effort_override: 'high' }),
+      liveEffort: null,
+      firstReportedEffort: null,
+    });
+    expect(plan).toBeNull();
+  });
+
   it('labels a model restart switching-model, and an effort or plan-mode restart applying-settings', () => {
     expect(restartPhaseFor('model')).toBe('switching-model');
     expect(restartPhaseFor('effort')).toBe('applying-settings');

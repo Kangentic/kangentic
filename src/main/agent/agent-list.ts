@@ -152,13 +152,18 @@ const watchedAdapters = new WeakSet<AgentAdapter>();
 /**
  * An inventory has no TTL, so one built while a capability read was still
  * running stays without it. Main's own readers (MCP validation, the workflow
- * agent) then rebuild on their next call, and the renderer does on the rescan a
- * dropdown fires when it opens.
+ * agent) then rebuild on their next call. The windows are told, because each
+ * holds the list it last read: an open Column Manager offered no model or
+ * effort for an OpenCode 2 column until something else reloaded it (seen in a
+ * preview on 2.4.5).
  */
 function watchLateCapabilities(adapter: AgentAdapter): void {
   if (watchedAdapters.has(adapter)) return;
   watchedAdapters.add(adapter);
-  adapter.onCapabilitiesChanged?.(invalidateAllAgentListCaches);
+  adapter.onCapabilitiesChanged?.(() => {
+    invalidateAllAgentListCaches();
+    hooks.onChanged?.();
+  });
 }
 
 interface AgentRead {

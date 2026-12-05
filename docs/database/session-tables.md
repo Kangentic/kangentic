@@ -305,7 +305,7 @@ Index: `idx_turn_spawn_links_turn` (turn_uuid), which serves the reverse directi
 
 Deliberately minimal: `turn_uuid` joins straight back to `conversation_turn_usage`, which already carries `session_id` / `task_id` / `ts`, so denormalizing them here would only create a second copy to keep in sync. Rows are written by whichever parser saw the emitting turn - the main transcript for a depth-1 spawn, the subagent transcript for a deeper one - which is what lets a nested subagent resolve to the subagent that spawned it rather than only to a depth number.
 
-Which tool counts as a spawn is the adapter's `subagentSpawnToolName` (Claude: `Task`), not a literal in the retrieval layer. Filtering on it is what keeps the table small: a session emits thousands of tool-use ids and only the spawning ones are ever referenced.
+Which tool counts as a spawn is the adapter's `subagentSpawnToolName` (Claude: `Task`; OpenCode: a list, `task` and `subagent`), not a literal in the retrieval layer. Filtering on it is what keeps the table small: a session emits thousands of tool-use ids and only the spawning ones are ever referenced.
 
 Links are collected INDEPENDENTLY of the usage fold in both parsers. Each drops turns before they reach the ledger (the main path skips an entry with no `usage`; the subagent path skips a message group whose four counts are all zero), and a link lost to either filter is lost for good, because a re-walk drops it identically and that subtree becomes permanently unattributable. Tokens are recoverable; this is not.
 

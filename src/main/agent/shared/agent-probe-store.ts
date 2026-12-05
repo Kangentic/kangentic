@@ -218,9 +218,10 @@ function isModelAlias(value: unknown): value is ModelAliasOption {
  */
 function isAgentCapabilities(value: unknown): value is AgentCapabilities {
   if (!isRecord(value)) return false;
-  const { effortLevels, effortLevelsByModel, supportsModelOverride, models, modelDisplayNames, modelAliases } = value;
+  const { effortLevels, effortLevelsByModel, sessionEffortFollowsModel, supportsModelOverride, models, modelDisplayNames, modelAliases } = value;
   return (effortLevels === undefined || isStringArray(effortLevels))
     && (effortLevelsByModel === undefined || isRecordOf(effortLevelsByModel, isStringArray))
+    && (sessionEffortFollowsModel === undefined || typeof sessionEffortFollowsModel === 'boolean')
     && (supportsModelOverride === undefined || typeof supportsModelOverride === 'boolean')
     && (models === undefined || isStringArray(models))
     && (modelDisplayNames === undefined || isRecordOf(modelDisplayNames, isString))

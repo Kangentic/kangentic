@@ -1260,6 +1260,7 @@ export class TransitionEngine {
           prompt: launch.commandOptions.prompt,
           signal,
           place: cliTarget,
+          executionTarget: launch.commandOptions.executionTarget,
         });
     const agentSessionId = canResume ? resumedAgentSessionId : freshId?.agentSessionId ?? null;
     // This launch minted the id, so its record names a conversation only once

@@ -1,6 +1,6 @@
 import type DatabaseType from 'better-sqlite3';
 import type { PerToolStat, TranscriptToolCounts, TranscriptUsage } from '../../../../shared/types';
-import { isRecord, openCodeTurnUsage, parseJsonRecord, storeOf, withDatabase } from './transcript-parser';
+import { isMissingTableError, isRecord, openCodeTurnUsage, parseJsonRecord, storeOf, withDatabase } from './transcript-parser';
 
 /**
  * Lifetime token usage and tool calls for one OpenCode session, read from the
@@ -12,10 +12,13 @@ import { isRecord, openCodeTurnUsage, parseJsonRecord, storeOf, withDatabase } f
  *  - an assistant message's `data` carries `tokens: { input, output,
  *    reasoning, cache: { read, write } }` and `cost`;
  *  - an OpenCode 1 tool part's `data` is `{ type: 'tool', callID, tool, state }`;
- *  - an OpenCode 2 assistant record's `content` holds `{ type: 'tool', id, name }`.
+ *  - an OpenCode 2 assistant record's `content` holds `{ type: 'tool', id, name }`,
+ *    and from 2.4.0 each block is a `session_part` row of `type` 'tool' instead,
+ *    with `call_id` set to the block's `id`.
  *
  * The OpenCode 1 tables and fields were checked against a real 1.18.31
- * `opencode.db`; the OpenCode 2 `content` walk was built from the schema.
+ * `opencode.db`, and the `session_part` rows against a real 2.4.5 one
+ * (`tests/fixtures/opencode-2.4.5-session-rows.json`).
  */
 
 /** Characters per estimated token, the rate Claude's tool-result estimate uses (`claude/tool-result-tokens.ts`). */
@@ -70,16 +73,16 @@ interface TimeWindow {
   untilMs?: number | null;
 }
 
-/** The SQL that keeps a query's rows to `timeWindow` by their `time_created`, and its bound values. */
-function windowClause(timeWindow: TimeWindow): { sql: string; values: number[] } {
+/** The SQL that keeps a query's rows to `timeWindow` by their `column` (`time_created`), and its bound values. */
+function windowClause(timeWindow: TimeWindow, column: 'time_created' | 'part.time_created' = 'time_created'): { sql: string; values: number[] } {
   const parts: string[] = [];
   const values: number[] = [];
   if (typeof timeWindow.sinceMs === 'number') {
-    parts.push('time_created >= ?');
+    parts.push(`${column} >= ?`);
     values.push(timeWindow.sinceMs);
   }
   if (typeof timeWindow.untilMs === 'number') {
-    parts.push('time_created < ?');
+    parts.push(`${column} < ?`);
     values.push(timeWindow.untilMs);
   }
   return { sql: parts.length > 0 ? ` AND ${parts.join(' AND ')}` : '', values };
@@ -101,21 +104,73 @@ function v1ToolCalls(database: DatabaseType.Database, sessionId: string, timeWin
   return calls;
 }
 
-/** Each `{ type: 'tool', id, name, state }` item of OpenCode 2's assistant records in the window, in stored order. */
-function* v2ToolItems(database: DatabaseType.Database, sessionId: string, timeWindow: TimeWindow): Generator<{ id: string; name: string; state: unknown }> {
-  const clause = windowClause(timeWindow);
+/** One OpenCode 2 tool call: its id, tool name, the characters it returned, and where it is stored. */
+interface V2ToolCall {
+  id: string;
+  name: string;
+  characters: number;
+  seq: number;
+  index: number;
+}
+
+/**
+ * The characters a `session_part` tool block returned, sized in SQLite from
+ * the same fields `toolResultText` reads: `state.output`, else the text of
+ * `state.content`, else `state.error` or its `message`. SQLite's `length`
+ * counts code points and JavaScript counts UTF-16 units, so text outside the
+ * Basic Multilingual Plane (an emoji) sizes one character smaller here.
+ */
+const PART_RESULT_CHARACTERS = `CASE
+  WHEN json_type(part.data, '$.state.output') = 'text' THEN length(json_extract(part.data, '$.state.output'))
+  WHEN json_type(part.data, '$.state.content') = 'array' THEN (
+    SELECT coalesce(SUM(length(json_extract(item.value, '$.text'))), 0) FROM json_each(part.data, '$.state.content') AS item
+  )
+  WHEN json_type(part.data, '$.state.error') = 'text' THEN length(json_extract(part.data, '$.state.error'))
+  ELSE length(coalesce(json_extract(part.data, '$.state.error.message'), ''))
+END`;
+
+/**
+ * OpenCode 2's tool calls in the window, in stored order (message `seq`, then
+ * the block's place in it). From 2.4.0 a call is a `session_part` row, sized in
+ * SQLite and windowed on the part's own `time_created`, as V1 windows `part`,
+ * so a session's tool outputs never leave SQLite. A message written before 2.4
+ * keeps its calls inline in `content`, which is walked here as it always was.
+ */
+function v2ToolCalls(database: DatabaseType.Database, sessionId: string, timeWindow: TimeWindow): V2ToolCall[] {
+  const calls: V2ToolCall[] = [];
+  const inlineClause = windowClause(timeWindow);
   const rows = database
-    .prepare<Array<string | number>, { data: string }>(`SELECT data FROM session_message WHERE session_id = ? AND type = 'assistant'${clause.sql} ORDER BY seq ASC`)
-    .all(sessionId, ...clause.values);
+    .prepare<Array<string | number>, { seq: number; data: string }>(`SELECT seq, data FROM session_message WHERE session_id = ? AND type = 'assistant'
+       AND json_array_length(data, '$.content') > 0${inlineClause.sql} ORDER BY seq ASC`)
+    .all(sessionId, ...inlineClause.values);
   for (const row of rows) {
     const content = parseJsonRecord(row.data)?.content;
     if (!Array.isArray(content)) continue;
-    for (const item of content) {
+    content.forEach((item, index) => {
       if (isRecord(item) && item.type === 'tool' && typeof item.id === 'string' && typeof item.name === 'string') {
-        yield { id: item.id, name: item.name, state: item.state };
+        calls.push({ id: item.id, name: item.name, characters: toolResultText(item.state).length, seq: row.seq, index });
       }
-    }
+    });
   }
+  const partClause = windowClause(timeWindow, 'part.time_created');
+  try {
+    const partRows = database
+      .prepare<Array<string | number>, { callId: unknown; tool: unknown; characters: number | null; seq: number; ordinal: number }>(
+        `SELECT coalesce(part.call_id, json_extract(part.data, '$.id')) AS callId, json_extract(part.data, '$.name') AS tool,
+                ${PART_RESULT_CHARACTERS} AS characters, message.seq AS seq, part.ordinal AS ordinal
+         FROM session_part AS part JOIN session_message AS message ON message.id = part.message_id
+         WHERE part.session_id = ? AND part.type = 'tool'${partClause.sql}`,
+      )
+      .all(sessionId, ...partClause.values);
+    for (const row of partRows) {
+      if (typeof row.callId !== 'string' || typeof row.tool !== 'string') continue;
+      calls.push({ id: row.callId, name: row.tool, characters: row.characters ?? 0, seq: row.seq, index: row.ordinal });
+    }
+  } catch (error) {
+    // A database from before 2.4.0 has no `session_part`, and its calls are all inline.
+    if (!isMissingTableError(error)) throw error;
+  }
+  return calls.sort((left, right) => left.seq - right.seq || left.index - right.index);
 }
 
 /** The text a tool call returned: OpenCode 2's `state.content` text or `state.error.message` (OpenCode 1's is sized in SQL). */
@@ -141,8 +196,8 @@ export function readOpenCodeToolResultTokensAtPath(dbPath: string, sessionId: st
   return withDatabase<Record<string, number> | null>(dbPath, null, (database) => {
     const resultByCall = new Map<string, { name: string; characters: number }>();
     if (storeOf(database, sessionId) === 'v2') {
-      for (const item of v2ToolItems(database, sessionId, timeWindow)) {
-        resultByCall.set(item.id, { name: item.name, characters: toolResultText(item.state).length });
+      for (const call of v2ToolCalls(database, sessionId, timeWindow)) {
+        resultByCall.set(call.id, { name: call.name, characters: call.characters });
       }
     } else {
       // Sized in SQLite (`json_extract`), so a session's tool outputs are never
@@ -176,7 +231,7 @@ export function readOpenCodeToolResultTokensAtPath(dbPath: string, sessionId: st
  */
 export function readOpenCodeToolCountsAtPath(dbPath: string, sessionId: string, timeWindow: TimeWindow = {}): TranscriptToolCounts | null {
   return withDatabase<TranscriptToolCounts | null>(dbPath, null, (database) => {
-    const calls = storeOf(database, sessionId) === 'v2' ? [...v2ToolItems(database, sessionId, timeWindow)] : v1ToolCalls(database, sessionId, timeWindow);
+    const calls = storeOf(database, sessionId) === 'v2' ? v2ToolCalls(database, sessionId, timeWindow) : v1ToolCalls(database, sessionId, timeWindow);
     const seen = new Set<string>();
     const countsByName = new Map<string, number>();
     for (const call of calls) {

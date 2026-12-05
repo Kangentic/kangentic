@@ -402,6 +402,7 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
   // Same id rule as the board spawn. This path's command carries no
   // nonInteractive flag, so the decision follows the permission mode and the
   // prompt, which here is an owed prompt or a recap, and usually none.
+  const executionTarget = resolveExecutionTarget(agent, config.agent.executionServers, config.agent.execution) ?? undefined;
   const freshId = canResume
     ? null
     : await resolveFreshAgentSessionId(adapter, {
@@ -410,6 +411,7 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
         permissionMode,
         prompt: launch.prompt,
         place: cliTarget,
+        executionTarget,
       });
   const agentSessionId = canResume ? resumedAgentSessionId : freshId?.agentSessionId ?? null;
   const sessionIdCreation: SessionIdCreationOutcome = freshId?.sessionIdCreation ?? 'not_asked';
@@ -472,7 +474,7 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
       ?? (projectFallback ? input.projectDefaultModel : undefined) ?? undefined,
     effort: task.effort_override ?? swimlane?.effort_override
       ?? (projectFallback ? input.projectDefaultEffort : undefined) ?? undefined,
-    executionTarget: resolveExecutionTarget(agent, config.agent.executionServers, config.agent.execution) ?? undefined,
+    executionTarget,
     launchOptions: resolveLaunchOptions(adapter, config.agent.launchOptions),
     taskProcessTag: task.id,
     // The id the caller spawns under, which a folder-shared adapter file is

@@ -1,5 +1,5 @@
 {
-  "note": "What each OpenCode 2 version handed setup(ctx) of a project plugin, recorded from the --standalone TUI in a linked worktree on Windows (2026-11-25): every top-level key, and the members the activity plugin reads. A value is its typeof, and function(n) its arity.",
+  "note": "What each OpenCode 2 version handed setup(ctx) of a project plugin, recorded from the --standalone TUI in a linked worktree on Windows (2026-11-25): every top-level key, and the members the activity plugin reads. A value is its typeof, and function(n) its arity. 2.4.5 was recorded from `opencode models --standalone` on the scratch rig (2026-12-05), and adds the members of ctx.model, whose list the plugin calls for a model's context size and name.",
   "versions": {
     "2.0.23": {
       "topLevelKeys": [
@@ -138,6 +138,60 @@
         "list": "function(0)",
         "transform": "function(1)",
         "hook": "function(2)"
+      },
+      "subscribeReturns": {
+        "asyncIterable": true,
+        "thenable": false
+      }
+    },
+    "2.4.5": {
+      "topLevelKeys": [
+        "app",
+        "location",
+        "options",
+        "agent",
+        "aisdk",
+        "command",
+        "credential",
+        "event",
+        "experimental",
+        "generate",
+        "model",
+        "provider",
+        "integration",
+        "mcp",
+        "permission",
+        "plugin",
+        "reference",
+        "rpc",
+        "skill",
+        "storage",
+        "tool",
+        "vcs",
+        "websearch",
+        "worktree",
+        "session",
+        "shell"
+      ],
+      "app": {
+        "channel": "string",
+        "name": "string",
+        "version": "string"
+      },
+      "event": {
+        "subscribe": "function(1)"
+      },
+      "tool": {
+        "hook": "function(2)",
+        "list": "function(0)",
+        "reload": "function(0)",
+        "transform": "function(1)"
+      },
+      "model": {
+        "default": "function(2)",
+        "list": "function(2)",
+        "reload": "function(0)",
+        "transform": "function(1)"
       },
       "subscribeReturns": {
         "asyncIterable": true,

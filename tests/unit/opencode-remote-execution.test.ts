@@ -15,13 +15,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   OpenCodeAdapter,
   OpenCodeCommandBuilder,
   OpenCodeDetector,
 } from '../../src/main/agent/adapters/opencode';
-import { OPENCODE_REMOTE_NEEDS_V1 } from '../../src/main/agent/adapters/opencode/version';
+import { execCliForTarget, type SshCliPlace } from '../../src/main/agent/shared/cli-target';
+import { OPENCODE_REMOTE_NEEDS_SERVER_FLAG, OPENCODE_REMOTE_SESSION_NOT_CREATED } from '../../src/main/agent/adapters/opencode/version';
 import { OpenCodeSessionHistoryParser } from '../../src/main/agent/adapters/opencode/session-history-parser';
 import { mapOpenCodeRemoteEntries } from '../../src/main/agent/adapters/opencode/transcript-parser';
 import { probeOpenCodeServer, fetchOpenCodeSessionMessages, type FetchLike } from '../../src/main/agent/adapters/opencode/remote-client';
@@ -29,6 +30,12 @@ import { resolveExecutionTarget } from '../../src/main/agent/shared/execution-ta
 import { adoptRemoteTargets, collectRemoteTargets } from '../../src/main/retrieval/remote-targets';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { AgentExecutionServer, ResolvedExecutionTarget } from '../../src/shared/types';
+
+// Real target helpers by default; the SSH tests below stub the host's `--version` run.
+vi.mock('../../src/main/agent/shared/cli-target', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/agent/shared/cli-target')>();
+  return { ...actual, execCliForTarget: vi.fn(actual.execCliForTarget) };
+});
 
 const REMOTE_TARGET: ResolvedExecutionTarget = {
   url: 'http://10.0.0.5:4096',
@@ -425,22 +432,225 @@ describe('probeOpenCodeServer', () => {
 
 });
 
-// The OpenCode 2 server client and its connection test are main's (#974). What
-// this task adds is the local side: the OpenCode 1 `attach` command a remote
-// spawn builds is not a command OpenCode 2 has, so a local V2 is refused.
+// OpenCode 2 has no `attach`. From 2.2.5 its TUI drives a server session with
+// `--server`; an OpenCode 2 before that is refused with the reason.
 describe('remote mode with a local OpenCode 2', () => {
-  it('blocks the spawn with the reason, and the connection test answers it before the server is asked', async () => {
-    const versionSpy = vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.2.5');
-    try {
-      const adapter = new OpenCodeAdapter();
-      expect(() => adapter.buildCommand(makeOptions({ executionTarget: REMOTE_TARGET }))).toThrow(OPENCODE_REMOTE_NEEDS_V1);
-      // Nothing is tracked for a spawn that never started.
-      expect(adapter.remoteExecution.knownTargets()).toEqual([]);
-      const probe = await adapter.remoteExecution.probeServer({ url: 'http://127.0.0.1:1', auth: { kind: 'none' } });
-      expect(probe).toEqual({ reachable: false, reason: OPENCODE_REMOTE_NEEDS_V1 });
-    } finally {
-      versionSpy.mockRestore();
-    }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('blocks a spawn on an OpenCode 2 before 2.2.5, and the connection test answers it before the server is asked', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.2.4');
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const adapter = new OpenCodeAdapter();
+    expect(() => adapter.buildCommand(makeOptions({ executionTarget: REMOTE_TARGET, sessionId: 'ses_x' }))).toThrow(OPENCODE_REMOTE_NEEDS_SERVER_FLAG);
+    // Nothing is tracked for a spawn that never started.
+    expect(adapter.remoteExecution.knownTargets()).toEqual([]);
+    const probe = await adapter.remoteExecution.probeServer({ url: 'http://127.0.0.1:1', auth: { kind: 'none' } });
+    expect(probe).toEqual({ reachable: false, reason: OPENCODE_REMOTE_NEEDS_SERVER_FLAG });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('opens the session the server made with --server, the prompt and --auto, and hands the password over the env only', () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.4.5');
+    const adapter = new OpenCodeAdapter();
+    const options = makeOptions({ executionTarget: REMOTE_TARGET, sessionId: 'ses_db892a6c4ffeNl4K3YiK16mCuS', prompt: 'fix it', permissionMode: 'bypassPermissions' });
+    const command = adapter.buildCommand(options);
+    expect(command.startsWith('/usr/bin/opencode --server http://10.0.0.5:4096 --auto --session ses_db892a6c4ffeNl4K3YiK16mCuS --prompt ')).toBe(true);
+    expect(command).not.toContain('--standalone');
+    expect(command).not.toContain('hunter2');
+    expect(adapter.buildEnv(options)).toEqual({ OPENCODE_PASSWORD: 'hunter2' });
+    expect(adapter.remoteExecution.knownTargets()).toEqual([[options.cwd, REMOTE_TARGET]]);
+    // A resume opens the same session with no prompt; a server with no password gets no env.
+    const resumed = adapter.buildCommand(makeOptions({ executionTarget: { ...REMOTE_TARGET, auth: { kind: 'none' } }, sessionId: 'ses_y', resume: true, prompt: 'dropped' }));
+    expect(resumed).toBe('/usr/bin/opencode --server http://10.0.0.5:4096 --session ses_y');
+    expect(adapter.buildEnv(makeOptions({ executionTarget: { ...REMOTE_TARGET, auth: { kind: 'none' } }, sessionId: 'ses_y' }))).toBeNull();
+  });
+
+  it('refuses a fresh spawn the server made no session for, rather than start one in this computer\'s folder', () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.4.5');
+    expect(() => new OpenCodeAdapter().buildCommand(makeOptions({ executionTarget: REMOTE_TARGET, prompt: 'go' }))).toThrow(OPENCODE_REMOTE_SESSION_NOT_CREATED);
+  });
+
+  it('creates the session on the server in its working directory, and answers failed when the server makes none', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.4.5');
+    const requests: Array<{ url: string; body: unknown; authorization: string | undefined }> = [];
+    let answer: { status: number; body: unknown } = { status: 200, body: { data: { id: 'ses_server1' } } };
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body: string; headers: Record<string, string> }) => {
+      requests.push({ url, body: JSON.parse(init.body), authorization: init.headers.authorization ?? init.headers.Authorization });
+      return { ok: answer.status < 300, status: answer.status, json: async () => answer.body };
+    }));
+    const adapter = new OpenCodeAdapter();
+    const created = await adapter.createSessionId('/usr/bin/opencode', '/home/dev/kangentic-worktree', null, REMOTE_TARGET);
+    expect(created).toEqual({ agentSessionId: 'ses_server1', outcome: 'ok' });
+    expect(requests[0].url).toBe('http://10.0.0.5:4096/api/session');
+    expect(requests[0].body).toEqual({ location: { directory: '/home/dev/project' } });
+    expect(requests[0].authorization).toBe(`Basic ${Buffer.from('opencode:hunter2').toString('base64')}`);
+    answer = { status: 500, body: {} };
+    expect(await adapter.createSessionId('/usr/bin/opencode', '/home/dev/kangentic-worktree', null, REMOTE_TARGET))
+      .toEqual({ agentSessionId: null, outcome: 'failed' });
+  });
+
+  it('asks an OpenCode 2 server with its own route in the connection test, and an OpenCode 1 CLI never creates a session', async () => {
+    const version = vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.4.5');
+    const fetchSpy = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ version: '2.4.5' }) }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const adapter = new OpenCodeAdapter();
+    const probe = await adapter.remoteExecution.probeServer({ url: 'http://10.0.0.5:4096', auth: REMOTE_TARGET.auth });
+    expect(probe.reachable).toBe(true);
+    expect(fetchSpy.mock.calls[0][0]).toBe('http://10.0.0.5:4096/api/info');
+    version.mockReturnValue('1.18.31');
+    fetchSpy.mockClear();
+    expect(await adapter.createSessionId('/usr/bin/opencode', '/home/dev/kangentic-worktree', null, REMOTE_TARGET))
+      .toEqual({ agentSessionId: null, outcome: 'not_asked' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('createSessionId on an OpenCode 2 below 2.2.5, and on a host', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('asks nothing of the server for a remote target when the local OpenCode 2 is below 2.2.5', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.2.4');
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const created = await new OpenCodeAdapter().createSessionId('/usr/bin/opencode', '/home/dev/kangentic-worktree', null, REMOTE_TARGET);
+    expect(created).toEqual({ agentSessionId: null, outcome: 'not_asked' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('mints an id by the host\'s own version, not the local detector\'s, for an SSH place', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
+    vi.mocked(execCliForTarget).mockResolvedValue({ stdout: '2.4.5\n', stderr: '' });
+    const place: SshCliPlace = { kind: 'ssh', hostId: 'host-test-1', home: '/home/dev', shellName: 'bash', localHome: '', roots: [], linuxCliPath: 'opencode' };
+    const created = await new OpenCodeAdapter().createSessionId('/usr/bin/opencode', '/home/dev/project', place);
+    expect(vi.mocked(execCliForTarget).mock.calls[0][1]).toEqual(['--version']);
+    expect(created.outcome).toBe('ok');
+    expect(created.agentSessionId).toMatch(/^ses_/);
+  });
+
+  it('answers not_asked for an SSH place whose host runs OpenCode 1, whatever the local detector says', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.4.5');
+    vi.mocked(execCliForTarget).mockResolvedValue({ stdout: '1.18.31\n', stderr: '' });
+    const place: SshCliPlace = { kind: 'ssh', hostId: 'host-test-2', home: '/home/dev', shellName: 'bash', localHome: '', roots: [], linuxCliPath: 'opencode' };
+    const created = await new OpenCodeAdapter().createSessionId('/usr/bin/opencode', '/home/dev/project', place);
+    expect(created).toEqual({ agentSessionId: null, outcome: 'not_asked' });
+  });
+});
+
+describe('OpenCodeAdapter - remote transcript route by OpenCode major', () => {
+  const V2_PAGES = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'opencode-v2', 'session-messages-desc-pages.json'), 'utf8')) as Array<{ data: unknown[]; cursor: { previous: string | null; next: string | null } }>;
+  const V1_BODY = [{ info: { id: 'm1', role: 'user' }, parts: [{ type: 'text', text: 'hi' }] }];
+  const CWD = '/home/dev/kangentic-worktree';
+
+  interface ServerBehavior {
+    v1Messages: unknown[];
+    v2Answers: boolean;
+    v2FailsOnLaterPage: boolean;
+  }
+
+  function stubServer(behavior: ServerBehavior): string[] {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(url);
+      const parsed = new URL(url);
+      if (parsed.pathname.startsWith('/api/session/')) {
+        if (!behavior.v2Answers) return { ok: true, status: 200, json: async () => ({ data: [], cursor: { previous: null, next: null } }) };
+        const cursor = parsed.searchParams.get('cursor');
+        if (!cursor) return { ok: true, status: 200, json: async () => V2_PAGES[0] };
+        if (behavior.v2FailsOnLaterPage) return { ok: false, status: 500, json: async () => ({}) };
+        const index = V2_PAGES.findIndex((page) => page.cursor.next === cursor);
+        return { ok: true, status: 200, json: async () => V2_PAGES[index + 1] };
+      }
+      return { ok: true, status: 200, json: async () => behavior.v1Messages };
+    }));
+    return urls;
+  }
+
+  function adapterWithTarget(): OpenCodeAdapter {
+    const adapter = new OpenCodeAdapter();
+    adapter.remoteExecution.adoptTargets([[CWD, REMOTE_TARGET]]);
+    return adapter;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('asks only the OpenCode 2 route on a detected 2.x, and reports its path', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.4.5');
+    const urls = stubServer({ v1Messages: V1_BODY, v2Answers: true, v2FailsOnLaterPage: false });
+    const result = await adapterWithTarget().parseTranscript('ses_abc123', CWD);
+    expect(result.sourcePath).toBe('http://10.0.0.5:4096/api/session/ses_abc123/message');
+    expect(result.entries.length).toBeGreaterThan(0);
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.every((url) => new URL(url).pathname.startsWith('/api/session/'))).toBe(true);
+  });
+
+  it('says earlier messages are missing when the OpenCode 2 paging stopped before the start', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.4.5');
+    stubServer({ v1Messages: [], v2Answers: true, v2FailsOnLaterPage: true });
+    const result = await adapterWithTarget().parseTranscript('ses_abc123', CWD);
+    expect(result.entries[0]).toMatchObject({
+      kind: 'system',
+      subtype: 'truncated',
+      text: 'Earlier messages of this conversation are not shown. The server was not asked for them.',
+    });
+  });
+
+  it('adds no such notice when the OpenCode 2 history was read whole', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('v2.4.5');
+    stubServer({ v1Messages: [], v2Answers: true, v2FailsOnLaterPage: false });
+    const result = await adapterWithTarget().parseTranscript('ses_abc123', CWD);
+    expect(result.entries.some((entry) => entry.kind === 'system' && entry.subtype === 'truncated')).toBe(false);
+  });
+
+  it('asks only the OpenCode 1 route on a detected 1.x', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue('1.18.31');
+    const urls = stubServer({ v1Messages: V1_BODY, v2Answers: true, v2FailsOnLaterPage: false });
+    const result = await adapterWithTarget().parseTranscript('ses_abc123', CWD);
+    expect(result.sourcePath).toBe('http://10.0.0.5:4096/session/ses_abc123/message');
+    expect(urls).toEqual(['http://10.0.0.5:4096/session/ses_abc123/message']);
+  });
+
+  it('falls to the OpenCode 2 route with no detected version when the OpenCode 1 route gives nothing', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(null);
+    const urls = stubServer({ v1Messages: [], v2Answers: true, v2FailsOnLaterPage: false });
+    const result = await adapterWithTarget().parseTranscript('ses_abc123', CWD);
+    expect(result.sourcePath).toBe('http://10.0.0.5:4096/api/session/ses_abc123/message');
+    expect(new URL(urls[0]).pathname).toBe('/session/ses_abc123/message');
+    expect(urls.some((url) => new URL(url).pathname.startsWith('/api/session/'))).toBe(true);
+  });
+
+  it('remembers a server that answered on the OpenCode 2 route, and asks the OpenCode 1 route first again after an empty answer', async () => {
+    vi.spyOn(OpenCodeDetector.prototype, 'getCachedVersion').mockReturnValue(null);
+    const behavior: ServerBehavior = { v1Messages: [], v2Answers: true, v2FailsOnLaterPage: false };
+    const urls = stubServer(behavior);
+    const adapter = adapterWithTarget();
+    const isV1 = (url: string): boolean => !new URL(url).pathname.startsWith('/api/');
+
+    await adapter.parseTranscript('ses_abc123', CWD);
+    expect(urls.filter(isV1)).toHaveLength(1);
+
+    urls.length = 0;
+    await adapter.parseTranscript('ses_abc123', CWD);
+    expect(urls.filter(isV1)).toHaveLength(0);
+    expect(urls.length).toBeGreaterThan(0);
+
+    // The V2 route now answers nothing: the server may have been replaced, so V1 is asked first on the next pass.
+    behavior.v2Answers = false;
+    urls.length = 0;
+    await adapter.parseTranscript('ses_abc123', CWD);
+    expect(urls.filter(isV1)).toHaveLength(0);
+    urls.length = 0;
+    await adapter.parseTranscript('ses_abc123', CWD);
+    expect(urls.filter(isV1)).toHaveLength(1);
   });
 });
 

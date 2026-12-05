@@ -22,9 +22,32 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   __resetSchemaCanaryForTests,
+  openCodeDbPath,
   verifyOpenCodeSchemaOnce,
   OpenCodeSessionHistoryParser,
 } from '../../src/main/agent/adapters/opencode/session-history-parser';
+
+/**
+ * OpenCode keeps its data under XDG_DATA_HOME when it is set, on every platform
+ * (2.4.5's `opencode debug paths` names the database there on Windows), so a
+ * user who sets it has their sessions read from there and not from the home default.
+ */
+describe('openCodeDbPath', () => {
+  afterEach(() => {
+    delete process.env.XDG_DATA_HOME;
+  });
+
+  it('reads the database under an absolute XDG_DATA_HOME, and under ~/.local/share otherwise', () => {
+    const dataHome = path.join(os.tmpdir(), 'xdg-data');
+    process.env.XDG_DATA_HOME = dataHome;
+    expect(openCodeDbPath()).toBe(path.join(dataHome, 'opencode', 'opencode.db'));
+
+    process.env.XDG_DATA_HOME = 'relative/data';
+    expect(openCodeDbPath()).toBe(path.join(os.homedir(), '.local', 'share', 'opencode', 'opencode.db'));
+    delete process.env.XDG_DATA_HOME;
+    expect(openCodeDbPath()).toBe(path.join(os.homedir(), '.local', 'share', 'opencode', 'opencode.db'));
+  });
+});
 
 function makeTempDbPath(label: string): string {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), `opencode-canary-${label}-`));
@@ -575,7 +598,35 @@ describe('captureSessionIdFromFilesystem - an OpenCode 2 database', () => {
     expect(message).toContain('`time_created`');
     expect(message).toContain('`session_v2` table');
     expect(message).toContain('(detected version: v2.2.5)');
-    expect(message).toContain('Verified against 1.14.25 and 2.2.5');
+    expect(message).toContain('Verified against 1.14.25, 2.2.5 and 2.4.5');
+  });
+
+  it('warns once about a session_part missing a column the readers fold, and not about a database with none', () => {
+    const complete = `CREATE TABLE session_v2 ${SESSION_TABLE_COLUMNS};`;
+    const broken = createDbWithSchema(`${complete} CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, data TEXT)`);
+    const database = new Database(broken.path, { readonly: true });
+    try {
+      verifyOpenCodeSchemaOnce(database, () => 'v2.9.0');
+    } finally {
+      database.close();
+      broken.cleanup();
+    }
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const message = String(warnSpy.mock.calls[0]?.[0]);
+    expect(message).toContain('`type`, `call_id`, `time_created` in `session_part` table');
+    expect(message).toContain('(detected version: v2.9.0)');
+
+    __resetSchemaCanaryForTests();
+    warnSpy.mockClear();
+    const before24 = createDbWithSchema(complete);
+    const olderDatabase = new Database(before24.path, { readonly: true });
+    try {
+      verifyOpenCodeSchemaOnce(olderDatabase, () => 'v2.2.5');
+    } finally {
+      olderDatabase.close();
+      before24.cleanup();
+    }
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 
   it('does not warn about an incomplete session_v2 beside a complete session', () => {

@@ -1257,7 +1257,7 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
     models: knownModels,
     effortLevels,
     supportsModelOverride,
-  } = useAgentCapabilityResolution(effectiveAgent);
+  } = useAgentCapabilityResolution(effectiveAgent, draft?.model_override ?? currentProject?.default_model ?? null);
   const modelContextWindows = useModelContextWindows(effectiveAgent);
   const modelDisplayNames = useModelDisplayNames(effectiveAgent);
   const modelAliases = useModelAliases(effectiveAgent);

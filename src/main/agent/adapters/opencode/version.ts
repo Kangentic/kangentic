@@ -49,6 +49,42 @@ export function openCodeSupportsAutoApprove(version: string | null | undefined):
   return patch >= 12;
 }
 
-/** The message a remote-mode spawn or connection test gives on OpenCode 2. */
-export const OPENCODE_REMOTE_NEEDS_V1 =
-  'OpenCode remote mode needs OpenCode 1. OpenCode 2 replaced the server API that remote mode uses.';
+/** Whether a detected OpenCode 2 version is `minor.patch` of 2 or later. False on OpenCode 1 and an unreadable version. */
+function openCodeV2AtLeast(version: string | null | undefined, minor: number, patch: number): boolean {
+  const parts = openCodeVersionParts(version);
+  if (!parts || parts[0] < 2) return false;
+  if (parts[0] > 2) return true;
+  return parts[1] !== minor ? parts[1] > minor : parts[2] >= patch;
+}
+
+/**
+ * Whether the V2 TUI creates a session under an id it is given: `--session
+ * ses_<id>` for an id with no session opens a new one under it. Measured on
+ * 2.4.5 (the session, its `session list` row and the plugin's events all carry
+ * the given id); the root TUI took `--session` and `--prompt` from 2.2.5.
+ */
+export function openCodeTakesNewSessionId(version: string | null | undefined): boolean {
+  return openCodeV2AtLeast(version, 2, 5);
+}
+
+/**
+ * Whether the V2 root TUI takes `--server <url>`, to drive a session on a
+ * running `opencode serve`, from 2.2.5. It reads the password from
+ * `OPENCODE_PASSWORD` and sends `opencode` as the Basic auth user (measured on 2.4.5).
+ */
+export function openCodeHasServerFlag(version: string | null | undefined): boolean {
+  return openCodeV2AtLeast(version, 2, 5);
+}
+
+/** Whether V2's `run` takes `--archived`, which archives the session it ran, from 2.2.6. */
+export function openCodeHasArchivedRun(version: string | null | undefined): boolean {
+  return openCodeV2AtLeast(version, 2, 6);
+}
+
+/** The message a remote-mode spawn or connection test gives on an OpenCode 2 older than 2.2.5. */
+export const OPENCODE_REMOTE_NEEDS_SERVER_FLAG =
+  'OpenCode remote mode needs OpenCode 1, or OpenCode 2.2.5 or later.';
+
+/** The message a fresh OpenCode 2 remote spawn gives when the server did not create its session. */
+export const OPENCODE_REMOTE_SESSION_NOT_CREATED =
+  'The OpenCode server made no session for this task, so check its URL and password with Test connection.';

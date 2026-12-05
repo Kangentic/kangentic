@@ -210,6 +210,7 @@ export function AdvancedOverridesSection({
   // the dialog shows one agent's capabilities and the spawn uses another.
   const fallbackAgent = destinationSwimlane?.agent_override ?? currentProject?.default_agent ?? DEFAULT_AGENT;
   const effectiveAgent = agentOverride || fallbackAgent;
+  const fallbackModel = destinationSwimlane?.model_override ?? currentProject?.default_model ?? null;
 
   const {
     info: effectiveAgentInfo,
@@ -218,7 +219,7 @@ export function AdvancedOverridesSection({
     supportsModelOverride: showModelPicker,
     availableAgents,
     canPickAgent,
-  } = useAgentCapabilityResolution(effectiveAgent);
+  } = useAgentCapabilityResolution(effectiveAgent, modelOverride || fallbackModel);
   const modelContextWindows = useModelContextWindows(effectiveAgent);
   const modelDisplayNames = useModelDisplayNames(effectiveAgent);
   const modelAliases = useModelAliases(effectiveAgent);
@@ -241,7 +242,6 @@ export function AdvancedOverridesSection({
   // rendering plus the absent clear-X is what distinguishes "inherited" from
   // a concrete pick, with no "Inherit (...)" text framing.
   const fallbackAgentDisplayName = availableAgents.find((entry) => entry.name === fallbackAgent)?.displayName ?? fallbackAgent;
-  const fallbackModel = destinationSwimlane?.model_override ?? currentProject?.default_model ?? null;
   const fallbackModelLabel = fallbackModel ? modelRowLabel(fallbackModel, modelDisplayNames) : null;
   const fallbackEffort = destinationSwimlane?.effort_override ?? currentProject?.default_effort ?? null;
   const fallbackPermission = destinationSwimlane?.permission_mode ?? globalPermissionMode;

@@ -698,6 +698,44 @@ describe('prepareAgentSpawn - remote OpenCode execution wiring', () => {
     expect(result.data.command).toContain('http://10.0.0.9:5100');
   });
 
+  it('creates the fresh chat on the resolved execution target, the same one the command gets', async () => {
+    const createSessionId = vi.fn(async (..._args: unknown[]): Promise<SessionIdCreation> => ({ agentSessionId: 'chat-remote', outcome: 'ok' }));
+    const { adapter, capturedCommandOptions } = makeCaptureAdapter({
+      name: 'opencode',
+      createSessionId: createSessionId as unknown as AgentAdapter['createSessionId'],
+      reportsLaunchSessionId: () => false,
+    });
+    agentRegistryGetMock.mockReturnValue(adapter);
+
+    const configWithRemoteOpenCode = makeAppConfig({
+      agent: {
+        cliPaths: {},
+        permissionMode: 'default',
+        maxConcurrentSessions: 5,
+        autoResumeSessionsOnRestart: true,
+        executionServers: {
+          opencode: { url: 'http://10.0.0.9:5100', auth: { kind: 'none' } },
+        },
+        execution: {
+          opencode: { mode: 'remote', workingDirectory: '/srv/remote-project' },
+        },
+      } as unknown as AppConfig['agent'],
+    });
+
+    const result = await prepareAgentSpawn(makeSpawnInput({ effectiveConfig: configWithRemoteOpenCode }));
+
+    expect(result.ok).toBe(true);
+    const expectedTarget = {
+      url: 'http://10.0.0.9:5100',
+      auth: { kind: 'none' },
+      workingDirectory: '/srv/remote-project',
+    };
+    expect(createSessionId).toHaveBeenCalledTimes(1);
+    expect(createSessionId.mock.calls[0][3]).toEqual(expectedTarget);
+    // Resolved once: the id and the command see the same object.
+    expect(createSessionId.mock.calls[0][3]).toBe(capturedCommandOptions[0].executionTarget);
+  });
+
   it('does not thread an executionTarget when the project is not configured for remote mode', async () => {
     // Plain capture stub (the default makeCaptureAdapter behavior), not the
     // real OpenCodeCommandBuilder: this test only needs to see what

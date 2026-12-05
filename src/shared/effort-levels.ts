@@ -17,3 +17,18 @@ export function effortLevelsForModel(
   const byModel = model ? capabilities?.effortLevelsByModel?.[model] : undefined;
   return Array.isArray(byModel) ? byModel : (capabilities?.effortLevels ?? []);
 }
+
+/**
+ * The effort levels an interactive session on `model` may pick. An agent whose
+ * session takes the model's own levels (`sessionEffortFollowsModel`) offers the
+ * levels of `model`, and none when no model is known; any other agent offers
+ * its agent-wide `effortLevels`. The pickers and the MCP spawn-override check
+ * both read this, so what is offered and what is accepted stay the same list.
+ */
+export function sessionEffortLevels(
+  capabilities: Pick<AgentCapabilities, 'effortLevels' | 'effortLevelsByModel' | 'sessionEffortFollowsModel'> | null | undefined,
+  model: string | null | undefined,
+): string[] {
+  if (!capabilities?.sessionEffortFollowsModel) return capabilities?.effortLevels ?? [];
+  return model ? effortLevelsForModel(capabilities, model) : [];
+}

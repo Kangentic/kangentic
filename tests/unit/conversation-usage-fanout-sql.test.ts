@@ -139,6 +139,30 @@ describe('extractTurnSpawnLinks', () => {
     expect(links).toEqual([]);
   });
 
+  it('matches any of the names an adapter declares, so one database can hold both of an agent\'s spellings', () => {
+    // OpenCode 1 spawns with `task` and OpenCode 2 with `subagent`, and the
+    // worker that indexes them never learns which major is installed.
+    const links = extractTurnSpawnLinks(
+      [
+        assistantEntry('turn-v1', [{ type: 'tool_use', id: 'call_task', name: 'task', input: {} }]),
+        assistantEntry('turn-v2', [
+          { type: 'tool_use', id: 'call_subagent', name: 'subagent', input: {} },
+          { type: 'tool_use', id: 'call_shell', name: 'shell', input: {} },
+        ]),
+      ],
+      ['task', 'subagent'],
+    );
+
+    expect(links).toEqual([
+      { toolUseId: 'call_task', turnUuid: 'turn-v1' },
+      { toolUseId: 'call_subagent', turnUuid: 'turn-v2' },
+    ]);
+  });
+
+  it('records nothing for an empty list of names', () => {
+    expect(extractTurnSpawnLinks([assistantEntry('turn-1', [{ type: 'tool_use', id: 'toolu_1', name: 'Task', input: {} }])], [])).toEqual([]);
+  });
+
   it('records nothing when the adapter declares no spawn tool', () => {
     // An agent with no subagent concept costs one comparison and writes no rows.
     const links = extractTurnSpawnLinks(
