@@ -276,7 +276,7 @@ describe('Adapters that title on their answer run', () => {
   const answerRunSummarizers: Array<[string, () => Promise<AnswerRunSummarizer>, boolean]> = [
     ['gemini', async () => new (await import('../../src/main/agent/adapters/gemini/gemini-adapter')).GeminiAdapter(), false],
     ['copilot', async () => new (await import('../../src/main/agent/adapters/copilot/copilot-adapter')).CopilotAdapter(), true],
-    ['opencode', async () => new (await import('../../src/main/agent/adapters/opencode/opencode-adapter')).OpenCodeAdapter(), false],
+    ['opencode', async () => new (await import('../../src/main/agent/adapters/opencode/opencode-adapter')).OpenCodeAdapter(), true],
   ];
 
   it.each(answerRunSummarizers)('%s hands the wrapped prompt, model, run directory and usage sink to answerFromContext', async (_name, create, takesEffort) => {
