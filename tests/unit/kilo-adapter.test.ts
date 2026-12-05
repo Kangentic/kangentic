@@ -306,7 +306,7 @@ describe('buildKiloCommand on this computer', () => {
       .toBe('/usr/local/bin/kilo --session ses_abc');
   });
 
-  it('names no agent on a resume that keeps the session\'s own, so a Tab the user pressed survives a pause', () => {
+  it('names no agent on a resume that keeps the session\'s own, so the agent its last message went to survives a pause', () => {
     expect(buildKiloCommand(spawnOptions({ permissionMode: 'plan', resume: true, sessionId: 'ses_abc', keepSessionPermissionMode: true }), MEASURED))
       .toBe('/usr/local/bin/kilo --session ses_abc');
     // A fresh spawn ignores it: there is no session to keep.

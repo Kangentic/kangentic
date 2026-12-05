@@ -667,11 +667,18 @@ export class OpenCodeAdapter implements AgentAdapter {
       // tokens, cost): see `status-parser.ts`.
       parseStatus: parseOpenCodeStatus,
       parseEvent: (line: string): SessionEvent | null => {
+        let parsed: unknown;
         try {
-          return JSON.parse(line) as SessionEvent;
+          parsed = JSON.parse(line);
         } catch {
           return null;
         }
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+        // The shared plugin passes on facts only Kilo's parser reads (the
+        // prompt's `agent`, a question's `questionKey` and `answerKey`);
+        // OpenCode's events leave them out, as before the plugin sent them.
+        const { agent: _agent, questionKey: _questionKey, answerKey: _answerKey, ...event } = parsed as Record<string, unknown>;
+        return event as unknown as SessionEvent;
       },
       isFullRewrite: true,
     },

@@ -63,7 +63,8 @@ export function kiloAgentFor(mode: PermissionMode): 'plan' | 'code' | null {
  * to the session's next turn (measured on 7.8.40: Plan to Code, Code to Plan,
  * and a model change, each read back from kilo.db). A resume in the column the
  * session was paused in (`keepSessionPermissionMode`) names no agent, so the
- * session keeps the one the user last picked with Tab. `--auto` is a flag on
+ * session keeps the agent its last message went to, which is the one the user
+ * picked with Tab once they sent a message in it. `--auto` is a flag on
  * the TUI process, so a resume of a Code (Auto-approve) column passes it too.
  *
  * `remoteFailure` is why the server made no session for a fresh remote spawn,

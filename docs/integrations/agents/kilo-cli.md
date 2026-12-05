@@ -53,7 +53,7 @@ Kilo's `code` agent is OpenCode's `build` renamed. `--auto` is added on 7.8.40 o
 
 On a resume, measured by reading each message's `agent` back from `kilo.db`:
 
-- With no `--agent`, the next turn ran in the agent the session last used, so a Plan session stayed Plan. The adapter declares `restoresPermissionModeOnResume`: a resume in the column the session was paused in names no agent (`keepSessionPermissionMode`), so an agent the user picked with Tab survives a pause.
+- With no `--agent`, the next turn ran in the agent the session last used, so a Plan session stayed Plan. The adapter declares `restoresPermissionModeOnResume`: a resume in the column the session was paused in names no agent (`keepSessionPermissionMode`), so a Plan or Code the user switched to with Tab survives a pause once a message went to it. A Tab with no message after it is not in the session yet.
 - With `--agent code` a Plan session's next turn ran as Code, and with `--agent plan` a Code session's ran as Plan. Kilo told the model "The active agent has changed". `--model` took effect the same way. The adapter declares `statedPermissionModeWinsOnResume`, and every other resume states the column's agent and model.
 - Each prompt reports plan mode (`planMode`, the agent the message went to is `plan`), so a live session moved across the plan boundary restarts in the destination's agent, as Claude's does. Every mode but `default` names an agent, because a resume that names none would restore Plan and the next move would restart again.
 
@@ -99,7 +99,7 @@ The id is `ses_` plus 26 characters, and Kilo generates it. Three sources, in or
 
 A resume emits no `session_start` until its first prompt; the id is already known from the command. `kilo.db` stores the folder with forward slashes on Windows, and `normalizeCwdForCompare` folds both forms.
 
-The plugin writes a `session_start` for every root session the TUI creates. A later one is the TUI moving to a new session: the plan follow-up's "Start new session", or the user's own `/new`. The adapter declares `statusFile.parseSessionStart` (`parseKiloSessionStart`, every such line a move) and `sessionId.followsSessionStartMoves`, so the session's id follows it and a resume reopens the session the user was in. In a resumed session the plugin's first status write (which names no id) closes the one-shot hook capture, so the move is measured against the id the session was spawned with. A switch to an existing session from Kilo's session list creates none, so it is not followed.
+The plugin writes a `session_start` for every root session the TUI creates. A later one is the TUI moving to a new session: the plan follow-up's "Start new session", or the user's own `/new`. The adapter declares `statusFile.parseSessionStart` (`parseKiloSessionStart`, every such line a move) and `sessionId.followsSessionStartMoves`, so the session's id follows it and a resume reopens the session the user was in. In a resumed session the plugin's first status write (which names no id) closes the one-shot hook capture, so the move is measured against the id the session was spawned with. A switch to an existing session from Kilo's session list creates none, so it is not followed. A `task` subagent's child session is no move: measured on 7.8.40, a Plan turn that ran one wrote a single `session_start`, and the child wrote `subagent_start` and `subagent_stop`.
 
 ## Session store and transcripts
 
