@@ -1271,7 +1271,7 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
   // The tab scrolled down to the contact line and back up to its first card.
   privacy: {
     ready: '[data-testid="privacy-contact-email"]',
-    alt: 'Settings on the Privacy tab: what anonymous analytics are collected and what is not, how they work, and how to opt out.',
+    alt: 'Settings on the Privacy tab: what analytics are collected and what is not, how they work, and how to opt out.',
     // Back up is the tab's first list line: centring a line that near the top scrolls to the top.
     choreography: [
       { scroll: '[data-testid="privacy-contact-email"]', ms: 2400 },
