@@ -21,7 +21,7 @@ import { agentRegistry } from '../../src/main/agent/agent-registry';
 import { classifyLaunchOutput } from '../../src/main/pty/launch-output-class';
 
 /** Agents with no measured wording. Unidentified is the safe side, so a failure of theirs is reported. */
-const NO_RECOGNIZER = ['aider', 'goose', 'kimi', 'ollama'];
+const NO_RECOGNIZER = ['aider', 'goose', 'kilo', 'kimi', 'ollama'];
 
 function identify(agent: string, output: string): string | null {
   const identifyFailure = agentRegistry.get(agent).identifyUserSetupFailure;

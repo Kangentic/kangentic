@@ -60,6 +60,11 @@ delete process.env.CLAUDE_CONFIG_DIR;
 // is set, and the OpenCode and Goose suites sandbox them by mocking the home
 // directory, so a developer's own value would point them at the real database.
 delete process.env.XDG_DATA_HOME;
+// Kilo CLI's `kilo.db` sits under XDG_DATA_HOME too, or wherever KILO_DB names,
+// and a Kilo rig or preview shell exports both. KILO_CONFIG_CONTENT is the
+// inline config a Kilo spawn carries, which a test must build, never inherit.
+delete process.env.KILO_DB;
+delete process.env.KILO_CONFIG_CONTENT;
 
 afterAll(() => {
   try {

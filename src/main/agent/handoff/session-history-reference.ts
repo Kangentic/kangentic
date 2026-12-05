@@ -43,6 +43,7 @@ function agentDisplayLabel(agent: string): string {
     case 'grok': return 'Grok Build';
     case 'antigravity': return 'Antigravity CLI';
     case 'goose': return 'Goose CLI';
+    case 'kilo': return 'Kilo CLI';
     default: return agent;
   }
 }

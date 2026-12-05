@@ -53,6 +53,7 @@ const COMMAND_LINE_FIRST_PROMPT: Record<string, string> = {
   gemini: `${NEVER_ENTERS_ALTERNATE_SCREEN} (its folder trust is drawn on the main screen)`,
   goose: 'not installed where this was measured; interactive with no prompt, but its first screen is unconfirmed',
   grok: `${BOOT_SCREEN_INSIDE_ALTERNATE_SCREEN} (its data-sharing opt-in)`,
+  kilo: `${BOOT_SCREEN_INSIDE_ALTERNATE_SCREEN} (measured on 7.8.40: the alternate screen at 1.0 to 2.5 s; it is OpenCode 1's TUI, whose update offer draws there)`,
   kimi: NEVER_ENTERS_ALTERNATE_SCREEN,
   opencode: `${BOOT_SCREEN_INSIDE_ALTERNATE_SCREEN} (its update offer)`,
   qwen: `${BOOT_SCREEN_INSIDE_ALTERNATE_SCREEN} (none showed in the run, but nothing is drawn before it, so its recorded update and MCP approval screens are too)`,

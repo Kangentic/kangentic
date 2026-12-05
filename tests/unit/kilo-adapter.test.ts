@@ -1,0 +1,372 @@
+/**
+ * The Kilo CLI adapter (`src/main/agent/adapters/kilo/`).
+ *
+ * Two fixtures come from a real Kilo CLI 7.8.40, run on Windows through a
+ * scratch wrapper against a stub model provider:
+ *
+ * - `tests/fixtures/kilo-models-verbose-7.8.40.txt` is `kilo models --verbose`
+ *   output, signed out and trimmed to three models. Its `stub/stub-model` block
+ *   is the probe's stub provider; the two `kilo/aion-labs/...` blocks are Kilo
+ *   gateway models, listed with no sign-in. It is replayed through
+ *   `parseOpenCodeModels`, the reader the adapter's model picker uses.
+ * - `tests/fixtures/kilo-plugin-events-7.8.40.json` is what the packaged
+ *   OpenCode activity plugin wrote while Kilo ran it. `planTurn` and
+ *   `permissionWait` are replayed by key through the adapter's event parser into
+ *   the real activity engine.
+ *
+ * Nothing here starts a Kilo CLI: every read is of a fixture or a temp
+ * database, and every server is a fake `fetch`.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KiloAdapter, kiloAnswerArgs, kiloAnswerEnv } from '../../src/main/agent/adapters/kilo/kilo-adapter';
+import { buildKiloCommand, buildKiloEnv, KILO_REMOTE_SESSION_NOT_CREATED } from '../../src/main/agent/adapters/kilo/command-builder';
+import { createKiloServerSession, kiloServerTarget, probeKiloServer } from '../../src/main/agent/adapters/kilo/remote-client';
+import { kiloAuthPath, kiloDataDirectory, kiloDbPath } from '../../src/main/agent/adapters/kilo/paths';
+import { kiloSupportsAutoApprove } from '../../src/main/agent/adapters/kilo/version';
+import { parseOpenCodeModels } from '../../src/main/agent/adapters/opencode/capability-discovery';
+import { activityPluginUrl } from '../../src/main/agent/adapters/opencode/command-builder';
+import { packagedPluginScript } from '../../src/main/agent/adapters/opencode/hook-manager';
+import { loadBetterSqlite3 } from '../../src/main/agent/adapters/opencode/session-history-parser';
+import { ActivityEngine } from '../../src/main/activity-engine/engine';
+import { UserConfigurationError } from '../../src/shared/user-configuration-error';
+import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
+import type { ResolvedExecutionTarget, SessionEvent } from '../../src/shared/types';
+
+const FIXTURES = path.join(__dirname, '..', 'fixtures');
+const MEASURED = '7.8.40';
+
+function spawnOptions(overrides: Partial<SpawnCommandOptions> = {}): SpawnCommandOptions {
+  return {
+    agentPath: '/usr/local/bin/kilo',
+    taskId: 'task-1',
+    cwd: '/work/project',
+    permissionMode: 'acceptEdits',
+    shell: 'bash',
+    ...overrides,
+  };
+}
+
+const remoteTarget: ResolvedExecutionTarget = {
+  url: 'http://10.0.0.5:4096',
+  auth: { kind: 'basic', username: '', password: 'server-secret' },
+  workingDirectory: '/srv/project',
+};
+
+describe('the models fixture', () => {
+  it('reads every model `kilo models --verbose` listed, the stub provider and the gateway ones', () => {
+    const inventory = parseOpenCodeModels(fs.readFileSync(path.join(FIXTURES, 'kilo-models-verbose-7.8.40.txt'), 'utf8'));
+    expect(inventory.models).toContain('stub/stub-model');
+    const gateway = inventory.models.filter((model) => model.startsWith('kilo/aion-labs/'));
+    expect(gateway).toHaveLength(2);
+    expect(inventory.models).toHaveLength(3);
+    for (const model of inventory.models) expect(inventory.displayNames[model]).toBeTruthy();
+  });
+});
+
+describe('the plugin events fixture', () => {
+  const fixture = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'kilo-plugin-events-7.8.40.json'), 'utf8')) as Record<string, unknown>;
+  const adapter = new KiloAdapter();
+  let engine: ActivityEngine;
+  const sessionId = 'kilo-session';
+
+  beforeEach(() => {
+    engine = new ActivityEngine({ onActivityChange() { /* read through getState */ } }, { idleStabilityWindowMs: 0 });
+    engine.initSession(sessionId);
+  });
+  afterEach(() => engine.dispose());
+
+  /** Each line as the status-file watcher reads it: serialized, then the adapter's parser. */
+  function replay(key: string, onEvent: (event: SessionEvent) => void): void {
+    const lines = fixture[key] as unknown[];
+    expect(Array.isArray(lines) && lines.length > 0).toBe(true);
+    for (const line of lines) {
+      const event = adapter.runtime.statusFile?.parseEvent(JSON.stringify(line));
+      expect(event).not.toBeNull();
+      engine.processEvent(sessionId, event as SessionEvent);
+      onEvent(event as SessionEvent);
+    }
+  }
+
+  it('planTurn: the hook names the session, the turn runs, and its idle ends it', () => {
+    const states: string[] = [];
+    let capturedId: string | null = null;
+    replay('planTurn', (event) => {
+      if (event.type === 'session_start' && event.hookContext) capturedId = adapter.runtime.sessionId?.fromHook?.(event.hookContext) ?? null;
+      states.push(`${event.type}:${engine.getState(sessionId)?.activity}`);
+    });
+    expect(capturedId).toBe('ses_db883e76cffeoowq35O1gTo0JZ');
+    expect(states).toContain('tool_start:thinking');
+    expect(states.at(-1)).toBe('idle:idle');
+  });
+
+  it('permissionWait: the Plan agent\'s approval prompt reads as a permission wait', () => {
+    const states: string[] = [];
+    replay('permissionWait', (event) => {
+      states.push(`${event.type}${event.detail ? `/${event.detail}` : ''}:${engine.getState(sessionId)?.activity}`);
+      if (event.detail === 'permission') expect(engine.getState(sessionId)?.permissionWaitKind).toBe('approval');
+    });
+    expect(states).toContain('idle/permission:permission');
+    expect(states.at(-1)).toBe('idle:idle');
+  });
+});
+
+describe('buildKiloCommand on this computer', () => {
+  it('opens a Plan column in the plan agent with the model and the prompt', () => {
+    expect(buildKiloCommand(spawnOptions({ permissionMode: 'plan', model: 'stub/stub-model', prompt: 'look around' }), MEASURED))
+      .toBe("/usr/local/bin/kilo --agent plan --model stub/stub-model --prompt 'look around'");
+  });
+
+  it('opens Code for acceptEdits and names no agent for the default mode', () => {
+    expect(buildKiloCommand(spawnOptions(), MEASURED)).toBe('/usr/local/bin/kilo --agent code');
+    expect(buildKiloCommand(spawnOptions({ permissionMode: 'default' }), MEASURED)).toBe('/usr/local/bin/kilo');
+  });
+
+  it('adds --auto for Code (Auto-approve) on the measured release, on a resume too, and not on an older or unknown one', () => {
+    expect(buildKiloCommand(spawnOptions({ permissionMode: 'bypassPermissions' }), MEASURED)).toBe('/usr/local/bin/kilo --auto --agent code');
+    expect(buildKiloCommand(spawnOptions({ permissionMode: 'bypassPermissions', resume: true, sessionId: 'ses_abc' }), MEASURED))
+      .toBe('/usr/local/bin/kilo --auto --session ses_abc');
+    expect(buildKiloCommand(spawnOptions({ permissionMode: 'bypassPermissions' }), '7.8.39')).toBe('/usr/local/bin/kilo --agent code');
+    expect(buildKiloCommand(spawnOptions({ permissionMode: 'bypassPermissions' }), null)).toBe('/usr/local/bin/kilo --agent code');
+  });
+
+  it('resumes by id with no agent and no prompt, since the message is typed in after', () => {
+    expect(buildKiloCommand(spawnOptions({ permissionMode: 'plan', resume: true, sessionId: 'ses_abc', prompt: 'next' }), MEASURED))
+      .toBe('/usr/local/bin/kilo --session ses_abc');
+  });
+
+  it('compares versions by number, not text', () => {
+    expect(kiloSupportsAutoApprove('7.10.0')).toBe(true);
+    expect(kiloSupportsAutoApprove('8.0.0')).toBe(true);
+    expect(kiloSupportsAutoApprove('7.8.4')).toBe(false);
+  });
+});
+
+describe('buildKiloEnv on this computer', () => {
+  it('keeps the TUI off a running daemon and names the packaged plugin and Kangentic\'s server inline', () => {
+    const env = buildKiloEnv(spawnOptions({
+      eventsOutputPath: '/work/project/.kangentic/sessions/s1/events.jsonl',
+      mcpServerEnabled: true,
+      mcpServerUrl: 'http://127.0.0.1:9000/mcp',
+      mcpServerToken: 'token-1',
+    }));
+    expect(env?.KILO_NO_DAEMON).toBe('1');
+    const config = JSON.parse(env?.KILO_CONFIG_CONTENT ?? '{}') as {
+      plugin?: string[];
+      mcp?: { kangentic?: { url?: string } };
+      agent?: Record<string, { permission: Record<string, string> }>;
+    };
+    const script = packagedPluginScript(false);
+    expect(script).toBeTruthy();
+    expect(config.plugin).toEqual([activityPluginUrl(script as string, null)]);
+    expect(config.mcp?.kangentic?.url).toBe('http://127.0.0.1:9000/mcp');
+    expect(config.agent?.plan.permission).toEqual({ 'kangentic_*': 'allow' });
+    expect(config.agent?.ask.permission).toEqual({ 'kangentic_*': 'allow' });
+    expect(config.agent?.code).toBeUndefined();
+  });
+
+  it('carries no inline config when there is nothing to add', () => {
+    expect(buildKiloEnv(spawnOptions())).toEqual({ KILO_NO_DAEMON: '1' });
+  });
+});
+
+describe('remote mode', () => {
+  it('attaches to the server-made session in the server folder, with the password only in the env', () => {
+    const options = spawnOptions({ executionTarget: remoteTarget, sessionId: 'ses_remote', prompt: 'do it', permissionMode: 'plan' });
+    const command = buildKiloCommand(options, MEASURED);
+    expect(command).toBe('/usr/local/bin/kilo attach http://10.0.0.5:4096 --dir /srv/project --session ses_remote');
+    expect(command).not.toContain('server-secret');
+    expect(buildKiloEnv(options)).toEqual({ KILO_SERVER_PASSWORD: 'server-secret' });
+  });
+
+  it('passes a username other than the server default with -u', () => {
+    const target: ResolvedExecutionTarget = { ...remoteTarget, auth: { kind: 'basic', username: 'ops', password: 'pw' } };
+    expect(buildKiloCommand(spawnOptions({ executionTarget: target, sessionId: 'ses_remote' }), MEASURED))
+      .toBe('/usr/local/bin/kilo attach http://10.0.0.5:4096 --dir /srv/project -u ops --session ses_remote');
+  });
+
+  it('refuses a fresh remote launch the server made no session for, as the user\'s to fix', () => {
+    const build = (): string => buildKiloCommand(spawnOptions({ executionTarget: remoteTarget }), MEASURED, 'The folder /srv/project was not found on the Kilo CLI server.');
+    expect(build).toThrow(UserConfigurationError);
+    expect(build).toThrow('The folder /srv/project was not found on the Kilo CLI server.');
+    expect(() => buildKiloCommand(spawnOptions({ executionTarget: remoteTarget }), MEASURED)).toThrow(KILO_REMOTE_SESSION_NOT_CREATED);
+  });
+
+  it('fills in the server default username for a request', () => {
+    const target = kiloServerTarget(remoteTarget);
+    expect(target.auth).toEqual({ kind: 'basic', username: 'kilo', password: 'server-secret' });
+  });
+});
+
+describe('createKiloServerSession', () => {
+  interface Call { url: string; method: string; authorization: string | undefined; body: string | undefined }
+
+  function fakeServer(answers: Record<string, { status: number; body?: unknown }>): { fetch: typeof fetch; calls: Call[] } {
+    const calls: Call[] = [];
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      calls.push({ url, method: init?.method ?? 'GET', authorization: headers.Authorization, body: init?.body as string | undefined });
+      const route = Object.keys(answers).find((key) => new URL(url).pathname.endsWith(key));
+      const answer = route ? answers[route] : { status: 404 };
+      return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), { status: answer.status });
+    }) as typeof fetch;
+    return { fetch: fetchImpl, calls };
+  }
+
+  it('checks the folder, makes the session there, and starts its first turn in the column\'s agent with no model', async () => {
+    const server = fakeServer({ '/file': { status: 200, body: [] }, '/session': { status: 200, body: { id: 'ses_new' } }, '/prompt_async': { status: 204 } });
+    const created = await createKiloServerSession(remoteTarget, { permissionMode: 'plan', prompt: 'Plan the work' }, server.fetch);
+    expect(created).toEqual({ sessionId: 'ses_new', failure: null });
+    expect(server.calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual([
+      'GET /file', 'POST /session', 'POST /session/ses_new/prompt_async',
+    ]);
+    for (const call of server.calls) {
+      expect(new URL(call.url).searchParams.get('directory')).toBe('/srv/project');
+      expect(call.authorization).toBe(`Basic ${Buffer.from('kilo:server-secret').toString('base64')}`);
+    }
+    expect(JSON.parse(server.calls[2].body ?? '{}')).toEqual({ agent: 'plan', parts: [{ type: 'text', text: 'Plan the work' }] });
+  });
+
+  it('makes no turn when the launch has no prompt', async () => {
+    const server = fakeServer({ '/file': { status: 200, body: [] }, '/session': { status: 200, body: { id: 'ses_new' } } });
+    expect(await createKiloServerSession(remoteTarget, { permissionMode: 'acceptEdits', prompt: undefined }, server.fetch))
+      .toEqual({ sessionId: 'ses_new', failure: null });
+    expect(server.calls).toHaveLength(2);
+  });
+
+  it('names a folder the server does not have, and makes no session in it', async () => {
+    const server = fakeServer({ '/file': { status: 500 } });
+    const created = await createKiloServerSession(remoteTarget, { permissionMode: 'plan', prompt: 'x' }, server.fetch);
+    expect(created.sessionId).toBeNull();
+    expect(created.failure).toContain('/srv/project');
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it('says a refused password apart from a missing folder', async () => {
+    const server = fakeServer({ '/file': { status: 401 } });
+    const created = await createKiloServerSession(remoteTarget, undefined, server.fetch);
+    expect(created.failure).toMatch(/username or password/);
+  });
+
+  it('answers an unreachable server with a reason, never a throw', async () => {
+    const failing = (async () => { throw new TypeError('fetch failed'); }) as typeof fetch;
+    const created = await createKiloServerSession(remoteTarget, undefined, failing);
+    expect(created).toEqual({ sessionId: null, failure: 'The Kilo CLI server could not be reached. Check its URL with Test connection.' });
+  });
+
+  it('Test connection asks health as the server default user', async () => {
+    const server = fakeServer({ '/global/health': { status: 200, body: { healthy: true, version: '7.8.40' } } });
+    expect(await probeKiloServer({ url: remoteTarget.url, auth: remoteTarget.auth }, server.fetch)).toEqual({ reachable: true, version: '7.8.40' });
+    expect(server.calls[0].authorization).toBe(`Basic ${Buffer.from('kilo:server-secret').toString('base64')}`);
+  });
+});
+
+describe('KiloAdapter remote session lifecycle', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('a local spawn is not asked for an id', async () => {
+    expect(await new KiloAdapter().createSessionId('/bin/kilo', '/work/project')).toEqual({ agentSessionId: null, outcome: 'not_asked' });
+  });
+
+  it('a failed server session refuses the launch with the server\'s reason', async () => {
+    vi.stubGlobal('fetch', (async () => new Response(null, { status: 500 })) as typeof fetch);
+    const adapter = new KiloAdapter();
+    const creation = await adapter.createSessionId('/bin/kilo', '/work/project', null, remoteTarget, { permissionMode: 'plan', prompt: 'x' });
+    expect(creation).toEqual({ agentSessionId: null, outcome: 'failed' });
+    expect(() => adapter.buildCommand(spawnOptions({ cwd: '/work/project', executionTarget: remoteTarget })))
+      .toThrow('The folder /srv/project was not found on the Kilo CLI server.');
+  });
+});
+
+describe('paths and the session database', () => {
+  let dataHome: string;
+  const savedXdg = process.env.XDG_DATA_HOME;
+  const savedKiloDb = process.env.KILO_DB;
+
+  beforeEach(() => {
+    dataHome = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-kilo-data-'));
+    process.env.XDG_DATA_HOME = dataHome;
+    delete process.env.KILO_DB;
+  });
+  afterEach(() => {
+    if (savedXdg === undefined) delete process.env.XDG_DATA_HOME; else process.env.XDG_DATA_HOME = savedXdg;
+    if (savedKiloDb === undefined) delete process.env.KILO_DB; else process.env.KILO_DB = savedKiloDb;
+    fs.rmSync(dataHome, { recursive: true, force: true });
+  });
+
+  it('keeps Kilo\'s data under <data>/kilo, and honours KILO_DB absolute or relative', () => {
+    expect(kiloDataDirectory()).toBe(path.join(dataHome, 'kilo'));
+    expect(kiloDbPath()).toBe(path.join(dataHome, 'kilo', 'kilo.db'));
+    expect(kiloAuthPath()).toBe(path.join(dataHome, 'kilo', 'auth.json'));
+    process.env.KILO_DB = 'other.db';
+    expect(kiloDbPath()).toBe(path.join(dataHome, 'kilo', 'other.db'));
+    const absolute = path.join(dataHome, 'elsewhere', 'k.db');
+    process.env.KILO_DB = absolute;
+    expect(kiloDbPath()).toBe(absolute);
+  });
+
+  it('reads auth as signed in for a provider key, and unknown otherwise since the gateway runs signed out', async () => {
+    const adapter = new KiloAdapter();
+    expect(await adapter.probeAuth('/bin/kilo')).toBeNull();
+    fs.mkdirSync(path.join(dataHome, 'kilo'), { recursive: true });
+    fs.writeFileSync(kiloAuthPath(), '{}');
+    expect(await adapter.probeAuth('/bin/kilo')).toBeNull();
+    fs.writeFileSync(kiloAuthPath(), JSON.stringify({ kilo: { type: 'api', key: 'k' } }));
+    expect(await adapter.probeAuth('/bin/kilo')).toBe(true);
+  });
+
+  /** OpenCode 1's tables, which `kilo.db` keeps (measured on 7.8.40). */
+  const SCHEMA = `
+CREATE TABLE session (id text PRIMARY KEY, project_id text NOT NULL, parent_id text, slug text NOT NULL, directory text NOT NULL, title text NOT NULL, version text NOT NULL, share_url text, summary_additions integer, summary_deletions integer, summary_files integer, summary_diffs text, revert text, permission text, time_created integer NOT NULL, time_updated integer NOT NULL, time_compacting integer, time_archived integer, workspace_id text, path text, agent text, model text, cost real DEFAULT 0 NOT NULL, tokens_input integer DEFAULT 0 NOT NULL, tokens_output integer DEFAULT 0 NOT NULL, tokens_reasoning integer DEFAULT 0 NOT NULL, tokens_cache_read integer DEFAULT 0 NOT NULL, tokens_cache_write integer DEFAULT 0 NOT NULL, metadata text);
+CREATE TABLE message (id text PRIMARY KEY, session_id text NOT NULL, time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL);
+CREATE TABLE part (id text PRIMARY KEY, message_id text NOT NULL, session_id text NOT NULL, time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL);
+`;
+
+  it('captures a new session\'s id, finds it, and reads its transcript from kilo.db, not opencode.db', async () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-kilo-project-'));
+    try {
+      fs.mkdirSync(path.join(dataHome, 'kilo'), { recursive: true });
+      const DatabaseConstructor = loadBetterSqlite3();
+      if (!DatabaseConstructor) throw new Error('better-sqlite3 should load in the unit tier');
+      const database = new DatabaseConstructor(kiloDbPath());
+      database.exec(SCHEMA);
+      const created = Date.now();
+      // Kilo stores the directory with forward slashes on Windows (measured on 7.8.40).
+      database.prepare('INSERT INTO session (id, project_id, slug, directory, title, version, time_created, time_updated, agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run('ses_kilo00000000000000000001', 'proj', 'slug', project.replace(/\\/g, '/'), 'Title', '7.8.40', created, created, 'plan');
+      database.prepare('INSERT INTO message VALUES (?, ?, ?, ?, ?)')
+        .run('msg_user', 'ses_kilo00000000000000000001', created, created, JSON.stringify({ role: 'user', time: { created } }));
+      database.prepare('INSERT INTO part VALUES (?, ?, ?, ?, ?, ?)')
+        .run('prt_user', 'msg_user', 'ses_kilo00000000000000000001', created, created, JSON.stringify({ type: 'text', text: 'hello kilo' }));
+      database.close();
+
+      const adapter = new KiloAdapter();
+      const captured = await adapter.runtime.sessionId?.fromFilesystem?.({ spawnedAt: new Date(created - 1000), cwd: project });
+      expect(captured).toBe('ses_kilo00000000000000000001');
+      expect(await adapter.locateSessionHistoryFile('ses_kilo00000000000000000001', project)).toBe(kiloDbPath());
+      const transcript = await adapter.parseTranscript('ses_kilo00000000000000000001', project);
+      expect(transcript.sourcePath).toBe(kiloDbPath());
+      expect(JSON.stringify(transcript.entries)).toContain('hello kilo');
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the answer run', () => {
+  it('runs the read-only Plan agent with JSON events and no external plugins', () => {
+    expect(kiloAnswerArgs('stub/stub-model')).toEqual(['run', '--agent', 'plan', '--format', 'json', '--pure', '--model', 'stub/stub-model']);
+    expect(kiloAnswerArgs(null)).toEqual(['run', '--agent', 'plan', '--format', 'json', '--pure']);
+  });
+
+  it('lets the Plan agent call Kangentic\'s search without asking', () => {
+    const env = kiloAnswerEnv({ kind: 'http', url: 'http://127.0.0.1:9000/mcp', token: 't' });
+    expect(env.KILO_NO_DAEMON).toBe('1');
+    const config = JSON.parse(env.KILO_CONFIG_CONTENT) as { agent: { plan: { permission: Record<string, string> } } };
+    expect(config.agent.plan.permission).toEqual({ 'kangentic_*': 'allow' });
+    expect(kiloAnswerEnv(null)).toEqual({ KILO_NO_DAEMON: '1' });
+  });
+});

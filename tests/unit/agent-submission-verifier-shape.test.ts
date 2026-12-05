@@ -123,6 +123,12 @@ const ADAPTER_CLASSES = [
     verifiesSlashSubmission: true, requiresAgentSessionId: true,
     reason: 'the adapter reads its hooks and its session database (user turns are `messages` rows), built from Goose docs and source without a live Goose, so a verifier needs the flush-on-submit measurement first; this null is "not measured yet", not "nothing to verify against"',
   },
+  {
+    name: 'kilo', importPath: '../../src/main/agent/adapters/kilo/kilo-adapter', className: 'KiloAdapter',
+    commandInjection: 'null', escalates: false,
+    verifiesSlashSubmission: false, requiresAgentSessionId: true,
+    reason: 'Kilo keeps OpenCode 1\'s session database, but its flush-on-submit timing was not measured on 7.8.40, so no verifier yet; slash input runs in the TUI and is never stored, as in OpenCode',
+  },
 ] as const;
 
 function reasonFor(name: string): string {
