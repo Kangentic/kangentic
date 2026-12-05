@@ -269,4 +269,77 @@ describe('AgentDetector detects again once the CLI it found changed on disk', ()
     expect(fromFirst.version).toBe('1.2.4');
     expect(fromSecond.version).toBe('1.2.4');
   });
+
+  /** An execVersion answer the test releases itself, so a detection can be held mid-probe. */
+  function holdNextProbe(): (stdout: string) => void {
+    let release: (stdout: string) => void = () => {};
+    vi.mocked(execVersion).mockImplementationOnce(
+      () => new Promise((resolve) => { release = (stdout) => resolve({ stdout, stderr: '' }); }),
+    );
+    return (stdout) => release(stdout);
+  }
+
+  it('shares one re-detection between concurrent callers of a replaced CLI, and tells the listener once', async () => {
+    const detector = makeDetector();
+    const replaced = vi.fn();
+    detector.onCliReplaced(replaced);
+    await detector.detect(cliPath);
+    fs.writeFileSync(cliPath, '#!/bin/sh\necho 1.2.4 from the update\n', { mode: 0o755 });
+    const releaseProbe = holdNextProbe();
+
+    const firstCaller = detector.detect(cliPath);
+    await vi.waitFor(() => expect(execVersion).toHaveBeenCalledTimes(2));
+    const secondCaller = detector.detect(cliPath);
+    releaseProbe('1.2.4');
+
+    expect(await firstCaller).toEqual({ found: true, path: cliPath, version: '1.2.4' });
+    expect(await secondCaller).toEqual({ found: true, path: cliPath, version: '1.2.4' });
+    expect(execVersion).toHaveBeenCalledTimes(2);
+    expect(replaced).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps nothing from a re-detection that invalidateCache overtook, and never lets it clear a newer detection', async () => {
+    const detector = makeDetector();
+    await detector.detect(cliPath);
+    fs.writeFileSync(cliPath, '#!/bin/sh\necho 1.2.4 from the update\n', { mode: 0o755 });
+    const releaseReplacement = holdNextProbe();
+
+    const replacement = detector.detect(cliPath);
+    await vi.waitFor(() => expect(execVersion).toHaveBeenCalledTimes(2));
+    detector.invalidateCache();
+    const releaseNewer = holdNextProbe();
+    const newer = detector.detect(cliPath);
+    await vi.waitFor(() => expect(execVersion).toHaveBeenCalledTimes(3));
+
+    // The overtaken re-detection answers its own caller and caches nothing.
+    releaseReplacement('1.2.4');
+    expect(await replacement).toEqual({ found: true, path: cliPath, version: '1.2.4' });
+    expect(detector.getCachedVersion()).toBeNull();
+    // Its finish must not drop the newer detection from the running set: a caller now joins it.
+    const joiner = detector.detect(cliPath);
+    expect(execVersion).toHaveBeenCalledTimes(3);
+
+    releaseNewer('1.2.5');
+    expect((await newer).version).toBe('1.2.5');
+    expect((await joiner).version).toBe('1.2.5');
+    expect(detector.getCachedVersion()).toBe('1.2.5');
+  });
+
+  it('keeps nothing when invalidateCache lands during the only re-detection, and probes again next time', async () => {
+    const detector = makeDetector();
+    await detector.detect(cliPath);
+    fs.writeFileSync(cliPath, '#!/bin/sh\necho 1.2.4 from the update\n', { mode: 0o755 });
+    const releaseReplacement = holdNextProbe();
+
+    const replacement = detector.detect(cliPath);
+    await vi.waitFor(() => expect(execVersion).toHaveBeenCalledTimes(2));
+    detector.invalidateCache();
+    releaseReplacement('1.2.4');
+    expect((await replacement).version).toBe('1.2.4');
+    expect(detector.getCachedVersion()).toBeNull();
+
+    vi.mocked(execVersion).mockResolvedValue({ stdout: '1.2.4', stderr: '' });
+    expect((await detector.detect(cliPath)).version).toBe('1.2.4');
+    expect(execVersion).toHaveBeenCalledTimes(3);
+  });
 });
