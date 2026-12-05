@@ -15,8 +15,10 @@ import type { SessionRepository } from '../../src/main/db/repositories/session-r
 import type { Swimlane } from '../../src/shared/types';
 
 // Adapters whose resume was measured to honor the stated permission mode.
-// Add a name here only after probing that agent's resume.
-const PROBED_STATED_MODE_WINS = ['claude'];
+// Add a name here only after probing that agent's resume. Kilo: 7.8.40 on
+// Windows, `--session` with `--agent plan` and `--agent code` each way, read
+// back from each message's agent in kilo.db.
+const PROBED_STATED_MODE_WINS = ['claude', 'kilo'];
 
 function autoLane(): Swimlane {
   return {

@@ -979,9 +979,12 @@ export class SessionTelemetry {
       // An agent with no status channel to carry the move: the hook itself
       // switches the session's id. Only a change of a known id: the first
       // SessionStart seeds it (`captureHookSessionIds`), and a resume or a
-      // compaction names the same id again.
+      // compaction names the same id again. A resume that writes no
+      // SessionStart of its own (Kilo's `--session`) is measured against the id
+      // it was spawned with.
       if (runtime?.sessionId?.followsSessionStartMoves) {
-        if (currentId !== undefined && currentId !== sessionStart.agentSessionId) {
+        const knownId = currentId ?? this.callbacks.agentSessionIdOf?.(sessionId) ?? undefined;
+        if (knownId !== undefined && knownId !== sessionStart.agentSessionId) {
           this.recordReportedId(sessionId, sessionStart.agentSessionId);
           this.callbacks.onAgentSessionId?.(sessionId, sessionStart.agentSessionId, { source: 'hook', conversationMoved: true });
         }

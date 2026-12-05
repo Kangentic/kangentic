@@ -15,5 +15,37 @@
     { "ts": 1796495724007, "type": "idle", "detail": "permission", "waitKind": "approval" },
     { "ts": 1796495744171, "type": "notification", "detail": "permission.replied" },
     { "ts": 1796495745199, "type": "idle" }
+  ],
+  "_README_planFollowup": "planFollowupContinue, planFollowupNewSession and planFollowupKeepRefining: `--agent plan --prompt`, the stub model calling Kilo's plan_exit tool on a saved plan file, then Kilo's \"Ready to implement?\" question (questionKey plan.followup.question) answered with each of its three options by arrow keys and Enter in the TUI. The plugin wrote the question's key on the wait and the chosen option's labelKey on the reply. \"Continue here\" ran \"Implement the plan above.\" as the Code agent in the same session (kilo.db), which raises no chat.message, so no prompt line. \"Start new session\" made a new Code session, whose session_start is the second one. Prompt lines carry the agent the message went to. tests/unit/kilo-adapter.test.ts replays them through the adapter's event parser into the activity engine and its plan approval gate.",
+  "planFollowupContinue": [
+    { "ts": 1796504313147, "type": "session_start", "hookContext": "{\"sessionID\":\"ses_db7ffa2caffeTW9RkcS5F068DS\"}" },
+    { "ts": 1796504313180, "type": "prompt", "agent": "plan" },
+    { "ts": 1796504313749, "type": "tool_start", "tool": "plan_exit", "toolId": "call_probe_1", "detail": "plans/probe-plan.md" },
+    { "ts": 1796504313753, "type": "tool_end", "tool": "plan_exit", "toolId": "call_probe_1" },
+    { "ts": 1796504313852, "type": "idle", "detail": "permission", "waitKind": "question", "questionKey": "plan.followup.question" },
+    { "ts": 1796504316452, "type": "notification", "detail": "question.replied", "questionKey": "plan.followup.question", "answerKey": "plan.followup.answer.continue" },
+    { "ts": 1796504316524, "type": "idle" }
+  ],
+  "planFollowupNewSession": [
+    { "ts": 1796504330444, "type": "session_start", "hookContext": "{\"sessionID\":\"ses_db7ff5f38ffesp2F2Lw6ytkhAm\"}" },
+    { "ts": 1796504330469, "type": "prompt", "agent": "plan" },
+    { "ts": 1796504330902, "type": "tool_start", "tool": "plan_exit", "toolId": "call_probe_1", "detail": "plans/probe-plan.md" },
+    { "ts": 1796504330906, "type": "tool_end", "tool": "plan_exit", "toolId": "call_probe_1" },
+    { "ts": 1796504331009, "type": "idle", "detail": "permission", "waitKind": "question", "questionKey": "plan.followup.question" },
+    { "ts": 1796504333048, "type": "notification", "detail": "question.replied", "questionKey": "plan.followup.question", "answerKey": "plan.followup.answer.newSession" },
+    { "ts": 1796504333056, "type": "session_start", "hookContext": "{\"sessionID\":\"ses_db7ff5500ffexjntOzj6QiKPuv\"}" },
+    { "ts": 1796504333074, "type": "idle" },
+    { "ts": 1796504333139, "type": "tool_start", "tool": "bash", "toolId": "call_probe_1", "detail": "echo probe-tool-output" },
+    { "ts": 1796504333570, "type": "tool_end", "tool": "bash", "toolId": "call_probe_1" },
+    { "ts": 1796504333631, "type": "idle" }
+  ],
+  "planFollowupKeepRefining": [
+    { "ts": 1796504348162, "type": "session_start", "hookContext": "{\"sessionID\":\"ses_db7ff1a03ffek4JDjb2gC1WsHN\"}" },
+    { "ts": 1796504348213, "type": "prompt", "agent": "plan" },
+    { "ts": 1796504348593, "type": "tool_start", "tool": "plan_exit", "toolId": "call_probe_1", "detail": "plans/probe-plan.md" },
+    { "ts": 1796504348599, "type": "tool_end", "tool": "plan_exit", "toolId": "call_probe_1" },
+    { "ts": 1796504348678, "type": "idle", "detail": "permission", "waitKind": "question", "questionKey": "plan.followup.question" },
+    { "ts": 1796504351746, "type": "notification", "detail": "question.replied", "questionKey": "plan.followup.question", "answerKey": "plan.followup.answer.keepRefining" },
+    { "ts": 1796504351800, "type": "idle" }
   ]
 }

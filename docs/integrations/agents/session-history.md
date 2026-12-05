@@ -584,7 +584,7 @@ follows every status id change, as before.
    strictly **one-shot** (multi-shot output capture would reintroduce the OpenCode
    stale-flag-echo poisoning bug), and any capture closes them, so only the status file may
    later revise the id. The one exception is an adapter with no status id that declares
-   `runtime.sessionId.followsSessionStartMoves` (Qwen): there a SessionStart that moves the
+   `runtime.sessionId.followsSessionStartMoves` (Qwen, Kilo CLI): there a SessionStart that moves the
    conversation to a different id switches it directly, through the same `recoverStaleSessionId`
    chain, and the session manager re-points the history tail at the new conversation's file. Qwen
    writes a cleared conversation's chat only at its next prompt, so that attach keeps locating for

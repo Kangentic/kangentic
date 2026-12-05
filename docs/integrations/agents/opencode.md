@@ -125,6 +125,8 @@ A copy is byte-compare idempotent, and its removal verifies a sentinel comment o
 
 The plugin also reports the waits on the user (GitHub #452), from its `event` hook, which OpenCode calls with every event for its directory and no type filter (`packages/opencode/src/plugin/index.ts` in 1.18.31). `question.asked` writes the permission `idle` tagged `waitKind: 'question'`, and `permission.asked` the same tagged `'approval'` (type strings from OpenCode's `packages/schema/src/v1/question.ts` and `v1/permission.ts`). OpenCode publishes both from inside the tool's own execution: it triggers `tool.execute.before`, runs the tool, whose `ask` publishes the request, then triggers `tool.execute.after`, also after a throw. So the wait lands after the tool's `tool_start` and the tool's `tool_end` ends it. The answers (`question.replied`, `question.rejected`, `permission.replied`) are logged as notifications only; a rejection ends the tool or the turn, whose next `tool_start` or `session.idle` clears the wait. OpenCode 2 does not run this plugin; its own reports the same waits (see OpenCode 2 above).
 
+A question that carries a `questionKey` (Kilo CLI's do; OpenCode's own do not) gets that key on its wait line, and its reply gets the key and `answerKey`, the `labelKey` of the option the first answer named. A reply carries only the request id and the answer labels, which Kilo translates, so the plugin remembers the keys from the ask by request id. A question with no key writes the lines above unchanged. The plugin reads no meaning into either key; the [Kilo CLI](kilo-cli.md) adapter does.
+
 A copied plugin is hidden from git via the shared `.git/info/exclude` mechanism (`src/main/agent/shared/git-exclude.ts`, see [Antigravity](antigravity.md)), as `.opencode/plugins/kangentic-activity/` for OpenCode 2. The entry is seeded only once the file actually exists at the destination, so a failed copy never leaves an entry pointing at a missing file. Earlier releases appended an entry to the project's tracked `.gitignore` instead, which dirtied the user's checkout. A line those releases appended is left in place.
 
 ### Subagents, prompts and compaction (OpenCode 1)
@@ -134,7 +136,7 @@ OpenCode's `task` tool runs a subagent in a child session whose `Session.parentI
 - A child's `session.created` writes `subagent_start` with `subagentId` set to the child's session id, and its `session.idle` or `session.error` writes `subagent_stop`. A child the `task` tool continues raises no second `session.created`, so its `session.status` of `busy` starts it again.
 - The root's `session.idle` first stops every subagent still open, then writes `idle`.
 - `tool.execute.before` and `tool.execute.after` add `toolId` from their `callID`, and `subagentId` for a call a child makes.
-- `chat.message` (the user's message reaching the root) writes `prompt`.
+- `chat.message` (the user's message reaching the root) writes `prompt`, with `agent` set to the primary agent the message went to (`build`, `plan`, Kilo's `code`). The OpenCode adapter passes it through unread; the Kilo CLI adapter reads plan mode from it.
 - `experimental.session.compacting`, which OpenCode calls before it compacts a session, writes `compact`.
 
 Question and permission waits are written whichever session asked, since a subagent's wait is on the user too.

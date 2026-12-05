@@ -26,6 +26,7 @@ import { runCliPrintAnswer, forwardStreamLines, ANSWER_STREAM_OUTPUT_BUDGET } fr
 import { interpolateTemplate } from '../../shared/template-utils';
 import { kangenticMcpServer, startRunMcpRelay, type KangenticMcpServer } from '../../shared/kangentic-mcp-server';
 import { KILO_MEASURED_VERSION } from './version';
+import { parseKiloEvent, parseKiloSessionStart } from './event-parser';
 import type { CliPlace } from '../../shared/cli-target';
 import type {
   AgentAdapter,
@@ -46,7 +47,6 @@ import type {
   AgentPermissionEntry,
   PermissionMode,
   AdapterRuntimeStrategy,
-  SessionEvent,
   SubmissionContextType,
   SubmissionVerifier,
   AgentCapabilities,
@@ -146,6 +146,19 @@ export class KiloAdapter implements AgentAdapter {
     { mode: 'bypassPermissions', label: 'Code (Auto-approve)' },
   ];
   readonly defaultPermission: PermissionMode = 'acceptEdits';
+  // Probed on 7.8.40 (Windows, interactive `--session` in a PTY, the session
+  // row's and each message's `agent` in kilo.db): a resume with no `--agent`
+  // ran its next turn in the agent the session last used (a Plan session
+  // stayed Plan), so a resume in the column the session was paused in may
+  // leave the flag off (`keepsSessionPermissionMode`).
+  readonly restoresPermissionModeOnResume = true;
+  // The same probe: a Plan session resumed with `--agent code` ran its next
+  // turn as Code, and a Code session resumed with `--agent plan` ran as Plan,
+  // Kilo noting "The active agent has changed" to the model. The session
+  // reports plan mode on each prompt (`parseKiloEvent`), so a move across the
+  // plan boundary restarts it in the destination's agent. A `default` column
+  // names no agent and is never judged (`resolvePlanBoundary`).
+  readonly statedPermissionModeWinsOnResume = true;
   // The TUI's paste handling is OpenCode 1's, which attaches a pasted png,
   // jpg or gif path as an image.
   readonly pastedImageNativeExtensions = ['png', 'jpg', 'jpeg', 'gif'];
@@ -281,24 +294,25 @@ export class KiloAdapter implements AgentAdapter {
   /**
    * Activity from the plugin's events (`hooks_and_pty`), the session id from
    * its `session.created` and else from `kilo.db`. Kilo prints no labelled id
-   * at launch, only `kilo -s <id>` on exit, so no output scan is kept.
+   * at launch, only `kilo -s <id>` on exit, so no output scan is kept. Plan
+   * mode and the plan's approval are read off the plugin's lines by
+   * `parseKiloEvent`, and a move to a new session by `parseKiloSessionStart`.
    */
   readonly runtime: AdapterRuntimeStrategy = {
     reportsTurnEnd: true,
     activity: ActivityDetection.hooksAndPty(),
     statusFile: {
       parseStatus: parseOpenCodeStatus,
-      parseEvent: (line: string): SessionEvent | null => {
-        try {
-          return JSON.parse(line) as SessionEvent;
-        } catch {
-          // report-ok: a line cut short mid-write is skipped; the plugin writes the next one whole.
-          return null;
-        }
-      },
+      parseEvent: parseKiloEvent,
+      parseSessionStart: parseKiloSessionStart,
       isFullRewrite: true,
     },
     sessionId: {
+      // The plugin writes a `session_start` for every root session the TUI
+      // creates, and Kilo writes no status file that names one, so a later
+      // one (the plan follow-up's "Start new session", `/new`) switches the
+      // session's id (`statusFile.parseSessionStart`).
+      followsSessionStartMoves: true,
       fromHook(hookContext: string): string | null {
         try {
           const context = JSON.parse(hookContext) as { sessionID?: unknown; session_id?: unknown };

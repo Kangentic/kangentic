@@ -6,6 +6,7 @@ tags: [agents, adapter, kilo]
 sources:
   - resource: src/main/agent/adapters/kilo/kilo-adapter.ts
   - resource: src/main/agent/adapters/kilo/command-builder.ts
+  - resource: src/main/agent/adapters/kilo/event-parser.ts
   - resource: src/main/agent/adapters/kilo/remote-client.ts
   - resource: src/main/agent/adapters/kilo/detector.ts
   - resource: src/main/agent/adapters/kilo/paths.ts
@@ -28,11 +29,12 @@ Everything below was measured on Kilo CLI 7.8.40 on Windows 11 in a ConPTY, agai
 
 ```
 kilo [--auto] [--agent plan|code] [--model <provider/model>] [--prompt <text>]
-kilo [--auto] --session <id>
+kilo [--auto] --session <id> [--agent plan|code] [--model <provider/model>]
 ```
 
 - The positional argument is a folder, as in OpenCode, so the prompt rides `--prompt`.
 - A resume opens `--session <id>` with no prompt. The message is typed in once the TUI is up (`resumePromptDelivery: 'typed'`): a line typed 2.5 s after the alternate screen gave a `prompt` event then `idle`.
+- A resume states the column's agent and model, as a fresh spawn does (see Permission Modes for why).
 - `--model` takes the id whole. Gateway ids carry more than one slash (`kilo/aion-labs/aion-2.0`).
 - Every local spawn sets `KILO_NO_DAEMON=1`. With a `kilo daemon` running, plain `kilo` joins the daemon instead of starting its own server, and the daemon never reads the spawn's `KILO_CONFIG_CONTENT`, so the activity plugin did not load (zero events). With the variable set, it did.
 - `KILO_CONFIG_CONTENT` carries the activity plugin, the `kangentic` MCP entry, and the allow rule below.
@@ -46,11 +48,29 @@ kilo [--auto] --session <id>
 | `acceptEdits` | Code | `--agent code` (the default mode) |
 | `bypassPermissions` | Code (Auto-approve) | `--agent code --auto` |
 
-Kilo's `code` agent is OpenCode's `build` renamed. `--auto` is added on 7.8.40 or later (`kiloSupportsAutoApprove`), on a resume too, and dropped for an unknown or older version.
+Kilo's `code` agent is OpenCode's `build` renamed. `--auto` is added on 7.8.40 or later (`kiloSupportsAutoApprove`), on a resume too, and dropped for an unknown or older version. A shared column's Claude-shaped modes (`auto`, `dontAsk`) open Code.
+
+On a resume, measured by reading each message's `agent` back from `kilo.db`:
+
+- With no `--agent`, the next turn ran in the agent the session last used, so a Plan session stayed Plan. The adapter declares `restoresPermissionModeOnResume`: a resume in the column the session was paused in names no agent (`keepSessionPermissionMode`), so an agent the user picked with Tab survives a pause.
+- With `--agent code` a Plan session's next turn ran as Code, and with `--agent plan` a Code session's ran as Plan. Kilo told the model "The active agent has changed". `--model` took effect the same way. The adapter declares `statedPermissionModeWinsOnResume`, and every other resume states the column's agent and model.
+- Each prompt reports plan mode (`planMode`, the agent the message went to is `plan`), so a live session moved across the plan boundary restarts in the destination's agent, as Claude's does. Every mode but `default` names an agent, because a resume that names none would restore Plan and the next move would restart again.
 
 ## Activity Plugin
 
-Kilo loads OpenCode 1 plugins, so the adapter names the same packaged `plugins/opencode/kangentic-activity.mjs` by its file URL in `KILO_CONFIG_CONTENT.plugin`. The plugin's load marker read major 1. It wrote `session_start` (with `{"sessionID":"ses_..."}` in `hookContext`), `prompt`, `tool_start` and `tool_end`, `idle`, and a permission wait as `idle` with `detail: permission` and `waitKind: approval`, plus `status.json` with the model and token totals. No plugin change was needed, and there is no new `EXTERNAL_SCRIPTS` entry.
+Kilo loads OpenCode 1 plugins, so the adapter names the same packaged `plugins/opencode/kangentic-activity.mjs` by its file URL in `KILO_CONFIG_CONTENT.plugin`. The plugin's load marker read major 1. It wrote `session_start` (with `{"sessionID":"ses_..."}` in `hookContext`), `prompt`, `tool_start` and `tool_end`, `idle`, and a permission wait as `idle` with `detail: permission` and `waitKind: approval`, plus `status.json` with the model and token totals. There is no new `EXTERNAL_SCRIPTS` entry. The plugin passes on two generic facts that Kilo's parser (`parseKiloEvent`) reads: the agent each prompt went to, and a keyed question's `questionKey` and chosen `answerKey` (see [OpenCode](opencode.md)).
+
+## Plan approval
+
+Kilo's Plan agent ends a plan by calling its `plan_exit` tool, which saves the plan file and completes at once: it is not the approval. Kilo then asks "Ready to implement?" (`questionKey: plan.followup.question`, `kilocode/plan-followup.ts` at v7.8.40) with three options, and the answer is the approval. Measured on 7.8.40, answering each option in the TUI:
+
+| Answer | What Kilo does | Kangentic |
+|---|---|---|
+| Continue here | Switches the session to Code and sends "Implement the plan above." in it | An approved plan: the plan exit (`AgentTool.ExitPlanMode` on a ToolEnd) moves the card to the column's plan exit target and stamps the turn's restart as `plan-approval` |
+| Start new session | Opens a new Code session with the plan and moves the TUI there | The same approval, and the session's id follows the new session (below) |
+| Keep refining | Stays in Plan | Nothing; the session still reports plan mode |
+
+A typed answer stays in Plan and approves nothing too. The question waits as a plan approval (`waitKind: approval`), not a plain question. The plugin matches the answer by its option's `labelKey`, not its label, so a translated Kilo reads the same. Kangentic never answers the question itself: `supportsPlanAutoApproval` stays off and a column's Automatic plan approval is disabled for Kilo, since that would mean typing into the TUI's question, which was not measured. The injected "Implement the plan above." raises no `chat.message`, so the implementing turn has no `prompt` line; the approval's ToolEnd keeps it thinking until its idle.
 
 ## Kangentic MCP
 
@@ -67,6 +87,8 @@ The id is `ses_` plus 26 characters, and Kilo generates it. Three sources, in or
 - No output scan: Kilo prints no labelled id at launch. On exit it prints `kilo -s ses_...`, which is not needed.
 
 A resume emits no `session_start` until its first prompt; the id is already known from the command. `kilo.db` stores the folder with forward slashes on Windows, and `normalizeCwdForCompare` folds both forms.
+
+The plugin writes a `session_start` for every root session the TUI creates. A later one is the TUI moving to a new session: the plan follow-up's "Start new session", or the user's own `/new`. The adapter declares `statusFile.parseSessionStart` (`parseKiloSessionStart`, every such line a move) and `sessionId.followsSessionStartMoves`, so the session's id follows it and a resume reopens the session the user was in. In a resumed session the plugin's first status write (which names no id) closes the one-shot hook capture, so the move is measured against the id the session was spawned with. A switch to an existing session from Kilo's session list creates none, so it is not followed.
 
 ## Session store and transcripts
 
@@ -107,7 +129,7 @@ A project can run Kilo against a `kilo serve` server instead of on this computer
   4. `kilo attach <url> --dir <folder> [-u <user>] --session <id>`.
 
   When a step fails, the spawn stops with the reason (folder not found, username or password refused, server unreachable) as a configuration error the user can fix.
-- **Resume.** `kilo attach ... --session <id>`, with the message typed.
+- **Resume.** `kilo attach ... --session <id>`, with the message typed. `attach` takes no `--agent`, so a remote session resumes in the agent it last used, and with no plugin it reports no plan mode, so a move across the plan boundary does not restart it. The plan follow-up still shows in the attached TUI, but with no plugin Kangentic does not see the answer, so the card does not move on its own.
 - **Transcript.** `GET /session/<id>/message` through OpenCode's remote reader.
 - **What the server owns.** Providers, models and MCP tools. No activity plugin and no Kangentic MCP reach it, so activity comes from PTY output.
 

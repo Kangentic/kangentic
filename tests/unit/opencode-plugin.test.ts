@@ -256,7 +256,7 @@ describe('opencode-plugin', () => {
         return rest;
       })).toEqual([
         { type: 'session_start' },
-        { type: 'prompt' },
+        { type: 'prompt', agent: 'build' },
         { type: 'tool_start', tool: 'task', toolId: 'call_task_1' },
         { type: 'subagent_start', subagentId: 'ses_child0000000000000000aa' },
         { type: 'tool_start', tool: 'grep', toolId: 'call_grep_1', subagentId: 'ses_child0000000000000000aa' },
@@ -356,10 +356,46 @@ describe('opencode-plugin', () => {
     it('writes a prompt and a compaction for the root session only', () => {
       const tracker = createSessionTracker();
       tracker.onEvent(fixtures.event_child_session_created, FIXED_TIMESTAMP);
-      expect(tracker.onChatMessage(fixtures.chat_message_root, FIXED_TIMESTAMP)).toEqual({ ts: FIXED_TIMESTAMP, type: 'prompt' });
+      // The agent the message went to rides along, so an adapter can tell plan mode.
+      expect(tracker.onChatMessage(fixtures.chat_message_root, FIXED_TIMESTAMP)).toEqual({ ts: FIXED_TIMESTAMP, type: 'prompt', agent: 'build' });
+      expect(tracker.onChatMessage({ sessionID: 'ses_2349b5c91ffeKd6qajuUTR4clq' }, FIXED_TIMESTAMP)).toEqual({ ts: FIXED_TIMESTAMP, type: 'prompt' });
       expect(tracker.onChatMessage({ sessionID: 'ses_child0000000000000000aa' }, FIXED_TIMESTAMP)).toBeNull();
       expect(tracker.onCompacting({ sessionID: 'ses_2349b5c91ffeKd6qajuUTR4clq' }, FIXED_TIMESTAMP)).toEqual({ ts: FIXED_TIMESTAMP, type: 'compact' });
       expect(tracker.onCompacting({ sessionID: 'ses_child0000000000000000aa' }, FIXED_TIMESTAMP)).toBeNull();
+    });
+
+    it('adds a keyed question\'s keys to its wait and its reply, and nothing to an unkeyed one', () => {
+      const tracker = createSessionTracker();
+      // OpenCode's own question carries no key: its lines stay as they were.
+      expect(tracker.onEvent(fixtures.event_question_asked, FIXED_TIMESTAMP)).toEqual([
+        { ts: FIXED_TIMESTAMP, type: 'idle', detail: 'permission', waitKind: 'question' },
+      ]);
+      expect(tracker.onEvent(fixtures.event_question_replied, FIXED_TIMESTAMP)).toEqual([
+        { ts: FIXED_TIMESTAMP, type: 'notification', detail: 'question.replied' },
+      ]);
+
+      const asked = {
+        type: 'question.asked',
+        properties: {
+          id: 'que_keyed_1',
+          sessionID: 'ses_2349b5c91ffeKd6qajuUTR4clq',
+          questions: [{
+            question: 'Ready?',
+            questionKey: 'example.question',
+            options: [{ label: 'Yes', labelKey: 'example.answer.yes' }, { label: 'No', labelKey: 'example.answer.no' }],
+          }],
+        },
+      };
+      expect(tracker.onEvent(asked, FIXED_TIMESTAMP)).toEqual([
+        { ts: FIXED_TIMESTAMP, type: 'idle', detail: 'permission', waitKind: 'question', questionKey: 'example.question' },
+      ]);
+      expect(tracker.onEvent({ type: 'question.replied', properties: { requestID: 'que_keyed_1', answers: [['No']] } }, FIXED_TIMESTAMP)).toEqual([
+        { ts: FIXED_TIMESTAMP, type: 'notification', detail: 'question.replied', questionKey: 'example.question', answerKey: 'example.answer.no' },
+      ]);
+      // Answered once: a second reply to the same id is no longer keyed.
+      expect(tracker.onEvent({ type: 'question.replied', properties: { requestID: 'que_keyed_1', answers: [['No']] } }, FIXED_TIMESTAMP)).toEqual([
+        { ts: FIXED_TIMESTAMP, type: 'notification', detail: 'question.replied' },
+      ]);
     });
 
     it('pairs a tool\'s start and end by OpenCode\'s callID', () => {
