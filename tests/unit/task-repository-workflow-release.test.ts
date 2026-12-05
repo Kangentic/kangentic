@@ -4,7 +4,7 @@
  *
  * Both are for a project delete: a task released is an ordinary task again, as
  * `setWorkflowMembership(id, null)` leaves it. A release that missed one of the
- * seven workflow columns would leave a half-membership behind: a route for a
+ * eight workflow columns would leave a half-membership behind: a route for a
  * workflow nothing holds, or a canvas position on the auto layout. So each test
  * seeds a task with EVERY column set, releases, and reads the columns back with
  * a raw SELECT rather than through the repository's own row mapping.
@@ -23,6 +23,7 @@ const WORKFLOW_COLUMNS = [
   'route_start_swimlane_id',
   'route_last_swimlane_id',
   'skipped_swimlane_ids',
+  'wait_swimlane_ids',
   'canvas_x',
   'canvas_y',
 ] as const;
@@ -43,15 +44,17 @@ describe('releasing workflow members from a board (a project delete)', () => {
     const lanes = new SwimlaneRepository(database).list();
     todoLaneId = lanes.find((lane) => lane.role === 'todo')!.id;
     const [, routeStart, skipped, routeLast] = lanes;
-    // Every one of the seven columns non-null: a non-empty skipped list and a canvas position included.
+    // Every one of the eight columns non-null: a non-empty skipped list, an Asked Wait and a canvas position included.
     membershipFor = (homeProjectId) => ({
       workflow_id: `workflow-in-${homeProjectId}`,
       workflow_project_id: homeProjectId,
       route_start_swimlane_id: routeStart.id,
       route_last_swimlane_id: routeLast.id,
       skipped_swimlane_ids: [skipped.id],
+      wait_swimlane_ids: [routeLast.id],
       canvas_x: 40,
       canvas_y: 60,
+      plan_approval: null,
     });
   });
 
@@ -59,7 +62,7 @@ describe('releasing workflow members from a board (a project delete)', () => {
     database.close();
   });
 
-  /** A task in a workflow homed in `homeProjectId`, with all seven columns set. */
+  /** A task in a workflow homed in `homeProjectId`, with all eight columns set. */
   function memberOf(homeProjectId: string, title: string, options: { archived?: boolean } = {}): string {
     const task = tasks.create({ title, description: '', swimlane_id: todoLaneId });
     tasks.setWorkflowMembership(task.id, membershipFor(homeProjectId));
@@ -73,7 +76,7 @@ describe('releasing workflow members from a board (a project delete)', () => {
     return tasks.create({ title, description: '', swimlane_id: todoLaneId }).id;
   }
 
-  /** The seven workflow columns of a row, as SQLite holds them. */
+  /** The eight workflow columns of a row, as SQLite holds them. */
   function workflowColumns(taskId: string): WorkflowColumns {
     return database.prepare(`SELECT ${WORKFLOW_COLUMNS.join(', ')} FROM tasks WHERE id = ?`).get(taskId) as WorkflowColumns;
   }
@@ -84,17 +87,22 @@ describe('releasing workflow members from a board (a project delete)', () => {
     route_start_swimlane_id: null,
     route_last_swimlane_id: null,
     skipped_swimlane_ids: null,
+    wait_swimlane_ids: null,
     canvas_x: null,
     canvas_y: null,
   };
 
   /** What `membershipFor` writes, as SQLite holds it (the skipped list is JSON text). */
   function storedMembership(homeProjectId: string): WorkflowColumns {
-    const membership = membershipFor(homeProjectId);
-    return { ...membership, skipped_swimlane_ids: JSON.stringify(membership.skipped_swimlane_ids) };
+    const { plan_approval: _planApproval, ...membership } = membershipFor(homeProjectId);
+    return {
+      ...membership,
+      skipped_swimlane_ids: JSON.stringify(membership.skipped_swimlane_ids),
+      wait_swimlane_ids: JSON.stringify(membership.wait_swimlane_ids),
+    };
   }
 
-  it('seeds a member with all seven workflow columns set, so a release has something to clear in each', () => {
+  it('seeds a member with all eight workflow columns set, so a release has something to clear in each', () => {
     const taskId = memberOf('home', 'Budgets API');
 
     const columns = workflowColumns(taskId);
@@ -105,7 +113,7 @@ describe('releasing workflow members from a board (a project delete)', () => {
   });
 
   describe('releaseAllWorkflowMembers', () => {
-    it('sets all seven workflow columns to NULL on every member, whatever its home, archived ones included', () => {
+    it('sets all eight workflow columns to NULL on every member, whatever its home, archived ones included', () => {
       const inHome = memberOf('home', 'Budgets API');
       const inOther = memberOf('mobile', 'Budgets on the phone');
       const archived = memberOf('home', 'Budgets docs', { archived: true });
@@ -144,9 +152,9 @@ describe('releasing workflow members from a board (a project delete)', () => {
     });
   });
 
-  describe('a member\'s own plan approval, the eighth workflow column', () => {
+  describe('a member\'s own plan approval, the ninth workflow column', () => {
     // `plan_approval` is written with a membership and cleared with one, but it
-    // is not one of the seven columns the tests above seed, so it is read here on
+    // is not one of the eight columns the tests above seed, so it is read here on
     // its own, raw, around the repository's narrowing.
     function storedPlanApproval(taskId: string): unknown {
       return (database.prepare('SELECT plan_approval FROM tasks WHERE id = ?').get(taskId) as { plan_approval: unknown }).plan_approval;
@@ -243,8 +251,34 @@ describe('releasing workflow members from a board (a project delete)', () => {
     });
   });
 
+  describe('setWaits, a task\'s Asked Waits', () => {
+    function storedWaits(taskId: string): unknown {
+      return (database.prepare('SELECT wait_swimlane_ids FROM tasks WHERE id = ?').get(taskId) as { wait_swimlane_ids: unknown }).wait_swimlane_ids;
+    }
+
+    it('stores a JSON list for a non-empty list and NULL for an empty one, read back as the same list', () => {
+      const taskId = ordinaryTask('Budgets API');
+
+      tasks.setWaits(taskId, ['column-a', 'column-b']);
+      expect(storedWaits(taskId)).toBe(JSON.stringify(['column-a', 'column-b']));
+      expect(tasks.getById(taskId)!.wait_swimlane_ids).toEqual(['column-a', 'column-b']);
+
+      tasks.setWaits(taskId, []);
+      expect(storedWaits(taskId)).toBeNull();
+      expect(tasks.getById(taskId)!.wait_swimlane_ids).toEqual([]);
+    });
+
+    it('reads a NULL column as an empty list', () => {
+      const taskId = ordinaryTask('Budgets API');
+      expect(storedWaits(taskId)).toBeNull();
+
+      expect(tasks.getById(taskId)!.wait_swimlane_ids).toEqual([]);
+      expect(tasks.list().find((task) => task.id === taskId)!.wait_swimlane_ids).toEqual([]);
+    });
+  });
+
   describe('releaseMembersOfHome', () => {
-    it('sets all seven workflow columns to NULL on every task homed there, archived ones included, and returns how many', () => {
+    it('sets all eight workflow columns to NULL on every task homed there, archived ones included, and returns how many', () => {
       const live = memberOf('mobile', 'Budgets on the phone');
       const archived = memberOf('mobile', 'Budgets docs', { archived: true });
 
@@ -255,7 +289,7 @@ describe('releasing workflow members from a board (a project delete)', () => {
       expect(workflowColumns(archived)).toEqual(ALL_NULL);
     });
 
-    it('leaves a task homed elsewhere, and an ordinary task, untouched in all seven columns', () => {
+    it('leaves a task homed elsewhere, and an ordinary task, untouched in all eight columns', () => {
       const homedElsewhere = memberOf('home', 'Budgets API');
       const homedThere = memberOf('mobile', 'Budgets on the phone');
       const ordinaryId = ordinaryTask('Fix the typo');
