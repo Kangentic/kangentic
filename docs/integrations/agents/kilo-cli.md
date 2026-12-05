@@ -61,6 +61,8 @@ On a resume, measured by reading each message's `agent` back from `kilo.db`:
 
 Kilo loads OpenCode 1 plugins, so the adapter names the same packaged `plugins/opencode/kangentic-activity.mjs` by its file URL in `KILO_CONFIG_CONTENT.plugin`. The plugin's load marker read major 1. It wrote `session_start` (with `{"sessionID":"ses_..."}` in `hookContext`), `prompt`, `tool_start` and `tool_end`, `idle`, and a permission wait as `idle` with `detail: permission` and `waitKind: approval`, plus `status.json` with the model and token totals. There is no new `EXTERNAL_SCRIPTS` entry. The plugin passes on two generic facts that Kilo's parser (`parseKiloEvent`) reads: the agent each prompt went to, and a keyed question's `questionKey` and chosen `answerKey` (see [OpenCode](opencode.md)).
 
+On a large repository Kilo's first turn can stop on its own question, "Do you want to disable Snapshots for this repository?" (`questionKey: snapshot.slowRepo.question`). The card shows it as a question waiting on the user, like any other; Kangentic does not answer it. Seen in a preview whose project was a copy of this repository.
+
 ## Plan approval
 
 Kilo's Plan agent ends a plan by calling its `plan_exit` tool, which saves the plan file and completes at once: it is not the approval. Kilo then asks "Ready to implement?" (`questionKey: plan.followup.question`, `kilocode/plan-followup.ts` at v7.8.40) with three options, and the answer is the approval. Measured on 7.8.40, answering each option in the TUI:

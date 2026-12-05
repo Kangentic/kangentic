@@ -2,7 +2,7 @@
 name: upgrade-deps
 description: Research every npm dependency with a newer eligible release, reading each changelog and migration guide and what the release lets us remove or adopt, and get the upgrade done by one agent. Inside a board task it does the upgrade itself by following apply.md. From a Command Terminal it files one board task for an agent to do that. It never files a follow-up. Reuses earlier research when nothing moved or a known blocker still stands. Use for "update our packages", "upgrade dependencies", or "what can we upgrade".
 allowed-tools: Read, Glob, Grep, Write, Edit, Bash(node:*), Bash(npm:*), Bash(git:*), Bash(gh:*), Agent
-argument-hint: [--dry-run] [--refresh] [package or group ...]
+argument-hint: "[--dry-run] [--refresh] [package or group ...]"
 ---
 
 # Upgrade deps

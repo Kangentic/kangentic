@@ -450,6 +450,21 @@ describe('opencode-plugin', () => {
       ]);
     });
 
+    // Measured on Kilo 7.8.40: a skill whose YAML frontmatter it could not parse
+    // published `session.error` with no sessionID while the turn was starting.
+    // Read as the root's idle, it ended the turn and raised "Agent finished".
+    it('ends no turn on a session.error that names no session', () => {
+      const tracker = createSessionTracker();
+      const unparsedSkill = {
+        type: 'session.error',
+        properties: { error: { name: 'UnknownError', data: { message: 'SKILL.md: Failed to parse YAML frontmatter' } } },
+      };
+      expect(tracker.onEvent(unparsedSkill, FIXED_TIMESTAMP)).toEqual([]);
+      expect(tracker.onEvent(fixtures.event_session_error, FIXED_TIMESTAMP)).toEqual([
+        { ts: FIXED_TIMESTAMP, type: 'idle', detail: 'error' },
+      ]);
+    });
+
     describe('status()', () => {
       function rootAnswer(messageId: string, created: number, modelID: string, input: number) {
         return {

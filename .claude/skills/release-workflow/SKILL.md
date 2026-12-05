@@ -2,7 +2,7 @@
 name: release-workflow
 description: From a Command Terminal, build and start the board workflow for a desktop release - the cards in flight, a release task that runs /release once they are in Done, and a kangentic.com task that syncs the site once the release is live. Use when the owner asks for a release, including one after named cards land - run it then, naming those cards, so the workflow waits for them
 allowed-tools: Read, Grep, Bash(git:*), AskUserQuestion, mcp__kangentic__kangentic_board_summary, mcp__kangentic__kangentic_list_tasks, mcp__kangentic__kangentic_find_task, mcp__kangentic__kangentic_list_workflows, mcp__kangentic__kangentic_save_workflow, mcp__kangentic__kangentic_get_workflow, mcp__kangentic__kangentic_start_workflow
-argument-hint: [patch|minor|major|X.Y.Z] [#N ...]
+argument-hint: "[patch|minor|major|X.Y.Z] [#N ...]"
 ---
 
 # Release workflow
