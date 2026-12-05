@@ -33,7 +33,7 @@ describe('buildExpiredConversationRecap', () => {
   it('says what happened, carries the task, points at the old conversation, and ends on summarize-then-wait', async () => {
     const recap = await buildExpiredConversationRecap(input());
     expect(recap).toContain('last active on 2026-08-16');
-    expect(recap).toContain('Claude Code deleted it after its retention period');
+    expect(recap).toContain('Claude Code no longer has it');
     expect(recap).toContain('<title>Fix login redirect</title>');
     // By the OLD conversation's id: a call by task id would read the newest
     // session, which is the new one.

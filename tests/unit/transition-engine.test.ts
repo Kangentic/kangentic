@@ -2554,7 +2554,7 @@ describe('TransitionEngine - a resume whose conversation the agent deleted start
     expect(outcome).toEqual({ startOver: 'expired', recapOnly: true, unsentPrompt: null });
     expect(capturedOptions?.resume).toBe(false);
     expect(capturedOptions?.sessionId).not.toBe(AGENT_SESSION_ID);
-    expect(capturedOptions?.prompt).toContain('deleted it after its retention period');
+    expect(capturedOptions?.prompt).toContain('no longer has it');
     expect(capturedOptions?.prompt).toContain('Fix login flow');
     expect(capturedOptions?.prompt).toContain('then wait');
     expect(capturedOptions?.prompt).not.toContain('/code-review');
@@ -2564,7 +2564,7 @@ describe('TransitionEngine - a resume whose conversation the agent deleted start
       RECORD_ID, ['suspended', 'orphaned'], 'exited', expect.objectContaining({ exited_at: expect.any(String) }),
     );
     const inserted = sessionRepo.insertedRecords[0] as { prompt?: string | null };
-    expect(inserted.prompt).toContain('deleted it after its retention period');
+    expect(inserted.prompt).toContain('no longer has it');
     expect(notices).toEqual([{
       projectId: 'proj-1',
       taskId: 'task-abc-1',
@@ -2583,7 +2583,7 @@ describe('TransitionEngine - a resume whose conversation the agent deleted start
       task as Parameters<typeof engine.resumeSuspendedSession>[0], null, true, '/code-review', undefined, 'claude',
     );
 
-    expect(capturedOptions?.prompt).toContain('deleted it after its retention period');
+    expect(capturedOptions?.prompt).toContain('no longer has it');
     expect(capturedOptions?.prompt).not.toContain('/code-review');
   });
 
