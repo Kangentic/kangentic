@@ -387,6 +387,10 @@ describe('OpenCode Adapter', () => {
       const sample = JSON.stringify({ ts: 123, type: 'tool_start', tool: 'bash' });
       expect(parseEvent?.(sample)).toEqual({ ts: 123, type: 'tool_start', tool: 'bash' });
       expect(parseEvent?.('not json')).toBeNull();
+      // The shared plugin's Kilo-only facts never reach an OpenCode event.
+      expect(parseEvent?.('{"ts":5,"type":"prompt","agent":"plan"}')).toEqual({ ts: 5, type: 'prompt' });
+      expect(parseEvent?.('{"ts":6,"type":"idle","detail":"permission","questionKey":"q","answerKey":"a"}'))
+        .toEqual({ ts: 6, type: 'idle', detail: 'permission' });
     });
 
     it('extracts sessionID from hookContext via runtime.sessionId.fromHook', () => {
