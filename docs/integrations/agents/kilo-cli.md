@@ -1,12 +1,13 @@
 ---
 type: Reference
 title: Kilo CLI
-description: The Kilo CLI, an OpenCode 1 fork under KILO_* names, with KILO_NO_DAEMON on every local spawn, the shared OpenCode activity plugin and MCP entry in KILO_CONFIG_CONTENT, an agent.plan allow rule for kangentic_* tools, --auto for Code (Auto-approve), session ids and transcripts from kilo.db, a three Ctrl+C exit, and remote mode that makes the session on the kilo serve server and attaches to it, all measured on 7.8.40.
+description: The Kilo CLI, an OpenCode 1 fork under KILO_* names, with KILO_NO_DAEMON on every local spawn, the shared OpenCode activity plugin and MCP entry in KILO_CONFIG_CONTENT, an agent.plan allow rule for kangentic_* tools, --auto for Code (Auto-approve), plan approval read from Kilo's own follow-up question, resumes that state the column's agent, a locked Ask agent for read-only launches, session ids and transcripts from kilo.db, a three Ctrl+C exit, and remote mode that makes the session on the kilo serve server and attaches to it, all measured on 7.8.40.
 tags: [agents, adapter, kilo]
 sources:
   - resource: src/main/agent/adapters/kilo/kilo-adapter.ts
   - resource: src/main/agent/adapters/kilo/command-builder.ts
   - resource: src/main/agent/adapters/kilo/event-parser.ts
+  - resource: src/main/agent/adapters/kilo/startup-failure.ts
   - resource: src/main/agent/adapters/kilo/remote-client.ts
   - resource: src/main/agent/adapters/kilo/detector.ts
   - resource: src/main/agent/adapters/kilo/paths.ts
@@ -78,6 +79,16 @@ A typed answer stays in Plan and approves nothing too. The question waits as a p
 
 Kilo adds an `ask` rule for every MCP server's tools in its `plan` and `ask` agents. In Plan a `kangentic_*` call stopped on an approval prompt; in Code it ran. A top-level `permission: {"kangentic_*": "allow"}` did not lift it, because Plan applies its MCP rule after the user's rules. `agent.plan.permission` and `agent.ask.permission` with `{"kangentic_*": "allow"}` did, since Kilo merges an agent's own permission last. The spawn sets both. This is the Kilo version of the Claude adapter's `mcp__kangentic` allow rule: it lets Kangentic's own tools through and changes no other permission.
 
+## Read-only launch
+
+A workflow's own agent launches read-only (`supportsReadOnlyLaunch`, `CommandOptions.readOnly`) as Kilo's Ask agent, `--agent ask`, on a fresh start and on every resume, with no `--auto`. Ask is read-only by itself: Kilo gives it a catch-all deny, a read-only shell allowlist, `edit` denied, and its `guarded` tools (`bash`, `write`, `task` and four more) sealed against config (`kilocode/agent/index.ts` at v7.8.40). Kilo's own docs still let `agent.ask.permission` reopen them, and that key merges after the guard. Measured on 7.8.40 with a project `kilo.json`:
+
+- Ask with no user config: `write` and `edit` were not offered, a forced `write` failed, and `touch` through `bash` failed with no prompt.
+- A user's `agent.ask.permission` allowing `bash`, `edit` and `write`: Ask wrote the file.
+- The same plus Kangentic's denies of those three: blocked. With the user's list ending in `"*": "allow"`, the in-place denies lost and Ask wrote the file again.
+
+So a read-only spawn puts `KILO_READ_ONLY_ASK_PERMISSION` in `agent.ask.permission`: deny the catch-all and every sealed tool, then allow `read`, `grep`, `glob`, `list`, `question`, `webfetch`, `websearch` and `kangentic_*`. `KILO_CONFIG_CONTENT` merges over the user's object, so a key the user also named takes Kangentic's value, and a new one lands after the user's keys. Against the hostile config above, Ask was offered only `glob`, `grep`, `question`, `read` and `webfetch`, a forced `write` failed with nothing written, and a `kangentic_*` call ran with no prompt. With a second MCP server configured, only Kangentic's tool was offered, the same effect as Claude's `--strict-mcp-config`. What can still reopen Ask is a tool the user names by hand after their own `"*"` in `agent.ask.permission`. The workflow caller's MCP scope stays the guarantee for Kangentic's own tools.
+
 ## Session ID Capture
 
 The id is `ses_` plus 26 characters, and Kilo generates it. Three sources, in order:
@@ -113,6 +124,12 @@ With a prompt open the exit sometimes lands after the 1500 ms teardown grace (1.
 
 First output is the cursor hide (`\x1b[?25l`); the alternate screen arrives 1.0 to 2.5 s after launch.
 
+## Startup failures
+
+`kilo --session <id>` for a session `kilo.db` has no row for prints `Error: Session not found: <id>` and exits 1 about 3 s in, before the alternate screen (`tests/fixtures/kilo-7.8.40-resume-missing.txt`). `startup-failure.ts` reads that whole line: `namesMissingConversation` makes the launch `conversation_missing`, so a lineage with no turns starts fresh, and `describeStartupFailure` gives the card's notice. `proveConversationGone` is not declared: the guard asks it only with a transcript path the agent reported, and Kilo reports none, so it would never run.
+
+There is no `identifyUserSetupFailure`. Kilo ships as a compiled binary whose strings cannot be read out (even the sentence above does not grep), and no sign-in failure was measured. Its gateway runs free models with no sign-in, so a launch rarely fails for want of one. An unknown failure is reported, which is the safe side.
+
 ## Answer runs
 
 `kilo run --agent plan --format json --pure [--model <m>] "<prompt>"` with `KILO_NO_DAEMON=1` and an inline MCP entry and the `agent.plan` allow rule, then `kilo session delete <id>`. `--pure` still loads an MCP server named in `KILO_CONFIG_CONTENT`.
@@ -141,6 +158,16 @@ The remote target is remembered per folder for the transcript reads. Like OpenCo
 
 ## Not supported
 
-- No WSL distro and no SSH host: `supportsWslCli` is off and there is no `remoteCliName`.
+What the Claude adapter has and this one does not, with the reason for each:
+
+- No WSL distro and no SSH host: `supportsWslCli` is off and there is no `remoteCliName`, by the owner's scope for this adapter.
+- No effort. The TUI has no `--variant` flag (`kilo --help` on 7.8.40), so a column's effort cannot reach a launch, and answer runs declare `effort: false`.
+- No automatic plan approval (`supportsPlanAutoApproval`, `mayApprovePlanTool`). The approval is an answer to Kilo's question in the TUI (see Plan approval), and typing into it was not measured.
 - No command-injection verifier: Kilo's flush-on-submit timing was not measured.
+- No `consoleCloseIsGraceful`: see Exit.
+- No `identifyUserSetupFailure`, `namesStartupScreen` or `proveConversationGone`: see Startup failures. No startup screen was seen.
+- No `readableDirectories`. Ask allows reads outside the project only under Kilo's own `external_directory` rules, and widening them was not measured, so a workflow agent reads its own project.
+- No dictation cursor keys (`promptEndKeys`) and no `pastedImageReferenceTemplate`: neither was measured on Kilo's prompt.
+- No rate-limit windows (`reportsRateLimits`): neither the plugin nor `kilo.db` carries any.
+- Nothing Claude-only: accounts, background sessions, `firstPromptMayBeTyped`, `hungTurn`, queued messages, folder trust and the warm answer session (`openAnswerSession`) each rest on a Claude Code file or flag Kilo has no counterpart for.
 - No Kilo mark yet. The card shows the generic agent icon until kangentic.com publishes one.

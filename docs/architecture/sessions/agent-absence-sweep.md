@@ -480,7 +480,7 @@ boot with its own account of why (Claude's "No conversation found with session I
 whose transcript was cleaned up or whose project folder moved) reached the user as a card that
 went quiet: exit code 0, no toast, a dead row (#682 follow-up). The retirement therefore announces
 the absence before the kill, while the ring still holds the CLI's last words; `handlers/sessions.ts`
-asks the session's adapter to read them (`AgentAdapter.describeStartupFailure`, implemented by
+asks the session's adapter to read them (`AgentAdapter.describeStartupFailure`, implemented by Kilo CLI,
 Claude and Codex) and raises `notifySpawnBlocked`'s "Agent didn't start" notice when they name a failure. The
 rare direct PTY exit (the CLI was the root, or its shell ended with it) takes the same read from the
 exit listener when the exit is not intentional. Most resumes of a deleted conversation never get

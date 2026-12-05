@@ -1,0 +1,1 @@
+[?9001h[?1004h[?25l[2J[m[91m[1m[HError: [mSession not found: ses_0000000000000000000000bogus]0;C:\WINDOWS\SYSTEM32\cmd.exe[?25h
