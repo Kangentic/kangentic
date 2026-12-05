@@ -180,7 +180,7 @@ vi.mock('../../src/main/pty/host/utility-pty-host-transport', () => ({
   UtilityPtyHostTransport: class { start = vi.fn(); },
 }));
 vi.mock('../../src/main/agent/adapters/claude/detector', () => ({
-  ClaudeDetector: class { detect = vi.fn(); },
+  ClaudeDetector: class { detect = vi.fn(); onCliReplaced = vi.fn(); },
 }));
 vi.mock('../../src/main/git/git-detector', () => ({
   GitDetector: class { detect = vi.fn(); },

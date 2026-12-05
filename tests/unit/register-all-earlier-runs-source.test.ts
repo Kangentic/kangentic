@@ -170,7 +170,7 @@ vi.mock('../../src/main/pty/host/host-scheduling-gap', () => ({
   hostSchedulingGap: { mark: vi.fn(), since: vi.fn() },
 }));
 vi.mock('../../src/main/agent/adapters/claude/detector', () => ({
-  ClaudeDetector: class { detect = vi.fn(); },
+  ClaudeDetector: class { detect = vi.fn(); onCliReplaced = vi.fn(); },
 }));
 vi.mock('../../src/main/git/git-detector', () => ({
   GitDetector: class { detect = vi.fn(); },

@@ -1368,7 +1368,7 @@ describe('registerAllIpc closures', () => {
         };
       },
       '../../src/main/pty/host/utility-pty-host-transport': () => ({ UtilityPtyHostTransport: class { start = vi.fn(); } }),
-      '../../src/main/agent/adapters/claude/detector': () => ({ ClaudeDetector: class { detect = vi.fn(); } }),
+      '../../src/main/agent/adapters/claude/detector': () => ({ ClaudeDetector: class { detect = vi.fn(); onCliReplaced = vi.fn(); } }),
       '../../src/main/git/git-detector': () => ({ GitDetector: class { detect = vi.fn(); } }),
       '../../src/main/agent/adapters/claude/command-builder': () => ({ CommandBuilder: class { build = vi.fn(); } }),
       '../../src/main/config/config-manager': () => ({
