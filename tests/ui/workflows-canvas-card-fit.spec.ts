@@ -11,6 +11,7 @@
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite } from './helpers';
+import { openWorkflowOnPage } from './helpers/workflows-page';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -112,7 +113,7 @@ async function launch(density: 'compact' | 'default' | 'comfortable'): Promise<{
     const stores = (window as unknown as { __zustandStores: { config: { getState: () => { updateConfig: (partial: object) => Promise<unknown> } } } }).__zustandStores;
     return stores.config.getState().updateConfig({ cardDensity: value });
   }, density);
-  await page.locator('[data-testid="view-toggle-workflows"]').click();
+  await openWorkflowOnPage(page, 'Usage budgets');
   await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(4);
   // The busiest card is drawn whole before it is measured: its trail, and
   // (above compact, which drops both) its PR row and context bar.

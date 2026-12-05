@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Workflows
-description: "How linked tasks run on their own: the Workflows view (Mod+Shift+L) with its canvas and inspector, the workflow agent pane, planning and Start, blockers and per-task routes, Plan approval, how a task moves on, working one task by hand, card strips and links, why running workflow cards are locked, and what Pause and Resume do."
+description: "How linked tasks run on their own: the Workflows page on the app rail (Mod+Shift+L), its list of every project's workflows, the canvas and inspector, the workflow agent pane, planning and Start, blockers and per-task routes, Plan approval, how a task moves on, working one task by hand, card strips and links, why running workflow cards are locked, and what Pause and Resume do."
 tags: [workflows, canvas, planning, blockers]
 sources:
   - resource: src/renderer/components/workflows/
@@ -14,19 +14,31 @@ when every task it waits for has reached Done, as agent slots allow. Deleting a 
 or removing that task's project, takes the link away on the engine's next pass, and the task
 stops waiting for it.
 
-**The Workflows view.** Workflows is the third segment of the Board / Backlog toggle
-(Mod+Shift+L). Its header picks the workflow and holds Rename, the lifecycle button (Start,
-Running, which pauses it, or Resume), Delete, the progress, and New workflow. The canvas in the
-middle draws each task as its card with the links between them, and the inspector on the right
-shows the run order, or the selected task's route (with its Run and Wait columns, where a plan
-column's Wait is its Plan approval), what it waits for, and what waits for it, with Open task
-(Open on its board, for a task on another project's board) at the bottom. The board's search and
-filter apply to the canvas too. The Workflows segment shows how many unfinished
-workflows the project has, the same list the picker holds. While one of them runs, the working
-mark takes the count's place; with none at all, the segment shows nothing. In the
-picker's list, a line under each name says what that workflow's agent
-is doing ("Agent idle, last message 10:44"), or, with no agent running, how many of its tasks wait
-for you. The bottom terminal panel is hidden in this view and comes back on the board.
+**The Workflows page.** Workflows is an item on the app rail, under Usage (Mod+Shift+L). It
+opens on a list of every workflow on every project: Active (planned, running or paused) above
+Finished, newest first. Each heading folds with its chevron, and the fold is remembered. Each row
+shows the workflow's name, the projects its tasks are on (its home first), its progress, its
+state, when it was made, and how long it has run. The toolbar narrows the list to some projects,
+searches it by name (a match shows even inside a folded section), and holds New workflow. The rail
+item's mark is green while a workflow runs and amber when a running or paused one has a stalled
+task. From anywhere else the rail item, or the shortcut, brings the page back where you left it;
+on the page it goes back to the list.
+
+**An open workflow.** A row opens its workflow across the page. The header holds Workflows, which
+goes back to the list, the name, whose chevron menu holds Rename and Delete workflow, the
+lifecycle button (Start, Running, which pauses it, or Resume), the progress, Find a task, which
+narrows the canvas to the tasks whose title or number matches, and Open in new window. The canvas
+in the middle draws each task as its card with the links between them, and the inspector on the
+right shows the run order, or the selected task's route (with its Run and Wait columns, where a
+plan column's Wait is its Plan approval), what it waits for, and what waits for it, with Open task
+at the bottom.
+
+**Task windows on the page.** Open task, or a double-click on a started card, opens the task's
+window over the canvas, whichever project's board it is on, and the open project stays as it was.
+These windows belong to the page: the board never shows them, and going back to the list, or
+leaving the page, closes them. A task is open in one place only, so opening it on the page closes
+its window on the board, and Open on board (in a card's menu and the inspector) leaves the page and
+opens it on its board.
 
 **On the canvas.** Drag a card by its body to place it, and drag empty space or scroll to pan
 (Ctrl or Cmd with the wheel zooms). Fit view and Auto layout, which puts moved cards back in the
@@ -37,8 +49,9 @@ is not), what waits for it flows out in the accent, and every other link fades b
 Animations off (Settings > Performance), the links hold still. A system reduced-motion setting does
 not hold them in the desktop app.
 
-**Planning one.** Click New workflow, or right-click a To Do card on the board and pick New
-workflow (its title and description become the brief). A workflow with no tasks yet shows the
+**Planning one.** Click New workflow and pick the project whose folder the workflow agent starts
+in (its tasks can still go on any project's board), or right-click a To Do card on the board and
+pick New workflow (its title and description become the brief). A workflow with no tasks yet shows the
 three steps on its canvas: tell the workflow agent what to build, review its plan, and press Start.
 When the first cards land, the first task in the run order is selected. Add tasks with Add task on
 the canvas, or ask an agent: "plan the usage budgets work as a workflow", which saves the plan with
@@ -232,7 +245,7 @@ you get the stall notice instead. Other agents are not checked for this yet. If 
 Claude Code's limit on a foreground command past 20 minutes, a long command can be interrupted.
 
 When the nudges run out, or a check cannot run for a whole schedule, you get one notice, "Workflow
-stalled", on your desktop and your paired phone. The card and the Workflows view's header show
+stalled", on your desktop and your paired phone. The card and the open workflow's header show
 Stalled with why on hover. Through an outage Kangentic keeps checking every hour, so when the
 service comes back the task moves on by itself. If you answer a stalled task and it stops again
 later, recovery starts over for it, with its own notice. A start that keeps failing for 30

@@ -18,7 +18,10 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, APP_WINDOW_FLOOR } from './helpers';
+
+/** The launch's own viewport, which the floor step goes back to. */
+const VIEWPORT = { width: 1920, height: 1080 } as const;
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -102,7 +105,7 @@ const noProjectPreConfig = `
 async function launch(seed: string = preConfig): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const context = await browser.newContext({ viewport: VIEWPORT });
   const page = await context.newPage();
   await page.addInitScript({ path: MOCK_SCRIPT });
   await page.addInitScript(seed);
@@ -121,6 +124,7 @@ const NAMED_ITEMS = [
   { testId: 'agent-monitor-button', name: 'Monitor' },
   { testId: 'knowledge-graph-button', name: 'Graph' },
   { testId: 'usage-stats-button', name: 'Usage' },
+  { testId: 'app-rail-workflows', name: 'Workflows' },
   { testId: 'open-search-button', name: 'Find' },
   { testId: 'update-available-button', name: 'Update' },
   { testId: 'announcements-button', name: 'News' },
@@ -254,6 +258,21 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(page.locator('[data-testid="titlebar-actions"] [data-testid="settings-button"]')).toHaveCount(0);
     });
 
+    await test.step('every item fits the rail at the 964x600 window floor', async () => {
+      // The rail is a column, so its floor is the height: an item past the rail's
+      // bottom is cut off with no scrollbar to reach it.
+      await page.setViewportSize(APP_WINDOW_FLOOR);
+      const railBox = await rail.boundingBox();
+      if (railBox === null) throw new Error('the rail has no box');
+      for (const { testId } of NAMED_ITEMS) {
+        const box = await item(page, testId).boundingBox();
+        if (box === null) throw new Error(`${testId} has no box`);
+        expect(box.y + box.height, `${testId} ends inside the rail`).toBeLessThanOrEqual(railBox.y + railBox.height + 1);
+        expect(await isReachable(page, testId), `${testId} is reachable at the floor`).toBe(true);
+      }
+      await page.setViewportSize(VIEWPORT);
+    });
+
     await test.step('Projects closes and reopens the project panel', async () => {
       const panelInner = sidebar.locator(':scope > div').first();
       const resizeHandle = page.locator('[data-testid="sidebar-resize-handle"]');
@@ -330,12 +349,13 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(item(page, 'announcements-button')).toHaveAttribute('data-active', 'false');
     });
 
-    await test.step('the four pages share one slot: opening one closes the page that was open', async () => {
+    await test.step('the pages share one slot: opening one closes the page that was open', async () => {
       const announcements = page.locator('[data-testid="announcements-page"]');
       const pages = [
         { testId: 'agent-monitor-button', pageId: 'monitor-page', headerId: 'surface-header-monitor' },
         { testId: 'knowledge-graph-button', pageId: 'knowledge-graph-page', headerId: 'surface-header-knowledge-graph' },
         { testId: 'usage-stats-button', pageId: 'stats-page', headerId: 'surface-header-stats' },
+        { testId: 'app-rail-workflows', pageId: 'workflows-page', headerId: 'surface-header-workflows' },
       ];
       /** Where a page's header ends. Every rail page holds one height, so switching pages never moves it. */
       const headerBottom = async (headerId: string): Promise<number> => {
@@ -382,6 +402,7 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
         'monitor-page': 'pop-out-button-monitor',
         'knowledge-graph-page': 'pop-out-button-knowledge-graph',
         'stats-page': 'pop-out-button-stats',
+        'workflows-page': 'pop-out-button-workflows',
       };
       for (const { testId, pageId, headerId } of pages) {
         const view = page.locator(`[data-testid="${pageId}"]`);

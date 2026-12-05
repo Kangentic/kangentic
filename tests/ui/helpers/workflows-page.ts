@@ -43,6 +43,12 @@ export async function openWorkflowOnPage(page: Page, title?: string): Promise<vo
   await expect(page.locator('[data-testid="workflows-view"]')).toBeVisible();
 }
 
+/** Show the page again from the board, on the view it was left on (the rail restores it). */
+export async function restoreWorkflowsPage(page: Page): Promise<void> {
+  await page.locator('[data-testid="app-rail-workflows"]').click();
+  await expect(page.locator('[data-testid="workflows-page"]')).toBeVisible();
+}
+
 /** Switch the open workflow to another: back to the list, then that row. */
 export async function switchWorkflowOnPage(page: Page, title: string): Promise<void> {
   await page.locator('[data-testid="workflows-back"]').click();

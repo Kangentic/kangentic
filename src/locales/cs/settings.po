@@ -4079,8 +4079,8 @@ msgstr "Které CLI agenta použít pro nové relace"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
-msgstr "Který agent plánuje každé workflow v levém panelu zobrazení Workflow. Žádný agent workflow se nespustí, dokud není vybrán."
+msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
+msgstr "Který agent plánuje každé workflow v levém panelu stránky Workflow. Žádný agent workflow se nespustí, dokud není vybrán."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy

@@ -115,7 +115,7 @@ These settings appear only in App Settings and cannot be overridden per-project:
 - `automation.agent`, `automation.model`, `automation.effort` (the Automation agent that answers Agent evaluations and names tasks and Command Terminals, in the Workflows tab; see [Automation agent](../architecture/automations/automation-agent.md))
 - `workflows.agent`, `workflows.model`, `workflows.effort` (the Workflow agent every workflow's own agent runs on, in the Workflows tab; required before one starts)
 - `workflows.agentPrompt` (the workflow agent's first message, in the Workflows tab)
-- `workflows.agentPaneWidth` (the Workflows view's agent pane width; set by dragging the pane's edge, not in Settings)
+- `workflows.agentPaneWidth` (the Workflows page's agent pane width; set by dragging the pane's edge, not in Settings)
 - `dictation.*` (all voice dictation settings)
 - `knowledgeGraph.*` (conversation search + recall, in the Knowledge Graph tab, id `knowledgeGraph`)
 - `mobileBridge.*` (mobile companion app pairing/relay, in the Mobile Devices tab)

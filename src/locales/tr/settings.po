@@ -4079,8 +4079,8 @@ msgstr "Yeni oturumlar için kullanılacak ajan CLI'ı"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
-msgstr "İş Akışları görünümünün sol bölmesinde her iş akışını planlayan ajan. Biri seçilene kadar hiçbir iş akışı ajanı başlamaz."
+msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
+msgstr "İş Akışları sayfasının sol bölmesinde her iş akışını planlayan ajan. Biri seçilene kadar hiçbir iş akışı ajanı başlamaz."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy

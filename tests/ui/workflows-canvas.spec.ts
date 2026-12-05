@@ -10,6 +10,7 @@
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, computedColor } from './helpers';
+import { openWorkflowsPage, openWorkflowOnPage, closeWorkflowsPage } from './helpers/workflows-page';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -131,22 +132,15 @@ test.describe('Workflows canvas', () => {
   test('a project with no workflows shows the empty state', async () => {
     const { browser, page } = await launch(false);
     try {
-      await page.locator('[data-testid="view-toggle-workflows"]').click();
+      await openWorkflowsPage(page);
       const empty = page.locator('[data-testid="workflows-empty"]');
       await expect(empty).toBeVisible();
       await expect(empty).toContainText('No workflows');
       await expect(page.locator('[data-testid="workflows-empty-line"]')).toHaveText('Linked tasks that run through your board on their own.');
       await expect(page.locator('[data-testid="workflows-create-first"]')).toHaveText('Create your first workflow');
       await expect(page.locator('[data-testid="workflows-empty-hint"]')).toHaveText('Or right-click a task and choose New workflow.');
-      // The Workflows segment carries neither a count nor a mark with no workflows.
-      // The empty view also paints before the list loads, so wait for the list
-      // itself: otherwise "no pill" would hold for a list that never arrived.
-      await expect.poll(() => page.evaluate(() => (window as unknown as {
-        __zustandStores: { workflow: { getState: () => { projectId: string | null } } };
-      }).__zustandStores.workflow.getState().projectId)).toBe(PROJECT_ID);
-      await expect(page.locator('[data-testid="view-toggle-workflows-count"]')).toHaveCount(0);
-      await expect(page.locator('[data-testid="view-toggle-workflows-running"]')).toHaveCount(0);
-      await expect(page.locator('[data-testid="view-toggle-workflows"]')).toHaveAttribute('aria-label', 'Workflows');
+      // With no workflows the rail item's mark is plain.
+      await expect(page.locator('[data-testid="app-rail-workflows-mark"]')).toHaveAttribute('data-tone', 'quiet');
 
       // The drawing (Final 7): four linked cards, the first done, two running,
       // one waiting, the links from the done one in the done green and the
@@ -173,11 +167,11 @@ test.describe('Workflows canvas', () => {
   test('draws a workflow\'s cards and the links between them', async () => {
     const { browser, page } = await launch(true);
     try {
-      // Not started, so nothing runs. The Workflows segment shows its count and no mark.
-      await expect(page.locator('[data-testid="view-toggle-workflows"]')).toHaveAttribute('aria-label', 'Workflows, 1 workflow');
-      await expect(page.locator('[data-testid="view-toggle-workflows-count"]')).toHaveText('1');
-      await expect(page.locator('[data-testid="view-toggle-workflows-running"]')).toHaveCount(0);
-      await page.locator('[data-testid="view-toggle-workflows"]').click();
+      // Not started, so nothing runs: the rail item's mark is plain, and the list holds the one workflow.
+      await expect(page.locator('[data-testid="app-rail-workflows-mark"]')).toHaveAttribute('data-tone', 'quiet');
+      await openWorkflowsPage(page);
+      await expect(page.locator('[data-testid="workflows-active-count"]')).toHaveText('1');
+      await openWorkflowOnPage(page);
       await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
       await expect(card(page, 'task-2')).toContainText('Budget checks on spawn');
       // Two links, one per blocker; the layout puts each task a column right of what it waits for.
@@ -210,7 +204,7 @@ test.describe('Workflows canvas', () => {
   test('once a task is on another board, every card names its project', async () => {
     const { browser, page } = await launch('acrossBoards');
     try {
-      await page.locator('[data-testid="view-toggle-workflows"]').click();
+      await openWorkflowOnPage(page);
       await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
       // Home cards too, not only the one on the other board (board 17).
       await expect(card(page, 'task-1').locator('[data-testid="workflow-card-project"]')).toHaveText('workflows-canvas');
@@ -238,7 +232,7 @@ test.describe('Workflows canvas', () => {
   test('once a task is on another board, the inspector names that board above the task\'s title', async () => {
     const { browser, page } = await launch('acrossBoards');
     try {
-      await page.locator('[data-testid="view-toggle-workflows"]').click();
+      await openWorkflowOnPage(page);
       await card(page, 'task-3').click();
       const header = page.locator('[data-testid="workflow-inspector-title"]');
       const boardLine = header.locator('[data-testid="workflow-route-board"]');
@@ -258,7 +252,7 @@ test.describe('Workflows canvas', () => {
     // dependent, every other link at 20%.
     const { browser, page } = await launch(true);
     try {
-      await page.locator('[data-testid="view-toggle-workflows"]').click();
+      await openWorkflowOnPage(page);
       const link = (blocker: string, blocked: string) => page.locator(`.react-flow__edge[data-id="${blocker}->${blocked}"] path.react-flow__edge-path`);
       const look = (blocker: string, blocked: string) => link(blocker, blocked).evaluate((element) => {
         const style = getComputedStyle(element);
@@ -305,7 +299,7 @@ test.describe('Workflows canvas', () => {
     const { browser, page } = await launch(true);
     try {
       await page.setViewportSize({ width: 1300, height: 900 });
-      await page.locator('[data-testid="view-toggle-workflows"]').click();
+      await openWorkflowOnPage(page);
       await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
       const framing = () => page.evaluate(() => {
         const flow = document.querySelector<HTMLElement>('.workflow-canvas .react-flow');
@@ -345,7 +339,7 @@ test.describe('Workflows canvas', () => {
     // theme. index.css switches that off for the canvas.
     const { browser, page } = await launch(true);
     try {
-      await page.locator('[data-testid="view-toggle-workflows"]').click();
+      await openWorkflowOnPage(page);
       await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
       const fills = () => page.evaluate(() => ['.workflow-canvas .react-flow', '.workflow-canvas .react-flow__background'].map((selector) => {
         const element = document.querySelector(selector);
@@ -376,7 +370,7 @@ test.describe('Workflows canvas', () => {
   test('a click selects a card, and a click on empty canvas or Escape clears it', async () => {
     const { browser, page } = await launch(true);
     try {
-      await page.locator('[data-testid="view-toggle-workflows"]').click();
+      await openWorkflowOnPage(page);
       // The workflow opens on the first task in its run order (Final 4).
       await expect(card(page, 'task-1')).toHaveAttribute('data-selected', 'true');
       await expect(page.locator('[data-testid="workflow-inspector-title"]')).toContainText('Budget table and repository');
@@ -421,7 +415,7 @@ test.describe('Workflows canvas', () => {
     // snapshot, or it shows the old title until the view reopens.
     const { browser, page } = await launch('started');
     try {
-      await page.locator('[data-testid="view-toggle-workflows"]').click();
+      await openWorkflowOnPage(page);
       await expect(card(page, 'run-task-1')).toContainText('Reconnect step 1');
       await page.evaluate(async (projectId) => {
         await window.electronAPI.tasks.update({ id: 'run-task-1', title: 'Reconnect with backoff' });
@@ -436,21 +430,31 @@ test.describe('Workflows canvas', () => {
     }
   });
 
-  test('Mod+Shift+L opens Workflows and returns to the view it came from', async () => {
+  test('Mod+Shift+L opens the Workflows page on its last view, and on the page goes to its list', async () => {
     const { browser, page } = await launch(true);
     try {
       const segment = (view: string) => page.locator(`[data-testid="view-toggle-${view}"]`);
       await page.locator('body').click({ position: { x: 600, y: 500 } });
+      // First open: the list. A row opens the workflow.
       await page.keyboard.press('Control+Shift+L');
-      await expect(segment('workflows')).toHaveAttribute('aria-checked', 'true');
+      await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
+      await openWorkflowOnPage(page);
       await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
-      await page.keyboard.press('Control+Shift+L');
+      // Leaving by the rail keeps where the page was: the shortcut brings the open workflow back.
+      await closeWorkflowsPage(page);
       await expect(segment('board')).toHaveAttribute('aria-checked', 'true');
+      await page.keyboard.press('Control+Shift+L');
+      await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
+      // Pressed on the page, it goes to the list.
+      await page.keyboard.press('Control+Shift+L');
+      await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
 
+      // Leaving the page returns to the board view it came from.
+      await closeWorkflowsPage(page);
       await segment('backlog').click();
       await page.keyboard.press('Control+Shift+L');
-      await expect(segment('workflows')).toHaveAttribute('aria-checked', 'true');
-      await page.keyboard.press('Control+Shift+L');
+      await expect(page.locator('[data-testid="workflows-page"]')).toBeVisible();
+      await closeWorkflowsPage(page);
       await expect(segment('backlog')).toHaveAttribute('aria-checked', 'true');
     } finally {
       await browser.close();

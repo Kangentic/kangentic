@@ -4079,8 +4079,8 @@ msgstr "Az új munkamenetekhez használt ügynök-CLI"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
-msgstr "Melyik ügynök tervezi a munkafolyamatokat a Munkafolyamatok nézet bal paneljén. Amíg nincs kiválasztva, nem indul munkafolyamat-ügynök."
+msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
+msgstr "Melyik ügynök tervezi a munkafolyamatokat a Munkafolyamatok oldal bal paneljén. Amíg nincs kiválasztva, nem indul munkafolyamat-ügynök."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy

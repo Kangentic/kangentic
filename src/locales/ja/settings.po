@@ -4079,8 +4079,8 @@ msgstr "新しいセッションで使用するエージェント CLI"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
-msgid "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
-msgstr "ワークフロービューの左ペインで各ワークフローを計画するエージェント。選択するまでワークフローエージェントは起動しません。"
+msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
+msgstr "ワークフローページの左ペインで各ワークフローを計画するエージェント。選択するまでワークフロー エージェントは起動しません。"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy

@@ -37,6 +37,7 @@
 import { test, expect, chromium, type Browser, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite } from './helpers';
+import { openWorkflowOnPage } from './helpers/workflows-page';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -1006,7 +1007,7 @@ test.describe('per-task automations switch: the Workflows canvas', () => {
       tasks: [{ id: TASK_ID, displayId: 61, title: 'Task the workflow runs', lane: 'Executing', description: 'The workflow runs this one.', workflowId: WORKFLOW_ID }],
     });
     try {
-      await byTestId(page, 'view-toggle-workflows').click();
+      await openWorkflowOnPage(page, 'Canvas menu');
       const card = page.locator(`[data-testid="workflow-canvas-card"][data-workflow-task-key="${TASK_ID}"]`);
       await card.waitFor({ state: 'visible', timeout: 10000 });
 
@@ -1030,7 +1031,7 @@ test.describe('per-task automations switch: the Workflows canvas', () => {
       }],
     });
     try {
-      await byTestId(page, 'view-toggle-workflows').click();
+      await openWorkflowOnPage(page, 'Canvas held');
       const card = page.locator(`[data-testid="workflow-canvas-card"][data-workflow-task-key="${TASK_ID}"]`);
       await card.waitFor({ state: 'visible', timeout: 10000 });
 

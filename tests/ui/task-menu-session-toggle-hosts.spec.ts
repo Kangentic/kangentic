@@ -62,6 +62,7 @@ import {
   visitOtherBoardAndBack,
 } from './monitor-writes-seed';
 import { openContextMenuOn } from './helpers';
+import { openWorkflowOnPage, closeWorkflowsPage } from './helpers/workflows-page';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -101,8 +102,7 @@ function workflowAround(taskIds: string[], state: 'running' | 'paused' = 'runnin
 
 /** Open the Workflows view and right-click a task's canvas card; resolves with its menu. */
 async function openCanvasCardMenu(page: Page, taskId: string): Promise<Locator> {
-  await byTestId(page, 'view-toggle-workflows').click();
-  await byTestId(page, 'workflows-view').waitFor({ state: 'visible', timeout: 15000 });
+  await openWorkflowOnPage(page, 'Session toggle');
   await page.locator(`[data-testid="workflow-canvas-card"][data-workflow-task-key="${taskId}"]`).click({ button: 'right' });
   const menu = byTestId(page, 'workflow-card-menu');
   await menu.waitFor({ state: 'visible', timeout: 10000 });
@@ -255,7 +255,7 @@ test.describe('Task menu session row on the Workflows canvas', () => {
 
       // Leave the Workflows view before the counter resets: that switch is not
       // what the test measures, and the other board's cold load is.
-      await byTestId(page, 'view-toggle-board').click();
+      await closeWorkflowsPage(page);
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
       await resetIpcCallCounts(page);
       await switchToProject(page, OTHER_PROJECT_ID);
@@ -286,12 +286,11 @@ async function moveFromCanvas(page: Page, taskId: string, laneName: string): Pro
 }
 
 /**
- * Leave the Workflows view, then switch to the other project. The board view
- * first, because Workflows folds the sidebar to its icon strip, which covers the
- * project rows, and `activeView` survives the switch.
+ * Leave the Workflows page, then switch to the other project. The page first,
+ * because it lies over the sidebar and covers the project rows.
  */
 async function showOtherBoard(page: Page): Promise<void> {
-  await byTestId(page, 'view-toggle-board').click();
+  await closeWorkflowsPage(page);
   await switchToProject(page, OTHER_PROJECT_ID);
 }
 

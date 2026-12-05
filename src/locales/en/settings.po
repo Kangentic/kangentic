@@ -3294,8 +3294,8 @@ msgid "Which agent CLI to use for new sessions"
 msgstr "Which agent CLI to use for new sessions"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
-msgstr "Which agent plans each workflow, in the Workflows view's left pane. No workflow agent starts until one is chosen."
+msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
+msgstr "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 msgid "Which browser a click opens. Cmd+Click opens the other."

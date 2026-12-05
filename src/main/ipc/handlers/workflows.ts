@@ -47,7 +47,7 @@ import {
 } from '../../workflows/workflow-agent';
 
 /**
- * The Workflows view's IPC. Every channel names the workflow's HOME project,
+ * The Workflows page's IPC. Every channel names the workflow's HOME project,
  * captured when the user acted, so a project switch mid-call cannot aim it at
  * another board. The rules live in `src/main/workflows/`; a refusal rejects
  * with a sentence written for the user (`describeIpcError` strips Electron's
@@ -95,12 +95,12 @@ export function registerWorkflowHandlers(context: IpcContext): void {
   });
 
   ipcMain.handle(IPC.WORKFLOW_PAUSE, async (_, projectId: string, workflowId: string): Promise<WorkflowPauseReport> => {
-    const { paused, notLive, failed } = await pauseWorkflow(context, projectId, workflowId, 'the Workflows view');
+    const { paused, notLive, failed } = await pauseWorkflow(context, projectId, workflowId, 'the Workflows page');
     return { paused, notLive, failed };
   });
 
   ipcMain.handle(IPC.WORKFLOW_RESUME, async (_, projectId: string, workflowId: string): Promise<WorkflowResumeReport> => {
-    const { resumed, started, alreadyRunning, failed } = await resumeWorkflow(context, projectId, workflowId, 'the Workflows view');
+    const { resumed, started, alreadyRunning, failed } = await resumeWorkflow(context, projectId, workflowId, 'the Workflows page');
     return { resumed, started, alreadyRunning, failed };
   });
 

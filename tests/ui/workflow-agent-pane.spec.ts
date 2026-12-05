@@ -11,6 +11,7 @@
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, computedColor, settleFrames } from './helpers';
+import { openWorkflowOnPage, closeWorkflowsPage, restoreWorkflowsPage, switchWorkflowOnPage } from './helpers/workflows-page';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -134,8 +135,7 @@ async function launch(options: SeedOptions & { width?: number; awaitAgentList?: 
     await page.waitForFunction(() => (window as unknown as { __zustandStores: { config: { getState: () => { agentListLoaded: boolean } } } })
       .__zustandStores.config.getState().agentListLoaded === true);
   }
-  await page.locator('[data-testid="view-toggle-workflows"]').click();
-  await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 15000 });
+  await openWorkflowOnPage(page, 'Theme tokens');
   return { browser, page };
 }
 
@@ -220,8 +220,8 @@ test('an agent whose conversation could not be resumed says it started a new one
     // Closed, it stays closed when the view is left and opened again.
     await byTestId(page, 'workflow-agent-started-over-dismiss').click();
     await expect(line).toHaveCount(0);
-    await page.locator('[data-testid="view-toggle-board"]').click();
-    await page.locator('[data-testid="view-toggle-workflows"]').click();
+    await closeWorkflowsPage(page);
+    await restoreWorkflowsPage(page);
     await expect(byTestId(page, 'workflow-agent-terminal')).toBeVisible();
     await expect(line).toHaveCount(0);
 
@@ -693,121 +693,19 @@ test('an agent that exited stays exited when Settings opens and closes', async (
   }
 });
 
-test('Workflows folds the project sidebar, and leaving restores it at the width it had', async () => {
+// Removed with the board view (#1351): "Workflows folds the project sidebar", "a sidebar opened inside
+// Workflows stays open for that visit" and "the view's fold lands in one frame". The page is an overlay
+// beside the rail, like Usage and the Monitor, so it folds nothing and the sidebar stays as the user left it
+// (asserted by the test below).
+test('the page lies over the board and leaves its sidebar and bottom panel as they were', async () => {
   const { browser, page } = await launch();
   try {
     const sidebar = byTestId(page, 'sidebar-area');
-    await expect(sidebar).toHaveAttribute('data-open', 'false');
-    await page.locator('[data-testid="view-toggle-board"]').click();
-    await expect(sidebar).toHaveAttribute('data-open', 'true');
-    const openWidth = await sidebar.evaluate((element) => (element as HTMLElement).style.width);
-
-    // Open it inside Workflows: the fold lifts for that visit only.
-    await page.locator('[data-testid="view-toggle-workflows"]').click();
-    await expect(sidebar).toHaveAttribute('data-open', 'false');
-    await page.locator('[data-testid="app-rail-projects"]').click();
-    await expect(sidebar).toHaveAttribute('data-open', 'true');
-    await expect.poll(() => sidebar.evaluate((element) => (element as HTMLElement).style.width)).toBe(openWidth);
-
-    // A sidebar the user had closed stays closed in and out.
-    await page.locator('[data-testid="view-toggle-board"]').click();
-    await page.locator('[data-testid="sidebar-collapse-button"]').click();
-    await expect(sidebar).toHaveAttribute('data-open', 'false');
-    await page.locator('[data-testid="view-toggle-workflows"]').click();
-    await page.locator('[data-testid="view-toggle-board"]').click();
-    await expect(sidebar).toHaveAttribute('data-open', 'false');
-  } finally {
-    await browser.close();
-  }
-});
-
-test('a sidebar opened inside Workflows stays open for that visit, and the next visit folds it again', async () => {
-  const { browser, page } = await launch();
-  try {
-    const sidebar = byTestId(page, 'sidebar-area');
-    const savedVisible = () => page.evaluate(async () => (await window.electronAPI.config.getGlobal()).sidebarVisible);
-    await expect(sidebar).toHaveAttribute('data-open', 'false');
-    // The fold is for the view only: the saved choice is still "open".
-    expect(await savedVisible()).not.toBe(false);
-
-    // Open it from the rail's Projects item. It stays open through what else the view does,
-    // here the agent pane folding to its strip and back (a re-layout of the view).
-    await page.locator('[data-testid="app-rail-projects"]').click();
-    await expect(sidebar).toHaveAttribute('data-open', 'true');
-    await byTestId(page, 'workflow-agent-pane-collapse').click();
-    await expect(byTestId(page, 'workflow-agent-pane')).toHaveAttribute('data-collapsed', 'true');
-    await byTestId(page, 'workflow-agent-pane-expand').click();
-    await expect(byTestId(page, 'workflow-agent-pane')).toHaveAttribute('data-collapsed', 'false');
-    await expect(sidebar).toHaveAttribute('data-open', 'true');
-    // Lifting the fold wrote nothing: it was never the saved choice.
-    expect(await savedVisible()).not.toBe(false);
-
-    // Back on the board it is the user's own choice, open.
-    await page.locator('[data-testid="view-toggle-board"]').click();
-    await expect(sidebar).toHaveAttribute('data-open', 'true');
-
-    // A new visit folds it again, though it was open the last time.
-    await page.locator('[data-testid="view-toggle-workflows"]').click();
-    await expect(byTestId(page, 'workflows-view')).toBeVisible();
-    await expect(sidebar).toHaveAttribute('data-open', 'false');
-    expect(await savedVisible()).not.toBe(false);
-  } finally {
-    await browser.close();
-  }
-});
-
-// Found dogfooding: every visit to Workflows began with the sidebar sliding
-// shut over 200 ms and the view moving under it. The view's fold now lands in
-// one frame both ways; the user's own toggle keeps its slide. The slide is two
-// transitions, not one: the area's width and the fade of its one layer (the
-// panel). A layer left fading while the width snaps shows the sidebar's
-// contents ghosting through the switch.
-test('the view\'s fold lands in one frame both ways, and the sidebar\'s own toggle still slides', async () => {
-  const { browser, page } = await launch();
-  try {
-    const sidebar = byTestId(page, 'sidebar-area');
-    await expect(sidebar).toHaveAttribute('data-open', 'false');
-    /**
-     * Click a view toggle, then read the sidebar two frames later, inside one
-     * task: the area's transition duration, then its two layers'.
-     */
-    const twoFramesAfter = (toggleTestId: string) => page.evaluate(async (testId) => {
-      const area = document.querySelector<HTMLElement>('[data-testid="sidebar-area"]')!;
-      document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!.click();
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return {
-        width: area.getBoundingClientRect().width,
-        layerCount: area.children.length,
-        durations: [area, ...Array.from(area.children)].map((element) => getComputedStyle(element).transitionDuration),
-      };
-    }, toggleTestId);
-    /** The area's transition duration, then its one layer's (the project panel). */
-    const slideDurations = () => sidebar.evaluate((element) => [element, ...Array.from(element.children)]
-      .map((layer) => getComputedStyle(layer).transitionDuration));
-    const SLIDING = ['0.2s', '0.2s'];
-    const SNAPPED = ['0s', '0s'];
-
-    // Board: back at its open width at once, with no transition running.
-    await expect.poll(slideDurations).toEqual(SLIDING);
-    const toBoard = await twoFramesAfter('view-toggle-board');
-    // One layer, so a markup change cannot leave the check reading none.
-    expect(toBoard.layerCount).toBe(1);
-    expect(toBoard.durations).toEqual(SNAPPED);
-    await expect(sidebar).toHaveAttribute('data-open', 'true');
-    const openWidth = await sidebar.evaluate((element) => element.getBoundingClientRect().width);
-    expect(Math.abs(toBoard.width - openWidth)).toBeLessThan(2);
-
-    // Workflows: closed at once (width 0).
-    await expect.poll(slideDurations).toEqual(SLIDING);
-    const toWorkflows = await twoFramesAfter('view-toggle-workflows');
-    expect(toWorkflows.layerCount).toBe(1);
-    expect(toWorkflows.durations).toEqual(SNAPPED);
-    expect(toWorkflows.width).toBeLessThan(2);
-
-    // Once the switch settles the slide is back, on the width and the fade, for the toggle the user presses.
-    await expect.poll(slideDurations).toEqual(SLIDING);
-    await page.locator('[data-testid="app-rail-projects"]').click();
-    await expect(sidebar).toHaveAttribute('data-open', 'true');
+    const openWhileOnPage = await sidebar.getAttribute('data-open');
+    await expect(byTestId(page, 'terminal-panel-container')).toHaveCount(1);
+    await closeWorkflowsPage(page);
+    await expect(sidebar).toHaveAttribute('data-open', openWhileOnPage ?? 'true');
+    await expect(byTestId(page, 'terminal-panel-container')).toHaveCount(1);
   } finally {
     await browser.close();
   }
@@ -839,8 +737,8 @@ test('a workflow another session created opens with no agent and the pane folded
     await expect(byTestId(page, 'workflow-agent-conversation')).toBeDisabled();
 
     // The next visit folds it again, and still starts nothing.
-    await page.locator('[data-testid="view-toggle-board"]').click();
-    await page.locator('[data-testid="view-toggle-workflows"]').click();
+    await closeWorkflowsPage(page);
+    await restoreWorkflowsPage(page);
     await expect.poll(() => page.evaluate(() => window.__mockWorkflowAgentOpenCount)).toBeGreaterThanOrEqual(2);
     await expect(pane).toHaveAttribute('data-folded', 'true');
     await expect(byTestId(page, 'workflow-agent-terminal')).toHaveCount(0);
@@ -850,8 +748,8 @@ test('a workflow another session created opens with no agent and the pane folded
     await byTestId(page, 'workflow-agent-ask-for-changes').click();
     await expect(byTestId(page, 'workflow-agent-terminal')).toBeVisible();
     await expect(notice).toHaveCount(0);
-    await page.locator('[data-testid="view-toggle-board"]').click();
-    await page.locator('[data-testid="view-toggle-workflows"]').click();
+    await closeWorkflowsPage(page);
+    await restoreWorkflowsPage(page);
     await expect(pane).toHaveAttribute('data-collapsed', 'false');
     await expect(byTestId(page, 'workflow-agent-terminal')).toBeVisible();
   } finally {
@@ -871,10 +769,9 @@ async function agentPaneCollapsed(page: Page): Promise<boolean> {
     .__zustandStores.workflow.getState().agentPaneCollapsed);
 }
 
-/** Choose a workflow in the header's picker, and wait for the view to have it selected. */
+/** Choose a workflow from the page's list, and wait for the view to have it selected. */
 async function pickWorkflow(page: Page, workflowId: string): Promise<void> {
-  await byTestId(page, 'workflow-picker').click();
-  await page.locator(`[data-testid="workflow-picker-option"][data-workflow-id="${workflowId}"]`).click();
+  await switchWorkflowOnPage(page, workflowId === SECOND_WORKFLOW_ID ? 'Icon set' : 'Theme tokens');
   await expect.poll(() => selectedWorkflowId(page)).toBe(workflowId);
 }
 
@@ -907,8 +804,8 @@ test('the fold leaves the pane\'s own collapse alone', async () => {
     await byTestId(page, 'workflow-agent-pane-collapse').click();
     await expect(pane).toHaveAttribute('data-collapsed', 'true');
     await expect(pane).toHaveAttribute('data-folded', 'false');
-    await page.locator('[data-testid="view-toggle-board"]').click();
-    await page.locator('[data-testid="view-toggle-workflows"]').click();
+    await closeWorkflowsPage(page);
+    await restoreWorkflowsPage(page);
     // Still this workflow, so the strip is the collapse and not a fold.
     await expect.poll(() => selectedWorkflowId(page)).toBe(SECOND_WORKFLOW_ID);
     await expect(pane).toHaveAttribute('data-collapsed', 'true');
@@ -1059,26 +956,9 @@ async function dragPaneEdge(page: Page, distance: number): Promise<string[]> {
   }, distance);
 }
 
-test('the picker\'s row says what the workflow agent is doing', async () => {
-  const { browser, page } = await launch();
-  try {
-    await agentSessionId(page);
-    // Main pushes a change on each of the agent's activity edges; the mock is told to.
-    await page.evaluate(([projectId, workflowId]) => window.__mockFireWorkflowChanged({ projectId, workflowId }), [PROJECT_ID, WORKFLOW_ID]);
-    await byTestId(page, 'workflow-picker').click();
-    const row = page.locator(`[data-testid="workflow-picker-option"][data-workflow-id="${WORKFLOW_ID}"]`);
-    await expect(row.locator('[data-testid="workflow-picker-note"]')).toHaveText('Agent idle');
-
-    await page.keyboard.press('Escape');
-    await byTestId(page, 'workflow-agent-toggle').click();
-    await expect(byTestId(page, 'workflow-agent-resume')).toBeVisible();
-    await page.evaluate(([projectId, workflowId]) => window.__mockFireWorkflowChanged({ projectId, workflowId }), [PROJECT_ID, WORKFLOW_ID]);
-    await byTestId(page, 'workflow-picker').click();
-    await expect(row.locator('[data-testid="workflow-picker-note"]')).toHaveText('Agent paused');
-  } finally {
-    await browser.close();
-  }
-});
+// Deleted with the header picker: its row note ("Agent idle", "Agent paused") has no home on the
+// Workflows page, whose list rows show the state chip and progress only. The pane itself still
+// says Pause and Resume (the first agent-pane tests).
 
 test('the pane opens the agent\'s conversation once it has one', async () => {
   const { browser, page } = await launch();
@@ -1090,17 +970,6 @@ test('the pane opens the agent\'s conversation once it has one', async () => {
     await expect(button).toBeEnabled();
     await button.click();
     await expect(byTestId(page, 'conversation-window')).toBeVisible();
-  } finally {
-    await browser.close();
-  }
-});
-
-test('Workflows hides the bottom panel, and the board gets it back', async () => {
-  const { browser, page } = await launch();
-  try {
-    await expect(byTestId(page, 'terminal-panel-container')).toHaveCount(0);
-    await page.locator('[data-testid="view-toggle-board"]').click();
-    await expect(byTestId(page, 'terminal-panel-container')).toHaveCount(1);
   } finally {
     await browser.close();
   }

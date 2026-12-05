@@ -13,6 +13,7 @@
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, computedColor, toastCountRightNow } from './helpers';
+import { openWorkflowOnPage, closeWorkflowsPage } from './helpers/workflows-page';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -482,7 +483,7 @@ test.describe('Workflow tasks on the board', () => {
   test('a canvas card\'s strip has no lock: the canvas draws every link', async () => {
     const { browser, page } = await launch();
     try {
-      await byTestId(page, 'view-toggle-workflows').click();
+      await openWorkflowOnPage(page, 'Usage budgets');
       const strip = page.locator('[data-testid="workflow-canvas-card"][data-workflow-task-key="t414"] [data-testid="workflow-card-strip"]');
       await expect(strip).toBeVisible();
       await expect(strip.locator('[data-testid="workflow-step-track"]')).toHaveCount(1);
@@ -1310,16 +1311,16 @@ test.describe('Workflow tasks on the board', () => {
     }
   });
 
-  test('the line stays once the workflow has finished and left the picker', async () => {
+  test('the line stays once the workflow has finished and the summaries the board loads leave it out', async () => {
     const { browser, page } = await launch({ supersededSource: true, state: 'done' });
     try {
       const line = page.locator('[data-board-lanes] [data-task-id="t409"]').locator('..').locator('[data-testid="superseded-line"]');
       await expect(line).toHaveText('Superseded by Usage budgets');
       await expect(line.locator('svg')).toHaveAttribute('style', /--color-chart-5/);
       await expect(page.locator('[data-board-lanes] [data-testid="superseded-line"]')).toHaveCount(1);
-      // Finished: the summaries the board loads leave it out, so the Workflows segment counts none.
+      // Finished: the summaries the board loads leave it out, so the rail item's mark has nothing to show.
       await expect.poll(() => page.evaluate(() => window.electronAPI.workflows.list('workflows-board-proj').then((summaries) => summaries.length))).toBe(0);
-      await expect(byTestId(page, 'view-toggle-workflows')).toHaveAttribute('aria-label', 'Workflows');
+      await expect(byTestId(page, 'app-rail-workflows-mark')).toHaveAttribute('data-tone', 'quiet');
     } finally {
       await browser.close();
     }
@@ -1327,7 +1328,7 @@ test.describe('Workflow tasks on the board', () => {
 
   // A running workflow that stalled on a task (its recovery ran out, a pause
   // stopped it, or it cannot start) says so on the card's strip, where new
-  // information goes, and in the Workflows view's header, with why on hover.
+  // information goes, and in the Workflows page's header, with why on hover.
   test('marks the task a running workflow stalled on, on its card and in the Workflows header', async () => {
     const reason = 'the step check could not run.';
     const { browser, page } = await launch({ stalls: { t414: reason } });
@@ -1387,20 +1388,20 @@ test.describe('Workflow tasks on the board', () => {
     }
   });
 
-  test('Open workflow switches to the Workflows view on that task', async () => {
+  test('Open workflow opens the Workflows page on that task', async () => {
     const { browser, page } = await launch();
     try {
       await openMenu(page, 't414');
       await byTestId(page, 'context-open-workflow').click();
       await expect(byTestId(page, 'workflows-view')).toBeVisible();
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Usage budgets');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Usage budgets');
       await expect(byTestId(page, 'workflow-inspector-title')).toContainText('Refuse to spawn past the hard cap');
     } finally {
       await browser.close();
     }
   });
 
-  test('Open workflow on a card whose workflow lives on another board switches to that board and lands on the task', async () => {
+  test('Open workflow on a card whose workflow lives on another board opens it on the page, with no project switch', async () => {
     const { browser, page } = await launch({ homeElsewhere: true });
     try {
       const currentProjectId = () => page.evaluate(() => (
@@ -1411,13 +1412,12 @@ test.describe('Workflow tasks on the board', () => {
       await openMenu(page, 't414');
       await byTestId(page, 'context-open-workflow').click();
 
-      // The other board is open, and so is the Workflows view on it.
-      await expect.poll(currentProjectId).toBe(HOME_PROJECT_ID);
+      // The page opens on the card's own workflow and task, whichever board it is on,
+      // and the open board stays the one it was (the page reads the home board itself).
       await expect(byTestId(page, 'workflows-view')).toBeVisible();
-      // That board lists its decoy first. The open waits for the board's list,
-      // then picks the card's own workflow and task rather than the first.
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Usage budgets');
-      await expect(byTestId(page, 'workflow-picker')).not.toContainText('Decoy plan');
+      expect(await currentProjectId()).toBe(PROJECT_ID);
+      await expect(byTestId(page, 'workflow-name')).toContainText('Usage budgets');
+      await expect(byTestId(page, 'workflow-name')).not.toContainText('Decoy plan');
       await expect(byTestId(page, 'workflow-inspector-title')).toContainText('Refuse to spawn past the hard cap');
     } finally {
       await browser.close();
@@ -1533,9 +1533,9 @@ test.describe('Workflow tasks on the board', () => {
       await expect(menu.locator('[data-testid="context-open-workflow"]')).toHaveCount(0);
       await menu.locator('[data-testid="context-new-workflow"]').click();
       await expect(byTestId(page, 'workflows-view')).toBeVisible();
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Untitled workflow');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Untitled workflow');
       // Not offered on a task that has left To Do.
-      await page.locator('[data-testid="view-toggle-board"]').click();
+      await closeWorkflowsPage(page);
       await openMenu(page, 't414');
       await expect(byTestId(page, 'context-new-workflow')).toHaveCount(0);
     } finally {

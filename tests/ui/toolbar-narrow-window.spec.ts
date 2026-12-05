@@ -75,14 +75,11 @@ const WIDE = { width: 1664, height: 900 };
 /**
  * A project long enough in the name to exercise the title bar, a full set of
  * swimlanes, labelled tasks so the Labels filter has content, backlog items so
- * the Backlog segment carries its count pill, and a workflow at rest so the
- * Workflows segment carries its count pill too. A running workflow would show
- * the 16px working mark in that pill's place instead, which is the narrower of
- * the two, so the row is measured at its widest.
+ * the Backlog segment carries its count pill. Workflows is an app rail page now, so
+ * the switcher is two options and no workflow is seeded.
  */
 function seedScript(backlogCount: number, locale: string): string {
   return `
-    window.__mockWorkflows = [{ workflow: { id: 'narrow-workflow', title: 'Narrow', state: 'draft', draft: null } }];
     window.__mockPreConfigure(function (state) {
       var ts = new Date().toISOString();
 
@@ -217,24 +214,6 @@ async function switchToBacklog(page: Page): Promise<void> {
   }).toPass({ timeout: 10000 });
 }
 
-/**
- * The seeded workflow has no tasks yet, so the view opens on an empty canvas.
- * Workflows folds the sidebar on the way in, which would leave this toolbar
- * 860px at the floor. Opening it there, as a user can, keeps these cases on the
- * 400px sidebar their names promise.
- */
-async function switchToWorkflows(page: Page): Promise<void> {
-  await page.locator('[data-testid="view-toggle-workflows"]').click();
-  await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 10000 });
-  const sidebar = page.locator('[data-testid="sidebar-area"]');
-  await expect(sidebar).toHaveAttribute('data-open', 'false');
-  await page.locator('[data-testid="app-rail-projects"]').click();
-  await expect(sidebar).toHaveAttribute('data-open', 'true');
-  // Its width transition has run, so the row is measured beside the full 400px.
-  await expect.poll(() => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width)))
-    .toBeGreaterThanOrEqual(400);
-}
-
 interface RowReading {
   height: number;
   /** Right edge of each control, and of the row's own content box, rounded. */
@@ -333,19 +312,9 @@ const BACKLOG_CONTROLS = [
   'import-sources-btn',
 ];
 
-/** The Workflows view shares the board's search and filter and has no toolbar action. */
-const WORKFLOWS_CONTROLS = [
-  'view-toggle-group',
-  'manage-labels-btn',
-  'manage-priorities-btn',
-  'board-search',
-  'board-filter-btn',
-];
-
 /** Every label that must still be text at the wide baseline. */
-const BOARD_LABELS = ['Board', 'Backlog', 'Workflows', 'Labels', 'Priorities', 'Filter', 'Add column'];
-const BACKLOG_LABELS = ['Board', 'Backlog', 'Workflows', 'Labels', 'Priorities', 'Filter', 'New Task', 'Import Tasks'];
-const WORKFLOWS_LABELS = ['Board', 'Backlog', 'Workflows', 'Labels', 'Priorities', 'Filter'];
+const BOARD_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'Add column'];
+const BACKLOG_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'New Task', 'Import Tasks'];
 
 /** A control whose tip is its own name, and that name. */
 interface NamedControl {
@@ -357,7 +326,6 @@ interface NamedControl {
 const BOARD_TIPPED_CONTROLS: NamedControl[] = [
   { testId: 'view-toggle-board', name: 'Board' },
   { testId: 'view-toggle-backlog', name: 'Backlog' },
-  { testId: 'view-toggle-workflows', name: 'Workflows' },
   { testId: 'manage-labels-btn', name: 'Labels' },
   { testId: 'manage-priorities-btn', name: 'Priorities' },
   { testId: 'board-filter-btn', name: 'Filter' },
@@ -440,12 +408,12 @@ async function expectNameTipsOnlyWhileLabelsHidden(page: Page, controls: NamedCo
 /**
  * Every control in `controlTestIds` that carries a label (the inputs do not),
  * paired with its visible text, digits removed so a count pill alone does not
- * read as a label. The switcher stands for its three options.
+ * read as a label. The switcher stands for its two options.
  */
 async function readControlLabels(page: Page, controlTestIds: string[]): Promise<Array<{ testId: string; text: string }>> {
   return page.evaluate((testIds) => {
     const expanded = testIds.flatMap((testId) => (
-      testId === 'view-toggle-group' ? ['view-toggle-board', 'view-toggle-backlog', 'view-toggle-workflows'] : [testId]
+      testId === 'view-toggle-group' ? ['view-toggle-board', 'view-toggle-backlog'] : [testId]
     ));
     return expanded
       .map((testId) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`))
@@ -484,12 +452,10 @@ async function expectRowSurvivesTheFloor(
       expect(wideText, `"${label}" is missing from the toolbar at ${WIDE.width}px wide`).toContain(label);
     }
   }
-  // The two count pills are what make this the widest switcher; without them the
+  // The backlog count pill is what makes this the widest switcher; without it the
   // floor case below is not the one the ladder was sized for.
-  await expect(page.locator('[data-testid="view-toggle-workflows-count"]')).toHaveText('1');
   await expect(page.locator('[data-testid="view-toggle-backlog-count"]')).toHaveText('3');
   if (wideLabels !== 'translated') {
-    await expect(page.locator('[data-testid="view-toggle-workflows"]')).toHaveAttribute('aria-label', 'Workflows, 1 workflow');
     await expect(page.locator('[data-testid="view-toggle-backlog"]')).toHaveAttribute('aria-label', 'Backlog, 3 items');
   }
 
@@ -629,16 +595,6 @@ test.describe('Chrome rows at the 964x600 floor', () => {
     }
   });
 
-  test('workflows toolbar survives the floor with the sidebar at its 400px default', async () => {
-    const { browser, page } = await launch();
-    try {
-      await switchToWorkflows(page);
-      await expectRowSurvivesTheFloor(page, WORKFLOWS_CONTROLS, WORKFLOWS_LABELS);
-    } finally {
-      await browser.close();
-    }
-  });
-
   /**
    * The two-width checks above would both pass with a step chosen so badly that
    * the row breaks somewhere in between. With a 400px sidebar the toolbar's own
@@ -656,14 +612,12 @@ test.describe('Chrome rows at the 964x600 floor', () => {
   for (const [view, controls, locale, ceiling] of [
     ['board', BOARD_CONTROLS, 'en', 1514],
     ['backlog', BACKLOG_CONTROLS, 'en', 1514],
-    ['workflows', WORKFLOWS_CONTROLS, 'en', 1514],
     ['board', BOARD_CONTROLS, LONG_LOCALE, 1714],
   ] as const) {
     test(`the ${view} toolbar holds at every width across the ladder${locale === 'en' ? '' : ` in ${locale}`}`, async () => {
       const { browser, page } = await launch(3, locale);
       try {
         if (view === 'backlog') await switchToBacklog(page);
-        if (view === 'workflows') await switchToWorkflows(page);
 
         const baseline = await settledHeight(page);
         const broken: string[] = [];
@@ -771,8 +725,7 @@ test.describe('Chrome rows at the 964x600 floor', () => {
   });
 
   /**
-   * The board branch: the Board / Backlog / Workflows switcher (nothing runs in this seed, so
-   * Workflows has no live-state tip to keep), Priorities, Labels, Filter and Add column.
+   * The board branch: the Board / Backlog switcher, Priorities, Labels, Filter and Add column.
    */
   test('on the board, a toolbar control shows its name as a tip only while its label is hidden', async () => {
     // Intentional: every negative hover waits out the 400ms dwell on the page's clock, one control

@@ -212,9 +212,9 @@ reach. Those render every branch through `components/IconSlot.tsx`, a fixed-size
 width with `grow`) all branches share: React reconciles the one span in place across the swap, so the node under the
 pointer survives, and the span absorbs the pointer on the glyph's behalf.
 
-Adopted so far: `StopButtonIcon`, `PauseButtonIcon`, `MonitorCard`'s `StateGlyph`, and the
-Workflows tab in `ViewToggle`, which swaps its count pill for the working mark (its slot takes a
-`grow` prop, so a two-digit pill can widen it). `StateGlyph` is why the neutralization is scoped
+Adopted so far: `StopButtonIcon`, `PauseButtonIcon` and `MonitorCard`'s `StateGlyph`. The
+Workflows tab in `ViewToggle` was one until #1351 moved Workflows to the app rail, whose item is
+always an `ActivityMark` (`workflow-idle` or `workflow-working`), a mark flip. `StateGlyph` is why the neutralization is scoped
 to the glyph rather than put on the button, since its clickable is a whole card carrying other
 interactive children. It also shows where a tip goes on a slotted mark: the card's `Tooltip` wraps
 the `IconSlot`, which forwards the pointer, focus and `aria-description` props the Tooltip clones
@@ -255,9 +255,8 @@ hinting fix and checked on a rendered idle/working swap strip.
 Control marks render at size 20: their r=10 ring draws 18.33px, a pixel match for the lucide
 `Circle` they replaced.
 
-Indicators render at 16 (`TaskCard`, both sidebar components, and the Workflows tab in
-`ViewToggle`), not the 14 the lucide glyphs
-used. The branding envelope is 18 wide where lucide's `Mail` was 20, so a same-number swap
+Indicators render at 16 (`TaskCard` and both sidebar components), not the 14 the lucide glyphs
+used. The app rail's Workflows mark is a control, at 20. The branding envelope is 18 wide where lucide's `Mail` was 20, so a same-number swap
 silently shrinks it about 10%. 15 restored the drawn size production shipped; 16 is a deliberate
 one-step legibility bump on top of that. Move the sidebar's two indicator components together or
 the row goes ragged.

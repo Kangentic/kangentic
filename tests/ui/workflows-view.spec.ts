@@ -13,9 +13,10 @@
  * pixel geometry, except the width sweep, which reads relative edges inside
  * one `page.evaluate` (.claude/rules/cross-platform-parity.md).
  */
-import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
+import { test, expect, chromium, type Browser, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, computedColor, pressPortToStartLink, settleFrames } from './helpers';
+import { openWorkflowOnPage, closeWorkflowsPage, workflowRow } from './helpers/workflows-page';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -214,13 +215,25 @@ async function launch(seed: Seed, options: { width?: number; sidebarWidth?: numb
   }));
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-  await page.locator('[data-testid="view-toggle-workflows"]').click();
+  // Opened by title: the list is newest first, so a seed with two workflows would otherwise open on either.
+  const opensDraft = seed === 'draft' || seed === 'empty-draft' || seed === 'one-task-draft' || seed === 'many-drafts';
+  await openWorkflowOnPage(page, opensDraft ? 'Theme tokens' : 'Usage budgets');
   await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 15000 });
   return { browser, page };
 }
 
 const byTestId = (page: Page, testId: string) => page.locator(`[data-testid="${testId}"]`);
 const card = (page: Page, key: string) => page.locator(`[data-testid="workflow-canvas-card"][data-workflow-task-key="${key}"]`);
+
+/** Rename and Delete live in the header name's chevron menu. */
+async function openRenameFromMenu(page: Page): Promise<void> {
+  await byTestId(page, 'workflow-name').click();
+  await byTestId(page, 'workflow-rename').click();
+}
+async function openDeleteFromMenu(page: Page): Promise<void> {
+  await byTestId(page, 'workflow-name').click();
+  await byTestId(page, 'workflow-delete').click();
+}
 
 /**
  * Presses a canvas card and drags it by hand: a stepped move down and to the
@@ -240,131 +253,34 @@ async function dragCardByHand(page: Page, key: string): Promise<void> {
 const outgoingPort = (page: Page, key: string) => page.locator(`.react-flow__node[data-id="${key}"] .react-flow__handle.source`).first();
 
 test.describe('Workflows header', () => {
-  test('while a workflow runs the Workflows segment shows the working mark in place of its count', async () => {
+  // The Workflows segment and its count and running mark are gone with the board view. The
+  // rail item's mark is what says a workflow runs: working while one does, plain otherwise.
+  test('the rail item\'s mark shows working while a workflow runs and goes plain when it pauses', async () => {
     const { browser, page } = await launch('running');
     try {
-      const segment = byTestId(page, 'view-toggle-workflows');
-      const mark = byTestId(page, 'view-toggle-workflows-running');
-      const count = byTestId(page, 'view-toggle-workflows-count');
-      await expect(mark).toBeVisible();
-      // Never both: a number beside the ring reads as that many running.
-      await expect(count).toHaveCount(0);
-      await expect(segment).toHaveText('Workflows');
-      // The count the ring hides is still spoken, and the running state is the tab's tip.
-      await expect(segment).toHaveAttribute('aria-label', 'Workflows, 1 workflow, 1 running');
-      await expect(segment).toHaveAccessibleDescription('Workflows, 1 running');
+      const mark = byTestId(page, 'app-rail-workflows-mark');
+      await expect(mark).toHaveAttribute('data-tone', 'working');
       expect(await mark.evaluate((element) => getComputedStyle(element).color))
         .toBe(await computedColor(page, 'var(--color-active)'));
-      const runningWidth = await segment.evaluate((element) => element.getBoundingClientRect().width);
 
-      // Paused, nothing runs: the count takes the mark's place, and the mark comes back on Resume.
       await byTestId(page, 'workflow-pause').click();
       await expect(byTestId(page, 'workflow-resume')).toBeVisible();
-      await expect(mark).toHaveCount(0);
-      await expect(count).toHaveText('1');
-      await expect(segment).toHaveAttribute('aria-label', 'Workflows, 1 workflow');
-      // With nothing running the tip would only be the label the segment shows, so it has none.
-      await expect(segment).toHaveAccessibleDescription('');
-      // The slot holds the pill's width, so the swap moves nothing in the row.
-      const pausedWidth = await segment.evaluate((element) => element.getBoundingClientRect().width);
-      expect(Math.abs(pausedWidth - runningWidth)).toBeLessThanOrEqual(0.5);
+      await expect(mark).toHaveAttribute('data-tone', 'quiet');
 
       await byTestId(page, 'workflow-resume').click();
-      await expect(mark).toBeVisible();
-      await expect(count).toHaveCount(0);
+      await expect(mark).toHaveAttribute('data-tone', 'working');
     } finally {
       await browser.close();
     }
   });
 
-  test('the count covers every unfinished workflow, and the mark shows while any one runs', async () => {
+  test('the mark shows working while any one workflow runs, and the list holds every unfinished one', async () => {
     const { browser, page } = await launch('two');
     try {
-      await expect(byTestId(page, 'view-toggle-workflows-running')).toBeVisible();
-      await expect(byTestId(page, 'view-toggle-workflows-count')).toHaveCount(0);
-      await expect(byTestId(page, 'view-toggle-workflows')).toHaveAttribute('aria-label', 'Workflows, 2 workflows, 1 running');
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('a two-digit count widens the segment\'s slot to hold the pill, which never spills past it', async () => {
-    const { browser, page } = await launch('many-drafts');
-    try {
-      const pill = byTestId(page, 'view-toggle-workflows-count');
-      await expect(pill).toHaveText('12');
-      await expect(byTestId(page, 'view-toggle-workflows-running')).toHaveCount(0);
-      // The pill and its slot (the pill's parent) are read in one call. A fixed 18px
-      // slot would leave the wider pill sticking out of it, on at least one side.
-      const edges = await pill.evaluate((element) => {
-        const slot = element.parentElement;
-        if (!slot) throw new Error('the count has no slot');
-        const pillRect = element.getBoundingClientRect();
-        const slotRect = slot.getBoundingClientRect();
-        return {
-          pillWidth: pillRect.width,
-          leftOverflow: slotRect.left - pillRect.left,
-          rightOverflow: pillRect.right - slotRect.right,
-        };
-      });
-      // Without this the containment below also holds for a pill that fits 18px.
-      expect(edges.pillWidth, 'a two-digit pill must be wider than the 18px slot floor').toBeGreaterThan(19);
-      expect(edges.leftOverflow).toBeLessThanOrEqual(0.5);
-      expect(edges.rightOverflow).toBeLessThanOrEqual(0.5);
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('every running workflow is counted and spoken, not just the first', async () => {
-    const { browser, page } = await launch('two-running');
-    try {
-      const segment = byTestId(page, 'view-toggle-workflows');
-      await expect(byTestId(page, 'view-toggle-workflows-running')).toBeVisible();
-      await expect(byTestId(page, 'view-toggle-workflows-count')).toHaveCount(0);
-      await expect(segment).toHaveAttribute('aria-label', 'Workflows, 2 workflows, 2 running');
-      await expect(segment).toHaveAccessibleDescription('Workflows, 2 running');
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('a workflow list that belongs to another project puts neither a count nor a mark on the Workflows segment', async () => {
-    const { browser, page } = await launch('running');
-    try {
-      type WorkflowStoreHandle = {
-        getState: () => { projectId: string | null; summaries: unknown[] };
-        setState: (partial: { projectId: string | null }) => void;
-      };
-      const readStore = () => page.evaluate(() => {
-        const store = (window as unknown as { __zustandStores: { workflow: WorkflowStoreHandle } }).__zustandStores.workflow;
-        const { projectId, summaries } = store.getState();
-        return { projectId, summaryCount: summaries.length };
-      });
-      const setStoreProject = (projectId: string | null) => page.evaluate((nextProjectId) => {
-        (window as unknown as { __zustandStores: { workflow: WorkflowStoreHandle } }).__zustandStores.workflow.setState({ projectId: nextProjectId });
-      }, projectId);
-
-      // Settled first: the list is loaded for this project, and the mark shows. A load
-      // landing after the swap below would put the right project back.
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Usage budgets');
-      await expect(byTestId(page, 'view-toggle-workflows-running')).toBeVisible();
-      await expect.poll(readStore).toEqual({ projectId: PROJECT_ID, summaryCount: 1 });
-
-      // The list stays, but it now belongs to a project that is not the open one, as
-      // it does for the beat between a project switch and the new list arriving.
-      await setStoreProject('workflows-view-other-project');
-      await expect(byTestId(page, 'view-toggle-workflows-running')).toHaveCount(0);
-      await expect(byTestId(page, 'view-toggle-workflows-count')).toHaveCount(0);
-      const segment = byTestId(page, 'view-toggle-workflows');
-      await expect(segment).toHaveAttribute('aria-label', 'Workflows');
-      // Nothing reloaded it: the foreign list is still there, so the gate is what hid the pill.
-      expect(await readStore()).toEqual({ projectId: 'workflows-view-other-project', summaryCount: 1 });
-
-      // The same list under the open project brings the mark back.
-      await setStoreProject(PROJECT_ID);
-      await expect(byTestId(page, 'view-toggle-workflows-running')).toBeVisible();
-      await expect(segment).toHaveAttribute('aria-label', 'Workflows, 1 workflow, 1 running');
+      await expect(byTestId(page, 'app-rail-workflows-mark')).toHaveAttribute('data-tone', 'working');
+      await byTestId(page, 'workflows-back').click();
+      await expect(page.locator('[data-testid="workflows-active"] [data-testid="workflows-row"]')).toHaveCount(2);
+      await expect(byTestId(page, 'workflows-active-count')).toHaveText('2');
     } finally {
       await browser.close();
     }
@@ -378,37 +294,39 @@ test.describe('Workflows header', () => {
   test('a running workflow shows Running, its progress, and pauses and resumes in place', async () => {
     const { browser, page } = await launch('running');
     try {
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Usage budgets');
-      await expect(byTestId(page, 'workflow-picker')).toContainText('9 tasks');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Usage budgets');
       await expect(byTestId(page, 'workflow-pause')).toHaveAttribute('aria-label', 'Running. Pause workflow');
       // A tip cannot follow the width ladder, so each is named, and tipped, with the floor's text.
       await expect(byTestId(page, 'workflow-pause')).toHaveAccessibleName('Running. Pause workflow');
+      // Rename and Delete moved into the name's menu.
+      await byTestId(page, 'workflow-name').click();
       await expect(byTestId(page, 'workflow-rename')).toHaveAccessibleName('Rename');
-      await expect(byTestId(page, 'workflow-delete')).toHaveAccessibleName('Delete');
-      await expect(byTestId(page, 'workflow-progress')).toHaveText('2 of 9 done');
-      // Two done, one in Merge, one in Executing: one continuous done segment,
-      // then one segment per working task.
-      const segments = page.locator('[data-testid="workflow-progress-bar"] i');
-      await expect(segments).toHaveCount(3);
-      await expect(segments.first()).toHaveAttribute('data-segment', 'done');
-      await expect(page.locator('[data-testid="workflow-progress-bar"] i[data-segment="working"]')).toHaveCount(2);
-      // The done segment is the Done column's color, as the board draws Done.
-      const doneLaneColor = await page.evaluate(async () => (
-        (await window.electronAPI.swimlanes.list()).find((lane) => lane.role === 'done')?.color ?? ''
-      ));
-      expect(doneLaneColor).not.toBe('');
-      expect(await segments.first().evaluate((element) => getComputedStyle(element).backgroundColor))
-        .toBe(await computedColor(page, doneLaneColor));
-      await expect(byTestId(page, 'workflow-progress-bar')).toHaveAccessibleName('2 of 9 done. 2 in progress, 1 queued, 4 blocked.');
-      await expect(byTestId(page, 'workflow-counts')).toHaveText('2 in progress, 1 queued, 4 blocked');
+      await expect(byTestId(page, 'workflow-delete')).toHaveAccessibleName('Delete workflow');
+      await page.keyboard.press('Escape');
+      await expect(byTestId(page, 'workflow-name-menu')).toHaveCount(0);
+      // Two done, two working, five waiting: one bar per task.
+      const pill = byTestId(page, 'workflow-progress-pill');
+      await expect(byTestId(page, 'workflow-progress-count')).toHaveText('2/9');
+      await expect(pill).toHaveAccessibleName('2 of 9 tasks done, 2 working');
+      await expect(pill.locator('i[data-bar="done"]')).toHaveCount(2);
+      await expect(pill.locator('i[data-bar="working"]')).toHaveCount(2);
+      await expect(pill.locator('i[data-bar="waiting"]')).toHaveCount(5);
+      // The done bar is the active (green) token, as the list row draws it.
+      expect(await pill.locator('i[data-bar="done"]').first().evaluate((element) => getComputedStyle(element).backgroundColor))
+        .toBe(await computedColor(page, 'var(--color-active)'));
 
       const lifecycleBox = await byTestId(page, 'workflow-pause').boundingBox();
+      const pillBox = await pill.boundingBox();
       await byTestId(page, 'workflow-pause').click();
       await expect(byTestId(page, 'workflow-resume')).toBeVisible();
-      // The lifecycle button swaps in place: same width, same spot.
+      // The lifecycle button swaps in place at one width, so the progress pill
+      // beside it holds still through Pause and Resume.
       const resumeBox = await byTestId(page, 'workflow-resume').boundingBox();
       expect(Math.abs((resumeBox?.x ?? 0) - (lifecycleBox?.x ?? 0))).toBeLessThanOrEqual(1);
       expect(Math.abs((resumeBox?.width ?? 0) - (lifecycleBox?.width ?? 0))).toBeLessThanOrEqual(1);
+      expect(Math.abs(((await pill.boundingBox())?.x ?? 0) - (pillBox?.x ?? 0))).toBeLessThanOrEqual(1);
+      // The hidden word is not part of Resume's name.
+      await expect(byTestId(page, 'workflow-resume')).toHaveAccessibleName('Resume');
       await byTestId(page, 'workflow-resume').click();
       await expect(byTestId(page, 'workflow-pause')).toBeVisible();
     } finally {
@@ -420,8 +338,8 @@ test.describe('Workflows header', () => {
     const { browser, page } = await launch('draft');
     try {
       await expect(byTestId(page, 'workflow-start')).toBeEnabled();
-      // No progress before Start.
-      await expect(byTestId(page, 'workflow-progress')).toHaveCount(0);
+      // Before Start nothing is done and nothing works.
+      await expect(byTestId(page, 'workflow-progress-pill')).toHaveAccessibleName('0 of 3 tasks done, 0 working');
       await byTestId(page, 'workflow-start').click();
       const confirm = byTestId(page, 'workflow-start-confirm');
       await expect(confirm).toContainText('Start Theme tokens?');
@@ -433,7 +351,7 @@ test.describe('Workflows header', () => {
       await expect(confirm.getByRole('button', { name: 'Cancel' }).locator('svg')).toHaveCount(0);
       await startButton.click();
       await expect(byTestId(page, 'workflow-pause')).toBeVisible();
-      await expect(byTestId(page, 'workflow-progress')).toHaveText('0 of 3 done');
+      await expect(byTestId(page, 'workflow-progress-count')).toHaveText('0/3');
     } finally {
       await browser.close();
     }
@@ -513,8 +431,8 @@ test.describe('Workflows header', () => {
   test('Rename opens with the name selected and renames on Enter', async () => {
     const { browser, page } = await launch('draft');
     try {
-      await byTestId(page, 'workflow-rename').click();
-      // The header button's pencil leads the title, as on the other titled dialogs (Final 8).
+      await openRenameFromMenu(page);
+      // The dialog's pencil leads the title, as on the other titled dialogs (Final 8).
       const pencil = byTestId(page, 'workflow-rename-icon');
       await expect(pencil).toHaveCount(1);
       expect(await pencil.evaluate((element) => getComputedStyle(element).color)).toBe(await computedColor(page, 'var(--color-fg-muted)'));
@@ -528,7 +446,7 @@ test.describe('Workflows header', () => {
       await expect(byTestId(page, 'workflow-rename-confirm')).toBeEnabled();
       await page.keyboard.type('Design tokens');
       await page.keyboard.press('Enter');
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Design tokens');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Design tokens');
     } finally {
       await browser.close();
     }
@@ -537,7 +455,7 @@ test.describe('Workflows header', () => {
   test('Ctrl+S renames as the Rename button does', async () => {
     const { browser, page } = await launch('draft');
     try {
-      await byTestId(page, 'workflow-rename').click();
+      await openRenameFromMenu(page);
       const input = byTestId(page, 'workflow-rename-input');
       await expect(input).toHaveValue('Theme tokens');
       await input.fill('Design tokens');
@@ -545,7 +463,7 @@ test.describe('Workflows header', () => {
       await page.keyboard.press('Control+S');
 
       await expect(byTestId(page, 'workflow-rename-dialog')).toHaveCount(0);
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Design tokens');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Design tokens');
     } finally {
       await browser.close();
     }
@@ -554,13 +472,13 @@ test.describe('Workflows header', () => {
   test('Ctrl+S with the name unchanged closes the dialog and renames nothing, as Rename does', async () => {
     const { browser, page } = await launch('draft');
     try {
-      await byTestId(page, 'workflow-rename').click();
+      await openRenameFromMenu(page);
       await expect(byTestId(page, 'workflow-rename-input')).toHaveValue('Theme tokens');
 
       await page.keyboard.press('Control+S');
 
       await expect(byTestId(page, 'workflow-rename-dialog')).toHaveCount(0);
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Theme tokens');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Theme tokens');
     } finally {
       await browser.close();
     }
@@ -569,7 +487,7 @@ test.describe('Workflows header', () => {
   test('Ctrl+S with an empty name is consumed and renames nothing; a name lifts that', async () => {
     const { browser, page } = await launch('draft');
     try {
-      await byTestId(page, 'workflow-rename').click();
+      await openRenameFromMenu(page);
       const dialog = byTestId(page, 'workflow-rename-dialog');
       const input = byTestId(page, 'workflow-rename-input');
       await input.fill('   ');
@@ -584,13 +502,13 @@ test.describe('Workflows header', () => {
       await settleFrames(page);
 
       await expect(dialog).toBeVisible();
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Theme tokens');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Theme tokens');
 
       // Positive control: with a name the same key renames.
       await input.fill('Design tokens');
       await page.keyboard.press('Control+S');
       await expect(dialog).toHaveCount(0);
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Design tokens');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Design tokens');
     } finally {
       await browser.close();
     }
@@ -599,7 +517,7 @@ test.describe('Workflows header', () => {
   test('Rename\'s footer is the confirms\' own: a bordered Cancel, and Rename in the accent\'s text color', async () => {
     const { browser, page } = await launch('draft');
     try {
-      await byTestId(page, 'workflow-rename').click();
+      await openRenameFromMenu(page);
       const dialog = byTestId(page, 'workflow-rename-dialog');
       await expect(dialog).toBeVisible();
       const cancel = byTestId(page, 'workflow-rename-cancel');
@@ -620,10 +538,10 @@ test.describe('Workflows header', () => {
       // The same name renames nothing: the dialog closes and the name stands.
       await confirm.click();
       await expect(dialog).toHaveCount(0);
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Theme tokens');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Theme tokens');
 
       // An empty name cannot rename.
-      await byTestId(page, 'workflow-rename').click();
+      await openRenameFromMenu(page);
       await byTestId(page, 'workflow-rename-input').fill('   ');
       await expect(byTestId(page, 'workflow-rename-confirm')).toBeDisabled();
     } finally {
@@ -631,17 +549,17 @@ test.describe('Workflows header', () => {
     }
   });
 
-  test('Delete confirms with what goes, and the view falls back to the empty state', async () => {
+  test('Delete confirms with what goes, and the page falls back to its list', async () => {
     const { browser, page } = await launch('draft');
     try {
-      await byTestId(page, 'workflow-delete').click();
+      await openDeleteFromMenu(page);
       const confirm = byTestId(page, 'workflow-delete-confirm');
       await expect(confirm).toContainText('Delete Theme tokens?');
       await expect(confirm).toContainText('Deletes its 3 planned tasks and the agent conversation. Nothing else changes.');
       await confirm.getByRole('button', { name: 'Delete' }).click();
+      // The only workflow is gone, so the list shows its empty state, with the way to make one.
       await expect(byTestId(page, 'workflows-empty')).toBeVisible();
-      // New workflow stays in the header with no workflow to show.
-      await expect(byTestId(page, 'workflow-new')).toBeVisible();
+      await expect(byTestId(page, 'workflows-create-first')).toBeVisible();
     } finally {
       await browser.close();
     }
@@ -651,7 +569,7 @@ test.describe('Workflows header', () => {
     // Five tasks in To Do, and #415 among them has a session: four never started.
     const { browser, page } = await launch('running', { sessionTaskId: 't415' });
     try {
-      await byTestId(page, 'workflow-delete').click();
+      await openDeleteFromMenu(page);
       const confirm = byTestId(page, 'workflow-delete-confirm');
       const neverStarted = byTestId(page, 'workflow-delete-never-started');
       await expect(confirm).toContainText('Also delete its 4 tasks that never started');
@@ -664,7 +582,7 @@ test.describe('Workflows header', () => {
       await confirm.getByRole('button', { name: 'Delete' }).click();
       await expect(byTestId(page, 'workflows-empty')).toBeVisible();
 
-      await byTestId(page, 'view-toggle-board').click();
+      await closeWorkflowsPage(page);
       const todo = page.locator('[data-swimlane-name="To Do"]');
       await expect(todo).toBeVisible();
       for (const gone of [419, 416, 417, 418]) await expect(page.locator(`[data-task-id="t${gone}"]`)).toHaveCount(0);
@@ -679,7 +597,7 @@ test.describe('Workflows header', () => {
     // The same fixture: four tasks never started, so the box is offered.
     const { browser, page } = await launch('running', { sessionTaskId: 't415' });
     try {
-      await byTestId(page, 'workflow-delete').click();
+      await openDeleteFromMenu(page);
       const confirm = byTestId(page, 'workflow-delete-confirm');
       const neverStarted = byTestId(page, 'workflow-delete-never-started');
       await expect(confirm).toContainText('Also delete its 4 tasks that never started');
@@ -689,7 +607,7 @@ test.describe('Workflows header', () => {
       await confirm.getByRole('button', { name: 'Delete' }).click();
       await expect(byTestId(page, 'workflows-empty')).toBeVisible();
 
-      await byTestId(page, 'view-toggle-board').click();
+      await closeWorkflowsPage(page);
       const todo = page.locator('[data-swimlane-name="To Do"]');
       await expect(todo).toBeVisible();
       // A wrongly deleted task leaves the board a beat AFTER the delete resolves
@@ -713,7 +631,7 @@ test.describe('Workflows header', () => {
   test('Delete on a workflow not started offers no task deletion of its own', async () => {
     const { browser, page } = await launch('draft');
     try {
-      await byTestId(page, 'workflow-delete').click();
+      await openDeleteFromMenu(page);
       await expect(byTestId(page, 'workflow-delete-confirm')).toBeVisible();
       await expect(byTestId(page, 'workflow-delete-never-started')).toHaveCount(0);
     } finally {
@@ -725,8 +643,8 @@ test.describe('Workflows header', () => {
     const { browser, page } = await launch('all-done');
     try {
       // The premise: every task is done and the workflow is still listed, with Delete live.
-      await expect(byTestId(page, 'workflow-progress')).toHaveText('9 of 9 done');
-      await byTestId(page, 'workflow-delete').click();
+      await expect(byTestId(page, 'workflow-progress-count')).toHaveText('9/9');
+      await openDeleteFromMenu(page);
       const confirm = byTestId(page, 'workflow-delete-confirm');
       await expect(confirm).toContainText('Delete Usage budgets?');
       await expect(confirm).toContainText('Its tasks are done and stay where they are. The agent conversation is deleted.');
@@ -738,22 +656,19 @@ test.describe('Workflows header', () => {
     }
   });
 
-  test('the picker lists each unfinished workflow with its state and switches the canvas', async () => {
+  test('the list holds each unfinished workflow with its state, and a row switches the canvas', async () => {
     const { browser, page } = await launch('two');
     try {
-      await byTestId(page, 'workflow-picker').click();
-      const options = page.locator('[data-testid="workflow-picker-option"]');
-      await expect(options).toHaveCount(2);
-      // Workflows draw two linked cards, in the view toggle and on every
-      // picker row. The list tree is the Changes panel's file tree.
-      await expect(byTestId(page, 'view-toggle-workflows').locator('svg.lucide-workflow')).toHaveCount(1);
-      await expect(options.locator('svg.lucide-workflow')).toHaveCount(2);
-      await expect(page.locator('[data-testid="view-toggle-workflows"] svg.lucide-list-tree, [data-testid="workflow-picker-option"] svg.lucide-list-tree')).toHaveCount(0);
-      await expect(options.filter({ hasText: 'Usage budgets' })).toContainText('Running');
-      await expect(options.filter({ hasText: 'Theme tokens' })).toContainText('Not started');
-      await options.filter({ hasText: 'Theme tokens' }).click();
+      await byTestId(page, 'workflows-back').click();
+      const rows = page.locator('[data-testid="workflows-active"] [data-testid="workflows-row"]');
+      await expect(rows).toHaveCount(2);
+      // Workflows draw two linked cards, on the rail item and on every row.
+      await expect(byTestId(page, 'app-rail-workflows').locator('svg')).toHaveCount(1);
+      await expect(rows.filter({ hasText: 'Usage budgets' }).locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'running');
+      await expect(rows.filter({ hasText: 'Theme tokens' }).locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'draft');
+      await workflowRow(page, 'Theme tokens').click();
       await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
-      await expect(byTestId(page, 'workflow-picker')).toContainText('Theme tokens');
+      await expect(byTestId(page, 'workflow-name')).toContainText('Theme tokens');
       // Another workflow opens on its own first task (Final 4).
       await expect(card(page, 'task-1')).toHaveAttribute('data-selected', 'true');
       await expect(page.locator('[data-testid="workflow-canvas-card"][data-selected="true"]')).toHaveCount(1);
@@ -762,18 +677,16 @@ test.describe('Workflows header', () => {
     }
   });
 
-  test('the picker\'s paused row says when it paused, and its grey chips carry a ring', async () => {
+  test('a paused workflow reads paused on the list, and Resume and Pause move its row', async () => {
     const { browser, page } = await launch('paused');
     try {
-      await byTestId(page, 'workflow-picker').click();
-      const pausedRow = page.locator('[data-testid="workflow-picker-option"][data-workflow-id="wf-usage"]');
-      const draftRow = page.locator('[data-testid="workflow-picker-option"][data-workflow-id="wf-draft"]');
-      // Seeded paused yesterday at 18:20, in the page's time zone (board 11).
-      await expect(pausedRow.locator('[data-testid="workflow-picker-note"]')).toHaveText(/^Paused yesterday \S/);
-      await expect(pausedRow.locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'paused');
-      await expect(draftRow.locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'draft');
+      const pausedChip = (): Locator => workflowRow(page, 'Usage budgets').locator('[data-testid="workflow-state-chip"]');
+      const draftChip = (): Locator => workflowRow(page, 'Theme tokens').locator('[data-testid="workflow-state-chip"]');
+      await byTestId(page, 'workflows-back').click();
+      await expect(pausedChip()).toHaveAttribute('data-state', 'paused');
+      await expect(draftChip()).toHaveAttribute('data-state', 'draft');
       // Paused and Not started: a grey tint inside a ring, as Running's is green.
-      for (const chip of [pausedRow.locator('[data-testid="workflow-state-chip"]'), draftRow.locator('[data-testid="workflow-state-chip"]')]) {
+      for (const chip of [pausedChip(), draftChip()]) {
         const style = await chip.evaluate((element) => {
           const computed = getComputedStyle(element);
           return { background: computed.backgroundColor, ring: computed.boxShadow, color: computed.color };
@@ -782,49 +695,40 @@ test.describe('Workflows header', () => {
         expect(style.background).not.toBe('rgba(0, 0, 0, 0)');
         expect(style.color).toBe(await computedColor(page, 'var(--color-fg-muted)'));
       }
-      await page.keyboard.press('Escape');
 
-      // Resume takes the paused note away; Pause stamps today's time. The row is
-      // read as running first, so the note's absence is the resumed row's, not a
-      // row that never rendered.
+      await workflowRow(page, 'Usage budgets').click();
       await byTestId(page, 'workflow-resume').click();
       await expect(byTestId(page, 'workflow-pause')).toBeVisible();
-      await byTestId(page, 'workflow-picker').click();
-      await expect(pausedRow.locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'running');
-      await expect(pausedRow.locator('[data-testid="workflow-picker-note"]')).not.toHaveText(/^Paused/);
-      await page.keyboard.press('Escape');
+      await byTestId(page, 'workflows-back').click();
+      await expect(pausedChip()).toHaveAttribute('data-state', 'running');
+      await workflowRow(page, 'Usage budgets').click();
       await byTestId(page, 'workflow-pause').click();
       await expect(byTestId(page, 'workflow-resume')).toBeVisible();
-      await byTestId(page, 'workflow-picker').click();
-      await expect(pausedRow.locator('[data-testid="workflow-picker-note"]')).toHaveText(/^Paused \d/);
+      await byTestId(page, 'workflows-back').click();
+      await expect(pausedChip()).toHaveAttribute('data-state', 'paused');
     } finally {
       await browser.close();
     }
   });
 
-  test('the header holds at every width from the floor up: no wrap, nothing past its edge', async () => {
-    // A 400px sidebar, which Workflows folds on entry: the header is most of the
-    // viewport (about 864px at 900), so this sweep holds the wide rungs; the
-    // rung test below sets the narrower ones on the header directly.
+  test('the header holds at every width from the floor up: nothing past its edge, one height', async () => {
     const { browser, page } = await launch('running', { width: 1700, sidebarWidth: 400 });
     try {
       const wideText = await byTestId(page, 'workflow-header').innerText();
-      for (const label of ['Rename', 'Running', 'Delete', '2 of 9 done', '2 in progress', 'New workflow']) {
+      for (const label of ['Workflows', 'Running', '2/9']) {
         expect(wideText, `"${label}" is missing from the header at full width`).toContain(label);
       }
       const broken: string[] = [];
       let baseline = -1;
-      for (let width = 900; width <= 1700; width += 20) {
+      for (let width = 964; width <= 1700; width += 20) {
         await page.setViewportSize({ width, height: 700 });
         const reading = await page.evaluate(() => {
           const header = document.querySelector('[data-testid="workflow-header"]') as HTMLElement;
-          const row = header.firstElementChild as HTMLElement;
-          const style = getComputedStyle(row);
-          const contentRight = Math.round(row.getBoundingClientRect().right - parseFloat(style.paddingRight));
-          const ids = ['workflow-picker', 'workflow-rename', 'workflow-pause', 'workflow-delete', 'workflow-new'];
+          const headerRight = Math.round(header.getBoundingClientRect().right);
+          const ids = ['workflows-back', 'workflow-name', 'workflow-pause', 'workflow-progress-pill', 'workflow-find'];
           const overflow = ids.filter((id) => {
             const element = document.querySelector(`[data-testid="${id}"]`);
-            return element !== null && Math.round(element.getBoundingClientRect().right) > contentRight + 1;
+            return element !== null && Math.round(element.getBoundingClientRect().right) > headerRight + 1;
           });
           return { height: Math.round(header.getBoundingClientRect().height), overflow };
         });
@@ -833,51 +737,6 @@ test.describe('Workflows header', () => {
         for (const id of reading.overflow) broken.push(`${width}px: ${id} ends past the header's edge`);
       }
       expect(broken, 'the header breaks between its steps').toEqual([]);
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('each rung of the header ladder: the floor tightens the row, and the bar narrows by step', async () => {
-    const { browser, page } = await launch('running');
-    try {
-      // The ladder reads the header's own width. At the 900px window the app
-      // keeps the sidebar narrow enough that the header stays past 830, so each
-      // rung is set on the header directly: 495 is board 11b's floor (a 900px
-      // window beside a 400px sidebar), 760 sits between 710 and 830.
-      const rungs = [
-        { headerWidth: 495, gap: '6px', padding: '12px', barWidth: '48px', dividerWidth: '0px', lifecycleText: '' },
-        { headerWidth: 760, gap: '12px', padding: '16px', barWidth: '72px', dividerWidth: '1px', lifecycleText: 'Running' },
-        { headerWidth: 1000, gap: '12px', padding: '16px', barWidth: '120px', dividerWidth: '1px', lifecycleText: 'Running' },
-      ];
-      for (const rung of rungs) {
-        const reading = await page.evaluate(async (width) => {
-          const header = document.querySelector('[data-testid="workflow-header"]') as HTMLElement;
-          header.style.width = `${width}px`;
-          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          const row = header.firstElementChild as HTMLElement;
-          const style = getComputedStyle(row);
-          const contentRight = Math.round(row.getBoundingClientRect().right - parseFloat(style.paddingRight));
-          const ids = ['workflow-picker', 'workflow-rename', 'workflow-pause', 'workflow-delete', 'workflow-new'];
-          const overflow = ids.filter((id) => {
-            const element = document.querySelector(`[data-testid="${id}"]`);
-            return element !== null && Math.round(element.getBoundingClientRect().right) > contentRight + 1;
-          });
-          const bar = document.querySelector('[data-testid="workflow-progress-bar"]') as HTMLElement;
-          const divider = document.querySelector('[data-testid="workflow-header-divider"]') as HTMLElement;
-          const lifecycle = document.querySelector('[data-testid="workflow-pause"]') as HTMLElement;
-          return {
-            gap: style.columnGap,
-            padding: style.paddingLeft,
-            barWidth: getComputedStyle(bar).width,
-            dividerWidth: getComputedStyle(divider).width,
-            lifecycleText: lifecycle.innerText.trim(),
-            overflow,
-          };
-        }, rung.headerWidth);
-        const { headerWidth, ...wanted } = rung;
-        expect(reading, `the header at ${headerWidth}px`).toEqual({ ...wanted, overflow: [] });
-      }
     } finally {
       await browser.close();
     }
@@ -1189,8 +1048,9 @@ test.describe('Workflows inspector', () => {
         .toHaveAccessibleDescription('Pause the workflow to move tasks.');
       await expect(menu.locator('[data-testid="context-archive-task"]')).toHaveAttribute('aria-disabled', 'true');
 
-      // Open on board: Board, with the task's window open.
+      // Open on board: the page closes, and the board shows the task's window.
       await menu.locator('[data-testid="workflow-card-menu-open-on-board"]').click();
+      await expect(byTestId(page, 'workflows-page')).toHaveCount(0);
       await expect(page.locator('[data-swimlane-name="To Do"]').first()).toBeVisible();
       await expect(page.locator('[data-testid="task-detail-dialog"] [data-testid="task-title-text"]')).toHaveText('Phone alert at 80 percent');
     } finally {
@@ -1794,9 +1654,9 @@ test.describe('Workflows canvas tools and search', () => {
         expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
       });
 
-      await test.step('Start is the one filled button; Add task and Open task wear the accent tint, and New workflow stays plain', async () => {
+      await test.step('Start is the one filled button; Add task and Open task wear the accent tint, and Find a task stays plain', async () => {
         // Each region's main action is tinted (the canvas's, the inspector's); the
-        // header's is Start, the view's one fill. New workflow, tinted, would be the
+        // header's is Start, the view's one fill. Find a task, tinted, would be the
         // only blue in a running workflow's header.
         await expect(byTestId(page, 'workflow-open-task')).toBeVisible();
         const accentFg = await computedColor(page, 'var(--color-accent-fg)');
@@ -1816,7 +1676,7 @@ test.describe('Workflows canvas tools and search', () => {
           expect(tinted.background, testId).not.toBe(raised);
           expect(tinted.background, testId).not.toBe('rgba(0, 0, 0, 0)');
         }
-        expect((await look('workflow-new')).color).not.toBe(accentFg);
+        expect((await look('workflow-find')).color).not.toBe(accentFg);
       });
     } finally {
       await browser.close();
@@ -1859,19 +1719,20 @@ test.describe('Workflows canvas tools and search', () => {
     }
   });
 
-  test('the board search hides the cards that do not match, and the run order lists the rest', async () => {
+  test('Find a task hides the cards that do not match, and the run order lists the rest', async () => {
     const { browser, page } = await launch('running');
     try {
       await expect(page.locator('[data-testid="workflow-canvas-card"]:visible')).toHaveCount(9);
       // The run order shows with nothing selected, and the workflow opens on its first task.
       await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
       await expect(page.locator('[data-testid="workflow-canvas-card"][data-selected="true"]')).toHaveCount(0);
-      await byTestId(page, 'board-search').fill('budget');
+      await byTestId(page, 'workflow-find').fill('budget');
       // Titles with "budget": #411, #412, #415, #416 and #418.
       await expect(page.locator('[data-testid="workflow-run-order-row"]')).toHaveCount(5);
       await expect(page.locator('[data-testid="workflow-canvas-card"]:visible')).toHaveCount(5);
-      await byTestId(page, 'board-search').fill('#41');
-      await expect(page.locator('[data-testid="workflow-run-order-row"]')).toHaveCount(9);
+      await byTestId(page, 'workflow-find').fill('#411');
+      // A number matches that task alone (Find reads a number whole, not as a prefix).
+      await expect(page.locator('[data-testid="workflow-run-order-row"]')).toHaveCount(1);
     } finally {
       await browser.close();
     }
