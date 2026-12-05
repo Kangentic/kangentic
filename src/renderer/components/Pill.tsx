@@ -32,6 +32,13 @@ type DivAttrs = Omit<React.HTMLAttributes<HTMLDivElement>, keyof PillOwnProps | 
 
 type PillProps = PillOwnProps & (ButtonAttrs | SpanAttrs | DivAttrs);
 
+/**
+ * Every pill on a board card, links and labels alike (#1317): 22px tall with
+ * 6px ends, so one row of mixed pills shares one geometry. Exported for the
+ * card PR pill's measuring copies, which must lay out exactly as the pill does.
+ */
+export const PILL_CARD_SIZE_CLASS = 'gap-1 min-h-[22px] px-1.5 py-[3px] text-xs';
+
 // Each size carries the height its text line box used to give it (line box +
 // vertical padding), because `trimTextChildren` below shrinks a text child to
 // its cap height and a pill must not shrink with it.
@@ -40,9 +47,7 @@ const SIZE_CLASSES: Record<PillSize, string> = {
   sm: 'gap-1 min-h-6 min-w-[32px] px-2.5 py-1 text-xs',
   md: 'gap-1.5 min-h-7 min-w-[40px] px-3 py-1.5 text-xs',
   lg: 'gap-2 min-h-9 min-w-[48px] px-4 py-2 text-sm',
-  // Every pill on a board card, links and labels alike (#1317): 22px
-  // tall with 6px ends, so one row of mixed pills shares one geometry.
-  card: 'gap-1 min-h-[22px] px-1.5 py-[3px] text-xs',
+  card: PILL_CARD_SIZE_CLASS,
 };
 
 /**

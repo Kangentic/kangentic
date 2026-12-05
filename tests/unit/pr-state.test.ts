@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { Ban, CircleCheck, CircleX, Clock } from 'lucide-react';
 import { prStatePresentation, prPillPresentation, prCardPresentation, prMergeReadinessTooltip } from '../../src/renderer/lib/pr-state';
 import { PR_MERGE_READINESS_VALUES } from '../../src/shared/types';
 import type { PRMergeReadiness, PRState } from '../../src/shared/types';
@@ -345,6 +346,28 @@ describe('prCardPresentation', () => {
     expect(prCardPresentation('open', 'unknown').stateIcon).toBeNull();
     expect(prCardPresentation('open', null).stateIcon).toBeNull();
   });
+
+  it.each([
+    ['open + ready', 'open', 'ready', CircleCheck, 'Ready'],
+    ['open + failing', 'open', 'failing', CircleX, 'Checks'],
+    ['open + conflicting', 'open', 'conflicting', CircleX, 'Conflicts'],
+    ['open + blocked', 'open', 'blocked', Ban, 'Blocked'],
+    ['open + queued', 'open', 'queued', Clock, 'Queued'],
+    ['open + running', 'open', 'running', Clock, 'Running'],
+    ['open + unknown', 'open', 'unknown', null, 'Open'],
+    ['open + no verdict', 'open', null, null, 'Open'],
+    ['draft', 'draft', null, null, 'Draft'],
+    ['merged', 'merged', null, null, 'Merged'],
+    ['closed', 'closed', null, null, 'Closed'],
+    ['no state', null, null, null, ''],
+  ] as Array<[string, PRState | null, PRMergeReadiness | null, unknown, string]>)(
+    'maps %s to its state icon and English word',
+    (_name, state, readiness, expectedIcon, expectedWord) => {
+      const presentation = prCardPresentation(state, readiness);
+      expect(presentation.stateIcon).toBe(expectedIcon);
+      expect(presentation.word).toBe(expectedWord);
+    },
+  );
 
   it('draws a PR whose state was never tracked as the plain neutral pill with no word', () => {
     const untracked = prCardPresentation(null);

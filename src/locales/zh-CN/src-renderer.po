@@ -474,7 +474,7 @@ msgstr "更改未保存到磁盘"
 #, fuzzy
 msgctxt "PR state on a board card"
 msgid "Checks"
-msgstr "检查失败"
+msgstr "检查"
 
 #: src/renderer/lib/pr-state.ts
 msgid "checks failing"

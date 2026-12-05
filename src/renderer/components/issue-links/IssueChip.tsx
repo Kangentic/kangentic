@@ -89,7 +89,7 @@ export function IssueRowContent({ link }: { link: TaskIssueLink }) {
  * On a card the control sits inside the card's own click and drag target, so
  * its click stops there.
  */
-export function IssueChip({ task, variant, onEdit, fit = 'natural', testId }: IssueChipProps) {
+export function IssueChip({ task, variant, onEdit, fit = 'fill', testId }: IssueChipProps) {
   const { t } = useLingui();
   const links = useMemo(() => task.issue_links ?? [], [task.issue_links]);
   const opener = useLinkOpener(task.id);
