@@ -320,8 +320,9 @@ Every event `trackEvent` sends goes to `https://analytics.kangentic.com`, which 
 deployed from the kangentic-relay repository. `src/main/analytics/umami.ts` is the client.
 
 - **Shape.** Each event is a `POST /api/send` with Umami's web payload: the fixed Desktop website
-  id, hostname `desktop.kangentic.com`, the app version as the path (`/0.70.0`), the app's locale,
-  the event name and its properties as `data`.
+  id, hostname `desktop.kangentic.com`, the app version as the path (`/0.70.0`) and as the bare
+  page title (`0.70.0`, which the boards' Versions panels list), the app's locale, the event name
+  and its properties as `data`.
 - **The install is the visitor.** Every payload carries `clientId` as Umami's distinct `id`, on
   every event rather than only `app_launch`. It is taken out of `data`, so it is stored once and
   the server's 13-month id replacement leaves no copy behind. Events tracked before the id

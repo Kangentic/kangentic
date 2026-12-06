@@ -92,7 +92,7 @@ describe('buildUmamiPayload', () => {
       website: UMAMI_DESKTOP_WEBSITE_ID,
       hostname: UMAMI_DESKTOP_HOSTNAME,
       url: '/0.70.0',
-      title: 'Kangentic 0.70.0',
+      title: '0.70.0',
       language: 'en-US',
       id: 'install-1',
     });

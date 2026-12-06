@@ -92,7 +92,7 @@ export function buildUmamiPayload(context: UmamiContext, name?: string, props?: 
     website: UMAMI_DESKTOP_WEBSITE_ID,
     hostname: UMAMI_DESKTOP_HOSTNAME,
     url: `/${context.version}`,
-    title: `Kangentic ${context.version}`,
+    title: context.version,
     language: context.language,
     id: context.clientId,
   };
