@@ -240,8 +240,9 @@ chrome unless these are stated.
 - **Test (chrome rows at the floor):** `tests/ui/toolbar-narrow-window.spec.ts` seeds a 400px
   project panel, drives the board and backlog toolbars at 964x600 with the panel both open and
   closed, and sweeps every width across the ladder. It asserts four things, all read inside
-  `page.evaluate` and all relative rather than pixel-exact: the row's height does not change
-  between a wide viewport and the floor (a wrapped label is the only thing that can grow it), no
+  `page.evaluate` and all relative rather than pixel-exact: the row's tallest control keeps its
+  height between a wide viewport and the floor (a wrapped label is the only thing that can grow it;
+  the row itself is held to the toolbar line's 51px, so its own height cannot show a wrap), no
   control's right edge passes the row's content edge, the search field keeps a coarse minimum
   width, and the title bar's project name never reaches the icon cluster. It also asserts the
   labels ARE text at full width, which is what stops the whole spec passing vacuously: a step

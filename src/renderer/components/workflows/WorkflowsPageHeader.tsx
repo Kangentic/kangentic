@@ -5,7 +5,7 @@ import { PAGE_HEADER_CLASS } from '../layout/app-chrome';
 import type { PopOutWorkflowsParams } from '../../../shared/pop-out';
 
 /**
- * The Workflows page's header row, the same 49px on its list and on an open
+ * The Workflows page's header row, the same 51px on its list and on an open
  * workflow so nothing shifts between them. In the app it is the rail pages'
  * detachable header, with Open in new window at its right; in the detached
  * window it is the same row without that control, since the window is already

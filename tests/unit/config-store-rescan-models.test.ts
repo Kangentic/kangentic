@@ -354,7 +354,7 @@ describe('config-store updateConfig reloads the agent list only for the keys tha
 
   const unrelatedWrites: Array<[string, DeepPartial<AppConfig>]> = [
     ['context-window cache', { discoveredContextWindowsByAgent: { claude: { 'claude-opus-5-5': 200_000 } } }],
-    ['announcement dismissal', { dismissedAnnouncementIds: ['announcement-one'] }],
+    ['onboarding dismissal', { onboardedProjectIds: ['project-one'] }],
   ];
 
   it.each(unrelatedWrites)('does not reload the list after a %s write', async (_label, unrelatedWrite) => {

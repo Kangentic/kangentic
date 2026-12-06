@@ -133,7 +133,7 @@ export function MonitorPage() {
       data-testid="monitor-page"
       data-dismiss-layer="monitor"
     >
-      <div className="h-full bg-surface border-t border-edge flex flex-col">
+      <div className="h-full bg-surface flex flex-col">
         {/* Identity on the left, the labeled pop-out in its predictable top-right
             slot. The surface's own four-axis toolbar lives inside MonitorBody,
             never mixed into this header. */}

@@ -5,11 +5,8 @@ import type { AppConfig, CommandTerminalPanelPlaces, ConfigSetResult, DeepPartia
 import type { CommandTerminalRailState } from '../../shared/command-terminal-rail';
 import { DEFAULT_CONFIG, resolveTheme } from '../../shared/types';
 import { deepMergeConfig } from '../../shared/object-utils';
-import { computeDismissedIdsAfterDismiss } from '../../shared/announcements';
 import { hasModelIdShape, parseModelId } from '../../shared/model-id';
 import { invalidateAllProjects } from './project-cache';
-import { useAnnouncementsStore } from './announcements-store';
-import { reportRendererFailure } from '../utils/renderer-failure';
 
 /**
  * This module's mutable state, one object every evaluation of the module shares
@@ -75,9 +72,6 @@ interface ConfigStore {
   updateConfig: (partial: DeepPartial<AppConfig>) => Promise<ConfigSetResult>;
   /** Dismiss the onboarding checklist for a project (adds its id to `onboardedProjectIds`). */
   markProjectOnboarded: (projectId: string) => void;
-  /** Dismiss an in-app announcement (adds its id to `dismissedAnnouncementIds`,
-   *  pruned to ids still in the active feed so the array stays bounded). */
-  dismissAnnouncement: (announcementId: string) => void;
   /** Record what a project's watched settings looked like before the user touched them, so
    *  checklist steps 1 and 2 can tick on a real change rather than on a screen being opened.
    *  No-op when a baseline already exists, so re-opening the checklist never re-baselines
@@ -361,7 +355,7 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
 
     updateConfig: async (partial) => {
       // The result is returned, not acted on here: this method also carries the
-      // window-layout blobs, the model caches and announcement dismissals, which are
+      // window-layout blobs and the model caches, which are
       // not things the user asked for. Only the settings panel's `updateSetting`
       // reads it (Sentry DESKTOP-1C).
       const result = await window.electronAPI.config.set(partial);
@@ -393,25 +387,6 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
       const existing = get().config.onboardedProjectIds ?? [];
       if (existing.includes(projectId)) return;
       get().updateConfig({ onboardedProjectIds: [...existing, projectId] });
-    },
-
-    dismissAnnouncement: (announcementId) => {
-      const existing = get().config.dismissedAnnouncementIds ?? [];
-      if (existing.includes(announcementId)) return;
-      const activeIds = useAnnouncementsStore.getState().active
-        .map((announcement) => announcement.id);
-      // Fire-and-forget, matching the other incidental config writes here:
-      // failing to persist the dismissal must not break hiding the banner.
-      // A write that failed brings the banner back at the next launch, and main's
-      // wrap reports that one. What is reported here is the renderer's own:
-      // updateConfig refreshes this store after its write, and a throw there
-      // reaches nobody else. A rejection main saw is dropped by the reporter.
-      void get()
-        .updateConfig({
-          dismissedAnnouncementIds:
-            computeDismissedIdsAfterDismiss(existing, activeIds, announcementId),
-        })
-        .catch((error: unknown) => { reportRendererFailure('config', 'dismiss_announcement', error); });
     },
 
     captureOnboardingBaseline: (projectId, baseline) => {

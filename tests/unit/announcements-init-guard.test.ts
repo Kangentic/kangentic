@@ -46,12 +46,12 @@ async function importFreshModule() {
   return import('../../src/main/announcements');
 }
 
-/** The registered ANNOUNCEMENTS_GET handler's current return value. */
-function getHandlerResult(): unknown {
+/** The registered ANNOUNCEMENTS_GET_HISTORY handler's current return value. */
+function getHistoryHandlerResult(): unknown {
   const call = mocks.electronMock.ipcMain.handle.mock.calls.find(
-    (candidate) => candidate[0] === IPC.ANNOUNCEMENTS_GET,
+    (candidate) => candidate[0] === IPC.ANNOUNCEMENTS_GET_HISTORY,
   );
-  if (!call) throw new Error('ANNOUNCEMENTS_GET handler was not registered');
+  if (!call) throw new Error('ANNOUNCEMENTS_GET_HISTORY handler was not registered');
   return (call[1] as () => unknown)();
 }
 
@@ -97,13 +97,15 @@ describe('announcements poller', () => {
     fs.rmSync(tempDataDir, { recursive: true, force: true });
   });
 
-  it('registers the GET handler but schedules nothing under NODE_ENV=test', async () => {
+  it('registers the handlers but schedules nothing under NODE_ENV=test', async () => {
     process.env.NODE_ENV = 'test';
     const { initAnnouncements } = await importFreshModule();
 
     initAnnouncements(fakeWindow);
 
-    expect(getHandlerResult()).toEqual([]);
+    expect(getHistoryHandlerResult()).toEqual([]);
+    const channels = mocks.electronMock.ipcMain.handle.mock.calls.map((call) => call[0]);
+    expect(channels).toContain(IPC.ANNOUNCEMENTS_MARK_READ);
     vi.advanceTimersByTime(24 * 60 * 60 * 1000);
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -182,26 +184,26 @@ describe('announcements poller', () => {
     expect(fakeWindowSend).toHaveBeenCalledTimes(1);
     const [channel, payload] = fakeWindowSend.mock.calls[0] as [
       string,
-      { active: Array<{ id: string }>; history: Array<{ announcement: { id: string } }> },
+      { history: Array<{ announcement: { id: string } }> },
     ];
     expect(channel).toBe(IPC.ANNOUNCEMENTS_CHANGED);
-    // One push carries both halves, since they derive from this same poll.
-    expect(payload.active.map((announcement) => announcement.id)).toEqual(['a1']);
+    // The push carries the archive only: the renderer reads nothing else.
+    expect(Object.keys(payload)).toEqual(['history']);
     // History is fed from the FILTERED active list, so an announcement this
     // client was never targeted by never enters its archive.
     expect(payload.history.map((entry) => entry.announcement.id)).toEqual(['a1']);
-    // ANNOUNCEMENTS_GET stays the bare active array (a zero-I/O read of the
-    // in-memory cache); history has its own channel.
-    expect(getHandlerResult()).toEqual(payload.active);
 
     // Identical feed on the next poll: no second push.
     await checkAnnouncements();
     expect(fakeWindowSend).toHaveBeenCalledTimes(1);
 
-    // A failed poll keeps the last-known list rather than clearing it.
+    // A failed poll keeps the last-known list rather than clearing it, so the
+    // same feed after it is still no change.
     fetchMock.mockRejectedValue(new Error('offline'));
     await checkAnnouncements();
-    expect(getHandlerResult()).toEqual(payload.active);
+    fetchMock.mockResolvedValue(okJsonResponse(feed));
+    await checkAnnouncements();
+    expect(fakeWindowSend).toHaveBeenCalledTimes(1);
   });
 
   it('persists the archive so history survives a restart and an emptied feed', async () => {
@@ -232,9 +234,8 @@ describe('announcements poller', () => {
 
     const [, secondPayload] = fakeWindowSend.mock.calls[1] as [
       string,
-      { active: unknown[]; history: Array<{ announcement: { id: string } }> },
+      { history: Array<{ announcement: { id: string } }> },
     ];
-    expect(secondPayload.active).toEqual([]);
     expect(secondPayload.history.map((entry) => entry.announcement.id)).toEqual(['a1']);
   });
 
@@ -290,12 +291,15 @@ describe('announcements poller', () => {
 
     // No push to a destroyed window's webContents.
     expect(destroyedSend).not.toHaveBeenCalled();
-    // But the cache still advances, so ANNOUNCEMENTS_GET reflects the fresh
-    // list the moment a new renderer mounts and pulls it (the "mount-time
-    // pull" UI spec's path). A change that moved `cachedActive = active`
-    // inside the isDestroyed guard would leave this stale until the feed
-    // changed again on a later poll.
-    expect(getHandlerResult()).toEqual([{ id: 'a1', title: 'T', body: 'B', links: [] }]);
+    // But the cache still advances: once a live window is back, the same feed
+    // is no change and pushes nothing, while the archive a new renderer pulls
+    // already holds it. A change that moved `cachedActive = active` inside the
+    // isDestroyed guard would push here.
+    updateAnnouncementsWindow(fakeWindow);
+    await checkAnnouncements();
+    expect(fakeWindowSend).not.toHaveBeenCalled();
+    const history = getHistoryHandlerResult() as Array<{ announcement: { id: string } }>;
+    expect(history.map((entry) => entry.announcement.id)).toEqual(['a1']);
   });
 
   it('writes the archive even when the push window is destroyed', async () => {

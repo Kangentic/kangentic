@@ -11,10 +11,6 @@ msgstr ""
 msgid "Announcements"
 msgstr "Announcements"
 
-#: src/renderer/components/announcements/AnnouncementBanner.tsx
-msgid "Dismiss announcement"
-msgstr "Dismiss announcement"
-
 #: src/renderer/components/announcements/AnnouncementsPage.tsx
 msgctxt "announcements heading"
 msgid "Earlier"
@@ -24,10 +20,6 @@ msgstr "Earlier"
 msgctxt "announcements heading"
 msgid "Latest"
 msgstr "Latest"
-
-#: src/renderer/components/announcements/AnnouncementBanner.tsx
-msgid "Learn more"
-msgstr "Learn more"
 
 #: src/renderer/components/announcements/AnnouncementsPage.tsx
 msgid "New"

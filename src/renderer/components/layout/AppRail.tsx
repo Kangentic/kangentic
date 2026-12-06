@@ -19,7 +19,16 @@ import { CountBadge } from '../CountBadge';
 import { Tooltip } from '../Tooltip';
 import { IconSlot } from '../IconSlot';
 import { UpdateStateIcon, updateNeedsAttention, useUpdateStateTip } from '../updates/update-state';
-import { APP_RAIL_WIDTH_CLASS } from './app-chrome';
+import { APP_RAIL_WIDTH_CLASS, BOARD_TOOLBAR_HEIGHT_PX, PANEL_FOOTER_HEIGHT_PX } from './app-chrome';
+
+/**
+ * Projects is the left cell of the header row: its fill starts on the title bar's
+ * line and ends on the toolbar's, 7px of it above the icon. Settings is the left cell
+ * of the project panel's footer row: it starts on that row's line and ends on the
+ * status bar's, 5px above the icon. Both with the rail's own padding at 0.
+ */
+const PROJECTS_FIT = { height: BOARD_TOOLBAR_HEIGHT_PX, paddingTop: 7 };
+const SETTINGS_FIT = { height: PANEL_FOOTER_HEIGHT_PX, paddingTop: 5 };
 
 interface AppRailProps {
   /** Whether the project panel is showing beside the rail. */
@@ -50,6 +59,13 @@ interface RailItemProps {
   onClick: () => void;
   onMouseEnter?: () => void;
   testId: string;
+  /**
+   * A fixed height and the space above the icon, for an item whose fill meets a
+   * line beside the rail (Projects and the toolbar line, Settings and the panel
+   * footer). Explicit padding rather than centring: centring 38px of content in
+   * 51px put the icon on a half pixel.
+   */
+  fit?: { height: number; paddingTop: number };
 }
 
 /**
@@ -57,7 +73,7 @@ interface RailItemProps {
  * user can tell what the feature is without hovering, and it never wraps:
  * every name is one word that fits the rail's width at `text-[11px]`.
  */
-function RailItem({ name, icon, ariaLabel, tip, tipDetail, keys, active = false, disabled = false, badge, onClick, onMouseEnter, testId }: RailItemProps) {
+function RailItem({ name, icon, ariaLabel, tip, tipDetail, keys, active = false, disabled = false, badge, onClick, onMouseEnter, testId, fit }: RailItemProps) {
   return (
     // Beside the item, never above it: the rail is a stack, and a tip above an
     // item covered the item over it.
@@ -74,9 +90,12 @@ function RailItem({ name, icon, ariaLabel, tip, tipDetail, keys, active = false,
         // pointing at an item never reads as being on it (`ui-conventions.md`).
         // The fill runs the rail's full width with square edges. An inset
         // rounded tile left a wide name touching its own highlight.
-        className={`w-full flex-shrink-0 flex flex-col items-center gap-0.5 pt-1.5 pb-1 transition-colors disabled:opacity-40 disabled:pointer-events-none ${
+        className={`w-full flex-shrink-0 flex flex-col items-center gap-0.5 transition-colors disabled:opacity-40 disabled:pointer-events-none ${
+          fit ? '' : 'pt-1.5 pb-1'
+        } ${
           active ? 'text-fg bg-surface-hover' : 'text-fg-muted hover:text-fg-tertiary hover:bg-surface-hover/50'
         }`}
+        style={fit ? { height: fit.height, paddingTop: fit.paddingTop } : undefined}
       >
         <span className="relative flex">
           {icon}
@@ -230,8 +249,10 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
       // items, with no scrollbar drawn in its 64px. Without that it overflowed
       // the app shell, which then scrolled as a whole: a press on anything
       // low in the window pulled the title bar off the top. The window floor
-      // is tall enough for every item, so this is for a window forced shorter.
-      className={`${APP_RAIL_WIDTH_CLASS} flex-shrink-0 min-h-0 flex flex-col items-center gap-1.5 py-2 overflow-y-auto overflow-x-hidden [scrollbar-width:none] bg-surface border-r border-edge select-none`}
+      // is tall enough for every item (503 of its 524px), so this is for a
+      // window forced shorter. No padding at either end: Projects and Settings
+      // meet the lines at the rail's top and foot.
+      className={`${APP_RAIL_WIDTH_CLASS} flex-shrink-0 min-h-0 flex flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden [scrollbar-width:none] bg-surface border-r border-edge select-none`}
       aria-label={t`App features`}
       data-testid="app-rail"
     >
@@ -245,6 +266,7 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         disabled={!projectsAvailable && !viewShowing}
         onClick={handleProjects}
         testId="app-rail-projects"
+        fit={PROJECTS_FIT}
       />
       {/* Second, beside Projects and above the divider: the two that work over
           whatever is showing, where the three under the divider each open a
@@ -381,6 +403,7 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         active={settingsOpen}
         onClick={handleSettings}
         testId="settings-button"
+        fit={SETTINGS_FIT}
       />
     </nav>
   );

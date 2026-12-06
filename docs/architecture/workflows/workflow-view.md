@@ -86,7 +86,7 @@ src/renderer/components/workflows/
   WorkflowsView.tsx        # header, agent pane, canvas, inspector, dialogs, the canvas card menu
   WorkflowAgentPane.tsx    # the workflow agent's terminal, Pause / Resume, and the plan hold while it works
   WorkflowsPage.tsx        # the in-app page beside the rail: its Escape, its detail layer
-  WorkflowsPageHeader.tsx  # the 49px header, detachable in the app, plain in the pop-out
+  WorkflowsPageHeader.tsx  # the 51px header, detachable in the app, plain in the pop-out
   WorkflowsPageBody.tsx    # the list, or one workflow through LazyWorkflowsView
   WorkflowsListBody.tsx    # toolbar, Active and Finished sections, rows
   NewWorkflowMenu.tsx      # New workflow's "Pick a project" menu

@@ -45,7 +45,7 @@ export function StatsPage() {
       className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42]`}
       data-testid="stats-page"
     >
-      <div className="h-full bg-surface border-t border-edge flex flex-col">
+      <div className="h-full bg-surface flex flex-col">
         {/* Shared detachable-surface header: identity (chart + Usage) on the left,
             the labeled pop-out in its predictable top-right slot. The surface's own
             toolbar (scope / metric / period) lives inside StatsDashboardBody below,

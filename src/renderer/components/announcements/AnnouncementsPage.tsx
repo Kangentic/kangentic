@@ -121,8 +121,8 @@ function EarlierCard({ entry, expanded, onToggle }: EarlierCardProps) {
 /**
  * Announcements, as a page beside the app rail: the same slot Agent Monitor,
  * Knowledge Graph and Usage Stats open in (z-42, between the title bar and the
- * status bar). The rail's News item opens it, and so does the banner's "Learn
- * more". It opens and closes in place, with no motion and no close button: the
+ * status bar). The rail's News item opens it, and its unread count is the only
+ * notice a new announcement gets. It opens and closes in place, with no motion and no close button: the
  * rail, a second click on News, and Escape close it (Escape not while the
  * Settings drawer is open on top).
  *
@@ -176,7 +176,7 @@ export function AnnouncementsPage() {
       className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42]`}
       data-testid="announcements-page"
     >
-      <div className="flex h-full flex-col border-t border-edge bg-surface">
+      <div className="flex h-full flex-col bg-surface">
         {/* Title only: Announcements has no window of its own, so nothing sits at
             the right end. The same height as the other rail pages' headers. */}
         <div

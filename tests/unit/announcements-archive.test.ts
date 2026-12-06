@@ -4,9 +4,8 @@
  * src/main/announcements-archive.ts.
  *
  * The archive is what makes history survive a feed deletion, an offline
- * launch, and the 10 seconds before the first poll, and it owns read-state
- * (which cannot live in dismissedAnnouncementIds, since that list prunes
- * itself to the active feed on every write).
+ * launch, and the 10 seconds before the first poll, and it owns read-state,
+ * which has to outlive an announcement's time in the feed.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
@@ -446,11 +445,10 @@ describe('ephemeral preview seed', () => {
     const guardedBlock = devScript.slice(openIndex, closeIndex + 1);
 
     expect(guardedBlock).toContain('previewAnnouncementsArchiveFile');
-    expect(guardedBlock).toContain('dismissedAnnouncementIds');
     // Proves the slice is genuinely BOUNDED rather than silently spanning the
     // rest of the file: this marker lives well past the guard's closing brace,
-    // so a runaway match would sweep it in and the two checks above would be
-    // whole-file checks again, which is the weakness this test was rewritten
+    // so a runaway match would sweep it in and the check above would be a
+    // whole-file check again, which is the weakness this test was rewritten
     // to remove.
     expect(guardedBlock).not.toContain('KANGENTIC_DATA_DIR');
   });

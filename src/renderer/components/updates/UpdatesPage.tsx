@@ -218,7 +218,7 @@ export function UpdatesPage() {
       className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} z-[42]`}
       data-testid="updates-page"
     >
-      <div className="flex h-full flex-col border-t border-edge bg-surface">
+      <div className="flex h-full flex-col bg-surface">
         <div
           className={`flex flex-shrink-0 items-center gap-1.5 border-b border-edge ${PAGE_HEADER_CLASS}`}
           data-testid="updates-header"

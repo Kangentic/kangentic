@@ -55,22 +55,15 @@ function isoDaysAgo(days: number): string {
 }
 
 /**
- * A feed and archive shaped like a real poll's output, exercising every
- * announcement surface at once: the banner takes the highest-priority active
- * entry, the badge counts the two unread, and history additionally carries an
- * entry that is NO LONGER active, which is the case only the local archive can
- * produce.
+ * An archive shaped like a real poll's output, exercising every announcement
+ * surface at once: the badge counts the two unread, and the page lists a third
+ * entry the feed has since withdrawn, which is the case only the local archive
+ * can produce.
  *
- * Ids are stamped per click rather than fixed. Dismissal persists per id in
- * `dismissedAnnouncementIds`, so a fixed id would hide the banner permanently
- * after the first dismissal with no UI to undo it. Stale fixture ids drain
- * themselves on the next dismissal (computeDismissedIdsAfterDismiss prunes to
- * ids still in the active feed).
+ * Ids are stamped per click rather than fixed, so each seed arrives unread even
+ * after the last one was read.
  */
-function buildAnnouncementFixture(): {
-  active: Announcement[];
-  history: AnnouncementArchiveEntry[];
-} {
+function buildAnnouncementHistoryFixture(): AnnouncementArchiveEntry[] {
   const stamp = Date.now();
   const headline: Announcement = {
     id: `dev-fixture-headline-${stamp}`,
@@ -109,14 +102,11 @@ function buildAnnouncementFixture(): {
     publishedAt: isoDaysAgo(120),
   };
 
-  return {
-    active: [headline, secondary],
-    history: [
-      { announcement: headline, firstSeenAt: isoDaysAgo(2), readAt: null },
-      { announcement: secondary, firstSeenAt: isoDaysAgo(16), readAt: null },
-      { announcement: retired, firstSeenAt: isoDaysAgo(120), readAt: isoDaysAgo(119) },
-    ],
-  };
+  return [
+    { announcement: headline, firstSeenAt: isoDaysAgo(2), readAt: null },
+    { announcement: secondary, firstSeenAt: isoDaysAgo(16), readAt: null },
+    { announcement: retired, firstSeenAt: isoDaysAgo(120), readAt: isoDaysAgo(119) },
+  ];
 }
 
 /**
@@ -262,8 +252,8 @@ export function DevToolsSections({ globalConfig }: { globalConfig: AppConfig }) 
           enough to exercise the badge count, the multi-row history, or a
           history entry that has left the active set.
 
-          This pushes the same two store actions the announcements:changed IPC
-          push calls, exactly as the update triggers above reuse
+          This calls the same store action the announcements:changed IPC push
+          calls, exactly as the update triggers above reuse
           receiveStatus. It is store-only: the real poll ALSO writes the archive
           sidecar, so this does not survive an HMR resync or the next real poll,
           both of which re-read main's copy. Use KANGENTIC_ANNOUNCEMENTS_URL
@@ -271,14 +261,11 @@ export function DevToolsSections({ globalConfig }: { globalConfig: AppConfig }) 
       <ActionRow
         icon={Megaphone}
         title="Announcements Feed"
-        description="Push two active announcements plus an expired one, so the banner, the News badge on the rail, and the Announcements page all have something to show without waiting on the 4-hour poll. Not persisted: a resync or the next real poll replaces it."
+        description="Push two unread announcements plus an expired one, so the News badge on the rail and the Announcements page have something to show without waiting on the 4-hour poll. Not persisted: a resync or the next real poll replaces it."
         label="Seed feed"
         testId="dev-trigger-announcements-feed"
         onClick={() => {
-          const { active, history } = buildAnnouncementFixture();
-          const store = useAnnouncementsStore.getState();
-          store.receiveActive(active);
-          store.receiveHistory(history);
+          useAnnouncementsStore.getState().receiveHistory(buildAnnouncementHistoryFixture());
         }}
       />
 

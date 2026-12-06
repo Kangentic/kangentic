@@ -3,10 +3,11 @@
  *
  * The desktop app polls a static JSON feed on the public repo
  * (`announcements.json` on `main`, served via raw.githubusercontent.com) and
- * shows the highest-priority active announcement as a dismissible banner.
- * There is no backend: an unreachable or malformed feed simply means no
- * announcement is shown. Everything here is pure and shared so the main
- * process (fetch + filter), the renderer (types + dismissal), and unit tests
+ * archives each announcement targeted at this client. The rail's News item
+ * counts the unread ones, and the Announcements page shows them. There is no
+ * backend: an unreachable or malformed feed simply means no announcement
+ * arrives. Everything here is pure and shared so the main process (fetch,
+ * filter, archive), the renderer (types and read-state), and unit tests
  * consume one definition.
  *
  * Publishing contract: edits to `announcements.json` on `main` reach every
@@ -44,9 +45,9 @@ export interface AnnouncementSection {
 }
 
 export interface Announcement {
-  /** Stable unique id, e.g. 'mobile-closed-test-2026-08'. Dismissal is keyed on this. */
+  /** Stable unique id, e.g. 'mobile-closed-test-2026-08'. Read-state is keyed on this. */
   id: string;
-  /** Banner strip text (one line), and the announcement's heading on the page. */
+  /** The announcement's heading on the page and on its Earlier card. */
   title: string;
   /** Markdown body for the Announcements page. With sections present this
    *  reads as the intro; sections follow it. Its first paragraph is the text a
@@ -78,18 +79,10 @@ export interface AnnouncementTargetContext {
 
 /**
  * One archived announcement. The archive is the client's own copy of every
- * announcement that was ever active FOR THIS CLIENT, and it owns read-state.
- *
- * Read is not dismissed, and the two are stored apart on purpose:
- *   - dismissed (config.dismissedAnnouncementIds) hides the banner strip;
- *   - read (`readAt` here) stops the News badge on the app rail counting it.
- * Dismissing leaves an announcement unread, so a dismissed-but-unread entry
- * still lights the badge. The badge means "there is something you have not
- * read", not "there is a banner".
- *
- * Read-state cannot live in `dismissedAnnouncementIds` because
- * computeDismissedIdsAfterDismiss prunes that list to ids still in the ACTIVE
- * feed on every write, so it would drain the moment an announcement expired.
+ * announcement that was ever active FOR THIS CLIENT, and it owns read-state:
+ * `readAt` stops the News badge on the app rail counting it. It lives on the
+ * archive entry, not on the active list, so an announcement the feed has
+ * withdrawn keeps its read-state.
  *
  * The announcement is NESTED rather than spread so a future feed field can
  * never collide with `firstSeenAt` / `readAt`.
@@ -103,18 +96,17 @@ export interface AnnouncementArchiveEntry {
 }
 
 /**
- * The `announcements:changed` push payload. Active and history both derive
- * from the same poll and change at the same instant, so they travel together
- * rather than on two channels that could race.
+ * The `announcements:changed` push payload: the archive after a poll that
+ * changed the active set. The renderer reads only the archive, so the active
+ * set stays in main.
  */
 export interface AnnouncementsChangedPayload {
-  active: Announcement[];
   history: AnnouncementArchiveEntry[];
 }
 
 /**
  * Archive size cap. Bounds the file and the badge count with no separate
- * cleanup pass, the same self-maintaining shape as the dismissal prune.
+ * cleanup pass.
  */
 export const ANNOUNCEMENT_ARCHIVE_CAP = 50;
 
@@ -310,23 +302,6 @@ export function selectActiveAnnouncements(
     if (publishedDelta !== 0) return publishedDelta;
     return first.id.localeCompare(second.id);
   });
-}
-
-/**
- * Prune-on-write dismissal: the stored list keeps only ids still present in
- * the active feed, plus the newly dismissed id, so stale ids from expired or
- * removed announcements drain out on the next dismissal and the config array
- * stays bounded with no separate cleanup pass. Accepted edge: an announcement
- * whose expiry is later extended re-appears if its id was pruned meanwhile.
- */
-export function computeDismissedIdsAfterDismiss(
-  existingDismissedIds: string[],
-  activeAnnouncementIds: string[],
-  dismissedId: string,
-): string[] {
-  const retained = existingDismissedIds.filter(
-    (id) => id !== dismissedId && activeAnnouncementIds.includes(id));
-  return [...retained, dismissedId];
 }
 
 /**

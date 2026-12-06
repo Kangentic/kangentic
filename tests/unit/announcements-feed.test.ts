@@ -3,8 +3,7 @@
  * tolerant parsing (malformed items skipped without poisoning siblings,
  * unknown fields ignored for forward compat, https-only links), the dotted
  * version comparator, active-selection targeting (version window, platform,
- * publish/expiry with fail-closed dates, deterministic ordering), and the
- * prune-on-write dismissal helper.
+ * publish/expiry with fail-closed dates, deterministic ordering).
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -12,7 +11,6 @@ import {
   parseAnnouncementsFeed,
   compareVersions,
   selectActiveAnnouncements,
-  computeDismissedIdsAfterDismiss,
   type Announcement,
 } from '../../src/shared/announcements';
 
@@ -269,23 +267,5 @@ describe('selectActiveAnnouncements', () => {
     expect(active.map((announcement) => announcement.id)).toEqual([
       'old-high', 'newer-low', 'new-low', 'tie-a', 'tie-b',
     ]);
-  });
-});
-
-describe('computeDismissedIdsAfterDismiss', () => {
-  it('appends the dismissed id', () => {
-    expect(computeDismissedIdsAfterDismiss([], ['a1'], 'a1')).toEqual(['a1']);
-  });
-
-  it('prunes stored ids no longer in the active feed', () => {
-    expect(computeDismissedIdsAfterDismiss(
-      ['gone-1', 'still-active', 'gone-2'],
-      ['still-active', 'a2'],
-      'a2',
-    )).toEqual(['still-active', 'a2']);
-  });
-
-  it('does not duplicate an already-dismissed id', () => {
-    expect(computeDismissedIdsAfterDismiss(['a1', 'a2'], ['a1', 'a2'], 'a2')).toEqual(['a1', 'a2']);
   });
 });

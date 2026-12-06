@@ -17,7 +17,7 @@ import { WorkflowGlyph } from './WorkflowStrip';
 import { stalledLine, stalledTip } from './workflow-text';
 
 /**
- * The open workflow's header, the same 49px row as the list's:
+ * The open workflow's header, the same 51px row as the list's:
  *
  *   <- Workflows | [name v] | lifecycle  progress      Find a task | Open in new window
  *

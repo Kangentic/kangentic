@@ -13,14 +13,13 @@ import { parseAnnouncement, type AnnouncementArchiveEntry } from '../shared/anno
  *      10 seconds of every launch, and stays empty offline. A permanent
  *      Announcements page backed by the feed alone would show nothing on every
  *      boot.
- *   2. Read-state needs somewhere durable that is NOT
- *      config.dismissedAnnouncementIds, which prunes itself to ids still in the
- *      active feed on every write (see computeDismissedIdsAfterDismiss).
+ *   2. Read-state needs somewhere durable that outlives the announcement's
+ *      time in the feed.
  *   3. Announcements can be deleted from the feed upstream once expired.
  *
  * A sidecar under configDir rather than a config.json key: entries carry full
- * markdown bodies, which do not belong in the blob that dismissAnnouncement
- * rewrites fire-and-forget.
+ * markdown bodies, which do not belong in the settings blob every config write
+ * rewrites.
  *
  * EVERY archive mutation goes through this module. The poll's append and a
  * mark-read both do read-mutate-write on one file, so a second writer
