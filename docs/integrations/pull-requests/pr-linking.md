@@ -5,6 +5,7 @@ description: "How a task finds its PR: the six-tier confidence ladder from pr_nu
 tags: [pull-requests, linking, confidence-ladder, pushed-branch]
 sources:
   - resource: src/main/pr/pr-linking.ts
+  - resource: src/main/pr/pr-registry.ts
   - resource: src/main/pr/pr-link-reset.ts
   - resource: src/main/pr/pr-identity.ts
   - resource: src/main/activity-engine/push-command-detector.ts
@@ -75,6 +76,16 @@ Relaxing the commits-ahead-of-base gate was considered and rejected. The obvious
 The commits-ahead-of-base guard alone is not enough for that, which is why the connector-side filter exists. It measures against `task.base_branch ?? task.resolved_base_branch ?? git.defaultBaseBranch ?? 'main'`, and before the resolution was recorded a worktree cut from a long-lived integration branch had no base at all, so the guard compared a HEAD sitting on `feature/x`'s tip against `main`, found hundreds of commits, and let the tier run. It is kept as a cheap early-out that skips a `gh api` round-trip on the common fresh-worktree-off-`main` case; the per-candidate check is the sound one, so only the guard's fail-open direction needed closing.
 
 Its false negatives are NOT all harmless, and saying so plainly matters, because the opposite claim is exactly what invites a relaxation here. Once a task's own work merges into base, `rev-list --count <base>..<sha>` is 0 and this guard skips Tier 3 on a commit that IS the task's work. That is half the interlock in the bug Tiers 5 and 6 were written for, and it is closed by adding branch tiers rather than by widening this one, for the reason in the paragraph above.
+
+## A pull request in another repository
+
+A task can own a pull request it sent to another repository (#1369): a package manifest PR to a public registry, a fix upstream. It is set through `kangentic_link_pr`'s `prUrl`, or `prUrl` on `kangentic_update_task` or the task-detail form. The ladder cannot hold it. Every tier reads the project's repository, where its number names an unrelated PR or none, and its branch and commits are not this checkout's, so a tier could only replace it with the wrong PR or miss and clear it.
+
+So `linkPRForTask` pins it. A PR is foreign when the owning connector's `pullRequestRepository(pr_url)` matches the `remoteRepository` of none of the project's remotes (`isForeignPullRequest`, `pr-registry.ts`). Every remote counts, so in a fork checkout, where `origin` is the fork, a PR to `upstream` is the project's own. For a foreign PR the resolve skips the ladder and calls `resolvePRByUrl`, which reads the PR in its own repository: GitHub names the repository to gh (`--repo`, `GH_REPO`) for the PR and its readiness probes, GitLab uses the saved sign-in for the URL's server, and Azure DevOps reads the id in the URL's organization. A miss never clears a pinned link, and a degraded resolve never replaces it with a scrape. Only the owner, through the task-detail form or `kangentic_update_task`, takes it off.
+
+The other reads keyed on a number skip a pinned link rather than read the project's PR of that number: the Changes panel's checks and Send failed checks (`listPRChecks` and `fetchPRCheckLog` take `pr_url`) and the Done move's merged lookup (`isPrMergedNow`). The inferred tiers' holder guard ignores a task holding a pinned PR, so its number never blocks this repository's PR of the same number. When the remotes cannot be read, or no connector reads the URL, the link is not foreign and the ladder runs as before. A self-managed GitLab served under a sub-path names it in an https remote and a merge request URL but not in an ssh remote, so its key drops the sub-path of the saved sign-in (`gitLabRepositoryKey`).
+
+A pull request the task only relates to is not its own: it links through `kangentic_link_issue` as an issue link and never reaches this code.
 
 ## Entry points
 

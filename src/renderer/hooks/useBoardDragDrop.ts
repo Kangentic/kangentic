@@ -830,8 +830,11 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
           const result = await window.electronAPI.git.checkPendingChanges({
             checkPath: worktreePath,
             autoCleanup,
+            // The PR fields travel together: the URL says whose repository the
+            // number is in, so a foreign PR's number is never read as this one's.
             prNumber: task.pr_number,
             prState: task.pr_state,
+            prUrl: task.pr_url,
           });
           return { ...result, autoCleanup };
         } catch {

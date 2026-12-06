@@ -18,8 +18,10 @@ vi.mock('../../src/main/git/git-client', async (importOriginal) => ({
 
 // The squash signal calls the PR connector registry; mock it so no `gh` spawns.
 const mockResolvePRByNumber = vi.fn<(repoCwd: string, prNumber: number) => Promise<{ state: string } | null>>();
+const mockPullRequestIsForeignTo = vi.fn<(url: string, repoCwd: string) => Promise<boolean>>();
 vi.mock('../../src/main/pr/pr-registry', () => ({
   resolvePRByNumber: (repoCwd: string, prNumber: number) => mockResolvePRByNumber(repoCwd, prNumber),
+  pullRequestIsForeignTo: (url: string, repoCwd: string) => mockPullRequestIsForeignTo(url, repoCwd),
 }));
 
 import { countLocalOnlyCommits } from '../../src/main/git/local-only-commits';
@@ -92,6 +94,40 @@ describe('countLocalOnlyCommits', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockResolvePRByNumber.mockResolvedValue(null);
+    mockPullRequestIsForeignTo.mockResolvedValue(false);
+  });
+
+  // The task's own PR is in another repository (#1369): this repository's #42
+  // is some other PR, and its merged state says nothing about these commits.
+  it('keeps the count for a PR in another repository and never looks up this repository PR of that number', async () => {
+    setGit({
+      revList: 'sha1\nsha2',
+      base: 'main',
+      cherry: cherryLines([
+        { sign: '+', sha: 'sha1' },
+        { sign: '+', sha: 'sha2' },
+      ]),
+    });
+    mockPullRequestIsForeignTo.mockResolvedValue(true);
+    mockResolvePRByNumber.mockResolvedValue({ state: 'merged' });
+    const prUrl = 'https://github.com/microsoft/winget-pkgs/pull/42';
+
+    expect(await countLocalOnlyCommits('/mock/worktree', { prNumber: 42, prState: 'open', prUrl })).toBe(2);
+    expect(mockPullRequestIsForeignTo).toHaveBeenCalledWith(prUrl, '/mock/worktree');
+    expect(mockResolvePRByNumber).not.toHaveBeenCalled();
+  });
+
+  it('still looks up a PR in this repository by its number when it carries a URL', async () => {
+    setGit({
+      revList: 'sha1',
+      base: 'main',
+      cherry: cherryLines([{ sign: '+', sha: 'sha1' }]),
+    });
+    mockResolvePRByNumber.mockResolvedValue({ state: 'merged' });
+
+    const prUrl = 'https://github.com/acme/web/pull/42';
+    expect(await countLocalOnlyCommits('/mock/worktree', { prNumber: 42, prState: 'open', prUrl })).toBe(0);
+    expect(mockResolvePRByNumber).toHaveBeenCalledWith('/mock/worktree', 42);
   });
 
   it('returns 0 for a rebase-merged branch (commits present upstream by patch-id)', async () => {

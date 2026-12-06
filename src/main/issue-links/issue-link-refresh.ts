@@ -45,7 +45,7 @@ export async function refreshIssueLinkTitles(
     const unanswered = unansweredUrls.get(projectId) ?? new Set<string>();
     unansweredUrls.set(projectId, unanswered);
     for (const untitled of repository.listUntitled(ISSUE_TITLE_REFRESH_LIMIT, unanswered)) {
-      const parsed = parseIssueLink(untitled.url);
+      const parsed = parseIssueLink(untitled.url, { pullRequests: true });
       if (!parsed) {
         unanswered.add(untitled.url);
         continue;

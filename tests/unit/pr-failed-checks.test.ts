@@ -229,6 +229,7 @@ describe('the message the agent gets', () => {
 });
 
 describe('sendFailedPrChecks', () => {
+  const PR_URL = 'https://github.com/owner/repo/pull/38';
   const failedCheck: PRCheck = { id: '1', name: 'Unit', group: 'CI', url: 'https://ci/1', status: 'failed', hasLog: true };
 
   function makeContext(live: { id: string; writable: boolean } | null) {
@@ -245,7 +246,7 @@ describe('sendFailedPrChecks', () => {
   }
 
   beforeEach(() => {
-    hoisted.task = { id: 'task-1', pr_number: 38, pr_merge_readiness: 'failing', base_branch: 'main', worktree_path: '/repo/.kangentic/worktrees/t1' };
+    hoisted.task = { id: 'task-1', pr_number: 38, pr_url: PR_URL, pr_merge_readiness: 'failing', base_branch: 'main', worktree_path: '/repo/.kangentic/worktrees/t1' };
     hoisted.listPRChecks.mockReset();
     hoisted.fetchPRCheckLog.mockReset();
     hoisted.holdTaskMessage.mockReset();
@@ -257,7 +258,8 @@ describe('sendFailedPrChecks', () => {
   it('pastes into a running agent, reading the checks from the task worktree', async () => {
     const { context, submitContent } = makeContext({ id: 'session-1', writable: true });
     await expect(sendFailedPrChecks(context, 'task-1', 'proj-1')).resolves.toEqual({ outcome: 'sent', count: 1 });
-    expect(hoisted.listPRChecks).toHaveBeenCalledWith('/repo/.kangentic/worktrees/t1', 38);
+    // The URL goes along, so a PR in another repository lists no checks of this one's #38.
+    expect(hoisted.listPRChecks).toHaveBeenCalledWith('/repo/.kangentic/worktrees/t1', 38, PR_URL);
     expect(submitContent).toHaveBeenCalledWith('session-1', expect.stringContaining('##[error]boom'), expect.objectContaining({ bracketed: true, source: 'pr-checks' }));
     expect(hoisted.holdTaskMessage).not.toHaveBeenCalled();
   });
@@ -304,7 +306,7 @@ describe('sendFailedPrChecks', () => {
     hoisted.task = { ...hoisted.task, worktree_path: null };
     const { context } = makeContext(null);
     await sendFailedPrChecks(context, 'task-1', 'proj-1');
-    expect(hoisted.listPRChecks).toHaveBeenCalledWith('/repo', 38);
+    expect(hoisted.listPRChecks).toHaveBeenCalledWith('/repo', 38, PR_URL);
   });
 
   it('sends a check whose log fetch resolves empty as "the log could not be read"', async () => {

@@ -1,13 +1,15 @@
 import { gitAt, type GitClient } from './git-client';
 import { branchAddsNothing, type ReadGit } from './branch-adds-nothing';
 import { RemoteGitUnavailableError } from './remote-git';
-import { resolvePRByNumber } from '../pr/pr-registry';
+import { resolvePRByNumber, pullRequestIsForeignTo } from '../pr/pr-registry';
 import type { PRState } from '../../shared/types';
 
 /** PR context for the merged-state signal (squash-merge, which patch-id cannot detect). */
 export interface PrMergeContext {
   prNumber?: number | null;
   prState?: PRState | null;
+  /** The linked PR's URL. A PR in another repository has no number this checkout can read. */
+  prUrl?: string | null;
 }
 
 /** Time budget for the best-effort `gh` merged-state lookup; matches the probe's fetch ceiling. */
@@ -133,6 +135,8 @@ async function resolveBaseBranch(git: GitClient): Promise<string> {
 /** Whether a fresh lookup finds the task's linked PR merged (covers squash and any merge strategy). */
 async function isPrMergedNow(checkPath: string, pr?: PrMergeContext): Promise<boolean> {
   if (pr?.prNumber == null) return false;
+  // Its number here names another PR, whose merge says nothing about this branch.
+  if (pr.prUrl && await pullRequestIsForeignTo(pr.prUrl, checkPath)) return false;
   try {
     const resolved = await withTimeout(resolvePRByNumber(checkPath, pr.prNumber), PR_LOOKUP_TIMEOUT_MS);
     return resolved?.state === 'merged';

@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   azureWorkItemFromRemote,
   githubIssueFromRemote,
+  isPullRequestLink,
+  isSamePullRequest,
   parseIssueLink,
   parseIssueReference,
 } from '../../src/shared/issue-reference';
@@ -66,8 +68,11 @@ describe('parseIssueReference', () => {
     expect(parseIssueReference('https://gitlab.com/group/sub/project/-/work_items/12')).toEqual(expected);
   });
 
-  it('refuses a GitLab merge request as a pull request', () => {
-    expect(parseIssueReference('https://gitlab.com/group/project/-/merge_requests/3')).toEqual({ kind: 'refused', reason: 'pull-request' });
+  it('reads a GitLab merge request as a pull request link, shown as !n', () => {
+    expect(parseIssueReference('https://gitlab.com/group/project/-/merge_requests/3')).toEqual({
+      kind: 'url', tracker: 'gitlab', issueId: '3', displayId: '!3', repository: 'group/project',
+      url: 'https://gitlab.com/group/project/-/merge_requests/3', pullRequest: true,
+    });
   });
 
   it('reads a Trello card, taking its number from the slug when it has one', () => {
@@ -90,8 +95,13 @@ describe('parseIssueReference', () => {
     expect(parseIssueReference('# 4')).toEqual({ kind: 'refused', reason: 'not-an-issue' });
   });
 
-  it('refuses a GitHub pull request URL as a pull request', () => {
-    expect(parseIssueReference('https://github.com/acme/web/pull/9')).toEqual({ kind: 'refused', reason: 'pull-request' });
+  it('reads a GitHub pull request as a link, keeping #n and dropping its tab', () => {
+    const expected = {
+      kind: 'url', tracker: 'github', issueId: '474339', displayId: '#474339', repository: 'microsoft/winget-pkgs',
+      url: 'https://github.com/microsoft/winget-pkgs/pull/474339', pullRequest: true,
+    };
+    expect(parseIssueReference('https://github.com/microsoft/winget-pkgs/pull/474339')).toEqual(expected);
+    expect(parseIssueReference('https://github.com/microsoft/winget-pkgs/pull/474339/files')).toEqual(expected);
   });
 
   it('refuses empty and whitespace-only input as empty', () => {
@@ -118,8 +128,37 @@ describe('parseIssueLink', () => {
   it('returns null for everything that is not an issue URL', () => {
     expect(parseIssueLink('#3')).toBeNull();
     expect(parseIssueLink('')).toBeNull();
-    expect(parseIssueLink('https://github.com/acme/web/pull/3')).toBeNull();
     expect(parseIssueLink('https://example.com/x')).toBeNull();
+  });
+
+  it('returns null for a pull request unless asked, so an import never links one', () => {
+    for (const link of [
+      'https://github.com/acme/web/pull/3',
+      'https://gitlab.com/group/project/-/merge_requests/3',
+      'https://dev.azure.com/contoso/web/_git/web/pullrequest/5',
+    ]) {
+      expect(parseIssueLink(link)).toBeNull();
+      expect(parseIssueLink(link, { pullRequests: true })).toMatchObject({ pullRequest: true });
+    }
+  });
+});
+
+describe('pull request links', () => {
+  it('isPullRequestLink tells a pull request from an issue', () => {
+    expect(isPullRequestLink('https://github.com/acme/web/pull/3')).toBe(true);
+    expect(isPullRequestLink('https://gitlab.com/group/project/-/merge_requests/3')).toBe(true);
+    expect(isPullRequestLink('https://github.com/acme/web/issues/3')).toBe(false);
+    expect(isPullRequestLink('#3')).toBe(false);
+  });
+
+  it('isSamePullRequest matches the task own pull request in the host spelling', () => {
+    const own = 'https://github.com/Acme/Web/pull/12';
+    expect(isSamePullRequest('https://github.com/acme/web/pull/12/files', own)).toBe(true);
+    expect(isSamePullRequest('https://github.com/acme/web/pull/13', own)).toBe(false);
+    expect(isSamePullRequest('https://github.com/other/web/pull/12', own)).toBe(false);
+    // An issue of the same number is not the pull request.
+    expect(isSamePullRequest('https://github.com/acme/web/issues/12', own)).toBe(false);
+    expect(isSamePullRequest('https://github.com/acme/web/pull/12', null)).toBe(false);
   });
 });
 
@@ -165,16 +204,20 @@ describe('parseIssueReference edge forms', () => {
     });
   });
 
-  it('refuses an Azure DevOps pull request as a pull request', () => {
-    expect(parseIssueReference('https://dev.azure.com/contoso/web/_git/web/pullrequest/5')).toEqual({ kind: 'refused', reason: 'pull-request' });
+  it('reads an Azure DevOps pull request as !id, never the work item of that id', () => {
+    expect(parseIssueReference('https://dev.azure.com/contoso/web/_git/web-app/pullrequest/5')).toEqual({
+      kind: 'url', tracker: 'azuredevops', issueId: '5', displayId: '!5', repository: 'contoso/web',
+      url: 'https://dev.azure.com/contoso/web/_git/web-app/pullrequest/5', pullRequest: true,
+    });
   });
 
-  it('reads the older GitLab form without the - segment, and refuses its merge request', () => {
+  it('reads the older GitLab form without the - segment, for an issue and a merge request', () => {
     expect(parseIssueLink('https://gitlab.com/group/project/issues/12')).toEqual({
       tracker: 'gitlab', issueId: '12', displayId: '#12', repository: 'group/project',
       url: 'https://gitlab.com/group/project/-/issues/12',
     });
-    expect(parseIssueReference('https://gitlab.com/group/project/merge_requests/3')).toEqual({ kind: 'refused', reason: 'pull-request' });
+    expect(parseIssueLink('https://gitlab.com/group/project/merge_requests/3', { pullRequests: true })?.url)
+      .toBe('https://gitlab.com/group/project/-/merge_requests/3');
   });
 
   it('keeps an escaped character inside its segment, so the canonical link opens the same page', () => {

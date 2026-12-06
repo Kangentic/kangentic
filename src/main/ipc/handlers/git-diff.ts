@@ -105,6 +105,7 @@ export interface ProbeOptions {
   autoCleanup?: boolean;
   prNumber?: number | null;
   prState?: PRState | null;
+  prUrl?: string | null;
 }
 
 /**
@@ -197,7 +198,7 @@ export async function probePendingChanges(checkPath: string, opts?: ProbeOptions
       await fetchAllRemotesIfStale(checkPath);
       noteStep('fetch');
       try {
-        unpushedCommitCount = await countLocalOnlyCommits(checkPath, { prNumber: opts?.prNumber, prState: opts?.prState });
+        unpushedCommitCount = await countLocalOnlyCommits(checkPath, { prNumber: opts?.prNumber, prState: opts?.prState, prUrl: opts?.prUrl });
       } catch (error) {
         // An unborn branch has no commit to count and none to lose, so zero is right. Any
         // other failure used to read as zero too, and a Done move with auto-cleanup then
@@ -420,6 +421,7 @@ export function registerGitDiffHandlers(context: IpcContext): void {
       autoCleanup: input.autoCleanup,
       prNumber: input.prNumber,
       prState: input.prState,
+      prUrl: input.prUrl,
     });
   });
 

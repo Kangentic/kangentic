@@ -5,6 +5,7 @@ import { listActiveSwimlanes } from './column-resolver';
 import { priorityName, priorityScaleOf } from './label-and-priority';
 import type { Task, BacklogTask, ValueLocation } from '../../../shared/types';
 import { parseTicketQuery, matchesTicketPrefix } from '../../../shared/ticket-query';
+import { isPullRequestLink } from '../../../shared/issue-reference';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { taskKnowledgeFor } from './task-knowledge-lines';
 import { formatArtifactLines } from './artifact-params';
@@ -76,13 +77,17 @@ export function taskArtifactLines(task: Pick<Task, 'artifacts'>): string[] {
 
 /**
  * A task's linked tracker issues under its line (#1317): each one's id, link
- * and title. `/pull-request` reads this section for its `Fixes #n` lines.
- * Nothing for a task with none.
+ * and title. `/pull-request` reads this section for its `Fixes #n` lines, so a
+ * pull request linked as an issue (#1369) is marked `[pull request]`, which it
+ * never closes. Nothing for a task with none.
  */
 export function taskIssueLines(task: Pick<Task, 'issue_links'>): string[] {
   const links = task.issue_links ?? [];
   if (links.length === 0) return [];
-  return ['  Issues:', ...links.map((link) => `    ${link.display_id} ${link.url}${link.title ? ` (${link.title})` : ''}`)];
+  return ['  Issues:', ...links.map((link) => {
+    const kind = isPullRequestLink(link.url) ? ' [pull request]' : '';
+    return `    ${link.display_id} ${link.url}${link.title ? ` (${link.title})` : ''}${kind}`;
+  })];
 }
 
 export type SearchScope = 'board' | 'backlog' | 'both';

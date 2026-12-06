@@ -99,6 +99,31 @@ describe('handleLinkIssue: adding a link', () => {
     expect(onTaskUpdated).not.toHaveBeenCalled();
   });
 
+  it('hands the resolver the task own PR, so a link to it is refused, and links another PR (#1369)', async () => {
+    const { task, tasks, context, linksOf } = freshProject();
+    const ownPr = 'https://github.com/acme/web/pull/40';
+    tasks.update({ id: task.id, pr_url: ownPr, pr_number: 40 });
+    const winget = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+    mockResolveIssueLink.mockResolvedValue({ ok: true, link: issueLink(winget, '#474339', 'microsoft/winget-pkgs', 'New package') });
+
+    const result = await handleLinkIssue({ taskId: task.id, issue: winget }, context);
+
+    expect(mockResolveIssueLink).toHaveBeenCalledWith(winget, '/project', {}, { ownPullRequestUrl: ownPr });
+    expect(result.success).toBe(true);
+    expect(linksOf()).toEqual([winget]);
+  });
+
+  it('removes a pull request link by its url, in any spelling the host gives it', async () => {
+    const { task, links, context, linksOf } = freshProject();
+    const winget = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+    links.add({ taskId: task.id }, [issueLink(winget, '#474339', 'microsoft/winget-pkgs')]);
+
+    const result = await handleLinkIssue({ taskId: task.id, issue: `${winget}/files`, remove: true }, context);
+
+    expect(result.success).toBe(true);
+    expect(linksOf()).toEqual([]);
+  });
+
   it('fails, and announces no update, when the task is deleted while the resolve was pending', async () => {
     const { task, tasks, context, onTaskUpdated } = freshProject();
     mockResolveIssueLink.mockImplementation(async () => {

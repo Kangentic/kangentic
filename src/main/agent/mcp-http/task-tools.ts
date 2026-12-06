@@ -92,7 +92,8 @@ const ARTIFACT_GUIDE =
   + 'Add one when you are handed such a link, or make one somewhere Kangentic does not see. A page published with a tool '
   + 'Kangentic watches (Claude\'s Artifact tool) is linked by itself under the title it was published with: check '
   + 'kangentic_get_current_task before adding it again. Name an artifact for what it is about ("Checkout flow"), not for '
-  + 'what kind of thing it is ("Design canvas"). Not for the task\'s pull request (prUrl) or a local file (attachments). '
+  + 'what kind of thing it is ("Design canvas"). Not for a pull request (prUrl for the task\'s own, kangentic_link_issue '
+  + 'for any other) or a local file (attachments). '
   + 'Any http or https link is accepted.';
 
 /**
@@ -929,25 +930,26 @@ export function registerTaskTools(
   server.registerTool(
     'kangentic_link_pr',
     {
-      description: 'Authoritatively resolve and link the pull request for a task through the repository\'s PR host (GitHub via gh, Azure DevOps via az, GitLab through the sign-in saved in Backlog > Import Tasks), searching by the task\'s PR number, worktree branch, commit, stored branch, and pushed branch in that order. Unlike the terminal-scraping auto-linker, this finds PRs opened by a human, the web UI, `git push`, scripts, or the host API, and works even when the task has no live session. Re-running refreshes the linked PR\'s state (open/draft/merged/closed) and merge readiness (ready/failing/blocked/conflicting/queued/running/unknown; failing is a failed check or build, which an agent can fix). Use after opening a PR, or to backfill a task whose PR was never linked. A task with no worktree has nothing to search by until its push is recorded: pass `branch` (the remote branch the work was pushed to) and it is recorded first. Find the task ID first with kangentic_find_task. Pass `project` to target a different project.',
+      description: 'Authoritatively resolve and link the pull request for a task through the repository\'s PR host (GitHub via gh, Azure DevOps via az, GitLab through the sign-in saved in Backlog > Import Tasks), searching by the task\'s PR number, worktree branch, commit, stored branch, and pushed branch in that order. Unlike the terminal-scraping auto-linker, this finds PRs opened by a human, the web UI, `git push`, scripts, or the host API, and works even when the task has no live session. Re-running refreshes the linked PR\'s state (open/draft/merged/closed) and merge readiness (ready/failing/blocked/conflicting/queued/running/unknown; failing is a failed check or build, which an agent can fix). Use after opening a PR, or to backfill a task whose PR was never linked. A task with no worktree has nothing to search by until its push is recorded: pass `branch` (the remote branch the work was pushed to) and it is recorded first. Pass `prUrl` to make that pull request, in this repository or another, the task\'s own; a pull request in another repository is then read by its URL and kept. Any other pull request the task relates to is a link: kangentic_link_issue. Find the task ID first with kangentic_find_task. Pass `project` to target a different project.',
       inputSchema: z.object({
         taskId: z.string().describe('Task ID (numeric display ID like "42" or full UUID).'),
         branch: z.string().optional().describe('The remote branch the work was pushed to (the PR source branch). Recorded on the task before resolving; needed when the task has no worktree and nothing else recorded.'),
+        prUrl: z.string().optional().describe('The pull request to make the task\'s own (e.g. https://github.com/owner/repo/pull/123), in this repository or another. Recorded on the task before resolving.'),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ taskId, branch, project }) => withProject(resolver, project, (ctx) => callHandler('link_pr', { taskId, branch }, ctx, 'Failed to resolve PR')),
+    async ({ taskId, branch, prUrl, project }) => withProject(resolver, project, (ctx) => callHandler('link_pr', { taskId, branch, prUrl }, ctx, 'Failed to resolve PR')),
   );
 
   // --- kangentic_link_issue ---
   server.registerTool(
     'kangentic_link_issue',
     {
-      description: 'Link a tracker issue to a task, so the task card and task detail show it and /pull-request can write "Fixes #n". `issue` is an issue URL (GitHub, GitLab, Azure DevOps, Jira, Linear or Trello) or "#123", which resolves against the project\'s GitHub or Azure DevOps remote. A task can have several. The issue\'s title is read with your own gh or az sign-in (or the site\'s saved sign-in for Jira, Linear and GitLab); when it cannot be read the link is still saved and the title fills in later. An issue the tracker says does not exist is refused. Pass `remove: true` with the issue\'s URL or its id as shown ("#123", "ENG-12") to take a link off. Nothing is written to the tracker. kangentic_get_current_task and kangentic_find_task list a task\'s issues. Pass `project` to target a different project.',
+      description: 'Link a tracker issue to a task, so the task card and task detail show it and /pull-request can write "Fixes #n". `issue` is an issue URL (GitHub, GitLab, Azure DevOps, Jira, Linear or Trello) or "#123", which resolves against the project\'s GitHub or Azure DevOps remote. It also takes a pull request (or merge request) URL that is not this task\'s own, such as one the task sent to another repository or one it depends on: the card shows it like an issue, with the host\'s logo and its title, and /pull-request never writes "Fixes" for it. The task\'s own pull request goes through kangentic_link_pr, and passing it here is refused. A task can have several. The issue\'s title is read with your own gh or az sign-in (or the site\'s saved sign-in for Jira, Linear and GitLab); when it cannot be read the link is still saved and the title fills in later. An issue the tracker says does not exist is refused. Pass `remove: true` with the issue\'s URL or its id as shown ("#123", "ENG-12") to take a link off. Nothing is written to the tracker. kangentic_get_current_task and kangentic_find_task list a task\'s issues. Pass `project` to target a different project.',
       inputSchema: z.object({
         taskId: z.string().describe('Task ID (numeric display ID like "42" or full UUID).'),
-        issue: z.string().describe('An issue URL, or "#123" for an issue in this project\'s GitHub or Azure DevOps repository. With remove, the linked issue\'s URL or its shown id.'),
+        issue: z.string().describe('An issue URL, a pull request URL that is not this task\'s own, or "#123" for an issue in this project\'s GitHub or Azure DevOps repository. With remove, the linked issue\'s URL or its shown id.'),
         remove: z.boolean().optional().describe('Take this issue off the task instead of linking it.'),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),

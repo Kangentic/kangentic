@@ -68,7 +68,11 @@ export class GitHubIssuesAdapter implements BoardAdapter {
     return this.github.downloadInlineImages(markdownBody);
   }
 
-  /** Reads the issue with gh's own sign-in, on the host the link names. */
+  /**
+   * Reads the issue with gh's own sign-in, on the host the link names. A pull
+   * request linked as an issue (#1369) reads the same way: `gh issue view`
+   * answers a pull request's number, since GitHub numbers both from one sequence.
+   */
   async getIssue(link: ParsedIssueLink): Promise<IssueLookupResult> {
     if (link.tracker !== 'github' || !link.repository) return { status: 'unavailable' };
     const host = new URL(link.url).hostname.toLowerCase();

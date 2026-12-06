@@ -75,20 +75,25 @@ export function loadGitLabCredentials(): Promise<Record<string, GitLabCredential
 let cachedCredentials: Promise<Record<string, GitLabCredential>> | null = null;
 
 /**
- * The host names (no port) of every server with a saved sign-in, as of the last
- * read. The merge request connector's `matchesRemote` is synchronous and must
- * not read a file, so it asks this. Empty until the first read: main warms it
- * at boot (`warmGitLabCredentialCache`).
+ * The base URLs of every server with a saved sign-in, as of the last read. The
+ * merge request connector's `matchesRemote` and its repository keys are
+ * synchronous and must not read a file, so they ask this (or the host names
+ * drawn from it). A server under `/gitlab` prints merge request URLs with that
+ * prefix and its ssh remotes name none, so the keys need the whole base URL
+ * (#1369). Empty until the first read: main warms it at boot
+ * (`warmGitLabCredentialCache`).
  */
-let connectedHosts: ReadonlySet<string> = new Set();
+let connectedSites: ReadonlySet<string> = new Set();
+
+/** `connectedSites` as host names, kept for the set it was drawn from. */
+let connectedHosts: { sites: ReadonlySet<string>; hosts: ReadonlySet<string> } | null = null;
 
 /** Save or replace the sign-in for one server. */
 export async function saveGitLabCredential(credential: GitLabCredential): Promise<void> {
   try {
     await store.save(credential);
-    // A save only adds or replaces a server, so its host joins the set at once.
-    const host = hostNameOf(credential.site);
-    if (host) connectedHosts = new Set([...connectedHosts, host]);
+    // A save only adds or replaces a server, so its site joins the set at once.
+    connectedSites = new Set([...connectedSites, credential.site]);
   } finally {
     // A failed save may still have written; the next read decides.
     forgetCachedGitLabCredentials();
@@ -107,15 +112,13 @@ export function hostNameOf(site: string): string | null {
 export function cachedGitLabCredentials(): Promise<Record<string, GitLabCredential>> {
   if (!cachedCredentials) {
     const loading = loadGitLabCredentials().then((credentials) => {
-      const loadedHosts = Object.values(credentials)
-        .map((credential) => hostNameOf(credential.site))
-        .filter((host): host is string => host !== null);
-      // A save while this read was in flight already added its host and dropped
+      // A save while this read was in flight already added its site and dropped
       // this read from the cache. The snapshot predates that save, so it adds to
-      // the set rather than replacing it, or the new host would drop out.
-      connectedHosts = cachedCredentials === loading
-        ? new Set(loadedHosts)
-        : new Set([...connectedHosts, ...loadedHosts]);
+      // the set rather than replacing it, or the new site would drop out.
+      const loadedSites = Object.values(credentials).map((credential) => credential.site);
+      connectedSites = cachedCredentials === loading
+        ? new Set(loadedSites)
+        : new Set([...connectedSites, ...loadedSites]);
       return credentials;
     });
     cachedCredentials = loading;
@@ -137,9 +140,18 @@ export function warmGitLabCredentialCache(): Promise<void> {
   return cachedGitLabCredentials().then(() => undefined);
 }
 
-/** Host names of the servers with a saved sign-in. See `connectedHosts`. */
+/** Host names (lowercased, no port) of the servers with a saved sign-in. See `connectedSites`. */
 export function connectedGitLabHosts(): ReadonlySet<string> {
-  return connectedHosts;
+  if (connectedHosts?.sites !== connectedSites) {
+    const hosts = [...connectedSites].map(hostNameOf).filter((host): host is string => host !== null);
+    connectedHosts = { sites: connectedSites, hosts: new Set(hosts) };
+  }
+  return connectedHosts.hosts;
+}
+
+/** Base URLs of the servers with a saved sign-in. See `connectedSites`. */
+export function connectedGitLabSites(): ReadonlySet<string> {
+  return connectedSites;
 }
 
 /**

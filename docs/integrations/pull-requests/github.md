@@ -65,3 +65,5 @@ sources:
 **Not a git repository is not "no PR".** `gh` asked git in a folder that is not a repository. That is not a search that found nothing. A remote project's stand-in is this shape when the repository is not named. `ghErrorToThrow` classifies it `unavailable`, so the linker degrades instead of clearing the link. A usage error (`unknown flag`, `Usage:`) is the same class, so a broken argv cannot clear a link.
 
 **A remote project names the repository.** The stand-in folder here is empty. Linking, checks and logs name the primary git remote and omit cwd, so gh does not walk that folder. Local checkouts still run gh in the folder.
+
+**The repository key drops the host.** A PR URL and a git remote compare on `owner/repo`, lowercased (`githubRepositoryKey`), so an ssh alias or the ssh-port host never makes a project's own PR read as [another repository's](pr-linking.md#a-pull-request-in-another-repository). Two hosts holding the same `owner/repo` are read as one, and the ladder runs.

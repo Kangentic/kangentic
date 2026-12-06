@@ -3798,6 +3798,8 @@ export interface GitPendingChangesInput {
   prNumber?: number | null;
   /** Last-known linked PR state; a stored 'merged' avoids a fresh `gh` lookup. */
   prState?: PRState | null;
+  /** Linked PR URL. A PR in another repository is never looked up by number here. */
+  prUrl?: string | null;
 }
 
 export interface GitPendingChangesResult {
@@ -7082,7 +7084,7 @@ export interface TaskUpdateInput {
  * Why pasted text cannot be linked as an issue. The renderer shows its own
  * translated line for each; `message` is the English one an agent reads.
  */
-export type IssueLinkRefusal = 'empty' | 'pull-request' | 'not-an-issue' | 'no-remote' | 'not-found';
+export type IssueLinkRefusal = 'empty' | 'own-pull-request' | 'not-an-issue' | 'no-remote' | 'not-found';
 
 /** Result of `IPC.TASK_RESOLVE_ISSUE_LINK`: an issue to link, or why it cannot be. */
 export type ResolveIssueLinkResult =
@@ -10130,8 +10132,11 @@ export interface ElectronAPI {
     setRuntimeOverride: (input: TaskSetRuntimeOverrideInput, projectId?: string | null) => Promise<TaskSetRuntimeOverrideResult>;
     /** On-demand authoritative branch->PR resolve + link for a task (works without a live session). */
     resolvePr: (taskId: string, projectId?: string | null) => Promise<TaskResolvePrResult>;
-    /** Parse and look up pasted issue text for the Issues field. Writes nothing. */
-    resolveIssueLink: (text: string, projectId?: string | null) => Promise<ResolveIssueLinkResult>;
+    /**
+     * Parse and look up pasted issue text for the Issues field. Writes nothing.
+     * `taskId` names the task the field edits, whose own pull request is refused as a link.
+     */
+    resolveIssueLink: (text: string, projectId?: string | null, taskId?: string | null) => Promise<ResolveIssueLinkResult>;
     /** The CI checks of a task's linked PR, from its connector. Null when the task has no PR or
      *  its host has no check listing. Throws the connector's error (gh or az unavailable). */
     listPrChecks: (taskId: string, projectId?: string | null) => Promise<PRChecks | null>;

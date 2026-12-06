@@ -219,12 +219,17 @@ export class AzureDevOpsAdapter implements BoardAdapter {
     return { attachments: downloadedAttachments, skippedCount };
   }
 
-  /** Reads the work item with az's own sign-in, in the organization the link names. */
+  /**
+   * Reads the work item, or a pull request linked as one (#1369), with az's own
+   * sign-in, in the organization the link names.
+   */
   async getIssue(link: ParsedIssueLink): Promise<IssueLookupResult> {
     const organization = link.repository?.split('/')[0];
     if (link.tracker !== 'azuredevops' || !organization) return { status: 'unavailable' };
     try {
-      const title = await this.azure.viewWorkItemTitle(organization, link.issueId);
+      const title = link.pullRequest
+        ? await this.azure.viewPullRequestTitle(organization, link.issueId)
+        : await this.azure.viewWorkItemTitle(organization, link.issueId);
       return title !== null ? { status: 'found', title } : { status: 'not-found' };
     } catch (error) {
       // No az, no sign-in, or Azure DevOps did not answer: none says anything about the work item.

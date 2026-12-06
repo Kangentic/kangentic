@@ -82,8 +82,8 @@ export function IssuesField({ taskId, projectId, issueLinks, changes, onChange }
   const refusalMessage = (refusal: IssueLinkRefusal): string => {
     switch (refusal) {
       case 'empty': return t`Paste an issue's link, or type #n for an issue in this repository.`;
-      case 'pull-request': return t`That is a pull request. Link it from the Pull request field.`;
-      case 'not-an-issue': return t`That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue.`;
+      case 'own-pull-request': return t`That is this task's own pull request. It is on the card already.`;
+      case 'not-an-issue': return t`That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue or pull request.`;
       case 'no-remote': return t`This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link.`;
       case 'not-found': return t`That issue was not found.`;
     }
@@ -99,7 +99,7 @@ export function IssuesField({ taskId, projectId, issueLinks, changes, onChange }
   const resolveAndAdd = async (text: string): Promise<TaskIssueLink | null> => {
     setResolving(true);
     try {
-      const result = await window.electronAPI.tasks.resolveIssueLink(text, projectId);
+      const result = await window.electronAPI.tasks.resolveIssueLink(text, projectId, taskId);
       if (!mountedRef.current) return null;
       if (!result.ok) {
         setAddError(refusalMessage(result.refusal));

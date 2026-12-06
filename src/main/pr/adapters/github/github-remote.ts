@@ -71,6 +71,30 @@ export function firstGitHubRemote(remoteUrls: readonly string[]): GitHubRemote |
   return null;
 }
 
+/** `https://host/owner/repo/pull/<n>`, with anything after the number (`/files`, a query, a fragment). */
+const PULL_REQUEST_URL = /^(https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+)\/pull\/(\d+)(?:[/?#]\S*)?$/i;
+
+/** A GitHub pull request's URL read into its repository and number, or null when it is not one. */
+export function parseGitHubPullRequestUrl(url: string): { remote: GitHubRemote; number: number } | null {
+  const match = PULL_REQUEST_URL.exec(url.trim());
+  if (!match) return null;
+  const remote = parseGitHubRemote(match[1]);
+  return remote ? { remote, number: Number(match[2]) } : null;
+}
+
+/**
+ * One repository's key, the same from a remote and from a pull request URL:
+ * `owner/repo`, lowercased. The host is left out. A remote names it as git
+ * reaches it, an ssh alias (`github.com-work`) or an ssh port, and a pull
+ * request URL names the web host, so the same repository would key two ways
+ * and its own PR would read as foreign (#1369). Two hosts holding one
+ * `owner/repo` key alike, and the linker then reads that PR as the project's
+ * own, through the ladder, as it did before the key existed.
+ */
+export function githubRepositoryKey(remote: GitHubRemote): string {
+  return `${remote.owner}/${remote.repo}`.toLowerCase();
+}
+
 /**
  * The `[HOST/]OWNER/REPO` value `gh --repo` and `GH_REPO` take, including
  * `github.com`. Create already used this shape so gh reads no checkout.

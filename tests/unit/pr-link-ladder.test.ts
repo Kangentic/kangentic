@@ -61,7 +61,16 @@ const conn = vi.hoisted(() => ({
    * it to exercise the tightening a future connector would get by omission.
    */
   selfVerifiesCommits: true,
+  /** `resolvePRByUrl`'s answer, for a task whose own PR lives in another repository. */
+  byUrl: null as unknown,
+  /**
+   * The project's remotes as `readRemoteUrls` reads them. Null (unreadable) by
+   * default, which makes no link foreign, so every ladder case runs as before.
+   */
+  remoteUrls: null as readonly string[] | null,
 }));
+
+vi.mock('../../src/main/git/git-remotes', () => ({ readRemoteUrls: async () => conn.remoteUrls }));
 
 vi.mock('../../src/main/git/git-client', () => ({
   gitAt: () => ({
@@ -122,7 +131,7 @@ vi.mock('../../src/main/pr/pr-registry', async () => {
     '../../src/main/pr/shared/pr-errors'
   );
   const realRegistry = await vi.importActual<typeof import('../../src/main/pr/pr-registry')>('../../src/main/pr/pr-registry');
-  const make = (key: 'byNumber' | 'byBranch' | 'byCommit') => async (...args: unknown[]) => {
+  const make = (key: 'byNumber' | 'byBranch' | 'byCommit' | 'byUrl') => async (...args: unknown[]) => {
     conn.calls.push(key);
     conn.lastArgs[key] = args;
     conn.allArgs[key] = [...(conn.allArgs[key] ?? []), args];
@@ -141,6 +150,10 @@ vi.mock('../../src/main/pr/pr-registry', async () => {
     resolvePRByNumber: make('byNumber'),
     resolvePRForBranch: make('byBranch'),
     resolvePRByCommit: make('byCommit'),
+    resolvePRByUrl: make('byUrl'),
+    // The real decision over the real connectors: whether a URL is foreign is
+    // what the pin rests on, so a stub here would test nothing.
+    isForeignPullRequest: realRegistry.isForeignPullRequest,
     commitAnchorSelfVerifies: async () => conn.selfVerifiesCommits,
     // Stubbed unless a test asks for the registry's real scraper, which is the
     // only way to prove what text the fallback hands it.
@@ -312,6 +325,7 @@ const queriedBranches = () => (conn.allArgs.byBranch ?? []).map((args) => args[1
 beforeEach(() => {
   conn.byNumber = null; conn.byBranch = null; conn.byCommit = null; conn.detect = null; conn.useRealDetect = false; conn.calls = [];
   conn.lastArgs = {}; conn.allArgs = {}; conn.selfVerifiesCommits = true;
+  conn.byUrl = null; conn.remoteUrls = null;
   git.branch = 'real-branch'; git.sha = 'sha-current'; git.aheadCount = '1';
   git.pointsAtRefs = []; git.rawCalls = []; git.revparseCalls = 0;
   repos.value = {}; // no state leaks into the ladder tests, which never touch getProjectRepos
@@ -2847,5 +2861,126 @@ describe('recordPushedBranchForSession', () => {
     await recordPushedBranchForSession(context, 'sess-1', 'test/goto-vite-chrome-error-retry');
 
     expect(updateSpy).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A task's own PR in another repository than the project's (#1369), set through
+ * `kangentic_link_pr`'s prUrl. Its number names another PR in the project's
+ * repository, so every tier of the ladder would replace it or miss and clear it.
+ */
+describe('linkPRForTask a pull request in another repository', () => {
+  const PROJECT_REMOTE = 'https://github.com/acme/app.git';
+  const FOREIGN_URL = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+  const foreignTask = (overrides: NonAnchorOverrides = {}) => worktreeTask(
+    // The sha the worktree reads, so no backfill write muddies the no-write checks.
+    { branch: 'slug', headSha: 'sha-current' },
+    { pr_url: FOREIGN_URL, pr_number: 474339, pr_state: 'open', ...overrides },
+  );
+
+  it('reads it by its URL, and a branch hit in the project repository never replaces it', async () => {
+    conn.remoteUrls = [PROJECT_REMOTE];
+    conn.byUrl = { url: FOREIGN_URL, number: 474339, state: 'merged' };
+    conn.byNumber = resolved(12);
+    conn.byBranch = resolved(13);
+    const task = foreignTask();
+
+    const result = await linkPRForTask(task.id, depsFor(task));
+
+    expect(conn.calls).toEqual(['byUrl']);
+    expect(conn.lastArgs.byUrl?.[0]).toBe(FOREIGN_URL);
+    expect(result.status).toBe('linked');
+    expect(result.task?.pr_url).toBe(FOREIGN_URL);
+    expect(result.task?.pr_number).toBe(474339);
+    expect(result.task?.pr_state).toBe('merged');
+  });
+
+  it('keeps it on a miss, forced or not', async () => {
+    conn.remoteUrls = [PROJECT_REMOTE];
+    for (const force of [true, false]) {
+      const updateSpy = vi.fn();
+      const task = foreignTask();
+      const result = await linkPRForTask(task.id, depsFor(task, { updateSpy, force }));
+      expect(result.status).toBe('not-found');
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(result.task?.pr_url).toBe(FOREIGN_URL);
+    }
+  });
+
+  it('keeps it when the resolve degrades, and never takes a PR the terminal printed', async () => {
+    conn.remoteUrls = [PROJECT_REMOTE];
+    conn.byUrl = new PRResolverUnavailableError('gh is not signed in');
+    conn.detect = { url: 'https://github.com/acme/app/pull/5', number: 5 };
+    const updateSpy = vi.fn();
+    const task = foreignTask();
+    const deps = { ...depsFor(task, { updateSpy }), getScrollback: () => 'https://github.com/acme/app/pull/5' };
+
+    const result = await linkPRForTask(task.id, deps);
+
+    expect(result.status).toBe('resolver-unavailable');
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(task.pr_url).toBe(FOREIGN_URL);
+  });
+
+  // Unreadable remotes cannot prove the PR foreign, and pinning on a guess would
+  // stop the ladder from ever correcting a wrong link.
+  it('does not pin when the remotes cannot be read: the normal ladder runs, never the URL read', async () => {
+    conn.remoteUrls = null;
+    conn.byUrl = { url: FOREIGN_URL, number: 474339, state: 'merged' };
+    conn.byNumber = { url: FOREIGN_URL, number: 474339, state: 'open' };
+    const task = foreignTask();
+
+    await linkPRForTask(task.id, depsFor(task));
+
+    expect(conn.calls).not.toContain('byUrl');
+    expect(conn.calls).toContain('byNumber');
+  });
+
+  it('runs the ladder for a PR in the project repository', async () => {
+    conn.remoteUrls = [PROJECT_REMOTE];
+    conn.byNumber = { url: 'https://github.com/acme/app/pull/12', number: 12, state: 'open' };
+    const task = foreignTask({ pr_url: 'https://github.com/acme/app/pull/12', pr_number: 12 });
+
+    await linkPRForTask(task.id, depsFor(task));
+
+    expect(conn.calls).toEqual(['byNumber']);
+  });
+
+  it('in a fork checkout a PR to upstream is the project own: the ladder runs and the holder guard still refuses', async () => {
+    // origin is the fork, so only the second remote names the PR's repository.
+    conn.remoteUrls = ['git@github.com:dev/app.git', PROJECT_REMOTE];
+    const upstreamUrl = 'https://github.com/acme/app/pull/12';
+    conn.byNumber = { url: upstreamUrl, number: 12, state: 'open' };
+    const task = foreignTask({ pr_url: upstreamUrl, pr_number: 12 });
+    await linkPRForTask(task.id, depsFor(task));
+    expect(conn.calls).toEqual(['byNumber']);
+
+    // The commit tier answers a PR another task holds in this same repository.
+    conn.calls = [];
+    git.aheadCount = '2';
+    conn.byCommit = { url: upstreamUrl, number: 12, state: 'open' };
+    const holder = reclaimedWorktreeTask({ branch: 'other' }, { title: 'Holder', pr_number: 12, pr_url: upstreamUrl, pr_state: 'open' });
+    const updateSpy = vi.fn();
+    const follower = worktreeTask({ branch: 'slug', headSha: 'sha-current' });
+    const result = await linkPRForTask(follower.id, depsFor(follower, { updateSpy, siblings: [holder] }));
+    expect(conn.calls).toContain('byCommit');
+    expect(result.status).toBe('not-found');
+    expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  it('a task holding a PR of that number in another repository does not block the commit tier', async () => {
+    conn.remoteUrls = [PROJECT_REMOTE];
+    git.aheadCount = '2';
+    conn.byCommit = resolved(474339);
+    const holder = reclaimedWorktreeTask(
+      { branch: 'winget-manifest' },
+      { title: 'Winget manifest', pr_number: 474339, pr_url: FOREIGN_URL, pr_state: 'open' },
+    );
+    const task = worktreeTask({ branch: 'slug', headSha: 'sha-current' });
+
+    const result = await linkPRForTask(task.id, depsFor(task, { siblings: [holder] }));
+
+    expect(result.status).toBe('linked');
+    expect(result.task?.pr_number).toBe(474339);
   });
 });

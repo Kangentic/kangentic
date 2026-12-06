@@ -713,6 +713,77 @@ describe('link-time PR resolve', () => {
     expect(mockLinkPRForTask).toHaveBeenCalledTimes(2);
   });
 
+  it('handleLinkPr: prUrl makes a pull request in another repository the task own, before the resolve (#1369)', async () => {
+    const winget = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+    await handleLinkPr({ taskId: 'task-uuid-1', prUrl: winget }, makeContext());
+
+    expect(mockTaskRepoUpdate).toHaveBeenCalledWith({
+      id: 'task-uuid-1', pr_url: winget, pr_number: 474339, pr_state: null, pr_merge_readiness: null,
+    });
+    expect(mockTaskRepoUpdate.mock.invocationCallOrder[0]).toBeLessThan(mockLinkPRForTask.mock.invocationCallOrder[0]);
+    expect(mockLinkPRForTask).toHaveBeenCalledWith('task-uuid-1', expect.objectContaining({ force: true }));
+  });
+
+  it('handleLinkPr: a prUrl copied with a tab or comment suffix is stored cut after its number', async () => {
+    const pullRequest = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+    for (const suffix of ['/files', '#issuecomment-1']) {
+      mockTaskRepoUpdate.mockClear();
+      await handleLinkPr({ taskId: 'task-uuid-1', prUrl: `${pullRequest}${suffix}` }, makeContext());
+      expect(mockTaskRepoUpdate).toHaveBeenCalledWith(expect.objectContaining({ pr_url: pullRequest, pr_number: 474339 }));
+    }
+  });
+
+  it('handleLinkPr: an issue link naming the same PR is removed in the same update, and one naming another is kept', async () => {
+    const pullRequest = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+    const issueLink = (url: string) => ({ url, tracker: 'github', issue_id: '1', display_id: '#1', repository: 'microsoft/winget-pkgs', title: null });
+    mockTaskRepoGetById.mockReturnValue({
+      id: 'task-uuid-1', display_id: 7, title: 'Existing',
+      issue_links: [
+        issueLink(`${pullRequest}/files`),
+        issueLink('https://github.com/microsoft/winget-pkgs/pull/5'),
+        issueLink('https://github.com/microsoft/winget-pkgs/issues/474339'),
+      ],
+    });
+
+    await handleLinkPr({ taskId: 'task-uuid-1', prUrl: pullRequest }, makeContext());
+
+    expect(mockTaskRepoUpdate).toHaveBeenCalledTimes(1);
+    expect(mockTaskRepoUpdate).toHaveBeenCalledWith({
+      id: 'task-uuid-1', pr_url: pullRequest, pr_number: 474339, pr_state: null, pr_merge_readiness: null,
+      issueLinkChanges: { remove: [`${pullRequest}/files`] },
+    });
+  });
+
+  it('handleLinkPr: a prUrl the host finds nothing at keeps the link on the resolve and answers an error naming the URL', async () => {
+    const pullRequest = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+    mockLinkPRForTask.mockResolvedValue({ status: 'not-found', task: null });
+
+    const response = await handleLinkPr({ taskId: 'task-uuid-1', prUrl: pullRequest }, makeContext());
+
+    expect(mockLinkPRForTask).toHaveBeenCalledWith('task-uuid-1', expect.objectContaining({ preserveLinkOnNotFound: true }));
+    expect(response.success).toBe(false);
+    expect(response.error).toContain(pullRequest);
+  });
+
+  it('handleLinkPr: prUrl naming the stored PR writes nothing and still resolves', async () => {
+    mockTaskRepoGetById.mockReturnValue({ id: 'task-uuid-1', display_id: 7, title: 'Existing', pr_url: REVIEWED_PR_URL, pr_number: 98 });
+
+    await handleLinkPr({ taskId: 'task-uuid-1', prUrl: REVIEWED_PR_URL }, makeContext());
+
+    expect(mockTaskRepoUpdate).not.toHaveBeenCalled();
+    expect(mockLinkPRForTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('handleLinkPr: a prUrl that is not a pull request is refused before anything is written', async () => {
+    for (const prUrl of ['https://github.com/owner/repo/issues/98', 'https://bitbucket.org/owner/repo/pull-requests/1']) {
+      const response = await handleLinkPr({ taskId: 'task-uuid-1', prUrl }, makeContext());
+      expect(response.success).toBe(false);
+      expect(response.error).toMatch(/not a pull request link Kangentic can read/);
+    }
+    expect(mockTaskRepoUpdate).not.toHaveBeenCalled();
+    expect(mockLinkPRForTask).not.toHaveBeenCalled();
+  });
+
   it('handleLinkPr: an option-shaped branch is refused before anything is written or resolved', async () => {
     const response = await handleLinkPr({ taskId: 'task-uuid-1', branch: '--output=pwned' }, makeContext());
 

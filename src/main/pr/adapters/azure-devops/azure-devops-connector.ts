@@ -59,6 +59,9 @@ import { readRemoteUrls } from '../../../git/git-remotes';
 import { stripAnsiControlCodes } from '../../../../shared/ansi-strip';
 import {
   firstAzureRemote,
+  parseAzureRemote,
+  parseAzurePullRequestUrl,
+  azureRepositoryKey,
   buildAzurePrWebUrl,
   buildAzureCommitWebUrl,
   buildAzureBuildResultsUrl,
@@ -258,6 +261,17 @@ function mapMergeReadiness(
   }
 }
 
+/**
+ * PR `id` in `remote`'s organization, with its policies read in `remote`.
+ * Shared by `resolveByNumber` (the checkout's remote) and `resolveByUrl` (the
+ * repository the URL names). Runs inside `viaAz`.
+ */
+async function resolveIdIn(remote: AzureRemote, id: number): Promise<ResolvedPR | null> {
+  const item = await azImporter.resolvePRByNumber(remote.org, id);
+  if (!item) return null;
+  return toResolvedPR(item, remote, await policyVerdictFor(item, remote));
+}
+
 function toResolvedPR(
   item: AzurePrItem,
   remote: AzureRemote,
@@ -374,13 +388,26 @@ export const azureDevOpsPRConnector: PRConnector = {
   async resolveByNumber(repoCwd: string, prNumber: number, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
     const remote = await remoteFor(repoCwd);
     if (!remote) return null;
-    return viaAz(async () => {
-      const item = await azImporter.resolvePRByNumber(remote.org, prNumber);
-      // An explicit number is unambiguous within the organization, so the fork
-      // guard is bypassed here exactly as it is on the GitHub side.
-      if (!item) return null;
-      return toResolvedPR(item, remote, await policyVerdictFor(item, remote));
-    });
+    // An explicit number is unambiguous within the organization, so the fork
+    // guard is bypassed here exactly as it is on the GitHub side.
+    return viaAz(() => resolveIdIn(remote, prNumber));
+  },
+
+  pullRequestRepository(url: string): string | null {
+    const parsed = parseAzurePullRequestUrl(url);
+    return parsed ? azureRepositoryKey(parsed.remote) : null;
+  },
+
+  remoteRepository(remoteUrl: string): string | null {
+    const remote = parseAzureRemote(remoteUrl);
+    return remote ? azureRepositoryKey(remote) : null;
+  },
+
+  // A pull request id is unique in its organization, which the URL names.
+  async resolveByUrl(url: string, _repoCwd: string, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
+    const parsed = parseAzurePullRequestUrl(url);
+    if (!parsed) return null;
+    return viaAz(() => resolveIdIn(parsed.remote, parsed.id));
   },
 
   async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string): Promise<ResolvedPR | null> {

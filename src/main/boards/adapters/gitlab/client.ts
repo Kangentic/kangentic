@@ -253,17 +253,30 @@ export class GitLabClient {
    * this account cannot see. Any other failure throws as `request` throws it.
    */
   async issueTitle(projectPath: string, iid: string): Promise<string | null> {
-    let issue: { title?: unknown };
+    return this.itemTitle(projectPath, 'issues', iid);
+  }
+
+  /**
+   * One merge request's title, for a merge request linked as a task's issue
+   * link (#1369). Its iid is not an issue's, so it is read from its own route.
+   * Null and throws as `issueTitle` does.
+   */
+  async mergeRequestTitle(projectPath: string, iid: string): Promise<string | null> {
+    return this.itemTitle(projectPath, 'merge_requests', iid);
+  }
+
+  private async itemTitle(projectPath: string, route: 'issues' | 'merge_requests', iid: string): Promise<string | null> {
+    let item: { title?: unknown };
     try {
-      ({ data: issue } = await this.request<{ title?: unknown }>(
-        `/projects/${encodeURIComponent(projectPath)}/issues/${encodeURIComponent(iid)}`,
+      ({ data: item } = await this.request<{ title?: unknown }>(
+        `/projects/${encodeURIComponent(projectPath)}/${route}/${encodeURIComponent(iid)}`,
       ));
     } catch (error) {
       if (error instanceof GitLabHttpError && error.status === 404) return null;
       throw error;
     }
-    if (typeof issue?.title !== 'string') throw new Error('GitLab answered an issue with no title');
-    return issue.title;
+    if (typeof item?.title !== 'string') throw new Error('GitLab answered an item with no title');
+    return item.title;
   }
 
   /** One page of a project's or group's issues, every state, newest change first. */

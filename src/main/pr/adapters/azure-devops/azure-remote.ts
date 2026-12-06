@@ -80,6 +80,22 @@ export function firstAzureRemote(remoteUrls: readonly string[]): AzureRemote | n
   return null;
 }
 
+/** A repository URL then `/pullrequest/<id>`, with anything after the id (a query, a fragment). */
+const PULL_REQUEST_URL = /^(\S+?)\/pullrequest\/(\d+)(?:[/?#]\S*)?$/i;
+
+/** An Azure DevOps pull request's URL read into its repository and id, or null when it is not one. */
+export function parseAzurePullRequestUrl(url: string): { remote: AzureRemote; id: number } | null {
+  const match = PULL_REQUEST_URL.exec(url.trim());
+  if (!match) return null;
+  const remote = parseAzureRemote(match[1]);
+  return remote ? { remote, id: Number(match[2]) } : null;
+}
+
+/** One repository's key, the same from a remote and from a pull request URL: `org/project/repo`, lowercased. */
+export function azureRepositoryKey(remote: AzureRemote): string {
+  return `${remote.org}/${remote.project}/${remote.repo}`.toLowerCase();
+}
+
 /**
  * The browser URL for a PR. Azure returns null for `_links.web.href`,
  * `remoteUrl`, AND `repository.webUrl` on every tier (branch, number, and
