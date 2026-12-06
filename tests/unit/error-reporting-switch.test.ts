@@ -297,20 +297,61 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       expectDescriptorKindsContext(mocks.setContextSpy.mock.calls[0][1] as Record<string, string>);
     });
 
-    // Sentry DESKTOP-5P: one event per low spell, and the same buckets on the
-    // ambient scope so the crash that follows carries them.
-    it('sends the low-memory census as one fixed info message with bucket tags, and keeps it on the scope', async () => {
+    // Sentry DESKTOP-5P: the low-memory census as one fixed info message. Its
+    // event is rated (DESKTOP-62), so it sets no context: every spell's buckets
+    // reach the scope through setHostMemoryCensusContext instead.
+    it('sends the low-memory census as one fixed info message with bucket tags, and says it was sent', async () => {
       const errorReporting = await importFreshErrorReporting();
       errorReporting.initErrorReporting();
       const tags = { census: 'ok', other_same_user_gb: '16-32', mid_board_no_session_gb: '4-8' };
 
-      errorReporting.reportHostMemoryCensus(tags);
+      expect(errorReporting.reportHostMemoryCensus(tags)).toBe(true);
 
       expect(mocks.sentryMock.captureMessage).toHaveBeenCalledWith('Host memory census at low commit');
       expect(mocks.setLevelSpy).toHaveBeenCalledWith('info');
       expect(mocks.setFingerprintSpy).toHaveBeenCalledWith(['host-memory-census']);
       expect(mocks.setTagSpy.mock.calls).toEqual(Object.entries(tags));
+      expect(mocks.sentryMock.setContext).not.toHaveBeenCalledWith('host_memory_census', expect.anything());
+    });
+
+    it('keeps a census on the ambient scope without sending an event', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+      const tags = { census: 'ok', other_same_user_gb: '16-32' };
+
+      errorReporting.setHostMemoryCensusContext(tags);
+
       expect(mocks.sentryMock.setContext).toHaveBeenCalledWith('host_memory_census', tags);
+      expect(mocks.sentryMock.captureMessage).not.toHaveBeenCalled();
+    });
+
+    it('sends no census and says so while error reporting is inactive', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      // initErrorReporting is deliberately not called: an opted-out install.
+
+      expect(errorReporting.reportHostMemoryCensus({ census: 'ok' })).toBe(false);
+
+      expect(mocks.sentryMock.withScope).not.toHaveBeenCalled();
+      expect(mocks.sentryMock.captureMessage).not.toHaveBeenCalled();
+    });
+
+    it('keeps no census context while error reporting is inactive', async () => {
+      const errorReporting = await importFreshErrorReporting();
+
+      errorReporting.setHostMemoryCensusContext({ census: 'ok' });
+
+      expect(mocks.sentryMock.setContext).not.toHaveBeenCalled();
+    });
+
+    it('does not throw when the SDK throws while keeping the census context', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+      mocks.sentryMock.setContext.mockImplementationOnce(() => {
+        throw new Error('sentry scope exploded');
+      });
+
+      expect(() => errorReporting.setHostMemoryCensusContext({ census: 'ok' })).not.toThrow();
+      expect(mocks.sentryMock.setContext).toHaveBeenCalledTimes(1);
     });
 
     it('adds no descriptor_table context to a report with another errno', async () => {
@@ -519,12 +560,13 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       const errorReporting = await importFreshErrorReporting();
       errorReporting.initErrorReporting();
 
-      errorReporting.reportHandledMessage(
+      const handedToSentry = errorReporting.reportHandledMessage(
         'Unrecognised artifact domain',
         { artifact_domain: 'example.org', artifact_source: 'agent' },
         ['unrecognised-artifact-domain', 'example.org'],
       );
 
+      expect(handedToSentry).toBe(true);
       expect(mocks.sentryMock.withScope).toHaveBeenCalledTimes(1);
       expect(mocks.setLevelSpy).toHaveBeenCalledWith('info');
       expect(mocks.setTagSpy).toHaveBeenCalledWith('artifact_domain', 'example.org');
@@ -548,8 +590,9 @@ describe('error reporting runtime behavior (module-state gated)', () => {
     it('makes ZERO Sentry calls while error reporting is inactive', async () => {
       const errorReporting = await importFreshErrorReporting();
       // initErrorReporting is deliberately not called: an opted-out install.
-      errorReporting.reportHandledMessage('Unrecognised artifact domain', { artifact_domain: 'example.org' }, ['x']);
+      const handedToSentry = errorReporting.reportHandledMessage('Unrecognised artifact domain', { artifact_domain: 'example.org' }, ['x']);
 
+      expect(handedToSentry).toBe(false);
       expect(mocks.sentryMock.withScope).not.toHaveBeenCalled();
       expect(mocks.sentryMock.captureMessage).not.toHaveBeenCalled();
       expect(mocks.setTagSpy).not.toHaveBeenCalled();
@@ -564,6 +607,16 @@ describe('error reporting runtime behavior (module-state gated)', () => {
 
       expect(() => errorReporting.reportHandledMessage('Unrecognised artifact domain')).not.toThrow();
       expect(mocks.sentryMock.captureMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('says nothing was sent when the SDK throws', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+      mocks.sentryMock.captureMessage.mockImplementationOnce(() => {
+        throw new Error('sentry transport exploded');
+      });
+
+      expect(errorReporting.reportHandledMessage('Unrecognised artifact domain')).toBe(false);
     });
   });
 

@@ -11,9 +11,11 @@
  * Terminal's and a workflow agent's own ids land there too). Beside a live
  * session, the group is also split by whether an earlier session started a
  * process or its launcher exited (`BESIDE_SESSION_SPLIT`). The tags are
- * then dropped, and only buckets leave: one event per spell
- * (`reportHostMemoryCensus`) and the `host_memory_census` scope context, so
- * the next crash carries it too. Never a pid, a name or a task id.
+ * then dropped, and only buckets leave. Every spell's buckets go on the scope
+ * as the `host_memory_census` context, so the next crash carries them. The
+ * event (`reportHostMemoryCensus`) goes at most once per 7 days per install
+ * (`HOST_MEMORY_CENSUS_SEND_INTERVAL_MS`, Sentry DESKTOP-62). Never a pid, a
+ * name or a task id.
  *
  * The host also answers each task tag's largest processes by label. Those go to
  * this computer's log alone, as `[host-memory] census detail` lines
@@ -24,11 +26,13 @@
  * transport (`requestHostMemoryCensus`), not through the session manager.
  */
 
+import fs from 'node:fs';
 import type { CensusDetail, CensusSum, CensusTaggedSum, HostMemoryCensusRequest, HostMemoryCensusResult } from '../pty/process-tag/memory-census';
 import { getOpenProjectDb, openProjectDbIds } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
 import { createChokepointReporter } from '../analytics/handled-report';
+import { atomicWriteJson } from '../config/board-config/atomic-write';
 
 export type HostMemoryCensusRequester = (request: HostMemoryCensusRequest, timeoutMs: number) => Promise<HostMemoryCensusResult>;
 
@@ -241,9 +245,83 @@ export interface HostMemoryCensusDeps {
   /** The labels an agent CLI's own process reads as (`agentRegistry.agentProcessNames()`). */
   agentProcessNames: () => string[];
   classify: (taskId: string) => CensusTaskStanding;
-  report: (tags: HostMemoryCensusTags) => void;
+  /** Sends the census event. True when it was handed to Sentry. */
+  report: (tags: HostMemoryCensusTags) => boolean;
+  /** Keeps the buckets on the ambient scope for the next event. Every spell, sent or not. */
+  keepOnScope: (tags: HostMemoryCensusTags) => void;
+  now: () => number;
+  /** When the event last went, across runs (`createHostMemoryCensusSendRecord`). */
+  sendRecord: HostMemoryCensusSendRecord;
   /** Where a census that could not be sent or answered is reported. */
   failureReporter: { report(error: unknown): void };
+}
+
+/**
+ * The census event goes at most once per this long per install (Sentry
+ * DESKTOP-62). One event per spell sent about 100 a month from about two dozen
+ * installs, most of them bursts of 4 to 17 from one install inside a few days.
+ */
+export const HOST_MEMORY_CENSUS_SEND_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface HostMemoryCensusSendRecord {
+  isDue(nowMs: number): boolean;
+  markSent(nowMs: number): void;
+}
+
+/** The record's file: `{ "lastSentAt": "<ISO UTC>" }`. */
+function readLastSentMs(filePath: string): number | null {
+  let contents: string;
+  try {
+    contents = fs.readFileSync(filePath, 'utf-8');
+  } catch {
+    // report-ok: ENOENT until this install's first census event; a file that cannot be read costs one early event.
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(contents);
+  } catch {
+    // report-ok: a file cut short or edited on disk; reading it as never sent costs one early event.
+    return null;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return null;
+  const lastSentAt = (parsed as { lastSentAt?: unknown }).lastSentAt;
+  if (typeof lastSentAt !== 'string') return null;
+  const lastSentMs = Date.parse(lastSentAt);
+  return Number.isNaN(lastSentMs) ? null : lastSentMs;
+}
+
+/**
+ * When the census event last went, kept on disk because a low spell can
+ * outlast a run (Sentry DESKTOP-5P: two days out of commit across
+ * relaunches). The file is read once per run, at the first spell. A send in
+ * the future (a clock set back) reads as due, so it cannot hold the event for
+ * as long as the clock moved.
+ */
+export function createHostMemoryCensusSendRecord(filePath: string): HostMemoryCensusSendRecord {
+  let loaded = false;
+  let lastSentMs: number | null = null;
+  return {
+    isDue(nowMs) {
+      if (!loaded) {
+        lastSentMs = readLastSentMs(filePath);
+        loaded = true;
+      }
+      if (lastSentMs === null || lastSentMs > nowMs) return true;
+      return nowMs - lastSentMs >= HOST_MEMORY_CENSUS_SEND_INTERVAL_MS;
+    },
+    markSent(nowMs) {
+      loaded = true;
+      lastSentMs = nowMs;
+      // Not safeWriteJson: its failure raises a "Change not saved to disk" toast,
+      // and the user changed nothing. gpu-health.ts writes its record the same way.
+      try {
+        atomicWriteJson(filePath, { lastSentAt: new Date(nowMs).toISOString() });
+      } catch {
+        // report-ok: this run still holds the send in memory; a lost file costs one early event after a relaunch.
+      }
+    },
+  };
 }
 
 export interface HostMemoryCensus {
@@ -257,9 +335,17 @@ export interface HostMemoryCensus {
   measure(): Promise<HostMemoryCensusReading | null>;
 }
 
-/** One census per low-memory spell, Windows only, at most one at a time. */
+/**
+ * One census per low-memory spell, Windows only, at most one at a time. Every
+ * census logs and goes on the scope; its event goes only when the send record
+ * says one is due. A failed scan sends its `census: failed` event once per run
+ * and leaves the record alone, so it never uses up the week a good reading
+ * needs. Once per run, not never: a host with no process reader answers
+ * `failed` and reports nothing itself (`censusHostMemory` in `pty-host-core.ts`).
+ */
 export function createHostMemoryCensus(deps: HostMemoryCensusDeps): HostMemoryCensus {
   let running = false;
+  let failedSentThisRun = false;
   /** Null when no census could start. Rejects when the host did not answer. */
   async function take(): Promise<HostMemoryCensusReading | null> {
     if (deps.platform !== 'win32' || running) return null;
@@ -269,7 +355,7 @@ export function createHostMemoryCensus(deps: HostMemoryCensusDeps): HostMemoryCe
     try {
       const result = await send({ electronPids: deps.electronPids(), agentProcessNames: deps.agentProcessNames() }, HOST_MEMORY_CENSUS_TIMEOUT_MS);
       if (!result.supported) return null;
-      // A failed scan still reports, as `census: failed`, so a spell is never silent.
+      // A failed scan still logs and rides the scope, as `census: failed`.
       const tags = bucketCensus(result, deps.classify);
       // Buckets only, the same values the event carries, so a spell reads back from the log.
       console.warn(`[host-memory] census ${censusLine(tags)}`);
@@ -285,7 +371,15 @@ export function createHostMemoryCensus(deps: HostMemoryCensusDeps): HostMemoryCe
     async onSpellStart() {
       try {
         const reading = await take();
-        if (reading) deps.report(reading.tags);
+        if (!reading) return;
+        deps.keepOnScope(reading.tags);
+        if (reading.tags.census !== 'ok') {
+          if (!failedSentThisRun) failedSentThisRun = deps.report(reading.tags);
+          return;
+        }
+        const nowMs = deps.now();
+        if (!deps.sendRecord.isDue(nowMs)) return;
+        if (deps.report(reading.tags)) deps.sendRecord.markSent(nowMs);
       } catch (error) {
         deps.failureReporter.report(error);
       }

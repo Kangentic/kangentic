@@ -54,8 +54,8 @@ import { isBenignStreamWriteError } from './diagnostics/benign-stream-error';
 const windowConfigManager = new ConfigManager();
 import { initAnalytics, trackEvent, sanitizeErrorMessage, shouldEmitHeartbeat, setAnalyticsClientId, HEARTBEAT_INTERVAL_MS } from './analytics/analytics';
 import { readOperatingSystemProps } from './analytics/os-props';
-import { initErrorReporting, isErrorReportingActive, reportDescriptorTableHigh, reportHandledError, reportHostMemoryCensus, setErrorReportingUser, setHostMemoryContext } from './analytics/error-reporting';
-import { classifyTaskAcrossOpenProjects, createHostMemoryCensus, registeredHostMemoryCensusRequester, reportHostMemoryCensusFailure, setOnDemandHostMemoryCensus } from './diagnostics/host-memory-census';
+import { initErrorReporting, isErrorReportingActive, reportDescriptorTableHigh, reportHandledError, reportHostMemoryCensus, setErrorReportingUser, setHostMemoryCensusContext, setHostMemoryContext } from './analytics/error-reporting';
+import { classifyTaskAcrossOpenProjects, createHostMemoryCensus, createHostMemoryCensusSendRecord, registeredHostMemoryCensusRequester, reportHostMemoryCensusFailure, setOnDemandHostMemoryCensus } from './diagnostics/host-memory-census';
 import { crashNoticeHolder } from './analytics/crash-notice';
 import { initUsageAnalytics, trackUpdateOutcome } from './analytics/usage';
 import { initRunUptimeTracking, checkpointRunUptime, recordRunExit, previousRunLaunchProps, previousRunLastAliveAt, previousRunLogLine, peekPreviousRun, RUN_UPTIME_CHECKPOINT_INTERVAL_MS } from './analytics/run-uptime';
@@ -178,6 +178,9 @@ const RUN_UPTIME_FILE_PATH = path.join(PATHS.configDir, 'analytics-run.json');
 
 // Launches a person quit on, reported by the next launch (abandoned-launches.ts).
 const ABANDONED_LAUNCHES_FILE_PATH = path.join(PATHS.configDir, 'abandoned-launches.json');
+
+// When the low-memory census event last went (host-memory-census.ts).
+const HOST_MEMORY_CENSUS_FILE_PATH = path.join(PATHS.configDir, 'host-memory-census.json');
 
 /** How long the escalation report waits on app.getGPUInfo('complete') before
  *  giving up on it. Enrichment only: nothing downstream needs it, and the
@@ -2314,9 +2317,9 @@ app.whenReady().then(async () => {
   // side-effect-free (`process.getSystemMemoryInfo()`), so arming it this early
   // is harmless even though nothing reads a sample until the first tick.
   // At the start of each low spell on Windows, one census of who holds the
-  // commit charge, sent once as buckets (`host-memory-census.ts`, Sentry
-  // DESKTOP-5C/5P). Through the pty host transport `register-all.ts` hands over,
-  // not the session manager.
+  // commit charge, kept on the scope as buckets and sent at most once per 7
+  // days (`host-memory-census.ts`, Sentry DESKTOP-5C/5P/62). Through the pty
+  // host transport `register-all.ts` hands over, not the session manager.
   const hostMemoryCensus = createHostMemoryCensus({
     platform: process.platform,
     requester: registeredHostMemoryCensusRequester,
@@ -2324,6 +2327,10 @@ app.whenReady().then(async () => {
     agentProcessNames: () => agentRegistry.agentProcessNames(),
     classify: classifyTaskAcrossOpenProjects,
     report: reportHostMemoryCensus,
+    keepOnScope: setHostMemoryCensusContext,
+    now: Date.now,
+    // The event goes at most once per 7 days per install (Sentry DESKTOP-62).
+    sendRecord: createHostMemoryCensusSendRecord(HOST_MEMORY_CENSUS_FILE_PATH),
     failureReporter: { report: reportHostMemoryCensusFailure },
   });
   // The devtools census (`kangentic_devtools_memory_census`) measures a dogfood

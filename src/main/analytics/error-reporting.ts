@@ -204,15 +204,16 @@ export function reportHandledError(
  * Report something that is not an error but that we want to hear about: a
  * count of installs that met a case the app does not handle yet. An `info`
  * event grouped by its fingerprint, so it never reads as a failure. Tags only,
- * and only values that identify no user, project or content.
+ * and only values that identify no user, project or content. True when it was
+ * handed to Sentry.
  */
 export function reportHandledMessage(
   message: string,
   tags: Record<string, string> = {},
   fingerprint?: string[],
   contexts: ErrorReportContexts = {},
-): void {
-  if (!active) return;
+): boolean {
+  if (!active) return false;
   try {
     Sentry.withScope((scope) => {
       scope.setLevel('info');
@@ -221,8 +222,10 @@ export function reportHandledMessage(
       if (fingerprint) scope.setFingerprint(fingerprint);
       Sentry.captureMessage(message);
     });
+    return true;
   } catch {
     // Reporting must never cascade into the path that called it
+    return false;
   }
 }
 
@@ -241,20 +244,28 @@ export function reportDescriptorTableHigh(tags: DescriptorTableTags): void {
 }
 
 /**
- * The one report a low-memory spell sends on Windows: who held the commit
- * charge as it started (Sentry DESKTOP-5C, 5D, 5E, 5F, 5P;
- * `src/main/diagnostics/host-memory-census.ts`). A fixed `info` message grouped
- * by its own fingerprint, tagged with buckets only, never a pid, a name or a
- * task id. The same buckets go on the ambient scope as `host_memory_census`,
- * so the next crash carries them too.
+ * The report a low-memory census sends on Windows: who held the commit charge
+ * as a spell started (Sentry DESKTOP-5C, 5D, 5E, 5F, 5P;
+ * `src/main/diagnostics/host-memory-census.ts`), at most once per 7 days per
+ * install (Sentry DESKTOP-62). A fixed `info` message grouped by its own
+ * fingerprint, tagged with buckets only, never a pid, a name or a task id.
+ * True when it was handed to Sentry, so the 7 days start only then.
  */
-export function reportHostMemoryCensus(tags: Record<string, string>): void {
+export function reportHostMemoryCensus(tags: Record<string, string>): boolean {
+  if (!active) return false;
+  return reportHandledMessage('Host memory census at low commit', tags, ['host-memory-census']);
+}
+
+/**
+ * Every census's buckets, sent or not, on the ambient scope as
+ * `host_memory_census`, so the next crash carries the latest one.
+ */
+export function setHostMemoryCensusContext(tags: Record<string, string>): void {
   if (!active) return;
-  reportHandledMessage('Host memory census at low commit', tags, ['host-memory-census']);
   try {
     Sentry.setContext('host_memory_census', { ...tags });
   } catch {
-    // report-ok: the context rides later events only; the census event above already went out
+    // report-ok: the context rides later events only, and a throw here must not reach the sampler
   }
 }
 
