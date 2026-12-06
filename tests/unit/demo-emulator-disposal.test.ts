@@ -119,6 +119,11 @@ const QUEUE_EMULATOR_CHUNKS_SOURCE = extractFunction(script, 'queueEmulatorChunk
 // entry.startedAt ONLY when it is null, so a close/reopen never resets the session's clock.
 const FRAME_SCROLLBACK_SOURCE = extractFunction(script, 'frameScrollback');
 const RECORDING_END_MS_SOURCE = extractFunction(script, 'recordingEndMs');
+// startEmulator, queueEmulatorChunks and frameScrollback read a session's shown time through these,
+// which stop a recording at the point a typed request is still waiting on (a workflow agent's
+// question). A session with no cap shows its whole clock, which is all these tests need.
+const CAP_OF_SOURCE = extractFunction(script, 'capOf');
+const SHOWN_ELAPSED_SOURCE = extractFunction(script, 'shownElapsed');
 
 interface EmulatorFactory {
   instances: FakeEmulator[];
@@ -169,6 +174,8 @@ function lift(factory: EmulatorFactory, originalSetMounted: ReturnType<typeof vi
     // a call this file's tests never let fire (it is scheduled inside a FUTURE chunk's timer,
     // which none of these tests advance far enough to trigger).
     'function repaintSoon() {}',
+    CAP_OF_SOURCE,
+    SHOWN_ELAPSED_SOURCE,
     SET_MOUNTED_SOURCE,
     STOP_EMULATOR_SOURCE,
     'var emulatorModule = null;',
