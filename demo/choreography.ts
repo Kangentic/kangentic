@@ -31,6 +31,7 @@
  */
 import type { ChoreographyStep, ChoreographyTarget } from '../tests/captures/scenes';
 import { createPointer, type DemoPointer } from './pointer';
+import { SEND_TURN_TIMEOUT_MS } from './send-turn';
 
 interface Point { x: number; y: number }
 
@@ -73,7 +74,7 @@ const SETTLE_FRAMES = 45;
 const SETTLED_FRAMES = 3;
 /** Pacing after a step that names none. */
 const DEFAULT_PACING_MS: Record<string, number> = {
-  hover: 900, click: 900, dblclick: 900, contextmenu: 1200, drag: 900, drop: 900, type: 700, key: 500, choose: 1200, scroll: 700, hotkeyDown: 900, hotkeyUp: 900,
+  hover: 900, click: 900, dblclick: 900, contextmenu: 1200, drag: 900, drop: 900, type: 700, send: 900, key: 500, choose: 1200, scroll: 700, hotkeyDown: 900, hotkeyUp: 900,
 };
 /** The rest a visitor sees before the first cycle, and between cycles. */
 const FIRST_REST_MS = 2500;
@@ -181,12 +182,12 @@ function easeInOut(progress: number): number {
 }
 
 /** Wait, frame by frame, for a selector to match; a frame loop arms no timer, so a still can use it. */
-async function waitForElement(selector: string): Promise<Element> {
-  const deadline = Date.now() + STEP_TIMEOUT_MS;
+async function waitForElement(selector: string, timeoutMs = STEP_TIMEOUT_MS): Promise<Element> {
+  const deadline = Date.now() + timeoutMs;
   for (;;) {
     const element = document.querySelector(selector);
     if (element) return element;
-    if (Date.now() > deadline) throw new Error(`the choreography waited ${STEP_TIMEOUT_MS / 1000}s for ${selector}`);
+    if (Date.now() > deadline) throw new Error(`the choreography waited ${timeoutMs / 1000}s for ${selector}`);
     await nextFrame();
   }
 }
@@ -322,6 +323,41 @@ function keystrokeInto(field: HTMLInputElement | HTMLTextAreaElement, value: str
   field.dispatchEvent(new KeyboardEvent('keyup', keyInit));
 }
 
+/**
+ * The legacy key code a keyboard gives a key. xterm reads a key from `keyCode` (its
+ * evaluateKeyboardEvent), and a synthesized event's is 0, which it drops along with the input the
+ * key would have made. A letter takes its upper-case code, since the lower-case codes are the
+ * function keys'; a printable key with no code of its own takes 186, past the range xterm reads
+ * as a control key.
+ */
+function legacyKeyCode(key: string): number {
+  if (key === 'Enter') return 13;
+  if (key === ' ') return 32;
+  const upper = key.toUpperCase();
+  return /^[A-Z0-9]$/.test(upper) ? upper.charCodeAt(0) : 186;
+}
+
+/** A keyboard event carrying the legacy codes xterm reads, which a synthesized event leaves at 0. */
+function legacyKeyEvent(type: 'keydown' | 'keypress' | 'keyup', key: string): KeyboardEvent {
+  const event = new KeyboardEvent(type, { key, bubbles: true, cancelable: true, composed: true });
+  // A keypress carries the character's code, the other two the key's.
+  const keyCode = type === 'keypress' ? (key === 'Enter' ? 13 : key.charCodeAt(0)) : legacyKeyCode(key);
+  Object.defineProperty(event, 'keyCode', { get: () => keyCode });
+  Object.defineProperty(event, 'which', { get: () => keyCode });
+  if (type === 'keypress') Object.defineProperty(event, 'charCode', { get: () => keyCode });
+  return event;
+}
+
+/**
+ * One key into a terminal's input in a browser's order: keydown, then the keypress a browser sends
+ * only for a keydown nothing prevented, then keyup. xterm prevents the keydowns it turns into input
+ * itself and leaves a capital letter and a space to the keypress, so each character arrives once.
+ */
+function keystrokeIntoTerminal(field: HTMLTextAreaElement, key: string): void {
+  if (field.dispatchEvent(legacyKeyEvent('keydown', key))) field.dispatchEvent(legacyKeyEvent('keypress', key));
+  field.dispatchEvent(legacyKeyEvent('keyup', key));
+}
+
 /** Whether the visitor asked their system for less motion; a choreography then holds at rest, as WCAG 2.2.2's pause asks. */
 function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -425,6 +461,7 @@ function targetOf(step: ChoreographyStep): ChoreographyTarget | null {
   if ('contextmenu' in step) return step.contextmenu;
   if ('drag' in step) return step.drag.from;
   if ('type' in step && document.activeElement !== document.querySelector(step.type.into)) return step.type.into;
+  if ('send' in step) return step.send.into;
   if ('choose' in step) return step.choose.in;
   return null;
 }
@@ -701,6 +738,27 @@ export function createChoreography(steps: ChoreographyStep[], options: Choreogra
   }
 
   /**
+   * A request typed into a terminal and sent: the pointer clicks into it, each character goes to
+   * xterm's input as a keystroke, and Enter follows a keystroke after the last.
+   */
+  async function sendInto(selector: string, text: string): Promise<void> {
+    const host = await waitForElement(selector);
+    await travel(await locate(selector), TRAVEL_MS);
+    await pressAndRelease(0);
+    if (stopped) return;
+    const field = host.querySelector('.xterm-helper-textarea');
+    if (!(field instanceof HTMLTextAreaElement)) throw new Error(`the choreography sends only into a terminal, and ${selector} holds none`);
+    if (document.activeElement !== field) field.focus({ preventScroll: true });
+    for (const character of text) {
+      if (stopped) return;
+      keystrokeIntoTerminal(field, character);
+      await keystroke();
+    }
+    if (stopped) return;
+    keystrokeIntoTerminal(field, 'Enter');
+  }
+
+  /**
    * A native select picked: the pointer clicks the field, as a visitor's does, and the value is
    * set through the element's own setter with the input and change events a pick sends. The
    * browser's option list is its own window, which no page can draw, so it never shows.
@@ -778,6 +836,8 @@ export function createChoreography(steps: ChoreographyStep[], options: Choreogra
       await typeInto(step.type.into, step.type.text);
     } else if ('key' in step) {
       pressKey(step.key);
+    } else if ('send' in step) {
+      await sendInto(step.send.into, step.send.text);
     } else if ('choose' in step) {
       await chooseIn(step.choose.in, step.choose.value);
     } else if ('scroll' in step) {
@@ -788,7 +848,7 @@ export function createChoreography(steps: ChoreographyStep[], options: Choreogra
       demoBoot().releaseCombo(step.hotkeyUp);
     }
     if (stopped) return;
-    if (step.waitFor) await waitForElement(step.waitFor);
+    if (step.waitFor) await waitForElement(step.waitFor, 'send' in step ? SEND_TURN_TIMEOUT_MS : STEP_TIMEOUT_MS);
     await pace(step.ms ?? ('drag' in step && step.drag.hold ? HELD_DRAG_BEAT_MS : DEFAULT_PACING_MS[kindOf(step)]));
   }
 

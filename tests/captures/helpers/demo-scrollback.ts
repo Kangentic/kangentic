@@ -42,6 +42,22 @@ interface DemoCaptureRecord {
   durationMs?: number;
   /** A browser send's note going in (the matrix's `sends`): when, the text pasted, and the screen just before it. */
   paste?: { atMs: number; enterAtMs: number; text: string; frame: string };
+  /** A request typed into a workflow agent that asked what to build (the matrix's `followUp`): see DemoFollowUp. */
+  followUp?: DemoFollowUp;
+}
+
+/**
+ * A request typed into an agent's terminal partway through its recording: the first key at `atMs`,
+ * one key every `keyMs`, and Enter at `enterAtMs`, with the screen just before the first key. The
+ * web build plays the recording up to `atMs` and rests there, and a scene typing `text` into the
+ * terminal plays its Nth key's echo, the output up to `atMs + N * keyMs`, and its Enter the rest.
+ */
+export interface DemoFollowUp {
+  atMs: number;
+  enterAtMs: number;
+  keyMs: number;
+  text: string;
+  frame: string;
 }
 
 /**
@@ -105,6 +121,8 @@ export interface DemoRecordingEntry {
   frameTimeline: Array<{ t: number; frame: string }>;
   /** The same session at the tiled width, when the manifest names one (a session entry only). */
   tiled?: DemoRecordingEntry;
+  /** A workflow agent's typed request, when its recording carries one (a workflow agent entry only). */
+  followUp?: DemoFollowUp;
 }
 
 /**
@@ -221,18 +239,36 @@ export function loadDemoRecordings(fixturesDir: string = DEMO_FIXTURES_DIR): Dem
       const entry = read(file);
       if (entry) index.resumes[resume[1]] = entry;
     } else if (workflowAgent) {
-      const entry = read(file);
+      const record = JSON.parse(fs.readFileSync(path.join(fixturesDir, file), 'utf-8')) as DemoCaptureRecord;
+      const entry = entryOf(file, record);
+      if (entry && record.followUp) entry.followUp = validatedFollowUp(file, record);
       if (entry) index.workflowAgents[workflowAgent[1]] = entry;
     }
   }
   return index;
 }
 
+/**
+ * A workflow agent's typed request, refused rather than skipped when it cannot be played honestly:
+ * no Enter after the first key leaves nothing to resume from, and a key gap that does not fit
+ * between the two would map typed keys onto output that is not their echo.
+ */
+export function validatedFollowUp(file: string, record: Pick<DemoCaptureRecord, 'followUp'>): DemoFollowUp {
+  const followUp = record.followUp;
+  if (!followUp || typeof followUp.text !== 'string' || followUp.text.length === 0 || typeof followUp.frame !== 'string' || followUp.frame.length === 0) {
+    throw new Error(`${file} carries a follow-up with no text or no frame before it; ${rerecordHint(file)}`);
+  }
+  if (!(followUp.keyMs > 0) || !(followUp.enterAtMs >= followUp.atMs + followUp.keyMs * (followUp.text.length - 1))) {
+    throw new Error(`${file} sent its follow-up before its keys could have been typed; ${rerecordHint(file)}`);
+  }
+  return followUp;
+}
+
 type DemoBrowserSendListing = NonNullable<DemoManifest['browserSends']>[number];
 type DemoSendPaste = NonNullable<DemoCaptureRecord['paste']>;
 
-/** The command that records one browser send again, which every refusal below names. */
-function rerecordSendHint(file: string): string {
+/** The command that records one recording again, which every refusal in this file names. */
+function rerecordHint(file: string): string {
   return `re-run "node scripts/capture-demo-sessions.mjs --only ${file.replace(/\.json$/, '')}"`;
 }
 
@@ -244,10 +280,10 @@ function rerecordSendHint(file: string): string {
 function validatedSendPaste(record: DemoCaptureRecord, listed: DemoBrowserSendListing): DemoSendPaste {
   const paste = record.paste;
   if (!paste || typeof paste.frame !== 'string' || paste.frame.length === 0 || !(paste.enterAtMs > paste.atMs)) {
-    throw new Error(`${listed.file} carries no paste with the frame before it; ${rerecordSendHint(listed.file)}`);
+    throw new Error(`${listed.file} carries no paste with the frame before it; ${rerecordHint(listed.file)}`);
   }
   if (typeof paste.text !== 'string' || !paste.text.startsWith(listed.note)) {
-    throw new Error(`${listed.file} pasted text that does not open with the manifest's note for it; ${rerecordSendHint(listed.file)}`);
+    throw new Error(`${listed.file} pasted text that does not open with the manifest's note for it; ${rerecordHint(listed.file)}`);
   }
   return paste;
 }
@@ -262,7 +298,7 @@ function sendEntryOf(manifest: DemoManifest, fixturesDir: string, file: string):
   if (!listed) throw new Error(`${file} is a browser send the manifest's browserSends does not list, so nothing says which note it plays for`);
   const record = JSON.parse(fs.readFileSync(path.join(fixturesDir, file), 'utf-8')) as DemoCaptureRecord;
   if (typeof record.serialized !== 'string' || record.serialized.length === 0) {
-    throw new Error(`${file} carries no final frame, so its Send would have nothing to play; ${rerecordSendHint(file)}`);
+    throw new Error(`${file} carries no final frame, so its Send would have nothing to play; ${rerecordHint(file)}`);
   }
   const paste = validatedSendPaste(record, listed);
   return {
@@ -293,7 +329,7 @@ export function loadDemoSendFrames(fixturesDir: string = DEMO_FIXTURES_DIR): Rec
   const frames: Record<string, string> = {};
   for (const listed of manifest.browserSends ?? []) {
     if (!fs.existsSync(path.join(fixturesDir, listed.file))) {
-      throw new Error(`${listed.sessionId}: the manifest names a browser send ${listed.file} that is not on disk; ${rerecordSendHint(listed.file)}`);
+      throw new Error(`${listed.sessionId}: the manifest names a browser send ${listed.file} that is not on disk; ${rerecordHint(listed.file)}`);
     }
     const record = JSON.parse(fs.readFileSync(path.join(fixturesDir, listed.file), 'utf-8')) as DemoCaptureRecord;
     frames[listed.sessionId] = validatedSendPaste(record, listed).frame;

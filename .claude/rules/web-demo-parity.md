@@ -75,9 +75,11 @@ three things staying in step, and each is enforced rather than remembered.
   keyboard's `type`, an arrow `key` and a held `hotkeyDown`/`hotkeyUp`, a select's `choose`, a `scroll`, one
   `pose`, and one `cut`, with pacing as a number on a step and every effect a step depends on a selector waited
   for; never Escape, never Enter, and never a write a visitor would have to undo, so a dialog's
-  Cancel and a draft's revert end a cycle where Save and a promote would not. The one press is a
-  recorded Browser pane Send, which starts a recorded agent turn rather than a write: the seed
-  takes it back as the cut's reset starts, the one thing the seed does on the cut's phase), a
+  Cancel and a draft's revert end a cycle where Save and a promote would not. Two presses start a
+  recorded agent turn rather than a write: a Browser pane Send, and a `send`, the request a
+  workflow agent's recording was answering, typed into its terminal and sent with Enter. The seed
+  plays the recording's echo key by key and its turn only for that exact text, and takes either
+  back as the cut's reset starts, the one thing the seed does on the cut's phase), a
   `timeline` (what main does at a moment on a session's replay clock), or a `motion` sentence saying
   why it moves without either. A cycle shows what a person does next on that screen: looking
   around comes back to rest by itself, and an edit that is the scene's point plays forward and ends
@@ -93,8 +95,12 @@ three things staying in step, and each is enforced rather than remembered.
 - **A timeline is what main does, never a show.** Its action changes the mock's state the way
   main's handler would and sends the push main sends for it (an agent's `kangentic_move_task`
   landing is a move with origin `agent` and `TASK_UPDATED_BY_AGENT`; a workflow step or an engine
-  start is a move with origin `workflow`, checked against `src/shared/workflow-route.ts`), on the recording's own
+  start is a move with origin `workflow`, checked against `src/shared/workflow-route.ts`; a
+  workflow agent's `kangentic_save_workflow` landing is a `plan`, the draft main's savePlan stores,
+  read back from the plan file the recording saved), on the recording's own
   clock (`at: 'end'`, where the capture cut it), and `loop=1` undoes it as the session starts over.
+  A `plan` rides the agent of a workflow the scene makes (`workflowAgent`), and the scene's cut
+  takes it back by deleting that workflow, as a visitor would.
   A counter the app does not draw, a transcript nobody recorded, or a push main never sends is not
   a timeline.
 - **A surface Electron alone provides is mocked as a surface, never faked as content.** The
@@ -284,6 +290,12 @@ three things staying in step, and each is enforced rather than remembered.
   or leaves the session working, when the seed stops playing it or stops taking it back at the
   cut, and when the frame it rests on moves back into the seed every frame loads. `tests/unit/capture-agent-scrollback-args.test.ts` holds the capture's paste packet equal to
   the paste engine's. Runs via `npm run test:unit`.
+- **Test (mechanical, CI):** `tests/unit/demo-workflow-request-seeded.test.ts` fails when the
+  workflow agent recording `workflow-create` types to carries no request, or one other than the
+  scene's `send`, sent sooner than its keys could be typed, with output still arriving as the first
+  key goes in, cut short of the agent's own end, or at another grid than the agent pane's, and when
+  the seed stops taking the typed keys, stops forgetting the replay at the cut, or the web build
+  stops indexing the request. Runs via `npm run test:unit`.
 - **Test (mechanical, CI):** `tests/unit/demo-transcript-seeded.test.ts` fails when the session
   the `conversation` scene opens has no transcript file, when the file is not a whole conversation
   in the parser's shape, when its entries are not the run the card's trail came from (the trail's
@@ -348,8 +360,11 @@ three things staying in step, and each is enforced rather than remembered.
   holds a `state` scene to no pose and a `boot` scene to boot steps or a pose, each choreography to
   its closed vocabulary (one gesture a step, at most one pose, a held drag followed by the pose, a
   `drop` only after the pose that holds one, at most one `cut`, after the pose with a step on each
-  side of it), each timeline event to a working session with a
-  recording and a card and lane the scene holds, each workflow-origin move to the column main would
+  side of it, at most one `send`, before the cut, typing exactly the request its workflow agent's
+  recording answered), each timeline event to a working session with a
+  recording and a card and lane the scene holds, each `plan` to the plan file its workflow agent's
+  recording saved, on the workflow the scene creates, with a turn the player waits for
+  (`SEND_TURN_TIMEOUT_MS`), each workflow-origin move to the column main would
   move it to (`src/shared/workflow-route.ts`), every scene to a declared motion, and a workflow
   whose agent the matrix recorded to the plan that recording saved (its `workflow-plans/` file),
   shown by a scene that names a Workflow agent. Runs via `npm run test:unit`.
@@ -374,7 +389,8 @@ three things staying in step, and each is enforced rather than remembered.
   drawn and changes nothing while the frame fades back in (the player's
   `data-demo-cut` phase), that the `browser` scene's Send puts the recorded payload in its agent's
   terminal and turns it to working, and that the cut repaints the frame it rested on and sets it
-  needs-you only under the veil, with a still of it painting that frame and fetching nothing, that
+  needs-you only under the veil, that `workflow-create`'s typed request turns its workflow agent to
+  working, lands the plan the recording saved on the canvas, and the cut leaves the list as it was, with a still of it painting that frame and fetching nothing, that
   the frame's own script loads only on that scene and never on a board, and that a frame whose
   script does not load shows the error card naming the session, that `settings-language`'s Restart
   now switches the frame to German in place with no English message left on screen and back again,

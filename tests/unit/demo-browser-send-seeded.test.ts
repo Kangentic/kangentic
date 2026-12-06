@@ -102,7 +102,7 @@ describe('the web demo plays a recorded Browser pane Send', () => {
   it('reaches the seed, which plays it on Send and takes it back at the cut', () => {
     const dataset = fs.readFileSync(DATASET, 'utf-8');
     expect(dataset).toContain('window.electronAPI.browser.captureAndSend = function');
-    expect(dataset).toContain("getAttribute('data-demo-cut') === 'reset') rewindSends()");
+    expect(dataset).toMatch(/getAttribute\('data-demo-cut'\) !== 'reset'\) return;\s*rewindSends\(\);/);
     // Executed, so the generated seed is proven to carry the frame, not just the source.
     const scrollback = Object.fromEntries(DEMO_ALL_SESSIONS.map((session) => [session.id, 'frame']));
     const sendFrames = loadDemoSendFrames();

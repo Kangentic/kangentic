@@ -395,9 +395,10 @@ lists it, with no other file touched. What the catalog holds, and where each com
 | `board-config-change` | state | `__mockBoardConfigChanged`, fired once when `boardConfig.onChanged` registers, which App.tsx turns into its own reconciliation dialog. Under `loop=1` the always-apply box is ticked, and the frame cuts and unticks it behind the veil; neither Apply nor Dismiss is pressed, and raising the dialog again would take a file change that never happened |
 | `edit-columns`, `column-automation`, `column-automation-turn-end`, `column-handoff` | boot | the column's edit button (and, for `column-handoff`, the All columns tab), plus one shared `__mockSwimlanePatches` ladder (`COLUMN_LADDER` in `scenes.ts`) so the four describe one board: Claude Code plans on Opus 5 at xhigh and builds on Sonnet 5, Codex CLI reviews in an isolated session, Claude tests, and GitHub Copilot CLI merges, with handoff on at each change of agent. `column-automation`, `column-automation-turn-end` and `column-handoff` add the Code Review automation through `__mockAutomations`; `edit-columns` keeps the enter and exit slots empty. Never the dataset: an automation draws a glyph in the BOARD column header, so seeding one there would change every figure already placed. The forms show Model and Effort because the sample install reports each agent's capabilities (`DEMO_AGENT_OVERRIDES`), and Codex has no Effort field because it takes none from Kangentic. Codex also reports no turn end, which the dataset's agent list carries from its adapter, so Code Review's On agent turn end reads blocked as it does on the desktop. That is why `column-automation-turn-end` puts the review loop on Testing, where the ladder hands the review on to Claude. It holds two Move to column rows the runner reads in order, one of each Condition kind so both row marks show: back to Executing on an Agent evaluation (the robot mark) with a Frequency of three and a Message carrying `{{agentReply}}`, then on to Merge, once, on a Text match (the text search mark) of the line `PR: ready to merge`, the gate this repo's own `kangentic.json` puts on Testing. A move ends the group, so when the first row fires the second never runs. Under `loop=1` every edit is a draft and Save is never pressed: `edit-columns` selects Testing, drags it above Code Review (Save lights up) and rests the pointer on Save, then the frame cuts, and behind it Testing goes back below Code Review (Save goes dark) and Code Review is selected again; `column-automation` adds an automation on task exit, picks Notify, and cancels the draft row away; `column-handoff` opens Testing from the table, which is read-only, switches its handoff off, and shows the draft in All columns, then the frame cuts and the switch goes back on behind it; `column-automation-turn-end` opens each turn-end row in its Edit automation dialog and cancels it |
 | `column-automation-edit` | boot | the same board and rows as `column-automation-turn-end`, Testing's edit button, then the first turn-end row's edit button, then the Condition card's header, so the Edit automation dialog shows Send findings back with its Condition open on one Evaluation line. The dialog opens one card at a time, so Trigger, Action and Frequency are closed and name their values in their headers. The first row, because its Condition is an Evaluation in plain words where the second quotes one specific final line. It also seeds `config.automation` (Claude on Sonnet 5), since with no Automation agent the Evaluation line shows its setup notice in place of its field, and the sample install chooses none. No menu is left open, so it boots in a frame. The dialog keeps the app's own size and type. Under `loop=1` its choreography opens Add condition, adds a Reply line, types the reviewer's last line for it, and rests the pointer on Done; then the frame cuts, and behind it the pattern is cleared and the Reply line removed, so the cycle ends on the poster's one Evaluation line, and Done is never pressed |
-| `workflows` | boot | `__mockWorkflows` and `__mockWorkflowLinks` plus `tasks` patches that join six existing contoso cards to one running workflow (Workflows below); the Workflows toggle, the agent pane's collapse, Board, Workflows again, then a click on empty canvas. It also seeds `config.automation`, since a workflow step needs an Automation agent to judge it. Under `loop=1` a card is dragged up into empty canvas and Auto layout slides it home (the button turns itself off once no card is hand-placed), and when the middleware session's recorded turn ends (about 90 s in) its timeline does what main does: the step is done at the route's last column, Executing, so the card moves to Done, and with its one blocker done the engine starts Add user auth flow in Planning, which plays its recorded plan-mode boot. The restart six seconds later undoes both |
+| `workflows` | boot | `__mockWorkflows` and `__mockWorkflowLinks` plus `tasks` patches that join six existing contoso cards to one running workflow (Workflows below); Workflows on the app rail, the workflow's row, the agent pane's collapse, back to the list, the row again, then a click on empty canvas. It also seeds `config.automation`, since a workflow step needs an Automation agent to judge it. Under `loop=1` a card is dragged up into empty canvas and Auto layout slides it home (the button turns itself off once no card is hand-placed), and when the middleware session's recorded turn ends (about 90 s in) its timeline does what main does: the step is done at the route's last column, Executing, so the card moves to Done, and with its one blocker done the engine starts Add user auth flow in Planning, which plays its recorded plan-mode boot. The restart six seconds later undoes both |
 | `board-workflow` | state | the same seed, on the board: each member card's strip and step track, the To Do cards' waiting line, and the toggle's running mark. It carries the same timeline and `config.automation` as `workflows`, so live, about 90 s in, the middleware card leaves Executing for Done and Add user auth flow moves into Planning and starts its agent. Under `loop=1` the pointer rests on Refactor API error handling and then on Add user auth flow, so the board draws each one's workflow links in turn, and leaves the board |
 | `workflow-draft` | boot | a second `__mockWorkflows` seed, a workflow planned but not started (its tasks live in the draft, so nothing reaches the board), read from the plan its recorded agent saved, and `config.workflows` naming Claude, so the agent pane opens on that recording's end (Workflow agent below); the view, then a click that selects the billing page task, so the inspector shows its route switches and the route task it waits for. Under `loop=1` the pointer goes over the agent's reply, selects the server route task and then the billing page again, and switches off the billing page's Planning stop, the column the recorded reply offers to skip; then the frame cuts and Planning goes back on behind it. Start is never pressed |
+| `workflow-create` | boot | the Workflows page list: four workflows on three projects as scene seeds (a draft and two running above one finished whose tasks span two projects, Workflows below), `config.workflows` naming Claude, and `__mockNewWorkflowId`, the id the mock gives the next new workflow; one click, Workflows on the app rail. Under `loop=1` it makes a workflow from nothing: New workflow, contoso-web, the agent asking what to build, the recorded request typed into its terminal and sent (`send`), its recorded planning turn, and the plan that turn saved landing on the canvas when the turn ends (a `workflowAgent` timeline event), then a click on the header toggle task so the inspector shows it. The frame cuts and the draft is deleted behind the veil, which ends its agent, so the frame is back on the list. Start is never pressed |
 | `board-filter`, `activity-tab` | boot | one click each (the Filter button, the panel's Activity tab). Under `loop=1` `board-filter` turns on High priority and the feature label, each narrowing the board behind it, and the frame cuts and turns them off behind the veil; `activity-tab` narrows the list to the middleware session's events, to api-client's, and back to All with its filter. The events are seeded once: no recording carries tool events to put on its clock, and the transcripts that would carry them are not committed |
 | `announcements`, `announcement-dialog` | state, boot | `__mockActiveAnnouncements` seeded from the app's own `announcements.json` (dates dropped, `links` normalized); the Announcements page is one click on Learn more. Under `loop=1` the pointer goes over the banner's controls and News on the app rail, and over the page's links and QR code, each showing its hover; nothing is pressed, since dismissing or opening the feed marks the announcement read and a link opens a browser |
 | `task`, `browser` | state | `workspaceByProject` (a floating window sized to its session's recording, a maximized one) and `detail_view_state.browserOpen`; the guest is the project's dev URL (Browser guest below). `browser` patches the middleware session idle, so its terminal rests on the frame its recorded Send starts from. Under `loop=1` it types that recording's note into the pane's own field and presses Send: the recording plays on (the payload pasted and echoed whole, the screenshot read, the agent working), and a few seconds in the frame cuts and the seed takes the Send back behind the veil (Live replay below) |
@@ -530,7 +531,9 @@ scene that says none:
   selector. The keyboard steps are `type` (a
   field edited to a text a keystroke at a time, back to what the two share and then on, after a
   click into the field unless it has the focus; `''` clears it), `key` (an arrow key on whatever has
-  the focus; never Escape or Enter), `choose` (an option of a native select: the pointer clicks the
+  the focus; never Escape or Enter), `send` (a recorded request typed into an agent's terminal a
+  keystroke at a time and sent with Enter, each key carrying the legacy key code xterm reads, with a
+  keypress where xterm leaves the character to one), `choose` (an option of a native select: the pointer clicks the
   field and the value changes with the events a pick sends, since no page can draw the browser's
   own option list), and `hotkeyDown` and `hotkeyUp` (a mouse hotkey held and let
   go through boot.js's own `pressCombo`, balanced within a cycle). `scroll` moves only the box a
@@ -618,9 +621,12 @@ choice cycled through its options, a menu opened and closed, a filter's sort cli
 An edit that is the scene's point does not, because undoing it in view reads as a script, not a
 person: a title typed and then backspaced, a switch flipped off and straight back on, a card dragged
 over and dragged home. So the edit plays forward, ending where a person would stop (often with the
-pointer on Save, Create or Send, never pressed), and then a `cut` step ends the story. The one
-press is the `browser` scene's Send, because what it starts is a recorded agent turn the seed takes
-back at the cut (Live replay), not a write the mock would keep. The frame
+pointer on Save, Create or Send, never pressed), and then a `cut` step ends the story. Two presses
+start a recorded agent turn rather than a write the mock would keep, and the seed takes both back at
+the cut (Live replay): the `browser` scene's Send, and `workflow-create`'s `send`, the request its
+workflow agent's recording answered, typed into the agent's terminal and sent with Enter. A `send`
+waits up to `SEND_TURN_TIMEOUT_MS` for its `waitFor`, since that is the agent's turn on the
+recording's own clock, which pacing never shortens. The frame
 fades to the app's surface color over 450 ms. The steps after the cut play at once behind the
 opaque veil with no pointer drawn, the reset's last layer closes and paints, and the frame fades
 back in at rest with the pointer beside the next cycle's first target. In a pose scene the reset
@@ -676,6 +682,15 @@ tasks by `workflow_id`, which the scenes' `tasks` patches set. `workflow-draft` 
 workflow, Invoice PDF export, planned by its own agent from the contoso backlog item and not
 started, so its tasks are the draft's own and no board card changes (Workflow agent below).
 
+`workflow-create` rests on the Workflows page list, so it seeds every state the list sorts, on all
+three projects: Harden the API and Invoice PDF export as the other two scenes seed them (the draft
+in a second color, so the two contoso marks differ), Expire abandoned carts running on
+online-boutique over two of its cards, and Bump the language toolchains, finished, homed on
+spring-petclinic with its second task on online-boutique, so its row carries two project chips. Each
+date is an offset from the instant every frame opens at (`DEMO_FRAME_CLOCK_MS`, held equal to
+`boot.js`'s clock by `scene-registry.test.ts`), so the poster and the live frame print the same
+Created times and run times.
+
 The mock reads a task's route against its own board's columns (`boardLanes`). The sample install
 tags each project's lanes, and a route read across all three drew about seventeen stops on every
 track. The smoke tier counts each card's stops.
@@ -720,6 +735,29 @@ only on the preview's board, which is why the reply mentions #69. A workflow age
 permission-mode flag, so Claude starts in the user's own default mode; the rig's settings layer
 names Claude's built-in default instead, since the recording machine's preference is not the
 sample install's.
+
+`workflow-create`'s agent is recorded the other way a user makes a workflow: New workflow, with no
+card and so no brief. A manifest entry with no `backlog` creates its workflow that way, and the
+agent's first turn asks what to build (`workflow-agent-prompt.ts`). The rig types the entry's
+`followUp` once that turn goes quiet, 30 ms a key, and records when it typed (`atMs`), the key gap
+(`keyMs`) and when it pressed Enter (`enterAtMs`), so chunk times map to typed characters. The
+agent then plans on that request and saves `workflow-plans/wf-cw-dark-mode.json`. The request names
+three tasks because the prompt asks for as few tasks as the work allows: asked for dark mode with
+a five-task cap, the agent saved one. The capture also marks the installed Claude's release notes
+seen (`lastReleaseNotesSeen` in `~/.claude.json`, under Claude's own lock), since an update notice
+in the first frame refuses the recording.
+
+The seed plays it live (`bootWorkflowRequest` in `demo-dataset.ts`). The mock gives the new
+workflow the recorded id (`__mockNewWorkflowId`), the pane opens it, and the recording plays from
+its first byte up to `atMs`, where the agent waits on its question. Each key the scene types that
+extends the recorded request raises that cap by one key gap, so the terminal shows the recorded
+echo of that key; any other key goes to the mock alone, since nothing recorded an answer to it.
+Enter after the whole request plays on to `enterAtMs`, turns the agent to working, and resumes the
+recording's clock from there. At its end the agent waits again, and the scene's timeline lands the
+plan the turn saved through `__mockSaveWorkflowPlan`, which does what main's `savePlan` does: the
+draft replaced, the title set, the revision moved on, and the change pushed. The cut deletes the
+workflow, and the mock's delete ends its agent as `endWorkflowAgent` does, so the next cycle's New
+workflow starts a new agent under the same id.
 
 ### Scene-only rows
 

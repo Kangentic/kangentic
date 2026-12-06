@@ -12,7 +12,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
-import { CHOREOGRAPHY_KEYS, SCENES, WORKFLOW_INVOICE_PDF, draftOfRecordedPlan, hasPose, playsCycle, type ChoreographyStep, type ChoreographyTarget, type DemoBootStep, type SceneDefinition } from '../../tests/captures/scenes';
+import { SEND_TURN_TIMEOUT_MS } from '../../demo/send-turn';
+import { CHOREOGRAPHY_KEYS, DEMO_FRAME_CLOCK_MS, SCENES, WORKFLOW_AGENT_TERMINAL, WORKFLOW_DARK_MODE, WORKFLOW_INVOICE_PDF, draftOfRecordedPlan, hasPose, newWorkflowIdOf, playsCycle, type ChoreographyStep, type ChoreographyTarget, type DemoBootStep, type SceneDefinition } from '../../tests/captures/scenes';
 import {
   DEMO_AGENT_OVERRIDES, DEMO_ALL_SESSIONS, DEMO_LANES_BY_PROJECT, DEMO_PROJECTS, DEMO_SCENE_PROJECTS, DEMO_SCENE_SESSIONS, DEMO_SCENE_TASKS,
   DEMO_SESSIONS, DEMO_SSH_HOSTS, DEMO_TASKS, PROJECT_CONTOSO, demoLaneId, demoLaneIds,
@@ -31,6 +32,13 @@ const DEMO_BOOT_PATH = path.join(REPO_ROOT, 'demo/boot.js');
 const AGENT_ADAPTERS_ROOT = path.join(REPO_ROOT, 'src/main/agent/adapters');
 const DEMO_VITE_CONFIG_PATH = path.join(REPO_ROOT, 'demo/vite.config.mts');
 const SHARED_TYPES_PATH = path.join(REPO_ROOT, 'src/shared/types.ts');
+/** Where the capture writes the plan each recorded workflow agent saved (demo-mcp-capture.mjs). */
+const WORKFLOW_PLANS_DIRECTORY = path.join(REPO_ROOT, 'tests/captures/fixtures/demo/workflow-plans');
+
+/** The plan a recorded workflow agent saved, read back from its plan file. */
+function readRecordedPlan(workflowId: string): Parameters<typeof draftOfRecordedPlan>[0] {
+  return JSON.parse(fs.readFileSync(path.join(WORKFLOW_PLANS_DIRECTORY, `${workflowId}.json`), 'utf-8')) as Parameters<typeof draftOfRecordedPlan>[0];
+}
 
 /** The recordings manifest's entries, as far as these checks read them. */
 interface DemoManifestCaptures {
@@ -145,7 +153,7 @@ const SESSION_PATCH_VALUES: Record<string, readonly unknown[]> = {
 const BOOT_STEP_KEYS = ['click', 'type', 'text', 'press', 'waitFor'];
 
 /** The gestures a choreography step may make (ChoreographyGesture), and what may ride beside one. */
-const CHOREOGRAPHY_GESTURES = ['hover', 'click', 'dblclick', 'contextmenu', 'drag', 'drop', 'type', 'key', 'choose', 'scroll', 'hotkeyDown', 'hotkeyUp', 'pose', 'cut'];
+const CHOREOGRAPHY_GESTURES = ['hover', 'click', 'dblclick', 'contextmenu', 'drag', 'drop', 'type', 'send', 'key', 'choose', 'scroll', 'hotkeyDown', 'hotkeyUp', 'pose', 'cut'];
 const CHOREOGRAPHY_STEP_EXTRAS = ['waitFor', 'ms'];
 
 /** Whether a scene moves under loop=1 by its own declaration: a cycle to play, a timeline, or a stated reason. */
@@ -298,6 +306,19 @@ describe('scene registry', () => {
           expect(step.type.text, `${where}.type.text carries a dash or a curly quote`).not.toMatch(BANNED_CHARACTERS);
         }
         if ('key' in step) expect(CHOREOGRAPHY_KEYS as readonly string[], `${where}.key is not one a choreography may press`).toContain(step.key);
+        if ('send' in step) {
+          // The one Enter a choreography presses: a request a workflow agent's recording answers.
+          // The recording plays its echo key by key and its turn only for the text it was sent, so
+          // the text is the recording's own, and the agent is the one the scene's New workflow makes.
+          expect(Object.keys(step.send).sort(), `${where}.send names a terminal and a text`).toEqual(['into', 'text']);
+          expect(step.send.into, `${where}.send types into the workflow agent's terminal`).toBe(WORKFLOW_AGENT_TERMINAL);
+          const created = newWorkflowIdOf(scene);
+          expect(created, `${where} sends to an agent of a workflow the scene does not name for New workflow`).toBeTruthy();
+          const followUp = loadDemoRecordings().workflowAgents[created ?? '']?.followUp;
+          expect(followUp?.text, `${where}.send types other than the request ${created}'s agent was recorded answering`).toBe(step.send.text);
+          expect(step.send.text, `${where}.send.text carries a newline`).not.toMatch(/[\r\n]/);
+          expect(step.waitFor, `${where} waits for what the recorded turn makes`).toBeTruthy();
+        }
         if ('choose' in step) {
           expect(Object.keys(step.choose).sort(), `${where}.choose names a select and a value`).toEqual(['in', 'value']);
           expect(step.choose.in.trim(), `${where}.choose.in`).not.toBe('');
@@ -321,6 +342,10 @@ describe('scene registry', () => {
       // to end and something behind the veil to put back.
       const cuts = choreography.flatMap((step, index) => ('cut' in step ? [index] : []));
       expect(cuts.length, `${scene.name} cuts more than once`).toBeLessThanOrEqual(1);
+      // A send starts a recorded turn that only the cut's reset takes back, so there is one, before the cut.
+      const sends = choreography.flatMap((step, index) => ('send' in step ? [index] : []));
+      expect(sends.length, `${scene.name} sends more than once`).toBeLessThanOrEqual(1);
+      if (sends.length === 1) expect(cuts.length === 1 && sends[0] < cuts[0], `${scene.name} sends with no cut after it to take the turn back`).toBe(true);
       if (cuts.length === 1) {
         const cutIndex = cuts[0];
         const poseIndex = choreography.findIndex((step) => 'pose' in step);
@@ -344,6 +369,7 @@ describe('scene registry', () => {
     let checked = 0;
     for (const scene of scenes) {
       for (const [index, event] of (scene.timeline ?? []).entries()) {
+        if (!('session' in event)) continue;
         checked += 1;
         const where = `${scene.name}.timeline[${index}]`;
         expect(sceneSessionIds(scene).has(event.session), `${where} names a session the install does not hold`).toBe(true);
@@ -362,6 +388,36 @@ describe('scene registry', () => {
     expect(checked, 'no scene carries a timeline').toBeGreaterThan(0);
   });
 
+  it('lands a workflow agent\'s plan only where its recorded turn saved it, on the workflow the scene creates', () => {
+    // A workflowAgent event rides the agent of a workflow the scene makes with New workflow, whose
+    // recording has a request typed to it and a turn after it, and lands the plan that turn saved:
+    // the plan file read back, never a draft written by hand.
+    const recordings = loadDemoRecordings();
+    let checked = 0;
+    for (const scene of scenes) {
+      for (const [index, event] of (scene.timeline ?? []).entries()) {
+        if (!('workflowAgent' in event)) continue;
+        checked += 1;
+        const where = `${scene.name}.timeline[${index}]`;
+        const created = newWorkflowIdOf(scene);
+        expect(event.workflowAgent, `${where} rides an agent of a workflow the scene does not create`).toBe(created);
+        const recording = recordings.workflowAgents[event.workflowAgent];
+        expect(recording?.followUp, `${where} rides a workflow agent with no recorded request`).toBeDefined();
+        expect(event.at, `${where}.at`).toBe('end');
+        expect(Object.keys(event.do), `${where}.do names one action`).toEqual(['plan']);
+        expect(event.do.plan.workflow, `${where} lands a plan on another workflow than its agent's`).toBe(event.workflowAgent);
+        const plan = readRecordedPlan(event.workflowAgent);
+        expect(event.do.plan.draft, `${where} lands a plan its recording did not save`).toEqual(draftOfRecordedPlan(plan));
+        expect(event.do.plan.title).toBe(plan.title);
+        // The send's waitFor is the turn, played on the recording's clock, which the player waits on.
+        const lastChunk = recording?.stream[recording.stream.length - 1];
+        const turnMs = (lastChunk?.t ?? Infinity) - (recording?.followUp?.enterAtMs ?? 0);
+        expect(turnMs, `${where} rides a turn longer than the player waits for a send`).toBeLessThan(SEND_TURN_TIMEOUT_MS);
+      }
+    }
+    expect(checked, 'no scene lands a workflow agent\'s plan').toBeGreaterThan(0);
+  });
+
   it('moves a workflow\'s task only where main would: a finished step to its next column, a start once every blocker is done', () => {
     // A workflow move is the engine's, not the scene's to choose, so each one is replayed here
     // through the same pure route helpers main uses (src/shared/workflow-route.ts), in the
@@ -369,7 +425,7 @@ describe('scene registry', () => {
     const ends = loadDemoEnds();
     let checked = 0;
     for (const scene of scenes) {
-      const events = (scene.timeline ?? []).filter((event) => event.do.move.origin === 'workflow');
+      const events = (scene.timeline ?? []).flatMap((event) => ('session' in event && event.do.move.origin === 'workflow' ? [event] : []));
       if (events.length === 0) continue;
       const lanesByTask = new Map<string, string>();
       for (const task of DEMO_TASKS) lanesByTask.set(task.id, demoLaneId(task.projectId, task.lane));
@@ -866,19 +922,29 @@ describe('scene registry', () => {
     // (scripts/lib/demo-mcp-capture.mjs, planFixtureOf). A scene that shows one also names a
     // Workflow agent, since the pane otherwise asks for one and never opens the agent.
     const recorded = Object.keys(loadDemoRecordings().workflowAgents);
-    const plansDirectory = path.resolve(__dirname, '..', 'captures', 'fixtures', 'demo', 'workflow-plans');
     const shownBy = new Map<string, string[]>();
     for (const scene of scenes) {
       const seeds = (scene.seeds ?? {}) as { __mockWorkflows?: Array<{ workflow: { id: string; title: string; draft: unknown } }> };
       for (const { workflow } of seeds.__mockWorkflows ?? []) {
         if (!recorded.includes(workflow.id)) continue;
         shownBy.set(workflow.id, [...(shownBy.get(workflow.id) ?? []), scene.name]);
-        const plan = JSON.parse(fs.readFileSync(path.join(plansDirectory, `${workflow.id}.json`), 'utf-8')) as Parameters<typeof draftOfRecordedPlan>[0];
+        const plan = readRecordedPlan(workflow.id);
         expect(workflow.draft, `${scene.name} draws a plan for ${workflow.id} that its recording did not save`).toEqual(draftOfRecordedPlan(plan));
         expect(workflow.title).toBe(plan.title);
         const choice = (scene.config as { workflows?: { agent?: string | null; model?: string | null } } | undefined)?.workflows;
         expect(choice?.agent, `${scene.name} shows ${workflow.id}'s recorded agent, so it names a Workflow agent`).toBeTruthy();
         expect(choice?.model, `${scene.name} names a model, which Claude's Workflow agent setting needs`).toBeTruthy();
+      }
+      // A scene that makes the workflow with New workflow shows its agent planning it from nothing,
+      // and its timeline lands the plan (checked against the plan file in the workflowAgent test).
+      const created = newWorkflowIdOf(scene);
+      if (created && recorded.includes(created)) {
+        shownBy.set(created, [...(shownBy.get(created) ?? []), scene.name]);
+        const choice = (scene.config as { workflows?: { agent?: string | null; model?: string | null } } | undefined)?.workflows;
+        expect(choice?.agent, `${scene.name} starts ${created}'s recorded agent, so it names a Workflow agent`).toBeTruthy();
+        expect(choice?.model, `${scene.name} names a model, which Claude's Workflow agent setting needs`).toBeTruthy();
+        const lands = (scene.timeline ?? []).some((event) => 'workflowAgent' in event && event.workflowAgent === created);
+        expect(lands, `${scene.name} starts ${created}'s recorded agent and never lands the plan it saved`).toBe(true);
       }
     }
     // Every recorded workflow agent is shown somewhere, and has the plan it saved beside it: the
@@ -887,9 +953,9 @@ describe('scene registry', () => {
     // was never read back cannot pair a new conversation with the old plan.
     for (const workflowId of recorded) {
       expect(shownBy.has(workflowId), `workflow-${workflowId}.json is recorded, and no scene seeds its workflow`).toBe(true);
-      const planPath = path.join(plansDirectory, `${workflowId}.json`);
+      const planPath = path.join(WORKFLOW_PLANS_DIRECTORY, `${workflowId}.json`);
       expect(fs.existsSync(planPath), `workflow-${workflowId}.json has no plan fixture`).toBe(true);
-      const plan = JSON.parse(fs.readFileSync(planPath, 'utf-8')) as Parameters<typeof draftOfRecordedPlan>[0];
+      const plan = readRecordedPlan(workflowId);
       const painted = loadDemoRecordings().workflowAgents[workflowId].serialized
         .replace(/\x1b\[\d*C/g, ' ')
         .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
@@ -899,8 +965,19 @@ describe('scene registry', () => {
       expect({ tasks: Number(taskCount), links: Number(linkCount) }, `workflow-${workflowId}.json's last save is not its plan fixture`)
         .toEqual({ tasks: plan.tasks.length, links: plan.links.length });
     }
-    // Vacuity guard: workflow-draft shows one.
+    // Vacuity guard: workflow-draft shows one seeded, and workflow-create one made from nothing.
     expect(shownBy.get(WORKFLOW_INVOICE_PDF)).toContain('workflow-draft');
+    expect(shownBy.get(WORKFLOW_DARK_MODE)).toContain('workflow-create');
+  });
+
+  it('writes a scene\'s seeded dates against the instant every frame opens at', () => {
+    // The workflow list's Created and run times are offsets from DEMO_FRAME_CLOCK_MS; a frame whose
+    // clock opened elsewhere would print other times on the poster than the live frame.
+    const boot = fs.readFileSync(path.resolve(__dirname, '..', '..', 'demo', 'boot.js'), 'utf-8');
+    const declared = /DEMO_CLOCK_START\s*=\s*Date\.UTC\(([^)]*)\)/.exec(boot);
+    expect(declared, 'demo/boot.js declares DEMO_CLOCK_START with Date.UTC').not.toBeNull();
+    const parts = (declared?.[1] ?? '').split(',').map((part) => Number(part.trim()));
+    expect(Date.UTC(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5])).toBe(DEMO_FRAME_CLOCK_MS);
   });
 
   it('has one settings scene per settings tab, and no other', () => {

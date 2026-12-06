@@ -464,11 +464,16 @@ export function planFixtureOf(workflow, lanes) {
  */
 export async function prepareWorkflowAgentCapture({ repoRoot, dataset, entry, root }) {
   if (entry.agent !== 'claude') throw new Error(`[workflow] ${entry.file}: only Claude's launch shape carries Kangentic's MCP server here`);
-  const item = dataset.DEMO_BACKLOG.find((candidate) => candidate.id === entry.backlog);
-  if (!item) throw new Error(`[workflow] ${entry.file}: the dataset has no backlog item ${entry.backlog}`);
-  const project = dataset.DEMO_PROJECTS.find((candidate) => candidate.id === item.projectId);
+  // An entry with no backlog item is a workflow made with New workflow: no source card, so no
+  // brief, and the agent's first reply asks what to build. The manifest's follow-up answers it.
+  const item = entry.backlog ? dataset.DEMO_BACKLOG.find((candidate) => candidate.id === entry.backlog) : null;
+  if (entry.backlog && !item) throw new Error(`[workflow] ${entry.file}: the dataset has no backlog item ${entry.backlog}`);
+  if (!item && !entry.followUp) throw new Error(`[workflow] ${entry.file}: a workflow with no backlog item has no brief, so it needs the followUp that answers the agent's question`);
+  const project = item
+    ? dataset.DEMO_PROJECTS.find((candidate) => candidate.id === item.projectId)
+    : dataset.DEMO_PROJECTS.find((candidate) => candidate.name === entry.project);
   // Checked before the preview is touched, so a manifest typo never drops a board first.
-  if (!project) throw new Error(`[workflow] ${entry.file}: backlog item ${entry.backlog} belongs to project ${item.projectId}, which the dataset does not have`);
+  if (!project) throw new Error(`[workflow] ${entry.file}: ${item ? `backlog item ${entry.backlog} belongs to project ${item.projectId}` : `the entry names project ${entry.project}`}, which the dataset does not have`);
 
   const port = await connectPreview(repoRoot);
   await dropEarlierProject(port, root);
@@ -491,16 +496,21 @@ export async function prepareWorkflowAgentCapture({ repoRoot, dataset, entry, ro
     const projectId = projectResult.projectId;
     previousClaudePath = await pointClaudeAtMock(port, repoRoot);
     const lanes = await evaluateInPreview(port, `window.electronAPI.swimlanes.list(${JSON.stringify(projectId)})`);
-    const todo = lanes.find((lane) => lane.role === 'todo');
-    if (!todo) throw new Error(`[workflow] ${project.name}'s board has no To Do column`);
-    // To Do starts no agent, so the card is a card and nothing else.
-    const card = await evaluateInPreview(port, `window.electronAPI.tasks.create(${JSON.stringify({ title: item.title, description: item.description, labels: item.labels, swimlane_id: todo.id })}, ${JSON.stringify(projectId)})`);
-    const workflow = await evaluateInPreview(port, `window.electronAPI.workflows.create(${JSON.stringify(projectId)}, ${JSON.stringify(card.id)})`);
+    let card = null;
+    if (item) {
+      const todo = lanes.find((lane) => lane.role === 'todo');
+      if (!todo) throw new Error(`[workflow] ${project.name}'s board has no To Do column`);
+      // To Do starts no agent, so the card is a card and nothing else.
+      card = await evaluateInPreview(port, `window.electronAPI.tasks.create(${JSON.stringify({ title: item.title, description: item.description, labels: item.labels, swimlane_id: todo.id })}, ${JSON.stringify(projectId)})`);
+    }
+    const workflow = await evaluateInPreview(port, `window.electronAPI.workflows.create(${JSON.stringify(projectId)}, ${JSON.stringify(card ? card.id : null)})`);
     const launch = await postToPreview(port, '/workflow-agent-launch', { projectId, workflowId: workflow.id });
     if (!sameDirectory(launch.cwd, root)) throw new Error(`[workflow] the agent would run in ${launch.cwd}, not the seeded checkout ${root}`);
     // A workflow agent launches in the default mode (workflow-agent.ts), which passes no mode flag.
     launchFiles = writeLaunchFiles(launch.mcpServerUrl, launch.mcpServerToken, entry.claudeSettings, { pinBuiltInDefaultMode: true });
-    console.error(`[workflow] seeded ${project.name} at ${root}; ${item.title} is #${card.display_id} in To Do, and workflow ${workflow.id} is made from it`);
+    console.error(card
+      ? `[workflow] seeded ${project.name} at ${root}; ${item.title} is #${card.display_id} in To Do, and workflow ${workflow.id} is made from it`
+      : `[workflow] seeded ${project.name} at ${root}; workflow ${workflow.id} is made with New workflow, with no brief`);
     const writePlan = async (outPath) => {
       const detail = await evaluateInPreview(port, `window.electronAPI.workflows.get(${JSON.stringify(projectId)}, ${JSON.stringify(workflow.id)})`);
       // The same rewrite the recording gets (capture-agent-scrollback.js), by the manifest's project.
