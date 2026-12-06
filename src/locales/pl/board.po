@@ -233,8 +233,9 @@ msgid "Collapse column"
 msgstr "Zwiń kolumnę"
 
 #: src/renderer/components/board/ColumnHeaderMenu.tsx
+#, fuzzy
 msgid "Column actions"
-msgstr ""
+msgstr "Akcje kolumny"
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 #, fuzzy
@@ -299,8 +300,9 @@ msgid "Edit"
 msgstr "Edytuj"
 
 #: src/renderer/components/board/ColumnHeaderMenu.tsx
+#, fuzzy
 msgid "Edit column"
-msgstr ""
+msgstr "Edytuj kolumnę"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
