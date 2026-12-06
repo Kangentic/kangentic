@@ -2,7 +2,7 @@
 
 <!-- releases -->
 
-## [Unreleased]
+## [protocol-v0.33.0] - 2026-12-06
 
 Tells a phone what it may do. The desktop can now narrow a paired phone to View
 only, Full control or Custom, and the board snapshot carries
@@ -22,10 +22,12 @@ optional: absent from an older desktop, a phone treats it as true. Additive on
 the wire; `PROTOCOL_VERSION` stays '3'.
 
 ### Features
+- Board snapshot carries the card switches for artifacts, issues and pull requests (1062701f0)
+- Board snapshot carries the phone's grant, and a grant-changed board change asks for a re-read (044b52727)
+- A not-granted refusal code, a widening a phone hears, and the permission level rules (06b8ff0e5)
 
-- board snapshot carries the card switches for artifacts, issues and pull requests
-- board snapshot carries the phone's grant, and a grant-changed board change asks for a re-read
-- refusal code for a verb the grant leaves out, and the permission level rules
+### Other
+- Document the start-blocked reason for a terminal still running on an SSH host (491f76e4c)
 
 ## [protocol-v0.32.0] - 2026-12-01
 
