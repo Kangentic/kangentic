@@ -1,4 +1,4 @@
-import { Check, Cpu, LoaderCircle, Square } from 'lucide-react';
+import { Check, CircleStop, Cpu, LoaderCircle } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { LeftoverProcess, LeftoverProcessReport } from '../../../shared/types';
 import { BaseDialog } from './BaseDialog';
@@ -162,7 +162,7 @@ function RowAction({ state, label, onStop }: { state: LeftoverRowState; label: s
         data-testid="leftover-process-stop"
         className={`${ACTION_BASE_CLASS} border-red-500/40 text-red-400 hover:bg-red-500/10`}
       >
-        <Square size={12} strokeWidth={2.5} aria-hidden="true" />
+        <CircleStop size={12} aria-hidden="true" />
         {t({ message: 'Stop', context: 'process action' })}
       </button>
     );

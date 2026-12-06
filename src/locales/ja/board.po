@@ -131,11 +131,6 @@ msgstr "{unpushedCommitCount, plural, other {<2>{commitCountText} 件のコミ�
 msgid "A terminal for this task is still running on its host."
 msgstr ""
 
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "Add column"
-msgstr "列を追加"
-
 #: src/renderer/components/board/Swimlane.tsx
 #, fuzzy
 msgid "Add task"
@@ -232,20 +227,23 @@ msgstr "「不明なプロジェクト」の kangentic.json で変更が検出�
 msgid "Changes detected in kangentic.json. Apply the updated board configuration?"
 msgstr "kangentic.json で変更が検出されました。更新されたボード構成を適用しますか?"
 
-#: src/renderer/components/board/CollapseColumnButton.tsx
-#, fuzzy
-msgid "Collapse {columnName} column"
-msgstr "{columnName} 列を折りたたむ"
-
-#: src/renderer/components/board/CollapseColumnButton.tsx
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
 #, fuzzy
 msgid "Collapse column"
 msgstr "列を折りたたむ"
+
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
+msgid "Column actions"
+msgstr ""
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 #, fuzzy
 msgid "Column automations don't run for this task. Resume them from the card's menu."
 msgstr "このタスクではカラムの自動化は実行されません。カードのメニューから再開できます。"
+
+#: src/renderer/components/board/ViewToggle.tsx
+msgid "Column Manager"
+msgstr "列マネージャー"
 
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
@@ -300,11 +298,9 @@ msgstr "ここにドロップして完了"
 msgid "Edit"
 msgstr "編集"
 
-#: src/renderer/components/board/DoneSwimlane.tsx
-#: src/renderer/components/board/Swimlane.tsx
-#, fuzzy
-msgid "Edit {columnName} column"
-msgstr "{columnName} 列を編集"
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
+msgid "Edit column"
+msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

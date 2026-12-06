@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Plus, Trash2, GripVertical, ChevronDown, ChevronRight, Info, Zap } from 'lucide-react';
+import { Plus, Trash2, GripVertical, ChevronDown, ChevronRight, Hammer, Info } from 'lucide-react';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -55,7 +55,7 @@ const PRESETS: { label: string; action: Omit<ShortcutConfig, 'id'>; platform?: s
   { label: 'Visual Studio', category: 'editors', action: { label: 'Visual Studio', icon: 'code', command: 'for /f "usebackq tokens=*" %i in (`"C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe" -latest -property productPath`) do start "" "%i" "{{cwd}}"', display: 'both' }, platform: 'win32' },
 
   // Git (cross-platform unless noted). GitHub Desktop carries no icon: lucide ships no brand
-  // glyphs, so it takes the Zap default its old `github` name always fell back to.
+  // glyphs, so it takes the Hammer default a shortcut with no icon shows.
   { label: 'GitHub Desktop', category: 'git', action: { label: 'GitHub Desktop', command: 'github "{{cwd}}"' }, platform: ['win32', 'darwin'] },
   { label: 'Fork', category: 'git', action: { label: 'Fork', icon: 'git-fork', command: 'fork open "{{cwd}}"' }, platform: 'win32' },
   { label: 'Fork', category: 'git', action: { label: 'Fork', icon: 'git-fork', command: 'open -a Fork "{{cwd}}"' }, platform: 'darwin' },
@@ -220,7 +220,7 @@ function SortableActionItem({
                 <ShortcutGlyph name={action.icon} size={14} strokeWidth={1.75} className="text-fg-muted flex-shrink-0" />
                 <span className="text-xs text-fg-tertiary truncate">
                   {/* i18n-ok: an icon's registry name */}
-                  {action.icon ?? 'zap'}
+                  {action.icon ?? 'hammer'}
                 </span>
                 <ChevronRight size={14} className="text-fg-faint group-hover:text-fg-muted flex-shrink-0 ml-auto" />
               </button>
@@ -240,7 +240,7 @@ function SortableActionItem({
 
           {iconPickerOpen && (
             <IconPickerDialog
-              selectedIcon={action.icon ?? 'zap'}
+              selectedIcon={action.icon ?? 'hammer'}
               hideNone
               onSelect={(name) => onCloseIconPicker(name)}
               onClose={() => onCloseIconPicker(null)}
@@ -405,7 +405,7 @@ export function ShortcutsTab() {
     const newAction: ShortcutEditState = {
       // Stays English, like the presets' labels: it is written into the config.
       label: preset?.label ?? 'New Action',
-      icon: preset?.icon ?? 'zap',
+      icon: preset?.icon ?? 'hammer',
       command: preset?.command ?? '',
       display: preset?.display ?? 'both',
       source: 'team',
@@ -472,7 +472,7 @@ export function ShortcutsTab() {
   return (
     <div className="space-y-4">
       <SettingsCard
-        icon={<Zap size={16} />}
+        icon={<Hammer size={16} />}
         label={t`Shortcuts`}
         description={t`Custom commands in the task window's header and menu.`}
         searchIds={['shortcuts']}

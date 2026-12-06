@@ -101,8 +101,6 @@ export function BoardDialogs() {
   const cancelPendingDone = useBoardStore((s) => s.cancelPendingDone);
   const boardManagerOpen = useBoardStore((s) => s.boardManagerOpen);
   const boardManagerInitialId = useBoardStore((s) => s.boardManagerInitialId);
-  const boardManagerSeedNew = useBoardStore((s) => s.boardManagerSeedNew);
-  const boardManagerAddDraftRequest = useBoardStore((s) => s.boardManagerAddDraftRequest);
   const closeBoardManager = useBoardStore((s) => s.closeBoardManager);
   const updateConfig = useConfigStore((s) => s.updateConfig);
   const { t } = useLingui();
@@ -266,8 +264,6 @@ export function BoardDialogs() {
       {boardManagerOpen && (
         <BoardManagerDialog
           initialColumnId={boardManagerInitialId}
-          seedNewDraft={boardManagerSeedNew}
-          addDraftRequest={boardManagerAddDraftRequest}
           onClose={closeBoardManager}
         />
       )}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, GripVertical, LayoutGrid, Bot, Columns3Cog } from 'lucide-react';
+import { Plus, GripVertical, Columns3, Bot, Columns3Cog } from 'lucide-react';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -267,7 +267,7 @@ export function ColumnRail({
               : 'text-fg-muted hover:text-fg hover:bg-surface-hover/60'
           }`}
         >
-          <LayoutGrid size={14} className="flex-shrink-0" />
+          <Columns3 size={14} className="flex-shrink-0" />
           <Trans>All columns</Trans>
         </button>
       </div>

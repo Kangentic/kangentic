@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { ArrowUp, ArrowDown, LoaderCircle, Clock, Wrench, Hourglass, ChevronDown, Gauge } from 'lucide-react';
+import { ArrowUp, ArrowDown, LoaderCircle, Timer, Wrench, Hourglass, ChevronDown } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { RateLimitWindow } from '../../../shared/types';
 import { useBoardStore } from '../../stores/board-store';
@@ -181,7 +181,7 @@ function RateLimitsPill({ rateLimits: reportedWindows, capturedAt, sessionId, ac
   return (
     <Tooltip
       label={spoken}
-      header={{ icon: <Gauge />, title: t`Rate limits` }}
+      header={{ title: t`Rate limits` }}
       content={<RateLimitBlocks rateLimits={rateLimits} accountName={accountName} />}
       footer={<RateLimitsUpdated capturedAt={capturedAt} />}
       testId="rate-limits-tip"
@@ -505,7 +505,7 @@ export function ContextBar({ sessionId, agentFallback = null }: ContextBarProps)
     elapsed: showElapsed && session?.startedAt && (
       <Tooltip label={t`Elapsed session time`}>
         <span className={`${pill} text-fg-muted tabular-nums flex items-center gap-1`}>
-          <Clock size={11} className="text-fg-faint" />
+          <Timer size={11} className="text-fg-faint" />
           <ElapsedTime startedAt={session.startedAt} />
         </span>
       </Tooltip>
@@ -805,7 +805,7 @@ export function ContextBar({ sessionId, agentFallback = null }: ContextBarProps)
             data-testid="context-elapsed"
             {...foldAttributes('elapsed')}
           >
-            <Clock size={11} className="text-fg-faint" />
+            <Timer size={11} className="text-fg-faint" />
             <ElapsedTime startedAt={session.startedAt} />
           </span>
         </Tooltip>

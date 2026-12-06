@@ -16,7 +16,7 @@
  *   step 0       everything at full, search up to its 21rem cap
  *   step 1       Priorities, Labels, Filter and Import Tasks go icon-only
  *   step 2       Board / Backlog go icon-only, keeping their counts
- *   step 3       Add column / New Task go icon-only, and the two dividers
+ *   step 3       Column Manager / New Task go icon-only, and the two dividers
  *                become gaps
  *
  * Nothing is hidden and nothing moves: an icon-only control is the same button in
@@ -121,7 +121,7 @@ export function switcherCollapsed(step: number): boolean {
   return step >= 2;
 }
 
-/** Whether Add column / New Task are icon-only at `step`. */
+/** Whether Column Manager / New Task are icon-only at `step`. */
 export function primaryCollapsed(step: number): boolean {
   return step >= 3;
 }
@@ -272,7 +272,7 @@ export interface ToolbarCollapseClasses {
    * the floor is the difference between a backlog search field and a slot.
    */
   viewSwitcherSpacing: string;
-  /** Add column, or New Task. Last to give, at step 3: a primary action's word is worth most. */
+  /** Column Manager, or New Task. Last to give, at step 3: a primary action's word is worth most. */
   primaryAction: ToolbarControlCollapse;
   /**
    * The two group dividers. At step 3 they become 8px of gap instead of a rule:

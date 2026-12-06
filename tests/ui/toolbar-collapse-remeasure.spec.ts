@@ -10,7 +10,7 @@
  * situation only the MutationObserver can answer.
  *
  * Here the viewport is held still. The backlog branch's fixed controls (New Task
- * plus Import Tasks) cost more than the board's (Add column), so there is a width
+ * plus Import Tasks) cost more than the board's (Column Manager), so there is a width
  * where the board is still at step 0 and the backlog cannot be. Switching the view
  * at that width changes the row's content and nothing else, so no resize can be
  * what moves the step. With the MutationObserver gone the row keeps the board's

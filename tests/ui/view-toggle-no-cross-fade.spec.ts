@@ -37,7 +37,7 @@ test.describe('View toggle: no cross-fade across Board/Backlog switch', () => {
     try {
       await createProject(page, `view-toggle-actions-b2k-${Date.now()}`);
 
-      await stamp(page, 'add-column-button');
+      await stamp(page, 'column-manager-button');
       await page.locator('[data-testid="view-toggle-backlog"]').click();
       await page.locator('[data-testid="new-backlog-task-btn"]').waitFor({ state: 'visible' });
 
@@ -47,7 +47,7 @@ test.describe('View toggle: no cross-fade across Board/Backlog switch', () => {
     }
   });
 
-  test('actions slot: switching Backlog -> Board mounts a fresh Add column button', async () => {
+  test('actions slot: switching Backlog -> Board mounts a fresh Column Manager button', async () => {
     const { browser, page } = await launchPage();
     try {
       await createProject(page, `view-toggle-actions-k2b-${Date.now()}`);
@@ -57,9 +57,9 @@ test.describe('View toggle: no cross-fade across Board/Backlog switch', () => {
 
       await stamp(page, 'new-backlog-task-btn');
       await page.locator('[data-testid="view-toggle-board"]').click();
-      await page.locator('[data-testid="add-column-button"]').waitFor({ state: 'visible' });
+      await page.locator('[data-testid="column-manager-button"]').waitFor({ state: 'visible' });
 
-      await expectFreshNode(page, 'add-column-button');
+      await expectFreshNode(page, 'column-manager-button');
     } finally {
       await browser.close();
     }

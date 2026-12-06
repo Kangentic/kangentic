@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Wrench, Users, Terminal } from 'lucide-react';
+import { Wrench, Orbit, Terminal } from 'lucide-react';
 import { ActivityMark } from '../ActivityMark';
 import { formatActivityReasonText } from './activity-reason-text';
 import { agentActivityMark, waitMarkForReason } from './agent-wait';
@@ -14,7 +14,7 @@ export function activityReasonIcon(reason: ActivityReason): ReactNode {
     case 'idle': return <ActivityMark mark={agentActivityMark('idle', reason)} size={12} />;
     case 'permission': return <ActivityMark mark={waitMarkForReason(reason)} size={12} />;
     case 'tool': return <Wrench size={12} />;
-    case 'subagent': return <Users size={12} />;
+    case 'subagent': return <Orbit size={12} />;
     case 'background-shell': return <Terminal size={12} />;
     case 'turn-active': return <ActivityMark mark="agent-working" size={12} />;
     default: {
@@ -38,7 +38,7 @@ export function activityReasonIcon(reason: ActivityReason): ReactNode {
  *                      (matches the TaskCard waiting indicator; an unknown kind is a question)
  *   turn-active      - ActivityMark 'agent-working' (matches the TaskCard thinking indicator)
  *   tool             - Wrench
- *   subagent         - Users
+ *   subagent         - Orbit
  *   background-shell - Terminal
  */
 export function ActivityReasonTooltip({ reason, now }: {
@@ -78,7 +78,7 @@ export function ActivityReasonTooltip({ reason, now }: {
     case 'subagent':
       return (
         <span className="inline-flex items-center gap-1.5 text-xs text-fg-faint">
-          <Users size={12} className="text-purple-400" />
+          <Orbit size={12} className="text-purple-400" />
           <span>{label}</span>
         </span>
       );

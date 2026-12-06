@@ -1,19 +1,19 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import {
-  Braces,
   CircleDollarSign,
   FileDiff,
   Files,
   Flame,
-  GitFork,
-  Layers,
+  Hash,
+  Hourglass,
+  ListCollapse,
+  Orbit,
+  Recycle,
   SquareTerminal,
-  Timer,
   TrendingDown,
   TrendingUp,
   Wrench,
-  Zap,
 } from 'lucide-react';
 import { i18n } from '@lingui/core';
 import { msg, plural } from '@lingui/core/macro';
@@ -401,7 +401,7 @@ export function KpiTiles({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         <HeroTile
           label={t`Tokens`}
-          icon={<Braces size={14} />}
+          icon={<Hash size={14} />}
           value={hasTokens ? formatTokenCount(freshInputTokens + outputTokens) : '-'}
           sub={hasTokens
             ? t`${freshInputText} in / ${outputText} out`
@@ -503,7 +503,7 @@ export function KpiTiles({
         />
         <CompactTile
           label={t`Cache Reads`}
-          icon={<Zap size={14} />}
+          icon={<Recycle size={14} />}
           value={cacheReadShare != null ? `${Math.round(cacheReadShare * 100)}%` : '-'}
           // The absolute belongs on the tile, not only in the tooltip: a bare
           // 99% is a share of a number nothing else on the screen shows, and
@@ -517,7 +517,7 @@ export function KpiTiles({
         />
         <CompactTile
           label={t`Subagents`}
-          icon={<GitFork size={14} />}
+          icon={<Orbit size={14} />}
           value={hasSubagentTurns ? formatTokenCount(subagentTokens) : '-'}
           sub={subagentSub}
           tip={subagentTip}
@@ -528,7 +528,7 @@ export function KpiTiles({
         />
         <CompactTile
           label={t`Compactions`}
-          icon={<Layers size={14} />}
+          icon={<ListCollapse size={14} />}
           value={kpis && kpis.compactionCount > 0 ? String(kpis.compactionCount) : '-'}
           tip={kpis && kpis.compactionCount > 0
             ? t`Context compactions across the range`
@@ -540,7 +540,7 @@ export function KpiTiles({
         />
         <CompactTile
           label={t`Avg Active`}
-          icon={<Timer size={14} />}
+          icon={<Hourglass size={14} />}
           value={avgActiveMs !== null ? formatDuration(avgActiveMs) : '-'}
           // The covered-session count moves to the tip, which says why it is
           // fewer than the Sessions tile counts. Waiting has no delta of its own.

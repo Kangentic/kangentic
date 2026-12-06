@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AppWindow, Bell, BellOff, MessageSquare } from 'lucide-react';
+import { Bell, BellDot, BellOff, MessageSquare } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { AppConfig, NotificationConfig, NotificationEventKey } from '../../../../shared/types';
 import { NumberStepper } from '../../NumberStepper';
@@ -114,7 +114,7 @@ export function NotificationsTab({ globalConfig }: { globalConfig: AppConfig }) 
       </SettingsCard>
 
       <SettingsCard
-        icon={<AppWindow size={16} />}
+        icon={<BellDot size={16} />}
         {...settingProps('notifications.appBadge')}
         checked={notifications.appBadge}
         onChange={(appBadge) => updateGlobal({ notifications: { appBadge } })}

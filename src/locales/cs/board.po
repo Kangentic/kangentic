@@ -131,11 +131,6 @@ msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit existuje 
 msgid "A terminal for this task is still running on its host."
 msgstr ""
 
-#: src/renderer/components/board/ViewToggle.tsx
-#, fuzzy
-msgid "Add column"
-msgstr "Přidat sloupec"
-
 #: src/renderer/components/board/Swimlane.tsx
 #, fuzzy
 msgid "Add task"
@@ -232,20 +227,23 @@ msgstr "V souboru kangentic.json projektu „Neznámý projekt“ byly zjištěn
 msgid "Changes detected in kangentic.json. Apply the updated board configuration?"
 msgstr "V souboru kangentic.json byly zjištěny změny. Použít aktualizovanou konfiguraci nástěnky?"
 
-#: src/renderer/components/board/CollapseColumnButton.tsx
-#, fuzzy
-msgid "Collapse {columnName} column"
-msgstr "Sbalit sloupec {columnName}"
-
-#: src/renderer/components/board/CollapseColumnButton.tsx
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
 #, fuzzy
 msgid "Collapse column"
 msgstr "Sbalit sloupec"
+
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
+msgid "Column actions"
+msgstr ""
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 #, fuzzy
 msgid "Column automations don't run for this task. Resume them from the card's menu."
 msgstr "Automatizace sloupců se pro tento úkol nespouštějí. Obnovte je z nabídky karty."
+
+#: src/renderer/components/board/ViewToggle.tsx
+msgid "Column Manager"
+msgstr "Správce sloupců"
 
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
@@ -300,11 +298,9 @@ msgstr "Přetažením sem dokončíte"
 msgid "Edit"
 msgstr "Upravit"
 
-#: src/renderer/components/board/DoneSwimlane.tsx
-#: src/renderer/components/board/Swimlane.tsx
-#, fuzzy
-msgid "Edit {columnName} column"
-msgstr "Upravit sloupec {columnName}"
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
+msgid "Edit column"
+msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

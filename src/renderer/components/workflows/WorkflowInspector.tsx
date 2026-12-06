@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CircleCheckBig, Folder, Layers, Plus, SquareTerminal, Workflow as WorkflowIcon, X } from 'lucide-react';
+import { Check, CircleCheckBig, Layers, Plus, SquareKanban, SquareTerminal, Workflow as WorkflowIcon, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { PlanApproval, Task, WorkflowBoardEnds, WorkflowDetail, WorkflowJoinCandidate, WorkflowRouteStep, WorkflowViewTask } from '../../../shared/types';
 import { summaryOf, useWorkflowStore } from '../../stores/workflow-store';
@@ -790,7 +790,7 @@ function TaskPanel({
         className="flex items-center gap-1 min-w-0 text-xs text-fg-muted"
         data-testid="workflow-route-board"
       >
-        <Folder size={12} className="shrink-0" /><span className="truncate">{boardName}</span>
+        <SquareKanban size={12} className="shrink-0" /><span className="truncate">{boardName}</span>
       </span>
     </Tooltip>
   ) : null;

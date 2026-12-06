@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Gauge } from 'lucide-react';
+import { ListOrdered } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useTaskDetailHost } from './task-detail-host';
 import { useConfigStore } from '../../../stores/config-store';
@@ -135,7 +135,7 @@ function QueueReason({ place }: { place: QueuePlace }) {
   if (place.kind === 'global') {
     return (
       <button type="button" className={linkClass} data-testid="queue-reason" onClick={() => setSettingsOpen(true)}>
-        <Gauge size={16} className="shrink-0" />
+        <ListOrdered size={16} className="shrink-0" />
         <span>
           <Trans>Up to <Plural value={maxConcurrent} one="# agent runs" other="# agents run" /> at a time</Trans>
         </span>

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import type { ElementType } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Bell, Bot, Brain, Bug, FolderCog, Gauge, GitBranch, GitCompare, Globe, Keyboard, Languages, LayoutGrid, Mic, MousePointerClick, Palette, Plug, Server, ShieldCheck, SlidersHorizontal, Smartphone, SquareKanban, Terminal, Users, Workflow as WorkflowIcon, Zap } from 'lucide-react';
+import { Bell, Bot, Brain, Bug, FolderCog, Gauge, GitBranch, GitCompare, Globe, Hammer, Keyboard, Languages, Mic, MousePointerClick, Palette, Plug, Server, ShieldCheck, SlidersHorizontal, Smartphone, SquareKanban, StickyNote, Terminal, Users, Workflow as WorkflowIcon } from 'lucide-react';
 import { useConfigStore } from '../../stores/config-store';
 import { useToastStore } from '../../stores/toast-store';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
@@ -77,11 +77,11 @@ const TAB_ICONS: Record<string, ElementType> = {
   agent: Bot,
   git: GitBranch,
   browser: Globe,
-  shortcuts: Zap,
+  shortcuts: Hammer,
   language: Languages,
   accounts: Users,
-  board: LayoutGrid,
-  task: SquareKanban,
+  board: SquareKanban,
+  task: StickyNote,
   changes: GitCompare,
   behavior: SlidersHorizontal,
   performance: Gauge,

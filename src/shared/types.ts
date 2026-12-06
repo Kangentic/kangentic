@@ -9678,7 +9678,7 @@ export type ShortcutDisplay = 'header' | 'menu' | 'both';
 export interface ShortcutConfig {
   id?: string;           // UUID for merge identity (assigned on write-back)
   label: string;         // "Open in VS Code"
-  icon?: string;         // Lucide icon key: 'code', 'git-branch', etc. Default: 'zap'
+  icon?: string;         // Lucide icon key: 'code', 'git-branch', etc. Default: 'hammer'
   command: string;       // "code \"{{cwd}}\"" -- template with variables
   display?: ShortcutDisplay; // where the shortcut appears (default: 'both')
 }

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ChevronDown, Layers } from 'lucide-react';
+import { Bookmark, ChevronDown } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { useBoardStore } from '../../stores/board-store';
 import { ContextBarPopover } from './ContextBarPopover';
@@ -90,7 +90,7 @@ export function ProfilePicker({ taskId }: { taskId: string }) {
           className={`${pill} text-fg-muted inline-flex items-center gap-1 cursor-pointer hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-fg-faint`}
           data-testid="context-bar-profile-trigger"
         >
-          <Layers size={11} className="text-fg-faint flex-shrink-0" />
+          <Bookmark size={11} className="text-fg-faint flex-shrink-0" />
           {label}
           <ChevronDown size={11} className="text-fg-faint flex-shrink-0" />
         </button>

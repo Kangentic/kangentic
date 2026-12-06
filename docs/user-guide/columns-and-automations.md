@@ -14,13 +14,16 @@ sources:
 
 ## Add a Column
 
-Click **Add column** at the right-hand end of the board toolbar. It becomes a plain **+** once the
-toolbar runs short of room.
+Click **Column Manager** at the right-hand end of the board toolbar. It opens on **All columns**,
+and **Add column** at the foot of its column list adds one. The button keeps only its icon once
+the toolbar runs short of room.
 
 ## Edit a Column
 
-Click a column header to open the **Column Manager**. Settings are on the left, the column's
-automations on the right.
+Click a column header, or open the menu at the right end of the header and click **Edit column**,
+to open the **Column Manager** on that column. The same menu holds **Collapse column** (see
+[Column widths and collapsing](board-basics.md#column-widths-and-collapsing)). Settings are on
+the left, the column's automations on the right.
 
 | Setting | Description |
 |---------|-------------|

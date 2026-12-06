@@ -1,4 +1,4 @@
-import { LayoutGrid, RefreshCw } from 'lucide-react';
+import { RefreshCw, SquareKanban } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { AppConfig } from '../../../../shared/types';
 import { useScopedUpdate } from '../shared';
@@ -14,7 +14,7 @@ export function BoardTab({ globalConfig }: { globalConfig: AppConfig }) {
           `.no-motion` on <html> (config-store.ts), so it was never board
           chrome, and it belongs beside graphics acceleration. */}
       <SettingsCard
-        icon={<LayoutGrid size={16} />}
+        icon={<SquareKanban size={16} />}
         label={t`Board layout`}
         description={t`Column width and which panels show around the board.`}
         searchIds={['columnWidth', 'shrinkEmptyColumns', 'terminalPanelVisible', 'statusBarVisible']}

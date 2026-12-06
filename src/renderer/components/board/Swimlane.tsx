@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { GripVertical, Pencil, ClipboardPlus } from 'lucide-react';
+import { GripVertical, ClipboardPlus } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { TaskCard } from './TaskCard';
 import { NewTaskDialog } from '../dialogs/NewTaskDialog';
@@ -9,7 +9,7 @@ import { SwimlaneIcon } from '../../utils/swimlane-icons';
 import { useBoardStore } from '../../stores/board-store';
 import { CountBadge } from '../CountBadge';
 import { columnHeaderTip, useColumnAutomationSentence } from './column-automations';
-import { CollapseColumnButton } from './CollapseColumnButton';
+import { ColumnHeaderMenu } from './ColumnHeaderMenu';
 import { LANE_COUNT_ATTRIBUTE, LANE_HEADER_ATTRIBUTE } from './lane-widths';
 import { Tooltip } from '../Tooltip';
 import type { Swimlane as SwimlaneType, Task } from '../../../shared/types';
@@ -126,7 +126,7 @@ export const Swimlane = React.memo(function Swimlane({ swimlane, tasks, dragHand
             <SwimlaneIcon swimlane={swimlane} size={16} dotClassName="w-2.5 h-2.5 rounded-full flex-shrink-0" />
 
             {/* Column name, then its task count right after it. The pair takes
-                the free width, so Collapse and the edit button stay on the right. */}
+                the free width, so the column menu stays on the right. */}
             <div className="flex items-center gap-2 flex-1 min-w-0">
               <span className={`text-sm font-medium truncate min-w-0 ${
                 isSystemColumn ? 'text-fg' : 'text-fg-secondary'
@@ -139,20 +139,7 @@ export const Swimlane = React.memo(function Swimlane({ swimlane, tasks, dragHand
               </span>
             </div>
 
-            <CollapseColumnButton swimlaneId={swimlane.id} columnName={columnName} />
-
-            <button
-              type="button"
-              data-testid="edit-column-btn"
-              aria-label={t`Edit ${columnName} column`}
-              onClick={(event: React.MouseEvent) => {
-                event.stopPropagation();
-                openBoardManager(swimlane.id);
-              }}
-              className="flex-shrink-0 p-0.5 text-fg-disabled hover:text-fg-muted transition-colors"
-            >
-              <Pencil size={12} />
-            </button>
+            <ColumnHeaderMenu swimlaneId={swimlane.id} />
           </div>
         </Tooltip>
 

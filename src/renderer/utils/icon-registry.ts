@@ -18,11 +18,11 @@
  * A name is in one of three states: known (core, or in the loaded map), pending (not core and the
  * map is not loaded), or unknown (the map is loaded and has no such name; the MCP column tools take
  * any string). Pending and unknown both resolve to `undefined`, which every caller already treats
- * as "no such icon": the role default, a dot, or Zap.
+ * as "no such icon": the role default, a dot, or Hammer.
  */
 import type React from 'react';
 import {
-  Brush, CircleCheckBig, Code, FlaskConical, FolderOpen, GitBranch, GitCommitHorizontal, GitFork, Layers,
+  Brush, CircleCheckBig, Code, FlaskConical, FolderOpen, GitBranch, GitCommitHorizontal, GitFork, Hammer, Layers,
   Map as MapGlyph, Merge, SquareTerminal, Terminal, Zap,
 } from 'lucide-react';
 
@@ -56,13 +56,13 @@ export function toDisplayLabel(value: string): string {
 
 /**
  * The icons a board, a shortcut or the web demo names out of the box: the default columns
- * (`src/main/db/migrations/default-data.ts`), Zap (a shortcut with no icon), and the shortcut
- * presets' icons. The full map holds these same component objects, so nothing remounts when it
+ * (`src/main/db/migrations/default-data.ts`), Hammer (a shortcut with no icon), Zap (the default
+ * before #1368, which shortcuts saved before it may still name), and the shortcut presets' icons. The full map holds these same component objects, so nothing remounts when it
  * arrives.
  */
 export const CORE_ICONS: ReadonlyMap<string, IconComponent> = new Map<string, IconComponent>(
   Object.entries({
-    Brush, CircleCheckBig, Code, FlaskConical, FolderOpen, GitBranch, GitCommitHorizontal, GitFork, Layers,
+    Brush, CircleCheckBig, Code, FlaskConical, FolderOpen, GitBranch, GitCommitHorizontal, GitFork, Hammer, Layers,
     Map: MapGlyph, Merge, SquareTerminal, Terminal, Zap,
   }).map(([key, component]) => [toKebabCase(key), component as IconComponent]),
 );
@@ -71,7 +71,7 @@ export const CORE_ICONS: ReadonlyMap<string, IconComponent> = new Map<string, Ic
  * Names lucide has renamed, old to new, in the kebab form `toKebabCase` writes. A column or a shortcut
  * saved one of these, and lucide drops an old name from its `icons` map even while the old React
  * export lives on as an alias, so without this a saved icon falls back to its role default, a dot or
- * Zap. A stored name is never rewritten: this is read at lookup time, so a name stays as saved and
+ * Hammer. A stored name is never rewritten: this is read at lookup time, so a name stays as saved and
  * an older build sharing a `kangentic.json` still reads it.
  *
  * Fifteen of these point at a redrawn glyph rather than the same drawing: `bold`, `heading`, `copyright`,

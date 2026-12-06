@@ -210,9 +210,9 @@ describe('every icon the app ships by default is in the core set', () => {
     for (const icon of icons) expect(CORE_ICONS.has(icon), `demo-dataset.ts icon "${icon}"`).toBe(true);
   });
 
-  it('covers the command shortcut presets and the Zap default', () => {
+  it('covers the command shortcut presets, the Hammer default and the Zap default shortcuts saved before #1368 still name', () => {
     const icons = quotedIconNames('src/renderer/components/settings/tabs/ShortcutsTab.tsx', /\bicon: '([a-z0-9-]+)'/g);
     expect(icons.length, 'ShortcutsTab.tsx names no preset icons; the regex no longer matches').toBeGreaterThan(0);
-    for (const icon of [...icons, 'zap']) expect(CORE_ICONS.has(icon), `shortcut preset icon "${icon}"`).toBe(true);
+    for (const icon of [...icons, 'hammer', 'zap']) expect(CORE_ICONS.has(icon), `shortcut preset icon "${icon}"`).toBe(true);
   });
 });

@@ -92,12 +92,12 @@ describe('RegistryIcon', () => {
 });
 
 describe('shortcutIcon', () => {
-  it('returns one component identity per name, and Zap for none or an unknown name', async () => {
+  it('returns one component identity per name, and Hammer for none or an unknown name', async () => {
     const { swimlaneIcons } = await freshModules();
     expect(swimlaneIcons.shortcutIcon('git-fork')).toBe(swimlaneIcons.shortcutIcon('git-fork'));
-    expect(swimlaneIcons.shortcutIcon(undefined)).toBe(swimlaneIcons.shortcutIcon('zap'));
+    expect(swimlaneIcons.shortcutIcon(undefined)).toBe(swimlaneIcons.shortcutIcon('hammer'));
     expect(renderToStaticMarkup(createElement(swimlaneIcons.shortcutIcon('git-fork'), { size: 14 }))).toContain('lucide-git-fork');
-    expect(renderToStaticMarkup(createElement(swimlaneIcons.shortcutIcon(UNKNOWN_ICON), { size: 14 }))).toContain('lucide-zap');
+    expect(renderToStaticMarkup(createElement(swimlaneIcons.shortcutIcon(UNKNOWN_ICON), { size: 14 }))).toContain('lucide-hammer');
   });
 });
 
@@ -110,17 +110,21 @@ describe('ShortcutGlyph', () => {
   const render = (props: Parameters<SwimlaneIconsModule['ShortcutGlyph']>[0]) =>
     renderToStaticMarkup(createElement(swimlaneIcons.ShortcutGlyph, props));
 
-  it('renders the named core icon, not the Zap default', () => {
+  it('renders the named core icon, not the Hammer default', () => {
     const markup = render({ name: 'git-fork' });
     expect(markup).toContain('lucide-git-fork');
-    expect(markup).not.toContain('lucide-zap');
+    expect(markup).not.toContain('lucide-hammer');
   });
 
-  it('renders Zap for a shortcut with no icon, an empty one, or one that does not resolve', () => {
-    expect(render({ name: null })).toContain('lucide-zap');
-    expect(render({ name: undefined })).toContain('lucide-zap');
-    expect(render({ name: '' })).toContain('lucide-zap');
-    expect(render({ name: UNKNOWN_ICON })).toContain('lucide-zap');
+  it('renders Hammer for a shortcut with no icon, an empty one, or one that does not resolve', () => {
+    expect(render({ name: null })).toContain('lucide-hammer');
+    expect(render({ name: undefined })).toContain('lucide-hammer');
+    expect(render({ name: '' })).toContain('lucide-hammer');
+    expect(render({ name: UNKNOWN_ICON })).toContain('lucide-hammer');
+  });
+
+  it('still renders Zap for a shortcut saved with the old default name', () => {
+    expect(render({ name: 'zap' })).toContain('lucide-zap');
   });
 
   it('passes size through to the icon', () => {

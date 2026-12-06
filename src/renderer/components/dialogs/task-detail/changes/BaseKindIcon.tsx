@@ -1,4 +1,4 @@
-import { GitBranch, GitCommitHorizontal, Tag } from 'lucide-react';
+import { GitBranch, GitCommitHorizontal, Milestone } from 'lucide-react';
 
 /**
  * The icon for what a base names. The Changes base badge draws one for a tag
@@ -10,7 +10,7 @@ export function BaseKindIcon({ kind, size = 10, showBranch = false }: {
   size?: number;
   showBranch?: boolean;
 }) {
-  if (kind === 'tag') return <Tag size={size} className="shrink-0" aria-hidden />;
+  if (kind === 'tag') return <Milestone size={size} className="shrink-0" aria-hidden />;
   if (kind === 'commit') return <GitCommitHorizontal size={size} className="shrink-0" aria-hidden />;
   return showBranch ? <GitBranch size={size} className="shrink-0" aria-hidden /> : null;
 }

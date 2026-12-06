@@ -34,6 +34,13 @@ chrome unless these are stated.
   does, behind a dynamic import, since eager it cost every web demo frame 2.3 MB of heap. An icon
   a stock board names belongs in `CORE_ICONS` (`utils/icon-registry.ts`). The scan in
   `tests/unit/swimlane-icons.test.ts` and `assertVendorChunksLazy` in `scripts/build.js` enforce it.
+- **One icon, one story.** A lucide glyph means one thing across the app. Reuse an icon only where
+  it tells the same story (Settings2 is the Column Manager on the toolbar, in a column's menu and
+  in the dialog's header). A look-alike counts as the same icon: CircleGauge is Gauge in a circle.
+  Grep the renderer for a glyph before you pick it. An icon a user picks and stores by name (a
+  column or shortcut icon) is exempt, since the user chose it. The #1368 sweep found ten glyphs
+  with two stories each, among them LayoutGrid on a settings tab, a dialog row and a canvas tool,
+  and fixed every one.
 - **List keys:** every JSX element rendered from `.map()` (or any array) carries a stable `key`.
   This is review-only. `react/jsx-key` used to enforce it, but that rule ships with
   `eslint-plugin-react`, which has no ESLint 10 release (its peer range stops at ESLint 9), so
@@ -235,6 +242,12 @@ chrome unless these are stated.
   `.tsx` and fails on a `lucide-react` import of `CircleDashed` (or its `Icon` and `Lucide`
   aliases) and on the registry name `circle-dashed`. It drives its detector over known source
   first. Runs in CI via `npm run test:unit`.
+- **Test (one icon, one story):** `tests/unit/icon-stories.test.ts` holds `ICON_STORIES`, each
+  settled icon with its story and the exact renderer files that import it, and fails when a file
+  outside an icon's list imports it (a look-alike counts) or a listed file stops importing it. A
+  new site picks another glyph or joins the story by adding its file. It drives its detector over
+  known source first. An icon not yet in the list is unguarded, so a new glyph with a story of its
+  own is review's until someone adds it. Runs in CI via `npm run test:unit`.
 - **Test (no edge stripes):** `tests/unit/no-edge-stripes.test.ts` parses every renderer `.ts`
   and `.tsx` and fails on a string or template literal that pairs a left or right border 2px or
   wider with a border color, on a one-side inset shadow bar (inline or `shadow-[inset_...]`), and
