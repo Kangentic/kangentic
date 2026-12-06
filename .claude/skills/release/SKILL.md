@@ -308,7 +308,11 @@ Shapes that have met all four here, under three workers beside the live dev serv
 examples, not the rule:
 
 - `worker process exited unexpectedly (code=3221226505)`, which is `0xC0000409`. Chromium died of
-  resource exhaustion (v0.32.1).
+  resource exhaustion (v0.32.1), and again on one test in v0.70.0, which passed when its file ran
+  alone.
+- A run whose log holds only the two `npm notice` lines and then `exit -1073740791`, the same
+  `0xC0000409` before any test started (v0.70.0). It ran nothing, so it is not a result: start the
+  same background command again, unchanged.
 - `"beforeAll" hook timeout of 15000ms exceeded` inside `launchPage()` (v0.42.0).
 - A bare `Test timeout of 15000ms exceeded` with no Expected/Received block (v0.43.0).
 - `page.goto: Navigation ... is interrupted by another navigation to` the same URL, inside
