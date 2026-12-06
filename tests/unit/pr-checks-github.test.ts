@@ -282,4 +282,21 @@ describe('pr-registry check dispatch', () => {
     remotes.urls = null;
     await expect(listPRChecks('/repo', 784)).resolves.toBeNull();
   });
+
+  // #1369: a task's own PR in another repository. Its number would read the
+  // project's own PR of that number, so no connector is asked.
+  it('lists and reads logs for a prUrl naming the checkout repository (not foreign)', async () => {
+    const ownUrl = 'https://github.com/Kangentic/kangentic/pull/784';
+    const listed = await listPRChecks('/repo', 784, ownUrl);
+    expect(listed?.checks).toHaveLength(6);
+    const tail = await fetchPRCheckLog('/repo', 784, logCheck, 6_000, ownUrl);
+    expect(tail).not.toBeNull();
+  });
+
+  it('listPRChecks and fetchPRCheckLog answer null without calling a connector for a PR in another repository', async () => {
+    const foreignUrl = 'https://github.com/example-org/other-repo/pull/784';
+    await expect(listPRChecks('/repo', 784, foreignUrl)).resolves.toBeNull();
+    await expect(fetchPRCheckLog('/repo', 784, logCheck, 6_000, foreignUrl)).resolves.toBeNull();
+    expect(state.calls).toEqual([]);
+  });
 });

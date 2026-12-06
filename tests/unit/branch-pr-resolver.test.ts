@@ -281,6 +281,19 @@ describe('gitHubPRConnector names the repo only for a remote project', () => {
     expect(state.lastCwd).toBeUndefined();
     expect(state.lastOptions?.env?.GH_REPO).toBe('github.com/owner/repo');
   });
+
+  // #1369: a task's own PR in another repository is read by its URL. The
+  // checkout is a local one here, which would otherwise leave gh unnamed and
+  // read the PR number in the project's own repository.
+  it('resolveByUrl names the repository the URL names, not the checkout, and runs gh outside the checkout', async () => {
+    state.ghStdout = JSON.stringify(pr({ number: 9, url: 'https://github.com/other-org/other-repo/pull/9', state: 'MERGED' }));
+    const result = await gitHubPRConnector.resolveByUrl!('https://github.com/other-org/other-repo/pull/9', '/repo');
+    expect(result?.number).toBe(9);
+    expect(state.lastArgs).toContain('--repo=github.com/other-org/other-repo');
+    expect(state.lastArgs).not.toContain('--repo=github.com/owner/repo');
+    expect(state.lastArgs).toEqual(expect.arrayContaining(['pr', 'view', '9']));
+    expect(state.lastCwd).toBeUndefined();
+  });
 });
 
 describe('gitHubPRConnector.resolveForBranch (disambiguation + state mapping)', () => {

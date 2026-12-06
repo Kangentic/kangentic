@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { prNumberFromUrl } from '../../src/shared/pr-url';
+import { prNumberFromUrl, pullRequestUrlWithoutSuffix } from '../../src/shared/pr-url';
 
 describe('prNumberFromUrl', () => {
   it('reads a GitHub /pull/<n> URL', () => {
@@ -21,6 +21,10 @@ describe('prNumberFromUrl', () => {
   it('reads a GitLab /-/merge_requests/<n> URL, under any depth of groups', () => {
     expect(prNumberFromUrl('https://gitlab.com/group/sub/project/-/merge_requests/31')).toBe(31);
     expect(prNumberFromUrl('https://gitlab.example.com/team/app/-/merge_requests/7/pipelines')).toBe(7);
+  });
+
+  it('reads the older GitLab /merge_requests/<n> URL with no dash segment', () => {
+    expect(prNumberFromUrl('https://gitlab.com/group/project/merge_requests/3')).toBe(3);
   });
 
   it('ignores a trailing path after the number', () => {
@@ -46,5 +50,17 @@ describe('prNumberFromUrl', () => {
 
   it('returns null for an empty string', () => {
     expect(prNumberFromUrl('')).toBeNull();
+  });
+});
+
+describe('pullRequestUrlWithoutSuffix', () => {
+  it('cuts a pull request URL after its number', () => {
+    expect(pullRequestUrlWithoutSuffix('https://github.com/owner/repo/pull/42/files')).toBe('https://github.com/owner/repo/pull/42');
+    expect(pullRequestUrlWithoutSuffix('https://github.com/owner/repo/pull/42#issuecomment-1')).toBe('https://github.com/owner/repo/pull/42');
+    expect(pullRequestUrlWithoutSuffix('https://gitlab.example.com/team/app/-/merge_requests/7/pipelines')).toBe('https://gitlab.example.com/team/app/-/merge_requests/7');
+  });
+
+  it('keeps a URL that names no pull request number as given', () => {
+    expect(pullRequestUrlWithoutSuffix('https://github.com/owner/repo/pull/new/feature')).toBe('https://github.com/owner/repo/pull/new/feature');
   });
 });

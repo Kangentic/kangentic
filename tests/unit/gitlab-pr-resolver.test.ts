@@ -152,6 +152,22 @@ describe('resolving', () => {
     await expect(gitLabMRConnector.resolveByNumber!('/repo', 99)).resolves.toBeNull();
   });
 
+  // #1369: a task's own merge request in another project is read by its URL.
+  // The checkout's project (group/sub/project) has an !8 of its own that must
+  // never be the one read.
+  it('resolveByUrl reads the project the URL names, not the checkout\'s', async () => {
+    answer('GET', /\/projects\/other%2Fproj$/, { id: 2 });
+    answer('GET', /\/projects\/other%2Fproj\/merge_requests\/8$/, mr({
+      iid: 8, web_url: 'https://gitlab.com/other/proj/-/merge_requests/8', state: 'merged',
+    }));
+    await expect(gitLabMRConnector.resolveByUrl!('https://gitlab.com/other/proj/-/merge_requests/8', '/repo')).resolves.toMatchObject({
+      number: 8, url: 'https://gitlab.com/other/proj/-/merge_requests/8', state: 'merged',
+    });
+    const paths = state.requests.map((request) => new URL(request.url).pathname);
+    expect(paths).toContain('/api/v4/projects/other%2Fproj/merge_requests/8');
+    expect(paths.some((requestPath) => requestPath.includes('group%2Fsub%2Fproject'))).toBe(false);
+  });
+
   it('picks the branch\'s own merge request over a fork\'s, then reads it whole for the verdict', async () => {
     answer('GET', /\/merge_requests$/, [
       mr({ iid: 40, source_project_id: 9 }),
