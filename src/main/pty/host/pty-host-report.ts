@@ -139,6 +139,11 @@ export function isOsSchedulingStall(
 ): boolean {
   if (outcome !== 'answered' || hostAppNapActivity !== 'held') return false;
   if (stderrFacts.newHeldLines || !stderrFacts.newNotScheduledLines) return false;
+  return appMayBeDescheduled();
+}
+
+/** The app is in the background and main holds its App Nap activity: when the hidden Mac left processes unrun. */
+export function appMayBeDescheduled(): boolean {
   const tags = runStateTags();
   return tags.app_nap_activity === 'held' && tags.app_focused === 'no';
 }

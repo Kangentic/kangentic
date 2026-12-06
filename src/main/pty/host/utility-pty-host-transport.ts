@@ -54,6 +54,7 @@ import {
 } from './protocol';
 import { HOST_STDERR_SETTLE_MS, PtyHostExitedError, PtyHostTimeoutError, noteTimeoutFacts } from './pty-host-request-errors';
 import {
+  appMayBeDescheduled,
   isOsSchedulingStall,
   notePtyHostOsSchedulingStall,
   recordPtyHostStallAtQuit,
@@ -91,6 +92,17 @@ export const HEARTBEAT_LATE_TIMER_MS = MAIN_TIMER_LATE_MS;
  *  overdue timers, the threshold and the ping's timeout, before it reads the pipe, so the line
  *  the watchdog wrote during the hold lands after them. */
 export const LATE_BEAT_SETTLE_MS = HOST_STDERR_SETTLE_MS;
+/**
+ * How long an answered stall waits for the host's own watchdog line, read every
+ * `LATE_BEAT_SETTLE_MS`, when the host held its activity and the app is in the
+ * background with main's activity held. The descheduled host writes the line
+ * once the OS runs it again, and main may resume later still: on 0.70.0 main's
+ * threshold timer fired 4.3 s late and one read 1 s after the answer missed it
+ * (Sentry DESKTOP-43). Under 16 s on purpose: `settlingStall` is one slot, and
+ * the next beat cannot stall and end sooner than the interval plus the
+ * threshold after this one ended.
+ */
+export const HOST_GAP_LINE_WAIT_MS = 10_000;
 /** Late answers kept waiting at once. A live host whose reap hung never answers,
  *  so past this the oldest entry goes rather than one per reap for the run. */
 const MAX_LATE_RESULTS = 64;
@@ -820,20 +832,44 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     if (drained) {
       void drained.then(send);
     } else if (settles) {
-      const settling: SettlingStall = {
-        beat,
-        outcome,
-        answeredAfterMs,
-        timer: setTimeout(() => {
-          if (this.settlingStall === settling) this.settlingStall = null;
-          send();
-        }, LATE_BEAT_SETTLE_MS),
+      // In the background with every activity held, the host's line can land
+      // well after one settle, so it is polled for, up to HOST_GAP_LINE_WAIT_MS.
+      const pollsForHostLine = mayBeOsScheduling && appMayBeDescheduled();
+      const settleStartedAt = Date.now();
+      const armSettle = (): void => {
+        const settling: SettlingStall = {
+          beat,
+          outcome,
+          answeredAfterMs,
+          timer: setTimeout(() => {
+            if (this.settlingStall === settling) this.settlingStall = null;
+            // A quit mid-wait clears this timer (`recordStallAtQuit`), so it never fires after one.
+            const keepsWaiting = pollsForHostLine
+              && !this.hostLineSince(beat)
+              && Date.now() - settleStartedAt < HOST_GAP_LINE_WAIT_MS;
+            if (keepsWaiting) {
+              armSettle();
+              return;
+            }
+            send();
+          }, LATE_BEAT_SETTLE_MS),
+        };
+        settling.timer.unref();
+        // Each step holds the slot, so a quit mid-wait still records the stall.
+        this.settlingStall = settling;
       };
-      settling.timer.unref();
-      this.settlingStall = settling;
+      armSettle();
     } else {
       send();
     }
+  }
+
+  /** The host's watchdog wrote a held or a not-scheduled line since the beat was sent. */
+  private hostLineSince(beat: HeartbeatBeat): boolean {
+    const stderrTail = beat.stderrTail;
+    if (!stderrTail) return false;
+    return stderrTail.watchdogLinesSeen() > beat.watchdogLinesSeenBefore
+      || stderrTail.notScheduledLinesSeen() > beat.notScheduledLinesSeenBefore;
   }
 
   /**

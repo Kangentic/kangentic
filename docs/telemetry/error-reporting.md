@@ -95,6 +95,7 @@ sources:
   - resource: src/main/mobile-bridge/mobile-bridge-report.ts
   - resource: src/main/retrieval/retrieval-client.ts
     title: reportFailedCall's retrieval_call report
+  - resource: src/main/db/write-lock-probe.ts
   - resource: src/main/boards/shared/unclassified-defect.ts
   - resource: src/main/config/board-config-manager.ts
     title: doWriteBack's board_config report
@@ -681,6 +682,10 @@ in one Sentry org, one triage surface.
     `RetrievalUnavailableError`, an expected class. The error is rebuilt in main from the reply,
     so every failure has the same frames: it is fingerprinted `['retrieval-call', method, name,
     code or 'none']`, the same exception the relayed worker failure below takes.
+  - `retrieval_write_lock_probe` (tag `stage: call_timeout`): the write-lock probe a background
+    call timeout asks before it leaves the retrieval worker running
+    (`src/main/db/write-lock-probe.ts`) threw something other than `SQLITE_BUSY`. The worker is
+    then killed as before, so the report is the only trace of the probe failing.
   - `automation_runner` reports a row's error once its retries are spent, and only a defect: an
     adapter's classified outcome (`AutomationRetryableError`, `AutomationPermanentError`,
     `AutomationTimeoutError`) is the user's endpoint or script answering. A Run script row whose
@@ -733,6 +738,11 @@ in one Sentry org, one triage surface.
     background and its App Nap activity held the driver waits up to 15 s for it
     (`CAPTURE_HOST_GAP_WAIT_MS`). DESKTOP-46's first macOS event (0.69.0) was a parked pane with
     both hold sides settled, from the Mac that sent every DESKTOP-63 event, 18 minutes before one.
+    Its 0.70.0 event read `hold: armed` with `host_hold: none` and `guest_hold: none`: no
+    `capturePage` on either renderer settled during the capture, so neither renderer ran, while
+    the pty host, which draws nothing, ran and wrote no gap line. That shape, in a background app
+    whose main holds its App Nap activity (`appMayBeDescheduled`), is counted as `not_scheduled`
+    ahead of the host-gap wait. One side settled, or the app in front, takes the path above.
     Every timeout that is still sent carries `host_gap` (`yes`, `no`, or `unknown` with no host
     stderr to read) as a detail tag, outside the latch key. None is a new data class: the `electron`
     breadcrumbs already carry power events and window focus with their timestamps (the
@@ -1120,7 +1130,12 @@ in one Sentry org, one triage surface.
     after N ms; the OS did not run it...` with a count for the run, and it leaves the once-per-run
     latch alone, so a real stall later still reports. An answered stall whose host said `held`
     waits out the same second as a late beat before this is decided, because the host's watchdog
-    writes its line as the host resumes, on another pipe than the answer. `no_answer`,
+    writes its line as the host resumes, on another pipe than the answer. When the app is also in
+    the background with main's activity held, that read repeats every second until a gap or held
+    line arrives, for up to 10 s (`HOST_GAP_LINE_WAIT_MS`). The 0.70.0 DESKTOP-43 event answered
+    after 16.4 s and its gap line landed after the one read. The bound stays under the 16 s the next
+    beat needs to stall and end, since the settle holds one slot. A quit during it writes the stall
+    file as below. `no_answer`,
     `host_exited` and `shutdown` always report.
   - `pty_host` also reports the first host crash of a run, fingerprinted
     `['utility-process-first-crash', service, cause]`, apart from the five-crash latch.
@@ -1777,10 +1792,16 @@ in one Sentry org, one triage surface.
   a crash after a gap reads apart from a worker that ran and stayed stuck. A fork the OS never ran
   far enough to start its watchdog writes nothing: that is the silent
   `ready_timeout spawned=yes ready_timer_late=on_time worker_gap=no app_nap=unreported` shape,
-  three of the six 0.67.0 DESKTOP-63 crashes, and a native load that hangs looks the same. Its
-  ready timer waits once more when main holds its App Nap activity, the app is in the background
-  and the worker before it wrote a `process not scheduled` line, which the client carries across
-  the fork (`previousWorkerNotScheduled`, cleared on `ready`). A fork still silent after that counts. Each retrieval crash
+  three of the six 0.67.0 DESKTOP-63 crashes, and a native load that hangs looks the same. When
+  the fork or a worker before it wrote a `process not scheduled` line, main holds its App Nap
+  activity and the app is in the background, its ready timer re-arms for as long as that holds.
+  The first firing that finds the app in front gives it one more full budget, and a fork still
+  silent after that counts. The client carries the gap across forks
+  (`previousWorkerNotScheduled`, OR-ed on every exit and drop, cleared on `ready`), so a silent fork
+  that went with no crash cannot clear it. Through 0.70.0 the wait was one budget, which a hidden
+  Mac used up, and a dropped fork's empty tail cleared the carried gap (DESKTOP-63 crashes 2 and 3).
+  A call queued on a fork that has not started waits no longer than its own budget: it fails with
+  `The retrieval worker has not started`, and the fork is left alone. Each retrieval crash
   line also carries `app_nap=`, before any `watchdog=`, the worker's own App Nap state as it last told main
   (`held`, `none`, `unsupported`, `failed`, or `unreported` for a worker that never said), and the
   block's `appNapActivity` is the newest crash's. Sentry DESKTOP-63 on 0.66.0 had main's ready
@@ -1828,9 +1849,18 @@ in one Sentry org, one triage surface.
   line, the ones the tail dropped included, read by the retrieval timers above, the pty host's
   heartbeat stall and the dictation finalize watch below. The descheduled process writes the line
   itself, once the OS runs it again, so it can land after main's timer. A retrieval call that times
-  out with no such line, while the app is in the background and the worker said `held`, waits up
-  to 15 s more for one (`WORKER_GAP_LINE_WAIT_MS`). A gap line ends the wait into the gap re-arm, and
-  a held line or the bound ends it into the kill.
+  out while the app is in the background and the worker said `held` no longer waits for one. It
+  fails the call with `The retrieval worker is behind`, leaves the worker and its other calls
+  running, counts no crash, and logs `[retrieval] <method> did not answer in time with the app in
+  the background; the retrieval worker holds no write lock, left running (N this run)`. The 0.70.0
+  DESKTOP-63 crash 1 was a throttled worker with a backlog, past both re-arms, and the kill threw
+  the backlog away. The worker is still killed when another connection holds a project database's
+  write lock, since then main's writes wait out their busy timeout (DESKTOP-5V). Main asks SQLite,
+  not the worker, because a descheduled worker cannot answer: `anotherConnectionHoldsWriteLock`
+  (`src/main/db/write-lock-probe.ts`) tries `BEGIN IMMEDIATE` with a zero busy timeout on each open
+  project connection and rolls back. A probe that throws reads as held and reports through the
+  `retrieval_write_lock_probe` source (`stage: call_timeout`). A worker that is really stuck is
+  killed by the next call that times out with the app in front.
 - **A dictation stop the worker does not answer in time reports at its outcome.** Sentry
   DESKTOP-6T was a stop on a machine under memory pressure that waited out the 30 s
   `FINALIZE_TIMEOUT_MS` in `src/main/transcription/dictation-client.ts`. The IPC wrap reported the
@@ -2707,7 +2737,8 @@ this".
   capture's `surface`, once per pair per run, and never to Sentry. `cpu_limited` is a visible host
   while the OS held the CPU below half speed (`isCpuLimitedTimeout` in `cdp/cdp.ts`).
   `not_scheduled` is a timeout inside which the pty host's watchdog wrote a `process not scheduled`
-  line, read once the host runs again (the `browser_driver` bullet above). Every other timeout
+  line, read once the host runs again, or an armed hold neither renderer answered in a background
+  app with main's App Nap activity held (the `browser_driver` bullet above). Every other timeout
   still reports with its eight tags and `host_gap`. The agent gets the error's own message either way.
   Decision 44 in `docs/architecture/embedded-browser/decision-log.md` holds the measurement.
 - **User-configuration errors are a deliberate exclusion.** `reportHandledError`

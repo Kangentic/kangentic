@@ -60,7 +60,12 @@ connection.
   to the loop, under `db:checkpoint-tick` and `db:checkpoint-after-write`
   (`worker/checkpoint-labels.ts`). Main fails, but does not kill, a call that times out while the
   watchdog names one of them, for up to a minute (`heldInCheckpoint` in `retrieval-client.ts`):
-  PASSIVE holds no write lock, and a held write lock is why a stuck worker is killed.
+  PASSIVE holds no write lock, and a held write lock is why a stuck worker is killed. It also
+  fails without a kill a call that times out in a background app whose worker said its App Nap
+  activity is `held`, unless the write-lock probe (`src/main/db/write-lock-probe.ts`, set through
+  `setWriteLockProbe`) says another connection holds a project database's write lock. Main asks
+  SQLite, never the worker, since a descheduled worker cannot answer. No probe, or one that
+  throws, reads as held and kills.
 - **Migrations run on main, first.** The worker opens with migrations off and `fileMustExist`,
   after main has opened and migrated the file. An index over an existing large table is built by
   the worker, never as a migration on main, and only once no other connection has committed for

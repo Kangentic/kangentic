@@ -106,7 +106,7 @@ vi.mock('../../src/main/diagnostics/descriptor-table', async (importOriginal) =>
 
 import { WATCHDOG_CHECK_INTERVAL_MS, WATCHDOG_HELD_CHECKS } from '../../src/main/utility-process/event-loop-watchdog';
 import { startWatchdogThreadModel } from './helpers/watchdog-thread-model';
-import { HEARTBEAT_LATE_TIMER_MS, LATE_BEAT_SETTLE_MS, UtilityPtyHostTransport, ptyHostEntryPath, ptyHostSpawnWorkerPath } from '../../src/main/pty/host/utility-pty-host-transport';
+import { HEARTBEAT_LATE_TIMER_MS, HOST_GAP_LINE_WAIT_MS, LATE_BEAT_SETTLE_MS, UtilityPtyHostTransport, ptyHostEntryPath, ptyHostSpawnWorkerPath } from '../../src/main/pty/host/utility-pty-host-transport';
 import { reportHandledError } from '../../src/main/analytics/error-reporting';
 import { markPtyHostRunningInMain } from '../../src/main/diagnostics/descriptor-table';
 import { recordRelayedSyncSpan, relayLagRecord } from '../../src/main/diagnostics/event-loop-lag';
@@ -1156,12 +1156,92 @@ describe('UtilityPtyHostTransport', () => {
           scenario.arrange();
           await heldHostAnswersLate();
           hostWrites(...scenario.lines);
-          await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+          await vi.advanceTimersByTimeAsync(HOST_GAP_LINE_WAIT_MS);
 
           expect(stallReports()).toHaveLength(1);
           expect(stallReports()[0].tags.outcome).toBe('answered');
         });
       }
+
+      // Red-green, Sentry DESKTOP-43 on 0.70.0: main's threshold timer fired 4.3 s late, the host
+      // answered 16.4 s after the ping by main's clock, and its gap line came after the one read
+      // 1 s after the answer. The tail then held four gap lines and no held line.
+      it('counts a stall whose gap line lands 1.5 s after the answer, with main late too', async () => {
+        const { child, pingId } = await hostWithPingSent();
+        child.emit('message', { type: 'appNapState', state: 'held' });
+        await thresholdTimerFiresLate(4_335);
+        await vi.advanceTimersByTimeAsync(1_079);
+        reply(child, pingId, null);
+        await vi.advanceTimersByTimeAsync(1_500);
+        hostWrites(GAP_LINE);
+        await vi.advanceTimersByTimeAsync(HOST_GAP_LINE_WAIT_MS);
+
+        expect(stallReports()).toHaveLength(0);
+        expect(console.info).toHaveBeenCalledWith(expect.stringContaining('answered a heartbeat after 16414 ms; the OS did not run it'));
+      });
+
+      it('reports the same late line with the app in front, after one read', async () => {
+        appFocused = true;
+        const { child, pingId } = await hostWithPingSent();
+        child.emit('message', { type: 'appNapState', state: 'held' });
+        await thresholdTimerFiresLate(4_335);
+        await vi.advanceTimersByTimeAsync(1_079);
+        reply(child, pingId, null);
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+        expect(stallReports()).toHaveLength(1);
+        expect(stallReports()[0].contexts.pty_host).toMatchObject({ answeredAfterMs: 16_414, timerLateMs: 4_335 });
+      });
+
+      // Red-green: polling for the host's line on main's activity alone made this wait the whole
+      // HOST_GAP_LINE_WAIT_MS for a host that never said its own activity is held. The stall is
+      // settled (main's timer fired late) and no host line ever lands, so the decision is the
+      // "main was held, not measured" line, which must come after one settle.
+      it('decides after one settle when main holds its activity but the host did not say it holds its own', async () => {
+        const { child, pingId } = await hostWithPingSent();
+        await thresholdTimerFiresLate(HEARTBEAT_LATE_TIMER_MS + 1_000);
+        await vi.advanceTimersByTimeAsync(1_079);
+        reply(child, pingId, null);
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+        expect(console.info).toHaveBeenCalledWith(expect.stringContaining('main\'s loop was held, not measured'));
+        expect(stallReports()).toHaveLength(0);
+      });
+
+      it('reports a held line that lands during the wait, without waiting out the rest', async () => {
+        await heldHostAnswersLate();
+        await vi.advanceTimersByTimeAsync(1_500);
+        hostWrites(GAP_LINE, WATCHDOG_LINE);
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+        expect(stallReports()).toHaveLength(1);
+        expect(stallReports()[0].contexts.pty_host).toMatchObject({ heldStep: WATCHDOG_LINE });
+      });
+
+      it('waits the whole bound for a line before it reports a stall with none', async () => {
+        await heldHostAnswersLate();
+        await vi.advanceTimersByTimeAsync(HOST_GAP_LINE_WAIT_MS - LATE_BEAT_SETTLE_MS);
+        expect(stallReports()).toHaveLength(0);
+
+        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+        expect(stallReports()).toHaveLength(1);
+      });
+
+      it('records the stall for the next launch when the app quits during the wait', async () => {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pty-host-os-stall-wait-'));
+        const stallAtQuitFilePath = path.join(directory, 'pty-host-stall-at-quit.json');
+        try {
+          const { transport } = await heldHostAnswersLate(stallAtQuitFilePath);
+          await vi.advanceTimersByTimeAsync(3 * LATE_BEAT_SETTLE_MS);
+          transport.shutdown();
+
+          expect(fs.existsSync(stallAtQuitFilePath)).toBe(true);
+          await vi.advanceTimersByTimeAsync(HOST_GAP_LINE_WAIT_MS);
+          expect(stallReports()).toHaveLength(0);
+        } finally {
+          fs.rmSync(directory, { recursive: true, force: true });
+        }
+      });
 
       // A gap line the host wrote before the beat was sent says nothing about this beat. The
       // baseline is taken at send time, so only a line written after it counts.
@@ -1180,7 +1260,7 @@ describe('UtilityPtyHostTransport', () => {
         await vi.advanceTimersByTimeAsync(11_000);
         await vi.advanceTimersByTimeAsync(500);
         reply(child, pingId, null);
-        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+        await vi.advanceTimersByTimeAsync(HOST_GAP_LINE_WAIT_MS);
 
         expect(stallReports()).toHaveLength(1);
         expect(stallReports()[0].tags.outcome).toBe('answered');
