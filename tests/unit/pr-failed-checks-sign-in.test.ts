@@ -20,7 +20,11 @@ vi.mock('../../src/main/pr/pr-registry', async () => {
 vi.mock('../../src/main/held-messages/held-messages', () => ({ holdTaskMessage: vi.fn() }));
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { get: () => undefined } }));
 vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
-  getProjectRepos: () => ({ tasks: { getById: () => ({ id: 'task-1', pr_number: 12, worktree_path: null }) } }),
+  getProjectRepos: () => ({
+    tasks: {
+      getById: () => ({ id: 'task-1', pr_number: 12, pr_url: 'https://github.com/other-org/other-repo/pull/12', worktree_path: null }),
+    },
+  }),
   resolveProjectContext: () => ({ projectId: 'proj-1', projectPath: '/repo' }),
 }));
 
@@ -34,6 +38,14 @@ beforeEach(() => {
 });
 
 describe('listTaskPrChecks', () => {
+  // #1369: the URL says which repository the number is in. Without it the panel
+  // lists the checks of this repository's PR of the same number.
+  it('reads the checks with the task PR URL beside its number', async () => {
+    hoisted.listPRChecks.mockResolvedValue(null);
+    await listTaskPrChecks(context, 'task-1');
+    expect(hoisted.listPRChecks).toHaveBeenCalledWith('/repo', 12, 'https://github.com/other-org/other-repo/pull/12');
+  });
+
   it('answers a sign-in the host needs with no checks and the server to connect', async () => {
     hoisted.listPRChecks.mockRejectedValue(new errors.PRSignInRequiredError('gitlab.com'));
     await expect(listTaskPrChecks(context, 'task-1')).resolves.toEqual({

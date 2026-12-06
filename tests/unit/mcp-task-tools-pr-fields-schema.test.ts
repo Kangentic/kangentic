@@ -25,17 +25,24 @@
  * change to only one of the two inline copies is caught.
  *
  * `handler-helpers` is mocked before importing task-tools.ts because it pulls
- * in `../commands` -> better-sqlite3, which this unit test does not need:
- * `registerTool` only ever STORES the config here, it never invokes a handler.
+ * in `../commands` -> better-sqlite3, which this unit test does not need. The
+ * schema cases only read the stored config. The `kangentic_link_pr` case runs
+ * its tool callback against the mocked helpers, since a `prUrl` (#1369) the
+ * tool accepts and never forwards reports nothing wrong.
  */
 
 import { describe, it, expect, vi } from 'vitest';
 import { z } from 'zod/v4';
 
-vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
+const helpers = vi.hoisted(() => ({
   callHandler: vi.fn(),
+  withProject: vi.fn(async (_resolver: unknown, _selector: unknown, run: (context: unknown) => unknown) => run({})),
+}));
+
+vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
+  callHandler: helpers.callHandler,
   runHandler: vi.fn(),
-  withProject: vi.fn(),
+  withProject: helpers.withProject,
   detectCrossProjectMention: vi.fn(() => []),
   sanitizeProjectName: vi.fn((name: string) => name),
   PROJECT_SELECTOR_DESCRIPTION: 'optional project selector',
@@ -71,6 +78,19 @@ function makeServerWithTaskTools() {
 }
 
 type TaskToolName = 'kangentic_create_task' | 'kangentic_update_task';
+
+describe('kangentic_link_pr prUrl', () => {
+  it('forwards prUrl to the link_pr handler', async () => {
+    const server = makeServerWithTaskTools();
+    const registration = server.registerTool.mock.calls.find(([toolName]) => toolName === 'kangentic_link_pr') as unknown[];
+    const run = registration[2] as (args: Record<string, unknown>) => Promise<unknown>;
+    const prUrl = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+
+    await run({ taskId: 'task-1', prUrl });
+
+    expect(helpers.callHandler).toHaveBeenCalledWith('link_pr', expect.objectContaining({ taskId: 'task-1', prUrl }), {}, expect.any(String));
+  });
+});
 
 /**
  * The minimal params each tool needs to validate on its own, so a test can
