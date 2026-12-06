@@ -107,6 +107,8 @@ describe('kangentic_save_workflow planApproval', () => {
       boardEvents: { emitBoardChanged: vi.fn() },
       boardConfigManager: { getBoardProfiles: () => [] },
       mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } },
+      // A workflow read lists the live sessions to find the paused tasks.
+      sessionManager: { listSessions: () => [] },
     } as unknown as IpcContext;
     commandContext = { projectId: 'home', getProjectDb: () => database } as unknown as CommandContext;
   });
