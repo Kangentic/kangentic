@@ -6,8 +6,8 @@
  * relay URL input, the pairing ceremony (start pairing -> QR render ->
  * simulated SAS -> the phone's confirm frame auto-enrolling the device, with
  * no second desktop-side confirmation), and the paired-device list (key
- * fingerprint, live connection state, paired date, rename, revoke-via-
- * ConfirmDialog). Mirrors the structure of browser-settings.spec.ts and
+ * fingerprint, live connection state, paired date, the permission level and
+ * the Edit phone dialog, the Dev badge, revoke-via-ConfirmDialog). Mirrors the structure of browser-settings.spec.ts and
  * hotkeys-settings.spec.ts, the closest precedents for a global settings tab
  * with a toggle + input + list + destructive action.
  *
@@ -1340,22 +1340,19 @@ test.describe('Mobile Devices settings tab', () => {
     await closeSettings();
   });
 
-  test('renaming a device persists via renameDevice and updates the list', async () => {
+  test('the pencil opens Edit phone, and Save renames the phone', async () => {
     await openMobileTab();
     await pairDevice('Rename Target Device');
 
-    const deviceRow = page.locator('li', { hasText: 'Rename Target Device' });
-    await deviceRow.getByTestId('mobile-device-rename').click();
-    // Editing replaces the display-name <div> (a text node deviceRow's
-    // hasText matched) with an <input> whose current value is NOT part of
-    // the DOM's textContent - so a hasText-filtered locator stops matching
-    // anything the instant edit mode renders. Re-locate the row without
-    // the text filter (there is only one paired device in this test).
-    const editingRow = page.getByTestId('mobile-device-row');
-    const renameInput = editingRow.locator('input');
-    await renameInput.fill('Renamed Device');
-    await renameInput.press('Enter');
+    await page.locator('li', { hasText: 'Rename Target Device' }).getByTestId('mobile-device-edit').click();
+    const dialog = page.getByTestId('edit-phone-dialog');
+    await expect(dialog).toBeVisible();
+    // Opened from the pencil, the lit segment is the phone's own level.
+    await expect(dialog.getByTestId('edit-phone-access-full')).toHaveAttribute('data-selected', 'true');
+    await dialog.getByTestId('edit-phone-name').fill('Renamed Device');
+    await dialog.getByTestId('edit-phone-save').click();
 
+    await expect(dialog).toHaveCount(0);
     await expect(page.locator('li', { hasText: 'Renamed Device' })).toBeVisible();
     await expect.poll(async () =>
       page.evaluate(async () => {
@@ -1368,65 +1365,46 @@ test.describe('Mobile Devices settings tab', () => {
     await closeSettings();
   });
 
-  test('Escape while renaming cancels the edit, discards the draft, and leaves Settings open', async () => {
-    // Pins BOTH halves of the rename input's Escape handling, which are two
-    // separate source lines that fail in different ways:
-    //   1. `event.stopPropagation()` - Settings dismisses on a bubble-phase
-    //      document keydown (shared.tsx), so without this the Escape that
-    //      cancels the rename also tears down the whole panel. Falsified by
-    //      deleting that line: the Settings heading goes hidden.
-    //   2. `setRenamingDeviceId(null)` - drops out of edit mode. Only
-    //      independently falsifiable once (1) exists; before it, the panel
-    //      unmount discarded the draft on its own and masked this line.
-    // Neither may commit the draft, which is the third assertion.
+  test('Escape closes Edit phone, discards the draft, and leaves Settings open', async () => {
+    // The dialog is portaled out of the Settings drawer with data-settings-layer,
+    // which is what tells the drawer to leave Escape to the dialog. Without it
+    // one Escape would close both.
     await openMobileTab();
     await pairDevice('Escape Target Device');
 
     const deviceRow = page.locator('li', { hasText: 'Escape Target Device' });
-    await deviceRow.getByTestId('mobile-device-rename').click();
-    const editingRow = page.getByTestId('mobile-device-row');
-    const renameInput = editingRow.locator('input');
-    await renameInput.fill('Should Not Be Saved');
-    await renameInput.press('Escape');
+    await deviceRow.getByTestId('mobile-device-edit').click();
+    const dialog = page.getByTestId('edit-phone-dialog');
+    await dialog.getByTestId('edit-phone-name').fill('Should Not Be Saved');
+    await dialog.getByTestId('edit-phone-permission-move-task').click();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
 
-    // The edit closes: the input unmounts back to the static name + actions.
-    await renameInput.waitFor({ state: 'detached', timeout: 3000 });
-
-    // Settings is still open AND still interactive, asserted by re-entering
-    // edit mode rather than by a bare toBeVisible() on the heading: the
-    // panel's dismiss is animated, so an immediate visibility sample can pass
-    // even when Escape did close it - which is exactly the regression this
-    // test exists to catch. A click that lands proves the panel is alive.
-    await deviceRow.getByTestId('mobile-device-rename').click();
-    const reopenedInput = editingRow.locator('input');
-    await expect(reopenedInput).toBeVisible();
-    await reopenedInput.press('Escape');
-    await reopenedInput.waitFor({ state: 'detached', timeout: 3000 });
+    // Settings is alive: a click on the tile lands, and the draft is gone.
+    await deviceRow.getByTestId('mobile-device-edit').click();
+    await expect(dialog.getByTestId('edit-phone-name')).toHaveValue('Escape Target Device');
+    await expect(dialog.getByTestId('edit-phone-permission-move-task')).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
     await expect(page.locator('h2:has-text("Settings")')).toBeVisible();
 
-    // The draft was never committed, in the list or in the roster.
-    await expect(page.locator('li', { hasText: 'Escape Target Device' })).toBeVisible();
-    await expect(page.getByText('Should Not Be Saved')).toHaveCount(0);
-    await expect.poll(async () =>
-      page.evaluate(async () => {
-        const devices = await window.electronAPI.mobile.listDevices();
-        return devices.some((device) => device.displayName === 'Should Not Be Saved');
-      }),
-    ).toBe(false);
+    const saved = await page.evaluate(async () => {
+      const devices = await window.electronAPI.mobile.listDevices();
+      const device = devices.find((candidate) => candidate.displayName === 'Escape Target Device');
+      return device ? { capabilityCount: device.capabilities.length, accessLevel: device.accessLevel } : null;
+    });
+    expect(saved).toEqual({ capabilityCount: 14, accessLevel: 'full' });
 
     await revokeDevice('Escape Target Device');
     await closeSettings();
   });
 
-  test('committing a whitespace-only rename draft is a no-op: renameDevice is never called and the name is unchanged', async () => {
+  test('saving a whitespace-only name renames nothing', async () => {
     await openMobileTab();
     await pairDevice('Whitespace Target Device');
 
-    // Spy on the mock's renameDevice so a "no-op" claim is falsifiable
-    // (the display name alone could stay put even if renameDevice fired with
-    // whitespace and the mock happened to render it identically). The
-    // original is stashed on window (not a local closure const) so a later,
-    // separate page.evaluate call can restore it - see the cleanup below.
+    // Spy on the mock's renameDevice so "renames nothing" is falsifiable. The
+    // original is stashed on window so the cleanup below can restore it.
     await page.evaluate(() => {
       const calls: Array<{ deviceId: string; displayName: string }> = [];
       (window as unknown as { __renameDeviceCalls: typeof calls }).__renameDeviceCalls = calls;
@@ -1441,17 +1419,12 @@ test.describe('Mobile Devices settings tab', () => {
       };
     });
 
-    const deviceRow = page.locator('li', { hasText: 'Whitespace Target Device' });
-    await deviceRow.getByTestId('mobile-device-rename').click();
-    const editingRow = page.getByTestId('mobile-device-row');
-    const renameInput = editingRow.locator('input');
-    await renameInput.fill('   ');
-    await renameInput.press('Enter');
+    await page.locator('li', { hasText: 'Whitespace Target Device' }).getByTestId('mobile-device-edit').click();
+    const dialog = page.getByTestId('edit-phone-dialog');
+    await dialog.getByTestId('edit-phone-name').fill('   ');
+    await dialog.getByTestId('edit-phone-save').click();
 
-    // Edit mode still closes (commitRename clears renamingDeviceId
-    // unconditionally, before the trim check), but the trimmed-empty draft
-    // must never reach renameDevice, and the original name stays.
-    await expect(editingRow.locator('input')).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
     await expect(page.locator('li', { hasText: 'Whitespace Target Device' })).toBeVisible();
     const renameCallCount = await page.evaluate(
       () => (window as unknown as { __renameDeviceCalls: unknown[] }).__renameDeviceCalls.length,
@@ -1467,6 +1440,111 @@ test.describe('Mobile Devices settings tab', () => {
     });
 
     await revokeDevice('Whitespace Target Device');
+    await closeSettings();
+  });
+
+  test('View only and Full control on the tile apply at once', async () => {
+    await openMobileTab();
+    await pairDevice('Preset Target Device');
+
+    const deviceRow = page.locator('li', { hasText: 'Preset Target Device' });
+    await expect(deviceRow).toHaveAttribute('data-access-level', 'full');
+
+    await deviceRow.getByTestId('mobile-device-access-view').click();
+    await expect(deviceRow).toHaveAttribute('data-access-level', 'view');
+    const viewGrant = await page.evaluate(async () => {
+      const devices = await window.electronAPI.mobile.listDevices();
+      return devices.find((device) => device.displayName === 'Preset Target Device')?.capabilities.slice().sort();
+    });
+    expect(viewGrant).toEqual(['board-tool-read', 'read-board', 'read-diff', 'read-stream', 'register-push']);
+    // A preset shows no count: the count is for Custom only.
+    await expect(deviceRow.getByTestId('mobile-device-permission-count')).toHaveCount(0);
+
+    await deviceRow.getByTestId('mobile-device-access-full').click();
+    await expect(deviceRow).toHaveAttribute('data-access-level', 'full');
+    await expect.poll(async () =>
+      page.evaluate(async () => {
+        const devices = await window.electronAPI.mobile.listDevices();
+        return devices.find((device) => device.displayName === 'Preset Target Device')?.capabilities.length;
+      }),
+    ).toBe(14);
+
+    await revokeDevice('Preset Target Device');
+    await closeSettings();
+  });
+
+  test('Custom opens Edit phone with Custom lit, and Cancel leaves the phone as it was', async () => {
+    await openMobileTab();
+    await pairDevice('Custom Cancel Device');
+
+    const deviceRow = page.locator('li', { hasText: 'Custom Cancel Device' });
+    await deviceRow.getByTestId('mobile-device-access-custom').click();
+    const dialog = page.getByTestId('edit-phone-dialog');
+    await expect(dialog).toBeVisible();
+    // Every switch is still on (a Full phone), yet Custom is lit: the owner
+    // asked for Custom and has not moved anything yet.
+    await expect(dialog.getByTestId('edit-phone-access-custom')).toHaveAttribute('data-selected', 'true');
+    await expect(dialog.getByTestId('edit-phone-count-view')).toHaveText('5/5');
+    await expect(dialog.getByTestId('edit-phone-count-control')).toHaveText('9/9');
+
+    await dialog.getByTestId('edit-phone-cancel').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(deviceRow).toHaveAttribute('data-access-level', 'full');
+    await expect(deviceRow.getByTestId('mobile-device-access-full')).toHaveAttribute('data-selected', 'true');
+
+    await revokeDevice('Custom Cancel Device');
+    await closeSettings();
+  });
+
+  test('a section switch sets its rows, an exact preset lights that preset, and a mix saves as Custom', async () => {
+    await openMobileTab();
+    await pairDevice('Custom Save Device');
+
+    const deviceRow = page.locator('li', { hasText: 'Custom Save Device' });
+    await deviceRow.getByTestId('mobile-device-access-custom').click();
+    const dialog = page.getByTestId('edit-phone-dialog');
+
+    // Control off turns every Control row off, which is exactly View only.
+    await dialog.getByTestId('edit-phone-section-toggle-control').click();
+    await expect(dialog.getByTestId('edit-phone-count-control')).toHaveText('0/9');
+    await expect(dialog.getByTestId('edit-phone-permission-send-user-message')).toHaveAttribute('aria-checked', 'false');
+    await expect(dialog.getByTestId('edit-phone-access-view')).toHaveAttribute('data-selected', 'true');
+    await expect(dialog.getByTestId('edit-phone-section-toggle-view')).toHaveAttribute('aria-checked', 'true');
+
+    // One View row off is no preset any more.
+    await dialog.getByTestId('edit-phone-permission-read-diff').click();
+    await expect(dialog.getByTestId('edit-phone-count-view')).toHaveText('4/5');
+    await expect(dialog.getByTestId('edit-phone-section-toggle-view')).toHaveAttribute('aria-checked', 'false');
+    await expect(dialog.getByTestId('edit-phone-access-custom')).toHaveAttribute('data-selected', 'true');
+
+    await dialog.getByTestId('edit-phone-save').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(deviceRow).toHaveAttribute('data-access-level', 'custom');
+    await expect(deviceRow.getByTestId('mobile-device-permission-count')).toHaveText('4/14');
+
+    await revokeDevice('Custom Save Device');
+    await closeSettings();
+  });
+
+  test('a phone the dev rig added shows the Dev badge, and a paired one does not', async () => {
+    await page.evaluate(() => {
+      const now = new Date().toISOString();
+      const fullGrant = [
+        'read-stream', 'read-board', 'read-diff', 'send-user-message', 'move-task',
+        'answer-permission-prompt', 'interactive-terminal', 'board-tool-read',
+        'board-tool-write', 'register-push', 'start-session', 'pause-session',
+        'command-terminal', 'upload-attachment',
+      ] as MobilePairedDevice['capabilities'];
+      (window as unknown as { __mockMobileDevices: MobilePairedDevice[] }).__mockMobileDevices = [
+        { deviceId: 'a'.repeat(64), displayName: 'Dev phone', capabilities: fullGrant, accessLevel: 'full', addedByDevRig: true, pairedAt: now, connectionState: 'connected', connectionStateSince: null },
+        { deviceId: 'b'.repeat(64), displayName: 'Pixel 9', capabilities: fullGrant, accessLevel: 'full', addedByDevRig: false, pairedAt: now, connectionState: 'offline', connectionStateSince: null },
+      ];
+    });
+    await openMobileTab();
+
+    await expect(page.locator('li', { hasText: 'Dev phone' }).getByTestId('mobile-device-dev-badge')).toBeVisible();
+    await expect(page.locator('li', { hasText: 'Pixel 9' }).getByTestId('mobile-device-dev-badge')).toHaveCount(0);
+
     await closeSettings();
   });
 

@@ -27,6 +27,8 @@ import {
   type CapabilityVerb,
 } from '@kangentic/protocol';
 import type { BridgeIdentity } from '../../../src/main/mobile-bridge/identity';
+import type { MobileAccessLevel } from '../../../src/shared/types';
+import { MOBILE_VIEW_VERBS } from '../../../src/shared/mobile-permission-levels';
 
 // The async safeStorage API the auth helpers use. Turning it off puts the
 // service in the "secure storage unavailable" state.
@@ -148,7 +150,7 @@ const { PushNotifier } = await import('../../../src/main/mobile-bridge/push/push
  */
 async function seedServiceWithOnePairedDevice(
   service: InstanceType<typeof MobileBridgeService>,
-  overrides: { deviceId?: string; displayName?: string; capabilities?: CapabilityVerb[] } = {},
+  overrides: { deviceId?: string; displayName?: string; capabilities?: CapabilityVerb[]; accessLevel?: MobileAccessLevel } = {},
 ): Promise<{ identity: BridgeIdentity; identityJson: string; deviceId: string }> {
   await service.startPairing();
   service.cancelPairing();
@@ -167,6 +169,7 @@ async function seedServiceWithOnePairedDevice(
     staticPublicKey: generateX25519KeyPair().publicKey,
     displayName: overrides.displayName ?? 'Seeded Phone',
     capabilities: overrides.capabilities ?? [...CAPABILITY_VERBS],
+    accessLevel: overrides.accessLevel,
     expiresAt: null,
   });
   const rosterWriteCall = writeFileSyncSpy.mock.calls.find(([filePath]) => (filePath as string).includes('mobile-bridge-roster.json'));
@@ -473,7 +476,7 @@ function attachMinimalContext(service: InstanceType<typeof MobileBridgeService>)
   service.attachContext({ sessionManager: Object.assign(new EventEmitter(), { setMobileTerminalProbe: vi.fn() }), boardEvents: { emitBoardChanged: vi.fn(), onBoardChanged: vi.fn(() => () => {}) } } as never);
 }
 
-describe('MobileBridgeService.attachContext() migrates pre-existing devices to the full capability grant', () => {
+describe('MobileBridgeService.attachContext() grants new verbs by each phone\'s level', () => {
   it('upgrades a device paired under the old read-only default, before the first reconcile() opens any session', async () => {
     const previousRunService = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
 
@@ -546,14 +549,97 @@ describe('MobileBridgeService.attachContext() migrates pre-existing devices to t
     // passes vacuously with nothing to migrate.
     expect(service.listDevices().map((device) => device.deviceId)).toEqual(['already-full-grant-device']);
 
-    // No roster write at all means migrateDevicesToFullCapabilityGrant()
-    // correctly skipped this device instead of re-signing an entry that was
-    // already fully granted.
+    // No roster write at all means grantNewVerbsByLevel() correctly skipped
+    // this device instead of re-signing an entry that was already fully granted.
     const rosterWriteCalls = writeFileSyncSpy.mock.calls.filter(([filePath]) => (filePath as string).includes('mobile-bridge-roster.json'));
     expect(rosterWriteCalls).toHaveLength(0);
 
     service.dispose();
     previousRunService.dispose();
+  });
+
+  // The bug #1312 fixes: the launch grant used to give every phone all
+  // fourteen verbs again, so a narrowed phone never stayed narrowed.
+  it('leaves a View only phone at View only across a relaunch', async () => {
+    const previousRunService = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
+    await seedServiceWithOnePairedDevice(previousRunService, {
+      deviceId: 'view-only-device',
+      capabilities: [...MOBILE_VIEW_VERBS],
+      accessLevel: 'view',
+    });
+
+    writeFileSyncSpy.mockClear();
+    const service = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
+    attachMinimalContext(service);
+    await service.whenStorageReady();
+
+    const devices = service.listDevices();
+    expect(devices.map((device) => device.deviceId)).toEqual(['view-only-device']);
+    expect(devices[0].accessLevel).toBe('view');
+    expect(devices[0].capabilities).toEqual(MOBILE_VIEW_VERBS);
+    expect(writeFileSyncSpy.mock.calls.filter(([filePath]) => (filePath as string).includes('mobile-bridge-roster.json'))).toHaveLength(0);
+
+    service.dispose();
+    previousRunService.dispose();
+  });
+
+  it('gives a Custom phone nothing it did not have', async () => {
+    const previousRunService = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
+    await seedServiceWithOnePairedDevice(previousRunService, {
+      deviceId: 'custom-device',
+      capabilities: ['read-board', 'move-task'],
+      accessLevel: 'custom',
+    });
+
+    writeFileSyncSpy.mockClear();
+    const service = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
+    attachMinimalContext(service);
+    await service.whenStorageReady();
+
+    const devices = service.listDevices();
+    expect(devices[0].accessLevel).toBe('custom');
+    expect(devices[0].capabilities).toEqual(['read-board', 'move-task']);
+    expect(writeFileSyncSpy.mock.calls.filter(([filePath]) => (filePath as string).includes('mobile-bridge-roster.json'))).toHaveLength(0);
+
+    service.dispose();
+    previousRunService.dispose();
+  });
+});
+
+describe('MobileBridgeService.setDeviceCapabilities() stores the level and drops what the phone lost', () => {
+  const pushRegistration = {
+    expoPushToken: 'ExponentPushToken[abc]',
+    pushKeyHex: 'ab'.repeat(32),
+    platform: 'android' as const,
+    registeredAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  it('derives View only from an exact View set, and keeps the push registration it still allows', async () => {
+    const service = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
+    const { identityJson, deviceId } = await seedServiceWithOnePairedDevice(service);
+    service.pushRegistrations.upsert(deviceId, pushRegistration);
+
+    service.setDeviceCapabilities(deviceId, [...MOBILE_VIEW_VERBS]);
+    rewireReadsToLatestRosterWrite(identityJson);
+
+    expect(service.listDevices()[0].accessLevel).toBe('view');
+    expect(service.pushRegistrations.list()).toHaveLength(1);
+    service.dispose();
+  });
+
+  it('removes the push registration of a phone that loses Notifications, even with no session open', async () => {
+    // The push notifier never checks the grant, so a registration left behind
+    // would keep pushing to a phone that was told it may not get pushes.
+    const service = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
+    const { identityJson, deviceId } = await seedServiceWithOnePairedDevice(service);
+    service.pushRegistrations.upsert(deviceId, pushRegistration);
+
+    service.setDeviceCapabilities(deviceId, ['read-board', 'read-stream']);
+    rewireReadsToLatestRosterWrite(identityJson);
+
+    expect(service.listDevices()[0].accessLevel).toBe('custom');
+    expect(service.pushRegistrations.list()).toEqual([]);
+    service.dispose();
   });
 });
 

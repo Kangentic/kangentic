@@ -32,6 +32,10 @@ msgstr "Logowanie do {agentName}"
 msgid "{agentName} uses this variable, set where Kangentic started, ahead of any account here."
 msgstr "{agentName} używa tej zmiennej, ustawionej tam, gdzie uruchomiono Kangentic, przed wszystkimi kontami tutaj."
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "{allowedCount} of {totalCount} permissions allowed"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 #, fuzzy
 msgid "{blurb}. Opens the docs page."
@@ -305,6 +309,10 @@ msgstr "Przełączanie kont"
 msgid "Accounts"
 msgstr "Konta"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Act on agents, tasks and this computer"
+msgstr ""
+
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgctxt "the account new sessions start on"
@@ -330,6 +338,10 @@ msgstr "Dodaj hosta"
 #, fuzzy
 msgid "Add shortcut"
 msgstr "Dodaj skrót"
+
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Added by the mobile dev rig from a dev build."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -391,6 +403,10 @@ msgstr "Domyślny agenta"
 msgid "Agent idle"
 msgstr "Agent bezczynny"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Agent output"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Agent session starts, exit codes, and duration"
@@ -401,6 +417,10 @@ msgstr "Uruchomienia sesji agentów, kody wyjścia i czas trwania"
 msgctxt "close on outside click"
 msgid "All"
 msgstr "Wszystkie"
+
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+msgid "All {groupName} permissions"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -416,6 +436,10 @@ msgstr "Zezwalaj na interakcję"
 #, fuzzy
 msgid "Allow navigation"
 msgstr "Zezwalaj na nawigację"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Allow or deny what an agent asks to run"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -554,6 +578,10 @@ msgstr "Artefakty"
 msgid "Ask us anything about what Kangentic collects."
 msgstr "Zapytaj nas o wszystko, co zbiera Kangentic."
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Attach a photo or file to a task or agent"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Authentication"
@@ -678,6 +706,10 @@ msgstr "Tablica"
 msgid "Board layout"
 msgstr "Układ tablicy"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Boards"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgctxt "shortcut display"
@@ -760,6 +792,7 @@ msgid "Change foreground"
 msgstr "Zmień pierwszy plan"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Changes"
 msgstr "Zmiany"
@@ -795,6 +828,10 @@ msgstr "Wybierz model"
 #, fuzzy
 msgid "Choose an agent"
 msgstr "Wybierz agenta"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Choose each permission"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -950,6 +987,11 @@ msgctxt "noun"
 msgid "Command"
 msgstr "Polecenie"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
+msgid "Command Terminals"
+msgstr "Terminale poleceń"
+
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
 msgid "Commits"
@@ -1010,6 +1052,11 @@ msgstr "Okno kontekstu"
 #, fuzzy
 msgid "Continue"
 msgstr "Kontynuuj"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgctxt "phone permission group"
+msgid "Control"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
@@ -1087,6 +1134,10 @@ msgstr "Nie można rozpocząć parowania."
 msgid "Couldn't add account"
 msgstr "Nie udało się dodać konta"
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Couldn't change permissions"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
 msgid "Couldn't clear browser data"
@@ -1106,6 +1157,10 @@ msgstr "Nie udało się uruchomić ponownie"
 #, fuzzy
 msgid "Couldn't save base branch"
 msgstr "Nie udało się zapisać gałęzi bazowej"
+
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+msgid "Couldn't save phone"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
@@ -1136,6 +1191,10 @@ msgstr "Raporty awarii i błędów trafiają do Sentry, aby można było diagnoz
 #, fuzzy
 msgid "Crash reports"
 msgstr "Raporty awarii"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Create, edit and delete tasks; pause workflows"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1168,6 +1227,11 @@ msgstr "Niestandardowy"
 msgctxt "hotkey state"
 msgid "Custom"
 msgstr "Niestandardowy"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgctxt "phone permissions"
+msgid "Custom"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1286,6 +1350,10 @@ msgstr "Wykryto"
 msgid "Detected shell name"
 msgstr "Wykryta nazwa powłoki"
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Dev"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Dev inspection bridge"
@@ -1382,6 +1450,15 @@ msgctxt "host row action"
 msgid "Edit"
 msgstr "Edytuj"
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Edit name and permissions"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Edit phone"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Editors"
@@ -1428,6 +1505,10 @@ msgstr "Każda awaria zapisuje rekord ze stosem zmapowanym na źródła w .kange
 #, fuzzy
 msgid "Every hotkey is at its default"
 msgstr "Wszystkie skróty mają ustawienia domyślne"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Everything, including what later updates add"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1481,6 +1562,10 @@ msgstr "Ścieżki plików, nazwy projektów lub kod"
 #, fuzzy
 msgid "File sort"
 msgstr "Sortowanie plików"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "File uploads"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
@@ -1594,11 +1679,19 @@ msgstr "Pierwszy plan"
 msgid "Forwards encrypted traffic and never holds your keys."
 msgstr "Przekazuje zaszyfrowany ruch i nigdy nie przechowuje kluczy."
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Full control"
+msgstr ""
+
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
 msgid "General"
 msgstr "Ogólne"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Get a push when an agent needs you"
+msgstr ""
 
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
@@ -2167,6 +2260,10 @@ msgctxt "shortcut display"
 msgid "Menu"
 msgstr "Menu"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Messages"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Minutes idle"
@@ -2212,6 +2309,10 @@ msgstr "Model dla nowych sesji, gdy nie ustawiono nadpisania dla kolumny ani zad
 msgid "More agents"
 msgstr "Więcej agentów"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Move a task to another column"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/GeneralTab.tsx
 #, fuzzy
 msgid "Move..."
@@ -2221,6 +2322,10 @@ msgstr "Przenieś..."
 #, fuzzy
 msgid "Moving between task windows and arranging them."
 msgstr "Przełączanie między oknami zadań i ich rozmieszczanie."
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Moving tasks"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2232,6 +2337,7 @@ msgstr "Wycisz powiadomienia"
 msgid "My SSH config"
 msgstr "Moja konfiguracja SSH"
 
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Name"
@@ -2400,6 +2506,7 @@ msgid "Nothing committed yet"
 msgstr "Brak jeszcze commitów"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Notifications"
 msgstr "Powiadomienia"
@@ -2545,12 +2652,17 @@ msgstr "Ścieżka na serwerze dla zadań tego projektu. Pozostaw puste, aby uży
 msgid "Path to the private key"
 msgstr "Ścieżka do klucza prywatnego"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Pause a task's agent, keeping its conversation"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Pause an agent waiting on you this long, unless its task is open."
 msgstr "Wstrzymuj agenta, który tyle czasu czeka na Ciebie, chyba że jego zadanie jest otwarte."
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
 msgid "Pausing agents"
@@ -2561,7 +2673,13 @@ msgstr "Wstrzymywanie agentów"
 msgid "Performance"
 msgstr "Wydajność"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Permission prompts"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
 msgid "Permissions"
 msgstr "Uprawnienia"
@@ -2759,6 +2877,10 @@ msgstr "Osiągalny"
 msgid "Reachable, {relayLatencyMs} ms"
 msgstr "Osiągalny, {relayLatencyMs} ms"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Read a task's diff"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Reading usage"
@@ -2934,11 +3056,6 @@ msgstr "Usunięcie „{removeName}” spowoduje zapomnienie połączenia; nic ni
 msgid "Removing \"{removeName}\" hides its projects and suspends their agents until it is added again, and nothing is deleted."
 msgstr "Usunięcie „{removeName}” ukryje jego projekty i wstrzyma ich agentów do czasu ponownego dodania; nic nie zostanie usunięte."
 
-#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
-#, fuzzy
-msgid "Rename"
-msgstr "Zmień nazwę"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Render a narrow diff pane inline (unified) even when Side by side is selected, instead of squeezing two columns."
@@ -3068,16 +3185,12 @@ msgstr "Działa lokalnie, chyba że wybierzesz dopracowanie w chmurze."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Uruchamia jedną krótką turę, aby sprawdzić, czy {agentName} ponownie przyjmie to konto"
 
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Save"
 msgstr "Zapisz"
-
-#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
-#, fuzzy
-msgid "Save name"
-msgstr "Zapisz nazwę"
 
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
@@ -3099,6 +3212,10 @@ msgstr "Zeskanuj ten kod aplikacją Kangentic na telefonie."
 msgid "Scope"
 msgstr "Zakres"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Search and read tasks, workflows and stats"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
 msgid "Search model downloaded"
@@ -3119,10 +3236,18 @@ msgstr "Szukaj ustawień..."
 msgid "Secure storage is unavailable on this system, so a device identity cannot be created."
 msgstr "Bezpieczny magazyn jest niedostępny w tym systemie, więc nie można utworzyć tożsamości urządzenia."
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "See columns, tasks and the backlog"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/LanguageTab.tsx
 #, fuzzy
 msgid "Select display language"
 msgstr "Wybierz język interfejsu"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Send an agent a message"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3381,6 +3506,18 @@ msgstr "Nie znaleziono ssh"
 msgid "Stall profiler"
 msgstr "Profiler zablokowań"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Start and stop a project's Command Terminal"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Start or resume a task's agent"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Starting agents"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/ChangesTab.tsx
 #, fuzzy
 msgctxt "sort files by"
@@ -3475,6 +3612,14 @@ msgstr "Liczba utworzonych zadań i projektów"
 msgid "Task detail"
 msgstr "Szczegóły zadania"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Task details"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Task edits"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Task summaries"
@@ -3513,6 +3658,10 @@ msgstr "Terminal"
 #, fuzzy
 msgid "Terminal cursor appearance"
 msgstr "Wygląd kursora terminala"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Terminal input"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3850,6 +3999,10 @@ msgstr "Włącz Toast lub Pulpit, aby słyszeć dźwięk"
 msgid "Type"
 msgstr "Typ"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Type keys into an agent's terminal"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgctxt "cursor style"
@@ -3947,6 +4100,15 @@ msgstr "Wyszukiwanie wektorowe jest niedostępne na tej platformie - wyświetlan
 msgid "Version"
 msgstr "Wersja"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgctxt "phone permission group"
+msgid "View"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "View only"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Voice dictation"
@@ -3956,6 +4118,18 @@ msgstr "Dyktowanie głosowe"
 #, fuzzy
 msgid "Waiting for your phone…"
 msgstr "Oczekiwanie na telefon…"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Watch a task's conversation and terminal live"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Watch agents and get notifications, nothing more"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Watch agents, boards and changes"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

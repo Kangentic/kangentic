@@ -9,7 +9,7 @@
  * static public key + relay URL); the mobile repo's dev rig reads it,
  * writes `mobile-dev-pairing/phone.json` (the rig's persistent dev phone
  * public key), and this module adopts that key straight into the signed
- * device roster with every capability granted. The rig then hands the
+ * device roster at Full control, as "Dev phone" with the dev-rig mark. The rig then hands the
  * matching phone SECRET key to the app through a dev-only env var, and
  * the ongoing session connects with no in-app pairing.
  *
@@ -29,12 +29,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { bytesToHex, CAPABILITY_VERBS, hexToBytes } from '@kangentic/protocol';
 import type { BridgeIdentity } from './identity';
-import { addOrReplaceDevice, loadRoster } from './roster-store';
+import { addOrReplaceDevice, loadRoster, markDevRigDevice } from './roster-store';
 import { safeWriteJson } from '../safe-write';
 
 const DESKTOP_FILE = 'desktop.json';
 const PHONE_FILE = 'phone.json';
-const DEV_DEVICE_DISPLAY_NAME = 'Dev Quick Pair';
+const DEV_DEVICE_DISPLAY_NAME = 'Dev phone';
+/** The name the rig gave its phone before "Dev phone". An entry still carrying it is renamed; any other name is the owner's own. */
+const LEGACY_DEV_DEVICE_DISPLAY_NAME = 'Dev Quick Pair';
 
 export interface DevQuickPairDeps {
   /** ensureIdentity - creating the identity here is fine: enabling the dev quick pair is as deliberate as clicking "Pair a device". */
@@ -126,29 +128,39 @@ export class DevQuickPair {
     return null;
   }
 
-  /** Adds the rig's dev phone to the roster with every verb granted - deviceId is the phone key hex, same convention as SAS pairing. */
+  /**
+   * Adds the rig's dev phone to the roster at Full control, marked as the
+   * rig's (the Dev badge) - deviceId is the phone key hex, same convention as
+   * SAS pairing. A phone already in the roster keeps its permissions, level
+   * and name: the owner may have narrowed or renamed it, and a rig run must
+   * not undo that. An entry from before the mark existed gets the mark, and
+   * the rig's old default name becomes "Dev phone".
+   */
   private adoptPhoneFile(): void {
     const phone = this.readPhoneFile();
     if (!phone || phone.phonePublicKey === this.lastAdoptedKeyHex) return;
 
     const identity = this.deps.getIdentity();
-    const alreadyCurrent = loadRoster(identity).devices.some(
-      (device) =>
-        device.deviceId === phone.phonePublicKey &&
-        device.capabilities.length === CAPABILITY_VERBS.length &&
-        device.displayName === DEV_DEVICE_DISPLAY_NAME,
-    );
+    const existing = loadRoster(identity).devices.find((device) => device.deviceId === phone.phonePublicKey);
     this.lastAdoptedKeyHex = phone.phonePublicKey;
-    if (alreadyCurrent) return;
+    if (existing) {
+      if (existing.addedByDevRig) return;
+      const displayName = existing.displayName === LEGACY_DEV_DEVICE_DISPLAY_NAME ? DEV_DEVICE_DISPLAY_NAME : existing.displayName;
+      markDevRigDevice(identity, existing.deviceId, displayName);
+      this.deps.onRosterChanged();
+      return;
+    }
 
     addOrReplaceDevice(identity, {
       deviceId: phone.phonePublicKey,
       staticPublicKey: hexToBytes(phone.phonePublicKey),
       displayName: DEV_DEVICE_DISPLAY_NAME,
       capabilities: [...CAPABILITY_VERBS],
+      accessLevel: 'full',
+      addedByDevRig: true,
       expiresAt: null,
     });
-    console.log(`[mobile-bridge/dev-quick-pair] adopted dev phone ${phone.phonePublicKey.slice(0, 12)}... with all capabilities`);
+    console.log(`[mobile-bridge/dev-quick-pair] adopted dev phone ${phone.phonePublicKey.slice(0, 12)}... at Full control`);
     this.deps.onRosterChanged();
   }
 

@@ -81,6 +81,8 @@ function makeDevice(overrides: Partial<MobilePairedDevice> = {}): MobilePairedDe
     deviceId: 'device-1',
     displayName: 'Test Phone',
     capabilities: ['read-board'],
+    accessLevel: 'custom',
+    addedByDevRig: false,
     pairedAt: '2026-01-01T00:00:00.000Z',
     connectionState: 'idle',
     ...overrides,

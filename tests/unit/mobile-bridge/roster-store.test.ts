@@ -224,7 +224,7 @@ describe('setDeviceCapabilities', () => {
     existsSyncSpy.mockReturnValue(false);
     const identity = testIdentity();
 
-    expect(() => setDeviceCapabilities(identity, 'unknown-device', ['read-board'])).toThrow(/No such paired device/);
+    expect(() => setDeviceCapabilities(identity, 'unknown-device', ['read-board'], 'custom')).toThrow(/No such paired device/);
   });
 
   it('re-signs and changes capabilities for a known device, invalidating the old signature, without restamping pairedAt', () => {
@@ -240,7 +240,7 @@ describe('setDeviceCapabilities', () => {
     readFileSyncSpy.mockReturnValue(firstPersistedJson);
     writeFileSyncSpy.mockClear();
 
-    setDeviceCapabilities(identity, 'device-1', ['read-stream', 'read-board', 'read-diff']);
+    setDeviceCapabilities(identity, 'device-1', ['read-stream', 'read-board', 'read-diff'], 'custom');
 
     const secondPersistedJson = writeFileSyncSpy.mock.calls[0][1] as string;
     const secondPersisted = JSON.parse(secondPersistedJson) as {
@@ -267,6 +267,81 @@ describe('setDeviceCapabilities', () => {
       signature: hexToBytes(oldSignatureHex),
     };
     expect(verifyRosterEntry(identity.masterSigningKeyPair.publicKey, tamperedBackToOldSignature)).toBe(false);
+  });
+});
+
+describe('access level beside the roster entry', () => {
+  function persistAndReload(identity: BridgeIdentity, mutate?: (stored: { devices: Array<Record<string, unknown>> }) => void) {
+    const persistedJson = writeFileSyncSpy.mock.calls[writeFileSyncSpy.mock.calls.length - 1][1] as string;
+    const stored = JSON.parse(persistedJson) as { devices: Array<Record<string, unknown>> };
+    mutate?.(stored);
+    existsSyncSpy.mockReturnValue(true);
+    readFileSyncSpy.mockReturnValue(JSON.stringify(stored));
+    return loadRoster(identity);
+  }
+
+  it('round-trips the level and the dev-rig mark, and the entry still verifies under the unchanged protocol check', () => {
+    existsSyncSpy.mockReturnValue(false);
+    const identity = testIdentity();
+    addOrReplaceDevice(identity, {
+      ...fakeDeviceInput({ capabilities: ['read-stream', 'read-board', 'read-diff', 'board-tool-read', 'register-push'] }),
+      accessLevel: 'view',
+      addedByDevRig: true,
+    });
+
+    const reloaded = persistAndReload(identity);
+
+    expect(reloaded.devices).toHaveLength(1);
+    expect(reloaded.devices[0].accessLevel).toBe('view');
+    expect(reloaded.devices[0].addedByDevRig).toBe(true);
+    // verifyRosterEntry is what an older build runs on this shared file: the
+    // access fields must not break it, or that build drops the phone.
+    expect(verifyRosterEntry(identity.masterSigningKeyPair.publicKey, reloaded.devices[0])).toBe(true);
+  });
+
+  it('reads a level changed in the file as Custom, so a tampered level never widens at launch', () => {
+    existsSyncSpy.mockReturnValue(false);
+    const identity = testIdentity();
+    addOrReplaceDevice(identity, { ...fakeDeviceInput(), accessLevel: 'view' });
+
+    const reloaded = persistAndReload(identity, (stored) => {
+      stored.devices[0].accessLevel = 'full';
+    });
+
+    expect(reloaded.devices).toHaveLength(1);
+    expect(reloaded.devices[0].accessLevel).toBe('custom');
+  });
+
+  it('reads an entry with no access fields as Full, as every phone was before levels', () => {
+    existsSyncSpy.mockReturnValue(false);
+    const identity = testIdentity();
+    addOrReplaceDevice(identity, fakeDeviceInput());
+
+    const reloaded = persistAndReload(identity, (stored) => {
+      delete stored.devices[0].accessLevel;
+      delete stored.devices[0].addedBy;
+      delete stored.devices[0].accessSignatureHex;
+    });
+
+    expect(reloaded.devices[0].accessLevel).toBe('full');
+    expect(reloaded.devices[0].addedByDevRig).toBe(false);
+  });
+
+  it('keeps the level and the mark across a rename', () => {
+    existsSyncSpy.mockReturnValue(false);
+    const identity = testIdentity();
+    addOrReplaceDevice(identity, { ...fakeDeviceInput({ deviceId: 'device-1' }), accessLevel: 'custom', addedByDevRig: true });
+    const firstPersistedJson = writeFileSyncSpy.mock.calls[0][1] as string;
+    existsSyncSpy.mockReturnValue(true);
+    readFileSyncSpy.mockReturnValue(firstPersistedJson);
+    writeFileSyncSpy.mockClear();
+
+    setDeviceDisplayName(identity, 'device-1', 'Renamed');
+    const reloaded = persistAndReload(identity);
+
+    expect(reloaded.devices[0].displayName).toBe('Renamed');
+    expect(reloaded.devices[0].accessLevel).toBe('custom');
+    expect(reloaded.devices[0].addedByDevRig).toBe(true);
   });
 });
 
@@ -338,7 +413,7 @@ describe('roster round-trip after the pairing-overhaul mutations (silent-drop re
     readFileSyncSpy.mockReturnValue(latestJson);
     writeFileSyncSpy.mockClear();
 
-    setDeviceCapabilities(identity, 'device-upgraded', ['read-stream', 'read-board', 'read-diff', 'board-tool-read', 'register-push']);
+    setDeviceCapabilities(identity, 'device-upgraded', ['read-stream', 'read-board', 'read-diff', 'board-tool-read', 'register-push'], 'view');
     latestJson = writeFileSyncSpy.mock.calls[0][1] as string;
 
     readFileSyncSpy.mockReturnValue(latestJson);

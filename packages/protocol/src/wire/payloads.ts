@@ -13,7 +13,7 @@
  * know the desktop app's internal types. Only the fixed envelope fields
  * (ids, actions, booleans) are concretely typed and runtime-validated here.
  */
-import type { CapabilityVerb } from '../capabilities/verbs';
+import { isCapabilityVerb, type CapabilityVerb } from '../capabilities/verbs';
 import type { JsonValue } from './messages';
 import { isJsonValue, isRecord } from './json-value';
 import { base64UrlDecode } from './base64url';
@@ -475,6 +475,15 @@ export interface ReadBoardSnapshotResponsePayload {
    */
   attachmentsOffered?: boolean;
   /**
+   * Every verb this device holds right now (protocol 0.33.0). The desktop's
+   * owner can narrow a phone to View only or a Custom set, so the phone hides
+   * each control whose verb is missing instead of offering a tap the desktop
+   * refuses. A `grant-changed` board event says to re-read it. A verb this
+   * phone does not know is dropped on parse. Absent from an older desktop,
+   * which grants every verb: keep the `*Offered` flags as the guide there.
+   */
+  grantedCapabilities?: CapabilityVerb[];
+  /**
    * The project's priority scale, lowest first (protocol 0.28.0). A task's or
    * backlog item's `priority` is an index into it. The entry at index 0 draws
    * nothing on a card, whatever it is named: position decides, not the label.
@@ -649,6 +658,15 @@ export function parseReadBoardResponsePayload(payload: JsonValue): ReadBoardResp
   if (payload.attachmentsOffered !== undefined && typeof payload.attachmentsOffered !== 'boolean') {
     throw new Error('read-board response has a non-boolean "attachmentsOffered"');
   }
+  if (
+    payload.grantedCapabilities !== undefined &&
+    (!Array.isArray(payload.grantedCapabilities) || !payload.grantedCapabilities.every((verb) => typeof verb === 'string'))
+  ) {
+    throw new Error('read-board response has an invalid "grantedCapabilities"');
+  }
+  const grantedCapabilities = Array.isArray(payload.grantedCapabilities)
+    ? payload.grantedCapabilities.filter((verb): verb is CapabilityVerb => typeof verb === 'string' && isCapabilityVerb(verb))
+    : undefined;
   const priorities = payload.priorities !== undefined ? parsePriorityScale(payload.priorities) : undefined;
   return {
     projectId: payload.projectId,
@@ -675,6 +693,7 @@ export function parseReadBoardResponsePayload(payload: JsonValue): ReadBoardResp
     ...(payload.earlierConversationsOffered !== undefined ? { earlierConversationsOffered: payload.earlierConversationsOffered } : {}),
     ...(payload.resumeOnOpenOffered !== undefined ? { resumeOnOpenOffered: payload.resumeOnOpenOffered } : {}),
     ...(payload.attachmentsOffered !== undefined ? { attachmentsOffered: payload.attachmentsOffered } : {}),
+    ...(grantedCapabilities !== undefined ? { grantedCapabilities } : {}),
     ...(priorities !== undefined ? { priorities } : {}),
   };
 }

@@ -66,10 +66,10 @@ Machine-global (like Config), not project-scoped - backs the Mobile Devices sett
 | `mobile:getStatus` | invoke | Report bridge status: enabled, secure-storage availability, identity fingerprint, relay URL, relay transport state, paired device count, pairing-in-progress |
 | `mobile:startPairing` | invoke | Mint a pairing token, connect the pairing relay slot, and return the QR payload URI. Supersedes a stale in-progress ceremony rather than throwing |
 | `mobile:cancelPairing` | invoke | Cancel an in-progress pairing ceremony |
-| `mobile:listDevices` | invoke | List paired devices (id, display name, capabilities, paired-at, live connection state and the time it last changed) |
+| `mobile:listDevices` | invoke | List paired devices (id, display name, capabilities, permission level, whether the dev rig added it, paired-at, live connection state and the time it last changed) |
 | `mobile:revokeDevice` | invoke | Revoke a paired device: drop it from the signed roster and tear down its session |
 | `mobile:renameDevice` | invoke | Rename a paired device (re-signs the roster entry, preserves paired-at) |
-| `mobile:setDeviceCapabilities` | invoke | Update a paired device's granted capability verbs (re-signs the roster entry); no longer surfaced as settings-tab UI, kept as the enforcement/future-preset seam |
+| `mobile:setDeviceCapabilities` | invoke | Set a paired device's granted capability verbs from its tile or the Edit phone dialog. Main derives the level (View only, Full control or Custom) from the set, re-signs the roster entry, closes the feeds a connected phone lost and tells it with a `grant-changed` board event |
 | `mobile:testRelay` | invoke | Reachability probe for a candidate relay URL ("Test connection"); validates server-side and never throws |
 | `mobile:pairingSas` | on | Event: the SAS digits to display for the current pairing ceremony (no emoji) |
 | `mobile:pairingConfirmed` | on | Event: the phone's sealed confirm frame opened and the device was auto-enrolled, with its deviceId and phone-supplied display name |
