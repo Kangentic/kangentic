@@ -1522,8 +1522,44 @@ test.describe('Mobile Devices settings tab', () => {
     await expect(deviceRow).toHaveAttribute('data-access-level', 'custom');
     await expect(deviceRow.getByTestId('mobile-device-permission-count')).toHaveText('4/14');
 
+    // Custom on a phone that is already Custom still opens the dialog, on its saved switches.
+    await deviceRow.getByTestId('mobile-device-access-custom').click();
+    await expect(dialog.getByTestId('edit-phone-count-view')).toHaveText('4/5');
+    await dialog.getByTestId('edit-phone-cancel').click();
+    await expect(dialog).toHaveCount(0);
+
     await revokeDevice('Custom Save Device');
     await closeSettings();
+  });
+
+  test('at the 964x600 window floor, Edit phone scrolls its switches and keeps Save on screen', async () => {
+    const originalViewport = page.viewportSize();
+    await page.setViewportSize({ width: 964, height: 600 });
+    try {
+      await openMobileTab();
+      await pairDevice('Floor Target Device');
+
+      await page.locator('li', { hasText: 'Floor Target Device' }).getByTestId('mobile-device-edit').click();
+      const dialog = page.getByTestId('edit-phone-dialog');
+      await expect(dialog).toBeVisible();
+
+      const saveBox = await dialog.getByTestId('edit-phone-save').boundingBox();
+      expect(saveBox).not.toBeNull();
+      expect((saveBox?.y ?? 0) + (saveBox?.height ?? 0)).toBeLessThanOrEqual(600);
+      // The fourteen switches do not fit, so the body scrolls rather than pushing the footer off.
+      const bodyScrolls = await dialog.getByTestId('edit-phone-section-control').evaluate((section) => {
+        const body = section.parentElement;
+        return body !== null && body.scrollHeight > body.clientHeight;
+      });
+      expect(bodyScrolls).toBe(true);
+
+      await dialog.getByTestId('edit-phone-cancel').click();
+      await expect(dialog).toHaveCount(0);
+      await revokeDevice('Floor Target Device');
+      await closeSettings();
+    } finally {
+      if (originalViewport) await page.setViewportSize(originalViewport);
+    }
   });
 
   test('a phone the dev rig added shows the Dev badge, and a paired one does not', async () => {
