@@ -57,7 +57,7 @@ function fakeBrowser() {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('window', { electronAPI: {} });
+  vi.stubGlobal('window', { electronAPI: {}, location: { hash: '' } });
   stores.config.browser = { enabled: true };
   stores.sessionByTaskId.clear();
   stores.currentProject = { id: 'project-1' };
@@ -101,7 +101,7 @@ describe('openInTaskBrowser', () => {
     stores.sessionByTaskId.set(TASK, RUNNING);
     stores.openInstanceKeys = { [popOutInstanceKey('browser', { projectId: 'project-1', taskId: TASK })]: true };
     const navigatePopOut = vi.fn(() => Promise.resolve(true));
-    vi.stubGlobal('window', { electronAPI: { browser: { navigatePopOut } } });
+    vi.stubGlobal('window', { electronAPI: { browser: { navigatePopOut } }, location: { hash: '' } });
     const openExternal = vi.fn();
 
     expect(openInTaskBrowser(TASK, FIRST_LINK, openExternal)).toBe(true);
@@ -116,7 +116,7 @@ describe('openInTaskBrowser', () => {
     stores.sessionByTaskId.set(TASK, { status: 'running', projectId: 'project-2' });
     stores.openInstanceKeys = { [popOutInstanceKey('browser', { projectId: 'project-2', taskId: TASK })]: true };
     const navigatePopOut = vi.fn(() => Promise.resolve(true));
-    vi.stubGlobal('window', { electronAPI: { browser: { navigatePopOut } } });
+    vi.stubGlobal('window', { electronAPI: { browser: { navigatePopOut } }, location: { hash: '' } });
 
     expect(openInTaskBrowser(TASK, FIRST_LINK, vi.fn())).toBe(true);
     await vi.runAllTimersAsync();
@@ -128,7 +128,7 @@ describe('openInTaskBrowser', () => {
   it('opens the default browser when the popped-out window is gone by the time main looks', async () => {
     stores.sessionByTaskId.set(TASK, RUNNING);
     stores.openInstanceKeys = { [popOutInstanceKey('browser', { projectId: 'project-1', taskId: TASK })]: true };
-    vi.stubGlobal('window', { electronAPI: { browser: { navigatePopOut: () => Promise.resolve(false) } } });
+    vi.stubGlobal('window', { electronAPI: { browser: { navigatePopOut: () => Promise.resolve(false) } }, location: { hash: '' } });
     const openExternal = vi.fn();
 
     expect(openInTaskBrowser(TASK, FIRST_LINK, openExternal)).toBe(true);
@@ -143,7 +143,7 @@ describe('openInTaskBrowser', () => {
     stores.sessionByTaskId.set(TASK, RUNNING);
     stores.openInstanceKeys = { [popOutInstanceKey('browser', { projectId: 'project-1', taskId: TASK })]: true };
     const failure = new Error('No handler registered');
-    vi.stubGlobal('window', { electronAPI: { browser: { navigatePopOut: () => Promise.reject(failure) } } });
+    vi.stubGlobal('window', { electronAPI: { browser: { navigatePopOut: () => Promise.reject(failure) } }, location: { hash: '' } });
     const openExternal = vi.fn();
 
     expect(openInTaskBrowser(TASK, FIRST_LINK, openExternal)).toBe(true);
