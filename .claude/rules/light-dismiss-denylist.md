@@ -58,10 +58,19 @@ The catch-all exclusion is the computed cursor: `pointer` means "this is an acti
 
 - `cursor-grab` / `cursor-col-resize` / `cursor-row-resize` / `cursor-move` and friends are not
   `pointer`, so the hook classifies them as dead space. Add `data-no-dismiss` to the element or an
-  ancestor. `cursor-grab` also OVERRIDES an inherited `cursor-pointer`, so a clickable row's
+  ancestor, unless it is a pan surface (below). `cursor-grab` also OVERRIDES an inherited `cursor-pointer`, so a clickable row's
   exemption does not reach its own drag handle.
 - `.xterm` is excluded by selector rather than by wrapper, because xterm's CSS sets `cursor: text` on
   `.xterm` and `default` on `.xterm-viewport` - neither candidate hit target is `pointer`.
+
+A PAN surface is the exception that takes no marker: its empty space is dead space, because a pan
+is a drag and a drag never dismisses. That holds only while the surface and the hook split a press
+at the same place. The Workflows canvas passes the hook's `CLICK_DRAG_THRESHOLD_PX` to React Flow
+(`paneDragThreshold`, `nodeDragThreshold`), and both call a press a drag once its pointer has been
+more than that far from its start in a straight line, so every press is a click that closes or a
+pan that does not. A pan surface whose library cannot take that threshold keeps `data-no-dismiss`.
+Its interactive children still need the cursor or a marker: a React Flow port shows a crosshair, so
+the Workflows card root carries `data-no-dismiss`.
 
 ### 3. Hover must not promise what the click will not do
 
@@ -94,7 +103,11 @@ to decide dismissal (that would make styling silently change behavior):
 - **Test (behavior):** `tests/ui/window-click-outside-close.spec.ts` covers the regions that dismiss,
   the exclusions that hold, and the fail-safe (open the settings panel, click its dead space, assert
   the window beneath survives). `tests/ui/window-light-dismiss-terminal-panel.spec.ts` exercises the
-  `.xterm` and pane-wrapper exclusions separately so neither masks the other.
+  `.xterm` and pane-wrapper exclusions separately so neither masks the other. The Workflows pan
+  surface lives in `tests/ui/workflows-canvas-gestures.spec.ts`, next to its seed: a clean canvas
+  click closes, a pan, a diagonal press past the threshold and a press that wanders out and back do
+  not, nor does a card or a port, nor anything with the policy off. The same spec repeats the clean
+  click in the detached Workflows window, the page's second host.
 - **Review:** `/code-review` flags a new overlay mounted inside the shell subtree and a new hover
   affordance on dismiss space.
 

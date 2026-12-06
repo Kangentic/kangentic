@@ -21,6 +21,7 @@ import type { WorkflowColumnEnd, WorkflowDetail } from '../../../shared/types';
 import { useConfigStore } from '../../stores/config-store';
 import { motionReduced } from '../../utils/motion-reduced';
 import { tipLabel } from '../../utils/tooltip';
+import { CLICK_DRAG_THRESHOLD_PX } from '../../window-manager/bridge/useClickOutsideToClose';
 import { Tooltip } from '../Tooltip';
 import { layoutWorkflow } from './workflow-layout';
 import { canBlock, canWait, findTask, linkRefusal, otherBoardDoneColor, taskLabel, waitingOf } from './workflow-graph';
@@ -69,8 +70,10 @@ const KEY_MOVE_SAVE_DELAY_MS = 400;
  * How far a press moves before it is a drag, on a card and on the empty canvas
  * alike. A press that moves less is a click, so every press is one or the
  * other. React Flow's own threshold is 1px, which a hand's click drifts past.
+ * It is light dismiss's own number, measured the same way, so a pan never
+ * closes a task window and a click on empty canvas does.
  */
-const DRAG_THRESHOLD = 3;
+const DRAG_THRESHOLD = CLICK_DRAG_THRESHOLD_PX;
 /**
  * How long Fit view's glide and Auto layout's slide take. index.css's
  * `[data-arranging]` transition uses the same 300ms.
@@ -457,12 +460,12 @@ export function WorkflowCanvas({
   }, [onSelectTask, selectedTaskKey, reactFlow, homeProjectId, workflowId, saveKeyMoves]);
 
   return (
-    // data-no-dismiss: the pane's grab cursor is an action, so a click on empty
-    // canvas must not close a task window (light-dismiss-denylist.md).
+    // No data-no-dismiss: a clean click on empty canvas closes task windows like
+    // empty board does, and a pan never does, because React Flow and light
+    // dismiss split a press at the same threshold (light-dismiss-denylist.md).
     <div
       // The container the canvas tools' width ladder reads.
       className="@container relative h-full w-full workflow-canvas"
-      data-no-dismiss
       // While a link is drawn the cards' full-size targets take the pointer
       // and the ports hide (index.css). One attribute here, so no card
       // re-renders at either end.

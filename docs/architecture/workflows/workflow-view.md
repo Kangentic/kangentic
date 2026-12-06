@@ -68,7 +68,14 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   windows live only while their workflow stays open: `closeAllWorkflowWindows` drops them on Back,
   on another workflow, on `close()` and on a detach, so the layer has no workspace persistence and
   never parks. A late open that lands after the page left its workflow mounts nothing. Open on
-  board closes the page and opens the task on its board; a detached page has none.
+  board closes the page and opens the task on its board; a detached page has none. Light dismiss
+  (`useClickOutsideToClose('workflows')`) reads empty canvas as dead space: the canvas wrapper
+  carries no `data-no-dismiss`, so a clean click on `.react-flow__pane` closes the windows per
+  `windowLightDismiss`, and the same click's `onPaneClick` clears the inspector's task. A pan never
+  closes one, because the canvas passes the hook's `CLICK_DRAG_THRESHOLD_PX` to React Flow as
+  `paneDragThreshold` and `nodeDragThreshold`, and both measure a press the same way (straight-line
+  travel, latched once crossed). The card root (`WorkflowTaskNode`) carries `data-no-dismiss`,
+  because its ports show a crosshair rather than a pointer cursor.
 - **The open header** (`WorkflowHeader`): Back to the list, the name with its chevron menu
   (Rename, Delete workflow, after which the page shows the list), the lifecycle button, the
   progress pill, Find a task (`workflow-find`, which narrows the canvas by title or number in place

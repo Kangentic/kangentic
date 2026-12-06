@@ -21,9 +21,18 @@ import { requestWindowClose } from '../store/window-close-registry';
 export type DismissScope = 'board' | 'monitor' | 'knowledge-graph' | 'workflows';
 
 /** Pointer travel (px) above which a press is a drag, not a click, so a text
- *  selection or board pan that releases on empty board never dismisses. Matches
- *  DRAG_ACTIVATION_PX in dnd/useWindowDrag. */
-const CLEAN_CLICK_MAX_PX = 4;
+ *  selection or a pan that releases on dead space never dismisses. A press is a
+ *  drag once its pointer has been more than this far from where it went down, in
+ *  a straight line, at any point: one that comes back is still a drag. That is
+ *  d3-zoom's `clickDistance` test, so a pan surface that hands this number to
+ *  React Flow (the Workflows canvas) splits every press the same way: a click
+ *  that closes or a pan that does not, never both. */
+export const CLICK_DRAG_THRESHOLD_PX = 4;
+
+/** True once a press has travelled past `CLICK_DRAG_THRESHOLD_PX` from its start. */
+function travelledPastClick(startX: number, startY: number, clientX: number, clientY: number): boolean {
+  return Math.hypot(clientX - startX, clientY - startY) > CLICK_DRAG_THRESHOLD_PX;
+}
 
 /** Controls and explicitly-excluded regions whose click must never light-dismiss.
  *  Real form controls (button/a/input/...) cover most actions. We deliberately OMIT
@@ -145,12 +154,20 @@ export function useClickOutsideToClose(scope: DismissScope): void {
       };
     };
 
+    // A press that travels past the threshold is a drag for good, even if it
+    // comes back before the release (a pan out and back).
+    const handlePointerMove = (event: PointerEvent) => {
+      const pending = pendingRef.current;
+      if (!pending || event.pointerId !== pending.pointerId) return;
+      if (travelledPastClick(pending.startX, pending.startY, event.clientX, event.clientY)) pendingRef.current = null;
+    };
+
     const handlePointerUp = (event: PointerEvent) => {
       const pending = pendingRef.current;
       pendingRef.current = null;
       if (!pending || event.pointerId !== pending.pointerId || pending.dismissableLayerWasOpen) return;
-      if (Math.abs(event.clientX - pending.startX) >= CLEAN_CLICK_MAX_PX) return;
-      if (Math.abs(event.clientY - pending.startY) >= CLEAN_CLICK_MAX_PX) return;
+      // The release itself, for a press that reached here with no move event between.
+      if (travelledPastClick(pending.startX, pending.startY, event.clientX, event.clientY)) return;
       if (!isDismissibleDeadArea(event.target, scope)) return;
 
       const { windows, focusedWindowId } = layerStore.getState();
@@ -164,10 +181,12 @@ export function useClickOutsideToClose(scope: DismissScope): void {
     const handlePointerCancel = () => { pendingRef.current = null; };
 
     document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('pointermove', handlePointerMove);
     document.addEventListener('pointerup', handlePointerUp);
     document.addEventListener('pointercancel', handlePointerCancel);
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('pointermove', handlePointerMove);
       document.removeEventListener('pointerup', handlePointerUp);
       document.removeEventListener('pointercancel', handlePointerCancel);
     };

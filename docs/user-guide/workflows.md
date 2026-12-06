@@ -36,11 +36,13 @@ at the bottom.
 **Task windows on the page.** Open task, or a double-click on a started card, opens the task's
 window over the canvas, whichever project's board it is on, and the open project stays as it was.
 These windows belong to the page: the board never shows them, and going back to the list, or
-leaving the page, closes them. A task is open in one place only, so opening it on the page closes
-its window on the board, and Open on board (in a card's menu and the inspector) leaves the page and
-opens it on its board. With the page in its own window, opening a workflow from a card, a toast or
-a task's Workflow panel raises that window on the workflow, and the page stays out of the main
-window.
+leaving the page, closes them. A click on empty canvas closes the page's task windows as your
+[Close on Outside Click](settings.md#behavior-settings) setting says, and clears the inspector's
+task in the same click. Dragging the canvas to pan it closes nothing. A task is open in one place
+only, so opening it on the page closes its window on the board, and Open on board (in a card's menu
+and the inspector) leaves the page and opens it on its board. With the page in its own window,
+opening a workflow from a card, a toast or a task's Workflow panel raises that window on the
+workflow, and the page stays out of the main window.
 
 **On the canvas.** Drag a card by its body to place it, and drag empty space or scroll to pan
 (Ctrl or Cmd with the wheel zooms). Fit view and Auto layout, which puts moved cards back in the
