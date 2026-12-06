@@ -56,11 +56,12 @@ import { mobileBridgeReporter } from '../mobile-bridge-report';
  * Liveness is NOT this class's job. A socket can read OPEN and carry nothing
  * indefinitely: a router restart leaves the desktop holding an ESTABLISHED
  * socket the relay reaped minutes ago, and the OS never reports it (measured
- * on 2026-09-18: four sockets sat that way for 31 minutes). Only the
- * application layer can tell, so BridgeSession's presence budget is the
- * verdict and `redialNow({ force })` is how it acts on it. What this class
- * does own is the one state nothing above it can see: a dial that never
- * opens, never errors, and never closes, which the dial watchdog bounds.
+ * on 2026-09-18: four sockets sat that way for 31 minutes). BridgeSession
+ * makes the verdict and `redialNow({ force })` is how it acts on it: its
+ * presence budget on a socket the phone answered on, and the relay's own
+ * pings (`relayPingAgeMs`, read here, judged there) on a parked one. What
+ * this class does own is the one state nothing above it can see: a dial that
+ * never opens, never errors, and never closes, which the dial watchdog bounds.
  */
 
 const INITIAL_BACKOFF_MS = 500;
@@ -79,10 +80,11 @@ const DIAL_TIMEOUT_MS = 30_000;
 
 /**
  * kangentic-relay's CLOSE_CODE.PARK_TIMEOUT: a connection that stayed unpaired
- * past the relay's park timeout (60 s on the hosted relay). For a roster
- * device whose phone is away this fires once a minute forever, so it is the
- * one close that logs at `log` level; every other code is a diagnostic edge
- * and logs at `warn`, which log-mirror.ts persists on every build.
+ * past the relay's park timeout (`PARK_TIMEOUT_MS` in kangentic-relay). For a
+ * roster device whose phone is away this fires once per park timeout forever,
+ * so it is the one close that logs at `log` level; every other code is a
+ * diagnostic edge and logs at `warn`, which log-mirror.ts persists on every
+ * build.
  */
 const RELAY_CLOSE_CODE_PARK_TIMEOUT = 4408;
 
@@ -124,17 +126,18 @@ const PRIMARY_FAILURES_BEFORE_FALLBACK = 2;
 const FALLBACK_HOLD_MS = 30 * 60 * 1000;
 
 /**
- * When the relay last pinged each undici socket, for the forced-redial and
- * close lines. The relay pings every socket every 30 s (kangentic-relay's
- * PING_INTERVAL_MS) and terminates one that missed the previous pong, and
- * undici publishes each received ping on its documented
- * 'undici:websocket:ping' diagnostics channel with the receiving `WebSocket`
- * (measured on Electron 44.5.1's Node 24.21 and undici 7.29.1: a 30 s cadence
- * through the hosted relay's Cloudflare edge). A line that names the ping age
- * tells a dead path (pings stopped too) from a silent phone on a live one
- * (pings still arriving), which a bare forced-redial line cannot. Diagnostic
- * only: nothing decides on it. Chromium answers pings
- * inside its network service, so a `net.WebSocket` socket never appears here.
+ * When the relay last pinged each undici socket. The relay pings every socket
+ * every 30 s (kangentic-relay's PING_INTERVAL_MS) and terminates one that
+ * missed the previous pong, and undici publishes each received ping on its
+ * documented 'undici:websocket:ping' diagnostics channel with the receiving
+ * `WebSocket` (measured on Electron 44.5.1's Node 24.21 and undici 7.29.1: a
+ * 30 s cadence through the hosted relay's Cloudflare edge). Two readers: the
+ * forced-redial and close lines name the ping age, which tells a dead path
+ * (pings stopped too) from a silent phone on a live one; and BridgeSession
+ * reads `relayPingAgeMs` to judge a parked socket, where silence from the
+ * relay is the only liveness evidence there is (see its ping watchdog).
+ * Chromium answers pings inside its network service, so a `net.WebSocket`
+ * socket never appears here, and its sessions keep the rekey-tick path.
  */
 const lastRelayPingAtBySocket = new WeakMap<object, number>();
 let relayPingTrackingStarted = false;
@@ -211,6 +214,26 @@ export interface DialIdentifiedTransport extends Transport {
 
 export function isDialIdentifiedTransport(transport: Transport): transport is DialIdentifiedTransport {
   return 'currentDialId' in transport;
+}
+
+/**
+ * A Transport that can say how long ago the relay last pinged its open socket.
+ * Local to the desktop for the same reason as RedialableTransport. Every test
+ * double stays a plain Transport, which the guard below rejects, so a session
+ * on one keeps the rekey-tick path.
+ */
+export interface RelayPingObservableTransport extends Transport {
+  /**
+   * Milliseconds since the relay last pinged the open socket, or null when
+   * nothing can be said: not connected, a stack whose pings JavaScript never
+   * sees, or no ping has arrived on this socket yet. Null is never evidence
+   * that the socket is dead.
+   */
+  readonly relayPingAgeMs: number | null;
+}
+
+export function isRelayPingObservableTransport(transport: Transport): transport is RelayPingObservableTransport {
+  return 'relayPingAgeMs' in transport;
 }
 
 /**
@@ -314,7 +337,7 @@ export class RelayDialError extends Error {
   }
 }
 
-export class RelayClient implements RedialableTransport, DialIdentifiedTransport {
+export class RelayClient implements RedialableTransport, DialIdentifiedTransport, RelayPingObservableTransport {
   private readonly relayUrl: string;
   private readonly slotId: string;
   private readonly maxBytesPerSession: number;
@@ -372,6 +395,13 @@ export class RelayClient implements RedialableTransport, DialIdentifiedTransport
 
   get currentDialId(): string | null {
     return this.lastDialId;
+  }
+
+  get relayPingAgeMs(): number | null {
+    if (!this.socket || this.currentState !== 'connected' || this.lastDialStack !== NODE_STACK) return null;
+    const lastPingAtMs = lastRelayPingAtBySocket.get(this.socket);
+    if (lastPingAtMs === undefined) return null;
+    return Date.now() - lastPingAtMs;
   }
 
   /** The open socket's queued-but-unsent bytes (WHATWG `bufferedAmount`), or 0 with no socket. */

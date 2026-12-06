@@ -62,7 +62,7 @@ src/main/mobile-bridge/       # desktop implementation, consumes @kangentic/prot
     transport-factory.ts      # Transport swap point (relay today, P2P later)
   session/
     bridge-session.ts         # one connected device's Noise KK session + re-handshake timer + spent-budget redial
-    forced-redial-reason.ts   # closed enum for why a session forced a redial (paired-silent / parked-stale), shared by the event and the analytics gate
+    forced-redial-reason.ts   # closed enum for why a session forced a redial (paired-silent / parked-stale / parked-ping-silent), shared by the event and the analytics gate
     subscription-registry.ts  # per-device live event subscriptions (read-stream/board/diff), keyed and torn down together
   push/
     push-registration-store.ts # per-device Expo token + envelope key sidecar (cleared on revoke)
