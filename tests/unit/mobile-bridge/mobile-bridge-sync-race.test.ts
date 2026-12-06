@@ -42,13 +42,16 @@ const fakeDevice = {
   deviceId: 'device-A',
   displayName: 'Phone A',
   staticPublicKey: new Uint8Array(32).fill(3),
-  // Full grant, not an arbitrary subset: attachContext() now runs a
-  // one-shot migration that upgrades any under-provisioned device via the
-  // REAL roster-store.setDeviceCapabilities (this file only stubs
-  // loadRoster, not the sign/save write path), so a partial capability set
-  // here would crash on the fake identity's missing masterSigningKeyPair.
-  // What this file actually exercises (session-open reentrancy) does not
-  // depend on the capability set.
+  // A Full control phone holding every verb, the shape a real roster entry
+  // has (roster-store always sets a level). attachContext() runs a one-shot
+  // launch grant (grantNewVerbsByLevel) that rewrites any phone whose grant
+  // differs from its level through the REAL roster-store.setDeviceCapabilities
+  // (this file only stubs loadRoster, not the sign/save write path), which
+  // would crash on the fake identity's missing masterSigningKeyPair. A Full
+  // phone with every verb needs no rewrite. What this file actually exercises
+  // (session-open reentrancy) does not depend on the capability set.
+  accessLevel: 'full' as const,
+  addedByDevRig: false,
   capabilities: [...CAPABILITY_VERBS],
 };
 
