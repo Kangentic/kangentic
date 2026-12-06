@@ -23,6 +23,8 @@ sources:
     title: the idle sweep skips an open task and starts its wait over
   - resource: src/main/pty/session-manager.ts
     title: isTaskOpen and setTaskWindowLookup
+  - resource: src/main/task-detail/left-open-task-windows.ts
+    title: a window left open in a backgrounded project's saved layout counts as open
   - resource: src/shared/session-resume-eligibility.ts
   - resource: src/main/ipc/handlers/session-reconcile.ts
   - resource: src/main/transition-engine/spawn-progress.ts
@@ -112,9 +114,10 @@ notification click or a Monitor row parked across the switch opens through `setD
 (`useProjectSwitchEffect`).
 
 A switch back to a project asks on its own, once the saved layout is restored: `resumeRestoredTasks`
-(`restore-workspace.ts`) calls `resumeOnOpen` for each task window it brought back. A window in a
-project nobody is looking at does not count as open (below), so its agent can be paused meanwhile,
-and coming back is opening it again. The launch restore never asks, since a restart lifts no pause.
+(`restore-workspace.ts`) calls `resumeOnOpen` for each task window it brought back. A window left
+open in a project nobody is looking at still counts as open (below), so the sweep does not pause its
+agent meanwhile. The ask is for a pause that stands anyway, such as one carried across a restart. The
+launch restore never asks, since a restart lifts no pause.
 
 A pause that lands on a window already open asks nothing, and the sweep makes no such pause. Until
 #1191 it did, and a level check ("focused and paused") was ruled out because it would resume, idle
@@ -191,6 +194,24 @@ while the Monitor is closed, because it is still there when the Monitor reopens.
 does not count: it picks a tab by itself. The focused-session set was not used, because it drops a
 window hidden by the Backlog view and includes that tab.
 
+A window left open in a project the owner switched away from counts too. The project in front is
+counted from the registry. Closing the window is how the owner lets an agent sleep. Such a window is off screen and out
+of the registry, which is what lets the Agent Monitor open that task meanwhile, so main reads it from
+the layout the renderer saved for that project as the owner switched away
+(`AppConfig.workspaceByProject`, `isTaskLeftOpenInBackground` in
+`task-detail/left-open-task-windows.ts`). Main holds the last layout the renderer sent in
+`ConfigManager`'s cache and reads it from disk at boot, so the answer is there before the first sweep
+after a restart. The project in front (`currentProjectId`) is never read from its layout: its windows
+are live in the registry, and its saved layout lags a close by the save's debounce. A Browser pane
+window kept across the switch is in the layout, saved before it was retained. A window closed while
+its pane was live (parked) is not. The sweep asks only about a task with a running session, so a
+layout entry for a task that left its column for To Do or Done, or was deleted, is never read. Nothing rewrites a backgrounded
+project's layout, so a task moved back into an agent column while the owner is away counts as open
+again. That matches the screen: switching back restores its window. Hiding a project pauses its
+sessions, and deleting one ends them. The reason for all this is the sidebar's "waiting on you"
+count. A paused agent drops out of it. Counting idle-paused tasks too was rejected, because it counts
+every task the timer paused and not only the ones the owner left open.
+
 The sweep asks (`checkIdleTimeouts`), and so does the pause's `stillEligible` under the task lock,
 for a window opened while the pause waited. The wait starts over when the task closes. The sweep
 stamps each idle session it sees open and counts from one sweep after the last stamp, so the pause
@@ -199,7 +220,8 @@ a close event, so a window and a phone need no events of their own and a reload 
 opens no gap. The engine's `idleTimestamp` and `needsUserSince` stay as they are, so the card still
 shows how long the agent has waited. A window opened and closed between two sweeps is not seen. A
 window left open overnight keeps its agent running, and the project's Stop script, which follows an
-idle pause, does not run for it.
+idle pause, does not run for it. That agent also keeps its place under `agent.maxConcurrentSessions`,
+so a full limit queues new starts behind it until the owner closes the window.
 
 With the timeout on by default, the idle pause also waits while
 `getOpenWork` lists a background shell. The activity engine reclaims a shell the watcher cannot

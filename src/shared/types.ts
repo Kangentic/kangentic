@@ -5839,6 +5839,11 @@ export interface AppConfig {
 /** The resolved dictation config block (never undefined at the field level). */
 export type DictationConfig = NonNullable<AppConfig['dictation']>;
 
+/** Bump when the `SerializedWorkspace` shape changes. The renderer's restore ignores
+ *  an older or unknown version rather than mis-applying it, and main's idle sweep
+ *  reads a layout only at this version (`isTaskLeftOpenInBackground`). */
+export const WORKSPACE_SCHEMA_VERSION = 1;
+
 /** A persisted in-app window-manager layout (one entry per project in
  *  `AppConfig.workspaceByProject`). taskId-anchored and fractional, so it survives
  *  session respawns and viewport resizes. The `taskId` field is the durable

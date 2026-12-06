@@ -24,10 +24,7 @@
 
 import type { ManagedWindow, TileNode, FractionalRect, WindowState, WindowContentKind } from '../store/types';
 import type { SerializedWorkspace, SerializedTileNode } from '../../../shared/types';
-
-/** Bump when the persisted shape changes; an older / unknown version is ignored on
- *  restore rather than mis-applied. */
-export const WORKSPACE_SCHEMA_VERSION = 1;
+import { WORKSPACE_SCHEMA_VERSION } from '../../../shared/types';
 
 /** Minimum window width/height as a fraction of the overlay, so a clamped or corrupt
  *  rect always restores to something the user can see and grab. */

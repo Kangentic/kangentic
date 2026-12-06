@@ -15,7 +15,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { KANGENTIC_HOSTED_RELAY_URL } from '../../src/shared/relay';
 import { IPC } from '../../src/shared/ipc-channels';
 import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty-host';
-import { DEFAULT_CONFIG } from '../../src/shared/types';
+import { DEFAULT_CONFIG, WORKSPACE_SCHEMA_VERSION } from '../../src/shared/types';
 import type { RendererErrorContext, Session } from '../../src/shared/types';
 import type { IdentityTreeStop } from '../../src/main/git/zombie-reaper';
 import type { DesktopNotifierOptions } from '../../src/main/notifications/desktop-notifier';
@@ -1087,6 +1087,44 @@ describe('registerAllIpc idempotency', () => {
 
       detailOwnerRegistry.releaseAllFor(1);
       expect(hasOpenWindow(projectId, taskId)).toBe(false);
+    }, 30000);
+
+    it('hands the session manager a lookup that also counts a window left open in a backgrounded project', async () => {
+      // The owner switched away with the task's window open. It is off screen, so
+      // no renderer owns it, and the lookup reads the layout the renderer saved.
+      // Red-green: drop the saved-layout half of the lookup and this goes red.
+      const { registerAllIpc, getSessionManager, getOptionalIpcContext } = await import('../../src/main/ipc/register-all');
+      const projectId = 'project-left-open';
+      const taskId = 'task-left-open';
+      const previousConfig = wired.loadedConfig.value;
+      wired.loadedConfig.value = {
+        ...previousConfig,
+        workspaceByProject: {
+          [projectId]: {
+            version: WORKSPACE_SCHEMA_VERSION,
+            windows: [{ taskId, kind: 'task-detail', title: 'Left open', geometry: { x: 0, y: 0, w: 0.5, h: 0.5 }, restoreGeometry: null, state: 'floating' }],
+            tileTree: null,
+            tileTreeRect: { x: 0, y: 0, w: 1, h: 1 },
+            focusedTaskId: null,
+          },
+        },
+      };
+      try {
+        registerAllIpc(makeMockWindow(1));
+        const context = getOptionalIpcContext();
+        if (!context) throw new Error('registerAllIpc built no context');
+        const hasOpenWindow = vi.mocked(getSessionManager().setTaskWindowLookup).mock.calls[0][0];
+
+        context.currentProjectId = 'project-in-front';
+        expect(hasOpenWindow(projectId, taskId)).toBe(true);
+        expect(hasOpenWindow(projectId, 'another-task')).toBe(false);
+
+        // Back in front, its live windows answer, and none is open.
+        context.currentProjectId = projectId;
+        expect(hasOpenWindow(projectId, taskId)).toBe(false);
+      } finally {
+        wired.loadedConfig.value = previousConfig;
+      }
     }, 30000);
 
     it('drains the agent queue when a board config is applied', async () => {
