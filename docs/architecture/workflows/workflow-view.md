@@ -15,6 +15,11 @@ sources:
   - resource: src/renderer/components/board/WorkflowLinksOverlay.tsx
   - resource: src/renderer/utils/board-workflow.ts
   - resource: src/shared/workflow-lock.ts
+  - resource: src/shared/workflow-shown-state.ts
+  - resource: src/renderer/components/layout/AppRail.tsx
+  - resource: src/main/workflows/workflow-paused-tasks.ts
+  - resource: src/main/workflows/workflow-session-refresh.ts
+  - resource: src/main/agent/commands/workflow-commands.ts
 ---
 # Workflows page
 
@@ -114,7 +119,7 @@ src/renderer/components/workflows/
   WorkflowsPage.tsx        # the in-app page beside the rail: its Escape, its detail layer
   WorkflowsPageHeader.tsx  # the 51px header, detachable in the app, plain in the pop-out
   WorkflowsPageBody.tsx    # the list, or one workflow through LazyWorkflowsView
-  WorkflowsListBody.tsx    # toolbar, Active and Finished sections, rows
+  WorkflowsListBody.tsx    # toolbar, Running, Paused, Draft and Finished sections, rows
   NewWorkflowMenu.tsx      # New workflow's "Pick a project" menu
   WorkflowProgressPill.tsx # the progress bars and done/total count
   workflow-progress.ts     # pure: the pill's shape

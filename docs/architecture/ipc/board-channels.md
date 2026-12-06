@@ -8,6 +8,8 @@ sources:
     title: IPC channel constants
   - resource: src/main/ipc/helpers/task-delete.ts
     title: The task delete TASK_DELETE and a workflow delete share
+  - resource: src/main/ipc/handlers/sessions.ts
+    title: Registers the member-session listener that pushes workflow:changed
 ---
 # Board IPC channels
 
