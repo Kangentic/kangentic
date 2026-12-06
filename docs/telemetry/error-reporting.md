@@ -393,18 +393,17 @@ in one Sentry org, one triage surface.
     install, read `quit_begun: true`, so a mid-run recurrence would have hidden among quit-time
     dumps. The foreign-crash warning's fixed fingerprint above is the precedent for deciding
     grouping on the client.
-  - **What it costs.** The first quit-time fatal after the change opens a new issue with the same
-    `HandleFatal` title. That issue is the quit-time half; DESKTOP-W from then on is the mid-run
-    one. Existing events keep their grouping.
+  - **What it costs.** The first quit-time fatal after the change opened a new issue with the same
+    `HandleFatal` title, DESKTOP-72. That issue is the quit-time half; DESKTOP-W from then on is
+    the mid-run one. Existing events keep their grouping.
   - **How it is checked.** `tests/unit/native-crash-event.test.ts` pins which runs get the
     fingerprint, and `tests/unit/foreign-crash-real-client.test.ts` pins that the real client's
-    envelope carries it in the same envelope as the `event.minidump` attachment. Sentry's native
-    SDK docs use `{{ default }}` fingerprints, but nothing found says the server keeps a client
-    fingerprint on an event whose stack it builds from an attached dump. The first quit-time
-    fatal after release settles it: its event JSON shows the fingerprint and the issue it opened.
-    If Sentry ignored it, the fallback is a `quit_begun` tag plus a project fingerprint rule
-    `tags.quit_begun:true -> {{ default }}, quit-begun`, since a fingerprint rule cannot match a
-    context.
+    envelope carries it in the same envelope as the `event.minidump` attachment. Sentry keeps a
+    client fingerprint on an event whose stack it builds from an attached dump. DESKTOP-72 showed
+    it: a 0.70.0 fatal on Ubuntu 26.04 with `quit_begun: true`, whose 30 frames match DESKTOP-W's
+    0.62.0 event frame for frame, and whose grouping info names the contributing variant
+    `system_exception_stacktrace_hybrid_fingerprint` with the client values `{{ default }}` and
+    `quit-begun` and `hashMismatch: false`. So no project fingerprint rule is needed.
 
 ## Tags, sessions and breadcrumbs
 
@@ -2492,8 +2491,16 @@ in one Sentry org, one triage surface.
     live session (`mid_board_beside_session`, a second copy a resumed agent started or something it
     detached), a parked one (`mid_board_no_session`), an archived, To Do or Done one
     (`terminal_task`), or an id no open project knows (`unknown_tag`).
-  - One `info` event per spell, `Host memory census at low commit` (fingerprint `host-memory-census`),
-    whose tags are `census` (`ok` or `failed`), a `<group>_gb` and a `<group>_count` for each of
+  - Every spell takes a census, but its `info` event, `Host memory census at low commit`
+    (fingerprint `host-memory-census`), goes at most once per 7 days per install
+    (`HOST_MEMORY_CENSUS_SEND_INTERVAL_MS`, Sentry DESKTOP-62). One event per spell sent 114 in 30
+    days from 24 installs, most of them bursts of 4 to 17 from one install inside a few days; at
+    the 7-day rate those 30 days would have sent about 25 to 30, with a ceiling of 5 per install in
+    30 days. The time of the last send is kept in `host-memory-census.json` in the config directory,
+    since a spell can outlast a run, and the 7 days start only once Sentry took the event (an
+    install with reporting off starts none). A send time in the future, from a clock set back,
+    reads as due. Every spell still logs its lines and still sets the scope context below, sent or
+    not. The event's tags are `census` (`ok` or `failed`), a `<group>_gb` and a `<group>_count` for each of
     `kangentic`, `live_pty`, `kangentic_children`, `mid_board_beside_session`,
     `mid_board_no_session`, `terminal_task`, `unknown_tag` and `other_same_user`, and `unmeasured_count` (same-user processes whose commit could not be read).
     `mid_board_beside_session` alone is also split, over every process in it, into
@@ -2524,18 +2531,24 @@ in one Sentry org, one triage surface.
     holds, a Command Terminal's or a workflow agent's own id included. The comparison stays within
     the parent-gone sum. A pile-up whose first copy is still linked, or runs under the live PTY, is
     undercounted by one. A plain label with no script name (`cmd`, `node`) can repeat inside one
-    launch chain, and its size tells that apart from a pile-up of servers. These tags say which
-    next step Sentry DESKTOP-62 needs. A repeat size near the parent-gone
-    size means the same program piles up, and the next step is to steer agents to
-    `kangentic_check_dev_ports` before they start a server, still ending nothing. A repeat of `0`
-    with nothing unlabeled means no pile-up among the orphans, and the event drops to a usage count
-    or a lower rate. Sizes read `0`,
+    launch chain, and its size tells that apart from a pile-up of servers. These tags were added to
+    choose Sentry DESKTOP-62's next step. A pile-up would have meant steering agents to
+    `kangentic_check_dev_ports`, and none meant a lower rate. The first event with them (0.70.0,
+    2026-12-06, one Windows install) read `parent_gone` `0` in every bucket, and `earlier_agent`
+    `0`, so #1275's choice to keep mid-board processes stands and the event dropped to the 7-day
+    rate above. That event's `earlier_session` was the whole of the group, 8-16 GB across 20-99
+    processes: non-agent work an earlier session of a live task started, which the board keeps by
+    decision (`.claude/rules/task-process-tag.md`). Sizes read `0`,
     `<0.5`, `0.5-1`, `1-2`, `2-4`, `4-8`, `8-16`, `16-32` or `32+` GB, and counts `0`, `1-4`, `5-19`,
-    `20-99` or `100+`. The same tags go on the ambient scope as the `host_memory_census` context, so
-    the next crash carries them, and `correctNativeCrashEvent` prunes it with `host_memory`. No pid,
+    `20-99` or `100+`. Every census's tags go on the ambient scope as the `host_memory_census`
+    context (`setHostMemoryCensusContext`), so the next crash carries the latest, and
+    `correctNativeCrashEvent` prunes it with `host_memory`. No pid,
     process name or task id leaves the computer. A census the host did not answer is reported once
-    (`host_memory_census`, stage `census_request`), and a scan that failed in the host is relayed
-    under the host code `host_memory_census` and sent as `census: failed`. Each census also logs one
+    (`host_memory_census`, stage `census_request`). A scan that failed in the host is relayed
+    under the host code `host_memory_census`, and the census reads `census: failed`. A failed
+    census sends its event once per run and starts no 7 days, so it cannot use up the week a good
+    reading needs. It still sends at all because a host with no process reader answers `failed`
+    without relaying anything. Each census also logs one
     `[host-memory] census` line of the same buckets. Settings > Privacy lists it.
     It goes through the pty host transport `register-all.ts` hands over
     (`requestHostMemoryCensus`), not through the session manager's client, since a second client on

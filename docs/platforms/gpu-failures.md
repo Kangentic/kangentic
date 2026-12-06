@@ -20,8 +20,8 @@ launch-failure route is Linux's in practice, because of how Linux launches the G
 
 The same fatal also fires at a Linux quit, when the zygote goes before the GPU and every relaunch
 fails. From the release that carries the change, a fatal in a run that had begun quitting (`quit_begun: true`)
-files into its own issue with the same `HandleFatal` title, so DESKTOP-W means a mid-run fatal
-([Error reporting](../telemetry/error-reporting.md), "Native and guest crashes").
+files into its own issue with the same `HandleFatal` title. DESKTOP-72 is the quit-time half and
+DESKTOP-W the mid-run half ([Error reporting](../telemetry/error-reporting.md), "Native and guest crashes").
 
 DESKTOP-18 is worth reading for its timing rather than its stack. All seven of that install's
 runs died between 8.3 and 12.0 seconds after their own `app_start_time`, so Chromium walked its
