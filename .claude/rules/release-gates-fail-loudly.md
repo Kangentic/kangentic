@@ -131,8 +131,9 @@ Any step in the release path that exists to guarantee something must fail when i
   sequential `writeBundle`: `closeBundle` runs after a failed write with no error passed in, and a
   throw there replaces the real one. Never sandbox these plugins with an unreachable `url`. A known
   org routes by a region cached from the machine's `sentry` login, so the test replaces the `sentry`
-  package in the require cache and asserts no connection was attempted. A rehearsal of a whole
-  release build has to replace `@sentry/cli` as well. The gate's plugin name must keep its `sentry-`
+  package in the require cache and asserts no connection was attempted. That stub is the copy
+  nested under `@sentry/bundler-plugins`. A rehearsal of a whole release build has to replace our
+  top-level `sentry` as well, which `uploadNativeDebugFiles` loads. The gate's plugin name must keep its `sentry-`
   prefix, which is how `demo/vite.config.mts` drops it.
 - **Test (mechanical, CI):** `tests/unit/verify-no-source-maps.test.ts` pins the packaged half in
   `build/verify-no-source-maps.js` (run from `build/afterPack.js`) against real asars: a `.map`

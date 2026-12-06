@@ -87,7 +87,6 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@monaco-editor/react": "^4.7.0",
     "@playwright/test": "^1.65.2",
-    "@sentry/cli": "^3.8.0",
     "@sentry/electron": "^8.5.0",
     "@sentry/esbuild-plugin": "^11.23.0",
     "@sentry/vite-plugin": "^11.23.0",
@@ -141,6 +140,7 @@
     "remark-gfm": "^4.0.1",
     "remove-markdown": "^0.8.3",
     "semver": "^7.8.6",
+    "sentry": "^4.4.0",
     "simple-git": "^4.2.0",
     "tailwindcss": "^4.3.5",
     "three": "^0.187.0",
@@ -187,7 +187,6 @@
     "protobufjs": true,
     "sharp": true,
     "fsevents": true,
-    "@sentry/cli": true,
     "koffi": true,
     "better-sqlite3": false
   }

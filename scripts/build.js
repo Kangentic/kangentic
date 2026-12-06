@@ -216,9 +216,12 @@ function resolveSentryEsbuildPlugins() {
  * warning would be read, and v0.38.0 proved otherwise: the upload never ran at
  * all and nothing in the release log said so. A token being present means an
  * upload was intended, so the only two acceptable outcomes are "uploaded" and
- * "the release stopped". `execute` must be asked to reject on a non-zero exit
- * (`'rejectOnError'`); its plain live mode resolves whatever sentry-cli exits
- * with, which would turn every failure into a false "uploaded" line below.
+ * "the release stopped". The `sentry` SDK rejects with a `SentryError` on a
+ * non-zero exit, which covers a refused token, a file the server failed to
+ * process (in CI the command waits for processing), and a bad flag. One outcome
+ * exits 0 anyway: a scan that finds no debug files resolves
+ * `{ uploaded: false }` with only a warning. That is the same "green build, no
+ * symbols" result, so anything but `uploaded: true` throws too.
  *
  * Debug files are keyed by build id, not by release, so this upload is
  * unaffected by the release name and takes no release argument.
@@ -241,22 +244,28 @@ async function uploadNativeDebugFiles() {
       + 'prebuilds (a partial or pruned npm ci drops them).',
     );
   }
-  // Named export since @sentry/cli 3; the package used to BE the class.
-  const { SentryCli } = require('@sentry/cli');
-  const sentryCli = new SentryCli(null, { authToken: sentryAuthToken, silent: false });
+  // The `sentry` package is Sentry's CLI (it replaced @sentry/cli, whose 4.x is
+  // this same code under the old name). `token` wins over a stored `sentry`
+  // login on the build machine. `limitToTarget: false` keeps the SDK's
+  // agent-scoping guard out of a script that names one org and project, so the
+  // --org and --project flags below carry the target. The env opts this CLI
+  // run out of usage telemetry, as the bundler plugins already are.
+  const { createSentrySDK } = require('sentry');
+  const sentrySdk = createSentrySDK({
+    token: sentryAuthToken,
+    limitToTarget: false,
+    env: { ...process.env, SENTRY_CLI_NO_TELEMETRY: '1' },
+  });
   try {
-    await sentryCli.execute(
-      ['debug-files', 'upload', '--org', SENTRY_ORG, '--project', SENTRY_PROJECT, ...debugFileDirs],
-      // `true` is what `'rejectOnError'` used to be. @sentry/cli 3 collapsed the
-      // two live modes into one: `true` now inherits stdio AND rejects on a
-      // non-zero exit, and the old string is gone from both the API and the
-      // types. 3.8.0's `execute` happens to branch on a bare `if (live)` and
-      // rejects independently of the value, so the old string would still work
-      // there by accident. Pass the documented value rather than lean on that:
-      // a truthiness coincidence is not something the release gate in
-      // .claude/rules/release-gates-fail-loudly.md should rest on.
-      true,
+    const uploadResult = await sentrySdk.run(
+      'debug-files', 'upload', '--org', SENTRY_ORG, '--project', SENTRY_PROJECT, ...debugFileDirs,
     );
+    if (!uploadResult || typeof uploadResult !== 'object' || uploadResult.uploaded !== true) {
+      throw new Error(
+        '[build] node-pty debug-file upload found no debug files in '
+        + `${debugFileDirs.join(', ')}, so nothing reached Sentry.`,
+      );
+    }
   } catch (error) {
     console.error('[build] node-pty debug-file upload FAILED; refusing to ship a release whose native frames cannot symbolicate.');
     throw error;

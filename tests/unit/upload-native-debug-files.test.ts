@@ -13,27 +13,26 @@
  * tests/unit/assert-vendor-chunks-lazy.test.ts imports this same CJS script
  * via vite-node's require/import interop.
  *
- * `@sentry/cli` interception: `vi.mock('@sentry/cli', ...)` does NOT
- * intercept build.js's `require('@sentry/cli')` call - build.js is loaded
- * via vite-node's require/import interop as a plain CJS module, and its
- * function-scoped `require` resolves through Node's own module cache, not
- * vitest's mock registry (empirically confirmed: a probing `vi.mock` that
- * threw on load was never reached, and the real @sentry/cli constructor ran,
- * attempting an actual network call to Sentry's API - it failed only because
- * no valid token was supplied, not because anything here stopped it). The
- * working technique instead pre-seeds Node's OWN `require.cache` at
- * `@sentry/cli`'s resolved absolute path with a fake module before importing
- * build.js, so build.js's `require('@sentry/cli')` finds the cache hit and
- * returns the fake export without ever touching the real package. EVERY
- * scenario below installs the fake, including the three that expect the
+ * `sentry` interception: `vi.mock('sentry', ...)` does NOT intercept
+ * build.js's `require('sentry')` call - build.js is loaded via vite-node's
+ * require/import interop as a plain CJS module, and its function-scoped
+ * `require` resolves through Node's own module cache, not vitest's mock
+ * registry (empirically confirmed when this upload still went through
+ * @sentry/cli: a probing `vi.mock` that threw on load was never reached, and
+ * the real constructor ran, attempting an actual network call to Sentry's API).
+ * The working technique instead pre-seeds Node's OWN `require.cache` at the
+ * resolved absolute path of our top-level `sentry` (4.x, the copy build.js
+ * resolves, not the 0.50 copy nested under @sentry/bundler-plugins) with a fake
+ * module before importing build.js, so build.js's `require('sentry')` finds the
+ * cache hit and returns the fake export without ever touching the real package.
+ * EVERY scenario below installs the fake, including the three that expect the
  * require to never be reached at all: this worktree's real
  * node_modules/node-pty/prebuilds/win32-x64 and win32-arm64 exist (as empty
  * directories), so relying on the real filesystem state to keep those
- * scenarios away from `require('@sentry/cli')` is not safe - only asserting
- * `constructorCalls` stays empty, behind a fake that can never reach the
- * network, is. Every test that installs the fake restores the original
- * cache entry (or deletes the key) in a `finally`, so no test leaks state
- * into a sibling.
+ * scenarios away from `require('sentry')` is not safe - only asserting
+ * `factoryCalls` stays empty, behind a fake that can never reach the network,
+ * is. Every test that installs the fake restores the original cache entry (or
+ * deletes the key) in a `finally`, so no test leaks state into a sibling.
  *
  * Tier: Unit.
  */
@@ -43,7 +42,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const SENTRY_CLI_RESOLVED_PATH = require.resolve('@sentry/cli');
+const SENTRY_SDK_RESOLVED_PATH = require.resolve('sentry');
 const SENTRY_ESBUILD_PLUGIN_RESOLVED_PATH = require.resolve('@sentry/esbuild-plugin');
 const PACKAGE_JSON_RESOLVED_PATH = require.resolve('../../package.json');
 
@@ -57,66 +56,57 @@ function setPlatform(platform: string): void {
   Object.defineProperty(process, 'platform', { value: platform, configurable: true });
 }
 
-interface FakeSentryCliConstructorCall {
-  configFile: unknown;
-  options: unknown;
-}
-
-interface FakeSentryCliExecuteCall {
-  args: string[];
-  /** `execute`'s live flag. A boolean since @sentry/cli 3, where `true` both
-   *  inherits stdio and rejects on a non-zero exit. It used to be the string
-   *  `'rejectOnError'`, with the plain booleans meaning something weaker. */
-  live: boolean;
-}
+/** What a real `debug-files upload` resolves once files reached Sentry. */
+const UPLOADED_RESULT = { uploaded: true, files: [{ name: 'conpty.pdb', debugId: 'abc' }], filesUploaded: 1 };
 
 /**
- * Installs a fake `@sentry/cli` export at its real resolved path in Node's
- * require cache, so build.js's `require('@sentry/cli')` returns it instead
- * of the real package - the real package's `execute()` spawns an actual
- * sentry-cli process / network call, which no test here may ever trigger.
- * `restore()` must be called (a `finally` in every caller) to avoid leaking
- * the fake into a sibling test. Defaults `executeImplementation` to a
- * resolved no-op so scenarios that only care about the constructor (or that
- * expect the require to never happen at all) do not have to supply one.
+ * Installs a fake `sentry` export at its real resolved path in Node's require
+ * cache, so build.js's `require('sentry')` returns it instead of the real
+ * package - the real SDK's `run()` makes an actual network call to Sentry,
+ * which no test here may ever trigger. `factoryCalls` records each
+ * `createSentrySDK(options)`, and `runCalls` each `run(...args)`. `restore()`
+ * must be called (a `finally` in every caller) to avoid leaking the fake into
+ * a sibling test. `runImplementation` defaults to what a successful upload
+ * resolves, so scenarios that expect the require never to happen do not have
+ * to supply one.
  */
-function installFakeSentryCli(
-  executeImplementation: (args: string[], live: boolean) => Promise<void> = async () => undefined,
+function installFakeSentrySdk(
+  runImplementation: (args: string[]) => Promise<unknown> = async () => UPLOADED_RESULT,
 ): {
-  constructorCalls: FakeSentryCliConstructorCall[];
-  executeCalls: FakeSentryCliExecuteCall[];
+  factoryCalls: unknown[];
+  runCalls: string[][];
   restore: () => void;
 } {
-  const constructorCalls: FakeSentryCliConstructorCall[] = [];
-  const executeCalls: FakeSentryCliExecuteCall[] = [];
+  const factoryCalls: unknown[] = [];
+  const runCalls: string[][] = [];
 
-  class FakeSentryCli {
-    constructor(configFile: unknown, options: unknown) {
-      constructorCalls.push({ configFile, options });
-    }
-    execute(args: string[], live: boolean): Promise<void> {
-      executeCalls.push({ args, live });
-      return executeImplementation(args, live);
-    }
-  }
+  const createSentrySDK = (options: unknown) => {
+    factoryCalls.push(options);
+    return {
+      run: (...args: string[]): Promise<unknown> => {
+        runCalls.push(args);
+        return runImplementation(args);
+      },
+    };
+  };
 
-  const originalCacheEntry = require.cache[SENTRY_CLI_RESOLVED_PATH];
-  require.cache[SENTRY_CLI_RESOLVED_PATH] = {
-    id: SENTRY_CLI_RESOLVED_PATH,
-    filename: SENTRY_CLI_RESOLVED_PATH,
+  const originalCacheEntry = require.cache[SENTRY_SDK_RESOLVED_PATH];
+  require.cache[SENTRY_SDK_RESOLVED_PATH] = {
+    id: SENTRY_SDK_RESOLVED_PATH,
+    filename: SENTRY_SDK_RESOLVED_PATH,
     loaded: true,
-    // @sentry/cli 3 exports the class by name; the package used to BE the class.
-    exports: { SentryCli: FakeSentryCli },
+    // The real CommonJS build exports createSentrySDK by name and as `default`.
+    exports: { createSentrySDK, default: createSentrySDK },
   } as unknown as NodeJS.Module;
 
   return {
-    constructorCalls,
-    executeCalls,
+    factoryCalls,
+    runCalls,
     restore: () => {
       if (originalCacheEntry) {
-        require.cache[SENTRY_CLI_RESOLVED_PATH] = originalCacheEntry;
+        require.cache[SENTRY_SDK_RESOLVED_PATH] = originalCacheEntry;
       } else {
-        delete require.cache[SENTRY_CLI_RESOLVED_PATH];
+        delete require.cache[SENTRY_SDK_RESOLVED_PATH];
       }
     },
   };
@@ -140,7 +130,7 @@ interface CapturedSentryEsbuildPluginOptions {
 
 /**
  * Installs a fake `@sentry/esbuild-plugin` export at its real resolved path in
- * Node's require cache, mirroring `installFakeSentryCli` above. Needed because
+ * Node's require cache, mirroring `installFakeSentrySdk` above. Needed because
  * `resolveSentryEsbuildPlugins()` runs as an eager side effect of build.js's
  * top-level `esbuildCommon` object literal - by the time `import('../../scripts/build.js')`
  * resolves, the real `require('@sentry/esbuild-plugin')` will already have run
@@ -208,7 +198,7 @@ afterEach(() => {
 });
 
 describe('uploadNativeDebugFiles', () => {
-  it('(1) no-ops without touching fs.existsSync or requiring @sentry/cli when no token is set, even on win32', async () => {
+  it('(1) no-ops without touching fs.existsSync or requiring sentry when no token is set, even on win32', async () => {
     setPlatform('win32');
     // Mocked (not pass-through): this worktree's real
     // node_modules/node-pty/prebuilds/win32-x64 happens to exist (an empty
@@ -216,7 +206,7 @@ describe('uploadNativeDebugFiles', () => {
     // depend on incidental local disk state instead of on the token gate
     // actually short-circuiting before this call.
     const existsSyncSpy = vi.spyOn(fs, 'existsSync').mockReturnValue(false);
-    const fakeSentryCli = installFakeSentryCli();
+    const fakeSentrySdk = installFakeSentrySdk();
 
     try {
       const buildModule = await import('../../scripts/build.js');
@@ -224,11 +214,11 @@ describe('uploadNativeDebugFiles', () => {
       await expect(buildModule.uploadNativeDebugFiles()).resolves.toBeUndefined();
 
       expect(existsSyncSpy).not.toHaveBeenCalled();
-      expect(fakeSentryCli.constructorCalls).toEqual([]);
+      expect(fakeSentrySdk.factoryCalls).toEqual([]);
       expect(console.warn).not.toHaveBeenCalled();
       expect(console.log).not.toHaveBeenCalled();
     } finally {
-      fakeSentryCli.restore();
+      fakeSentrySdk.restore();
     }
   });
 
@@ -237,7 +227,7 @@ describe('uploadNativeDebugFiles', () => {
     vi.stubEnv('KANGENTIC_SENTRY_TOKEN', 'fake-token');
     // See the same note in scenario (1): mocked, not pass-through.
     const existsSyncSpy = vi.spyOn(fs, 'existsSync').mockReturnValue(false);
-    const fakeSentryCli = installFakeSentryCli();
+    const fakeSentrySdk = installFakeSentrySdk();
 
     try {
       const buildModule = await import('../../scripts/build.js');
@@ -245,10 +235,10 @@ describe('uploadNativeDebugFiles', () => {
       await expect(buildModule.uploadNativeDebugFiles()).resolves.toBeUndefined();
 
       expect(existsSyncSpy).not.toHaveBeenCalled();
-      expect(fakeSentryCli.constructorCalls).toEqual([]);
+      expect(fakeSentrySdk.factoryCalls).toEqual([]);
       expect(console.warn).not.toHaveBeenCalled();
     } finally {
-      fakeSentryCli.restore();
+      fakeSentrySdk.restore();
     }
   });
 
@@ -260,7 +250,7 @@ describe('uploadNativeDebugFiles', () => {
     setPlatform('win32');
     vi.stubEnv('KANGENTIC_SENTRY_TOKEN', 'fake-token');
     const existsSyncSpy = vi.spyOn(fs, 'existsSync').mockReturnValue(false);
-    const fakeSentryCli = installFakeSentryCli();
+    const fakeSentrySdk = installFakeSentrySdk();
 
     try {
       const buildModule = await import('../../scripts/build.js');
@@ -273,59 +263,63 @@ describe('uploadNativeDebugFiles', () => {
       // node_modules/node-pty/prebuilds dir happens to be absent locally).
       expect(existsSyncSpy).toHaveBeenCalled();
       expect(existsSyncSpy.mock.calls.some((call) => String(call[0]).includes('win32-x64'))).toBe(true);
-      expect(fakeSentryCli.constructorCalls).toEqual([]);
+      expect(fakeSentrySdk.factoryCalls).toEqual([]);
       // It fails instead of warning, so the old warn line must be gone: a warn
       // here would mean the build kept going.
       expect(console.warn).not.toHaveBeenCalled();
     } finally {
-      fakeSentryCli.restore();
+      fakeSentrySdk.restore();
     }
   });
 
-  it('(4) uploads with the org/project/prebuild-dir args and logs success once execute resolves', async () => {
+  it('(4) uploads with the org/project/prebuild-dir args and logs success once run resolves an upload', async () => {
     setPlatform('win32');
     vi.stubEnv('KANGENTIC_SENTRY_TOKEN', 'fake-token');
     vi.spyOn(fs, 'existsSync').mockReturnValue(true);
-    const fakeSentryCli = installFakeSentryCli(async () => undefined);
+    const fakeSentrySdk = installFakeSentrySdk();
 
     try {
       const buildModule = await import('../../scripts/build.js');
 
       await expect(buildModule.uploadNativeDebugFiles()).resolves.toBeUndefined();
 
-      expect(fakeSentryCli.constructorCalls).toEqual([
-        { configFile: null, options: { authToken: 'fake-token', silent: false } },
-      ]);
-      expect(fakeSentryCli.executeCalls).toEqual([
+      // The explicit token, so it wins over a stored `sentry` login on the
+      // build machine; the scoping guard off, so the --org and --project flags
+      // decide the target; and the CLI's usage telemetry off.
+      expect(fakeSentrySdk.factoryCalls).toEqual([
         {
-          args: [
-            'debug-files',
-            'upload',
-            '--org',
-            'kangentic',
-            '--project',
-            'desktop',
-            expect.stringContaining(path.join('node-pty', 'prebuilds', 'win32-x64')),
-            expect.stringContaining(path.join('node-pty', 'prebuilds', 'win32-arm64')),
-          ],
-          live: true,
+          token: 'fake-token',
+          limitToTarget: false,
+          env: expect.objectContaining({ SENTRY_CLI_NO_TELEMETRY: '1' }),
         },
+      ]);
+      expect(fakeSentrySdk.runCalls).toEqual([
+        [
+          'debug-files',
+          'upload',
+          '--org',
+          'kangentic',
+          '--project',
+          'desktop',
+          expect.stringContaining(path.join('node-pty', 'prebuilds', 'win32-x64')),
+          expect.stringContaining(path.join('node-pty', 'prebuilds', 'win32-arm64')),
+        ],
       ]);
       expect(console.log).toHaveBeenCalledWith(
         '[build] Uploaded node-pty debug files to Sentry from 2 prebuild dir(s)',
       );
       expect(console.warn).not.toHaveBeenCalled();
     } finally {
-      fakeSentryCli.restore();
+      fakeSentrySdk.restore();
     }
   });
 
-  it('(5) THROWS when execute rejects, so a failed upload fails the release', async () => {
+  it('(5) THROWS when run rejects, so a failed upload fails the release', async () => {
     setPlatform('win32');
     vi.stubEnv('KANGENTIC_SENTRY_TOKEN', 'fake-token');
     vi.spyOn(fs, 'existsSync').mockReturnValue(true);
-    const uploadError = new Error('sentry-cli exited with code 1');
-    const fakeSentryCli = installFakeSentryCli(async () => {
+    const uploadError = new Error('debug-files upload failed');
+    const fakeSentrySdk = installFakeSentrySdk(async () => {
       throw uploadError;
     });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -339,13 +333,39 @@ describe('uploadNativeDebugFiles', () => {
       // or "the build stopped".
       await expect(buildModule.uploadNativeDebugFiles()).rejects.toThrow(uploadError);
 
+      expect(fakeSentrySdk.runCalls).toHaveLength(1);
       expect(console.error).toHaveBeenCalledWith(
         expect.stringContaining('refusing to ship a release whose native frames cannot symbolicate'),
       );
       // No false success line.
       expect(console.log).not.toHaveBeenCalled();
     } finally {
-      fakeSentryCli.restore();
+      fakeSentrySdk.restore();
+    }
+  });
+
+  // The sentry CLI exits 0 when a scan finds no debug files, resolving
+  // `{ uploaded: false }` behind a warning. That is the "green build, no
+  // symbols" outcome the release gate exists to stop, so it fails like (5).
+  it('(6) THROWS when run resolves without uploading anything', async () => {
+    setPlatform('win32');
+    vi.stubEnv('KANGENTIC_SENTRY_TOKEN', 'fake-token');
+    vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+    const fakeSentrySdk = installFakeSentrySdk(async () => ({ uploaded: false, files: [], filesUploaded: 0 }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const buildModule = await import('../../scripts/build.js');
+
+      await expect(buildModule.uploadNativeDebugFiles()).rejects.toThrow(/found no debug files/);
+
+      expect(fakeSentrySdk.runCalls).toHaveLength(1);
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining('refusing to ship a release whose native frames cannot symbolicate'),
+      );
+      expect(console.log).not.toHaveBeenCalled();
+    } finally {
+      fakeSentrySdk.restore();
     }
   });
 });
@@ -439,7 +459,7 @@ describe('resolveSentryEsbuildPlugins', () => {
       expect(capturedOptions.release).toBeDefined();
       expect(capturedOptions.release.name).toBe(`Kangentic@${packageVersion}`);
 
-      const uploadError = new Error('sentry-cli exited with code 1');
+      const uploadError = new Error('sourcemap upload failed');
       let thrownError: unknown;
       try {
         capturedOptions.errorHandler(uploadError);
@@ -579,7 +599,7 @@ describe('isSentryUploadAuthorized', () => {
  * package.json, which always has a usable version. So the throw branch (the
  * one that stops a release from filing its symbols under the unmatchable
  * "Kangentic@undefined") has never actually run. Same technique as
- * installFakeSentryCli / installFakeSentryEsbuildPlugin above: seed Node's
+ * installFakeSentrySdk / installFakeSentryEsbuildPlugin above: seed Node's
  * require cache at package.json's own resolved path, since build.js reads it
  * via a plain `require('../package.json')`, not fs.readFileSync.
  */
