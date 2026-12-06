@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { Blend, ChevronsLeftRight, Columns2, ImageOff, LoaderCircle, Rows2, ScanSearch, SquareSplitHorizontal } from 'lucide-react';
+import { Blend, ChevronsLeftRight, Columns2, ImageOff, LoaderCircle, Rows2, ScanSearch, SquareAxisVertical } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
@@ -57,7 +57,7 @@ function modeOptions(layout: 'split' | 'inline'): ModeOption[] {
     layout === 'inline'
       ? { value: 'side-by-side', label: msg({ message: 'Stacked', context: 'image compare mode' }), icon: Rows2 }
       : { value: 'side-by-side', label: msg`Side by side`, icon: Columns2 },
-    { value: 'slider', label: msg({ message: 'Slider', context: 'image compare mode' }), detail: msg`Drag to reveal the new image`, icon: SquareSplitHorizontal },
+    { value: 'slider', label: msg({ message: 'Slider', context: 'image compare mode' }), detail: msg`Drag to reveal the new image`, icon: SquareAxisVertical },
     { value: 'overlay', label: msg({ message: 'Overlay', context: 'image compare mode' }), detail: msg`Fade between the two images`, icon: Blend },
     { value: 'diff', label: msg({ message: 'Diff', context: 'image compare mode' }), detail: msg`Highlight the pixels that changed`, icon: ScanSearch },
   ];

@@ -1,4 +1,4 @@
-import { AppWindow, Bot, CloudDownload, Link2 } from 'lucide-react';
+import { AppWindow, Bot, CloudDownload, LinkHorizontal } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { AppConfig, LinkClickTarget, WindowLightDismiss } from '../../../../shared/types';
 import { IS_MAC } from '../../../utils/keybindings';
@@ -82,7 +82,7 @@ export function BehaviorTab({ globalConfig }: { globalConfig: AppConfig }) {
       {/* Both browsers stay one click away everywhere: this only picks which
           one a plain click opens. No hotkey, so nothing in the Hotkeys tab. */}
       <SettingsCard
-        icon={<Link2 size={16} />}
+        icon={<LinkHorizontal size={16} />}
         label={t({ message: 'Links', context: 'settings card' })}
         description={IS_MAC
           ? t`Which browser a click opens. Cmd+Click opens the other.`

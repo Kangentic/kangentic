@@ -365,11 +365,25 @@ describe('the icon registry', () => {
     // quietly loses its glyph. This fails the next time lucide renames one of these targets.
     it('sends every legacy name to a real catalog entry', async () => {
       const catalog = await import('../../src/renderer/utils/icon-catalog');
-      expect(registry.LEGACY_ICON_NAMES.size).toBe(41);
+      expect(registry.LEGACY_ICON_NAMES.size).toBe(52);
       for (const [legacyName, currentName] of registry.LEGACY_ICON_NAMES) {
         expect(catalog.CATALOG.has(currentName), `"${legacyName}" points at "${currentName}"`).toBe(true);
         expect(catalog.CATALOG.has(legacyName), `"${legacyName}" is back in the catalog`).toBe(false);
       }
+    });
+
+    // A key has to be the name a column was saved under, which is toKebabCase of the React export:
+    // `link2`, never lucide's file name `link-2`. Neither check around this one can tell them apart.
+    // The catalog never had `link-2`, canonicalIconName sends both spellings to the target, and the
+    // alias check builds `Link2` from either. A misspelled key would match no saved name at all.
+    it('writes every legacy key the way toKebabCase writes the React export name', () => {
+      const toPascalCase = (kebabName: string): string =>
+        kebabName.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('');
+      for (const legacyName of registry.LEGACY_ICON_NAMES.keys()) {
+        expect(registry.toKebabCase(toPascalCase(legacyName)), `"${legacyName}"`).toBe(legacyName);
+      }
+      // Not vacuous: the file-name spelling of a digit icon fails the round trip.
+      expect(registry.toKebabCase(toPascalCase('link-2'))).not.toBe('link-2');
     });
 
     it('resolves a legacy name to the component its current name resolves to', async () => {
