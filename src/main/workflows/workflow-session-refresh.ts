@@ -1,6 +1,5 @@
 import type { Session, Task } from '../../shared/types';
 import { getExistingProjectDb } from '../db/database';
-import { isSqliteError } from '../db/sqlite-error';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { notifyWorkflowOfTask } from './workflow-changed';
 import { workflowEngineReporter } from './workflow-report';
@@ -15,15 +14,8 @@ export interface WorkflowSessionEvents {
 export type WorkflowTaskReader = (projectId: string, taskId: string) => Pick<Task, 'workflow_id' | 'workflow_project_id'> | null;
 
 function readTaskFromProject(projectId: string, taskId: string): Pick<Task, 'workflow_id' | 'workflow_project_id'> | null {
-  try {
-    const db = getExistingProjectDb(projectId);
-    return db ? new TaskRepository(db).getById(taskId) ?? null : null;
-  } catch (error) {
-    if (!isSqliteError(error)) throw error;
-    // The Workflows list keeps its last read of this task's workflow until the next change.
-    workflowEngineReporter.report(error, { tags: { stage: 'session_refresh_read' } });
-    return null;
-  }
+  const db = getExistingProjectDb(projectId);
+  return db ? new TaskRepository(db).getById(taskId) ?? null : null;
 }
 
 /**
@@ -43,8 +35,14 @@ export function registerWorkflowSessionRefresh(
   const lastStatusById = new Map<string, Session['status']>();
   const notifyFor = (session: Session): void => {
     if (session.transient || !session.taskId) return;
-    const task = readTask(session.projectId, session.taskId);
-    notifyWorkflowOfTask(task, session.projectId);
+    // Never throws: a listener that throws stops the session manager's later
+    // listeners for this emit (the usage flush, analytics, the renderer push).
+    try {
+      notifyWorkflowOfTask(readTask(session.projectId, session.taskId), session.projectId);
+    } catch (error) {
+      // The Workflows list keeps its last read of this task's workflow until the next change.
+      workflowEngineReporter.report(error, { tags: { stage: 'session_refresh_read' } });
+    }
   };
   const onChanged = (sessionId: string, session: Session): void => {
     if (lastStatusById.get(sessionId) === session.status) return;

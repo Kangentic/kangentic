@@ -53,6 +53,18 @@ describe('registerWorkflowSessionRefresh', () => {
     stop();
   });
 
+  it('never throws into the session manager\'s emit, so the listeners after it still run', () => {
+    const sessionManager = new EventEmitter();
+    const stop = registerWorkflowSessionRefresh(sessionManager, () => { throw new Error('database is closing'); });
+    const later = vi.fn();
+    sessionManager.on('session-changed', later);
+
+    expect(() => sessionManager.emit('session-changed', 'session-1', session({ status: 'suspended' }))).not.toThrow();
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(notifyWorkflowOfTask).not.toHaveBeenCalled();
+    stop();
+  });
+
   it('reads no task for a Command Terminal session, and stops listening once unsubscribed', () => {
     const sessionManager = new EventEmitter();
     const readTask = vi.fn(() => memberTask);

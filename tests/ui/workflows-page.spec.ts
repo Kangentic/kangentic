@@ -226,6 +226,12 @@ test('the columns follow the list\'s width: wide gaps past 1440, Progress first 
       expect(stateBox && progressBox && stateBox.x < progressBox.x).toBe(true);
     });
 
+    await test.step('at 1440, the width the list was signed off at, still the full layout', async () => {
+      await page.setViewportSize({ width: 1440, height: 950 });
+      await expect.poll(columnGap).toBe(16);
+      expect(await projectsShown()).toBe(true);
+    });
+
     await test.step('at 2000 the gaps grow to 40px and the progress pills fill one shared width', async () => {
       await page.setViewportSize({ width: 2000, height: 950 });
       await expect.poll(columnGap).toBe(40);
