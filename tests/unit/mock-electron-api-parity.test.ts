@@ -18,7 +18,7 @@
  *    needed. Every property whose type is a type literal is a namespace
  *    (recursively, so `backlog.asana` counts); a property typed as a function,
  *    or a method signature, is a required method; anything else (`platform:
- *    string`, `popOut.descriptor`, `analytics.errorReportingEnabled`) is a
+ *    string`, `popOut.warmKind`, `analytics.errorReportingEnabled`) is a
  *    required data property. Optional members (`dev?`, present only under
  *    `__KANGENTIC_DEV__`) are skipped at any depth. A property typed by a bare
  *    type reference or an intersection is refused outright rather than
@@ -68,7 +68,7 @@ interface DeclaredBridge {
   namespaces: string[];
   /** Required callable members, `namespace.method` (nested namespaces dotted). */
   methods: string[];
-  /** Required non-callable members (`platform`, `popOut.descriptor`, ...). */
+  /** Required non-callable members (`platform`, `popOut.warmKind`, ...). */
   dataProperties: string[];
   /** Optional members skipped at any depth (`dev` today). */
   skippedOptional: string[];

@@ -420,7 +420,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/renderer/lib/conversation-expired-toast.ts': 1,
   'src/renderer/lib/session-update-coalescer.ts': 1,
   'src/renderer/monaco-error-funnel.ts': 2,
-  'src/renderer/pop-out/roots/PopOutChangesFileRoot.tsx': 2,
+  'src/renderer/pop-out/roots/PopOutChangesFileRoot.tsx': 1,
   'src/renderer/pop-out/use-pop-out-task-row.ts': 1,
   'src/renderer/utils/agent-input-focus-guard.ts': 1,
   'src/renderer/utils/dev-restart.ts': 1,
