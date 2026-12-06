@@ -308,7 +308,7 @@ const BOARD_CONTROLS = [
   'manage-priorities-btn',
   'board-search',
   'board-filter-btn',
-  'add-column-button',
+  'column-manager-button',
 ];
 
 const BACKLOG_CONTROLS = [
@@ -322,7 +322,7 @@ const BACKLOG_CONTROLS = [
 ];
 
 /** Every label that must still be text at the wide baseline. */
-const BOARD_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'Add column'];
+const BOARD_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'Column Manager'];
 const BACKLOG_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'New Task', 'Import Tasks'];
 
 /** A control whose tip is its own name, and that name. */
@@ -338,7 +338,7 @@ const BOARD_TIPPED_CONTROLS: NamedControl[] = [
   { testId: 'manage-labels-btn', name: 'Labels' },
   { testId: 'manage-priorities-btn', name: 'Priorities' },
   { testId: 'board-filter-btn', name: 'Filter' },
-  { testId: 'add-column-button', name: 'Add column' },
+  { testId: 'column-manager-button', name: 'Column Manager' },
 ];
 
 /** The backlog branch's controls that carry a name tip. The switcher is the board test's. */
@@ -452,7 +452,7 @@ async function expectRowSurvivesTheFloor(
   const wideText = await page.locator('[data-testid="view-toggle"]').innerText();
   if (wideLabels === 'translated') {
     // The catalog loaded: a missing one falls back to English silently.
-    expect(wideText, 'the toolbar still reads its English action, so the catalog did not load').not.toContain('Add column');
+    expect(wideText, 'the toolbar still reads its English action, so the catalog did not load').not.toContain('Column Manager');
     for (const control of await readControlLabels(page, controlTestIds)) {
       expect(control.text, `${control.testId} shows no label at ${WIDE.width}px wide`).not.toBe('');
     }
@@ -734,7 +734,7 @@ test.describe('Chrome rows at the 964x600 floor', () => {
   });
 
   /**
-   * The board branch: the Board / Backlog switcher, Priorities, Labels, Filter and Add column.
+   * The board branch: the Board / Backlog switcher, Priorities, Labels, Filter and Column Manager.
    */
   test('on the board, a toolbar control shows its name as a tip only while its label is hidden', async () => {
     // Intentional: every negative hover waits out the 400ms dwell on the page's clock, one control
@@ -742,7 +742,7 @@ test.describe('Chrome rows at the 964x600 floor', () => {
     test.slow();
     const { browser, page } = await launch();
     try {
-      await expectNameTipsOnlyWhileLabelsHidden(page, BOARD_TIPPED_CONTROLS, 'add-column-button');
+      await expectNameTipsOnlyWhileLabelsHidden(page, BOARD_TIPPED_CONTROLS, 'column-manager-button');
     } finally {
       await browser.close();
     }

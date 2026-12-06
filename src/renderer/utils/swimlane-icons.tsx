@@ -3,7 +3,7 @@
  * command shortcut's. The registry decides how a name resolves; this module renders it.
  */
 import React, { useEffect, useSyncExternalStore } from 'react';
-import { Layers, CircleCheckBig, Zap } from 'lucide-react';
+import { Layers, CircleCheckBig, Hammer } from 'lucide-react';
 import type { Swimlane, SwimlaneRole } from '../../shared/types';
 import {
   canonicalIconName, getIconCatalogVersion, isIconPending, resolveIcon, subscribeIconCatalog,
@@ -109,7 +109,7 @@ export function RegistryIcon({
 }
 
 /**
- * A command shortcut's icon by its persisted name. Zap stands in for a shortcut with no icon or one
+ * A command shortcut's icon by its persisted name. Hammer stands in for a shortcut with no icon or one
  * that does not resolve, so this is the one place that default lives.
  */
 export function ShortcutGlyph({
@@ -122,7 +122,7 @@ export function ShortcutGlyph({
   className?: string;
   style?: React.CSSProperties;
 }): React.ReactElement | null {
-  return <RegistryIcon name={name || 'zap'} fallback={Zap} {...iconProps} />;
+  return <RegistryIcon name={name || 'hammer'} fallback={Hammer} {...iconProps} />;
 }
 
 // hmr-safe: a memo of stateless wrappers; a refreshed module builds its own
@@ -133,7 +133,7 @@ const SHORTCUT_ICONS = new Map<string, IconComponent>();
  * `HeaderActionButton`). Memoized per name, so a pill keeps one component identity across renders.
  */
 export function shortcutIcon(name: string | null | undefined): IconComponent {
-  const key = name || 'zap';
+  const key = name || 'hammer';
   let component = SHORTCUT_ICONS.get(key);
   if (!component) {
     const ShortcutIcon: IconComponent = (props) => <ShortcutGlyph name={key} {...props} />;

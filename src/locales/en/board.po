@@ -107,10 +107,6 @@ msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists on
 msgid "A terminal for this task is still running on its host."
 msgstr "A terminal for this task is still running on its host."
 
-#: src/renderer/components/board/ViewToggle.tsx
-msgid "Add column"
-msgstr "Add column"
-
 #: src/renderer/components/board/Swimlane.tsx
 msgid "Add task"
 msgstr "Add task"
@@ -188,17 +184,21 @@ msgstr "Changes detected in kangentic.json for \"Unknown project\". Apply the up
 msgid "Changes detected in kangentic.json. Apply the updated board configuration?"
 msgstr "Changes detected in kangentic.json. Apply the updated board configuration?"
 
-#: src/renderer/components/board/CollapseColumnButton.tsx
-msgid "Collapse {columnName} column"
-msgstr "Collapse {columnName} column"
-
-#: src/renderer/components/board/CollapseColumnButton.tsx
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
 msgid "Collapse column"
 msgstr "Collapse column"
+
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
+msgid "Column actions"
+msgstr "Column actions"
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 msgid "Column automations don't run for this task. Resume them from the card's menu."
 msgstr "Column automations don't run for this task. Resume them from the card's menu."
+
+#: src/renderer/components/board/ViewToggle.tsx
+msgid "Column Manager"
+msgstr "Column Manager"
 
 #: src/renderer/components/board/DoneSwimlane.tsx
 msgid "Completed ({archivedTotalCount})"
@@ -243,10 +243,9 @@ msgstr "Drop here to complete"
 msgid "Edit"
 msgstr "Edit"
 
-#: src/renderer/components/board/DoneSwimlane.tsx
-#: src/renderer/components/board/Swimlane.tsx
-msgid "Edit {columnName} column"
-msgstr "Edit {columnName} column"
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
+msgid "Edit column"
+msgstr "Edit column"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Folder missing"

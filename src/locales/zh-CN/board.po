@@ -109,10 +109,6 @@ msgstr "{unpushedCommitCount, plural, other {<2>{commitCountText} 个提交仅�
 msgid "A terminal for this task is still running on its host."
 msgstr ""
 
-#: src/renderer/components/board/ViewToggle.tsx
-msgid "Add column"
-msgstr "添加列"
-
 #: src/renderer/components/board/Swimlane.tsx
 msgid "Add task"
 msgstr "添加任务"
@@ -192,17 +188,21 @@ msgstr "检测到「未知项目」的 kangentic.json 有更改。是否应用�
 msgid "Changes detected in kangentic.json. Apply the updated board configuration?"
 msgstr "检测到 kangentic.json 有更改。是否应用更新后的看板配置？"
 
-#: src/renderer/components/board/CollapseColumnButton.tsx
-msgid "Collapse {columnName} column"
-msgstr "折叠 {columnName} 列"
-
-#: src/renderer/components/board/CollapseColumnButton.tsx
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
 msgid "Collapse column"
 msgstr "折叠列"
+
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
+msgid "Column actions"
+msgstr ""
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 msgid "Column automations don't run for this task. Resume them from the card's menu."
 msgstr "此任务不会运行列自动化。可从卡片菜单恢复自动化。"
+
+#: src/renderer/components/board/ViewToggle.tsx
+msgid "Column Manager"
+msgstr "列管理器"
 
 #: src/renderer/components/board/DoneSwimlane.tsx
 msgid "Completed ({archivedTotalCount})"
@@ -247,10 +247,9 @@ msgstr "拖放到此处以完成"
 msgid "Edit"
 msgstr "编辑"
 
-#: src/renderer/components/board/DoneSwimlane.tsx
-#: src/renderer/components/board/Swimlane.tsx
-msgid "Edit {columnName} column"
-msgstr "编辑 {columnName} 列"
+#: src/renderer/components/board/ColumnHeaderMenu.tsx
+msgid "Edit column"
+msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Folder missing"

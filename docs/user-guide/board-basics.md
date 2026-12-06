@@ -66,8 +66,8 @@ tasks, not no matches. The Done column never narrows. It is off by default becau
 automations move cards on their own, and each move that empties or fills a column changes the
 row's layout.
 
-To put a column away yourself, click the **Collapse column** button in its header. The column
-becomes a narrow strip showing its icon, its name and its task count. Click the strip to open it
+To put a column away yourself, open the menu at the right end of its header and click
+**Collapse column**. The column becomes a narrow strip showing its icon, its name and its task count. Click the strip to open it
 again. A collapsed column still takes a drop: drag a card onto the strip and the column opens with
 the card in it. A task an agent or an automation moves into a collapsed column leaves it collapsed,
 and the count on the strip goes up. Which columns are collapsed is remembered per project, on this

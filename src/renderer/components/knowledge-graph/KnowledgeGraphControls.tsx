@@ -32,7 +32,7 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Funnel, Search, Shapes, SlidersHorizontal, X } from 'lucide-react';
+import { Funnel, LandPlot, Search, SlidersHorizontal, X } from 'lucide-react';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -497,7 +497,7 @@ export function KnowledgeGraphControls({
           data-testid="knowledge-graph-regions-card"
         >
           <SectionHeader
-            icon={<Shapes size={13} aria-hidden />}
+            icon={<LandPlot size={13} aria-hidden />}
             label={t`Regions`}
             collapsed={regionsCollapsed}
             onToggle={() => setRegionsCollapsed((current) => !current)}

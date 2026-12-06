@@ -64,7 +64,7 @@ interface JiraAdapterDeps {
 export class JiraAdapter implements BoardAdapter {
   readonly id: ExternalSource = 'jira';
   readonly displayName = 'Jira';
-  readonly icon = 'layers';
+  readonly icon = 'square-kanban';
   readonly status: AdapterStatus = 'stable';
   readonly workItemTypeIsItemType = true;
 

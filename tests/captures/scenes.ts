@@ -2454,7 +2454,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     seeds: { __mockSwimlanePatches: COLUMN_LADDER },
     ready: '[data-testid="board-manager-dialog"]',
     focus: '[data-testid="board-manager-dialog"]',
-    steps: [{ click: '[data-swimlane-name="Code Review"] [data-testid="edit-column-btn"]', waitFor: '[data-testid="board-manager-dialog"]' }],
+    steps: [{ click: '[data-swimlane-name="Code Review"] [data-testid="swimlane-header"]', waitFor: '[data-testid="board-manager-dialog"]' }],
     // Testing opened in the rail and dragged above Code Review, which lights Save up (the order is a
     // draft), and the pointer on Save. Then the cut, Testing dragged back below it behind the veil
     // (Save goes dark again), and Code Review selected again. Save is never pressed, so the board
@@ -2485,7 +2485,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     },
     ready: '[data-testid="column-automation-row"]',
     focus: '[data-testid="board-manager-dialog"]',
-    steps: [{ click: '[data-swimlane-name="Code Review"] [data-testid="edit-column-btn"]', waitFor: '[data-testid="board-manager-dialog"]' }],
+    steps: [{ click: '[data-swimlane-name="Code Review"] [data-testid="swimlane-header"]', waitFor: '[data-testid="board-manager-dialog"]' }],
     // Add automation on task exit, a type picked from its menu, which adds a draft row and opens it
     // in the Add automation dialog, and Cancel, which takes the draft row away again. Save is never
     // pressed, so the column's automations are never written.
@@ -2507,7 +2507,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     },
     ready: '[data-testid="column-automation-group"][data-trigger="turn_end"] [data-testid="column-automation-row"][data-name="On to Merge"]',
     focus: '[data-testid="board-manager-dialog"]',
-    steps: [{ click: '[data-swimlane-name="Testing"] [data-testid="edit-column-btn"]', waitFor: '[data-testid="board-manager-dialog"]' }],
+    steps: [{ click: '[data-swimlane-name="Testing"] [data-testid="swimlane-header"]', waitFor: '[data-testid="board-manager-dialog"]' }],
     // Each turn-end row opened in its Edit automation dialog and cancelled, so a figure moves through
     // what both rows hold. Cancel on a saved row changes nothing, and Save is never pressed.
     choreography: [
@@ -2536,7 +2536,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     ready: '[data-testid="edit-automation-dialog"] [data-testid="edit-automation-condition"]',
     focus: '[data-testid="edit-automation-dialog"]',
     steps: [
-      { click: '[data-swimlane-name="Testing"] [data-testid="edit-column-btn"]', waitFor: '[data-testid="board-manager-dialog"]' },
+      { click: '[data-swimlane-name="Testing"] [data-testid="swimlane-header"]', waitFor: '[data-testid="board-manager-dialog"]' },
       {
         click: '[data-testid="column-automation-group"][data-trigger="turn_end"] [data-testid="column-automation-row"][data-name="Send findings back"] [data-testid="column-automation-edit"]',
         waitFor: '[data-testid="edit-automation-dialog"]',
@@ -2578,7 +2578,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     ready: '[data-testid="board-manager-tab-all"][aria-selected="true"]',
     focus: '[data-testid="board-manager-dialog"]',
     steps: [
-      { click: '[data-swimlane-name="Code Review"] [data-testid="edit-column-btn"]', waitFor: '[data-testid="board-manager-dialog"]' },
+      { click: '[data-swimlane-name="Code Review"] [data-testid="swimlane-header"]', waitFor: '[data-testid="board-manager-dialog"]' },
       { click: '[data-testid="board-manager-tab-all"]', waitFor: '[data-testid="board-manager-tab-all"][aria-selected="true"]' },
     ],
     // The table is read-only, so the edit goes through a column's own page, the way a visitor's

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { LayoutGrid, Plus, Scan } from 'lucide-react';
+import { Plus, Scan, Wand } from 'lucide-react';
 import {
   Background,
   BackgroundVariant,
@@ -631,7 +631,7 @@ function ViewTools({ moved, onFitView, onAutoLayout }: {
           className={tool}
           data-testid="workflow-auto-layout"
         >
-          <LayoutGrid size={14} className="text-fg-muted" /><span className={VIEW_TOOL_LABEL}>{autoLayoutLabel}</span>
+          <Wand size={14} className="text-fg-muted" /><span className={VIEW_TOOL_LABEL}>{autoLayoutLabel}</span>
         </button>
       </Tooltip>
     </div>

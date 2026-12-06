@@ -388,7 +388,7 @@ test('a column grip lifts its column from Tab-placed focus only', async () => {
 test('Escape cancels a lifted Board Manager row without closing the Board Manager', async () => {
   const { browser, page } = await launchWithState(buildPreConfig({ withLiveSession: false }));
   try {
-    await page.locator('[data-swimlane-name="Planning"] [data-testid="edit-column-btn"]').click();
+    await page.locator('[data-swimlane-name="Planning"] [data-testid="swimlane-header"]').click();
     const railTab = page.locator('[data-testid="board-manager-tab"][data-tab-name="Executing"]');
     await railTab.waitFor({ state: 'visible', timeout: 10000 });
     const gripSelector = 'div:has(> [data-testid="board-manager-tab"][data-tab-name="Executing"]) > [data-drag-handle]';
@@ -443,7 +443,7 @@ test('a Board Manager automation row lifts from Tab-placed focus on the row, and
       });
       await window.electronAPI.automations.replaceForColumn(executing.id, [rowFor('First'), rowFor('Second')] as never, executing.id);
     });
-    await page.locator('[data-swimlane-name="Executing"] [data-testid="edit-column-btn"]').click();
+    await page.locator('[data-swimlane-name="Executing"] [data-testid="swimlane-header"]').click();
     const railTab = page.locator('[data-testid="board-manager-tab"][data-tab-name="Executing"]');
     await railTab.waitFor({ state: 'visible', timeout: 10000 });
     const rowSelector = '[data-testid="column-automation-row"][data-name="First"]';
@@ -542,7 +542,7 @@ test('a real click into a terminal cancels a keyboard drag and the terminal take
 test('the tracker survives the Board Manager closing', async () => {
   const { browser, page } = await launchWithState(buildPreConfig({ withLiveSession: false }));
   try {
-    await page.locator('[data-swimlane-name="Planning"] [data-testid="edit-column-btn"]').click();
+    await page.locator('[data-swimlane-name="Planning"] [data-testid="swimlane-header"]').click();
     const railTab = page.locator('[data-testid="board-manager-tab"][data-tab-name="Executing"]');
     await railTab.waitFor({ state: 'visible', timeout: 10000 });
 
@@ -568,7 +568,7 @@ test('a keyboard drag lifted in the Board Manager disposes cleanly when the dial
   const { browser, page } = await launchWithState(buildPreConfig({ withLiveSession: false }));
   const getPageErrors = collectPageErrors(page);
   try {
-    await page.locator('[data-swimlane-name="Planning"] [data-testid="edit-column-btn"]').click();
+    await page.locator('[data-swimlane-name="Planning"] [data-testid="swimlane-header"]').click();
     const railTab = page.locator('[data-testid="board-manager-tab"][data-tab-name="Executing"]');
     await railTab.waitFor({ state: 'visible', timeout: 10000 });
     const gripSelector = 'div:has(> [data-testid="board-manager-tab"][data-tab-name="Executing"]) > [data-drag-handle]';
@@ -586,8 +586,8 @@ test('a keyboard drag lifted in the Board Manager disposes cleanly when the dial
     await closeButton.evaluate((element) => (element as HTMLElement).click());
     await railTab.waitFor({ state: 'hidden', timeout: 5000 });
 
-    // BaseDialog's trapFocus restores focus to the opener (edit-column-btn) on
-    // close. `isAimedAt` only claims body once the dragged node is gone, so
+    // BaseDialog's trapFocus restores focus on close to whatever held it before
+    // the dialog opened. `isAimedAt` only claims body once the dragged node is gone, so
     // drive focus there explicitly rather than assume where it landed.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);

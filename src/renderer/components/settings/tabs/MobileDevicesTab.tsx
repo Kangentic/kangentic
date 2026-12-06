@@ -464,7 +464,7 @@ export function MobileDevicesTab({ globalConfig }: { globalConfig: AppConfig }) 
                     The candidates it beat, and why they were unavailable rather
                     than merely worse: Activity already means agent activity
                     (TerminalPanel, the Agent Monitor pop-out, DeveloperTab), Plug
-                    means MCP Server, Globe means Browser, Zap is a settings tab
+                    means MCP Server, Globe means Browser, Hammer is a settings tab
                     icon, and WifiOff means "phone not attached" a few lines below
                     - reusing any of them would repeat the mistake of borrowing a
                     meaning the app has already assigned. Radio's ping metaphor

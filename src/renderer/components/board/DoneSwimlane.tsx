@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Pencil, ArrowDownToLine, Maximize2, ClipboardList, Workflow as WorkflowIcon } from 'lucide-react';
+import { ArrowDownToLine, Maximize2, ClipboardList, Workflow as WorkflowIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { TaskCard } from './TaskCard';
 import { CompletedTasksDialog } from '../dialogs/CompletedTasksDialog';
@@ -12,7 +12,7 @@ import { ARCHIVED_PREVIEW_LIMIT } from '../../stores/board-store/archived-tasks-
 import { useConfigStore } from '../../stores/config-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
 import { workflowColor } from '../workflows/workflow-graph';
-import { CollapseColumnButton } from './CollapseColumnButton';
+import { ColumnHeaderMenu } from './ColumnHeaderMenu';
 import { CountBadge } from '../CountBadge';
 import { Tooltip } from '../Tooltip';
 import type { Swimlane as SwimlaneType, Task } from '../../../shared/types';
@@ -95,8 +95,6 @@ export const DoneSwimlane = React.memo(function DoneSwimlane({ swimlane, tasks }
 
   const hasArchived = archivedTotalCount > 0;
   const previewTasks = archivedTasks.slice(0, ARCHIVED_PREVIEW_LIMIT);
-  const columnName = swimlane.name;
-
 
   return (
     <div
@@ -112,7 +110,7 @@ export const DoneSwimlane = React.memo(function DoneSwimlane({ swimlane, tasks }
       />
 
       {/* Column header. Unlike `Swimlane`'s, this strip has NO onClick - its actions are the
-          name and edit buttons below. It used to light up on hover anyway, which promised an
+          name button and the column menu below. It used to light up on hover anyway, which promised an
           action the gaps between those buttons could not deliver; with light dismiss inverted
           a click there closes an open task window instead. The highlight now lives on the
           button that actually acts, so what lights up is exactly what responds. */}
@@ -134,20 +132,7 @@ export const DoneSwimlane = React.memo(function DoneSwimlane({ swimlane, tasks }
             <CountBadge count={tasks.length} variant="tinted" size="pill" className="shrink-0 text-fg-muted" testId="swimlane-task-count" />
           </button>
 
-          <CollapseColumnButton swimlaneId={swimlane.id} columnName={columnName} />
-
-          <button
-            type="button"
-            data-testid="edit-column-btn"
-            aria-label={t`Edit ${columnName} column`}
-            onClick={(event: React.MouseEvent) => {
-              event.stopPropagation();
-              openBoardManager(swimlane.id);
-            }}
-            className="flex-shrink-0 p-0.5 text-fg-disabled hover:text-fg-muted transition-colors"
-          >
-            <Pencil size={12} />
-          </button>
+          <ColumnHeaderMenu swimlaneId={swimlane.id} />
         </div>
       </Tooltip>
 

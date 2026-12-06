@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { LayoutGrid, Rows3, Table2, Search, Layers, ArrowUpDown } from 'lucide-react';
+import { LayoutGrid, Rows3, Table2, Search, Group, ArrowUpDown } from 'lucide-react';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg, plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -173,7 +173,7 @@ export function MonitorToolbar({ view, rows, visibleCount, setView }: MonitorToo
           value={view.groupBy}
           onChange={(groupBy) => setView({ groupBy })}
           size="sm"
-          icon={<Layers size={14} />}
+          icon={<Group size={14} />}
           label={t`Group`}
           ariaLabel={t`Group sessions by`}
         />

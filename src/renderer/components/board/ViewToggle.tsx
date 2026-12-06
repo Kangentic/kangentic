@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Columns3, ListTodo, Plus } from 'lucide-react';
+import { Columns3, ListTodo, Plus, Settings2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { CountBadge } from '../CountBadge';
@@ -266,16 +266,19 @@ export const ViewToggle = React.memo(function ViewToggle() {
           cluster to the right now. */}
       {activeView === 'board' ? (
         <div key="board-actions" className="ml-2 flex items-center gap-2 shrink-0">
-          <Tooltip label={primaryLabelHidden ? t`Add column` : ''}>
+          {/* Opens the Column Manager on All columns (#1368). It wears the Filter
+              button's outline, so it reads as a control of the board, and adding a
+              column is the manager rail's Add column row. */}
+          <Tooltip label={primaryLabelHidden ? t`Column Manager` : ''}>
             <button
               type="button"
-              onClick={() => openBoardManager(null, true)}
-              aria-label={t`Add column`}
-              className={`flex items-center gap-1.5 py-1.5 text-sm font-medium rounded-md text-fg-muted hover:text-fg hover:bg-surface-hover/40 transition-colors whitespace-nowrap ${collapse.primaryAction.button}`}
-              data-testid="add-column-button"
+              onClick={() => openBoardManager(null)}
+              aria-label={t`Column Manager`}
+              className={`flex items-center gap-1.5 py-1.5 text-sm border rounded text-fg-muted hover:text-fg border-edge/50 hover:bg-surface-hover/40 transition-colors whitespace-nowrap ${collapse.primaryAction.button}`}
+              data-testid="column-manager-button"
             >
-              <Plus size={16} className="shrink-0" />
-              <span className={collapse.primaryAction.label}><Trans>Add column</Trans></span>
+              <Settings2 size={14} className="shrink-0" />
+              <span className={collapse.primaryAction.label}><Trans>Column Manager</Trans></span>
             </button>
           </Tooltip>
         </div>

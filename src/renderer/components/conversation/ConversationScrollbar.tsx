@@ -27,7 +27,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ArrowDown, Hash } from 'lucide-react';
+import { ArrowDown } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { formatMonthDayTime, formatTime } from '../../lib/datetime';
 import { computeThumbGeometry, thumbPositionToOffset, isScrolledToBottom, FAR_FROM_BOTTOM_PX, type ScrollGeometry } from './scrollbar-math';
@@ -435,10 +435,7 @@ export function ConversationScrollbar({
               data-testid="conversation-scrollbar-bubble"
             >
               {anchoredRow.entry.ts > 0 && <span>{formatTime(anchoredRow.entry.ts)}</span>}
-              <span className="flex items-center gap-1 text-fg-muted">
-                <Hash size={11} className="flex-shrink-0" />
-                <Trans>{position} of {total}</Trans>
-              </span>
+              <span className="text-fg-muted"><Trans>{position} of {total}</Trans></span>
             </div>
           )}
         </div>

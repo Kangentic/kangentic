@@ -338,12 +338,13 @@ test.describe('Column Management', () => {
   });
 
   test('can add a new custom column', async () => {
-    const addColumnBtn = page.locator('[data-testid="add-column-button"]');
-    if (await addColumnBtn.isVisible()) {
-      await addColumnBtn.click();
+    const columnManagerButton = page.locator('[data-testid="column-manager-button"]');
+    if (await columnManagerButton.isVisible()) {
+      await columnManagerButton.click();
 
-      // Manager opens with a fresh draft tab active in General section
+      // The toolbar opens the manager on All columns; the rail's Add column adds a draft tab.
       await expect(page.locator('[data-testid="board-manager-dialog"]')).toBeVisible({ timeout: 3000 });
+      await page.locator('[data-testid="board-manager-add-column"]').click();
       const nameInput = page.locator('[data-testid="board-manager-name"]');
       await expect(nameInput).toHaveValue('New column');
       await nameInput.fill('Custom Stage');

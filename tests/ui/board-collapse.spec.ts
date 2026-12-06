@@ -61,10 +61,16 @@ async function widthsSettled(): Promise<void> {
   });
 }
 
+/** Collapse a column through its header's menu (#1368): open the menu, then Collapse column. */
+async function collapseFromMenu(target: Page, columnLane: Locator): Promise<void> {
+  await columnLane.locator('[data-testid="column-menu-btn"]').click();
+  await target.locator('[data-testid="column-menu-collapse"]').click();
+}
+
 /** Collapse a column from its header, unless it is a strip already. */
 async function collapse(name: string): Promise<void> {
   if (await strip(name).count() === 0) {
-    await lane(name).locator('[data-testid="collapse-column-btn"]').click();
+    await collapseFromMenu(page, lane(name));
     await expect(strip(name)).toBeVisible();
   }
   await widthsSettled();
@@ -130,7 +136,7 @@ test.describe('Board columns: shrink and collapse', () => {
     await expand('To Do');
     const openWidth = await widthOf(wrapper('To Do'));
 
-    await lane('To Do').locator('[data-testid="collapse-column-btn"]').click();
+    await collapseFromMenu(page, lane('To Do'));
 
     await expect(strip('To Do')).toBeVisible();
     await expect(wrapper('To Do')).toHaveAttribute('data-lane-shape', 'collapsed');
@@ -138,7 +144,7 @@ test.describe('Board columns: shrink and collapse', () => {
     await expect(strip('To Do')).toHaveAccessibleName(/Expand To Do column, \d+ tasks?/);
     await expect(strip('To Do').locator('[data-task-id]')).toHaveCount(0);
     await expect.poll(async () => widthOf(wrapper('To Do'))).toBeLessThan(openWidth / 2);
-    // Collapse is the button's own action: it does not open the Column Manager.
+    // Neither the menu nor Collapse column reaches the header's click, which opens the Column Manager.
     await expect(page.locator('[data-testid="board-manager-tab"]')).toHaveCount(0);
 
     await strip('To Do').click();
@@ -146,6 +152,19 @@ test.describe('Board columns: shrink and collapse', () => {
     await expect(strip('To Do')).toHaveCount(0);
     await expect(wrapper('To Do')).toHaveAttribute('data-lane-shape', 'shared');
     await expect(lane('To Do').locator('[data-task-id]').first()).toBeVisible();
+  });
+
+  test('the column menu\'s Edit column opens the Column Manager on that column', async () => {
+    await expand('Planning');
+    await lane('Planning').locator('[data-testid="column-menu-btn"]').click();
+    await page.locator('[data-testid="column-menu-edit"]').click();
+
+    const planningTab = page.locator('[data-testid="board-manager-tab"][data-tab-name="Planning"]');
+    await expect(planningTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('[data-testid="column-menu"]')).toHaveCount(0);
+
+    await page.locator('[data-testid="board-manager-dialog"] button[aria-label="Close"]').click();
+    await expect(planningTab).toHaveCount(0);
   });
 
   test('a card dropped on a collapsed column lands in it and opens it', async () => {
@@ -224,6 +243,8 @@ test.describe('Board columns: shrink and collapse', () => {
     await expand('Planning');
     await expand('Executing');
     await widthsSettled();
+    await lane('To Do').locator('[data-testid="column-menu-btn"]').click();
+    await expect(page.locator('[data-testid="column-menu-collapse"]')).toBeVisible();
 
     const sampled = await page.evaluate(async () => {
       const wrappers = Array.from(document.querySelectorAll<HTMLElement>('[data-lane-wrapper]'));
@@ -231,7 +252,8 @@ test.describe('Board columns: shrink and collapse', () => {
       const target = document.querySelector<HTMLElement>('[data-testid="swimlane"][data-swimlane-name="To Do"]');
       const targetIndex = wrappers.findIndex((wrapper) => target !== null && wrapper.contains(target));
       const before = widths();
-      target?.querySelector<HTMLElement>('[data-testid="collapse-column-btn"]')?.click();
+      // The menu is open already (below); its item is portaled to the body.
+      document.querySelector<HTMLElement>('[data-testid="column-menu-collapse"]')?.click();
       const frames: number[][] = [];
       // Sample until every running width animation has ended.
       for (;;) {
@@ -373,7 +395,7 @@ test.describe('Board columns: filter, completed count and neighbouring strips', 
     expect(headerCount).toBe(1);
     expect(completedCount).toBe(2);
 
-    await doneLane.locator('[data-testid="collapse-column-btn"]').click();
+    await collapseFromMenu(seeded, doneLane);
     await expect(stripIn(seeded, 'Done')).toBeVisible();
     await expect(stripIn(seeded, 'Done').locator('[data-testid="swimlane-task-count"]')).toHaveText(String(headerCount + completedCount));
     await expect(stripIn(seeded, 'Done')).toHaveAccessibleName('Expand Done column, 3 tasks');
@@ -382,7 +404,7 @@ test.describe('Board columns: filter, completed count and neighbouring strips', 
   test('with two strips side by side, a card dropped on the second lands there and opens it', async () => {
     const seeded = await openSeeded([{ id: 'task-mover', title: 'Mover card', lane: 'To Do' }]);
     for (const name of ['Planning', 'Executing']) {
-      await laneIn(seeded, name).locator('[data-testid="collapse-column-btn"]').click();
+      await collapseFromMenu(seeded, laneIn(seeded, name));
       await expect(stripIn(seeded, name)).toBeVisible();
     }
     await seeded.evaluate(async () => {

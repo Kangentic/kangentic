@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Layers, SlidersVertical, Bot, MessageSquare,
+  Settings2, SlidersVertical, Bot, MessageSquare,
   RotateCcw, Palette, ChevronRight, Trash2, X,
 } from 'lucide-react';
 import { HexColorPicker } from 'react-colorful';
@@ -763,13 +763,10 @@ const SECTION_FULL_SPAN = '@[720px]:col-span-2';
 
 interface BoardManagerDialogProps {
   initialColumnId: string | null;
-  seedNewDraft: boolean;
-  /** Increments to request a new draft tab while open. */
-  addDraftRequest: number;
   onClose: () => void;
 }
 
-export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequest, onClose }: BoardManagerDialogProps) {
+export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDialogProps) {
   const { t } = useLingui();
   const swimlanes = useBoardStore((s) => s.swimlanes);
   const tasks = useBoardStore((s) => s.tasks);
@@ -802,10 +799,7 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
   // the Model combobox lists (useKnownModels), so the two never disagree.
   const discoveredModelsByAgent = useConfigStore((state) => state.config.discoveredModelsByAgent);
 
-  // Snapshot originals + drafts at mount. If the dialog was opened with
-  // `seedNewDraft=true`, also seed a fresh new draft inline so the dialog
-  // appears in its "naming a new column" state on first paint (avoids a
-  // post-mount useEffect timing race).
+  // Snapshot originals + drafts at mount.
   //
   // Re-syncs from store happen below for non-dirty rows so live changes
   // from other tabs do not get clobbered by the dialog (and vice-versa).
@@ -814,24 +808,8 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
     for (const lane of swimlanes) baseOriginals[lane.id] = lane;
     const baseOrder = [...swimlanes].sort((a, b) => a.position - b.position).map((lane) => lane.id);
 
-    if (seedNewDraft) {
-      const draft = makeNewDraft();
-      const doneIndex = baseOrder.findIndex((id) => baseOriginals[id]?.role === 'done');
-      const insertAt = doneIndex >= 0 ? doneIndex : baseOrder.length;
-      const orderWithDraft = [...baseOrder];
-      orderWithDraft.splice(insertAt, 0, draft.id);
-      return {
-        originals: baseOriginals,
-        drafts: { ...baseOriginals, [draft.id]: draft },
-        newDraftIds: new Set([draft.id]),
-        laneOrder: orderWithDraft,
-        activeId: draft.id,
-        autoFocusNameId: draft.id as string | null,
-      };
-    }
-
     // Land on the requested column, or the "All columns" overview when none was
-    // specified (no current caller hits the null path; this is the safe default).
+    // specified (the toolbar's Column Manager button opens it with no column).
     const fallbackActiveId = initialColumnId && swimlanes.some((lane) => lane.id === initialColumnId)
       ? initialColumnId
       : ALL_COLUMNS_ID;
@@ -880,8 +858,6 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
 
   const projectDefaultAgent = currentProject?.default_agent ?? DEFAULT_AGENT;
   const projectDefaultAgentLabel = agentList.find((agent) => agent.name === projectDefaultAgent)?.displayName ?? projectDefaultAgent;
-
-  const lastDraftRequestRef = useRef(addDraftRequest);
 
   // ── Sync from store ────────────────────────────────────────────────
   // When the store updates (other UI edits a column, or a column is created
@@ -958,14 +934,6 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
     setActiveId(draft.id);
     setAutoFocusNameId(draft.id);
   }, [swimlanes]);
-
-  // Add another draft each time the parent ticks `addDraftRequest`.
-  useEffect(() => {
-    if (addDraftRequest !== lastDraftRequestRef.current) {
-      lastDraftRequestRef.current = addDraftRequest;
-      addNewDraft();
-    }
-  }, [addDraftRequest, addNewDraft]);
 
   // Focus the name input when a new draft becomes active.
   useEffect(() => {
@@ -2074,7 +2042,7 @@ export function BoardManagerDialog({ initialColumnId, seedNewDraft, addDraftRequ
       save={{ onSave: requestSave, disabled: saving || !hasDirty }}
       header={
         <div className="flex items-center gap-3 px-4 py-2">
-          <Layers size={14} className="text-fg-muted flex-shrink-0" />
+          <Settings2 size={14} className="text-fg-muted flex-shrink-0" />
           {/* "Column Manager", which is what the codebase has called this
               surface all along (profile-commands.ts, board-profile-references.ts,
               ProfileBar.tsx, swimlane-slice.ts). Everything in it is a column: a

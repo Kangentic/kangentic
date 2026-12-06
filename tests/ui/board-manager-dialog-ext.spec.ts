@@ -8,8 +8,7 @@
  * 3. Section-disabled inline explanations for To Do and auto_spawn=false columns.
  * 4. Toggling Auto-spawn expands / collapses the dependent sections in place.
  * 5. DoneSwimlane header button click opens manager with Done tab preselected.
- * 6. ViewToggle "Add column" while manager is already open increments the
- *    counter and adds a second new-draft tab.
+ * 6. The toolbar's Column Manager button opens the manager on All columns.
  * 7. Discard confirm bullet rendering (1 dirty = 1 li, 3 dirty = 3 li each
  *    with the column name; untitled new drafts render as "Untitled column").
  * 8. The removal names its target - the footer's Remove column button carries
@@ -314,43 +313,15 @@ test.describe('BoardManagerDialog extended', () => {
     await expect(doneTab).toHaveAttribute('aria-selected', 'true');
   });
 
-  // ── Gap 6: ViewToggle "Add column" while manager is already open ─────────
+  // ── Gap 6: the toolbar's Column Manager button ───────────────────────────
   //
-  // Clicking the "Add column" button in the ViewToggle while the manager is
-  // already mounted triggers the counter-increment path (openBoardManager(null,
-  // true) while boardManagerOpen=true). The manager stays mounted and a second
-  // new-draft tab appears in the strip.
+  // With no column, the manager lands on the All columns overview (#1368).
 
-  test('ViewToggle add-column while manager is open adds another draft tab', async () => {
-    await openManagerByHeader('Code Review');
+  test('the toolbar Column Manager button opens the manager on All columns', async () => {
+    await page.locator('[data-testid="column-manager-button"]').click();
     const dialog = page.locator('[data-testid="board-manager-dialog"]');
-
-    // Count initial tabs
-    const initialTabCount = await dialog.locator('[data-testid="board-manager-tab"]').count();
-
-    // The "Add column" button in ViewToggle calls `openBoardManager(null, true)` on the board
-    // store. The dialog's full-screen backdrop (z-50) intercepts pointer events for any DOM
-    // element beneath it, so we drive the store directly - this is exactly the code path the
-    // button exercises and tests the counter-increment invariant without being blocked by the
-    // overlay. This is the canonical pattern (per agent rules) for store-driven interactions
-    // when a dialog intercepts clicks on elements behind it.
-    await page.evaluate(() => {
-      const stores = (window as unknown as {
-        __zustandStores?: { board: { getState: () => { openBoardManager: (id: null, addNew: boolean) => void } } };
-      }).__zustandStores;
-      stores?.board.getState().openBoardManager(null, true);
-    });
-
-    // Dialog must remain mounted (not closed and reopened)
-    await expect(dialog).toBeVisible();
-
-    // Tab count must have increased by 1 (new draft tab was injected via the addDraftRequest counter)
-    await expect.poll(async () => {
-      return dialog.locator('[data-testid="board-manager-tab"]').count();
-    }, { timeout: 2000 }).toBe(initialTabCount + 1);
-
-    // The newly active tab should have a name input pre-filled with 'New column'
-    await expect(page.locator('[data-testid="board-manager-name"]')).toHaveValue('New column');
+    await dialog.waitFor({ state: 'visible', timeout: 3000 });
+    await expect(dialog.locator('[data-testid="board-manager-tab-all"]')).toHaveAttribute('aria-selected', 'true');
   });
 
   // ── Gap 7: Discard confirm bullet rendering ───────────────────────────────
