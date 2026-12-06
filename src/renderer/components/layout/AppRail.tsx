@@ -55,11 +55,11 @@ interface RailItemProps {
 /**
  * One rail item: an icon over one word. The word is always on screen, so a
  * user can tell what the feature is without hovering, and it never wraps:
- * every name is one word that fits the 56px tile at `text-[11px]`.
+ * every name is one word that fits the rail's width at `text-[11px]`.
  */
 function RailItem({ name, icon, ariaLabel, tip, tipDetail, keys, active = false, disabled = false, badge, onClick, onMouseEnter, testId }: RailItemProps) {
   return (
-    // Beside the tile, never above it: the rail is a stack, and a tip above an
+    // Beside the item, never above it: the rail is a stack, and a tip above an
     // item covered the item over it.
     <Tooltip label={tip} detail={tipDetail} keys={keys} side="right">
       <button
@@ -72,7 +72,9 @@ function RailItem({ name, icon, ariaLabel, tip, tipDetail, keys, active = false,
         data-active={active ? 'true' : 'false'}
         // Hover is a weaker step than lit (half the fill, a dimmer name), so
         // pointing at an item never reads as being on it (`ui-conventions.md`).
-        className={`w-14 flex-shrink-0 flex flex-col items-center gap-0.5 rounded-md pt-1.5 pb-1 transition-colors disabled:opacity-40 disabled:pointer-events-none ${
+        // The fill runs the rail's full width with square edges. An inset
+        // rounded tile left a wide name touching its own highlight.
+        className={`w-full flex-shrink-0 flex flex-col items-center gap-0.5 pt-1.5 pb-1 transition-colors disabled:opacity-40 disabled:pointer-events-none ${
           active ? 'text-fg bg-surface-hover' : 'text-fg-muted hover:text-fg-tertiary hover:bg-surface-hover/50'
         }`}
       >
@@ -80,12 +82,12 @@ function RailItem({ name, icon, ariaLabel, tip, tipDetail, keys, active = false,
           {icon}
           {badge}
         </span>
-        {/* The name may run 3px past the tile on each side, to the rail's own
-            edges, because a translated word is often wider than the English one
-            the 56px tile was sized for. `truncate` is the backstop past that: the
-            name is cut with an ellipsis and never spills onto the project panel.
-            The accessible name and the tip still carry the full name. */}
-        <span className="-mx-[3px] w-[62px] truncate text-center text-[11px] font-medium leading-4">{name}</span>
+        {/* The name gets the fill's full width, because a translated word is
+            often wider than the English one. `truncate` is the backstop past
+            that: the name is cut with an ellipsis and never spills onto the
+            project panel. The accessible name and the tip still carry the full
+            name. */}
+        <span className="w-full truncate text-center text-[11px] font-medium leading-4">{name}</span>
       </button>
     </Tooltip>
   );
@@ -123,7 +125,7 @@ function RailRule() {
  * Every name carries an `app rail item` context that states its letter limit,
  * so it is its own message in the catalogs. The same English word elsewhere
  * ("Settings" as a panel title, "Usage" as a page heading) has room for a long
- * translation; a rail name has 62px at 11px, about nine Latin letters, and its
+ * translation; a rail name has the rail's 63px content width at 11px, about nine Latin letters, and its
  * translator needs to know that. Without the limit, drafts came back as
  * "Einstellungen" and "Configurações", which do not fit.
  */
