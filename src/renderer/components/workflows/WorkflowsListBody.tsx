@@ -46,6 +46,7 @@ import { NewWorkflowMenu } from './NewWorkflowMenu';
 import { NoWorkflowsIllustration } from './NoWorkflowsIllustration';
 import { WorkflowGlyph } from './WorkflowStrip';
 import { showProjectBoard } from './show-project-board';
+import { rowClock, runSpanMs } from './workflow-run-span';
 
 /**
  * One line per workflow, by the list's width. Narrow (the detached window):
@@ -85,27 +86,6 @@ const SECTIONS: ReadonlyArray<{ state: WorkflowState; testId: string; foldKey: F
 /** Newest first, by when each was made. */
 function newestFirst(left: WorkflowListEntry, right: WorkflowListEntry): number {
   return right.summary.workflow.created_at.localeCompare(left.summary.workflow.created_at);
-}
-
-/**
- * Wall-clock time since Start: to Finish, to the Pause that holds it, or to
- * now. A draft has none. Only a running workflow reads `now`.
- */
-function runSpanMs(entry: WorkflowListEntry, now: number): number | null {
-  const { started_at: startedAt, finished_at: finishedAt, paused_at: pausedAt } = entry.summary.workflow;
-  if (!startedAt) return null;
-  const stoppedAt = finishedAt ?? pausedAt;
-  const end = stoppedAt ? Date.parse(stoppedAt) : now;
-  return Math.max(0, end - Date.parse(startedAt));
-}
-
-/**
- * The clock a row needs: only a running one moves, so the others skip the
- * tick. A workflow shown Paused because its tasks paused is still running
- * underneath, with no Pause time to stop at, so its duration keeps counting.
- */
-function rowClock(entry: WorkflowListEntry, now: number): number {
-  return entry.summary.workflow.state === 'running' ? now : 0;
 }
 
 /**
@@ -188,7 +168,7 @@ const WorkflowRow = memo(function WorkflowRow({ entry, shownState, names, linked
 }) {
   const { summary, homeProjectId, projectIds } = entry;
   const { workflow } = summary;
-  const spanMs = runSpanMs(entry, now);
+  const spanMs = runSpanMs(entry.summary, now);
   const projects = useMemo(
     () => projectIds.flatMap((projectId) => {
       const name = names.get(projectId);
@@ -274,7 +254,7 @@ function Section({ title, testId, rows, folded, searching, onToggle, names, link
               shownState={shownState}
               names={names}
               linked={linked}
-              now={rowClock(entry, now)}
+              now={rowClock(entry.summary, now)}
             />
           ))}
         </div>

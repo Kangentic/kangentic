@@ -7642,6 +7642,11 @@ export interface WorkflowPausedTask {
   columnName: string;
   /** `user` for a Pause, `auto` for the idle timeout. */
   suspendedBy: Extract<SuspendedBy, 'user' | 'auto'>;
+  /**
+   * When its agent was paused (UTC ISO), from its session record, or null
+   * when the record is not found. The list's Duration stops at the latest.
+   */
+  pausedAt: string | null;
 }
 
 /** One row of the Workflows page's list: a workflow of any project, finished ones included. */

@@ -308,7 +308,7 @@ When every task is in Done, a Workflow complete notification says so (Settings >
 you paused, or one the idle timeout paused, nothing in the workflow works, so the list and the header
 show it as Paused. The header's Resume says what is paused ("#16 paused while idle in Design. Resume
 wakes it.") and wakes those agents. A pause the app made itself, on a quit or a move, does not count.
-The run time keeps counting while it reads Paused this way.
+Its run time stops when the last working agent paused.
 
 **Pausing.** The Running button pauses the workflow, and so do the phone and
 `kangentic_pause_workflow`. Pause stops every one of its agents at once and frees what they hold. If an agent cannot be stopped, a toast names its

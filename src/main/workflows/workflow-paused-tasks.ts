@@ -1,7 +1,17 @@
 import type { Session, Swimlane, Task, WorkflowPausedTask } from '../../shared/types';
 import { taskPlace } from '../../shared/workflow-route';
 import { taskSessionStatesOf } from '../../shared/session-resume-eligibility';
+import { getExistingProjectDb } from '../db/database';
+import { SessionRepository } from '../db/repositories/session-repository';
 import type { IpcContext } from '../ipc/ipc-context';
+
+/** When a paused session's agent was paused, from its record. A seam for tests. */
+export type PausedAtReader = (projectId: string, sessionId: string) => string | null;
+
+function readPausedAt(projectId: string, sessionId: string): string | null {
+  const db = getExistingProjectDb(projectId);
+  return db ? new SessionRepository(db).findByAnyId(sessionId)?.suspended_at ?? null : null;
+}
 
 /**
  * A workflow's working tasks (started, past To Do, not done) whose agent a
@@ -10,13 +20,15 @@ import type { IpcContext } from '../ipc/ipc-context';
  * not one a person made, and counting it would show every running workflow as
  * Paused across a restart. What `workflowShownState` reads.
  *
- * One registry scan for the whole workflow. A placeholder a restart registered
- * for a paused task keeps who paused it, so the answer holds across a restart.
+ * One registry scan for the whole workflow, and one record read per paused
+ * task for its pause time. A placeholder a restart registered for a paused task
+ * keeps who paused it, so the answer holds across a restart.
  */
 export function pausedWorkflowTasks(
   context: Pick<IpcContext, 'sessionManager'>,
   members: ReadonlyArray<{ projectId: string; task: Task }>,
   lanesOf: (projectId: string) => Swimlane[],
+  pausedAtOf: PausedAtReader = readPausedAt,
 ): WorkflowPausedTask[] {
   if (members.length === 0) return [];
   const sessions = context.sessionManager.listSessions();
@@ -32,7 +44,7 @@ export function pausedWorkflowTasks(
     const lanes = lanesOf(projectId);
     if (taskPlace(lanes, task) !== 'working') continue;
     const columnName = lanes.find((lane) => lane.id === task.swimlane_id)?.name ?? '';
-    paused.push({ taskId: task.id, displayId: task.display_id, columnName, suspendedBy });
+    paused.push({ taskId: task.id, displayId: task.display_id, columnName, suspendedBy, pausedAt: pausedAtOf(projectId, sessionId) });
   }
   return paused;
 }
