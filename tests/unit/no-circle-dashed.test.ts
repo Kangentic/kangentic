@@ -28,12 +28,15 @@ export function circleDashedUses(source: string): string[] {
   const importPattern = /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*['"]lucide-react['"]/g;
   for (const match of source.matchAll(importPattern)) {
     for (const specifier of match[1].split(',')) {
-      const imported = specifier.trim().split(/\s+as\s+/)[0];
+      // An inline `type` modifier still names the icon.
+      const imported = specifier.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0];
       // lucide exports each icon under its own name and the Icon and Lucide aliases.
       if (/^(Lucide)?CircleDashed(Icon)?$/.test(imported)) found.push(imported);
     }
   }
-  if (/['"]circle-dashed['"]/.test(source)) found.push('circle-dashed');
+  // A deep import of the icon's own module (lucide-react/dist/esm/icons/circle-dashed)
+  // carries the registry name, so the check below finds it too.
+  if (/['"][^'"]*\bcircle-dashed(?:\.js)?['"]/.test(source)) found.push('circle-dashed');
   return found;
 }
 
@@ -42,7 +45,10 @@ describe('no CircleDashed icon in the renderer', () => {
     expect(circleDashedUses("import { CircleDashed, Pause } from 'lucide-react';")).toEqual(['CircleDashed']);
     expect(circleDashedUses("import { CircleDashed as Draft } from 'lucide-react';")).toEqual(['CircleDashed']);
     expect(circleDashedUses("const icon = 'circle-dashed';")).toEqual(['circle-dashed']);
+    expect(circleDashedUses("import { type CircleDashedIcon, Pause } from 'lucide-react';")).toEqual(['CircleDashedIcon']);
+    expect(circleDashedUses("import Draft from 'lucide-react/dist/esm/icons/circle-dashed';")).toEqual(['circle-dashed']);
     expect(circleDashedUses("import { CirclePause, CircleCheckBig } from 'lucide-react';")).toEqual([]);
+    expect(circleDashedUses("const icon = 'circle-dashed-line';")).toEqual([]);
   });
 
   it('no renderer file uses it', () => {

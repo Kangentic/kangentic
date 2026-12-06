@@ -32,7 +32,10 @@ export function registerWorkflowSessionRefresh(
   sessionManager: WorkflowSessionEvents,
   readTask: WorkflowTaskReader = readTaskFromProject,
 ): () => void {
-  const lastStatusById = new Map<string, Session['status']>();
+  // Status and who paused it: a second suspend can name a new pauser while the
+  // row stays suspended (`SessionManager.suspend`), and only a person's or the
+  // idle timeout's pause shows the workflow Paused.
+  const lastShapeById = new Map<string, string>();
   const notifyFor = (session: Session): void => {
     if (session.transient || !session.taskId) return;
     // Never throws: a listener that throws stops the session manager's later
@@ -45,12 +48,13 @@ export function registerWorkflowSessionRefresh(
     }
   };
   const onChanged = (sessionId: string, session: Session): void => {
-    if (lastStatusById.get(sessionId) === session.status) return;
-    lastStatusById.set(sessionId, session.status);
+    const shape = `${session.status}:${session.suspendedBy ?? ''}`;
+    if (lastShapeById.get(sessionId) === shape) return;
+    lastShapeById.set(sessionId, shape);
     notifyFor(session);
   };
   const onRemoved = (sessionId: string, session: Session): void => {
-    lastStatusById.delete(sessionId);
+    lastShapeById.delete(sessionId);
     notifyFor(session);
   };
   sessionManager.on('session-changed', onChanged);
@@ -58,6 +62,6 @@ export function registerWorkflowSessionRefresh(
   return () => {
     sessionManager.off('session-changed', onChanged);
     sessionManager.off('session-removed', onRemoved);
-    lastStatusById.clear();
+    lastShapeById.clear();
   };
 }

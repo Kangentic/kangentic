@@ -554,6 +554,25 @@ describe('the Workflows view operations', () => {
       expect(pausedOf()).toEqual([]);
     });
 
+    // A pause on a task that is not being worked is not "the workflow is paused":
+    // a To Do card waits, and a Done card is finished.
+    it('leaves out a paused agent on a task that is in To Do or Done', async () => {
+      const { api, ui } = await started();
+      const taskRows = agentSessions as unknown as Array<Record<string, unknown>>;
+      const pausedOf = () => view.listWorkflowSummaries(context, 'home')[0].pausedTasks;
+      taskRows.push({ id: 'paused-api', taskId: api.id, status: 'suspended', suspendedBy: 'user' });
+      taskRows.push({ id: 'paused-ui', taskId: ui.id, status: 'suspended', suspendedBy: 'user' });
+
+      // Both are still in To Do.
+      expect(pausedOf()).toEqual([]);
+
+      // One is in a working column, the other in Done: only the working one counts.
+      const tasks = new TaskRepository(homeDb());
+      tasks.move({ taskId: api.id, targetSwimlaneId: laneId('home', 'Executing'), targetPosition: 0 }, { origin: 'workflow' });
+      tasks.move({ taskId: ui.id, targetSwimlaneId: laneId('home', 'Done'), targetPosition: 0 }, { origin: 'workflow' });
+      expect(pausedOf().map((entry) => entry.taskId)).toEqual([api.id]);
+    });
+
     describe('when a blocker on another board is missing from the read', () => {
       /** Budgets UI waits for Budgets API, which is on the mobile board. */
       async function startedAcrossBoards() {

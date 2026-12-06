@@ -11,6 +11,7 @@ import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
 import { useAnnouncementsStore, selectUnreadAnnouncementCount } from '../../stores/announcements-store';
 import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
+import { workflowShownState } from '../../../shared/workflow-shown-state';
 import { ActivityMark } from '../ActivityMark';
 import { usePopOut } from '../../pop-out/usePopOut';
 import { warmStatsDashboard } from '../stats/LazyStatsDashboard';
@@ -186,11 +187,13 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
   // The mark says what the workflows are doing. Amber when one that runs or
   // waits on a pause has a stalled task, since that needs a person; green while
   // one runs and none does; plain otherwise. Selected as one word, so a list
-  // reload that changes nothing here does not re-render the rail.
+  // reload that changes nothing here does not re-render the rail. A workflow
+  // whose every working task is paused reads Paused, as the list shows it, so
+  // it does not light the mark green.
   const workflowsTone = useWorkflowStore((state) => {
     let running = false;
     for (const entry of state.entries) {
-      const workflowState = entry.summary.workflow.state;
+      const workflowState = workflowShownState(entry.summary);
       if (workflowState !== 'running' && workflowState !== 'paused') continue;
       if (entry.summary.stalledTasks.length > 0) return 'attention';
       if (workflowState === 'running') running = true;

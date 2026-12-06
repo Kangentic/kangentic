@@ -724,6 +724,9 @@ test.describe('Workflows header', () => {
         await expect(byTestId(page, 'workflow-progress-pill')).toHaveAccessibleName('2 of 9 tasks done, 0 working');
         await expect(byTestId(page, 'workflow-progress-pill').locator('[data-bar="working"]')).toHaveCount(0);
       });
+      await test.step('the rail mark is plain, not working', async () => {
+        await expect(byTestId(page, 'app-rail-workflows-mark')).toHaveAttribute('data-tone', 'quiet');
+      });
       await test.step('the list puts it under Paused', async () => {
         await byTestId(page, 'workflows-back').click();
         await expect(page.locator('[data-testid="workflows-paused"] [data-testid="workflows-row-name"]')).toHaveText(['Usage budgets']);
@@ -734,6 +737,7 @@ test.describe('Workflows header', () => {
         await workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-name"]').click();
         await byTestId(page, 'workflow-resume').click();
         await expect(byTestId(page, 'workflow-pause')).toBeVisible();
+        await expect(byTestId(page, 'app-rail-workflows-mark')).toHaveAttribute('data-tone', 'working');
         await byTestId(page, 'workflows-back').click();
         await expect(page.locator('[data-testid="workflows-running"] [data-testid="workflows-row-name"]')).toHaveText(['Usage budgets']);
         await expect(byTestId(page, 'workflows-paused')).toHaveCount(0);

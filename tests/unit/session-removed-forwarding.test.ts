@@ -57,8 +57,15 @@ import type { Session } from '../../src/shared/types';
 
 const capturedSessionEventHandlers = new Map<string, Array<(...args: unknown[]) => unknown>>();
 
-const { mockBroadcast } = vi.hoisted(() => ({
+const { mockBroadcast, mockTaskById, mockNotifyWorkflowOfTask } = vi.hoisted(() => ({
   mockBroadcast: vi.fn(),
+  mockTaskById: vi.fn((): { workflow_id: string | null; workflow_project_id: string | null } | null => null),
+  mockNotifyWorkflowOfTask: vi.fn(),
+}));
+
+vi.mock('../../src/main/workflows/workflow-changed', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/workflows/workflow-changed')>()),
+  notifyWorkflowOfTask: mockNotifyWorkflowOfTask,
 }));
 
 vi.mock('electron', () => ({
@@ -77,6 +84,7 @@ vi.mock('../../src/main/pop-out/window-broadcast', () => ({
 
 vi.mock('../../src/main/db/database', () => ({
   getProjectDb: vi.fn(() => ({})),
+  getExistingProjectDb: vi.fn(() => ({})),
 }));
 
 vi.mock('../../src/main/db/repositories/session-repository', () => ({
@@ -100,7 +108,7 @@ vi.mock('../../src/main/db/repositories/usage-history-repository', () => ({
 
 vi.mock('../../src/main/db/repositories/task-repository', () => ({
   TaskRepository: class {
-    getById = vi.fn(() => null);
+    getById = mockTaskById;
   },
 }));
 
@@ -376,6 +384,38 @@ describe('sessions.ts session-removed listener', () => {
 
       expect(mockBroadcast).not.toHaveBeenCalled();
     });
+  });
+});
+
+/**
+ * The Workflows view's session refresh (#1358) is registered here, on the real
+ * session manager's events. A workflow reads Paused once every working task's
+ * agent is paused, so without this registration the list and the header keep
+ * their last read after a pause or a card's Resume. The refresh's own rules
+ * are in workflow-session-refresh.test.ts; this pins that sessions.ts wires it.
+ */
+describe('sessions.ts workflow session refresh', () => {
+  const memberTask = { workflow_id: 'wf-1', workflow_project_id: 'proj-1' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    capturedSessionEventHandlers.clear();
+    registerSessionHandlers(createMockContext() as never);
+    mockTaskById.mockReturnValue(memberTask);
+  });
+
+  afterEach(() => {
+    mockTaskById.mockReturnValue(null);
+  });
+
+  it('tells the task\'s workflow when a session pauses and when its row goes away', () => {
+    const changedHandlers = capturedSessionEventHandlers.get('session-changed') ?? [];
+    for (const handler of changedHandlers) handler('sess-1', sessionFixture({ status: 'suspended', suspendedBy: 'user' }));
+    expect(mockNotifyWorkflowOfTask).toHaveBeenCalledWith(memberTask, 'proj-1');
+
+    mockNotifyWorkflowOfTask.mockClear();
+    fireSessionRemoved('sess-1', sessionFixture({ status: 'suspended' }));
+    expect(mockNotifyWorkflowOfTask).toHaveBeenCalledWith(memberTask, 'proj-1');
   });
 });
 

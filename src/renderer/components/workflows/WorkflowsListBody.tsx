@@ -22,7 +22,8 @@
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Search, Timer, Workflow as WorkflowIcon } from 'lucide-react';
-import { plural } from '@lingui/core/macro';
+import { msg, plural } from '@lingui/core/macro';
+import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AppConfig, WorkflowListEntry, WorkflowState } from '../../../shared/types';
 import { workflowShownState } from '../../../shared/workflow-shown-state';
@@ -33,6 +34,7 @@ import { useConfigStore } from '../../stores/config-store';
 import { useNow } from '../../hooks/useNow';
 import { formatPublishTime } from '../../lib/datetime';
 import { formatDuration } from '../../utils/format-session';
+import { translateText } from '../../i18n/translate';
 import { isPopOutWindow } from '../../pop-out/read-descriptor';
 import { CountBadge } from '../CountBadge';
 import { Pill } from '../Pill';
@@ -46,7 +48,7 @@ import { NewWorkflowMenu } from './NewWorkflowMenu';
 import { NoWorkflowsIllustration } from './NoWorkflowsIllustration';
 import { WorkflowGlyph } from './WorkflowStrip';
 import { showProjectBoard } from './show-project-board';
-import { rowClock, runSpanMs } from './workflow-run-span';
+import { isRunSpanCounting, rowClock, runSpanMs } from './workflow-run-span';
 
 /**
  * One line per workflow, by the list's width. Narrow (the detached window):
@@ -75,12 +77,12 @@ const STATIC_CHIP_CLASS = 'bg-surface-hover/50 text-fg-muted ring-1 ring-fg-mute
 
 type FoldKey = Extract<keyof AppConfig, 'workflowsRunningFolded' | 'workflowsPausedFolded' | 'workflowsDraftFolded' | 'workflowsFinishedFolded'>;
 
-/** The sections, in the order the list draws them. */
-const SECTIONS: ReadonlyArray<{ state: WorkflowState; testId: string; foldKey: FoldKey }> = [
-  { state: 'running', testId: 'workflows-running', foldKey: 'workflowsRunningFolded' },
-  { state: 'paused', testId: 'workflows-paused', foldKey: 'workflowsPausedFolded' },
-  { state: 'draft', testId: 'workflows-draft', foldKey: 'workflowsDraftFolded' },
-  { state: 'done', testId: 'workflows-finished', foldKey: 'workflowsFinishedFolded' },
+/** The sections, in the order the list draws them: each one's state, heading and remembered fold. */
+const SECTIONS: ReadonlyArray<{ state: WorkflowState; title: MessageDescriptor; testId: string; foldKey: FoldKey }> = [
+  { state: 'running', title: msg({ message: 'Running', context: 'workflow list section' }), testId: 'workflows-running', foldKey: 'workflowsRunningFolded' },
+  { state: 'paused', title: msg({ message: 'Paused', context: 'workflow list section' }), testId: 'workflows-paused', foldKey: 'workflowsPausedFolded' },
+  { state: 'draft', title: msg({ message: 'Draft', context: 'workflow list section' }), testId: 'workflows-draft', foldKey: 'workflowsDraftFolded' },
+  { state: 'done', title: msg({ message: 'Finished', context: 'workflow list section' }), testId: 'workflows-finished', foldKey: 'workflowsFinishedFolded' },
 ];
 
 /** Newest first, by when each was made. */
@@ -107,9 +109,9 @@ function ProjectChips({ projects, linked }: { projects: ReadonlyArray<{ id: stri
       setCollapsed(false);
       return;
     }
-    const check = (): void => setCollapsed(measure.scrollWidth > cell.clientWidth + 0.5);
-    check();
-    const observer = new ResizeObserver(check);
+    const updateCollapsed = (): void => setCollapsed(measure.scrollWidth > cell.clientWidth + 0.5);
+    updateCollapsed();
+    const observer = new ResizeObserver(updateCollapsed);
     observer.observe(cell);
     return () => observer.disconnect();
   }, [canCollapse, projectKey]);
@@ -218,18 +220,20 @@ const WorkflowRow = memo(function WorkflowRow({ entry, shownState, names, linked
   );
 });
 
-function Section({ title, testId, rows, folded, searching, onToggle, names, linked, now }: {
+function Section({ title, testId, foldKey, rows, searching, names, linked, now }: {
   title: string;
   testId: string;
+  /** The app-wide setting that remembers this section's fold. */
+  foldKey: FoldKey;
   rows: ReadonlyArray<{ entry: WorkflowListEntry; shownState: WorkflowState }>;
-  folded: boolean;
   /** A search shows its matches through a fold without changing it. */
   searching: boolean;
-  onToggle: () => void;
   names: ReadonlyMap<string, string>;
   linked: boolean;
   now: number;
 }) {
+  const folded = useConfigStore((state) => state.config[foldKey] === true);
+  const onToggle = (): void => { void useConfigStore.getState().updateConfig({ [foldKey]: !folded }); };
   const showRows = !folded || searching;
   const Chevron = showRows ? ChevronDown : ChevronRight;
   return (
@@ -269,17 +273,14 @@ export function WorkflowsListBody() {
   const entriesLoaded = useWorkflowStore((state) => state.entriesLoaded);
   const projects = useProjectStore((state) => state.projects);
   const openProjectId = useProjectStore((state) => state.currentProject?.id ?? null);
-  const runningFolded = useConfigStore((state) => state.config.workflowsRunningFolded === true);
-  const pausedFolded = useConfigStore((state) => state.config.workflowsPausedFolded === true);
-  const draftFolded = useConfigStore((state) => state.config.workflowsDraftFolded === true);
-  const finishedFolded = useConfigStore((state) => state.config.workflowsFinishedFolded === true);
   const [query, setQuery] = useState('');
   // Null is every project. The picker's own None needs a set, so the first
   // change from the picker makes it one.
   const [projectFilter, setProjectFilter] = useState<string[] | null>(null);
-  // A running row's duration keeps up while the page shows.
-  const hasRunning = entries.some((entry) => entry.summary.workflow.state === 'running');
-  const now = useNow(30_000, hasRunning);
+  // A counting row's duration keeps up while the page shows. A running
+  // workflow shown Paused holds its duration, so it needs no tick.
+  const hasCounting = entries.some((entry) => isRunSpanCounting(entry.summary));
+  const now = useNow(30_000, hasCounting);
   // A detached window has no board beside it, so its project chips open nothing.
   const linked = !isPopOutWindow();
 
@@ -327,19 +328,6 @@ export function WorkflowsListBody() {
     }
     return byState;
   }, [entries, liveFilter, searching, trimmedQuery]);
-
-  const folds: Record<FoldKey, boolean> = {
-    workflowsRunningFolded: runningFolded,
-    workflowsPausedFolded: pausedFolded,
-    workflowsDraftFolded: draftFolded,
-    workflowsFinishedFolded: finishedFolded,
-  };
-  const sectionTitle = (state: WorkflowState): string => {
-    if (state === 'running') return t({ message: 'Running', context: 'workflow list section' });
-    if (state === 'paused') return t({ message: 'Paused', context: 'workflow list section' });
-    if (state === 'draft') return t({ message: 'Draft', context: 'workflow list section' });
-    return t({ message: 'Finished', context: 'workflow list section' });
-  };
 
   const header = (
     <WorkflowsPageHeader params={{}}>
@@ -408,18 +396,17 @@ export function WorkflowsListBody() {
           <span className={CELL_CHEVRON} aria-hidden />
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-4" data-testid="workflows-sections">
-          {SECTIONS.map(({ state, testId, foldKey }) => {
+          {SECTIONS.map(({ state, title, testId, foldKey }) => {
             const rows = rowsByState.get(state) ?? [];
             if (rows.length === 0) return null;
             return (
               <Section
                 key={testId}
-                title={sectionTitle(state)}
+                title={translateText(title)}
                 testId={testId}
+                foldKey={foldKey}
                 rows={rows}
-                folded={folds[foldKey]}
                 searching={searching}
-                onToggle={() => useConfigStore.getState().updateConfig({ [foldKey]: !folds[foldKey] })}
                 names={names}
                 linked={linked}
                 now={now}
