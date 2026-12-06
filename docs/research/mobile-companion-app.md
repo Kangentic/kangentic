@@ -441,7 +441,7 @@ Desktop / bridge (kangentic board):
   `packages/protocol/src/crypto/push-envelope.ts`). Paired-devices settings UI shipped as the
   Mobile Devices tab (list, rename, revoke); per-device capability toggles were built and then
   REMOVED, since pairing now grants every verb (see `docs/integrations/mobile-bridge/pairing-and-roster.md`) - the capability
-  check and `setDeviceCapabilities()` remain as the seam for a future narrower preset. Still
+  check and `setDeviceCapabilities()` remain as the seam for a future narrower preset (shipped in protocol 0.33.0 as View only, Full control and Custom; see `docs/integrations/mobile-bridge/pairing-and-roster.md`). Still
   open: notification-CATEGORY alignment between the two sides. Desktop has no category type at
   all, only four config booleans (`onAgentIdle`, `onAgentCrash`, `onPlanComplete`,
   `onSpawnStalled`), of which `DesktopNotifier` fires two - spawn-stall and plan-complete are
