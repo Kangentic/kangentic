@@ -5,6 +5,7 @@ import { IPC } from '../../../shared/ipc-channels';
 import { withTaskLock } from '../task-lifecycle-lock';
 import { supersedeMessageDeliveries } from '../../automations/turn-end/turn-end-passes';
 import { isUnderWorkflowRecovery } from '../../workflows/workflow-recovery-state';
+import { registerWorkflowSessionRefresh } from '../../workflows/workflow-session-refresh';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { resolveOwnSessionRecord } from '../../db/repositories/session-own-record';
 import { retrievalClient } from '../../retrieval/retrieval-client';
@@ -723,6 +724,10 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
   context.sessionManager.on('session-changed', scheduleQueuePush);
   context.sessionManager.on('session-removed', scheduleQueuePush);
   context.sessionManager.on('queue-changed', scheduleQueuePush);
+
+  // A workflow shows Paused once every working task's agent is paused, so a
+  // task's agent pausing or coming back refreshes its workflow's view.
+  registerWorkflowSessionRefresh(context.sessionManager);
 
   // The sweep fires every minute while the agent stays idle and its row stays
   // running, and a task's row stays running until its pause reaches the PTY.

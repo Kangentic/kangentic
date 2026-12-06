@@ -1,4 +1,4 @@
-import type { TaskPlanApproval, Workflow } from '../../shared/types';
+import type { TaskPlanApproval, Workflow, WorkflowState } from '../../shared/types';
 import { taskPlanApprovalSentence } from '../../shared/plan-approval';
 import type { WorkflowTaskView, WorkflowView } from './workflow-service';
 
@@ -9,8 +9,15 @@ import type { WorkflowTaskView, WorkflowView } from './workflow-service';
  * so the workflow agent can use it without importing them, which import it.
  */
 
-/** A workflow's state as an agent reads it. */
-export function describeState(workflow: Workflow): string {
+/**
+ * A workflow's state as an agent reads it. `shownState` is what the app shows
+ * (`workflowShownState`): a running workflow whose every working task is paused
+ * says so, so an agent knows Resume applies.
+ */
+export function describeState(workflow: Workflow, shownState?: WorkflowState): string {
+  if (workflow.state === 'running' && shownState === 'paused') {
+    return 'running, every working task paused (kangentic_resume_workflow wakes them)';
+  }
   return workflow.state === 'draft' ? 'not started' : workflow.state === 'done' ? 'complete' : workflow.state;
 }
 
@@ -26,10 +33,10 @@ function reopenedLabels(view: WorkflowView): string[] {
 }
 
 /** The text an agent reads back for a workflow. */
-export function formatWorkflow(view: WorkflowView): string {
+export function formatWorkflow(view: WorkflowView, shownState?: WorkflowState): string {
   const { workflow } = view;
   const lines = [
-    `Workflow "${workflow.title}" (id ${workflow.id}), ${describeState(workflow)}, revision ${workflow.revision}.`,
+    `Workflow "${workflow.title}" (id ${workflow.id}), ${describeState(workflow, shownState)}, revision ${workflow.revision}.`,
   ];
   if (workflow.brief) lines.push(`Brief: ${workflow.brief}`);
   const reopened = reopenedLabels(view);

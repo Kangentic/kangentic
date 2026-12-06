@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CircleCheckBig, Folder, Layers, Plus, SquareTerminal, Workflow as WorkflowIcon, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { PlanApproval, Task, WorkflowBoardEnds, WorkflowDetail, WorkflowJoinCandidate, WorkflowRouteStep, WorkflowViewTask } from '../../../shared/types';
-import { useWorkflowStore } from '../../stores/workflow-store';
+import { summaryOf, useWorkflowStore } from '../../stores/workflow-store';
+import { workflowShownState } from '../../../shared/workflow-shown-state';
 import { FIELD_CONTROL_CLASS } from '../Field';
 import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflow-refusals';
 import { translateText } from '../../i18n/translate';
@@ -752,6 +753,9 @@ function TaskPanel({
       ? t`${workflowTitle} is complete.`
       : onOpenWorkflow ? null : t`Open the main window to see the workflow.`;
   const boardName = detail.projectNames[task.projectId] ?? '';
+  // The chip says what the list says: Paused once every working task is paused.
+  const listedSummary = useWorkflowStore((state) => summaryOf(state.entries, detail.workflow.id));
+  const shownState = listedSummary ? workflowShownState(listedSummary) : detail.workflow.state;
 
   const toggleStep = (step: WorkflowRouteStep) => {
     const next = toggledRoute(task.steps, step.swimlaneId);
@@ -813,7 +817,7 @@ function TaskPanel({
             <Tooltip label={detail.workflow.title}>
               <span className="flex-1 min-w-0 truncate text-sm font-semibold text-fg">{detail.workflow.title}</span>
             </Tooltip>
-            <WorkflowStateChip state={detail.workflow.state} />
+            <WorkflowStateChip state={shownState} />
           </div>
         </div>
       )}

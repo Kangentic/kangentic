@@ -886,10 +886,11 @@ const HARDEN_API_STEP_TIMELINE: SceneTimelineEvent[] = [
 ];
 
 /**
- * The Workflows page's row for the scene's one workflow: each workflow scene seeds a single one,
- * so the first Active row is it.
+ * The Workflows page's row name for the scene's one workflow: each workflow scene seeds a single
+ * one, so the first row is it. A row opens from its name, since the middle of a wide row is its
+ * project chips, which leave for a board.
  */
-const FIRST_WORKFLOW_ROW = '[data-testid="workflows-active"] [data-testid="workflows-row"]';
+const FIRST_WORKFLOW_ROW = '[data-testid="workflows-row"] [data-testid="workflows-row-name"]';
 
 /**
  * How the workflows scene opens the canvas: the Workflows page, its workflow, the agent pane
@@ -2674,13 +2675,13 @@ export const SCENES: Record<string, SceneDefinition> = {
   'workflow-create': {
     name: 'workflow-create',
     reach: 'boot',
-    description: 'The Workflows page list, for the landing page\'s Workflows tab and the Workflows docs page: every project\'s workflows in one list, a draft and two running workflows above a finished one whose tasks span two projects. Live, it shows a workflow made from nothing: New workflow on contoso-web, the workflow agent asking what to build, the request typed and sent, the agent\'s recorded planning turn, and the three linked tasks it saved landing on the canvas, one of them selected. Then the cut deletes the draft and the frame is back on the list. Start is never pressed.',
-    alt: 'The Workflows page listing every project\'s workflows, with a draft and two running workflows above a finished one that spans two projects.',
+    description: 'The Workflows page list, for the landing page\'s Workflows tab and the Workflows docs page: every project\'s workflows in one list, two running workflows and a draft above a finished one whose tasks span two projects. Live, it shows a workflow made from nothing: New workflow on contoso-web, the workflow agent asking what to build, the request typed and sent, the agent\'s recorded planning turn, and the three linked tasks it saved landing on the canvas, one of them selected. Then the cut deletes the draft and the frame is back on the list. Start is never pressed.',
+    alt: 'The Workflows page listing every project\'s workflows, with two running workflows and a draft above a finished one that spans two projects.',
     config: WORKFLOW_AGENT_CHOICE,
     seeds: { ...WORKFLOW_LIST_SEEDS, __mockNewWorkflowId: WORKFLOW_DARK_MODE },
     tasks: WORKFLOW_LIST_MEMBERS,
     ready: FINISHED_WORKFLOW_ROW,
-    focus: '[data-testid="workflows-toolbar"], [data-testid="workflows-active"], [data-testid="workflows-finished"]',
+    focus: '[data-testid="workflows-toolbar"], [data-testid="workflows-running"], [data-testid="workflows-draft"], [data-testid="workflows-finished"]',
     steps: [{ click: '[data-testid="app-rail-workflows"]', waitFor: FINISHED_WORKFLOW_ROW }],
     timeline: DARK_MODE_PLAN_TIMELINE,
     // New workflow, contoso-web, and the agent's question; the request typed into its terminal and

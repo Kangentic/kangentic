@@ -394,7 +394,9 @@
     diffFlatList: false,
     changesChecksOpen: false,
     changesHistoryOpen: false,
-    workflowsActiveFolded: false,
+    workflowsRunningFolded: false,
+    workflowsPausedFolded: false,
+    workflowsDraftFolded: false,
     workflowsFinishedFolded: false,
     gitPushAfterCommit: false,
     gitCreatePrAsDraft: false,
@@ -2975,6 +2977,12 @@
         if (task) {
           task.session_id = null;
           task.updated_at = now();
+          // Main's session refresh (workflow-session-refresh.ts) tells the
+          // Workflows view, since a pause can show the workflow Paused.
+          if (task.workflow_id && typeof window !== 'undefined' && window.__mockFireWorkflowChanged) {
+            var workflowEvent = { projectId: task.workflow_project_id || projectId || currentProjectId || '', workflowId: task.workflow_id };
+            setTimeout(function () { window.__mockFireWorkflowChanged(workflowEvent); }, 0);
+          }
         }
       },
       resume: async function (taskId, resumePrompt, projectId) {
@@ -8030,11 +8038,26 @@
         return typeof stalls[task.id] === 'string' ? stalls[task.id] : null;
       }
 
+      // A working task whose agent a person or the idle timeout paused, as
+      // main's pausedWorkflowTasks reads it: a suspended row with no live row
+      // beside it, and a 'system' pause (a quit, a move) left out.
+      // KEEP IN SYNC with src/main/workflows/workflow-paused-tasks.ts.
+      function pausedTaskOf(task) {
+        var rows = sessions.filter(function (row) { return row.taskId === task.id && !row.transient; });
+        var live = rows.some(function (row) { return row.status === 'running' || row.status === 'queued'; });
+        if (live) return null;
+        var paused = rows.find(function (row) { return row.status === 'suspended'; });
+        if (!paused || (paused.suspendedBy !== 'user' && paused.suspendedBy !== 'auto')) return null;
+        var lane = laneOf(task.swimlane_id);
+        return { taskId: task.id, displayId: task.display_id, columnName: lane ? lane.name : '', suspendedBy: paused.suspendedBy };
+      }
+
       function summary(entry) {
         var workflow = entry.workflow;
         if (workflow.state === 'draft') {
-          return { workflow: JSON.parse(JSON.stringify(workflow)), taskCount: (workflow.draft || { tasks: [] }).tasks.length, doneCount: 0, inProgressCount: 0, queuedCount: 0, blockedCount: 0, neverStartedCount: 0, boardTasks: {}, agent: agentSummary(workflow.id), stalledTasks: [], hiddenBoards: [] };
+          return { workflow: JSON.parse(JSON.stringify(workflow)), taskCount: (workflow.draft || { tasks: [] }).tasks.length, doneCount: 0, inProgressCount: 0, queuedCount: 0, blockedCount: 0, neverStartedCount: 0, boardTasks: {}, agent: agentSummary(workflow.id), stalledTasks: [], pausedTasks: [], hiddenBoards: [] };
         }
+        var pausedTasks = [];
         var created = createdTasks(workflow.id);
         var counts = { done: 0, working: 0, queued: 0, blocked: 0 };
         var boardTasks = {};
@@ -8054,6 +8077,8 @@
           if (place === 'done') { counts.done += 1; return; }
           if (place === 'working') {
             counts.working += 1;
+            var pausedTask = pausedTaskOf(task);
+            if (pausedTask) pausedTasks.push(pausedTask);
             boardTasks[task.id] = { waitingFor: [], hasLinks: hasLinks(task.id), stallReason: noteStall(task) };
             return;
           }
@@ -8075,6 +8100,7 @@
           neverStartedCount: created.filter(neverStarted).length, boardTasks: boardTasks,
           agent: agentSummary(workflow.id),
           stalledTasks: stalledTasks,
+          pausedTasks: pausedTasks,
           hiddenBoards: [],
         };
       }
@@ -8426,12 +8452,31 @@
         },
         resume: async function (projectId, workflowId) {
           var entry = requireEntry(projectId, workflowId);
-          if (entry.workflow.state !== 'paused') throw new Error('"' + entry.workflow.title + '" is not paused.');
-          entry.workflow.state = 'running';
-          entry.workflow.paused_at = null;
-          entry.workflow.revision += 1;
+          // As main's resumeWorkflow: a running workflow whose every working
+          // task is paused is shown Paused, and Resume wakes those agents
+          // without a state change.
+          var current = summary(entry);
+          var shownPaused = entry.workflow.state === 'running' && current.pausedTasks.length > 0 && current.pausedTasks.length >= current.inProgressCount;
+          if (entry.workflow.state !== 'paused' && !shownPaused) throw new Error('"' + entry.workflow.title + '" is not paused.');
+          var resumed = 0;
+          if (shownPaused) {
+            current.pausedTasks.forEach(function (pausedTask) {
+              sessions.forEach(function (row) {
+                if (row.taskId === pausedTask.taskId && row.status === 'suspended') {
+                  row.status = 'running';
+                  row.suspendedBy = null;
+                  if (typeof window !== 'undefined' && window.__mockFireStatus) window.__mockFireStatus(row.id, row);
+                }
+              });
+              resumed += 1;
+            });
+          } else {
+            entry.workflow.state = 'running';
+            entry.workflow.paused_at = null;
+            entry.workflow.revision += 1;
+          }
           emit(homeOf(entry), workflowId, false);
-          return { resumed: 0, started: 0, alreadyRunning: 0, failed: [] };
+          return { resumed: resumed, started: 0, alreadyRunning: 0, failed: [] };
         },
         addTask: async function (projectId, workflowId, input) {
           var entry = requireEntry(projectId, workflowId);

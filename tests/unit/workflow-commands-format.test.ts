@@ -203,6 +203,19 @@ describe('formatWorkflow: which board a task is on', () => {
     });
   });
 
+  // #1358: an agent reads the shown pause, so it knows kangentic_resume_workflow applies.
+  it('says a running workflow whose every working task is paused is running with every working task paused', async () => {
+    const workflow = planAcrossBoards(service, context);
+    await service.startWorkflow(context, 'home', workflow.id);
+    const view = service.readWorkflow(context, 'home', workflow.id);
+    const firstLine = (text: string): string => text.split('\n')[0];
+
+    expect(firstLine(formatWorkflow(view, 'running'))).toContain(', running, revision');
+    expect(firstLine(formatWorkflow(view, 'paused'))).toContain(', running, every working task paused (kangentic_resume_workflow wakes them), revision');
+    // With no shown state, the stored one, as before.
+    expect(firstLine(formatWorkflow(view))).toContain(', running, revision');
+  });
+
   describe('a workflow paused by a reopen', () => {
     const pausedLine = (text: string): string | undefined => text.split('\n').find((candidate) => candidate.startsWith('Paused until'));
 

@@ -170,7 +170,7 @@ test.describe('Workflows canvas', () => {
       // Not started, so nothing runs: the rail item's mark is plain, and the list holds the one workflow.
       await expect(page.locator('[data-testid="app-rail-workflows-mark"]')).toHaveAttribute('data-tone', 'quiet');
       await openWorkflowsPage(page);
-      await expect(page.locator('[data-testid="workflows-active-count"]')).toHaveText('1');
+      await expect(page.locator('[data-testid="workflows-draft-count"]')).toHaveText('1');
       await openWorkflowOnPage(page);
       await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
       await expect(card(page, 'task-2')).toContainText('Budget checks on spawn');

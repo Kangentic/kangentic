@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowLeft, ChevronDown, CirclePlay, Pencil, Play, Search, Trash2, TriangleExclamationPoint, X } from 'lucide-react';
 import type { WorkflowDetail, WorkflowSummary } from '../../../shared/types';
@@ -15,6 +16,7 @@ import { WorkflowProgressPill } from './WorkflowProgressPill';
 import { WorkflowStateChip } from './WorkflowStateChip';
 import { WorkflowGlyph } from './WorkflowStrip';
 import { stalledLine, stalledTip } from './workflow-text';
+import { resumeTipSubject, workflowShownState } from '../../../shared/workflow-shown-state';
 
 /**
  * The open workflow's header, the same 51px row as the list's:
@@ -154,7 +156,23 @@ export function WorkflowHeader({
   onDelete,
 }: WorkflowHeaderProps) {
   const { t } = useLingui();
-  const state = summary?.workflow.state ?? null;
+  // The shown state: a running workflow whose every working task is paused
+  // offers Resume, which wakes those agents (`workflowShownState`).
+  const state = summary ? workflowShownState(summary) : null;
+  const tipSubject = summary ? resumeTipSubject(summary) : null;
+  let resumeTip = '';
+  if (tipSubject?.kind === 'idle') {
+    const { displayId, columnName } = tipSubject;
+    resumeTip = t`#${displayId} paused while idle in ${columnName}. Resume wakes it.`;
+  } else if (tipSubject?.kind === 'user') {
+    const { displayId } = tipSubject;
+    resumeTip = t`You paused #${displayId}. Resume starts it again.`;
+  } else if (tipSubject?.kind === 'several') {
+    resumeTip = plural(tipSubject.count, {
+      one: '# task is paused. Resume starts it again.',
+      other: '# tasks are paused. Resume starts them again.',
+    });
+  }
 
   let lifecycle: React.ReactNode = null;
   if (state === 'running') {
@@ -175,10 +193,12 @@ export function WorkflowHeader({
     );
   } else if (state === 'paused') {
     lifecycle = (
-      <button type="button" onClick={onResume} className={`${BUTTON} ${PRIMARY}`} data-testid="workflow-resume">
-        <span className="inline-flex w-4 shrink-0 justify-center"><CirclePlay size={14} /></span>
-        <PauseResumeLabel showing="resume" />
-      </button>
+      <Tooltip label={resumeTip}>
+        <button type="button" onClick={onResume} className={`${BUTTON} ${PRIMARY}`} data-testid="workflow-resume">
+          <span className="inline-flex w-4 shrink-0 justify-center"><CirclePlay size={14} /></span>
+          <PauseResumeLabel showing="resume" />
+        </button>
+      </Tooltip>
     );
   } else if (state === 'done') {
     lifecycle = <WorkflowStateChip state="done" />;

@@ -15,10 +15,12 @@ or removing that task's project, takes the link away on the engine's next pass, 
 stops waiting for it.
 
 **The Workflows page.** Workflows is an item on the app rail, under Usage (Mod+Shift+L). It
-opens on a list of every workflow on every project: Active (planned, running or paused) above
-Finished, newest first. Each heading folds with its chevron, and the fold is remembered. Each row
-shows the workflow's name, the projects its tasks are on (its home first), its progress, its
-state, when it was made, and how long it has run. The toolbar narrows the list to some projects,
+opens on a list of every workflow on every project in four sections: Running, Paused, Draft and
+Finished, each newest first. A section with no workflows is not shown. Each section's heading folds
+it, and the fold is remembered. Each row shows the workflow's name, the projects its tasks are on
+(its home first), its state, its progress, when it was made, and how long it has run. A row opens
+its workflow, and a project chip on it opens that project's board instead. In a narrow window the
+projects and the run time are left out. The toolbar narrows the list to some projects,
 searches it by name (a match shows even inside a folded section), and holds New workflow. The rail
 item's mark is green while a workflow runs and amber when a running or paused one has a stalled
 task. From anywhere else the rail item, or the shortcut, brings the page back where you left it;
@@ -301,6 +303,12 @@ task must never start on its own, leave it out of the workflow.
 When every task is in Done, a Workflow complete notification says so (Settings > Notifications).
 
 **A task on a removed SSH host.** Removing a host pauses every workflow with a task on its projects, because those tasks can no longer run. The workflow picker names the project, and Resume is refused until the host is added again. Add the host, then press Resume yourself.
+
+**A workflow with nothing working reads Paused.** When every task in a working column has an agent
+you paused, or one the idle timeout paused, nothing in the workflow works, so the list and the header
+show it as Paused. The header's Resume says what is paused ("#16 paused while idle in Design. Resume
+wakes it.") and wakes those agents. A pause the app made itself, on a quit or a move, does not count.
+The run time keeps counting while it reads Paused this way.
 
 **Pausing.** The Running button pauses the workflow, and so do the phone and
 `kangentic_pause_workflow`. Pause stops every one of its agents at once and frees what they hold. If an agent cannot be stopped, a toast names its

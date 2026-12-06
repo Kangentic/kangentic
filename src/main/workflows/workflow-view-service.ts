@@ -37,6 +37,7 @@ import { isInWorkflow } from './workflow-home';
 import { workflowAgentSummary } from './workflow-agent';
 import { hiddenBoardsOf, linkEndState, readWorkflowTasks } from './workflow-tasks';
 import { isNeverStarted } from './workflow-never-started';
+import { pausedWorkflowTasks } from './workflow-paused-tasks';
 import {
   adoptLegacyPlanApproval,
   readPlannedPlanStepIds,
@@ -250,6 +251,11 @@ export function listAllWorkflowSummaries(context: IpcContext): WorkflowListEntry
   return entries;
 }
 
+/** One workflow's summary, as its list row reads it. What an agent's workflow reads ask for its shown state. */
+export function summarizeWorkflow(context: IpcContext, homeProjectId: string, workflow: Workflow): WorkflowSummary {
+  return summarize(context, homeProjectId, workflow).summary;
+}
+
 /** The home first, then each other project a task is on, in the order first seen. */
 function spannedProjects(homeProjectId: string, taskProjectIds: Iterable<string>): string[] {
   const projectIds = [homeProjectId];
@@ -286,6 +292,7 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
       agent: workflowAgentSummary(context, workflow.id),
       stalledTasks: [],
       hiddenBoards: [],
+      pausedTasks: [],
     };
     return { projectIds, summary };
   }
@@ -357,6 +364,7 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
     agent: workflowAgentSummary(context, workflow.id),
     stalledTasks,
     hiddenBoards: hiddenBoardsOf(hiddenTasks),
+    pausedTasks: pausedWorkflowTasks(context, created, lanesOf),
   };
   return { projectIds, summary };
 }

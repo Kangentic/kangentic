@@ -269,7 +269,11 @@ it does not pause the workflow again. See
 
 ## kangentic_resume_workflow
 
-Resume a paused workflow. Each paused agent resumes in the column its task is in now, in any
+Resume a paused workflow. It also takes a running workflow whose every working task has an agent a
+person or the idle timeout paused, which the list and `kangentic_get_workflow` show as `running,
+every working task paused`, with `shownState: "paused"` in `data`. That Resume wakes those agents
+and writes no state, since the workflow never stopped. A running workflow with a working task is
+refused as before. Each paused agent resumes in the column its task is in now, in any
 working column. When the task entered that column after its agent was paused, the resume does what
 that entry would have done: a column that always starts new starts a fresh conversation, one that
 resumes brings the conversation back with the column's settings, and then the column's On task
