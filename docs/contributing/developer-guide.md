@@ -324,8 +324,9 @@ The shortcut signs before `npm run dev` installs, so the launch that installs a 
 5. Uploads node-pty's shipped Windows PDBs to Sentry as debug files (`uploadNativeDebugFiles`):
    Windows leg only, gated on a `KANGENTIC_SENTRY_TOKEN` / `SENTRY_AUTH_TOKEN` upload token and on
    the build being authorized to upload (CI, or a local `KANGENTIC_SENTRY_UPLOAD=1`). A missing
-   token or a local build is a no-op that says so; with an authorized upload, a failed upload
-   FAILS the build rather than warning past it.
+   token or a local build is a no-op that says so; with an authorized upload, a failed upload, or
+   one whose scan found no debug files, FAILS the build rather than warning past it. The upload runs
+   through the `sentry` package's SDK (`createSentrySDK`), with the CLI's usage telemetry off.
 
 ### Web demo (`npm run build:demo` / `demo/vite.config.mts`)
 

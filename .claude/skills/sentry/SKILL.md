@@ -67,10 +67,11 @@ at the start of a session, and when it is behind run `npm install -g sentry@late
 programs can answer to `sentry`. `(Get-Command sentry).Source` in PowerShell, or `command -v sentry`
 elsewhere, says which one runs:
 
-- Inside this repo, `node_modules/.bin/sentry`. `@sentry/esbuild-plugin` and `@sentry/electron`
-  pull the CLI in through `@sentry/bundler-plugins`, so its version follows those plugins, not this
-  skill (0.45.0 and 0.49.0 side by side on 2026-11-17). A shell with `node_modules/.bin` on PATH
-  finds it before the global one.
+- Inside this repo, `node_modules/.bin/sentry`. The repo declares `sentry` 4.x as a devDependency
+  (the native debug file upload in `scripts/build.js` uses it), so its version follows
+  `package.json`, not this skill. The bundler plugins keep their own 0.50.x copy nested under
+  `@sentry/bundler-plugins`. A shell with `node_modules/.bin` on PATH finds the repo's copy before
+  the global one.
 - The older upload tool `sentry-cli` (scoop, Homebrew), which prints `sentry-cli 3.x`.
 
 When `sentry` is not the global latest, call the global one by its path. `npm prefix -g` prints the
