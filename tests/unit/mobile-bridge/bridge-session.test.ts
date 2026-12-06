@@ -203,6 +203,18 @@ const MOCK_RELAY_PARK_TIMEOUT_MS = 60 * 1000;
 /** RelayClient's INITIAL_BACKOFF_MS: how long it waits before redialing a closed socket. */
 const MOCK_RELAY_REDIAL_BACKOFF_MS = 500;
 
+/** kangentic-relay's PING_INTERVAL_MS: it pings every open socket this often. */
+const MOCK_RELAY_PING_INTERVAL_MS = 30 * 1000;
+
+/** A 10-minute park timeout, as a relay with a long park uses (#1085). */
+const LONG_PARK_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** BridgeSession's RELAY_PING_SILENCE_LIMIT_MS: a parked socket this long without a relay ping is dead. */
+const MOCK_RELAY_PING_SILENCE_LIMIT_MS = 75 * 1000;
+
+/** BridgeSession's RELAY_PING_CHECK_INTERVAL_MS: how often its parked-socket ping watchdog looks. */
+const MOCK_RELAY_PING_CHECK_INTERVAL_MS = 15 * 1000;
+
 function createParkingRelayLoopback(options: { disableParkTimeout?: boolean } = {}): {
   desktop: Transport;
   device: Transport;
@@ -211,8 +223,8 @@ function createParkingRelayLoopback(options: { disableParkTimeout?: boolean } = 
   /** The relay force-closing both sides on the phone's departure - bounces the desktop into a fresh, empty park (500ms later). */
   detachPhone: () => void;
 } {
-  // Models a self-hosted relay with no PARK_TIMEOUT_MS (armRehandshakeTimer()'s
-  // own comment calls this case out): the connection can stay parked and
+  // Models a self-hosted relay with no PARK_TIMEOUT_MS (onRehandshakeTick()'s
+  // replacing msg1 is for this case): the connection can stay parked and
   // unanswered indefinitely, past even REHANDSHAKE_INTERVAL_MS, instead of
   // kangentic-relay's real 60s park timeout redialing first and masking that
   // path.
@@ -1630,13 +1642,13 @@ describe('BridgeSession park-buffer behavior (#635)', () => {
   });
 
   it('re-keys a still-parked connection on the REHANDSHAKE_INTERVAL_MS tick by REPLACING the outstanding msg1, not skipping it', () => {
-    // Pins armRehandshakeTimer()'s `this.beginHandshake(true)` call
+    // Pins onRehandshakeTick()'s `this.beginHandshake(true)` call
     // specifically: reverting it to a plain `this.beginHandshake()` leaves
     // the whole suite green today, because kangentic-relay's own 60s park
     // timeout always redials - and re-initiates via onTransportState()'s
     // 'connected' branch - well before the 120s rekey tick could ever land
     // on the same still-outstanding handshake. A self-hosted relay with no
-    // park timeout (the case armRehandshakeTimer()'s own comment calls out)
+    // park timeout (the case onRehandshakeTick()'s own comment calls out)
     // has no such redial to mask it, so this test disables the double's park
     // timeout to reach that path directly.
     vi.useFakeTimers();
@@ -2239,7 +2251,7 @@ describe('BridgeSession spent-budget redial', () => {
     }
   });
 
-  it('emits forcedRedial with the parked-stale reason and passes its description to redialNow, for a rekey unanswered past the park timeout', () => {
+  it('emits forcedRedial with the parked-stale reason and passes its description to redialNow, for a rekey unanswered on a parked socket with no relay ping to read', () => {
     vi.useFakeTimers();
     try {
       const desktopIdentity = testIdentity();
@@ -2582,6 +2594,412 @@ describe('BridgeSession spent-budget redial', () => {
       expect(paired.desktop.redialNow).toHaveBeenCalledTimes(1);
       pairedSession.dispose();
     } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+/**
+ * kangentic-relay with a configurable park timeout and its 30 s keepalive
+ * pings, behind a desktop transport shaped like RelayClient: it can redial
+ * (`redialNow`) and report how long ago the relay last pinged the open socket
+ * (`relayPingAgeMs`, null before the first ping on a socket, and always null
+ * with `pingsVisible: false`, which is the Chromium stack). Every connection
+ * is a fresh, empty park; the park timeout closes it (4408) and the client is
+ * back 500 ms later. `killNetwork()` is the router restart: the relay reaps
+ * the socket, so no ping and no park-timeout close ever reach it again, while
+ * it still reads 'connected' here.
+ */
+function createPingingParkRelay(options: { parkTimeoutMs: number; pingsVisible: boolean }): {
+  desktop: Transport & { redialNow: Mock<(redialOptions?: RedialOptions) => void>; readonly relayPingAgeMs: number | null };
+  device: Transport;
+  attachPhone: () => void;
+  killNetwork: () => void;
+  /** Initiations the desktop sent, per connection, in dial order. */
+  initiationsPerConnection: number[];
+  dispose: () => void;
+} {
+  const desktopStateListeners = new Set<(state: TransportState) => void>();
+  const desktopFrameListeners = new Set<(frame: Uint8Array) => void>();
+  const deviceFrameListeners = new Set<(frame: Uint8Array) => void>();
+  const initiationsPerConnection: number[] = [0];
+  let desktopState: TransportState = 'connected';
+  let attached = false;
+  let networkDead = false;
+  let pending: Uint8Array[] = [];
+  let lastPingAtMs: number | null = null;
+  let parkTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const setDesktopState = (state: TransportState): void => {
+    desktopState = state;
+    for (const listener of desktopStateListeners) listener(state);
+  };
+
+  const clearParkTimer = (): void => {
+    if (parkTimer) clearTimeout(parkTimer);
+    parkTimer = null;
+  };
+
+  // A fresh connection: empty park, no ping seen yet, the network back.
+  const openFreshPark = (): void => {
+    attached = false;
+    networkDead = false;
+    pending = [];
+    lastPingAtMs = null;
+    initiationsPerConnection.push(0);
+    setDesktopState('connected');
+    armPark();
+  };
+
+  const closeAndRedial = (): void => {
+    clearParkTimer();
+    setDesktopState('reconnecting');
+    setTimeout(openFreshPark, MOCK_RELAY_REDIAL_BACKOFF_MS);
+  };
+
+  const armPark = (): void => {
+    clearParkTimer();
+    parkTimer = setTimeout(() => {
+      parkTimer = null;
+      closeAndRedial();
+    }, options.parkTimeoutMs);
+  };
+
+  const pingTimer = setInterval(() => {
+    if (desktopState === 'connected' && !networkDead) lastPingAtMs = Date.now();
+  }, MOCK_RELAY_PING_INTERVAL_MS);
+
+  const desktop = {
+    get state() {
+      return desktopState;
+    },
+    get relayPingAgeMs(): number | null {
+      if (!options.pingsVisible || desktopState !== 'connected' || lastPingAtMs === null) return null;
+      return Date.now() - lastPingAtMs;
+    },
+    connect: () => Promise.resolve(),
+    send: (frame: Uint8Array) => {
+      if (desktopState !== 'connected') return;
+      if (unwrapSessionFrame(frame).kind === SessionFrameKind.Handshake) initiationsPerConnection[initiationsPerConnection.length - 1] += 1;
+      if (networkDead) return;
+      if (attached) {
+        for (const listener of deviceFrameListeners) listener(frame);
+        return;
+      }
+      pending.push(frame);
+    },
+    close: () => undefined,
+    onFrame: (listener: (frame: Uint8Array) => void) => {
+      desktopFrameListeners.add(listener);
+      return () => desktopFrameListeners.delete(listener);
+    },
+    onStateChange: (listener: (state: TransportState) => void) => {
+      desktopStateListeners.add(listener);
+      return () => desktopStateListeners.delete(listener);
+    },
+    redialNow: vi.fn<(redialOptions?: RedialOptions) => void>(() => closeAndRedial()),
+  };
+
+  const device: Transport = {
+    state: 'connected',
+    connect: () => Promise.resolve(),
+    send: (frame) => {
+      if (networkDead) return;
+      for (const listener of desktopFrameListeners) listener(frame);
+    },
+    close: () => undefined,
+    onFrame: (listener) => {
+      deviceFrameListeners.add(listener);
+      return () => deviceFrameListeners.delete(listener);
+    },
+    onStateChange: () => () => undefined,
+  };
+
+  armPark();
+
+  return {
+    desktop,
+    device,
+    attachPhone: () => {
+      clearParkTimer();
+      attached = true;
+      const buffered = pending;
+      pending = [];
+      for (const frame of buffered) for (const listener of deviceFrameListeners) listener(frame);
+    },
+    killNetwork: () => {
+      networkDead = true;
+      // The relay reaped the socket: its park-timeout close can never arrive.
+      clearParkTimer();
+    },
+    initiationsPerConnection,
+    dispose: () => {
+      clearParkTimer();
+      clearInterval(pingTimer);
+    },
+  };
+}
+
+/**
+ * #1085: a parked socket is held for the relay's whole park timeout. The relay
+ * wants a 10-minute park; before this change the rekey tick's unanswered
+ * probe redialed a parked desktop every ~125 s whatever the park timeout, so
+ * the longer park could not cut dials tenfold. A parked socket is now judged
+ * by the relay's own keepalive pings, and the tick sends nothing on it.
+ */
+describe('BridgeSession with a long relay park', () => {
+  function startSession(transport: Transport, desktopIdentity: BridgeIdentity, devicePublicKey: Uint8Array): BridgeSession {
+    const session = new BridgeSession({
+      identity: desktopIdentity,
+      deviceId: 'device-1',
+      remoteStaticPublicKey: devicePublicKey,
+      capabilities: new Set(['read-board']) as CapabilitySet,
+      transport,
+    });
+    session.start();
+    return session;
+  }
+
+  it('holds an absent phone\'s park for the whole 10-minute timeout, one msg1 per connection and no forced redial', () => {
+    vi.useFakeTimers();
+    const relay = createPingingParkRelay({ parkTimeoutMs: LONG_PARK_TIMEOUT_MS, pingsVisible: true });
+    try {
+      const desktopIdentity = testIdentity();
+      const deviceStatic = generateX25519KeyPair();
+      const session = startSession(relay.desktop, desktopIdentity, deviceStatic.publicKey);
+      const forcedRedialReasons: ForcedRedialReason[] = [];
+      session.on('forcedRedial', (reason: ForcedRedialReason) => forcedRedialReasons.push(reason));
+
+      vi.advanceTimersByTime(30 * 60 * 1000);
+
+      // The first connection, then one per park timeout: three dials in 30
+      // minutes, not one every ~125 s.
+      expect(relay.initiationsPerConnection).toEqual([1, 1, 1]);
+      expect(relay.desktop.redialNow).not.toHaveBeenCalled();
+      expect(forcedRedialReasons).toEqual([]);
+      expect(session.connectionState).toBe('offline');
+
+      session.dispose();
+    } finally {
+      relay.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('abandons a parked zombie within about 90 s of the relay\'s last ping, with the badge held offline', () => {
+    vi.useFakeTimers();
+    const relay = createPingingParkRelay({ parkTimeoutMs: LONG_PARK_TIMEOUT_MS, pingsVisible: true });
+    try {
+      const desktopIdentity = testIdentity();
+      const deviceStatic = generateX25519KeyPair();
+      const session = startSession(relay.desktop, desktopIdentity, deviceStatic.publicKey);
+      const responder = new ReestablishingResponder(deviceStatic, desktopIdentity.staticKeyPair.publicKey, relay.device);
+      const forcedRedialReasons: ForcedRedialReason[] = [];
+      session.on('forcedRedial', (reason: ForcedRedialReason) => forcedRedialReasons.push(reason));
+      const connectionStates: string[] = [];
+      session.on('connectionState', () => connectionStates.push(session.connectionState));
+
+      // A healthy park for five minutes, pinged the whole time. The router
+      // restarts right after the ping at 300 s.
+      vi.advanceTimersByTime(5 * 60 * 1000);
+      expect(session.connectionState).toBe('offline');
+      connectionStates.length = 0;
+      relay.killNetwork();
+
+      // Two missed pings plus the margin: still trusted at the limit itself.
+      vi.advanceTimersByTime(MOCK_RELAY_PING_SILENCE_LIMIT_MS);
+      expect(relay.desktop.redialNow).not.toHaveBeenCalled();
+
+      // The next watchdog check, inside 90 s of the last ping, gives up on it.
+      vi.advanceTimersByTime(MOCK_RELAY_PING_CHECK_INTERVAL_MS);
+      expect(forcedRedialReasons).toEqual(['parked-ping-silent']);
+      expect(relay.desktop.redialNow).toHaveBeenCalledWith({ force: true, reason: FORCED_REDIAL_DESCRIPTIONS['parked-ping-silent'] });
+      expect(connectionStates.every((state) => state === 'offline')).toBe(true);
+
+      // The fresh park carries one msg1, and a phone arriving finds it.
+      vi.advanceTimersByTime(MOCK_RELAY_REDIAL_BACKOFF_MS);
+      expect(relay.initiationsPerConnection).toEqual([1, 1]);
+      relay.attachPhone();
+      expect(responder.establishedCount).toBe(1);
+      expect(session.connectionState).toBe('connected');
+
+      session.dispose();
+    } finally {
+      relay.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the rekey tick\'s parked-stale redial where no relay ping can be read', () => {
+    vi.useFakeTimers();
+    const relay = createPingingParkRelay({ parkTimeoutMs: LONG_PARK_TIMEOUT_MS, pingsVisible: false });
+    try {
+      const desktopIdentity = testIdentity();
+      const deviceStatic = generateX25519KeyPair();
+      const session = startSession(relay.desktop, desktopIdentity, deviceStatic.publicKey);
+      const forcedRedialReasons: ForcedRedialReason[] = [];
+      session.on('forcedRedial', (reason: ForcedRedialReason) => forcedRedialReasons.push(reason));
+
+      // The Chromium stack: today's path exactly, a replacing msg1 at the tick
+      // and a redial when its probe goes unanswered.
+      vi.advanceTimersByTime(MOCK_REHANDSHAKE_INTERVAL_MS + 5 * 1000 - 1);
+      expect(relay.desktop.redialNow).not.toHaveBeenCalled();
+      expect(relay.initiationsPerConnection).toEqual([2]);
+      vi.advanceTimersByTime(1);
+      expect(forcedRedialReasons).toEqual(['parked-stale']);
+
+      session.dispose();
+    } finally {
+      relay.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not rekey a phone that attaches to a long park just before a tick boundary', () => {
+    vi.useFakeTimers();
+    const relay = createPingingParkRelay({ parkTimeoutMs: LONG_PARK_TIMEOUT_MS, pingsVisible: true });
+    try {
+      const desktopIdentity = testIdentity();
+      const deviceStatic = generateX25519KeyPair();
+      const session = startSession(relay.desktop, desktopIdentity, deviceStatic.publicKey);
+      const responder = new ReestablishingResponder(deviceStatic, desktopIdentity.staticKeyPair.publicKey, relay.device);
+
+      // The phone opens the app 1 s before the second tick after the
+      // connect-edge msg1, which waited in the park buffer all that time.
+      vi.advanceTimersByTime(2 * MOCK_REHANDSHAKE_INTERVAL_MS - 1000);
+      relay.attachPhone();
+      expect(responder.establishedCount).toBe(1);
+      expect(session.connectionState).toBe('connected');
+
+      // The rekey clock restarted at the handshake: no second msg1 for a full
+      // interval, so the phone's first requests are not held behind a rekey.
+      vi.advanceTimersByTime(MOCK_REHANDSHAKE_INTERVAL_MS - 1);
+      expect(relay.initiationsPerConnection).toEqual([1]);
+      vi.advanceTimersByTime(1);
+      expect(relay.initiationsPerConnection).toEqual([2]);
+      expect(responder.establishedCount).toBe(2);
+
+      session.dispose();
+    } finally {
+      relay.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips one verdict when its check fires late, so pings held up by a sleep are read first', () => {
+    vi.useFakeTimers();
+    const relay = createPingingParkRelay({ parkTimeoutMs: LONG_PARK_TIMEOUT_MS, pingsVisible: true });
+    try {
+      const desktopIdentity = testIdentity();
+      const deviceStatic = generateX25519KeyPair();
+      const session = startSession(relay.desktop, desktopIdentity, deviceStatic.publicKey);
+
+      // Just after the check and ping at 90 s, the clock jumps five minutes
+      // with no timer running: the machine slept, and the relay's pings are
+      // still queued unread. The first check after it sees a stale ping age.
+      vi.advanceTimersByTime(100 * 1000);
+      vi.setSystemTime(Date.now() + 5 * 60 * 1000);
+      vi.advanceTimersByTime(60 * 1000);
+      expect(relay.desktop.redialNow).not.toHaveBeenCalled();
+
+      session.dispose();
+    } finally {
+      relay.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('starts no ping watchdog on a transport that cannot report relay pings', () => {
+    vi.useFakeTimers();
+    try {
+      const desktopIdentity = testIdentity();
+      const deviceStatic = generateX25519KeyPair();
+      const { desktop } = createParkingRelayLoopback({ disableParkTimeout: true });
+      const timersBefore = vi.getTimerCount();
+      const session = startSession(desktop, desktopIdentity, deviceStatic.publicKey);
+      // The presence window and the rekey interval: nothing else.
+      expect(vi.getTimerCount() - timersBefore).toBe(2);
+      session.dispose();
+      expect(vi.getTimerCount()).toBe(timersBefore);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never abandons a socket the phone answered on, however stale its relay pings read', () => {
+    vi.useFakeTimers();
+    const relay = createPingingParkRelay({ parkTimeoutMs: LONG_PARK_TIMEOUT_MS, pingsVisible: true });
+    try {
+      const desktopIdentity = testIdentity();
+      const deviceStatic = generateX25519KeyPair();
+      const session = startSession(relay.desktop, desktopIdentity, deviceStatic.publicKey);
+      new ReestablishingResponder(deviceStatic, desktopIdentity.staticKeyPair.publicKey, relay.device);
+      const forcedRedialReasons: ForcedRedialReason[] = [];
+      session.on('forcedRedial', (reason: ForcedRedialReason) => forcedRedialReasons.push(reason));
+
+      // One second after a relay ping, the phone arrives and the handshake
+      // completes. The router then restarts: no ping ever reaches this socket
+      // again, so its ping age passes the silence limit while it reads paired.
+      vi.advanceTimersByTime(MOCK_RELAY_PING_INTERVAL_MS + 1000);
+      relay.attachPhone();
+      expect(session.connectionState).toBe('connected');
+      relay.killNetwork();
+
+      vi.advanceTimersByTime(MOCK_RELAY_PING_SILENCE_LIMIT_MS + 2 * MOCK_RELAY_PING_CHECK_INTERVAL_MS + 60 * 1000);
+
+      // The presence budget may redial a silent paired socket on its own; the
+      // ping watchdog must not, because the phone has answered on this socket.
+      expect(forcedRedialReasons).not.toContain('parked-ping-silent');
+
+      session.dispose();
+    } finally {
+      relay.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('runs the ping watchdog only while the socket is parked: gone once the phone answers and after dispose', () => {
+    vi.useFakeTimers();
+    const relay = createPingingParkRelay({ parkTimeoutMs: LONG_PARK_TIMEOUT_MS, pingsVisible: true });
+    try {
+      const desktopIdentity = testIdentity();
+      const deviceStatic = generateX25519KeyPair();
+      // The relay's own ping interval and park timer are already counted.
+      const timersBeforeSession = vi.getTimerCount();
+      const session = startSession(relay.desktop, desktopIdentity, deviceStatic.publicKey);
+      new ReestablishingResponder(deviceStatic, desktopIdentity.staticKeyPair.publicKey, relay.device);
+      // Presence window, rekey interval and the ping watchdog.
+      expect(vi.getTimerCount() - timersBeforeSession).toBe(3);
+
+      // The phone attaching retires three timers: the relay's park timer, the
+      // presence window (answered), and the ping watchdog (no longer parked).
+      // The rekey interval is re-armed in place, so it does not change the count.
+      const timersBeforeAttach = vi.getTimerCount();
+      relay.attachPhone();
+      expect(session.connectionState).toBe('connected');
+      expect(timersBeforeAttach - vi.getTimerCount()).toBe(3);
+
+      session.dispose();
+      expect(vi.getTimerCount()).toBe(timersBeforeSession - 1);
+    } finally {
+      relay.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves no ping watchdog behind when a parked session is disposed', () => {
+    vi.useFakeTimers();
+    const relay = createPingingParkRelay({ parkTimeoutMs: LONG_PARK_TIMEOUT_MS, pingsVisible: true });
+    try {
+      const desktopIdentity = testIdentity();
+      const deviceStatic = generateX25519KeyPair();
+      const timersBeforeSession = vi.getTimerCount();
+      const session = startSession(relay.desktop, desktopIdentity, deviceStatic.publicKey);
+      expect(vi.getTimerCount() - timersBeforeSession).toBe(3);
+      session.dispose();
+      expect(vi.getTimerCount()).toBe(timersBeforeSession);
+    } finally {
+      relay.dispose();
       vi.useRealTimers();
     }
   });
