@@ -35,6 +35,7 @@ import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite } from './helpers';
+import { setLightDismissPolicy as setPolicy } from './helpers/light-dismiss';
 
 // Each test launches its own browser/page from a known state, so the file's
 // tests can fan out across the UI workers safely.
@@ -77,16 +78,6 @@ async function pollWindowCount(page: Page, expected: number, timeoutMs = 3000): 
       { timeout: timeoutMs, intervals: [100, 150, 200, 300] },
     )
     .toBe(expected);
-}
-
-/** Set the `windowLightDismiss` policy via the config store. */
-async function setPolicy(page: Page, policy: 'off' | 'single' | 'focused' | 'all'): Promise<void> {
-  await page.evaluate((policyValue) => {
-    const stores = (window as unknown as {
-      __zustandStores?: { config: { getState: () => { updateConfig: (patch: Record<string, unknown>) => void } } };
-    }).__zustandStores;
-    stores?.config.getState().updateConfig({ windowLightDismiss: policyValue });
-  }, policy);
 }
 
 /** Dispatch a clean (0px-travel) pointerdown + pointerup pair on the first
