@@ -189,8 +189,10 @@ async function removeKeptCopies(targetPath: string): Promise<void> {
  * lock that stays held past the budget skips the write (Claude's own policy
  * on a final ELOCKED): the session then shows one trust prompt, which costs
  * less than a write that could resurrect a withdrawn boot-canary record.
+ * Exported for the demo capture rig (scripts/capture-agent-scrollback.js), whose release notes
+ * write goes through it rather than through a second writer of the file.
  */
-async function updateClaudeJson(
+export async function updateClaudeJson(
   purpose: string,
   apply: (data: Record<string, unknown>) => boolean | Promise<boolean>,
   place: CliPlace | null = null,
