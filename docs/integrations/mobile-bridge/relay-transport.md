@@ -75,7 +75,7 @@ socket reaped and nothing to tell the bridge, but `resume` also fires after a st
 enough that the socket survived, and a forced redial on a socket a live phone is using costs
 that phone a bounce on every wake. So a session with no phone attached (parked, or already
 absent) abandons its socket and dials afresh at once (about 1s instead of the ~90s the ping
-watchdog would take, ~125s for the rekey tick where no ping can be read, and nobody to bounce), while a session whose phone was present is probed and
+watchdog would take, ~130s for the rekey tick where no ping can be read, and nobody to bounce), while a session whose phone was present is probed and
 only a spent budget (~10s) redials it. `unlock-screen` calls `probeAllPresence()`: an unlock is a
 hint, not proof, so each session sends one guarded presence probe (`beginHandshake()` without
 `replaceOutstanding`, a no-op on a parked slot with a msg1 already buffered, so it cannot recreate
