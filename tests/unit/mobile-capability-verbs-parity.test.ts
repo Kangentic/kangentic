@@ -16,19 +16,22 @@
  * device's grant. The web demo runs on that mock, so a verb missing there is
  * a device the demo shows as narrower than a real pairing would be. The mock
  * is plain script with the array inside a closure, so it is read as text.
+ * Its `VIEW_CAPABILITY_SET` mirrors MOBILE_VIEW_VERBS the same way: a drift
+ * there makes the mock read a View only phone as Custom.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { MOBILE_CAPABILITY_VERBS } from '../../src/shared/types';
+import { MOBILE_VIEW_VERBS } from '../../src/shared/mobile-permission-levels';
 import { CAPABILITY_VERBS } from '../../packages/protocol/src/capabilities/verbs';
 
 const MOCK_BRIDGE_PATH = path.join(__dirname, '..', 'ui', 'mock-electron-api.js');
 
-function readMockFullCapabilitySet(): string[] {
+function readMockCapabilitySet(name: 'FULL_CAPABILITY_SET' | 'VIEW_CAPABILITY_SET'): string[] {
   const source = fs.readFileSync(MOCK_BRIDGE_PATH, 'utf-8');
-  const match = source.match(/FULL_CAPABILITY_SET\s*=\s*\[([\s\S]*?)\];/);
-  if (!match) throw new Error(`FULL_CAPABILITY_SET literal not found in ${MOCK_BRIDGE_PATH}`);
+  const match = source.match(new RegExp(`${name}\\s*=\\s*\\[([\\s\\S]*?)\\];`));
+  if (!match) throw new Error(`${name} literal not found in ${MOCK_BRIDGE_PATH}`);
   return Array.from(match[1].matchAll(/'([^']+)'/g), (entry) => entry[1]);
 }
 
@@ -47,10 +50,17 @@ describe('MOBILE_CAPABILITY_VERBS <-> protocol CAPABILITY_VERBS parity', () => {
   });
 
   it("the UI mock's FULL_CAPABILITY_SET grants exactly the protocol's verbs", () => {
-    const mockSet = readMockFullCapabilitySet();
+    const mockSet = readMockCapabilitySet('FULL_CAPABILITY_SET');
     // A guard against the regex matching an empty or truncated literal.
     expect(mockSet.length).toBeGreaterThan(0);
     expect(new Set(mockSet)).toEqual(new Set(CAPABILITY_VERBS));
     expect(mockSet).toHaveLength(CAPABILITY_VERBS.length);
+  });
+
+  it("the UI mock's VIEW_CAPABILITY_SET grants exactly MOBILE_VIEW_VERBS", () => {
+    const mockSet = readMockCapabilitySet('VIEW_CAPABILITY_SET');
+    expect(mockSet.length).toBeGreaterThan(0);
+    expect(new Set(mockSet)).toEqual(new Set(MOBILE_VIEW_VERBS));
+    expect(mockSet).toHaveLength(MOBILE_VIEW_VERBS.length);
   });
 });

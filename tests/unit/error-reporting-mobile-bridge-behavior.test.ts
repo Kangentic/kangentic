@@ -689,12 +689,12 @@ describe('bridge state files that are there and will not load', () => {
     addOrReplaceDevice(identity, pairing('device-1', 'First phone'));
 
     holdFileOnce('mobile-bridge-roster.json');
-    expect(() => setDeviceCapabilities(identity, 'device-1', [])).not.toThrow();
+    expect(() => setDeviceCapabilities(identity, 'device-1', [], 'custom')).not.toThrow();
     expect(loadRoster(identity).devices.map((device) => device.capabilities)).toEqual([['read-stream']]);
 
     // Only a roster that did read can say a device is not paired.
-    expect(() => setDeviceCapabilities(identity, 'device-9', [])).toThrow(/No such paired device/);
-    setDeviceCapabilities(identity, 'device-1', []);
+    expect(() => setDeviceCapabilities(identity, 'device-9', [], 'custom')).toThrow(/No such paired device/);
+    setDeviceCapabilities(identity, 'device-1', [], 'custom');
     expect(loadRoster(identity).devices.map((device) => device.capabilities)).toEqual([[]]);
   });
 

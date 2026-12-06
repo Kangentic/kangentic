@@ -36,7 +36,8 @@ export function capabilitiesForLevel(level: Exclude<MobileAccessLevel, 'custom'>
   return level === 'full' ? [...MOBILE_CAPABILITY_VERBS] : [...MOBILE_VIEW_VERBS];
 }
 
-function sameVerbSet(left: readonly string[], right: readonly string[]): boolean {
+/** Whether two verb collections hold the same verbs, ignoring order and repeats. */
+export function sameVerbSet(left: Iterable<string>, right: Iterable<string>): boolean {
   const leftSet = new Set(left);
   const rightSet = new Set(right);
   return leftSet.size === rightSet.size && [...rightSet].every((verb) => leftSet.has(verb));

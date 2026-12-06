@@ -22,7 +22,7 @@ import { englishText } from '../../shared/i18n/english';
 import { commandTerminalDisplayName } from '../../shared/command-terminal-name';
 import { isCommandTerminalSession, isWorkflowAgentSession } from '../../shared/session-owner';
 import type { MobileAccessLevel, MobileBridgeStatus, MobileBridgeTransportState, MobileDeviceConnectionState } from '../../shared/types';
-import { capabilitiesForLevel, levelForCapabilities } from '../../shared/mobile-permission-levels';
+import { capabilitiesForLevel, levelForCapabilities, sameVerbSet } from '../../shared/mobile-permission-levels';
 import { sendEvent } from './handlers/send-event';
 import { DevQuickPair } from './dev-quick-pair';
 import { DiffWatcher } from '../git/diff-watcher';
@@ -89,10 +89,6 @@ const SUBSCRIPTION_KEY_PREFIXES_BY_VERB: Partial<Record<CapabilityVerb, readonly
   'read-diff': ['diff:'],
   'interactive-terminal': ['terminal-size:'],
 };
-
-function sameCapabilitySet(left: ReadonlySet<CapabilityVerb>, right: ReadonlySet<CapabilityVerb>): boolean {
-  return left.size === right.size && [...left].every((verb) => right.has(verb));
-}
 
 /**
  * A frame the session could not open is a diagnostic edge worth a line, but
@@ -204,7 +200,7 @@ export class MobileBridgeService extends EventEmitter {
   private identity: BridgeIdentity | null = null;
   private secureStorageAvailable = false;
   private storageWarmup: Promise<void> | null = null;
-  private capabilityMigrationDone = false;
+  private launchGrantApplied = false;
   private activePairing: PairingService | null = null;
   private readonly sessions = new Map<string, BridgeSession>();
   private readonly subscriptionsByDevice = new Map<string, SubscriptionRegistry>();
@@ -406,8 +402,8 @@ export class MobileBridgeService extends EventEmitter {
       onStall: (taskId) => this.pushNotifier?.notifyTaskStalled(taskId),
     });
     this.spawnStallWatcher.start();
-    // Loads the identity and runs this launch's capability migration
-    // (grantNewVerbsByLevel) before any BridgeSession opens:
+    // Loads the identity and runs this launch's grant (grantNewVerbsByLevel)
+    // before any BridgeSession opens:
     // runSyncSessions() awaits the same warm-up before it opens one.
     void this.whenStorageReady();
   }
@@ -435,7 +431,7 @@ export class MobileBridgeService extends EventEmitter {
 
   /**
    * Resolves the secure-storage verdict and loads the identity, once per run,
-   * then runs the capability migration. Every path that needs either awaits
+   * then runs the launch grant. Every path that needs either awaits
    * this; a failure (say, called before app ready) is logged and the next call
    * tries again.
    */
@@ -456,8 +452,8 @@ export class MobileBridgeService extends EventEmitter {
   private async warmSecureStorage(): Promise<void> {
     this.secureStorageAvailable = await isGenuineEncryptionAvailable();
     if (!this.identity) this.identity = await loadBridgeIdentity();
-    if (this.identity && !this.capabilityMigrationDone) {
-      this.capabilityMigrationDone = true;
+    if (this.identity && !this.launchGrantApplied) {
+      this.launchGrantApplied = true;
       // See the method's own doc comment for why this cannot be a plain roster
       // field mutation.
       this.grantNewVerbsByLevel();
@@ -522,7 +518,7 @@ export class MobileBridgeService extends EventEmitter {
     for (const device of loadRoster(identity).devices) {
       if (device.accessLevel === 'custom') continue;
       const target = new Set<CapabilityVerb>(capabilitiesForLevel(device.accessLevel));
-      if (!sameCapabilitySet(new Set(device.capabilities), target)) this.setDeviceCapabilities(device.deviceId, [...target]);
+      if (!sameVerbSet(device.capabilities, target)) this.setDeviceCapabilities(device.deviceId, [...target]);
     }
   }
 
@@ -723,7 +719,7 @@ export class MobileBridgeService extends EventEmitter {
       const receivedAtMs = performance.now();
       const stopBlockProbe = startMainLoopBlockProbe();
       void this.capabilityRouter.dispatch(message, session).then((response) => {
-        this.sendCapabilityResponse(session, message, response, receivedAtMs, stopBlockProbe);
+        this.sendCapabilityResponse(session, message, this.withdrawFeedOpenedAfterNarrowing(session, message, response), receivedAtMs, stopBlockProbe);
       });
     });
     // The session already answered the phone (see BridgeSession's
@@ -1164,8 +1160,14 @@ export class MobileBridgeService extends EventEmitter {
    * against `session.capabilities`, but a subscription opened before the
    * change keeps flowing on its own, so the ones a lost verb opened are
    * closed here, and a lost `register-push` drops the push registration (the
-   * notifier never consults the grant). A phone still watching a board is
-   * told `grant-changed`, so it re-reads `grantedCapabilities`.
+   * notifier never consults the grant). Each board the phone was watching is
+   * told `grant-changed`, so it re-reads `grantedCapabilities`. That includes a
+   * board whose feed just closed because the phone lost `read-board`: its
+   * re-read meets the refusal, instead of the board sitting frozen.
+   *
+   * When the roster cannot be read, the save is dropped (roster-store's
+   * `deviceToChange` tells the user) but the live session still changes, so a
+   * narrowing takes hold now even though the saved grant lags.
    */
   setDeviceCapabilities(deviceId: string, capabilities: CapabilityVerb[]): void {
     const identity = this.loadedIdentity();
@@ -1173,16 +1175,19 @@ export class MobileBridgeService extends EventEmitter {
     const nextCapabilities = capabilitySetFromArray(capabilities);
     const grant = [...nextCapabilities];
     const session = this.sessions.get(deviceId);
-    // The session's live set when the phone has one, else the saved grant: a
-    // phone that is not connected can still hold a push registration.
+    // Read before the save below rewrites it. The session's live set when the
+    // phone has one, else the saved grant: a phone that is not connected can
+    // still hold a push registration.
     const savedDevice = loadRoster(identity).devices.find((device) => device.deviceId === deviceId);
     const previousCapabilities = session?.capabilities ?? capabilitySetFromArray(savedDevice?.capabilities ?? []);
     setDeviceCapabilitiesInRoster(identity, deviceId, grant, levelForCapabilities(grant));
     if (session) session.capabilities = nextCapabilities;
     const lostVerbs = [...previousCapabilities].filter((verb) => !nextCapabilities.has(verb));
+    // Taken before the close, so a board whose feed closes still hears why.
+    const watchedProjectIds = this.watchedBoardProjectIds(deviceId);
     this.closeSubscriptionsForLostVerbs(deviceId, lostVerbs);
     if (lostVerbs.includes('register-push')) this.pushRegistrations.remove(deviceId);
-    if (session && !sameCapabilitySet(previousCapabilities, nextCapabilities)) this.announceGrantChanged(session, deviceId);
+    if (session && !sameVerbSet(previousCapabilities, nextCapabilities)) this.announceGrantChanged(session, watchedProjectIds);
     this.emitStateChanged();
   }
 
@@ -1197,13 +1202,39 @@ export class MobileBridgeService extends EventEmitter {
     }
   }
 
-  /** Tells a phone watching a board that its grant changed, once per board it watches. */
-  private announceGrantChanged(session: BridgeSession, deviceId: string): void {
+  /**
+   * A feed request checks the grant on arrival, then awaits (read-diff's file
+   * list, read-stream's seed) before it opens its subscription. A narrowing
+   * that lands in that wait closes nothing, since the feed is not open yet, so
+   * it is closed here once the handler returns, and the phone gets the refusal
+   * it would have got had it asked a moment later. Only a verb that opens a
+   * feed is checked: an action such as move-task already ran under the grant it
+   * held, and its answer stays true.
+   */
+  private withdrawFeedOpenedAfterNarrowing(
+    session: BridgeSession,
+    request: CapabilityRequestMessage,
+    response: CapabilityResponseMessage,
+  ): CapabilityResponseMessage {
+    const verb = request.verb;
+    if (session.capabilities.has(verb) || SUBSCRIPTION_KEY_PREFIXES_BY_VERB[verb] === undefined) return response;
+    this.closeSubscriptionsForLostVerbs(session.deviceId, [verb]);
+    return { type: 'capability-response', requestId: request.requestId, ok: false, error: `Device is not authorized for verb: ${request.verb}` };
+  }
+
+  /** The projects whose board this phone has a live feed for. */
+  private watchedBoardProjectIds(deviceId: string): string[] {
     const subscriptions = this.subscriptionsByDevice.get(deviceId);
-    if (!subscriptions) return;
-    for (const key of subscriptions.keys()) {
-      if (!key.startsWith(BOARD_SUBSCRIPTION_KEY_PREFIX)) continue;
-      const projectId = key.slice(BOARD_SUBSCRIPTION_KEY_PREFIX.length);
+    if (!subscriptions) return [];
+    return subscriptions
+      .keys()
+      .filter((key) => key.startsWith(BOARD_SUBSCRIPTION_KEY_PREFIX))
+      .map((key) => key.slice(BOARD_SUBSCRIPTION_KEY_PREFIX.length));
+  }
+
+  /** Tells a phone its grant changed, once per board it was watching. */
+  private announceGrantChanged(session: BridgeSession, projectIds: readonly string[]): void {
+    for (const projectId of projectIds) {
       sendEvent(session, { kind: 'board', projectId, payload: { change: 'grant-changed', ids: [] } });
     }
   }

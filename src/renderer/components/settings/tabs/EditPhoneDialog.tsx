@@ -4,6 +4,7 @@ import { Eye, MousePointerClick, Shield } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { formatKeyFingerprint } from '@kangentic/protocol/roster/fingerprint';
 import {
+  MAX_DEVICE_NAME_LENGTH,
   MOBILE_CAPABILITY_VERBS,
   type MobileAccessLevel,
   type MobileCapabilityVerb,
@@ -14,6 +15,7 @@ import {
   MOBILE_VIEW_VERBS,
   capabilitiesForLevel,
   levelForCapabilities,
+  sameVerbSet,
 } from '../../../../shared/mobile-permission-levels';
 import { BaseDialog, DialogFooterActions } from '../../dialogs/BaseDialog';
 import { SegmentedControl, type SegmentedControlOption } from '../../SegmentedControl';
@@ -28,18 +30,9 @@ import {
   MOBILE_PERMISSION_LABELS,
 } from './mobile-permission-labels';
 
-/** The main process clamps a phone's name to this on the way into the signed roster. */
-const DEVICE_NAME_MAX_LENGTH = 64;
-
 /** A grant in the protocol's own verb order, so a saved set never depends on click order. */
 function orderedGrant(verbs: ReadonlySet<MobileCapabilityVerb>): MobileCapabilityVerb[] {
   return MOBILE_CAPABILITY_VERBS.filter((verb) => verbs.has(verb));
-}
-
-function sameGrant(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false;
-  const rightSet = new Set(right);
-  return left.every((verb) => rightSet.has(verb));
 }
 
 /**
@@ -127,7 +120,7 @@ export function EditPhoneDialog({ device, openedAsCustom, onClose }: {
         await renameDevice(device.deviceId, trimmedName);
       }
       const grant = orderedGrant(grantDraft);
-      if (!sameGrant(grant, device.capabilities)) {
+      if (!sameVerbSet(grant, device.capabilities)) {
         await setDeviceCapabilities(device.deviceId, grant);
       }
       onClose();
@@ -176,7 +169,7 @@ export function EditPhoneDialog({ device, openedAsCustom, onClose }: {
           <input
             type="text"
             autoFocus
-            maxLength={DEVICE_NAME_MAX_LENGTH}
+            maxLength={MAX_DEVICE_NAME_LENGTH}
             className={INPUT_CLASS}
             value={nameDraft}
             onChange={(event) => setNameDraft(event.target.value)}

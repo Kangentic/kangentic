@@ -24,6 +24,7 @@ import {
   derivePairingSlotId,
   generateX25519KeyPair,
   sealPairingConfirm,
+  type CapabilityResponseMessage,
   type CapabilityVerb,
 } from '@kangentic/protocol';
 import type { BridgeIdentity } from '../../../src/main/mobile-bridge/identity';
@@ -132,7 +133,7 @@ const { MobileBridgeService } = await import('../../../src/main/mobile-bridge/mo
 // test below can read back a real identity the service persisted, and seed
 // a real, correctly-signed "legacy" roster entry with it.
 const { loadBridgeIdentity } = await import('../../../src/main/mobile-bridge/identity');
-const { addOrReplaceDevice } = await import('../../../src/main/mobile-bridge/roster-store');
+const { addOrReplaceDevice, markDevRigDevice } = await import('../../../src/main/mobile-bridge/roster-store');
 const { createTransport } = await import('../../../src/main/mobile-bridge/transport/transport-factory');
 const { PushNotifier } = await import('../../../src/main/mobile-bridge/push/push-notifier');
 const { SubscriptionRegistry } = await import('../../../src/main/mobile-bridge/session/subscription-registry');
@@ -559,8 +560,8 @@ describe('MobileBridgeService.attachContext() grants new verbs by each phone\'s 
     previousRunService.dispose();
   });
 
-  // The bug #1312 fixes: the launch grant used to give every phone all
-  // fourteen verbs again, so a narrowed phone never stayed narrowed.
+  // The bug #1312 fixes: the launch grant used to give every phone every
+  // verb again, so a narrowed phone never stayed narrowed.
   it('leaves a View only phone at View only across a relaunch', async () => {
     const previousRunService = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
     await seedServiceWithOnePairedDevice(previousRunService, {
@@ -696,6 +697,223 @@ describe('MobileBridgeService.setDeviceCapabilities() stores the level and drops
 
     internals.sessions.delete(deviceId);
     service.dispose();
+  });
+});
+
+describe('MobileBridgeService launch grant by level (grantNewVerbsByLevel)', () => {
+  const relayUrl = 'wss://relay.example.com';
+
+  /** Seeds one phone in a previous run, boots a fresh service over it, and returns the phone as the next launch left it. */
+  async function launchOver(seed: { capabilities: CapabilityVerb[]; accessLevel: MobileAccessLevel }) {
+    const previousRunService = new MobileBridgeService({ enabled: true, relayUrl });
+    const { identityJson, deviceId } = await seedServiceWithOnePairedDevice(previousRunService, { deviceId: 'level-device', ...seed });
+    writeFileSyncSpy.mockClear();
+    const service = new MobileBridgeService({ enabled: true, relayUrl });
+    attachMinimalContext(service);
+    await service.whenStorageReady();
+    if (writeFileSyncSpy.mock.calls.some(([filePath]) => (filePath as string).includes('mobile-bridge-roster.json'))) {
+      rewireReadsToLatestRosterWrite(identityJson);
+    }
+    const device = service.listDevices().find((listed) => listed.deviceId === deviceId);
+    if (!device) throw new Error('test setup: the seeded phone is missing after launch');
+    service.dispose();
+    previousRunService.dispose();
+    return device;
+  }
+
+  it('gives a View only phone a view verb it is missing', async () => {
+    const device = await launchOver({ capabilities: MOBILE_VIEW_VERBS.slice(0, -1), accessLevel: 'view' });
+
+    expect([...device.capabilities].sort()).toEqual([...MOBILE_VIEW_VERBS].sort());
+    expect(device.accessLevel).toBe('view');
+  });
+
+  it('trims a View only phone that holds a control verb back to exactly the view verbs', async () => {
+    const device = await launchOver({ capabilities: [...MOBILE_VIEW_VERBS, 'move-task'], accessLevel: 'view' });
+
+    expect([...device.capabilities].sort()).toEqual([...MOBILE_VIEW_VERBS].sort());
+    expect(device.accessLevel).toBe('view');
+  });
+
+  it('gives an explicit Full control phone a verb it is missing', async () => {
+    const device = await launchOver({ capabilities: CAPABILITY_VERBS.slice(1), accessLevel: 'full' });
+
+    expect([...device.capabilities].sort()).toEqual([...CAPABILITY_VERBS].sort());
+    expect(device.accessLevel).toBe('full');
+  });
+
+  it('leaves a Custom phone missing a view verb as it is', async () => {
+    const device = await launchOver({ capabilities: ['read-board', 'move-task'], accessLevel: 'custom' });
+
+    expect(device.capabilities).toEqual(['read-board', 'move-task']);
+    expect(device.accessLevel).toBe('custom');
+  });
+});
+
+describe('MobileBridgeService.listDevices() reports who added a phone', () => {
+  it('reports a plain pairing as not added by the dev rig, and a marked one as added by it', async () => {
+    const service = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
+    const { identity, identityJson, deviceId } = await seedServiceWithOnePairedDevice(service);
+    expect(service.listDevices()[0].addedByDevRig).toBe(false);
+    expect(service.listDevices()[0].accessLevel).toBe('full');
+
+    markDevRigDevice(identity, deviceId, 'Dev Rig Phone');
+    rewireReadsToLatestRosterWrite(identityJson);
+
+    const [device] = service.listDevices();
+    expect(device.addedByDevRig).toBe(true);
+    expect(device.displayName).toBe('Dev Rig Phone');
+    service.dispose();
+  });
+});
+
+describe('MobileBridgeService narrowing a connected phone', () => {
+  const relayUrl = 'wss://relay.example.com';
+
+  interface FakeSession extends EventEmitter {
+    deviceId: string;
+    capabilities: Set<CapabilityVerb>;
+    isEstablished: boolean;
+    connectionState: string;
+    transportState: string;
+    sendMessage: (message: unknown) => number;
+  }
+
+  interface ServiceInternals {
+    sessions: Map<string, unknown>;
+    subscriptionsByDevice: Map<string, InstanceType<typeof SubscriptionRegistry>>;
+    wireSessionListeners: (session: unknown) => void;
+  }
+
+  async function connectPhone(subscriptionKeys: string[]) {
+    const service = new MobileBridgeService({ enabled: true, relayUrl });
+    const { deviceId } = await seedServiceWithOnePairedDevice(service);
+    const sentMessages: Array<Record<string, unknown>> = [];
+    const session = Object.assign(new EventEmitter(), {
+      deviceId,
+      capabilities: new Set<CapabilityVerb>(CAPABILITY_VERBS),
+      isEstablished: true,
+      connectionState: 'connected',
+      transportState: 'connected',
+      sendMessage: (message: unknown) => {
+        sentMessages.push(message as Record<string, unknown>);
+        return 0;
+      },
+    }) as FakeSession;
+    const subscriptions = new SubscriptionRegistry();
+    const teardowns = new Map<string, ReturnType<typeof vi.fn>>();
+    for (const key of subscriptionKeys) {
+      const teardown = vi.fn();
+      teardowns.set(key, teardown);
+      subscriptions.set(key, teardown);
+    }
+    const internals = service as unknown as ServiceInternals;
+    internals.sessions.set(deviceId, session);
+    internals.subscriptionsByDevice.set(deviceId, subscriptions);
+    const finish = () => {
+      internals.sessions.delete(deviceId);
+      service.dispose();
+    };
+    return { service, deviceId, session, sentMessages, subscriptions, teardowns, internals, finish };
+  }
+
+  function grantWithout(...lostVerbs: CapabilityVerb[]): CapabilityVerb[] {
+    return CAPABILITY_VERBS.filter((verb) => !lostVerbs.includes(verb));
+  }
+
+  function boardGrantChangedEvents(sentMessages: Array<Record<string, unknown>>): unknown[] {
+    return sentMessages.filter((message) => message.type === 'event');
+  }
+
+  it('losing read-board closes the board feed and still tells that board the grant changed', async () => {
+    const phone = await connectPhone(['board:project-1']);
+
+    phone.service.setDeviceCapabilities(phone.deviceId, grantWithout('read-board'));
+
+    expect(phone.teardowns.get('board:project-1')).toHaveBeenCalledTimes(1);
+    expect(phone.subscriptions.keys()).toEqual([]);
+    // The project id was read before the close, or this event would never be sent.
+    expect(boardGrantChangedEvents(phone.sentMessages)).toEqual([
+      { type: 'event', event: { kind: 'board', projectId: 'project-1', payload: { change: 'grant-changed', ids: [] } } },
+    ]);
+    phone.finish();
+  });
+
+  it('tells every board a phone was watching, once each', async () => {
+    const phone = await connectPhone(['board:project-1', 'board:project-2']);
+
+    phone.service.setDeviceCapabilities(phone.deviceId, grantWithout('read-board'));
+
+    const announcedProjectIds = boardGrantChangedEvents(phone.sentMessages).map(
+      (message) => ((message as { event: { projectId: string } }).event.projectId),
+    );
+    expect(announcedProjectIds.sort()).toEqual(['project-1', 'project-2']);
+    phone.finish();
+  });
+
+  it('losing only move-task closes no feed, and a grant identical to the last sends no event', async () => {
+    const phone = await connectPhone(['board:project-1', 'stream:session-1', 'diff:task-1']);
+
+    phone.service.setDeviceCapabilities(phone.deviceId, grantWithout('move-task'));
+
+    for (const teardown of phone.teardowns.values()) expect(teardown).not.toHaveBeenCalled();
+    expect(phone.subscriptions.keys().sort()).toEqual(['board:project-1', 'diff:task-1', 'stream:session-1']);
+    expect(boardGrantChangedEvents(phone.sentMessages)).toHaveLength(1);
+
+    phone.service.setDeviceCapabilities(phone.deviceId, grantWithout('move-task'));
+    expect(boardGrantChangedEvents(phone.sentMessages)).toHaveLength(1);
+    phone.finish();
+  });
+
+  // The race: a feed handler checks the grant on arrival, then awaits (read-diff's
+  // file list, read-stream's seed) before it registers its subscription. A narrowing
+  // in that wait finds nothing to close, so the answer path has to close it.
+  for (const { verb, key } of [
+    { verb: 'read-diff', key: 'diff:task-1' },
+    { verb: 'read-stream', key: 'stream:session-1' },
+  ] as const) {
+    it(`closes a ${verb} feed that opened after the grant was narrowed away, and refuses the request`, async () => {
+      const phone = await connectPhone([]);
+      let resolveDispatch: (response: CapabilityResponseMessage) => void = () => undefined;
+      vi.spyOn(phone.service.capabilityRouter, 'dispatch').mockImplementation(
+        () => new Promise<CapabilityResponseMessage>((resolve) => { resolveDispatch = resolve; }),
+      );
+      phone.internals.wireSessionListeners(phone.session);
+      phone.session.emit('message', { type: 'capability-request', requestId: 'request-1', verb, payload: {} });
+
+      phone.service.setDeviceCapabilities(phone.deviceId, grantWithout(verb));
+      // The handler gets here after the narrowing and opens its feed.
+      const teardown = vi.fn();
+      phone.subscriptions.set(key, teardown);
+      resolveDispatch({ type: 'capability-response', requestId: 'request-1', ok: true, payload: {} } as unknown as CapabilityResponseMessage);
+
+      await expect.poll(() => phone.sentMessages.some((message) => message.type === 'capability-response')).toBe(true);
+      expect(teardown).toHaveBeenCalledTimes(1);
+      expect(phone.subscriptions.keys()).toEqual([]);
+      expect(phone.sentMessages.filter((message) => message.type === 'capability-response')).toEqual([
+        { type: 'capability-response', requestId: 'request-1', ok: false, error: `Device is not authorized for verb: ${verb}` },
+      ]);
+      phone.finish();
+    });
+  }
+
+  it('keeps the original answer of a write verb whose grant was removed mid-flight', async () => {
+    const phone = await connectPhone(['board:project-1']);
+    const originalResponse = { type: 'capability-response', requestId: 'request-2', ok: true, payload: { moved: true } } as unknown as CapabilityResponseMessage;
+    let resolveDispatch: (response: CapabilityResponseMessage) => void = () => undefined;
+    vi.spyOn(phone.service.capabilityRouter, 'dispatch').mockImplementation(
+      () => new Promise<CapabilityResponseMessage>((resolve) => { resolveDispatch = resolve; }),
+    );
+    phone.internals.wireSessionListeners(phone.session);
+    phone.session.emit('message', { type: 'capability-request', requestId: 'request-2', verb: 'move-task', payload: {} });
+
+    phone.service.setDeviceCapabilities(phone.deviceId, grantWithout('move-task'));
+    resolveDispatch(originalResponse);
+
+    await expect.poll(() => phone.sentMessages.some((message) => message.type === 'capability-response')).toBe(true);
+    expect(phone.sentMessages.filter((message) => message.type === 'capability-response')).toEqual([originalResponse]);
+    expect(phone.teardowns.get('board:project-1')).not.toHaveBeenCalled();
+    phone.finish();
   });
 });
 

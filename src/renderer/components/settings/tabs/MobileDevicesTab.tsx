@@ -177,6 +177,11 @@ export function MobileDevicesTab({ globalConfig }: { globalConfig: AppConfig }) 
   /** The phone the Edit phone dialog is open for, and whether its tile's Custom segment opened it. */
   const [editTarget, setEditTarget] = useState<{ deviceId: string; openedAsCustom: boolean } | null>(null);
   const editTargetDevice = editTarget ? devices.find((device) => device.deviceId === editTarget.deviceId) ?? null : null;
+  // A phone revoked while its dialog was open drops the target, so a re-pair
+  // under the same key does not reopen the dialog on its own. Set during
+  // render (React's "adjusting state when a prop changes"), so no frame shows
+  // the stale target.
+  if (editTarget !== null && editTargetDevice === null) setEditTarget(null);
 
   useEffect(() => {
     void loadStatus();

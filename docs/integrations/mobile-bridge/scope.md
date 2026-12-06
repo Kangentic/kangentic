@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Scope and protocol history
-description: What shipped in each bridge phase and protocol release from 0.2.0 to 0.32.0 with the reason for each change, including the derived pairing slot in 0.12.0 and the start, pause and command-terminal verbs, the workflow fields, the task report read, the paused session id, the resume on open and card fields in 0.28.0, who paused a task and the card switches in 0.29.0, the missing push registration flag in 0.30.0, the activity event time in 0.31.0, files from the phone in 0.32.0, and what stays out of scope.
+description: What shipped in each bridge phase and protocol release from 0.2.0 to 0.33.0 with the reason for each change, including the derived pairing slot in 0.12.0 and the start, pause and command-terminal verbs, the workflow fields, the task report read, the paused session id, the resume on open and card fields in 0.28.0, who paused a task and the card switches in 0.29.0, the missing push registration flag in 0.30.0, the activity event time in 0.31.0, files from the phone in 0.32.0, the phone's own grant in 0.33.0, and what stays out of scope.
 tags: [mobile, protocol, history, roadmap]
 sources:
   - resource: packages/protocol/CHANGELOG.md
@@ -220,7 +220,7 @@ One section per bridge phase and protocol release, oldest first, each saying wha
 
 ## Out of scope: later phases
 
-- **Bridge Phase 3 remainder:** full desktop static-key rotation and re-provisioning of remaining paired devices on revoke; fuller device-management UX beyond rename/revoke (grouping, a narrower capability preset such as "view only").
+- **Bridge Phase 3 remainder:** full desktop static-key rotation and re-provisioning of remaining paired devices on revoke; device grouping beyond rename, revoke and the permission levels.
 - **Bridge Phase 4 (direct P2P + IPv6 speed upgrade):** WebRTC data channels (`node-datachannel` desktop / `react-native-webrtc` mobile), signaling over the already-secure channel, DTLS fingerprint pinning, IPv6-first candidate ordering, Tailscale detection.
 - **The relay SERVER.** This doc describes the desktop's client-side contract against a relay; the relay itself (a tiny stateless blind byte-forwarder) lives in the separate, open-source [`kangentic-relay`](https://github.com/Kangentic/kangentic-relay) repo and is not part of this codebase.
 - The mobile app itself (`kangentic-mobile`, a separate repo).

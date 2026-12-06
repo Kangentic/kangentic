@@ -73,7 +73,7 @@ vi.mock('../../../src/main/config/paths', () => ({
 }));
 
 // Import AFTER all vi.mock declarations.
-const { loadRoster, addOrReplaceDevice, setDeviceCapabilities, setDeviceDisplayName, revokeDevice, clearRoster } = await import(
+const { loadRoster, addOrReplaceDevice, setDeviceCapabilities, setDeviceDisplayName, markDevRigDevice, revokeDevice, clearRoster } = await import(
   '../../../src/main/mobile-bridge/roster-store'
 );
 
@@ -325,6 +325,116 @@ describe('access level beside the roster entry', () => {
 
     expect(reloaded.devices[0].accessLevel).toBe('full');
     expect(reloaded.devices[0].addedByDevRig).toBe(false);
+  });
+
+  it('defaults a new entry to Full control and not dev-rig', () => {
+    existsSyncSpy.mockReturnValue(false);
+    const identity = testIdentity();
+    addOrReplaceDevice(identity, fakeDeviceInput());
+
+    const reloaded = persistAndReload(identity);
+
+    expect(reloaded.devices[0].accessLevel).toBe('full');
+    expect(reloaded.devices[0].addedByDevRig).toBe(false);
+  });
+
+  describe('a stored level that cannot be trusted reads as Custom and not dev-rig', () => {
+    const cases: Array<{ name: string; mutate: (stored: { devices: Array<Record<string, unknown>> }) => void }> = [
+      { name: 'an invalid level', mutate: (stored) => { stored.devices[0].accessLevel = 'admin'; } },
+      { name: 'a stripped signature', mutate: (stored) => { delete stored.devices[0].accessSignatureHex; } },
+      { name: 'a malformed signature', mutate: (stored) => { stored.devices[0].accessSignatureHex = 'not-hex-at-all'; } },
+      { name: 'a dev-rig mark added by hand', mutate: (stored) => { stored.devices[0].addedBy = 'dev-rig'; } },
+    ];
+
+    for (const { name, mutate } of cases) {
+      it(`${name}`, () => {
+        existsSyncSpy.mockReturnValue(false);
+        const identity = testIdentity();
+        addOrReplaceDevice(identity, { ...fakeDeviceInput(), accessLevel: 'view' });
+
+        const reloaded = persistAndReload(identity, mutate);
+
+        expect(reloaded.devices).toHaveLength(1);
+        expect(reloaded.devices[0].accessLevel).toBe('custom');
+        expect(reloaded.devices[0].addedByDevRig).toBe(false);
+      });
+    }
+
+    it('a dev-rig mark removed by hand', () => {
+      existsSyncSpy.mockReturnValue(false);
+      const identity = testIdentity();
+      addOrReplaceDevice(identity, { ...fakeDeviceInput(), accessLevel: 'view', addedByDevRig: true });
+
+      const reloaded = persistAndReload(identity, (stored) => { delete stored.devices[0].addedBy; });
+
+      expect(reloaded.devices[0].accessLevel).toBe('custom');
+      expect(reloaded.devices[0].addedByDevRig).toBe(false);
+    });
+
+    it('access fields copied from another device\'s entry', () => {
+      existsSyncSpy.mockReturnValue(false);
+      const identity = testIdentity();
+      addOrReplaceDevice(identity, { ...fakeDeviceInput({ deviceId: 'device-a' }), accessLevel: 'view' });
+      existsSyncSpy.mockReturnValue(true);
+      readFileSyncSpy.mockReturnValue(writeFileSyncSpy.mock.calls.at(-1)?.[1] as string);
+      addOrReplaceDevice(identity, { ...fakeDeviceInput({ deviceId: 'device-b' }), accessLevel: 'full', addedByDevRig: true });
+
+      const reloaded = persistAndReload(identity, (stored) => {
+        const entryA = stored.devices.find((entry) => entry.deviceId === 'device-a');
+        const entryB = stored.devices.find((entry) => entry.deviceId === 'device-b');
+        if (!entryA || !entryB) throw new Error('test setup: both entries should be persisted');
+        entryA.accessLevel = entryB.accessLevel;
+        entryA.addedBy = entryB.addedBy;
+        entryA.accessSignatureHex = entryB.accessSignatureHex;
+      });
+
+      const deviceA = reloaded.devices.find((device) => device.deviceId === 'device-a');
+      const deviceB = reloaded.devices.find((device) => device.deviceId === 'device-b');
+      expect(deviceA?.accessLevel).toBe('custom');
+      expect(deviceA?.addedByDevRig).toBe(false);
+      // The untouched entry still reads as written.
+      expect(deviceB?.accessLevel).toBe('full');
+      expect(deviceB?.addedByDevRig).toBe(true);
+    });
+  });
+
+  it('keeps the dev-rig mark across a grant change, and saves the new level', () => {
+    existsSyncSpy.mockReturnValue(false);
+    const identity = testIdentity();
+    addOrReplaceDevice(identity, { ...fakeDeviceInput({ deviceId: 'device-1' }), accessLevel: 'full', addedByDevRig: true });
+    existsSyncSpy.mockReturnValue(true);
+    readFileSyncSpy.mockReturnValue(writeFileSyncSpy.mock.calls.at(-1)?.[1] as string);
+
+    setDeviceCapabilities(identity, 'device-1', ['read-board'], 'custom');
+    const reloaded = persistAndReload(identity);
+
+    expect(reloaded.devices[0].addedByDevRig).toBe(true);
+    expect(reloaded.devices[0].accessLevel).toBe('custom');
+    expect(reloaded.devices[0].capabilities).toEqual(['read-board']);
+  });
+
+  it('markDevRigDevice sets the mark and the name and keeps the level, grant and pairedAt', () => {
+    existsSyncSpy.mockReturnValue(false);
+    const identity = testIdentity();
+    addOrReplaceDevice(identity, {
+      ...fakeDeviceInput({ deviceId: 'device-1', displayName: 'Old Name', capabilities: ['read-board', 'move-task'] }),
+      accessLevel: 'custom',
+    });
+    const firstPersistedJson = writeFileSyncSpy.mock.calls.at(-1)?.[1] as string;
+    const originalPairedAt = (JSON.parse(firstPersistedJson) as { devices: Array<{ pairedAt: string }> }).devices[0].pairedAt;
+    existsSyncSpy.mockReturnValue(true);
+    readFileSyncSpy.mockReturnValue(firstPersistedJson);
+
+    markDevRigDevice(identity, 'device-1', 'Dev Rig Phone');
+    const reloaded = persistAndReload(identity);
+
+    expect(reloaded.devices).toHaveLength(1);
+    expect(reloaded.devices[0].addedByDevRig).toBe(true);
+    expect(reloaded.devices[0].displayName).toBe('Dev Rig Phone');
+    expect(reloaded.devices[0].accessLevel).toBe('custom');
+    expect(reloaded.devices[0].capabilities).toEqual(['read-board', 'move-task']);
+    expect(reloaded.devices[0].pairedAt).toBe(originalPairedAt);
+    expect(verifyRosterEntry(identity.masterSigningKeyPair.publicKey, reloaded.devices[0])).toBe(true);
   });
 
   it('keeps the level and the mark across a rename', () => {

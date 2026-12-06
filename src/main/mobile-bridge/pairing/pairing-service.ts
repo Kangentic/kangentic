@@ -11,6 +11,7 @@ import {
   type ShortAuthenticationString,
   type Transport,
 } from '@kangentic/protocol';
+import { MAX_DEVICE_NAME_LENGTH } from '../../../shared/types';
 import { addOrReplaceDevice } from '../roster-store';
 import type { BridgeIdentity } from '../identity';
 import { mobileBridgeReporter } from '../mobile-bridge-report';
@@ -31,8 +32,8 @@ import { isPairingTokenValid, mintPairingToken, type PairingToken } from './pair
  */
 export const DEFAULT_PAIRING_CAPABILITIES: CapabilityVerb[] = [...CAPABILITY_VERBS];
 
-/** Untrusted display text; clamp and drop control characters before it ever reaches the roster or the UI. */
-export const MAX_DEVICE_NAME_LENGTH = 64;
+// Untrusted display text: clamped to MAX_DEVICE_NAME_LENGTH with control
+// characters dropped before it ever reaches the roster or the UI.
 const MIN_PRINTABLE_CODE_POINT = 32;
 const DELETE_CODE_POINT = 127;
 
