@@ -93,6 +93,7 @@ import { registerPopOutHandlers } from './handlers/pop-out';
 import { registerMonitorHandlers } from './handlers/monitor';
 import { registerMcpServerHandlers } from './handlers/mcp-server';
 import { detailOwnerRegistry, registerTaskDetailOwnershipHandlers } from './handlers/task-detail-ownership';
+import { isTaskLeftOpenInBackground } from '../task-detail/left-open-task-windows';
 import { retrievalService } from '../retrieval/retrieval-service';
 import { MobileBridgeService } from '../mobile-bridge/mobile-bridge-service';
 import { BoardEventBus } from '../mobile-bridge/board-event-bus';
@@ -615,8 +616,14 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   registerMonitorHandlers(context);
   registerMcpServerHandlers(context);
   registerTaskDetailOwnershipHandlers();
-  // A task with a window open anywhere is never paused for being idle.
-  sessionManager.setTaskWindowLookup((projectId, taskId) => detailOwnerRegistry.ownerOf(projectId, taskId) !== null);
+  // A task with a window open anywhere is never paused for being idle, and
+  // neither is one whose window the owner left open in a project they switched
+  // away from (its saved layout).
+  sessionManager.setTaskWindowLookup((projectId, taskId) => {
+    if (detailOwnerRegistry.ownerOf(projectId, taskId) !== null) return true;
+    const { configManager, currentProjectId } = requireContext();
+    return isTaskLeftOpenInBackground(configManager.load().workspaceByProject, currentProjectId, projectId, taskId);
+  });
   registerPopOutHandlers(context);
 
   // Start the central embedding engine's background drain loop at boot, not

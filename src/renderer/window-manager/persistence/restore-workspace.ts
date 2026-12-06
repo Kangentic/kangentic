@@ -52,10 +52,12 @@ export function restoreWorkspaceForProject(projectId: string): void {
 
 /**
  * Ask main to resume the tasks whose windows a project switch just brought back.
- * A backgrounded project's windows do not count as open, so the idle timeout can
- * pause their agents, and switching back is the user opening them again. Main
- * decides which resume, as it does for any open. The caller skips this at launch:
- * a restart lifts no pause.
+ * A window left open in a backgrounded project still counts as open, so the idle
+ * timeout does not pause its agent while the owner is away. A pause can still
+ * stand under such a window: one carried across a restart, which the launch
+ * restore does not lift. Switching back is the user opening them again. Main
+ * decides which resume, as it does for any open. The caller skips this at
+ * launch: a restart lifts no pause.
  */
 export function resumeRestoredTasks(projectId: string): void {
   // A switch to a project with no saved layout leaves the outgoing project's

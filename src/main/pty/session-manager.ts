@@ -2430,18 +2430,21 @@ export class SessionManager extends EventEmitter {
 
   /**
    * Tell the idle sweep which tasks have a window open: main's record of every
-   * task-detail window, in any renderer. Injected because that record lives in
-   * the IPC layer. Unset, no window is open.
+   * task-detail window, in any renderer, and the windows left open in the saved
+   * layout of a project the owner switched away from. Injected because both live
+   * in the IPC layer. Unset, no window is open.
    */
   setTaskWindowLookup(lookup: (projectId: string, taskId: string) => boolean): void {
     this.taskWindowLookup = lookup;
   }
 
   /**
-   * The session's task is open in front of the user: a task window in any
-   * renderer, or its screen on a paired phone. Its agent is never paused for
-   * being idle. Asked by the idle sweep and again, under the task lock, by the
-   * pause it starts. The bottom panel does not count: it picks a tab by itself.
+   * The session's task is open: a task window in any renderer, a window the
+   * owner left open in a project they switched away from, or its screen on a
+   * paired phone. Its agent is never paused for being idle, because closing the
+   * window is how the owner lets it sleep. Asked by the idle sweep and again,
+   * under the task lock, by the pause it starts. The bottom panel does not count:
+   * it picks a tab by itself.
    */
   isTaskOpen(sessionId: string): boolean {
     const session = this.registry.get(sessionId);

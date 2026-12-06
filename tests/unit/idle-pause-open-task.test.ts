@@ -33,6 +33,9 @@ vi.mock('../../src/main/analytics/analytics', () => ({
 
 import { SessionManager } from '../../src/main/pty/session-manager';
 import { DetailOwnerRegistry } from '../../src/main/task-detail/detail-owner-registry';
+import { isTaskLeftOpenInBackground } from '../../src/main/task-detail/left-open-task-windows';
+import { WORKSPACE_SCHEMA_VERSION } from '../../src/shared/types';
+import type { SerializedWorkspace } from '../../src/shared/types';
 import type { ManagedSession, SessionRegistry } from '../../src/main/pty/session-registry';
 import type { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
 
@@ -119,6 +122,61 @@ describe('the idle sweep and an open task', () => {
     expect(manager.isTaskOpen(OPEN_SESSION)).toBe(false);
     vi.advanceTimersByTime(33 * MINUTE_MS);
     expect(timedOut).toContain(OPEN_SESSION);
+  });
+
+  describe('a window left open in a project the owner switched away from', () => {
+    // The lookup register-all.ts builds, over a layouts map and a front project the
+    // test controls. `stillEligible`, the pause's re-check under the task lock, asks
+    // the same `isTaskOpen` (session-idle-timeout.test.ts pins that it refuses on true).
+    let layouts: Record<string, SerializedWorkspace>;
+    let frontProjectId: string | null;
+
+    function layoutWith(taskIds: string[]): SerializedWorkspace {
+      return {
+        version: WORKSPACE_SCHEMA_VERSION,
+        windows: taskIds.map((taskId) => ({
+          taskId, kind: 'task-detail' as const, title: taskId,
+          geometry: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, restoreGeometry: null, state: 'floating' as const,
+        })),
+        tileTree: null,
+        tileTreeRect: { x: 0, y: 0, w: 1, h: 1 },
+        focusedTaskId: null,
+      };
+    }
+
+    beforeEach(() => {
+      layouts = { [PROJECT_ID]: layoutWith([OPEN_TASK]) };
+      frontProjectId = 'project-in-front';
+      manager.setTaskWindowLookup((projectId, taskId) =>
+        owners.ownerOf(projectId, taskId) !== null
+        || isTaskLeftOpenInBackground(layouts, frontProjectId, projectId, taskId));
+    });
+
+    it('is open, so the sweep never pauses its agent while the owner is away', () => {
+      expect(manager.isTaskOpen(OPEN_SESSION)).toBe(true);
+      vi.advanceTimersByTime(8 * 60 * MINUTE_MS);
+      expect(timedOut).not.toContain(OPEN_SESSION);
+      expect(timedOut).toContain(OTHER_SESSION);
+    });
+
+    it('times out after the full wait once the owner closed the window', () => {
+      vi.advanceTimersByTime(8 * 60 * MINUTE_MS);
+      // Back to the project, the window closed, and away again: the saved layout
+      // no longer names it.
+      layouts = { [PROJECT_ID]: layoutWith([]) };
+      expect(manager.isTaskOpen(OPEN_SESSION)).toBe(false);
+      vi.advanceTimersByTime(30 * MINUTE_MS);
+      expect(timedOut).not.toContain(OPEN_SESSION);
+      vi.advanceTimersByTime(3 * MINUTE_MS);
+      expect(timedOut).toContain(OPEN_SESSION);
+    });
+
+    it('reads the project in front from its live windows, never from its layout', () => {
+      frontProjectId = PROJECT_ID;
+      expect(manager.isTaskOpen(OPEN_SESSION)).toBe(false);
+      vi.advanceTimersByTime(33 * MINUTE_MS);
+      expect(timedOut).toContain(OPEN_SESSION);
+    });
   });
 
   it('answers no for a session with no task, and for one it does not hold', () => {

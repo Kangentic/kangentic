@@ -206,8 +206,9 @@ test.describe('Opening a task asks main to resume it', () => {
     }
   });
 
-  // A window in a project nobody is looking at does not count as open, so its agent
-  // can be paused meanwhile. Coming back to it is opening it again.
+  // A window left open in a project nobody is looking at still counts as open, so the
+  // sweep does not pause its agent. A pause can still stand under it (one carried
+  // across a restart), and coming back to it is opening it again.
   test('switching back to a project asks for the window left open there, every time', async () => {
     const { browser, page } = await launchWithPausedTask();
     const asked = { taskId: PAUSED_TASK, projectId: PROJECT_ID };
@@ -235,6 +236,40 @@ test.describe('Opening a task asks main to resume it', () => {
 
       await expect(taskWindow(page)).toBeVisible();
       await expect.poll(() => resumeOnOpenCalls(page)).toEqual([{ taskId: PAUSED_TASK, projectId: PROJECT_ID }]);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // Main keeps a task's agent from the idle pause while its window is left open in a
+  // project the owner switched away from, and reads that from the layout the renderer
+  // saves for the project (`isTaskLeftOpenInBackground`, unit-tested). This pins the
+  // renderer's half: the saved layout names a window left open, and not one closed.
+  test('switching away saves the window left open in the project\'s layout, and not one closed first', async () => {
+    const { browser, page } = await launchWithPausedTask();
+    const savedTaskWindows = (): Promise<string[]> => page.evaluate(async (projectId) => {
+      const saved = await window.electronAPI.config.getGlobal();
+      return (saved.workspaceByProject?.[projectId]?.windows ?? [])
+        .filter((savedWindow) => (savedWindow.kind ?? 'task-detail') === 'task-detail')
+        .map((savedWindow) => savedWindow.taskId);
+    }, PROJECT_ID);
+    try {
+      await test.step('left open', async () => {
+        await page.locator(`[data-board-lanes] [data-task-id="${PAUSED_TASK}"]`).click();
+        await expect(taskWindow(page)).toBeVisible();
+        await openProject(page, OTHER_PROJECT_ID);
+        await expect(taskWindow(page)).toHaveCount(0);
+        await expect.poll(savedTaskWindows).toEqual([PAUSED_TASK]);
+      });
+
+      await test.step('closed before switching away', async () => {
+        await openProject(page, PROJECT_ID);
+        await expect(taskWindow(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(taskWindow(page)).toHaveCount(0);
+        await openProject(page, OTHER_PROJECT_ID);
+        await expect.poll(savedTaskWindows).toEqual([]);
+      });
     } finally {
       await browser.close();
     }
