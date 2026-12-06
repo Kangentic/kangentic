@@ -37,6 +37,10 @@ const { LinearAdapter } = await import('../../src/main/boards/adapters/linear/ad
 const { LinearClient, resetLinearRefreshForTests } = await import('../../src/main/boards/adapters/linear/client');
 const { GitLabAdapter } = await import('../../src/main/boards/adapters/gitlab/adapter');
 const { clearGitLabRenewals } = await import('../../src/main/boards/adapters/gitlab/fresh-credential');
+const { AzureDevOpsAdapter } = await import('../../src/main/boards/adapters/azure-devops/adapter');
+const { GitHubIssuesAdapter } = await import('../../src/main/boards/adapters/github-issues/adapter');
+type AzureDevOpsImporter = import('../../src/main/boards/adapters/azure-devops/client').AzureDevOpsImporter;
+type GitHubImporter = import('../../src/main/boards/adapters/github-common').GitHubImporter;
 
 const UNAVAILABLE: IssueLookupResult = { status: 'unavailable' };
 const NOT_FOUND: IssueLookupResult = { status: 'not-found' };
@@ -73,7 +77,7 @@ async function settleWithBackoff(lookup: Promise<IssueLookupResult>): Promise<Is
 }
 
 function linkFor(url: string): ParsedIssueLink {
-  const link = parseIssueLink(url);
+  const link = parseIssueLink(url, { pullRequests: true });
   if (!link) throw new Error(`not an issue link: ${url}`);
   return link;
 }
@@ -272,5 +276,57 @@ describe('GitLab getIssue', () => {
       fetchImpl: (async () => { throw connectionRefused(); }) as typeof fetch,
     });
     expect(await adapter.getIssue(LINK)).toEqual(UNAVAILABLE);
+  });
+
+  // #1369: a merge request linked as an issue has its own iid space, so it is
+  // read from the merge_requests route, never the issues route.
+  it('reads a merge request link\'s title from the merge_requests route', async () => {
+    const mergeRequestLink = linkFor('https://gitlab.com/acme/platform/web/-/merge_requests/3');
+    expect(mergeRequestLink.pullRequest).toBe(true);
+    const { adapter, urls } = adapterWith({ [CREDENTIAL.site]: CREDENTIAL }, () => ({ body: { iid: 3, title: 'Add the release job' } }));
+    expect(await adapter.getIssue(mergeRequestLink)).toEqual({ status: 'found', title: 'Add the release job' });
+    expect(urls[0].pathname).toBe('/api/v4/projects/acme%2Fplatform%2Fweb/merge_requests/3');
+  });
+
+  it('is not-found when GitLab answers 404 for a merge request link', async () => {
+    const { adapter } = adapterWith({ [CREDENTIAL.site]: CREDENTIAL }, () => ({ status: 404, body: { message: '404 Not found' } }));
+    expect(await adapter.getIssue(linkFor('https://gitlab.com/acme/platform/web/-/merge_requests/3'))).toEqual(NOT_FOUND);
+  });
+});
+
+describe('Azure DevOps getIssue for a pull request link', () => {
+  function adapterWithStub() {
+    const viewPullRequestTitle = vi.fn(async (_organization: string, _id: string): Promise<string | null> => 'Fix the login redirect');
+    const viewWorkItemTitle = vi.fn(async (_organization: string, _id: string): Promise<string | null> => 'A work item');
+    const adapter = new AzureDevOpsAdapter({ viewPullRequestTitle, viewWorkItemTitle } as unknown as AzureDevOpsImporter);
+    return { adapter, viewPullRequestTitle, viewWorkItemTitle };
+  }
+
+  it('reads the pull request title in the link\'s organization, not the work item', async () => {
+    const link = linkFor('https://dev.azure.com/acme/web/_git/api/pullrequest/5');
+    expect(link.pullRequest).toBe(true);
+    const { adapter, viewPullRequestTitle, viewWorkItemTitle } = adapterWithStub();
+    expect(await adapter.getIssue(link)).toEqual({ status: 'found', title: 'Fix the login redirect' });
+    expect(viewPullRequestTitle).toHaveBeenCalledWith('acme', '5');
+    expect(viewWorkItemTitle).not.toHaveBeenCalled();
+  });
+
+  it('keeps reading a work item link as a work item', async () => {
+    const link = linkFor('https://dev.azure.com/acme/web/_workitems/edit/42');
+    const { adapter, viewPullRequestTitle, viewWorkItemTitle } = adapterWithStub();
+    expect(await adapter.getIssue(link)).toEqual({ status: 'found', title: 'A work item' });
+    expect(viewWorkItemTitle).toHaveBeenCalledWith('acme', '42');
+    expect(viewPullRequestTitle).not.toHaveBeenCalled();
+  });
+});
+
+describe('GitHub getIssue for a pull request link', () => {
+  it('reads it with the same issue view a GitHub issue gets, by the link\'s repository and number', async () => {
+    const link = linkFor('https://github.com/acme/web/pull/7');
+    expect(link.pullRequest).toBe(true);
+    const viewIssue = vi.fn(async (_repository: string, _id: string) => ({ title: 'Speed up the build' }));
+    const adapter = new GitHubIssuesAdapter({ viewIssue } as unknown as GitHubImporter);
+    expect(await adapter.getIssue(link)).toEqual({ status: 'found', title: 'Speed up the build' });
+    expect(viewIssue).toHaveBeenCalledWith('acme/web', '7');
   });
 });

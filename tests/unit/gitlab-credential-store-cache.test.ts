@@ -121,3 +121,42 @@ describe('connectedGitLabHosts', () => {
     expect(store.connectedGitLabHosts().has('gitlab.com')).toBe(true);
   });
 });
+
+describe('connectedGitLabSites', () => {
+  it('is empty before the first read', async () => {
+    const store = await freshStore();
+    expect([...store.connectedGitLabSites()]).toEqual([]);
+  });
+
+  it('holds the whole base URL of each saved server after a warm read, path prefix included', async () => {
+    storeControl.load.mockResolvedValue({
+      'https://gitlab.com': credential('https://gitlab.com'),
+      'https://corp.example.com/gitlab': credential('https://corp.example.com/gitlab'),
+    });
+    const store = await freshStore();
+    await store.warmGitLabCredentialCache();
+    expect([...store.connectedGitLabSites()].sort()).toEqual(['https://corp.example.com/gitlab', 'https://gitlab.com']);
+  });
+
+  it('a save adds its site to the sites and its lowercased, port-less host to the hosts', async () => {
+    storeControl.load.mockResolvedValue({ 'https://gitlab.com': credential('https://gitlab.com') });
+    const store = await freshStore();
+    await store.warmGitLabCredentialCache();
+    await store.saveGitLabCredential(credential('https://Git.Example.com:8443/gl'));
+    expect(store.connectedGitLabSites().has('https://Git.Example.com:8443/gl')).toBe(true);
+    expect(store.connectedGitLabSites().has('https://gitlab.com')).toBe(true);
+    expect(store.connectedGitLabHosts().has('git.example.com')).toBe(true);
+    expect(store.connectedGitLabHosts().has('gitlab.com')).toBe(true);
+  });
+
+  it('keeps a site saved while an older read was in flight when that read resolves', async () => {
+    let resolveOldRead: (credentials: CredentialMap) => void = () => {};
+    storeControl.load.mockImplementationOnce(() => new Promise<CredentialMap>((resolve) => { resolveOldRead = resolve; }));
+    const store = await freshStore();
+    const oldRead = store.cachedGitLabCredentials();
+    await store.saveGitLabCredential(credential('https://git.example.com'));
+    resolveOldRead({ 'https://gitlab.com': credential('https://gitlab.com') });
+    await oldRead;
+    expect([...store.connectedGitLabSites()].sort()).toEqual(['https://git.example.com', 'https://gitlab.com']);
+  });
+});

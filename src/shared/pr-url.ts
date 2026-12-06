@@ -13,15 +13,27 @@
  * carries none.
  *
  * Covers GitHub (`/pull/<n>`), Azure DevOps (`/_git/<repo>/pullrequest/<n>`)
- * and GitLab (`/-/merge_requests/<n>`). Keeping every shape here is what lets a
- * pasted PR URL land a `pr_number`; without it the linker's Tier 1 could never
- * anchor that link and `pr_url` / `pr_number` would disagree.
+ * and GitLab (`/-/merge_requests/<n>`, or the older `/merge_requests/<n>` that
+ * GitLab still opens). Keeping every shape here is what lets a pasted PR URL
+ * land a `pr_number`; without it the linker's Tier 1 could never anchor that
+ * link and `pr_url` / `pr_number` would disagree.
  *
  * Deliberately does NOT match `git push`'s `/pull/new/<branch>` output, or
  * GitLab's `/-/merge_requests/new` page, which name no PR: the digits must
  * follow the segment immediately.
  */
 export function prNumberFromUrl(prUrl: string): number | null {
-  const match = prUrl.match(/\/(?:pull(?:request)?|-\/merge_requests)\/(\d+)/);
-  return match ? Number.parseInt(match[1], 10) : null;
+  const match = PR_NUMBER.exec(prUrl);
+  return match ? Number.parseInt(match[2], 10) : null;
+}
+
+const PR_NUMBER = /^(.*?\/(?:pull(?:request)?|(?:-\/)?merge_requests)\/(\d+))/;
+
+/**
+ * A pull request URL cut after its number, so a link pasted from the PR's
+ * files tab or a comment (`/files`, `?query`, `#fragment`) is stored as the PR
+ * itself. The URL as given when it names no PR number.
+ */
+export function pullRequestUrlWithoutSuffix(prUrl: string): string {
+  return PR_NUMBER.exec(prUrl)?.[1] ?? prUrl;
 }

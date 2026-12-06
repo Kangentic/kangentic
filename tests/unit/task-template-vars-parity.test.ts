@@ -243,6 +243,27 @@ describe('resolveTaskTemplateVars: {{issueKey}} and {{issueUrl}} fall back to th
     expect(vars.issueKey).toBe('');
     expect(vars.issueUrl).toBe('');
   });
+
+  // #1369: a pull request linked as an issue has a number that names no issue.
+  it('skips a pull request link and takes the first link that is not one', () => {
+    const vars = resolve(makeTask({
+      external_id: null,
+      external_url: null,
+      issue_links: [link('42', 'https://github.com/owner/repo/pull/42'), link('7', 'https://github.com/owner/repo/issues/7')],
+    }));
+    expect(vars.issueKey).toBe('7');
+    expect(vars.issueUrl).toBe('https://github.com/owner/repo/issues/7');
+  });
+
+  it('is empty when the only link is a pull request', () => {
+    const vars = resolve(makeTask({
+      external_id: null,
+      external_url: null,
+      issue_links: [link('42', 'https://github.com/owner/repo/pull/42')],
+    }));
+    expect(vars.issueKey).toBe('');
+    expect(vars.issueUrl).toBe('');
+  });
 });
 
 describe('resolveTaskTemplateVars: {{port}} resolves the task\'s leased dev-server port (red-green)', () => {

@@ -696,6 +696,24 @@ describe('azureDevOpsPRConnector mapping and disambiguation', () => {
     expect(resolvedPr?.number).toBe(1343);
   });
 
+  // #1369: a task's own PR in another organization is read by its URL, never
+  // by the checkout's remote, whose organization would answer a different PR.
+  it('resolveByUrl reads the organization and repository the URL names, not the checkout\'s', async () => {
+    const resolveByNumber = vi.spyOn(AzureDevOpsImporter.prototype, 'resolvePRByNumber').mockResolvedValue(
+      item({ number: 77 }) as never,
+    );
+    const resolvedPr = await azureDevOpsPRConnector.resolveByUrl!(
+      'https://dev.azure.com/other-org/Other%20Project/_git/other-repo/pullrequest/77',
+      AZURE_CWD,
+    );
+    expect(resolveByNumber).toHaveBeenCalledTimes(1);
+    expect(resolveByNumber).toHaveBeenCalledWith('other-org', 77);
+    expect(resolvedPr?.number).toBe(77);
+    expect(resolvedPr?.url).toContain('other-org');
+    expect(resolvedPr?.url).toContain('other-repo');
+    expect(resolvedPr?.url).not.toContain(ORG);
+  });
+
   function stubNumber(value: unknown) {
     return vi.spyOn(AzureDevOpsImporter.prototype, 'resolvePRByNumber').mockResolvedValue(value as never);
   }

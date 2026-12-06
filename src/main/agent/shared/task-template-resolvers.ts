@@ -5,6 +5,12 @@ import { agentPathsForProjectPath } from '../../remote/host-paths';
 import { buildTaskXml, buildWorkflowXml, type WorkflowXmlInput } from './prompt-xml';
 import { artifactPlatformOf } from '../../../shared/artifact-platforms';
 import { artifactDisplayName } from '../../../shared/task-artifacts';
+import { isPullRequestLink } from '../../../shared/issue-reference';
+
+/** A task's first linked issue that is not a pull request (#1369). */
+function firstIssueLink(task: Pick<Task, 'issue_links'>): Task['issue_links'][number] | undefined {
+  return task.issue_links?.find((link) => !isPullRequestLink(link.url));
+}
 
 /**
  * A task's artifacts as a prompt shows them: the link, what it is called, and
@@ -143,9 +149,10 @@ export const TASK_TEMPLATE_RESOLVERS: Record<TaskTemplateVarName, TaskTemplateRe
   prState: ({ task }) => task.pr_state || '',
   // The import origin first, so an imported task keeps the value scripts and
   // webhooks already read; then the first linked issue (#1317). Its bare id
-  // (`1089`, never `#1089`), the same shape an import's external id has.
-  issueKey: ({ task }) => task.external_id || task.issue_links?.[0]?.issue_id || '',
-  issueUrl: ({ task }) => task.external_url || task.issue_links?.[0]?.url || '',
+  // (`1089`, never `#1089`), the same shape an import's external id has. A pull
+  // request linked as an issue (#1369) is skipped: its number names no issue.
+  issueKey: ({ task }) => task.external_id || firstIssueLink(task)?.issue_id || '',
+  issueUrl: ({ task }) => task.external_url || firstIssueLink(task)?.url || '',
   // Comma-space, not comma: this is prose going into a message or a webhook
   // body, read by a person or an agent, not a machine-parsed list.
   //
