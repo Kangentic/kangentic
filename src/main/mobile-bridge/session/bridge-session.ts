@@ -22,11 +22,33 @@ import {
 import type { MobileDeviceConnectionState } from '../../../shared/types';
 import type { BridgeIdentity } from '../identity';
 import { mobileBridgeReporter } from '../mobile-bridge-report';
-import { isDialIdentifiedTransport, isRedialableTransport } from '../transport/relay-client';
+import { isDialIdentifiedTransport, isRedialableTransport, isRelayPingObservableTransport } from '../transport/relay-client';
 import { FORCED_REDIAL_DESCRIPTIONS, type ForcedRedialReason } from './forced-redial-reason';
 
 /** WireGuard's REKEY_AFTER_TIME: bounded post-compromise security via periodic re-handshake, not just initial forward secrecy. */
 const REHANDSHAKE_INTERVAL_MS = 2 * 60 * 1000;
+
+/**
+ * The relay's keepalive cadence: kangentic-relay pings every socket this
+ * often (PING_INTERVAL_MS) and terminates one that missed the previous pong.
+ */
+const RELAY_PING_INTERVAL_MS = 30 * 1000;
+
+/**
+ * How long a parked socket may go without a relay ping before it counts as
+ * dead: two missed rounds plus a margin for a ping queued behind other
+ * traffic. A relay that still holds the socket pings it every
+ * RELAY_PING_INTERVAL_MS, so only a socket the relay already reaped (a router
+ * restart, a network change) goes this long.
+ */
+const RELAY_PING_SILENCE_LIMIT_MS = 2 * RELAY_PING_INTERVAL_MS + 15 * 1000;
+
+/**
+ * How often the parked-socket ping watchdog looks. A zombie is abandoned at
+ * most this long after the silence limit passes: about 90 s after the last
+ * ping it received.
+ */
+const RELAY_PING_CHECK_INTERVAL_MS = 15 * 1000;
 
 /**
  * Fast recovery after a failed handshake read. A KK read can fail on a garbled,
@@ -57,19 +79,21 @@ const PEER_PRESENCE_TIMEOUT_MS = 5 * 1000;
  * already sitting there (kangentic-relay's SlotTable.pair() flushes the whole
  * buffer, in order, the instant the phone attaches) - so a second initiation
  * does not speed up recovery, it forces the phone through an extra rekey the
- * moment it arrives (#635). The relay's own park timeout (60s, PARK_TIMEOUT_MS
- * in kangentic-relay) closes a parked socket and RelayClient redials, which is
+ * moment it arrives (#635). The relay's own park timeout (PARK_TIMEOUT_MS in
+ * kangentic-relay) closes a parked socket and RelayClient redials, which is
  * what re-initiates a stale attempt; see beginHandshake()'s guard.
  *
- * A spent budget is ALSO the one liveness verdict the transport cannot reach
- * on its own. A socket the relay already reaped (its keepalive terminates a
- * peer that misses a pong) never receives that park-timeout close, yet still
+ * A spent budget is ALSO a liveness verdict the transport cannot reach on its
+ * own. A socket the relay already reaped (its keepalive terminates a peer
+ * that misses a pong) never receives that park-timeout close, yet still
  * reads 'connected' here: a router restart left four such sockets ESTABLISHED
  * for 31 minutes while the relay had nothing for this desktop at all. So when
  * the budget is spent on a socket that carried NOTHING inbound for the whole
- * episode, and the socket is one the relay's park timeout could not have
- * been about to close anyway (see onPresenceProbeTimeout()), the session
- * abandons it and redials. A wrong verdict costs the phone one bounce (the
+ * episode, and the socket is one the phone had answered on, or a parked one
+ * with no relay ping to judge it by (see redialIfSocketProvablyDead()), the
+ * session abandons it and redials. A parked socket whose relay pings are
+ * visible is judged by those instead (checkParkedRelayPings()). A wrong
+ * verdict costs the phone one bounce (the
  * relay closes its half with PEER_CLOSED, it redials in 500 ms and
  * re-handshakes); today that same verdict already reported 'offline' and
  * dropped the phone's subscriptions.
@@ -83,9 +107,9 @@ const PEER_PRESENCE_FAILURES_BEFORE_ABSENT = 2;
  * reconnect (RelayClient's INITIAL_BACKOFF_MS) plus one handshake round trip.
  * Without this hold the UI would flicker connected -> reconnecting ->
  * connecting -> connected on every reload. An absent phone needs the same
- * hold: the relay closes its parked socket every 60 s (code 4408) and the
- * redial is back in about 1 s (500 ms backoff, a ~450 ms dial), which would
- * otherwise read offline -> reconnecting -> offline once a minute.
+ * hold: the relay closes its parked socket at every park timeout (code 4408)
+ * and the redial is back in about 1 s (500 ms backoff, a ~450 ms dial), which
+ * would otherwise read offline -> reconnecting -> offline on every recycle.
  */
 const RECONNECT_GRACE_MS = 2 * 1000;
 
@@ -232,17 +256,21 @@ export class BridgeSession extends EventEmitter {
   private inboundSinceProbeStart = false;
   /**
    * Whether the current probe episode was opened by the REHANDSHAKE_INTERVAL_MS
-   * tick rather than a 'connected' edge. On the hosted relay a live parked
-   * socket is closed at the 60 s park timeout, so a 120 s tick can only ever
-   * land on a parked socket whose close never arrived; a connect-edge episode
-   * on a never-answered socket is the ordinary "phone is away" park, which
-   * the relay's own timeout recycles and which must not be redialed every
-   * 10 s instead.
+   * tick rather than a 'connected' edge. The tick opens one on a parked socket
+   * only when no relay ping can be read for it (see onRehandshakeTick()), so
+   * a tick-opened episode there is the zombie fallback for a socket nothing
+   * else can judge. A connect-edge episode on a never-answered socket is the
+   * ordinary "phone is away" park, which the relay's own timeout recycles and
+   * which must not be redialed every 10 s instead.
    */
   private probeOpenedByRekey = false;
   /** Initiations that actually left through the transport; probePresenceNow() reads it to report whether the guard let one through. */
   private initiationsSent = 0;
   private presenceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The parked-socket ping watchdog (see checkParkedRelayPings). Armed only on a transport that can report relay pings, and cleared once the phone answers on the socket. */
+  private relayPingWatchdog: ReturnType<typeof setInterval> | null = null;
+  /** When the watchdog last looked, so a check that fires late (sleep, a stalled event loop) can tell. */
+  private relayPingCheckedAtMs = 0;
   private reconnectGraceTimer: ReturnType<typeof setTimeout> | null = null;
   /** The presence verdict connectionState reports while reconnectGraceTimer is armed. */
   private reconnectHeldState: 'connected' | 'offline' = 'connected';
@@ -295,8 +323,8 @@ export class BridgeSession extends EventEmitter {
    * (see RECONNECT_GRACE_MS) still reads 'connected', the same hysteresis
    * connectionState applies. The hold only arms on leaving 'connected', and
    * its expiry announces itself, so the aggregate catches up on its own.
-   * Without this, the relay's once-a-minute park recycle of an absent phone
-   * moved the aggregate and sent the renderer two re-fetches per recycle.
+   * Without this, the relay's park recycle of an absent phone moved the
+   * aggregate and sent the renderer two re-fetches per recycle.
    */
   get relayLinkState(): TransportState {
     if (this.reconnectGraceTimer) return 'connected';
@@ -342,7 +370,10 @@ export class BridgeSession extends EventEmitter {
     // listener above drives the first handshake on the initial 'connected'
     // edge. The kick below covers a caller that connected the transport before
     // start() - that edge fired before we subscribed and the listener missed it.
-    if (this.transport.state === 'connected') this.beginHandshake();
+    if (this.transport.state === 'connected') {
+      this.armRelayPingWatchdog();
+      this.beginHandshake();
+    }
   }
 
   private onTransportState(state: TransportState): void {
@@ -355,6 +386,7 @@ export class BridgeSession extends EventEmitter {
       // re-handshake too.
       this.failedPresenceProbes = 0;
       this.peerSeenOnThisConnection = false;
+      this.armRelayPingWatchdog();
     } else if (this.peerPresence !== 'unknown') {
       this.armReconnectGrace(this.peerPresence === 'present' ? 'connected' : 'offline');
     }
@@ -383,6 +415,70 @@ export class BridgeSession extends EventEmitter {
     // edge the badge reads the reconnect hold while one is armed, and the
     // transport branch of connectionState after that.
     this.clearPresenceTimer();
+    this.clearRelayPingWatchdog();
+  }
+
+  /**
+   * Starts the parked-socket ping watchdog for a fresh connection, on a
+   * transport that can report relay pings at all. A plain Transport (every
+   * test double) never gets a timer. A RelayClient on the Chromium stack does,
+   * but its ping age is always null, so the check never acts and that socket's
+   * parked zombie is left to the rekey tick as before (see onRehandshakeTick).
+   */
+  private armRelayPingWatchdog(): void {
+    this.clearRelayPingWatchdog();
+    if (!isRelayPingObservableTransport(this.transport)) return;
+    this.relayPingCheckedAtMs = Date.now();
+    this.relayPingWatchdog = setInterval(() => this.checkParkedRelayPings(), RELAY_PING_CHECK_INTERVAL_MS);
+    this.relayPingWatchdog.unref?.();
+  }
+
+  private clearRelayPingWatchdog(): void {
+    if (!this.relayPingWatchdog) return;
+    clearInterval(this.relayPingWatchdog);
+    this.relayPingWatchdog = null;
+  }
+
+  /** Milliseconds since the relay last pinged this session's open socket, or null when that cannot be read. */
+  private currentRelayPingAgeMs(): number | null {
+    return isRelayPingObservableTransport(this.transport) ? this.transport.relayPingAgeMs : null;
+  }
+
+  /**
+   * The parked socket's liveness verdict. While the phone is away nothing
+   * answers on a parked socket, so the presence budget proves nothing there;
+   * the relay's own keepalive pings do. A relay that still holds the socket
+   * pings it every RELAY_PING_INTERVAL_MS, and one that reaped it (its
+   * keepalive terminated a peer whose network went away: a router restart,
+   * #690) sends nothing at all, while the OS still reports the socket
+   * ESTABLISHED. So a parked socket that has heard a ping and then none for
+   * RELAY_PING_SILENCE_LIMIT_MS is abandoned and redialed.
+   *
+   * A null age (no ping seen on this socket yet, or a stack that cannot see
+   * them) is never a verdict: the rekey tick keeps today's path for that
+   * socket. So a fresh socket is judged only after its first ping, up to
+   * RELAY_PING_INTERVAL_MS after it opened. A check that fires more than one interval late (the machine
+   * slept, or the event loop stalled) skips its verdict once, so pings queued
+   * in the socket while the timer was held up are read before anything is
+   * judged; a wake from sleep has resumeFromSleep() for the rest.
+   *
+   * A socket the phone answered on is not judged here: the relay closes the
+   * desktop's half when the phone leaves, and a paired socket that goes
+   * silent is the presence budget's 'paired-silent' case.
+   */
+  private checkParkedRelayPings(): void {
+    const nowMs = Date.now();
+    const sinceLastCheckMs = nowMs - this.relayPingCheckedAtMs;
+    this.relayPingCheckedAtMs = nowMs;
+    if (this.disposed || this.peerSeenOnThisConnection) return;
+    if (this.transport.state !== 'connected') return;
+    if (sinceLastCheckMs > 2 * RELAY_PING_CHECK_INTERVAL_MS) return;
+    const relayPingAgeMs = this.currentRelayPingAgeMs();
+    if (relayPingAgeMs === null || relayPingAgeMs <= RELAY_PING_SILENCE_LIMIT_MS) return;
+    if (!isRedialableTransport(this.transport)) return;
+    const reason: ForcedRedialReason = 'parked-ping-silent';
+    this.emit('forcedRedial', reason);
+    this.redialTransport(FORCED_REDIAL_DESCRIPTIONS[reason]);
   }
 
   /**
@@ -570,13 +666,14 @@ export class BridgeSession extends EventEmitter {
    *
    * Three conditions, all required: nothing inbound during the episode (a
    * frame of any kind proves the relay is forwarding); the socket is one the
-   * relay's park timeout could not be about to recycle anyway (the phone had
-   * answered on it, or a rekey tick found it still open past the park
-   * timeout); and the transport still reads 'connected' with a redial to
-   * offer. A fresh park whose phone is simply away fails the second and keeps
-   * the relay's 60 s churn, which is what preserves #635's one initiation per
-   * parked connection: this redial closes the old socket rather than sending
-   * on it, so the fresh 'connected' edge's msg1 lands in an empty buffer.
+   * phone had answered on, or a parked one a rekey tick probed (which the
+   * tick does only when no relay ping can be read for it, see
+   * onRehandshakeTick()); and the transport still reads 'connected' with a
+   * redial to offer. A fresh park whose phone is simply away fails the second
+   * and is left to the relay's park timeout, which is what preserves #635's
+   * one initiation per parked connection: this redial closes the old socket
+   * rather than sending on it, so the fresh 'connected' edge's msg1 lands in
+   * an empty buffer.
    *
    * Runs synchronously inside the probe callback and arms no timer of its
    * own: RelayClient.redialNow() emits 'reconnecting' before it dials, so
@@ -584,10 +681,12 @@ export class BridgeSession extends EventEmitter {
    * (presence is already 'absent', so the reconnect grace holds 'offline',
    * never 'connected') and the next
    * 'connected' edge re-initiates. No loop: the new socket's first
-   * exhaustion is a connect-edge episode the second condition rejects. On a
-   * self-hosted relay with a park timeout longer than REHANDSHAKE_INTERVAL_MS
-   * this is one redial per ~125 s per absent device instead of a persistent
-   * socket; the hosted relay never lets a live park reach that tick.
+   * exhaustion is a connect-edge episode the second condition rejects. Where
+   * no relay ping can be read (the Chromium stack) and the park timeout is
+   * longer than REHANDSHAKE_INTERVAL_MS, this is one redial per ~125 s per
+   * absent device instead of a socket held for the whole park; with pings
+   * visible the tick never probes a parked socket and the park runs its full
+   * length.
    */
   private redialIfSocketProvablyDead(): void {
     if (this.inboundSinceProbeStart) return;
@@ -601,8 +700,9 @@ export class BridgeSession extends EventEmitter {
 
   /**
    * Abandon this device's socket and dial afresh, for a caller with
-   * out-of-band proof the socket is dead: the spent budget above, and a
-   * sleep resume with no phone attached. No-op on a transport that cannot
+   * out-of-band proof the socket is dead: the spent budget above, a parked
+   * socket the relay stopped pinging, and a sleep resume with no phone
+   * attached. No-op on a transport that cannot
    * redial (every in-process test double).
    */
   redialTransport(reason: string): void {
@@ -619,7 +719,8 @@ export class BridgeSession extends EventEmitter {
    * a handshake) on every wake. So the decision is per session, on the same
    * evidence rule as the spent budget: a session with no phone attached
    * (parked, or already absent) redials at once, since there is nobody to
-   * bounce and the ~125 s the rekey tick would take is pure delay; a session
+   * bounce and the ~90 s the ping watchdog would take (~125 s for the rekey
+   * tick where no ping can be read) is pure delay; a session
    * whose phone was present is probed instead, and only a spent budget (~10 s)
    * redials it. Returns what it did, for the service's log line.
    */
@@ -634,8 +735,9 @@ export class BridgeSession extends EventEmitter {
    * Send one presence probe now, for a caller with a hint rather than proof
    * (the screen unlocking). The GUARDED initiation, never the rekey tick's
    * replacing one: on a parked slot with a msg1 already buffered a second one
-   * is #635's extra rekey per arrival, so this is a no-op there and the rekey
-   * tick covers a parked zombie within 125 s regardless. On a paired socket
+   * is #635's extra rekey per arrival, so this is a no-op there, and a parked
+   * zombie is covered regardless: by the ping watchdog within ~90 s, or by the
+   * rekey tick within ~125 s where no ping can be read. On a paired socket
    * it costs one rekey, which the phone handles routinely; if the socket is
    * dead the budget spends in ~10 s and redialIfSocketProvablyDead() acts.
    * A paired socket whose rekey msg1 is already outstanding lets this through
@@ -680,11 +782,12 @@ export class BridgeSession extends EventEmitter {
     // The peer is gone, so a held 'connected' is no longer defensible. There
     // is no re-probe loop to (re-)arm here: while parked, the outstanding
     // msg1 already sits in the relay's buffer, and the relay's own park
-    // timeout (60s) is what forces a fresh connection and a fresh initiation -
+    // timeout is what forces a fresh connection and a fresh initiation -
     // see beginHandshake()'s guard and onTransportState()'s 'connected' branch.
     // The one exception, a socket that can never receive that close, is
-    // decided by the probe-timeout caller (redialIfSocketProvablyDead), not
-    // here: this method is also the Final-goodbye path.
+    // decided by the ping watchdog (checkParkedRelayPings) or the probe-timeout
+    // caller (redialIfSocketProvablyDead), not here: this method is also the
+    // Final-goodbye path.
     this.clearReconnectGrace();
     if (changed) {
       // The absence EDGE, for per-device state that must not outlive the
@@ -770,16 +873,44 @@ export class BridgeSession extends EventEmitter {
 
   private armRehandshakeTimer(): void {
     if (this.rehandshakeTimer) clearInterval(this.rehandshakeTimer);
-    // Passes replaceOutstanding: true so a rekey tick that lands while a
-    // prior initiation is still outstanding (unanswered, unparked - e.g. a
-    // self-hosted relay with no park timeout) replaces it rather than being
-    // silently blocked by beginHandshake()'s parked-slot guard. Against the
-    // real relay a LIVE parked socket never reaches this tick: the 60s park
-    // timeout closes it first. A parked socket that does is one whose close
-    // never arrived, which is why a tick-opened probe episode is one of the
-    // two grounds redialIfSocketProvablyDead() accepts.
-    this.rehandshakeTimer = setInterval(() => this.beginHandshake(true), REHANDSHAKE_INTERVAL_MS);
+    this.rehandshakeTimer = setInterval(() => this.onRehandshakeTick(), REHANDSHAKE_INTERVAL_MS);
     this.rehandshakeTimer.unref?.();
+  }
+
+  /**
+   * The REHANDSHAKE_INTERVAL_MS tick. On an established session it rekeys.
+   * Otherwise it passes replaceOutstanding: true, so a tick that lands while
+   * an earlier initiation is still unanswered replaces it rather than being
+   * blocked by beginHandshake()'s parked-slot guard.
+   *
+   * One exception: a parked socket (nothing heard from the phone on it) whose
+   * msg1 is already buffered at the relay, on a transport that has heard the
+   * relay's pings. The relay's park timeout can be longer than this tick (a
+   * 10-minute park keeps a socket through four of them), and there the
+   * replacing msg1 would only pile up beside the buffered one, an extra rekey
+   * for the phone on arrival (#635), and its unanswered probe would redial a
+   * healthy park every ~125 s. The ping watchdog (checkParkedRelayPings) is
+   * that socket's liveness verdict instead. Without ping evidence the tick
+   * keeps the old path: its tick-opened probe episode is one of the two
+   * grounds redialIfSocketProvablyDead() accepts, the only zombie detector
+   * such a socket has.
+   *
+   * The desktop cannot see a phone that attached and never answered: its
+   * socket reads the same as a parked one, and the relay keeps pinging it.
+   * With pings visible such a phone gets no replacing msg1 and no
+   * 'parked-stale' redial. It is left to the phone closing its own socket,
+   * which makes the relay close this one too.
+   */
+  private onRehandshakeTick(): void {
+    if (this.isParkedSocketJudgedByRelayPings()) return;
+    this.beginHandshake(true);
+  }
+
+  /** A socket nothing has answered on, with a msg1 already buffered at the relay and the relay's pings readable. */
+  private isParkedSocketJudgedByRelayPings(): boolean {
+    if (this.peerSeenOnThisConnection) return false;
+    if (this.outstandingHandshakes.length === 0) return false;
+    return this.currentRelayPingAgeMs() !== null;
   }
 
   private scheduleHandshakeRetry(): void {
@@ -809,6 +940,9 @@ export class BridgeSession extends EventEmitter {
     // other end to send us anything. See beginHandshake()'s guard.
     this.peerSeenOnThisConnection = true;
     this.inboundSinceProbeStart = true;
+    // The ping watchdog judges only a parked socket, and this one is paired
+    // until it closes. The next 'connected' edge arms a fresh one.
+    this.clearRelayPingWatchdog();
     let unwrapped: { kind: SessionFrameKind; payload: Uint8Array };
     try {
       unwrapped = unwrapSessionFrame(rawFrame);
@@ -884,6 +1018,12 @@ export class BridgeSession extends EventEmitter {
       if (!this.streams) return;
     }
     this.clearHandshakeRetryTimer();
+    // The rekey clock runs from the completed handshake, as WireGuard measures
+    // REKEY_AFTER_TIME. Measured from the msg1 instead, a phone that attaches
+    // to a long park just before a tick boundary (a 10-minute park buffers
+    // that msg1 for up to 10 minutes) would be rekeyed at once, holding the
+    // first responses it asked for behind a second handshake.
+    if (this.outstandingHandshakes.length === 0) this.armRehandshakeTimer();
     // The peer answered: it is attached to this slot. Retire the probe budget
     // and drop any reconnect hold - if one was armed, the blip healed inside
     // it and the badge never moved.
@@ -1063,6 +1203,7 @@ export class BridgeSession extends EventEmitter {
     // the dispose tests pin each one independently via the live timer count.
     this.clearPresenceTimer();
     this.clearReconnectGrace();
+    this.clearRelayPingWatchdog();
     this.unsubscribeFrame?.();
     this.unsubscribeFrame = null;
     this.unsubscribeState?.();

@@ -72,14 +72,35 @@ Several guards keep the value honest without making it twitchy:
   parked does not speed up recovery, it forces the phone through an extra rekey the moment it
   arrives (#635). `beginHandshake()` sends at most one msg1 per parked connection: further
   presence-probe timeouts still advance the failure budget (so `offline` is still reached on
-  schedule) but do not re-send. The relay's own park timeout (60s, `PARK_TIMEOUT_MS` in
-  `kangentic-relay`) is what actually re-initiates a stale attempt - it closes the parked socket,
-  `RelayClient` redials, and the fresh `'connected'` edge sends a fresh msg1 into what is now an
-  empty buffer. The `REHANDSHAKE_INTERVAL_MS` tick is the one caller allowed to override this and
-  send a fresh msg1 beside an outstanding one (which stays held, so its late reply is still read
-  oldest first, up to the 8-initiation cap), as a backstop for a relay that does not time a park
-  out; against the hosted relay a live parked socket never reaches it, since the 60s park timeout
-  closes a parked socket well before this 120s tick could land on it.
+  schedule) but do not re-send. The relay's own park timeout (`PARK_TIMEOUT_MS` in
+  `kangentic-relay`, 60s on the hosted relay today and planned to move to 10 minutes) is what
+  actually re-initiates a stale attempt - it closes the parked socket, `RelayClient` redials, and
+  the fresh `'connected'` edge sends a fresh msg1 into what is now an empty buffer. The
+  `REHANDSHAKE_INTERVAL_MS` tick is the one caller allowed to override this and send a fresh msg1
+  beside an outstanding one (which stays held, so its late reply is still read oldest first, up to
+  the 8-initiation cap). On a parked socket it does so only when no relay ping can be read for the
+  socket (`onRehandshakeTick()`): with pings visible the buffered msg1 stays the only one for the
+  whole park, however long, and the ping watchdog below is the socket's liveness verdict.
+- **The relay's pings judge a parked socket (#1085).** While the phone is away nothing answers on
+  a parked socket, so an unanswered probe proves nothing there. The relay's keepalive does: it
+  pings every open socket every 30s (`PING_INTERVAL_MS`) and terminates one that misses a pong.
+  `RelayClient.relayPingAgeMs` reads those pings from undici's diagnostics channel, and
+  `checkParkedRelayPings()` looks every 15s while the socket is parked. A parked socket that heard a
+  ping and then none for 75s (two rounds plus a margin) is a socket the relay already reaped, and
+  the session redials it (`forcedRedial` reason `parked-ping-silent`): a zombie is abandoned within
+  about 90s of the last ping. A check that fires more than one interval late (sleep, a stalled event
+  loop) skips its verdict once, so pings queued in the socket are read before anything is judged.
+  The watchdog stops once the phone answers on the socket. A phone that attached and never
+  answered reads the same as an absent one, so with pings visible it gets neither a replacing msg1
+  nor a redial. It is left to the phone closing its own socket, which makes the relay close ours.
+  The age is `null` before the first ping on a socket and always on the Chromium stack, whose
+  pings JavaScript never sees; `null` is never a verdict, and those sockets keep the tick path
+  below. Before this, the tick's unanswered probe redialed a parked desktop every ~125s whatever
+  the park timeout, so a 10-minute park could not cut idle dials tenfold.
+- **The rekey clock runs from the completed handshake.** `handleHandshakeFrame()` re-arms
+  `REHANDSHAKE_INTERVAL_MS` when the handshake completes, as WireGuard measures REKEY_AFTER_TIME.
+  Measured from the msg1, a phone attaching to a long park just before a tick boundary would be
+  rekeyed at once, holding its first responses behind a second handshake.
 - **A spent budget on a provably dead socket redials.** The park-timeout close above cannot reach
   a socket the relay has already reaped: the relay's keepalive (`PING_INTERVAL_MS` 30s,
   `terminate()` on a missed pong) drops a peer whose network went away, and the desktop is left
@@ -89,14 +110,15 @@ Several guards keep the value honest without making it twitchy:
   one more decision after `markPeerAbsent()`, on EVERY exhaustion rather than only the absence
   edge (a parked device's edge fired at app start): if nothing arrived on the socket during the
   probe episode (any frame, valid or garbled, proves the relay is forwarding), and the socket is
-  one the park timeout could not have been about to recycle anyway (the phone had answered on
-  it, or a rekey tick found it still open past the park timeout), the session calls
+  one the phone had answered on (`paired-silent`) or a parked one a rekey tick probed because no
+  relay ping could be read for it (`parked-stale`), the session calls
   `RelayClient.redialNow({ force: true })`, which abandons the socket and dials afresh. A fresh
-  park whose phone is simply away matches neither ground and keeps the 60s churn, which is what
-  preserves the one-initiation-per-parked-connection property: the redial closes the old socket
-  instead of sending on it, so the next `'connected'` edge's msg1 lands in an empty buffer. The
-  Final-goodbye path never reaches this decision. Recovery after the network returns is bounded
-  by one rekey interval plus the budget (about 130s), or the reconnect ladder if the forced dial
+  park whose phone is simply away matches neither ground and is left to the park timeout, which is
+  what preserves the one-initiation-per-parked-connection property: the redial closes the old
+  socket instead of sending on it, so the next `'connected'` edge's msg1 lands in an empty buffer.
+  The Final-goodbye path never reaches this decision. Recovery after the network returns is
+  bounded by about 90s on a parked socket with visible pings (the watchdog above), by one rekey
+  interval plus the budget (about 130s) otherwise, or by the reconnect ladder if the forced dial
   itself fails. `resumeFromSleep()` and `probePresenceNow()` expose the same two levers to the
   service for the OS wake sources (see [Wake sources](relay-transport.md#wake-sources)).
 - **Application traffic proves presence.** Promotion is evidence-based the same way demotion is:
@@ -116,7 +138,7 @@ Several guards keep the value honest without making it twitchy:
   outage outlasts it and correctly falls through. The verdict is whichever the session had
   (`connected` or `offline`), so an absent phone keeps reporting `offline` the same way. A session
   that has not reached a verdict yet (before its first handshake or two spent probe windows) has
-  nothing to hold, so its first drop shows at once. The absent case recurs every minute: the relay's park timeout closes the parked socket of a phone
+  nothing to hold, so its first drop shows at once. The absent case recurs at every park timeout: the relay closes the parked socket of a phone
   that is away (code 4408), and `RelayClient` is back in about 1s (the 500ms backoff plus a dial).
   Before the hold covered it, each recycle flashed the badge to "Reconnecting", reset
   `connectionStateSince`, and wrote two `warn` lines.

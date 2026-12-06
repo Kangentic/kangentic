@@ -700,6 +700,54 @@ describe('RelayClient redial and dial watchdog', () => {
     );
   });
 
+  // BridgeSession judges a parked socket by this value, so a ping on another
+  // socket, or no socket at all, must never read as a fresh ping here.
+  it('reports the relay ping age of the open socket only', () => {
+    vi.useFakeTimers();
+    stubFakeWebSocket();
+    const relayPings = diagnosticsChannel.channel('undici:websocket:ping');
+    const client = new RelayClient({ relayUrl: 'ws://127.0.0.1:1', slotId: 'test-slot', logLabel: 'abcd1234' });
+    activeClients.push(client);
+    expect(client.relayPingAgeMs).toBeNull();
+    void client.connect().catch(() => undefined);
+    FakeWebSocket.instances[0].open();
+    // Open, but not pinged yet: nothing can be said.
+    expect(client.relayPingAgeMs).toBeNull();
+
+    relayPings.publish({ payload: undefined, websocket: FakeWebSocket.instances[0] });
+    vi.advanceTimersByTime(20_000);
+    expect(client.relayPingAgeMs).toBe(20_000);
+
+    // The socket closes: no age while reconnecting, and the next socket
+    // starts unpinged even though the old one heard a ping.
+    FakeWebSocket.instances[0].fail(4408, 'park_timeout');
+    expect(client.relayPingAgeMs).toBeNull();
+    vi.advanceTimersByTime(500);
+    FakeWebSocket.instances[1].open();
+    expect(client.relayPingAgeMs).toBeNull();
+    relayPings.publish({ payload: undefined, websocket: FakeWebSocket.instances[0] });
+    expect(client.relayPingAgeMs).toBeNull();
+    relayPings.publish({ payload: undefined, websocket: FakeWebSocket.instances[1] });
+    expect(client.relayPingAgeMs).toBe(0);
+  });
+
+  it('reports no relay ping age on a stack whose pings JavaScript never sees', () => {
+    vi.useFakeTimers();
+    FakeWebSocket.instances = [];
+    const relayPings = diagnosticsChannel.channel('undici:websocket:ping');
+    const client = new RelayClient({
+      relayUrl: 'ws://127.0.0.1:1',
+      slotId: 'test-slot',
+      webSocketConstructor: FakeWebSocket as unknown as typeof WebSocket,
+      webSocketStack: 'chromium',
+    });
+    activeClients.push(client);
+    void client.connect().catch(() => undefined);
+    FakeWebSocket.instances[0].open();
+    relayPings.publish({ payload: undefined, websocket: FakeWebSocket.instances[0] });
+    expect(client.relayPingAgeMs).toBeNull();
+  });
+
   it('sees a real server ping through Node\'s own WebSocket', async () => {
     const { url, wss } = await startEchoServer();
     activeServers.push(wss);
