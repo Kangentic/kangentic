@@ -412,7 +412,8 @@ test.describe('Editing issues', () => {
   test('Link issue refuses text and keeps it, adds a resolved issue, removes one, and Save sends issueLinkChanges', async () => {
     test.setTimeout(60_000);
     const page = await openBoard({
-      tasks: [{ id: 'task-edit', title: 'Edit issues', lane: 'To Do', issues: [issueLink(7)] }],
+      // A PR of its own, so the field has one to refuse.
+      tasks: [{ id: 'task-edit', title: 'Edit issues', lane: 'To Do', issues: [issueLink(7)], prNumber: 9 }],
     });
     await card(page, 'task-edit').getByText('Edit issues').first().click();
     await dialog(page).waitFor({ state: 'visible', timeout: 5000 });
@@ -453,11 +454,26 @@ test.describe('Editing issues', () => {
       await expect(field.getByText('That issue was not found.')).toHaveCount(0);
     });
 
-    await test.step('a pull request link is refused as a pull request', async () => {
+    await test.step('a pull request from another repository links as a row, like an issue (#1369)', async () => {
       const addInput = page.getByTestId('issue-link-add-input');
-      await addInput.fill('https://github.com/acme/web/pull/9');
+      await addInput.fill('https://github.com/microsoft/winget-pkgs/pull/474339');
       await addInput.press('Enter');
-      await expect(field.getByText(/pull request/i)).toBeVisible();
+      await expect(rows).toHaveCount(3);
+      await expect(rows.nth(2)).toContainText('#474339');
+      await expect(addInput).toHaveValue('');
+      await rows.nth(2).getByTestId('issue-link-remove').click();
+      await expect(rows).toHaveCount(2);
+    });
+
+    await test.step('the task own pull request is refused, since the card shows it already', async () => {
+      const addInput = page.getByTestId('issue-link-add-input');
+      // A remove closes the add box, so open it again.
+      await page.getByTestId('issue-link-add').click();
+      await expect(addInput).toBeFocused();
+      await addInput.fill('https://github.com/owner/repo/pull/9');
+      await addInput.press('Enter');
+      await expect(field.getByText('That is this task\'s own pull request. It is on the card already.')).toBeVisible();
+      await expect(addInput).toHaveValue('https://github.com/owner/repo/pull/9');
       await expect(rows).toHaveCount(2);
       await addInput.fill('');
       await addInput.press('Escape');

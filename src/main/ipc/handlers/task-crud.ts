@@ -353,9 +353,13 @@ export function registerTaskCrudHandlers(context: IpcContext): void {
   // The Issues field's add: what was pasted, parsed and looked up, for the
   // window's draft. Writes nothing; Save sends the link as `issueLinkChanges`.
   // The project is the one the window belongs to, whose remote `#n` resolves against.
-  ipcMain.handle(IPC.TASK_RESOLVE_ISSUE_LINK, async (_event, text: string, projectId?: string | null): Promise<ResolveIssueLinkResult> => {
-    const { projectPath } = resolveProjectContext(context, projectId);
-    return resolveIssueLink(typeof text === 'string' ? text : '', projectPath ?? null);
+  // The task, when named, is read for its own pull request, which is refused as a link.
+  ipcMain.handle(IPC.TASK_RESOLVE_ISSUE_LINK, async (_event, text: string, projectId?: string | null, taskId?: string | null): Promise<ResolveIssueLinkResult> => {
+    const { projectId: resolvedProjectId, projectPath } = resolveProjectContext(context, projectId);
+    const ownPullRequestUrl = typeof taskId === 'string' && resolvedProjectId
+      ? getProjectRepos(context, resolvedProjectId).tasks.getById(taskId)?.pr_url ?? null
+      : null;
+    return resolveIssueLink(typeof text === 'string' ? text : '', projectPath ?? null, {}, { ownPullRequestUrl });
   });
 
   ipcMain.handle(IPC.TASK_DELETE, async (event, id, projectId?: string | null) => {

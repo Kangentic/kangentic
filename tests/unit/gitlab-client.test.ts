@@ -108,6 +108,27 @@ describe('GitLabClient.request', () => {
   });
 });
 
+describe('GitLabClient item titles', () => {
+  // A merge request's iid is not an issue's: asking the issue route for it
+  // titles a different item, or none (#1369).
+  it('reads a merge request title from its own route, never the issue of that iid', async () => {
+    const { fetchImpl, requests } = sequenceFetch([{ body: { iid: 3, title: 'Add the release job' } }]);
+    expect(await new GitLabClient(TOKEN_CREDENTIAL, fetchImpl).mergeRequestTitle('group/sub/project', '3')).toBe('Add the release job');
+    expect(requests[0].url).toBe('https://git.example.com/api/v4/projects/group%2Fsub%2Fproject/merge_requests/3');
+  });
+
+  it('reads an issue title from the issue route', async () => {
+    const { fetchImpl, requests } = sequenceFetch([{ body: { iid: 3, title: 'Crash on save' } }]);
+    expect(await new GitLabClient(TOKEN_CREDENTIAL, fetchImpl).issueTitle('acme/web', '3')).toBe('Crash on save');
+    expect(requests[0].url).toBe('https://git.example.com/api/v4/projects/acme%2Fweb/issues/3');
+  });
+
+  it('answers null for a merge request GitLab cannot find', async () => {
+    const { fetchImpl } = sequenceFetch([{ status: 404, body: { message: '404 Not found' } }]);
+    expect(await new GitLabClient(TOKEN_CREDENTIAL, fetchImpl).mergeRequestTitle('acme/web', '99')).toBeNull();
+  });
+});
+
 describe('GitLabClient.resolveNamespace', () => {
   it('reads a project first', async () => {
     const { fetchImpl, requests } = sequenceFetch([{ body: { id: 7, path_with_namespace: 'acme/web' } }]);

@@ -48,7 +48,10 @@ import {
 import { dropCandidatesSharingBaseHistory as dropSharingBaseHistory } from '../../shared/pr-base-history';
 import { disambiguatePRCandidates } from '../../shared/pr-disambiguate';
 import { remoteGitRunnerFor } from '../../../git/remote-git';
-import { firstGitHubRemote, buildGitHubCommitWebUrl, githubRepositorySpec, type GitHubRemote } from './github-remote';
+import {
+  firstGitHubRemote, buildGitHubCommitWebUrl, githubRepositorySpec, githubRepositoryKey, parseGitHubRemote,
+  parseGitHubPullRequestUrl, type GitHubRemote,
+} from './github-remote';
 
 /**
  * Shared gh client for authoritative PR resolution. Reuses the same binary
@@ -679,6 +682,26 @@ function mapMergeable(mergeable: GhMergeable | undefined): PRMergeReadiness {
  * answered for THIS item; the commit tier passes null for both, since its
  * items carry no mergeability at all.
  */
+/**
+ * PR `prNumber` in `named` (the checkout's own repository when undefined), with
+ * its readiness probes read in the same repository. Shared by `resolveByNumber`
+ * and `resolveByUrl`, which differ only in where the repository comes from.
+ */
+async function resolveNumberIn(
+  repoCwd: string,
+  prNumber: number,
+  named: GhNamedRepository | undefined,
+  options: PRResolveOptions | undefined,
+): Promise<ResolvedPR | null> {
+  const item = await ghImporter.resolvePRByNumber(repoCwd, prNumber, named);
+  if (!item) return null;
+  return toResolvedPR(
+    item,
+    await bypassFor(item, repoCwd, options, named),
+    await requiredChecksFor(item, repoCwd, named),
+  );
+}
+
 function toResolvedPR(item: GhPrListItem, bypass: ViewerBypass | null, requiredContexts: string[] | null): ResolvedPR {
   const mergeReadiness = mapMergeReadiness(item, bypass, requiredContexts);
   return {
@@ -816,20 +839,29 @@ export const gitHubPRConnector: PRConnector = {
   },
 
   async resolveByNumber(repoCwd: string, prNumber: number, options?: PRResolveOptions): Promise<ResolvedPR | null> {
-    return viaGh(async () => {
-      const named = await githubNamedRepositoryFor(repoCwd);
-      const item = await ghImporter.resolvePRByNumber(repoCwd, prNumber, named);
-      // Explicit number lookup is unambiguous: a PR number is unique within the repo,
-      // so there is no cross-repo collision risk. Unlike resolveForBranch/resolveByCommit
-      // (which drop fork PRs because a fork can share a branch name or commit), trusting a
-      // fork PR here is safe - the caller already named the exact PR.
-      if (!item) return null;
-      return toResolvedPR(
-        item,
-        await bypassFor(item, repoCwd, options, named),
-        await requiredChecksFor(item, repoCwd, named),
-      );
-    });
+    // Explicit number lookup is unambiguous: a PR number is unique within the repo,
+    // so there is no cross-repo collision risk. Unlike resolveForBranch/resolveByCommit
+    // (which drop fork PRs because a fork can share a branch name or commit), trusting a
+    // fork PR here is safe - the caller already named the exact PR.
+    return viaGh(async () => resolveNumberIn(repoCwd, prNumber, await githubNamedRepositoryFor(repoCwd), options));
+  },
+
+  pullRequestRepository(url: string): string | null {
+    const parsed = parseGitHubPullRequestUrl(url);
+    return parsed ? githubRepositoryKey(parsed.remote) : null;
+  },
+
+  remoteRepository(remoteUrl: string): string | null {
+    const remote = parseGitHubRemote(remoteUrl);
+    return remote ? githubRepositoryKey(remote) : null;
+  },
+
+  // The URL names the repository, so gh is always told it (`--repo`, `GH_REPO`)
+  // and never reads the project's checkout, for the PR and its readiness probes.
+  async resolveByUrl(url: string, repoCwd: string, options?: PRResolveOptions): Promise<ResolvedPR | null> {
+    const parsed = parseGitHubPullRequestUrl(url);
+    if (!parsed) return null;
+    return viaGh(async () => resolveNumberIn(repoCwd, parsed.number, namedRepositoryFrom(parsed.remote), options));
   },
 
   async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string): Promise<ResolvedPR | null> {

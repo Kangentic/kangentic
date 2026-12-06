@@ -957,6 +957,36 @@ export class AzureDevOpsImporter {
   }
 
   /**
+   * A pull request's title, for a pull request linked as a task's issue link
+   * (#1369). Its id is not a work item's, so it is read with `az repos pr show`.
+   * Throws like `resolvePRByNumber`; null when the id does not resolve.
+   */
+  async viewPullRequestTitle(organization: string, pullRequestId: string): Promise<string | null> {
+    if (!/^\d{1,9}$/.test(pullRequestId)) return null;
+    await this.requireAz();
+    let stdout: string | undefined;
+    try {
+      ({ stdout } = await execAz(
+        [
+          'repos', 'pr', 'show',
+          '--organization', azureOrgUrl(organization),
+          '--id', pullRequestId,
+          '--detect', 'false',
+          '--output', 'json',
+          '--query', 'title',
+        ],
+        { timeout: COMMAND_TIMEOUT, maxBuffer: PR_MAX_BUFFER },
+      ));
+      const title: unknown = JSON.parse(stdout);
+      return typeof title === 'string' ? title : null;
+    } catch (error) {
+      const toThrow = azReadFailureToThrow(execFailureWithoutCommandLine(error), 'pr_title_by_id', stdout);
+      if (toThrow) throw toThrow;
+      return null;
+    }
+  }
+
+  /**
    * Work item `workItemId`'s title, for a task's issue link (#1317). Ids are
    * unique across the organization, so no project is needed. Throws like
    * `resolvePRByNumber`; null when the id does not resolve.

@@ -110,7 +110,7 @@ export async function listTaskPrChecks(
   const task = getProjectRepos(context, resolvedProjectId).tasks.getById(taskId);
   if (!task || task.pr_number === null) return null;
   try {
-    return await listPRChecks(repoCwdFor(task, projectPath), task.pr_number);
+    return await listPRChecks(repoCwdFor(task, projectPath), task.pr_number, task.pr_url);
   } catch (error) {
     if (error instanceof PRSignInRequiredError) {
       return { checks: [], checksPageUrl: null, signInRequired: { host: error.host } };
@@ -136,12 +136,13 @@ export async function sendFailedPrChecks(
   if (task.pr_number === null) throw new RefusalError('This task has no pull request');
 
   const repoCwd = repoCwdFor(task, projectPath);
-  const listed = await listPRChecks(repoCwd, task.pr_number);
+  const listed = await listPRChecks(repoCwd, task.pr_number, task.pr_url);
   const failedChecks = (listed?.checks ?? []).filter((check) => check.status === 'failed');
   const conflicting = task.pr_merge_readiness === 'conflicting';
   if (failedChecks.length === 0 && !conflicting) throw new RefusalError('Nothing on this pull request needs fixing');
 
   const prNumber = task.pr_number;
+  const prUrl = task.pr_url;
   const baseBranch = task.base_branch;
   // Every body is at most `budget` long, so the full message is at most the
   // skeleton plus one budget per check, which the budget keeps under the limit.
@@ -156,7 +157,7 @@ export async function sendFailedPrChecks(
   const failed = await Promise.all(failedChecks.map(async (check): Promise<FailedCheckReport> => {
     if (!check.hasLog) return noLog(check, 'this check has no log');
     try {
-      const log = await fetchPRCheckLog(repoCwd, prNumber, check, budget);
+      const log = await fetchPRCheckLog(repoCwd, prNumber, check, budget, prUrl);
       return log ? { check, log, noLogReason: null } : noLog(check, 'the log could not be read');
     } catch (error) {
       return noLog(check, error instanceof Error ? error.message : String(error));

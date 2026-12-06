@@ -2561,41 +2561,55 @@
       },
       // The Issues field's lookup. Real resolution parses six trackers and asks
       // each one for its title; the mock knows GitHub only: an issue URL, a
-      // pull request URL (refused), or #n against window.__mockIssueRemote
-      // ('owner/repo', default 'acme/web'). window.__mockResolveIssueLinkResult
-      // (an object, or a function of (text, projectId)) overrides the answer,
-      // and every call is kept in window.__mockResolveIssueLinkCalls.
-      resolveIssueLink: async function (text, projectId) {
+      // pull request URL (refused when it is the task's own pr_url, linked
+      // otherwise), or #n against window.__mockIssueRemote ('owner/repo',
+      // default 'acme/web'). window.__mockResolveIssueLinkResult (an object, or
+      // a function of (text, projectId, taskId)) overrides the answer, and every
+      // call is kept in window.__mockResolveIssueLinkCalls.
+      resolveIssueLink: async function (text, projectId, taskId) {
         window.__mockResolveIssueLinkCalls = window.__mockResolveIssueLinkCalls || [];
-        window.__mockResolveIssueLinkCalls.push({ text: text, projectId: projectId === undefined ? null : projectId });
+        window.__mockResolveIssueLinkCalls.push({
+          text: text,
+          projectId: projectId === undefined ? null : projectId,
+          taskId: taskId === undefined ? null : taskId,
+        });
         var issueOverride = window.__mockResolveIssueLinkResult;
-        if (typeof issueOverride === 'function') return issueOverride(text, projectId);
+        if (typeof issueOverride === 'function') return issueOverride(text, projectId, taskId);
         if (issueOverride) return issueOverride;
         var trimmed = String(text || '').trim();
         if (!trimmed) return { ok: false, refusal: 'empty', message: 'Paste an issue link or #number.' };
         var repository = null;
         var number = null;
+        var kind = 'issues';
         var short = /^#(\d{1,9})$/.exec(trimmed);
         if (short) {
           repository = window.__mockIssueRemote || 'acme/web';
           number = short[1];
         } else {
           var full = /^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)/i.exec(trimmed);
-          if (full && full[3].toLowerCase() === 'pull') {
-            return { ok: false, refusal: 'pull-request', message: 'That is a pull request. Link it as the task\'s pull request instead.' };
-          }
           if (full) {
             repository = full[1] + '/' + full[2];
             number = full[4];
+            kind = full[3].toLowerCase();
           }
         }
         if (!repository || !number) {
           return { ok: false, refusal: 'not-an-issue', message: 'That is not an issue link.' };
         }
+        // The mock parses GitHub only. Like main's isSamePullRequest, a suffix
+        // after the number (`/files`, `#comment`) still names the same PR.
+        if (kind === 'pull' && taskId) {
+          var owner = tasks.find(function (candidate) { return candidate.id === taskId; });
+          var ownMatch = owner && owner.pr_url ? /^(.*?\/pull\/\d+)/i.exec(String(owner.pr_url)) : null;
+          var ownUrl = ownMatch ? ownMatch[1].toLowerCase() : null;
+          if (ownUrl && ownUrl === ('https://github.com/' + repository + '/pull/' + number).toLowerCase()) {
+            return { ok: false, refusal: 'own-pull-request', message: 'That is this task\'s own pull request. It is on the card already; kangentic_link_pr refreshes it.' };
+          }
+        }
         return {
           ok: true,
           link: {
-            url: 'https://github.com/' + repository + '/issues/' + number,
+            url: 'https://github.com/' + repository + '/' + kind + '/' + number,
             tracker: 'github',
             issue_id: number,
             display_id: '#' + number,

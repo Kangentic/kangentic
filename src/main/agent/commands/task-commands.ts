@@ -49,15 +49,16 @@ import {
   unknownArtifactUrls,
 } from './artifact-params';
 import { linkPRForTask } from '../../pr/pr-linking';
+import { isConnectorPullRequestUrl } from '../../pr/pr-registry';
 import { prReadinessNote } from '../../pr/pr-readiness-note';
-import { prNumberFromUrl } from '../../../shared/pr-url';
+import { prNumberFromUrl, pullRequestUrlWithoutSuffix } from '../../../shared/pr-url';
 import { WorktreeManager } from '../../git/worktree-manager';
 import { isProjectGitRepo } from '../../git/git-checks';
 import { RemoteGitUnavailableError } from '../../git/remote-git';
 import { isSafeBranchName } from '../../git/push-command';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { NEVER_AUTO_SPAWN_ROLES, type Task, type TaskIssueLink, type TaskUpdateInput, type PermissionMode, type PlanApproval, type TaskRunMode, type Swimlane } from '../../../shared/types';
-import { parseIssueLink } from '../../../shared/issue-reference';
+import { isSamePullRequest, parseIssueLink } from '../../../shared/issue-reference';
 import { resolveIssueLink } from '../../issue-links/resolve-issue-link';
 import { TASK_DESCRIPTION_MAX_LENGTH, taskDescriptionOverage, taskDescriptionRefusal } from '../../../shared/task-description-limit';
 
@@ -876,6 +877,10 @@ function describeSearchedAnchors(task: Task): string {
  * `branch` (optional) is the remote branch the work was pushed to. It is
  * recorded as the task's `pushed_branch` before the ladder runs, which is how
  * an agent anchors a task that has no worktree and nothing else recorded.
+ *
+ * `prUrl` (optional) makes that pull request the task's own. One in another
+ * repository than the project's is pinned: the linker reads it by its URL and
+ * never replaces or clears it (#1369).
  */
 export const handleLinkPr: CommandHandler = async (
   params: Record<string, unknown>,
@@ -915,6 +920,31 @@ export const handleLinkPr: CommandHandler = async (
     task = taskRepo.update({ id: task.id, pushed_branch: branch });
   }
 
+  // A pull request named by its URL becomes the task's own, in this repository
+  // or another (#1369). It is recorded first, so the resolve below reads it: one
+  // in this repository through Tier 1, one in another by its URL alone.
+  // Stored cut after its number, so a link copied from the PR's files tab or a
+  // comment is the PR itself even when the resolve below cannot reach the host.
+  const prUrl = typeof params.prUrl === 'string' ? pullRequestUrlWithoutSuffix(params.prUrl.trim()) : '';
+  if (prUrl) {
+    const prNumber = prNumberFromUrl(prUrl);
+    if (prNumber == null || !isConnectorPullRequestUrl(prUrl)) {
+      return {
+        success: false,
+        error: `prUrl ${JSON.stringify(params.prUrl)} is not a pull request link Kangentic can read. Pass a GitHub, GitLab or Azure DevOps pull request URL, such as https://github.com/owner/repo/pull/123.`,
+      };
+    }
+    if (prUrl !== task.pr_url || prNumber !== task.pr_number) {
+      // The PR becomes the task's own, so a link to it among the issue links
+      // would show it twice: once as a link row, once as the PR pill.
+      const sameAsLink = (task.issue_links ?? []).filter((link) => isSamePullRequest(link.url, prUrl)).map((link) => link.url);
+      task = taskRepo.update({
+        id: task.id, pr_url: prUrl, pr_number: prNumber, pr_state: null, pr_merge_readiness: null,
+        ...(sameAsLink.length > 0 ? { issueLinkChanges: { remove: sameAsLink } } : {}),
+      });
+    }
+  }
+
   let result;
   try {
     result = await linkPRForTask(task.id, {
@@ -925,6 +955,10 @@ export const handleLinkPr: CommandHandler = async (
       resolveOptions: context.getPrResolveOptions?.(),
       repollInFlightVerdict: context.getPrRepollInFlight?.(),
       force: true,
+      // A PR the caller just named is kept when the host finds nothing, as a
+      // `kangentic_update_task` prUrl is: the resolve must not undo the write that
+      // asked for it. The reply below says it was not found.
+      ...(prUrl ? { preserveLinkOnNotFound: true } : {}),
       onLinked: (linked) => context.onTaskUpdated(linked),
       // The agent's call is announced above; a re-poll flipping the verdict
       // when CI settles is the app's own reconcile and goes out quietly.
@@ -966,6 +1000,12 @@ export const handleLinkPr: CommandHandler = async (
       };
     case 'not-found':
     default: {
+      if (prUrl) {
+        return {
+          success: false,
+          error: `No pull request was found at ${prUrl}. It is kept as "${task.title}"'s pull request; pass the right prUrl to replace it, or clear it with kangentic_update_task.`,
+        };
+      }
       const searched = describeSearchedAnchors(linkedTask ?? task);
       return {
         success: true,
@@ -984,7 +1024,9 @@ function describeIssueLinks(links: readonly TaskIssueLink[]): string {
  * Link a tracker issue to a task, or take one off it (#1317). `issue` is an
  * issue URL or `#n`, which resolves against the project's primary remote. A
  * tracker that cannot be asked still links, with no title; only a tracker that
- * says the issue does not exist refuses. Writes nothing to any tracker.
+ * says the issue does not exist refuses. A pull request that is not the task's
+ * own links the same way (#1369); the task's own is refused, since its PR pill
+ * shows it. Writes nothing to any tracker.
  */
 export const handleLinkIssue: CommandHandler = async (
   params: Record<string, unknown>,
@@ -1001,7 +1043,7 @@ export const handleLinkIssue: CommandHandler = async (
   if (!task) return { success: false, error: `Task "${taskId}" not found` };
 
   if (params.remove === true) {
-    const byUrl = task.issue_links.find((link) => link.url === issue || link.url === parseIssueLink(issue)?.url);
+    const byUrl = task.issue_links.find((link) => link.url === issue || link.url === parseIssueLink(issue, { pullRequests: true })?.url);
     // `#12` can name an issue in two repositories at once: refuse rather than pick one.
     const byDisplayId = byUrl ? [] : task.issue_links.filter((link) => link.display_id === issue);
     if (byDisplayId.length > 1) {
@@ -1028,7 +1070,7 @@ export const handleLinkIssue: CommandHandler = async (
   }
 
   // host-value-ok: read for the project's git remote, as the PR linker reads it; no path reaches the agent
-  const resolved = await resolveIssueLink(issue, context.getProjectPath());
+  const resolved = await resolveIssueLink(issue, context.getProjectPath(), {}, { ownPullRequestUrl: task.pr_url });
   if (!resolved.ok) return { success: false, error: resolved.message };
   const link = resolved.link;
   // The lookup asked a tracker: the task may have been deleted, or linked, meanwhile.

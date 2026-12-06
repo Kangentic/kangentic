@@ -8,11 +8,14 @@ import {
   resolvePRForBranch,
   resolvePRByNumber,
   resolvePRByCommit,
+  resolvePRByUrl,
+  isForeignPullRequest,
   commitAnchorSelfVerifies,
   detectPR,
   PRResolverUnavailableError,
   PRResolverTransientError,
 } from './pr-registry';
+import { readRemoteUrls } from '../git/git-remotes';
 import type { PRResolveOptions } from './pr-registry';
 import { createDeferredDegrade } from './shared/pr-dispatch';
 import { prReporter } from './pr-report';
@@ -720,6 +723,17 @@ export async function linkPRForTask(taskId: string, deps: PRLinkDeps): Promise<P
       return { status: 'no-anchor', task };
     }
 
+    // A PR in another repository the task was given as its own (#1369, through
+    // `kangentic_link_pr`'s prUrl) is PINNED: read by its URL alone, never by
+    // the ladder, whose tiers read the project's repository. Its number there
+    // names another PR or none, and its branch and commits are not this
+    // checkout's, so a tier could only replace it or miss and clear it. A miss
+    // by URL keeps it too (`prCleared` below): only the task's owner unlinks it.
+    // Unreadable remotes answer "not foreign", and the ladder's own degrade
+    // keeps the link then.
+    const remoteUrls = await readRemoteUrls(cwd);
+    const pinnedUrl = task.pr_url && isForeignPullRequest(task.pr_url, remoteUrls) ? task.pr_url : null;
+
     let next: LinkedPR | null = null;
     // When the resolver could not actually check (gh missing/unauth, or a
     // transient network/5xx/timeout), record the degraded status so we report
@@ -738,7 +752,7 @@ export async function linkPRForTask(taskId: string, deps: PRLinkDeps): Promise<P
     let discoveredPushedBranch: string | null = null;
 
     try {
-      const found = await resolvePRViaLadder({
+      const found = pinnedUrl ? await resolvePRByUrl(pinnedUrl, cwd, deps.resolveOptions ?? {}) : await resolvePRViaLadder({
         task, cwd, projectPath: deps.projectPath, branch, effectiveSha, baseBranch,
         // Deliberately WIDER than `knownBase` above, which refuses the project
         // default. The two answer different questions. `knownBase` decides
@@ -772,9 +786,11 @@ export async function linkPRForTask(taskId: string, deps: PRLinkDeps): Promise<P
         recordPushedBranch: (branchName) => { discoveredPushedBranch = branchName; },
         // "Another task" is a board fact, so it is read from the repository
         // rather than from git. The task's own row is excluded so a task
-        // re-confirming its own number by commit is never refused.
+        // re-confirming its own number by commit is never refused, and so is a
+        // task holding a PR of that number in another repository (#1369).
         findOtherTaskHoldingPR: (prNumber) =>
-          deps.tasks.listByPRNumber(prNumber).find((other) => other.id !== task.id),
+          deps.tasks.listByPRNumber(prNumber).find((other) => other.id !== task.id
+            && !(other.pr_url && isForeignPullRequest(other.pr_url, remoteUrls))),
         findOtherTaskHoldingBranch: (branchName) =>
           deps.tasks.listByBranchOrPushedBranch(branchName).find((other) => other.id !== task.id),
         resolveOptions: deps.resolveOptions ?? {},
@@ -790,7 +806,9 @@ export async function linkPRForTask(taskId: string, deps: PRLinkDeps): Promise<P
         // here, and nulls it when the scrape names a different PR.
         // The targets go in first: a stripper takes them with the sequence, and one
         // can be the only copy of a URL behind a short label or across wrapped rows.
-        const scraped = deps.getScrollback ? detectPR(exposeHyperlinkTargets(deps.getScrollback() ?? '')) : null;
+        // A pinned link is never replaced by a scrape: the terminal names the
+        // PRs the agent touched, not the one the task was given.
+        const scraped = deps.getScrollback && !pinnedUrl ? detectPR(exposeHyperlinkTargets(deps.getScrollback() ?? '')) : null;
         if (scraped) {
           next = { url: scraped.url, number: scraped.number, state: scraped.url === task.pr_url ? task.pr_state : null };
         }
@@ -864,7 +882,8 @@ export async function linkPRForTask(taskId: string, deps: PRLinkDeps): Promise<P
     // triggered it.
     const hadLink = task.pr_number != null || task.pr_url != null || task.pr_state != null
       || task.pr_merge_readiness != null;
-    const prCleared = next == null && !degradeStatus && !resolveFailed && hadLink && !deps.preserveLinkOnNotFound;
+    const prCleared = next == null && !degradeStatus && !resolveFailed && hadLink && !deps.preserveLinkOnNotFound
+      && pinnedUrl === null;
     if (prCleared) {
       patch.pr_url = null;
       patch.pr_number = null;

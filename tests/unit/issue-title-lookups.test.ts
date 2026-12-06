@@ -170,3 +170,26 @@ describe('AzureDevOpsImporter.viewWorkItemTitle', () => {
     expect(state.calls).toEqual([]);
   });
 });
+
+// A pull request linked as an issue (#1369). Its id is not a work item's, so
+// asking `az boards` for it would title a different item.
+describe('AzureDevOpsImporter.viewPullRequestTitle', () => {
+  it('reads the title with az repos pr show, by id in the organization', async () => {
+    state.stdout = JSON.stringify('Pin the build image');
+    const result = await new AzureDevOpsImporter().viewPullRequestTitle('acme', '5');
+    expect(result).toBe('Pin the build image');
+    expect(state.calls).toHaveLength(1);
+    expect(state.calls[0]).toEqual(expect.arrayContaining(['repos', 'pr', 'show', '--id', '5', '--query', 'title']));
+    expect(state.calls[0]).not.toContain('work-item');
+  });
+
+  it('throws AzUnavailableError when stderr says to run az login', async () => {
+    state.failure = execFailure('az repos pr show --id 5', 'ERROR: Please run \'az login\' to setup account.');
+    await expect(new AzureDevOpsImporter().viewPullRequestTitle('acme', '5')).rejects.toBeInstanceOf(AzUnavailableError);
+  });
+
+  it('returns null without running az for an id that is not digits', async () => {
+    expect(await new AzureDevOpsImporter().viewPullRequestTitle('acme', '5a')).toBeNull();
+    expect(state.calls).toEqual([]);
+  });
+});

@@ -59,10 +59,26 @@ describe('resolveIssueLink', () => {
     expect(lookUp).not.toHaveBeenCalled();
   });
 
-  it('refuses a pull request URL and never looks anything up', async () => {
+  it('links a pull request that is not the task own, looking its title up like an issue (#1369)', async () => {
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'New package: Kangentic.Kangentic version 0.55.0' });
+    const url = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+    const result = await resolveIssueLink(url, '/project', { lookUp }, { ownPullRequestUrl: 'https://github.com/acme/web/pull/9' });
+    expect(result).toEqual({
+      ok: true,
+      link: {
+        url, tracker: 'github', issue_id: '474339', display_id: '#474339',
+        repository: 'microsoft/winget-pkgs', title: 'New package: Kangentic.Kangentic version 0.55.0',
+      },
+    });
+    expect(lookUp).toHaveBeenCalledWith(expect.objectContaining({ url, pullRequest: true }));
+  });
+
+  it('refuses the task own pull request, in the host spelling, and never looks anything up', async () => {
     const lookUp = vi.fn();
-    const result = await resolveIssueLink('https://github.com/acme/web/pull/9', '/project', { lookUp });
-    expect(result).toMatchObject({ ok: false, refusal: 'pull-request' });
+    const result = await resolveIssueLink(
+      'https://github.com/acme/web/pull/9/files', '/project', { lookUp }, { ownPullRequestUrl: 'https://github.com/Acme/Web/pull/9' },
+    );
+    expect(result).toEqual({ ok: false, refusal: 'own-pull-request', message: ISSUE_LINK_REFUSAL_MESSAGES['own-pull-request'] });
     expect(lookUp).not.toHaveBeenCalled();
   });
 
@@ -104,9 +120,11 @@ describe('canonicalIssueLinks', () => {
       stored('https://github.com/acme/web/issues/1', null),
       stored('not a url', 'Orphan'),
       stored('https://github.com/acme/web/pull/2', null),
+      stored('https://gitlab.com/group/project/-/merge_requests/4', null),
       stored('https://github.com/acme/web/issues/3', null),
     ]);
-    expect(links.map((link) => link.display_id)).toEqual(['#1', '#3']);
+    // A pull request link survives Save (#1369).
+    expect(links.map((link) => link.display_id)).toEqual(['#1', '#2', '!4', '#3']);
   });
 
   it('turns a blank title into null', () => {

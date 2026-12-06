@@ -133,6 +133,30 @@ export interface PRConnector {
   resolveByNumber?(repoCwd: string, prNumber: number, options?: PRResolveOptions): Promise<ResolvedPR | null>;
 
   /**
+   * The repository a pull request URL lives in, as a lowercased key, or null
+   * when the URL is not a pull request on this platform. Pure, like
+   * `matchesRemote`. The key is the one `remoteRepository` gives that
+   * repository's git remote, which is how the linker tells a task's own PR in
+   * ANOTHER repository (#1369) from one in the project's: a number in another
+   * repository means nothing to `resolveByNumber`, which reads the project's.
+   * Optional, with `remoteRepository` and `resolveByUrl`: a connector without
+   * them keeps every PR on the ladder.
+   */
+  pullRequestRepository?(url: string): string | null;
+
+  /** The repository a git remote fetch URL names, keyed as `pullRequestRepository` keys it, or null. Pure. */
+  remoteRepository?(remoteUrl: string): string | null;
+
+  /**
+   * Resolve a pull request by its own URL, in whatever repository it lives in,
+   * for a task whose own PR is in another repository than the project's.
+   * `repoCwd` is the project's checkout, for a CLI that needs a folder to run
+   * in; the repository comes from the URL. Null when the PR no longer exists;
+   * throws the resolver errors like the others.
+   */
+  resolveByUrl?(url: string, repoCwd: string, options?: PRResolveOptions): Promise<ResolvedPR | null>;
+
+  /**
    * Resolve the PR associated with a commit SHA. An immutable anchor that
    * survives worktree deletion and branch renames - used to backfill Done /
    * no-worktree tasks. `branchHint` (the task's known branch) disambiguates when

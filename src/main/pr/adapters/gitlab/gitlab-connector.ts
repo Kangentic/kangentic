@@ -44,6 +44,7 @@ import { GitLabClient } from '../../../boards/adapters/gitlab/client';
 import {
   cachedGitLabCredentials,
   connectedGitLabHosts,
+  connectedGitLabSites,
   credentialForUrl,
   hostNameOf,
   isReadOnlyGitLabCredential,
@@ -56,7 +57,10 @@ import { freshCredential } from '../../../boards/adapters/gitlab/fresh-credentia
 import { GitLabHttpError } from '../../../boards/adapters/gitlab/gitlab-error';
 import { networkCode } from '../../../boards/shared/network-error';
 import { reportUnclassifiedDefect } from '../../../boards/shared/unclassified-defect';
-import { firstGitLabRemote, buildGitLabCommitWebUrl, gitLabProjectWebUrl, type GitLabRemote } from './gitlab-remote';
+import {
+  firstGitLabRemote, buildGitLabCommitWebUrl, gitLabProjectWebUrl, gitLabRepositoryKey, parseGitLabMergeRequestUrl,
+  parseGitLabRemote, type GitLabRemote,
+} from './gitlab-remote';
 
 const PROVIDER_NAME = 'GitLab';
 
@@ -533,6 +537,28 @@ export const gitLabMRConnector: PRConnector = {
       await ensureProjectVisible(session);
       // An explicit iid is unambiguous within the project, so no fork guard.
       const raw = await mergeRequest(session, prNumber);
+      return raw ? toResolvedPR(raw) : null;
+    });
+  },
+
+  pullRequestRepository(url: string): string | null {
+    const parsed = parseGitLabMergeRequestUrl(url, connectedGitLabHosts());
+    return parsed ? gitLabRepositoryKey(parsed.remote, connectedGitLabSites()) : null;
+  },
+
+  remoteRepository(remoteUrl: string): string | null {
+    const remote = parseGitLabRemote(remoteUrl, connectedGitLabHosts());
+    return remote ? gitLabRepositoryKey(remote, connectedGitLabSites()) : null;
+  },
+
+  // The URL names the project and its server, so the sign-in is the one for
+  // that server, whatever the checkout's remote is.
+  async resolveByUrl(url: string, _repoCwd: string, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
+    const parsed = parseGitLabMergeRequestUrl(url, connectedGitLabHosts());
+    if (!parsed) return null;
+    return viaGitLab(parsed.remote, 'mr_url', async (session) => {
+      await ensureProjectVisible(session);
+      const raw = await mergeRequest(session, parsed.iid);
       return raw ? toResolvedPR(raw) : null;
     });
   },

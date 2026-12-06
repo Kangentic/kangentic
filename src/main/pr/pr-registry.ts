@@ -124,6 +124,66 @@ export async function resolvePRByNumber(
   );
 }
 
+/** The connector whose platform a pull request URL is on, with the repository it names. */
+function pullRequestOwner(url: string): { connector: PRConnector; repository: string } | null {
+  for (const connector of connectors) {
+    const repository = connector.pullRequestRepository?.(url) ?? null;
+    if (repository) return { connector, repository };
+  }
+  return null;
+}
+
+/**
+ * Whether a task's own PR lives in a repository none of the project's remotes
+ * name (#1369): a PR the task sent to another repository, made its own through
+ * `kangentic_link_pr`. Such a PR is read by its URL alone. Its number means
+ * nothing to the project's repository, where it names an unrelated PR or none,
+ * and a miss there would clear the link.
+ *
+ * Every remote counts, not only `origin`: in a fork checkout `origin` is the
+ * fork and the PRs go to `upstream`, and those are the project's own.
+ *
+ * False when it cannot be told: a URL no connector reads, a connector that
+ * cannot read a remote's repository, or remotes that could not be read (`null`)
+ * or are empty. The ladder then runs as it always has, and its own degrade keeps
+ * an unreadable remote from clearing anything. Pure.
+ */
+export function isForeignPullRequest(url: string, remoteUrls: readonly string[] | null): boolean {
+  const owner = pullRequestOwner(url);
+  if (!owner?.connector.remoteRepository || !remoteUrls || remoteUrls.length === 0) return false;
+  const { connector, repository } = owner;
+  return !remoteUrls.some((remoteUrl) => connector.remoteRepository?.(remoteUrl) === repository);
+}
+
+/** {@link isForeignPullRequest} for the repository at `repoCwd`. Never throws: `readRemoteUrls` never rejects. */
+export async function pullRequestIsForeignTo(url: string, repoCwd: string): Promise<boolean> {
+  return isForeignPullRequest(url, await readRemoteUrls(repoCwd));
+}
+
+/**
+ * Resolve a pull request by its URL, through the connector whose platform the
+ * URL is on rather than the one owning the project's remote (#1369). Throws
+ * `PRResolverUnavailableError` when no connector reads that URL, so the caller
+ * degrades and keeps the link instead of clearing it.
+ */
+export async function resolvePRByUrl(url: string, repoCwd: string, options?: PRResolveOptions): Promise<ResolvedPR | null> {
+  const owner = pullRequestOwner(url);
+  if (!owner?.connector.resolveByUrl) {
+    throw new PRResolverUnavailableError('No connector reads this pull request by its URL.');
+  }
+  return owner.connector.resolveByUrl(url, repoCwd, options);
+}
+
+/**
+ * Whether a registered connector reads this URL as one of its platform's pull
+ * requests. Pure. Unlike `isPullRequestLink` (`shared/issue-reference.ts`),
+ * which reads the public hosts an issue link names, this asks the connectors,
+ * so a self-managed GitLab with a saved sign-in counts.
+ */
+export function isConnectorPullRequestUrl(url: string): boolean {
+  return pullRequestOwner(url) !== null;
+}
+
 /**
  * Can the commit anchor be TRUSTED for this repo? True only when every owning
  * connector that implements `resolveByCommit` declares
@@ -183,23 +243,27 @@ export async function commitWebLinks(repoCwd: string): Promise<CommitWebLinks | 
  * The connector that lists checks for the repository at `repoCwd`: the owner of
  * its PRIMARY remote (`origin` first) that implements `listChecks`, or null.
  * Checks are read where the PR lives, so a secondary remote is never consulted,
- * same as {@link commitWebLinks}. NEVER THROWS.
+ * same as {@link commitWebLinks}. A PR in another repository (`prUrl`, #1369)
+ * lists none: its number would read the project's own PR of that number.
+ * NEVER THROWS.
  */
-async function checksConnector(repoCwd: string): Promise<PRConnector | null> {
+async function checksConnector(repoCwd: string, prUrl: string | null): Promise<PRConnector | null> {
   const remoteUrls = await readRemoteUrls(repoCwd);
   if (!remoteUrls || remoteUrls.length === 0) return null;
+  if (prUrl && isForeignPullRequest(prUrl, remoteUrls)) return null;
   return selectOwningConnectors(connectors, remoteUrls.slice(0, 1), { allowSecondaryFallback: false })
     .find((connector) => connector.listChecks) ?? null;
 }
 
 /**
  * The CI checks of PR `prNumber`, from the connector that owns this repo's
- * primary remote. Null when no owner lists checks or the PR is gone; a missing
- * method means "no checks to show", never an error. Throws the connector's
- * resolver errors when its CLI is unavailable.
+ * primary remote. Null when no owner lists checks, the PR is gone, or `prUrl`
+ * names a PR in another repository; a missing method means "no checks to
+ * show", never an error. Throws the connector's resolver errors when its CLI is
+ * unavailable.
  */
-export async function listPRChecks(repoCwd: string, prNumber: number): Promise<PRChecks | null> {
-  const connector = await checksConnector(repoCwd);
+export async function listPRChecks(repoCwd: string, prNumber: number, prUrl: string | null = null): Promise<PRChecks | null> {
+  const connector = await checksConnector(repoCwd, prUrl);
   if (!connector?.listChecks) return null;
   return connector.listChecks(repoCwd, prNumber);
 }
@@ -213,9 +277,10 @@ export async function fetchPRCheckLog(
   prNumber: number,
   check: PRCheck,
   maxChars: number,
+  prUrl: string | null = null,
 ): Promise<string | null> {
   if (!check.hasLog) return null;
-  const connector = await checksConnector(repoCwd);
+  const connector = await checksConnector(repoCwd, prUrl);
   if (!connector?.fetchCheckLog) return null;
   return connector.fetchCheckLog(repoCwd, prNumber, check, maxChars);
 }

@@ -25,10 +25,16 @@ export interface ParsedIssueLink {
   repository: string | null;
   /** The issue's canonical link. */
   url: string;
+  /**
+   * The link is a pull request or merge request (#1369), linked like an issue:
+   * the card draws it the same way. Read from the url, never stored. Absent on
+   * an issue.
+   */
+  pullRequest?: boolean;
 }
 
 /** Why pasted text is not an issue Kangentic can link. */
-export type IssueReferenceRefusal = 'empty' | 'pull-request' | 'not-an-issue';
+export type IssueReferenceRefusal = 'empty' | 'not-an-issue';
 
 export type IssueReference =
   | ({ kind: 'url' } & ParsedIssueLink)
@@ -41,8 +47,7 @@ export type IssueReference =
  */
 export const ISSUE_REFERENCE_REFUSALS: Record<IssueReferenceRefusal, string> = {
   empty: 'Paste an issue link or #number.',
-  'pull-request': 'That is a pull request. Link it as the task\'s pull request instead.',
-  'not-an-issue': 'That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue link, or #number.',
+  'not-an-issue': 'That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue or pull request link, or #number.',
 };
 
 const SHORT_REFERENCE = /^#(\d{1,9})$/;
@@ -65,21 +70,29 @@ function encodedPath(parts: readonly string[]): string {
 /**
  * `github.com/<owner>/<repo>/issues/12`, or the same on a GitHub Enterprise
  * host: any host that names github, the test `parseGitHubRemote` applies to a
- * remote, so `#n` against an Enterprise remote parses back to itself.
+ * remote, so `#n` against an Enterprise remote parses back to itself. A pull
+ * request (`/pull/12`) keeps `#12`: GitHub numbers issues and pull requests
+ * from one sequence, so the two never share a number.
  */
 function github(host: string, parts: string[]): IssueReference | null {
   const [owner, repository, kind, number] = parts;
   if (!owner || !repository || !number || !/^\d+$/.test(number)) return null;
-  if (kind === 'pull') return { kind: 'refused', reason: 'pull-request' };
-  if (kind !== 'issues') return null;
+  if (kind !== 'issues' && kind !== 'pull') return null;
+  const pullRequest = kind === 'pull';
   return {
     kind: 'url', tracker: 'github', issueId: number, displayId: `#${number}`,
     repository: `${owner}/${repository}`,
-    url: `https://${host}/${encodedPath([owner, repository])}/issues/${number}`,
+    url: `https://${host}/${encodedPath([owner, repository])}/${kind}/${number}`,
+    ...(pullRequest ? { pullRequest } : {}),
   };
 }
 
-/** `dev.azure.com/<org>/<project>/_workitems/edit/<id>`, or the older `<org>.visualstudio.com/<project>/...`. */
+/**
+ * `dev.azure.com/<org>/<project>/_workitems/edit/<id>`, or the older
+ * `<org>.visualstudio.com/<project>/...`. A pull request
+ * (`<project>/_git/<repo>/pullrequest/<id>`) shows `!<id>`, Azure DevOps' own
+ * notation, since its ids are not work item ids.
+ */
 function azure(url: URL, parts: string[], host: string): IssueReference | null {
   let organization: string;
   let rest: string[];
@@ -90,8 +103,16 @@ function azure(url: URL, parts: string[], host: string): IssueReference | null {
     rest = parts;
   }
   const [project, area, action, id] = rest;
-  // `<project>/_git/<repo>/pullrequest/<id>`: a pull request, linked from its own field.
-  if (area === '_git' && rest[3] === 'pullrequest') return { kind: 'refused', reason: 'pull-request' };
+  if (area === '_git' && rest[3] === 'pullrequest') {
+    const [, , gitRepository, , pullRequestId] = rest;
+    if (!organization || !project || !gitRepository || !pullRequestId || !/^\d+$/.test(pullRequestId)) return null;
+    return {
+      kind: 'url', tracker: 'azuredevops', issueId: pullRequestId, displayId: `!${pullRequestId}`,
+      repository: `${organization}/${project}`,
+      url: `https://dev.azure.com/${encodedPath([organization, project])}/_git/${encodeURIComponent(gitRepository)}/pullrequest/${pullRequestId}`,
+      pullRequest: true,
+    };
+  }
   if (!organization || !project || area !== '_workitems' || action !== 'edit' || !id || !/^\d+$/.test(id)) return null;
   return {
     kind: 'url', tracker: 'azuredevops', issueId: id, displayId: `#${id}`,
@@ -129,16 +150,24 @@ function linear(parts: string[]): IssueReference | null {
 /**
  * `gitlab.com/<group>/<project>/-/issues/12` (or `work_items`), groups nested
  * to any depth. The older form without the `-` segment (`<group>/<project>/issues/12`)
- * still opens on GitLab and is read too.
+ * still opens on GitLab and is read too. A merge request (`-/merge_requests/12`)
+ * shows `!12`, GitLab's own notation, since its numbers are not issue numbers.
  */
 function gitlab(parts: string[]): IssueReference | null {
   const dash = parts.indexOf('-');
   const projectEnd = dash >= 2 ? dash : parts.length - 2;
   if (projectEnd < 2) return null;
   const [kind, number] = parts.slice(dash >= 2 ? dash + 1 : projectEnd);
-  if (kind === 'merge_requests') return { kind: 'refused', reason: 'pull-request' };
-  if ((kind !== 'issues' && kind !== 'work_items') || !number || !/^\d+$/.test(number)) return null;
   const projectParts = parts.slice(0, projectEnd);
+  if (kind === 'merge_requests') {
+    if (!number || !/^\d+$/.test(number)) return null;
+    return {
+      kind: 'url', tracker: 'gitlab', issueId: number, displayId: `!${number}`, repository: projectParts.join('/'),
+      url: `https://gitlab.com/${encodedPath(projectParts)}/-/merge_requests/${number}`,
+      pullRequest: true,
+    };
+  }
+  if ((kind !== 'issues' && kind !== 'work_items') || !number || !/^\d+$/.test(number)) return null;
   return {
     kind: 'url', tracker: 'gitlab', issueId: number, displayId: `#${number}`, repository: projectParts.join('/'),
     url: `https://gitlab.com/${encodedPath(projectParts)}/-/issues/${number}`,
@@ -179,14 +208,43 @@ export function parseIssueReference(text: string): IssueReference {
   return parsed ?? { kind: 'refused', reason: 'not-an-issue' };
 }
 
+export interface ParseIssueLinkOptions {
+  /**
+   * Read a pull request or merge request as a link too. Off by default, so an
+   * import's `external_url` never links a pull request the person did not choose
+   * (#1369): only a link someone pasted or sent, and the links already stored, pass it.
+   */
+  pullRequests?: boolean;
+}
+
 /** An issue link read out of a stored URL (an import's `external_url`), or null when it is not one. */
-export function parseIssueLink(link: string): ParsedIssueLink | null {
+export function parseIssueLink(link: string, options: ParseIssueLinkOptions = {}): ParsedIssueLink | null {
   const reference = parseIssueReference(link);
   if (reference.kind !== 'url') return null;
+  if (reference.pullRequest && !options.pullRequests) return null;
   return {
     tracker: reference.tracker, issueId: reference.issueId, displayId: reference.displayId,
     repository: reference.repository, url: reference.url,
+    ...(reference.pullRequest ? { pullRequest: true } : {}),
   };
+}
+
+/** Whether a link names a pull request or merge request rather than an issue. */
+export function isPullRequestLink(link: string): boolean {
+  return parseIssueLink(link, { pullRequests: true })?.pullRequest === true;
+}
+
+/**
+ * Whether a pasted link names the same pull request as a task's own `pr_url`.
+ * Both are read to their canonical form first, since a stored `pr_url` is the
+ * host's own spelling (casing, a trailing segment) and not Kangentic's.
+ */
+export function isSamePullRequest(link: string, pullRequestUrl: string | null | undefined): boolean {
+  if (!pullRequestUrl) return false;
+  const pasted = parseIssueLink(link, { pullRequests: true });
+  const own = parseIssueLink(pullRequestUrl, { pullRequests: true });
+  if (!pasted?.pullRequest || !own?.pullRequest) return false;
+  return pasted.url.toLowerCase() === own.url.toLowerCase();
 }
 
 /** A parsed link as a task stores it, with the title a lookup found or null. */

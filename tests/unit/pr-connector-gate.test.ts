@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { registeredPRConnectors, commitAnchorSelfVerifies, commitWebLinks, type PRResolveOptions } from '../../src/main/pr/pr-registry';
+import { registeredPRConnectors, commitAnchorSelfVerifies, commitWebLinks, isForeignPullRequest, type PRResolveOptions } from '../../src/main/pr/pr-registry';
 import { PR_MERGE_READINESS_VALUES } from '../../src/shared/types';
 import { GitHubImporter } from '../../src/main/boards/adapters/github-common/gh-client';
 import { AzureDevOpsImporter } from '../../src/main/boards/adapters/azure-devops/client';
@@ -129,6 +129,82 @@ describe('every registered connector has a discriminating remote gate', () => {
         `${connector.name} implements resolveByCommit but does not declare verifiesCommitOwnership. `
         + 'Declare true only if a hit proves the commit is that PR\'s own work (see PRConnector).',
       ).toBe('boolean');
+    }
+  });
+});
+
+/**
+ * The foreign-PR pin (#1369) asks the connector that owns a PR's URL for its
+ * repository. If two connectors claimed one URL, or one claimed a URL it cannot
+ * read, a task's PR would be resolved by the wrong host, or never pinned.
+ */
+describe('every connector claims only its own pull request URLs', () => {
+  const PR_URLS: Record<string, { url: string; remote: string }> = {
+    GitHub: { url: 'https://github.com/microsoft/winget-pkgs/pull/474339', remote: 'git@github.com:microsoft/winget-pkgs.git' },
+    GitLab: { url: 'https://gitlab.com/group/sub/project/-/merge_requests/3', remote: 'https://gitlab.com/group/sub/project.git' },
+    'Azure DevOps': {
+      url: 'https://dev.azure.com/contoso/Web%20App/_git/web/pullrequest/5',
+      remote: 'git@ssh.dev.azure.com:v3/contoso/Web%20App/web',
+    },
+  };
+
+  it('covers every connector that reads a pull request by its URL', () => {
+    const readers = registeredPRConnectors.filter((connector) => connector.resolveByUrl).map((connector) => connector.name);
+    expect(readers.sort()).toEqual(Object.keys(PR_URLS).sort());
+  });
+
+  // `isForeignPullRequest` needs all three: a connector missing `remoteRepository`
+  // would never pin, and one missing `resolveByUrl` would pin a PR it cannot read.
+  it('every connector implements the URL reads together or not at all', () => {
+    for (const connector of registeredPRConnectors) {
+      const implemented = [connector.pullRequestRepository, connector.remoteRepository, connector.resolveByUrl]
+        .map((method) => typeof method === 'function');
+      expect(new Set(implemented).size, connector.name).toBe(1);
+    }
+  });
+
+  it('a GitHub Enterprise PR on a non-default web port belongs to its ssh remote', () => {
+    expect(isForeignPullRequest('https://github.corp.example:8443/acme/web/pull/5', ['git@github.corp.example:acme/web.git'])).toBe(false);
+  });
+
+  it.each(Object.entries(PR_URLS))('only %s claims its pull request URL', (name, { url }) => {
+    const claimants = registeredPRConnectors.filter((connector) => connector.pullRequestRepository?.(url));
+    expect(claimants.map((connector) => connector.name)).toEqual([name]);
+  });
+
+  it.each(Object.entries(PR_URLS))('%s reads the same repository from the PR URL and from its remote', (name, { url, remote }) => {
+    const connector = registeredPRConnectors.find((candidate) => candidate.name === name);
+    const fromUrl = connector?.pullRequestRepository?.(url);
+    expect(fromUrl).toBeTruthy();
+    expect(connector?.remoteRepository?.(remote)).toBe(fromUrl);
+  });
+
+  // The pin skips the ladder, checks and the merged lookup, so a false "foreign"
+  // costs a same-project PR all three, and a false "not foreign" lets the ladder
+  // replace or clear another repository's PR.
+  it.each([
+    ['unreadable remotes', null, false],
+    ['no remotes', [], false],
+    ['its own repository', ['git@github.com:acme/web.git'], false],
+    ['another repository', ['git@github.com:acme/other.git'], true],
+    ['a fork checkout, origin the fork and upstream the PR repository', ['git@github.com:dev/web.git', 'https://github.com/acme/web.git'], false],
+    ['a GitLab project', ['https://gitlab.com/acme/web.git'], true],
+    // A remote names the host git reaches, not the web host the PR URL names.
+    ['its own repository behind an ssh alias', ['git@github.com-work:acme/web.git'], false],
+    ['its own repository over an ssh port', ['ssh://git@ssh.github.com:443/acme/web.git'], false],
+  ] as const)('a GitHub PR on a project with %s is foreign: %s', (_label, remoteUrls, foreign) => {
+    expect(isForeignPullRequest('https://github.com/acme/web/pull/12', remoteUrls)).toBe(foreign);
+  });
+
+  it('a URL no connector reads is never foreign', () => {
+    expect(isForeignPullRequest('https://bitbucket.org/acme/web/pull-requests/1', ['git@github.com:acme/other.git'])).toBe(false);
+  });
+
+  it('no connector claims an issue URL or another site', () => {
+    for (const url of ['https://github.com/acme/web/issues/3', 'https://bitbucket.org/owner/repo/pull-requests/1', 'not a url']) {
+      for (const connector of registeredPRConnectors) {
+        expect(connector.pullRequestRepository?.(url) ?? null).toBeNull();
+      }
     }
   });
 });

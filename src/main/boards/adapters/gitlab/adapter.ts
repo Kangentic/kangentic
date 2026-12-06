@@ -327,13 +327,16 @@ export class GitLabAdapter implements BoardAdapter {
 
   // --- Issue links -----------------------------------------------------------
 
-  /** Reads the issue with the sign-in saved for the server the link names. */
+  /** Reads the issue, or a merge request linked as one (#1369), with the sign-in saved for the server the link names. */
   async getIssue(link: ParsedIssueLink): Promise<IssueLookupResult> {
     if (link.tracker !== 'gitlab' || !link.repository) return { status: 'unavailable' };
     const credential = credentialForUrl(await this.dependencies.loadCredentials(), link.url);
     if (!credential) return { status: 'unavailable' };
     try {
-      const title = await (await this.clientFor(credential)).issueTitle(link.repository, link.issueId);
+      const client = await this.clientFor(credential);
+      const title = link.pullRequest
+        ? await client.mergeRequestTitle(link.repository, link.issueId)
+        : await client.issueTitle(link.repository, link.issueId);
       return title !== null ? { status: 'found', title } : { status: 'not-found' };
     } catch (error) {
       // A refused or lapsed sign-in, a rate limit, a server that is down or sent a

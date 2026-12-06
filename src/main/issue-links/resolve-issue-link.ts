@@ -1,6 +1,7 @@
 import {
   azureWorkItemFromRemote,
   githubIssueFromRemote,
+  isSamePullRequest,
   ISSUE_REFERENCE_REFUSALS,
   parseIssueLink,
   parseIssueReference,
@@ -31,6 +32,7 @@ const TRACKER_ADAPTER: Record<IssueTracker, ExternalSource> = {
 /** The English line for each refusal, the one an agent reads. */
 export const ISSUE_LINK_REFUSAL_MESSAGES: Record<IssueLinkRefusal, string> = {
   ...ISSUE_REFERENCE_REFUSALS,
+  'own-pull-request': 'That is this task\'s own pull request. It is on the card already; kangentic_link_pr refreshes it.',
   'no-remote': 'This project has no GitHub or Azure DevOps remote to resolve #number against. Paste the issue link instead.',
   'not-found': 'No such issue. Check the number or paste the issue link.',
 };
@@ -50,7 +52,7 @@ export function canonicalIssueLinks(links: readonly unknown[]): TaskIssueLink[] 
     if (typeof candidate !== 'object' || candidate === null) continue;
     const link = candidate as { url?: unknown; title?: unknown };
     if (typeof link.url !== 'string') continue;
-    const parsed = parseIssueLink(link.url);
+    const parsed = parseIssueLink(link.url, { pullRequests: true });
     if (!parsed) continue;
     const title = typeof link.title === 'string' && link.title.trim() !== '' ? link.title.slice(0, ISSUE_LINK_TITLE_MAX_LENGTH) : null;
     canonical.push(toTaskIssueLink(parsed, title));
@@ -101,19 +103,29 @@ export interface ResolveIssueLinkDependencies {
   lookUp?: (link: ParsedIssueLink) => Promise<IssueLookupResult>;
 }
 
+export interface ResolveIssueLinkTask {
+  /** The task's own pull request (`pr_url`): pasting it as a link is refused, since the card shows it already. */
+  ownPullRequestUrl?: string | null;
+}
+
 /**
  * Turns what a person pasted, or an agent sent, into an issue link (#1317):
  * parse it, resolve `#n` against the project's remote, then look the issue up
  * for its title. A tracker that cannot be asked still links, with no title;
- * only a tracker that says the issue does not exist refuses.
+ * only a tracker that says the issue does not exist refuses. A pull request
+ * links the same way (#1369), unless it is the task's own.
  */
 export async function resolveIssueLink(
   text: string,
   projectPath: string | null,
   dependencies: ResolveIssueLinkDependencies = {},
+  task: ResolveIssueLinkTask = {},
 ): Promise<ResolveIssueLinkResult> {
   const reference = parseIssueReference(text);
   if (reference.kind === 'refused') return refused(reference.reason);
+  if (reference.kind === 'url' && reference.pullRequest && isSamePullRequest(reference.url, task.ownPullRequestUrl)) {
+    return refused('own-pull-request');
+  }
 
   let parsed: ParsedIssueLink;
   if (reference.kind === 'short') {
@@ -127,6 +139,7 @@ export async function resolveIssueLink(
       displayId: reference.displayId,
       repository: reference.repository,
       url: reference.url,
+      ...(reference.pullRequest ? { pullRequest: true } : {}),
     };
   }
 

@@ -115,6 +115,41 @@ export function gitLabProjectWebUrl(remote: GitLabRemote): string {
   return `${remote.origin}/${remote.path}`;
 }
 
+/** `https://host[:port][/prefix]/group/project/-/merge_requests/<iid>`, with anything after the iid. */
+const MERGE_REQUEST_URL = /^(https?:\/\/[^/\s]+\/\S+?)\/(?:-\/)?merge_requests\/(\d+)(?:[/?#]\S*)?$/i;
+
+/**
+ * A GitLab merge request's URL read into its project and iid, or null when it is
+ * not one. The project is read as an https remote would name it, so a server
+ * under a path prefix keeps the prefix in `path`, as its https remote does.
+ */
+export function parseGitLabMergeRequestUrl(
+  url: string,
+  connectedHosts: ReadonlySet<string>,
+): { remote: GitLabRemote; iid: number } | null {
+  const match = MERGE_REQUEST_URL.exec(url.trim());
+  if (!match) return null;
+  const remote = parseGitLabRemote(match[1], connectedHosts);
+  return remote ? { remote, iid: Number(match[2]) } : null;
+}
+
+/**
+ * One project's key, the same from a remote and from a merge request URL:
+ * `host/path`, lowercased. A server under a path prefix names the prefix in an
+ * https remote and a merge request URL but not in an ssh remote, so the prefix of
+ * the saved site the project's web page starts with is dropped, the longest
+ * first, as `projectPathFor` drops it for the API.
+ */
+export function gitLabRepositoryKey(remote: GitLabRemote, connectedSites: ReadonlySet<string> = new Set()): string {
+  const projectUrl = gitLabProjectWebUrl(remote).toLowerCase();
+  const site = [...connectedSites]
+    .map((candidate) => candidate.toLowerCase().replace(/\/+$/, ''))
+    .filter((candidate) => projectUrl.startsWith(`${candidate}/`))
+    .sort((first, second) => second.length - first.length)[0];
+  const path = site ? projectUrl.slice(site.length + 1) : remote.path;
+  return `${remote.hostName}/${path}`.toLowerCase();
+}
+
 /** The browser URL for one commit. */
 export function buildGitLabCommitWebUrl(remote: GitLabRemote, sha: string): string {
   return `${gitLabProjectWebUrl(remote)}/-/commit/${sha}`;

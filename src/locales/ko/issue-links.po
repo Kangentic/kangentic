@@ -57,11 +57,11 @@ msgid "Remove issue"
 msgstr ""
 
 #: src/renderer/components/issue-links/IssuesField.tsx
-msgid "That is a pull request. Link it from the Pull request field."
+msgid "That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue or pull request."
 msgstr ""
 
 #: src/renderer/components/issue-links/IssuesField.tsx
-msgid "That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue."
+msgid "That is this task's own pull request. It is on the card already."
 msgstr ""
 
 #: src/renderer/components/issue-links/IssuesField.tsx
