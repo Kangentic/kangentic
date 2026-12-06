@@ -233,8 +233,9 @@ msgid "Collapse column"
 msgstr "Sütunu daralt"
 
 #: src/renderer/components/board/ColumnHeaderMenu.tsx
+#, fuzzy
 msgid "Column actions"
-msgstr ""
+msgstr "Sütun işlemleri"
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 #, fuzzy
@@ -299,8 +300,9 @@ msgid "Edit"
 msgstr "Düzenle"
 
 #: src/renderer/components/board/ColumnHeaderMenu.tsx
+#, fuzzy
 msgid "Edit column"
-msgstr ""
+msgstr "Sütunu düzenle"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

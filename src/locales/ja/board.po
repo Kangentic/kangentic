@@ -233,8 +233,9 @@ msgid "Collapse column"
 msgstr "列を折りたたむ"
 
 #: src/renderer/components/board/ColumnHeaderMenu.tsx
+#, fuzzy
 msgid "Column actions"
-msgstr ""
+msgstr "列の操作"
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 #, fuzzy
@@ -299,8 +300,9 @@ msgid "Edit"
 msgstr "編集"
 
 #: src/renderer/components/board/ColumnHeaderMenu.tsx
+#, fuzzy
 msgid "Edit column"
-msgstr ""
+msgstr "列を編集"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

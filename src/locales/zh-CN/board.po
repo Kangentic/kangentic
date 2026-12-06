@@ -193,8 +193,9 @@ msgid "Collapse column"
 msgstr "折叠列"
 
 #: src/renderer/components/board/ColumnHeaderMenu.tsx
+#, fuzzy
 msgid "Column actions"
-msgstr ""
+msgstr "列操作"
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 msgid "Column automations don't run for this task. Resume them from the card's menu."
@@ -248,8 +249,9 @@ msgid "Edit"
 msgstr "编辑"
 
 #: src/renderer/components/board/ColumnHeaderMenu.tsx
+#, fuzzy
 msgid "Edit column"
-msgstr ""
+msgstr "编辑列"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Folder missing"
