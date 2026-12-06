@@ -35,6 +35,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow } from 'electron';
+import { FORCED_REDIAL_DESCRIPTIONS } from '../../../src/main/mobile-bridge/session/forced-redial-reason';
 import type { CapabilityRequestMessage, CapabilityResponseMessage, RosterDeviceEntry, TransportState } from '@kangentic/protocol';
 import type { MobileDeviceConnectionState, TaskMoveRecordOrigin } from '../../../src/shared/types';
 import type { PushNotifierOptions } from '../../../src/main/mobile-bridge/push/push-notifier';
@@ -564,6 +565,31 @@ describe('MobileBridgeService session-lifecycle wiring', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('logs a parked-ping-silent redial and counts it once per run, separately from paired-silent', async () => {
+    const service = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
+    const session = await openSession(service);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const warnLines = (): string[] => warnSpy.mock.calls.map((call) => String(call[0]));
+    const forcedRedialEvents = (): unknown[][] =>
+      vi.mocked(trackEvent).mock.calls.filter(([name]) => name === 'mobile_bridge_forced_redial');
+
+    session.emit('forcedRedial', 'parked-ping-silent');
+    session.emit('forcedRedial', 'parked-ping-silent');
+    const description = FORCED_REDIAL_DESCRIPTIONS['parked-ping-silent'];
+    expect(warnLines().filter((line) => line.includes(`forcing a redial: ${description}`))).toHaveLength(2);
+    expect(forcedRedialEvents()).toEqual([['mobile_bridge_forced_redial', { reason: 'parked-ping-silent' }]]);
+
+    // A different reason is its own once-per-run count.
+    session.emit('forcedRedial', 'paired-silent');
+    expect(forcedRedialEvents()).toEqual([
+      ['mobile_bridge_forced_redial', { reason: 'parked-ping-silent' }],
+      ['mobile_bridge_forced_redial', { reason: 'paired-silent' }],
+    ]);
+
+    warnSpy.mockRestore();
+    service.dispose();
   });
 
   it('an inbound Final drops the device outright - roster, session, subscriptions - with no goodbye echo', async () => {
