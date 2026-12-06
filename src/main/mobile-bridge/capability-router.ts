@@ -1,6 +1,21 @@
-import type { CapabilityRequestMessage, CapabilityResponseMessage, CapabilityVerb } from '@kangentic/protocol';
+import { NOT_GRANTED_ERROR_CODE, type CapabilityRequestMessage, type CapabilityResponseMessage, type CapabilityVerb } from '@kangentic/protocol';
 import type { BridgeSession } from './session/bridge-session';
 import { createChokepointReporter } from '../analytics/handled-report';
+
+/**
+ * The refusal of a verb the device's grant does not include. The `code` lets
+ * the phone drop the verb from its copy of the grant and show nothing, which
+ * matters when a tap raced a narrowing the phone had not heard of yet.
+ */
+export function notGrantedResponse(request: CapabilityRequestMessage): CapabilityResponseMessage {
+  return {
+    type: 'capability-response',
+    requestId: request.requestId,
+    ok: false,
+    error: `Device is not authorized for verb: ${request.verb}`,
+    code: NOT_GRANTED_ERROR_CODE,
+  };
+}
 
 /**
  * One report per defect a phone verb's handler throws (14 verbs). The verb is a
@@ -40,9 +55,7 @@ export class CapabilityRouter {
   }
 
   async dispatch(request: CapabilityRequestMessage, session: BridgeSession): Promise<CapabilityResponseMessage> {
-    if (!session.capabilities.has(request.verb)) {
-      return { type: 'capability-response', requestId: request.requestId, ok: false, error: `Device is not authorized for verb: ${request.verb}` };
-    }
+    if (!session.capabilities.has(request.verb)) return notGrantedResponse(request);
 
     const handler = this.handlers.get(request.verb);
     if (!handler) {

@@ -60,6 +60,7 @@ export {
   UPLOAD_LIMIT_ERROR_CODE,
   UPLOAD_NEEDS_LIVE_SESSION_ERROR_CODE,
   UPLOAD_NOT_ON_HOST_ERROR_CODE,
+  NOT_GRANTED_ERROR_CODE,
   MAX_FRAME_LENGTH,
   MAX_DECODED_LENGTH,
   COMPRESSION_THRESHOLD,
@@ -199,6 +200,15 @@ export {
   type CapabilityVerb,
   type CapabilitySet,
 } from './capabilities/verbs';
+
+export {
+  MOBILE_VIEW_VERBS,
+  MOBILE_CONTROL_VERBS,
+  capabilitiesForLevel,
+  sameVerbSet,
+  levelForCapabilities,
+  type MobileAccessLevel,
+} from './capabilities/levels';
 
 export {
   BOARD_TOOL_READ_NAMES,

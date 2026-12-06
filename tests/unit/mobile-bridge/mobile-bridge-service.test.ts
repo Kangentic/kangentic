@@ -839,6 +839,27 @@ describe('MobileBridgeService narrowing a connected phone', () => {
     phone.finish();
   });
 
+  it('tells a phone watching no board on every project, so getting Boards back reaches it without a reconnect', async () => {
+    // A phone that lost read-board earlier has no board feed left, so the
+    // watched list is empty. Announcing on that list alone told it nothing.
+    const phone = await connectPhone(['stream:session-1']);
+    phone.service.attachContext({
+      sessionManager: Object.assign(new EventEmitter(), { setMobileTerminalProbe: vi.fn() }),
+      boardEvents: { emitBoardChanged: vi.fn(), onBoardChanged: vi.fn(() => () => {}) },
+      projectRepo: { list: () => [{ id: 'project-1' }, { id: 'project-2' }] },
+    } as never);
+    phone.session.capabilities = new Set(grantWithout('read-board'));
+
+    phone.service.setDeviceCapabilities(phone.deviceId, [...CAPABILITY_VERBS]);
+
+    const announcedProjectIds = boardGrantChangedEvents(phone.sentMessages).map(
+      (message) => ((message as { event: { projectId: string } }).event.projectId),
+    );
+    expect(announcedProjectIds.sort()).toEqual(['project-1', 'project-2']);
+    expect(phone.teardowns.get('stream:session-1')).not.toHaveBeenCalled();
+    phone.finish();
+  });
+
   it('tells every board a phone was watching, once each', async () => {
     const phone = await connectPhone(['board:project-1', 'board:project-2']);
 
@@ -891,7 +912,7 @@ describe('MobileBridgeService narrowing a connected phone', () => {
       expect(teardown).toHaveBeenCalledTimes(1);
       expect(phone.subscriptions.keys()).toEqual([]);
       expect(phone.sentMessages.filter((message) => message.type === 'capability-response')).toEqual([
-        { type: 'capability-response', requestId: 'request-1', ok: false, error: `Device is not authorized for verb: ${verb}` },
+        { type: 'capability-response', requestId: 'request-1', ok: false, error: `Device is not authorized for verb: ${verb}`, code: 'not-granted' },
       ]);
       phone.finish();
     });

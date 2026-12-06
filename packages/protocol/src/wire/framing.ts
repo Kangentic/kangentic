@@ -87,6 +87,9 @@ export const UPLOAD_NEEDS_LIVE_SESSION_ERROR_CODE: CapabilityErrorCode = 'upload
 /** The `code` on a paste into an SSH host's session whose upload could not be copied there. */
 export const UPLOAD_NOT_ON_HOST_ERROR_CODE: CapabilityErrorCode = 'upload-not-on-host';
 
+/** The `code` on a refusal of a verb this device's grant does not include. */
+export const NOT_GRANTED_ERROR_CODE: CapabilityErrorCode = 'not-granted';
+
 const UNSUPPORTED_VERB_ERROR_NAME = 'UnsupportedVerbError';
 
 /**

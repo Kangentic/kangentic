@@ -4,7 +4,19 @@
 
 ## [Unreleased]
 
-The board snapshot gains `showTaskArtifacts`, `showTaskIssues` and
+Tells a phone what it may do. The desktop can now narrow a paired phone to View
+only, Full control or Custom, and the board snapshot carries
+`grantedCapabilities`, the verbs the requesting phone holds, so the phone can
+dim the controls it was not granted. Absent from an older desktop, where every
+phone held every verb. The parser throws on a value that is not an array of
+strings and drops a verb it does not know. A `grant-changed` board change tells
+the phone to re-read the snapshot. `CapabilityErrorCode` gains `not-granted`,
+with `NOT_GRANTED_ERROR_CODE`, on a refusal of a verb the grant leaves out. The
+level rules the desktop names a grant by now live here: `MOBILE_VIEW_VERBS`,
+`MOBILE_CONTROL_VERBS`, `MobileAccessLevel`, `capabilitiesForLevel`,
+`levelForCapabilities` and `sameVerbSet`.
+
+The board snapshot also gains `showTaskArtifacts`, `showTaskIssues` and
 `showTaskPullRequests`, mirroring the desktop's three new card switches. Each is
 optional: absent from an older desktop, a phone treats it as true. Additive on
 the wire; `PROTOCOL_VERSION` stays '3'.
@@ -12,6 +24,8 @@ the wire; `PROTOCOL_VERSION` stays '3'.
 ### Features
 
 - board snapshot carries the card switches for artifacts, issues and pull requests
+- board snapshot carries the phone's grant, and a grant-changed board change asks for a re-read
+- refusal code for a verb the grant leaves out, and the permission level rules
 
 ## [protocol-v0.32.0] - 2026-12-01
 

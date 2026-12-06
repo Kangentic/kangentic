@@ -30,6 +30,10 @@ describe('CapabilityRouter', () => {
 
     expect(response.ok).toBe(false);
     expect(response.error).toMatch(/not authorized/i);
+    // The phone branches on the code, never the text: it drops the verb from
+    // its copy of the grant and shows nothing, where an uncoded refusal shows
+    // the text in red and is reported as a defect.
+    expect(response.code).toBe('not-granted');
     expect(handler).not.toHaveBeenCalled();
   });
 

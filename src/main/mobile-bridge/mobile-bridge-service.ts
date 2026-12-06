@@ -39,7 +39,7 @@ import { BridgeSession, MessageEncodeError, responseTooLargeRefusal, type RekeyH
 import { startMainLoopBlockProbe, takeRequestSpans } from './request-spans';
 import { FORCED_REDIAL_DESCRIPTIONS, type ForcedRedialReason } from './session/forced-redial-reason';
 import { SubscriptionRegistry } from './session/subscription-registry';
-import { CapabilityRouter } from './capability-router';
+import { CapabilityRouter, notGrantedResponse } from './capability-router';
 import { mobileBridgeReporter } from './mobile-bridge-report';
 import { registerCapabilityHandlers } from './handlers';
 import { terminalStreamKeyFor, TERMINAL_STREAM_KEY_PREFIX } from './handlers/read-stream';
@@ -1163,7 +1163,10 @@ export class MobileBridgeService extends EventEmitter {
    * notifier never consults the grant). Each board the phone was watching is
    * told `grant-changed`, so it re-reads `grantedCapabilities`. That includes a
    * board whose feed just closed because the phone lost `read-board`: its
-   * re-read meets the refusal, instead of the board sitting frozen.
+   * re-read meets the refusal, instead of the board sitting frozen. A phone
+   * watching no board (it lost `read-board` earlier, so every feed is gone) is
+   * told on every project instead, or getting Boards back would reach it only
+   * at its next reconnect.
    *
    * When the roster cannot be read, the save is dropped (roster-store's
    * `deviceToChange` tells the user) but the live session still changes, so a
@@ -1187,7 +1190,9 @@ export class MobileBridgeService extends EventEmitter {
     const watchedProjectIds = this.watchedBoardProjectIds(deviceId);
     this.closeSubscriptionsForLostVerbs(deviceId, lostVerbs);
     if (lostVerbs.includes('register-push')) this.pushRegistrations.remove(deviceId);
-    if (session && !sameVerbSet(previousCapabilities, nextCapabilities)) this.announceGrantChanged(session, watchedProjectIds);
+    if (session && !sameVerbSet(previousCapabilities, nextCapabilities)) {
+      this.announceGrantChanged(session, watchedProjectIds.length > 0 ? watchedProjectIds : this.allProjectIds());
+    }
     this.emitStateChanged();
   }
 
@@ -1219,7 +1224,7 @@ export class MobileBridgeService extends EventEmitter {
     const verb = request.verb;
     if (session.capabilities.has(verb) || SUBSCRIPTION_KEY_PREFIXES_BY_VERB[verb] === undefined) return response;
     this.closeSubscriptionsForLostVerbs(session.deviceId, [verb]);
-    return { type: 'capability-response', requestId: request.requestId, ok: false, error: `Device is not authorized for verb: ${request.verb}` };
+    return notGrantedResponse(request);
   }
 
   /** The projects whose board this phone has a live feed for. */
@@ -1232,7 +1237,12 @@ export class MobileBridgeService extends EventEmitter {
       .map((key) => key.slice(BOARD_SUBSCRIPTION_KEY_PREFIX.length));
   }
 
-  /** Tells a phone its grant changed, once per board it was watching. */
+  /** Every project this desktop has, for a grant change a phone with no board feed must still hear. Empty before the IPC context attaches. */
+  private allProjectIds(): string[] {
+    return this.ipcContext ? this.ipcContext.projectRepo.list().map((project) => project.id) : [];
+  }
+
+  /** Tells a phone its grant changed, once per board named. */
   private announceGrantChanged(session: BridgeSession, projectIds: readonly string[]): void {
     for (const projectId of projectIds) {
       sendEvent(session, { kind: 'board', projectId, payload: { change: 'grant-changed', ids: [] } });

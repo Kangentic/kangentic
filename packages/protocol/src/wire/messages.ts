@@ -82,6 +82,11 @@ export interface CapabilityRequestMessage {
  *   was sent or held.
  * - `upload-not-on-host`: the session's agent runs on an SSH host and the
  *   upload could not be copied there. Nothing was pasted.
+ * - `not-granted`: this device's grant does not include the verb. The user
+ *   narrowed it on the desktop, possibly a moment ago, so the phone's copy of
+ *   `ReadBoardSnapshotResponsePayload.grantedCapabilities` may be stale. Treat
+ *   it as an answer, not a failure: drop the verb from that copy and show
+ *   nothing. Nothing was done.
  *
  * A peer must treat a code it does not know as a generic failure and show
  * `error` or a plain line of its own: a newer desktop may add codes.
@@ -103,7 +108,8 @@ export type CapabilityErrorCode =
   | 'upload-incomplete'
   | 'upload-limit'
   | 'upload-needs-live-session'
-  | 'upload-not-on-host';
+  | 'upload-not-on-host'
+  | 'not-granted';
 
 export interface CapabilityResponseMessage {
   type: 'capability-response';
